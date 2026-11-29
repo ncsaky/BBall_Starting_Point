@@ -48,24 +48,6 @@
       "port": 8790
     },
     {
-      "name": "talks-preview",
-      "runtimeExecutable": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.venv/bin/python",
-      "runtimeArgs": [
-        "-m",
-        "nba_gm_data.app_server",
-        "--root",
-        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/dreamy-goldwasser-0f64ba",
-        "--save-dir",
-        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/dreamy-goldwasser-0f64ba/output/contract-talks/saves",
-        "--port",
-        "8781"
-      ],
-      "env": {
-        "PYTHONPATH": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/dreamy-goldwasser-0f64ba/src"
-      },
-      "port": 8781
-    },
-    {
       "name": "polish-preview",
       "runtimeExecutable": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.venv/bin/python",
       "runtimeArgs": [
