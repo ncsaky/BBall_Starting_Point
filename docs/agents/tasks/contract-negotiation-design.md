@@ -1,6 +1,6 @@
 # CONTRACT-TALKS: negotiating extensions and free-agent deals
 
-Progress: 6/7 - the user approved the mock-up's look (2026-11-29); next is the engine design behind it, then the parked price bugs
+Progress: 7/10 - engine design written (part 2); sub-agents build it next (user instruction 2026-11-29)
 
 **TL;DR**
 - Today the game tells you the exact salary a player signs for, has a button that fills it in, and forgets every offer he refuses. There is nothing to negotiate.
@@ -21,7 +21,7 @@ Status: **design for review. No game code changed.** Branch `claude/contract-neg
 - **Round 3 built (2026-11-29):** all eight notes applied; the signed screen uses the game's own payroll chart function (`salaryHorizonChart`, called from the new file, `app.js` unchanged). Browser tests 491: 490 pass, 1 skipped, 0 fail. Rough spots: on the signed screen the morale bars are squeezed beside the payroll chart; the animation stills are from round 1; only 1440x900 checked.
 - **New mechanic idea from the user (2026-11-29), for the engine design later:** his price depends on the contract length. A player might take one year only for a lot of money; some lengths he will not take at all; one length he prefers. The mock-up shows this as a range per length. Today's engine has a preferred length and a value factor for shape, not a separate price per length.
 - **Open question for the user:** "Starting role" was dropped as hard to define. The game does let the user set the starting five, so "in the starting five" could be a promise the game can check. Not decided.
-- Sections 2 to 5 below are the first draft. Where they differ from this list (visible dots for offers left, one-sitting talks), this list wins.
+- The first draft's proposal (visible dots for offers left, talks in one sitting) was replaced on 2026-11-29 by part 2 below. The first draft is in git history (commit 3a095686).
 
 ## Objective and boundaries
 
@@ -114,156 +114,194 @@ A related known issue sits underneath: the contract model prices stars too low (
 
 ---
 
-## 2. Proposal
+## 2. The talks engine (design, 2026-11-29)
 
-Nothing in this section exists yet.
+Nothing in this part exists yet. It is the rule set behind the approved mock-up. The user asked for it to be designed and then built by sub-agents without a second review round, so section 2.12 lists the choices I made on their behalf. Any of them can be reversed.
 
-### 2.1 What you see and what stays hidden
+### 2.1 The one idea
 
-| | Today | Proposed |
-|---|---|---|
-| His asking price | Shown | Shown (unchanged). It is his opening position. |
-| **His number** (the least he signs for) | Shown exactly | Hidden |
-| **Expected range** | None | Shown: a band on the salary slider that **always contains his number**. Narrower for your own players, wider for outside free agents. |
-| **Offers he will answer** | Unlimited | Shown as 2 to 4 dots. Patient players have more; a free agent with several suitors has fewer. |
-| Live "Will He Sign?" | Exact yes or no | Replaced by where your offer sits: below his range, low in it, high in it, or at the top. |
+**Every dollar you squeeze costs goodwill.** He has a number he will sign for. You can find it by haggling, but haggling wears his patience, takes days in which the league can move against you, and decides whether he signs happy or grudging. Paying a little over his number, or closing quickly, buys a happy player and a warmer agency. Squeezing to the last dollar buys a cheaper contract and a shorter fuse next time.
 
-His number is not at a fixed place in the range. It can be anywhere between a fifth and four fifths of the way up, so the middle of the band is not the answer.
+### 2.2 What is hidden and what is shown
 
-### 2.2 What happens when you make an offer
-
-1. **At or above his number: he signs.** You pay what you offered. You never learn how much lower he would have gone.
-2. **Inside the range but under his number: he counters.** He names a salary between his last position and his number. The closer your offer was, the further he comes down. It costs one dot.
-3. **Below the range: he does not counter.** It costs two dots.
-4. **No dots left: talks end.**
-
-Three promises that keep it fair:
-- **The top of the range always signs him**, if the deal is legal.
-- **His counter stays good until talks end.** You can accept it at any point.
-- **He never raises a counter**, and nothing happens that the dots did not warn you about.
-
-The range tightens as you go, honestly: an offer he refused becomes its new bottom, and his counter becomes its new top.
-
-**The choice each round.** Offer high and you close quickly but may overpay without ever knowing. Offer low and you may land a bargain, or you spend a dot for a small concession. On the last dot the choice is plain: take his counter, or make one more offer and lose the talks if it falls short.
-
-### 2.3 Worked example
-
-Zubac asks $19.9M. The page shows a range of $16.4M to $19.6M and three dots.
-
-- You offer $17.0M. He counters at $19.5M. Two dots left. Range now $17.0M to $19.5M.
-- You offer $17.8M. That was closer, so he comes down further, to $19.0M. One dot left. Range now $17.8M to $19.0M.
-- Now you either take $19.0M, or offer once more. If your offer reaches his number (which was $18.1M), you sign for less than his counter. If not, talks end.
-
-(Numbers follow the starting values in 2.7.)
-
-Today the same page says "Signs with you from $16.7M" and you click the button.
-
-### 2.4 When talks end without a deal
-
-| Situation | What happens | When you can talk again |
-|---|---|---|
-| Extension, during the season or summer | "Talks are off." | After 30 days (the same pause trade talks use), with his number up 3%. On his deadline day one last round is always open. |
-| Extension, talks fail a second time in one window | "He will wait for free agency." | Not this season. He reaches your re-signing window next June. |
-| Your own free agent in the June window | He tests the market. You keep his Bird rights. | When the market opens, against rival bids. |
-| Open-market free agent | Your last offer can stay on the table overnight (2.5). | The next day. Two failed talks with one player in a summer and he stops listening to you. |
-
-### 2.5 Free agents on the open market
-
-His number here is today's price from the existing rule (today's bar and the best rival bid). The math does not change; it is hidden and shown as a range.
-
-Two changes specific to the market:
-- **Rival bids show the team, salary and years, and a mood** (weighing bids, ready to sign). The interest scores and the day's bar are no longer printed, because with them you could work out his number.
-- **An offer he has not accepted can stay on the table overnight.** It then competes with rival bids at the end of the day under the same rule they do, and holds your cap room until it is settled or you withdraw it. Because his bar drops every day, an offer refused today can win tomorrow, unless a rival gets there first. The text-mode game already works this way.
-
-When no salary wins him today (a rival leads, or it is too early), the page says so in words, as it does now.
-
-### 2.6 What stays exact
-
-- Cap rules, payment routes, Bird rights, hard-cap and tax tables, the luxury-tax bill.
-- What a contract shape is worth to him (a player option, an extra year, no guarantee). These are how you sweeten an offer without adding salary, so they need to be readable.
-- A player who asks for about the minimum salary signs for it with no talks. Fifteen camp signings should not each become a three-round haggle.
-
-### 2.7 Starting values, to be tuned
-
-| Setting | Starting value |
+| Hidden (kept on the server) | Shown |
 |---|---|
-| His number, extensions and the June window | 86% to 100% of his ask, moved by your team's context (role, record, loyalty) instead of the fixed swing. Never below the pay-cut bar (decision 2). |
-| His number, open market | Today's rule, unchanged |
-| Range width | 16% of his ask for your players, 22% for outside free agents |
-| Dots | 2 to 4, mostly 3 |
-| His concession per counter | 12% to 40% of the remaining gap, larger for closer offers |
+| **His number** for each contract length | The assistant GM's **range** for each length. It always contains his number. |
+| **His patience**, 0 to 100 | One of five words: Patient, Open, Cooling, Short, Done |
+| What each promise is worth to him | "How it lands": Below his range, Low, Fair, Strong. Worked out from the range only. |
+| His full list of priorities | The priorities you have learned so far; the rest show "?" |
 
-A paper sketch of this rule over 40,000 made-up talks (`scripts/research/contract_talks_sketch.py`):
+Nothing shown is invented. The range, the patience word and every league event in the thread come from the engine's real values and real league events.
 
-| Way of bargaining | Pays, share of his ask | Talks collapse |
+### 2.3 His number
+
+One rule for all three kinds of talks, so the user no longer gets a different price from AI teams.
+
+- **Start:** his asking price (the contract model's market salary, as today).
+- **Your team's pull** moves it between 88% and 104% of the ask: his role and minutes with you, your record, how long he has been with you, whether you are contending or rebuilding. This is the same team-context score free agents already use. It replaces the fixed per-player swing that gave every extension a 10-22% discount (bug 3 in 1.7).
+- **Leverage** moves it up to 6% either way (2.7).
+- **No pay cut** (extensions only): never below 95% of his current salary if he is under 31, 80% from 31 on. If that bar is more than 1.45 times his asking price he will not extend and waits for free agency, exactly as with AI teams today (the second half of bug 3).
+- **Open-market free agents** keep today's price rule (today's bar and the best rival bid); it is only hidden behind the range.
+
+**By contract length** (the user's idea). His number is set for the length he prefers and changes for others:
+- Shorter than he prefers: he wants more per season, by 2% to 8% for each missing year. The size follows how much he values security.
+- Longer than he prefers: a veteran (30 or older) gives a small discount for the extra security, up to 2% a year. A young player who is still improving wants more, about 3% a year, because a long deal locks him below what he expects to be worth.
+- Past his planned retirement: "Not interested". Over his legal maximum: the length is closed and says so.
+
+### 2.4 The range you see
+
+- A band around his number for each length, 16% of his ask wide for your own players and 22% for outside free agents. His number sits anywhere from a fifth to four fifths of the way up, so the middle is not the answer.
+- It tightens when you learn something: asking what he wants removes a third of it, an offer he refuses becomes its new bottom, and his counter becomes its new top.
+- A good relationship with his agency narrows it by a quarter; a strained one widens it by a quarter.
+- **The top of the range always signs him** if the deal is legal. If a league event changes his number, the range moves on screen first.
+
+### 2.5 Opening
+
+| Opening | What it does | What it costs |
 |---|---|---|
-| Pay his ask at once | 100% | Never |
-| Offer the top of the range | 98% | Never |
-| Haggle, then take his counter | 95-96% | Never |
-| Haggle, then gamble the last dot | 93% on the deals made | About 1 in 6 |
-| Gamble low on the last dot | 93% on the deals made | About 1 in 4 |
-| Lowball every time | No deal | Always |
+| Ask what he wants | Shows two or three of his priorities and the length he prefers; tightens the range by a third | A little patience. An agency that plays hard ("Top dollar") tells you less. |
+| Make an offer | Starts the exchange | Nothing by itself |
+| Final offer | He can only say yes or no. A player with little patience or weak leverage accepts up to 3% under his number. | A no ends the talks: on hold if the offer was in his range, over if it was below it. |
+| Wait for his call | When his leverage is weak or falling (no suitors, an injury, his deadline close), he may call first, and he opens lower. | Each week of silence costs a little of his contract satisfaction, more for a player who values loyalty or role. At his deadline he is gone. |
 
-For comparison, today every extension is 78-90% with certainty. The sketch also shows a weakness to tune: the last-dot gamble saves only about 2% of his ask for a real chance of losing the talks. Slower concessions or a wider range would raise the stakes. These values are a first guess, not a result, and get set in slice 1 against real players.
+### 2.6 The exchange
+
+One offer is live at a time. His answer comes the same day or up to three days later, depending on his agency and his patience. On his deadline day he answers at once.
+
+| Your offer | His answer | Patience |
+|---|---|---|
+| At or above his number | He signs | — |
+| In his range, under his number | He counters. The closer you were, the further he comes down (12% to 40% of the remaining gap). | Drops with the size of the gap: about 10 points for a near miss, 25 or more for a wide one |
+| Below his range | "That's not serious." No counter. | Drops 30 |
+| A promise he values | Counts toward the offer's worth, and shows you a priority you had not learned | — |
+
+Rules that keep it fair:
+- **His counter stays good until the date shown on it** (seven days), even if his leverage improves in the meantime. After that he may reprice.
+- **He never raises a counter** while it stands.
+- **One warning before he walks.** He says he is Short before talks can end, except after a final offer, which you chose.
+- When patience reaches Done, talks end: on hold if you were bargaining in his range, over if you lowballed.
+
+### 2.7 Leverage and the league
+
+Leverage is the bar on the screen and it is not decoration: it is the summary of what pushes his number and patience.
+
+- **His side:** teams likely to want him next summer (the engine's existing team-fit ranking, shown as Strong, Some or Watching, never as money); teams that have asked about him in the trade market; a hot month.
+- **Your side:** how good his replacement on your roster is; his age; an injury; a cold month; a market that has dried up.
+- **During talks** the daily update can add a line to the thread and move the bar, his number and the range: a comparable player signs, a suitor spends its room elsewhere, a team asks about him, he gets hurt, your team goes on a run. Each line is a real event in the save. If nothing happened, nothing is shown.
+
+For open-market free agents, rival bids are real bids. The offer builder shows the team and its interest level; the exact rival salary is no longer printed (see 2.12, choice 6).
+
+### 2.8 Promises
+
+| Promise | Worth to him | How the game holds you to it |
+|---|---|---|
+| Minutes: "at least N a game" | Up to 6% of his number, by how much he values role and how far N is above what the coach would give him anyway. Promising what he would get regardless is worth almost nothing. | Checked each month on the minutes he actually played, with a two-minute allowance; months he was hurt do not count. One miss: his agent says so and his role satisfaction drops. Two in a row: the promise is broken. |
+| No-trade this season | Up to 4%, by how much he values security and loyalty | A hard block. The trade room refuses any deal that includes him until the season ends, and AI teams do not offer for him. |
+| Player option on the last season | The value the game already gives a player option | Written into the contract, as today |
+
+When you set a minutes promise, the page shows the coach's current projection for him, because the coach, not you, decides playing time game to game. A broken promise costs his contract and role satisfaction, moves the agency one step toward Strained, and starts his next talks at lower patience.
+
+"In the starting five" could be added later: the game lets you set the starters, so it can be checked. It is left out for now at the user's request.
+
+### 2.9 Endings and morale
+
+| Ending | When | What changes |
+|---|---|---|
+| **Signs happy** | No lowball during talks, and either you paid 2% or more over his number or his patience was still Open or better | Contract satisfaction up strongly, overall morale up a little; team morale up a little if he is one of your top five in minutes; agency one step warmer |
+| **Signs grudging** | He signed, but at his floor after long haggling, or after a lowball | Contract satisfaction down a little; his next talks start with less patience; agency unchanged |
+| **On hold** | Patience ran out while you bargained in his range, or a final offer in his range was refused | Talks reopen in 30 days, or on his deadline day if that comes first, with his number up 3%; contract satisfaction down a little |
+| **Over** | Patience ran out on a lowball, a final offer below his range was refused, or talks went on hold twice | Contract satisfaction down sharply; agency one step toward Strained. An extension candidate goes to free agency next summer (you keep his Bird rights). A free agent will not sign with you this summer. |
+
+**What reopens talks that are over** (the rows on the screen, each checkable):
+- A bigger role: his minutes over the last month are at least four above what they were when talks ended.
+- A deeper run: your team wins a playoff round it had not won when talks ended.
+- A clear overpay: an offer at least 15% over the top of his last range is always heard.
+- His market collapses: he calls you.
+
+**What morale does.** Today the game tracks morale (overall, role, team confidence, contract satisfaction) and shows it, but nothing reads it: not the game simulation, not player decisions. In this design it starts to matter inside the front office only: his contract and role satisfaction set his starting patience and nudge his number in later talks, and team morale is part of your team's pull. It does **not** change how anyone plays. Making morale affect games is an engine change with its own evidence question and both scorecards at stake, so it is left as a separate decision.
+
+### 2.10 Agencies (temporary)
+
+Four made-up agencies, assigned to each player by a fixed rule from his id so he always has the same one: Apex Sports Group (top dollar), Marquee Management (big markets), Banner Basketball (winning first), Cornerstone Sports (security).
+
+- **Style** changes manner, not the player: how fast they answer, how much they tell you when asked, how quickly patience wears. Top-dollar agencies answer slowly and tell you less; security-minded ones concede faster for extra years.
+- **Relationship** with each agency (New, Good, Strained) is stored per team and shared by all its clients. It moves on endings and broken promises, and it changes the width of the range and his starting patience.
+- Real agencies and client lists are a later data task.
+
+### 2.11 How much talking each player gets
+
+- **Full talks:** a player whose ask is $8M or more, or who is in your top eight in minutes.
+- **Short talks:** everyone else above the minimum. One offer, and he answers yes or with a single take-it-or-leave-it number.
+- **No talks:** a player who asks for about the minimum signs for it in one click.
+- A "have the assistant GM handle it, up to $X" button is planned for a later slice.
+
+### 2.12 Choices I made for the user (reversible)
+
+1. A happy signing needs a margin or a quick close (2.9). This is the central trade-off.
+2. The no-trade promise is a hard block and cannot be broken.
+3. The minutes promise is judged on minutes actually played, with the coach's projection shown when you make it.
+4. Morale affects later talks, not game results.
+5. His counter expires after seven days and league events can reprice him.
+6. In the free-agent room, rival bids will show the team and an interest level, not the exact salary. This changes an existing screen and is not built in the first pass.
+7. The parked price bugs are fixed inside the new rule (2.3): no fixed discount, and the pay-cut bar applies to you.
+8. AI teams keep their current rules (3.1).
+
+### 2.13 Paper check
+
+`scripts/research/contract_talks_sketch2.py` runs these rules over 30,000 made-up talks. It is not game code and the values are starting points.
+
+| Way of bargaining | Pays over his number | Happy | Grudging | On hold |
+|---|---|---|---|---|
+| Top of the range at once | 5.4% | 98% | 0% | 1% |
+| Ask, then offer high in the range | 2.0% | 85% | 11% | 4% |
+| Ask, haggle, take his counter once he is Cooling | 2.4% | 77% | 17% | 5% |
+| Squeeze until he is Short, then take his counter | 1.1% | 48% | 41% | 11% |
+| Squeeze and never take his counter | 1.0% | 43% | 34% | 23% |
+| Lowball | no deal | — | — | talks over every time |
+
+So squeezing saves about four points of salary against paying the top of the range, and costs a happy player half the time and the deal one time in five. Asking first is the efficient middle.
 
 ---
 
 ## 3. Effects
 
-### 3.1 AI negotiations
+### 3.1 AI teams
 
-**Proposed for the first version: AI teams keep their current rules.** Player-against-AI-team outcomes stay exactly as they are, so extension counts, payrolls and taxpayers do not move, and no random-number stream changes.
+AI teams keep their current rules in this build. Player-against-AI-team results, extension counts, payrolls and the random-number streams do not change, so neither scorecard can move. The user's price moves toward theirs: the same pay-cut bar, and the same team-context score instead of a fixed discount. A later slice measures the user's results against AI prices for the same players and decides whether AI teams should run the same talks.
 
-Two things move toward one rule for everyone:
-- Your extension price obeys the same pay-cut rule AI teams face (decision 2).
-- Your standing free-agent offer is settled by the same end-of-day rule as AI bids (2.5).
+### 3.2 Balance
 
-Later, and only if the measurement in slice 5 shows a clear gap either way, AI teams could run the same talks with a simple bidding habit. That would change AI results and needs its own approval.
-
-### 3.2 Game balance
-
-- **Your payroll rises to something like an AI team's.** Extensions move from 78-90% of ask toward 93-98%. Today, extending all nine eligible Indiana players at the shown price saves $22.5M a season against their asks; most of that goes away.
-- **Stars on large contracts can no longer be extended at half pay.** With the pay-cut rule, Haliburton and Towns wait for the re-signing window, where the top players ask a star price (the rule that has Jokic ask $61.8M). You keep Bird rights, so you can still pay him.
-- **Losing a player becomes possible through your own choices.** Two failed extension talks send him to free agency.
-- **Skill shows.** Careful bargaining lands a few percent above his number; today everyone lands exactly on it.
+- Your extensions cost more: from 78-90% of the ask to roughly 93-104%, depending on how you bargain and how your team pulls him.
+- Stars on large contracts can no longer be extended at half pay; with the pay-cut bar some wait for free agency, as they do on AI teams.
+- You can lose a player through your own bargaining.
+- Promises cost flexibility: a no-trade promise blocks the trade room for him for the season.
 
 ### 3.3 Project rules
 
-- **What you see matches what the engine uses.** The range always contains the real number, the dots are the real count, and a counter is an offer he really signs. A test checks each of these. Nothing shown is invented; some precision is withheld. This reverses one thing the "honest extensions" pass did on purpose (it printed the exact price), so I want your explicit yes.
-- **Scorecards.** AI rules do not change in slices 1-4, so the betting-odds test and the real-stat scorecard cannot move. Slice 5 confirms AI extensions and a simulated month are identical before and after.
-- **Speed.** No cost while simulating. The pages do the same work as now.
-- **Determinism.** His number and dots come from the save's seed, the player, the team and the window. No shared random stream is used.
+- **What you see matches what the engine uses:** tests check that the range contains his number, that the top of the range signs, that a standing counter signs, and that the patience word matches the hidden value.
+- **Speed:** the daily update touches only open talks (a handful). No cost to a simulated month worth measuring; the build confirms it.
+- **Determinism:** his number, patience, answer delays and concessions come from the save's seed, the player, the team and the talks' opening date. No shared random stream is used.
+- **Old saves:** talks start empty; nothing is migrated.
 
 ### 3.4 Known limits
 
-- His number is seeded, so reloading a save and replaying the talks shows the same answers. Someone who reloads can learn it.
-- A player who does arithmetic on the size of his counters can narrow the range faster than the page shows. Small random variation in the concessions blunts this; it does not remove it.
-- Offer sheets and staff hiring also print an exact price. Both are left as they are in this design.
+- Reloading a save replays the same hidden values.
+- Morale has no effect on games.
+- The old extension and offer actions stay on the server for now, for the text-mode game and for tests; the windowed game stops using them for extensions.
 
 ---
 
-## 4. Implementation plan (after approval)
+## 4. Build plan
 
-**Before starting:** Codex has uncommitted work on the extension page in its playtest worktree (`gui/app.js` extension functions, `gui/extension-window.css`, `app_actions.py`, `tests/honest_extensions.test.cjs`). Slices 2-4 touch the same code. They start after that work is merged, or Codex's task hands those functions over.
+Built by sub-agents, reviewed by the coordinator, in this order. One writer per set of files; no more than two heavy jobs on the laptop.
 
-| Slice | What | Files | Checks |
+| Slice | What | Files | Model |
 |---|---|---|---|
-| 1. Talks engine | His number, range, dots, responses, the talks record kept in the save. No screen changes and no behaviour change yet. A tuning script runs bargaining styles over real players and prints the table from 2.7. | New `src/nba_gm_data/contract_talks.py`, new `tests/test_contract_talks.py`, `scripts/research/` | Range always contains his number; top of range signs; a counter never rises and always signs; lowball costs two dots; same seed gives the same talks |
-| 2. Extensions | Submit goes through the talks. Pay-cut rule and context-based number. Page data drops the exact fields and gains range, dots, counter and history. Range band on the slider, a talks strip in place of "Will He Sign?". Text-mode room uses the same functions. | `app_actions.py` (extension room and submit), `play.py` (text-mode room), `gui/app.js` extension functions, `gui/extension-window.css`, extension tests | Updated payload and browser tests; play it in the preview game on a copied save |
-| 3. June re-signing window | The same one-on-one talks for your own free agents; failed talks send him to the market. | `play.py` and `app_actions.py` offer functions, `gui/app.js` offer builder | Free-agency room tests |
-| 4. Open market | Range in place of the exact price; rival bids without scores; talks per day; standing overnight offer that holds cap room; "Fits our room" filter on the range. | Same as slice 3, plus the end-of-day settlement in `play.py` | Free-agency bid tests; one summer played by hand |
-| 5. Tune and compare | Run the bargaining styles against what AI teams pay for the same players over two hands-off seasons on the Azure pool. Confirm AI results are identical before and after. Set the values in 2.7. | Scripts, the constants in `contract_talks.py` | Full suite; browser tests |
+| 1. Engine | The rules of part 2 for **extensions**: his number by length, range, patience, openings, exchange, promises' worth, endings, the talks record in the save. Two app actions: `contract_talks_room` (returns the data object documented at the top of `gui/contract-talks.js`) and `contract_talks_act` (open, offer, take his counter, final offer, step away). Daily update: answers due, counters expiring, league events, on-hold reopening. No-trade block in trade legality. Monthly minutes check. Morale and agency changes at endings. | New `contract_talks.py`; small hooks in `app_actions.py` (two actions and their dispatch), `save.py` (daily update, where expiring trade offers are handled), `transactions.py` (trade legality); new `tests/test_contract_talks.py` | Opus, high effort |
+| 2. Screen | Replace the mock-up's sample handlers with the two actions; show the tab for extension-eligible players without the demo flag and stop showing the old Contract Extension tab there; to-do row and assistant GM line when an answer arrives; keep `?talksdemo=1` working for screenshots | `gui/contract-talks.js`, `.css`, the guarded hook in `gui/app.js`, `tests/contract_talks.test.cjs` | Sonnet, medium effort |
+| 3. Review | Coordinator: read the diffs, run focused Python tests and the browser tests, play an extension through in the preview game, confirm a month of simulation is unchanged in speed and AI results | — | Coordinator |
+| Later | Your own free agents in June; open-market free agents (standing overnight offers, vague rival bids); short talks and the assistant GM handling small deals; tuning against AI prices; real agencies; text-mode game | | |
 
-Slices 1 and 5 are engine design work for the main model. Slices 2-4 are mostly screen work and can run on the cheaper model once slice 1 fixes the page data.
+Not in this build: any change to AI teams, to the free-agent room, or to how morale affects games.
 
-Slice 2 alone answers the complaint you raised and can ship before the rest.
-
-## 5. Decisions for you
-
-1. **The core mechanic:** range, dots and counters as in 2.1-2.4. *Recommended: yes.*
-2. **Pay-cut rule for your extensions**, the same one AI teams face. Stars on big deals then wait for the re-signing window. *Recommended: yes, and fix this even if you reject everything else.*
-3. **Your extension price moves from 78-90% of his ask to 86-100%**, driven by role, record and loyalty instead of a fixed per-player swing. *Recommended: yes.*
-4. **Standing overnight offers in free agency** (2.5). *Recommended: yes, as slice 4.*
-5. **AI teams keep their current rules for now**, with a measured comparison before any change. *Recommended: yes.*
-6. **Should a lowball to your own player cost him a little morale?** *Recommended: not in the first version. Keep the consequences inside the talks until you have played it.*
-7. **Withholding the exact price** reverses the "honest extensions" choice (3.3). *Needs your explicit yes.*
+Codex has uncommitted edits to the extension page's functions. Slice 2 does not edit those functions; it only changes which tab is shown.
