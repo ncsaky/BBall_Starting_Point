@@ -29,6 +29,8 @@ Status: **design for review. No game code changed.** Branch `claude/contract-neg
 - **Checked by the coordinator:** engine tests 32 pass; existing extension and AI-extension tests pass; browser tests 498 run, 497 pass, 1 skipped; a Josh Hart extension played on the real screen (ask, offer, counter, signed; contract and morale written); real day advances with talks open (the window closing ends talks cleanly).
 - **Not yet confirmed in a live run:** an answer that arrives a day or more after the offer (new saves start on the extension deadline day, when he answers at once; unit tests cover it); a broken no-trade promise on a real save through the trade room.
 - **Promise mark and trade warning (built 2026-11-29):** an amber mark after the name on the roster, trade lists and his page; a warning line in the trade room that does not block; a confirm line; a message after. A promise was broken in the preview game (Hart to Brooklyn) and another Banner Basketball client then showed Relationship: Broken. Browser tests 503 run, 502 pass, 1 skipped.
+- **Merged into main on 2026-11-29.**
+- **Lost from the old tab, to carry over:** the Contract Extension tab's analysis panels (ability projection through the contract, comparable contracts, succession) and its full cap table are not on the Contract talks tab.
 - **Still to do:** no comparable-deal dots (the server sends none yet); a player who waits for free agency still shows a range chart; accepting an incoming AI offer or a Finder deal that breaks a promise was not played (the Builder path was); June re-signing and open-market talks; short talks for small deals; tuning against AI prices. ("Every team is Strong" was checked and is accurate for Hart and McBride.)
 
 ## Objective and boundaries
