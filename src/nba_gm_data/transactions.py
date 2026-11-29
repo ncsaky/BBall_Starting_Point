@@ -1665,6 +1665,12 @@ def apply_trade_to_state(
                      if (item.get("proposal") or {}).get("id") == proposal_id or item.get("id") == proposal_id), None)
     result = _apply_trade_to_state(save, proposal_id, date, save_label=save_label, canonical=canonical, config=config,
                                    _full_reference=_full_reference)
+    if result.get("status") == "applied" and proposal and save.get("contract_talks"):
+        # CONTRACT-TALKS: trading a player the user promised not to trade breaks the promise (once), with its costs.
+        from .contract_talks import break_promises_for_trade
+        broken = break_promises_for_trade(save, proposal.get("proposal") or proposal, date, canonical)
+        if broken:
+            result["promises_broken"] = broken
     if proposal and proposal.get("market_deal"):
         from .trade_market import note_market_execution
         note_market_execution(save, proposal, result, date)

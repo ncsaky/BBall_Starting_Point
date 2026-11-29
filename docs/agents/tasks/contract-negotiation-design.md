@@ -196,7 +196,7 @@ For open-market free agents, rival bids are real bids. The offer builder shows t
 | Promise | Worth to him | How the game holds you to it |
 |---|---|---|
 | Minutes: "at least N a game" | Up to 6% of his number, by how much he values role and how far N is above what the coach would give him anyway. Promising what he would get regardless is worth almost nothing. | Checked each month on the minutes he actually played, with a two-minute allowance; months he was hurt do not count. One miss: his agent says so and his role satisfaction drops. Two in a row: the promise is broken. |
-| No-trade this season | Up to 4%, by how much he values security and loyalty | A hard block. The trade room refuses any deal that includes him until the season ends, and AI teams do not offer for him. |
+| No-trade this season | Up to 4%, by how much he values security and loyalty | **Not a block** (user, 2026-11-29: "let the user make the choice"). He carries a mark, and the trade room warns you when he is picked as an asset. Trading him anyway breaks the promise: the locker room's morale drops, every teammate's confidence in the team drops, and the relationship with his agency is broken until the end of the following season (its other clients start talks colder and tell you nothing when asked). AI teams may still offer for him; the offer carries the same warning. |
 | Player option on the last season | The value the game already gives a player option | Written into the contract, as today |
 
 When you set a minutes promise, the page shows the coach's current projection for him, because the coach, not you, decides playing time game to game. A broken promise costs his contract and role satisfaction, moves the agency one step toward Strained, and starts his next talks at lower patience.
@@ -238,7 +238,7 @@ Four made-up agencies, assigned to each player by a fixed rule from his id so he
 ### 2.12 Choices I made for the user (reversible)
 
 1. A happy signing needs a margin or a quick close (2.9). This is the central trade-off.
-2. The no-trade promise is a hard block and cannot be broken.
+2. ~~The no-trade promise is a hard block.~~ Reversed by the user on 2026-11-29: it can be broken, with a warning first and real consequences after (2.8).
 3. The minutes promise is judged on minutes actually played, with the coach's projection shown when you make it.
 4. Morale affects later talks, not game results.
 5. His counter expires after seven days and league events can reprice him.
@@ -274,7 +274,7 @@ AI teams keep their current rules in this build. Player-against-AI-team results,
 - Your extensions cost more: from 78-90% of the ask to roughly 93-104%, depending on how you bargain and how your team pulls him.
 - Stars on large contracts can no longer be extended at half pay; with the pay-cut bar some wait for free agency, as they do on AI teams.
 - You can lose a player through your own bargaining.
-- Promises cost flexibility: a no-trade promise blocks the trade room for him for the season.
+- Promises cost flexibility: trading a player you promised not to trade is allowed but costs locker-room morale and the agency.
 
 ### 3.3 Project rules
 

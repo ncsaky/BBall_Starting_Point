@@ -2076,6 +2076,8 @@ def advance_save(
                 break
             advance_lifecycle_to(canonical, save, through_date, effective_seed, root)
             set_save_date_phase(save, through_date)
+            from .contract_talks import daily_update as contract_talks_day
+            contract_talks_day(canonical, save, through_date)   # CONTRACT-TALKS: playoff days too
             day_result = {"ai_applied_count": 0, "inseason_free_agent_signings": 0}
         else:
             day_result = runtime_state.advance_day(root, canonical, save_path, save, current, through_date, effective_seed)
@@ -2420,6 +2422,10 @@ def advance_save_day(
     roster_overrides_before = dict(save.get("roster_overrides") or {})
     contract_overrides_before = deepcopy(save.get("contract_overrides") or {})
     free_agents_before = tuple(save.get("free_agent_player_ids") or [])
+    # CONTRACT-TALKS: the user's talks and promises (after the snapshots, so an extension he agrees to today counts
+    # as a contract change for the rest of the day's work).
+    from .contract_talks import daily_update as contract_talks_day
+    contract_talks_day(canonical, save, target)
     if save["state"]["phase"] in {"regular_season", "preseason"} and target[5:] in ROOKIE_OPTION_WINDOW:
         # FA-REAL slice 2: AI teams decide rookie-scale options on their deadline (October 31 or the next weekday);
         # the user's undecided ones lapse the day after it.
@@ -6568,6 +6574,8 @@ def queue_user_trade_offers(save: dict[str, Any], offers: list[dict[str, Any]], 
         if (queued_offer.get("offer_context") or {}).get("status") == "pending_user_review":
             pending_by_fingerprint.setdefault(trade_offer_fingerprint(queued_offer), queued_offer)
     queued = repeated = 0
+    from .contract_talks import promise_warnings
+    promises_live = bool(save.get("contract_talks"))
     for offer in offers:
         proposal_id = (offer.get("proposal") or {}).get("id") or offer.get("id")
         if not proposal_id or proposal_id in existing:
@@ -6587,9 +6595,12 @@ def queue_user_trade_offers(save: dict[str, Any], offers: list[dict[str, Any]], 
             existing.add(proposal_id)
             repeated += incoming_count
             continue
+        # CONTRACT-TALKS: an offer for a player you promised not to trade arrives as normal, with a warning.
+        warnings = promise_warnings(save, offer) if promises_live else []
         save["user_trade_offers"].append(
             {
                 **offer,
+                **({"promise_warnings": warnings} if warnings else {}),
                 "repeat_count": max(1, int(offer.get("repeat_count") or 1)),
                 "repeat_dates": list(offer.get("repeat_dates") or [date_value]),
                 "offer_context": {
