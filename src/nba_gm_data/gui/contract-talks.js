@@ -1,0 +1,742 @@
+/* Contract talks: front-end-only mock-up of the negotiation screen (design pass; sample data only).
+
+   WIRING SEAM (what a later pass connects to the server)
+   ------------------------------------------------------
+   ContractTalks.demoEnabled()          true with ?talksdemo=1 or localStorage.nbaGmTalksDemo === "1".
+   ContractTalks.pageMarkup(detail)     markup for the player page's "Contract talks" tab. It builds sample `talks` from
+                                        the open player (name, headshot, age, current contract) and renders them.
+   ContractTalks.attach(rootEl)         called after the page is in the DOM: finds each [data-ct-host] and mounts it with
+                                        the demo handlers. Safe to call again.
+   ContractTalks.mount(el, talks, handlers)
+                                        renders ONE plain `talks` object into el and wires the buttons to `handlers`.
+                                        Returns {update(nextTalks)}. Rendering reads only from `talks`.
+
+   talks = {
+     id, stage,                 // stage is a free label for the demo; the screen reads `status`
+     player:   {id, name, headshot, age, salary, years, team},
+     agency:   {id, name, style, mono, accent},
+     relationship: "New" | "Good" | "Strained",
+     also:     [{name, headshot}],          // other clients on the user's team (may be empty)
+     range:    {low, high},                 // the assistant GM's range for the length he prefers, millions
+     ask:      {aav, years} | null,         // his stated ask
+     counter:  {aav, years, promises[], minutes?} | null,
+     lastOffer:{aav, years, promises[], minutes?} | null,
+     minutes:  {now, min, max, step},       // his current minutes, and the limits of a minutes promise
+     priorities: [{key, label, value 0..1 | null}],   // null = not learned yet
+     leverage: 0..1,            // 0 = all with you, 1 = all with him
+     interested: ["MIA"],       // team abbreviations (logos)
+     mood: 0..4,                // his patience: Patient, Open, Cooling, Short, Done
+     headline: {text, tone},    // "Your turn", "Waiting for his answer", ... (tone: accent|warn|good|bad)
+     thread: [{kind:"day", label} | {kind:"agent"|"you", text, offer?:{aav,years,promises[],minutes?}, moodChange?:{dir:"up"|"down", mood}} | {kind:"wire", text, team}],
+     status: "before"|"open"|"waiting"|"on-hold"|"signed"|"over",
+     waiting:  {until} | null,  hold: {until} | null,
+     outcome:  null | {kind:"happy"|"grudging", headline, line, quote, morale:{player, locker}, fuse},
+     promises: ["No-trade this season", "Player option", "Minutes"],
+     capRows:  [{season, payroll, salary, taxRoom}],
+     comeBack: [{label, now, action: {label, call:"goTo"|"offer", arg} | null}],   // when status is "over"
+     brief:    {years, now, ask:{aav,years},
+                byYears:[{years, low, high, state:"open"|"preferred"|"no"}],
+                suitors:[{team, interest 1..3}], comparables:[{name, headshot, aav, years}]},
+     calendar: [{label, at 0..100, tone:"today"|"due"|"info"}],   // thin dated strip
+     replacement: {name, headshot} | null,  // his stand-in on your roster
+     deal:     {rows:[{season, salary}], promises:["28 minutes a game"]},     // once signed
+     payroll:  {seasons, rows:[{id, name, salary_by_year}], capByYear, payrollByYear, changedId, colorIds, scaleMaximum} | null,
+     assistant: "one short sentence"
+   }
+   handlers = {open(stance), offer(terms), acceptCounter(), finalOffer(terms), stepAway(), nextDay(), goTo(page)}
+   Each handler returns the next `talks` (or a promise of it; goTo may return nothing).
+   terms = {aav, years, promises[], minutes}.
+
+   The four-year payroll chart on a signed screen is the game's own salaryHorizonChart (app.js), reached as a global.
+*/
+(function () {
+  "use strict";
+
+  const STATES = ["before", "asked", "waiting", "counter", "rival", "warning", "signed-happy", "signed-grudging", "on-hold", "over"];
+  const MOODS = ["Patient", "Open", "Cooling", "Short", "Done"];
+  const MOOD_COLORS = ["#f3e3a0", "#f2c46d", "#ee9a55", "#e0614d", "#a82b2b"];
+  const MOOD_TEXT = ["#f3e3a0", "#f2c46d", "#ee9a55", "#ff7a6b", "#ff8f8f"];
+  const REL_TONE = {Good: "good", New: "accent", Strained: "warn"};
+  const INTEREST = {3: "Strong", 2: "Some", 1: "Watching"};
+  const AGENCIES = [
+    {id: "apex", name: "Apex Sports Group", style: "Top dollar", mono: "A", accent: "#ff8a5c"},
+    {id: "marquee", name: "Marquee Management", style: "Big markets", mono: "M", accent: "#c79bff"},
+    {id: "banner", name: "Banner Basketball", style: "Winning first", mono: "B", accent: "#86e0a2"},
+    {id: "cornerstone", name: "Cornerstone Sports", style: "Security", mono: "C", accent: "#7cc0ff"},
+  ];
+  const PROMISES = ["No-trade this season", "Player option", "Minutes"];
+  const PRIORITY_LABELS = [["money", "Money"], ["role", "Role"], ["winning", "Winning"], ["security", "Security"], ["loyalty", "Loyalty"], ["market", "Market"]];
+  const LANDS = [
+    {key: "below", label: "Below his range", tone: "bad"},
+    {key: "low", label: "Low", tone: "warn"},
+    {key: "fair", label: "Fair", tone: "accent"},
+    {key: "strong", label: "Strong", tone: "good"},
+  ];
+
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  const money = (v) => `$${Number(v).toFixed(1)}M`;
+  const contract = (aav, years) => `${money(aav)} × ${years}`;
+  const pct = (v) => `${(Math.max(0, Math.min(1, v)) * 100).toFixed(2)}%`;
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const reduced = () => { try { return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches; } catch { return false; } };
+
+  function demoEnabled() {
+    try { if (/[?&]talksdemo=1\b/.test(globalThis.location?.search || "")) return true; } catch { /* no location */ }
+    try { return globalThis.localStorage?.getItem("nbaGmTalksDemo") === "1"; } catch { return false; }
+  }
+  function requestedState() {
+    try { const m = /[?&]talks=([\w-]+)/.exec(globalThis.location?.search || ""); return m && STATES.includes(m[1]) ? m[1] : "before"; } catch { return "before"; }
+  }
+  function hashOf(text) { let h = 2166136261; for (const c of String(text)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+  const agencyFor = (id) => AGENCIES[hashOf(id) % AGENCIES.length];
+
+  // The small marks under an offer: what was promised ("28 min", "No-trade", "Player option").
+  function promiseMarks(o) {
+    return (o?.promises || []).map((p) => (p === "Minutes" ? `${o.minutes} min` : p === "No-trade this season" ? "No-trade" : p));
+  }
+
+  /* ---------- sample data (all numbers scaled from the open player's current salary) ---------- */
+  function context(detail) {
+    const id = detail?.player_id || detail?.id || detail?.name || "player";
+    const first = (detail?.salary_seasons || []).find((r) => Number(r.salary_millions) > 0);
+    const salary = Math.max(2, Number(first?.salary_millions) || 12);
+    const caps = detail?.cap_by_year ? Object.entries(detail.cap_by_year).slice(0, 4).map(([season, row]) => ({season, payroll: Number(row.cap_payroll_millions), taxRoom: Number(row.tax_space_millions)})) : [];
+    let also = [], comps = [], replacement = null, minutes = 28, payroll = null;
+    try {
+      const mine = (typeof state !== "undefined" ? state?.data?.dashboard?.rotation : null) || [];
+      const agency = agencyFor(id);
+      also = mine.filter((p) => p.id !== id && agencyFor(p.id).id === agency.id && p.headshot_url).slice(0, 2).map((p) => ({name: p.name, headshot: p.headshot_url}));
+      const pos = detail?.position;
+      const yrs = (p) => Object.values(p.salary_by_year || {}).filter((v) => Number(v) > 0).length;
+      const first1 = (p) => Number(Object.values(p.salary_by_year || {}).find((v) => Number(v) > 0)) || 0;
+      comps = mine.filter((p) => p.id !== id && p.headshot_url && Math.abs(first1(p) - salary) <= salary * 0.3 && first1(p) > 0).slice(0, 3)
+        .map((p) => ({name: p.name, headshot: p.headshot_url, aav: first1(p), years: Math.max(1, yrs(p))}));
+      const rep = mine.find((p) => p.id !== id && p.position === pos && p.headshot_url) || mine.find((p) => p.id !== id && p.headshot_url && String(p.position || "")[0] === String(pos || "")[0]);
+      replacement = rep ? {name: rep.name, headshot: rep.headshot_url} : null;
+      const me = mine.find((p) => p.id === id);
+      const m = Number(me?.display_mpg || me?.minutes_projection || me?.rotation_target_minutes);
+      if (Number.isFinite(m) && m > 0) minutes = Math.max(10, Math.min(36, Math.round(m / 2) * 2));
+      const seasons = Object.keys(detail?.cap_by_year || {}).sort().slice(0, 4);
+      if (seasons.length === 4 && mine.length) {
+        payroll = {seasons, capByYear: detail.cap_by_year, changedId: id, colorIds: mine.map((p) => String(p.id)).sort(),
+          rows: mine.filter((p) => p.salary_by_year).map((p) => ({id: p.id, name: p.name, salary_by_year: {...p.salary_by_year}})),
+          payrollByYear: Object.fromEntries(seasons.map((s) => [s, Number(detail.cap_by_year[s]?.salary_total_millions ?? detail.cap_by_year[s]?.cap_payroll_millions ?? 0)]))};
+      }
+    } catch { /* roster not reachable */ }
+    return {
+      id, salary, caps, also, comps, replacement, minutes, payroll, agency: agencyFor(id),
+      player: {id, name: detail?.name || "Player", headshot: detail?.headshot_url || "", age: detail?.age ?? null, salary, years: Number(detail?.contract_years) || 2, team: detail?.team?.abbrev || ""},
+      teamLogo: typeof teamLogoSrc === "function" ? teamLogoSrc : () => "",
+    };
+  }
+
+  function sample(name, ctx) {
+    const f = ctx.salary / 20, r1 = (v) => Math.round(v * f * 10) / 10;
+    const M = ctx.minutes;
+    const P = (key, value) => ({key, label: PRIORITY_LABELS.find((p) => p[0] === key)[1], value});
+    const prio = (known) => PRIORITY_LABELS.map(([key]) => P(key, known[key] ?? null));
+    const seasons = ctx.caps.length ? ctx.caps : ["26-27", "27-28", "28-29", "29-30"].map((season, i) => ({season, payroll: [222.4, 218.7, 142.0, 48.2][i], taxRoom: [-22.0, -11.2, 72.7, 174.1][i]}));
+    const short = (s) => String(s).replace(/^\d{2}(\d{2})-(\d{2})$/, "$1-$2");
+    const t = {
+      id: `${ctx.id}:${name}`, stage: name, player: ctx.player, agency: ctx.agency, also: ctx.also, interested: [],
+      relationship: "New", range: {low: r1(17), high: r1(23.2)}, ask: null, counter: null, lastOffer: null, minutes: {now: M, min: 10, max: 36, step: 2},
+      priorities: prio({money: 0.6}), leverage: 0.5, mood: 0, thread: [{kind: "day", label: "Oct 20"}], status: "open",
+      headline: {text: "Your turn", tone: "accent"},
+      waiting: null, hold: null, outcome: null, promises: PROMISES, assistant: "", capRows: [], replacement: ctx.replacement, calendar: [], deal: null, payroll: null,
+      comeBack: [
+        {label: "A bigger role", now: `${M} min now, wants ${Math.min(36, M + 4)}`, action: {label: "Minutes", call: "goTo", arg: "minutes"}},
+        {label: "A deeper playoff run", now: "Decided in May", action: null},
+        {label: "A clear overpay", now: `${money(r1(25))} or more`, action: {label: "Make that offer", call: "offer", arg: {aav: r1(25), years: 4, promises: [], minutes: M}}},
+      ],
+      brief: {years: 4, now: ctx.salary, ask: {aav: r1(21.8), years: 4},
+        byYears: [
+          {years: 1, low: r1(22.8), high: r1(25.2), state: "open"}, {years: 2, low: r1(20.8), high: r1(24.6), state: "open"},
+          {years: 3, low: r1(19), high: r1(23.6), state: "open"}, {years: 4, low: r1(17), high: r1(23.2), state: "preferred"},
+          {years: 5, low: null, high: null, state: "no"}],
+        suitors: [{team: "CHI", interest: 3}, {team: "PHX", interest: 2}, {team: "DEN", interest: 1}],
+        comparables: (ctx.comps.length >= 3 ? ctx.comps.map((c) => ({...c})) : [
+          {name: "D. Whitfield", headshot: "", aav: r1(21), years: 4}, {name: "R. Okafor", headshot: "", aav: r1(19.5), years: 3}, {name: "T. Lindqvist", headshot: "", aav: r1(23.4), years: 2}])},
+    };
+    t.interested = t.brief.suitors.map((x) => x.team);
+    const cal = (...items) => items.map(([label, at, tone]) => ({label, at, tone}));
+    const DEAD = ["Oct 31 deadline", 56, "due"], FA = ["Jun 30 free agent", 97, "info"];
+    const day = (label) => ({kind: "day", label});
+    const offerOf = (aav, years, promises = [], minutes = null) => ({aav: r1(aav), years, promises, ...(promises.includes("Minutes") ? {minutes: minutes ?? M} : {})});
+    const you = (text, aav, years, promises = [], minutes = null) => ({kind: "you", text, offer: offerOf(aav, years, promises, minutes)});
+    const agent = (text, offer) => ({kind: "agent", text, ...(offer ? {offer: offerOf(...offer)} : {})});
+    const asked = {money: 0.6, role: 0.92, security: 0.8};
+    const askLine = agent("He wants real minutes, and he wants four years. Money is third.");
+    const finish = () => {
+      const deal = t.counter || t.lastOffer || t.ask || {aav: r1(20), years: 4};
+      t.capRows = seasons.map((row, i) => ({season: short(row.season), payroll: row.payroll, taxRoom: row.taxRoom, salary: i < 2 ? (i === 0 ? ctx.salary : ctx.salary * 1.07) : (t.status === "signed" && t.outcome ? deal.aav : null)}));
+      return t;
+    };
+    switch (name) {
+      case "before":
+        t.status = "before"; t.headline = null;
+        t.assistant = "I would start by asking him what he wants.";
+        t.thread = [];
+        t.calendar = cal(["Oct 20", 3, "today"], DEAD, FA);
+        break;
+      case "asked":
+        t.priorities = prio(asked); t.range = {low: r1(17.5), high: r1(22.5)}; t.ask = {aav: r1(21.8), years: 4}; t.mood = 0; t.relationship = "Good";
+        t.thread = [day("Oct 20"), {kind: "you", text: "What does he want?"}, {...askLine, moodChange: {dir: "up", mood: 0}}];
+        t.calendar = cal(["Oct 20", 3, "today"], DEAD, FA);
+        t.assistant = "A fourth year costs less than more money.";
+        break;
+      case "waiting":
+        t.priorities = prio(asked); t.range = {low: r1(17.8), high: r1(22.2)}; t.ask = {aav: r1(21.8), years: 4}; t.lastOffer = offerOf(18, 3); t.mood = 1; t.leverage = 0.46; t.relationship = "Good";
+        t.status = "waiting"; t.waiting = {until: "Oct 22"}; t.headline = {text: "Waiting for his answer", tone: "warn"};
+        t.thread = [day("Oct 20"), {kind: "you", text: "What does he want?"}, askLine, you("Our offer.", 18, 3), agent("Three years doesn't work. We'll come back to you.")];
+        t.calendar = cal(["Oct 20", 3, "today"], ["Oct 22 answer", 27, "due"], DEAD, FA);
+        t.assistant = "Nothing to do until he answers.";
+        break;
+      case "counter":
+        t.priorities = prio(asked); t.range = {low: r1(18.8), high: r1(22)}; t.ask = {aav: r1(21.8), years: 4}; t.lastOffer = offerOf(18, 3);
+        t.counter = offerOf(21.5, 4, ["Minutes"], M + 2); t.mood = 2; t.leverage = 0.52; t.relationship = "Good";
+        t.headline = {text: "His counter is on the table", tone: "accent"};
+        t.thread = [day("Oct 20"), you("Our offer.", 18, 3), agent("Three years doesn't work. We'll come back to you."), day("Oct 22"), {kind: "wire", text: "A comparable forward signed for $21.0M × 4", team: "CHI"},
+          {kind: "agent", text: `${contract(t.counter.aav, 4)}, and ${M + 2} minutes a game.`, moodChange: {dir: "down", mood: 2}}];
+        t.calendar = cal(["Oct 22", 20, "today"], DEAD, FA);
+        t.assistant = "His number is within reach if he gets the minutes.";
+        break;
+      case "rival":
+        t.priorities = prio(asked); t.range = {low: r1(19.4), high: r1(21.8)}; t.ask = {aav: r1(21.8), years: 4}; t.lastOffer = offerOf(19.5, 4, ["Minutes"], M);
+        t.counter = offerOf(20.4, 4); t.mood = 1; t.leverage = 0.68; t.interested = [...t.interested, "MIA"]; t.relationship = "Good";
+        t.headline = {text: "His counter is on the table", tone: "accent"};
+        t.calendar = cal(["Oct 22", 20, "today"], DEAD, FA);
+        t.thread = [day("Oct 22"), {kind: "agent", text: `${contract(r1(21.5), 4)}, and ${M + 2} minutes a game.`}, you("Our offer.", 19.5, 4, ["Minutes"], M), {...agent("Closer. The promise helps.", [20.4, 4]), moodChange: {dir: "up", mood: 1}}, {kind: "wire", text: "Miami has asked about him", team: "MIA"}];
+        t.assistant = "Miami is circling. Closer now than later.";
+        break;
+      case "warning":
+        t.priorities = prio(asked); t.range = {low: r1(19.4), high: r1(21.8)}; t.ask = {aav: r1(21.8), years: 4}; t.lastOffer = offerOf(14.2, 2);
+        t.mood = 3; t.leverage = 0.6; t.relationship = "Strained"; t.headline = {text: "Final warning", tone: "bad"};
+        t.thread = [day("Oct 22"), you("Our offer.", 14.2, 2), {...agent("That's not serious. One more like that and he waits for July."), moodChange: {dir: "down", mood: 3}}];
+        t.calendar = cal(["Oct 22", 20, "today"], DEAD, FA);
+        t.assistant = "Another low offer will end the talks.";
+        break;
+      case "signed-happy":
+      case "signed-grudging": {
+        const happy = name === "signed-happy";
+        t.priorities = prio(asked); t.status = "signed"; t.ask = {aav: r1(21.8), years: 4}; t.range = {low: r1(19.4), high: r1(21.8)};
+        t.lastOffer = happy ? offerOf(20, 4, ["Minutes"], M) : offerOf(20.4, 4);
+        t.mood = happy ? 0 : 2; t.relationship = "Good"; t.leverage = happy ? 0.4 : 0.7; t.headline = {text: "Signed", tone: "good"};
+        if (!happy) t.interested = [...t.interested, "MIA"];
+        t.calendar = cal(["Oct 24 signed", 30, "today"], ["Oct 31 deadline", 70, "info"]);
+        const startY = Number(String(ctx.caps[0]?.season || "2026").slice(0, 4)) + 2 || 2028;
+        t.deal = {rows: [0, 1, 2, 3].map((i) => ({season: `${String(startY + i).slice(2)}-${String(startY + i + 1).slice(2)}`, salary: t.lastOffer.aav})), promises: happy ? [`${M} minutes a game`] : []};
+        t.outcome = {kind: happy ? "happy" : "grudging", headline: "EXTENSION SIGNED", line: `${contract(t.lastOffer.aav, 4)}${happy ? ` · ${M} minutes promised` : ""}`,
+          quote: happy ? "This is where I want to be." : "He signs. He thinks he left money on the table.", morale: happy ? {player: 0.7, locker: 0.25} : {player: -0.25, locker: 0}, fuse: !happy};
+        t.thread = [day("Oct 24"), agent(happy ? "We have a deal." : "We will take it.", [t.lastOffer.aav / f, 4, t.lastOffer.promises, t.lastOffer.minutes])];
+        t.assistant = happy ? "That is a good deal for both sides." : "He may remember this at the next one.";
+        if (ctx.payroll) {
+          const p = clone(ctx.payroll), row = p.rows.find((r) => r.id === p.changedId);
+          p.seasons.forEach((s, i) => {
+            const old = Number(row?.salary_by_year?.[s] || 0), now = i >= 2 ? t.lastOffer.aav : old;
+            if (row) row.salary_by_year[s] = now;
+            p.payrollByYear[s] = Math.max(0, p.payrollByYear[s] - old + now);
+          });
+          p.scaleMaximum = Math.max(1, ...p.seasons.map((s) => Math.max(p.payrollByYear[s], Number(p.capByYear[s]?.tax_line_millions || 0), Number(p.capByYear[s]?.hard_cap_millions || 0)))) * 1.06;
+          t.payroll = p;
+        }
+        break;
+      }
+      case "on-hold":
+        t.priorities = prio(asked); t.status = "on-hold"; t.hold = {until: "Jan 15"}; t.mood = 3; t.relationship = "Strained"; t.ask = {aav: r1(21.8), years: 4}; t.lastOffer = offerOf(17.4, 3);
+        t.headline = {text: "On hold until Jan 15", tone: "warn"};
+        t.thread = [day("Oct 22"), you("Our offer.", 17.4, 3), agent("We'll step back. Call us after the new year.")];
+        t.calendar = cal(["Oct 22", 12, "today"], ["Jan 15 reopen", 55, "due"], FA);
+        t.assistant = "He will pick this up again in January.";
+        break;
+      case "over":
+        t.priorities = prio(asked); t.status = "over"; t.mood = 4; t.relationship = "Strained"; t.leverage = 0.8; t.ask = {aav: r1(21.8), years: 4}; t.lastOffer = offerOf(14.8, 2);
+        t.headline = {text: "Talks are over", tone: "bad"};
+        t.thread = [day("Oct 22"), you("Our offer.", 14.2, 2), agent("That's not serious. One more like that and he waits for July."), day("Oct 24"), you("Our offer.", 14.8, 2), {...agent("We're done."), moodChange: {dir: "down", mood: 4}}];
+        t.calendar = cal(["Oct 24", 12, "today"], ["Oct 31 deadline", 45, "info"], ["Jun 30 free agent", 97, "due"]);
+        t.assistant = "He will test the market in July.";
+        break;
+      default: break;
+    }
+    t.capRows = [];
+    return finish();
+  }
+
+  /* ---------- derived reads ---------- */
+  // The range for a contract length: the preferred length follows the live estimate, the others his table.
+  function rangeFor(t, years) {
+    const e = t.brief?.byYears?.find((x) => x.years === years);
+    if (!e || e.state === "no" || e.state === "preferred" || e.low == null) return t.range;
+    return {low: e.low, high: e.high};
+  }
+  function domain(talks) {
+    const lows = [talks.range.low, ...(talks.brief?.byYears || []).map((e) => e.low).filter((v) => v != null)];
+    const highs = [talks.range.high, ...(talks.brief?.byYears || []).map((e) => e.high).filter((v) => v != null)];
+    const lo = Math.max(0.5, Math.min(...lows) * 0.8), hi = Math.max(...highs) * 1.06;
+    return {lo, hi, at: (v) => (v - lo) / (hi - lo)};
+  }
+  function landing(talks, terms) {
+    const {low, high} = rangeFor(talks, terms.years);
+    let v = terms.aav * (1 + 0.03 * (terms.promises || []).length);
+    if (talks.ask && terms.years !== talks.ask.years) v *= 0.98;
+    if (v < low) return LANDS[0];
+    if (v < low + (high - low) * 0.4) return LANDS[1];
+    if (v < high * 0.985) return LANDS[2];
+    return LANDS[3];
+  }
+  function geometry(talks) {
+    const d = domain(talks), g = {};
+    g.bandL = d.at(talks.range.low) * 100; g.bandW = (d.at(talks.range.high) - d.at(talks.range.low)) * 100;
+    g.leverage = talks.leverage * 100; g.mood = talks.mood;
+    g.prio = Object.fromEntries(talks.priorities.map((p) => [p.key, p.value]));
+    const c = (o) => (o ? Math.max(0, Math.min(100, d.at(o.aav) * 100)) : null);
+    g.marks = {ask: c(talks.ask), counter: c(talks.counter), last: c(talks.lastOffer)};
+    return g;
+  }
+  function bandGeo(t, years) {
+    const d = domain(t), r = rangeFor(t, years);
+    return {l: d.at(r.low) * 100, w: (d.at(r.high) - d.at(r.low)) * 100, low: r.low, high: r.high};
+  }
+  // The table: where you stand and where he stands.
+  function tableOf(t) {
+    const you = t.lastOffer || null;
+    const him = t.counter || (t.status === "signed" ? t.lastOffer : (t.lastOffer && t.ask ? {aav: t.ask.aav, years: t.ask.years, promises: []} : null));
+    let gap = "";
+    if (you && him) { const d = Math.abs(him.aav - you.aav); gap = d < 0.05 ? "Agreed" : `${money(d)} apart`; }
+    return {you, him, gap};
+  }
+
+  /* ---------- markup (reads only from `talks`) ---------- */
+  const moodMarker = (m) => `${(m * 20 + 10).toFixed(1)}%`;
+  // Positions on a track whose rail is inset 8px each side (so they line up with a native slider's thumb).
+  const at = (p) => `calc(8px + (100% - 16px) * ${(p / 100).toFixed(4)})`;
+  const span = (w) => `calc((100% - 16px) * ${(w / 100).toFixed(4)})`;
+  function monogram(agency, size = "") {
+    return `<span class="ct-mono ${size}" style="--ct-accent:${esc(agency.accent)}" aria-hidden="true">${esc(agency.mono)}</span>`;
+  }
+  function marksMarkup(marks) { return (marks || []).map((m) => `<span class="ct-mark"><i aria-hidden="true"></i>${esc(m)}</span>`).join(""); }
+  function offerLine(o) { return `<span class="ct-offer"><b>${esc(contract(o.aav, o.years))}</b>${marksMarkup(promiseMarks(o))}</span>`; }
+  const face = (who, cls = "") => (who.headshot ? `<img class="ct-face ${cls}" src="${esc(who.headshot)}" alt="${esc(who.name)}" title="${esc(who.name)}">` : `<span class="ct-face ct-face-blank ${cls}" title="${esc(who.name)}" aria-hidden="true">${esc(String(who.name || "?")[0])}</span>`);
+
+  function readMarkup(t, prev, logo) {
+    const g = geometry(t), p = prev ? geometry(prev) : g, animate = Boolean(prev);
+    const fills = t.priorities.map((pr) => {
+      const was = animate ? p.prio[pr.key] : pr.value, known = pr.value != null;
+      const from = was == null ? 0 : was;
+      return `<div class="ct-prio${known ? "" : " is-unknown"}" data-ct-prio="${esc(pr.key)}"><span class="ct-prio-name">${esc(pr.label)}</span><span class="ct-prio-bar"><i data-ct-to="width:${known ? pct(pr.value) : "0%"}" style="width:${pct(from)}"></i></span><span class="ct-prio-q${known ? "" : " is-on"}" aria-hidden="${known}">?</span></div>`;
+    }).join("");
+    const also = t.also?.length ? `<div class="ct-also"><span>Also represents</span>${t.also.map((a) => face(a)).join("")}</div>` : "";
+    const teams = t.interested.map((a, i) => logo(a) ? `<img class="ct-logo${prev && !prev.interested.includes(a) ? " is-new" : ""}" style="--i:${i}" src="${esc(logo(a))}" alt="${esc(a)}" title="${esc(a)} is interested">` : "").join("");
+    const mine = t.replacement ? face(t.replacement, "is-rep") : "";
+    return `<section class="ct-col ct-read" aria-label="The read">
+      <h4 class="ct-h">The read</h4>
+      <div class="ct-agency">${monogram(t.agency)}<div class="ct-agency-text"><strong>${esc(t.agency.name)}</strong><span>${esc(t.agency.style)}</span></div></div>
+      <div class="ct-relrow"><span>Relationship</span><b class="ct-status is-${REL_TONE[t.relationship] || "accent"}"><i aria-hidden="true"></i>${esc(t.relationship)}</b></div>
+      ${also}
+      <h4 class="ct-h">What matters to him</h4>
+      <div class="ct-prios">${fills}</div>
+      <h4 class="ct-h">Leverage</h4>
+      <div class="ct-tug" role="img" aria-label="Leverage"><span class="ct-tug-l">You</span>
+        <span class="ct-tug-track"><i class="ct-tug-you" data-ct-to="width:${g.leverage.toFixed(2)}%" style="width:${p.leverage.toFixed(2)}%"></i><b class="ct-tug-dot" data-ct-to="left:${g.leverage.toFixed(2)}%" style="left:${p.leverage.toFixed(2)}%"></b></span>
+        <span class="ct-tug-r">Him</span></div>
+      <div class="ct-tug-under"><div class="ct-mine">${mine}</div><div class="ct-teams">${teams}</div></div>
+    </section>`;
+  }
+
+  function moodMarkup(t, prev) {
+    const steps = MOODS.map((m, i) => `<span class="ct-step${i === t.mood ? " is-now" : ""}" style="--tint:${MOOD_COLORS[i]}"><i></i><em>${m}</em></span>`).join("");
+    const worse = prev && t.mood > prev.mood;
+    return `<div class="ct-patience"><span class="ct-patience-title">His patience</span><div class="ct-mood${worse ? " is-worse" : ""}${t.mood >= 3 ? " is-hot" : ""}" style="--now:${MOOD_COLORS[t.mood]}" role="img" aria-label="His patience: ${MOODS[t.mood]}">
+      <b class="ct-mood-dot" data-ct-to="left:${moodMarker(t.mood)}" style="left:${moodMarker(prev ? prev.mood : t.mood)}"></b>${steps}</div></div>`;
+  }
+
+  function calendarMarkup(t) {
+    const dots = (t.calendar || []).map((c) => `<span class="ct-cal-dot is-${esc(c.tone)}${c.at < 10 ? " is-first" : c.at > 90 ? " is-last" : ""}" role="listitem" style="left:${Number(c.at)}%">${c.tone === "today" ? `<u>Today</u>` : ""}<i></i><em>${esc(c.label)}</em></span>`).join("");
+    return `<div class="ct-cal" role="list" aria-label="Dates"><span class="ct-cal-line"></span>${dots}</div>`;
+  }
+
+  // Where are we: one plain headline, then the table (you, the gap, him).
+  function statusMarkup(t) {
+    if (!t.headline) return "";
+    const tb = tableOf(t);
+    const side = (who, o) => `<div class="ct-side is-${who === "You" ? "you" : "him"}"><span class="ct-who">${who}</span>${o ? `<b class="ct-fig">${esc(contract(o.aav, o.years))}</b><span class="ct-sidemarks">${marksMarkup(promiseMarks(o))}</span>` : `<b class="ct-fig is-none">—</b>`}</div>`;
+    return `<div class="ct-status-block"><h3 class="ct-state-head is-${esc(t.headline.tone)}"><i aria-hidden="true"></i>${esc(t.headline.text)}</h3>
+      <div class="ct-table">${side("You", tb.you)}<div class="ct-gap">${esc(tb.gap)}</div>${side("Him", tb.him)}</div></div>`;
+  }
+
+  function entryMarkup(e, t, logo, i, fresh) {
+    const cls = `ct-e${fresh ? " is-new" : ""}`, st = `style="--i:${i}"`;
+    if (e.kind === "day") return `<div class="${cls} ct-day" ${st}><span>${esc(e.label)}</span><i></i></div>`;
+    if (e.kind === "wire") return `<div class="${cls} ct-wire" ${st}>${logo(e.team) ? `<img src="${esc(logo(e.team))}" alt="${esc(e.team)}">` : `<i class="ct-pause" aria-hidden="true"></i>`}<span>${esc(e.text)}</span></div>`;
+    const mc = e.moodChange ? `<span class="ct-moodmark" style="color:${MOOD_TEXT[e.moodChange.mood]}"><b aria-hidden="true">${e.moodChange.dir === "down" ? "▼" : "▲"}</b>${MOODS[e.moodChange.mood]}</span>` : "";
+    const body = `${e.text ? `<p>${esc(e.text)}</p>` : ""}${e.offer ? offerLine(e.offer) : ""}${mc}`;
+    if (e.kind === "you") return `<div class="${cls} ct-msg is-you" ${st}><div class="ct-bubble">${body}</div>${logo(t.player.team) ? `<img class="ct-me" src="${esc(logo(t.player.team))}" alt="">` : ""}</div>`;
+    return `<div class="${cls} ct-msg is-agent" ${st}>${monogram(t.agency, "is-small")}<div class="ct-bubble">${body}</div></div>`;
+  }
+  function typingMarkup(t) { return `<div class="ct-e is-new ct-msg is-agent ct-typing" style="--i:0">${monogram(t.agency, "is-small")}<div class="ct-bubble"><span class="ct-dots" aria-label="Typing"><i></i><i></i><i></i></span></div></div>`; }
+
+  function initialDraft(t) {
+    const o = t.lastOffer || t.counter;
+    const years = o?.years || t.ask?.years || 3;
+    return {aav: o ? o.aav : Math.round((t.range.low + t.range.high) / 2 * 10) / 10, years, promises: [...(t.lastOffer?.promises || [])], minutes: t.lastOffer?.minutes ?? t.minutes?.now ?? 28};
+  }
+
+  // A track with the range band, dated marks above it (a label moves to another row when it is within `gap`% of
+  // the one before) and, when `ends` is set, the band's low and high values under it.
+  function labelsRows(marks, gap) {
+    const rows = [-99, -99, -99];
+    return marks.filter((m) => m.v != null).sort((a, b) => a.v - b.v).map((m) => {
+      let r = rows.findIndex((last) => m.v - last >= gap);
+      if (r < 0) r = 2;
+      rows[r] = m.v;
+      return {...m, row: r};
+    });
+  }
+  function trackMarkup(t, prev, years, marks, o = {}) {
+    const g = geometry(t), p = prev ? geometry(prev) : g, d = domain(t);
+    const b = bandGeo(t, years), pb = prev ? bandGeo(prev, years) : b;
+    const labels = labelsRows(marks.map((m) => ({...m, v: m.v == null ? null : Math.max(0, Math.min(100, d.at(m.v) * 100))})), o.gap || 18);
+    const was = (k) => (prev && p.marks[k] != null ? p.marks[k] : null);
+    // A label under a higher label's line leans away from it, so no line runs through any text.
+    const near = (a, c) => Math.abs(a.v - c.v) < (o.gap || 18);
+    const ticks = labels.map((m) => {
+      const rightHigher = labels.some((x) => x !== m && x.v >= m.v && x.row > m.row && near(x, m));
+      const leftHigher = labels.some((x) => x !== m && x.v < m.v && x.row > m.row && near(x, m));
+      const lean = m.v < 12 ? " is-lean-right" : m.v > 88 ? " is-lean-left" : rightHigher && !leftHigher ? " is-lean-left" : leftHigher && !rightHigher ? " is-lean-right" : "";
+      const from = was(m.key) ?? m.v;
+      return `<span class="ct-tick is-${m.key}${lean}" style="--lt:${(2 - m.row) * 14}px;left:${at(from)}" data-ct-to="left:${at(m.v)}"><i></i><em>${esc(m.n)}</em></span>`;
+    }).join("");
+    const ends = `<span class="ct-end" data-ct-end="low" style="left:${at(pb.l)}" data-ct-to="left:${at(b.l)}">${esc(money(b.low))}</span><span class="ct-end" data-ct-end="high" style="left:${at(pb.l + pb.w)}" data-ct-to="left:${at(b.l + b.w)}">${esc(money(b.high))}</span>`;
+    return `<div class="ct-track"><span class="ct-rail"></span><i class="ct-band" data-ct-to="left:${at(b.l)};width:${span(b.w)}" style="left:${at(pb.l)};width:${span(pb.w)}"></i>${ticks}${ends}${o.input || ""}</div>`;
+  }
+
+  // "What he'd sign for": a range per contract length on one dollar axis, his salary now, comparable deals as dots.
+  function chartMarkup(t) {
+    const b = t.brief, rows = b.byYears;
+    const lows = rows.map((r) => r.low).filter((v) => v != null), highs = rows.map((r) => r.high).filter((v) => v != null);
+    const spanAll = Math.max(...highs) - Math.min(...lows);
+    const step = [1, 2, 5, 10, 20].find((s) => (spanAll * 1.4) / s <= 5) || 20;
+    const lo = Math.floor(Math.min(...lows, b.now) * 0.9 / step) * step, hi = Math.ceil(Math.max(...highs) * 1.04 / step) * step;
+    const x = (v) => ((v - lo) / (hi - lo)) * 100;
+    const ticks = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(v);
+    const LAB = 52, pos = (p) => `calc(${LAB}px + (100% - ${LAB}px) * ${(p / 100).toFixed(4)})`;
+    const rowHtml = rows.map((r) => {
+      const label = `${r.years} ${r.years === 1 ? "yr" : "yrs"}`;
+      if (r.state === "no") return `<div class="ct-crow is-no"><span class="ct-clab">${label}</span><div class="ct-ctrack"><span class="ct-cno">Not interested</span></div></div>`;
+      const dots = b.comparables.filter((c) => c.years === r.years && c.aav >= lo && c.aav <= hi).map((c) => `<i class="ct-cdot" style="left:${x(c.aav).toFixed(2)}%" title="${esc(`${c.name} ${contract(c.aav, c.years)}`)}"></i>`).join("");
+      const l = x(r.low), w = x(r.high) - x(r.low);
+      return `<div class="ct-crow is-${r.state}"><span class="ct-clab">${label}</span><div class="ct-ctrack"><i class="ct-cband" title="${esc(`${money(r.low)} to ${money(r.high)}`)}" style="left:${l.toFixed(2)}%;width:${w.toFixed(2)}%"></i>${r.state === "preferred" ? `<em class="ct-pref" style="left:calc(${(l + w).toFixed(2)}% + 8px)">Prefers</em>` : ""}${dots}</div></div>`;
+    }).join("");
+    const axis = ticks.map((v) => `<span class="${x(v) > 93 ? "is-end" : ""}" style="left:${pos(x(v))}">$${v}M</span>`).join("");
+    const grid = ticks.map((v) => `<i class="ct-cgrid" style="left:${pos(x(v))}"></i>`).join("");
+    return `<div class="ct-chart"><div class="ct-subrow"><h4 class="ct-sub">What he'd sign for</h4><span class="ct-legend"><i aria-hidden="true"></i>Comparable deals</span></div>
+      <div class="ct-cplot">${grid}<span class="ct-cnow" style="left:${pos(x(b.now))}"><em>Now ${esc(money(b.now))}</em></span>${rowHtml}<div class="ct-caxis">${axis}</div></div></div>`;
+  }
+
+  function briefMarkup(t, prev, logo) {
+    const b = t.brief;
+    const suitors = `<div class="ct-subrow"><h4 class="ct-sub">Who else wants him</h4></div><div class="ct-suitors">${b.suitors.map((s) => `<span class="ct-suitor">${logo(s.team) ? `<img src="${esc(logo(s.team))}" alt="">` : ""}<span class="ct-suitor-text"><b>${esc(s.team)}</b><span class="ct-interest" role="img" aria-label="${esc(INTEREST[s.interest])}">${[1, 2, 3].map((n) => `<i class="${n <= s.interest ? "is-on" : ""}"></i>`).join("")}<em>${esc(INTEREST[s.interest])}</em></span></span></span>`).join("")}</div>`;
+    return `<div class="ct-brief">${chartMarkup(t)}${suitors}</div>`;
+  }
+
+  const VISIBLE = 3;
+  function threadMarkup(t, prev, logo, view, typing) {
+    if (!t.thread.length && t.brief) return briefMarkup(t, prev, logo);
+    const real = t.thread.map((e, i) => ({e, i})).filter((x) => x.e.kind !== "day");
+    const cut = Math.max(0, real.length - VISIBLE);
+    let firstShown = cut ? real[cut].i : 0;
+    if (firstShown > 0 && t.thread[firstShown - 1].kind === "day") firstShown -= 1;
+    const showing = view === "earlier" ? t.thread.slice(0, firstShown) : t.thread.slice(firstShown);
+    const oldLen = prev ? prev.thread.length : t.thread.length;
+    let fresh = 0;
+    const items = showing.map((e, k) => {
+      const absolute = view === "earlier" ? k : firstShown + k;
+      const isNew = prev && absolute >= oldLen;
+      return entryMarkup(e, t, logo, isNew ? fresh++ : 0, isNew);
+    });
+    const hidden = t.thread.slice(0, firstShown).filter((e) => e.kind !== "day").length;
+    const pill = cut ? `<button type="button" class="ct-pillbtn" data-ct-earlier="${view === "earlier" ? "latest" : "earlier"}">${view === "earlier" ? "Latest" : `Earlier (${hidden})`}</button>` : "";
+    let foot = "";
+    if (t.status === "waiting" && t.waiting) foot = `<div class="ct-e ct-wait ${prev ? "is-new" : ""}"><i aria-hidden="true"></i><span>Answer by ${esc(t.waiting.until)}</span></div>`;
+    return `<div class="ct-thread-body${t.status === "on-hold" || t.status === "over" ? " is-dim" : ""}">${pill}${items.join("")}${typing ? typingMarkup(t) : ""}</div>${foot}`;
+  }
+
+  function payrollMarkup(t) {
+    const fn = globalThis.salaryHorizonChart;
+    if (typeof fn !== "function" || !t.payroll) return "";
+    const p = t.payroll;
+    return `<div class="ct-payroll">${fn({seasons: p.seasons, rows: p.rows, capByYear: p.capByYear, payrollByYear: p.payrollByYear, scaleMaximum: p.scaleMaximum, colorPlayerIds: p.colorIds, markIds: {[p.changedId]: "is-new"}})}</div>`;
+  }
+
+  function bannerMarkup(t) {
+    const o = t.outcome, m = o.morale;
+    const bar = (label, v) => `<div class="ct-morale-row"><span>${label}</span><span class="ct-div"><i class="ct-div-mid"></i><b class="${v < 0 ? "is-down" : v > 0 ? "is-up" : ""}" style="--v:${Math.abs(v)};--side:${v < 0 ? -1 : 1}"></b></span></div>`;
+    const deal = t.deal || {rows: [], promises: []};
+    return {
+      centre: `<div class="ct-banner is-${o.kind}"><div class="ct-photo">${t.player.headshot ? `<img src="${esc(t.player.headshot)}" alt="${esc(t.player.name)}">` : ""}</div>
+        <div class="ct-headline"><strong>${esc(o.headline)}</strong><span>${esc(o.line)}</span></div></div><p class="ct-quote">${esc(o.quote)}</p>`,
+      deal: `<div class="ct-deal">${deal.rows.map((r) => `<div class="ct-deal-row"><span>${esc(r.season)}</span><b>${esc(money(r.salary))}</b></div>`).join("")}</div>${deal.promises.length ? `<div class="ct-kept">${deal.promises.map((x) => `<span><b aria-hidden="true">✓</b>${esc(x)}</span>`).join("")}</div>` : ""}`,
+      morale: `<div class="ct-morale-col"><h4 class="ct-sub">Morale</h4><div class="ct-morale">${bar("His morale", m.player)}${bar("Locker room", m.locker)}</div>${o.fuse ? `<div class="ct-fuse"><i aria-hidden="true"></i>Shorter fuse next time</div>` : ""}</div>`,
+    };
+  }
+
+  function capMarkup(t) {
+    const cell = (v) => (v == null ? "—" : money(v));
+    return `<table class="ct-cap"><thead><tr><th>Season</th><th>Payroll</th><th>His salary</th><th>Tax room</th></tr></thead><tbody>${t.capRows.map((r) => `<tr><td>${esc(r.season)}</td><td>${cell(r.payroll)}</td><td>${cell(r.salary)}</td><td class="${r.taxRoom < 0 ? "is-neg" : ""}">${r.taxRoom == null ? "—" : `${r.taxRoom < 0 ? "−" : "+"}$${Math.abs(r.taxRoom).toFixed(1)}M`}</td></tr>`).join("")}</tbody></table>`;
+  }
+
+  function dots(items) {
+    return items.map(([tone, text]) => `<span class="ct-fx"><i class="is-${tone}" aria-hidden="true"></i>${esc(text)}</span>`).join("");
+  }
+  const OPENINGS = [
+    {key: "ask", title: "Ask what he wants", fx: [["good", "Learn priorities"], ["warn", "Uses a little patience"]]},
+    {key: "offer", title: "Make an offer", fx: [["accent", "You set the number"], ["accent", "He may counter"]]},
+    {key: "final", title: "Final offer", fx: [["bad", "No counter"], ["bad", "May end talks"]]},
+    {key: "wait", title: "Wait for his call", fx: [["good", "He may come down"], ["bad", "He may feel unwanted"]]},
+  ];
+
+  function moveMarkup(t, prev, ui, logo) {
+    const ended = t.status === "signed" || t.status === "on-hold" || t.status === "over";
+    const tabs = ended ? "" : `<div class="ct-long" data-ct-long="2" style="--n:2;--k:${ui.tab === "cap" ? 1 : 0}"><i class="ct-thumb"></i>${["offer", "cap"].map((k) => `<button type="button" role="tab" data-ct-tab="${k}" aria-selected="${ui.tab === k}">${k === "offer" ? "Offer" : "Cap"}</button>`).join("")}</div>`;
+    const head = `<div class="ct-head"><h4 class="ct-h">${t.status === "signed" ? "The deal" : "Your move"}</h4>${tabs}</div>`;
+    const gm = `<p class="ct-gm"><b aria-hidden="true">GM</b><span>${esc(t.assistant)}</span></p>`;
+    const cap = ended ? "" : `<div class="ct-pane" data-ct-pane="cap"${ui.tab === "cap" ? "" : " hidden"}>${capMarkup(t)}</div>`;
+    let offer = "";
+    if (t.status === "signed") {
+      const b = bannerMarkup(t);
+      return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer">${b.deal}<div class="ct-signed-lower">${payrollMarkup(t)}${b.morale}</div></div>${gm}</section>`;
+    }
+    if (t.status === "over") {
+      offer = `<h4 class="ct-sub">What would bring him back</h4><div class="ct-back">${t.comeBack.map((c, i) => `<div class="ct-back-row" data-ct-back-row="${i}"><span class="ct-back-text"><strong>${esc(c.label)}</strong><span>${esc(c.now)}</span></span>${c.action ? `<button type="button" class="ct-small" data-ct-back="${i}">${esc(c.action.label)}</button>` : ""}</div>`).join("")}</div>`;
+    } else if (t.status === "on-hold") {
+      offer = `<button type="button" class="ct-main" data-ct-act="nextDay">Reopen on ${esc(t.hold.until)}</button>`;
+    } else if (t.status === "before" && ui.stance === "none") {
+      offer = `<div class="ct-open">${OPENINGS.map((o, i) => `<div class="ct-open-row"><button type="button" class="${i === 0 ? "ct-main" : "ct-pill"}" data-ct-open="${o.key}">${o.title}</button><span class="ct-fxs">${dots(o.fx)}</span></div>`).join("")}</div>`;
+    } else {
+      const d = domain(t), draft = ui.draft, land = landing(t, draft), waiting = t.status === "waiting";
+      const sec = [];
+      if (t.counter && !waiting) sec.push(`<button type="button" class="ct-text" data-ct-act="accept">Take his ${esc(contract(t.counter.aav, t.counter.years))}</button>`);
+      if (!waiting) sec.push(`<button type="button" class="ct-text" data-ct-act="final">Make it final</button>`);
+      sec.push(`<button type="button" class="ct-text" data-ct-act="away">Step away</button>`);
+      const input = `<input type="range" min="${d.lo.toFixed(2)}" max="${d.hi.toFixed(2)}" step="0.1" value="${draft.aav.toFixed(1)}" data-ct-range aria-label="Salary per season, in millions" ${waiting ? "disabled" : ""}>`;
+      const track = trackMarkup(t, prev, draft.years, [{key: "ask", n: "His ask", v: t.ask?.aav ?? null}, {key: "counter", n: "Counter", v: t.counter?.aav ?? null}, {key: "last", n: "Your last", v: t.lastOffer?.aav ?? null}], {input, gap: 19});
+      const mn = t.minutes || {now: 28, min: 10, max: 36, step: 2}, minutesOn = draft.promises.includes("Minutes");
+      const toggles = t.promises.filter((pr) => pr !== "Minutes").map((pr) => `<button type="button" class="ct-toggle${draft.promises.includes(pr) ? " is-on" : ""}" data-ct-promise="${esc(pr)}" aria-pressed="${draft.promises.includes(pr)}" ${waiting ? "disabled" : ""}>${esc(pr)}</button>`).join("");
+      const yearBtns = [1, 2, 3, 4, 5].map((y) => { const no = t.brief?.byYears?.find((e) => e.years === y)?.state === "no"; return `<button type="button" role="radio" data-ct-year="${y}" aria-checked="${draft.years === y}" ${waiting || no ? "disabled" : ""}${no ? ' title="Not interested"' : ""}>${y}</button>`; }).join("");
+      offer = `<div class="ct-form${waiting ? " is-waiting" : ""}" data-ct-form>
+        <div class="ct-field"><label class="ct-label" for="ctAav">Salary</label>
+          <div class="ct-salary"><span class="ct-box"><b>$</b><input id="ctAav" type="number" step="0.1" min="${d.lo.toFixed(1)}" max="${d.hi.toFixed(1)}" value="${draft.aav.toFixed(1)}" data-ct-aav ${waiting ? "disabled" : ""}><b>M</b></span>
+          <span class="ct-total" data-ct-total>${esc(contract(draft.aav, draft.years))}</span></div>
+          ${track}</div>
+        <div class="ct-field ct-years"><span class="ct-label" id="ctYears">Years</span><div class="ct-long" data-ct-years style="--n:5;--k:${draft.years - 1}" role="radiogroup" aria-labelledby="ctYears"><i class="ct-thumb"></i>${yearBtns}</div></div>
+        <div class="ct-field"><span class="ct-label">Promises</span><div class="ct-promises">${toggles}
+          <button type="button" class="ct-toggle${minutesOn ? " is-on" : ""}" data-ct-promise="Minutes" aria-pressed="${minutesOn}" ${waiting ? "disabled" : ""}>Minutes</button>
+          <div class="ct-mins"${minutesOn ? "" : " hidden"}><span>At least <b data-ct-mins-val>${draft.minutes}</b> min a game</span><input type="range" min="${mn.min}" max="${mn.max}" step="${mn.step}" value="${draft.minutes}" data-ct-mins aria-label="Minutes a game" ${waiting ? "disabled" : ""}></div></div></div>
+        <div class="ct-lands" data-ct-lands><span class="ct-label">How it lands</span><span class="ct-land is-${land.tone}"><i aria-hidden="true"></i><b>${land.label}</b></span></div>
+        ${waiting ? `<button type="button" class="ct-main" data-ct-act="nextDay">Wait until ${esc(t.waiting.until)}</button>` : `<button type="button" class="ct-main" data-ct-act="send">${ui.stance === "final" ? "Send final offer" : "Send offer"}</button>`}
+        <div class="ct-secondary">${sec.join("")}</div></div>`;
+    }
+    return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer"${ui.tab === "cap" ? " hidden" : ""}>${offer}</div>${cap}${t.status === "over" || t.status === "on-hold" ? "" : gm}</section>`;
+  }
+
+  function shell(t, prev, ui, logo, typing) {
+    const signed = t.status === "signed" ? bannerMarkup(t) : null;
+    return `<div class="ct" data-ct-status="${esc(t.status)}" data-ct-stage="${esc(t.stage || "")}">
+      ${readMarkup(t, prev, logo)}
+      <section class="ct-col ct-talks" aria-label="The talks"><div class="ct-title"><h4 class="ct-h">The talks</h4><span class="ct-moodnow" style="--c:${MOOD_TEXT[t.mood]}"><i aria-hidden="true"></i>${MOODS[t.mood]}</span></div>
+        ${statusMarkup(t)}
+        ${calendarMarkup(t)}
+        ${signed ? `<div class="ct-signed">${signed.centre}</div>` : `<div class="ct-thread" data-ct-thread>${threadMarkup(t, prev, logo, ui.view, typing)}</div>`}
+        ${moodMarkup(t, prev)}</section>
+      ${moveMarkup(t, prev, ui, logo)}</div>`;
+  }
+
+  /* ---------- mount ---------- */
+  function mount(el, talks, handlers, options = {}) {
+    const logo = options.logo || (typeof teamLogoSrc === "function" ? teamLogoSrc : () => "");
+    const inst = {talks: null, ui: {tab: "offer", stance: "none", draft: null, view: "latest"}, busy: false};
+    const seed = (t) => {
+      inst.ui.draft = initialDraft(t);
+      inst.ui.stance = t.status === "before" ? "none" : "offer";
+    };
+
+    function paint(t, prev, typing) {
+      inst.talks = t;
+      if (t.status !== "before" && inst.ui.stance === "none") inst.ui.stance = "offer";
+      el.innerHTML = shell(t, prev, inst.ui, logo, typing);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        el.querySelectorAll("[data-ct-to]").forEach((n) => { for (const part of n.dataset.ctTo.split(";")) { const [k, v] = part.split(":"); n.style[k] = v; } });
+        el.querySelectorAll(".ct-morale b").forEach((b) => b.classList.add("is-grown"));
+      }));
+    }
+    function render(t, prev) {
+      if (!prev) { paint(t, null, false); return; }
+      const added = t.thread.length > prev.thread.length && t.thread.slice(prev.thread.length).some((e) => e.kind === "agent");
+      if (added && !reduced()) {
+        // Show your message and three dots first, then the reply replaces them.
+        const partial = {...t, thread: t.thread.slice(0, t.thread.length - 1)};
+        paint(partial, prev, true);
+        setTimeout(() => { if (inst.talks === partial) paint(t, partial, false); }, 1000);
+        inst.talks = partial;
+      } else paint(t, prev, false);
+    }
+    async function call(fn, ...args) {
+      if (inst.busy || !fn) return;
+      inst.busy = true;
+      try {
+        const next = await fn(...args);
+        if (next) {
+          const prev = inst.talks;
+          if (next.stage !== prev.stage) { seed(next); inst.ui.view = "latest"; }
+          if (next.status === "signed" && prev.status !== "signed") { try { globalThis.GameSound?.play?.("deal"); } catch { /* quiet */ } }
+          render(next, prev);
+        }
+      } finally { inst.busy = false; }
+    }
+    const terms = () => { const d = inst.ui.draft; return {aav: d.aav, years: d.years, promises: [...d.promises], ...(d.promises.includes("Minutes") ? {minutes: d.minutes} : {})}; };
+    el.addEventListener("click", (ev) => {
+      const b = ev.target.closest("button");
+      if (!b || !el.contains(b)) return;
+      const ui = inst.ui;
+      if (b.dataset.ctTab) {
+        ui.tab = b.dataset.ctTab;
+        el.querySelectorAll("[data-ct-pane]").forEach((p) => { p.hidden = p.dataset.ctPane !== ui.tab; });
+        el.querySelectorAll("[data-ct-tab]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+        b.closest(".ct-long").style.setProperty("--k", ui.tab === "cap" ? 1 : 0);
+        return;
+      }
+      if (b.dataset.ctEarlier) { ui.view = b.dataset.ctEarlier; paint(inst.talks, inst.talks, false); return; }
+      if (b.dataset.ctOpen) {
+        const stance = b.dataset.ctOpen;
+        if (stance === "offer" || stance === "final") ui.stance = stance;
+        call(handlers.open, stance); return;
+      }
+      if (b.dataset.ctBack != null) {
+        const i = Number(b.dataset.ctBack), c = inst.talks.comeBack[i], row = b.closest("[data-ct-back-row]");
+        row?.classList.remove("is-flash"); void row?.offsetWidth; row?.classList.add("is-flash");
+        if (c?.action?.call === "goTo") handlers.goTo?.(c.action.arg);
+        else if (c?.action?.call === "offer") call(handlers.offer, c.action.arg);
+        return;
+      }
+      if (b.dataset.ctYear) {
+        ui.draft.years = Number(b.dataset.ctYear);
+        b.closest(".ct-long").style.setProperty("--k", ui.draft.years - 1);
+        el.querySelectorAll("[data-ct-year]").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
+        update(true); return;
+      }
+      if (b.dataset.ctPromise) {
+        const k = b.dataset.ctPromise, on = ui.draft.promises.includes(k);
+        ui.draft.promises = on ? ui.draft.promises.filter((x) => x !== k) : [...ui.draft.promises, k];
+        b.classList.toggle("is-on", !on); b.setAttribute("aria-pressed", String(!on));
+        if (k === "Minutes") { const m = el.querySelector(".ct-mins"); if (m) m.hidden = on; }
+        update(); return;
+      }
+      const act = b.dataset.ctAct;
+      if (act === "send") call(ui.stance === "final" ? handlers.finalOffer : handlers.offer, terms());
+      else if (act === "final") call(handlers.finalOffer, terms());
+      else if (act === "accept") call(handlers.acceptCounter);
+      else if (act === "away") call(handlers.stepAway);
+      else if (act === "nextDay") call(handlers.nextDay);
+    });
+    function update(moveBand) {
+      const t = inst.talks, d = inst.ui.draft, land = landing(t, d);
+      const box = el.querySelector("[data-ct-aav]"), range = el.querySelector("[data-ct-range]");
+      if (box && document.activeElement !== box) box.value = d.aav.toFixed(1);
+      if (range) range.value = d.aav;
+      const total = el.querySelector("[data-ct-total]"); if (total) total.textContent = contract(d.aav, d.years);
+      const l = el.querySelector("[data-ct-lands] .ct-land");
+      if (l) { l.className = `ct-land is-${land.tone}`; l.querySelector("b").textContent = land.label; }
+      if (moveBand) {
+        // The band follows the chosen length (the transitions on the band and its two values do the sliding).
+        const b = bandGeo(t, d.years), band = el.querySelector(".ct-band");
+        if (band) { band.style.left = at(b.l); band.style.width = span(b.w); }
+        const lo = el.querySelector('[data-ct-end="low"]'), hi = el.querySelector('[data-ct-end="high"]');
+        if (lo) { lo.style.left = at(b.l); lo.textContent = money(b.low); }
+        if (hi) { hi.style.left = at(b.l + b.w); hi.textContent = money(b.high); }
+      }
+    }
+    el.addEventListener("input", (ev) => {
+      const n = ev.target;
+      if (n.matches?.("[data-ct-aav],[data-ct-range]")) { const v = Number(n.value); if (Number.isFinite(v)) { inst.ui.draft.aav = Math.round(v * 10) / 10; update(); } }
+      if (n.matches?.("[data-ct-mins]")) { inst.ui.draft.minutes = Number(n.value); const s = el.querySelector("[data-ct-mins-val]"); if (s) s.textContent = n.value; }
+    });
+    seed(talks);
+    paint(talks, null, false);
+    return {update(next) { const prev = inst.talks; if (next.stage !== prev.stage) seed(next); render(next, prev); }, get talks() { return inst.talks; }};
+  }
+
+  /* ---------- demo handlers (sample talks only) ---------- */
+  function demoHandlers(ctx, getTalks) {
+    const S = (n) => sample(n, ctx);
+    const withYou = (t, terms) => {
+      const copy = clone(t);
+      const idx = copy.thread.map((e) => e.kind).lastIndexOf("you");
+      const o = {aav: terms.aav, years: terms.years, promises: terms.promises || [], ...(terms.minutes ? {minutes: terms.minutes} : {})};
+      if (idx >= 0 && copy.thread[idx].offer) copy.thread[idx].offer = o;
+      copy.lastOffer = o;
+      return copy;
+    };
+    const lands = (t, terms) => landing(t, terms).key;
+    const signed = (terms, happy) => {
+      const s = S(happy ? "signed-happy" : "signed-grudging");
+      s.lastOffer = {aav: terms.aav, years: terms.years, promises: terms.promises || [], ...(terms.minutes ? {minutes: terms.minutes} : {})};
+      s.deal.rows = s.deal.rows.map((r) => ({...r, salary: terms.aav}));
+      s.deal.promises = (terms.promises || []).includes("Minutes") ? [`${terms.minutes} minutes a game`] : [];
+      s.outcome.line = `${contract(terms.aav, terms.years)}${s.deal.promises.length ? ` · ${terms.minutes} minutes promised` : ""}`;
+      return s;
+    };
+    return {
+      open(stance) {
+        const t = getTalks();
+        if (stance === "ask") return S("asked");
+        if (stance === "wait") { const w = S("waiting"); w.stage = "waiting"; return w; }
+        return {...clone(t), stage: t.stage};
+      },
+      offer(terms) {
+        const t = getTalks(), land = lands(t, terms);
+        if (t.status === "over") return t;
+        if (land === "below") return t.stage === "warning" ? S("over") : withYou(S("warning"), terms);
+        if (t.stage === "before" || t.stage === "asked" || t.stage === "warning") return withYou(S("waiting"), terms);
+        if (t.stage === "waiting") return withYou(S("counter"), terms);
+        if (t.stage === "counter") return land === "strong" ? signed(terms, true) : withYou(S("rival"), terms);
+        if (t.stage === "rival") return land === "strong" || land === "fair" ? signed(terms, true) : withYou(S("rival"), terms);
+        return S("counter");
+      },
+      acceptCounter() { const t = getTalks(); return signed({aav: t.counter.aav, years: t.counter.years, promises: t.counter.promises || [], minutes: t.counter.minutes}, false); },
+      finalOffer(terms) { const t = getTalks(); return lands(t, terms) === "below" || lands(t, terms) === "low" ? S("over") : signed(terms, false); },
+      stepAway() { return S("on-hold"); },
+      nextDay() {
+        const t = getTalks();
+        if (t.stage === "waiting") return S("counter");
+        if (t.stage === "on-hold") return S("before");
+        return t;
+      },
+      goTo() { /* the demo only flashes the row */ },
+    };
+  }
+
+  /* ---------- page entry points ---------- */
+  const contexts = new Map();
+  function pageMarkup(detail) {
+    const ctx = context(detail);
+    contexts.set(ctx.id, ctx);
+    const name = requestedState();
+    const talks = sample(name, ctx);
+    const ui = {tab: "offer", stance: talks.status === "before" ? "none" : "offer", view: "latest", draft: initialDraft(talks)};
+    return `<div class="ct-host" data-ct-host data-ct-player="${esc(ctx.id)}" data-ct-state="${esc(name)}">${shell(talks, null, ui, ctx.teamLogo, false)}</div>`;
+  }
+  function attach(root) {
+    root?.querySelectorAll?.("[data-ct-host]").forEach((el) => {
+      if (el._ct) return;
+      const ctx = contexts.get(el.dataset.ctPlayer);
+      if (!ctx) return;
+      const fresh = sample(el.dataset.ctState || "before", ctx);
+      let live;
+      const handlers = demoHandlers(ctx, () => live.talks);
+      el.innerHTML = "";
+      live = mount(el, fresh, handlers, {logo: ctx.teamLogo});
+      el._ct = live;
+    });
+  }
+
+  globalThis.ContractTalks = Object.freeze({demoEnabled, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context});
+})();

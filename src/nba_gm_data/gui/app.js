@@ -12107,6 +12107,7 @@ function approvedPlayerCardBody(detail, options = {}) {
       })}</div>`}
     </section>
     ${detail.is_prospect ? "" : `<section class="player-card-page player-card-page--health" data-player-page="${pageOffset + 2 + careerShift}" data-page-title="Health & Injury Outlook" aria-label="Injury body map and outlook" hidden>${injuryBodyMapPanel(detail)}</section>`}
+    ${globalThis.ContractTalks?.demoEnabled?.() && !detail.is_prospect && !extension && !signing ? `<section class="player-card-page player-card-page--talks" data-player-page="${pageOffset + 3 + careerShift}" data-page-title="Contract talks" aria-label="Contract talks" hidden>${globalThis.ContractTalks.pageMarkup(detail)}</section>` : ""}
   </div>`;
 }
 
@@ -12133,6 +12134,7 @@ function wirePlayerCardPages(card, entry) {
     root.querySelector('[data-player-page-count]').textContent = `${entry.page + 1}/${pages.length}`;
   };
   card._showPlayerCardPage = showPage;
+  globalThis.ContractTalks?.attach?.(root);
   card._playerCardPageRoot = root;
   // Round 13: the view pills, keys and captions above and below each heat map are exactly as wide as the court drawn
   // (the court keeps its shape inside a wider box), so nothing overhangs the maps.
