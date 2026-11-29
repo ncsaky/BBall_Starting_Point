@@ -65,7 +65,7 @@
   const MOODS = ["Patient", "Open", "Cooling", "Short", "Done"];
   const MOOD_COLORS = ["#f3e3a0", "#f2c46d", "#ee9a55", "#e0614d", "#a82b2b"];
   const MOOD_TEXT = ["#f3e3a0", "#f2c46d", "#ee9a55", "#ff7a6b", "#ff8f8f"];
-  const REL_TONE = {Good: "good", New: "accent", Strained: "warn"};
+  const REL_TONE = {Good: "good", New: "accent", Strained: "warn", Broken: "bad"};
   const INTEREST = {3: "Strong", 2: "Some", 1: "Watching"};
   const AGENCIES = [
     {id: "apex", name: "Apex Sports Group", style: "Top dollar", mono: "A", accent: "#ff8a5c"},
@@ -470,16 +470,17 @@
     const x = (v) => ((v - lo) / (hi - lo)) * 100;
     const ticks = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) ticks.push(v);
     const LAB = 52, pos = (p) => `calc(${LAB}px + (100% - ${LAB}px) * ${(p / 100).toFixed(4)})`;
+    let dotCount = 0;
     const rowHtml = rows.map((r) => {
       const label = `${r.years} ${r.years === 1 ? "yr" : "yrs"}`;
       if (r.state === "no") return `<div class="ct-crow is-no"><span class="ct-clab">${label}</span><div class="ct-ctrack"><span class="ct-cno">${esc(r.reason || "Not interested")}</span></div></div>`;
-      const dots = b.comparables.filter((c) => c.years === r.years && c.aav >= lo && c.aav <= hi).map((c) => `<i class="ct-cdot" style="left:${x(c.aav).toFixed(2)}%" title="${esc(`${c.name} ${contract(c.aav, c.years)}`)}"></i>`).join("");
+      const dots = b.comparables.filter((c) => c.years === r.years && c.aav >= lo && c.aav <= hi).map((c) => (dotCount++, `<i class="ct-cdot" style="left:${x(c.aav).toFixed(2)}%" title="${esc(`${c.name} ${contract(c.aav, c.years)}`)}"></i>`)).join("");
       const l = x(r.low), w = x(r.high) - x(r.low);
       return `<div class="ct-crow is-${r.state}"><span class="ct-clab">${label}</span><div class="ct-ctrack"><i class="ct-cband" title="${esc(`${money(r.low)} to ${money(r.high)}`)}" style="left:${l.toFixed(2)}%;width:${w.toFixed(2)}%"></i>${r.state === "preferred" ? `<em class="ct-pref" style="left:calc(${(l + w).toFixed(2)}% + 8px)">Prefers</em>` : ""}${dots}</div></div>`;
     }).join("");
     const axis = ticks.map((v) => `<span class="${x(v) > 93 ? "is-end" : ""}" style="left:${pos(x(v))}">$${v}M</span>`).join("");
     const grid = ticks.map((v) => `<i class="ct-cgrid" style="left:${pos(x(v))}"></i>`).join("");
-    return `<div class="ct-chart"><div class="ct-subrow"><h4 class="ct-sub">What he'd sign for</h4><span class="ct-legend"><i aria-hidden="true"></i>Comparable deals</span></div>
+    return `<div class="ct-chart"><div class="ct-subrow"><h4 class="ct-sub">What he'd sign for</h4>${dotCount ? `<span class="ct-legend"><i aria-hidden="true"></i>Comparable deals</span>` : ""}</div>
       <div class="ct-cplot">${grid}<span class="ct-cnow" style="left:${pos(x(b.now))}"><em>Now ${esc(money(b.now))}</em></span>${rowHtml}<div class="ct-caxis">${axis}</div></div></div>`;
   }
 
@@ -563,7 +564,7 @@
       offer = ui.real ? `<button type="button" class="ct-main" data-ct-act="reopen"${ready ? "" : " disabled"}>${ready ? "Reopen talks" : `Reopen on ${esc(t.hold.until)}`}</button>`
         : `<button type="button" class="ct-main" data-ct-act="nextDay">Reopen on ${esc(t.hold.until)}</button>`;
     } else if (t.status === "before" && ui.stance === "none") {
-      offer = `<p class="ct-blocked" data-ct-blocked hidden></p><div class="ct-open">${OPENINGS.map((o, i) => `<div class="ct-open-row"><button type="button" class="${i === 0 ? "ct-main" : "ct-pill"}" data-ct-open="${o.key}"${can(t, "open") ? "" : " disabled"}>${o.title}</button><span class="ct-fxs">${dots(o.fx)}</span></div>`).join("")}</div>`;
+      offer = `<p class="ct-blocked" data-ct-blocked hidden></p><div class="ct-open">${OPENINGS.map((o, i) => `<div class="ct-open-row"><button type="button" class="${i === 0 ? "ct-main" : "ct-pill"}" data-ct-open="${o.key}"${can(t, "open") && !allOver(t) ? "" : " disabled"}>${o.title}</button><span class="ct-fxs">${dots(o.fx)}</span></div>`).join("")}</div>`;
     } else {
       const d = domain(t), draft = ui.draft, land = landing(t, draft), waiting = t.status === "waiting";
       const sec = [];
@@ -851,6 +852,7 @@
     if (res.dashboard && st) { st.data.dashboard = res.dashboard; st.data.statusDashboard = res.dashboard; }
     try { globalThis.GameSound?.play?.("deal"); } catch { /* quiet */ }
     try { await globalThis.refreshHome?.(); } catch { /* best effort */ }
+    try { await loadPromises(); } catch { /* the marks come with the next refresh */ }
     try {
       if (st && st.playerCardDetails) delete st.playerCardDetails[playerId];
       const detail = await globalThis.loadPlayerCardDetail?.(playerId);
@@ -860,6 +862,8 @@
         if (!detail || !card) return;
         const row = card.querySelector(".pp-contract");
         if (row && globalThis.PlayerCareer?.contractRow) row.outerHTML = globalThis.PlayerCareer.contractRow(detail);
+        const line = card.querySelector(".approved-profile-name p");
+        if (line && !line.querySelector(".ct-promise-mark")) line.insertAdjacentHTML("beforeend", promiseMark(playerId));
         const facts = card.querySelector(".player-header-facts");
         if (facts && typeof globalThis.playerHeaderFacts === "function") facts.outerHTML = globalThis.playerHeaderFacts(detail);
       };
@@ -906,6 +910,76 @@
     }, 1000);
   }
 
+  /* ---------- promises: the mark beside a name, the trade warning, the break ---------- */
+  let promiseState = {};
+  function promiseLines(p) {
+    const lines = [];
+    if (p?.no_trade_until) lines.push("You promised not to trade him this season");
+    if (p?.minutes) lines.push(`You promised him ${p.minutes} minutes a game`);
+    return lines;
+  }
+  // One small filled diamond after a name, in the warn colour; the hover title says the promise in plain words.
+  function promiseMark(playerId) {
+    const lines = promiseLines(promiseState[playerId]);
+    if (!lines.length) return "";
+    const text = lines.join(". ");
+    return `<span class="ct-promise-mark" role="img" aria-label="${esc(text)}" title="${esc(text)}"></span>`;
+  }
+  const promiseWarningText = (name) => `You promised ${name} you would not trade him this season. Trading him breaks that promise.`;
+  const warningLine = (text) => `<p class="ct-promise-warning" role="status"><b aria-hidden="true">◆</b><span>${esc(text)}</span></p>`;
+  // The server's own sentences for a trade on screen (evaluate_trade, finder candidates, incoming offers).
+  function warningsMarkup(list) {
+    return (list || []).filter((w) => w && w.text).map((w) => warningLine(w.text)).join("");
+  }
+  // The same warning from local state as soon as a promised player is ticked as an asset. The other side of the deal
+  // keeps an invisible copy of the line, so the two panels' payroll lines stay level.
+  function promiseWarningMarkup(assets, all) {
+    const promised = (list) => (list || []).filter((a) => a && a.kind === "player" && promiseState[a.id]?.no_trade_until);
+    const mine = promised(assets);
+    if (mine.length) return mine.map((a) => warningLine(promiseWarningText(a.name || a.label || "him"))).join("");
+    const other = (all || []).flatMap(promised);
+    return other.length ? `<p class="ct-promise-warning is-spacer" aria-hidden="true"><b>◆</b><span>${esc(promiseWarningText(other[0].name || "him"))}</span></p>` : "";
+  }
+  // The confirm box's added line.
+  function breakLine(warnings) {
+    const list = (warnings || []).filter(Boolean);
+    if (!list.length) return "";
+    const names = list.map((w) => w.name || "him");
+    const agencies = [...new Set(list.map((w) => agencyFor(w.player_id).name))];
+    const join = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0]);
+    return `This breaks your promise to ${join(names)}. The locker room and ${join(agencies)} will take it badly.`;
+  }
+  // Load the user's live promises once per dashboard refresh; a change repaints the lists that carry the mark.
+  let promiseRun = null;
+  function loadPromises() {
+    const st = appState();
+    if (promiseRun) return promiseRun;
+    if (typeof globalThis.action !== "function" || !st?.currentSave || st.simulationRunning) return Promise.resolve();
+    promiseRun = (async () => {
+      try {
+        const team = typeof globalThis.userTeam === "function" ? globalThis.userTeam() : undefined;
+        const res = await globalThis.action("contract_promises", {...globalThis.savePayload(), team});
+        const next = res?.promises || {};
+        if (JSON.stringify(next) !== JSON.stringify(promiseState)) {
+          promiseState = next;
+          try { globalThis.render?.(); if (st.modal?.kind === "tradeRoom") globalThis.renderTradeRoom?.(); } catch { /* repaint on the next refresh */ }
+        }
+      } catch { /* marks stay as they were */ } finally { promiseRun = null; }
+    })();
+    return promiseRun;
+  }
+  // After a trade is applied: say it when a promise was broken, and refresh the marks.
+  function afterTrade(result) {
+    const broken = result?.promises_broken || result?.result?.promises_broken;
+    if (broken?.length) {
+      const names = broken.map((b) => b.name);
+      const agencies = [...new Set(broken.map((b) => b.agency_name || agencyFor(b.player_id).name))];
+      const join = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0]);
+      try { globalThis.showToast?.(`You broke your promise to ${join(names)}. ${join(agencies)} ${agencies.length > 1 ? "have" : "has"} cut off talks with you.`); } catch { /* no toast */ }
+    }
+    return loadPromises();
+  }
+
   /* ---------- page entry points ---------- */
   const contexts = new Map();
   function pageMarkup(detail, options = {}) {
@@ -935,5 +1009,5 @@
     });
   }
 
-  globalThis.ContractTalks = Object.freeze({demoEnabled, realFor, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload});
+  globalThis.ContractTalks = Object.freeze({demoEnabled, realFor, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload});
 })();

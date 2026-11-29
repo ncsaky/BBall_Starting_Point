@@ -146,3 +146,59 @@ test("real mode: terms go to the server in its own shape and the demo hooks are 
   assert.match(markup, /data-ct-real/);
   assert.ok(!/data-ct-state/.test(markup), "real mode has no demo state");
 });
+
+// ---- Promises: the mark, the trade warning, the confirm line, the break message, and the gaps.
+function freshModule() {
+  const sandbox = {location: {search: ""}};
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox);
+  return sandbox;
+}
+test("promise mark: one small mark with a plain hover title, only for a promised player", () => {
+  const sb = freshModule();
+  sb.ContractTalks.setPromises({"player_nyk-josh-hart": {no_trade_until: "2027-06-30", minutes: 28}});
+  const mark = sb.ContractTalks.promiseMark("player_nyk-josh-hart");
+  assert.match(mark, /class="ct-promise-mark"/);
+  assert.match(mark, /You promised not to trade him this season/);
+  assert.match(mark, /You promised him 28 minutes a game/);
+  assert.equal(sb.ContractTalks.promiseMark("someone-else"), "");
+  assert.ok(!/<(img|svg)/.test(mark), "no drawn picture");
+});
+test("promise warning: the same sentence as the server, from local state, plus a level spacer on the other side", () => {
+  const sb = freshModule();
+  sb.ContractTalks.setPromises({p1: {no_trade_until: "2027-06-30", minutes: null}});
+  const mine = sb.ContractTalks.promiseWarningMarkup([{kind: "player", id: "p1", name: "Josh Hart"}], []);
+  assert.match(mine, /You promised Josh Hart you would not trade him this season\. Trading him breaks that promise\./);
+  assert.ok(!/is-spacer/.test(mine));
+  const other = sb.ContractTalks.promiseWarningMarkup([{kind: "player", id: "q9", name: "Other"}], [[{kind: "player", id: "p1", name: "Josh Hart"}]]);
+  assert.match(other, /is-spacer/);
+  assert.equal(sb.ContractTalks.promiseWarningMarkup([{kind: "player", id: "q9", name: "Other"}], []), "");
+  const server = sb.ContractTalks.warningsMarkup([{player_id: "p1", name: "Josh Hart", text: "You promised Josh Hart you would not trade him this season. Trading him breaks that promise."}]);
+  assert.match(server, /ct-promise-warning/);
+  assert.equal(sb.ContractTalks.warningsMarkup([]), "");
+});
+test("promise confirm line and the message after a broken promise", async () => {
+  const sb = freshModule();
+  const line = sb.ContractTalks.breakLine([{player_id: "player_nyk-josh-hart", name: "Josh Hart"}]);
+  assert.equal(line, `This breaks your promise to Josh Hart. The locker room and ${sb.ContractTalks.agencyFor("player_nyk-josh-hart").name} will take it badly.`);
+  let said = "";
+  sb.showToast = (m) => { said = m; };
+  await sb.ContractTalks.afterTrade({promises_broken: [{player_id: "player_nyk-josh-hart", name: "Josh Hart", agency_name: "Banner Basketball"}]});
+  assert.equal(said, "You broke your promise to Josh Hart. Banner Basketball has cut off talks with you.");
+  said = "";
+  await sb.ContractTalks.afterTrade({status: "applied"});
+  assert.equal(said, "");
+});
+test("every open length over what the team can pay disables the four opening buttons; the legend hides without dots", () => {
+  const over = renderReal({maxAavByPath: {flat: {"1": 5, "2": 5, "3": 5}}});
+  for (const key of ["ask", "offer", "final", "wait"]) assert.match(over, new RegExp(`data-ct-open="${key}" disabled`));
+  const fine = renderReal({});
+  assert.ok(!/data-ct-open="ask" disabled/.test(fine));
+  assert.ok(!/ct-legend/.test(fine), "no comparable dots, no legend");
+});
+test("a Broken relationship reads in the bad tone", () => {
+  const html = renderReal({relationship: "Broken"});
+  assert.match(html, /ct-status is-bad/);
+  assert.match(html, />Broken</);
+});

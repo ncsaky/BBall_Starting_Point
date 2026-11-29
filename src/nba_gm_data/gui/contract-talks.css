@@ -461,3 +461,17 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cband { top: 5px; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cdot { top: 10px; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cno { inset: 5px 0; }
+
+/* ---- Promises: the mark beside a name and the trade warning (not scoped to the talks tab) ---- */
+.ct-promise-mark { display: inline-block; margin-left: var(--gm-space-1); color: var(--gm-warn); font-size: var(--gm-size-small); line-height: 1; vertical-align: middle; cursor: help; }
+.ct-promise-mark::before { content: "\25C6"; }
+.ct-promise-warning { display: flex; align-items: flex-start; gap: var(--gm-space-2); margin: var(--gm-space-2) 0 0; color: var(--gm-warn); font: var(--gm-weight-semibold) var(--gm-size-small)/1.35 var(--gm-font); }
+.ct-promise-warning b { flex: none; font-weight: var(--gm-weight-regular); }
+.ct-promise-mark, .ct-promise-mark::before { color: var(--gm-warn) !important; }
+.ct-promise-warning, .ct-promise-warning * { color: var(--gm-warn) !important; }
+#modalRoot#modalRoot .ct-promise-warning, #modalRoot#modalRoot .ct-promise-warning * { color: var(--gm-warn) !important; }
+#modalRoot#modalRoot .ct-promise-warning { padding: 0 var(--gm-space-3) var(--gm-space-2); }
+
+.ct-promise-warning.is-spacer { visibility: hidden; }
+
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-status.is-bad i { background: var(--gm-must); }

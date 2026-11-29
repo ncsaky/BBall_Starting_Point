@@ -1524,7 +1524,7 @@ async function ensureViewData(force = false) {
     return;
   }
   if (force || !state.data.statusDashboard) {
-    state.data.statusDashboard = await action("team_dashboard", { ...savePayload(), team: userTeam() });
+    state.data.statusDashboard = await action("team_dashboard", { ...savePayload(), team: userTeam() }); globalThis.ContractTalks?.loadPromises?.();
   }
   if (!force && state.data[key]) return;
   if (key === "dashboard") {
@@ -1610,7 +1610,7 @@ function applyDashboardSnapshot(snapshot, team) {
   state.dashboardRevision = snapshot.revision || "";
   if (snapshot.phase_only) return snapshot;
   state.data.dashboard = snapshot.dashboard;
-  if (team === userTeam()) state.data.statusDashboard = snapshot.dashboard;
+  if (team === userTeam()) { state.data.statusDashboard = snapshot.dashboard; globalThis.ContractTalks?.loadPromises?.(); }
   if (team === userTeam()) state.data.setRoster = snapshot.set_roster || null;
   state.data.dashboardStandings = snapshot.standings;
   state.data.dashboardSummaryLeaders = snapshot.summary_leaders;
@@ -9086,6 +9086,7 @@ function tradeDealSide(row, participants, fresh = "", options = {}) {
     <header class="tr-side-head">${sideHead}<span class="tr-side-verb">gives</span>${selected.length ? tradeSideTotalBar(selected, total, participants, colorOf, team) : ""}${remove}</header>
     <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}" aria-label="${escapeAttr(team)} gives">${selected.length ? `<li class="tr-tiles-head" aria-hidden="true"><span></span><span>Player</span>${participants.length > 2 ? "<span>To</span>" : ""}<span>Roles</span><span>Value</span><span>OVR</span><span>Contract</span>${remove || side ? "<span></span>" : ""}</li>` : ""}${tiles}</ul>
     ${tradeSalaryGauge(flow, {bars: false})}
+    ${globalThis.ContractTalks?.promiseWarningMarkup?.(selected, participants.map(item => item.selected)) || ""}
   </section>`;
 }
 
@@ -10342,6 +10343,7 @@ async function applyCandidate(candidate, source) {
     return showToast('Evaluate the complete multi-team package before submitting.',true);
   }
   const save = state.currentSave;
+  if (candidate.promise_warnings?.length && !await askConfirm(globalThis.ContractTalks?.breakLine?.(candidate.promise_warnings) || "This breaks a promise you made.", {confirmLabel: "Make the trade"})) return;
   const result = await action("apply_trade_candidate", { ...savePayload(), candidate, source });
   if (save !== state.currentSave) return;
   if (result.status !== "applied") {
@@ -10349,6 +10351,7 @@ async function applyCandidate(candidate, source) {
     return;
   }
   showToast("Trade completed");
+  globalThis.ContractTalks?.afterTrade?.(result);
   tradeResponseEffect("accepted");
   state.tradeCounterChain = null;
   state.selectedFrom = [];
@@ -10424,6 +10427,7 @@ function wireOfferButtons(root, offers) {
 async function respondOffer(offer, decision) {
   const proposalId = offer?.proposal?.id || offer?.id;
   const currentSave = state.currentSave, inboxModal = state.modal;
+  if (decision === "accept" && offer?.promise_warnings?.length && !await askConfirm(globalThis.ContractTalks?.breakLine?.(offer.promise_warnings) || "This breaks a promise you made.", {confirmLabel: "Make the trade"})) return;
   const result = await action("respond_user_trade_offer", { ...savePayload(), proposal_id: proposalId, decision, ...(decision === "reject" ? {summary_only:true} : {}) });
   if (state.currentSave !== currentSave) return;
   if (decision === "accept" && result.status !== "applied") {
@@ -10466,7 +10470,7 @@ async function respondOffer(offer, decision) {
   state.data.dashboardOffers = result.offers;
   window.CardBoard?.updateOfferCount(Number(result.offers?.offers?.length || 0));
   showToast(result.status === "applied" ? "Trade completed" : `Offer ${rowLabel(result.status)}`, result.status !== "applied");
-  if (result.status === "applied") tradeResponseEffect("accepted");
+  if (result.status === "applied") { tradeResponseEffect("accepted"); globalThis.ContractTalks?.afterTrade?.(result); }
   if (state.modal?.kind === "tradeOffers") {
     await refreshHome();
     const offers = state.data.dashboardOffers?.offers || [];
@@ -12085,7 +12089,7 @@ function approvedPlayerCardBody(detail, options = {}) {
   const court = `<section class="approved-card-panel approved-player-spatial player-overview-court">${spatialHeatmapMarkup(detail.spatial_profile, { compact: true })}</section>`;
   return `<div class="approved-player-card approved-player-pages${detail.is_prospect ? " approved-prospect-pages" : ""}" data-player-pages>
     <div class="player-page-bar"><span data-player-page-title>${extension ? "Contract Extension" : signing ? freeAgencySigningTitle(signing.player, signing.room) : detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}</span><div class="player-page-nav"><button type="button" class="ui-command" data-player-page-step="-1" aria-label="Previous player card page" title="Previous page">‹</button><button type="button" class="ui-command" data-player-page-step="1" aria-label="Next player card page" title="Next page">›</button><span data-player-page-count aria-live="polite" aria-atomic="true">1/${(extension || talksReal ? 1 : 0) + 2 + (detail.is_prospect ? 0 : 1) + careerShift}</span></div></div>
-    <section class="approved-player-identity player-page-identity"><div class="approved-player-profile-head"><span class="profile-headshot-wrap">${playerHeadshotMarkup(detail, "approved-profile-headshot")}${detail.team?.abbrev && typeof teamLogoSrc === "function" && teamLogoSrc(detail.team.abbrev) ? `<img class="profile-team-badge" src="${escapeAttr(teamLogoSrc(detail.team.abbrev))}" alt="${escapeAttr(detail.team.name || detail.team.abbrev)}" title="${escapeAttr(detail.team.name || detail.team.abbrev)}" />` : ""}</span><div class="approved-profile-name"><h3>${escapeHtml(detail.name || options.name || "Player")}</h3><p>${escapeHtml([detail.position, detail.age != null ? `${detail.age} years` : "", detail.height].filter(Boolean).join(" · "))}</p><p class="player-draft-details">${escapeHtml(detail.is_prospect ? [detail.college_profile ? detail.source_team : (detail.scouting_profile?.where || detail.source_team), detail.college_profile?.coach ? `Coach ${detail.college_profile.coach}` : "", `${detail.draft_year} draft class`].filter(Boolean).join(" · ") : detail.draft_position ? `${detail.draft_year || 'Draft'} · Pick #${detail.draft_position}` : detail.draft_status==='undrafted' ? `Undrafted${detail.draft_year?` · ${detail.draft_year}`:''}` : detail.draft_year ? `Draft year ${detail.draft_year}` : 'Draft details unavailable')}</p></div>${playerSummaryRatings(detail)}</div>${typeof playerHeaderFacts === "function" ? playerHeaderFacts(detail) : playerCardEvidence(detail)}${options.actions || ""}</section>
+    <section class="approved-player-identity player-page-identity"><div class="approved-player-profile-head"><span class="profile-headshot-wrap">${playerHeadshotMarkup(detail, "approved-profile-headshot")}${detail.team?.abbrev && typeof teamLogoSrc === "function" && teamLogoSrc(detail.team.abbrev) ? `<img class="profile-team-badge" src="${escapeAttr(teamLogoSrc(detail.team.abbrev))}" alt="${escapeAttr(detail.team.name || detail.team.abbrev)}" title="${escapeAttr(detail.team.name || detail.team.abbrev)}" />` : ""}</span><div class="approved-profile-name"><h3>${escapeHtml(detail.name || options.name || "Player")}</h3><p>${escapeHtml([detail.position, detail.age != null ? `${detail.age} years` : "", detail.height].filter(Boolean).join(" · "))}${globalThis.ContractTalks?.promiseMark?.(detail.player_id ?? detail.id) || ""}</p><p class="player-draft-details">${escapeHtml(detail.is_prospect ? [detail.college_profile ? detail.source_team : (detail.scouting_profile?.where || detail.source_team), detail.college_profile?.coach ? `Coach ${detail.college_profile.coach}` : "", `${detail.draft_year} draft class`].filter(Boolean).join(" · ") : detail.draft_position ? `${detail.draft_year || 'Draft'} · Pick #${detail.draft_position}` : detail.draft_status==='undrafted' ? `Undrafted${detail.draft_year?` · ${detail.draft_year}`:''}` : detail.draft_year ? `Draft year ${detail.draft_year}` : 'Draft details unavailable')}</p></div>${playerSummaryRatings(detail)}</div>${typeof playerHeaderFacts === "function" ? playerHeaderFacts(detail) : playerCardEvidence(detail)}${options.actions || ""}</section>
     ${extension ? extensionNegotiationPage(extension.room, extension.selectedPlayerId, extension.response, detail, extension.draft) : ""}
     ${talksReal ? `<section class="player-card-page player-card-page--talks" data-player-page="0" data-page-title="Contract talks" aria-label="Contract talks">${globalThis.ContractTalks.pageMarkup(detail, {real: true})}</section>` : ""}
     ${signing ? freeAgencySigningPage(signing.room, signing.player) : ""}
@@ -15286,7 +15290,7 @@ function playerInjuryStatusMarkup(row) {
 }
 
 function playerNameWithInjuryMarkup(row, name = row.name || row.player_name || "Unknown") {
-  return `<span class="summary-player-name-label player-name-with-injury"><span class="player-name-text">${escapeHtml(name)}</span>${playerInjuryStatusMarkup(row)}${playerRustMarkup(row)}${playerRestMarkup(row)}</span>`;
+  return `<span class="summary-player-name-label player-name-with-injury"><span class="player-name-text">${escapeHtml(name)}</span>${globalThis.ContractTalks?.promiseMark?.(row.id ?? row.player_id) || ""}${playerInjuryStatusMarkup(row)}${playerRustMarkup(row)}${playerRestMarkup(row)}</span>`;
 }
 
 // Back from injury but rusty: the engine lowers this player's in-game ratings by `rust_penalty` points for his first
@@ -17635,7 +17639,7 @@ function offerCard(offer, index) {
     ${offer.offer_context?.final_offer ? `<p class="incoming-offer-final"><strong>Final offer:</strong> ${escapeHtml(textValue(offer.offer_context.final_offer.text))}</p>` : ""}
     ${offer.trade_reasons?.text ? `<p class="incoming-offer-reason"><strong>Why:</strong> ${escapeHtml(offer.trade_reasons.text)}</p>` : ""}
     ${typeof tradeWantsOfferSummary==='function'?tradeWantsOfferSummary(offer):''}
-    ${tradeLegalityIssues(offer)}
+    ${tradeLegalityIssues(offer)}${globalThis.ContractTalks?.warningsMarkup?.(offer.promise_warnings) || ""}
     <div class="incoming-offer-analysis-row">
       ${tradeCandidateInsights(offer, proposal.id || `offer-${index}`)}
       <div class="incoming-offer-analysis-actions"><button type="button" class="tr-text-button" data-offer-reject="${index}">Decline</button><button type="button" class="tr-button is-primary" data-offer-accept="${index}" ${legal !== "legal" ? "disabled" : ""}>Accept Trade</button></div>
@@ -17657,7 +17661,7 @@ function tradeCandidateCard(candidate, index, mode) {
       </header>
       ${incomingOfferPackage(tradeReceipts(proposal))}
       ${typeof tradeWantsOfferSummary==='function'?tradeWantsOfferSummary(candidate):''}
-      ${tradeLegalityIssues(candidate)}
+      ${tradeLegalityIssues(candidate)}${globalThis.ContractTalks?.warningsMarkup?.(candidate.promise_warnings) || ""}
       ${tradeCandidateInsights(candidate, proposal.id || `finder-${index}`)}
       <footer>
         ${mode === "offer"

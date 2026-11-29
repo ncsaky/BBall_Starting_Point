@@ -1,6 +1,6 @@
 # CONTRACT-TALKS: negotiating extensions and free-agent deals
 
-Progress: 9/10 - engine and screen built for extensions and played through in the preview game; trade-room mark and warning for a no-trade promise still to draw
+Progress: 10/10 for extensions - engine, screen, promise mark and trade-room warning built and played through; June and open-market talks are the next task
 
 **TL;DR**
 - Today the game tells you the exact salary a player signs for, has a button that fills it in, and forgets every offer he refuses. There is nothing to negotiate.
@@ -28,7 +28,8 @@ Status: **design for review. No game code changed.** Branch `claude/contract-neg
 - **Built for extensions:** `contract_talks.py` (engine), actions `contract_talks_room`, `contract_talks_act`, `contract_promises`; the Contract talks tab replaces the Contract Extension tab for extension-eligible players of the user's team (`?talksdemo=1` still shows the sample-data demo).
 - **Checked by the coordinator:** engine tests 32 pass; existing extension and AI-extension tests pass; browser tests 498 run, 497 pass, 1 skipped; a Josh Hart extension played on the real screen (ask, offer, counter, signed; contract and morale written); real day advances with talks open (the window closing ends talks cleanly).
 - **Not yet confirmed in a live run:** an answer that arrives a day or more after the offer (new saves start on the extension deadline day, when he answers at once; unit tests cover it); a broken no-trade promise on a real save through the trade room.
-- **Still to do:** draw the promise mark and the trade-room warning (the server sends `promise_warnings` and `contract_promises`); the sidebar's Extensions route was not checked; "Who else wants him" shows every team as Strong; no comparable-deal dots (the server sends none yet); on a player you cannot afford the four opening buttons stay active; June re-signing and open-market talks; short talks for small deals; tuning against AI prices.
+- **Promise mark and trade warning (built 2026-11-29):** an amber mark after the name on the roster, trade lists and his page; a warning line in the trade room that does not block; a confirm line; a message after. A promise was broken in the preview game (Hart to Brooklyn) and another Banner Basketball client then showed Relationship: Broken. Browser tests 503 run, 502 pass, 1 skipped.
+- **Still to do:** no comparable-deal dots (the server sends none yet); a player who waits for free agency still shows a range chart; accepting an incoming AI offer or a Finder deal that breaks a promise was not played (the Builder path was); June re-signing and open-market talks; short talks for small deals; tuning against AI prices. ("Every team is Strong" was checked and is accurate for Hart and McBride.)
 
 ## Objective and boundaries
 
