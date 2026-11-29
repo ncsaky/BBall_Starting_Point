@@ -3946,6 +3946,18 @@ def contract_talks_context(canonical: dict[str, Any], save_path: Path, player_id
     return {"room": room, "candidate": candidate, "save": save, "team": team, "today": today, "facts": facts}
 
 
+# The old extension rule's price fields: never sent with contract talks (his number there follows another rule).
+EXTENSION_PRICE_FIELDS = ("flexibility", "ask_share", "security_premium_pct", "accept_line_millions", "accept_offer_millions")
+
+
+def contract_talks_panels(room: dict[str, Any], candidate: dict[str, Any]) -> dict[str, Any]:
+    """The Contract Extension tab's analysis and cap data for the talks screen (ability projection, comparable
+    contracts, succession, the cap table with the tax rule): the extension room's row for him without the old
+    price rule's fields."""
+    return {"candidate": {key: value for key, value in candidate.items() if key not in EXTENSION_PRICE_FIELDS},
+            "offer_rules": room.get("offer_rules"), "deadline": room.get("deadline")}
+
+
 def contract_promises_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     """Read-only: the live promises the team has made to its players, for a mark beside their names.
     {"team", "promises": {player_id: {"no_trade_until": date | None, "minutes": N | None}}}."""
@@ -3974,7 +3986,8 @@ def contract_talks_room_action(canonical: dict[str, Any], save_path: Path, paylo
                     "eligibility_reason": facts.get("eligibility_reason") or "He is not eligible for an extension."}
         record = contract_talks.preview_record(save, facts, today)
     return {"status": "ok", "eligibility_reason": None if facts.get("eligible") else facts.get("eligibility_reason"),
-            "talks": contract_talks.public_talks(record, facts, today, save)}
+            "talks": contract_talks.public_talks(record, facts, today, save),
+            "panels": contract_talks_panels(context["room"], context["candidate"])}
 
 
 def contract_talks_act_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:

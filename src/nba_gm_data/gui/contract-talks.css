@@ -475,3 +475,20 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 .ct-promise-warning.is-spacer { visibility: hidden; }
 
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-status.is-bad i { background: var(--gm-must); }
+
+/* ---- Cap and Analysis: the old tab's panels, across the centre and right columns ---- */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-long.is-three { width: 198px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct.is-wide { grid-template-rows: auto minmax(0, 1fr); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct.is-wide > .ct-read { grid-row: 1 / 3; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct.is-wide > .ct-talks { display: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct.is-wide > .ct-move { display: contents; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct.is-wide .ct-head { grid-column: 3; grid-row: 1; margin-bottom: 0; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct.is-wide .ct-wide { grid-column: 2 / 4; grid-row: 2; min-width: 0; min-height: 0; overflow: hidden; padding-top: var(--gm-space-3); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct.is-wide .ct-pane, html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct.is-wide .ct-gm { display: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-wide[hidden] { display: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-wide .player-card-page--extension { height: 100%; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-wide .extension-page-impact { grid-template-rows: minmax(0, 1fr) !important; height: 100%; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-wide .ct-blocked { display: block; }
+
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-long.is-three { width: 216px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-long.is-three button { min-width: 0; padding: 0 var(--gm-space-1); }

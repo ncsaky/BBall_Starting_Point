@@ -55,6 +55,10 @@
    server's `talks` object is rendered as it is. Extra fields it adds: date, range.years, counter.until/untilDate,
    waiting.untilDate, hold.untilDate/reason, waitingCall, minutes.coach, brief.byYears[].reason, comeBack[].met,
    thread[].tag, deadline, moves (the moves allowed now), maxAavByPath (legal first-year maximum), ending.
+   In real mode the room also returns `panels` = {candidate, offer_rules, deadline}: the old Contract Extension tab's
+   row. The Cap and Analysis options of the picker draw the game's own extension functions (app.js globals
+   extensionOfferPreview, extensionCapTableMarkup, extensionAnalysisPanel, wireExtensionAnalysis) from it, for the
+   offer in the builder. Those functions need no price fields, and none are sent or read.
    A handler may return the server response wrapped as {response: true, status, talks, reason, dashboard}; a
    "blocked" response only shows its reason and changes nothing else.
 */
@@ -548,10 +552,13 @@
 
   function moveMarkup(t, prev, ui, logo) {
     const ended = t.status === "signed" || t.status === "on-hold" || t.status === "over";
-    const tabs = ended ? "" : `<div class="ct-long" data-ct-long="2" style="--n:2;--k:${ui.tab === "cap" ? 1 : 0}"><i class="ct-thumb"></i>${["offer", "cap"].map((k) => `<button type="button" role="tab" data-ct-tab="${k}" aria-selected="${ui.tab === k}">${k === "offer" ? "Offer" : "Cap"}</button>`).join("")}</div>`;
+    const wideTabs = Boolean(ui.real && ui.panels);
+    const TABS = wideTabs ? [["offer", "Offer"], ["cap", "Cap"], ["analysis", "Analysis"]] : [["offer", "Offer"], ["cap", "Cap"]];
+    const tabs = ended ? "" : `<div class="ct-long${wideTabs ? " is-three" : ""}" data-ct-long="${TABS.length}" style="--n:${TABS.length};--k:${Math.max(0, TABS.findIndex(([k]) => k === ui.tab))}"><i class="ct-thumb"></i>${TABS.map(([k, label]) => `<button type="button" role="tab" data-ct-tab="${k}" aria-selected="${ui.tab === k}">${label}</button>`).join("")}</div>`;
     const head = `<div class="ct-head"><h4 class="ct-h">${t.status === "signed" ? "The deal" : "Your move"}</h4>${tabs}</div>`;
     const gm = `<p class="ct-gm"><b aria-hidden="true">GM</b><span>${esc(t.assistant)}</span></p>`;
-    const cap = ended ? "" : `<div class="ct-pane" data-ct-pane="cap"${ui.tab === "cap" ? "" : " hidden"}>${capMarkup(t)}</div>`;
+    const cap = ended || wideTabs ? "" : `<div class="ct-pane" data-ct-pane="cap"${ui.tab === "cap" ? "" : " hidden"}>${capMarkup(t)}</div>`;
+    const wide = wideTabs && !ended ? `<div class="ct-wide" data-ct-wide hidden></div>` : "";
     let offer = "";
     if (t.status === "signed") {
       const b = bannerMarkup(t);
@@ -596,12 +603,13 @@
         <p class="ct-blocked" data-ct-blocked hidden></p>
         <div class="ct-secondary">${sec.join("")}</div></div>`;
     }
-    return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer"${ui.tab === "cap" ? " hidden" : ""}>${offer}</div>${cap}${(t.status === "over" && t.comeBack?.length) || t.status === "on-hold" ? "" : gm}</section>`;
+    return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer"${ui.tab !== "offer" ? " hidden" : ""}>${offer}</div>${cap}${wide}${(t.status === "over" && t.comeBack?.length) || t.status === "on-hold" ? "" : gm}</section>`;
   }
 
   function shell(t, prev, ui, logo, typing) {
     const signed = t.status === "signed" ? bannerMarkup(t) : null;
-    return `<div class="ct" data-ct-status="${esc(t.status)}" data-ct-stage="${esc(t.stage || "")}">
+    const isWide = Boolean(ui.real && ui.panels && ui.tab !== "offer" && !["signed", "on-hold", "over"].includes(t.status));
+    return `<div class="ct${isWide ? " is-wide" : ""}" data-ct-status="${esc(t.status)}" data-ct-stage="${esc(t.stage || "")}">
       ${readMarkup(t, prev, logo)}
       <section class="ct-col ct-talks" aria-label="The talks"><div class="ct-title"><h4 class="ct-h">The talks</h4><span class="ct-moodnow" style="--c:${MOOD_TEXT[t.mood]}"><i aria-hidden="true"></i>${MOODS[t.mood]}</span></div>
         ${statusMarkup(t)}
@@ -614,7 +622,44 @@
   /* ---------- mount ---------- */
   function mount(el, talks, handlers, options = {}) {
     const logo = options.logo || (typeof teamLogoSrc === "function" ? teamLogoSrc : () => "");
-    const inst = {talks: null, ui: {tab: "offer", stance: "none", draft: null, view: "latest", real: Boolean(options.real)}, busy: false};
+    const inst = {talks: null, panels: options.panels || null, analysisState: {analysisTab: "ability"}, ui: {tab: "offer", stance: "none", draft: null, view: "latest", real: Boolean(options.real), panels: Boolean(options.panels), touched: false}, busy: false};
+    // The offer the Cap and Analysis panels draw: the builder's draft; before any draft, his preferred length and
+    // the middle of the range for it.
+    function panelDraft() {
+      const t = inst.talks, ui = inst.ui, cand = inst.panels?.candidate || {};
+      let years = ui.draft.years, aav = ui.draft.aav;
+      if (t.status === "before" && !ui.touched) {
+        const open = openYears(t);
+        const pref = Number(cand.preferred_years);
+        years = open.some((e) => e.years === pref) ? pref : (open[0]?.years ?? years);
+        const r = rangeFor(t, years);
+        if (r.high > 0) aav = Math.round((r.low + r.high) / 2 * 10) / 10;
+      }
+      return {years, aav, option: ui.draft.promises.includes("Player option") ? "player" : "none"};
+    }
+    function fillWide() {
+      const box = el.querySelector("[data-ct-wide]");
+      if (!box) return;
+      const ui = inst.ui;
+      if (!ui.panels || ui.tab === "offer") { box.hidden = true; box.innerHTML = ""; return; }
+      const g = globalThis, cand = inst.panels?.candidate;
+      let html = "";
+      try {
+        if (!cand || typeof g.extensionOfferPreview !== "function") throw new Error("The cap and analysis panels are not available.");
+        const d = panelDraft();
+        const preview = g.extensionOfferPreview(cand, {offer_rules: inst.panels.offer_rules || {}}, {years: d.years, aav: d.aav, guaranteed: true, path: "flat", option: d.option});
+        html = ui.tab === "cap"
+          ? `<section class="approved-card-panel fa-offer-cap ext-cap" data-extension-cap>${g.extensionCapTableMarkup(preview, cand)}</section>`
+          : `<div data-extension-analysis-slot>${g.extensionAnalysisPanel(cand, d.years, d.aav)}</div>`;
+      } catch (error) {
+        html = `<p class="ct-blocked">${esc(error?.message || "That panel could not be drawn.")}</p>`;
+      }
+      // The old tab's styles are scoped to its own section class; the wrapper carries it so the charts look the same.
+      box.innerHTML = `<div class="player-card-page player-card-page--extension clipboard-player-card--extension"><div class="extension-page-impact">${html}</div></div>`;
+      box.hidden = false;
+      const slot = box.querySelector("[data-extension-analysis-slot]");
+      if (slot && typeof g.wireExtensionAnalysis === "function") { try { g.wireExtensionAnalysis(slot, inst.analysisState, cand); } catch { /* the first view stays */ } }
+    }
     const seed = (t) => {
       inst.ui.draft = initialDraft(t);
       inst.ui.stance = t.status === "before" ? "none" : "offer";
@@ -629,6 +674,7 @@
         el.querySelectorAll("[data-ct-to]").forEach((n) => { for (const part of n.dataset.ctTo.split(";")) { const [k, v] = part.split(":"); n.style[k] = v; } });
         el.querySelectorAll(".ct-morale b").forEach((b) => b.classList.add("is-grown"));
       }));
+      fillWide();
     }
     function render(t, prev) {
       if (!prev || t.status === "signed") { paint(t, prev || null, false); return; }
@@ -674,9 +720,11 @@
       const ui = inst.ui;
       if (b.dataset.ctTab) {
         ui.tab = b.dataset.ctTab;
+        const order = [...el.querySelectorAll("[data-ct-tab]")].map((x) => x.dataset.ctTab);
         el.querySelectorAll("[data-ct-pane]").forEach((p) => { p.hidden = p.dataset.ctPane !== ui.tab; });
         el.querySelectorAll("[data-ct-tab]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-        b.closest(".ct-long").style.setProperty("--k", ui.tab === "cap" ? 1 : 0);
+        b.closest(".ct-long").style.setProperty("--k", Math.max(0, order.indexOf(ui.tab)));
+        if (ui.panels) { el.querySelector(".ct")?.classList.toggle("is-wide", ui.tab !== "offer"); fillWide(); }
         return;
       }
       if (b.dataset.ctEarlier) { ui.view = b.dataset.ctEarlier; paint(inst.talks, inst.talks, false); return; }
@@ -694,12 +742,14 @@
         return;
       }
       if (b.dataset.ctYear) {
+        ui.touched = true;
         ui.draft.years = Number(b.dataset.ctYear);
         b.closest(".ct-long").style.setProperty("--k", ui.draft.years - 1);
         el.querySelectorAll("[data-ct-year]").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
         update(true); return;
       }
       if (b.dataset.ctPromise) {
+        ui.touched = true;
         const k = b.dataset.ctPromise, on = ui.draft.promises.includes(k);
         ui.draft.promises = on ? ui.draft.promises.filter((x) => x !== k) : [...ui.draft.promises, k];
         b.classList.toggle("is-on", !on); b.setAttribute("aria-pressed", String(!on));
@@ -740,12 +790,12 @@
     }
     el.addEventListener("input", (ev) => {
       const n = ev.target;
-      if (n.matches?.("[data-ct-aav],[data-ct-range]")) { const v = Number(n.value); if (Number.isFinite(v)) { inst.ui.draft.aav = Math.round(v * 10) / 10; update(); } }
+      if (n.matches?.("[data-ct-aav],[data-ct-range]")) { const v = Number(n.value); if (Number.isFinite(v)) { inst.ui.touched = true; inst.ui.draft.aav = Math.round(v * 10) / 10; update(); } }
       if (n.matches?.("[data-ct-mins]")) { inst.ui.draft.minutes = Number(n.value); const s = el.querySelector("[data-ct-mins-val]"); if (s) s.textContent = n.value; }
     });
     seed(talks);
     paint(talks, null, false);
-    return {update(next) { const prev = inst.talks; if (next.stage !== prev.stage) { seed(next); inst.ui.view = "latest"; } render(next, prev); }, get talks() { return inst.talks; }, setLoading};
+    return {update(next, panels) { const prev = inst.talks; if (panels) inst.panels = panels; if (next.stage !== prev.stage) { seed(next); inst.ui.view = "latest"; } render(next, prev); }, get talks() { return inst.talks; }, setLoading};
   }
 
   /* ---------- demo handlers (sample talks only) ---------- */
@@ -884,7 +934,7 @@
       fetching = true;
       try {
         const res = await callAction("contract_talks_room", {player_id: id});
-        if (res?.talks) live.update(res.talks);
+        if (res?.talks) live.update(res.talks, res.panels);
         return true;
       } catch { return false; } finally { fetching = false; }
     };
@@ -892,7 +942,7 @@
       const res = await callAction("contract_talks_room", {player_id: id});
       if (!res?.talks) { el.innerHTML = `<div class="ct-loading is-note" role="status"><span>${esc(res?.eligibility_reason || "Talks are not open for him.")}</span></div>`; return; }
       el.innerHTML = "";
-      live = mount(el, res.talks, realHandlers(id), {logo: typeof teamLogoSrc === "function" ? teamLogoSrc : () => "", real: true, payroll: payrollFromApp, onSigned: (r) => afterSigning(el, r, id)});
+      live = mount(el, res.talks, realHandlers(id), {logo: typeof teamLogoSrc === "function" ? teamLogoSrc : () => "", real: true, panels: res.panels || null, payroll: payrollFromApp, onSigned: (r) => afterSigning(el, r, id)});
       el._ct = live;
     } catch (error) {
       el.innerHTML = `<div class="ct-loading is-note" role="status"><span>${esc(error?.message || "Talks could not be loaded.")}</span></div>`;

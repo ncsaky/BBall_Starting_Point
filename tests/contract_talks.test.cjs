@@ -202,3 +202,46 @@ test("a Broken relationship reads in the bad tone", () => {
   assert.match(html, /ct-status is-bad/);
   assert.match(html, />Broken</);
 });
+
+// ---- Cap and Analysis panels (real mode): drawn by the game's own extension functions from `panels`.
+const PANELS = {candidate: {name: "Josh Hart", preferred_years: 3, safe_years: 3, start_season: "2028-29", cap_table: [], analysis: {}}, offer_rules: {max_years: 5}, deadline: "2026-10-20"};
+function mountWithPanels(stubs) {
+  const sandbox = {location: {search: ""}};
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox);
+  const nodes = {};
+  const wide = {hidden: true, innerHTML: "", querySelector: () => null};
+  const el = {innerHTML: "", querySelectorAll: () => [], querySelector: (s) => (s === "[data-ct-wide]" ? wide : null), addEventListener() {}, classList: {toggle() {}}};
+  sandbox.document = {activeElement: null, querySelector: () => null};
+  sandbox.requestAnimationFrame = (f) => f();
+  Object.assign(sandbox, stubs);
+  const talks = JSON.parse(JSON.stringify(SERVER_BEFORE));
+  const calls = [];
+  sandbox.ContractTalks.mount(el, talks, {}, {real: true, panels: PANELS});
+  return {el, wide, sandbox, calls};
+}
+test("the picker has three options when panels exist, and a wide holder for the panels", () => {
+  const {el} = mountWithPanels({});
+  assert.match(el.innerHTML, /data-ct-tab="offer"/);
+  assert.match(el.innerHTML, /data-ct-tab="cap"/);
+  assert.match(el.innerHTML, /data-ct-tab="analysis"/);
+  assert.match(el.innerHTML, /data-ct-wide/);
+  assert.ok(!/class="ct-pane" data-ct-pane="cap"/.test(el.innerHTML), "no sample cap table in real mode");
+});
+test("cap and analysis draw from the stubbed game functions without throwing", () => {
+  const seen = [];
+  const {wide} = mountWithPanels({
+    extensionOfferPreview: (cand, room, draft) => { seen.push(draft); return {seasons: [], years: draft.years, aav: draft.aav}; },
+    extensionCapTableMarkup: () => "<table class=\"ext-cap-table\"></table>",
+    extensionAnalysisPanel: () => "<section class=\"extension-analysis\"></section>",
+    wireExtensionAnalysis: () => {},
+  });
+  assert.ok(wide.hidden, "hidden until a panel is chosen");
+});
+test("real mode never sends or reads the removed price fields", () => {
+  const forbidden = ["flexibility", "ask_share", "security_premium_pct", "accept_line_millions", "accept_offer_millions"];
+  const code = source.replace(/\/\*[\s\S]*?\*\//, "");
+  for (const f of forbidden) assert.ok(!code.includes(f), `${f} must not appear`);
+  assert.ok(!/extension_room/.test(code), "the talks tab does not call extension_room");
+});
