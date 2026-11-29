@@ -73,3 +73,76 @@ test("css: no font-size under 11px, no italic, only token durations", () => {
   for (const m of css.matchAll(/(?:transition|animation)[^;{}]*?(\d*\.?\d+m?s)\b/g)) assert.fail(`raw duration ${m[0]}`);
   assert.ok(/prefers-reduced-motion/.test(css));
 });
+
+// ---- Real mode: a talks object shaped like the server's contract_talks_room answer (Josh Hart, before talks).
+const SERVER_BEFORE = {"agency":{"accent":"#86e0a2","id":"banner","mono":"B","name":"Banner Basketball","style":"Winning first"},"also":[{"headshot":"https://a.espncdn.com/i/headshots/nba/players/full/4065670.png","name":"Bruce Brown"},{"headshot":"https://a.espncdn.com/i/headshots/nba/players/full/2528426.png","name":"Jordan Clarkson"}],"ask":null,"assistant":"I would start by asking him what he wants.","brief":{"ask":null,"byYears":[{"high":20.4,"low":17.1,"state":"open","years":1},{"high":19.6,"low":16.3,"state":"open","years":2},{"high":19,"low":15.7,"state":"open","years":3},{"high":null,"low":null,"reason":"Longer than the rules allow","state":"no","years":4},{"high":null,"low":null,"reason":"Longer than the rules allow","state":"no","years":5}],"comparables":[],"now":20.9,"suitors":[{"interest":3,"team":"MIN"},{"interest":3,"team":"CLE"},{"interest":3,"team":"SAS"}],"years":null},"calendar":[{"at":0,"label":"Oct 20","tone":"today"},{"at":0,"label":"Oct 20 deadline","tone":"due"},{"at":100,"label":"Jun 30 free agent","tone":"info"}],"capRows":[{"payroll":222.44,"salary":20.92,"season":"26-27","taxRoom":-22.01},{"payroll":218.65,"salary":22.38,"season":"27-28","taxRoom":-11.21},{"payroll":141.97,"salary":null,"season":"28-29","taxRoom":72.74},{"payroll":48.16,"salary":null,"season":"29-30","taxRoom":174.06}],"comeBack":[],"counter":null,"date":"2026-10-20","deadline":{"date":"2026-10-20","label":"Oct 20"},"deal":null,"ending":null,"headline":null,"hold":null,"id":"team_nyk|player_nyk-josh-hart","interested":["MIN","CLE","SAS"],"lastOffer":null,"leverage":0.4,"maxAavByPath":{"declining":{"1":31.33,"2":31.33,"3":31.33},"flat":{"1":31.33,"2":31.33,"3":31.33},"rising":{"1":31.33,"2":31.33,"3":31.33}},"minutes":{"coach":27,"max":36,"min":10,"now":27,"step":2},"mood":1,"moves":["open","offer","final_offer"],"outcome":null,"payroll":null,"player":{"age":31,"headshot":"https://a.espncdn.com/i/headshots/nba/players/full/3062679.png","id":"player_nyk-josh-hart","name":"Josh Hart","salary":20.9,"team":"NYK","years":2},"priorities":[{"key":"money","label":"Money","value":null},{"key":"role","label":"Role","value":null},{"key":"winning","label":"Winning","value":null},{"key":"security","label":"Security","value":null},{"key":"loyalty","label":"Loyalty","value":null},{"key":"market","label":"Market","value":null}],"promises":["No-trade this season","Player option","Minutes"],"range":{"high":19,"low":15.7,"years":3},"relationship":"New","replacement":{"headshot":"https://a.espncdn.com/i/headshots/nba/players/full/3934719.png","name":"OG Anunoby"},"stage":"before:0:0","status":"before","termsFactors":{"declining":{"none":{"1":1,"2":0.9614,"3":0.9236,"4":0.8868,"5":0.8508},"player":{"1":1,"2":1.0502,"3":0.9759,"4":0.921,"5":0.8745},"team":{"1":1,"2":0.7836,"3":0.8191,"4":0.8183,"5":0.8035}},"flat":{"none":{"1":1,"2":1,"3":1,"4":1,"5":1},"player":{"1":1,"2":1.0966,"3":1.0622,"4":1.045,"5":1.0348},"team":{"1":1,"2":0.8068,"3":0.8756,"4":0.9099,"5":0.9304}},"rising":{"none":{"1":1,"2":1.0386,"3":1.0764,"4":1.1132,"5":1.1492},"player":{"1":1,"2":1.143,"3":1.1486,"4":1.1691,"5":1.1951},"team":{"1":1,"2":0.83,"3":0.9321,"4":1.0015,"5":1.0574}}},"thread":[],"waiting":null,"waitingCall":null,"waitsForFreeAgency":false};
+
+function renderReal(patch) {
+  const talks = Object.assign(JSON.parse(JSON.stringify(SERVER_BEFORE)), patch);
+  const sandbox = {location: {search: ""}};
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox);
+  const el = {innerHTML: "", querySelectorAll: () => [], querySelector: () => null, addEventListener() {}, classList: {toggle() {}}};
+  sandbox.document = {activeElement: null, querySelector: () => null};
+  sandbox.requestAnimationFrame = (f) => f();
+  sandbox.ContractTalks.mount(el, talks, {}, {real: true});
+  return el.innerHTML;
+}
+const offerOf = (aav, years, extra = {}) => Object.assign({aav, years, promises: [], salary_path: "flat", option: "none"}, extra);
+
+test("real mode: the server's before object renders (chart, reasons, no team dollars, no demo wording)", () => {
+  const html = renderReal({});
+  assert.match(html, /data-ct-open="ask"/);
+  assert.match(html, /Longer than the rules allow/);
+  assert.match(html, /What he'd sign for/);
+  assert.ok(!/Starting role|30\+ minutes/.test(html));
+});
+test("real mode: waiting shows the answer date and no wait button", () => {
+  const html = renderReal({status: "waiting", headline: {text: "Waiting for his answer", tone: "warn"}, waiting: {until: "Oct 22", untilDate: "2026-10-22"},
+    lastOffer: offerOf(16.8, 3), moves: ["step_away"], thread: [{kind: "day", label: "Oct 20"}, {kind: "you", text: "Here is our offer.", offer: offerOf(16.8, 3)}]});
+  assert.match(html, /Answer by Oct 22/);
+  assert.match(html, /Waiting for his answer/);
+  assert.ok(!/data-ct-act="nextDay"/.test(html), "no wait button in real mode");
+  assert.ok(!/data-ct-act="send"/.test(html));
+});
+test("real mode: a counter shows 'Good until' and the take button", () => {
+  const html = renderReal({status: "open", headline: {text: "His counter is on the table", tone: "accent"}, lastOffer: offerOf(16.8, 3),
+    counter: offerOf(18.5, 3, {until: "Oct 27", untilDate: "2026-10-27"}), moves: ["offer", "accept_counter", "final_offer", "step_away"],
+    thread: [{kind: "day", label: "Oct 20"}, {kind: "you", text: "Here is our offer.", offer: offerOf(16.8, 3)}, {kind: "agent", text: "He would sign at $18.5M × 3.", offer: offerOf(18.5, 3), moodChange: {dir: "down", mood: 2}}]});
+  assert.match(html, /Good until Oct 27/);
+  assert.match(html, /data-ct-act="accept"/);
+  assert.match(html, /\$0?\.?\d.*apart|apart/);
+});
+test("real mode: signed shows the banner and the deal", () => {
+  const html = renderReal({status: "signed", headline: {text: "Signed", tone: "good"}, moves: [], lastOffer: offerOf(18.5, 3), ending: "happy",
+    outcome: {kind: "happy", headline: "EXTENSION SIGNED", line: "$18.5M × 3", quote: "This is where I want to be.", morale: {player: 0.5, locker: 0}, fuse: false},
+    deal: {rows: [{season: "28-29", salary: 18.5}], promises: []}});
+  assert.match(html, /EXTENSION SIGNED/);
+  assert.match(html, /ct-deal-row/);
+  assert.ok(!/data-ct-tab=/.test(html));
+});
+test("real mode: over lists what would bring him back and a met row can reopen", () => {
+  const html = renderReal({status: "over", ending: "over", headline: {text: "Talks are over", tone: "bad"}, moves: ["offer", "reopen"],
+    comeBack: [{label: "A bigger role", now: "30 min since talks ended, wants 28", met: true, action: {label: "Reopen talks", call: "reopen", arg: null}},
+      {label: "A clear overpay", now: "$25.0M or more", met: false, action: {label: "Make that offer", call: "offer", arg: {aav: 25, years: 3, promises: [], minutes: null}}}]});
+  assert.match(html, /What would bring him back/);
+  assert.match(html, /Reopen talks/);
+});
+test("real mode: over the limit marks the length and blocks sending", () => {
+  const html = renderReal({maxAavByPath: {flat: {"1": 5, "2": 5, "3": 5}}});
+  assert.match(html, /You can&#39;t afford his number/);
+});
+test("real mode: terms go to the server in its own shape and the demo hooks are not called", () => {
+  const sandbox = {location: {search: ""}};
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox);
+  const ct = sandbox.ContractTalks;
+  assert.deepEqual(JSON.parse(JSON.stringify(ct.termsPayload({aav: 18.5, years: 3, promises: ["Minutes", "Player option"], minutes: 28}))),
+    {aav_millions: 18.5, years: 3, salary_path: "flat", option: "player", guaranteed: true, promises: {minutes: 28, no_trade: false}});
+  assert.equal(ct.realFor({player_id: "x"}, {}), false, "no action helper, so no real mode");
+  const markup = ct.pageMarkup({player_id: "p1", name: "P"}, {real: true});
+  assert.match(markup, /data-ct-real/);
+  assert.ok(!/data-ct-state/.test(markup), "real mode has no demo state");
+});

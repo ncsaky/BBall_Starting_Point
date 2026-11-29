@@ -12063,9 +12063,11 @@ function inputsProfilePage(profile) {
 }
 
 function approvedPlayerCardBody(detail, options = {}) {
-  const extension = options.extension || null;
+  // Contract talks (real mode) takes the extension tab's place as a player's first tab (contract-talks.js).
+  const talksReal = Boolean(globalThis.ContractTalks?.realFor?.(detail, options));
+  const extension = talksReal ? null : options.extension || null;
   const signing = options.signing || null;
-  const pageOffset = extension || signing ? 1 : 0;
+  const pageOffset = extension || signing || talksReal ? 1 : 0;
   const ratings = detail.ratings || options.ratings || {};
   const season = detail.season || {};
   const offenseAxes = [["Shooting", ratings.shooting], ["Spacing", ratings.spacing], ["Creation", ratings.creation], ["Passing", ratings.passing], ["Rim pressure", ratings.rim_pressure], ["Portability", ratings.portability]].filter(([, value]) => detail.is_prospect || value != null);
@@ -12082,9 +12084,10 @@ function approvedPlayerCardBody(detail, options = {}) {
   const careerShift = careerFirst || prospectCourt ? 1 : 0;
   const court = `<section class="approved-card-panel approved-player-spatial player-overview-court">${spatialHeatmapMarkup(detail.spatial_profile, { compact: true })}</section>`;
   return `<div class="approved-player-card approved-player-pages${detail.is_prospect ? " approved-prospect-pages" : ""}" data-player-pages>
-    <div class="player-page-bar"><span data-player-page-title>${extension ? "Contract Extension" : signing ? freeAgencySigningTitle(signing.player, signing.room) : detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}</span><div class="player-page-nav"><button type="button" class="ui-command" data-player-page-step="-1" aria-label="Previous player card page" title="Previous page">‹</button><button type="button" class="ui-command" data-player-page-step="1" aria-label="Next player card page" title="Next page">›</button><span data-player-page-count aria-live="polite" aria-atomic="true">1/${(extension ? 1 : 0) + 2 + (detail.is_prospect ? 0 : 1) + careerShift}</span></div></div>
+    <div class="player-page-bar"><span data-player-page-title>${extension ? "Contract Extension" : signing ? freeAgencySigningTitle(signing.player, signing.room) : detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}</span><div class="player-page-nav"><button type="button" class="ui-command" data-player-page-step="-1" aria-label="Previous player card page" title="Previous page">‹</button><button type="button" class="ui-command" data-player-page-step="1" aria-label="Next player card page" title="Next page">›</button><span data-player-page-count aria-live="polite" aria-atomic="true">1/${(extension || talksReal ? 1 : 0) + 2 + (detail.is_prospect ? 0 : 1) + careerShift}</span></div></div>
     <section class="approved-player-identity player-page-identity"><div class="approved-player-profile-head"><span class="profile-headshot-wrap">${playerHeadshotMarkup(detail, "approved-profile-headshot")}${detail.team?.abbrev && typeof teamLogoSrc === "function" && teamLogoSrc(detail.team.abbrev) ? `<img class="profile-team-badge" src="${escapeAttr(teamLogoSrc(detail.team.abbrev))}" alt="${escapeAttr(detail.team.name || detail.team.abbrev)}" title="${escapeAttr(detail.team.name || detail.team.abbrev)}" />` : ""}</span><div class="approved-profile-name"><h3>${escapeHtml(detail.name || options.name || "Player")}</h3><p>${escapeHtml([detail.position, detail.age != null ? `${detail.age} years` : "", detail.height].filter(Boolean).join(" · "))}</p><p class="player-draft-details">${escapeHtml(detail.is_prospect ? [detail.college_profile ? detail.source_team : (detail.scouting_profile?.where || detail.source_team), detail.college_profile?.coach ? `Coach ${detail.college_profile.coach}` : "", `${detail.draft_year} draft class`].filter(Boolean).join(" · ") : detail.draft_position ? `${detail.draft_year || 'Draft'} · Pick #${detail.draft_position}` : detail.draft_status==='undrafted' ? `Undrafted${detail.draft_year?` · ${detail.draft_year}`:''}` : detail.draft_year ? `Draft year ${detail.draft_year}` : 'Draft details unavailable')}</p></div>${playerSummaryRatings(detail)}</div>${typeof playerHeaderFacts === "function" ? playerHeaderFacts(detail) : playerCardEvidence(detail)}${options.actions || ""}</section>
     ${extension ? extensionNegotiationPage(extension.room, extension.selectedPlayerId, extension.response, detail, extension.draft) : ""}
+    ${talksReal ? `<section class="player-card-page player-card-page--talks" data-player-page="0" data-page-title="Contract talks" aria-label="Contract talks">${globalThis.ContractTalks.pageMarkup(detail, {real: true})}</section>` : ""}
     ${signing ? freeAgencySigningPage(signing.room, signing.player) : ""}
     ${careerFirst ? `<section class="player-card-page player-card-page--overview player-card-page--career" data-player-page="${pageOffset}" data-page-title="Career, Contract & Outlook" aria-label="Career statistics, contract and outlook"${signing ? " hidden" : ""}>
       ${globalThis.PlayerCareer.page(detail)}

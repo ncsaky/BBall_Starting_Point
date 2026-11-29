@@ -1,6 +1,6 @@
 # CONTRACT-TALKS: negotiating extensions and free-agent deals
 
-Progress: 7/10 - engine design written (part 2); sub-agents build it next (user instruction 2026-11-29)
+Progress: 9/10 - engine and screen built for extensions and played through in the preview game; trade-room mark and warning for a no-trade promise still to draw
 
 **TL;DR**
 - Today the game tells you the exact salary a player signs for, has a button that fills it in, and forgets every offer he refuses. There is nothing to negotiate.
@@ -22,6 +22,13 @@ Status: **design for review. No game code changed.** Branch `claude/contract-neg
 - **New mechanic idea from the user (2026-11-29), for the engine design later:** his price depends on the contract length. A player might take one year only for a lot of money; some lengths he will not take at all; one length he prefers. The mock-up shows this as a range per length. Today's engine has a preferred length and a value factor for shape, not a separate price per length.
 - **Open question for the user:** "Starting role" was dropped as hard to define. The game does let the user set the starting five, so "in the starting five" could be a promise the game can check. Not decided.
 - The first draft's proposal (visible dots for offers left, talks in one sitting) was replaced on 2026-11-29 by part 2 below. The first draft is in git history (commit 3a095686).
+
+## Build state (2026-11-29)
+
+- **Built for extensions:** `contract_talks.py` (engine), actions `contract_talks_room`, `contract_talks_act`, `contract_promises`; the Contract talks tab replaces the Contract Extension tab for extension-eligible players of the user's team (`?talksdemo=1` still shows the sample-data demo).
+- **Checked by the coordinator:** engine tests 32 pass; existing extension and AI-extension tests pass; browser tests 498 run, 497 pass, 1 skipped; a Josh Hart extension played on the real screen (ask, offer, counter, signed; contract and morale written); real day advances with talks open (the window closing ends talks cleanly).
+- **Not yet confirmed in a live run:** an answer that arrives a day or more after the offer (new saves start on the extension deadline day, when he answers at once; unit tests cover it); a broken no-trade promise on a real save through the trade room.
+- **Still to do:** draw the promise mark and the trade-room warning (the server sends `promise_warnings` and `contract_promises`); the sidebar's Extensions route was not checked; "Who else wants him" shows every team as Strong; no comparable-deal dots (the server sends none yet); on a player you cannot afford the four opening buttons stay active; June re-signing and open-market talks; short talks for small deals; tuning against AI prices.
 
 ## Objective and boundaries
 

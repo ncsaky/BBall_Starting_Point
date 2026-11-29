@@ -1705,7 +1705,7 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
                   "ask": {"aav": round_up(float(stated["worth"])), "years": int(stated["years"])} if stated else None,
                   "byYears": by_years, "suitors": list(display.get("suitors") or []),
                   "comparables": list(display.get("comparables") or [])},
-        "calendar": _calendar(record, today, waiting, counter, hold),
+        "calendar": _calendar(record, today, waiting, counter, hold, facts.get("start_season")),
         "replacement": display.get("replacement"),
         "deal": {"rows": record["signed"]["rows"], "promises": record["signed"]["promises"]} if status == "signed" and record.get("signed") else None,
         "payroll": None,
@@ -1733,9 +1733,13 @@ def _cap_rows(rows: list[dict[str, Any]], record: dict[str, Any]) -> list[dict[s
 
 
 def _calendar(record: dict[str, Any], today: str, waiting: dict[str, Any] | None, counter: dict[str, Any] | None,
-              hold: dict[str, Any] | None) -> list[dict[str, Any]]:
+              hold: dict[str, Any] | None, start_season: Any = None) -> list[dict[str, Any]]:
     start = str(record.get("opened") or today)
     end = season_end_date(today)
+    # His current deal ends the summer before the extension would start (start_season "2028-29": June 30, 2028).
+    text = str(start_season or "")
+    if text[:4].isdigit() and f"{text[:4]}-06-30" > end:
+        end = f"{text[:4]}-06-30"
     span = max(1, (_day(end) - _day(start)).days)
     at = lambda d: round(_clamp((_day(d) - _day(start)).days / span * 100.0, 0.0, 100.0), 1)
     items = [{"label": day_label(today), "at": at(today), "tone": "today"}]
@@ -1747,8 +1751,10 @@ def _calendar(record: dict[str, Any], today: str, waiting: dict[str, Any] | None
         items.append({"label": f"{day_label(hold['until'])} reopen", "at": at(hold["until"]), "tone": "due"})
     deadline = record.get("deadline")
     if deadline and deadline >= today and deadline < end:
-        items.append({"label": f"{day_label(deadline)} deadline", "at": at(deadline), "tone": "due" if record.get("status") in {"open", "waiting", "before"} else "info"})
-    items.append({"label": f"{day_label(end)} free agent" if not record.get("rookie_scale") else f"{day_label(end)} restricted free agent",
+        items.append({"label": "Deadline today" if deadline == today else f"{day_label(deadline)} deadline", "at": at(deadline),
+                      "tone": "due" if record.get("status") in {"open", "waiting", "before"} else "info"})
+    end_label = day_label(end) if end[:4] == season_end_date(today)[:4] else f"{day_label(end)}, {end[:4]}"
+    items.append({"label": f"{end_label} free agent" if not record.get("rookie_scale") else f"{end_label} restricted free agent",
                   "at": at(end), "tone": "info"})
     return items
 
@@ -1780,8 +1786,9 @@ def _headline(record: dict[str, Any], facts: dict[str, Any], counter: dict[str, 
     if record.get("waits_for_free_agency"):
         return ({"text": "He will wait for free agency", "tone": "bad"},
                 "He will not take a pay cut, so he waits for free agency.")
+    closes_today = str(record.get("deadline") or "") == today
     if status == "before":
-        return None, "I would start by asking him what he wants."
+        return None, ("His extension window closes tonight." if closes_today else "I would start by asking him what he wants.")
     if status == "waiting":
         return {"text": "Waiting for his answer", "tone": "warn"}, "Nothing to do until he answers."
     if status == "on-hold":

@@ -436,3 +436,28 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-signed-lower { grid-template-columns: 236px minmax(0, 1fr); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-payroll { width: 236px; height: 256px; }
+
+/* ---- Real mode ---- */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-loading { display: flex; align-items: center; justify-content: center; gap: var(--gm-space-3); height: 100%; color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-row)/1.3 var(--gm-font); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-loading i { width: 10px; height: 10px; border-radius: var(--gm-radius-pill); background: var(--gm-accent); animation: ct-dot var(--gm-motion-move) var(--gm-ease) both; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-loading.is-note { color: var(--gm-ink); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-until { color: var(--gm-warn); font-weight: var(--gm-weight-semibold); font-size: var(--gm-size-small); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-mins-row { display: flex; justify-content: space-between; gap: var(--gm-space-2); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-coach { font-style: normal; color: var(--gm-ink-2); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-overline { display: flex; justify-content: flex-end; margin-top: calc(var(--gm-space-2) * -1); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-overline[hidden] { display: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-land.is-bad i { background: var(--gm-must); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-blocked { margin: 0; color: var(--gm-warn); font: var(--gm-weight-semibold) var(--gm-size-row)/1.3 var(--gm-font); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-blocked[hidden] { display: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-long button.is-over::after { content: ""; position: absolute; top: 3px; right: 6px; width: 6px; height: 6px; border-radius: var(--gm-radius-pill); background: var(--gm-must); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cal.has-row1 { height: 74px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cal.has-row2 { height: 92px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cal-dot.is-row1 em { top: 36px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cal-dot.is-row2 em { top: 54px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-back-row.is-met .ct-back-text span { color: var(--gm-good); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks :is(.ct-main, .ct-pill):disabled { opacity: .5; cursor: default; }
+
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-crow { height: 30px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cband { top: 5px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cdot { top: 10px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cno { inset: 5px 0; }
