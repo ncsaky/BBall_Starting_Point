@@ -1,8 +1,95 @@
 # STAR-FA-PRICES: stars signing for about $16M; one market-based extension price
 
-Progress: 7/7 - done, ready for the coordinator's review
+Progress: 5/6 - round 2 built and tested; the season run for spending and extension counts waits for machine time
 
 Owner: Claude (side session, worktree `sharp-jepsen-3b5c3d`, branch `claude/sharp-jepsen-3b5c3d`). Not pushed to main.
+
+## Round 2 (2026-11-30): starters, injured players, and the team's own limit
+The coordinator held the extension price back: it priced from free-agency asks, and plain "starters" still asked
+minutes x $0.48M, so good young starters could be locked up for a bench salary. Three changes, rebased onto current
+main (the earlier pay-cut commit is gone; the star fix is still on this branch until main has its copy):
+
+1. **Starters get the contract model's price** (`contract_ai.starter_market_ask_millions`): the same formula the star
+   labels use (value, label, age, health, asking multiplier, grown with the cap, never above his maximum), for the
+   "starter" label and for specialists under 24 minutes. The minutes rule stays as a floor. Free agency
+   (`play.with_star_market_ask`) and extensions (`open_market_price_millions`) both use it. **This covers
+   TEN-SEASON-2's "free agents rated 60 to 70 all sign for about $15M" finding.**
+2. **An injured player is priced at his healthy minutes** (`contract_ai.market_pricing_player`). A player out injured has
+   no minutes in that day's coach projection, so the contract model read him as a bench player: Jimmy Butler, Brandon
+   Ingram and Dereck Lively in a new save, Kon Knueppel after his April knee surgery. Trade values already read such a
+   player at his usual minutes (`transactions.trade_value_role_minutes`); contract prices now do the same.
+3. **AI teams respect their own limit** (`save.process_ai_extensions`). Before this, an AI team extended whenever the
+   talks produced any offer, even with no agreement. Now it pays at most its walk-away share of his market value
+   (the share talks already compute from fit, team phase, financial discipline and star chasing: 0.72 to 1.11). In
+   the opening save 37 of the 115 eligible players are on a team whose share is below his price (mostly older
+   players on rebuilding or disciplined teams: Anthony Davis, Paul George, Gobert, LaVine).
+
+No ratings changed. The random-number order is unchanged (the team's share comes from its own seeded draw); prices,
+who waits and which teams pass change.
+
+**What can still stop an AI extension:** not due yet (the team's timing); the team's "we pass" check (29+, 22+
+minutes, ask $12M+, and poor production, a losing record, or 32+ with a $18M+ ask); the season ceiling (9 rookie-scale,
+27 veteran); priority below the team's bar; talks that produce no offer; he waits for free agency (his limit under 90%
+of market value); the new team limit; and the hard cap.
+
+### Extension candidates by displayed overall (new 2026 save, seed 7; millions)
+| Overall | Players | Contract model ask (median) | Market value before round 2 | Market value now | Now / model ask |
+|---|---|---|---|---|---|
+| 84+ | 5 | 42.2 | 54.1 | 54.1 | 1.24 |
+| 80-84 | 9 | 30.2 | 32.6 | 33.3 | 1.07 |
+| 76-80 | 39 | 18.6 | 13.4 | 23.7 | 1.17 |
+| 72-76 | 49 | 9.3 | 10.4 | 10.7 | 1.18 |
+| under 72 | 13 | 6.0 | 6.1 | 6.1 | 1.07 |
+
+| Player | Overall | Model ask | Before | Now | Real deal |
+|---|---|---|---|---|---|
+| Domantas Sabonis | 77.5 | 21.1 | 15.6 | 22.6 | paid $48.6M on his current deal (signed 2023) |
+| Michael Porter Jr. | 77.5 | 21.8 | 14.7 | 22.1 | |
+| Jalen Green | 76.1 | 19.3 | 12.9 | 22.5 | |
+| Dejounte Murray | 77.4 | 20.3 | 13.4 | 21.3 | |
+| Brandon Ingram (injured) | 77.9 | 16.0 | 12.7 | 26.4 | |
+| Jimmy Butler (injured, 37) | 81.6 | 16.0 | 12.5 | 36.1 | |
+| Dereck Lively (rookie scale, injured) | 78.5 | 16.0 | 12.0 | 27.9 | |
+| Cason Wallace (rookie scale) | 77.6 | 18.1 | 13.4 | 26.0 | |
+| Jaylin Williams | 79.6 | 18.6 | 9.6 | 26.8 | now waits for free agency (limit far below) |
+| Andrew Nembhard | 75.1 | 15.4 | 14.4 | 19.0 | |
+| Haliburton, Towns, Giannis, Pritchard | | | | unchanged | (star labels) |
+
+Eight players now wait for free agency (three before): Moses Moody, Okongwu, Avdija, Isaiah Joe, Jaylin Williams,
+Isaiah Jackson, Kyle Filipowski, GG Jackson. All are paid far below their market value, so the most an extension may
+pay them is under 90% of it.
+
+### Against 82 real veteran deals (2025 and 2026 summers; real first-year salary / game price, median)
+| Real salary | Deals | Before round 2 | Now | Middle half now |
+|---|---|---|---|---|
+| All | 82 | 1.03 | 0.97 | 0.71-1.19 |
+| $30M+ | 18 | 1.19 | 1.19 | 1.05-1.38 |
+| $15-30M | 24 | 1.42 | **1.11** | 0.92-1.25 |
+| $5-15M | 40 | 0.82 | 0.71 | 0.50-0.90 |
+
+Not fitted to any one deal. Deals that read as outliers rather than targets:
+- **Consensus overpay:** Trae Young ($49.5M real, game $21.7M as a starter).
+- **2026 bargains:** Kuminga $6.1M, Simons $6.0M, Melton $5.5M, Smart $6.1M real; the game prices them $15-18M. Day'Ron
+  Sharpe ($10.0M, game $25.0M), Keon Ellis ($8.8M, $20.2M), Mark Williams ($11.7M, $21.7M) too. This is why the
+  cheapest band moved the wrong way: the 2026 market had little cap room, which the game's ask does not know about. In
+  free agency an ask with no bidders drops 10% a day, so these come down on their own. An extension has no such
+  correction, but the team's limit above applies.
+- **Porziņģis** ($19.5M real, game $39.3M): injured in the new save, so the healthy-minutes rule prices him as the
+  starter his ratings say he is; his injury history takes only a little off. Worth watching.
+- Real teams paid veterans more than the game: Draymond Green $27.7M (game $19.0M), Dillon Brooks $22.5M ($15.6M),
+  McCollum $21.0M ($15.6M).
+
+### Still to run
+Free-agent spending per summer and AI extensions per season (target about 36: 9 rookie-scale, 27 veteran) need a
+two-summer hands-off run. The laptop was at its load limit and the Azure pool nearly out of hours for November, so it
+has not run. Command (Azure from December 1, or the laptop when free):
+`PYTHONPATH=src .venv/bin/python scripts/season_almanac_run.py --out output/star-fa-after-2 --seed 20261126 --team BKN
+--seasons 2 --engine stage2` (Stage 2, as the user asked; the first round's numbers above are mostly the current engine),
+then `scripts/star_fa_report.py output/star-fa-after-2` and `scripts/extension_counts.py` on its snapshots.
+
+### Tests (round 2)
+New in `tests/test_star_fa_prices.py`: `StarterPriceTests` (4), `InjuredPlayerPriceTests` (2), `AITeamLimitTests` (2).
+No test changed or deleted this round.
 
 ## TL;DR
 - Stars no longer sign for about $16M. The contract model called many two-way stars "specialists", and that label had
