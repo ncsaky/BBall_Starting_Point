@@ -462,8 +462,13 @@ def live_roster_issues(canonical, saved, proposal, *, candidate=None, config=Non
     from .roster_forecast import ForecastSnapshot
     active['_roster_forecast_snapshot'] = ForecastSnapshot(active)
     issues = []
+    # CAP-ROOM-PLAN: a team clearing room for its named free-agent target (summer_plans.salary_dump) gives salary and
+    # picks for nothing on purpose; its roster outlook can't see the free agent, so only the receiving side is
+    # re-checked.
+    context = candidate.get('free_agency_context') or {}
+    planner = context.get('team_id') if context.get('kind') == 'summer_plan_room' else None
     for tid, outgoing, incoming in tx.trade_team_flows(proposal):
-        if tid not in participants:
+        if tid not in participants or tid == planner:
             continue
         outlook = trade_roster_outlook(active, tid, incoming, outgoing)
         if outlook and outlook['issue']:
