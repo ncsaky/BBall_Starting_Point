@@ -487,6 +487,8 @@ class TeamStrategicState:
     window_trend: float = 0.0
     core_candidates: list[str] = field(default_factory=list)
     contend_distance: float = 0.0
+    last_push: bool = False      # TEAM-FIT: "exiting" because it contends this season only; not a seller
+    projected_window: str = ''   # TEAM-FIT: the projected window before the four-label mapping ("middle" included)
 
 
 @dataclass(frozen=True)

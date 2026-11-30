@@ -120,3 +120,39 @@ class WindowTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LabelSwitchTest(unittest.TestCase):
+    """team_planning.window_assessments labels from the projection when the league has a season."""
+
+    def league(self):
+        from types import SimpleNamespace as Row
+        data = {"players": [], "teams": [], "contracts": [], "draft_picks": [],
+                "meta": {"current_date": "2026-11-01", "active_season": "2026-27"}}
+        states, values = [], []
+        plan = {"t0": (76.0, 27, 70), "t1": (72.0, 36, 70)}   # t1: a serious contender now, not a clear one
+        for i in range(8):
+            tid = f"t{i}"
+            strength, age, value = plan.get(tid, (64.0 + i * 0.3, 27, 58))
+            data["teams"].append({"id": tid})
+            states.append(Row(team_id=tid, contention_ceiling=strength))
+            for j in range(10):
+                pid = f"{tid}p{j}"
+                data["players"].append({"id": pid, "team_id": tid, "age": age})
+                data["contracts"].append({"player_id": pid, "seasons": [{"season": f"{y}-{str(y + 1)[-2:]}"} for y in range(2026, 2030)]})
+                values.append(Row(player_id=pid, team_id=tid, on_court_value=value - j * 0.5, development_upside=0,
+                                  health_risk=0))
+        return data, states, values
+
+    def test_projected_labels_and_the_last_push(self):
+        from nba_gm_data import team_planning as tp
+        data, states, values = self.league()
+        result = tp.window_assessments(data, states, values)
+        self.assertEqual(result["t0"]["window_phase"], "peak")
+        # An old team that contends this season only: past its peak, but a last push, not a seller.
+        self.assertEqual(result["t1"]["window_phase"], "exiting")
+        self.assertTrue(result["t1"]["last_push"])
+        self.assertFalse(result["t0"]["last_push"])
+        with patch.object(tp, "PROJECTED_WINDOWS", False):
+            old = tp.window_assessments(data, states, values)
+        self.assertFalse(any(row.get("last_push") for row in old.values()))

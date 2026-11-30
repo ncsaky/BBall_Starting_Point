@@ -193,6 +193,35 @@ def _classify_window(row, rank, share, n_teams, best, future_best):
     return 'rebuilding'
 
 
+# TEAM-FIT step 2 (user, 2026-11-30: "Yes, switch them"): window labels come from the projected strength table
+# (window_projection.py). Its five windows map onto the four labels the AI reads: "middle" (a team in the picture, or
+# holding a star, neither rising nor fading) reads as "entering", the label mid-table teams already had.
+PROJECTED_WINDOWS = __import__('os').environ.get('NBA_GM_OLD_WINDOWS') != '1'  # 1: today's rule, for comparison runs
+PROJECTED_TO_LABEL = {'peak': 'peak', 'entering': 'entering', 'middle': 'entering', 'exiting': 'exiting',
+                      'rebuilding': 'rebuilding'}
+
+
+def projected_table(canonical, rows, valuations):
+    """window_projection's table, starting from each team's assessed strength (roster blended with record)."""
+    from .window_projection import project_league_windows
+    view = {**canonical,
+            'team_strategic_states': [{'team_id': tid, 'contention_ceiling': row['strength']} for tid, row in rows.items()],
+            'player_asset_valuations': [{'player_id': v.player_id, 'on_court_value': v.on_court_value,
+                                         'development_upside': v.development_upside} for v in valuations]}
+    return project_league_windows(view) or None
+
+
+def projected_phase(table, team_id, shift, n_teams):
+    """(label, last push) for one team with its projected strength moved by ``shift``. A last push is a contender this
+    season only (Golden State with Curry at 38): it reads "exiting", but it is not a seller."""
+    from .window_projection import projected_window, shifted_rows
+    rows = shifted_rows(table, team_id, shift) if shift else table[team_id]
+    window = projected_window(rows, n_teams)
+    if not shift:
+        table[team_id][0]['_window'] = window
+    return PROJECTED_TO_LABEL[window], bool(window == 'exiting' and rows[0]['serious'])
+
+
 def window_assessments(canonical, states, valuations):
     players = {p['id']: p for p in canonical.get('players', [])}
     team_ids = {s.team_id for s in states}
@@ -256,12 +285,22 @@ def window_assessments(canonical, states, valuations):
         share = math.exp((strength-best)/3.5)/mass
         return _classify_window(trial, rank, share, n_teams, best, future_best), rank, share
 
+    projected = projected_table(canonical, rows, valuations) if PROJECTED_WINDOWS and n_teams >= 4 else None
     for tid, row in rows.items():
         # One aging star can make near-term strength decline while a capable
         # young foundation is still entering its window. Keep both signals.
         phase, rank, share = classify(row, row['strength'], row['trend'])
         previous = (plans.get(tid) or {}).get('window_phase')
-        if previous and previous != phase and previous in LEGACY_PHASE and len(rows) >= 4:
+        last_push = False
+        if projected is not None and tid in projected:
+            # TEAM-FIT: the window from each team's projected strength over the next seasons (window_projection),
+            # in place of the hard young-core line. Same no-flip rule: the previous label stays if it still holds
+            # with this team's projected strength moved HYSTERESIS_STRENGTH either way.
+            phase, last_push = projected_phase(projected, tid, 0.0, n_teams)
+            if previous and previous != phase and previous in LEGACY_PHASE:
+                if any(projected_phase(projected, tid, s * HYSTERESIS_STRENGTH, n_teams)[0] == previous for s in (-1, 1)):
+                    phase, last_push = previous, False
+        elif previous and previous != phase and previous in LEGACY_PHASE and len(rows) >= 4:
             if any(classify(row, row['strength'] + s * HYSTERESIS_STRENGTH, row['trend'] + t * HYSTERESIS_TREND)[0] == previous
                    for s in (-1, 0, 1) for t in (-1, 0, 1)):
                 phase = previous
@@ -279,7 +318,9 @@ def window_assessments(canonical, states, valuations):
         gap = contend_line - row['strength']
         distance = 0.0 if phase == 'peak' else min(1.0, max(0.0, (gap - CONTEND_GAP_FREE) / (CONTEND_GAP_FULL - CONTEND_GAP_FREE)))
         row.update(window_phase=phase, league_rank=rank, contender_index=round(share*100, 3),
-                   contend_distance=round(distance, 3))
+                   contend_distance=round(distance, 3), last_push=bool(last_push and phase == 'exiting'))
+        if projected is not None and tid in projected:
+            row['projected_window'] = projected[tid][0].get('_window')
         row['strength'] = round(row['strength'], 3)
         row['roster_strength'] = round(row['roster_strength'], 3)
         row['future_strength'] = round(row['future_strength'], 3)
@@ -451,7 +492,10 @@ def refresh_team_plans(active, save, stamp):
         if stalled and phase != 'peak' and float(state.get('window_trend') or 0) <= .5 and stamp > held:
             route = 'review_core_ceiling_and_retool_alternatives'
         retool = None
-        if len(core) > 1 and stamp > held and (route == 'review_core_ceiling_and_retool_alternatives' or phase == 'exiting'):
+        # TEAM-FIT: a team making a last push (a contender this season only) is not selling its core.
+        last_push = bool(state.get('last_push'))
+        if (len(core) > 1 and stamp > held and not last_push
+                and (route == 'review_core_ceiling_and_retool_alternatives' or phase == 'exiting')):
             # TEAM-FIT: never the franchise icon (ICON_PROTECTION); today's rule picked Curry, the oldest core player.
             eligible = [pid for pid in core if (route.startswith('review_') or
                         float(players[pid].get('display_age', players[pid].get('age')) or 27) >= 30)

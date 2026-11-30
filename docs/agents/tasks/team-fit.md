@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 4/4 - step 2 labels revised after the user's review (stars keep a team out of rebuilding); next: labels in the game
+Progress: 6/6 - labels switched to the projection; full suite passes; at review
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -250,6 +250,24 @@ peak to middle; Houston and Atlanta to on the rise; Utah on the rise to rebuildi
 
 Tests: `tests/test_window_projection.py` (10).
 
+## Step 2b: the game's window labels come from the projection (user: "Yes, switch them", 2026-11-30)
+
+- `team_planning.window_assessments` now labels each team from `window_projection` (starting from its assessed
+  strength, roster blended with record) in place of the hard young-core line. "Middle" maps to "entering", the label
+  mid-table teams already had. `NBA_GM_OLD_WINDOWS=1` brings back today's rule for comparison runs.
+- Kept: the no-flip rule (the previous label stays if it still holds with the team's projected strength moved 1 point
+  either way), the record guards after 25 games, and the deep-playoff-run guard.
+- **Last push:** a team that is a contender this season only (Golden State) reads "exiting" but is marked
+  `last_push`, and its plan does not pick a core player to sell. It is not shopping anyone because of its label.
+  What it does instead (buy for this season) is the strategy step.
+- **A new seed-7 save** starts with exactly the reviewed labels: Oklahoma City, Toronto, San Antonio, Cleveland,
+  Minnesota contending; Golden State (last push), Boston, Denver, Philadelphia, New York, Portland past their peak;
+  Detroit, Houston, Atlanta on the rise; Lakers, Orlando, Indiana, Miami middle (read as on the rise); the rest
+  rebuilding. An older save keeps a few previous labels where the new one is borderline (the no-flip rule).
+- Butler's signing fit with Golden State is now about 75 (no age charge on a team that is not "on the rise").
+- **Speed:** a simulated month 33.8 s processor time against 32.7 s on the old rule (the projection is rebuilt with
+  every team assessment, about 9 ms each).
+
 ## Design v2 (after the user's direction, 2026-11-30; not built)
 
 The user's direction: no hard lines for the window. Project each team's best players forward (development, decline,
@@ -362,7 +380,12 @@ then read stored numbers. Results change from the first AI decision, as with any
 `tests/test_team_fit.py` (8 tests): Butler's readings against Golden State's needs, each skill mapped to its own
 reading, no credit (and no reading) without a skill need, no penalty for lacking a skill, the cap, one age charge for
 an entering team, both for a rebuilding team, and the signing fit reading the needs (55.4 where it was 19.4).
-Focused run: the trade, contract, free-agency, extension, team-plan and AI modules, 553 tests, all pass (one skipped). The full suite was not run.
+Focused run: the trade, contract, free-agency, extension, team-plan and AI modules, 553 tests, all pass (one skipped).
+
+Full suite (2,934 tests): all pass after one test change. Two trade-finder tests in `test_foundation.py` shopped Patrick Williams,
+whose only offers were the Clippers dumping Bradley Beal; the projection reads the Clippers (Harden 37, Leonard 35)
+as rebuilding, so that offer is gone. The tests now shop Zach Collins, who has offers from Denver and Milwaukee under
+both the old and new labels (the explainability and legality checks are unchanged).
 
 ## Resume state
 

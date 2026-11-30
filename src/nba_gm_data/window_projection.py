@@ -138,6 +138,8 @@ def project_league_windows(canonical: dict[str, Any], seasons: int = PROJECTION_
     teams = [tid for tid in (t["id"] for t in canonical.get("teams", [])) if tid in states]
     values = {v["player_id"]: v for v in canonical.get("player_asset_valuations", [])}
     season = str((canonical.get("meta") or {}).get("active_season") or (canonical.get("meta") or {}).get("season") or "")
+    if not season[:4].isdigit() or not teams:
+        return {}       # a league without a season (some test leagues): no projection; the label keeps today's rule
     start = int(season[:4])
     rosters: dict[str, list[tuple[dict, dict]]] = {tid: [] for tid in teams}
     for player in canonical.get("players", []):
@@ -253,3 +255,19 @@ def projected_window(rows: list[dict[str, Any]], n_teams: int = 30) -> str:
     if now >= RELEVANT_SHARE or (rows[0].get("has_star") and (len(rows) == 1 or rows[1].get("has_star"))):
         return "middle"
     return "rebuilding"
+
+
+def shifted_rows(table: dict[str, list[dict[str, Any]]], team_id: str, shift: float) -> list[dict[str, Any]]:
+    """One team's rows with its projected strength moved by ``shift`` every season, the rest of the league fixed:
+    its share, rank and contender test recomputed (for the label's no-flip rule)."""
+    out = []
+    n_teams = len(table)
+    for year, row in enumerate(table[team_id]):
+        mine = row["strength"] + shift
+        others = [rows[year]["strength"] for tid, rows in table.items() if tid != team_id]
+        best = max(others + [mine])
+        mass = sum(math.exp((s - best) / CONTENDER_SPREAD) for s in others) + math.exp((mine - best) / CONTENDER_SPREAD)
+        share = math.exp((mine - best) / CONTENDER_SPREAD) / mass
+        out.append({**row, "strength": round(mine, 2), "rank": 1 + sum(s > mine for s in others),
+                    "contender_share": round(share * 100, 2), "serious": bool(share >= SERIOUS_SHARE_FACTOR / n_teams)})
+    return out

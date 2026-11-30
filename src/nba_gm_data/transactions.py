@@ -329,7 +329,8 @@ def build_team_strategic_states(canonical: dict[str, Any] | Any, valuations: lis
             revised.append(replace(state, phase=phase, timeline=phase, needs=needs, excesses=excesses,
                 window_phase=row['window_phase'], league_rank=row['league_rank'], contender_index=row['contender_index'],
                 window_trend=row['trend'], core_candidates=row['core_candidates'],
-                contend_distance=row.get('contend_distance', 0.0)))
+                contend_distance=row.get('contend_distance', 0.0), last_push=bool(row.get('last_push')),
+                projected_window=str(row.get('projected_window') or '')))
         return revised
     return output
 
