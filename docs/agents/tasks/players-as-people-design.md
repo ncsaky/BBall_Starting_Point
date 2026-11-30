@@ -1,14 +1,14 @@
 # Players as people: design
 
-Progress: 4/4 - design written; waiting on the user's answers before anything is built
+Progress: 5/5 - design done and the user's answers folded in (2026-11-30); the build waits for the user's go-ahead
 
 Owner: Claude (side session started by the coordinator, 2026-11-30). Board row PLAYERS-AS-PEOPLE. Nothing here is built.
 
 ## In three lines
 
-- Your players speak up when something is wrong for a while: their role, their contract, where the team is going, the coach. It starts as a private word from his agent, can become a public complaint, and at the top a trade request. There is always a private warning first.
+- Your players speak up when something is wrong: their role, their contract, where the team is going, the coach, or a teammate. Usually it starts as a private word and climbs to a public complaint and then a trade request; a player with a big ego can skip straight to asking out, and may even sit out games.
 - You answer in a short conversation, like contract talks. You can make a promise (minutes, a starting spot, an extension talk by a date, help by the deadline, a trade by a date). The game marks it, checks it, and makes breaking it cost something.
-- How you treat players builds a league-wide name as a place to play. Free agents, your own players at re-signing time and agents all read it. Morale never touches ratings or game results. The whole thing has an off switch.
+- How you treat players builds a league-wide name as a place to play. Free agents, your own players at re-signing time and agents all read it. Morale never touches ratings; the only way it reaches games is a difficult player refusing to play. The whole thing has an off switch, on by default.
 
 ## What the user asked for
 
@@ -72,11 +72,15 @@ Game targets drawn from this (judgment; tuned in slice 2 with hands-off runs):
 | Public trade requests by stars (top 20 or so players) | 0 to 2 |
 | Public trade requests, any player | 3 to 6 |
 | Public complaints about role or minutes | 8 to 15 |
+| Public feuds between teammates | 1 to 3 |
+| A player refusing to play (sit-out or holdout) | 0 to 1 |
 | Private grumbles (agent calls the team) | many; only the user's team ever sees them |
+
+Sit-outs are real but rare: Ben Simmons held out of Philadelphia's camp in 2021 and was fined game by game; Butler was suspended three times in one month in 2025 after walking out of a shootaround and missing a team flight. Teammate fights are rarer still in public, and they linger: Draymond Green punched Jordan Poole at practice in 2022, was fined, not suspended, and said in 2025 the two had never smoothed it over.
 
 For your own team in a normal season: two to five private grumbles, zero to two public complaints, and a trade request from one of your best players about once in eight to ten seasons, unless you cause one (losing in his prime, breaking promises, benching him).
 
-Sources: [Fadeaway World on Simmons's list](https://fadeawayworld.net/bill-simmons-shares-interesting-list-of-players-who-have-demanded-trades-over-the-last-two-decades), [CBS Sports on unfulfilled requests](https://www.cbssports.com/nba/news/a-history-of-unfulfilled-nba-trade-requests-from-kareem-to-hakeem-to-pippen-to-pierce-to-kobe), [NBA.com on Lillard](https://www.nba.com/news/blazers-damian-lillard-requests-trade), [SI on Harden and the 76ers](https://www.si.com/nba/2023/07/25/sixers-blazers-james-harden-talks-damian-lillard-trade-drama), [CBS Sports on Butler's suspension](https://www.cbssports.com/nba/news/jimmy-butler-trade-request-heat-suspend-star-forward-for-seven-games-will-listen-to-offers/), [Bleacher Report on Fox and the Kings](https://bleacherreport.com/articles/10153688-kings-gm-there-was-no-pathway-to-deaaron-fox-contract-extension-before-trade), [CBS Sports on Antetokounmpo](https://www.cbssports.com/nba/news/giannis-antetokounmpo-trade-rumors-bucks-star-open-minded-about-exploring-trade-options), [CBS Sports on Kuminga](https://www.cbssports.com/nba/news/warriors-jonathan-kuminga-reportedly-losing-faith-in-steve-kerr-and-hes-not-the-only-unhappy-young-player/), [RealGM on the Rockets' role players](https://basketball.realgm.com/wiretap/260204/Eric-Gordon-Danuel-House-Austin-Rivers-Reportedly-Express-Frustration-With-Roles), [Hoops Rumors on Hart](https://hoopsrumors.com/2023/11/atlantic-notes-hart-reed-dick-barrett-thomas-smith.html), [Bleacher Report on agents calling the Lakers](https://bleacherreport.com/articles/10103949-lakers-rumors-agents-call-front-office-about-players-not-getting-right-opportunities).
+Sources: [Fadeaway World on Simmons's list](https://fadeawayworld.net/bill-simmons-shares-interesting-list-of-players-who-have-demanded-trades-over-the-last-two-decades), [CBS Sports on unfulfilled requests](https://www.cbssports.com/nba/news/a-history-of-unfulfilled-nba-trade-requests-from-kareem-to-hakeem-to-pippen-to-pierce-to-kobe), [NBA.com on Lillard](https://www.nba.com/news/blazers-damian-lillard-requests-trade), [SI on Harden and the 76ers](https://www.si.com/nba/2023/07/25/sixers-blazers-james-harden-talks-damian-lillard-trade-drama), [CBS Sports on Butler's suspension](https://www.cbssports.com/nba/news/jimmy-butler-trade-request-heat-suspend-star-forward-for-seven-games-will-listen-to-offers/), [Bleacher Report on Fox and the Kings](https://bleacherreport.com/articles/10153688-kings-gm-there-was-no-pathway-to-deaaron-fox-contract-extension-before-trade), [CBS Sports on Antetokounmpo](https://www.cbssports.com/nba/news/giannis-antetokounmpo-trade-rumors-bucks-star-open-minded-about-exploring-trade-options), [CBS Sports on Kuminga](https://www.cbssports.com/nba/news/warriors-jonathan-kuminga-reportedly-losing-faith-in-steve-kerr-and-hes-not-the-only-unhappy-young-player/), [RealGM on the Rockets' role players](https://basketball.realgm.com/wiretap/260204/Eric-Gordon-Danuel-House-Austin-Rivers-Reportedly-Express-Frustration-With-Roles), [Hoops Rumors on Hart](https://hoopsrumors.com/2023/11/atlantic-notes-hart-reed-dick-barrett-thomas-smith.html), [Bleacher Report on agents calling the Lakers](https://bleacherreport.com/articles/10103949-lakers-rumors-agents-call-front-office-about-players-not-getting-right-opportunities), [6abc on the Simmons holdout](https://6abc.com/post/everything-we-know-and-dont-know-about-ben-simmons-the-philadelph/11010282/), [NBC Sports on the Simmons fines](https://nbcsports.com/nba/news/report-76ers-have-fined-ben-simmons-more-than-19m-and-counting), [Yahoo on Butler's third suspension](https://au.sports.yahoo.com/heat-suspend-jimmy-butler-indefinitely-again-amid-trade-demand-after-walking-out-of-shootaround-210437438.html), [CBS Sports on Green and Poole](https://www.cbssports.com/nba/news/draymond-green-fined-not-suspended-for-punching-jordan-poole-at-practice-will-rejoin-warriors-on-thursday/), [Bleacher Report on Green looking back](https://bleacherreport.com/articles/25216095-warriors-draymond-green-reflects-punching-jordan-poole-i-f-ked).
 
 ## The design
 
@@ -89,15 +93,23 @@ Four concerns, each tied to one of the morale numbers that already exist. No new
 | **Role** | role satisfaction | Minutes and starting spot **against what his level earns on this team**, not raw minutes. A tenth man at 10 minutes is fine; a starter-level player at 10 is not. Sustained, not one game. |
 | **Contract** | contract satisfaction | Outplaying his contract by a clear margin, an extension refused or lowballed, talks over (exists), a broken promise (exists). |
 | **Direction** | confidence in the team | Losing, his best teammate traded away (exists), the team selling while he is in his prime, a veteran on a rebuild. |
-| **The coach** | overall mood | Low "player buy-in" on the coach, combined with a falling role. Only a head coach, and only when the role concern is also present, so it never comes out of nowhere. |
+| **The coach** | overall mood | Low "player buy-in" on the coach, combined with a falling role. Only a head coach, and only when the role concern is also present (user: yes). |
+| **A teammate** | overall mood and team chemistry | Friction between two players, built from what happens in games (section 3a). |
 
 Which concern he voices first comes from his existing priorities: winning-first players speak about direction, role-first about minutes, money-first about contract. Loyalty-first players and franchise icons have a higher bar for everything (front-office realism rule: loyal stars stay unless there is a stated motive).
 
-**Teammate clashes are left out of the first version.** The game has no friendships or player-to-player links (`trade_morale.py` notes this), and inventing feuds would be dice the user cannot see coming. A later version could add one evidence-free but readable case: two high-usage players sharing too few shots. See question 4.
+### 2. Personality
 
-### 2. Temperament
+Two hidden traits per player. Neither changes his ratings or how he plays.
 
-One hidden trait per player, three levels: **patient, ordinary, outspoken**. It sets how long a concern must last before he says something and how quickly he climbs the ladder below. It never changes his ratings or play. It comes from a fixed hash of the player, so it is stable for the career, with a small list of hand-set real cases where public reputation is clear (see question 5). Young players on rookie deals lean patient; established stars lean the other way, because real requests come almost only from stars with leverage.
+- **Voice: patient, ordinary, outspoken.** How long a concern must last before he says something, and how fast he climbs the ladder.
+- **Ego: professional, ordinary, difficult.** How he behaves once unhappy. A professional plays on and keeps it in-house. A difficult player can skip warnings, go public, feud with teammates and, at the top, refuse to play.
+
+Where they come from (user 2026-11-30):
+
+- **Hand-set for the players who matter:** every star and each team's top two or three players, about 60 to 90 in all, from a small research pass on public reputation (known trade requests, holdouts, public spats, "pro's pro" reputations), with a source line for each. These players show a one-line public reputation on their page ("forced his way out twice", "never complained about a role"), so a surprise from a known hothead is fair warning.
+- **Made up for everyone else**, from a fixed hash, stable for the career. Lesser players "usually know their place": they lean patient and professional and rarely climb past a grumble. Young players on rookie deals lean patient too.
+- Made-up traits show themselves over time: after a player's first complaint or feud, his page shows what you have learned, the way the read on other general managers sharpens with dealings.
 
 ### 3. The ladder
 
@@ -110,14 +122,35 @@ Each step is announced, and none is skipped. The checks run once a month (first 
 | **Unhappy** (public complaint) | the league | a news item ("Kuminga wants a bigger role"), his mood word on the roster turns amber |
 | **Wants out** (trade request) | you first, then the league | first a private request with a date ("by the deadline" or "by the draft"); if you neither move him nor talk him down by then, it goes public |
 
-Rules that keep it fair, matching the owner design:
+Rules that keep it fair:
 
-- **No surprise requests.** A player is always Restless, and you always get the chance to answer, before he goes public. A public complaint always comes before a public trade request.
-- **No dice for the user's players.** Morale numbers and his temperament decide when he climbs; the same situation gives the same result. (Exact numbers are tuning, set in slice 2: for example, a concern under 42 for a month makes him Restless, still under 40 a month after he was Restless and unanswered makes him Unhappy.)
+- **Usually one step at a time.** Most players are Restless, and you get the chance to answer, before they go public.
+- **Difficult players can skip steps** (user 2026-11-30: "players can be dicks with egos sometimes... keeps a GM on his toes"). When a big trigger lands (benched or moved out of the starting five, an extension refused or lowballed, his best teammate traded away, a losing season in his prime, a teammate feud boiling over), a difficult player can go straight to Unhappy or Wants out, even in public. It is never out of nowhere: there is always a trigger and the news states it. Hand-set hotheads carry their reputation on their page, so the risk is visible before you sign or trade for one.
+- **No dice for the user's players.** Morale numbers and personality decide when he climbs; the same situation gives the same result. (Exact numbers are tuning, set in slice 2: for example, a concern under 42 for a month makes him Restless, still under 40 a month after he was Restless and unanswered makes him Unhappy.)
 - **Stated reasons.** Every step says why, in his words, from the concern that drives it.
 - **Cooling off.** A kept promise, a fixed role or a winning streak brings him back down a stage, and a calm month is enough to go from Restless to Content.
 - **Not in the playoffs.** Nothing new opens between the start of the playoffs and the end of his team's run, except the offseason check.
 - **A cap on noise:** at most two new conversations a month on your team. The rest wait.
+
+### 3a. Teammates (user 2026-11-30: "include it, this would be fun")
+
+The game keeps a friction number only for pairs of teammates who have reason to rub, built from what actually happens in games, with each player's personality setting how much it builds:
+
+| Builds friction | How the game sees it |
+|---|---|
+| Taking minutes from each other | same position group; one's minutes rose as the other's fell over the last few weeks |
+| Fighting for shots | both high-usage; one's share of the shots rising while the other's falls |
+| A poor fit | both play and both run a poor plus-minus in the same games, game after game (the Stage 2 box score records each player's plus-minus) |
+| Losing big games | a playoff elimination or a close loss in an important game, where one played well and the other badly: the one who played well blames the other |
+| Personality | two difficult players together rub much faster; a professional rarely starts one, and rarely answers back |
+
+Winning together, time, and a fixed role for both bring it down.
+
+Steps, like the ladder: **tension** (private: an inbox item, "Johnson and Reid aren't getting along") -> **public feud** (news, the team's chemistry number drops, teammates' confidence slides) -> **one wants the other gone**, or asks out himself. Difficult players can skip ahead, as above.
+
+Your answers in the conversation: settle their roles (a minutes or starting-spot promise to one), back one of them (the other's mood drops), let it ride, or trade one. A feud ends when one leaves or when friction has stayed low for a month or two; the news says so.
+
+Team chemistry is stored and shown as today. Like morale, it does not change how the team plays; that stays a separate engine decision.
 
 ### 4. The conversation
 
@@ -131,13 +164,21 @@ He says what is wrong in one line ("He has played 11 minutes a game this month. 
 | Contract | **Open talks now** (goes to contract talks) · **Promise to talk by a date** (for example "next summer") · **"Not now"** |
 | Direction | **Promise help by the deadline** (kept if you add a player above a level the screen states) · **"We're rebuilding"** (honest; he may move on to asking out, and you may offer to trade him to a contender) |
 | Coach | **Back the coach** · **"We'll review it"** (kept if the coach is gone or his role is fixed by season's end) |
+| Teammate | **Settle their roles** (a promise to one) · **Back one of them** · **Let it ride** · trade one |
 | Trade request | **Agree to move him** (promise a trade by his date) · **Talk him down** (only while private; needs a promise from the rows above) · **"You're under contract"** |
+| Sitting out | **Suspend him** (as Miami did with Butler: the locker room steadies, his agency moves toward Strained) · **Let him sit** · trade him |
 
 "Earn it" and "not now" are always allowed. They cost a little mood, and are fair when the concern is weak (a bench player who simply is not good enough). The conversation says whether his complaint looks fair from his level, using the same plain words as the contract talks, so the user can judge.
 
-**Refusing a trade request** is allowed. He keeps playing. In the first version he does not sit out or get suspended (Butler-style), because a sit-out changes games, and morale must never touch results. What it costs: he stays Wants out, he will not extend with you, his own value in free agency to you drops to the floor of his interest, and his teammates' confidence slides a little each month while it lasts. See question 7.
+**Refusing a trade request** is allowed. What follows depends on his ego (user 2026-11-30):
 
-**Moving a player who asked out:** AI teams know he wants out, so offers come in a little below his normal value, as in real life. This is trade value, not a rating. See question 6.
+- **Professional:** plays on and keeps quiet. He stays Wants out and will not extend with you.
+- **Ordinary:** plays on and sulks in public. As above, plus his teammates' confidence slides a little each month while it lasts.
+- **Difficult:** may refuse to play: misses games, walks out, skips a flight. While he is "toxic", team morale and teammates' confidence fall each week, and his trade value drops further.
+
+Sitting out is about **availability, not ability**: he is simply not in the lineup for those games, like an injury, and when he plays he plays at his full ratings. You see it coming: only difficult players do it, only after a refused request or a long Wants-out stretch, and the news says so the first time.
+
+**Moving a player who asked out:** AI teams know he wants out, so offers come in a little below his normal value, as in real life (user: yes). A toxic player costs more on top. This is trade value, not a rating.
 
 ### 5. Promises
 
@@ -179,19 +220,19 @@ What it does:
 - **Re-signing.** Your own players' starting patience in contract talks, together with their own mood (exists).
 - **Agencies.** A team with a bad name starts new agencies' relationships a step lower.
 
-**Team or general manager?** The owner design gives every general manager a reputation as a dealmaker, which follows him. This is different: how a place treats its players. The proposal: the team keeps its name as a place to play (a culture outlasts one general manager, and the owner design already says your promises stay behind when you leave), while agencies remember *you* (your broken promises follow you to a new job through the agency relationships). See question 9.
+**Team or general manager?** The owner design gives every general manager a reputation as a dealmaker, which follows him. This is different: how a place treats its players. Decided (user 2026-11-30): the team keeps its name as a place to play (a culture outlasts one general manager, and the owner design already says your promises stay behind when you leave), while agencies remember *you* (your broken promises follow you to a new job through the agency relationships).
 
 ### 7. How it feeds the rest of the game
 
 - **Re-signing:** an Unhappy or Wants-out player will not extend with you; his loyalty points toward your team in free agency shrink or vanish. A happy player gives you a small hometown discount (his range in talks shifts down a little). AI teams' re-signing reads the same moods.
 - **Trade demands:** the ladder above, for your team; the lighter version below, for AI teams.
 - **Free agents' interest:** through the name as a place to play.
-- **Never ratings and never game results.** Nothing here changes a skill, a physical tool, a tendency or how a player plays. A player who asked out plays exactly as well. (Making morale affect games would be a separate engine decision with both scorecards at stake, as the contract-talks design already says.)
+- **Never ratings.** Nothing here changes a skill, a physical tool, a tendency or how a player plays. A player who asked out plays exactly as well. The one way this reaches games is a difficult player sitting out, which removes him from the lineup and nothing more. (Making morale or chemistry change how players play would be a separate engine decision with both scorecards at stake, as the contract-talks design already says.)
 
 ### 8. AI teams' players: lighter and mostly invisible
 
-- The same morale numbers, concerns and temperaments, with the same monthly checks, so the league runs on one set of rules.
-- No conversations. The AI front office answers by rule: a role complaint makes his coach plan a few more minutes or puts him on the trade block; a trade request puts him on the existing trade-pressure list, which makes his team shop him. When he is happy again or traded, he comes off the list (fixing today's list that never clears).
+- The same morale numbers, concerns, personalities and teammate friction, with the same monthly checks, so the league runs on one set of rules.
+- No conversations. The AI front office answers by rule: a role complaint makes his coach plan a few more minutes or puts him on the trade block; a trade request or a feud puts one player on the existing trade-pressure list, which makes his team shop him; a sit-out gets him suspended and shopped harder. When he is happy again or traded, he comes off the list (fixing today's list that never clears).
 - New ways onto that list besides failed extensions: a star in his prime on a losing team, a benched veteran, a player whose team keeps selling.
 - Only public stages make the news, and only for players fans would know: about the league-wide targets in the reference table, never a flood.
 - Franchise icons almost never ask out, and when one does, the news gives his motive. LeBron James is never on the trade-pressure list (product rule 11).
@@ -211,38 +252,39 @@ What it does:
 
 ### 11. The off switch
 
-Settings > Game, and on the new-save screen: **Players speak up, On or Off.** Off means your players never open conversations or ask out, and no new promise kinds appear. Morale is still tracked and contract-talk promises still work. AI teams' players still complain and ask out, because that is part of the league (the same pattern as the owner switch).
+Settings > Game, and on the new-save screen: **Players speak up, On or Off**, on by default (user 2026-11-30). Off means your players never open conversations or ask out, and no new promise kinds appear. Morale is still tracked and contract-talk promises still work. AI teams' players still complain and ask out, because that is part of the league (the same pattern as the owner switch).
 
 ## Speed
 
-Monthly checks over about 450 players with numbers already in the save: well under a second a month. No new simulation.
+Monthly checks over about 450 players, and friction only for pairs that share minutes, shots or blame, all from numbers already in the save or the box score: well under a second a month. No new simulation.
 
 ## Build order
 
-Tune on Stage 2's minutes (user 2026-11-29: Stage 2 only), though nothing here depends on the game engine itself.
+Tune on Stage 2's minutes and box scores (user 2026-11-29: Stage 2 only); the friction checks read Stage 2's per-player plus-minus.
 
-1. **Groundwork.** Role satisfaction measured against what his level earns, not raw minutes; temperament; correct the help text that says morale shapes results; clear the trade-pressure list when a player is happy or traded. Small, no screens.
+1. **Groundwork and personality.** Role satisfaction measured against what his level earns, not raw minutes; voice and ego for every player; the research pass hand-setting them for stars and each team's top two or three (about 60 to 90 players, with sources); correct the help text that says morale shapes results; clear the trade-pressure list when a player is happy or traded. No screens beyond the reputation line on a player's page.
 2. **The ladder for your team, read-only.** Mood words, inbox items, news at public stages, the off switch. No answers yet beyond "noted". Tune the frequencies against the reference table with a multi-season hands-off run on the Azure workers.
 3. **Conversations and promises.** The contract-talks room for concerns, the four new promise kinds, checks and break costs.
-4. **Trade requests for your team.** Agree, talk down, refuse; the private-then-public date; the price AI teams pay for a player who asked out.
-5. **A name as a place to play** for all 30 teams, into free agents' interest, re-signing and agencies.
-6. **AI teams' players.** New ways onto the trade-pressure list, the AI front office's answers, league news.
+4. **Trade requests and sit-outs for your team.** Agree, talk down, refuse; difficult players skipping steps and refusing to play; suspending him; the price AI teams pay for a player who asked out or turned toxic.
+5. **Teammates.** Friction from minutes, shots, poor fits and big losses; tension, feuds and their answers.
+6. **A name as a place to play** for all 30 teams, into free agents' interest, re-signing and agencies.
+7. **AI teams' players.** New ways onto the trade-pressure list, the AI front office's answers (including suspensions), league news.
 
-Slices 4 to 6 change what AI teams do and need the full test suite and the trade and free-agency checks.
+Slices 4 to 7 change what AI teams do or who plays and need the full test suite, the trade and free-agency checks, and (for sit-outs) a look at both scorecards, since a missing player changes results.
 
-## Questions for the user
+## Choices (answered 2026-11-30)
 
-1. **Is a trade request ever a surprise?** Recommended: no, always a private warning first, as with the owner.
-2. **Who talks to you:** his agent, him, or both? Recommended: the agent about money, the player about role, direction and the coach.
-3. **Coach complaints in the first version?** Recommended: yes, only alongside a role complaint.
-4. **Teammate clashes:** leave out for now? Recommended: leave out.
-5. **Temperament:** made-up for everyone, or a short hand-set list of famously outspoken or patient real players? Recommended: made-up, plus a short list.
-6. **A player who asked out fetches a little less in trades,** as in real life. Yes or no? Recommended: yes, a little.
-7. **Refusing a trade request:** he plays on and sulks (morale and re-signing costs only), or can he sit out games like Butler? Recommended: plays on.
-8. **"Starting spot" as a promise** (left open in the contract-talks design): add it now? Recommended: yes.
-9. **After you are fired:** does your record of kept and broken promises follow you through agents, while the team keeps its own name? Recommended: yes.
-10. **Default for new saves:** On? Recommended: On.
+1. **Trade requests without a warning:** yes, from players with big egos, after a stated trigger. "Not fun to deal with but realistic, and keeps a GM on his toes." (user, changed from the recommendation)
+2. **Who talks to you:** the agent about money, the player about role, direction, the coach and teammates. (user: as recommended)
+3. **Coach complaints:** yes, alongside a role complaint. (user: as recommended)
+4. **Teammate clashes:** included, built from personality and what happens in games: taking minutes from each other, poor fits, bad results in big games. (user, changed from the recommendation)
+5. **Personality:** made up for most players; hand-set from a small research pass for stars and each team's top two or three. Lesser players usually know their place. (user)
+6. **A player who asked out fetches less in trades:** yes, a little. (user: as recommended)
+7. **Refusing a trade request:** depends on his personality; a difficult player can sit out games. His toxicity lowers his trade value and his team's and teammates' morale. (user, changed from the recommendation)
+8. **Starting-spot promise:** yes, now. (user: as recommended)
+9. **After you are fired:** your promise record follows you through agents; the team keeps its own name as a place to play. (user: as recommended)
+10. **Default for new saves:** On. (user: as recommended)
 
 ## Resume state
 
-- 2026-11-30: code read (morale, promises, trade demands, free agents' interest, franchise ties), real-life reference gathered, design written. Nothing built. Next: the user's answers, then slice 1.
+- 2026-11-30: code read (morale, promises, trade demands, free agents' interest, franchise ties), real-life reference gathered, design written. The user answered all ten choices the same day (surprise requests from big egos, teammate friction from game events, hand-set personalities for each team's top players, sit-outs for difficult players); the design now includes them. Nothing built. Next: the user's go-ahead, then slice 1.

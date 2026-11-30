@@ -39,8 +39,9 @@ full detail; this page is the short version to come back to. Update it when a ch
    and the extension-page fix. Finish it in Codex, or ask Claude to review and merge it. The ratings-scale onboarding
    design from Codex has also been "in review" since Nov 27.
 5. **Basketball Index subscription renews Dec 16** ($5/month). Cancel or keep.
-6. **Players as people: ten questions.** Design written (`tasks/players-as-people-design.md`): your players speak
-   up with a warning first, you answer with promises, and a team's name as a place to play reaches free agents.
+6. **Players as people: go-ahead to build.** Design done and your ten answers are in it
+   (`tasks/players-as-people-design.md`). First step: a player's role judged against his level, and personalities
+   (hand-set from research for each team's top players).
 7. **After Azure hours reset on Dec 1:** Claude recommends a ten-season Stage 2 run on two seeds, with the star
    stat-line table, before more tuning. Today's ten-season findings came from one seed on the engine you're retiring.
 
@@ -59,8 +60,8 @@ full detail; this page is the short version to come back to. Update it when a ch
    move A, B or C?") and the deal forms over a few exchanges. Claude's additions: you can call them too, "not
    available" is remembered, and "just send your best offer" skips ahead.
 7. **Players as people.** Your players ask out, complain about roles, react to broken promises. Morale works through
-   re-signing, trade demands and free-agent interest, never ratings. Designed 2026-11-30, waiting for your answers
-   (`tasks/players-as-people-design.md`, ten questions at the end).
+   re-signing, trade demands and free-agent interest, never ratings. Designed 2026-11-30 with your answers in;
+   waiting for your go-ahead (section 2).
 8. **Missing awards:** Coach of the Year, All-Defense, All-Rookie.
 9. **Split `gui/app.js` into page files.** Waits for Codex's UI work (section 2, item 4).
 
