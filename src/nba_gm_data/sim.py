@@ -851,8 +851,8 @@ def sim_game_with_context(context: dict[str, Any], game_id: str, mode: str = "re
                    | game_starters(away_players, lineups.get(away_team["id"]), mode))
     if mode == "sandbox-sim":
         if "_human_team_ids" in canonical:
-            home_players = game_day_rotation(home_players, home_team["id"], game_id, seed)
-            away_players = game_day_rotation(away_players, away_team["id"], game_id, seed)
+            home_players = game_day_rotation(home_players, home_team["id"], game_id, seed, starter_ids)
+            away_players = game_day_rotation(away_players, away_team["id"], game_id, seed, starter_ids)
     home_features = game_team_features(context, canonical, home_team, home_players, mode, game_date=game_date)
     away_features = game_team_features(context, canonical, away_team, away_players, mode, game_date=game_date)
     home_game_context = game_context_for_team(context, game, home_team)
@@ -1118,18 +1118,14 @@ def game_starters(pool: list[dict[str, Any]], lineup: list[str] | None, mode: st
 
 
 def game_day_rotation(
-    pool: list[dict[str, Any]], team_id: str, game_id: str, seed: int,
+    pool: list[dict[str, Any]], team_id: str, game_id: str, seed: int, starters: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Vary stint lengths around the coach's or GM's targets."""
-    if sum(item["minutes"] > 0 for item in pool) < 5:
-        return pool
-    rng = random.Random(f"{seed}:{game_id}:{team_id}:stint_length")
-    adjusted = []
-    for item in pool:
-        minutes = item["minutes"]
-        swing = min(5.0, minutes * .75)
-        adjusted.append({**item, "minutes": minutes + rng.uniform(-swing, swing)})
-    return normalize_minutes(adjusted, exact=True)
+    """Tonight's rotation around the coach's or GM's targets (game_minutes.tonight_rotation); tonight's starters always
+    play.
+
+    Kept under the old name because stage2/engine.py imports it."""
+    from .game_minutes import tonight_rotation
+    return tonight_rotation(pool, team_id, game_id, seed, starters)
 
 
 def matchup_adjusted_player_pool(
@@ -1234,8 +1230,8 @@ def normalize_game_team_abbrev(abbrev: str | None) -> str | None:
     }.get(abbrev, abbrev)
 
 
-def normalize_minutes(pool: list[dict[str, Any]], *, exact: bool = False) -> list[dict[str, Any]]:
-    cap = 48.0
+def normalize_minutes(pool: list[dict[str, Any]], *, exact: bool = False, cap: float = 48.0) -> list[dict[str, Any]]:
+    """Scale a team's minutes to 240 without anyone passing `cap` (a full game unless the caller sets less)."""
     raw_minutes = [max(0.0, float(item.get("minutes") or 0.0)) for item in pool]
     total = sum(raw_minutes)
     if total <= 0:

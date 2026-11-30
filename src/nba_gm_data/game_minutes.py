@@ -42,7 +42,29 @@ GARBAGE_SPREAD = 0.4
 # Deep reserves enter only once garbage time is long enough to matter.
 GARBAGE_EXTRAS_MIN = 2.0
 GARBAGE_EXTRAS_LIMIT = 4
+# Save games with tonight's rotation use two, not four: with end-of-bench players sitting, four extras overshot real
+# blowout depth (16+ points: 14 players used vs real 11.7).
+GARBAGE_EXTRAS_LIMIT_TONIGHT = 2
 MAX_GAME_MINUTES = 42.0
+# Tonight's rotation (who plays and how long before the game starts), fitted on real 2025-26 regular-season box scores
+# (output/coach-minutes/fit.py; docs/agents/tasks/coach-minutes.md). A player's plan stand-in is his average minutes over
+# the games he was available for that were decided by 15 or fewer (coach's-decision sits count as 0 minutes).
+# End-of-bench players sit most nights: planned minutes -> share of those games he played, in 2-minute bins (485 stints).
+PLAY_PROBABILITY_POINTS = ((0.0, 0.05), (1.0, 0.19), (3.0, 0.36), (5.0, 0.49), (7.0, 0.60), (9.0, 0.67), (11.0, 0.75),
+                           (13.0, 0.79), (15.0, 0.84), (17.0, 0.91), (19.0, 0.945), (21.0, 0.96), (22.0, 1.0))
+# A plan of at least this many minutes always plays (real players at 22+ were available-and-played 99%).
+FRINGE_MAX = 22.0
+# Game-to-game standard deviation of a regular's minutes by plan, in games decided by 10 or fewer with no foul-out and
+# no injury exit (real 2025-26: 22-24 plan 6.5, 24-28 6.0, 28-32 5.2, 32-36 4.05, 36+ 3.26 at their mean plans).
+SWING_SD_POINTS = ((22.0, 6.5), (26.0, 6.0), (30.0, 5.2), (34.0, 4.05), (37.5, 3.26), (42.0, 3.0))
+# Most minutes a regular is planned for tonight. Real 2025-26 regulation games: 0.08% of player-games over 43, about 9
+# a season over 45. The fitted 46 gave 0.33-0.47% over 43 and 24-36 over 45; 43 keeps 40-minute nights in band
+# (482 vs real 508 in seed 17), and in-game changes (foul trouble, injuries) can still add a little.
+TONIGHT_MAX = 43.0
+# The fewest minutes a regular is planned for tonight, as a share of his plan.
+TONIGHT_MIN_SHARE = 0.25
+# Players who must play tonight: at least this many get minutes.
+TONIGHT_MIN_PLAYERS = 8
 # In-game injuries: the injured player's remaining minutes go to the bench first (foul_gain_weight) and to his own
 # position first; a player three or more spots away keeps this share of a same-position player's claim.
 INJURY_OTHER_POSITION = 0.35
@@ -147,6 +169,8 @@ def manage_game_minutes(
     player_foul_rates: each player's foul rate relative to the league's (new ratings: from his foul control, steal
     gambling and contest habits; sim.player_foul_multipliers), so foul-prone players get into foul trouble more often.
     """
+    if any(item.get("tonight_rotation") for item in pool):
+        reserves = list(reserves)[:GARBAGE_EXTRAS_LIMIT_TONIGHT]
     items = list(pool) + list(reserves)
     planned = [max(0.0, float(item.get("minutes") or 0.0)) for item in items]
     if sum(planned) <= 0 or sum(m > 0 for m in planned) < 5:
@@ -226,6 +250,100 @@ def manage_game_minutes(
         managed.append(row)
     from .sim import normalize_minutes
     return normalize_minutes(managed, exact=True), fouls, fouled_out
+
+
+def _interpolate(points: tuple[tuple[float, float], ...], x: float) -> float:
+    if x <= points[0][0]:
+        return points[0][1]
+    for (lo, lo_y), (hi, hi_y) in zip(points, points[1:]):
+        if x <= hi:
+            return lo_y + (hi_y - lo_y) * (x - lo) / (hi - lo)
+    return points[-1][1]
+
+
+def play_probability(planned: float) -> float:
+    """Chance an end-of-bench player with this plan plays tonight (1.0 from FRINGE_MAX up)."""
+    return 1.0 if planned >= FRINGE_MAX else _interpolate(PLAY_PROBABILITY_POINTS, planned)
+
+
+def swing_sd(planned: float) -> float:
+    return _interpolate(SWING_SD_POINTS, planned)
+
+
+def _take_out(minutes: list[float], amount: float, weights: list[float], floors: list[float]) -> float:
+    """Take `amount` away from players by weight without going under each floor; returns what could not be taken."""
+    for _ in range(4):
+        open_ = [i for i, w in enumerate(weights) if w > 0 and minutes[i] > floors[i] + 1e-9]
+        total = sum(weights[i] for i in open_)
+        if amount <= 1e-9 or total <= 0:
+            break
+        taken = 0.0
+        for i in open_:
+            cut = min(amount * weights[i] / total, minutes[i] - floors[i])
+            minutes[i] -= cut
+            taken += cut
+        amount -= taken
+    return max(0.0, amount)
+
+
+def tonight_rotation(pool: list[dict[str, Any]], team_id: str, game_id: str, seed: int,
+                     starters: set[str] | None = None) -> list[dict[str, Any]]:
+    """Who plays tonight and for how long, around the coach's (or the GM's) plan.
+
+    End-of-bench players (plan under FRINGE_MAX) play tonight with probability play_probability(plan) and get
+    plan / probability minutes when they do, so their season average equals the plan. Regulars get a normal swing whose
+    size depends on their plan, capped at TONIGHT_MAX. Minutes a sitter frees (or a player who plays extra takes) are
+    handed out to (or taken from) the other players, bench first and his own position first, like an in-game injury.
+    The team is scaled to 240 afterwards. Players planned for 0 never play; at least TONIGHT_MIN_PLAYERS play.
+    starters: tonight's starting five (sim.game_starters); a starter is never an end-of-bench sitter.
+    """
+    from .sim import normalize_minutes
+    plan = [max(0.0, float(item.get("minutes") or 0.0)) for item in pool]
+    if sum(m > 0 for m in plan) < 5:
+        return pool
+    rng = random.Random(f"{seed}:{game_id}:{team_id}:tonight-rotation")
+    n = len(pool)
+    starting = starters or set()
+    fringe = [0.0 < plan[i] < FRINGE_MAX and not pool[i].get("return_minutes_factor")
+              and pool[i]["player"]["id"] not in starting for i in range(n)]
+    plays = [plan[i] > 0 for i in range(n)]
+    prob = [play_probability(plan[i]) if fringe[i] else 1.0 for i in range(n)]
+    for i in range(n):
+        if fringe[i]:
+            plays[i] = rng.random() < prob[i]
+    short = TONIGHT_MIN_PLAYERS - sum(plays)
+    if short > 0:  # the best-planned sitters play after all
+        for i in sorted((j for j in range(n) if plan[j] > 0 and not plays[j]), key=lambda j: (-plan[j], j))[:short]:
+            plays[i] = True
+    minutes = [0.0] * n
+    for i in range(n):
+        if plan[i] <= 0 or not plays[i]:
+            continue
+        if fringe[i]:
+            minutes[i] = min(TONIGHT_MAX, plan[i] / prob[i])
+        else:
+            minutes[i] = clamp(plan[i] + rng.gauss(0.0, swing_sd(plan[i])), TONIGHT_MIN_SHARE * plan[i],
+                               max(TONIGHT_MAX, plan[i]))
+    # End-of-bench changes are shared out by the injury hand-out rule: bench first, same position first.
+    caps = [max(TONIGHT_MAX, plan[i]) for i in range(n)]
+    floors = [TONIGHT_MIN_SHARE * plan[i] for i in range(n)]
+    for i in range(n):
+        if not fringe[i]:
+            continue
+        change = plan[i] - minutes[i]  # minutes freed (sat) or taken (played more than planned)
+        if abs(change) < 1e-9:
+            continue
+        spot = position_number(pool[i]["player"])
+        weights = [foul_gain_weight(plan[j]) * (INJURY_OTHER_POSITION + (1.0 - INJURY_OTHER_POSITION)
+                   * math.exp(-abs(position_number(pool[j]["player"]) - spot)))
+                   if j != i and plan[j] > 0 and minutes[j] > 0 else 0.0 for j in range(n)]
+        if change > 0:
+            _hand_out(minutes, change, weights, caps)
+        else:
+            _take_out(minutes, -change, weights, floors)
+    adjusted = [{**item, "minutes": minutes[i], "tonight_rotation": True} for i, item in enumerate(pool)]
+    # Scaling to 240 must not lift a regular past tonight's ceiling (it did: Doncic, planned 39.3, reached 44.5).
+    return normalize_minutes(adjusted, exact=True, cap=max([TONIGHT_MAX] + plan))
 
 
 def fouls_from_times(lines: list[dict[str, Any]], times: dict[str, list[float]], fouled_out: set[str]) -> None:
