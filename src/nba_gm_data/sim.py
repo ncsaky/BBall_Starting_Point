@@ -752,19 +752,44 @@ def coaches_on_date(context: dict[str, Any], coach_by_team: dict[str, CoachRatin
 # Game engines the scorecards can choose between (Stage 2 seam). Normal gameplay always runs DEFAULT_ENGINE.
 DEFAULT_ENGINE = "current"
 ENGINES = ("current", "stage2")
-# Research-only switch for a save's own games (S2-MULTISEASON): set NBA_GM_SAVE_ENGINE=stage2 in the environment of a
-# test run (never the GUI) and every game a save plays (daily games, play-in and playoffs) uses that engine. Unset or
-# empty means today's engine, so normal gameplay is untouched. Not shown or stored anywhere in the save.
+# The engine a save's own games use (daily games, play-in and playoffs), in this order (S2-READINESS):
+# 1. NBA_GM_SAVE_ENGINE in the environment (research runs and playtest servers; wins over everything);
+# 2. the engine the save recorded when it was created (meta.game_engine);
+# 3. today's engine, for a save that recorded none.
+# A new save records NEW_SAVE_ENGINE (or the environment's choice) only when it is not today's engine, so saves made
+# on today's engine are unchanged. Making Stage 2 the main engine is NEW_SAVE_ENGINE = "stage2".
 SAVE_ENGINE_ENV = "NBA_GM_SAVE_ENGINE"
+SAVE_ENGINE_FALLBACK = "current"
+NEW_SAVE_ENGINE = "current"
 
 
-def save_game_engine() -> str:
-    """The engine a save's season loop plays its games with: DEFAULT_ENGINE unless the research switch says otherwise."""
-    import os
-    engine = (os.environ.get(SAVE_ENGINE_ENV) or "").strip() or DEFAULT_ENGINE
+def _checked_engine(engine: str, where: str) -> str:
     if engine not in ENGINES:
-        raise ValueError(f"{SAVE_ENGINE_ENV}={engine!r} is not an engine; choose one of {', '.join(ENGINES)}")
+        raise ValueError(f"{where}={engine!r} is not an engine; choose one of {', '.join(ENGINES)}")
     return engine
+
+
+def save_game_engine(save: Any = None) -> str:
+    """The engine a save's season loop plays its games with (see the order above). save=None: the environment's
+    choice, else today's engine."""
+    import os
+    env = (os.environ.get(SAVE_ENGINE_ENV) or "").strip()
+    if env:
+        return _checked_engine(env, SAVE_ENGINE_ENV)
+    recorded = ((save or {}).get("meta") or {}).get("game_engine") if isinstance(save, dict) else None
+    if recorded:
+        return _checked_engine(str(recorded), "the save's game_engine")
+    return SAVE_ENGINE_FALLBACK
+
+
+def new_save_game_engine(requested: str | None = None) -> str:
+    """The engine a save being created should record: an explicit request, else the environment's choice, else
+    NEW_SAVE_ENGINE."""
+    import os
+    if requested:
+        return _checked_engine(str(requested), "game_engine")
+    env = (os.environ.get(SAVE_ENGINE_ENV) or "").strip()
+    return _checked_engine(env, SAVE_ENGINE_ENV) if env else NEW_SAVE_ENGINE
 
 
 def sim_game(root: str | Path, game_id: str, mode: str = "replay-real-minutes", seed: int = 1) -> SimGameResult:
@@ -851,8 +876,8 @@ def sim_game_with_context(context: dict[str, Any], game_id: str, mode: str = "re
                    | game_starters(away_players, lineups.get(away_team["id"]), mode))
     if mode == "sandbox-sim":
         if "_human_team_ids" in canonical:
-            home_players = game_day_rotation(home_players, home_team["id"], game_id, seed)
-            away_players = game_day_rotation(away_players, away_team["id"], game_id, seed)
+            home_players = game_day_rotation(home_players, home_team["id"], game_id, seed, starter_ids)
+            away_players = game_day_rotation(away_players, away_team["id"], game_id, seed, starter_ids)
     home_features = game_team_features(context, canonical, home_team, home_players, mode, game_date=game_date)
     away_features = game_team_features(context, canonical, away_team, away_players, mode, game_date=game_date)
     home_game_context = game_context_for_team(context, game, home_team)
@@ -1118,18 +1143,14 @@ def game_starters(pool: list[dict[str, Any]], lineup: list[str] | None, mode: st
 
 
 def game_day_rotation(
-    pool: list[dict[str, Any]], team_id: str, game_id: str, seed: int,
+    pool: list[dict[str, Any]], team_id: str, game_id: str, seed: int, starters: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Vary stint lengths around the coach's or GM's targets."""
-    if sum(item["minutes"] > 0 for item in pool) < 5:
-        return pool
-    rng = random.Random(f"{seed}:{game_id}:{team_id}:stint_length")
-    adjusted = []
-    for item in pool:
-        minutes = item["minutes"]
-        swing = min(5.0, minutes * .75)
-        adjusted.append({**item, "minutes": minutes + rng.uniform(-swing, swing)})
-    return normalize_minutes(adjusted, exact=True)
+    """Tonight's rotation around the coach's or GM's targets (game_minutes.tonight_rotation); tonight's starters always
+    play.
+
+    Kept under the old name because stage2/engine.py imports it."""
+    from .game_minutes import tonight_rotation
+    return tonight_rotation(pool, team_id, game_id, seed, starters)
 
 
 def matchup_adjusted_player_pool(
@@ -1234,8 +1255,8 @@ def normalize_game_team_abbrev(abbrev: str | None) -> str | None:
     }.get(abbrev, abbrev)
 
 
-def normalize_minutes(pool: list[dict[str, Any]], *, exact: bool = False) -> list[dict[str, Any]]:
-    cap = 48.0
+def normalize_minutes(pool: list[dict[str, Any]], *, exact: bool = False, cap: float = 48.0) -> list[dict[str, Any]]:
+    """Scale a team's minutes to 240 without anyone passing `cap` (a full game unless the caller sets less)."""
     raw_minutes = [max(0.0, float(item.get("minutes") or 0.0)) for item in pool]
     total = sum(raw_minutes)
     if total <= 0:

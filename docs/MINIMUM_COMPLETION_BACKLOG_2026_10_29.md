@@ -1,5 +1,7 @@
 # Minimum Completion Backlog and Coordination
 
+> **Historical (superseded 2026-11-29).** The user's playtest notes and the "Next up" section of `docs/agents/BOARD.md` replace this list. Don't pick work from here.
+
 Recorded October 29, 2026. This is the user's minimum known completion list, not a claim that the game has no other bugs or release requirements. Nothing below is waived merely because it is grouped with another item.
 
 Original notes are preserved verbatim in `USER_COMPLETION_NOTES_2026_10_29.txt`. The original attachment was `/Users/noahtyler/.codex/attachments/3e3bd9a6-a3d7-47bc-93c5-4e8f3bd6908f/Pasted text.txt`.

@@ -298,6 +298,7 @@ MUTATING_ACTIONS = {
     "advance_free_agency",
     "apply_contract",
     "submit_extension_offer",
+    "contract_talks_act",
     "apply_trade",
     "apply_trade_candidate",
     "draft_apply_current",
@@ -448,6 +449,10 @@ def runtime_status(root: Path, save_dir: Path) -> dict[str, Any]:
                 "apply_contract",
                 "extension_room",
                 "submit_extension_offer",
+                "contract_talks_room",
+                "contract_talks_act",
+                "contract_promises",
+                "contract_talks_quote",
                 "narrative_settings",
                 "advance_save",
                 "apply_trade",
@@ -774,6 +779,14 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return extension_room_payload(canonical, save_path, str(payload.get("team") or user_team_abbrev(canonical, save_path)), payload.get("player_id"))
     if action == "submit_extension_offer":
         return submit_extension_offer_action(root, canonical, save_path, payload)
+    if action == "contract_talks_room":
+        return contract_talks_room_action(canonical, save_path, payload)
+    if action == "contract_talks_act":
+        return contract_talks_act_action(root, canonical, save_path, payload)
+    if action == "contract_talks_quote":
+        return contract_talks_quote_action(canonical, save_path, payload)
+    if action == "contract_promises":
+        return contract_promises_action(canonical, save_path, payload)
     if action == "submit_free_agent_offer":
         return submit_free_agent_offer_action(canonical, save_path, payload)
     if action == "free_agent_offer_quote":
@@ -3477,8 +3490,12 @@ def extension_room_payload(
     save_path: Path,
     team_query: str,
     player_id: Any = None,
+    _context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Return cap-aware extension choices without creating pending state."""
+    """Return cap-aware extension choices without creating pending state.
+
+    ``_context`` (contract talks): when given, it receives the loaded save and the league with extension context
+    the payload was built from, so a caller can reuse them instead of building them again."""
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, save)
     team = resolve_team(active, team_query)
@@ -3490,7 +3507,10 @@ def extension_room_payload(
     phase = str(save.get("state", {}).get("phase") or "")
     legal = "extensions" in set(save_legal_actions_for_date(save, current))
     # Extension candidates need only the extension projections, not every free agent's suitors (same candidates, faster).
-    report = extension_candidates_report(with_extension_context(active), team.get("abbrev"))
+    extension_active = with_extension_context(active)
+    report = extension_candidates_report(extension_active, team.get("abbrev"))
+    if _context is not None:
+        _context.update(save=save, active=extension_active, team=team, date=current)
     players = {str(player.get("id")): player for player in active.get("players", [])}
     requested_id = str(player_id or "")
     # The seed submit_extension_offer_action uses when the app sends none (the app never does).
@@ -3781,6 +3801,33 @@ def submit_extension_offer_action(
             "room": room,
         }
 
+    ctx = extension_offer_context(canonical, save_path, room, candidate, player_id, payload)
+    save, team, current = ctx["save"], ctx["team"], ctx["current"]
+    ask_millions, acceptance_line = ctx["ask_millions"], ctx["acceptance_line"]
+    interest = extension_offer_interest(ctx, aav_millions)
+    if not extension_offer_accepted(aav_millions * factor, acceptance_line):
+        needed = smallest_extension_offer_accepted(acceptance_line / factor)
+        return {
+            "status": "rejected",
+            "accepted": False,
+            "player_id": player_id,
+            "player_name": candidate.get("name"),
+            "offer": {"aav_millions": aav_millions, "years": years},
+            "ask_millions": round(ask_millions, 2),
+            "interest": interest,
+            "needed_millions": max(EXTENSION_MINIMUM_AAV_MILLIONS, needed),
+            "reason": f"He signs this extension with you from ${max(EXTENSION_MINIMUM_AAV_MILLIONS, needed):.1f}M in the first season{'' if ctx['guaranteed'] else ' without a guarantee'}; this offer is ${max(0.0, needed - aav_millions):.1f}M short.",
+            "room": room,
+        }
+    pending = extension_agreement_entry(ctx, candidate, player_id, aav_millions, years, salary_path, option, factor, interest)
+    return apply_extension_agreement(root, canonical, save_path, save, pending, current, candidate, player_id,
+                                     aav_millions, years, team)
+
+
+def extension_offer_context(canonical: dict[str, Any], save_path: Path, room: dict[str, Any], candidate: dict[str, Any],
+                            player_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """What an extension agreement is built from: the save, the engine's own negotiation record for him, and the
+    shown-price rule's numbers (extension_offer_terms). Shared by submit_extension_offer_action and contract talks."""
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, save)
     team = room["team"]
@@ -3794,26 +3841,25 @@ def submit_extension_offer_action(
     # One rule for the price shown in the extension builder and the decision here (extension_offer_terms).
     terms = extension_offer_terms(candidate, player_id, seed)
     price_key = "guaranteed" if guaranteed else "non_guaranteed"
-    security = float(terms["security_premium_pct"][price_key])
-    flexibility = float(terms["flexibility"])
-    acceptance_line = float(terms["accept_line_millions"][price_key])
-    interest = round(max(0.0, min(100.0, 50.0 + (aav_millions / max(ask_millions, 0.1) - 1.0) * 110.0 + flexibility * 0.12)), 1)
-    interest = max(0.0, interest-security)
-    if not extension_offer_accepted(aav_millions * factor, acceptance_line):
-        needed = smallest_extension_offer_accepted(acceptance_line / factor)
-        return {
-            "status": "rejected",
-            "accepted": False,
-            "player_id": player_id,
-            "player_name": candidate.get("name"),
-            "offer": {"aav_millions": aav_millions, "years": years},
-            "ask_millions": round(ask_millions, 2),
-            "interest": interest,
-            "needed_millions": max(EXTENSION_MINIMUM_AAV_MILLIONS, needed),
-            "reason": f"He signs this extension with you from ${max(EXTENSION_MINIMUM_AAV_MILLIONS, needed):.1f}M in the first season{'' if guaranteed else ' without a guarantee'}; this offer is ${max(0.0, needed - aav_millions):.1f}M short.",
-            "room": room,
-        }
+    return {
+        "save": save, "team": team, "current": current, "seed": seed, "negotiation": negotiation,
+        "ask_millions": ask_millions, "guaranteed": guaranteed,
+        "security": float(terms["security_premium_pct"][price_key]),
+        "flexibility": float(terms["flexibility"]),
+        "acceptance_line": float(terms["accept_line_millions"][price_key]),
+    }
 
+
+def extension_offer_interest(ctx: dict[str, Any], aav_millions: float) -> float:
+    interest = round(max(0.0, min(100.0, 50.0 + (aav_millions / max(ctx["ask_millions"], 0.1) - 1.0) * 110.0 + ctx["flexibility"] * 0.12)), 1)
+    return max(0.0, interest - ctx["security"])
+
+
+def extension_agreement_entry(ctx: dict[str, Any], candidate: dict[str, Any], player_id: str, aav_millions: float,
+                              years: int, salary_path: str, option: str, factor: float, interest: float) -> dict[str, Any]:
+    """The accepted offer, decision and negotiation record an agreed extension is applied from."""
+    team, current, seed, guaranteed = ctx["team"], ctx["current"], ctx["seed"], ctx["guaranteed"]
+    negotiation = dict(ctx["negotiation"])
     negotiation_id = negotiation.get("id") or stable_id("contract_negotiation", "extension", current, team["id"], player_id, seed, "gui")
     offer = {
         "id": stable_id("contract_offer", negotiation_id, "gui_user", player_id, years, round(aav_millions * 1_000_000)),
@@ -3863,7 +3909,14 @@ def submit_extension_offer_action(
             "current_contract_seasons": candidate.get("current_contract_seasons") or [],
         }
     )
-    pending = {"negotiation": negotiation, "decision": decision, "accepted": True}
+    return {"negotiation": negotiation, "decision": decision, "accepted": True}
+
+
+def apply_extension_agreement(root: Path, canonical: dict[str, Any], save_path: Path, save: dict[str, Any],
+                              pending: dict[str, Any], current: str, candidate: dict[str, Any], player_id: str,
+                              aav_millions: float, years: int, team: dict[str, Any], *, dashboard: bool = True) -> dict[str, Any]:
+    """Write the agreement into the save and apply it (apply_contract_to_save), as every user extension is."""
+    negotiation_id = pending["negotiation"]["id"]
     save.setdefault("pending_contract_negotiations", []).append(pending)
     write_save(save_path, save)
     applied = apply_contract_to_save(save_path, negotiation_id, date=current)
@@ -3876,6 +3929,361 @@ def submit_extension_offer_action(
         "player_name": candidate.get("name"),
         "offer": {"aav_millions": aav_millions, "years": years, "start_season": candidate.get("start_season")},
         "apply_result": applied,
+        **({"dashboard": team_dashboard(root, canonical, save_path, str(team.get("abbrev")))} if dashboard else {}),
+    }
+
+
+def contract_talks_context(canonical: dict[str, Any], save_path: Path, player_id: str) -> dict[str, Any] | None:
+    """The extension room row for one of the user's players and the facts contract talks read (CONTRACT-TALKS)."""
+    from . import contract_talks
+
+    ctx: dict[str, Any] = {}
+    room = extension_room_payload(canonical, save_path, user_team_abbrev(canonical, save_path), player_id, _context=ctx)
+    candidate = next((item for item in room.get("candidates", []) if item.get("player_id") == player_id), None)
+    if not candidate:
+        return None
+    active, save, team, today = ctx["active"], ctx["save"], ctx["team"], str(ctx["date"])
+    player = next((p for p in active.get("players", []) if str(p.get("id")) == player_id), {})
+    retire_years = extension_safe_year_limit_for_app(player, str(candidate.get("start_season") or ""), 5) if player else 0
+    facts = contract_talks.gather_facts(active, save, candidate, team, today, retire_years=retire_years)
+    return {"room": room, "candidate": candidate, "save": save, "team": team, "today": today, "facts": facts}
+
+
+# The old extension rule's price fields: never sent with contract talks (his number there follows another rule).
+EXTENSION_PRICE_FIELDS = ("flexibility", "ask_share", "security_premium_pct", "accept_line_millions", "accept_offer_millions")
+
+
+def contract_talks_panels(room: dict[str, Any], candidate: dict[str, Any]) -> dict[str, Any]:
+    """The Contract Extension tab's analysis and cap data for the talks screen (ability projection, comparable
+    contracts, succession, the cap table with the tax rule): the extension room's row for him without the old
+    price rule's fields."""
+    return {"candidate": {key: value for key, value in candidate.items() if key not in EXTENSION_PRICE_FIELDS},
+            "offer_rules": room.get("offer_rules"), "deadline": room.get("deadline")}
+
+
+# ---------------------------------------------------------------------------------------------- talks with free agents
+FREE_AGENT_PRICE_FIELDS = ("accept_floor_millions", "accept_floor_offer_millions", "accept_floor_by_years", "offer_rule",
+                           "sign_bar_today")
+
+
+def contract_talks_free_agent_route(canonical: dict[str, Any], save_path: Path, player_id: str) -> str | dict[str, Any] | None:
+    """Which talks a player gets (CONTRACT-TALKS 2.14): "re_signing" or "free_agent"; None for the extension path;
+    or a blocked answer with ``use_signing_page`` for a free agent who keeps the signing page."""
+    from . import contract_talks, contract_talks_fa
+
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    kind, reason = contract_talks_fa.talks_kind(save, player_id)
+    team_id = str((save.get("meta") or {}).get("user_team_id") or "")
+    if kind in contract_talks.FREE_AGENT_KINDS:
+        return kind
+    if kind is None:
+        return {"status": "blocked", "use_signing_page": True, "eligibility_reason": reason, "talks": None}
+    record = ((save.get(contract_talks.BOOK_KEY) or {}).get("talks") or {}).get(contract_talks.talks_key(team_id, player_id))
+    if (record and record.get("kind") in contract_talks.FREE_AGENT_KINDS and record.get("status") == "over"
+            and player_id not in set(save.get("free_agent_player_ids") or [])):
+        # A finished free-agent talk (he signed elsewhere): shown as it ended.
+        facts = contract_talks_fa.stub_facts(record, save)
+        today = str((save.get("state") or {}).get("current_date") or "")
+        return {"status": "ok", "kind": record.get("kind"), "eligibility_reason": None,
+                "talks": contract_talks.public_talks(record, facts, today, save), "panels": None, "payment": None}
+    return None
+
+
+def contract_talks_fa_context(canonical: dict[str, Any], save_path: Path, player_id: str, kind: str) -> dict[str, Any]:
+    from . import contract_talks_fa
+    from .contract_ai import with_extension_context
+
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    active = with_extension_context(canonical_with_save(canonical, save))
+    team = resolve_team(active, str((save.get("meta") or {}).get("user_team_abbrev") or user_team_abbrev(canonical, save_path)))
+    player = next((p for p in active.get("players", []) if str(p.get("id")) == player_id), None)
+    if player is None:
+        raise AppActionError(f"No free agent found with id {player_id!r}.")
+    today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)
+    facts = contract_talks_fa.gather_fa_facts(active, save, player, team, today, kind)
+    return {"save": save, "active": active, "team": team, "player": player, "today": today, "facts": facts}
+
+
+def contract_talks_fa_minimum_block(facts: dict[str, Any]) -> str | None:
+    if float(facts["ask"]) <= float(facts["min_salary_millions"]) + 1.0:
+        return "He asks for about his minimum salary: sign him from his signing page in one click."
+    return None
+
+
+def contract_talks_fa_record(save: dict[str, Any], facts: dict[str, Any], today: str) -> dict[str, Any]:
+    from . import contract_talks, contract_talks_fa
+    record = contract_talks.current_record(save, facts["team_id"], facts["player_id"], today, facts["kind"])
+    if record is None:
+        record = contract_talks.preview_record(save, facts, today)
+    contract_talks_fa.refresh_market(record, facts, today)
+    return record
+
+
+def contract_talks_fa_room(canonical: dict[str, Any], save_path: Path, player_id: str, kind: str) -> dict[str, Any]:
+    """Read-only: the talks screen's data for one of your free agents in June or a free agent on the market."""
+    from . import contract_talks
+
+    ctx = contract_talks_fa_context(canonical, save_path, player_id, kind)
+    save, facts, today = ctx["save"], ctx["facts"], ctx["today"]
+    blocked = contract_talks_fa_minimum_block(facts)
+    if blocked and contract_talks.current_record(save, facts["team_id"], player_id, today, kind) is None:
+        return {"status": "blocked", "use_signing_page": True, "eligibility_reason": blocked, "talks": None}
+    record = contract_talks_fa_record(save, facts, today)
+    talks = contract_talks.public_talks(record, facts, today, save)
+    return {"status": "ok", "kind": kind, "eligibility_reason": None, "talks": talks,
+            "panels": contract_talks_fa_panels(canonical, save_path, ctx),
+            "payment": contract_talks_fa_payment(ctx, talks)}
+
+
+def contract_talks_fa_panels(canonical: dict[str, Any], save_path: Path, ctx: dict[str, Any]) -> dict[str, Any]:
+    """The free-agent room's row for him and its cap data, without the exact-price fields (his accept floors, the
+    offer rule, today's bar) or any rival's salary or interest score."""
+    room = free_agency_room_payload(canonical, save_path, str(ctx["team"].get("abbrev")), 1, prepared_save=ctx["save"],
+                                    prepared_active=ctx["active"], only_player_id=str(ctx["player"]["id"]))
+    row = next((c for c in room.get("candidates") or [] if str(c.get("id")) == str(ctx["player"]["id"])), None)
+    candidate = None
+    if row is not None:
+        candidate = {k: v for k, v in row.items() if k not in FREE_AGENT_PRICE_FIELDS}
+        if candidate.get("highest_offer"):
+            candidate["highest_offer"] = {k: v for k, v in candidate["highest_offer"].items() if k not in {"aav_millions", "interest_score"}}
+        if candidate.get("legal"):
+            candidate["legal"] = {k: v for k, v in candidate["legal"].items() if k != "at_price"}   # priced at his floor
+    rules = {k: v for k, v in (room.get("offer_rules") or {}).items()}
+    return {"candidate": candidate, "offer_rules": rules, "cap": room.get("cap"), "cap_by_year": room.get("cap_by_year"),
+            "cap_ledger": room.get("cap_ledger"), "signing_season": room.get("signing_season"), "phase": room.get("phase")}
+
+
+def contract_talks_fa_payment(ctx: dict[str, Any], talks: dict[str, Any]) -> dict[str, Any]:
+    """What the screen needs to draw the payment choice for the current draft: the legal routes (the same quote the
+    old offer builder uses), the legal salary range and the most years he can sign for."""
+    from .play import signing_cap_check
+    facts = ctx["facts"]
+    draft = talks.get("lastOffer") or {}
+    years = int(draft.get("years") or (talks.get("range") or {}).get("years") or facts["preferred_years"] or 1)
+    years = max(1, min(years, max(1, int(facts["safe_years"] or 1))))
+    aav = float(draft.get("aav") or (talks.get("range") or {}).get("high") or facts["ask"] or facts["min_salary_millions"])
+    check = signing_cap_check(ctx["active"], ctx["save"], str(ctx["team"].get("abbrev")), aav, bird=facts.get("bird"),
+                              player=ctx["player"], years=years, raise_rate=offer_raise_rate({"salary_path": draft.get("salary_path") or "rising"}))
+    bird = facts.get("bird")
+    return {"draft": {"aav_millions": aav, "years": years}, "quote": quote_view(check),
+            "salary": {"min_millions": facts["min_salary_millions"], "max_millions": facts["max_salary_millions"]},
+            "max_years": int(facts["safe_years"] or 0),
+            "bird_rights": ({"level": bird.get("level"), "max_years": bird.get("max_years"),
+                             "raise_pct": round(float(bird.get("raise") or 0.0) * 100)} if bird else None)}
+
+
+def contract_talks_fa_act(root: Path, canonical: dict[str, Any], save_path: Path, player_id: str, kind: str,
+                          payload: dict[str, Any]) -> dict[str, Any]:
+    """One move in talks with a free agent. An agreed deal is signed through submit_free_agent_offer's own path
+    (cap check, route, payment schedule, Bird rights, option, salary path, guarantee) with ``auto_apply``."""
+    from . import contract_talks, contract_talks_fa
+
+    ctx = contract_talks_fa_context(canonical, save_path, player_id, kind)
+    save, facts, today = ctx["save"], ctx["facts"], ctx["today"]
+    move = str(payload.get("move") or "").strip().lower()
+    raw_terms = payload.get("terms") or {}
+    route = raw_terms.get("route") if isinstance(raw_terms, dict) else None
+    seed = int(payload.get("seed") or 1)
+
+    def public(record: dict[str, Any], status: str = "ok", **extra: Any) -> dict[str, Any]:
+        talks = contract_talks.public_talks(record, facts, today, save)
+        return {"status": status, "kind": kind, "talks": talks, "payment": contract_talks_fa_payment(ctx, talks), **extra}
+
+    blocked = contract_talks_fa_minimum_block(facts)
+    existing = contract_talks.current_record(save, facts["team_id"], player_id, today, kind)
+    if blocked and existing is None:
+        return {"status": "blocked", "use_signing_page": True, "reason": blocked, "talks": None}
+    if existing is not None:
+        contract_talks_fa.refresh_market(existing, facts, today)
+    try:
+        if move in {"leave_on_table", "withdraw"}:
+            if kind != "free_agent":
+                raise contract_talks.TalksError("Only an offer on the open market can be left on the table.")
+            record = existing
+            if record is None or record.get("status") not in {"open"} and move == "leave_on_table":
+                raise contract_talks.TalksError("Make him an offer first.")
+            if move == "withdraw":
+                done = contract_talks_fa.withdraw_bid(save, record, today)
+            else:
+                terms = contract_talks.normalize_terms(raw_terms, "rising") if raw_terms else dict((record.get("last_offer") or {}).get("terms") or {})
+                if not terms:
+                    raise contract_talks.TalksError("Make him an offer first.")
+                problem = contract_talks.terms_problem(facts, record, terms)
+                if problem:
+                    raise contract_talks.TalksError(problem)
+                done = contract_talks_fa.place_bid(ctx["active"], save, facts, record, terms, today, route=route, seed=seed)
+            if not done["ok"]:
+                raise contract_talks.TalksError(done["message"])
+            contract_talks.book(save)["talks"][record["key"]] = record
+            write_save(save_path, save)
+            return public(record)
+        result = contract_talks.act(save, facts, move, {"stance": payload.get("stance"), "terms": raw_terms}, today)
+    except (contract_talks.TalksError, ValueError) as exc:
+        record = contract_talks_fa_record(save, facts, today)
+        return {**public(record, "blocked"), "reason": str(exc)}
+    record = result["record"]
+    if kind == "free_agent":
+        contract_talks_fa.refresh_market(record, facts, today)
+    write_save(save_path, save)
+    sign = result.get("sign")
+    if not sign:
+        return public(record)
+    terms = sign["terms"]
+    offer_payload = {"player_id": player_id, "years": terms["years"], "aav_millions": terms["aav"],
+                     "salary_path": terms["salary_path"], "option": terms["option"], "guaranteed": terms["guaranteed"],
+                     "route": route, "auto_apply": True, "seed": seed}
+    factor = 1.0 + contract_talks.promise_worth(facts, terms["promises"])
+    signed = submit_free_agent_offer_core(canonical, save_path, offer_payload, talks_agreed=True, promise_factor=factor)
+    applied = (signed.get("apply_result") or {}).get("status") == "applied"
+    if not applied:
+        reason = signed.get("reason") or ((signed.get("negotiation") or {}).get("decision") or {}).get("cap_message") \
+            or (signed.get("apply_result") or {}).get("notes") or "The deal could not be completed."
+        fresh = ensure_league_save_defaults(load_save(save_path), canonical)
+        record = contract_talks.book(fresh)["talks"][record["key"]]
+        contract_talks._say(record, today, {"kind": "agent", "text": f"The deal could not be completed: {reason}", "tag": "failed"})
+        write_save(save_path, fresh)
+        save = fresh
+        return {**public(record, "not_applied"), "reason": reason, "cap_check": signed.get("cap_check")}
+    signed_save = ensure_league_save_defaults(load_save(save_path), canonical)
+    record = contract_talks.complete_signing(signed_save, facts["team_id"], player_id, sign, today)
+    write_save(save_path, signed_save)
+    save = signed_save
+    return {"status": "signed", "kind": kind, "talks": contract_talks.public_talks(record, facts, today, signed_save),
+            "apply_result": signed.get("apply_result"), "cap_check": signed.get("cap_check"),
+            "dashboard": team_dashboard(root, canonical, save_path, str(ctx["team"].get("abbrev")))}
+
+
+def contract_talks_quote_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Read-only: is a draft offer in talks legal, how it would be paid, what it locks in, and the salary year by year.
+    Never says whether he accepts."""
+    from . import contract_talks
+    from .contract_terms import schedule
+
+    player_id = str(payload.get("player_id") or "")
+    routed = contract_talks_free_agent_route(canonical, save_path, player_id)
+    terms = contract_talks.normalize_terms(payload.get("terms") or {}, "rising" if isinstance(routed, str) else "flat")
+    route = (payload.get("terms") or {}).get("route")
+    if isinstance(routed, str):
+        ctx = contract_talks_fa_context(canonical, save_path, player_id, routed)
+        facts = ctx["facts"]
+        record = contract_talks_fa_record(ctx["save"], facts, ctx["today"])
+        problem = contract_talks.terms_problem(facts, record, terms)
+        from .play import signing_cap_check
+        check = signing_cap_check(ctx["active"], ctx["save"], str(ctx["team"].get("abbrev")), terms["aav"],
+                                  bird=facts.get("bird"), player=ctx["player"], years=max(1, terms["years"]), route=route,
+                                  raise_rate=offer_raise_rate({"salary_path": terms["salary_path"]}))
+        view = quote_view(check)
+        if problem:
+            view = {**view, "ok": False, "message": problem}
+        return {"status": "ok", "kind": routed, "player_id": player_id, "quote": view}
+    if isinstance(routed, dict):
+        return {**routed, "quote": None}
+    context = contract_talks_context(canonical, save_path, player_id)
+    if context is None:
+        return {"status": "blocked", "reason": "He is not on your team.", "quote": None}
+    facts = context["facts"]
+    record = (contract_talks.current_record(context["save"], facts["team_id"], player_id, context["today"], "extension")
+              or contract_talks.preview_record(context["save"], facts, context["today"]))
+    problem = contract_talks.terms_problem(facts, record, terms)
+    from .contract_ai import EXTENSION_MAX_RAISE
+    start = int(str(facts.get("start_season") or "2027-28")[:4])
+    rows = [{"season": f"{start + k}-{str(start + k + 1)[-2:]}", "salary_millions": round(v / 1e6, 3)}
+            for k, v in enumerate(schedule(terms["aav"] * 1e6, max(1, terms["years"]), terms["salary_path"], EXTENSION_MAX_RAISE))]
+    return {"status": "ok", "kind": "extension", "player_id": player_id,
+            "quote": {"ok": problem is None, "message": problem or "", "route": "extension", "label": "Extension",
+                      "locks": "An extension adds these seasons to his current contract.", "schedule": rows,
+                      "total_millions": round(sum(r["salary_millions"] for r in rows), 2)}}
+
+
+def contract_promises_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Read-only: the live promises the team has made to its players, for a mark beside their names.
+    {"team", "promises": {player_id: {"no_trade_until": date | None, "minutes": N | None}}}."""
+    from .contract_talks import contract_promises_view
+
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    team = resolve_team(canonical, str(payload.get("team") or save.get("meta", {}).get("user_team_abbrev") or ""))
+    return {"team": team.get("abbrev"), "promises": contract_promises_view(save, str(team.get("id")))}
+
+
+def contract_talks_room_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Read-only: the talks screen's data for one extension-eligible player on the user's team (never writes)."""
+    from . import contract_talks
+
+    player_id = str(payload.get("player_id") or "")
+    if not player_id:
+        raise AppActionError("Choose one of your players.")
+    routed = contract_talks_free_agent_route(canonical, save_path, player_id)
+    if routed is not None:
+        return contract_talks_fa_room(canonical, save_path, player_id, routed) if isinstance(routed, str) else routed
+    context = contract_talks_context(canonical, save_path, player_id)
+    if context is None:
+        return {"status": "blocked", "eligibility_reason": "He is not on your team.", "talks": None}
+    save, facts, today = context["save"], context["facts"], context["today"]
+    record = contract_talks.current_record(save, facts["team_id"], player_id, today, "extension")
+    if record is None:
+        if not facts.get("eligible"):
+            return {"status": "blocked", "talks": None,
+                    "eligibility_reason": facts.get("eligibility_reason") or "He is not eligible for an extension."}
+        record = contract_talks.preview_record(save, facts, today)
+    return {"status": "ok", "eligibility_reason": None if facts.get("eligible") else facts.get("eligibility_reason"),
+            "talks": contract_talks.public_talks(record, facts, today, save),
+            "panels": contract_talks_panels(context["room"], context["candidate"])}
+
+
+def contract_talks_act_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """One move in contract talks: open (stance ask | offer | final | wait), offer, accept_counter, final_offer,
+    step_away, reopen. An agreed extension is applied exactly as submit_extension_offer_action applies one."""
+    from . import contract_talks
+
+    player_id = str(payload.get("player_id") or "")
+    if not player_id:
+        raise AppActionError("Choose one of your players.")
+    routed = contract_talks_free_agent_route(canonical, save_path, player_id)
+    if routed is not None:
+        return (contract_talks_fa_act(root, canonical, save_path, player_id, routed, payload) if isinstance(routed, str)
+                else {**routed, "reason": routed.get("eligibility_reason")})
+    context = contract_talks_context(canonical, save_path, player_id)
+    if context is None:
+        return {"status": "blocked", "reason": "He is not on your team.", "talks": None}
+    save, facts, today = context["save"], context["facts"], context["today"]
+    room, candidate, team = context["room"], context["candidate"], context["team"]
+
+    def agreement(terms: dict[str, Any]) -> dict[str, Any]:
+        offer_ctx = extension_offer_context(canonical, save_path, room, candidate, player_id, {"guaranteed": terms["guaranteed"]})
+        factor = contract_talks.value_factor_for(facts, terms)
+        interest = extension_offer_interest(offer_ctx, terms["aav"])
+        return extension_agreement_entry(offer_ctx, candidate, player_id, terms["aav"], terms["years"],
+                                         terms["salary_path"], terms["option"], factor, interest)
+
+    move = str(payload.get("move") or "")
+    try:
+        result = contract_talks.act(save, facts, move, {"stance": payload.get("stance"), "terms": payload.get("terms") or {}},
+                                    today, agreement=agreement)
+    except (contract_talks.TalksError, ValueError) as exc:
+        record = contract_talks.current_record(save, facts["team_id"], player_id, today)
+        if record is None and facts.get("eligible"):
+            record = contract_talks.preview_record(save, facts, today)
+        return {"status": "blocked", "reason": str(exc),
+                "talks": contract_talks.public_talks(record, facts, today, save) if record else None}
+    write_save(save_path, save)
+    sign = result.get("sign")
+    if not sign:
+        return {"status": "ok", "talks": contract_talks.public_talks(result["record"], facts, today, save)}
+    terms = sign["terms"]
+    fresh = ensure_league_save_defaults(load_save(save_path), canonical)
+    applied = apply_extension_agreement(root, canonical, save_path, fresh, sign["agreement"], today, candidate, player_id,
+                                        terms["aav"], terms["years"], team, dashboard=False)
+    if applied.get("status") != "applied":
+        return {"status": "not_applied", "reason": applied.get("reason"), "apply_result": applied.get("apply_result"),
+                "talks": contract_talks.public_talks(result["record"], facts, today, save)}
+    signed_save = ensure_league_save_defaults(load_save(save_path), canonical)
+    record = contract_talks.complete_signing(signed_save, facts["team_id"], player_id, sign, today)
+    write_save(save_path, signed_save)
+    return {
+        "status": "signed",
+        "talks": contract_talks.public_talks(record, facts, today, signed_save),
+        "apply_result": applied.get("apply_result"),
+        "offer": applied.get("offer"),
         "dashboard": team_dashboard(root, canonical, save_path, str(team.get("abbrev"))),
     }
 
@@ -4293,7 +4701,9 @@ def free_agency_room_payload(
     *,
     prepared_save: dict[str, Any] | None = None,
     prepared_active: dict[str, Any] | None = None,
+    only_player_id: str | None = None,
 ) -> dict[str, Any]:
+    """``only_player_id`` (contract talks): the room with that one free agent's row only (the same row)."""
     save = prepared_save if prepared_save is not None else ensure_league_save_defaults(load_save(save_path), canonical)
     phase = str((save.get("state") or {}).get("phase") or "")
     active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
@@ -4323,6 +4733,8 @@ def free_agency_room_payload(
     pool_ids = list(save.get("free_agent_player_ids") or report_by_id.keys())
     from .waivers import pending_ids
     pool_ids = [pid for pid in pool_ids if pid not in pending_ids(save)]
+    if only_player_id is not None:
+        pool_ids = [pid for pid in pool_ids if pid == only_player_id]
     team_rotation = [
         player
         for player in active.get("players", [])
@@ -4730,6 +5142,13 @@ def offseason_stop_name(phase: str, state: dict[str, Any]) -> str:
 
 
 def submit_free_agent_offer_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    return submit_free_agent_offer_core(canonical, save_path, payload)
+
+
+def submit_free_agent_offer_core(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any], *,
+                                 talks_agreed: bool = False, promise_factor: float = 1.0) -> dict[str, Any]:
+    """submit_free_agent_offer's whole path. CONTRACT-TALKS calls it for a deal agreed in talks (``talks_agreed``:
+    the price verdict is the talks' own; every legality check and the way the contract is written are unchanged)."""
     from .play import manual_save_pool_signing, signing_cap_check
 
     save = ensure_league_save_defaults(load_save(save_path), canonical)
@@ -4786,7 +5205,8 @@ def submit_free_agent_offer_action(canonical: dict[str, Any], save_path: Path, p
     guaranteed = guarantee_choice(payload.get('guaranteed', True))
     negotiation = manual_save_pool_signing(active, save_path, player, team_query, years, aav, int(payload.get("seed") or 1), guaranteed=guaranteed,
                                            route=cap.get("route"), raise_rate=raise_rate,
-                                           salary_path=payload.get("salary_path"), option=payload.get("option") or "none")
+                                           salary_path=payload.get("salary_path"), option=payload.get("option") or "none",
+                                           talks_agreed=talks_agreed, promise_factor=promise_factor)
     result = {"status": "offered", "cap_check": quote_view(cap), "negotiation": negotiation}
     if negotiation.get("accepted") and bool(payload.get("auto_apply", False)):
         applied = apply_contract_to_save(save_path, negotiation["negotiation"]["id"], date=save.get("state", {}).get("current_date") or CANONICAL_START_DATE)
@@ -6053,6 +6473,9 @@ def enhance_trade_candidate(
                              "incoming_salary_millions": incoming, "payroll_after_millions": payroll_after}
     item["team_finances"] = finances
     item["headline"] = trade_headline_from_payload(proposal)
+    # CONTRACT-TALKS: players this deal moves whom the user promised not to trade (the deal stays legal).
+    from .contract_talks import promise_warnings
+    item["promise_warnings"] = promise_warnings(save, proposal)
     return item
 
 

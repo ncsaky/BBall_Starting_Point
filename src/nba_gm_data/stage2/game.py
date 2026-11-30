@@ -76,7 +76,11 @@ LOOP = {
     # .628 to hold the league's steals. 4 replays: the real top 20 stealers average 2.31 per 36 (real 2.37; was 2.48),
     # per-player miss 15.3% -> 13.1%, correlation .884 -> .897. A steal starts a fast break, so this moves games a little.
     # k_press is FITTED with the other team-strength terms below.
-    "k_press": .442, "trans_to": -.15, "off_foul_share": .08, "steal_share": .628, "k_steal_level": .5,
+    # S2-DEFENSE-BALANCE: k_steal_level .5 -> .2. A five that forces more turnovers also turned more of them into
+    # steals, so teams' steals spread 1.07 per 100 where the repeatable real spread is 0.77 (forced turnovers were
+    # right: 1.12 against 1.18). At .2 teams' steals spread 0.79-0.81; with steal_credit_pow 1.1 below, 365 players'
+    # steals per 36 miss .162 (before .173) and the real top 20 stealers average 2.28 (real 2.37; before 2.34).
+    "k_press": .442, "trans_to": -.15, "off_foul_share": .08, "steal_share": .628, "k_steal_level": .2,
     # FITTED: league turnovers per 100 (the card fit is per used possession; the loop's are per chance). S2-TOTALS-
     # MATCHUPS .13 -> .11 with the matchups on; S2-SCHEMES .11 -> .17: later pieces (the turnover ratings follow-up,
     # the coach, screens) had left turnovers at 13.4 per 100 in both replayed and generated games against a real 14.1,
@@ -166,6 +170,18 @@ LOOP = {
     "k_post": .357,       # post-ups: his defender's post defense and height
     "press_own": .5,      # turnovers: share of the ball pressure that is his own man's (the rest the five's average)
     "k_lanes": .20,       # ... the five's passing-lane defense
+    # S2-DEFENSE-BALANCE: how much of the defense's make terms above reach three-point shots and two-point shots
+    # (1 / 1 = as fitted before). Real teams' opponents' three-point % is mostly luck: across 300 random half-season
+    # splits of 2025-26 only 0.45 points of its 0.96 spread repeats, against 2.07 of 2.21 on twos, while the engine
+    # held a steady 1.06 on threes and 1.50 on twos (scripts/research/s2_defense_balance.py).
+    # FITTED to those repeatable spreads (4 replays of every game, two seeds): three_d .42 and two_d 1.38 give a steady
+    # 0.44-0.46 on threes and 2.02-2.14 on twos; opponents' effective shooting 1.37-1.44 (real 1.34) and teams'
+    # defensive ratings (3.4-3.5, real 3.16) stay where they were. Betting test, four seeds at 20 runs: winners
+    # .1969 -> .1964, log loss .5808 -> .5787, spreads 4.12 -> 4.08, totals 5.87 -> 5.93 (all inside seed noise).
+    "three_d": .42, "two_d": 1.38,
+    # ... and who is credited with a steal: each defender's steal weight to this power (1 = as before). The team's
+    # steal share of turnovers (k_steal_level above) and the credit inside the five are separate questions.
+    "steal_credit_pow": 1.1,
     # Foul-drawing craft (S24) by action, on top of the foul kernel's own shooter terms (which apply to every shot):
     # log-odds per 25 grade points. Craft shows most where the scorer creates the contact (drives, pull-ups, post-ups)
     # and least on finishes of a teammate's pass and putbacks. FITTED with the foul-by-action numbers (s2_foul_fit.py).
@@ -563,6 +579,7 @@ class Game:
         self.use_finishes = self.use_coach and bool(L["finishes"])
         self.late = FIN.NEUTRAL      # this possession's late-game terms (len, three, foul, make, make3, tov)
         self.k_diff = L["k_diff"]
+        self.three_d, self.two_d = L["three_d"], L["two_d"]
         self._u_slot = 0.0
         home.advance = away.advance = False
         home.screens_on = away.screens_on = self.use_screens
@@ -1117,7 +1134,11 @@ class Game:
         p_steal = L["steal_share"] * de.stl_level ** L["k_steal_level"]
         if rng.random() < p_steal:
             guard = off.defender_of[slot]
-            w = [de.cards[i].stl_w * (2.5 if j == guard else 1.0) for j, i in enumerate(de.on)]
+            cp = L["steal_credit_pow"]
+            if cp == 1.0:
+                w = [de.cards[i].stl_w * (2.5 if j == guard else 1.0) for j, i in enumerate(de.on)]
+            else:
+                w = [de.cards[i].stl_w ** cp * (2.5 if j == guard else 1.0) for j, i in enumerate(de.on)]
             j = _pick(_cum(w), rng.random())
             de.stats[de.on[j]][S_STL] += 1
             return "steal"
@@ -1139,23 +1160,27 @@ class Game:
              - L["k_lead"] * (25 if lead > 25 else -25 if lead < -25 else lead) + ((self.late[3] + (self.late[4] if kind in THREE_KINDS else 0.0)) if kind != HEAVE else 0.0))
         fz = 0.0
         if L["matchups"] and kind != HEAVE:
+            # d_scale (S2-DEFENSE-BALANCE): the share of the defense's make terms that reaches this shot.
+            d_scale = self.three_d if kind in THREE_KINDS else self.two_d
             if kind in CATCH_KINDS:
-                z -= L["k_perim"] * (1 - L["perim_own"]) * de.perim + L["k_close"] * off.m_catch[slot] + L["k_rot"] * de.rot
+                z -= d_scale * (L["k_perim"] * (1 - L["perim_own"]) * de.perim + L["k_close"] * off.m_catch[slot]
+                                + L["k_rot"] * de.rot)
             elif kind in PULL_KINDS:
-                z -= L["k_perim"] * (1 - L["perim_own"]) * de.perim + (off.m_pull[slot] if scr is None else scr.pull)
+                z -= d_scale * (L["k_perim"] * (1 - L["perim_own"]) * de.perim
+                                + (off.m_pull[slot] if scr is None else scr.pull))
             elif kind in DRIVE_KINDS:
                 if scr is None:
                     beat = off.m_beat[slot]
-                    z += L["k_beat_make"] * beat - L["k_rim"] * de.rim
+                    z += L["k_beat_make"] * beat - d_scale * L["k_rim"] * de.rim
                     fz = L["k_beat_foul"] * beat - L["k_fctrl"] * off.m_fctrl[slot]
                 else:
                     beat = scr.beat
-                    z += L["k_beat_make"] * beat - L["k_rim"] * (de.rim if scr.rim is None else scr.rim)
+                    z += L["k_beat_make"] * beat - d_scale * L["k_rim"] * (de.rim if scr.rim is None else scr.rim)
                     fz = L["k_beat_foul"] * beat - L["k_fctrl"] * scr.fctrl
             elif kind == HOOK:
-                z -= L["k_rim"] * de.rim + L["k_post"] * off.m_post[slot]
+                z -= d_scale * (L["k_rim"] * de.rim + L["k_post"] * off.m_post[slot])
             elif zone <= 1:
-                z -= L["k_rim"] * de.rim
+                z -= d_scale * L["k_rim"] * de.rim
             if scr is not None:
                 z += scr.dz
         elif kind in JUMPER_KINDS:

@@ -5205,6 +5205,9 @@ def open_free_agency_from_re_signing(save: dict[str, Any], team_id: str, canonic
         if right.get("team_id") == team_id and right.get("status") == "exclusive_review_window":
             right["status"] = "entered_open_market"
     end_year = int(str(save.get("meta", {}).get("season") or CANONICAL_SEASON).split("-")[0]) + 1
+    # CONTRACT-TALKS: June talks that did not end in a deal close as "he tests the market" (before the date moves).
+    from .contract_talks import window_closed as contract_talks_window_closed
+    contract_talks_window_closed(save, team_id, str((save.get("state") or {}).get("current_date") or ""))
     advance_lifecycle_to(canonical, save, offseason_dates(end_year)["market_opens"], int(save.get("meta", {}).get("seed", 1)))
     return notes
 
@@ -6345,6 +6348,10 @@ def advance_free_agency_day(canonical: dict[str, Any], save_path: Path, user_tea
             seed,
             prepared_active=active,
         )
+    # CONTRACT-TALKS: the user's talks after the day is settled, asks have moved and the next day's bids are in
+    # (his standing bid won or lost, new rival bids, the morning's numbers). A no-op without talks.
+    from .contract_talks import daily_update as contract_talks_day
+    contract_talks_day(canonical, save, str(save["state"]["current_date"]))
     write_save(save_path, save)
     return {
         "accepted_count": accepted.get("accepted_count", 0),
@@ -7750,10 +7757,14 @@ def user_offer_shape(payment: dict[str, Any] | None, bird: dict[str, Any] | None
 
 def manual_save_pool_signing(canonical: dict[str, Any], save_path: Path, player: dict[str, Any], team_abbrev: str, years: int, aav_millions: float, seed: int, *, guaranteed: bool = True,
                              route: str | None = None, raise_rate: float | None = None, salary_path: str | None = None,
-                             option: str = "none") -> dict[str, Any]:
+                             option: str = "none", talks_agreed: bool = False, promise_factor: float = 1.0) -> dict[str, Any]:
     """The user's offer to a free agent (``aav_millions`` is the first-year salary). FA-REAL: it must be legal for the
     team (cap_ledger: Bird rights, room, the minimum, an exception; ``route`` picks one), and the accepted offer carries
-    its year-by-year schedule and payment so the save writes exactly what the offer screen showed."""
+    its year-by-year schedule and payment so the save writes exactly what the offer screen showed.
+
+    CONTRACT-TALKS: ``talks_agreed`` (contract talks already reached agreement on these terms) skips the price verdict;
+    every legality check still applies. ``promise_factor`` folds the talks' promises into what he counts the offer as
+    for the verdict and the recorded interest (the contract's own ``terms_factor`` is the shape's, unchanged)."""
     from .contract_protection import guarantee_choice
     guaranteed = guarantee_choice(guaranteed)
     team = resolve_team(canonical, team_abbrev)
@@ -7770,11 +7781,12 @@ def manual_save_pool_signing(canonical: dict[str, Any], save_path: Path, player:
     if payment:
         payment = {**payment, "option": shape["option"], "salary_path": shape["path"]}
     judged = user_offer_decision(canonical, save_for_start, player, team, years, float(aav_millions), guaranteed,
-                                 shape["factor"])
+                                 shape["factor"] * float(promise_factor))
     floor = judged["floor_millions"]
     ask_threshold = floor if floor is not None else float("inf")
-    accepted = judged["verdict"] == "accept" and not retirement_blocked and payment is not None
+    accepted = (judged["verdict"] == "accept" or bool(talks_agreed)) and not retirement_blocked and payment is not None
     rejection = ("retirement_risk" if retirement_blocked
+                 else "no_legal_way_to_pay" if payment is None and talks_agreed
                  else "outside_salary_bounds" if judged["verdict"] == "outside_salary_bounds"
                  else "no_legal_way_to_pay" if payment is None
                  else "reject_below_market" if judged["verdict"] == "below_todays_bar" else judged["verdict"])

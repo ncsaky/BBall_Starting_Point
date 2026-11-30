@@ -118,7 +118,7 @@ def _prepare_pools(context, game, home_team, away_team, home_players, away_playe
 
 def _team_state(context, team, pool, starters, coach, rest_context, is_home, league, opp_context=None,
                 loop: dict | None = None, reserves: list | None = None,
-                coach_rng: random.Random | None = None) -> tuple[TeamState, list, list]:
+                coach_rng: random.Random | None = None, playoff_edge: float = 0.0) -> tuple[TeamState, list, list]:
     from ..sim import AWAY_COURT_RATING, HOME_COURT_RATING, coach_effect, game_environment_effect, rest_effect
     from ..utils import clamp
     root = context["root"]
@@ -164,8 +164,10 @@ def _team_state(context, team, pool, starters, coach, rest_context, is_home, lea
     # in points per 100 and possessions). Scaled by the loop's fitted k_form_off / k_form_pace (0 = off).
     env = (game_environment_effect(rest_context, opp_context) if (L["k_form_off"] or L["k_form_pace"])
            else {"offense": 0.0, "pace": 0.0})
+    # playoff_edge: today's engine's postseason coaching term (game management and matchup scheming), points per 100;
+    # exactly 0.0 outside the play-in and playoffs, so regular-season games are unchanged.
     eff = k * (home_mod + float(ce.get("offense", 0.0)) + float(rest.get("offense", 0.0))
-               + L["k_form_off"] * float(env.get("offense", 0.0)))
+               + L["k_form_off"] * float(env.get("offense", 0.0)) + playoff_edge)
     eff_def = k * float(ce.get("defense", 0.0))
     tempo = clamp(float(ce.get("tempo", 0.0)) + float(rest.get("pace", 0.0)), -4.0, 4.0)
     state = TeamState(team["id"], team["abbrev"], cards, targets, starter_idx, groups, eff, tempo, league, eff_def=eff_def,
@@ -226,6 +228,20 @@ def coach_matchup_scale(coach) -> float:
     return min(1.5, max(.5, 1.0 + .25 * (r - 3.0)))
 
 
+PLAYOFF_PHASES = ("playoffs", "playoff", "play_in")
+PLAYOFF_COACH_SCALE = 0.5   # today's engine's value (sim.expected_off_rating): half the gap in the coaches' playoff modifiers
+
+
+def playoff_coach_edge(game: dict[str, Any], home_coach, away_coach) -> float:
+    """The home team's postseason coaching edge in points per 100 (the away team gets the negative), as today's engine
+    applies it: coaches' game management and matchup scheming count in the play-in and playoffs only."""
+    if str(game.get("phase") or "") not in PLAYOFF_PHASES:
+        return 0.0
+    from ..sim import coach_effect
+    return PLAYOFF_COACH_SCALE * (float(coach_effect(home_coach).get("playoff", 0.0))
+                                  - float(coach_effect(away_coach).get("playoff", 0.0)))
+
+
 def _health_penalty(item: dict[str, Any]) -> float:
     fatigue = float(item.get("health_fatigue") or 0.0)
     rust = float(item.get("health_rust") or 0.0)
@@ -264,12 +280,13 @@ def play_stage2_game(context: dict[str, Any], game: dict[str, Any], home_team: d
             used = {item["player"]["id"] for item in pool}
             reserves[side] = [item for item in available_reserves(context, team, game_id, game_date)
                               if item["player"]["id"] not in used]
+    edge = playoff_coach_edge(game, coach_by_team.get(home_team["id"]), coach_by_team.get(away_team["id"]))
     home, hp, hi = _team_state(context, home_team, home_players, starters, coach_by_team.get(home_team["id"]), home_ctx, True,
                                league, away_ctx, loop, reserves["home"],
-                               random.Random(f"{seed}:{game_id}:{mode}:stage2-coach:{home_team['id']}"))
+                               random.Random(f"{seed}:{game_id}:{mode}:stage2-coach:{home_team['id']}"), edge)
     away, ap, ai = _team_state(context, away_team, away_players, starters, coach_by_team.get(away_team["id"]), away_ctx, False,
                                league, home_ctx, loop, reserves["away"],
-                               random.Random(f"{seed}:{game_id}:{mode}:stage2-coach:{away_team['id']}"))
+                               random.Random(f"{seed}:{game_id}:{mode}:stage2-coach:{away_team['id']}"), -edge)
     rng = random.Random(f"{seed}:{game_id}:{mode}:stage2")
     g = Game(home, away, rng, loop=loop)
     g.play()

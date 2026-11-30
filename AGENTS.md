@@ -4,7 +4,7 @@ This file is the shared rulebook for every coding agent on this repo: **Claude C
 
 ## 1. What this project is
 
-A deterministic, multi-season NBA general-manager simulator. One Python engine (`src/nba_gm_data/`) drives a CLI (`nba-gm-data play`) and a browser GUI (`nba-gm-data-gui`, static files in `src/nba_gm_data/gui/`, HTTP layer in `app_server.py` / `app_actions.py`). New saves start in the 2026 offseason. Status: private friends-and-family beta (macOS ZIPs built via `scripts/build_macos_beta.sh`).
+A deterministic, multi-season NBA general-manager simulator. One Python engine (`src/nba_gm_data/`) drives a CLI (`nba-gm-data play`) and a browser GUI (`nba-gm-data-gui`, static files in `src/nba_gm_data/gui/`, HTTP layer in `app_server.py` / `app_actions.py`). New saves start in the 2026 offseason. The text version (`nba-gm-data play`) is retired as a way to play (user, 2026-11-29): don't add features to it or keep it in step with the GUI; its code stays because the engine and tests use it. Status: private friends-and-family beta (macOS ZIPs built via `scripts/build_macos_beta.sh`).
 
 Three work tracks exist. Know which one your task belongs to:
 
@@ -58,6 +58,6 @@ The user reads your summaries. They have asked for **plain, everyday language**:
 
 - Approved player model: `docs/PLAYER_OBJECT_THREE_COLUMN_MAP_2026_11_12.md`
 - Player-model milestone log (Codex coordinator, Nov 12–16): `docs/PLAYER_MODEL_IMPLEMENTATION_STATUS_2026_11_12.md`
-- User's UI/gameplay wishlist: `docs/USER_COMPLETION_NOTES_2026_10_29.txt` and `docs/MINIMUM_COMPLETION_BACKLOG_2026_10_29.md`
+- What to build next: the "Next up" section of `docs/agents/BOARD.md` and the user's playtest notes. The October wishlist (`docs/USER_COMPLETION_NOTES_2026_10_29.txt`, `docs/MINIMUM_COMPLETION_BACKLOG_2026_10_29.md`) is historical (superseded 2026-11-29).
 - GUI conventions: `docs/UI_INTERACTION_GUIDE.md`, `docs/gui_architecture.md`
 - Architecture notes: `docs/obsidian-vault/` (written July; partly stale)
