@@ -5108,7 +5108,9 @@ class DataFoundationTests(unittest.TestCase):
         jaren = values[players["jaren jackson jr"].id]
         self.assertGreater(caruso.portability, giddey.portability + 25)
         self.assertLess(davis.contract_surplus, 0)
-        self.assertGreater(kon.development_upside, 8)
+        # Upside is the engine's expected growth until 25 (AI-PLAYER-VALUE, 2026-11-30), not an age rule: about +5 for
+        # Knueppel at 21 (it was 8+ under the age rule).
+        self.assertGreater(kon.development_upside, 3)
         self.assertGreater(kon.contract_surplus, 20)
         self.assertGreater(jaren.player_value, 58)
         self.assertGreater(jaren.portability, 70)
@@ -5136,7 +5138,10 @@ class DataFoundationTests(unittest.TestCase):
         # TRADE-VOLUME (2026-11-19): the trade code now uses the real $200.4M tax line (it used $207.4M). Dailyn
         # Swain's one acceptable offer came from Detroit at $199.6M, which taking his salary would now push into the
         # tax, so Detroit declines (correctly). Patrick Williams has several acceptable offers under the real line.
-        report = find_trade(self.plain, "Patrick Williams", "CHI", limit=2, seed=2)
+        # AI-PLAYER-VALUE (2026-11-30): Williams's only offers were the Clippers sending back Bradley Beal, who is out
+        # injured. An injured player's injury risk is now read at his healthy minutes, so Chicago (correctly) turns
+        # Beal down. Josh Giddey has an offer from Milwaukee (Myles Turner) before and after that change.
+        report = find_trade(self.plain, "Josh Giddey", "CHI", limit=2, seed=2)
         self.assertGreater(report["candidate_count"], 0)
         self.assertIn("summary", report["candidates"][0])
         self.assertEqual(len(report["candidates"][0]["evaluations"]), 2)
@@ -5161,7 +5166,7 @@ class DataFoundationTests(unittest.TestCase):
     def test_trade_finder_preserves_untouchables_and_bounded_multi_asset_packages(self):
         self.assertEqual(find_trade(self.plain, "Stephen Curry", "GSW", limit=4, seed=2)["candidate_count"], 0)
         self.assertEqual(find_trade(self.plain, "Victor Wembanyama", "SAS", limit=4, seed=2)["candidate_count"], 0)
-        movable = find_trade(self.plain, "Patrick Williams", "CHI", limit=8, seed=9)   # see the note above
+        movable = find_trade(self.plain, "Josh Giddey", "CHI", limit=8, seed=9)   # see the note above
         self.assertGreater(movable["candidate_count"], 0)
         self.assertTrue(all(candidate["legality"]["status"] == "legal" for candidate in movable["candidates"]))
         self.assertTrue(all(len(candidate["proposal"]["from_assets"]) <= 4 for candidate in movable["candidates"]))

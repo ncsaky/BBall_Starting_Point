@@ -1,9 +1,9 @@
 # AI-PLAYER-VALUE: why the AI front office's player values disagree with the user's taste
 
-Progress: 5/5 - findings written; waiting for the user to pick fixes
+Progress: 5/5 - fixes 1 and 3 built (user: "Yes, fix both bugs"); in review
 
-Owner: Claude (side session started from TEAM-FIT; branch `claude/distracted-jemison-6b1f5f`). Read-only investigation:
-no engine code changed. Probe scripts were kept out of the repo (scratchpad).
+Owner: Claude (side session started from TEAM-FIT; branch `claude/distracted-jemison-6b1f5f`). Investigation first, then the
+two bug fixes the user approved (2026-11-30). Probe scripts were kept out of the repo (scratchpad).
 
 ## TL;DR
 
@@ -189,6 +189,78 @@ No rating was changed, and none should be to fix these.
 
 Suggested order: 1 and 3 (bugs, small), then 2, then 4 (needs the scorecards). 5 goes to the ratings track.
 
+## Built (2026-11-30, user: "Yes, fix both bugs")
+
+**1. Injury risk for injured players** (`injury_model.health_risk_scores`): exposure now uses the minutes he plays when
+healthy (`_trade_value_minutes_projection`, the field the rest-day rules already read), not today's 0. It only changes
+the 41 players who are out on opening night; the rest move slightly because risk is ranked across the league.
+Porziņģis: 6.3 to **14.7** in the user's game (main checkout data); 2.5 to 4.3 in a worktree (no private forecast).
+Kon Knueppel's base risk 1.5 to 6.3, Brandon Ingram's 1.3 to 4.7.
+
+**2. Development upside from the engine's own growth** (`transactions.player_development_upside`,
+`expected_development_gain`). Upside is now the overall gain the season's monthly development function expects from
+today until age 25 (at most five years). It is the same forecast as the decline watch
+(`development_outlook.expected_overall_change`), at his healthy minutes, and it is 0 from age 25. There is no ceiling
+any more (it used to stop at 22). The card's 0-5 upside meter reads this number, so what the user sees moves with it.
+
+Seed-7 save, before and after:
+
+| Player | Age | Potential | Upside | Trade value (rank) |
+|---|---|---|---|---|
+| AJ Dybantsa | 19 | 87 | 13.8 -> 25.3 | 67.9 -> 76.4 (44th) |
+| Darryn Peterson | 19 | 87 | 14.9 -> 18.4 | 75.2 -> 78.1 (35th) |
+| Cameron Boozer | 19 | 88 | 14.0 -> 16.7 | 79.6 -> 81.8 |
+| Cooper Flagg | 19 | 86 | 13.6 -> 11.9 | 82.7 -> 81.3 (already good: less room to grow) |
+| Joan Beringer | 19 | 40 | 13.0 -> 10.6 | 79.7 -> 77.9 |
+| Liam McNeeley | 21 | 45 | 12.3 -> 4.2 | 75.4 -> 68.8 |
+| Noah Penda | 21 | 48 | 12.4 -> 3.4 | 75.0 -> 67.2 |
+| Paolo Banchero | 23 | 73 | 4.9 -> 1.6 | 69.1 -> 65.9 |
+
+By age group (average upside / trade value):
+
+| Age | Before | After |
+|---|---|---|
+| 18-19 | 15.7 / 71.7 | 16.5 / 72.3 |
+| 20-21 | 11.5 / 69.7 | 6.9 / 65.9 |
+| 22-23 | 6.2 / 66.2 | 1.7 / 62.2 |
+| 24-26 | 1.8 / 60.0 | 0.2 / 58.7 |
+
+**This is a real change in how the AI trades and signs.** The old rule credited every 20-23-year-old with growth that
+the engine does not give them, so the AI now values most 20-23-year-olds about 4 points lower. Top 19-year-olds hold
+or rise.
+
+To keep it fast, the forecast:
+- steps three months at a time through the same monthly function (within 0.1 of monthly on average, at most 0.7);
+- uses minutes to the nearest two;
+- sees only the player fields the development model and the overall rating read.
+
+Its result depends only on its cache key, so it stays deterministic.
+
+**Speed:** Oct 20 to Nov 30 month probe, processor time 33.4 s -> 34.4 s (+3%). Same seed; the two runs ran side by
+side, so the wall-clock numbers are not comparable. The first valuation of a new league takes 1.5 s instead of 0.2 s;
+later ones are unchanged (0.1 s).
+
+**Not in scope, noticed:**
+- The Player Development graph and the extension page (`extension_analysis.ability_projection`) show almost no
+  growth for anyone. For example, Dybantsa stays at 73 over four years while the engine's forecast is +13. It passes
+  projected ratings to the card's rating function, which in new-ratings mode appears to ignore them. Worth its own fix.
+- In the engine, potential barely limits a real player's growth (there is no growth ceiling for players already in the
+  league), which is why Beringer, at potential 40, still gets 10.6. If that is wrong, it is the development model's
+  question, not the AI's.
+
+**Tests:**
+- New `tests/test_ai_player_value.py` (4 tests).
+- Focused development, injury and upside tests (27) pass.
+- Quick suite: 2,731 tests, 2 failures, both tests pinned to the old behaviour, now updated:
+  - Knueppel's upside was asserted above 8 under the age rule; the engine expects about +5, so the test now asks for
+    more than 3.
+  - The Patrick Williams trade search lost its only offers (the Clippers sending back the injured Bradley Beal, whose
+    injury risk now counts). It now shops Josh Giddey, who has a Milwaukee offer under both the old and new code.
+  The three affected tests pass. **The full suite has not been run**, and neither scorecard has (the change is AI
+  valuation only; game results are untouched until the AI makes a different move).
+- **Merge note:** TEAM-FIT's branch changes the same two trade-finder lines to Zach Collins. Zach Collins has no
+  offers on this branch alone, so whoever merges both should re-check which player has offers on the combined code.
+
 ## Resume state
 
 - Seed-7 Miami save rebuilt twice: worktree data, and the main checkout's data via `root=`. On-court values are
@@ -196,4 +268,4 @@ Suggested order: 1 and 3 (bugs, small), then 2, then 4 (needs the scorecards). 5
 - Probes (scratchpad, not committed): dump each player's prediction contributions; re-run the fit sample with the
   real and target numbers; experiments A (analyst ceiling), B (pass-reading term) and C (foul drawing + handle
   security), each refitted with the same ridge and 5-fold check as `scripts/fit_impact_value.py`.
-- Nothing built. Waiting for the user's choice of fixes.
+- Fixes 1 and 3 built and tested (quick suite; full suite not run). Fixes 2, 4, 5 and 6 still waiting for the user.
