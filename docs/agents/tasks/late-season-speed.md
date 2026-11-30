@@ -95,14 +95,14 @@ code several times over); the numbers below are stopwatch totals around chosen f
 
 ## The fix that would flatten it, and why it needs the user's say
 
-Experiment (`drop_departed.py` in the session scratchpad; no code change): remove retired and departed players from
+Experiment (`output/speed3/tools/drop_departed.py`; no code change): remove retired and departed players from
 the live league each time it is rebuilt. A season-ten November drops from 43.6 s to 35.0 s (headless), and the league
 rebuild returns to its season-one cost. **But the end-of-month save is not identical** (health records, contracts,
 team plans, the trade market and news differ). So some league-wide numbers today depend on retired players still
 being in the league's player list. That is arguably a fault in itself, but fixing it changes results from season two
 on (season one has no departed players, so the season-one scorecards are untouched).
 
-**Traced 2026-11-30** (`departed_trace.py`, one season-ten save, the league built with and without its 488 retired
+**Traced 2026-11-30** (`output/speed3/tools/departed_trace.py`, one season-ten save, the league built with and without its 488 retired
 players): the trade-value table differs for 736 of 738 current players (value, on-court value, injury risk), and every
 team's injury-risk reading with it. Cause: `transactions.build_player_asset_valuations` sets a player's on-court value
 (`impact_value.remap_on_court`) and injury-risk score (`injury_model.health_risk_scores`) by his **rank among every
@@ -113,7 +113,7 @@ retired players out is a correctness fix as well as a speed one.
 
 ## Second batch (2026-11-30)
 
-Stopwatch runs of the playoffs and offseason (`off_wall.py` in the session scratchpad; results
+Stopwatch runs of the playoffs and offseason (`output/speed3/tools/off_wall.py`; results
 `output/speed3/ow_s1/wall.json` and `ow_s10/wall.json`) showed where a hands-off season's time goes. **The offseason
 is the bigger half of a simulated season even in season one** (about 230 s against about 100 s for six months of
 games), and three things dominate it:
@@ -232,5 +232,9 @@ is smaller but still there (a season-ten month is twice a season-one month, down
   that run and has its own tests and the ratings-related tests.
 - The ten-season memory total is not re-measured (needs a long Azure run; the monthly cap was at 298.5 of 300
   hours). The cache limits could halve once retired players leave the live league.
-- Proof runner for the playoffs and offseason: `output/speed3/off.sh <label> <code folder|live> <s1|s10>`; old code in
-  `output/speed3/base_head` (a copy of the commit before this batch); November runner `output/speed3/run.sh`.
+- Tools (git-ignored, in this worktree): `output/speed3/tools/` holds the stopwatch and memory scripts
+  (`off_wall.py`, `off_mem.py`, `wall2.py`, `callers.py`), the cache-squeeze proof (`tiny_caches.py`), the
+  retired-players trace (`departed_trace.py`) and the offseason driver; `output/speed3/off.sh <label> <code
+  folder|live> <s1|s10>` and `run.sh` run the before/after pairs. The old-code copy they compare against was
+  deleted with the 12 GB of run folders: remake it with `git archive <commit> | tar -x -C output/speed3/base_head`
+  and link `src/nba_gm_data/gui/assets` into it.
