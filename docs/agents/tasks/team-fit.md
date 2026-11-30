@@ -187,8 +187,7 @@ Nothing in the game reads it yet. The label, the importance tiers and the strate
   word: which of the AI's four labels it maps to is the user's call.
 
 **Backtest** on the ten-season run (projections from its 2026-29 openings against what happened): the projection
-picks the future top six better than "every team stays as it is" (19, 19, 18 of 24 found, one, two and three
-seasons
+picks the future top six better than "every team stays as it is" (19, 19, 18 of 24 found, one, two and three seasons
 ahead, against 17, 15, 14), but moves teams too far: only about a third of a projected rise or fall happened (typical
 miss 0.86 / 1.42 / 1.64 against 0.80 / 1.18 / 1.55; scaled to a third it would be 0.76 / 1.12 / 1.32). Front offices in
 the game make up about two-thirds of a slide with their own moves. Kept unscaled on purpose: the window should be the
