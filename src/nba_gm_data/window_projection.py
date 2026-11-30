@@ -3,8 +3,8 @@
 talent growth/regression is expected from development and new draft picks, and ... see when, if at any point, the
 team would be expected to reach serious title contention").
 
-Read-only: nothing here changes a save or an AI decision yet. The window label and the importance tiers will read it
-once the user has judged the table (scripts/window_projection_table.py).
+The AI's window labels read it (team_planning.projected_phase, since 2026-11-30). The importance tiers at the end of
+this file are read-only until the user has judged them (scripts/importance_tiers_table.py).
 
 Every table below was measured from the game's own ten hands-off seasons (TEN-SEASON-2 run ``ten-season-1129``,
 seed 20261126, each season's opening-day league), so a projection agrees with how players grow, fade, re-sign and get
@@ -128,10 +128,13 @@ def strength_from(weighted: float, best: float) -> float:
 
 
 def project_league_windows(canonical: dict[str, Any], seasons: int = PROJECTION_SEASONS,
-                           detail_team: str | None = None) -> dict[str, list[dict[str, Any]]]:
+                           detail_team: str | None = None,
+                           collect: dict[str, Any] | None = None) -> dict[str, list[dict[str, Any]]]:
     """{team_id: [{season, strength, rank, contender_share, serious}, ...]} for this season and the next ones.
     ``canonical`` needs the transaction context (valuations and team strategic states). ``detail_team`` adds that
-    team's projected players to its rows (name, value, chance he is there), for checking a projection by hand."""
+    team's projected players to its rows (name, value, chance he is there), for checking a projection by hand.
+    ``collect``, when given, is filled with each team's projected ladder per season for the importance tiers:
+    {"replacement": value, "teams": {team_id: [[(player_id or None for a pick, value, chance he is there), ...], ...]}}."""
     from .contract_ai import projected_retirement_start_year
     from .transactions import maybe_float
     states = {s["team_id"]: s for s in canonical.get("team_strategic_states", [])}
@@ -149,6 +152,8 @@ def project_league_windows(canonical: dict[str, Any], seasons: int = PROJECTION_
     tenth = sorted(sorted((float(v["on_court_value"]) for _, v in roster), reverse=True)[REPLACEMENT_RANK - 1]
                    for roster in rosters.values() if len(roster) >= REPLACEMENT_RANK)
     replacement = tenth[len(tenth) // 2] if tenth else 52.0
+    if collect is not None:
+        collect.update({"replacement": replacement, "teams": {tid: [] for tid in teams}})
 
     contracts = {c.get("player_id"): c for c in canonical.get("contracts", []) if c.get("player_id")}
 
@@ -174,6 +179,7 @@ def project_league_windows(canonical: dict[str, Any], seasons: int = PROJECTION_
         stars: dict[str, float] = {}
         for tid in teams:
             rows = []
+            ids: list[str | None] = []
             for player, value, end, retire in entries[tid]:
                 if retire is not None and retire <= start + year:
                     continue
@@ -181,6 +187,7 @@ def project_league_windows(canonical: dict[str, Any], seasons: int = PROJECTION_
                 worth = projected_value(float(value["on_court_value"]), age, float(value.get("development_upside") or 0.0), year)
                 here = 1.0 if end >= start + year else keep_share(age + year, worth)
                 rows.append((worth, here))
+                ids.append(player["id"])
                 if tid == detail_team:
                     details.append((str(player.get("name")), round(worth, 1), here))
             for pick in picks:
@@ -192,9 +199,12 @@ def project_league_windows(canonical: dict[str, Any], seasons: int = PROJECTION_
                 origin_rank = previous_rank.get(f"{pick.get('original_team_id')}:{draft_year - 1}")
                 slot = (len(teams) + 1 - origin_rank) if origin_rank else float(pick.get("projected_pick_slot") or 15.5)
                 rows.append((rookie_value(slot, start + year - draft_year + 1), 1.0))
+                ids.append(None)
                 if tid == detail_team:
                     details.append((f"{draft_year} pick (slot {slot:.0f})", rows[-1][0], 1.0))
             model[tid] = strength_from(*ladder_strength(rows, replacement))
+            if collect is not None:
+                collect["teams"][tid].append([(pid, worth, here) for pid, (worth, here) in zip(ids, rows)])
             stars[tid] = max((worth for worth, here in rows if here >= STAR_STAY_SHARE), default=0.0)
         if year == 0:
             base_model = model
@@ -270,4 +280,94 @@ def shifted_rows(table: dict[str, list[dict[str, Any]]], team_id: str, shift: fl
         share = math.exp((mine - best) / CONTENDER_SPREAD) / mass
         out.append({**row, "strength": round(mine, 2), "rank": 1 + sum(s > mine for s in others),
                     "contender_share": round(share * 100, 2), "serious": bool(share >= SERIOUS_SHARE_FACTOR / n_teams)})
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Importance tiers inside a team (TEAM-FIT step 3, user 2026-11-30: judge each player "relative to other assets on the
+# team" to decide who is core long term and who the team re-signs, and how hard).
+#
+# A player's weight to his team in a season is how much the team's projected strength falls without him: the players
+# behind him move up the minutes ladder and a replacement-level player fills the last spot. So a good player behind
+# better ones counts for less than the same player who is the team's best, and the measure already includes who is
+# coming (young players growing, draft picks). He is counted as if he stays (an expiring player at full weight), since
+# the question is what keeping him is worth. Positions are not modelled yet: the ladder is position-blind.
+
+# How much each projected season counts for what the team is playing for, by its window label.
+IMPORTANCE_HORIZON = {
+    "peak": (0.5, 0.3, 0.15, 0.05),        # this season and next
+    "exiting": (0.6, 0.3, 0.1, 0.0),       # a last push, or getting value before the fall
+    "entering": (0.2, 0.3, 0.3, 0.2),      # the seasons it is rising into
+    "middle": (0.3, 0.3, 0.2, 0.2),
+    "rebuilding": (0.1, 0.2, 0.3, 0.4),    # the seasons it is building for
+}
+
+
+# Tiers. The lines are in team strength points (the window label's scale), set from the spread on a new seed-7 save
+# (450 rostered players: 10% of them cost their team 1.3 or more, 20% 0.74, half 0.09 or less).
+CORE_LINE = 0.9           # a player whose loss costs at least this much is core (about the league's top 12%)
+FADING_SHARE = 0.6        # core whose loss in the last projected seasons falls below this share of today's: core for now
+USEFUL_LINE = 0.15        # over the team's horizon
+RISING_USEFUL_LINE = 0.3  # in the last projected seasons
+TIER_ORDER = ("long_term_core", "core_for_now", "rising", "useful", "replaceable")
+TIER_WORDS = {"long_term_core": "long-term core", "core_for_now": "core for now", "rising": "rising piece",
+              "useful": "useful piece", "replaceable": "replaceable"}
+
+
+def importance_tier(row: dict[str, Any]) -> str:
+    """Long-term core: matters over the team's horizon and still does in the last projected seasons. Core for now:
+    matters now or over the horizon but fades (Curry, Leonard, Durant). Rising piece: not yet, but core by the last
+    seasons (a young player growing into it). Useful piece: a real part of the rotation. Replaceable: the rest."""
+    weighted, now, later = float(row["weighted"]), float(row["now"]), float(row["later"])
+    if weighted >= CORE_LINE and later >= CORE_LINE and later >= FADING_SHARE * now:
+        return "long_term_core"
+    if weighted >= CORE_LINE or now >= CORE_LINE:
+        return "core_for_now"
+    if later >= CORE_LINE:
+        return "rising"
+    if weighted >= USEFUL_LINE or later >= RISING_USEFUL_LINE:
+        return "useful"
+    return "replaceable"
+
+
+def strength_without(rows: list[tuple[str | None, float, float]], player_id: str, replacement: float) -> float:
+    """Team strength (on the fitted scale, without the team's own offset) with and without ``player_id``, counting him
+    as staying. Returns the drop."""
+    kept = [(worth, 1.0 if pid == player_id else here) for pid, worth, here in rows]
+    if not any(pid == player_id for pid, _, _ in rows):
+        return 0.0
+    without = [(worth, here) for pid, worth, here in rows if pid != player_id]
+    return strength_from(*ladder_strength(kept, replacement)) - strength_from(*ladder_strength(without, replacement))
+
+
+def player_importance(canonical: dict[str, Any], labels: dict[str, str] | None = None,
+                      collected: dict[str, Any] | None = None) -> dict[str, dict[str, dict[str, Any]]]:
+    """{team_id: {player_id: {"by_season": [strength drop per season], "weighted": drop over the team's horizon,
+    "now": this season's drop, "later": mean drop in the last two projected seasons, "tier": importance_tier}}}.
+    Read-only for now: no AI decision reads the tier yet. ``labels`` maps team id to a
+    window label (default: the team strategic states' window_phase)."""
+    if collected is None:
+        collected = {}
+        project_league_windows(canonical, collect=collected)
+    if not collected.get("teams"):
+        return {}
+    replacement = collected["replacement"]
+    if labels is None:
+        labels = {s["team_id"]: str(s.get("window_phase") or "middle") for s in canonical.get("team_strategic_states", [])}
+    out: dict[str, dict[str, dict[str, Any]]] = {}
+    for tid, seasons in collected["teams"].items():
+        weights = IMPORTANCE_HORIZON.get(labels.get(tid, "middle"), IMPORTANCE_HORIZON["middle"])[:len(seasons)]
+        ids = [pid for pid, _, _ in seasons[0] if pid] if seasons else []
+        team: dict[str, dict[str, Any]] = {}
+        for pid in ids:
+            drops = [strength_without(rows, pid, replacement) for rows in seasons]
+            later = drops[-2:] if len(drops) >= 2 else drops
+            team[pid] = {
+                "by_season": [round(d, 3) for d in drops],
+                "weighted": round(sum(w * d for w, d in zip(weights, drops)) / (sum(weights) or 1.0), 3),
+                "now": round(drops[0], 3) if drops else 0.0,
+                "later": round(sum(later) / len(later), 3) if later else 0.0,
+            }
+            team[pid]["tier"] = importance_tier(team[pid])
+        out[tid] = team
     return out

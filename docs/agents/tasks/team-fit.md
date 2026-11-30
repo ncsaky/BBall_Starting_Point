@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 6/6 - labels switched to the projection; full suite passes; at review
+Progress: 1/3 - importance tiers built read-only; waiting for the user to judge the table
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -267,6 +267,72 @@ Tests: `tests/test_window_projection.py` (10).
 - Butler's signing fit with Golden State is now about 75 (no age charge on a team that is not "on the rise").
 - **Speed:** a simulated month 33.8 s processor time against 32.7 s on the old rule (the projection is rebuilt with
   every team assessment, about 9 ms each).
+
+## Step 3a built (read-only): importance tiers inside each team (user: "move on to the tiers work", 2026-11-30)
+
+**How it works.** For each player, how much his team's projected strength falls without him, in each of the next
+four seasons: the players behind him move up the minutes ladder and a replacement-level player fills the last spot.
+So the same player counts for less behind better ones, and the measure already includes who is coming (young players
+growing, draft picks). He is counted as if he stays, since the question is what keeping him is worth. The seasons are
+weighted by what the team is playing for: a contender counts this season and next, a team past its peak mostly this
+season, a team on the rise the next three, a rebuilding team the last two most.
+
+**Tiers** (team strength points; 0.9 is about the league's top 12%):
+- **long-term core**: costs the team 0.9+ over its horizon and still 0.9+ in the last two projected seasons, without
+  fading below 60% of today's weight;
+- **core for now**: 0.9+ now or over the horizon, but fading (Curry, Leonard, Durant, Harden, LeBron);
+- **rising piece**: not yet, but 0.9+ by the last seasons (Podziemski and Moody on a falling Golden State);
+- **useful piece**: a real part of the rotation (0.15+ over the horizon, or 0.3+ later);
+- **replaceable**: the rest (about half of rostered players).
+
+`window_projection.player_importance`, `importance_tier`; `scripts/importance_tiers_table.py SAVE [--markdown]
+[--team ABBR] [--all]`. All 30 teams take 0.03 s. Nothing in the game reads the tiers yet.
+
+**New seed-7 save** (players above "replaceable"):
+
+| Team | Label | Tiers |
+|---|---|---|
+| ATL | on the rise | **long-term core**: Jalen Johnson; **core for now**: Onyeka Okongwu; **useful piece**: Mouhamed Gueye, Dyson Daniels, Nickeil Alexander-Walker, Zuby Ejiofor |
+| BKN | rebuilding | **core for now**: Day'Ron Sharpe; **useful piece**: Egor Dëmin, Michael Porter Jr., Josh Minott, Keon Ellis |
+| BOS | past its peak | **long-term core**: Jayson Tatum, Derrick White; **core for now**: Paul George; **rising piece**: Mitchell Robinson; **useful piece**: Payton Pritchard, Neemias Queta, Hugo González |
+| CHA | rebuilding | **long-term core**: Kon Knueppel, Brandon Miller; **useful piece**: Ryan Kalkbrenner, Naz Reid, Hannes Steinbach, Liam McNeeley |
+| CHI | rebuilding | **useful piece**: Caleb Wilson, Jalen Smith, Zach Collins, Josh Giddey, Tre Jones |
+| CLE | contending | **long-term core**: Donovan Mitchell, Evan Mobley, Jarrett Allen; **core for now**: James Harden; **useful piece**: Craig Porter Jr., Thomas Bryant, Peyton Watson |
+| DAL | rebuilding | **long-term core**: Cooper Flagg, Dereck Lively II; **core for now**: Daniel Gafford, Kyrie Irving; **useful piece**: Santi Aldama, Morez Johnson Jr., Moussa Cisse |
+| DEN | past its peak | **long-term core**: Nikola Jokić, Jamal Murray; **core for now**: Aaron Gordon; **useful piece**: Cameron Johnson, Christian Braun |
+| DET | on the rise | **long-term core**: Cade Cunningham, Jalen Duren, Ausar Thompson, Paul Reed; **useful piece**: Isaiah Joe, John Collins, Ronald Holland II, Ebuka Okorie |
+| GSW | past its peak | **long-term core**: Kristaps Porziņģis; **core for now**: Stephen Curry, Jimmy Butler III; **rising piece**: Brandin Podziemski, Moses Moody; **useful piece**: Gary Payton II |
+| HOU | on the rise | **long-term core**: Amen Thompson, Alperen Sengun; **core for now**: Kevin Durant; **useful piece**: Jabari Smith Jr., Reed Sheppard, Tari Eason |
+| IND | on the rise | **long-term core**: Tyrese Haliburton; **core for now**: Pascal Siakam; **useful piece**: Ivica Zubac, Obi Toppin, T.J. McConnell, Aaron Nesmith |
+| LAC | rebuilding | **long-term core**: Keaton Wagler, Darius Garland; **useful piece**: Isaiah Jackson, Brandon Ingram, Max Strus |
+| LAL | on the rise | **long-term core**: Luka Dončić, Austin Reaves, Walker Kessler, Sandro Mamukelashvili; **useful piece**: Quentin Grimes, Collin Sexton |
+| MEM | rebuilding | **long-term core**: Cameron Boozer, Zach Edey, Ty Jerome; **useful piece**: Cedric Coward, Cam Spencer, Quinten Post, GG Jackson |
+| MIA | on the rise | **long-term core**: Giannis Antetokounmpo, Bam Adebayo; **useful piece**: Andrew Wiggins, Myron Gardner |
+| MIL | rebuilding | **long-term core**: Kel'el Ware, Tyler Herro, Ryan Rollins, Kasparas Jakučionis; **useful piece**: Kevin Porter Jr., Myles Turner, Brayden Burries, Jaime Jaquez Jr. |
+| MIN | contending | **long-term core**: Anthony Edwards, LaMelo Ball; **core for now**: Rudy Gobert; **rising piece**: Joan Beringer; **useful piece**: Jaden McDaniels, Donte DiVincenzo, Bones Hyland, Jonathan Kuminga, Ayo Dosunmu |
+| NOP | rebuilding | **long-term core**: Zion Williamson, Trey Murphy III; **useful piece**: Jeremiah Fears, Derik Queen, Yves Missi, Karlo Matković, Dejounte Murray |
+| NYK | past its peak | **long-term core**: Karl-Anthony Towns, Jalen Brunson, OG Anunoby; **core for now**: Mikal Bridges; **useful piece**: Josh Hart, Miles McBride, Jose Alvarado, Andre Drummond |
+| OKC | contending | **long-term core**: Shai Gilgeous-Alexander, Chet Holmgren, Jalen Williams, Isaiah Hartenstein; **useful piece**: Jaylin Williams, Alex Caruso, Ajay Mitchell, Thomas Sorber, Cason Wallace |
+| ORL | on the rise | **long-term core**: Jalen Suggs, Franz Wagner; **useful piece**: Jonathan Isaac, Goga Bitadze, Wendell Carter Jr., Desmond Bane, Paolo Banchero, Anthony Black |
+| PHI | past its peak | **long-term core**: Tyrese Maxey, Joel Embiid, Jaylen Brown, VJ Edgecombe; **core for now**: LeBron James; **useful piece**: Adem Bona, Anfernee Simons, Dean Wade |
+| PHX | rebuilding | **long-term core**: Devin Booker; **useful piece**: Collin Gillespie, Khaman Maluach, Mark Williams, Miles Bridges, Ryan Dunn, Jalen Green |
+| POR | past its peak | **long-term core**: Donovan Clingan, Ja Morant; **core for now**: Damian Lillard; **useful piece**: Robert Williams III, Deni Avdija, Jrue Holiday, Toumani Camara |
+| SAC | rebuilding | **core for now**: Keegan Murray; **useful piece**: Dylan Cardwell, Domantas Sabonis, Darius Acuff Jr. |
+| SAS | contending | **long-term core**: Victor Wembanyama, De'Aaron Fox, Dylan Harper, Stephon Castle; **useful piece**: Devin Vassell, Luke Kornet, Carter Bryant |
+| TOR | contending | **long-term core**: Scottie Barnes, Immanuel Quickley; **core for now**: Kawhi Leonard; **rising piece**: Collin Murray-Boyles, Allen Graves; **useful piece**: Jakob Poeltl, RJ Barrett, Trayce Jackson-Davis |
+| UTA | rebuilding | **long-term core**: Jaren Jackson Jr., Lauri Markkanen; **useful piece**: Darryn Peterson, Kyle Filipowski, Ace Bailey, Jaxson Hayes, Jusuf Nurkić |
+| WAS | rebuilding | **core for now**: Anthony Davis; **useful piece**: Alex Sarr, Kyshawn George, Trae Young, Bilal Coulibaly, AJ Dybantsa |
+
+**Placements that come from the AI's player values, not from the tier rule** (ratings first: not changed here):
+Porziņģis (on-court value 73.4) ranks above Curry (71.8) at Golden State; Banchero (61.1) is a useful piece behind
+Suggs (69.9) and Wagner (67.0); Avdija (63.5) and Trae Young (59.5) are useful pieces; Paul Reed (66.6) and
+Mamukelashvili (65.7) are long-term core at Detroit and the Lakers. Positions are not modelled yet (the ladder is
+position-blind), so a player can't yet be core because nobody else does his job.
+
+**Next, once the user has judged the table:** the tier decides who a team re-signs and extends and how hard (how
+close to his asking price, how many years), and who it will move. The re-signing and extension price code belongs to
+the contract-pricing session (STAR-FA-PRICES: `contract_ai.py`, AI extensions in `save.py`), so this task supplies
+the tier and that code reads it; the trade side (who a team will move) is in this task's files.
 
 ## Design v2 (after the user's direction, 2026-11-30; not built)
 

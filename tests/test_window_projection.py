@@ -156,3 +156,48 @@ class LabelSwitchTest(unittest.TestCase):
         with patch.object(tp, "PROJECTED_WINDOWS", False):
             old = tp.window_assessments(data, states, values)
         self.assertFalse(any(row.get("last_push") for row in old.values()))
+
+
+class ImportanceTest(unittest.TestCase):
+    """TEAM-FIT step 3 (read-only): how much each player's team loses without him, and the tier that gives."""
+
+    def test_a_player_counts_relative_to_who_is_behind_him(self):
+        # The same 66 player matters more as a team's best than behind five better players.
+        best = [("p", 66.0, 1.0)] + [(f"b{i}", 58.0, 1.0) for i in range(9)]
+        deep = [(f"a{i}", 72.0, 1.0) for i in range(5)] + [("p", 66.0, 1.0)] + [(f"b{i}", 58.0, 1.0) for i in range(4)]
+        self.assertGreater(wp.strength_without(best, "p", 52.0), wp.strength_without(deep, "p", 52.0))
+        self.assertGreater(wp.strength_without(deep, "p", 52.0), 0.0)
+        self.assertEqual(wp.strength_without(best, "nobody", 52.0), 0.0)
+
+    def test_an_expiring_player_is_counted_as_staying(self):
+        rows = [("p", 70.0, 0.3)] + [(f"b{i}", 58.0, 1.0) for i in range(9)]
+        sure = [("p", 70.0, 1.0)] + [(f"b{i}", 58.0, 1.0) for i in range(9)]
+        self.assertAlmostEqual(wp.strength_without(rows, "p", 52.0), wp.strength_without(sure, "p", 52.0))
+
+    def test_tiers(self):
+        tier = lambda w, now, later: wp.importance_tier({"weighted": w, "now": now, "later": later})
+        self.assertEqual(tier(3.3, 3.3, 3.3), "long_term_core")        # Gilgeous-Alexander
+        self.assertEqual(tier(1.1, 0.1, 1.4), "long_term_core")        # a top young player on a rebuilding team
+        self.assertEqual(tier(2.0, 2.5, 1.1), "core_for_now")          # Leonard at 35: still core later, but fading
+        self.assertEqual(tier(1.29, 1.35, 0.896), "core_for_now")     # Curry
+        self.assertEqual(tier(0.6, 0.5, 1.3), "rising")                # Podziemski on a falling Golden State
+        self.assertEqual(tier(0.35, 0.4, 0.3), "useful")
+        self.assertEqual(tier(0.05, 0.1, 0.2), "replaceable")
+
+    def test_horizon_follows_the_label(self):
+        rows = []
+        for i in range(12):
+            rows.append(player(f"old{i}", "team_a", 34 if i == 0 else 27, 72 if i == 0 else 60 - i, end="2029-30"))
+            rows.append(player(f"kid{i}", "team_b", 20 if i == 0 else 27, 62 if i == 0 else 60 - i, end="2029-30",
+                               upside=10 if i == 0 else 0.0))
+        canonical = league(rows, {"team_a": 70.0, "team_b": 66.0})
+        win_now = wp.player_importance(canonical, labels={"team_a": "peak", "team_b": "peak"})
+        build = wp.player_importance(canonical, labels={"team_a": "rebuilding", "team_b": "rebuilding"})
+        # The 34-year-old matters more to a team playing for now; the 20-year-old more to one building for later.
+        self.assertGreater(win_now["team_a"]["old0"]["weighted"], build["team_a"]["old0"]["weighted"])
+        self.assertGreater(build["team_b"]["kid0"]["weighted"], win_now["team_b"]["kid0"]["weighted"])
+        self.assertIn(win_now["team_a"]["old0"]["tier"], wp.TIER_ORDER)
+        self.assertEqual(len(win_now["team_a"]["old0"]["by_season"]), wp.PROJECTION_SEASONS)
+
+    def test_no_season_no_tiers(self):
+        self.assertEqual(wp.player_importance({"teams": [], "players": []}), {})
