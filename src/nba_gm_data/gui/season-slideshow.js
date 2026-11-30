@@ -182,6 +182,8 @@
   const teamCell = (team) => team?.abbrev ? `<span class="ss-team">${logo(team.abbrev)}<b>${esc(team.abbrev)}</b></span>` : "—";
   const playerCell = (player, extra = "") => `<span class="ss-player">${headshot(player)}<span><b>${esc(player?.name || "—")}</b>${extra ? `<small>${extra}</small>` : ""}</span></span>`;
   const note = (text) => text ? `<p class="ss-note">${esc(text)}</p>` : "";
+  // An award's teams of five (All-NBA, All-Defensive, All-Rookie): one row per team, players in vote order.
+  const awardTeams = (teams, criteria) => `<section class="ss-allnba" title="${attr(criteria)}">${(teams || []).map((team) => `<div class="ss-allnba-row"><h5>${esc(team.label)}</h5><ul>${(team.players || []).map((p) => `<li>${headshot(p)}<span><b>${esc(p.name)}</b><small>${esc(p.team_abbrev)}</small></span></li>`).join("")}</ul></div>`).join("")}</section>`;
 
   // ------------------------------------------------------------------ recap slides
   const RENDER = {
@@ -212,8 +214,15 @@
       const cards = (slide.awards || []).map((award) => `<section class="ss-award" title="${attr(award.criteria)}"><h4>${esc(award.label)}</h4>
         ${award.player ? `${playerCell(award.player, esc(`${award.team_abbrev || ""} · ${statLine(award.stat_line)}`))}${award.detail ? `<p class="ss-muted">${esc(award.detail)}</p>` : ""}` : `<p class="ss-muted">${esc(award.detail)}</p>`}
         <p class="ss-criteria">${esc(award.criteria)}</p></section>`).join("");
-      const teams = (slide.all_nba || []).map((team) => `<div class="ss-allnba-row"><h5>${esc(team.label)}</h5><ul>${team.players.map((p) => `<li>${headshot(p)}<span><b>${esc(p.name)}</b><small>${esc(p.team_abbrev)}</small></span></li>`).join("")}</ul></div>`).join("");
-      return `<div class="ss-awards">${cards}</div><section class="ss-allnba" title="${attr(slide.all_nba_criteria)}">${teams}</section>`;
+      return `<div class="ss-awards">${cards}</div>${awardTeams(slide.all_nba, slide.all_nba_criteria)}`;
+    },
+    // Coach of the Year, then the All-Defensive and All-Rookie teams in the All-NBA rows' layout (MISSING-AWARDS).
+    more_awards(slide) {
+      const c = slide.coach;
+      const coach = `<section class="ss-coach ss-coy" title="${attr(slide.coach_criteria)}">${c ? logo(c.team?.abbrev, "ss-logo-lg") : ""}<div><h4>${esc(slide.coach_label)}</h4>
+        ${c ? `${playerCell(c, esc(c.team?.name || ""))}<p class="ss-muted">${esc(c.detail)}</p>` : `<p class="ss-muted">No head coach met this award's rules this season.</p>`}
+        <p class="ss-criteria">${esc(slide.coach_criteria)}</p></div></section>`;
+      return coach + (slide.teams || []).map((group) => awardTeams(group.rows, group.criteria)).join("");
     },
     leaders(slide) {
       return `<div class="ss-grid">${(slide.categories || []).map((cat) => table([
