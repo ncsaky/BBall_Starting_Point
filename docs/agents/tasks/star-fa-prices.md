@@ -1,0 +1,211 @@
+# STAR-FA-PRICES: stars signing for about $16M; one market-based extension price
+
+Progress: 7/7 - done, ready for the coordinator's review
+
+Owner: Claude (side session, worktree `sharp-jepsen-3b5c3d`, branch `claude/sharp-jepsen-3b5c3d`). Not pushed to main.
+
+## TL;DR
+- Stars no longer sign for about $16M. The contract model called many two-way stars "specialists", and that label had
+  no star price, so their ask fell to minutes x $0.48M. In the before run Giannis signed with New York for $16.1M; with
+  the fix Miami keeps him for $45.1M a year.
+- Extensions now cost what the player could get on next summer's open market, less 5% for signing early. One rule for
+  AI teams, contract talks and the old extension builder. The 95%/80% pay-cut floor and the 1.45 correction are gone
+  (user decision, 2026-11-29).
+- AI teams sign about as many extensions as before (33 a season on the current engine, 37 on Stage 2); about three
+  stars in four who can extend do, the rest wait.
+
+## What was wrong (bug 1)
+- The contract model sorts players into role labels. A very good player who is not a high-usage shot creator is
+  labelled an "elite specialist". On today's ratings that catches 22 of the 60 best players (Tatum, Mobley, Adebayo,
+  Holmgren, Mikal Bridges, Jalen Williams, Anunoby, Towns, LaMelo Ball and others).
+- The open-market star price (`contract_ai.star_market_ask_millions`) only covered the creator labels. A "specialist"
+  got no star price, so his ask fell back to the old placeholder of minutes x $0.48M (35 minutes = $16.8M).
+- Few teams have cap room when the market opens (2027: only Memphis, $34M; 2028: only Sacramento, $12.7M), so any
+  team could pay that $16M with its mid-level exception. The star took it on the first days.
+- It was not the September 1 roster pass, the daily ask drop, or his old team losing his rights.
+
+Reproduced on a two-season hands-off run (current engine, seed 20261126, `output/star-fa-before`), stars = top 80 by
+displayed overall at the end of that summer:
+
+| Summer | Player | Age | Overall | Before: signed | Before: ask | After: signed | After: ask |
+|---|---|---|---|---|---|---|---|
+| 2027 | Kevin Durant | 39 | 82.0 | HOU $28.3M x2, own rights, Jul 2 | $30.1M | stayed on his contract (no free agency) | |
+| 2027 | Giannis Antetokounmpo | 32 | 87.9 | (under contract) | | MIA $45.1M x4, own rights, Jul 2 | $44.4M |
+| 2028 | Giannis Antetokounmpo | 33 | 85.7 | NYK $16.1M x3, mid-level, Jul 2 | $16.8M | (signed in 2027) | |
+| 2028 | Kristaps Porziņģis | 33 | 85.8 | MIA $15.1M x3, mid-level, Jul 1 | $13.4M | Golden State keeps him, $33.0M x3 (re-signed in June) | |
+| 2028 | Anthony Davis | 35 | 82.2 | (under contract) | | WAS keeps him, $26.0M x1, Jun 17 | |
+| 2028 | Stephon Castle | 23 | 84.0 | (extended) | | SAS $26.1M x4, own rights (restricted) | $26.1M |
+| 2028 | Derrick White | 34 | 81.5 | BOS $25.9M x4, own rights | $28.7M | BOS $25.8M x4, own rights | $28.6M |
+
+Free-agent spending (first-year salaries of every contract signed June-September, current engine):
+
+| Summer | Before | After | Where it moved |
+|---|---|---|---|
+| 2027 | $433.7M | $427.6M | about the same |
+| 2028 | $478.7M | $579.0M | teams re-signing their own good players in June: $24M before, $158M after (Davis, Morant, Avdija, Jalen Green, Sabonis, Monk); open-market deals fell from $434M to $404M |
+
+So the money moved to the right players (good players stay with their teams at fair prices instead of leaving for
+mid-level deals). It did not inflate everyone else.
+
+## What changed
+1. **Star price on the open market** (`contract_ai.market_price_tier`): a specialist who starts (24+ minutes) is
+   priced on the same ladder as creators: all-star value (player value 78+, on-court value 70+, 26+ minutes) as an
+   all-star core player, otherwise as a high-end starter. The label itself is unchanged everywhere else (player
+   preferences, salary comparisons). Free-agent asks now: Giannis $52.9M, Tatum $38.2M, Embiid $36.6M, Davis
+   $36.7M, Wembanyama $42.7M (his maximum); all were about $15-17M.
+2. **One extension price** (`contract_ai.extension_price`, used by `save.process_ai_extensions`, `contract_talks`
+   and `app_actions.extension_offer_terms`): his open-market price next summer (`open_market_price_millions`: the same
+   rules free agency uses, with the star fix), less a 5% early-signing discount, never above the first-year limit
+   (his maximum; for a veteran also 140% of the greater of his salary and the average salary). He waits for free
+   agency only when that limit is under 90% of his market value.
+   - **AI teams:** who extends is still decided by the team's priority, its "we pass" check, the season ceilings
+     (27 veteran, 14 rookie-scale) and the hard cap. The negotiation now only sets the deal's length; the salary is
+     his extension price (it was the negotiation's result, then the pay-cut bar, then the 1.45 rescue). The small
+     salary nudge for a hot or cold season is no longer applied to the salary. Removed: `ai_extension_rescue_offer`,
+     `AI_EXTENSION_MODEL_UNDERPRICE`.
+   - **Contract talks:** his ask is the extension price; your team's pull (88-104% of it), leverage and length still
+     move his hidden number as before. The pay-cut floor is gone (`pay_cut_bar` removed).
+   - **Old extension builder:** the price is the extension price. Its own 67-99% "flexibility" discount no longer
+     lowers the price (flexibility still feeds his interest). The page's "x% of his ask, from his flexibility" hover
+     text is now out of date (GUI file, not touched: follow-up).
+3. **The 5% discount is a judgement call.** Real cases where players took far less than the market (Brunson 2024,
+   Derrick White 2024) came from the extension limit, which the rule handles separately. I found no measurement of a
+   voluntary discount beyond the limit; 5% is a year of security and no injury risk, and smaller than the game's own
+   premium for non-guaranteed money (8%+).
+4. **Determinism:** no new random draws; the AI still runs its negotiation for the deal's length, so the random
+   order is unchanged. Outcomes change by design (prices, who extends, who re-signs).
+
+## Extension prices, before and after (same 115 players)
+Fresh 2026 save (seed 7), every extension-eligible player in the league (`scripts/extension_bar_report.py`).
+
+| Ages | Players | Waited for free agency before | Wait now | New price / old price (median) | New price / current pay (median) |
+|---|---|---|---|---|---|
+| 24 and under | 32 | 1 | 0 | 0.81 | 1.92 |
+| 25-30 | 64 | 14 | 3 | 0.83 | 0.92 |
+| 31 and over | 19 | 8 | 0 | 0.87 | 0.71 |
+
+Of the 92 who could extend before, 63 are now cheaper and 24 dearer. The three who now wait are underpaid players
+whose limit sits below their market value: Okongwu ($23.6M limit), Avdija and Isaiah Joe ($19.8M).
+
+| Player | Age | Paid now | Old price | Market value next summer | New price | Limit |
+|---|---|---|---|---|---|---|
+| Tyrese Haliburton | 26 | 55.7 | 52.9 | 52.5 | 49.9 | 58.5 |
+| Karl-Anthony Towns | 30 | 61.0 | waited | 36.2 | 34.4 | 64.1 |
+| Giannis Antetokounmpo | 31 | 62.8 | waited | 54.8 | 52.1 | 65.9 |
+| Andrew Nembhard | 26 | 21.0 | 19.9 | 14.4 | 13.7 | 29.4 |
+| Payton Pritchard | 28 | 8.3 | 22.9 | 19.7 | 18.7 | 19.8 |
+
+## How the game's market price compares with real deals
+Every real veteran deal of $5M+ signed in the 2025 and 2026 summers (82 deals, `scripts/market_price_vs_real.py`,
+cap shares so cap growth does not count). Real / game, median and middle half:
+
+| Real first-year salary | Deals | Real / game (median) | Middle half | Game within 20% |
+|---|---|---|---|---|
+| All | 82 | 1.03 | 0.77-1.34 | 34 |
+| $30M and up | 18 | 1.19 | 1.05-1.38 | 10 |
+| $15-30M | 24 | 1.44 | 0.99-1.90 | 7 |
+| $5-15M | 40 | 0.81 | 0.56-1.01 | 17 |
+
+- With the label fix, stars are close: Mitchell 1.02, Wembanyama 1.02, Jalen Williams 1.01, Kawhi 1.06, Duren 1.10,
+  Holmgren 1.17, SGA 1.19. Some of the gap at the top is deals analysts call overpays (Fox, Banchero, Reaves around
+  1.3-1.4); I did not fit to them. So there is no 1.45x underpricing left at the top; about 15% at most.
+- Real underpricing remains in the middle: regular starters the model labels plain "starter" are still priced by
+  minutes x $0.48M (Keyonte George 1.99, Christian Braun 1.63, Ayo Dosunmu 1.57, Coby White 2.18). Trae Young (3.3)
+  is the extreme case: the model labels him a starter and prices him at $15.0M against a real $49.5M (a deal the user
+  sees as an egregious overpay, so the right number is somewhere in between).
+- Cheap veterans are priced a little high (median 0.81).
+- Follow-up (not done here): give the plain "starter" label a price from the contract model instead of the minutes
+  rule. That touches every mid-level free agent and every such extension, so it is its own task.
+
+## AI extensions per season
+Board baseline about 36 a season (9 rookie-scale, 27 veteran). Season ceilings 27 veteran, 14 rookie-scale.
+
+| Run | League year | Rookie-scale | Veteran | Total | July | August | September | October |
+|---|---|---|---|---|---|---|---|---|
+| Before, current engine | 2027-28 | 6 | 27 | 33 | 12 | 12 | 2 | 7 |
+| After, current engine | 2027-28 | 6 | 27 | 33 | 15 | 15 | 1 | 2 |
+| After, Stage 2 | 2027-28 | 10 | 27 | 37 | 14 | 19 | 1 | 3 |
+| Before, current engine | 2028-29 (to Oct 1) | 9 | 16 | 25 | 9 | 10 | 6 | - |
+| After, current engine | 2028-29 (to Oct 1) | 9 | 23 | 32 | 14 | 17 | 1 | - |
+
+Stars who could extend in 2027-28 (top 40 by displayed overall): before 13 of 18 extended; after 13 of 18 (current
+engine) and 14 of 19 (Stage 2). After the change Dončić, Haliburton, Edwards, Barnes, Cade, Embiid and Jalen Johnson
+extend; Davis, Durant, Mobley and Morant do not. Neither all extend nor all refuse.
+
+The Stage 2 run was stopped by the cloud machine (out of memory) at the 2028 play-in, so Stage 2 gives one summer and
+one full extension year. Its 2027 summer had no star free agents in this seed (the stars extended). The free-agent
+before/after table therefore comes from the current engine; contract pricing does not depend on the game engine.
+
+## Tests changed (none deleted)
+- `tests/test_extension_builder_payload.py`: `test_shared_rule_equals_the_original_submit_math` became
+  `test_price_is_his_market_value_less_the_early_signing_discount` (the old flexibility discount is gone); my earlier
+  pay-cut-bar test was replaced; new `test_the_room_prices_from_his_market_value`; the waiting test now checks the
+  limit against market value; the sample player for the price tests skips a player who waits.
+- `tests/test_contract_talks.py`: `PayCutTests` became `ExtensionPriceTests` (his number follows his price, not his
+  current pay; a limit far below market value means he waits); `ordinary()` and `make_facts()` no longer set a
+  current pay.
+- `tests/test_contract_talks_free_agents.py`: `test_his_number_has_no_pay_cut_bar_and_the_top_signs_at_once` asserts
+  `waits_for_free_agency` is false instead of calling the removed `pay_cut_bar`.
+- New `tests/test_star_fa_prices.py` (market tier and star ask).
+
+Test run: `scripts/run_tests_parallel.py --match "free_agen|contract|extension" --workers 2` (122 modules):
+1,637 tests, 0 failures, 0 errors, 46 skipped.
+
+## Scripts (reruns)
+`scripts/star_fa_report.py` (star signings, spending, cap room), `scripts/extension_counts.py`,
+`scripts/star_extension_outcomes.py`, `scripts/extension_bar_report.py`, `scripts/market_price_vs_real.py`,
+`scripts/season_almanac_run.py --engine stage2`. `scripts/star_fa_replay.py` replays a summer from a snapshot but
+keeps the asks already set in June; use full runs for price changes.
+
+## Follow-ups
+- GUI (`gui/app.js`): the old extension builder's hover text "x% of his ask, from his flexibility with your team".
+- The plain "starter" label's minutes x $0.48M price (see above).
+- Stage 2 hands-off runs run out of memory in season 2 on a 16 GB worker (`gc.disable()` in the harness).
+
+## Earlier notes (before the user decision)
+
+## The no-pay-cut bar in numbers (for the user's decision; the rule is not settled)
+
+Measured on a fresh 2026 save (seed 7), every extension-eligible player in the league (115), with
+`scripts/extension_bar_report.py`. "Ask" is the contract model's price an extension starts from. "Bar" is 95% of his
+current pay under 31, 80% from 31. The bar sets the price when it is above the ask. He waits for free agency when the
+bar is more than 1.45 times the ask (AI teams' rule).
+
+| Ages | Players | His pay / his ask (median) | Bar sets the price | Waits for free agency |
+|---|---|---|---|---|
+| 24 and under | 32 | 0.42 | 4 | 1 |
+| 25-30 | 64 | 1.10 | 33 | 14 |
+| 31 and over | 19 | 1.77 | 14 | 8 |
+| All | 115 | | 51 (44%) | 23 (20%) |
+
+Named examples (millions; the old builder's price without the bar was 67-99% of the ask, depending on his
+flexibility with your team, typically about 80-90%):
+
+| Player | Age | Paid now | Extension ask | Bar | Without the bar | With the bar (AI rule) | His free-agent ask next summer |
+|---|---|---|---|---|---|---|---|
+| Tyrese Haliburton | 26 | 55.7 | 42.5 | 52.9 | about 34-42 | 52.9 | 49.0 |
+| Karl-Anthony Towns | 30 | 61.0 | 34.1 | 58.0 | about 27-34 | waits for free agency | 35.0 |
+| Giannis Antetokounmpo | 31 | 62.8 | 32.0 | 50.2 | about 26-32 | waits for free agency | 52.9 (after the star-price fix; about 16 before) |
+| Andrew Nembhard | 26 | 21.0 | 15.4 | 19.9 | about 12-15 | 19.9 | (not a star) |
+| Payton Pritchard | 28 | 8.3 | 22.9 | 7.9 | about 18-23 | about 18-23 (bar does not bind) | (not a star) |
+
+(The design note's Haliburton figure, $25.7M, came from an older save and older ratings. Today's fresh save asks
+$42.5M. The pattern is the same.)
+
+**What this says:**
+- The bar mostly covers for extension asks that are too low. Many asks sit exactly on the contract model's per-role
+  caps: $6.0M (the "depth" cap: Claxton, Monk, Grant Williams), $16.0M (the "rotation" cap: Butler, Ingram) and
+  $32.0M (the "specialist" cap: Giannis, Anthony Davis). The role label, not the player, sets those numbers. Players 31
+  and over are paid 1.77 times their ask at the median. Young players on rookie and minimum deals are paid far
+  below their ask, so for them the bar never matters.
+- The same label problem is why stars signed cheaply in free agency (below): the "specialist" label gave a star no
+  market price at all, so his ask fell back to minutes x $0.48M. The free-agent fix prices those stars properly;
+  it does not change extension asks, so this table is the same before and after it.
+
+**A cleaner rule (proposal only, not built):** price an extension from what he could expect on the open market next
+summer (the free-agent star price, `contract_ai.star_market_ask_millions` with `market_price_tier`, or the fitted
+ask below star level), with a small discount for the security of signing early. He waits for free agency when your
+price is clearly below that expected market price, not when it is below his current pay. A player on a bad
+contract (Towns, Butler) would then extend at his market value instead of refusing, a cheap young player would ask
+his market value (as now), and the 1.45 fudge factor and the 95%/80% bar could go. It needs the extension asks to
+use the same tier fix as free agency first, or the low "specialist" and "rotation" caps would carry over.
