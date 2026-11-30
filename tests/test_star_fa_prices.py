@@ -252,5 +252,62 @@ class LiveBidCommitmentTests(unittest.TestCase):
             self.assertIsNone(play.ai_minimum_payment({}, {}, {"id": "t"}, {"id": "p"}, None))   # no roster room
 
 
+class LastCallUserOfferTests(unittest.TestCase):
+    """The market's last call weighs the user's standing offers against the AI teams' (STAR-FA-PRICES round 4)."""
+
+    def run_last_call(self, user_aav, user_completes=True):
+        from contextlib import ExitStack
+        from nba_gm_data import play, contract_ai, contract_protection, offseason_decisions, payroll_plan, transactions
+        from nba_gm_data import cap_ledger
+        player = {"id": "p", "name": "Regular", "age": 27, "team_id": None}
+        data = {"players": [player], "teams": [{"id": t, "abbrev": t.upper()} for t in ("t0", "t1", "human")]}
+        save = {"meta": {"season": "2027-28"}, "state": {"current_date": "2028-07-04"}, "free_agent_player_ids": ["p"],
+                "free_agency_state": {"day": 5, "day_count": 5, "player_asks_millions": {"p": 12.0}},
+                "free_agent_offers": [{"id": "u1", "player_id": "p", "team_id": "human", "status": "active",
+                                       "aav_millions": user_aav, "years": 2, "source": "user"}]}
+        applied = []
+
+        def apply(canonical, save_, offer_id, seed, **kw):
+            offer = next(o for o in save_["free_agent_offers"] if o["id"] == offer_id)
+            if offer_id == "u1" and not user_completes:
+                offer["status"] = "withdrawn_cap_blocked"
+                return {"status": "blocked"}
+            offer["status"] = "accepted"
+            applied.append((offer_id, offer["team_id"], offer["aav_millions"]))
+            return {"status": "applied"}
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        for target, name, value in (
+            (play, "canonical_with_save", data), (play, "with_transaction_context", data),
+            (play, "human_controlled_team_ids", {"human"}), (play, "contract_start_season_for_signing", "2028-29"),
+            (play, "canonical_free_agent_market_by_id", {}), (play, "free_agency_player_priority", 100),
+            (play, "free_agency_fitted_bounds", None), (play, "free_agency_preferred_years", 2),
+            (play, "extension_safe_year_limit", 4), (play, "origin_team", None), (play, "incumbent_bird_rights", None),
+            (play, "display_minutes_projection", 25.0), (play, "active_bid_commitment", 0.0),
+            (contract_ai, "valuation_for_player", {}), (transactions, "trade_value_role_minutes", 25.0),
+            (offseason_decisions, "restricted_player_ids", []), (payroll_plan, "payroll_check", {"ok": True}),
+            (contract_protection, "roster_signing_plan", {"ok": True}), (cap_ledger, "reserve", None),
+        ):
+            stack.enter_context(patch.object(target, name, return_value=value))
+        stack.enter_context(patch.object(play, "ai_free_agency_suitors", side_effect=lambda c, s, p, teams, *a: teams))
+        stack.enter_context(patch.object(play, "ai_bid_payment", return_value={"aav": 3.9, "years": 1, "quote": {"payment": {}}}))
+        stack.enter_context(patch.object(play, "ai_shape_bid", side_effect=lambda a, s, t, p, paid, *rest: paid))
+        stack.enter_context(patch.object(play, "build_free_agency_offer_record", side_effect=lambda a, s, p, t, years, aav, *rest, **kw: {
+            "id": f"ai:{t['id']}", "player_id": p["id"], "team_id": t["id"], "years": years, "aav_millions": aav,
+            "status": "active", "source": "ai"}))
+        stack.enter_context(patch.object(play, "apply_free_agency_offer_state", side_effect=apply))
+        play.free_agency_last_call_state({}, save, 7)
+        return applied
+
+    def test_he_takes_the_users_offer_when_it_beats_every_ai_offer(self):
+        self.assertEqual(self.run_last_call(10.0), [("u1", "human", 10.0)])
+
+    def test_a_better_ai_offer_still_wins(self):
+        self.assertEqual(self.run_last_call(3.0)[0][1:], ("t0", 3.9))
+
+    def test_a_user_offer_that_can_no_longer_be_completed_falls_back_to_the_ai(self):
+        self.assertEqual(self.run_last_call(10.0, user_completes=False)[0][1:], ("t0", 3.9))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6990,7 +6990,25 @@ def free_agency_last_call_state(canonical: dict[str, Any], save: dict[str, Any],
             key = (float(paid["aav"]), 1 if team["id"] == origin else 0)
             if best is None or key > (best[0], best[1]):
                 best = (key[0], key[1], team, paid)
-        if best is None:
+        # The user's standing offers are real offers too: he takes the user's best when it pays at least as much as
+        # the best AI offer (or there is none). Only if it can no longer be completed (the cap) does an AI team get
+        # him; never for less than the user offered while the user's offer stands.
+        user_bids = sorted((o for o in save.get("free_agent_offers", []) or []
+                            if o.get("player_id") == player["id"] and o.get("status") == "active"
+                            and o.get("team_id") in human_team_ids),
+                           key=lambda o: (-float(o.get("aav_millions") or 0.0), str(o.get("id"))))
+        took_user_offer = False
+        for bid in user_bids:
+            if best is not None and float(bid.get("aav_millions") or 0.0) < best[0]:
+                break
+            result = apply_free_agency_offer_state(canonical, save, bid["id"], seed, prepared_active=active)
+            if result.get("status") == "applied":
+                signed.append({"player_id": player["id"], "team_id": bid["team_id"], "aav_millions": bid["aav_millions"],
+                               "years": bid["years"], "ask_millions": round(ask, 1), "user_offer": True})
+                active = with_transaction_context(canonical_with_save(canonical, save))
+                took_user_offer = True
+                break
+        if took_user_offer or best is None:
             continue
         aav, _, team, paid = best
         if aav < ask * PROVE_IT_SHARE and int(paid["years"]) > 1:
