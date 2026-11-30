@@ -1,6 +1,6 @@
 # S2-READINESS: get Stage 2 ready to be the main engine
 
-Progress: 8/8 - done; committed on the branch, waiting for the user's word to merge and for the playtest
+Progress: 8/8 - done and merged; waiting for the user's playtest before the default changes
 
 Owner: Claude (coordinator session, worktree `zealous-sammet-f61df1`, branch `claude/stage-2-engine-readiness-8442ea`).
 Started 2026-11-29 on the user's go-ahead ("Yes, start it"). The user is ready for Stage 2 to become the main engine;
@@ -23,8 +23,15 @@ playtests on the preview copy, then decides.
   2's team order only loosely; no in-game control for the engine choice yet.
 
 ## To playtest Stage 2
-Start the preview game with `NBA_GM_SAVE_ENGINE=stage2` in its environment and create a new save: the save records
-Stage 2 and keeps it wherever it is opened. Saves made without it stay on today's engine.
+Merged into main and `codex/immersive-franchise-journey` on 2026-11-29 (user: "Yes, merge it"; 140 focused tests pass
+on the merged code). The default is still today's engine.
+
+Start the launch entry **`game-stage2`** (port 8768; it sets `NBA_GM_SAVE_ENGINE=stage2` and keeps its saves in
+`output/ui-workbench/stage2_saves`, apart from the main game's). The entry lives in the main checkout's local
+`.claude/launch.json`, which is not committed. A save created there records Stage 2 and keeps it wherever it is
+opened. Checked 2026-11-29: a save made through the New Save screen recorded Stage 2, and a copy of it played a week
+(53 games) on Stage 2 with the environment switch off. Do not open main-game saves on that server: the environment
+switch wins over a save's own record, so they would play Stage 2 games there.
 
 ## Five seasons, both engines (seed 20261125, hands-off Miami; `output/s2r/comparison.md`)
 
