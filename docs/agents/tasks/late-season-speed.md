@@ -256,10 +256,12 @@ So this is a correctness fix that also takes about 15% off a late-career month. 
 offseason: that time is league rebuilds and searches, and a rebuild still installs ratings for everyone before the
 departed are set aside. A season-ten month is now 1.6 times a season-one month (it was 2.5 times when the task began).
 
-**Memory, corrected.** Peak memory of one process playing the season-ten playoffs and offseason read 4.3 GB on the
-code before this change and 4.8 GB after, one run each. The same reading on unchanged code has ranged from 3.3 to
-4.7 GB between runs, so single peaks swing by a gigabyte and the "4.7 to 3.3 GB" row above overstated what the caches
-bought. What is solid: memory no longer builds up season after season. A fair peak number needs repeated runs.
+**Memory, corrected.** This change does not move memory: one built season-ten league with its trade values holds
+132 MB before and 129 MB after (Python-allocated, measured with `tracemalloc`; the departed are kept beside the league,
+so little is freed). Whole-process peaks cannot show a difference this small: the same deterministic season-ten
+offseason read 4.3 GB and then 2.9 GB on the old code, and 4.8 GB and 4.1 GB on the new, depending on what else the
+laptop was doing. So the "4.7 to 3.3 GB" row above overstated what the caches bought; what is solid from that batch is
+that memory no longer builds up season after season. Use allocated memory at fixed points, not process peaks.
 
 **Seasons two and three, before and after** (`scripts/season_almanac_run.py --seasons 3`, seed 20261126, Brooklyn
 as the empty chair, old code against new; summaries by `output/speed3/tools/arm_summary.py`):
@@ -311,9 +313,10 @@ minutes on the shared league the averages are read from.
 ## Resume state
 
 - 2026-11-30 (later): retired players set aside (section above). Full suite 2,898 tests, no failures after one test
-  was updated; the one error is the worktree's own. Old-code and new-code copies for comparisons are
-  `output/speed3/base_head` (the commit before) and `output/speed3/new_head`; the three-season runs are
-  `output/speed3/three_old` and `three_new`.
+  was updated; the one error is the worktree's own. The run folders were deleted afterwards; the three-season
+  summaries are `output/speed3/three_old_summary.json` and `three_new_summary.json`, and the page-by-page comparison
+  (`pages.py`, `pagediff.py`), the allocated-memory check (`alloc.py`) and the session-order check
+  (`table_order3.py`) are in `output/speed3/tools/`. The commit before this change is `9595a8c6`.
 
 - 2026-11-30: second batch written and proven (see above). Full suite on the laptop, two workers with
   `test_foundation` dealt across them: 2,891 tests, no failures; the one error is the worktree's own (a test that
