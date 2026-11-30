@@ -320,7 +320,9 @@
         return `<div class="ss-viewall-bar"><button type="button" class="ss-back" data-ss-view-all="">← Back</button></div>
           <div class="ss-viewall">${table(columns, ordered, {sorted})}</div>`;
       }
-      const cats = (slide.categories || []).map((cat) => `<section class="ss-leader-cat">${panelTitle(cat.label, (slide.players || []).length ? `<button type="button" class="ss-view-all" data-ss-view-all="${attr(cat.stat)}">View all</button>` : "")}${table([
+      // Matches the current eligibility rules in season_slides.py.
+      const eligibility = (stat) => "At least 30 games played" + (stat === "fg3_pct" ? "; at least 3 three-point attempts per game" : stat === "ft_pct" ? "; at least 2 free-throw attempts per game" : "") + ".";
+      const cats = (slide.categories || []).map((cat) => `<section class="ss-leader-cat"><header class="ss-panel-head"><div class="ss-leader-heading"><h4 class="ss-panel-title">${esc(cat.label)}</h4><span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(eligibility(cat.stat))}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(eligibility(cat.stat))}</span></span></div>${(slide.players || []).length ? `<button type="button" class="ss-view-all" data-ss-view-all="${attr(cat.stat)}">View all</button>` : ""}</header>${table([
         {label: "Player", render: name, cls: "ss-left"},
         {label: "Team", render: (r) => where(r.team_abbrev, r.now), width: "120px"},
         {label: /_pct$/.test(cat.stat) ? "Pct" : "Per game", render: (r) => value(r.per_game), cls: "ss-num", width: "76px"},
@@ -512,7 +514,7 @@
     const counter = `${String(index + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
     root.hidden = false;
     root.innerHTML = `<div class="ss-backdrop" aria-hidden="true"></div>
-      <article class="ss-card${reducedMotion() || !direction ? "" : direction > 0 ? " ss-enter-next" : " ss-enter-prev"}" role="dialog" aria-modal="true" aria-labelledby="ssTitle" tabindex="-1" data-slide="${attr(slide.key)}">
+      <article class="ss-card${reducedMotion() || !direction ? "" : direction > 0 ? " ss-enter-next" : " ss-enter-prev"}" role="dialog" aria-modal="true" aria-labelledby="ssTitle" tabindex="-1" data-slide="${attr(slide.key)}" data-kind="${attr(data.kind)}">
         <header class="game-tutorial-titlebar ss-titlebar"><span>${esc(KIND_LABEL[data.kind] || "SEASON")} · ${esc(data.season)}</span><span aria-label="Slide ${index + 1} of ${slides.length}">${counter}</span></header>
         <div class="ss-content" aria-live="polite">
           <div class="ss-title-row"><h2 id="ssTitle"${slide.logo ? ` class="ss-title-team" aria-label="${attr(slide.title || "")}"` : ""}>${slide.logo ? titleTeam(slide) : esc(slide.title || "")}</h2>

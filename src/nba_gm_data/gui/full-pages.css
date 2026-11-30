@@ -894,7 +894,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cu
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table tr.is-releasing .cutdown-player-name { color: var(--gm-bad) !important; }
 /* The two-way places: a section heading in the table, then their rows. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table .cutdown-section-row > th {
-  position: relative; text-align: left !important; vertical-align: middle; padding: 0 var(--gm-space-2) !important; overflow: visible !important;
+  position: relative; text-align: center !important; vertical-align: middle; height: 48px !important; padding: 12px var(--gm-space-2) !important; overflow: visible !important;
   font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font) !important;
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table .cutdown-section-row > th > span { display: inline !important; color: var(--gm-ink) !important; font: inherit !important; }

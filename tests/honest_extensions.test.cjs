@@ -97,7 +97,7 @@ test('extension page shows the engine numbers and no invented interest bars', ()
   assert.match(html, /Signs with you from/);
   assert.match(html, /\$19\.3M/);
   assert.match(html, /Market ask/);
-  assert.match(html, /Longest deal/);
+  assert.match(html, /Preferred length/);
   assert.match(html, /Will He Sign\?/);
   assert.match(html, /Cap Position With This Extension/);
   assert.match(html, /Tax room/); assert.match(html, /Hard-cap room/); assert.match(html, /Tax \/ payout/);

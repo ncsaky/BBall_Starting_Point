@@ -1,0 +1,46 @@
+# APPJS-SPLIT: Codex's UI edits, then split gui/app.js into page files
+
+Progress: 2/8 - committing the kept Codex edits
+
+## Objective
+1. Review Codex's uncommitted UI playtest edits (`~/.codex/worktrees/1532`, branch `codex/ui-playtest-annotations`) with before/after screenshots; keep the good ones on this branch as one commit. Codex's folder is left untouched.
+2. Split `src/nba_gm_data/gui/app.js` into one file per page or feature area plus a small shared core, loaded in order from `index.html`. A pure move: no behaviour or look changes. Browser tests updated to read the right files; every sidebar page clicked through with no console errors.
+
+## Boundaries
+Branch `claude/appjs-split` (worktree `.claude/worktrees/appjs-split`), from `origin/main` 9444b978. Files: `src/nba_gm_data/gui/*`, `tests/*.cjs`, Python tests that read `app.js`, this file, the board row. Not merged; the coordinator merges.
+Test server: `appjs-preview` (port 8772) in the main checkout's `.claude/launch.json` (local, uncommitted), saves copied into `output/appjs/saves/` of the worktree (copies of the UI-polish stage saves `st_camp`, `st_preseason2`; never the user's live save).
+
+## Step 1: Codex's edits (done)
+How: Codex's working tree = the Nov 27 Claude preview baseline (already on main, so ignored) + Codex's own edits. Only Codex's own edits were reviewed. Screenshots taken with headless Chrome on the copied `st_camp` save (Boston, Oct 1 2027, preseason), the same steps before and after.
+Screenshots: `output/appjs-split/codex-shots/` in the main checkout: `before-*.png`, `after-*.png`, side-by-side in `compare/`.
+
+All kept (each was one of the user's Nov 27 playtest notes and looks right):
+| Change | Verdict | Screenshot |
+|---|---|---|
+| Sidebar: phase heading and "Opening night is Thursday" line removed; to-do list moves up | keep | `compare/sidebar.jpg` |
+| Power rankings: heading centred, table moved toward the middle | keep | `compare/outlook-power.jpg` |
+| Preseason outlook: headings and content centred, continuity legend centred | keep | `compare/outlook-*.jpg` |
+| Last season's leaders: an "i" bubble on each heading with the rule (30 games; 3 three-point tries or 2 free throws a game for the percentages; matches `season_slides.py`) | keep | `compare/outlook-leaders.jpg` |
+| Depth chart: no rule under the last row | keep | `compare/outlook-your-team.jpg` |
+| Player page: portrait 40% larger inside its frame | keep (rule moved to `player-page.css`, see below) | `compare/portrait-zoom.png` |
+| Hotspots: two caption lines reserved so the courts don't jump between tabs | keep | `compare/player-hotspots.jpg` |
+| Health table: header rule no longer steps past the table edges | keep | `compare/player-health.jpg` |
+| Board tables (Set The Roster etc.): header rule ends at the table edge | keep (rule moved to `card-pages.css`) | `compare/set-roster.jpg`, `compare/*-head.png` |
+| Next-step button: its two lines centred together, no gap | keep | `compare/dock-button.jpg` |
+| Opening roster: more room on the two-way places heading row | keep; the "centre the heading" half has no visible effect (heading still left-aligned) | `compare/roster-moves-zoom.png` |
+| League ticker text at normal row size (was tiny) | keep | `compare/home.jpg`, `compare/ticker.jpg` |
+| Sidebar to-do: divider keeps its colour on hover | keep (not visible in still shots) | none |
+| Extension analysis: "If He Leaves" tab removed; empty years left blank in the succession timeline | keep | `compare/extension-succession.jpg` |
+| Succession names open the player's card | keep, **fixed**: did nothing inside Contract talks (which now hosts this panel); one line in `wireExtensionAnalysis` wires them | `compare/succession-click.jpg` (Derrick White's card opened) |
+| Old extension builder: "Longest deal" replaced by "Preferred length" | keep (that page now shows only where Contract talks doesn't apply) | none |
+| Extension analysis: title and tabs on separate rows | keep, harmless: scoped to the old extension page, so it does nothing inside Contract talks | none |
+
+Dropped: nothing. Not taken: Codex's two "design review" notes (negotiation ranges, now done by CONTRACT-TALKS; teaching the rating scale) and the open payroll-animation note. They are notes, not code.
+Fixes on top: three rules moved to the stylesheets the browser tests require (`full-pages.css` holds only full-page rules; `extension-window.css` only extension-page rules); cache versions bumped. Browser tests 511 pass, 0 fail.
+Seen in passing, not Codex's: going straight to Opening Roster can show "Available during Cutdown" until its roster loads (a timing gap); the test server's market check dims the sidebar while it runs.
+
+## Step 2: the split
+(plan below once mapped)
+
+## Resume state
+Step 1 committed? see git log on `claude/appjs-split`.
