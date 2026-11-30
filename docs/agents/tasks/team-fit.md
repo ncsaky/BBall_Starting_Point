@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 7/7 - done, waiting for review
+Progress: 7/7 - design v2 written, waiting for the user's go-ahead on step 1
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -24,7 +24,10 @@ the window labels in `team_planning.py` (a design below, waiting for approval). 
   A design that replaces those rules with one "years of useful play against the team's window" check is below.
 - **Golden State's label is wrong, but not because of injuries.** It reads "on the rise" because two 23-24-year-old
   role players (Podziemski, Moody) only just pass a "young core" line. Fixing it is a design question: the obvious
-  alternative label, "past its peak", would have Golden State shop an aging core player.
+  alternative label, "past its peak", would have Golden State shop an aging core player (Curry).
+- **Design v2** (after the user's direction): projected windows instead of hard lines, a separate strategy for falling
+  teams (rebuild, retool or push back into contention), franchise icons the owner won't move, and two fits: basketball
+  (no age) and timeline.
 
 ## Findings (new 2026 save, seed 7, opening day 2026-10-20, user team Miami)
 
@@ -131,36 +134,81 @@ market. For Golden State that could mean shopping Curry. See design part A.
 - **Scorecards:** both (the betting-odds test and the real-stat targets) simulate games on fixed rosters with no
   front-office activity, and the game engine is unchanged, so neither can move. Not rerun.
 
-## Design for approval (not built)
+## Design v2 (after the user's direction, 2026-11-30; not built)
 
-### A. Window label: an aging team that is still good
+The user's direction: no hard lines for the window. Project each team's best players forward (development, decline,
+draft picks), compare every team's projected strength year by year, and see whether and when a team becomes a serious
+title contender. Golden State would then read "exiting", but **exiting does not mean selling**: some teams tear down,
+some retool, some try to re-enter contention, patiently or desperately. Curry stays: he isn't asking out (17 seasons,
+four titles), and the owner would never move him without that. And keep two fits apart: **basketball fit** (no age)
+and **timeline fit** (does he help in the years this team is playing for). An old player can be a good timeline fit
+for a desperate old team; a raw young player who also fits poorly on the court (Kuminga in Golden State) is the first
+to be dealt.
 
-The four labels have no place for "aging but still near the top, pushing now" (Golden State, Boston). Options:
+Four layers, each separate and visible:
 
-- **A1. Tighten the young-core rule only** (young player must be among the team's three best). Golden State and Boston
-  become "past its peak", with its retooling consequences. Simple, but likely starts shopping aging stars.
-- **A2 (recommended). A1 plus a "late window" guard:** a top-8 team within 6 points of the best is labelled a
-  contender ("peak") even when its core is aging, until its strength or record drops. Golden State and Boston would
-  read "contending": win-now spending, no age charge on veterans, no veteran shopping. It extends the existing
-  "deep playoff run keeps its window" guard to strength alone.
-- **A3. A fifth label** ("late window"). The most honest, but every reader of the four labels (payroll, trade tax,
-  trade wants, coach review, season slides) would need to handle it.
+### 1. Projected window (replaces the hard "young core" line)
 
-### B. Replace the age-against-label rules with one timeline check
+- **Each player, the next four seasons:** expected change in on-court value by age and development upside, from a
+  table measured once from the game's own development model (thousands of simulated player-seasons), so the window
+  agrees with how players actually grow and fade in this game. Cheap to look up. Injured players count at full health,
+  as today.
+- **Each team, each season:** strength from the players still under contract that season (expiring players kept with a
+  likelihood that falls for older players and stars likely to test the market), plus what its draft picks should add:
+  the expected pick from its projected finish, and a typical player from that slot growing year by year. Picks owed to
+  others count for the team that holds them.
+- **Each season, league-wide:** compare all 30 projected strengths, as the label already does for today, and give
+  each team a contender score per season.
+- **The label is the shape of that curve:** contending now (peak); not now but contending within the horizon and
+  rising (entering); contending now or recently but falling with no later peak (exiting); no contending season in
+  sight (rebuilding). Golden State: about contender level now, falling, so exiting. The deep-playoff-run and record
+  guards stay.
 
-Today seven separate rules compare age with the label (30+ on a young team, 28+ starter on a rebuilding team, 24 or
-under on a young team, 25 or under on a young team, 31+ on a young team, contender veteran, ...), several firing
-together. Proposal: one term, used by trades and signings alike, comparing the player's expected good years (from
-the age curve the valuation already uses) with the team's window: a contender needs one or two, a team on the rise
-three or four, a rebuilding team five or more. Shortfall costs points, applied once. Expected to bring age from
-about half of the fit to about a quarter, leaving basketball (skills, position, court fit) the larger part.
+### 2. Strategy: what a team does about its window (new, separate from the label)
 
-### C. Redundancy
+For a team exiting or rebuilding, the front office chooses one, and the game says which on the team page and in news:
 
-The fit never marks a player down for doing what the team already has too much of (Golden State lists
-"creation surplus"). A ball-dominant creator joining a team with a surplus could lose a little. Needs care: Butler
-creates at the rim and Curry off the dribble from deep, which the analysts the user follows treat as complementary,
-so the check should compare how players create, not just whether they do.
+- **Re-enter contention, desperate**: a still-elite star with few years left (Golden State with Curry). Buys players
+  who help this season and next, pays for it in picks and young players, accepts the tax.
+- **Re-enter contention, patient**: the best players are in their prime; upgrade around them without spending the
+  future.
+- **Retool**: move some aging pieces for younger ones, keep the core that still has years.
+- **Full rebuild**: sell veterans for picks and young players.
+
+Inputs: the best player's level and years left, the young talent and draft assets, the front office's existing
+urgency and patience traits, and franchise icons (layer 3). Entering and peak teams keep today's plans.
+
+### 3. Franchise icons and owner loyalty
+
+The game already defines icons for free agency (`franchise_ties`: 10+ seasons with one team, or 8 as its star, or a
+homegrown star with 7). New: a computer team never shops an icon and turns down offers for him unless he asks out.
+He asks out only with a stated motive (the existing ones: chasing a ring, a rebuild, a poor fit) strong enough to
+outweigh his ties; Curry, with four titles and his whole career in Golden State, does not. The "retool candidate"
+(the aging core player a falling team picks to move) skips icons. Today Golden State's retool rule would pick Curry,
+its oldest core player, the moment it reads "exiting".
+
+### 4. Two fits
+
+- **Basketball fit (no age):** the team's listed skill needs against the player's skills (built in this branch),
+  position depth, court fit, and overlap: a mark-down when a player does what the team already has too much of,
+  comparing *how* players create (Butler at the rim and the line, Curry off the dribble from deep, so little overlap).
+- **Timeline fit:** the player's projected value across the seasons the team's strategy cares about (desperate: this
+  season and next; patient or retool: two to four; rebuild: three to six) against his value today. Age enters only
+  through his projection. Replaces the seven age-against-label rules. Butler: good for Golden State. A raw young player
+  whose value comes in three years: poor for Golden State, good for a rebuilding team.
+- **Who gets moved:** the trade block reads both fits and states which is short ("doesn't fit how they play", "on a
+  different timeline"). A player poor on both goes first. Signings and trade prices use both fits.
+
+### Build order (each step its own commit, checked over a few hands-off seasons)
+
+1. **Icons and owner loyalty in trades** (small; removes the risk that the label change shops Curry).
+2. **Projected strength by season** (read-only first: a table of all 30 teams' contender scores over four seasons for
+   the user to judge), then the labels from it.
+3. **Strategy choice** for exiting and rebuilding teams, shown in the game.
+4. **Timeline fit** in place of the age rules; overlap in the basketball fit.
+
+Speed: projections are rebuilt at the existing plan reviews (dates, roster changes, injuries), not daily; the fits
+then read stored numbers. Results change from the first AI decision, as with any front-office change.
 
 ### Related, not touched
 
