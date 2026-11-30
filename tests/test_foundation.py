@@ -1404,13 +1404,15 @@ class DataFoundationTests(unittest.TestCase):
             self.assertTrue(set(save["league_exit_player_ids"]).issubset(set(save["retired_player_ids"])))
             self.assertTrue(set(save["league_exit_player_ids"]).isdisjoint(set(save["free_agent_player_ids"])))
             self.assertLessEqual(len(save["free_agent_player_ids"]), 7)
+            # Players who left are set aside from the live league, flagged, and kept for history pages.
             inactive_active = canonical_with_save(self.plain, save)
             inactive_ids = {
                 player["id"]
-                for player in inactive_active["players"]
+                for player in inactive_active["retired_players"]
                 if player.get("_inactive_player")
             }
             self.assertTrue(set(save["league_exit_player_ids"]).issubset(inactive_ids))
+            self.assertTrue(inactive_ids.isdisjoint({player["id"] for player in inactive_active["players"]}))
             development = advance_development(inactive_active, "2026-11", seed=409)
             self.assertTrue(
                 set(save["league_exit_player_ids"]).isdisjoint(

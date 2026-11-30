@@ -167,13 +167,13 @@ def _team_ref(teams: dict[str, dict[str, Any]], team_id: str | None) -> dict[str
 
 
 def _player_ref(active: dict[str, Any], player_id: str, fallback_name: str | None = None) -> dict[str, Any]:
-    from .save import player_display_attribute_summary
+    from .save import league_holding, player_display_attribute_summary, player_past_or_present
 
-    player = next((row for row in active.get("players", []) if row.get("id") == player_id), None)
+    player = player_past_or_present(active, player_id)   # a recap rebuilt later may name a player who has retired
     if not player:
         return {"id": player_id, "name": fallback_name or player_id, "team_id": None}
     # The one OVR display scale, the same number as the card and tables (OVERALL-SCALE, 2026-11-21).
-    overall = player_display_attribute_summary(active, player_id).get("overall")
+    overall = player_display_attribute_summary(league_holding(active, player_id) or active, player_id).get("overall")
     return {"id": player_id, "name": player.get("name") or fallback_name, "team_id": player.get("team_id"),
             "position": player.get("position"), "age": player.get("display_age", player.get("age")),
             "headshot_url": player.get("headshot_url"), "overall": overall,
@@ -406,7 +406,7 @@ def season_game_logs(ctx: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def recap_your_season_slide(ctx: dict[str, Any]) -> dict[str, Any]:
-    from .save import player_attribute_summary
+    from .save import league_holding, player_attribute_summary
 
     active, save, teams, user = ctx["active"], ctx["save"], ctx["teams"], ctx["user"]
     rows = _record_rows(active, save.get("team_records") or {})
@@ -437,7 +437,8 @@ def recap_your_season_slide(ctx: dict[str, Any]) -> dict[str, Any]:
     best, why = None, ""
     if candidates:
         def value(stint: dict[str, Any]) -> float:
-            return float(player_attribute_summary(active, stint["player_id"]).get("overall") or 0.0) * float(stint["minutes"])
+            league = league_holding(active, stint["player_id"]) or active
+            return float(player_attribute_summary(league, stint["player_id"]).get("overall") or 0.0) * float(stint["minutes"])
         best = max(candidates, key=lambda stint: (value(stint), stint["player_id"]))
         ref = _player_ref(active, best["player_id"], best.get("name"))
         g = max(1, int(best["games"]))
@@ -871,7 +872,7 @@ def build_preseason_outlook(canonical: dict[str, Any], save: dict[str, Any], sav
 
 
 def outlook_power_slide(ctx: dict[str, Any]) -> dict[str, Any]:
-    from .save import player_attribute_summary, team_identity_report
+    from .save import league_holding, player_attribute_summary, team_identity_report
 
     active, save, teams = ctx["active"], ctx["save"], ctx["teams"]
     identity = team_identity_report(active, save)
@@ -884,7 +885,9 @@ def outlook_power_slide(ctx: dict[str, Any]) -> dict[str, Any]:
 
     def value(player_id: str) -> float:
         if player_id not in values:
-            values[player_id] = float(player_attribute_summary(active, player_id).get("overall") or 0.0) if player_id in players else 0.0
+            # A player who retired over the summer still counts as a loss at the rating he left with.
+            league = league_holding(active, player_id)
+            values[player_id] = float(player_attribute_summary(league, player_id).get("overall") or 0.0) if league else 0.0
         return values[player_id]
 
     def draft_year(player_id: str) -> int | None:

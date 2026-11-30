@@ -502,7 +502,8 @@ def _sum_trait_deltas(totals: Mapping[str, Mapping[str, float]] | None,
     return combined
 
 
-def install_inputs_model(canonical: dict[str, Any], root: Path | None = None, *, replay_last_season: bool = False) -> None:
+def install_inputs_model(canonical: dict[str, Any], root: Path | None = None, *, replay_last_season: bool = False,
+                         starting_universe: Mapping[str, Any] | None = None) -> None:
     """Fit the adapter on the baseline league and derive every player's traits from inputs.
 
     Must run on the baseline (pre-development) traits. The adapter is fitted only on players in the
@@ -511,6 +512,12 @@ def install_inputs_model(canonical: dict[str, Any], root: Path | None = None, *,
     generated players) get inputs from the estimator's prospect path, using their current legacy traits only
     as weak prior evidence; their traits are then derived from those inputs like everyone else's.
     replay_last_season: tools replaying 2025-26 use the inputs with the opening-day projection undone.
+    starting_universe: the untouched opening-day league this one was built from. impact_value's overall / offense /
+    defense tables are kept per ratings fit and filled by the first league that asks. A new save asks with the
+    opening-day league; a session that opened an existing save used to ask with that save's league (its drafted,
+    made-up and retired players included), so one player's hidden overall and trade value differed between the
+    session that started a career and one that reopened it. Given the starting universe, the tables are built
+    from a scratch copy of it first, so every session uses the opening-day tables (LATE-SEASON-SPEED).
     """
     inputs_key, league_inputs = _replay_keyed(root) if replay_last_season else _load_inputs_keyed(root)
     baseline = _trait_values(canonical)
@@ -521,6 +528,13 @@ def install_inputs_model(canonical: dict[str, Any], root: Path | None = None, *,
     fitted_key = (inputs_key, signature)
     if fitted_key not in _FITTED_CACHE:
         _FITTED_CACHE[fitted_key] = fit_adapter({pid: league_inputs[pid] for pid in fit_traits}, fit_traits)
+    if starting_universe is not None and starting_universe is not canonical:
+        from .impact_value import tables_built
+        if not tables_built(fitted_key, root):
+            scratch = {key: value for key, value in starting_universe.items() if not str(key).startswith("_")}
+            scratch["traits"] = [dict(trait) for trait in starting_universe.get("traits") or []]
+            scratch["players"] = [dict(player) for player in starting_universe.get("players") or []]
+            install_inputs_model(scratch, root, replay_last_season=replay_last_season)
     canonical[MODEL_KEY] = {"mode": INPUTS_V1, "inputs_key": inputs_key, "fitted_key": list(fitted_key),
                             "input_deltas": {}, "generated": {}}
     generated = _install_generated_players(canonical, baseline, league_inputs, root)

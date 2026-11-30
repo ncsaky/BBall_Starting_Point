@@ -251,7 +251,9 @@ class RosterForecastPerformanceTests(unittest.TestCase):
             saved = json.load(stream)
         self.assertEqual(saved['state']['current_date'], '2036-11-01')
         source = tx.with_transaction_context(save.canonical_with_save(self.base, saved))
-        self.assertGreater(len(source['players']), len(self.starting['players']))
+        # A mature league: players drafted since the start are in it, and those who retired are set aside.
+        self.assertGreater(len({p['id'] for p in source['players']} - {p['id'] for p in self.starting['players']}), 100)
+        self.assertGreater(len(source['retired_players']), 100)
         source['_trade_planning_save']['health_states'] = [
             *source['_trade_planning_save']['health_states'],
             *({'player_id': p['id'], 'availability_status': 'out', 'return_date': '2037-04-01'}

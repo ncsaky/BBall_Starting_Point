@@ -283,7 +283,9 @@ def team_maps(canonical: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], dic
 
 
 def player_maps(canonical: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    return {player.get("id"): player for player in canonical.get("players", []) if player.get("id")}
+    # News can name a player who has since retired or left the league; those sit beside the live league.
+    return {player.get("id"): player
+            for player in (*(canonical.get("retired_players") or []), *canonical.get("players", [])) if player.get("id")}
 
 
 def compact_record(record: dict[str, Any] | None) -> dict[str, Any]:
@@ -768,7 +770,7 @@ def asset_display_label(asset: dict[str, Any], players_by_id: dict[str, dict[str
     if label:
         return str(label)
     if asset.get("kind") == "player":
-        player = players_by_id.get(asset.get("id") or asset.get("player_id"))
+        player = players_by_id.get(asset.get("id") or asset.get("player_id")) or {}
         return str(player.get("name") or asset.get("id") or "player")
     return str(asset.get("id") or asset.get("value") or asset.get("kind") or "asset")
 
@@ -1714,7 +1716,7 @@ def alias_appears(alias: str, text: str) -> bool:
 
 def canonical_person_aliases(canonical: dict[str, Any]) -> set[str]:
     names: list[str] = []
-    for player in canonical.get("players", []):
+    for player in (*canonical.get("players", []), *(canonical.get("retired_players") or [])):
         if player.get("name"):
             names.append(str(player["name"]))
     for staff in (canonical.get("staff_profiles") or []) + (canonical.get("gameplay_staff_slots") or []):

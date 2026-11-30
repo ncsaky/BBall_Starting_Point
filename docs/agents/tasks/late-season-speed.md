@@ -1,6 +1,6 @@
 # LATE-SEASON-SPEED: months and offseasons that don't slow down as a career ages
 
-Progress: 7/7 - second batch proven and tested (playoff rebuilds, the history-file scan, memory bounded, test-suite shares); the structural fix waits for the user
+Progress: 10/10 - retired players are out of the live league: tested, three seasons compared before and after, committed
 
 Owner: Claude (coordinator session, worktree `optimistic-elgamal-874c16`, branch `claude/project-priorities-3c0439`).
 User request 2026-11-29: fix speed and memory before any more long test runs, because test time is the bottleneck.
@@ -209,10 +209,96 @@ LATE-SEASON-SPEED started, a season-ten November in test-run mode has gone from 
 season-ten playoffs and offseason from 744 s to about 525 s. Season one is unchanged in-season; the growth with career age
 is smaller but still there (a season-ten month is twice a season-one month, down from 2.5 times).
 
+## Retired players leave the live league (2026-11-30, user: "Yes, do it")
+
+**What changed.** A league rebuilt from a save no longer lists players who retired or left the league. They are
+taken out at the end of `canonical_with_save` (`_set_retired_players_aside`): out of `players` and out of the
+per-player tables (ratings rows, contracts, roster slots, health profiles and states). Their records stay beside the
+league in `retired_players` and `retired_traits` for pages that name past players.
+
+**Why last, not first.** The ratings fit and the role estimates for made-up players read the opening-day veterans,
+retired or not. Removing them before the ratings are installed would shift every current player's ratings. They are
+removed after, and a test holds that a retirement moves nobody else's ratings or roles.
+
+**A second fault found on the way, fixed with it.** The hidden overall / offense / defense tables were filled by
+whichever league a session built first. A session that started a career used the 691 opening-day players; a session
+that reopened a season-ten save used that save's 1,226 (retired and made-up players included). The same player's
+hidden overall and trade value then differed between the two sessions (726 of 738 players on the season-ten save; Asa
+Newell's hidden overall 57.5 against 57.1). `install_inputs_model` now builds those tables from the untouched starting
+universe first, so every session uses the opening-day tables. The numbers a continuous session gave are unchanged.
+
+**What moves, and from when.**
+- Season one through its playoffs: nothing. A season-one November gives an identical save on old and new code, and a
+  reopened end-of-season-one save has identical ratings, roles and trade values (0 of 691 players differ).
+- From the first summer's retirements on: trade value, on-court value and injury risk are ranked among current
+  players and free agents only, so results differ from there (a different but equally seeded league history).
+- Shown to the user: the league-average and quartile markers on a player's page were dragged down by retired players
+  (league-average athleticism 52 with them, 59 without, on the season-ten save); they now describe the current
+  league. The free-agent list no longer carries retired players (896 rows to 408 on that save).
+
+**History pages.** Swept by a read-only agent and by running every main page on a season-ten save on old and new
+code. Fixed: a retired player's own page (it builds a league that still lists him, once per save state), old trades
+and signings on the league wire (he showed as "Draft pick" or dropped out), weekly injury events (raw ids), the
+preseason "Lost X" notes (a retired star scored zero), news text that names a past player, trade wants, contract
+comparables, home storylines and drafted prospects' cards. `player_past_or_present`, `league_holding` and
+`past_players_view` in `save.py` are the helpers; gameplay still reads `players` only.
+
+**Measured (laptop, test-run mode, processor seconds, one run each, back to back).**
+
+| | Before | After |
+|---|---:|---:|
+| November, season one | 17.4 s | 18.2 s (identical save) |
+| November, season ten | 33.9 s | 29.0 s |
+| Playoffs and offseason, season ten | 441 s | 434 s |
+| League rebuild, season ten | 304 ms | about the same (everyone is still built, then set aside) |
+
+So this is a correctness fix that also takes about 15% off a late-career month. It does **not** speed up the
+offseason: that time is league rebuilds and searches, and a rebuild still installs ratings for everyone before the
+departed are set aside. A season-ten month is now 1.6 times a season-one month (it was 2.5 times when the task began).
+
+**Memory, corrected.** This change does not move memory: one built season-ten league with its trade values holds
+132 MB before and 129 MB after (Python-allocated, measured with `tracemalloc`; the departed are kept beside the league,
+so little is freed). Whole-process peaks cannot show a difference this small: the same deterministic season-ten
+offseason read 4.3 GB and then 2.9 GB on the old code, and 4.8 GB and 4.1 GB on the new, depending on what else the
+laptop was doing. So the "4.7 to 3.3 GB" row above overstated what the caches bought; what is solid from that batch is
+that memory no longer builds up season after season. Use allocated memory at fixed points, not process peaks.
+
+**Seasons two and three, before and after** (`scripts/season_almanac_run.py --seasons 3`, seed 20261126, Brooklyn
+as the empty chair, old code against new; summaries by `output/speed3/tools/arm_summary.py`):
+
+| | Old | New |
+|---|---|---|
+| Season one, every count and number through the regular season | | identical |
+| First summer: trades / free-agent signings (average salary) / extensions | 27 / 48 ($11.6M) / 26 | 27 / 48 ($11.6M) / 26 |
+| Players in the live league at the start of seasons two, three, four | 751, 811, 870 | 694, 705, 732 |
+| Season two: best and worst record, trades | 71 and 17 wins, 52 | 72 and 17 wins, 50 |
+| Season three: best and worst record, trades | 61 and 12 wins, 60 | 62 and 12 wins, 59 |
+| Second summer: extensions / free-agent signings (average salary) | 22 / 53 ($12.5M) | 18 / 54 ($12.2M) |
+| Third summer: extensions / free-agent signings (average salary) | 30 / 63 ($10.1M) | 29 / 65 ($10.5M) |
+| Rostered players' shown overall: median, top tenth | 75.4, 81.3 | 75.4, 81.3 |
+| Rostered players' injury-risk score, median (start of season four) | 2.11 | 1.75 |
+| Retired or gone after three seasons | 140 | 138 |
+
+The champions differ from season two on (Lakers and Hornets on old code, Raptors and Spurs on new): a different,
+equally seeded history, as expected once any number moves. The league's shape is the same. The one direct effect
+visible in the totals is the injury-risk score reading lower, because players are no longer ranked against a crowd of
+retired players with high risk. The run's own audit lists the same findings on both sides (they are older issues).
+The two runs' clock times are not comparable (the new one shared the laptop with the test suite).
+
+**Tests.** Full suite on the laptop: 2,898 tests, one failure and one error. The failure was a test that counted
+players as a stand-in for "a mature league" (fixed: it now checks for players drafted since the start and for retired
+players set aside). The error is the worktree-only one (a test that starts `.venv/bin/python`). New:
+`tests/test_retired_players_aside.py` (5 tests).
+
+**Seen in passing, not fixed.** The league-average markers on a player's page depend slightly on which pages were
+opened before it in the same session (52.2 against 52.7 for one rating on old code): an earlier page re-projects
+minutes on the shared league the averages are read from.
+
 ## Not done yet
 
-- **The structural fix** (retired players leave the live league): pending the user's decision. It is the one change
-  that brings months back toward season-one speed, and it fixes the diluted trade values traced above.
+- **Offseason rebuild cost**: a rebuild still copies and rates every player ever, then sets the departed aside. Not
+  carrying departed made-up players through the build at all would cut it, but their records and ratings would then
+  have to be fetched another way for history pages.
 - **The save file itself keeps growing** (37 MB by season ten: 12,840 injury events, 8,925 made-up players' ratings,
   2,000 waived-salary records, 2 MB of finished staff talks). Every load, write, copy and rebuild pays for it. Moving
   finished history out of the live save is a design change of its own.
@@ -225,6 +311,12 @@ is smaller but still there (a season-ten month is twice a season-one month, down
   (about 4 s by season ten), and the home screen re-reads every past season.
 
 ## Resume state
+
+- 2026-11-30 (later): retired players set aside (section above). Full suite 2,898 tests, no failures after one test
+  was updated; the one error is the worktree's own. The run folders were deleted afterwards; the three-season
+  summaries are `output/speed3/three_old_summary.json` and `three_new_summary.json`, and the page-by-page comparison
+  (`pages.py`, `pagediff.py`), the allocated-memory check (`alloc.py`) and the session-order check
+  (`table_order3.py`) are in `output/speed3/tools/`. The commit before this change is `9595a8c6`.
 
 - 2026-11-30: second batch written and proven (see above). Full suite on the laptop, two workers with
   `test_foundation` dealt across them: 2,891 tests, no failures; the one error is the worktree's own (a test that

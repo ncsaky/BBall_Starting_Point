@@ -1552,15 +1552,22 @@ def attach_trade_market(active: dict[str, Any], save: dict[str, Any]) -> None:
     active.pop('_fo_opinions', None)
 
 
-def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any]) -> dict[str, Any]:
+def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *,
+                        include_retired: bool = False) -> dict[str, Any]:
     """Return a disposable active universe with one save's overrides applied.
 
     The input canonical universe remains untouched. Derived transaction and
     simulation context is intentionally discarded when save-owned inputs may
     have changed.
+
+    Players who have retired or left the league are not in the league this returns: its ``players`` list and every
+    table keyed by player hold current players and free agents only, and the departed sit in ``retired_players``
+    for pages that name them (see _set_retired_players_aside). ``include_retired=True`` leaves them in the main
+    lists, flagged ``_inactive_player``, for the one page that shows a retired player's ratings.
     """
+    starting_universe = None
     if isinstance(canonical, dict):
-        canonical = baseline_for_save(canonical, save)
+        canonical = starting_universe = baseline_for_save(canonical, save)
         if is_league_save(save):
             # Which real prospects declare for the next draft differs by save (cached per seed, same object).
             from .draft import draft_class_for_save
@@ -1746,8 +1753,10 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any]) -
     from .ratings_model import INPUTS_V1, apply_development, install_inputs_model, ratings_model_for
     inputs_model = ratings_model_for(save) == INPUTS_V1
     if inputs_model:
+        # The overall/offense/defense tables are built from the opening-day league, whichever league this session
+        # happens to build first (see install_inputs_model).
         # Stage 1: traits are derived from the 94 inputs, fitted on these baseline (pre-development) traits.
-        install_inputs_model(canonical)
+        install_inputs_model(canonical, starting_universe=starting_universe)
     # Stage 2 saves: shot-location shifts go in before development so one pass derives the traits for both.
     habit_shifted = apply_stage2_habit_aging(canonical, save) if inputs_model else []
     developed: set[str] = set()
@@ -1777,7 +1786,92 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any]) -
         "free_agent_candidates",
     ]:
         canonical.pop(key, None)
+    if include_retired:
+        canonical["retired_players"] = []
+    else:
+        _set_retired_players_aside(canonical, inactive_player_ids)
     return canonical
+
+
+# Tables with one row per player that leave the live league with a departed player.
+_DEPARTED_ROW_TABLES = ("traits", "contracts", "roster_slots", "player_health_profiles", "player_health_states")
+
+
+def _set_retired_players_aside(active: dict[str, Any], departed_ids: set[str]) -> None:
+    """Move players who retired or left the league out of the live league (LATE-SEASON-SPEED, user 2026-11-30).
+
+    By the tenth season four in ten players in the league's list had retired. Every game day, trade search and
+    valuation walked them, and trade value and injury risk, which are set by a player's rank in that list, were
+    being measured against them. They are taken out last, after the ratings are installed: the ratings fit and the
+    role estimates for made-up players read the opening-day veterans, retired or not, and must keep doing so.
+    Their records stay in ``retired_players`` (name, position, age, headshot, career rows) and their rating rows in
+    ``retired_traits`` for history pages (player_past_or_present, past_players_view).
+    """
+    active["retired_players"] = active["retired_traits"] = []
+    if not departed_ids:
+        return
+    current: list[dict[str, Any]] = []
+    departed: list[dict[str, Any]] = []
+    for player in active.get("players", []):
+        (departed if player.get("id") in departed_ids else current).append(player)
+    active["players"] = current
+    active["retired_players"] = departed
+    for key in _DEPARTED_ROW_TABLES:
+        rows = active.get(key)
+        if isinstance(rows, list):
+            active[key] = [row for row in rows if row.get("player_id") not in departed_ids]
+            if key == "traits":   # kept beside the league so a past player's ratings can still be shown
+                active["retired_traits"] = [row for row in rows if row.get("player_id") in departed_ids]
+    # Indexes built while the departed were still listed.
+    active.pop("_players_by_id", None)
+    active.pop("_trait_values_by_player", None)
+
+
+def retired_players_by_id(active: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Records of players who retired or left the league, by id (they are not in ``players``)."""
+    cached = active.get("_retired_players_by_id")
+    if isinstance(cached, dict):
+        return cached
+    players = {player.get("id"): player for player in active.get("retired_players", []) if player.get("id")}
+    if active.get("_allow_internal_caches"):
+        active["_retired_players_by_id"] = players
+    return players
+
+
+def player_past_or_present(active: dict[str, Any], player_id: Any) -> dict[str, Any] | None:
+    """A player's record whether he is in the league now or has left it. For pages that name players from the
+    past (awards, old trades, draft history); gameplay reads ``players`` only."""
+    return players_by_id_index(active).get(player_id) or retired_players_by_id(active).get(player_id)
+
+
+def past_players_view(active: dict[str, Any]) -> dict[str, Any]:
+    """A league holding only the players who retired or left, for showing a past player's ratings on a history
+    page: ``player_display_attribute_summary(past_players_view(active), player_id)`` gives the number he had when he
+    left. A player's summary reads his own rows and the fixed opening-day tables, so it is the same here as it was in
+    the full list. Built on first use; gameplay never reads it."""
+    cached = active.get("_past_players_view")
+    if isinstance(cached, dict):
+        return cached
+    view = {key: value for key, value in active.items() if not str(key).startswith("_")}
+    for key in ("_allow_internal_caches", "_ratings_model"):
+        if key in active:
+            view[key] = active[key]
+    view["players"] = active.get("retired_players") or []
+    view["traits"] = active.get("retired_traits") or []
+    view["retired_players"] = view["retired_traits"] = []
+    for key in _DEPARTED_ROW_TABLES[1:]:
+        view[key] = []
+    if active.get("_allow_internal_caches"):
+        active["_past_players_view"] = view
+    return view
+
+
+def league_holding(active: dict[str, Any], player_id: Any) -> dict[str, Any] | None:
+    """The league view to read a player's ratings from: the live league for a current player, past_players_view for
+    one who has left, None for an unknown id."""
+    if player_id in players_by_id_index(active):
+        return active
+    return past_players_view(active) if player_id in retired_players_by_id(active) else None
 
 
 def apply_stage2_habit_aging(canonical: dict[str, Any], save: dict[str, Any]) -> list[str]:
@@ -1831,12 +1925,15 @@ def refresh_active_runtime_state(
     active['_coach_rest_team_ids'] = coach_rest_team_ids(save)
     active["ai_trade_pressure_player_ids"] = list(save.get("ai_trade_pressure_player_ids", []))
     active["team_trade_blocks"] = copy_plain(save.get("team_trade_blocks", {}))
-    active["player_health_states"] = copy_plain(save.get("health_states", []))
+    departed_ids = {player.get("id") for player in active.get("retired_players") or []}
+    active["player_health_states"] = copy_plain(
+        [state for state in save.get("health_states", []) if state.get("player_id") not in departed_ids]
+        if departed_ids else save.get("health_states", []))
     active["injury_events"] = copy_plain(save.get("injury_events", []))
     active["gameplay_staff_slots"] = copy_plain(save.get("staff_slots", []))
     stats_by_player = save.get("player_season_stats") or {}
     stats_copy = copy_plain(stats_by_player) if stats_by_player else {}   # one copy, not one per player
-    for player in active.get("players", []):
+    for player in (*active.get("players", []), *(active.get("retired_players") or [])):
         player.pop("_save_stats", None)
         stats = stats_copy.get(player.get("id"))
         if stats:
@@ -1856,6 +1953,7 @@ def refresh_active_runtime_state(
         "_display_rating_quartiles",
         "_display_rating_averages",
         "_transaction_pick_context_signature",
+        "_past_players_view",
     ]:
         active.pop(key, None)
     invalidate_sim_cache(active)
