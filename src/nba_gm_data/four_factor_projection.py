@@ -208,11 +208,46 @@ def league_sides(canonical: dict[str, Any], save: dict[str, Any],
     return sides
 
 
+# Stage 2 saves (S2-READINESS, 2026-11-29; interim until Stage 2 has its own expected box score). Everything above
+# mirrors today's engine. Measured against what Stage 2 then played (three seasons of a hands-off save, 90 team-seasons,
+# scripts/research/s2_forecast_check.py): the forecast ran 2.5 points of eFG%, 1.2 of turnover % and 3.4 points per 100
+# above Stage 2, and followed its team order only loosely (correlation: eFG% .64, turnover % .31, offensive rebound %
+# .74, free-throw rate .73, offensive rating .46, defensive rating .77; opponents' eFG% .72, turnover % .49,
+# rebounding .07, free-throw rate -.07). For a Stage 2 save each number is moved onto the straight line that best
+# predicted Stage 2's season from the forecast (slope, intercept); the two with no relationship sit at Stage 2's league
+# average. That brings the average miss from .026 to .008 on eFG% and from 3.9 to 2.0 on offensive rating, but a
+# trade's effect on these numbers is only as good as those correlations.
+STAGE2_LINES = {
+    "offense": {"efg": (0.415, 0.3074), "tov": (0.172, 0.1011), "oreb": (1.450, -0.1110), "ftr": (0.711, 0.0800)},
+    "defense": {"efg": (0.760, 0.1118), "tov": (1.179, -0.0368), "oreb": (0.0, 0.2538), "ftr": (0.0, 0.2734)},
+    "offensive_rating": (0.408, 65.27),
+    "defensive_rating": (1.071, -11.59),
+}
+
+
+def stage2_adjusted(season: dict[str, Any]) -> dict[str, Any]:
+    """`season` (season_projection) moved onto Stage 2's measured lines."""
+    out = dict(season)
+    for side in ("offense", "defense"):
+        out[side] = {key: STAGE2_LINES[side][key][0] * float(season[side][key]) + STAGE2_LINES[side][key][1]
+                     for key in FACTOR_KEYS}
+    for key in ("offensive_rating", "defensive_rating"):
+        out[key] = STAGE2_LINES[key][0] * float(season[key]) + STAGE2_LINES[key][1]
+    return out
+
+
+def _stage2_save(save: dict[str, Any]) -> bool:
+    from .sim import SAVE_ENGINE_FALLBACK, save_game_engine
+    return save_game_engine(save) != SAVE_ENGINE_FALLBACK
+
+
 def _projection_payload(canonical: dict[str, Any], team_id: str, sides: dict[str, dict[str, Any]],
-                        coaches: dict[str, Any]) -> dict[str, Any] | None:
+                        coaches: dict[str, Any], stage2: bool = False) -> dict[str, Any] | None:
     season = season_projection(canonical, team_id, sides, coaches)
     if season is None:
         return None
+    if stage2:
+        season = stage2_adjusted(season)
     return {
         "team_id": team_id,
         "source": "roster_projection",
@@ -238,7 +273,7 @@ def project_four_factors(canonical: dict[str, Any], save: dict[str, Any], team_i
     Returns None when the league has no new-ratings box rates (older rating set)."""
     from .save import save_coach_ratings
     sides = league_sides(canonical, save, {team_id: roster} if roster is not None else None)
-    return _projection_payload(canonical, team_id, sides, save_coach_ratings(canonical, save))
+    return _projection_payload(canonical, team_id, sides, save_coach_ratings(canonical, save), _stage2_save(save))
 
 
 def project_league_four_factors(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -246,5 +281,6 @@ def project_league_four_factors(canonical: dict[str, Any], save: dict[str, Any])
     from .save import save_coach_ratings
     sides = league_sides(canonical, save)
     coaches = save_coach_ratings(canonical, save)
-    payloads = {team_id: _projection_payload(canonical, team_id, sides, coaches) for team_id in sides}
+    stage2 = _stage2_save(save)
+    payloads = {team_id: _projection_payload(canonical, team_id, sides, coaches, stage2) for team_id in sides}
     return {team_id: payload for team_id, payload in payloads.items() if payload is not None}

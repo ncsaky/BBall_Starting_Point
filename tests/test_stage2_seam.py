@@ -81,9 +81,10 @@ class SeamFlagsTest(unittest.TestCase):
         self.assertIn('"--engine"', text)
         self.assertIn("engine=args.engine", text)
 
-    def test_normal_gameplay_never_selects_stage2(self):
-        # Saves and the app call the game sim without an engine choice, so they always get the default.
-        for name in ("save.py", "play.py", "app_actions.py", "app_server.py"):
+    def test_only_the_saves_recorded_engine_selects_stage2(self):
+        # The app never picks an engine itself. A save plays with the engine it recorded (S2-READINESS:
+        # sim.save_game_engine, through save.play_save_game only), and new saves record today's engine.
+        for name in ("play.py", "app_actions.py", "app_server.py"):
             path = ROOT / "src/nba_gm_data" / name
             if not path.exists():
                 continue
@@ -91,6 +92,10 @@ class SeamFlagsTest(unittest.TestCase):
             for call in re.findall(r"sim_game_with_context\([^\n]*", text):
                 self.assertNotIn("engine", call, f"{name}: {call}")
             self.assertNotIn("stage2", text, name)
+        save_text = (ROOT / "src/nba_gm_data/save.py").read_text()
+        self.assertEqual(save_text.count("engine=engine"), 1)          # play_save_game's one call
+        self.assertNotIn('"stage2"', save_text)                         # no hard-coded engine name
+        self.assertEqual(sim.NEW_SAVE_ENGINE, "current")
 
 
 if __name__ == "__main__":

@@ -44,8 +44,8 @@ from .narrative import (
     reset_narrative_cache,
 )
 from .schema import CANONICAL_SEASON, CANONICAL_START_DATE, CoachRating, DevelopmentEvent, to_plain
-from .sim import (DEFAULT_ENGINE, build_sim_indices, espn_team_id_map, invalidate_sim_cache, load_sim_context, load_sim_reference,
-                  save_game_engine, sim_game_with_context)
+from .sim import (SAVE_ENGINE_FALLBACK, build_sim_indices, espn_team_id_map, invalidate_sim_cache, load_sim_context,
+                  load_sim_reference, new_save_game_engine, save_game_engine, sim_game_with_context)
 from .spatial import invalidate_spatial_cache, team_spatial_profile
 from .coach_review import set_season_expectations
 from .franchise_ties import (ICON_KEEP_MAX_AGE, ICON_KEEP_MINUTES, LOYAL_KEEP_BONUS, departure, departure_clause,
@@ -131,12 +131,14 @@ def create_league_save(
     ai_difficulty: str = "normal",
     game_mode: str = "standard",
     ratings_model: str = "inputs_v1",
+    game_engine: str | None = None,
 ) -> dict[str, Any]:
     from .save_recovery import ensure_new_save_path
 
     with save_lock(save_path):
         ensure_new_save_path(save_path)
-        return _create_league_save(root, canonical, team_query, save_path, seed, ai_difficulty, game_mode, ratings_model)
+        return _create_league_save(root, canonical, team_query, save_path, seed, ai_difficulty, game_mode, ratings_model,
+                                   game_engine)
 
 
 def _create_league_save(
@@ -148,8 +150,10 @@ def _create_league_save(
     ai_difficulty: str,
     game_mode: str,
     ratings_model: str = "inputs_v1",
+    game_engine: str | None = None,
 ) -> dict[str, Any]:
     canonical = canonical if isinstance(canonical, dict) else to_plain(canonical)
+    game_engine = new_save_game_engine(game_engine)
     from .ratings_model import INPUTS_V1, install_inputs_model, ratings_model_for
 
     ratings_model = ratings_model_for({"meta": {"ratings_model": ratings_model}})
@@ -185,6 +189,8 @@ def _create_league_save(
             "ai_difficulty": normalize_ai_difficulty(ai_difficulty),
             "game_mode": normalized_game_mode,
             "ratings_model": ratings_model,
+            # Recorded only when it is not today's engine (sim.save_game_engine): saves on today's engine are unchanged.
+            **({"game_engine": game_engine} if game_engine != SAVE_ENGINE_FALLBACK else {}),
             "created_at": start_date,
             "gameplay_start_date": start_date,
             "source_snapshot_date": CANONICAL_START_DATE,
@@ -1732,16 +1738,24 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any]) -
     if inputs_model:
         # Stage 1: traits are derived from the 94 inputs, fitted on these baseline (pre-development) traits.
         install_inputs_model(canonical)
+    # Stage 2 saves: shot-location shifts go in before development so one pass derives the traits for both.
+    habit_shifted = apply_stage2_habit_aging(canonical, save) if inputs_model else []
+    developed: set[str] = set()
     if save.get("development_trait_totals") or save.get("development_events"):
         canonical["development_events"] = copy_plain(save["development_events"])
         if inputs_model:
             apply_development(canonical, save.get("development_trait_totals") or {}, save.get("development_events") or [])
+            developed = ({str(pid) for pid in (save.get("development_trait_totals") or {})}
+                         | {str(event.get("player_id")) for event in save.get("development_events") or []})
         else:
             apply_materialized_development_to_traits(
                 canonical,
                 save.get("development_trait_totals") or {},
                 save.get("development_events") or [],
             )
+    if habit_shifted:
+        from .ratings_model import rederive_players
+        rederive_players(canonical, [pid for pid in habit_shifted if pid not in developed])
     apply_save_rotation_projection(canonical, save)
     for key in [
         "team_strategic_states",
@@ -1754,6 +1768,31 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any]) -
     ]:
         canonical.pop(key, None)
     return canonical
+
+
+def apply_stage2_habit_aging(canonical: dict[str, Any], save: dict[str, Any]) -> list[str]:
+    """Stage 2 saves: players add threes as they age and generated players arrive shooting like real newcomers
+    (ratings_model.three_share_shift). Sets the shifts and returns the players it changed; their traits are derived by
+    the caller. Today's engine reads the three share through the trait adapter, where it holds steady across seasons
+    without this, so its saves are left exactly as they were."""
+    if save_game_engine(save) == SAVE_ENGINE_FALLBACK:
+        return []
+    from .ratings_model import MODEL_KEY, apply_habit_aging, three_share_shift
+    base_ids = (canonical.get(MODEL_KEY) or {}).get("generated") or {}
+    shifts: dict[str, float] = {}
+    for player in canonical.get("players", []):
+        base_age = player.get("age_base_value")
+        age = player.get("age")
+        if base_age is None or age is None or not player.get("id"):
+            continue
+        try:
+            generated = str(player["id"]) in base_ids
+            shift = three_share_shift(float(base_age), int(round(float(age) - float(base_age))), generated)
+        except (TypeError, ValueError):
+            continue
+        if shift:
+            shifts[str(player["id"])] = shift
+    return apply_habit_aging(canonical, shifts, rederive=False) if shifts else []
 
 
 def refresh_active_runtime_state(
@@ -2338,11 +2377,11 @@ def simulation_month_calendar_progress(
     )
 
 
-def play_save_game(context: dict[str, Any], game_id: str, seed: int) -> dict[str, Any]:
-    """One of a save's own games, played by the engine the season loop uses (sim.save_game_engine: today's engine
-    unless the research switch NBA_GM_SAVE_ENGINE picks Stage 2)."""
-    engine = save_game_engine()
-    if engine == DEFAULT_ENGINE:
+def play_save_game(context: dict[str, Any], game_id: str, seed: int, save: dict[str, Any] | None = None) -> dict[str, Any]:
+    """One of a save's own games, played by the save's engine (sim.save_game_engine: the environment's choice, else the
+    engine the save recorded, else today's)."""
+    engine = save_game_engine(save)
+    if engine == SAVE_ENGINE_FALLBACK:
         return to_plain(sim_game_with_context(context, game_id, mode="sandbox-sim", seed=seed))
     return bridge_engine_result(to_plain(sim_game_with_context(context, game_id, mode="sandbox-sim", seed=seed,
                                                                engine=engine)))
@@ -2406,7 +2445,7 @@ def advance_save_day(
             game_id = str(game.get("externalGameId"))
             if game_id in simulated_game_ids:
                 continue
-            result = play_save_game(context, game_id, effective_seed)
+            result = play_save_game(context, game_id, effective_seed, save)
             record_game_result(save, canonical, game, result)
             add_box_score_fatigue(runtime_canonical, save.setdefault("health_states", []), result, game["gameDate"], root)
             simulated_game_ids.add(game_id)
@@ -4510,7 +4549,7 @@ def simulate_playoff_game(
     context["indices"] = build_sim_indices(context)
     context["indices"]["coach_by_team"] = save_coach_ratings(active, save)
     context["starting_lineups"] = saved_starting_lineups(save)
-    result = play_save_game(context, game_id, seed)
+    result = play_save_game(context, game_id, seed, save)
     record_playoff_game_result(save, game, result)
     add_box_score_fatigue(active, save.setdefault("health_states", []), result, game_date, root)
     return result

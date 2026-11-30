@@ -1,6 +1,6 @@
 # CONTRACT-TALKS: negotiating extensions and free-agent deals
 
-Progress: 10/10 for extensions - engine, screen, promise mark and trade-room warning built and played through; June and open-market talks are the next task
+Progress: 5/5 on free-agent talks - merged into main 2026-11-29. Next: short talks for small deals, tuning against AI prices, speed of the talks views.
 
 **TL;DR**
 - Today the game tells you the exact salary a player signs for, has a button that fills it in, and forgets every offer he refuses. There is nothing to negotiate.
@@ -32,6 +32,13 @@ Status: **design for review. No game code changed.** Branch `claude/contract-neg
 - **Merged into main on 2026-11-29.**
 - **Carried over from the old tab (2026-11-29):** the picker is Offer | Cap | Analysis. Cap is the old full cap table for the offer in the builder; Analysis is the old panel (Ability, Contracts, Succession, If He Leaves), both drawn by the game's existing extension functions across the centre and right columns. The room action sends their data as `panels`, without the old price fields.
 - **Still to do:** no comparable-deal dots (the server sends none yet); a player who waits for free agency still shows a range chart; accepting an incoming AI offer or a Finder deal that breaks a promise was not played (the Builder path was); June re-signing and open-market talks; short talks for small deals; tuning against AI prices. ("Every team is Strong" was checked and is accurate for Hart and McBride.)
+
+## Free-agent talks: build state (2026-11-29)
+
+- **Built:** engine (`contract_talks_fa.py`, kinds in `contract_talks.py`, hooks in `play.py` and `app_actions.py`, action `contract_talks_quote`) and screen (the Contract talks tab replaces the signing page for your own free agents in June and unrestricted free agents on the market; picker Offer | Paid | Cap | Other; "How you pay", salary path and guarantee in the builder; leave on the table and withdraw; rivals as interest levels in the tab, the room's table and its rival list).
+- **Checked:** browser tests 512 run, 511 pass, 1 skipped; core Python set plus the talks and free-agency modules pass; a market day with no user talks is unchanged. Played on a copy of the Boston save: Garza re-signed in June through talks; Gray's standing bid won on market day 3 (engine run); a standing bid placed and shown in the browser.
+- **Not seen in play:** an outside free agent's standing bid winning or losing (Boston can only pay outsiders the minimum in the test save); "He signed with X" and "He will test the market" were drawn from test data, not reached.
+- **Known gaps:** a talks view takes about 1.6 to 2.7 s on a large save (the old room about 1 s); the first view after loading about 9 s; day-one market prices are 120-125% of ask so most lengths read "Not today"; June's "tests the market" ending is never visible because the market opens in the same step; restricted free agents and near-minimum players keep the old signing page (which still shows an exact price).
 
 ## Objective and boundaries
 
@@ -255,6 +262,36 @@ Four made-up agencies, assigned to each player by a fixed rule from his id so he
 6. In the free-agent room, rival bids will show the team and an interest level, not the exact salary. This changes an existing screen and is not built in the first pass.
 7. The parked price bugs are fixed inside the new rule (2.3): no fixed discount, and the pay-cut bar applies to you.
 8. AI teams keep their current rules (3.1).
+
+### 2.14 Free agents: the June window and the open market (design, 2026-11-29)
+
+The same screen and the same rules as extensions (range, patience, openings, counters, promises, endings), with the differences below. The user asked for this to be built; the choices marked "my choice" are mine and reversible.
+
+**Who gets talks.** Your own free agents in the June re-signing window, and unrestricted free agents on the open market. These keep the current signing page for now (my choice): a player who asks for about his minimum salary (one click is enough), another team's restricted free agent (offer sheets have their own rules), and two-way, camp and sign-and-trade deals.
+
+**The June window (only you may talk to him).**
+- One-on-one, like an extension. His asking price is his free-agent market ask.
+- His number: the ask moved by your team's pull (88% to 104%) and his leverage (up to 6% either way). There is no pay-cut bar: he is a free agent and the market sets his price. Today every one of your free agents signs at 90% of his ask; that fixed floor goes.
+- Leverage reads the teams likely to bid when the market opens.
+- Answers come the same day or the next. The window is short, and on its last day he answers at once.
+- **If talks end without a deal, or the window closes, he tests the market.** You keep his Bird rights and can bid there. A lowball in June carries over: he starts the market with less patience for you.
+
+**The open market (rivals are bidding).**
+- His number today is the price the game already uses for the market: what your offer must reach to clear today's bar and beat the best rival bid. The math is unchanged; it is hidden behind the range. The bar drops each day, so his number and the range move each morning.
+- An offer at or above his number **signs on the spot**, as today.
+- An offer in his range but under his number gets a counter, good for today only.
+- **You can leave an offer on the table overnight.** It becomes a live bid, holds your cap room, and is settled at the end of the day by the same rule as rival bids. Because his bar drops daily, an offer refused today can win tonight or tomorrow, unless a rival gets there first. You can withdraw it.
+- When no salary would win him today (a rival leads by too much, or it is too early), the screen says "Not today" with the reason; you can still leave an offer standing.
+- **Rivals are shown as a team and an interest level, never a salary** (the user's note on the mock-up). Each new rival bid is a line in the thread ("Miami has made an offer"). The free-agent room's table and its Rival bids tab change the same way.
+- **He can sign elsewhere.** The thread says so and talks end: "He signed with Miami."
+- Patience: reaching Done ends talks with you for the summer. Reopening rows: a clear overpay (15% over the top of his last range) is always heard; if his market dries up (no rival bids and his ask has fallen a tenth) he calls you.
+- How you pay (cap room, an exception, Bird rights) is chosen in the offer builder as today, and every offer is checked against the same cap rules.
+
+**Promises** are the same three. Minutes and no-trade count toward what the offer is worth to him.
+
+**Endings and morale** are the same, plus "signed elsewhere". A player who joins you happy starts with higher contract satisfaction; the agency relationship moves as with extensions.
+
+**AI teams** bid exactly as they do now. A standing offer from you is one more live bid in the market, which the market rules already allow for (the text-mode game has always worked this way).
 
 ### 2.13 Paper check
 

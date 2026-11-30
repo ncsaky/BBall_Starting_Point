@@ -147,9 +147,32 @@ PHRASES: dict[str, tuple[str, ...]] = {
     "promise_broken": ("He was promised {minutes} minutes and has not had them two months running. He feels the promise is broken.",),
     "cap_blocked": ("He wants more than your cap lets you pay at {years}.",),
     "ask_broken": ("We have nothing to tell you about what he wants.",),
+    "not_today": ("He won't sign anything today. {reason}", "Not today. {reason}"),
+    "tests_market": ("He is going to test the market.", "We'll see what the market says."),
+    "you_leave": ("We'll leave our offer on the table.", "Our offer stands."),
+    "bid_standing": ("He'll weigh it with the others tonight.", "Noted. He'll decide with the other offers."),
+    "you_withdraw": ("We're taking our offer back.", "We withdraw our offer."),
+    "bid_withdrawn": ("Understood.", "Noted."),
+    "bid_blocked": ("Your offer could not stand: {reason}",),
+    "signed_elsewhere": ("He signed with {team}.",),
+    "market_closed": ("The first wave of free agency is over.",),
+    "fa_signed_happy": ("He's coming. He wanted this.", "We have a deal. He is excited."),
+    "fa_signed_grudging": ("He'll sign.", "We have a deal."),
+    "dried_up": ("Nobody else is calling. He would like to talk again.",),
 }
 
 MIN_LABEL_YEARS = 5
+FREE_AGENT_KINDS = frozenset({"re_signing", "free_agent"})
+KIND_LABELS = {"extension": "Extension", "re_signing": "Re-signing", "free_agent": "Free agent"}
+# Endings after which no move is possible (the player has gone elsewhere or the window has passed).
+CLOSED_ENDINGS = frozenset({"tests_market", "signed_elsewhere", "market_closed", "deadline"})
+ENDING_WORDS = {"tests_market": "He is testing the market. Talk to him there.",
+                "signed_elsewhere": "He has signed with another team.",
+                "market_closed": "The first wave of free agency is over.",
+                "deadline": "His extension window has closed."}
+JUNE_LOWBALL_CARRY = 12.0       # patience he starts the market with less of, for each lowball you made in June
+JUNE_LOWBALL_CARRY_MAX = 24.0
+OUTSIDE_RANGE_WIDTH = 0.22      # of his ask, free agents who were not yours
 FACTS_VIEW_KEYS = ("factors", "priorities", "coach_minutes", "security_pct", "max_aav_by_path", "played_mpg",
                    "season_minutes", "season_games")
 
@@ -291,11 +314,13 @@ def _bump_morale(save: dict[str, Any], player_id: str, **deltas: float) -> None:
         morale[key] = round(_clamp(float(morale.get(key, 55.0)) + float(delta), 0.0, 100.0), 2)
 
 
-def current_record(save: dict[str, Any], team_id: str, player_id: str, today: str) -> dict[str, Any] | None:
+def current_record(save: dict[str, Any], team_id: str, player_id: str, today: str, kind: str | None = None) -> dict[str, Any] | None:
     """The talks record for this player this season (a finished record from an earlier season does not count)."""
     record = ((save.get(BOOK_KEY) or {}).get("talks") or {}).get(talks_key(team_id, player_id))
     if not record:
         return None
+    if kind is not None and (record.get("kind") or "extension") != kind and record.get("status") in {"signed", "over", "before"}:
+        return None                                   # June talks are done and the market talks are new ones
     if int(record.get("season") or 0) != season_start_year(today) and record.get("status") in {"signed", "over"}:
         return None
     return record
@@ -530,6 +555,14 @@ def _talks_seed(facts: dict[str, Any], season: int, attempt: int) -> tuple:
     return ("talks", facts.get("seed"), facts["player_id"], facts["team_id"], season, attempt)
 
 
+def band(number: float, ask: float, width_share: float, position: float) -> tuple[float, float]:
+    """The range around his number: ``width_share`` of his ask (or of his number when that is larger) wide, his number
+    ``position`` of the way up."""
+    width = width_share * max(ask, number)
+    low = max(MINIMUM_AAV, number - position * width)
+    return low, max(number, low + width)
+
+
 def new_record(facts: dict[str, Any], today: str, attempt: int) -> dict[str, Any]:
     """A fresh talks record (status "before"), with his hidden number per length, range and patience."""
     season = season_start_year(today)
@@ -545,25 +578,37 @@ def new_record(facts: dict[str, Any], today: str, attempt: int) -> dict[str, Any
     rel = int(facts.get("relationship") or 0)
     broken = bool(facts.get("relationship_broken"))
     width_factor = BROKEN_WIDTH if broken else RELATIONSHIP_WIDTH.get(rel, 1.0)
+    base_width = float(facts.get("range_width") or RANGE_WIDTH)
+    # One position for every length: the bands then move with his number, so a dearer length never looks cheaper.
+    position = POSITION_LOW + (POSITION_HIGH - POSITION_LOW) * _unit(*seed, "position")
+    market = facts.get("market_numbers")            # open market: the market's own price per length (None: not today)
+    not_today: dict[str, str] = {}
     for years in range(1, MIN_LABEL_YEARS + 1):
         if years in closed:
             continue
-        number = max(ask * share * (1.0 + lev_pct) * length_factor(facts, years), bar, MINIMUM_AAV)
-        width = RANGE_WIDTH * max(ask, number) * width_factor
-        # One position for every length: the bands then move with his number, so a dearer length never looks cheaper.
-        position = POSITION_LOW + (POSITION_HIGH - POSITION_LOW) * _unit(*seed, "position")
-        low = max(MINIMUM_AAV, number - position * width)
+        if market is not None:
+            value = market.get(str(years))
+            if value is None:
+                not_today[str(years)] = str(facts.get("not_today_reason") or "No salary wins him today.")
+                continue
+            number = max(float(value), MINIMUM_AAV)
+        else:
+            number = max(ask * share * (1.0 + lev_pct) * length_factor(facts, years), bar, MINIMUM_AAV)
+        low, high = band(number, ask, base_width * width_factor, position)
         numbers[str(years)] = number
-        ranges[str(years)] = [low, max(number, low + width)]
+        ranges[str(years)] = [low, high]
     priorities = facts["priorities"]
     morale = facts.get("morale") or {}
     patience = (74.0 + (priorities.get("patience", 55.0) - 55.0) * 0.6
                 + (float(morale.get("contract_satisfaction", 55.0)) - 55.0) * 0.3
                 + (float(morale.get("role_satisfaction", 55.0)) - 55.0) * 0.2
                 + (BROKEN_PATIENCE if broken else RELATIONSHIP_PATIENCE.get(rel, 0.0)) + (_unit(*seed, "patience") * 16.0 - 8.0)
-                - float(facts.get("fuse") or 0.0))
+                - float(facts.get("fuse") or 0.0) - float(facts.get("patience_carry") or 0.0))
     patience = round(_clamp(patience, 40.0, 95.0), 3)   # he never starts Short (the one-warning rule)
     return {
+        "kind": facts.get("kind") or "extension", "position": position, "width": base_width * width_factor,
+        "not_today": not_today, "market_day": facts.get("market_day"), "calendar_end": facts.get("calendar_end"),
+        "refreshed_on": today if market is not None else None, "rivals_seen": list(facts.get("rival_team_ids") or []),
         "key": talks_key(facts["team_id"], facts["player_id"]), "player_id": facts["player_id"],
         "team_id": facts["team_id"], "team_abbrev": facts.get("team_abbrev"), "player_name": facts.get("name"),
         "season": season, "attempt": attempt, "opened": None, "status": "before", "stance": None,
@@ -585,7 +630,7 @@ def new_record(facts: dict[str, Any], today: str, attempt: int) -> dict[str, Any
 
 
 # ---------------------------------------------------------------------------------------------- offers and worth
-def normalize_terms(raw: dict[str, Any] | None) -> dict[str, Any]:
+def normalize_terms(raw: dict[str, Any] | None, default_path: str = "flat") -> dict[str, Any]:
     """Terms from the screen: {aav_millions | aav, years, salary_path, option, guaranteed,
     promises: {minutes, no_trade} | ["No-trade this season", "Player option", "Minutes"], minutes}."""
     from .contract_terms import normalize_option, normalize_path
@@ -609,11 +654,17 @@ def normalize_terms(raw: dict[str, Any] | None) -> dict[str, Any]:
     return {
         "aav": round(float(raw.get("aav_millions", raw.get("aav")) or 0.0), 2),
         "years": int(raw.get("years") or 0),
-        "salary_path": normalize_path(raw.get("salary_path"), "flat"),
+        "salary_path": normalize_path(raw.get("salary_path"), default_path),
         "option": option,
         "guaranteed": guaranteed,
         "promises": {"minutes": minutes, "no_trade": no_trade},
     }
+
+
+def default_path(facts: dict[str, Any]) -> str:
+    """The salary path an offer has when the screen sends none: flat for extensions (their reference shape), rising
+    for free agents (theirs: what AI bids offer)."""
+    return "rising" if facts.get("kind") in FREE_AGENT_KINDS else "flat"
 
 
 def terms_problem(facts: dict[str, Any], record: dict[str, Any], terms: dict[str, Any]) -> str | None:
@@ -634,6 +685,8 @@ def terms_problem(facts: dict[str, Any], record: dict[str, Any], terms: dict[str
         return problem
     path_limits = (facts.get("max_aav_by_path") or {}).get(terms["salary_path"]) or {}
     maximum = float(path_limits.get(str(years)) or 0.0)
+    if not maximum:
+        return f"Your cap does not let you pay him anything at {NUMBER_WORDS.get(years, years)}."
     if terms["aav"] < MINIMUM_AAV or terms["aav"] > maximum + 0.001:
         return f"The first-year salary must be between $1.8M and ${maximum:.1f}M for {years} year(s) on this salary path."
     minutes = terms["promises"].get("minutes")
@@ -692,6 +745,8 @@ def standing_counter(record: dict[str, Any], years: int, today: str) -> dict[str
 
 
 def final_discount(record: dict[str, Any]) -> float:
+    if record.get("kind") == "free_agent":
+        return 0.0                                    # the market's price is the market's: no discount on a final offer
     patience = float(record["hidden"]["patience"])
     weak = max(_clamp((HAPPY_PATIENCE - patience) / 40.0, 0.0, 1.0), _clamp((0.5 - float(record.get("leverage") or 0.5)) / 0.4, 0.0, 1.0))
     return FINAL_DISCOUNT_MAX * weak
@@ -732,13 +787,19 @@ def decide(record: dict[str, Any], facts: dict[str, Any], terms: dict[str, Any],
 def _counter_until(record: dict[str, Any], today: str) -> str:
     """The last day his counter stands: COUNTER_DAYS from today, or his extension deadline if that comes first (a
     counter is never shown as good past the day the window closes)."""
+    if record.get("kind") == "free_agent":
+        return today                                  # on the open market a counter is good for today only
     until = _plus(today, COUNTER_DAYS)
     deadline = str(record.get("deadline") or "")
     return min(until, deadline) if deadline and deadline >= today else until
 
 
 def answer_delay(record: dict[str, Any], today: str) -> int:
-    """0-3 days: his agency's pace and his patience. On his deadline day he answers at once."""
+    """0-3 days: his agency's pace and his patience. On his deadline day he answers at once. A free agent answers at
+    once: on the open market as the market does today; in the June window because the windowed game moves from the
+    draft to the market in one step, so there is no next day to answer on."""
+    if record.get("kind") in FREE_AGENT_KINDS:
+        return 0
     deadline = str(record.get("deadline") or "")
     if deadline and today >= deadline:
         return 0
@@ -809,7 +870,7 @@ def act(save: dict[str, Any], facts: dict[str, Any], move: str, payload: dict[st
     ``complete_signing``. ``agreement`` is also called for an offer that signs but is answered on a later day; that
     entry waits in the record and the daily update applies it."""
     stored = book(save)
-    record = current_record(save, facts["team_id"], facts["player_id"], today)
+    record = current_record(save, facts["team_id"], facts["player_id"], today, facts.get("kind") or "extension")
     if record is None:
         attempt_key = f"{facts['team_id']}|{facts['player_id']}|{season_start_year(today)}"
         record = new_record(facts, today, int(stored["attempts"].get(attempt_key) or 0) + 1)
@@ -821,6 +882,8 @@ def act(save: dict[str, Any], facts: dict[str, Any], move: str, payload: dict[st
         raise TalksError("He will not take a pay cut, so he waits for free agency.")
     if not facts.get("eligible") and status != "over":
         raise TalksError(str(facts.get("eligibility_reason") or "He is not extension eligible."))
+    if status == "over" and record.get("ending") in CLOSED_ENDINGS:
+        raise TalksError(ENDING_WORDS.get(record.get("ending"), "Talks are over."))
     if status == "over" and move not in {"offer", "reopen"}:
         raise TalksError("Talks are over.")
     result: dict[str, Any] = {"record": record, "sign": None}
@@ -838,7 +901,7 @@ def act(save: dict[str, Any], facts: dict[str, Any], move: str, payload: dict[st
             raise TalksError(f"Talks are on hold until {day_label(record['hold']['until'])}.")
         if status == "signed":
             raise TalksError("He has already signed.")
-        terms = normalize_terms(payload.get("terms") or payload)
+        terms = normalize_terms(payload.get("terms") or payload, default_path(facts))
         problem = terms_problem(facts, record, terms)
         if problem:
             raise TalksError(problem)
@@ -891,6 +954,8 @@ def _open(stored: dict[str, Any], record: dict[str, Any], facts: dict[str, Any],
             if record.get("deadline") and calls_on >= str(record["deadline"]):
                 calls_on = _plus(str(record["deadline"]), -1) if str(record["deadline"]) > today else None
         record["call_wait"] = {"since": today, "calls_on": calls_on, "weeks": 0}
+        if record.get("kind") == "free_agent":
+            record["call_wait"].update(calls_on=None, ask=record.get("ask_m"))   # he calls when his market dries up
 
 
 def _ask(record: dict[str, Any], facts: dict[str, Any], today: str) -> None:
@@ -940,6 +1005,12 @@ def _offer(record: dict[str, Any], facts: dict[str, Any], terms: dict[str, Any],
     record["call_wait"] = None
     _say(record, today, {"kind": "you", "text": _line(record, "you_final" if final else "you_offer"),
                          "offer": public_offer(terms), "tag": "final_offer" if final else "offer"})
+    reason = (record.get("not_today") or {}).get(str(terms["years"]))
+    if reason:
+        # The market: no salary wins him today at this length. Nothing is decided and nothing is lost.
+        record["last_offer"] = {"terms": terms, "date": today, "final": final}
+        _say(record, today, {"kind": "agent", "text": _line(record, "not_today", reason=reason), "tag": "not_today"})
+        return None
     record["last_offer"] = {"terms": terms, "date": today, "final": final, "worth_lands": how_it_lands_worth(record, terms["years"], worth)}
     answer = decide(record, facts, terms, worth, today, final=final)
     # Promises he values show you a priority you had not learned.
@@ -1103,6 +1174,11 @@ def _reveal(save: dict[str, Any] | None, record: dict[str, Any], pending: dict[s
 def _end(save: dict[str, Any] | None, record: dict[str, Any], kind: str, today: str, *, facts: dict[str, Any] | None = None) -> None:
     """On hold or over (morale and agency changes are applied by ``apply_pending_effects`` when no save is at hand)."""
     hidden = record["hidden"]
+    if record.get("kind") == "re_signing":
+        close_to_market(record, today, why="talks")      # June: talks that end without a deal send him to the market
+        return
+    if record.get("kind") == "free_agent":
+        kind = "over"                                    # the market: talks with you are over for the summer
     if kind == "hold" and int(record.get("holds") or 0) >= 1:
         kind = "over"                                    # on hold twice: talks are over
     record.update(pending=None, call_wait=None, counters={}, counter_years=None)
@@ -1119,7 +1195,7 @@ def _end(save: dict[str, Any] | None, record: dict[str, Any], kind: str, today: 
         effects = [("morale", {"contract_satisfaction": HOLD_CONTRACT})]
     else:
         record.update(status="over", ending="over", hold=None,
-                      over={"date": today, "top": {y: r[1] for y, r in record["ranges"].items()},
+                      over={"date": today, "top": {y: r[1] for y, r in record["ranges"].items()}, "ask": record.get("ask_m"),
                             "mpg": (facts or {}).get("played_mpg"), "minutes": (facts or {}).get("season_minutes"),
                             "games": (facts or {}).get("season_games"), "rounds_won": None})
         _say(record, today, {"kind": "agent", "text": _line(record, "over"), "tag": "over"})
@@ -1127,6 +1203,37 @@ def _end(save: dict[str, Any] | None, record: dict[str, Any], kind: str, today: 
     record.setdefault("effects", []).extend([{"type": t, "value": v, "date": today} for t, v in effects])
     if save is not None:
         apply_pending_effects(save, record)
+
+
+def close_to_market(record: dict[str, Any], today: str, *, why: str) -> None:
+    """June talks without a deal: he tests the market (no morale change by itself). His June lowballs stay on the
+    record and cost him patience for you when market talks open (JUNE_LOWBALL_CARRY)."""
+    if record.get("status") == "signed":
+        return
+    record.update(status="over", ending="tests_market", pending=None, counters={}, counter_years=None,
+                  call_wait=None, hold=None, closed_by=why,
+                  carry_lowballs=int(record.get("lowballs") or 0))
+    _say(record, today, {"kind": "agent", "text": _line(record, "tests_market"), "tag": "tests_market"})
+
+
+def window_closed(save: dict[str, Any], team_id: str, today: str) -> None:
+    """The June re-signing window has closed (the market opens): the team's June talks without a deal close as "he
+    tests the market". A no-op without talks."""
+    stored = save.get(BOOK_KEY)
+    if not stored:
+        return
+    for record in (stored.get("talks") or {}).values():
+        if record.get("kind") == "re_signing" and record.get("team_id") == team_id and \
+                record.get("status") in {"open", "waiting", "on-hold", "before"}:
+            close_to_market(record, today or str(record.get("last_update") or ""), why="window")
+
+
+def june_carry(save: dict[str, Any], team_id: str, player_id: str) -> float:
+    """Patience a free agent starts market talks with you without, for lowballs in June talks this summer."""
+    record = ((save.get(BOOK_KEY) or {}).get("talks") or {}).get(talks_key(team_id, player_id)) or {}
+    if record.get("kind") != "re_signing" or record.get("ending") != "tests_market":
+        return 0.0
+    return min(JUNE_LOWBALL_CARRY_MAX, JUNE_LOWBALL_CARRY * int(record.get("carry_lowballs") or 0))
 
 
 def apply_pending_effects(save: dict[str, Any], record: dict[str, Any]) -> None:
@@ -1154,7 +1261,9 @@ def complete_signing(save: dict[str, Any], team_id: str, player_id: str, sign: d
     terms = sign["terms"]
     kind = sign.get("kind") or "grudging"
     record.update(status="signed", ending=kind, pending=None, call_wait=None, hold=None, counters={}, counter_years=None)
-    text = _line(record, "over_heard") if sign.get("heard") else _line(record, "sign_happy" if kind == "happy" else "sign_grudging")
+    free_agent = record.get("kind") in FREE_AGENT_KINDS
+    happy_line, grudging_line = ("fa_signed_happy", "fa_signed_grudging") if free_agent else ("sign_happy", "sign_grudging")
+    text = _line(record, "over_heard") if sign.get("heard") else _line(record, happy_line if kind == "happy" else grudging_line)
     _say(record, today, {"kind": "agent", "text": text, "offer": public_offer(terms), "tag": "signed"})
     contract = (save.get("contract_overrides") or {}).get(player_id) or {}
     start = str((save.get("contract_overrides") or {}).get(player_id, {}).get("start_season") or "")
@@ -1178,7 +1287,8 @@ def complete_signing(save: dict[str, Any], team_id: str, player_id: str, sign: d
         morale = {"player": round(GRUDGING_CONTRACT / 15.0, 2), "locker": 0.0}
     record.setdefault("effects", []).extend([{"type": t, "value": v, "date": today} for t, v in effects])
     line = contract_words(terms["aav"], terms["years"]) + (f" · {minutes} minutes promised" if minutes is not None else "")
-    record["outcome"] = {"kind": kind, "headline": "EXTENSION SIGNED", "line": line,
+    headline_word = {"re_signing": "RE-SIGNED", "free_agent": "SIGNED"}.get(record.get("kind"), "EXTENSION SIGNED")
+    record["outcome"] = {"kind": kind, "headline": headline_word, "line": line,
                          "quote": "This is where I want to be." if kind == "happy" else "He signs. He thinks he left money on the table.",
                          "morale": morale, "fuse": kind != "happy"}
     apply_pending_effects(save, record)
@@ -1217,10 +1327,15 @@ def daily_update(canonical: dict[str, Any] | None, save: dict[str, Any], day: st
     promises = [p for p in stored.get("promises") or [] if p.get("status") == "live"]
     if not live and not promises:
         return
+    context: dict[str, Any] = {}                     # the free-agent market's league view, built once if needed
     for record in live:
         if str(record.get("last_update") or "") >= day:
             continue
-        _record_day(canonical, save, record, day, apply_agreement)
+        if record.get("kind") == "free_agent":
+            from .contract_talks_fa import market_day
+            market_day(canonical, save, record, day, context)
+        else:
+            _record_day(canonical, save, record, day, apply_agreement)
         record["last_update"] = day
     if promises:
         _promise_day(save, promises, day)
@@ -1230,6 +1345,11 @@ def _record_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: 
                 apply_agreement: Callable[[dict[str, Any], dict[str, Any], str], dict[str, Any]] | None) -> None:
     deadline = str(record.get("deadline") or "")
     last = str(record.get("last_update") or day)
+    if record.get("kind") == "re_signing":
+        # June: answers come at once; the window's last day is his deadline, and then he tests the market.
+        if deadline and day > deadline and record.get("status") in {"open", "waiting", "on-hold", "before"}:
+            close_to_market(record, day, why="window")
+        return
     pending = record.get("pending")
     if pending and str(pending.get("due") or "") <= day:
         if pending["answer"]["result"] == "sign":
@@ -1289,8 +1409,8 @@ def _his_call(record: dict[str, Any], day: str) -> None:
     number = float(record["hidden"]["numbers"][years])
     low, high = record["ranges"][years]
     worth = number + 0.35 * (high - number)
-    terms = {"aav": round_up(worth), "years": int(years), "salary_path": "flat", "option": "none", "guaranteed": True,
-             "promises": {"minutes": None, "no_trade": False}}
+    terms = {"aav": round_up(worth), "years": int(years), "salary_path": "rising" if record.get("kind") in FREE_AGENT_KINDS else "flat",
+             "option": "none", "guaranteed": True, "promises": {"minutes": None, "no_trade": False}}
     record["counters"][years] = {"worth": worth, "aav": terms["aav"], "terms": terms, "until": _counter_until(record, day), "date": day}
     record["counter_years"] = int(years)
     record["ranges"][years] = [low, max(number, worth)]
@@ -1581,6 +1701,21 @@ def come_back_rows(record: dict[str, Any], facts: dict[str, Any], save: dict[str
     """What would bring him back after talks are over, each row checked against the save."""
     over = record.get("over") or {}
     rows = []
+    if record.get("kind") == "free_agent":
+        years = str(record.get("counter_years") or record.get("preferred_years"))
+        top = float((over.get("top") or {}).get(years) or (record["ranges"].get(years) or [0, 0])[1])
+        if not top and (over.get("top") or {}):
+            years, top = next(iter(sorted(over["top"].items())))
+            top = float(top)
+        overpay = round_up(top * (1.0 + OVERPAY_REOPEN)) if top else None
+        rows.append({"key": "overpay", "label": "A clear overpay",
+                     "now": f"{money(overpay)} or more" if overpay else "Not today", "met": False,
+                     "action": ({"label": "Make that offer", "call": "offer",
+                                 "arg": {"aav": overpay, "years": int(years), "promises": [], "minutes": None}} if overpay else None)})
+        rows.append({"key": "market", "label": "His market dries up",
+                     "now": "No other offers and his asking price down a tenth: he would call you",
+                     "met": bool(record.get("called_back")), "action": None})
+        return rows
     games_then, minutes_then = int(over.get("games") or 0), float(over.get("minutes") or 0.0)
     games_now, minutes_now = int(facts.get("season_games") or 0), float(facts.get("season_minutes") or 0.0)
     mpg_then = over.get("mpg") or facts.get("coach_minutes") or 0.0
@@ -1652,6 +1787,9 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
             low, high = public_range(record, years)
             state = "preferred" if record.get("stated_ask") and years == int(record["preferred_years"]) else "open"
             by_years.append({"years": years, "low": low, "high": high, "state": state})
+        elif str(years) in (record.get("not_today") or {}):
+            by_years.append({"years": years, "low": None, "high": None, "state": "not_today",
+                             "reason": record["not_today"][str(years)]})
         else:
             by_years.append({"years": years, "low": None, "high": None, "state": "no",
                              "reason": (record.get("closed") or {}).get(str(years), "Not interested")})
@@ -1705,7 +1843,8 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
                   "ask": {"aav": round_up(float(stated["worth"])), "years": int(stated["years"])} if stated else None,
                   "byYears": by_years, "suitors": list(display.get("suitors") or []),
                   "comparables": list(display.get("comparables") or [])},
-        "calendar": _calendar(record, today, waiting, counter, hold, facts.get("start_season")),
+        "calendar": (_market_calendar(record, today, counter) if record.get("kind") in FREE_AGENT_KINDS
+                     else _calendar(record, today, waiting, counter, hold, facts.get("start_season"))),
         "replacement": display.get("replacement"),
         "deal": {"rows": record["signed"]["rows"], "promises": record["signed"]["promises"]} if status == "signed" and record.get("signed") else None,
         "payroll": None,
@@ -1717,8 +1856,44 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
         "maxAavByPath": facts.get("max_aav_by_path") or {},
         "waitsForFreeAgency": bool(record.get("waits_for_free_agency")),
         "ending": record.get("ending"),
+        # Free agents (CONTRACT-TALKS slice 4).
+        "kind": record.get("kind") or "extension",
+        "kindLabel": KIND_LABELS.get(record.get("kind") or "extension", "Extension"),
+        "rivals": list(display.get("rivals") or []) if record.get("kind") == "free_agent" else [],
+        "notToday": (next(iter(record["not_today"].values())) if record.get("not_today") and not record["ranges"] else None),
+        "standingBid": ({**public_offer(record["bid"]["terms"]), "since": day_label(record["bid"]["date"]), "sinceDate": record["bid"]["date"]}
+                        if record.get("bid") else None),
+        "market": ({"day": facts.get("market_day"), "dayCount": facts.get("market_day_count"),
+                    "waveEnds": day_label(record.get("calendar_end")), "waveEndsDate": record.get("calendar_end")}
+                   if record.get("kind") == "free_agent" else None),
+        "signedWith": record.get("signed_with"),
     }
     return talks
+
+
+def _market_calendar(record: dict[str, Any], today: str, counter: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Free agents: June talks show today, the window's last day and the day the market opens; market talks show
+    today and the day the first wave of free agency ends."""
+    start = str(record.get("opened") or today)
+    end = str(record.get("calendar_end") or today)
+    if end < today:
+        end = today
+    span = max(1, (_day(end) - _day(start)).days)
+    at = lambda d: round(_clamp((_day(d) - _day(start)).days / span * 100.0, 0.0, 100.0), 1)
+    items = [{"label": day_label(today), "at": at(today), "tone": "today"}]
+    if record.get("kind") == "re_signing":
+        deadline = str(record.get("deadline") or "")
+        if deadline and deadline >= today:
+            items.append({"label": "Window closes today" if deadline == today else f"{day_label(deadline)} window closes",
+                          "at": at(deadline), "tone": "due"})
+        if end > deadline:
+            items.append({"label": f"{day_label(end)} market opens", "at": at(end), "tone": "info"})
+    else:
+        if counter and counter.get("until") == today:
+            items[0]["label"] = f"{day_label(today)} (counter today only)"
+        if end > today:
+            items.append({"label": f"{day_label(end)} first wave ends", "at": at(end), "tone": "due"})
+    return items
 
 
 def _cap_rows(rows: list[dict[str, Any]], record: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1761,8 +1936,19 @@ def _calendar(record: dict[str, Any], today: str, waiting: dict[str, Any] | None
 
 def allowed_moves(record: dict[str, Any], today: str) -> list[str]:
     status = record.get("status")
-    if record.get("waits_for_free_agency"):
+    if record.get("waits_for_free_agency") or record.get("ending") in CLOSED_ENDINGS:
         return []
+    if record.get("kind") == "free_agent" and status in {"open", "on-hold", "over"}:
+        moves = list(_base_moves(record, today, status))
+        if status == "open" and record.get("last_offer"):
+            moves.append("leave_on_table")
+        if record.get("bid"):
+            moves.append("withdraw")
+        return moves
+    return _base_moves(record, today, status)
+
+
+def _base_moves(record: dict[str, Any], today: str, status: str | None) -> list[str]:
     if status == "before":
         return ["open", "offer", "final_offer"]
     if status == "open":
@@ -1788,6 +1974,11 @@ def _headline(record: dict[str, Any], facts: dict[str, Any], counter: dict[str, 
                 "He will not take a pay cut, so he waits for free agency.")
     closes_today = str(record.get("deadline") or "") == today
     if status == "before":
+        if record.get("kind") == "re_signing" and closes_today:
+            return None, "Only you can talk to him until tonight. I would start by asking him what he wants."
+        if record.get("kind") == "free_agent":
+            return None, ("Other teams are bidding. I would start by asking him what he wants." if (facts.get("display") or {}).get("rivals")
+                          else "I would start by asking him what he wants.")
         return None, ("His extension window closes tonight." if closes_today else "I would start by asking him what he wants.")
     if status == "waiting":
         return {"text": "Waiting for his answer", "tone": "warn"}, "Nothing to do until he answers."
@@ -1799,6 +1990,16 @@ def _headline(record: dict[str, Any], facts: dict[str, Any], counter: dict[str, 
     if status == "signed":
         kind = record.get("ending")
         return {"text": "Signed", "tone": "good"}, ("That is a good deal for both sides." if kind == "happy" else "He may remember this at the next one.")
+    if status == "over" and record.get("ending") == "tests_market":
+        return {"text": "He is testing the market", "tone": "warn"}, "You keep his Bird rights. You can bid for him when the market opens."
+    if status == "over" and record.get("ending") == "signed_elsewhere":
+        team = record.get("signed_with") or {}
+        return ({"text": f"He signed with {team.get('name') or team.get('abbrev') or 'another team'}", "tone": "bad"},
+                "He is gone. There are other players on the market.")
+    if status == "over" and record.get("ending") == "market_closed":
+        return {"text": "The first wave is over", "tone": "warn"}, "He can still be signed from the free-agent page."
+    if status == "over" and record.get("kind") == "free_agent":
+        return {"text": "Talks are over", "tone": "bad"}, "He will not talk to you again this summer unless something changes."
     if status == "over":
         if record.get("ending") == "deadline":
             return {"text": "His extension window has closed", "tone": "bad"}, "He can be re-signed when his contract ends."
@@ -1809,8 +2010,18 @@ def _headline(record: dict[str, Any], facts: dict[str, Any], counter: dict[str, 
                 "Another low offer will end the talks." if record.get("lowballs") else "He is close to stepping away.")
     if record.get("call_wait"):
         return {"text": "Waiting for his call", "tone": "warn"}, "He may call if his market cools. Each week of silence wears on him."
+    if record.get("kind") == "free_agent":
+        if record.get("bid"):
+            return {"text": "Your offer is on the table", "tone": "accent"}, "It is settled tonight with the other offers. You can still change it."
+        if record.get("not_today") and not record["ranges"]:
+            return {"text": "Not today", "tone": "warn"}, next(iter(record["not_today"].values()))
+        if counter:
+            return {"text": "His counter is on the table", "tone": "accent"}, "His counter is good for today only."
+        return {"text": "Your turn", "tone": "accent"}, "The top of the range signs him today."
     if counter:
         return {"text": "His counter is on the table", "tone": "accent"}, f"His counter stands until {day_label(counter['until'])}."
+    if record.get("kind") == "re_signing" and closes_today:
+        return {"text": "Your turn", "tone": "accent"}, "The window closes today. The top of the range will sign him."
     return {"text": "Your turn", "tone": "accent"}, "The top of the range will sign him."
 
 

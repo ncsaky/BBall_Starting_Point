@@ -1054,11 +1054,8 @@ def simulate_ai_trades(canonical: dict[str, Any] | Any, from_date: str, through_
             # Date-level execution has fewer slots than search. Joint deals
             # compete on approved value, rather than being starved at the end.
             proposals.sort(key=lambda c: (-float(c.get('combined_score') or 0), c['proposal']['id']))
-    proposals = [
-        prepare_ai_trade_candidate(evaluation_snapshots.get(candidate['proposal']['id'], canonical), candidate,
-                                   seed=seed, date=through_date, config=config)
-        for candidate in proposals
-    ]
+    proposals = prepare_retained_offers(canonical, proposals, evaluation_snapshots, diagnostics, seed=seed,
+                                        date=through_date, config=config)
     return {
         "from_date": from_date,
         "through_date": through_date,
@@ -1423,11 +1420,8 @@ def target_driven_ai_trades(canonical: dict[str, Any], from_date: str, through_d
                     reserved |= keys
                 if len(proposals) >= limit:
                     break
-    proposals = [
-        prepare_ai_trade_candidate(evaluation_snapshots.get(candidate['proposal']['id'], canonical), candidate,
-                                   seed=seed, date=through_date, config=config)
-        for candidate in proposals
-    ]
+    proposals = prepare_retained_offers(canonical, proposals, evaluation_snapshots, diagnostics, seed=seed,
+                                        date=through_date, config=config)
     user_offers = [prepare_ai_trade_candidate(canonical, offer, seed=seed, date=through_date, config=config)
                    for offer in user_offers]
     from .front_office import with_market_reasons
@@ -2000,10 +1994,31 @@ def protected_pick_fallback_is_distinct(primary: dict[str, Any] | None, fallback
     )
 
 
+def agreed_protected_pick_obligation(canonical_or_save: dict[str, Any], term: dict[str, Any]) -> dict[str, Any] | None:
+    """The league's own live record of this protection, if it was agreed before (a real-life protection loaded at
+    startup, or one made in an earlier trade). Matches id, pick and range, so a new term can't borrow an old id."""
+    from .pick_rules import protection_bounds
+
+    if term.get("type") != "protected_pick" or not term.get("id"):
+        return None
+    for obligation in canonical_or_save.get("pick_obligations") or []:
+        if (obligation.get("id") != term.get("id") or obligation.get("type") != "protected_pick"
+                or obligation.get("primary_pick_id") != term.get("primary_pick_id")
+                or obligation.get("status", "active") not in {"active", "pending_resolution"}):
+            continue
+        try:
+            if protection_bounds(obligation) == protection_bounds(term):
+                return obligation
+        except ValueError:
+            return None
+    return None
+
+
 def pick_obligation_validation_errors(canonical_or_save: dict[str, Any], proposal: dict[str, Any] | None, term: dict[str, Any], *,
                                       new_term: bool = True) -> list[str]:
     """``new_term``: a condition being attached in a trade now (the league's protection limits apply). Pass False when
-    checking a condition that already exists, which keeps whatever range it was agreed with."""
+    checking a condition that already exists, which keeps whatever range it was agreed with. A term the league already
+    holds as an agreed protection counts as existing either way."""
     if not term or term.get("type") in {None, "unprotected"}:
         return []
     errors: list[str] = []
@@ -2012,6 +2027,14 @@ def pick_obligation_validation_errors(canonical_or_save: dict[str, Any], proposa
     locked = set(canonical_or_save.get("locked_pick_assets") or [])
     if term.get("type") == "protected_pick":
         from .pick_rules import new_protection_issue, protection_bounds
+
+        agreed = agreed_protected_pick_obligation(canonical_or_save, term)
+        own_fallback_ids = set((agreed or {}).get("fallback_pick_ids") or [])
+        if agreed:
+            # Old protections keep their range (Miami's real 2027 top-14), and their fallback is locked by themselves.
+            new_term = False
+            term = {**term, "_existing_fallback_pick_ids": [*(term.get("_existing_fallback_pick_ids") or []),
+                                                           *(agreed.get("fallback_pick_ids") or [])]}
 
         try:
             protection_bounds(term)
@@ -2057,7 +2080,7 @@ def pick_obligation_validation_errors(canonical_or_save: dict[str, Any], proposa
                 errors.append("protected pick fallback cannot be earlier than the primary pick")
             if fallback_id in locked and fallback_id not in set(term.get("_existing_fallback_pick_ids") or []):
                 errors.append(f"fallback pick {fallback_id} is already locked")
-            if fallback.get("_obligation_locked"):
+            if fallback.get("_obligation_locked") and fallback_id not in own_fallback_ids:
                 errors.append(f"fallback pick {fallback_id} is already locked")
         return sorted(dict.fromkeys(errors))
     if term.get("type") == "pick_swap":
@@ -4536,6 +4559,41 @@ def candidate_from_decision(report: dict[str, Any]) -> dict[str, Any]:
         if key in report:
             candidate[key] = deepcopy(report[key])
     return candidate
+
+
+def offer_evaluation_league(canonical: dict[str, Any], candidate: dict[str, Any],
+                            snapshot: dict[str, Any]) -> dict[str, Any] | None:
+    """The league a kept two-team offer is priced against: `snapshot`, unless the offer grants a new pick swap that
+    `snapshot` does not hold. Offers changed after they were first priced (a salary leg added, a counter, a deal
+    completed from a near miss) were stored with the plain league, and pricing one that still carried its new swap
+    stopped the whole day with "No pick swap found" (seen at a trade deadline in season 3 of a hands-off run,
+    S2-READINESS 2026-11-29). The league is then rebuilt from the offer's own pick terms; None when even that does not
+    hold the swap, so the caller drops the offer. Multi-team offers turn swaps back into picks themselves."""
+    proposal = candidate.get('proposal') or {}
+    if proposal.get('transfers'):
+        return snapshot
+    wanted = {str(asset.get('id') or asset.get('value') or '') for asset in trade_assets(proposal)
+              if str(asset.get('kind') or '').lower() == 'pick_swap'} - {''}
+    if all(pick_swap_by_id(snapshot, swap_id) for swap_id in wanted):
+        return snapshot
+    rebuilt = canonical_with_pending_pick_terms(canonical, candidate.get('pick_obligation_terms'))
+    return rebuilt if all(pick_swap_by_id(rebuilt, swap_id) for swap_id in wanted) else None
+
+
+def prepare_retained_offers(canonical: dict[str, Any], proposals: list[dict[str, Any]],
+                            evaluation_snapshots: dict[str, dict[str, Any]], diagnostics: dict[str, Any], *,
+                            seed: int, date: str | None, config: Any) -> list[dict[str, Any]]:
+    """prepare_ai_trade_candidate for each kept offer against the league it was priced in (offer_evaluation_league);
+    an offer whose new pick swap no league holds is dropped and counted, not allowed to stop the day."""
+    prepared = []
+    for candidate in proposals:
+        league = offer_evaluation_league(canonical, candidate,
+                                         evaluation_snapshots.get(candidate['proposal']['id'], canonical))
+        if league is None:
+            diagnostics['unpriced_swap_offers'] = int(diagnostics.get('unpriced_swap_offers') or 0) + 1
+            continue
+        prepared.append(prepare_ai_trade_candidate(league, candidate, seed=seed, date=date, config=config))
+    return prepared
 
 
 def prepare_ai_trade_candidate(
