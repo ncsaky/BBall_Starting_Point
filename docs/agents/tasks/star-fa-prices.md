@@ -1,6 +1,6 @@
 # STAR-FA-PRICES: stars signing for about $16M; one market-based extension price
 
-Progress: 5/6 - round 2 built and tested; the season run for spending and extension counts waits for machine time
+Progress: 6/6 - round 2 done with its two-summer run, ready for the coordinator's review
 
 Owner: Claude (side session, worktree `sharp-jepsen-3b5c3d`, branch `claude/sharp-jepsen-3b5c3d`). Not pushed to main.
 
@@ -31,6 +31,29 @@ who waits and which teams pass change.
 minutes, ask $12M+, and poor production, a losing record, or 32+ with a $18M+ ask); the season ceiling (9 rookie-scale,
 27 veteran); priority below the team's bar; talks that produce no offer; he waits for free agency (his limit under 90%
 of market value); the new team limit; and the hard cap.
+
+### Jimmy Butler at 37: how age enters the price and the length
+His extension price is $34.3M for one season (market value $36.1M less 5%), against $56.8M this season. How it gets
+there:
+- **Label:** a player 36 or older who still plays 25+ healthy minutes and is still good (on-court value 62+) is a
+  "veteran star" (`contract_role_tier`). Butler: 30 healthy minutes, on-court value 68 (he is injured in the new save,
+  so before round 2 he read as a bench player at $12.5M).
+- **Price:** the contract model's value-based amount, then three age terms: 7% off from 35 (14% from 38); a heavier pull
+  toward his current salary from 34 (37% of the way to $56.8M for a veteran star, against 18% for a regular starter);
+  and the health-risk deduction, which is small for him (risk 2.5, the deduction starts at 4). Then the usual 8%
+  asking margin and cap growth.
+- **Length:** one season from age 36 (`preferred_contract_years`); 33 to 35 get two.
+- **Is that intended?** Yes for a 37-year-old who is still a top-60 player: real teams have paid that age bracket on
+  one- and two-year deals at or above this level (Curry, Durant, LeBron). The weak spot is the injury itself: the
+  health-risk score does not treat his current injury as a risk, so the price does not drop for it. That belongs to
+  the health model, not the contract price. In practice his team will not pay it: Golden State's own limit for him
+  is the lowest in the league (0.72 of market value, $26.0M), so the AI passes and he plays out his deal.
+
+### AI teams and talks that end without agreement
+Round 1 signed an AI extension whenever the talks produced any offer, even with no agreement, because the price was
+no longer the talks' number. Round 2 adds the team's side back: the team pays at most its walk-away share of his
+market value (the same share the talks use, from fit, team phase, financial discipline and star chasing), and passes
+otherwise. A team can no longer be made to pay a market price its own valuation rejects.
 
 ### Extension candidates by displayed overall (new 2026 save, seed 7; millions)
 | Overall | Players | Contract model ask (median) | Market value before round 2 | Market value now | Now / model ask |
@@ -79,13 +102,49 @@ Not fitted to any one deal. Deals that read as outliers rather than targets:
 - Real teams paid veterans more than the game: Draymond Green $27.7M (game $19.0M), Dillon Brooks $22.5M ($15.6M),
   McCollum $21.0M ($15.6M).
 
-### Still to run
-Free-agent spending per summer and AI extensions per season (target about 36: 9 rookie-scale, 27 veteran) need a
-two-summer hands-off run. The laptop was at its load limit and the Azure pool nearly out of hours for November, so it
-has not run. Command (Azure from December 1, or the laptop when free):
-`PYTHONPATH=src .venv/bin/python scripts/season_almanac_run.py --out output/star-fa-after-2 --seed 20261126 --team BKN
---seasons 2 --engine stage2` (Stage 2, as the user asked; the first round's numbers above are mostly the current engine),
-then `scripts/star_fa_report.py output/star-fa-after-2` and `scripts/extension_counts.py` on its snapshots.
+### Two-summer run (Stage 2, laptop, seed 20261126, 2026-11-30)
+Ran alone at low priority in 24 minutes, no crash, peak memory 4.9 GB. The three audit errors are standing notes also
+present at the start of a new save (players in an unlisted status, an award check, a staff-slot check).
+
+Free-agent spending, first-year salaries of every signing June-September (millions):
+
+| Summer | Before (current engine) | Round 1 (current engine) | Round 1 (Stage 2) | Round 2 (Stage 2) |
+|---|---|---|---|---|
+| 2027 | 433.7 | 427.6 | 368.4 | 387.4 (re-signings 2 deals $13.0M, open market 40 deals $374.4M) |
+| 2028 | 478.8 | 579.0 | (run stopped) | 432.1 (re-signings 4 deals $64.9M, open market 38 deals $367.2M) |
+
+Signed salary by displayed overall (re-signings and open-market deals; median, lowest-highest):
+
+| Overall | Before 2027 | Before 2028 | Round 2 2027 | Round 2 2028 |
+|---|---|---|---|---|
+| 80-84 | 14.1 (11.4-28.3), 4 deals | 10.9 (7.3-25.9), 4 | 15.2 (7.5-24.2), 4 | 25.4 (16.1-25.8), 3 |
+| 76-80 | 10.9 (3.8-21.5), 14 | 10.7 (3.4-21.5), 16 | 13.9 (3.6-16.7), 13 | 9.6 (3.8-25.9), 16 |
+| 72-76 | 6.2 (1.9-22.8), 28 | 4.8 (1.9-21.5), 30 | 4.5 (1.9-18.6), 25 | 6.9 (0.0-20.5), 23 |
+
+**What this says about TEN-SEASON-2's "everyone rated 60 to 70 signs for about $15M":** the asking price is fixed (a
+starter now asks his contract-model price), but a player who changes teams still signs near the mid-level exception,
+because almost no team has cap room when the market opens: none in summer 2027 of this run, two in 2028 (Brooklyn
+$16.2M, Dallas $23.7M). A team over the cap can pay a newcomer at most the mid-level (about $15.6M), whatever his
+price. That is the "likely cause" TEN-SEASON-2 named, now confirmed. Pricing cannot fix it; it is the league's
+payroll level (how much room teams leave themselves each summer). Proposed as its own follow-up.
+
+AI extensions per league year (target about 36: 9 rookie-scale, 27 veteran):
+
+| Run | 2027-28 | 2028-29 (through Oct 1) |
+|---|---|---|
+| Before (current engine) | 33 (27 veteran, 6 rookie-scale) | 25 (16, 9) |
+| Round 1 (current engine) | 33 (27, 6) | 32 (23, 9) |
+| Round 1 (Stage 2) | 37 (27, 10) | (run stopped) |
+| **Round 2 (Stage 2)** | **37 (27, 10)**; July 15, August 17, September 2, October 3 | **28 (20, 8)**; July 8, August 18, September 2 |
+
+Stars who could extend in 2027-28 (top 40 by displayed overall), Stage 2: 12 of 18 extended (round 1: 14 of 19), so
+neither all sign nor all wait. Extended: Dončić $54.2M, Edwards $54.7M, Haliburton $46.6M, Barnes $45.9M, Derrick White
+$41.7M, Jalen Johnson $40.4M, Clingan $37.5M, Jarrett Allen $36.5M, Cunningham $36.2M, Castle $36.2M, Maxey $31.8M,
+Markkanen $29.6M. Not extended: Anthony Davis, Embiid, Mobley, Morant, Zubac, Adebayo. The veteran ceiling (27) was
+reached in 2027-28, so some of these were simply after it filled.
+
+Tests: no code changed after the focused runs (152 tests across 13 touched modules, the new ones included, all pass). The
+coordinator's full suite on main covers the merged star fix; round 2's full suite is for the merge.
 
 ### Tests (round 2)
 New in `tests/test_star_fa_prices.py`: `StarterPriceTests` (4), `InjuredPlayerPriceTests` (2), `AITeamLimitTests` (2).
