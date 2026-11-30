@@ -879,8 +879,11 @@ def sim_game_with_context(context: dict[str, Any], game_id: str, mode: str = "re
                    | game_starters(away_players, lineups.get(away_team["id"]), mode))
     if mode == "sandbox-sim":
         if "_human_team_ids" in canonical:
-            home_players = game_day_rotation(home_players, home_team["id"], game_id, seed, starter_ids)
-            away_players = game_day_rotation(away_players, away_team["id"], game_id, seed, starter_ids)
+            depths = context.get("indices", {}).get("rotation_depth_by_team") or {}
+            home_players = game_day_rotation(home_players, home_team["id"], game_id, seed, starter_ids,
+                                             depths.get(home_team["id"], 0.0))
+            away_players = game_day_rotation(away_players, away_team["id"], game_id, seed, starter_ids,
+                                             depths.get(away_team["id"], 0.0))
     home_features = game_team_features(context, canonical, home_team, home_players, mode, game_date=game_date)
     away_features = game_team_features(context, canonical, away_team, away_players, mode, game_date=game_date)
     home_game_context = game_context_for_team(context, game, home_team)
@@ -1147,13 +1150,14 @@ def game_starters(pool: list[dict[str, Any]], lineup: list[str] | None, mode: st
 
 def game_day_rotation(
     pool: list[dict[str, Any]], team_id: str, game_id: str, seed: int, starters: set[str] | None = None,
+    depth: float = 0.0,
 ) -> list[dict[str, Any]]:
     """Tonight's rotation around the coach's or GM's targets (game_minutes.tonight_rotation); tonight's starters always
     play.
 
     Kept under the old name because stage2/engine.py imports it."""
     from .game_minutes import tonight_rotation
-    return tonight_rotation(pool, team_id, game_id, seed, starters)
+    return tonight_rotation(pool, team_id, game_id, seed, starters, depth)
 
 
 def matchup_adjusted_player_pool(

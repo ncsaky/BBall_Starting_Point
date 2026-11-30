@@ -2614,6 +2614,7 @@ def advance_save_day(
         context["schedule"] = schedule_for_save(root, save)
         context["indices"] = build_sim_indices(context)
         context["indices"]["coach_by_team"] = save_coach_ratings(runtime_canonical, save)
+        context["indices"]["rotation_depth_by_team"] = save_rotation_depths(runtime_canonical, save)
         context["starting_lineups"] = saved_starting_lineups(save)
         simulated_game_ids = set(save.get("schedule_state", {}).get("simulated_game_ids", []))
         todays = [game for game in scheduled_games_between(root, save, current, target)
@@ -4730,6 +4731,7 @@ def simulate_playoff_game(
     context["schedule"] = list(context.get("schedule") or []) + [game]
     context["indices"] = build_sim_indices(context)
     context["indices"]["coach_by_team"] = save_coach_ratings(active, save)
+    context["indices"]["rotation_depth_by_team"] = save_rotation_depths(active, save)
     context["starting_lineups"] = saved_starting_lineups(save)
     result = play_save_game(context, game_id, seed, save)
     record_playoff_game_result(save, game, result)
@@ -7598,6 +7600,14 @@ def save_coach_ratings(canonical: dict[str, Any], save: dict[str, Any]) -> dict[
     return ratings
 
 
+def save_rotation_depths(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, float]:
+    """Each team's head coach's rotation depth (players a night with 5+ minutes above an average coach), for tonight's
+    rotation (game_minutes.tonight_rotation). Teams without a head coach slot are left out (depth 0)."""
+    from .staff import coach_rotation_depth
+    return {team["id"]: coach_rotation_depth(head) for team in canonical.get("teams", [])
+            if (head := team_head_coach(save, team["id"])) is not None}
+
+
 def align_real_head_coach_names(canonical: dict[str, Any], save: dict[str, Any]) -> None:
     real_heads = {
         staff["team_id"]: staff["name"]
@@ -7620,8 +7630,9 @@ def align_real_head_coach_names(canonical: dict[str, Any], save: dict[str, Any])
             ).strip()
         if real_name:
             apply_head_coach_reputation(slot, real_name)
-            from .staff import ensure_star_workload
+            from .staff import ensure_rotation_depth, ensure_star_workload
             ensure_star_workload(slot)
+            ensure_rotation_depth(slot)
 
 
 def should_align_head_coach_slot(slot: dict[str, Any]) -> bool:
@@ -7899,7 +7910,7 @@ def _slot_score_row(player: dict[str, Any], attrs: dict[str, Any]) -> tuple[tupl
 def ai_role_targets(
     canonical: dict[str, Any], roster: list[dict[str, Any]], priors: dict[str, float],
     *, opening_workloads: dict[str, float] | None = None, newcomers: frozenset[str] | set[str] = frozenset(),
-    star_workload: float = 0.0, development: dict[str, float] | None = None,
+    star_workload: float = 0.0, development: dict[str, float] | None = None, rotation_depth: float = 0.0,
 ) -> tuple[dict[str, float], list[str]]:
     """Build a healthy two-deep rotation from current, workload-neutral skills. development: the coach's extra
     priority for young high picks on this team (development_minutes_priority)."""
@@ -7943,7 +7954,8 @@ def ai_role_targets(
         remaining = [p for p in remaining if p["id"] not in chosen]
     selected = [pid for group in groups for pid in group if pid]
     if opening_workloads is not None:
-        return ai_coach_workloads(attrs, groups[0], opening_workloads, newcomers, star_workload, development), selected
+        return ai_coach_workloads(attrs, groups[0], opening_workloads, newcomers, star_workload, development,
+                                  rotation_depth), selected
     desired = {p["id"]: 0.0 for p in roster}
     for first, second in zip(*groups):
         if first and second:
@@ -8019,12 +8031,13 @@ def carried_workload_earned_elsewhere(player: dict[str, Any], team_abbrev: str |
 def ai_coach_workloads(
     attrs: dict[str, dict[str, float]], starters: tuple[str, ...], opening_workloads: dict[str, float],
     newcomers: frozenset[str] | set[str] = frozenset(), star_workload: float = 0.0,
-    development: dict[str, float] | None = None,
+    development: dict[str, float] | None = None, rotation_depth: float = 0.0,
 ) -> dict[str, float]:
     """Plan a team's minutes across positions, with short stints for the tail.
 
     The head coach's star workload (minutes, staff.coach_star_workload) moves his two best players' plan up or down
     and his third player's by half as much; the next three rotation players give or take the difference.
+    His rotation depth (players a night, staff.coach_rotation_depth) moves minutes between ranks 3-8 and 9-12.
     development: extra priority for young high picks (development_minutes_priority), in workload minutes."""
     development = development or {}
     # Workload history supplies role context alongside current quality, creation
@@ -8050,7 +8063,7 @@ def ai_coach_workloads(
         return priority(pid) - min(opening_workloads[pid], ROTATION_TALENT_PENALTY * shortfall) + development.get(pid, 0.0)
 
     order = sorted(attrs, key=lambda pid: (-guarded(pid), pid))
-    curve = star_workload_curve(star_workload)
+    curve = star_workload_curve(star_workload, rotation_depth)
     desired = dict.fromkeys(order, 0.0)
     desired.update(zip(order, curve))
     for pid in starters:
@@ -8070,12 +8083,30 @@ STAR_WORKLOAD_SHIFT = (1.0, 1.0, 0.5, 0.0, 0.0, -1.0, -0.9, -0.6)
 STAR_WORKLOAD_GAIN = 1.25
 
 
-def star_workload_curve(star_workload: float = 0.0) -> tuple[float, ...]:
-    if not star_workload:
+# The rotation-depth shift by rotation rank (sums to zero), times the coach's depth (players a night) times
+# ROTATION_DEPTH_GAIN: a deep coach moves minutes from ranks 3-8 (mostly 7 and 8) to ranks 9-12. Ranks 1-2 are left to
+# the star workload. Minutes a short-rotation coach cannot take from a rank already at zero come out of ranks 3-8 less.
+ROTATION_DEPTH_SHIFT = (0.0, 0.0, -0.1, -0.1, -0.2, -0.3, -0.5, -0.5, 0.7, 0.5, 0.3, 0.2)
+ROTATION_DEPTH_GAIN = 4.0
+
+
+def star_workload_curve(star_workload: float = 0.0, rotation_depth: float = 0.0) -> tuple[float, ...]:
+    if not star_workload and not rotation_depth:
         return AI_ROTATION_CURVE
-    shift = STAR_WORKLOAD_SHIFT + (0.0,) * (len(AI_ROTATION_CURVE) - len(STAR_WORKLOAD_SHIFT))
-    return tuple(max(0.0, base + STAR_WORKLOAD_GAIN * float(star_workload) * s)
-                 for base, s in zip(AI_ROTATION_CURVE, shift))
+    size = len(AI_ROTATION_CURVE)
+    shift = STAR_WORKLOAD_SHIFT + (0.0,) * (size - len(STAR_WORKLOAD_SHIFT))
+    curve = [max(0.0, base + STAR_WORKLOAD_GAIN * float(star_workload) * s) for base, s in zip(AI_ROTATION_CURVE, shift)]
+    if rotation_depth:
+        depth = ROTATION_DEPTH_GAIN * float(rotation_depth)
+        moved = [max(0.0, value + depth * s) for value, s in zip(curve, ROTATION_DEPTH_SHIFT)]
+        # A rank held at zero gave less than asked; ranks 3-8 take the difference so the plan still adds up.
+        short = sum(m - c for m, c in zip(moved, curve))
+        if abs(short) > 1e-9:
+            weights = [-s if s < 0 else 0.0 for s in ROTATION_DEPTH_SHIFT]
+            total = sum(weights)
+            moved = [max(0.0, m - short * w / total) for m, w in zip(moved, weights)]
+        curve = moved
+    return tuple(curve)
 
 
 def team_head_coach(save: dict[str, Any], team_id: str | None) -> dict[str, Any] | None:
@@ -8129,13 +8160,14 @@ def reassess_ai_roles(active: dict[str, Any], save: dict[str, Any], stamp: str, 
         }
         newcomers = {p["id"] for p in roster if workloads[p["id"]] > 0
                      and carried_workload_earned_elsewhere(p, abbrevs.get(team))}
-        from .staff import coach_star_workload
+        from .staff import coach_rotation_depth, coach_star_workload
         phase = ((save.get("team_plans") or {}).get(team) or {}).get("window_phase")
         development = {p["id"]: bonus for p in roster
                        if (bonus := development_minutes_priority(p, phase, season_year, canonical_year))}
         targets, selected = ai_role_targets(neutral, roster, priors, opening_workloads=workloads, newcomers=newcomers,
                                             star_workload=coach_star_workload(team_head_coach(save, team)),
-                                            development=development)
+                                            development=development,
+                                            rotation_depth=coach_rotation_depth(team_head_coach(save, team)))
         total = sum(priors.values())
         blended = {
             pid: target * .8 + (priors[pid] * 240 / total if total else target) * .2
