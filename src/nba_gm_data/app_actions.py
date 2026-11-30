@@ -624,6 +624,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return trade_team_impact_payload(canonical, save_path, payload)
     if action == "home_storylines":
         return home_storylines_payload(canonical, save_path)
+    if action == "trade_history":  # TRADE-REGRADES: League > Trades
+        from .trade_report_cards import trade_history_payload; return trade_history_payload(canonical, load_save(save_path))
     if action == "player_outlook":
         return player_outlook_payload(canonical, save_path, str(payload.get("player_id") or ""))
     if action == "dashboard_trends":
@@ -1412,6 +1414,7 @@ def league_activity_payload(canonical: dict[str, Any], save_path: Path, prepared
             groups = [{"team": team_label(tid), "team_name": teams.get(str(tid), {}).get("name") or team_label(tid), "subjects": subjects}]
         event["activity_groups"] = groups
         event["activity_headline"], event["activity_comments"] = league_activity_copy(event)
+    from .trade_report_cards import attach_report_cards; attach_report_cards(save, feed.get("events", []), {tid: t.get("name") or tid for tid, t in teams.items()})
     feed["assistant_messages"] = assistant_gm_messages(active, save, feed)
     return feed
 

@@ -155,6 +155,7 @@
     {id: "news", group: "league", label: "News", layout: () => ({full: {fits: [1180, 620], roomy: [1500, 900]}, ...row(card("league-wire", {expanded: true, bare: true, fill: true}))})},
     // Storylines: every thread the game is following, and the whole history of the one you pick (home-front.js).
     {id: "storylines", group: "league", label: "Storylines", layout: () => ({full: {fits: [1100, 600], roomy: [1500, 900]}, ...row(card("storylines", {bare: true, fill: true}))})},
+    {id: "trade-history", group: "league", label: "Trades", layout: () => ({full: {fits: [1100, 600], roomy: [1500, 900]}, ...row(card("trade-history", {bare: true, fill: true}))})},  // trade-history.js
     {id: "awards", group: "league", label: "Awards", controls: "awards", layout: () => ({full: {fits: [1120, 560], roomy: [1500, 900]}, ...row(
       // Each race lists its ten candidates on a page (four in a board window), so the cards are taller here.
       card("award-mvp", {fill: true, natural: "fit", size: [396, 590]}), card("award-dpoy", {fill: true, natural: "fit", size: [396, 590]}), card("award-roty", {fill: true, natural: "fit", size: [396, 590]}))})},
