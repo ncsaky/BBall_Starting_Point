@@ -1,6 +1,6 @@
 # Owner, your job and reputation: design
 
-Progress: 2/3 - design written; waiting for the user's choices
+Progress: 4/4 - design done: choices answered, changing teams inside a save looks feasible; the build waits for the user's go-ahead
 
 Owner: Claude (coordinator). Started 2026-11-29 from the user's "Yes, design it". Nothing here is built.
 
@@ -48,7 +48,7 @@ Sources: [Stanford GSB](https://www.gsb.stanford.edu/insights/what-happens-when-
 
 ### 1. Your owner
 
-Each team has an owner with three things:
+The owner has no name: he is "the owner" (user 2026-11-29: the name "really doesn't matter"). No research pass. Each team's owner has three things:
 
 - **Patience**: how long he gives a plan before he loses faith.
 - **Spending**: minds every tax dollar, normal, or pays to win. This already exists and moves from the front office to the owner.
@@ -94,7 +94,10 @@ Rules that keep it fair:
 ### 3. Fired, and what comes next
 
 - **The send-off**: your record with the team, your best and worst moves, the owner's stated reason.
-- **Between jobs**: your old team gets a new general manager and plays on. The game skips ahead and shows a reel of headlines, stopping when a team calls or when you ask it to. You see openings as they appear and who else is in the running.
+- **Between jobs**: your old team gets a new general manager and plays on. You have no team, and two ways to pass the time (user decision 2026-11-29, "allow both"):
+  - **Watch the league**: the normal sim buttons work with no team to run. You follow standings, news and trades as a spectator.
+  - **Skip ahead**: the league is simulated in the background until a team calls.
+  - Either way the sim stops when a job offer arrives. You see openings as they appear and who else is in the running.
 - **Openings** come only from other general managers being fired or retiring, mostly from April to June, with the odd one in mid-season. A long-serving, successful general manager is safe, so those jobs do not open.
 - **Offers**: each team with an opening has a bar. Good jobs (contenders, patient owners, big payrolls) need a high reputation; the worst-run teams take a chance on anyone.
   - high reputation: several offers the same summer;
@@ -137,31 +140,60 @@ What it does in the first version: sets how soon and how good your next job is, 
 
 Settings > Game, and on the new-save screen: **Owner and job security, On or Off.** Off means no plan, no meter and no firing for you. The other 29 general managers still come and go, because that is part of the league.
 
+## Can a save change hands? (code read 2026-11-29; nothing was run)
+
+Feasible. The engine side is medium work; most of the cost is screens.
+
+- **One function decides which teams are human** (`save.human_controlled_team_ids`), and the league view asks it afresh every time it is rebuilt. About 60 places in the trade, free-agency, extension, staff, waiver and roster code read that answer. Take a team out of the set and it is treated as an AI team everywhere, with no per-system work.
+- **Every team already has what an AI team needs**: front-office traits, staff and plans exist for all 30, the user's team included.
+- **Multiplayer already swaps the user team** between actions (`multiplayer._dispatch_with_actor_compatibility`), so pointing the save at another team is proven for the screens multiplayer uses.
+- **A hands-off user team is not an AI team.** In the research runs it makes no trades, signings or extensions. So a fired user's old team must be truly handed over, not left idle.
+
+What the handover must clean up, or the old team stays half-human:
+
+- its typed minutes, starting five and locked players (while these exist the coach will not re-plan it);
+- its trade wants (the AI would inherit yours instead of making its own);
+- the single-user queues: offers in your inbox, the roster-minimum and cutdown reminders, staff retention windows, pending option decisions, press events.
+
+The no-team period:
+
+- Least invasive route: keep the save pointing at your old team but add an "out of work" status that empties the human set and hides team controls. A true "no team" value would break about fifteen screen payloads.
+- One trap to remove first: a helper that falls back to **Golden State** when the save has no user team (`app_actions.user_team_abbrev`, about 43 callers).
+
+Three risks:
+
+1. Hidden one-user assumptions (the Golden State fallback, the save summary that fails with no team).
+2. Leftover human settings on the old team.
+3. Being fired or hired in the middle of an offseason decision (options, offer sheets, retention windows, the draft). Firing only at the end of your season, and hiring only at set points, keeps this small.
+
+Not verified: how promises and tutorial or slideshow flags are stored; whether pending player options lapse by themselves; the full list of "my team" screens.
+
 ## Build order
 
-1. **A technical check** of the riskiest part: changing the user's team inside a save and running the league with no user team for a while. The save names one user team in hundreds of places; multiplayer shows teams can change hands, but nothing does it mid-save today.
+1. **A proof script** for the riskiest part, no screens: take a mid-season save, hand the user's team to the AI, sim a month, the deadline and a full offseason, and check that the old team trades, signs, extends, cuts and sets its own minutes with nothing left in the user's queues. Then point the save at a different team in mid-summer and check its options, staff window and draft board.
 2. **General managers as people** on AI teams: names, traits that travel, reviews, firing and hiring, news, the page. Useful on its own and touches nothing of the user's.
 3. **Reputation** for all 30 and for you, with the league table and Executive of the Year.
 4. **Your owner**: the summer meeting, the meter and its stages, favourites, the off switch.
 5. **Fired and rehired**: send-off, between jobs, offers, the move.
 6. **Hot-seat behaviour** (composure), then approaches from other teams.
 
-The owner judges you on expected wins, so those must come from the engine the save runs on. Stage 2 is being readied to become the main engine (S2-READINESS, merged 2026-11-29) and its win totals spread differently (Oklahoma City 76-6 in its first season), so the plan targets and meter steps need checking on both engines.
+The owner judges you on expected wins. Build and tune this for Stage 2 only (user 2026-11-29: "Going forward, I really only care about the Stage 2 engine"). Stage 2's win totals spread wider than today's engine (Oklahoma City 76-6 in its first season), and it has no forecast of its own yet (open item on S2-READINESS), so the plan targets and meter steps depend on that forecast.
 
 Steps 2 and 5 change what AI teams do or how saves work, so they need the full test suite and a multi-season hands-off run. Step 6 changes AI trades and needs the trade checks.
 
-## Choices for the user
+## Choices (answered 2026-11-29)
 
-Recommendation first in each.
+The user answered two and changed the engine target. The other five drew no objection, so the recommendation stands unless they say otherwise.
 
-1. **Is your firing ever a surprise?** No: always a warning and an ultimatum first.
-2. **Between jobs:** skip ahead with a reel of headlines, or watch the league day by day? Skip ahead.
-3. **Is an offer guaranteed in the end?** Yes, within about a year.
-4. **Owners' names:** real owners, or simply "the owner"? Real names would need a short research pass, and any trait without public evidence would be drawn per save, as it already is for new front offices.
-5. **You as a person:** a name typed at the start of a save, so you can appear in the table of general managers. Yes.
-6. **Default for new saves:** On, with the first season protected.
-7. **Composure** as the way a hot seat makes one general manager desperate and another decisive. Yes.
+1. **Is your firing ever a surprise?** No: always a warning and an ultimatum first. (no objection)
+2. **Between jobs:** both. Watch the league with no team, or skip ahead; either stops on a job offer. (user)
+3. **Is an offer guaranteed in the end?** Yes, within about a year. (no objection)
+4. **Owners' names:** none; he is "the owner". (user: it doesn't matter)
+5. **You as a person:** a name typed at the start of a save, so you appear in the table of general managers. (no objection)
+6. **Default for new saves:** On, with the first season protected. (no objection)
+7. **Composure** as the way a hot seat makes one general manager desperate and another decisive. (no objection)
+8. **Engine:** Stage 2 only. (user)
 
 ## Resume state
 
-- 2026-11-29: survey of existing code done, real-life reference gathered, design written. Next: the user's answers to the choices, then the technical check in step 1.
+- 2026-11-29: survey of existing code done, real-life reference gathered, design written. The user answered the choices (both ways to pass time between jobs; owners unnamed; Stage 2 only). Code read says changing teams inside a save is feasible. Next: the user's go-ahead, then the proof script in step 1.
