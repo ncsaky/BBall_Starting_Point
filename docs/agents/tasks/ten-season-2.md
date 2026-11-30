@@ -54,6 +54,11 @@ measured only. Brooklyn was the empty user chair and is left out of every findin
 
 ### 2. Ratings bunch onto exact numbers, with jumps between them (traced to the rank map)
 
+> **Corrected 2026-11-30 (RATING-STEPS, `docs/agents/tasks/rating-steps.md`).** The ratings on screen do not bunch:
+> they follow the fitted value in a straight line. The numbers below that sit and jump are the hidden scale the AI
+> reads, which did have uneven steps (now smoothed). The two 96.3s were a coincidence, and Mobley's flat seven years
+> are real flat growth.
+
 - On screen at the end: Flagg 96.3 and Boozer 96.3, Wembanyama 92.5, Harper 90.7, then **twelve players between 85.7
   and 87.0**. A dozen players show the same offense rating, 85.7.
 - Players sit on one number for years and then jump. Evan Mobley is 69.3 or 69.4 for seven straight seasons. Boozer

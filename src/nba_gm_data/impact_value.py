@@ -213,21 +213,52 @@ def unround(values: list[float], step: float = SUMMARY_STEP) -> list[float]:
     return out
 
 
+# Keys whose map from fitted impact to the AI's summary scale is smoothed, and over how many players either side.
+SMOOTHED_KEYS = frozenset({"overall", "offense", "defense"})
+SMOOTH_SPAN = 8
+
+
+def smooth_pairs(source: list[float], target: list[float], span: int = SMOOTH_SPAN) -> tuple[list[float], list[float]]:
+    """A rank map with its steps evened out: each point becomes the average of the ``span`` players either side of it
+    (fewer near the ends, so the best and worst opening-day players stay exactly where they were).
+
+    Matched rank for rank, the summary scale followed every accident of the opening-day league. Two players 0.02
+    apart in fitted defense sat 2.4 points apart on the AI's scale (88.9 and 91.3), while a whole 0.4 of fitted overall
+    (4.0 to 4.4, about 1.2 points on screen) was worth 0.2: so a player crossed a gap in one summer and then sat on one
+    number for years (TEN-SEASON-2 finding 2, RATING-STEPS 2026-11-30). Averages of sorted lists stay sorted, so the
+    map still only goes up; the league's spread on the scale is the same to within a few tenths."""
+    n = len(source)
+    if n < 3 or len(target) != n or span <= 0:
+        return list(source), list(target)
+    xs: list[float] = []
+    ys: list[float] = []
+    for i in range(n):
+        k = min(span, i, n - 1 - i)
+        width = 2 * k + 1
+        xs.append(sum(source[i - k:i + k + 1]) / width)
+        ys.append(sum(target[i - k:i + k + 1]) / width)
+    return xs, ys
+
+
 def build_tables(predictions: Mapping[str, Mapping[str, float]], scale_values: Mapping[str, list[float]]) -> dict[str, Any]:
-    """Source (predicted impact) and target (existing scale) distributions per key, fixed at the baseline."""
+    """Source (predicted impact) and target (existing scale) distributions per key, fixed at the baseline. The AI's
+    summary keys are smoothed (smooth_pairs); the game sim's own impact scale keeps the exact rank match."""
     tables = {}
     for key, target in scale_values.items():
         side = "overall" if key in ("overall", "on_court", "sim_impact") else key
         source = sorted(p[side] for p in predictions.values())
-        tables[key] = {"side": side, "source": source, "target": sorted(target)}
+        target = sorted(target)
+        if key in SMOOTHED_KEYS:
+            source, target = smooth_pairs(source, target)
+        tables[key] = {"side": side, "source": source, "target": target}
     return tables
 
 
 def mapped(tables: Mapping[str, Any], prediction: Mapping[str, float], key: str) -> float:
     """A prediction placed on the existing scale by its league rank.
 
-    Continuous, with no hard ends (RATING-CEILING, 2026-11-21): a baseline player's prediction lands exactly where it
-    always did; a prediction between two baseline players is interpolated between their values (it used to snap to
+    Continuous, with no hard ends (RATING-CEILING, 2026-11-21), and with its steps evened out (smooth_pairs,
+    2026-11-30): a prediction between two table points is interpolated between their values (it used to snap to
     the midpoint of the pair, so developed players bunched onto a few exact numbers); past the best (worst) baseline
     player the line through the last EXTENSION_SPAN players continues (it used to stop at the best player's value, so
     nobody could ever be valued above the league's opening-day best). Same map as impact_from_summary inverts."""
