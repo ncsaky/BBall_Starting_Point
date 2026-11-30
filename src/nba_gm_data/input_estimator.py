@@ -1761,6 +1761,22 @@ def _real_habit(rows: tuple, ability: float, shape: float, position: str) -> flo
     return sum(w * v for w, v in weights) / sum(w for w, _ in weights)
 
 
+# Everything a made-up player's estimate reads from his record (with his traits). ratings_model keys its store of
+# estimates on these and on the fields _fictional_player reads to choose this path.
+GENERATED_DEFINITION_KEYS = ('id', 'seed', 'source_kind', 'source_ids', 'position', 'archetype',
+                             'primary_off_role', 'secondary_off_role', 'current_ability', 'potential',
+                             'height_inches', 'weight_lbs', 'wingspan_inches', 'college_profile')
+FICTIONAL_PLAYER_KEYS = ('league', 'source_kind', 'draft_year', 'id')
+
+
+def fictional_estimate_fields(player: Mapping) -> dict | None:
+    """For a player estimate_player_inputs sends down the made-up-player path: the fields that estimate depends on.
+    None for anyone else (their estimate reads much more of the record)."""
+    if not _fictional_player(player):
+        return None
+    return {k: player[k] for k in (*GENERATED_DEFINITION_KEYS, *FICTIONAL_PLAYER_KEYS) if k in player}
+
+
 def _generated_player_inputs(player: dict, traits: Any) -> PlayerInputs:
     # Save stats, team changes and coach minutes are not generator definitions.
     # ratings_model's outer cache includes those fields; keep this bounded cache
@@ -1771,10 +1787,7 @@ def _generated_player_inputs(player: dict, traits: Any) -> PlayerInputs:
         rows = [_plain(t) for t in traits]
         rows = [t for t in rows if t.get('prospect_id', pid) == pid]
     values = _trait_values(rows, pid)
-    keys = ('id', 'seed', 'source_kind', 'source_ids', 'position', 'archetype',
-            'primary_off_role', 'secondary_off_role', 'current_ability', 'potential',
-            'height_inches', 'weight_lbs', 'wingspan_inches', 'college_profile')
-    definition = {k: player[k] for k in keys if k in player}
+    definition = {k: player[k] for k in GENERATED_DEFINITION_KEYS if k in player}
     return _generated_definition_inputs(canonical_json(definition), canonical_json(values))
 
 

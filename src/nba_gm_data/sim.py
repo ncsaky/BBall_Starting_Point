@@ -259,7 +259,10 @@ def invalidate_sim_cache(canonical: dict[str, Any]) -> None:
 # effective inputs are checked by identity (ratings_model caches those records per base record and delta values and
 # never edits them). NBA_GM_RUNTIME_AUDIT=1 recomputes every hit and stops on a difference.
 _FEATURE_MEMO: dict[bytes, tuple[Any, SimFeatureVector]] = {}
-_FEATURE_MEMO_LIMIT = 40_000
+# LATE-SEASON-SPEED: a limit near the league's size, not tens of thousands. Every entry keeps one rating state of one
+# player alive (about a quarter of a megabyte even packed), the league has about 1,200 players, and the old limit let
+# a long run keep tens of thousands of states no player is in any more: 10 GB by season ten.
+_FEATURE_MEMO_LIMIT = 4_096
 _FEATURE_MEMO_AUDIT = __import__("os").environ.get("NBA_GM_RUNTIME_AUDIT") == "1"
 _NO_VALUE = "__no_value__"
 # Player fields no feature or rotation calculation reads (checked by search, MONTH-SPEED-2): the season box totals

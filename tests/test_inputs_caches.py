@@ -72,6 +72,41 @@ class InputsCacheParityTests(unittest.TestCase):
         rm.install_inputs_model(cold, ROOT)
         self.assertEqual(warm, _state(cold))
 
+    def test_a_birthday_a_new_team_or_new_minutes_do_not_re_estimate_a_made_up_player(self):
+        # LATE-SEASON-SPEED: his estimate reads 14 fixed fields of his record and nothing else. Keyed on the whole
+        # record, every such change stored another 360 KB copy of the identical estimate.
+        _clear_caches()
+        first = _with_fictional_player(self.base)
+        rm.install_inputs_model(first, ROOT)
+        cached_inputs = rm.effective_inputs(first, FICTIONAL_ID)
+        later = _with_fictional_player(self.base)
+        next(p for p in later["players"] if p["id"] == FICTIONAL_ID).update(
+            age=31, display_age=31, team_id="team_bos", team_abbrev="BOS", minutes_projection=12.5,
+            _active_season="2030-31", headshot_url="x.png", _inactive_player=True)
+        with patch.object(input_estimator.InputEstimator, "estimate_player_inputs",
+                          side_effect=AssertionError("re-estimated")):
+            rm.install_inputs_model(later, ROOT)
+        self.assertIs(rm.effective_inputs(later, FICTIONAL_ID), cached_inputs)
+        self.assertEqual(sum(1 for key in rm._GENERATED_CACHE if key[0] == FICTIONAL_ID), 1)
+        # ... and exactly what a cold process computes for the changed record.
+        warm = _state(later)
+        _clear_caches()
+        cold = _with_fictional_player(self.base)
+        next(p for p in cold["players"] if p["id"] == FICTIONAL_ID).update(
+            age=31, display_age=31, team_id="team_bos", team_abbrev="BOS", minutes_projection=12.5,
+            _active_season="2030-31", headshot_url="x.png", _inactive_player=True)
+        rm.install_inputs_model(cold, ROOT)
+        self.assertEqual(warm, _state(cold))
+
+    def test_only_made_up_players_take_the_narrow_key(self):
+        real = next(p for p in self.base["players"] if p["name"] == "Stephen Curry")
+        self.assertIsNone(input_estimator.fictional_estimate_fields(real))
+        made_up = next(p for p in _with_fictional_player(self.base)["players"] if p["id"] == FICTIONAL_ID)
+        fields = input_estimator.fictional_estimate_fields(made_up)
+        self.assertEqual(fields["current_ability"], 52.0)
+        self.assertNotIn("age", fields)
+        self.assertNotIn("team_id", fields)
+
     def test_a_changed_generator_definition_is_re_estimated(self):
         _clear_caches()
         first = _with_fictional_player(self.base)

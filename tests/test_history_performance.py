@@ -105,7 +105,7 @@ class HistoryPerformanceTests(unittest.TestCase):
             with patch.object(hs, "_read_connection", side_effect=Connection):
                 self.assertEqual(hs.load_history_records(path, saved, "player_game_logs", _validated=True), expected)
 
-    def test_every_read_still_checks_integrity_and_payload_corruption(self):
+    def test_reads_check_integrity_and_payload_corruption_unless_the_file_is_as_this_process_left_it(self):
         with TemporaryDirectory() as directory:
             path, _, saved = self.fixture(directory)
             statements = []
@@ -116,11 +116,40 @@ class HistoryPerformanceTests(unittest.TestCase):
                 connection.set_trace_callback(statements.append)
                 return connection
 
+            def scans():
+                counts = (sum("PRAGMA quick_check" in sql for sql in statements),
+                          sum("NOT json_valid" in sql for sql in statements))
+                statements.clear()
+                return counts
+
+            database = hs.history_sidecar_path(path, saved)
             with patch.object(hs, "_read_connection", side_effect=traced):
+                # The file exactly as this process's own writer left it: the new revision's rows and the manifest are
+                # checked, the whole-file scan is not repeated (LATE-SEASON-SPEED: four seconds after every write by
+                # season ten). An unchanged file that passed is not checked again.
+                sv.load_save(path)
+                self.assertEqual(scans(), (0, 1))
+                sv.load_save(path)
+                self.assertEqual(scans(), (0, 0))
+                # Another session (nothing remembered) runs the full check, once.
+                hs._VALIDATED.clear()
+                hs._WRITTEN.clear()
                 sv.load_save(path)
                 sv.load_save(path)
-            self.assertEqual(sum("PRAGMA quick_check" in sql for sql in statements), 2)
-            self.assertEqual(sum("NOT json_valid" in sql for sql in statements), 2)
+                self.assertEqual(scans(), (1, 1))
+                # A file anything else has touched gets the full check again, even when its content is sound.
+                with closing(sqlite3.connect(database)) as connection, connection:
+                    connection.execute("UPDATE history_records SET team_id='another-writer' WHERE record_id='log01'")
+                sv.load_save(path)
+                self.assertEqual(scans(), (1, 1))
+            with sqlite3.connect(database) as connection:
+                connection.execute("UPDATE history_records SET payload_json='broken'")
+            with self.assertRaises(hs.SaveValidationError):
+                sv.load_save(path)
+
+    def test_corruption_right_after_this_process_wrote_is_still_caught(self):
+        with TemporaryDirectory() as directory:
+            path, _, saved = self.fixture(directory)
             with sqlite3.connect(hs.history_sidecar_path(path, saved)) as connection:
                 connection.execute("UPDATE history_records SET payload_json='broken'")
             with self.assertRaises(hs.SaveValidationError):

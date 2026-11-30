@@ -1905,6 +1905,9 @@ class _AdvanceRuntimeState:
     def __init__(self, parent: _AdvanceRuntimeState | None = None) -> None:
         self.active: dict[str, Any] | None = None
         self.inputs: Any = None
+        self._input_copies: dict[str, Any] = {}   # see _remembered_inputs
+        self._view: dict[str, Any] | None = None  # see keep_view
+        self._view_inputs: Any = None
         # Read-only caches, shared with an enclosing action scope (see action_runtime_scope): the league
         # reuse above stays private to one advance call, these do not depend on the save.
         self._shared: dict[str, Any] = parent._shared if parent is not None else {
@@ -1998,7 +2001,55 @@ class _AdvanceRuntimeState:
         if isolate:
             carried.update(_copy_runtime_tree({key: value for key, value in carried.items() if key in owned_keys}))
         self.active = carried
-        self.inputs = _copy_runtime_tree(self._inputs(save))
+        self.inputs = self._remembered_inputs(save)
+
+    def _remembered_inputs(self, save: dict[str, Any], *, view: bool = False) -> tuple[Any, ...]:
+        """A private copy of today's inputs, for tomorrow's "did anything change?" comparison.
+
+        Most of these tables (every made-up player's ratings, every development event, every contract) do not change
+        from one day to the next, and by season ten they are 12 MB together. A table that still equals the copy kept
+        from an earlier day of this advance keeps that copy; only the tables that changed are copied again. The
+        copies are only ever compared for equality, so the answer tomorrow is the same as with a fresh full copy.
+        """
+        *head, tables = self._inputs(save) if not view else self._view_key(save)
+        kept = self._input_copies
+        changed = {key: value for key, value in tables.items() if key not in kept or kept[key] != value}
+        if changed:
+            kept.update(_copy_runtime_tree(changed))
+        return (*head, {key: kept[key] for key in tables})
+
+    # What a rebuild reads from the save beyond _INPUT_KEYS and the tables refresh_active_runtime_state re-copies.
+    # In the regular season these change only with a roster or contract move, which already forces a rebuild.
+    _VIEW_EXTRA_KEYS = ("offseason_decisions", "cap_ledger", "team_payroll_history")
+    _VIEW_PHASES = frozenset({"play_in", "playoffs"})
+
+    @classmethod
+    def _view_key(cls, save: dict[str, Any]) -> tuple[Any, ...]:
+        *head, tables = cls._inputs(save)
+        stamp = str((save.get("state") or {}).get("current_date") or "")
+        # This season's picks expire on July 1 (mark_expired_or_used_pick).
+        return (*head, stamp[5:] >= "07-01", {**tables, **{key: save.get(key) for key in cls._VIEW_EXTRA_KEYS}})
+
+    def keep_view(self, active: dict[str, Any], save: dict[str, Any]) -> None:
+        """Postseason only: keep the league the daily lifecycle just finished with.
+
+        A playoff day runs the lifecycle once and then asks for the league again before every game. Each of those
+        used to rebuild it from the save (a quarter of a second in season one, a second by season ten, 90 times a
+        postseason). While none of a rebuild's inputs has changed, refreshing the kept league from the save gives
+        the same league, exactly as the regular season reuses yesterday's league (take and remember above).
+        """
+        if (save.get("state") or {}).get("phase") in self._VIEW_PHASES:
+            self._view = active
+            self._view_inputs = self._remembered_inputs(save, view=True)
+        else:
+            self._view = self._view_inputs = None
+
+    def take_view(self, save: dict[str, Any]) -> dict[str, Any] | None:
+        view, inputs = self._view, self._view_inputs
+        self._view = self._view_inputs = None
+        if view is None or (save.get("state") or {}).get("phase") not in self._VIEW_PHASES:
+            return None
+        return view if inputs == self._view_key(save) else None
 
 
 def advance_save(
@@ -2178,12 +2229,15 @@ def advance_lifecycle_to(
     canonical: dict[str, Any], save: dict[str, Any], target: str, seed: int,
     root: str | Path | None = None, *, games: list[dict[str, Any]] | None = None,
     from_date: str | None = None, development: bool = True,
-    active: dict[str, Any] | None = None,
+    active: dict[str, Any] | None = None, reuse_view: bool = False,
 ) -> dict[str, Any]:
     """Advance player time without resolving phase decisions or running regular AI.
 
     Legacy saves start at their present date; never backfill old months using
     today's roster. Game IDs protect same-day playoff batches and reloads.
+
+    ``reuse_view``: the playoff callers, whose league is only read by the lifecycle and the game simulation, share
+    one league across the day's calls while no rebuild input changes (``_AdvanceRuntimeState.keep_view``).
     """
     root = Path(root) if root is not None else Path(__file__).resolve().parents[2]
     clock = save.setdefault("lifecycle_state", {})
@@ -2191,7 +2245,18 @@ def advance_lifecycle_to(
     processed = set(clock.get("health_game_ids") or [])
     pending_games = [g for g in games or [] if str(g["externalGameId"]) not in processed]
     carried_active = active is not None
+    runtime = _ADVANCE_RUNTIME_STATE.get() if reuse_view else None
     events: list[dict[str, Any]] = []
+
+    def planning_view(league: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "meta": {"season": save_active_contract_season(save)},
+            "state": dict(save.get("state") or {}),
+            "season_schedules": save.get("season_schedules") or {},
+            "team_plans": league["team_plans"],
+            "health_states": save.get("health_states") or [],
+        }
+
     while cursor < target or (cursor == target and pending_games):
         day = min(next_date_str(cursor, 1), target)
         set_save_date_phase(save, day)
@@ -2200,6 +2265,9 @@ def advance_lifecycle_to(
             active = None
         if day[5:7] in {"05", "06"} and maybe_run_spring_lottery(canonical, save, day) is not None:
             active = None
+        if active is None and runtime is not None:
+            active = runtime.take_view(save)        # postseason: yesterday's league, if no input changed
+            carried_active = carried_active or active is not None
         active = canonical_with_save(canonical, save) if active is None else refresh_active_runtime_state(active, save)
         # FA-REAL slice 4: two-way contracts (summer fill, call-up ratings, promotions, qualifying offers) and camp
         # (Exhibit 10 invites, overseas departures, the 21-to-15 cutdown), each on its own dates. They read today's
@@ -2222,13 +2290,7 @@ def advance_lifecycle_to(
                 carried_active = False
         if carried_active:
             # Match the planning view a fresh rebuild would create today.
-            active["_trade_planning_save"] = {
-                "meta": {"season": save_active_contract_season(save)},
-                "state": dict(save.get("state") or {}),
-                "season_schedules": save.get("season_schedules") or {},
-                "team_plans": active["team_plans"],
-                "health_states": save.get("health_states") or [],
-            }
+            active["_trade_planning_save"] = planning_view(active)
             carried_active = False
         todays_games = [g for g in pending_games if g["gameDate"] == day]
         health = simulate_health(root, active, cursor, day, seed=seed, schedule=todays_games,
@@ -2268,7 +2330,17 @@ def advance_lifecycle_to(
             break
         if cursor == target:
             break
-    return {"active": active if active is not None else canonical_with_save(canonical, save), "development_events": events}
+    if active is None and runtime is not None:
+        # Nothing to do today (a playoff game asking for the league its day already prepared).
+        active = runtime.take_view(save)
+        if active is not None:
+            refresh_active_runtime_state(active, save)
+            active["_trade_planning_save"] = planning_view(active)
+    if active is None:
+        active = canonical_with_save(canonical, save)
+    if runtime is not None:
+        runtime.keep_view(active, save)
+    return {"active": active, "development_events": events}
 
 
 def simulation_rotation_progress(active: dict[str, Any], save: dict[str, Any], *,
@@ -3941,7 +4013,7 @@ def simulate_playoff_day(canonical: dict[str, Any], save: dict[str, Any], state:
         number = len(series.get("game_ids") or []) + 1
         home = a if number in {1, 2, 5, 7} else b
         games.append(playoff_game_fixture(canonical, b if home == a else a, home, earliest, f"{series['id']}:g{number}"))
-    advance_lifecycle_to(canonical, save, earliest, seed, root, games=games)
+    advance_lifecycle_to(canonical, save, earliest, seed, root, games=games, reuse_view=True)
     lifecycle_date = str((save.get("lifecycle_state") or {}).get("through_date") or "")
     if simulation_stop_requested() and lifecycle_date < earliest:
         return {"status": "stopped", "playoff_state": state, "games": [], "completed_series": []}
@@ -4448,7 +4520,7 @@ def simulate_play_in_day(canonical: dict[str, Any], save: dict[str, Any], seed: 
         stage = len(prior)
         away, home = (teams["8"], teams["7"]) if stage == 0 else (teams["10"], teams["9"]) if stage == 1 else (game_winner_team_id(prior[1]), game_loser_team_id(prior[0]))
         fixtures.append((conference, payload, away, home, f"{conference}:{('7v8', '9v10', '8seed')[stage]}"))
-    advance_lifecycle_to(canonical, save, day, seed, root,
+    advance_lifecycle_to(canonical, save, day, seed, root, reuse_view=True,
                          games=[playoff_game_fixture(canonical, away, home, day, key) for _, _, away, home, key in fixtures])
     lifecycle_date = str((save.get("lifecycle_state") or {}).get("through_date") or "")
     if simulation_stop_requested() and lifecycle_date < day:
@@ -4549,7 +4621,7 @@ def simulate_playoff_game(
                      if str(result.get("game_id")) in {game_id, legacy_id}), None)
     if existing:
         return existing
-    active = advance_lifecycle_to(canonical, save, game_date, seed, root, games=[game])["active"]
+    active = advance_lifecycle_to(canonical, save, game_date, seed, root, games=[game], reuse_view=True)["active"]
     if root is None:
         return deterministic_playoff_game_result(canonical, save, away_team_id, home_team_id, game_id, game_date, seed)
     runtime = _ADVANCE_RUNTIME_STATE.get()
