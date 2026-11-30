@@ -235,6 +235,22 @@ class LiveBidCommitmentTests(unittest.TestCase):
         self.assertIsNone(self.bid("bird", 60.0, quote_route="non_taxpayer_mle", apron_after=150e6))   # 210 > 200
         self.assertIsNotNone(self.bid("bird", 40.0, quote_route="non_taxpayer_mle", apron_after=150e6))  # 190
 
+    def test_the_last_calls_minimum_is_one_season_at_his_own_minimum(self):
+        from nba_gm_data import play, cap_ledger
+        seen = {}
+
+        def quote(active, save_, team_id, player, salary, years, **kw):
+            seen.update(route=kw.get("route"), years=years)
+            return {"ok": True, "payment": {"route": "minimum", "salary": 3_520_473}}
+        with patch.object(cap_ledger, "quote", side_effect=quote), \
+             patch.object(play, "contract_start_season_for_signing", return_value="2028-29"):
+            paid = play.ai_minimum_payment({}, {}, {"id": "t", "abbrev": "T"}, {"id": "p"}, None)
+        self.assertEqual(seen, {"route": "minimum", "years": 1})
+        self.assertEqual((paid["aav"], paid["years"]), (3.5, 1))
+        with patch.object(cap_ledger, "quote", return_value={"ok": False}), \
+             patch.object(play, "contract_start_season_for_signing", return_value="2028-29"):
+            self.assertIsNone(play.ai_minimum_payment({}, {}, {"id": "t"}, {"id": "p"}, None))   # no roster room
+
 
 if __name__ == "__main__":
     unittest.main()

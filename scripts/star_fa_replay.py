@@ -38,6 +38,10 @@ def main() -> int:
     snaps.mkdir(parents=True, exist_ok=True)
     save_path = saves / "s2ms_current.json"
     if args.history_from:
+        # The run's save name (s2ms_current, or s2ms_stage2 for a Stage 2 run): the history file is named after it.
+        named = sorted(Path(args.history_from).glob("*.json"))
+        if named:
+            save_path = saves / named[0].name
         for extra in Path(args.history_from).iterdir():
             if extra.name.endswith((".history.sqlite3", ".json.gz")) and extra.name.startswith(save_path.stem):
                 shutil.copy(extra, saves / extra.name)

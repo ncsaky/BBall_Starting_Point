@@ -5702,6 +5702,18 @@ def ai_bid_payment(active: dict[str, Any], save: dict[str, Any], team: dict[str,
     return None
 
 
+def ai_minimum_payment(active: dict[str, Any], save: dict[str, Any], team: dict[str, Any], player: dict[str, Any],
+                       bird: dict[str, Any] | None) -> dict[str, Any] | None:
+    """A one-season minimum contract this team can legally offer him (his minimum by years of service), or None."""
+    from . import cap_ledger
+    quote = cap_ledger.quote(active, save, team["id"], player, league_minimum_aav_millions() * 1_000_000, 1,
+                             season=contract_start_season_for_signing(save), route="minimum", bird=bird,
+                             team_abbrev=team.get("abbrev"))
+    if not quote.get("ok"):
+        return None
+    return {"aav": round(float(quote["payment"]["salary"]) / 1_000_000, 1), "years": 1, "quote": quote}
+
+
 ROOM_ROUTES = frozenset({"cap_room", "room_mle"})
 OVER_CAP_EXCEPTION_ROUTES = frozenset({"non_taxpayer_mle", "taxpayer_mle", "bi_annual"})
 
@@ -6944,21 +6956,32 @@ def free_agency_last_call_state(canonical: dict[str, Any], save: dict[str, Any],
             bird = incumbent_bird_rights(active, save, player, team["id"])
             price = clamp(ask, lower, upper)
             paid = ai_bid_payment(active, save, team, player, price, years, lower, bird, min_share=0.0)
-            while paid is not None:
-                aav, team_years = float(paid["aav"]), int(paid["years"])
-                tax_plan = payroll_check(
-                    active, save, team["id"], start_season, add_salary=aav * 1_000_000,
-                    minutes=display_minutes_projection(player), kind="re_signing" if bird else "free_agency",
-                    committed=active_bid_commitment(save, team["id"], exclude_player_id=player["id"]) * 1_000_000,
-                    age=player.get("display_age", player.get("age")),
-                )
-                if tax_plan["ok"]:
+            if paid is None:
+                # No route above the minimum here. The minimum is still an offer: it is taken only when no team
+                # anywhere has a larger one (any larger offer outranks it below). In the final test run De'Anthony
+                # Melton and Vince Williams Jr. (20+ minutes each) sat out the 2027-28 season because every team had
+                # spent its room and exceptions and the September pass doesn't give a regular the minimum.
+                paid = ai_minimum_payment(active, save, team, player, bird)
+            for attempt in ("priced", "minimum"):
+                while paid is not None:
+                    aav, team_years = float(paid["aav"]), int(paid["years"])
+                    tax_plan = payroll_check(
+                        active, save, team["id"], start_season, add_salary=aav * 1_000_000,
+                        minutes=display_minutes_projection(player), kind="re_signing" if bird else "free_agency",
+                        committed=active_bid_commitment(save, team["id"], exclude_player_id=player["id"]) * 1_000_000,
+                        age=player.get("display_age", player.get("age")),
+                    )
+                    if tax_plan["ok"]:
+                        break
+                    lower_price = round(aav * LAST_CALL_STEP, 1)
+                    if lower_price < max(lower, ask * LAST_CALL_FLOOR_SHARE):
+                        paid = None
+                        break
+                    paid = ai_bid_payment(active, save, team, player, lower_price, years, lower, bird, min_share=1.0)
+                if paid is not None or attempt == "minimum":
                     break
-                lower_price = round(aav * LAST_CALL_STEP, 1)
-                if lower_price < max(lower, ask * LAST_CALL_FLOOR_SHARE):
-                    paid = None
-                    break
-                paid = ai_bid_payment(active, save, team, player, lower_price, years, lower, bird, min_share=1.0)
+                # The owner's tax plan turned down every priced offer; a minimum may still fit it.
+                paid = ai_minimum_payment(active, save, team, player, bird)
             if paid is None:
                 continue
             plan = roster_signing_plan(active, save, player, team["id"], float(paid["aav"]), int(paid["years"]))

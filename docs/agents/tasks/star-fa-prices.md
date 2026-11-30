@@ -1,8 +1,245 @@
 # STAR-FA-PRICES: stars signing for about $16M; one market-based extension price
 
-Progress: 6/6 - round 2 done with its two-summer run, ready for the coordinator's review
+Progress: 8/8 - round 3 done with its final run, replay and focused tests; ready for the coordinator's review
 
 Owner: Claude (side session, worktree `sharp-jepsen-3b5c3d`, branch `claude/sharp-jepsen-3b5c3d`). Not pushed to main.
+
+## Round 3 (2026-11-30): good free agents no longer fall through to the minimum
+**TL;DR**
+- Ja Morant and Kelly Oubre fell to the minimum because the teams bidding on them broke their own offers (spent the room
+  or took a hard cap elsewhere first). Teams now keep their open offers, and on the market's last day every unsigned
+  regular takes the best real offer anywhere: a one-season deal when it is well below his ask, the minimum only when
+  no team in the league can pay more.
+- Stars extend more: 16 of 19 eligible in 2027 (round 2: 12 of 18), with the 27-extension veteran limit kept but
+  stars served first. The three who didn't are aging stars whose teams would not pay 90% of their market value.
+- Still open: players rated 76-80 who are mostly backup centers still end up on minimum camp deals, because by mid-July
+  no team has room or an exception left for them. Their displayed overall puts them in the league's top 80-130, far
+  above what the market and their coaches' minutes say. That is a rating-display question (follow-up), not pricing.
+
+The coordinator's review of round 2 found Ja Morant (79.6) and Kelly Oubre (77.8) signing with Cleveland for $3.8M and
+$4.2M in summer 2028: unsigned all market, swept up by the September roster pass on the minimum.
+
+### What happened (day-by-day trace of that market, `output/fa-trace-off/trace.json`)
+Both had real offers on day 1: Morant from Milwaukee ($30.0M, his old team's rights) and Dallas ($23.7M of cap room);
+Oubre from Memphis and Detroit ($16.1M mid-level each). All four died before he took one, each because the bidding team
+undercut its own offer:
+- **Dallas** held its room for Morant, then used its bi-annual exception on a bench guard (Tyrese Martin, $5.8M). Using
+  an exception over the cap gives up cap room, so the Morant offer became illegal.
+- **Memphis and Detroit** each took in a sign-and-trade, which hard-caps a team at the first apron; that put their own
+  Oubre offers (and Memphis's re-signing of Jaylen Wells) over it.
+- **Milwaukee**: when Morant went to accept, the owner's tax plan said no. (Morant is out injured until June 2029, and
+  Milwaukee is rebuilding.)
+The market lasts five days and then closes; his ask had come down only to $21.1M. The September pass then signs a short
+roster's needs at the minimum, regulars included.
+
+### The fix
+1. **A team's open offers are commitments** (`play.ai_bid_payment`, `sign_and_trade.ai_pass`). This is the main fix and
+   the "GMs plan ahead" part: teams already bid on their top targets first, and now nothing they do later breaks those
+   offers. A team holding cap room for an offer doesn't use an exception that gives the room up; a deal that hard-caps
+   the team must leave room under that cap for its other open offers; a team doesn't take a sign-and-trade whose hard
+   cap would break them. Replaying the 2028 market with only this change: Morant re-signs with Milwaukee for $30.0M,
+   Oubre signs with Detroit for $16.1M.
+2. **Last call on the market's last day** (`play.free_agency_last_call_state`), the backstop. Every regular still
+   unsigned (20+ healthy minutes or an ask of $8M+) hears from his old team and the 12 teams that rate him best; if the
+   best of those is no better than twice the minimum, every other team is asked too. Each offers the most it can
+   legally pay within its owner's tax plan and its roster plan, never above his ask, and he takes the best. Under 70% of
+   his ask it is a one-season "prove it" deal. If no team anywhere can pay more than the minimum, he takes the best
+   one-season minimum (guaranteed) instead of sitting out the year; the final run had De'Anthony Melton and Vince
+   Williams Jr. (20+ minutes each) unsigned all of 2027-28 for that reason, so this was added after it
+   (`play.ai_minimum_payment`).
+3. **The September pass no longer signs a regular at the minimum** (`save.strategic_free_agent_signings`); a regular
+   is the last call's job.
+
+### The user's notes on round 2, also changed here
+- **"The veteran limit shouldn't be why stars don't extend."** Right: in round 2 it wasn't actually the reason, and the
+  report was wrong to say so. Checked star by star, the six who didn't extend had other causes: Anthony Davis's team
+  ranked him low; Cleveland ranked Evan Mobley at 36 of 100 while he was injured; Morant's team was $40K short of his
+  price; Embiid, Adebayo, Markkanen and Zubac's teams would pay 80-92% of their market value and the talks simply
+  failed. Changed: (a) an injured regular is ranked at his healthy minutes, as his price already is
+  (`save.ai_extension_priority`); (b) when the team's limit is below his price but at least the 90% he would accept
+  rather than test free agency, they meet at the team's limit instead of walking away (`save.process_ai_extensions`);
+  (c) the 27-a-season veteran limit is kept, but the season's eligible stars (open-market value $30M+) are served
+  first: near the limit, a lesser player waits if signing him would leave no place for a star still to come
+  (`save.extension_ceiling_exempt`, `STAR_RESERVE_HORIZON`).
+- **"From 36 on, one season" as a global rule:** a player still good enough to start for a contender (on-court value
+  68+) and not a health risk gets two seasons at 36+ (`contract_ai.preferred_contract_years`).
+- **Golden State and Jimmy Butler:** the extension walk-away gave a team entering its window (labelled "developing")
+  the same 18% cut for a player 31+ as a full rebuild, putting Golden State's limit for Butler at the floor (0.72).
+  Now a team entering its window takes 4%, as the fit score already did (`contract_ai.team_walkaway_offer`). Butler's
+  low fit with Golden State (19 of 100) came from the fit score itself: almost all of it is age against the
+  "developing" label, and it never reads how he plays with Curry or Golden State's listed need for rim pressure. That
+  went to its own session (TEAM-FIT, branch `claude/interesting-leakey-1cc19d`, commit `0ad44676`): it reports Butler's
+  fit with Golden State at 55 after the change. Golden State's "entering its window" label is likely from four rotation
+  players being injured at the time (Podziemski, Moody, Butler, Porziņģis); passed to the same session.
+- **Cap room and sign-and-trades planned ahead:** a separate session wires AI teams to clear room or line up a
+  sign-and-trade for a summer target (branch `claude/cap-room-planning-1d840e`, commit `6d8c908c`). Not merged here.
+
+### Final two-summer run (Stage 2, laptop, seed 20261126, `output/star-fa-after-4`, 66 minutes)
+No crash; the three audit errors are the same standing notes as before. This run has everything above except the
+last call's minimum fallback (added after it); the replay of both markets with it is below.
+
+**Free agents rated 76+ (displayed overall; about the league's top 225, a 7th or 8th man and up).** Unsigned when the
+season starts, and on a non-guaranteed minimum camp deal signed in mid-July after the market closed. Players with no
+market ask (restricted free agents of Brooklyn, the hands-off test team, which makes no moves) are left out.
+
+| Run | 2027: free agents | unsigned | camp deal | 2028: free agents | unsigned | camp deal |
+|---|---|---|---|---|---|---|
+| Before any of this work | 37 | 7 | 11 | 37 | 3 | 12 |
+| Round 2 | 32 | 6 | 9 | 40 | 6 | 12 |
+| Round 3 code, first run | 32 | 1 | 6 | 39 | 4 | 10 |
+| **Round 3, final run** | 27 | 4 | 9 | 42 | 4 | 17 |
+| Final run's 2028 market replayed with the minimum fallback | | | | 42 | 3 | 11 |
+
+The replay (`output/star-fa-replay5-2028`, the final run's June 30 save with today's code) stops on September 1, so
+its "unsigned" are as of that day; two of its three (Yves Missi, Javon Small) are restricted, and in the final run Missi
+took his qualifying offer on September 30. With the fallback the last call signed 20 players instead of 8: Keon Ellis
+(Denver), Jonathan Isaac (Golden State), Mouhamed Gueye (Clippers) and Max Strus (Dallas) take guaranteed one-season
+minimums because no team in the league had more to offer; the rest take one-season deals above the minimum. Summer 2027
+could not be replayed: a run keeps only its final history file, and a save from a year earlier no longer matches it.
+
+No regular now signs for the minimum while any team can pay more. The camp-deal players are mostly centers rated 77-80
+who opened at $12-14M, saw their asks fall below $8M with no offers, and play under 20 minutes, so they are not
+"regulars" for the last call (Jonathan Isaac 79.8, Day'Ron Sharpe 79.4, Mouhamed Gueye 78.9, Goga Bitadze 78.8, Zach Collins
+78.2, Oso Ighodaro 77.9, Isaiah Jackson 77.8, Jaxson Hayes 77.1). Their coaches play them as backups and the contract
+model prices them that way; only the displayed overall ranks them near the top 100. Checked for De'Anthony Melton in
+2027: 23 teams had no room or exception left, 5 had one but their owner's tax plan said no, 1 had no roster place.
+
+Every free agent rated 76+ in the final run (old team, new team, way of paying, first-year salary, years, opening ask):
+
+Summer 2027:
+
+| Player | Overall | Old team | New team | Way of paying | Salary | Years | Opening ask |
+|---|---|---|---|---|---|---|---|
+| Jaylin Williams | 80.9 | OKC | ATL | mid-level | 15.5 | 3 | 26.8 |
+| Paul Reed | 80.6 | DET | PHX | mid-level | 6.7 | 2 | 9.7 |
+| Damian Lillard | 80.3 | POR | POR | Bird rights | 16.0 | 1 | 23.2 |
+| Cason Wallace | 80.0 | OKC | OKC | Bird rights | 15.0 | 4 | 25.4 |
+| Day'Ron Sharpe | 80.0 | BKN | DET | mid-level | 6.4 | 1 | 24.4 |
+| Jonathan Isaac | 79.8 | ORL | PHX | camp deal (minimum, not guaranteed) | 4.0 | 1 | 14.5 |
+| Goga Bitadze | 79.6 | ORL | CLE | camp deal (minimum, not guaranteed) | 3.6 | 1 | 12.0 |
+| Jalen Smith | 79.4 | CHI | CHI | Bird rights | 12.9 | 3 | 13.8 |
+| Egor Dëmin | 78.4 | BKN | MIL | bi-annual | 5.6 | 1 | 31.2 |
+| Josh Hart | 78.4 | NYK | NYK | Bird rights | 21.9 | 4 | 20.0 |
+| Michael Porter Jr. | 78.0 | BKN | MIL | mid-level | 15.5 | 3 | 17.8 |
+| Isaiah Stewart | 77.8 | MEM | UTA | camp deal (minimum, not guaranteed) | 3.4 | 1 | 12.2 |
+| D'Angelo Russell | 77.2 | - | POR | taxpayer mid-level | 4.9 | 2 | 4.4 |
+| Jaxson Hayes | 77.1 | UTA | DET | camp deal (minimum, not guaranteed) | 3.6 | 1 | 11.7 |
+| Tristan Vukcevic | 77.0 | WAS | MIA | camp deal (minimum, not guaranteed) | 2.7 | 1 | 14.0 |
+| Miles McBride | 76.9 | NYK | CHI | mid-level | 15.4 | 3 | 17.0 |
+| Cam Whitmore | 76.9 | - | MEM | room mid-level | 9.6 | 3 | 14.9 |
+| Brandon Boston | 76.7 | - | DAL | camp deal (minimum, not guaranteed) | 2.9 | 1 | 6.0 |
+| Vince Williams Jr. | 76.7 | - | unsigned | - | - | - | 16.3 |
+| Craig Porter Jr. | 76.6 | CLE | ATL | bi-annual | 5.6 | 2 | 8.1 |
+| De'Anthony Melton | 76.5 | GSW | unsigned | - | - | - | 16.8 |
+| Luka Garza | 76.5 | MIN | WAS | camp deal (minimum, not guaranteed) | 3.2 | 1 | 8.6 |
+| Terry Rozier | 76.5 | - | MIA | mid-level | 10.1 | 3 | 11.9 |
+| Marcus Smart | 76.4 | HOU | unsigned | - | - | - | 11.8 |
+| Trayce Jackson-Davis | 76.4 | TOR | CHI | camp deal (minimum, not guaranteed) | 2.7 | 1 | 8.8 |
+| Max Strus | 76.1 | LAC | NYK | camp deal (minimum, not guaranteed) | 4.0 | 1 | 16.0 |
+| Lonzo Ball | 76.0 | - | unsigned | - | - | - | 14.6 |
+
+Summer 2028:
+
+| Player | Overall | Old team | New team | Way of paying | Salary | Years | Opening ask |
+|---|---|---|---|---|---|---|---|
+| Scotty Pippen Jr. | 82.1 | TOR | LAC | cap room | 19.0 | 4 | 25.4 |
+| Derrick White | 82.0 | BOS | BOS | Bird rights | 25.9 | 4 | 28.7 |
+| Isaiah Stewart | 80.2 | DEN | LAC | room mid-level | 9.9 | 3 | 14.8 |
+| Jonathan Isaac | 79.8 | - | MIL | camp deal (minimum, not guaranteed) | 4.2 | 1 | 14.5 |
+| Yves Missi | 79.7 | NOP | NOP | qualifying offer | 8.0 | 1 | 13.9 |
+| Day'Ron Sharpe | 79.4 | DET | IND | camp deal (minimum, not guaranteed) | 3.5 | 1 | 13.7 |
+| Egor Dëmin | 79.4 | MIL | NOP | mid-level | 16.1 | 4 | 33.1 |
+| Ryan Dunn | 79.2 | PHX | SAC | mid-level | 14.2 | 3 | 13.7 |
+| Mouhamed Gueye | 78.9 | LAC | BOS | camp deal (minimum, not guaranteed) | 3.0 | 1 | 14.2 |
+| Goga Bitadze | 78.8 | CLE | HOU | camp deal (minimum, not guaranteed) | 3.8 | 1 | 12.0 |
+| De'Anthony Melton | 78.5 | BKN | DAL | mid-level | 15.2 | 3 | 20.4 |
+| Gui Santos | 78.4 | ORL | UTA | mid-level | 5.4 | 1 | 23.0 |
+| Ajay Mitchell | 78.3 | OKC | NOP | Bird rights (sign-and-trade) | 22.3 | 4 | 24.8 |
+| Zach Collins | 78.2 | UTA | POR | camp deal (minimum, not guaranteed) | 4.2 | 1 | 13.6 |
+| Oso Ighodaro | 77.9 | CLE | LAC | camp deal (minimum, not guaranteed) | 2.8 | 1 | 13.2 |
+| Isaiah Jackson | 77.8 | CHI | SAC | camp deal (minimum, not guaranteed) | 3.5 | 1 | 12.7 |
+| Ryan Rollins | 77.8 | MIL | MIL | Bird rights | 24.8 | 5 | 23.3 |
+| Jusuf Nurkić | 77.7 | HOU | unsigned | - | - | - | 13.3 |
+| Kelly Oubre Jr. | 77.7 | IND | MEM | mid-level | 16.1 | 3 | 20.7 |
+| Jalen Green | 77.7 | PHX | NOP | Bird rights (sign-and-trade) | 20.1 | 4 | 22.3 |
+| Keon Ellis | 77.1 | BKN | unsigned | - | - | - | 22.4 |
+| Jaxson Hayes | 77.1 | NYK | MIA | camp deal (minimum, not guaranteed) | 3.8 | 1 | 12.4 |
+| Obi Toppin | 77.1 | SAS | NYK | camp deal (minimum, not guaranteed) | 3.8 | 1 | 13.0 |
+| Vince Williams Jr. | 77.0 | BKN | HOU | mid-level | 3.9 | 1 | 16.3 |
+| Nikola Topić | 77.0 | - | PHX | camp deal (minimum, not guaranteed) | 2.8 | 1 | 11.6 |
+| Max Strus | 76.7 | CHA | NYK | camp deal (minimum, not guaranteed) | 4.2 | 1 | 16.0 |
+| Jonathan Kuminga | 76.5 | DEN | MIA | mid-level | 6.0 | 1 | 19.4 |
+| Noa Essengue | 76.4 | HOU | HOU | Bird rights | 7.7 | 3 | 11.0 |
+| Trayce Jackson-Davis | 76.4 | LAL | NOP | camp deal (minimum, not guaranteed) | 3.0 | 1 | 8.8 |
+| D'Angelo Russell | 76.4 | LAL | DAL | bi-annual | 4.4 | 2 | 4.4 |
+| Trentyn Flowers | 76.4 | MIA | SAC | bi-annual | 5.8 | 2 | 6.0 |
+| Luka Garza | 76.4 | POR | ATL | taxpayer mid-level | 6.4 | 2 | 8.6 |
+| Javon Small | 76.4 | WAS | DEN | camp deal (minimum, not guaranteed) | 2.7 | 1 | 13.0 |
+| Brandon Boston | 76.4 | - | CLE | camp deal (minimum, not guaranteed) | 3.3 | 1 | 6.0 |
+| Kris Dunn | 76.3 | IND | unsigned | - | - | - | 14.2 |
+| Nickeil Alexander-Walker | 76.2 | ATL | ATL | Bird rights | 18.5 | 5 | 19.8 |
+| Baylor Scheierman | 76.2 | DET | DET | Bird rights | 8.9 | 3 | 12.2 |
+| Anfernee Simons | 76.2 | MIN | BOS | mid-level | 16.1 | 3 | 19.7 |
+| Izaiyah Nelson | 76.1 | ORL | unsigned | - | - | - | 11.7 |
+| Moritz Wagner | 76.0 | BKN | ORL | camp deal (minimum, not guaranteed) | 4.2 | 1 | 12.1 |
+| Cole Anthony | 76.0 | IND | MEM | camp deal (minimum, not guaranteed) | 3.8 | 1 | 11.5 |
+| Myron Gardner | 76.0 | OKC | IND | camp deal (minimum, not guaranteed) | 3.5 | 1 | 11.6 |
+
+**Free-agent spending** (first-year salaries signed June-September; millions):
+
+| Summer | Before (current engine) | Round 2 | Round 3, first run | Round 3, final run |
+|---|---|---|---|---|
+| 2027 | 433.7 | 387.4 | 449.8 | 338.5 (re-signings 1 deal $9.0M, open market 40 deals $329.5M) |
+| 2028 | 478.8 | 432.1 | 614.7 | 444.8 (re-signings 4 deals $62.3M, open market 39 deals $382.5M) |
+
+2027 is lower mainly because more stars extended the summer before instead of reaching the market. By displayed
+overall, final run (median, lowest-highest): 80-84 $15.0M (6.7-15.5), 3 deals in 2027 and $19.0M (9.9-25.9), 5 in 2028;
+76-80 $9.6M (4.9-21.9), 11 and $8.4M (3.9-24.8), 16; 72-76 $4.7M (1.9-22.8), 25 and $6.2M (3.0-20.3), 19. Bird-rights
+re-signings in the market are logged as open-market deals by this count.
+
+**AI extensions per league year** (target about 36: 9 rookie-scale, 27 veteran):
+
+| Run | 2027-28 | 2028-29 (through Oct 1) |
+|---|---|---|
+| Round 2 | 37 (27 veteran, 10 rookie-scale) | 28 (20, 8) |
+| Round 3, first run | 36 (28, 8) | 20 (13, 7) |
+| **Round 3, final run** | **37 (27, 10)**; July 11, August 17, September 1, October 6, November-December 2 | **32 (24, 8)**; July 14, August 16, September 2 |
+
+**Stars who could extend** (top 40 by displayed overall):
+- 2027: **16 of 19** (round 2: 12 of 18). Extended: Dončić $56.3M, Edwards $54.7M, Haliburton $46.6M, Derrick White
+  $41.4M, Barnes $40.6M, Jalen Johnson $40.4M, Clingan $37.5M, Jarrett Allen $36.5M, Cunningham $36.3M, Castle $36.2M,
+  Morant $35.9M, Mobley $34.2M, Maxey $31.7M, Markkanen $28.4M, Adebayo $28.0M, Zubac $25.4M. Not: Kevin Durant (39;
+  Houston would pay $33.1M of his $37.9M value, under the 90% he takes over free agency), Joel Embiid (Philadelphia
+  89% of $37.8M, just under), Anthony Davis (Washington, rebuilding, 72%).
+- 2028, through October 1: 11 of 16. Kawhi Leonard, Alex Caruso, Isaiah Hartenstein and Embiid are not due until
+  October-November (their teams can still extend them before the season's deadline). Dylan Harper (San Antonio) was
+  blocked by an older rule: the extension check treats the second apron as a hard cap in every future season. San
+  Antonio used the taxpayer mid-level in July 2028, which hard-caps 2028-29 only; real rules don't hard-cap the
+  seasons an extension covers. Follow-up below, not changed here.
+
+### Ryan Dunn at $25.9M x5 (round 2 run)
+Intended. At 24 he starts (24.7 minutes) with an on-court value of 64, which the model prices as a high-end starter on
+the star formula: a $27.4M ask; Phoenix re-signed him in June for $25.9M. Real young defensive starting wings sit in the
+same place (Dyson Daniels $25.0M, Ausar Thompson $26.7M, Christian Braun about $25M; Toumani Camara lower at $18.1M).
+In the before run he was priced by the minutes rule ($8.6M).
+
+### Tests (round 3)
+New in `tests/test_star_fa_prices.py`: `Round3ContractRuleTests` (3: two seasons at 36+, the walk-away for a team
+entering its window, a star's place in the season's extension count), `LiveBidCommitmentTests` (3: room held for an
+offer, a hard cap leaving room for open offers, the last call's one-season minimum), and a meet-in-the-middle case in
+`AITeamLimitTests`. After the last change: 154 tests across 13 free-agency, extension and cap modules, all pass
+(`output/star-fa-prices-3/tests`). The full suite is for the merge.
+
+### Follow-ups
+- **Displayed overall vs market for backup centers.** Players rated 77-80 whom coaches and the contract model treat as
+  backups (Isaac, Sharpe, Bitadze, Gueye, Collins) look like top-100 players on the ratings screen and sign camp deals.
+  Rule 4 (what the user sees must match what the engine uses) says to look at the overall's weighting for bigs.
+- **Extensions and the hard cap.** `save.extension_offer_fits_hard_cap` checks every season of an extension against
+  the second apron as if hard-capped; only a season where a hard cap was actually triggered should be. Blocked Dylan
+  Harper's rookie-scale extension in 2028.
+- **Camp deals during free agency.** The camp pass (`camp.ai_invites`) signs anyone under its minutes line; with the
+  last call now signing regulars first this mostly takes fringe players, but it never checks whether a larger route
+  is open.
 
 ## Round 2 (2026-11-30): starters, injured players, and the team's own limit
 The coordinator held the extension price back: it priced from free-agency asks, and plain "starters" still asked
@@ -140,8 +377,8 @@ AI extensions per league year (target about 36: 9 rookie-scale, 27 veteran):
 Stars who could extend in 2027-28 (top 40 by displayed overall), Stage 2: 12 of 18 extended (round 1: 14 of 19), so
 neither all sign nor all wait. Extended: Dončić $54.2M, Edwards $54.7M, Haliburton $46.6M, Barnes $45.9M, Derrick White
 $41.7M, Jalen Johnson $40.4M, Clingan $37.5M, Jarrett Allen $36.5M, Cunningham $36.2M, Castle $36.2M, Maxey $31.8M,
-Markkanen $29.6M. Not extended: Anthony Davis, Embiid, Mobley, Morant, Zubac, Adebayo. The veteran ceiling (27) was
-reached in 2027-28, so some of these were simply after it filled.
+Markkanen $29.6M. Not extended: Anthony Davis, Embiid, Mobley, Morant, Zubac, Adebayo. (This report first blamed the
+27-a-season veteran limit; that was wrong. Round 3 has the real reasons and the fixes.)
 
 Tests: no code changed after the focused runs (152 tests across 13 touched modules, the new ones included, all pass). The
 coordinator's full suite on main covers the merged star fix; round 2's full suite is for the merge.
