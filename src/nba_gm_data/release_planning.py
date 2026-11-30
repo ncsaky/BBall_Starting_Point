@@ -2,6 +2,8 @@
 from copy import deepcopy
 from datetime import date, timedelta
 
+from .utils import copy_plain
+
 
 def reacquisition_blocked(context, team_id, player_id, stamp):
     return any(r['team_id'] == team_id and r['player_id'] == player_id
@@ -180,7 +182,8 @@ def review_ai_stretches(canonical, save, stamp):
             continue
         # Run the actual bid, rival-interest, financial and final-roster checks
         # on a disposable counterfactual before committing the extra debt years.
-        trial = deepcopy(save)
+        # The whole save, copied in C: the same copy deepcopy makes, about ten times faster on a ten-season save.
+        trial = copy_plain(save)
         if not elect_stretch(active, trial, debt['id'], stamp)['ok']:
             continue
         if not activate_target(canonical, trial, target, save.get('meta', {}).get('seed', 1)):

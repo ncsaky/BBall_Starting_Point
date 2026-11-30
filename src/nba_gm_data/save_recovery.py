@@ -48,6 +48,16 @@ def season_archive_member(label: str) -> str:
     return f"season-{label}.json.gz"
 
 
+def headless_run() -> bool:
+    """True in a scripted run with no player at the screen (multi-season probes, speed checks, soak runs).
+
+    Set ``NBA_GM_HEADLESS=1`` in the runner. It switches off work only a person benefits from: the automatic
+    previous-save backup here, and the home-screen data the action handlers build after each step
+    (``app_actions.dashboard_snapshot_payload``). The save file and every result are the same either way; the game
+    itself never sets it."""
+    return os.environ.get("NBA_GM_HEADLESS") == "1"
+
+
 def previous_backup_path(path: str | Path) -> Path:
     target = Path(path)
     return target.with_name(target.name + ".previous.nbagm.zip")
@@ -186,8 +196,13 @@ def _publish_local_archive(target: Path, archive: Path, *, restore_snapshot_id: 
 def preserve_previous_save(path: str | Path, loaded: dict | None = None) -> None:
     """Called under the writer's reentrant lock, before touching either component.
 
-    ``loaded`` is the writer's load_save of the same file under that lock; it is only read here."""
+    ``loaded`` is the writer's load_save of the same file under that lock; it is only read here.
+
+    Headless test runs (``NBA_GM_HEADLESS=1``, see ``headless_run``) skip the backup: nobody restores from it, and by
+    season ten it copies and compresses a 350 MB history database on every write (about five seconds each)."""
     target = Path(path)
+    if headless_run():
+        return
     if target.exists():
         _publish_local_archive(target, previous_backup_path(target), loaded=loaded)
 

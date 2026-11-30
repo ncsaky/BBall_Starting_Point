@@ -1152,22 +1152,32 @@ def initial_rotation_baselines(canonical: dict[str, Any]) -> dict[str, float]:
 
 
 def active_players_for_roster_checks(canonical: dict[str, Any], save: dict[str, Any]) -> list[dict[str, Any]]:
-    players = copy_plain(canonical.get("players", []))
+    """Private copies of every player on a roster today (starting-universe players first, then made-up ones).
+
+    Only the players it returns are copied, in one pass. It used to copy every player ever, one made-up player at a
+    time, and then throw away the retired and unsigned ones: by season ten that was over 500 separate copies on each
+    of two calls a day (LATE-SEASON-SPEED). Same rows, same order, same values."""
     retired = set(save.get("retired_player_ids", []))
-    existing = {player.get("id") for player in players}
+    overrides = save.get("roster_overrides") or {}
+    source = list(canonical.get("players", []))
+    existing = {player.get("id") for player in source}
     for player in save.get("generated_players", []):
         if player.get("id") not in existing:
-            players.append(copy_plain(player))
+            source.append(player)
             existing.add(player.get("id"))
+
+    def team_now(player: dict[str, Any]) -> Any:
+        return overrides.get(player.get("id")) if player.get("id") in overrides else player.get("team_id")
+
+    players = copy_plain([player for player in source if team_now(player) and player.get("id") not in retired])
     teams_by_id = {team.get("id"): team for team in canonical.get("teams", [])}
-    overrides = save.get("roster_overrides") or {}
     for player in players:
         if player.get("id") in overrides:
             team_id = overrides.get(player.get("id"))
             player["team_id"] = team_id
             team = teams_by_id.get(team_id)
             player["team_abbrev"] = team.get("abbrev") if team else "FA"
-    return [player for player in players if player.get("team_id") and player.get("id") not in retired]
+    return players
 
 
 def roster_cut_score(canonical: dict[str, Any], player: dict[str, Any]) -> float:
@@ -2418,7 +2428,9 @@ def advance_save_day(
     set_save_date_phase(save, target)
     expire_user_trade_offers_after_deadline(save, target)
     roster_overrides_before = dict(save.get("roster_overrides") or {})
-    contract_overrides_before = deepcopy(save.get("contract_overrides") or {})
+    # A snapshot to compare against below. copy_plain gives the same copy as deepcopy in C; by season ten this
+    # table holds over a thousand contracts and the Python copy cost a quarter of a second every simulated day.
+    contract_overrides_before = copy_plain(save.get("contract_overrides") or {})
     free_agents_before = tuple(save.get("free_agent_player_ids") or [])
     if save["state"]["phase"] in {"regular_season", "preseason"} and target[5:] in ROOKIE_OPTION_WINDOW:
         # FA-REAL slice 2: AI teams decide rookie-scale options on their deadline (October 31 or the next weekday);

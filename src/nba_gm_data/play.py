@@ -6532,6 +6532,7 @@ def free_agency_trade_reasons(active: dict[str, Any], candidate: dict[str, Any])
 
 def free_agency_cap_dump_candidates(active: dict[str, Any], save: dict[str, Any], user_team_id: str, seed: int) -> list[dict[str, Any]]:
     del seed
+    shared: dict[str, Any] = {}   # the league's trade valuations, built at most once for this whole search
     players = {player["id"]: player for player in active.get("players", [])}
     grouped: dict[str, list[dict[str, Any]]] = {}
     for offer in save.get("free_agent_offers", []):
@@ -6549,14 +6550,16 @@ def free_agency_cap_dump_candidates(active: dict[str, Any], save: dict[str, Any]
                 continue
             if float(best.get("interest_score") or 0.0) - float(offer.get("interest_score") or 0.0) > 16.0:
                 continue
-            candidate = free_agency_cap_dump_candidate_for_team(active, save, team_id, user_team_id, offer)
+            candidate = free_agency_cap_dump_candidate_for_team(active, save, team_id, user_team_id, offer, shared)
             if candidate:
                 candidates.append((float(offer.get("interest_score") or 0.0), candidate))
     candidates.sort(key=lambda item: item[0], reverse=True)
     return [candidate for _, candidate in candidates]
 
 
-def free_agency_cap_dump_candidate_for_team(active: dict[str, Any], save: dict[str, Any], team_id: str, user_team_id: str, offer: dict[str, Any]) -> dict[str, Any] | None:
+def free_agency_cap_dump_candidate_for_team(active: dict[str, Any], save: dict[str, Any], team_id: str, user_team_id: str, offer: dict[str, Any],
+                                           _shared: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """``_shared``: one search's holder for the league's trade valuations (see free_agency_cap_dump_candidates)."""
     team = team_by_id(active, team_id)
     values = {value["player_id"]: value for value in active.get("player_asset_valuations", [])}
     recent = recently_traded_player_ids(active, save.get("state", {}).get("current_date"))
@@ -6590,9 +6593,17 @@ def free_agency_cap_dump_candidate_for_team(active: dict[str, Any], save: dict[s
     from_assets = [{"kind": "player", "value": player["name"]}]
     if sweetener:
         from_assets.append({"kind": "pick", "value": sweetener["id"]})
+    shared = _shared if _shared is not None else {}
     for recipient in sorted(recipients, key=lambda item: item.get("abbrev", "")):
+        if "context" not in shared:
+            # evaluate_trade builds the league's trade valuations from `active` when they are not attached yet. The
+            # search only reads `active`, so every candidate gets the same valuations: build them once here. It used
+            # to rebuild them for each of up to 28 recipients per team (over 500 times on one 2036 free-agency day).
+            from .transactions import transaction_context_ready
+            shared["context"] = active if transaction_context_ready(active) else with_transaction_context(active)
         try:
-            report = evaluate_trade(active, team["abbrev"], recipient["abbrev"], from_assets, [], seed=1, date=save.get("state", {}).get("current_date") or CANONICAL_START_DATE)
+            report = evaluate_trade(shared["context"], team["abbrev"], recipient["abbrev"], from_assets, [], seed=1,
+                                    date=save.get("state", {}).get("current_date") or CANONICAL_START_DATE, context_ready=True)
         except ValueError:
             continue
         if report.get("legality", {}).get("status") != "legal" or not report.get('accepted_by_all'):

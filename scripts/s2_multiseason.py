@@ -102,6 +102,10 @@ def run(args: argparse.Namespace) -> int:
     (overnight_market_health.select_action: trade-deadline confirmation, playoffs, lottery, draft, re-signing, free
     agency, training camp and rollover), plus the soak's audits at the end of each regular season and each rollover."""
     os.environ["NBA_GM_SAVE_ENGINE"] = args.engine
+    # Nobody watches this run: skip the previous-save backup and the home-screen data after each step (same results;
+    # by season ten they cost several seconds a step). The home screen is still built once a season, below, so a
+    # crash in it is still caught. Set NBA_GM_HEADLESS=0 to run exactly as the game window does.
+    os.environ.setdefault("NBA_GM_HEADLESS", "1")
     import ten_season_soak as soak
     from overnight_market_health import marker, select_action
     from nba_gm_data import save as save_module
@@ -222,6 +226,9 @@ def run(args: argparse.Namespace) -> int:
                 runner.payload["errors"] = sorted(set(runner.payload["errors"]))
                 runner.checkpoint()
                 runner.snapshot_save(f"season_{soak_index + 1:02d}_rollover.json")
+                from nba_gm_data.app_actions import dashboard_snapshot_payload
+                dashboard_snapshot_payload(ROOT, runner.canonical, Path(runner.payload["save_path"]),
+                                           {"leader_limit": 9, "prospect_limit": 8})   # the season's one home-screen check
                 seasons_done += 1
                 print(f"[{args.engine}] {season} done: champion {champion}, errors {len(end_audit['errors'])}", flush=True)
                 season = str(after["meta"]["season"])

@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import gc
 import gzip
+import resource
 import sys
 from pathlib import Path
 from typing import Any
@@ -46,6 +47,11 @@ def main() -> int:
         name = f"{last['count']:02d}_{season}_{state['phase']}_{state['current_date']}.json.gz"
         with gzip.open(snapshots / name, "wb", compresslevel=6) as handle:
             handle.write(Path(runner.payload["save_path"]).read_bytes())
+        # Automatic collection is off for speed; one sweep per phase keeps a ten-season run from growing until the
+        # machine kills it. The peak-memory line shows how close a run came. Harness only: results don't change.
+        freed = gc.collect()
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1024 * 1024 if sys.platform == "darwin" else 1024)
+        print(f"   [memory] peak {peak:,.0f} MB, swept {freed:,} objects at {season} {state['phase']}", flush=True)
 
     def action(self: Any, name: str, **payload: Any) -> dict[str, Any]:
         if name == "set_rotation_minutes":
