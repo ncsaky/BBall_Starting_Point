@@ -87,6 +87,29 @@ class TradePickTermsTests(unittest.TestCase):
         merge_startup_pick_obligations(save,data)
         self.assertEqual([o['protected_range']['through'] for o in save['pick_obligations']],[14])
 
+    def test_an_agreed_top_14_protection_passes_every_check_when_the_pick_is_traded_on(self):
+        # Miami's real 2027 top-14 (owned by Charlotte, Miami's 2028 first as fallback) must not read as a new term.
+        data=deepcopy(self.data)
+        data['draft_picks'][0]['current_owner_team_id']='b'
+        data['draft_picks'][1]['_obligation_locked']=True
+        agreed={'id':'pick_obligation_realgm-a27','type':'protected_pick','season':'2027','primary_pick_id':'a27',
+                'sender_team_id':'a','receiver_team_id':'b','protected_range':{'from':1,'through':14},
+                'protected_top_n':14,'fallback_pick_ids':['a29'],'status':'active'}
+        data['pick_obligations']=[agreed]
+        data['locked_pick_assets']=['a29']
+        self.assertEqual(tx.pick_obligation_validation_errors(data,None,agreed),[])
+        self.assertTrue(tx.validate_pick_obligation_term(data,None,agreed))
+        preview=tx.canonical_with_pending_pick_terms(data,[agreed])
+        self.assertEqual([o['id'] for o in preview['pick_obligations']],[agreed['id']])
+        # A new term can't borrow the old id or stretch the old range to get past the rule.
+        for term in ({**agreed,'id':'ui_pick_term_new'},
+                     {**agreed,'protected_range':{'from':1,'through':13},'protected_top_n':13},
+                     {**agreed,'primary_pick_id':'a31'}):
+            with self.subTest(term=term['id']):
+                self.assertFalse(tx.validate_pick_obligation_term(data,None,term))
+        settled={**data,'pick_obligations':[{**agreed,'status':'resolved_primary_conveyed'}]}
+        self.assertFalse(tx.validate_pick_obligation_term(settled,None,agreed))
+
     def test_wrong_owner_determined_slots_and_existing_terms_cannot_be_overwritten(self):
         for change in ({'current_owner_team_id':'b'},{'overall_pick':5},{'_obligations':[{'type':'pick_swap'}]},
                        {'protection_summary':'top-5 protected'},{'_obligation_locked':True}):
