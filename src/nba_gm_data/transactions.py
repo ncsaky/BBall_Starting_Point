@@ -1054,11 +1054,8 @@ def simulate_ai_trades(canonical: dict[str, Any] | Any, from_date: str, through_
             # Date-level execution has fewer slots than search. Joint deals
             # compete on approved value, rather than being starved at the end.
             proposals.sort(key=lambda c: (-float(c.get('combined_score') or 0), c['proposal']['id']))
-    proposals = [
-        prepare_ai_trade_candidate(evaluation_snapshots.get(candidate['proposal']['id'], canonical), candidate,
-                                   seed=seed, date=through_date, config=config)
-        for candidate in proposals
-    ]
+    proposals = prepare_retained_offers(canonical, proposals, evaluation_snapshots, diagnostics, seed=seed,
+                                        date=through_date, config=config)
     return {
         "from_date": from_date,
         "through_date": through_date,
@@ -1423,11 +1420,8 @@ def target_driven_ai_trades(canonical: dict[str, Any], from_date: str, through_d
                     reserved |= keys
                 if len(proposals) >= limit:
                     break
-    proposals = [
-        prepare_ai_trade_candidate(evaluation_snapshots.get(candidate['proposal']['id'], canonical), candidate,
-                                   seed=seed, date=through_date, config=config)
-        for candidate in proposals
-    ]
+    proposals = prepare_retained_offers(canonical, proposals, evaluation_snapshots, diagnostics, seed=seed,
+                                        date=through_date, config=config)
     user_offers = [prepare_ai_trade_candidate(canonical, offer, seed=seed, date=through_date, config=config)
                    for offer in user_offers]
     from .front_office import with_market_reasons
@@ -4536,6 +4530,41 @@ def candidate_from_decision(report: dict[str, Any]) -> dict[str, Any]:
         if key in report:
             candidate[key] = deepcopy(report[key])
     return candidate
+
+
+def offer_evaluation_league(canonical: dict[str, Any], candidate: dict[str, Any],
+                            snapshot: dict[str, Any]) -> dict[str, Any] | None:
+    """The league a kept two-team offer is priced against: `snapshot`, unless the offer grants a new pick swap that
+    `snapshot` does not hold. Offers changed after they were first priced (a salary leg added, a counter, a deal
+    completed from a near miss) were stored with the plain league, and pricing one that still carried its new swap
+    stopped the whole day with "No pick swap found" (seen at a trade deadline in season 3 of a hands-off run,
+    S2-READINESS 2026-11-29). The league is then rebuilt from the offer's own pick terms; None when even that does not
+    hold the swap, so the caller drops the offer. Multi-team offers turn swaps back into picks themselves."""
+    proposal = candidate.get('proposal') or {}
+    if proposal.get('transfers'):
+        return snapshot
+    wanted = {str(asset.get('id') or asset.get('value') or '') for asset in trade_assets(proposal)
+              if str(asset.get('kind') or '').lower() == 'pick_swap'} - {''}
+    if all(pick_swap_by_id(snapshot, swap_id) for swap_id in wanted):
+        return snapshot
+    rebuilt = canonical_with_pending_pick_terms(canonical, candidate.get('pick_obligation_terms'))
+    return rebuilt if all(pick_swap_by_id(rebuilt, swap_id) for swap_id in wanted) else None
+
+
+def prepare_retained_offers(canonical: dict[str, Any], proposals: list[dict[str, Any]],
+                            evaluation_snapshots: dict[str, dict[str, Any]], diagnostics: dict[str, Any], *,
+                            seed: int, date: str | None, config: Any) -> list[dict[str, Any]]:
+    """prepare_ai_trade_candidate for each kept offer against the league it was priced in (offer_evaluation_league);
+    an offer whose new pick swap no league holds is dropped and counted, not allowed to stop the day."""
+    prepared = []
+    for candidate in proposals:
+        league = offer_evaluation_league(canonical, candidate,
+                                         evaluation_snapshots.get(candidate['proposal']['id'], canonical))
+        if league is None:
+            diagnostics['unpriced_swap_offers'] = int(diagnostics.get('unpriced_swap_offers') or 0) + 1
+            continue
+        prepared.append(prepare_ai_trade_candidate(league, candidate, seed=seed, date=date, config=config))
+    return prepared
 
 
 def prepare_ai_trade_candidate(

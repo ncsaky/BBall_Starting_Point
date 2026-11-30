@@ -50,6 +50,46 @@ class SaveEngineSwitchTest(unittest.TestCase):
         sim.assert_called_once_with({}, "g", mode="sandbox-sim", seed=7, engine="stage2")
         self.assertEqual(result["player_lines"], [])
 
+    def test_a_save_plays_with_the_engine_it_recorded(self) -> None:
+        # S2-READINESS: the choice lives in the save; the environment still wins for research runs.
+        stage2_save = {"meta": {"game_engine": "stage2"}}
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(SAVE_ENGINE_ENV, None)
+            self.assertEqual(save_game_engine(stage2_save), "stage2")
+            self.assertEqual(save_game_engine({"meta": {}}), "current")
+            with self.assertRaises(ValueError):
+                save_game_engine({"meta": {"game_engine": "nope"}})
+            raw = {"game_id": "g", "player_lines": [_line("a", "T1", 0.0)], "team_lines": []}
+            with mock.patch.object(save_module, "sim_game_with_context", return_value=raw) as sim, \
+                    mock.patch.object(save_module, "to_plain", side_effect=lambda value: value):
+                save_module.play_save_game({}, "g", 7, stage2_save)
+            sim.assert_called_once_with({}, "g", mode="sandbox-sim", seed=7, engine="stage2")
+        with mock.patch.dict(os.environ, {SAVE_ENGINE_ENV: "current"}):
+            self.assertEqual(save_game_engine(stage2_save), "current")
+
+    def test_new_saves_record_todays_engine_until_the_default_changes(self) -> None:
+        from nba_gm_data import sim
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(SAVE_ENGINE_ENV, None)
+            self.assertEqual(sim.NEW_SAVE_ENGINE, "current")
+            self.assertEqual(sim.new_save_game_engine(), "current")
+            self.assertEqual(sim.new_save_game_engine("stage2"), "stage2")
+            with mock.patch.object(sim, "NEW_SAVE_ENGINE", "stage2"):
+                self.assertEqual(sim.new_save_game_engine(), "stage2")
+        with mock.patch.dict(os.environ, {SAVE_ENGINE_ENV: "stage2"}):
+            self.assertEqual(sim.new_save_game_engine(), "stage2")
+
+    def test_stage2_playoff_coaching_edge(self) -> None:
+        # Today's engine counts the coaches' playoff modifiers in the play-in and playoffs only; Stage 2 now does too.
+        from nba_gm_data.stage2 import engine as s2
+        effects = {"good": {"playoff": 2.0}, "poor": {"playoff": -1.0}}
+        with mock.patch("nba_gm_data.sim.coach_effect", side_effect=lambda coach: effects.get(coach, {"playoff": 0.0})):
+            self.assertEqual(s2.playoff_coach_edge({"phase": "regular_season"}, "good", "poor"), 0.0)
+            self.assertEqual(s2.playoff_coach_edge({}, "good", "poor"), 0.0)
+            self.assertAlmostEqual(s2.playoff_coach_edge({"phase": "playoffs"}, "good", "poor"), 1.5)
+            self.assertAlmostEqual(s2.playoff_coach_edge({"phase": "play_in"}, "poor", "good"), -1.5)
+            self.assertEqual(s2.playoff_coach_edge({"phase": "playoffs"}, None, None), 0.0)
+
     def test_bridge_drops_zero_minute_lines_and_records_overtime(self) -> None:
         # Double overtime: 240 + 2 * 25 = 290 minutes a team.
         lines = [_line("a", "T1", 48.0), _line("b", "T1", 0.0)] + [_line(f"x{i}", "T1", 242.0 / 4) for i in range(4)]

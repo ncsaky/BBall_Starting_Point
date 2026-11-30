@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 from typing import Any, Iterable, Mapping
@@ -55,6 +56,55 @@ INVOLVEMENT_SKILL_GROUPS = (
     tuple(f"F{n:02d}.recognition" for n in range(1, 10)),      # pass reading
 )
 INVOLVEMENT_BOUNDS = (0.05, 0.65)
+
+# Shot location and age (S2-READINESS, 2026-11-29; Stage 2 saves only, see save.apply_stage2_habit_aging).
+# A player's shot-location habit (T02) was fixed for his whole career, while real players add threes as they age and
+# each real draft class arrives shooting more threes than the veterans. With habits frozen, Stage 2's league three
+# share slid about half a point a season (.407 -> .389 over four seasons) as shots passed from older shooters to
+# younger players. Measured (docs/agents/tasks/s2-readiness.md; data/research/player_career_stats.json):
+# - 1,259 back-to-back season pairs since 2018-19 (250+ shots in each), a player's change in three share less the
+#   league's change that year, weighted by shots: +0.23 points a year for everyone; ages 22 and up +0.29, 21 and
+#   under -0.10 (not different from zero). Used: nothing before 22, +0.3 points a year from 22.
+# - Players in their first three seasons against everyone else, share of shots from three: 2023-24 .398 v .385,
+#   2024-25 .427 v .415, 2025-26 .423 v .411, so +1.2 points each season (within position, +1.1 on 2025-26). Generated
+#   players take their habits from real players of every age, so they get that +1.2 on arrival.
+# Both are applied on the log-odds scale at the league's three share (.39), so a non-shooter stays a non-shooter: a
+# player at .39 moves by the measured points, a centre at .02 by a twentieth of that. The other three regions keep
+# their proportions. No real player's opening-day rating changes (the shift is zero in his first season).
+HABIT_AGING_KEY = "T02.three"          # input_deltas key: the log-odds shift of the three share
+THREE_SHARE_LEAGUE = 0.39
+THREE_SHARE_AGING_FROM_AGE = 22
+THREE_SHARE_POINTS_PER_YEAR = 0.003
+NEWCOMER_THREE_SHARE_POINTS = 0.012
+
+
+def three_share_shift(base_age: float, years: int, generated: bool) -> float:
+    """Log-odds shift of a player's three share after `years` seasons from `base_age` (plus the newcomer step for a
+    generated player)."""
+    per_point = 1.0 / (THREE_SHARE_LEAGUE * (1.0 - THREE_SHARE_LEAGUE))
+    aging = sum(1 for k in range(max(0, int(years))) if float(base_age) + k >= THREE_SHARE_AGING_FROM_AGE)
+    points = aging * THREE_SHARE_POINTS_PER_YEAR + (NEWCOMER_THREE_SHARE_POINTS if generated else 0.0)
+    return round(points * per_point, 6)
+
+
+def _shift_three_share(record: Mapping[str, Any], shift: float) -> dict[str, Any] | None:
+    """T02 with its three share moved by `shift` log-odds; the other regions keep their proportions."""
+    value = (record or {}).get("value") or {}
+    rows = value.get("rows") or []
+    probs = rows[0].get("probabilities") if rows else None
+    if not probs or "three" not in probs:
+        return None
+    three = float(probs["three"])
+    rest = sum(float(v) for k, v in probs.items() if k != "three")
+    total = three + rest
+    if three <= 0.0 or rest <= 0.0 or total <= 0.0:
+        return None
+    share = three / total
+    odds = share / (1.0 - share) * math.exp(shift)
+    moved = odds / (1.0 + odds)
+    scale = (1.0 - moved) / (1.0 - share)
+    new = {k: round((moved * total) if k == "three" else float(v) * scale, 8) for k, v in probs.items()}
+    return {**record, "value": {**value, "rows": [{**rows[0], "probabilities": new}, *rows[1:]]}}
 
 # Large, immutable tables live here, not inside the canonical dict, because parts of the game deep-copy
 # the active universe; the canonical only carries small cache keys plus developed players' inputs.
@@ -347,6 +397,11 @@ def apply_input_deltas(inputs: Mapping[str, Any], deltas: Mapping[str, float]) -
     league's best); involvement (T08) moves within INVOLVEMENT_BOUNDS."""
     out = dict(inputs)
     for input_id, delta in deltas.items():
+        if input_id == HABIT_AGING_KEY:
+            moved_record = _shift_three_share(out.get("T02"), float(delta)) if delta else None
+            if moved_record is not None:
+                out["T02"] = moved_record
+            continue
         record = out.get(input_id)
         if input_id == "T08" and delta and isinstance((record or {}).get("value"), dict) and "probability" in record["value"]:
             low, high = INVOLVEMENT_BOUNDS
@@ -587,6 +642,33 @@ def apply_development(canonical: dict[str, Any], totals: Mapping[str, Mapping[st
             accumulated[input_id] = round(accumulated.get(input_id, 0.0) + delta, 6)
         touched.append(pid)
     _rederive(canonical, touched)
+
+
+def apply_habit_aging(canonical: dict[str, Any], shifts: Mapping[str, float], *, rederive: bool = True) -> list[str]:
+    """Set each player's shot-location shift (three_share_shift) for the season being played and return the players
+    it changed. The shift is a pure function of his age and seasons played, so it is set, not added, each time the
+    league is rebuilt from the save. rederive=False leaves the traits for the caller (the league rebuild sets the
+    shifts before development is applied, so one pass derives both; see rederive_players)."""
+    model = canonical.get(MODEL_KEY)
+    if not model:
+        return []
+    touched = []
+    for pid, shift in shifts.items():
+        current = (model["input_deltas"].get(pid) or {}).get(HABIT_AGING_KEY, 0.0)
+        if shift == current or _player_base_inputs(model, pid) is None:
+            continue
+        model["input_deltas"].setdefault(pid, {})[HABIT_AGING_KEY] = shift
+        touched.append(pid)
+    if touched and rederive:
+        _rederive(canonical, touched)
+    return touched
+
+
+def rederive_players(canonical: dict[str, Any], player_ids: Iterable[str]) -> None:
+    """Derive these players' traits again from their inputs and this save's deltas."""
+    ids = list(player_ids)
+    if ids and canonical.get(MODEL_KEY):
+        _rederive(canonical, ids)
 
 
 def uses_inputs_model(canonical: Mapping[str, Any]) -> bool:
