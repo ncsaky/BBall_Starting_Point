@@ -17,6 +17,8 @@ import hashlib
 import json
 import math
 import os
+import pickle
+import zlib
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
@@ -110,12 +112,70 @@ def _shift_three_share(record: Mapping[str, Any], shift: float) -> dict[str, Any
 # the active universe; the canonical only carries small cache keys plus developed players' inputs.
 _INPUT_CACHE: dict[str, dict[str, dict[str, Any]]] = {}
 _FITTED_CACHE: dict[tuple[str, str], FittedAdapter] = {}
-_GENERATED_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
+
+
+class _PackedStore(dict):
+    """Made-up players' estimated inputs: the recently used records live, the rest packed.
+
+    A league looks its made-up players' inputs up here by key for as long as it exists, so nothing may ever be
+    dropped. But every change to a player's definition (a birthday, a new team) makes a new record of about 360 KB,
+    and a ten-season career had kept 8,000 of them alive (about 3 GB). Records beyond ``limit`` are packed (about
+    19 KB each) in least-recently-used order and unpacked on the next read: the same content as a new object, which
+    the identity-checked caches downstream treat as a miss and recompute to the same values.
+    """
+
+    def __init__(self, limit: int) -> None:
+        super().__init__()
+        self.limit = limit
+        self.packed: dict[Any, bytes] = {}
+
+    def __contains__(self, key: object) -> bool:
+        return dict.__contains__(self, key) or key in self.packed
+
+    def __setitem__(self, key: Any, value: Any) -> None:
+        self.packed.pop(key, None)
+        dict.pop(self, key, None)                       # re-inserting makes it the most recent
+        dict.__setitem__(self, key, value)
+        while dict.__len__(self) > self.limit:
+            oldest = next(iter(dict.keys(self)))
+            self.packed[oldest] = zlib.compress(pickle.dumps(dict.pop(self, oldest), protocol=pickle.HIGHEST_PROTOCOL), 1)
+
+    def touch(self, key: Any) -> None:
+        """A league was just built with this record: keep it among the live ones."""
+        if dict.__contains__(self, key):
+            dict.__setitem__(self, key, dict.pop(self, key))
+
+    def get(self, key: Any, default: Any = None) -> Any:
+        if dict.__contains__(self, key):
+            return dict.__getitem__(self, key)
+        blob = self.packed.get(key)
+        if blob is None:
+            return default
+        value = pickle.loads(zlib.decompress(blob))     # only bytes packed above, in this process
+        self[key] = value
+        return value
+
+    def __getitem__(self, key: Any) -> Any:
+        value = self.get(key, _PackedStore)
+        if value is _PackedStore:
+            raise KeyError(key)
+        return value
+
+    def __len__(self) -> int:
+        return dict.__len__(self) + len(self.packed)
+
+    def clear(self) -> None:
+        dict.clear(self)
+        self.packed.clear()
+
+
+_GENERATED_LIVE_LIMIT = 2_048        # the league has about 600 made-up players by season ten
+_GENERATED_CACHE: _PackedStore = _PackedStore(_GENERATED_LIVE_LIMIT)
 # (fitted key, player id, base-inputs identity, sorted input deltas) -> (base inputs, derived traits)
 _DERIVED_CACHE: dict[tuple[Any, ...], tuple[dict[str, Any], dict[str, float]]] = {}
-_DERIVED_CACHE_LIMIT = 50_000
+_DERIVED_CACHE_LIMIT = 4_096      # see sim._FEATURE_MEMO_LIMIT: one entry keeps one rating state of one player alive
 _EFFECTIVE_CACHE: dict[tuple[Any, ...], tuple[dict[str, Any], dict[str, Any]]] = {}
-_EFFECTIVE_CACHE_LIMIT = 8_192
+_EFFECTIVE_CACHE_LIMIT = 2_048     # also the routed-deltas cache; each entry is a full copy of one player's inputs
 
 
 def ratings_model_for(save: Mapping[str, Any] | None = None) -> str:
@@ -493,7 +553,7 @@ _ESTIMATOR_IGNORED_PLAYER_KEYS = frozenset({"_save_stats"})
 def _install_generated_players(canonical: dict[str, Any], baseline: Mapping[str, Mapping[str, float]],
                                league_inputs: Mapping[str, Any], root: Path | None = None) -> list[str]:
     """Estimate inputs for players missing from the canonical inputs file (e.g. drafted rookies)."""
-    from .input_estimator import InputEstimator
+    from .input_estimator import InputEstimator, fictional_estimate_fields
 
     model = canonical[MODEL_KEY]
     estimator = None
@@ -507,7 +567,13 @@ def _install_generated_players(canonical: dict[str, Any], baseline: Mapping[str,
         # (_save_stats) change after every game and are never read by the estimator; keying on them re-estimated
         # every generated player on every league rebuild (a quarter of a month's extra time in an aged league)
         # and grew this cache without bound.
-        definition = {k: v for k, v in player.items() if k not in _ESTIMATOR_IGNORED_PLAYER_KEYS}
+        # A made-up player's estimate reads 14 fixed fields of his record and nothing else (input_estimator.
+        # _generated_player_inputs), so his key holds only those. Keyed on the whole record, every birthday, change of
+        # team or new minutes projection re-estimated him to the identical result and stored another 360 KB copy
+        # (LATE-SEASON-SPEED: about 770 new copies in one season-ten offseason).
+        definition = fictional_estimate_fields(player)
+        if definition is None:
+            definition = {k: v for k, v in player.items() if k not in _ESTIMATOR_IGNORED_PLAYER_KEYS}
         key = hashlib.sha256(json.dumps([definition, traits], sort_keys=True, default=str).encode()).hexdigest()
         if (pid, key) not in _GENERATED_CACHE:
             estimator = estimator or InputEstimator()
@@ -518,6 +584,8 @@ def _install_generated_players(canonical: dict[str, Any], baseline: Mapping[str,
                 from .bbi_evidence import map_tendency_inputs
                 map_tendency_inputs(estimated, scale_map)
             _GENERATED_CACHE[(pid, key)] = estimated
+        else:
+            _GENERATED_CACHE.touch((pid, key))
         model["generated"][pid] = key
         added.append(pid)
     return added

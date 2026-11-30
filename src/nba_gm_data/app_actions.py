@@ -6909,14 +6909,19 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
         # Retain the lightweight seam used by callers that supply their own
         # persistence layer or a mocked advancement backend.
         return {"status": "stopped" if result.get("status") == "stopped" else "advanced", "result": result, "home": home_payload(root, canonical, save_path)}
+    status = ("stopped" if result.get("status") == "stopped" else "trade_deadline" if deadline_stop
+              else "rookie_option_deadline" if option_stop else "postseason" if postseason_stop else "advanced")
+    from .save_recovery import headless_run
+    if headless_run():
+        # A scripted run never shows the home screen; building it costs seconds per step late in a career.
+        return {"status": status, "trade_deadline_checkpoint": deadline_stop, "postseason_checkpoint": postseason_stop,
+                "rookie_option_checkpoint": option_stop, "result": result, "home": {}, "dashboard_snapshot": None}
     snapshot = dashboard_snapshot_payload(
         root,
         canonical,
         save_path,
         {"leader_limit": 9, "prospect_limit": 8},
     )
-    status = ("stopped" if result.get("status") == "stopped" else "trade_deadline" if deadline_stop
-              else "rookie_option_deadline" if option_stop else "postseason" if postseason_stop else "advanced")
     return {"status": status, "trade_deadline_checkpoint": deadline_stop, "postseason_checkpoint": postseason_stop,
             "rookie_option_checkpoint": option_stop, "result": result, "home": snapshot["home"], "dashboard_snapshot": snapshot}
 

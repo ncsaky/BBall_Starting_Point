@@ -133,8 +133,10 @@ def main() -> int:
         profiler = cProfile.Profile()
         profiler.enable()
     started = time.monotonic()
+    cpu_started = time.process_time()
     games = advance_to(f"{year}-{args.to}")
     seconds = time.monotonic() - started
+    cpu_seconds = time.process_time() - cpu_started   # steadier than the clock when the machine is busy
     if profiler is not None:
         profiler.disable()
         profiler.dump_stats(str(folder / "prof.out"))
@@ -144,6 +146,7 @@ def main() -> int:
     (folder / "fingerprint.json").write_text(json.dumps(fingerprint(final), indent=1) + "\n")
     print(json.dumps({"from": f"{year}-{args.start}", "to": final["state"]["current_date"], "games": games,
                       "seconds": round(seconds, 1), "seconds_per_30_days": round(seconds * 30 / days, 1),
+                      "cpu_seconds": round(cpu_seconds, 1),
                       "save_mb_at_oct20": round(size_start / 1e6, 1), "save_mb_end": round(save_path.stat().st_size / 1e6, 1)}))
     return 0
 

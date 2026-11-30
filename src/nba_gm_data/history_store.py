@@ -130,6 +130,10 @@ def _visible_counts(connection: sqlite3.Connection, revision: int, versioned: bo
 # passed with. The integrity scan reads the whole database (hundreds of MB after several seasons) and an
 # advance validates many times, so an unchanged file that already passed is not rescanned.
 _VALIDATED: dict[str, tuple] = {}
+# The state this process's own writer left a history file in, when it started from a file that had passed the full
+# check. The next load of exactly that state checks the new revision's bookkeeping and rows, not the whole file
+# again: the integrity scan of a ten-season history takes four seconds, and it ran after every save write.
+_WRITTEN: dict[str, tuple] = {}
 
 
 def _file_state(path: Path) -> tuple:
@@ -140,6 +144,10 @@ def _file_state(path: Path) -> tuple:
             out.append((stat.st_ino, stat.st_size, stat.st_mtime_ns))
         except OSError:
             out.append(None)
+    if out[1] is not None and out[1][1] == 0:
+        # An empty write-ahead log holds no changes. A reader creates one when it opens the file, which used to make
+        # the first check after every write look stale and run twice.
+        out[1] = None
     return tuple(out)
 
 
@@ -168,6 +176,9 @@ def validate_save_components(save_path: str | Path, save: dict[str, Any]) -> Non
     fingerprint = (version, revision, store.get("snapshot_id"), json.dumps(declared_counts, sort_keys=True), _file_state(database))
     if _VALIDATED.get(str(database)) == fingerprint:
         return
+    # Exactly the file and manifest our own writer just produced from a fully checked file (see _WRITTEN): the
+    # whole-file scans are skipped, the manifest and new-row checks below still run.
+    own_write = version == HISTORY_VERSION and _WRITTEN.get(str(database)) == fingerprint
     try:
         with closing(_read_connection(database)) as connection:
             # A transaction gives all integrity/checkpoint checks one DB snapshot.
@@ -175,7 +186,7 @@ def validate_save_components(save_path: str | Path, save: dict[str, Any]) -> Non
             db_version = connection.execute("PRAGMA user_version").fetchone()[0]
             if db_version not in (0, 1, HISTORY_VERSION):
                 raise SaveValidationError(f"Unsupported history database format {db_version}. Use a compatible app version.")
-            if connection.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+            if not own_write and connection.execute("PRAGMA quick_check").fetchone()[0] != "ok":
                 raise SaveValidationError("The history database is corrupt. Restore a complete save export.")
             versioned = _versioned(connection)
             counts = _visible_counts(connection, revision, versioned)
@@ -192,7 +203,9 @@ def validate_save_components(save_path: str | Path, save: dict[str, Any]) -> Non
                 # The v1 writer counted repeated UPSERTs, so its inventory may
                 # overestimate rows. Still reject entirely missing categories.
                 raise SaveValidationError("The legacy history component is incomplete. Restore a complete save export.")
-            bad = connection.execute("SELECT 1 FROM history_records WHERE revision<=? AND (NOT json_valid(payload_json) OR json_type(payload_json) != 'object') LIMIT 1", (revision,)).fetchone()
+            bad = connection.execute(
+                f"SELECT 1 FROM history_records WHERE revision{'=' if own_write else '<='}? "
+                "AND (NOT json_valid(payload_json) OR json_type(payload_json) != 'object') LIMIT 1", (revision,)).fetchone()
             if bad:
                 raise SaveValidationError("A historical record is corrupt. Restore a complete save export.")
         if _file_state(database) == fingerprint[-1]:
@@ -287,6 +300,9 @@ def archive_save_history(save_path: str | Path, save: dict[str, Any], revision: 
     snapshot_id = uuid.uuid4().hex
     published = int((save.get("history_store") or {}).get("revision") or 0)
     purged = 0
+    # A new file, or one that passed the full check in the state it is in now (write_save loads the save first).
+    checked_before = not database.exists() or (_VALIDATED.get(str(database)) or (None,))[-1] == _file_state(database)
+    _WRITTEN.pop(str(database), None)
     with closing(connect_history(database)) as connection, connection:
         # `revision` is allocated from the on-disk manifest while holding lock.
         connection.execute("DELETE FROM history_records WHERE revision>=?", (revision,))
@@ -327,6 +343,10 @@ def archive_save_history(save_path: str | Path, save: dict[str, Any], revision: 
         "snapshot_id": snapshot_id, "archived_counts": archived_counts,
     }
     save.setdefault("meta", {})["save_revision"] = int(revision)
+    if checked_before:
+        # The same tuple validate_save_components builds from the manifest written above.
+        _WRITTEN[str(database)] = (HISTORY_VERSION, int(revision), snapshot_id,
+                                   json.dumps(archived_counts, sort_keys=True), _file_state(database))
     return counts
 
 

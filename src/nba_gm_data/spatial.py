@@ -45,7 +45,7 @@ _PLAYER_PROFILE_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
 _TEAM_PROFILE_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
 # MONTH-SPEED-2: a player profile's cache key, remembered by the inputs that decide it (player_spatial_profile).
 _SIGNATURE_BY_INPUTS: dict[bytes, tuple[Any, tuple[str, str]]] = {}
-_SIGNATURE_BY_INPUTS_LIMIT = 50_000
+_SIGNATURE_BY_INPUTS_LIMIT = 4_096   # see sim._FEATURE_MEMO_LIMIT
 _SIGNATURE_AUDIT = __import__("os").environ.get("NBA_GM_RUNTIME_AUDIT") == "1"
 _SIGNATURE_IGNORED_FIELDS = frozenset({"_absence_fill", "_fill_size", "_trade_value_unavailable",
                                        "_trade_value_minutes_projection", "rotation_note"})
