@@ -54,6 +54,15 @@ PLAY_PROBABILITY_POINTS = ((0.0, 0.05), (1.0, 0.19), (3.0, 0.36), (5.0, 0.49), (
                            (13.0, 0.79), (15.0, 0.84), (17.0, 0.91), (19.0, 0.945), (21.0, 0.96), (22.0, 1.0))
 # A plan of at least this many minutes always plays (real players at 22+ were available-and-played 99%).
 FRINGE_MAX = 22.0
+# A head coach's rotation depth (staff.coach_rotation_depth, players a night above average) scales an end-of-bench
+# player's chance of playing tonight by 1 + DEPTH_PLAY_GAIN x depth (never below DEPTH_PLAY_FLOOR or above 1). Fitted
+# with the plan shift (save.ROTATION_DEPTH_GAIN) so a coach's depth moves his team's players-with-5-minutes by about
+# its value (output/coach-depth/, docs/agents/tasks/coach-depth.md).
+DEPTH_PLAY_GAIN = 0.32
+DEPTH_PLAY_FLOOR = 0.05
+# The full effect applies to plans up to this many minutes and fades to none at FRINGE_MAX, so a coach's depth changes how
+# often his deep reserves play, not how often his seventh man does.
+DEPTH_FULL_BELOW = 12.0
 # Game-to-game standard deviation of a regular's minutes by plan, in games decided by 10 or fewer with no foul-out and
 # no injury exit (real 2025-26: 22-24 plan 6.5, 24-28 6.0, 28-32 5.2, 32-36 4.05, 36+ 3.26 at their mean plans).
 SWING_SD_POINTS = ((22.0, 6.5), (26.0, 6.0), (30.0, 5.2), (34.0, 4.05), (37.5, 3.26), (42.0, 3.0))
@@ -261,9 +270,16 @@ def _interpolate(points: tuple[tuple[float, float], ...], x: float) -> float:
     return points[-1][1]
 
 
-def play_probability(planned: float) -> float:
-    """Chance an end-of-bench player with this plan plays tonight (1.0 from FRINGE_MAX up)."""
-    return 1.0 if planned >= FRINGE_MAX else _interpolate(PLAY_PROBABILITY_POINTS, planned)
+def play_probability(planned: float, depth: float = 0.0) -> float:
+    """Chance an end-of-bench player with this plan plays tonight (1.0 from FRINGE_MAX up). depth: the head coach's
+    rotation depth (players a night above average): each player of depth changes the chance by DEPTH_PLAY_GAIN of itself (fading out between 12 and 22 minutes)."""
+    if planned >= FRINGE_MAX:
+        return 1.0
+    chance = _interpolate(PLAY_PROBABILITY_POINTS, planned)
+    if not depth:
+        return chance
+    reach = clamp((FRINGE_MAX - planned) / (FRINGE_MAX - DEPTH_FULL_BELOW), 0.0, 1.0)
+    return clamp(chance * (1.0 + DEPTH_PLAY_GAIN * depth * reach), DEPTH_PLAY_FLOOR, 1.0)
 
 
 def swing_sd(planned: float) -> float:
@@ -287,7 +303,7 @@ def _take_out(minutes: list[float], amount: float, weights: list[float], floors:
 
 
 def tonight_rotation(pool: list[dict[str, Any]], team_id: str, game_id: str, seed: int,
-                     starters: set[str] | None = None) -> list[dict[str, Any]]:
+                     starters: set[str] | None = None, depth: float = 0.0) -> list[dict[str, Any]]:
     """Who plays tonight and for how long, around the coach's (or the GM's) plan.
 
     End-of-bench players (plan under FRINGE_MAX) play tonight with probability play_probability(plan) and get
@@ -296,6 +312,9 @@ def tonight_rotation(pool: list[dict[str, Any]], team_id: str, game_id: str, see
     handed out to (or taken from) the other players, bench first and his own position first, like an in-game injury.
     The team is scaled to 240 afterwards. Players planned for 0 never play; at least TONIGHT_MIN_PLAYERS play.
     starters: tonight's starting five (sim.game_starters); a starter is never an end-of-bench sitter.
+    depth: the head coach's rotation depth (players a night above an average coach, staff.coach_rotation_depth). A deep
+    coach's end-of-bench players play more often (and for fewer minutes when they do), a short-rotation coach's less
+    often; the plan / chance rule keeps each player's season average at his plan. 0 is an average coach (unchanged).
     """
     from .sim import normalize_minutes
     plan = [max(0.0, float(item.get("minutes") or 0.0)) for item in pool]
@@ -307,7 +326,7 @@ def tonight_rotation(pool: list[dict[str, Any]], team_id: str, game_id: str, see
     fringe = [0.0 < plan[i] < FRINGE_MAX and not pool[i].get("return_minutes_factor")
               and pool[i]["player"]["id"] not in starting for i in range(n)]
     plays = [plan[i] > 0 for i in range(n)]
-    prob = [play_probability(plan[i]) if fringe[i] else 1.0 for i in range(n)]
+    prob = [play_probability(plan[i], depth) if fringe[i] else 1.0 for i in range(n)]
     for i in range(n):
         if fringe[i]:
             plays[i] = rng.random() < prob[i]

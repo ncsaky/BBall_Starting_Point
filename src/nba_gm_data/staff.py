@@ -255,6 +255,105 @@ def star_workload_text(minutes: float) -> str:
     return f"{style}: plans about {abs(minutes):.1f} {more} minutes a game for each of his two best players than an average coach."
 
 
+# Rotation depth (COACH-DEPTH, 2026-11-30): how many more (or fewer) players a night a head coach plays at least five
+# minutes, than an average coach. Measured from the real 2023-24 to 2025-26 regular seasons (data/research/
+# rotation_evidence.json coach_comparison.team_seasons: players with 5+ minutes per game above that season's league
+# average, for each coach's teams), each coach's average shrunk toward zero by how many seasons he has
+# (output/coach-depth/coach_trait.py). Between coaches the true spread is about 0.29 players; one season varies about
+# 0.29 around a coach's norm. A coach not listed draws from that spread.
+HEAD_COACH_ROTATION_DEPTH = {
+    "mark daigneault": 0.55,
+    "steve kerr": 0.49,
+    "jamahl mosley": 0.39,
+    "rick carlisle": 0.31,
+    "gregg popovich": 0.29,
+    "charles lee": 0.27,
+    "monty williams": 0.18,
+    "kenny atkinson": 0.16,
+    "jason kidd": 0.15,
+    "jb bickerstaff": 0.15,
+    "jordi fernandez": 0.13,
+    "jordi fernández": 0.13,
+    "will hardy": 0.09,
+    "jordan ott": 0.08,
+    "michael malone": 0.06,
+    "mike budenholzer": 0.06,
+    "mitch johnson": 0.06,
+    "tyronn lue": 0.04,
+    "brian keefe": 0.02,
+    "darko rajakovic": 0.01,
+    "darko rajaković": 0.01,
+    "mike brown": 0.0,
+    "tuomas iisalo": -0.02,
+    "nick nurse": -0.03,
+    "ime udoka": -0.08,
+    "willie green": -0.08,
+    "billy donovan": -0.1,
+    "frank vogel": -0.1,
+    "taylor jenkins": -0.13,
+    "doug christie": -0.14,
+    "steve clifford": -0.16,
+    "joe mazzulla": -0.17,
+    "jj redick": -0.19,
+    "chauncey billups": -0.19,
+    "doc rivers": -0.21,
+    "david adelman": -0.21,
+    "darvin ham": -0.22,
+    "erik spoelstra": -0.32,
+    "quin snyder": -0.34,
+    "chris finch": -0.41,
+    "tom thibodeau": -0.65,
+}
+ROTATION_DEPTH_SPREAD = 0.29
+ROTATION_DEPTH_LIMIT = 0.9
+# Shown on the 0-100 coach-trait scale: 50 is an average coach, each 40 points one more player a night.
+ROTATION_DEPTH_POINTS = 40.0
+
+
+def rotation_depth_score(players: float) -> float:
+    return round(clamp(50.0 + ROTATION_DEPTH_POINTS * float(players), 0.0, 100.0), 1)
+
+
+def rotation_depth_from_score(score: float) -> float:
+    return (float(score) - 50.0) / ROTATION_DEPTH_POINTS
+
+
+def default_rotation_depth(staff: dict[str, Any]) -> float:
+    """A real coach's measured value; anyone else draws from the measured spread (fixed per person)."""
+    measured = HEAD_COACH_ROTATION_DEPTH.get(normalize_name(staff.get("name") or ""))
+    if measured is not None:
+        return measured
+    rng = random.Random(f"rotation-depth:{staff_person_id(staff)}")
+    return round(clamp(rng.gauss(0.0, ROTATION_DEPTH_SPREAD), -ROTATION_DEPTH_LIMIT, ROTATION_DEPTH_LIMIT), 2)
+
+
+def coach_rotation_depth(staff: dict[str, Any] | None) -> float:
+    """Players a night with 5+ minutes under this head coach, above an average coach."""
+    if not staff or (staff.get("slot") or staff.get("role")) != "head_coach":
+        return 0.0
+    stored = (staff.get("personality_traits") or {}).get("rotation_depth")
+    if stored is not None:
+        return rotation_depth_from_score(stored)
+    return default_rotation_depth(staff)
+
+
+def ensure_rotation_depth(staff: dict[str, Any]) -> None:
+    """Record a head coach's rotation depth with his working-style traits (shown on his card, used by the engine)."""
+    if (staff.get("slot") or staff.get("role")) != "head_coach":
+        return
+    personality = staff.setdefault("personality_traits", {})
+    if personality.get("rotation_depth") is None:
+        personality["rotation_depth"] = rotation_depth_score(default_rotation_depth(staff))
+
+
+def rotation_depth_text(players: float) -> str:
+    if abs(players) < 0.1:
+        return "Uses about as many players a night as an average coach."
+    more = "more" if players > 0 else "fewer"
+    style = "Plays a deep bench" if players > 0 else "Shortens his rotation"
+    return f"{style}: about {abs(players):.1f} {more} players a night get real minutes than with an average coach."
+
+
 def initialize_save_staff_slots(canonical: dict[str, Any], seed: int) -> list[dict[str, Any]]:
     slots: list[dict[str, Any]] = []
     evidence = staff_bio_evidence(canonical)
@@ -1223,6 +1322,8 @@ def staff_effect_rows(staff: dict[str, Any]) -> list[dict[str, Any]]:
             effect_row("Game management", traits.get("scheme_balance", grade), "In-game adjustments at both ends, with a larger edge in the playoffs."),
             effect_row("Star workload", star_workload_score(coach_star_workload(staff)),
                        star_workload_text(coach_star_workload(staff))),
+            effect_row("Rotation depth", rotation_depth_score(coach_rotation_depth(staff)),
+                       rotation_depth_text(coach_rotation_depth(staff))),
         ]
     if slot == "offensive_coordinator":
         return [

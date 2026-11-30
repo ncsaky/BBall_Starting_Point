@@ -26,6 +26,7 @@ TRAIT_HELP = {
     'communication': 'Head coach: part of player relations. All staff: part of the staff grade.',
     'ambition': 'Head coach: how hands-on the coach is with minutes and pace. No effect in other roles.',
     'star_workload': 'Head coach: how many minutes he plans for his two best players. 50 is an average coach; every 12 points is about one more minute a game for each (measured from real coaches, 2021-22 to 2025-26). A star-riding coach also leans a little more on his other starters when someone is out.',
+    'rotation_depth': 'Head coach: how many players he uses a night. 50 is an average coach; every 40 points is about one more player a night getting 5 or more minutes (measured from real coaches, 2023-24 to 2025-26). It shapes his plan for the end of the bench and how often those players sit on a given night.',
     'grade': 'Overall staff evaluation used for hiring, firing and contract decisions. The specific traits drive the game effects.',
     'morale': 'Tracks staff satisfaction. No game effect yet.',
     'job_security': 'Pressure to replace this staff member: moves with results versus expectations.',
@@ -44,12 +45,14 @@ def displayed_staff_grade(staff):
 
 
 def with_star_workload(staff):
-    """A head coach's star workload sits with his working-style traits (the value the minutes engine uses)."""
+    """A head coach's star workload and rotation depth sit with his working-style traits (the values the minutes
+    engine uses)."""
     if (staff.get('slot') or staff.get('role')) != 'head_coach':
         return staff
-    from .staff import coach_star_workload, star_workload_score
+    from .staff import coach_rotation_depth, coach_star_workload, rotation_depth_score, star_workload_score
     traits = dict(staff.get('personality_traits') or {})
     traits['star_workload'] = star_workload_score(coach_star_workload(staff))
+    traits['rotation_depth'] = rotation_depth_score(coach_rotation_depth(staff))
     return {**staff, 'personality_traits': traits}
 
 
@@ -76,7 +79,8 @@ def coach_card_details(staff, league_staff):
             'communication': 'Impacts rotation trust, player buy-in, and staff grade. Higher ratings increase all three.',
             'ambition': 'Impacts hands-on control. Higher ratings increase the coach’s control; this is not a universal performance bonus.',
         })
-        from .staff import coach_star_workload, star_workload_text
+        from .staff import coach_rotation_depth, coach_star_workload, rotation_depth_text, star_workload_text
         descriptions['star_workload'] = f"{star_workload_text(coach_star_workload(staff))} {TRAIT_HELP['star_workload']}"
+        descriptions['rotation_depth'] = f"{rotation_depth_text(coach_rotation_depth(staff))} {TRAIT_HELP['rotation_depth']}"
     return {'staff': {**staff, 'grade': round(grade, 2) if grade is not None else None},
             'averages': averages, 'peer_count': len(peers), 'descriptions': descriptions}
