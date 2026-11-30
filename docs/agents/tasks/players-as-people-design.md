@@ -1,6 +1,6 @@
 # Players as people: design
 
-Progress: 5/5 - design done and the user's answers folded in (2026-11-30); the build waits for the user's go-ahead
+Progress: 5/5 - design done and answered; slice 1 built 2026-11-30 (see `players-as-people-build.md`)
 
 Owner: Claude (side session started by the coordinator, 2026-11-30). Board row PLAYERS-AS-PEOPLE. Nothing here is built.
 
@@ -287,4 +287,4 @@ Slices 4 to 7 change what AI teams do or who plays and need the full test suite,
 
 ## Resume state
 
-- 2026-11-30: code read (morale, promises, trade demands, free agents' interest, franchise ties), real-life reference gathered, design written. The user answered all ten choices the same day (surprise requests from big egos, teammate friction from game events, hand-set personalities for each team's top players, sit-outs for difficult players); the design now includes them. Nothing built. Next: the user's go-ahead, then slice 1.
+- 2026-11-30: code read (morale, promises, trade demands, free agents' interest, franchise ties), real-life reference gathered, design written. The user answered all ten choices the same day (surprise requests from big egos, teammate friction from game events, hand-set personalities for each team's top players, sit-outs for difficult players); the design now includes them. Slice 1 built the same day on the user's go-ahead; build notes in `players-as-people-build.md`.

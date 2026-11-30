@@ -2239,6 +2239,9 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
         "salary_seasons": [{"season": season, "salary_millions": salary_by_year.get(season)} for season in salary_seasons],
         "cap_by_year": cap_by_year,
     }
+    # PLAYERS-AS-PEOPLE: a known public reputation (hand-set personalities only; the traits themselves stay hidden).
+    from .player_people import personality
+    result["reputation"] = personality(player_id)["reputation"]
     from .career_stats import career_record, player_career_seasons
     career = career_record(player)
     rookie = next((row for row in save.get("incoming_rookies", []) if row.get("player_id") == player_id), {})

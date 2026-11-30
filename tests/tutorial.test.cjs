@@ -15,7 +15,7 @@ test('first-run tour explains the dashboard model and anchors to real windows', 
   assert.ok(start >= 0 && end > start);
   const steps = app.slice(start, end);
   for (const phrase of [
-    'lineup fit, morale, fatigue, injuries and coaching',
+    'lineup fit, fatigue, injuries and coaching',
     'Minutes are one of your most direct coaching decisions',
     'Weekly Efficiency compares your offense and defense',
     'finder suggests packages to evaluate; it does not execute them',
