@@ -162,6 +162,8 @@
     {id: "playoff-stats", group: "league", label: "Playoff Stats", layout: () => ({full: {fits: [1220, 580], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("phase-playoffs-leaders", {fill: true})),
       colOf({basis: 540}, card("phase-playoffs-injuries", {fill: true})))})},
+    // Record Book: champions, awards, franchises, league records and your résumé from the finished seasons (record-book.js).
+    {id: "record-book", group: "league", label: "Record Book", layout: () => ({full: {fits: [1180, 620], roomy: [1500, 900]}, ...row(card("record-book", {bare: true, fill: true}))})},
   ];
 
   const phaseHasGames = () => {
