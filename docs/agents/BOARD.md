@@ -2,6 +2,8 @@
 
 Single source of truth for who is doing what. Rules are in `/AGENTS.md`. Coordinator: **Claude Code**. Worker: **Codex** (limited usage). Update your row when you start, finish, or get blocked.
 
+**Short version for the user:** `docs/agents/STATUS.md` (one page: working now, waiting on the user, up next, ideas not yet decided). Keep it current when a chat finishes or a decision is made.
+
 _Last updated: 2026-11-29 by Claude Code (finished rows moved out of In flight; next-up list added)._
 _Last updated: 2026-11-29 by Claude Code (S2-DEFENSE-BALANCE merged)._
 _Last updated: 2026-11-30 by Claude Code (COACH-MINUTES merged; COACH-DEPTH queued)._
