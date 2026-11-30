@@ -5137,8 +5137,9 @@ class DataFoundationTests(unittest.TestCase):
         # Swain's one acceptable offer came from Detroit at $199.6M, which taking his salary would now push into the
         # tax, so Detroit declines (correctly). Patrick Williams has several acceptable offers under the real line.
         # TEAM-FIT (2026-11-30): window labels now come from projected strength. Williams's only offers were the
-        # Clippers dumping Bradley Beal; the projection reads the Clippers (Harden 37, Leonard 35) as rebuilding, so
-        # they no longer take on a 25-year-old for it. Zach Collins has offers from Denver and Milwaukee either way.
+        # Clippers sending back Bradley Beal. The projection reads the Clippers (26th, Ingram and Garland) as rebuilding,
+        # and a rebuilding team keeps no "add a skill" want, so the finder no longer asks them (they would still accept).
+        # Zach Collins has offers from Denver and Milwaukee under both rules.
         report = find_trade(self.plain, "Zach Collins", "CHI", limit=2, seed=2)
         self.assertGreater(report["candidate_count"], 0)
         self.assertIn("summary", report["candidates"][0])

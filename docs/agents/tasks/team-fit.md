@@ -383,8 +383,11 @@ an entering team, both for a rebuilding team, and the signing fit reading the ne
 Focused run: the trade, contract, free-agency, extension, team-plan and AI modules, 553 tests, all pass (one skipped).
 
 Full suite (2,934 tests): all pass after one test change. Two trade-finder tests in `test_foundation.py` shopped Patrick Williams,
-whose only offers were the Clippers dumping Bradley Beal; the projection reads the Clippers (Harden 37, Leonard 35)
-as rebuilding, so that offer is gone. The tests now shop Zach Collins, who has offers from Denver and Milwaukee under
+whose only offers were the Clippers sending back Bradley Beal. The projection reads the Clippers (26th in the league:
+Ingram, Garland, Hachimura) as rebuilding. As "past its peak" they had a want for rebounding and rim pressure that
+Williams matched; a rebuilding team keeps no skill wants, so the finder never asks them. They would still accept
+(their side of the trade scores +39 against +35 before). An earlier version of this note wrongly named Harden and
+Leonard as Clippers; neither is on the team in a new save. The tests now shop Zach Collins, who has offers from Denver and Milwaukee under
 both the old and new labels (the explainability and legality checks are unchanged).
 
 ## Resume state
