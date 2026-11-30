@@ -1,6 +1,6 @@
 # APPJS-SPLIT: Codex's UI edits, then split gui/app.js into page files
 
-Progress: 2/8 - committing the kept Codex edits
+Progress: 3/8 - split step A done (tail of app.js); step B next
 
 ## Objective
 1. Review Codex's uncommitted UI playtest edits (`~/.codex/worktrees/1532`, branch `codex/ui-playtest-annotations`) with before/after screenshots; keep the good ones on this branch as one commit. Codex's folder is left untouched.

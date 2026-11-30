@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const {loadHouseTables} = require('./house_table_helpers.cjs');
 
 const gui = path.join(__dirname, '../src/nba_gm_data/gui');
-const app = fs.readFileSync(path.join(gui, 'app.js'), 'utf8');
+const app = require('./app_source.cjs')();
 
 const houseScope = (extra = {}) => {
   const scope = {state: {rotationDraft: {}, tableSorts: {}, dashboardOpponentSort: {key: 'overall', direction: 'desc'}}, ...extra};

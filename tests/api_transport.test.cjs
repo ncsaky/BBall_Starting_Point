@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const app = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/app.js'), 'utf8');
+const app = require('./app_source.cjs')();
 const transport = app.slice(app.indexOf('let apiSessionPromise = null;'), app.indexOf('function newIdempotencyKey('));
 
 function harness(handler = () => ({ok: true, status: 200, json: async () => ({ok: true, result: {status: 'ok'}})})) {

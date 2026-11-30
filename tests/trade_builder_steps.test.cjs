@@ -8,7 +8,7 @@ const test = require('node:test');
 
 const gui = path.join(__dirname, '../src/nba_gm_data/gui');
 const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
-const app = read('app.js');
+const app = require('./app_source.cjs')();
 const between = (source, from, to) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
 const builder = between(app, 'function renderTradeBuilder(root) {', 'function tradePartnerPicker(');
 

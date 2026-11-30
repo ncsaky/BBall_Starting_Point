@@ -170,7 +170,7 @@ test('deadline day: the list warns and the button says what it closes', () => {
   assert.equal(progress.heading(context).title, 'Trade deadline');
   assert.equal(progress.jobs(context)[0].kind, 'warn');
   assert.equal(progress.dock(context).main.label, 'Sim past the deadline');
-  assert.match(read('app.js'), /if \(firstRunLayout\(\)\) return landHomeForStop\("The sim stopped: today is the trade deadline\."\);/);
+  assert.match(require('./app_source.cjs')(), /if \(firstRunLayout\(\)\) return landHomeForStop\("The sim stopped: today is the trade deadline\."\);/);
 });
 
 test('closed actions show as closed rows, from the save\'s own legal actions', () => {
@@ -205,7 +205,7 @@ test('the sidebar carries the phase and the to-do list; Home lands first, and st
 });
 
 test('the welcome is four screens, skippable, remembered, and goes before the Preseason Outlook', () => {
-  const app = read('app.js');
+  const app = require('./app_source.cjs')();
   const steps = app.slice(app.indexOf('const FIRST_RUN_STEPS = ['), app.indexOf('];', app.indexOf('const FIRST_RUN_STEPS = [')));
   assert.equal((steps.match(/\{title:/g) || []).length, 4);
   assert.match(app, /const tutorialSteps = \(\) => \(firstRunLayout\(\) \? FIRST_RUN_STEPS : GAME_TUTORIAL_STEPS\);/);
@@ -230,7 +230,7 @@ test('sound is made in the browser, on and quiet by default, clicks off, with sw
   assert.equal(sound.set({volume: 250}).volume, 100);
   assert.equal(sound.set({on: false}).on, false);
   assert.doesNotMatch(read('sound.js'), /new Audio\(|\.mp3|\.wav|\.ogg|fetch\(/, 'no sound files');
-  const app = read('app.js');
+  const app = require('./app_source.cjs')();
   for (const hook of ['data-sound-choice', 'data-sound-volume', 'data-sound-clicks']) assert.ok(app.includes(hook), hook);
   assert.match(app, /globalThis\.GameSound\?\.result\(recordBefore, state\.home\?\.save\?\.user_team_record\);/);
 });
@@ -264,7 +264,7 @@ test('Home in season: Today is the front page; the rotation and the next opponen
   assert.equal(minutes.group, 'home');
   assert.deepEqual(Array.from(minutes.layout({available: () => true}).items, (column) => cardsOf(column).map((card) => card.id)), [['minutes'], ['opponent']]);
   assert.match(read('card-board.js'), /\["front", "\.season-front-panel", "Today"\]/);
-  assert.match(read('app.js'), /season-front-panel">\$\{globalThis\.CardPages\?\.enabled\?\.\(\) \? globalThis\.HomeFront\?\.markup/);
+  assert.match(require('./app_source.cjs')(), /season-front-panel">\$\{globalThis\.CardPages\?\.enabled\?\.\(\) \? globalThis\.HomeFront\?\.markup/);
 });
 
 test('Roster and Stats are full-size tabs; Contracts keeps the payroll chart and the draft assets in proportion; Trades is a full-size tab', () => {
