@@ -135,6 +135,8 @@ def note_departures(canonical: dict[str, Any], save: dict[str, Any], today: str)
     if not rows:
         return
     teams = {p.get("id"): p.get("team_id") for p in canonical.get("players", []) or []}
+    for player in canonical.get("retired_players") or []:   # left the league: on no team
+        teams.setdefault(player.get("id"), None)
     for team_id, row in rows.items():
         for player_id in row.get("key_players") or {}:
             if player_id in teams and teams[player_id] != team_id:

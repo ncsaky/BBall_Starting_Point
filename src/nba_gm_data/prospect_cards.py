@@ -63,9 +63,11 @@ def prospect_rating_projection(canonical, prospect, report, coverage, save=None)
     # OVR / OFF / DEF and the now / potential / floor / ceiling estimates all on the one display scale the league's
     # players use (OVERALL-SCALE, 2026-11-21): the preview's summary-scale numbers go through the league universe.
     ratings = player_display_attribute_summary(context, player['id'], reference=canonical)
-    signed = next((row for row in canonical.get('players', []) if row.get('id') == selected.get('player_id')), None)
+    from .save import league_holding
+    holder = league_holding(canonical, selected.get('player_id'))   # drafted since; in the league or already out of it
+    signed = selected.get('player_id') if holder else None
     if signed:
-        ratings = player_display_attribute_summary(canonical, signed['id'])
+        ratings = player_display_attribute_summary(holder, signed)
     ability = float(projected.get('current_ability') or 0)
     potential = float(projected.get('potential') or ability)
 

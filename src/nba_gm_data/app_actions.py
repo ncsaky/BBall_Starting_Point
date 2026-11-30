@@ -57,6 +57,7 @@ from .save import (
     box_score_view,
     calendar_view,
     canonical_with_save,
+    league_holding,
     advance_lifecycle_to,
     create_league_save,
     display_minutes_projection,
@@ -1345,6 +1346,7 @@ def league_activity_payload(canonical: dict[str, Any], save_path: Path, prepared
     feed = league_events_view(canonical, save_path, limit=60, kind="transactions", prepared_save=save)
     active = prepared_active if prepared_active is not None else with_transaction_context(canonical_with_save(canonical, save))
     players = {str(p["id"]): p for p in active.get("players", [])}
+    departed = {str(p["id"]): p for p in active.get("retired_players") or []}
     teams = {str(t["id"]): t for t in active.get("teams", [])}
     valuations = {str(v.get("player_id")): v for v in active.get("player_asset_valuations", [])}
     profiles = {}
@@ -1354,10 +1356,11 @@ def league_activity_payload(canonical: dict[str, Any], save_path: Path, prepared
 
     def subject(asset, team_id):
         pid = str(asset.get("id") or asset.get("player_id") or "")
-        player = players.get(pid)
+        player = players.get(pid) or departed.get(pid)
         if player:
             if pid not in profiles:
-                attrs = player_display_attribute_summary(active, pid)
+                # A player who has since retired or left still shows as himself, with the rating he left with.
+                attrs = player_display_attribute_summary(league_holding(active, player["id"]) or active, player["id"])
                 totals = (save.get("player_season_stats") or {}).get(pid, {})
                 games = int(totals.get("games") or 0)
                 salary_table = player_salary_table(active, pid)
@@ -1391,7 +1394,7 @@ def league_activity_payload(canonical: dict[str, Any], save_path: Path, prepared
             tids = event.get("team_ids") or []
             tid = details.get("team_id") or (tids[0] if tids else None)
             pids = list(dict.fromkeys([*(event.get("player_ids") or []), *([details["player_id"]] if details.get("player_id") else [])]))
-            subjects = [subject({"id": pid}, tid) for pid in pids if str(pid) in players]
+            subjects = [subject({"id": pid}, tid) for pid in pids if str(pid) in players or str(pid) in departed]
             if not subjects and str(event.get("kind") or "").startswith("staff"):
                 name = details.get("staff_name") or details.get("name")
                 for log in reversed(save.get("transaction_logs", [])):
@@ -2081,6 +2084,14 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
     save = context["save"]
     active = transaction_read_active(context)
     player = next((item for item in active.get("players", []) if str(item.get("id")) == player_id), None)
+    if not player and any(str(item.get("id")) == player_id for item in active.get("retired_players") or []):
+        # A player who retired or left the league is not in the live league. His page is the one place that shows a
+        # past player in full, so it gets a league that still lists him (built on the first such request).
+        active = context.get("active_with_retired")
+        if active is None:
+            active = context["active_with_retired"] = with_transaction_context(
+                canonical_with_save(canonical, save, include_retired=True))
+        player = next((item for item in active.get("players", []) if str(item.get("id")) == player_id), None)
     if not player:
         raise AppActionError(f"No player found with id {player_id!r}.")
     player_team_id = str(player.get("team_id") or "")
@@ -2731,6 +2742,7 @@ def home_storylines_payload(canonical: dict[str, Any], save_path: Path) -> dict[
     today = str((save.get("state") or {}).get("current_date") or "")[:10]
     teams = {team["id"]: team for team in active.get("teams", [])}
     players = {player.get("id"): player for player in active.get("players", [])}
+    departed = {player.get("id"): player for player in active.get("retired_players") or []}
     humans = human_controlled_team_ids(save)
 
     def abbrev(team_id: Any) -> str:
@@ -2748,13 +2760,14 @@ def home_storylines_payload(canonical: dict[str, Any], save_path: Path) -> dict[
         # The displayed overall (the same number his page shows), so a star's story can lead.
         if player_id not in overalls:
             try:
-                overalls[player_id] = round(float(player_display_attribute_summary(active, player_id)["overall"]), 1) if player_id in players else None
+                league = league_holding(active, player_id)   # a player who has since left keeps his last rating
+                overalls[player_id] = round(float(player_display_attribute_summary(league, player_id)["overall"]), 1) if league else None
             except (KeyError, TypeError, ValueError):
                 overalls[player_id] = None
         return overalls[player_id]
 
     def person(player_id: Any, fallback_name: Any = None) -> dict[str, Any]:
-        player = players.get(player_id) or {}
+        player = players.get(player_id) or departed.get(player_id) or {}
         return {
             "player_id": player_id,
             "overall": overall(player_id),
@@ -3004,6 +3017,8 @@ def weekly_efficiency_events(active: dict[str, Any], save: dict[str, Any], save_
     """Dated team events with recorded, rather than invented, rotation changes."""
     today = str(save.get("state", {}).get("current_date") or "")
     players = {p["id"]: p for p in active.get("players", [])}
+    names = {**{p["id"]: p.get("name") for p in active.get("retired_players") or []},
+             **{p["id"]: p.get("name") for p in active.get("players", [])}}   # past seasons name players who have left
     from .season_archive import full_injury_events
     # Injuries of archived seasons keep their full rows in the season archive files (SEASON-ARCHIVE).
     injuries = [e for e in full_injury_events(save_path, save) if e.get("team_id") == team_id and str(e.get("start_date") or "") <= today]
@@ -3036,14 +3051,14 @@ def weekly_efficiency_events(active: dict[str, Any], save: dict[str, Any], save_
         returned = returns[0] if returns else None
         during_days = [d for d in days if start <= d and (not returned or d < returned)][:3]
         during = averages(during_days)
-        distribution = [{"name": players.get(other, {}).get("name", other), "minutes": round(amount - before.get(other, 0), 1)} for other, amount in during.items() if other != pid and amount - before.get(other, 0) >= 0.5] if before_days else []
+        distribution = [{"name": names.get(other) or other, "minutes": round(amount - before.get(other, 0), 1)} for other, amount in during.items() if other != pid and amount - before.get(other, 0) >= 0.5] if before_days else []
         risk = injury.get("health_risk")
         risk_source = "At injury"
         if risk is None:
             risk = values.get(pid, {}).get("health_risk")
             risk_source = "Current health risk"
         from .injury_model import event_part
-        common = {"player_name": players.get(pid, {}).get("name", pid), "body_area": str(injury.get("body_area") or "injury").replace("_", " "), "expected_games_missed": injury.get("expected_games_missed"), "health_risk": risk, "risk_label": risk_source,
+        common = {"player_name": names.get(pid) or pid, "body_area": str(injury.get("body_area") or "injury").replace("_", " "), "expected_games_missed": injury.get("expected_games_missed"), "health_risk": risk, "risk_label": risk_source,
                   "injury_body": injury_body_compact(active, players[pid], None, event_part(injury)) if pid in players else None, "minutes_lost": round(minutes, 1), "distribution": sorted(distribution, key=lambda r: -r["minutes"]), "distribution_note": "Observed average minutes gained in the first games during the absence" if before_days and during_days else "Minute redistribution is not yet available", "injury_date": start}
         events.append({**common, "id": injury["id"], "date": start, "kind": "injury", "color": "red", "title": f"{common['player_name']} injured"})
         if returned and returned <= today:

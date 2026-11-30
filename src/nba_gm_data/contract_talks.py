@@ -341,6 +341,7 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
     player_id = str(candidate.get("player_id"))
     team_id = str(team.get("id"))
     players = {str(p.get("id")): p for p in active.get("players", [])}
+    departed = {str(p.get("id")): p for p in active.get("retired_players") or []}   # named only as comparables
     player = players.get(player_id) or {}
     age = float(player.get("display_age", player.get("age")) or candidate.get("age") or 27.0)
     prefs = next((p for p in active.get("player_contract_preferences", []) if p.get("player_id") == player_id), {})
@@ -425,7 +426,7 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
             break
         details = event.get("details") or {}
         aav = float(details.get("aav_millions") or 0.0)
-        other = players.get(str(details.get("player_id") or ""))
+        other = players.get(str(details.get("player_id") or "")) or departed.get(str(details.get("player_id") or ""))
         if (event.get("kind") in COMPARABLE_KINDS and other and str(other.get("id")) != player_id and ask
                 and COMPARABLE_BAND[0] * ask <= aav <= COMPARABLE_BAND[1] * ask):
             comparables.append({"name": other.get("name"), "headshot": other.get("headshot_url") or "",
@@ -1467,8 +1468,9 @@ def _league_events(canonical: dict[str, Any] | None, save: dict[str, Any], recor
         other = str(details.get("player_id") or "")
         if not ask or other == record["player_id"] or not COMPARABLE_BAND[0] * ask <= aav <= COMPARABLE_BAND[1] * ask:
             continue
-        if players is None:
-            players = {str(p.get("id")): p for p in (canonical or {}).get("players", [])}
+        if players is None:   # a comparable signer may have left the league since
+            players = {str(p.get("id")): p for p in (*((canonical or {}).get("retired_players") or []),
+                                                     *(canonical or {}).get("players", []))}
         name = (players.get(other) or {}).get("name") or details.get("player_name") or "A comparable player"
         team = str((teams.get(str(details.get("team_id") or (event.get("team_ids") or [""])[0])) or {}).get("abbrev") or "")
         years = int(details.get("years") or 0) or 1

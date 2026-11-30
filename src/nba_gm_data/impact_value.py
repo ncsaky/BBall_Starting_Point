@@ -258,6 +258,12 @@ def _model(canonical: Mapping[str, Any]) -> Mapping[str, Any] | None:
     return model if isinstance(model, Mapping) and model.get("mode") == INPUTS_V1 else None
 
 
+def tables_built(fitted_key: tuple, root: Path | None = None) -> bool:
+    """Whether the summary tables for this ratings fit exist yet (they are filled by the first league that asks)."""
+    fit = load_fit(root)
+    return fit is None or (tuple(fitted_key), fit.get("version")) in _TABLE_CACHE
+
+
 def install_summary_tables(canonical: dict[str, Any], root: Path | None = None) -> None:
     """Rank tables for the summary (overall / offense / defense), fixed at the league baseline (cached).
 

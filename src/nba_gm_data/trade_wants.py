@@ -383,6 +383,8 @@ def wants_payload(canonical, saved, team_id):
     for want in wants_for_team(canonical, team_id):
         target = players.get(want.get('target_player_id'), {})
         active = want['kind'] != 'upgrade' or target.get('team_id') == team_id
+        if not target:   # he has retired or left the league: the want is over, but it still names him
+            target = next((p for p in canonical.get('retired_players') or [] if p['id'] == want.get('target_player_id')), {})
         entries.append({**deepcopy(want), 'active': active, 'target_name': target.get('name'),
                         'draft_years': list(range(next_draft_year(canonical)+want.get('from', 1)-1,
                                                    next_draft_year(canonical)+want.get('through', 3))) if want['kind'] == 'picks' else []})
