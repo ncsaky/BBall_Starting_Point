@@ -183,3 +183,96 @@ class PackedStoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TeamBooksTests(unittest.TestCase):
+    """The hard-cap check on an extension offer reads one team's books without rebuilding the league. It must give
+    the answer a full rebuild gives."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        from nba_gm_data.app_actions import load_app_canonical
+        cls.root = Path(__file__).resolve().parents[1]
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.canonical = load_app_canonical(cls.root)
+        cls.save = save_module.create_league_save(cls.root, cls.canonical, "GSW", Path(cls.tmp.name) / "base.json", seed=17)
+        league = save_module.canonical_with_save(cls.canonical, cls.save)
+        cls.teams = sorted(team["id"] for team in league["teams"])
+        cls.rostered = sorted((p for p in league["players"] if p.get("team_id")), key=lambda p: p["id"])
+        # A career in progress: a trade, a signing the save wrote, a retirement.
+        moved, signed, retired = cls.rostered[0], cls.rostered[40], cls.rostered[80]
+        other = next(t for t in cls.teams if t != moved["team_id"])
+        cls.save.setdefault("roster_overrides", {})[moved["id"]] = other
+        cls.save.setdefault("contract_overrides", {})[signed["id"]] = {
+            "team_id": signed["team_id"], "years": 3, "annual_salary": 9_000_000, "start_season": "2026-27",
+            "signed_season": "2026-27"}
+        cls.save["roster_overrides"][retired["id"]] = None
+        cls.save["retired_player_ids"] = [retired["id"]]
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.tmp.cleanup()
+
+    def by_rebuild(self, player_id: str, offer: dict) -> bool:
+        """How the check answered before: the whole save copied, the league rebuilt with the offer."""
+        from copy import deepcopy
+        trial = deepcopy(self.save)
+        trial.setdefault("contract_overrides", {})[player_id] = deepcopy(offer)
+        active = save_module.canonical_with_save(self.canonical, trial)
+        seasons = {str(row["season"]) for row in offer.get("seasons", []) if str(row["season"]) >= offer["start_season"]}
+        if not seasons:
+            projected = save_module.offer_to_contract_seasons({**offer, "season": offer["start_season"]})
+            seasons = {str(row["season"]) for row in projected}
+        return all(float(save_module.team_cap_summary(active, trial, offer["team_id"], season)["hard_cap_space_millions"]) >= -0.01
+                   for season in seasons)
+
+    def test_books_match_a_rebuilt_league_for_every_team(self) -> None:
+        from nba_gm_data.cap_ledger import team_contracts
+        active = save_module.canonical_with_save(self.canonical, self.save)
+        for team_id in self.teams:
+            self.assertEqual(save_module.team_books_with(self.canonical, self.save, team_id),
+                             team_contracts(active, self.save, team_id, fresh=False), team_id)
+
+    def test_hard_cap_answer_matches_a_rebuild(self) -> None:
+        answers = []
+        for player in self.rostered[5::90]:
+            for annual in (4_000_000, 45_000_000, 260_000_000):     # fits, depends on the team, cannot fit
+                offer = {"team_id": player["team_id"], "years": 3, "annual_salary": annual, "start_season": "2027-28",
+                         "signed_season": "2026-27"}
+                expected = self.by_rebuild(player["id"], offer)
+                self.assertEqual(save_module.extension_offer_fits_hard_cap(self.canonical, self.save, player["id"], offer),
+                                 expected, (player["id"], annual))
+                answers.append(expected)
+        self.assertIn(True, answers)
+        self.assertIn(False, answers)
+        self.assertFalse(save_module.extension_offer_fits_hard_cap(self.canonical, self.save, "p", {"years": 2}))
+
+
+class QuickTestRunTests(unittest.TestCase):
+    """scripts/run_tests_parallel.py --quick leaves out the tests listed in tests/slow_tests.json."""
+
+    def setUp(self) -> None:
+        import sys
+        scripts = str(Path(__file__).resolve().parents[1] / "scripts")
+        if scripts not in sys.path:
+            sys.path.insert(0, scripts)
+        import run_tests_parallel
+        self.runner = run_tests_parallel
+
+    def test_the_slow_list_names_real_tests_and_is_a_small_share_of_them(self) -> None:
+        slow = self.runner.slow_tests()
+        self.assertTrue(slow)
+        self.assertTrue(all(name.startswith("tests.test_") and seconds > 0 for name, seconds in slow.items()))
+        modules = {".".join(name.split(".")[:2]) for name in slow}
+        self.assertTrue(modules <= set(self.runner.all_modules()), sorted(modules - set(self.runner.all_modules()))[:3])
+
+    def test_a_quick_split_weighs_a_module_without_its_slow_tests(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            times = Path(folder) / "times.json"
+            times.write_text('{"tests.test_a": 100.0, "tests.test_b": 30.0, "tests.test_c": 30.0, "tests.test_d": 30.0}')
+            names = ["tests.test_a", "tests.test_b", "tests.test_c", "tests.test_d"]
+            with mock.patch.object(self.runner, "slow_tests", return_value={"tests.test_a.Case.test_long": 95.0}):
+                full = [name for bucket in self.runner.split(names, 2, times) for name in bucket]
+                quick = [name for bucket in self.runner.split(names, 2, times, quick=True) for name in bucket]
+        self.assertIn("tests.test_a#1/2", full)          # 100 of 190 seconds: dealt out across the workers
+        self.assertIn("tests.test_a", quick)             # 5 seconds without its slow test: one worker carries it

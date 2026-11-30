@@ -5548,6 +5548,8 @@ def advance_re_signing_action(canonical: dict[str, Any], save_path: Path, payloa
     team = str(payload.get("team") or user_team_abbrev(canonical, save_path))
     seed = int(payload.get("seed") or 1)
     mode = str(payload.get("mode") or "day")
+    from .save_recovery import headless_run
+    headless = headless_run()   # a scripted run never shows the room that these steps would build on the way out
     initialize_free_agency_market(canonical, save_path, team, seed)
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     if str((save.get("state") or {}).get("phase") or "") != "re_signing":
@@ -5561,14 +5563,15 @@ def advance_re_signing_action(canonical: dict[str, Any], save_path: Path, payloa
     current = str(save.get("state", {}).get("current_date") or "")
     if current < calendar["draft_round_one"]:
         advance_save(root or Path.cwd(), canonical, save_path, to_date=calendar["draft_round_one"], seed=seed)
-        return {"status": "draft", "room": free_agency_room_payload(canonical, save_path, team, seed)}
+        return {"status": "draft", "room": {} if headless else free_agency_room_payload(canonical, save_path, team, seed)}
     del mode   # one way forward from the after-draft checklist: the market
     from .play import open_free_agency_from_re_signing
     user_team_id = resolve_team(canonical_with_save(canonical, save), team)["id"]
     notes = open_free_agency_from_re_signing(save, user_team_id, canonical)
     write_save(save_path, save)
     initialize_free_agency_market(canonical, save_path, team, seed)
-    return {"status": "open_market", "defaults": notes, "room": free_agency_room_payload(canonical, save_path, team, seed)}
+    return {"status": "open_market", "defaults": notes,
+            "room": {} if headless else free_agency_room_payload(canonical, save_path, team, seed)}
 
 
 def advance_free_agency_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any], root: Path) -> dict[str, Any]:
@@ -5595,7 +5598,10 @@ def advance_free_agency_action(canonical: dict[str, Any], save_path: Path, paylo
             result = simulate_free_agency_to_end(canonical, save_path, team, seed, root=root)
     else:
         result = advance_free_agency_day(canonical, save_path, team, seed, root=root, let_sheets_expire=expire)
-    room = free_agency_room_payload(canonical, save_path, team, seed)
+    from .save_recovery import headless_run
+    # A scripted run never shows the room; building it loads the save and rebuilds the league once more.
+    room = ({} if headless_run() and result.get("status") != "decision_needed"
+            else free_agency_room_payload(canonical, save_path, team, seed))
     if result.get("status") == "decision_needed":
         names = ", ".join(v.get("name") or "" for v in (room.get("offer_sheets") or {}).get("for_you") or [])
         return {"status": "decision_needed", "result": result, "room": room,
@@ -6189,6 +6195,9 @@ def draft_sim_action(canonical: dict[str, Any], save_path: Path, payload: dict[s
         return {"status": "blocked", "notes": "Draft controls unlock during the draft phase.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
     ensure_live_draft_state(canonical, save_path, year, seed)
     result = sim_entire_draft(save_path, canonical=canonical, user_team=team, seed=seed) if mode == "all" else sim_to_next_user_pick(canonical, save_path, team, seed=seed)
+    from .save_recovery import headless_run
+    if headless_run():   # a scripted run never shows the draft room
+        return {"status": "simulated", "result": result, "room": {}}
     return {"status": "simulated", "result": result, "room": draft_room_payload(canonical, save_path, team, year, seed)}
 
 

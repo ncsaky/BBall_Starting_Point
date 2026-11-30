@@ -1589,8 +1589,8 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
     canonical["meta"]["draft_class_seed"] = int(class_seed if class_seed is not None else 1)
     canonical["save_team_records"] = copy_plain(save.get("team_records", {}))
     canonical["save_own_pick_history"] = own_first_round_slots(save)
-    canonical["transaction_logs"] = copy_plain(save.get("transaction_logs", []))
-    canonical['waived_salary_obligations'] = copy_plain(save.get('waived_salary_obligations', []))
+    canonical["transaction_logs"] = _history_rows(save.get("transaction_logs"))
+    canonical['waived_salary_obligations'] = _history_rows(save.get('waived_salary_obligations'))
     canonical['waiver_wire'] = copy_plain(save.get('waiver_wire', []))
     canonical['team_plans'] = copy_plain(save.get('team_plans', {}))
     canonical['team_trade_wants'] = copy_plain(save.get('team_trade_wants', {}))
@@ -1707,38 +1707,7 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
             strip_fantasy_pick_conditions(pick)
     canonical["pick_obligations"] = copy_plain(save.get("pick_obligations", []))
     canonical["locked_pick_assets"] = sorted(set(save.get("locked_pick_assets", [])))
-    contract_overrides = save.get("contract_overrides", {})
-    if contract_overrides:
-        contracts_by_player = {contract.get("player_id"): contract for contract in canonical.get("contracts", [])}
-        for player_id, override in contract_overrides.items():
-            if not override:
-                continue
-            seasons = override.get("seasons") or offer_to_contract_seasons(override)
-            record = {
-                "id": stable_id("save_contract", player_id),
-                "agreement_id": override.get('id') or override.get('agreement_id'),
-                "player_id": player_id,
-                "team_id": override.get("team_id") or override.get("accepted_team_id"),
-                "seasons": seasons,
-                "status": "save_state_contract_override",
-                "confidence": 0.45,
-                "source_ids": ["src_contract_market_config_v1"],
-                "notes": "Mutable save-state contract override.",
-                "original_contract_years": int(override.get("original_contract_years") or override.get("years") or override.get("term_years") or len(seasons)),
-                "signed_season": override.get("signed_season") or override.get("start_season"),
-                "extension_eligibility": dict(override.get("extension_eligibility") or {}),
-                # CONTRACT-TERMS: a contract the game wrote replaces the real one's signing history.
-                "contract_history": override.get("contract_history"),
-                # FA-REAL: how the deal was paid for and when he can first be traded (cap_ledger).
-                "payment_route": override.get("payment_route"),
-                "trade_eligible_date": override.get("trade_eligible_date"),
-                "_active_season": active_season,
-            }
-            backfill_contract_metadata(record, active_season)
-            if player_id in contracts_by_player:
-                contracts_by_player[player_id].update(record)
-            else:
-                canonical.setdefault("contracts", []).append(record)
+    _apply_contract_overrides(canonical, save.get("contract_overrides", {}), active_season)
     if save.get("staff_slots"):
         canonical["gameplay_staff_slots"] = copy_plain(save["staff_slots"])
     from .contract_protection import apply_imported_protection
@@ -1749,7 +1718,7 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
     if save.get("health_states"):
         canonical["player_health_states"] = copy_plain(save["health_states"])
     if save.get("injury_events"):
-        canonical["injury_events"] = copy_plain(save["injury_events"])
+        canonical["injury_events"] = _history_rows(save["injury_events"])
     from .ratings_model import INPUTS_V1, apply_development, install_inputs_model, ratings_model_for
     inputs_model = ratings_model_for(save) == INPUTS_V1
     if inputs_model:
@@ -1761,7 +1730,7 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
     habit_shifted = apply_stage2_habit_aging(canonical, save) if inputs_model else []
     developed: set[str] = set()
     if save.get("development_trait_totals") or save.get("development_events"):
-        canonical["development_events"] = copy_plain(save["development_events"])
+        canonical["development_events"] = _history_rows(save["development_events"])
         if inputs_model:
             apply_development(canonical, save.get("development_trait_totals") or {}, save.get("development_events") or [])
             developed = ({str(pid) for pid in (save.get("development_trait_totals") or {})}
@@ -1874,6 +1843,105 @@ def league_holding(active: dict[str, Any], player_id: Any) -> dict[str, Any] | N
     return past_players_view(active) if player_id in retired_players_by_id(active) else None
 
 
+def _history_rows(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """The save's record of things that happened (injuries, transactions, waived salary, development events), for a
+    league to read: its own list, the save's own rows.
+
+    A league used to get a private copy of every row, made again at every rebuild and every daily refresh. By a
+    tenth season that was 22,000 rows and close to half of each rebuild (LATE-SEASON-SPEED). League code reads these
+    rows and adds new ones to its own list; it does not edit them. A league now sees a change the save makes to a
+    row straight away instead of at its next refresh. ``NBA_GM_RUNTIME_AUDIT=1`` hands out rows that refuse edits."""
+    rows = rows or []
+    if _RUNTIME_AUDIT:
+        return [_ReadOnlyRow(row) for row in rows]
+    return list(rows)
+
+
+class _ReadOnlyRow(dict):
+    """A history row that stops the run if league code tries to change it (audit runs only)."""
+
+    def _refuse(self, *args: Any, **kwargs: Any) -> None:
+        raise AssertionError("League code edited a history row it shares with the save.")
+
+    __setitem__ = __delitem__ = update = pop = popitem = setdefault = clear = __ior__ = _refuse
+
+
+def _apply_contract_overrides(canonical: dict[str, Any], contract_overrides: dict[str, Any], active_season: str,
+                              only: set[str] | None = None) -> None:
+    """Write the save's contracts (signings, extensions) over the league's contract list. ``only``: just these
+    players' (each player's record depends on his own override alone)."""
+    if not contract_overrides:
+        return
+    contracts_by_player = {contract.get("player_id"): contract for contract in canonical.get("contracts", [])}
+    for player_id, override in contract_overrides.items():
+        if not override or (only is not None and player_id not in only):
+            continue
+        seasons = override.get("seasons") or offer_to_contract_seasons(override)
+        record = {
+            "id": stable_id("save_contract", player_id),
+            "agreement_id": override.get('id') or override.get('agreement_id'),
+            "player_id": player_id,
+            "team_id": override.get("team_id") or override.get("accepted_team_id"),
+            "seasons": seasons,
+            "status": "save_state_contract_override",
+            "confidence": 0.45,
+            "source_ids": ["src_contract_market_config_v1"],
+            "notes": "Mutable save-state contract override.",
+            "original_contract_years": int(override.get("original_contract_years") or override.get("years") or override.get("term_years") or len(seasons)),
+            "signed_season": override.get("signed_season") or override.get("start_season"),
+            "extension_eligibility": dict(override.get("extension_eligibility") or {}),
+            # CONTRACT-TERMS: a contract the game wrote replaces the real one's signing history.
+            "contract_history": override.get("contract_history"),
+            # FA-REAL: how the deal was paid for and when he can first be traded (cap_ledger).
+            "payment_route": override.get("payment_route"),
+            "trade_eligible_date": override.get("trade_eligible_date"),
+            "_active_season": active_season,
+        }
+        backfill_contract_metadata(record, active_season)
+        if player_id in contracts_by_player:
+            contracts_by_player[player_id].update(record)
+        else:
+            canonical.setdefault("contracts", []).append(record)
+
+
+def team_books_with(canonical: dict[str, Any], save: dict[str, Any], team_id: str) -> list[tuple[str, list[dict[str, Any]]]]:
+    """(player_id, contract seasons) for one team's players, exactly as a league rebuilt from ``save`` holds them,
+    without rebuilding the league (LATE-SEASON-SPEED). Same members, same order and same contract rows as
+    ``cap_ledger.team_contracts(canonical_with_save(canonical, save), save, team_id, fresh=False)``.
+
+    A rebuilt league's contracts depend only on the starting contracts and three steps that treat each contract on its
+    own (the save's contract overrides, imported guarantees, option years); who is on the team depends only on the
+    starting rosters, the made-up players and the roster overrides. This runs those same steps for one team."""
+    source = baseline_for_save(canonical, save) if isinstance(canonical, dict) else to_plain(canonical)
+    active_season = save_active_contract_season(save)
+    teams = {team["id"] for team in source.get("teams", [])}
+    retired = set(save.get("retired_player_ids") or [])
+    overrides = save.get("roster_overrides") or {}
+    members: set[str] = set()
+    seen: set[str] = set()
+    for player in (*source.get("players", []), *(save.get("generated_players") or [])):
+        pid = player.get("id")
+        if pid in seen:
+            continue
+        seen.add(pid)
+        team = overrides.get(pid) if pid in overrides else player.get("team_id")
+        if pid in overrides and team not in teams:
+            team = None
+        if team == team_id and pid not in retired:
+            members.add(pid)
+    mini = {"contracts": copy_plain([c for c in source.get("contracts", []) if c.get("player_id") in members])}
+    for contract in mini["contracts"]:
+        contract["_active_season"] = active_season
+        backfill_contract_metadata(contract, active_season)
+    _apply_contract_overrides(mini, save.get("contract_overrides") or {}, active_season, only=members)
+    from .contract_protection import apply_imported_protection
+    apply_imported_protection(mini, save)
+    from .offseason_decisions import apply_contract_options
+    apply_contract_options(mini, save)
+    by_player = {contract.get("player_id"): contract for contract in mini["contracts"] if contract.get("player_id")}
+    return [(pid, list((by_player.get(pid) or {}).get("seasons") or [])) for pid in sorted(members)]
+
+
 def apply_stage2_habit_aging(canonical: dict[str, Any], save: dict[str, Any]) -> list[str]:
     """Stage 2 saves: players add threes as they age and generated players arrive shooting like real newcomers
     (ratings_model.three_share_shift). Sets the shifts and returns the players it changed; their traits are derived by
@@ -1911,8 +1979,8 @@ def refresh_active_runtime_state(
     active["meta"]["current_date"] = save.get("state", {}).get("current_date")
     active["save_team_records"] = copy_plain(save.get("team_records", {}))
     active["save_own_pick_history"] = own_first_round_slots(save)
-    active["transaction_logs"] = copy_plain(save.get("transaction_logs", []))
-    active['waived_salary_obligations'] = copy_plain(save.get('waived_salary_obligations', []))
+    active["transaction_logs"] = _history_rows(save.get("transaction_logs"))
+    active['waived_salary_obligations'] = _history_rows(save.get('waived_salary_obligations'))
     active['waiver_wire'] = copy_plain(save.get('waiver_wire', []))
     active['team_plans'] = copy_plain(save.get('team_plans', {}))
     active['team_trade_wants'] = copy_plain(save.get('team_trade_wants', {}))
@@ -1929,7 +1997,7 @@ def refresh_active_runtime_state(
     active["player_health_states"] = copy_plain(
         [state for state in save.get("health_states", []) if state.get("player_id") not in departed_ids]
         if departed_ids else save.get("health_states", []))
-    active["injury_events"] = copy_plain(save.get("injury_events", []))
+    active["injury_events"] = _history_rows(save.get("injury_events"))
     active["gameplay_staff_slots"] = copy_plain(save.get("staff_slots", []))
     stats_by_player = save.get("player_season_stats") or {}
     stats_copy = copy_plain(stats_by_player) if stats_by_player else {}   # one copy, not one per player
@@ -5024,6 +5092,7 @@ def complete_offseason_and_rollover(
     clean_free_agency_state(save, next_label)
     refresh_health_for_new_season(save, f"{next_start}-10-01")
     prune_settled_waiver_entries(save, next_start)
+    prune_paid_waived_salary(save, next_start)
     # Offseason and training-camp injuries; the season just played already carries its own long injuries over.
     apply_season_start_injuries(root, canonical_with_save(canonical, save), save, generated, seed, carried=False)
     age_staff_contracts(save, canonical, seed=seed)
@@ -7344,10 +7413,13 @@ def process_ai_extensions(
 
 
 def extension_offer_fits_hard_cap(canonical: dict[str, Any], save: dict[str, Any], player_id: str, offer: dict[str, Any]) -> bool:
-    """Check every new extension season against the game's hard cap."""
-    trial = _copy_runtime_tree(save)
-    trial.setdefault("contract_overrides", {})[player_id] = deepcopy(offer)
-    active = canonical_with_save(canonical, trial)
+    """Check every new extension season against the game's hard cap.
+
+    The team's books with the offer written in, season by season: the same sum, in the same order, as
+    ``team_cap_summary`` on a league rebuilt with the offer (which is how this used to answer, copying the whole
+    save and rebuilding the league for every offer: 39 seconds of a tenth summer; LATE-SEASON-SPEED)."""
+    from .cap_ledger import cap_charge, season_row
+    from .contract_protection import waived_total
     team_id = offer.get("team_id") or offer.get("accepted_team_id")
     start_season = str(offer.get("start_season") or offer.get("signed_season") or "")
     if not team_id or not start_season:
@@ -7360,10 +7432,18 @@ def extension_offer_fits_hard_cap(canonical: dict[str, Any], save: dict[str, Any
     if not extension_seasons:
         projected = offer_to_contract_seasons({**offer, "season": start_season})
         extension_seasons = {str(row.get("season")) for row in projected if row.get("season")}
-    return all(
-        float(team_cap_summary(active, trial, str(team_id), season).get("hard_cap_space_millions") or 0.0) >= -0.01
-        for season in extension_seasons
-    )
+    trial = {**save, "contract_overrides": {**(save.get("contract_overrides") or {}), player_id: deepcopy(offer)}}
+    books = team_books_with(canonical, trial, str(team_id))
+    for season in extension_seasons:
+        signed = 0.0
+        for _, seasons in books:
+            row = season_row(seasons, season)
+            if row is not None:
+                signed += cap_charge(row)
+        total = signed + float(waived_total(trial, str(team_id), season))
+        if round((float(cap_lines_for_season(season)["hard_cap"]) - total) / 1_000_000, 2) < -0.01:
+            return False
+    return True
 
 
 def ai_extension_priority(save: dict[str, Any], candidate: dict[str, Any], player: dict[str, Any], team_id: str, seed: int) -> float:
@@ -12362,6 +12442,30 @@ def prune_settled_waiver_entries(save: dict[str, Any], new_start_year: int) -> i
     dropped = len(wire) - len(kept)
     if dropped:
         save["waiver_wire"] = kept
+    return dropped
+
+
+def prune_paid_waived_salary(save: dict[str, Any], new_start_year: int) -> int:
+    """Drop waived-salary records with nothing left to pay, at the season rollover (LATE-SEASON-SPEED).
+
+    These records are read for a team's dead money in a given season, for stretch elections and when a waiver claim
+    is settled. One whose last season is behind us, and whose waiver-wire entry has already been dropped
+    (prune_settled_waiver_entries), is read by nothing: about 200 a season, 1,700 of the 2,000 held by a tenth
+    season, walked every summer day and handed to every league rebuilt. The transaction log and each season's saved
+    payrolls keep the history. Returns how many were dropped."""
+    rows = save.get("waived_salary_obligations") or []
+    on_the_wire = {entry.get("id") for entry in save.get("waiver_wire") or []}
+
+    def keep(row: dict[str, Any]) -> bool:
+        if row.get("id") in on_the_wire:
+            return True
+        seasons = [str(season.get("season") or "") for season in row.get("seasons") or []]
+        return not seasons or any(not season[:4].isdigit() or int(season[:4]) >= new_start_year for season in seasons)
+
+    kept = [row for row in rows if keep(row)]
+    dropped = len(rows) - len(kept)
+    if dropped:
+        save["waived_salary_obligations"] = kept
     return dropped
 
 

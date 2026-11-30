@@ -8,6 +8,7 @@ import os
 import random
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -22,6 +23,8 @@ from nba_gm_data.input_estimator import (
 from nba_gm_data.player_model import PlayerInputs, validate_input_section
 
 ROOT=Path(__file__).resolve().parents[1]
+# A git worktree has no .venv of its own: use the interpreter running the tests.
+PYTHON = str(ROOT/'.venv/bin/python') if (ROOT/'.venv/bin/python').exists() else sys.executable
 
 
 def player(pid='synthetic', **kwargs):
@@ -682,7 +685,7 @@ print(hashlib.sha256(canonical_json(estimate_prospect_inputs(p,t).to_dict()).enc
 '''
         digests=[]
         for seed in ('1','29'):
-            run=subprocess.run([str(ROOT/'.venv/bin/python'),'-c',code],cwd=ROOT,
+            run=subprocess.run([PYTHON,'-c',code],cwd=ROOT,
                                env=dict(os.environ,PYTHONPATH=str(ROOT/'src'),PYTHONHASHSEED=seed),
                                capture_output=True,text=True,timeout=30)
             self.assertEqual(0,run.returncode,run.stderr)
@@ -807,7 +810,7 @@ class ProcessDeterminismTests(unittest.TestCase):
             for seed in ('1','29'):
                 path=Path(tmp)/('inputs'+seed+'.json')
                 env=dict(os.environ,PYTHONPATH=str(ROOT/'src'),PYTHONHASHSEED=seed)
-                result=subprocess.run([str(ROOT/'.venv/bin/python'),str(ROOT/'scripts/build_player_inputs.py'),
+                result=subprocess.run([PYTHON,str(ROOT/'scripts/build_player_inputs.py'),
                                        '--no-report','--output',str(path)],cwd=ROOT,env=env,
                                       capture_output=True,text=True,timeout=45)
                 self.assertEqual(0,result.returncode,result.stderr)

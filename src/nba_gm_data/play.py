@@ -3197,7 +3197,10 @@ def maybe_run_ai_draft_trades_before_pick_state(
         save,
         proposal_id,
         date=save.get("state", {}).get("current_date") or CANONICAL_START_DATE,
-        canonical=canonical if proposal.get("transfers") else None,
+        # The universe this draft is already working from. (Two-team trades used to pass none here, so each one
+        # reloaded the starting universe from disk and rebuilt the draft class from it: about ten seconds of a
+        # draft night; LATE-SEASON-SPEED.)
+        canonical=canonical,
     )
     if applied.get("status") != "applied":
         if proposal.get("transfers"):
