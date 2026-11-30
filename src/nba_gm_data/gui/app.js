@@ -7385,15 +7385,15 @@ function freeAgencyMood(player, exclusive = false) {
     tone: ready ? "hot" : "cool",
     label: ready ? "Ready to sign" : "Weighing bids",
     interest, bar: Number.isFinite(bar) ? bar : null,
-    title: `Best bid: ${offer.team_abbrev || "—"} ${money(offer.aav_millions)} × ${offer.years || 1}, interest ${interest.toFixed(1)}. `
-      + (Number.isFinite(bar) ? `He signs a rival bid at the end of the day once its interest reaches ${bar.toFixed(0)} (today's bar; it drops each day)${ready ? ", unless a better bid arrives or the team runs out of room." : "."}` : ""),
+    title: `Best bid: ${offer.team_abbrev || "—"}. ${ready ? "He is ready to sign it at the end of the day unless a better bid arrives." : "He is still weighing it."}`,
   };
 }
 
 function freeAgencyMoodCell(player, exclusive = false) {
   const mood = freeAgencyMood(player, exclusive);
-  const meter = mood.interest == null ? "" : `<i aria-hidden="true"><b style="width:${clampNumber(mood.interest, 0, 100)}%"></b>${mood.bar == null ? "" : `<u style="left:${clampNumber(mood.bar, 0, 100)}%"></u>`}</i>`;
-  return `<span class="fa-mood fa-mood-${mood.tone}" title="${escapeAttr(mood.title)}">${meter}<em>${escapeHtml(mood.label)}</em></span>`;
+  // No rival score or bar is printed: an interest level (Strong / Some / Watching) from the same two numbers.
+  const level = mood.interest == null ? "" : globalThis.ContractTalks?.interestMarkup?.(globalThis.ContractTalks.interestLevel(mood.interest, mood.bar)) || "";
+  return `<span class="fa-mood fa-mood-${mood.tone}" title="${escapeAttr(mood.title)}">${level || `<em>${escapeHtml(mood.label)}</em>`}</span>`;
 }
 
 function freeAgencyBidsCell(player, exclusive = false) {
@@ -7410,7 +7410,7 @@ function freeAgencyBidsCell(player, exclusive = false) {
   }
   if (!offer || !count) return `<span class="fa-muted">${exclusive ? "Exclusive" : "—"}</span>`;
   const logo = teamLogoSrc(offer.team_abbrev);
-  return `<span class="fa-bids" title="${escapeAttr(`${count} live bid${count === 1 ? "" : "s"}; best: ${offer.team_abbrev} ${money(offer.aav_millions)} × ${offer.years || 1}`)}"><b>${escapeHtml(count)}</b>${logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(offer.team_abbrev || "")}" />` : `<small>${escapeHtml(offer.team_abbrev || "")}</small>`}<span>${escapeHtml(compactMarketMoney(offer.aav_millions))}×${escapeHtml(offer.years || 1)}</span></span>`;
+  return `<span class="fa-bids" title="${escapeAttr(`${count} live bid${count === 1 ? "" : "s"}; best: ${offer.team_abbrev}`)}"><b>${escapeHtml(count)}</b>${logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(offer.team_abbrev || "")}" />` : ""}<span>${escapeHtml(offer.team_abbrev || "")}</span></span>`;
 }
 
 const FREE_AGENCY_MARKET_COLUMNS = [
@@ -7789,8 +7789,8 @@ function freeAgencySigningLayout(room, playerId) {
           const logo = teamLogoSrc(team);
           const interest = Number(offer.interest_score || 0);
           const ready = Number.isFinite(bar) && interest >= bar;
-          return `<li class="${index === 0 ? "is-leading" : ""}">${logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(team)} logo" />` : `<b>${escapeHtml(team)}</b>`}<strong>${money(offer.aav_millions)} × ${escapeHtml(offer.years || 1)}</strong><span class="fa-mood fa-mood-${ready ? "hot" : "cool"}" title="${escapeAttr(`Interest ${interest.toFixed(1)}${Number.isFinite(bar) ? `; he needs ${bar.toFixed(0)} today to sign it` : ""}`)}"><i aria-hidden="true"><b style="width:${clampNumber(interest, 0, 100)}%"></b>${Number.isFinite(bar) ? `<u style="left:${clampNumber(bar, 0, 100)}%"></u>` : ""}</i><em>${interest.toFixed(0)}</em></span><small>${index === 0 ? (ready ? "Leading · ready to sign" : "Leading") : `Day ${escapeHtml(offer.day || 1)}`}</small></li>`;
-        }).join("")}</ol><p class="fa-muted">He settles rival bids at the end of each day: the best bid signs once its interest reaches ${Number.isFinite(bar) ? bar.toFixed(0) : "today's bar"}. Your offer is judged the same way, on the spot: it must reach that bar and beat the leading bid.</p>` : `<p class="fa-muted">No rival bids yet.</p>`}</div>
+          return `<li class="${index === 0 ? "is-leading" : ""}">${globalThis.ContractTalks?.rivalMarkup?.(team, globalThis.ContractTalks.interestLevel(interest, bar), () => logo) || escapeHtml(team)}<small>${index === 0 ? (ready ? "Leading · ready to sign" : "Leading") : `Day ${escapeHtml(offer.day || 1)}`}</small></li>`;
+        }).join("")}</ol><p class="fa-muted">He settles rival bids at the end of each day: the best bid signs once its interest reaches today's bar. Your offer is judged the same way, on the spot: it must reach that bar and beat the leading bid.</p>` : `<p class="fa-muted">No rival bids yet.</p>`}</div>
       ${history.length || lastResult ? `<div class="fa-builder-history"><h4>Your Offers To Him</h4><ol>${[
         ...(lastResult ? [lastResult] : []),
         ...history.filter((row) => !lastResult || row.date !== lastResult.date || Number(row.aav_millions) !== Number(lastResult.aav_millions)),
@@ -11356,7 +11356,7 @@ function closeSigningCards(playerId) {
 function freeAgentOfferSummary(player) {
   const offer = player.highest_offer;
   if (!offer) return `<span>${state.data.freeagency?.phase === "re_signing" ? "Exclusive rights · no outside bids" : "No active offers"}</span>`;
-  return `<span class="free-agent-modal-leading">${teamLogoSrc(offer.team_abbrev) ? `<img src="${escapeAttr(teamLogoSrc(offer.team_abbrev))}" alt="${escapeAttr(offer.team_abbrev)} logo" />` : ""}${escapeHtml(offer.team_abbrev || "—")} leads at ${money(offer.aav_millions)} × ${escapeHtml(offer.years || 1)}</span>`;
+  return `<span class="free-agent-modal-leading">${teamLogoSrc(offer.team_abbrev) ? `<img src="${escapeAttr(teamLogoSrc(offer.team_abbrev))}" alt="${escapeAttr(offer.team_abbrev)} logo" />` : ""}${escapeHtml(offer.team_abbrev || "—")} is bidding</span>`;
 }
 
 function freeAgentPlayerCard(playerId) {
@@ -12091,8 +12091,8 @@ function approvedPlayerCardBody(detail, options = {}) {
     <div class="player-page-bar"><span data-player-page-title>${extension ? "Contract Extension" : signing ? freeAgencySigningTitle(signing.player, signing.room) : detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}</span><div class="player-page-nav"><button type="button" class="ui-command" data-player-page-step="-1" aria-label="Previous player card page" title="Previous page">‹</button><button type="button" class="ui-command" data-player-page-step="1" aria-label="Next player card page" title="Next page">›</button><span data-player-page-count aria-live="polite" aria-atomic="true">1/${(extension || talksReal ? 1 : 0) + 2 + (detail.is_prospect ? 0 : 1) + careerShift}</span></div></div>
     <section class="approved-player-identity player-page-identity"><div class="approved-player-profile-head"><span class="profile-headshot-wrap">${playerHeadshotMarkup(detail, "approved-profile-headshot")}${detail.team?.abbrev && typeof teamLogoSrc === "function" && teamLogoSrc(detail.team.abbrev) ? `<img class="profile-team-badge" src="${escapeAttr(teamLogoSrc(detail.team.abbrev))}" alt="${escapeAttr(detail.team.name || detail.team.abbrev)}" title="${escapeAttr(detail.team.name || detail.team.abbrev)}" />` : ""}</span><div class="approved-profile-name"><h3>${escapeHtml(detail.name || options.name || "Player")}</h3><p>${escapeHtml([detail.position, detail.age != null ? `${detail.age} years` : "", detail.height].filter(Boolean).join(" · "))}${globalThis.ContractTalks?.promiseMark?.(detail.player_id ?? detail.id) || ""}</p><p class="player-draft-details">${escapeHtml(detail.is_prospect ? [detail.college_profile ? detail.source_team : (detail.scouting_profile?.where || detail.source_team), detail.college_profile?.coach ? `Coach ${detail.college_profile.coach}` : "", `${detail.draft_year} draft class`].filter(Boolean).join(" · ") : detail.draft_position ? `${detail.draft_year || 'Draft'} · Pick #${detail.draft_position}` : detail.draft_status==='undrafted' ? `Undrafted${detail.draft_year?` · ${detail.draft_year}`:''}` : detail.draft_year ? `Draft year ${detail.draft_year}` : 'Draft details unavailable')}</p></div>${playerSummaryRatings(detail)}</div>${typeof playerHeaderFacts === "function" ? playerHeaderFacts(detail) : playerCardEvidence(detail)}${options.actions || ""}</section>
     ${extension ? extensionNegotiationPage(extension.room, extension.selectedPlayerId, extension.response, detail, extension.draft) : ""}
-    ${talksReal ? `<section class="player-card-page player-card-page--talks" data-player-page="0" data-page-title="Contract talks" aria-label="Contract talks">${globalThis.ContractTalks.pageMarkup(detail, {real: true})}</section>` : ""}
-    ${signing ? freeAgencySigningPage(signing.room, signing.player) : ""}
+    ${talksReal ? `<section class="player-card-page player-card-page--talks" data-player-page="0" data-page-title="Contract talks" aria-label="Contract talks">${globalThis.ContractTalks.pageMarkup(detail, {real: true, signing: options.signing})}</section>` : ""}
+    ${signing && !talksReal ? freeAgencySigningPage(signing.room, signing.player) : ""}
     ${careerFirst ? `<section class="player-card-page player-card-page--overview player-card-page--career" data-player-page="${pageOffset}" data-page-title="Career, Contract & Outlook" aria-label="Career statistics, contract and outlook"${signing ? " hidden" : ""}>
       ${globalThis.PlayerCareer.page(detail)}
     </section>

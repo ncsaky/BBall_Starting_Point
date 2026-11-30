@@ -1,6 +1,6 @@
 # CONTRACT-TALKS: negotiating extensions and free-agent deals
 
-Progress: 1/5 on free-agent talks - rules written (2.14); engine next. Extensions are complete and merged.
+Progress: 4/5 on free-agent talks - engine and screen built and committed on the branch; waiting for the user's go-ahead to merge. Extensions are complete and merged.
 
 **TL;DR**
 - Today the game tells you the exact salary a player signs for, has a button that fills it in, and forgets every offer he refuses. There is nothing to negotiate.
@@ -32,6 +32,13 @@ Status: **design for review. No game code changed.** Branch `claude/contract-neg
 - **Merged into main on 2026-11-29.**
 - **Carried over from the old tab (2026-11-29):** the picker is Offer | Cap | Analysis. Cap is the old full cap table for the offer in the builder; Analysis is the old panel (Ability, Contracts, Succession, If He Leaves), both drawn by the game's existing extension functions across the centre and right columns. The room action sends their data as `panels`, without the old price fields.
 - **Still to do:** no comparable-deal dots (the server sends none yet); a player who waits for free agency still shows a range chart; accepting an incoming AI offer or a Finder deal that breaks a promise was not played (the Builder path was); June re-signing and open-market talks; short talks for small deals; tuning against AI prices. ("Every team is Strong" was checked and is accurate for Hart and McBride.)
+
+## Free-agent talks: build state (2026-11-29)
+
+- **Built:** engine (`contract_talks_fa.py`, kinds in `contract_talks.py`, hooks in `play.py` and `app_actions.py`, action `contract_talks_quote`) and screen (the Contract talks tab replaces the signing page for your own free agents in June and unrestricted free agents on the market; picker Offer | Paid | Cap | Other; "How you pay", salary path and guarantee in the builder; leave on the table and withdraw; rivals as interest levels in the tab, the room's table and its rival list).
+- **Checked:** browser tests 512 run, 511 pass, 1 skipped; core Python set plus the talks and free-agency modules pass; a market day with no user talks is unchanged. Played on a copy of the Boston save: Garza re-signed in June through talks; Gray's standing bid won on market day 3 (engine run); a standing bid placed and shown in the browser.
+- **Not seen in play:** an outside free agent's standing bid winning or losing (Boston can only pay outsiders the minimum in the test save); "He signed with X" and "He will test the market" were drawn from test data, not reached.
+- **Known gaps:** a talks view takes about 1.6 to 2.7 s on a large save (the old room about 1 s); the first view after loading about 9 s; day-one market prices are 120-125% of ask so most lengths read "Not today"; June's "tests the market" ending is never visible because the market opens in the same step; restricted free agents and near-minimum players keep the old signing page (which still shows an exact price).
 
 ## Objective and boundaries
 

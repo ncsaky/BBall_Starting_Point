@@ -245,3 +245,88 @@ test("real mode never sends or reads the removed price fields", () => {
   for (const f of forbidden) assert.ok(!code.includes(f), `${f} must not appear`);
   assert.ok(!/extension_room/.test(code), "the talks tab does not call extension_room");
 });
+
+// ---- Free agents (re-signing and open market): real-shaped fixture from contract_talks_room (Luka Garza, June).
+const FA_BEFORE = {"agency":{"accent":"#7cc0ff","id":"cornerstone","mono":"C","name":"Cornerstone Sports","style":"Security"},"also":[{"headshot":"https://a.espncdn.com/i/headshots/nba/players/full/4593841.png","name":"Baylor Scheierman"},{"headshot":"https://a.espncdn.com/i/headshots/nba/players/full/4397424.png","name":"Neemias Queta"}],"ask":null,"assistant":"I would start by asking him what he wants.","brief":{"ask":null,"byYears":[{"high":10.1,"low":8.6,"state":"open","years":1},{"high":9.7,"low":8.2,"state":"open","years":2},{"high":9.3,"low":7.8,"state":"open","years":3},{"high":9.3,"low":7.9,"state":"open","years":4},{"high":null,"low":null,"reason":"Longer than the rules allow","state":"no","years":5}],"comparables":[],"now":2.8,"suitors":[{"interest":1,"team":"NOP"},{"interest":1,"team":"GSW"},{"interest":1,"team":"LAL"}],"years":null},"calendar":[{"at":0,"label":"Jun 24","tone":"today"},{"at":83.3,"label":"Jun 29 window closes","tone":"due"},{"at":100,"label":"Jun 30 market opens","tone":"info"}],"capRows":[],"comeBack":[],"counter":null,"date":"2027-06-24","deadline":{"date":"2027-06-29","label":"Jun 29"},"deal":null,"ending":null,"headline":null,"hold":null,"id":"team_bos|player_bos-luka-garza","interested":[],"kind":"re_signing","kindLabel":"Re-signing","lastOffer":null,"leverage":0.44,"market":null,"maxAavByPath":{"declining":{"1":6.2,"2":14.3,"3":14.3,"4":14.3},"flat":{"1":6.2,"2":14.3,"3":14.3,"4":14.3},"rising":{"1":6.2,"2":14.3,"3":14.3,"4":14.3}},"minutes":{"coach":21.6,"max":36,"min":10,"now":16.6,"step":2},"mood":1,"moves":["open","offer","final_offer"],"notToday":null,"outcome":null,"payroll":null,"player":{"age":28,"headshot":"https://a.espncdn.com/i/headshots/nba/players/full/4277951.png","id":"player_bos-luka-garza","name":"Luka Garza","salary":2.8,"team":"BOS","years":0},"priorities":[{"key":"money","label":"Money","value":null},{"key":"role","label":"Role","value":null},{"key":"winning","label":"Winning","value":null},{"key":"security","label":"Security","value":null},{"key":"loyalty","label":"Loyalty","value":null},{"key":"market","label":"Market","value":null}],"promises":["No-trade this season","Player option","Minutes"],"range":{"high":9.3,"low":7.8,"years":3},"relationship":"New","replacement":{"headshot":"https://a.espncdn.com/i/headshots/nba/players/full/4351852.png","name":"Mitchell Robinson"},"rivals":[],"signedWith":null,"stage":"before:0:0","standingBid":null,"status":"before","termsFactors":{"declining":{"none":{"1":1,"2":0.9256,"3":0.8581,"4":0.7966,"5":0.7403},"player":{"1":1,"2":1.0112,"3":0.9066,"4":0.8273,"5":0.7609},"team":{"1":1,"2":0.7544,"3":0.761,"4":0.735,"5":0.6992}},"flat":{"none":{"1":1,"2":0.9628,"3":0.929,"4":0.8983,"5":0.8702},"player":{"1":1,"2":1.0558,"3":0.9868,"4":0.9387,"5":0.9004},"team":{"1":1,"2":0.7767,"3":0.8134,"4":0.8173,"5":0.8096}},"rising":{"none":{"1":1,"2":1,"3":1,"4":1,"5":1},"player":{"1":1,"2":1.1005,"3":1.067,"4":1.0502,"5":1.0399},"team":{"1":1,"2":0.7991,"3":0.8659,"4":0.8997,"5":0.9201}}},"thread":[],"waiting":null,"waitingCall":null,"waitsForFreeAgency":false};
+function renderFA(patch, opts = {}) {
+  const sandbox = {location: {search: ""}};
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox);
+  const talks = Object.assign(JSON.parse(JSON.stringify(FA_BEFORE)), patch);
+  const wide = {hidden: true, innerHTML: "", querySelector: () => null};
+  const el = {innerHTML: "", querySelectorAll: () => [], querySelector: (q) => (q === "[data-ct-wide]" ? wide : null), addEventListener() {}, classList: {toggle() {}}};
+  sandbox.document = {activeElement: null, querySelector: () => null};
+  sandbox.requestAnimationFrame = (f) => f();
+  sandbox.ContractTalks.mount(el, talks, {}, {real: true, panels: opts.panels === undefined ? {candidate: {id: "x"}, offer_rules: {}} : opts.panels, payment: {quote: {routes: [{route: "bird", short: "Bird rights", ok: true, reason: ""}, {route: "cap_room", short: "Cap room", ok: false, reason: "Not enough cap room."}]}}});
+  return {html: el.innerHTML, sandbox};
+}
+test("re-signing: the kind shows and the picker is Offer | Paid | Cap | Other", () => {
+  const {html: first} = renderFA({});
+  assert.match(first, /data-ct-open="ask"/, "before talks the four opening choices show");
+  const {html} = renderFA({status: "open", headline: {text: "Your turn", tone: "accent"}, moves: ["offer", "final_offer", "step_away"]});
+  assert.match(html, /Re-signing/);
+  for (const k of ["offer", "paid", "cap", "other"]) assert.match(html, new RegExp(`data-ct-tab="${k}"`));
+  assert.ok(!/data-ct-tab="analysis"/.test(html));
+  assert.match(html, /data-ct-route/);
+  assert.match(html, /Not enough cap room/);
+  assert.match(html, /data-ct-path="rising"/);
+  assert.match(html, /data-ct-guar="false"/);
+});
+test("free agent: not today shows the dim rows and the status headline, and still lets him send an offer", () => {
+  const byYears = [1, 2, 3, 4].map((y) => ({years: y, low: null, high: null, state: "not_today", reason: "Too early."})).concat([{years: 5, low: null, high: null, state: "no", reason: "Longer than the rules allow"}]);
+  const {html} = renderFA({kind: "free_agent", kindLabel: "Free agent", status: "open", notToday: "It is too early.", brief: Object.assign({}, FA_BEFORE.brief, {byYears}), market: {day: 1, dayCount: 5, waveEnds: "Jul 4", waveEndsDate: "2027-07-04"}, moves: ["offer", "final_offer", "step_away", "leave_on_table"], lastOffer: {aav: 6.2, years: 1, promises: [], salary_path: "rising", option: "none"}});
+  assert.match(html, /Not today/);
+  assert.match(html, /He won&#39;t choose today/);
+  assert.match(html, /Day 1 of 5/);
+  assert.match(html, /data-ct-act="leave"/);
+  assert.ok(!/data-ct-act="send"[^>]*disabled/.test(html), "Send offer stays enabled");
+});
+test("free agent: a counter says today only, a standing bid dims the builder and offers Withdraw", () => {
+  const counter = {aav: 9.1, years: 3, promises: [], salary_path: "rising", option: "none", until: "Jun 30", untilDate: "2027-06-30"};
+  const c = renderFA({kind: "free_agent", kindLabel: "Free agent", status: "open", date: "2027-06-30", headline: {text: "His counter is on the table", tone: "accent"}, counter, moves: ["offer", "accept_counter", "final_offer", "step_away", "leave_on_table"]});
+  assert.match(c.html, /Today only/);
+  assert.match(c.html, /today only<\/span>/);
+  const bid = {aav: 8.4, years: 3, promises: [], salary_path: "rising", option: "none", since: "Jun 30", sinceDate: "2027-06-30"};
+  const b = renderFA({kind: "free_agent", kindLabel: "Free agent", status: "open", standingBid: bid, headline: {text: "Your offer is on the table", tone: "accent"}, moves: ["offer", "step_away", "withdraw"]});
+  assert.match(b.html, /Your offer is on the table/);
+  assert.match(b.html, /since Jun 30/);
+  assert.match(b.html, /data-ct-act="withdraw"/);
+  assert.match(b.html, /is-waiting/);
+  assert.ok(!/data-ct-act="send"/.test(b.html));
+});
+test("free agent endings: signed elsewhere, tests the market, signed banner", () => {
+  const gone = renderFA({kind: "free_agent", kindLabel: "Free agent", status: "over", ending: "signed_elsewhere", signedWith: {id: "team_mia", abbrev: "MIA", name: "Miami Heat"}, headline: {text: "He signed with Miami Heat", tone: "bad"}, moves: []});
+  assert.match(gone.html, /ct-gone/);
+  assert.match(gone.html, /Miami Heat/);
+  assert.ok(!/What would bring him back/.test(gone.html));
+  const tests = renderFA({status: "over", ending: "tests_market", moves: [], headline: {text: "He is testing the market", tone: "warn"}});
+  assert.match(tests.html, /He will test the market/);
+  assert.match(tests.html, /You keep his Bird rights and can bid when it opens\./);
+  assert.ok(!/What would bring him back/.test(tests.html));
+  const signed = renderFA({status: "signed", ending: "happy", moves: [], headline: {text: "Signed", tone: "good"}, outcome: {kind: "happy", headline: "RE-SIGNED", line: "$8.7M × 3", quote: "This is where I want to be.", morale: {player: 0.5, locker: 0}, fuse: false}, deal: {rows: [{season: "27-28", salary: 8.7}], promises: []}, lastOffer: {aav: 8.7, years: 3, promises: [], salary_path: "rising", option: "none"}});
+  assert.match(signed.html, /RE-SIGNED/);
+});
+test("rivals show an interest level and never a salary or a score", () => {
+  const rivals = [{team: "MIA", interest: 3}, {team: "CHI", interest: 1}];
+  const {html} = renderFA({kind: "free_agent", kindLabel: "Free agent", rivals, brief: Object.assign({}, FA_BEFORE.brief, {suitors: []})});
+  assert.match(html, /MIA/);
+  assert.match(html, /Strong/);
+  assert.match(html, /Watching/);
+  assert.ok(!/\$[0-9]+(\.[0-9])?M<\/(span|b)>\s*<\/span>\s*<\/span>\s*<\/span>.*MIA/.test(html));
+  const sb = freshModule();
+  const m = sb.ContractTalks.rivalMarkup("MIA", sb.ContractTalks.interestLevel(70, 60), () => "");
+  assert.ok(!/\$|×|\d{2}/.test(m.replace(/<[^>]*>/g, "")), "no money or score in a rival");
+  assert.equal(sb.ContractTalks.interestLevel(61, 60).word, "Strong");
+  assert.equal(sb.ContractTalks.interestLevel(50, 60).word, "Some");
+  assert.equal(sb.ContractTalks.interestLevel(20, 60).word, "Watching");
+});
+test("the signing page is the fallback when the room says use_signing_page; the page sends the free-agent terms", () => {
+  assert.match(source, /use_signing_page/);
+  assert.match(source, /swapToSigningPage/);
+  const sb = freshModule();
+  const payload = sb.ContractTalks.termsPayload({aav: 8, years: 3, promises: [], path: "declining", guaranteed: false, route: "cap_room"});
+  assert.equal(payload.salary_path, "declining");
+  assert.equal(payload.guaranteed, false);
+  assert.equal(payload.route, "cap_room");
+});
