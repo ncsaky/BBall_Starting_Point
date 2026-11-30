@@ -1,6 +1,6 @@
 # APPJS-SPLIT: Codex's UI edits, then split gui/app.js into page files
 
-Progress: 4/8 - split step B done; step C next
+Progress: 5/8 - split step C done; step D next
 
 ## Objective
 1. Review Codex's uncommitted UI playtest edits (`~/.codex/worktrees/1532`, branch `codex/ui-playtest-annotations`) with before/after screenshots; keep the good ones on this branch as one commit. Codex's folder is left untouched.
@@ -40,7 +40,24 @@ Fixes on top: three rules moved to the stylesheets the browser tests require (`f
 Seen in passing, not Codex's: going straight to Opening Roster can show "Available during Cutdown" until its roster loads (a timing gap); the test server's market check dims the sidebar while it runs.
 
 ## Step 2: the split
-(plan below once mapped)
+How: `app.js` is cut at function boundaries into consecutive pieces, kept in their original order, each loaded by
+`index.html` right after `app.js` (and before `assets-desktop.js`, as before). Joined in load order (minus one header
+comment line per new file) the files are byte-for-byte the old `app.js`; the cutting script checks this at every
+step. Keeping the order matters: a few functions are defined twice (`dashboardPlayerCard`, `freeAgentPlayerCard`:
+the later copy wins, as before) and a few listeners are attached while the file loads. Files sit flat in `gui/` so
+the package's `gui/*` rule still ships them.
+Tests: `tests/app_source.cjs` joins `app.js` + `app-*.js` in `index.html` order; the 56 browser tests that read
+`app.js` and five Python tests (`test_extension_builder_payload`, `test_free_agency_room_payload`,
+`test_gui_concept71`, `test_gui_concept74`, `test_keep_stars`) read that joined source, so moving a function between
+files never breaks a test.
+Steps (one commit each): A = the tail (extensions .. helpers); B = trades .. league pop-ups; C = phase pages ..
+phase actions; D = tutorial .. season cards. Live check after each: every page open in that phase and the main
+pop-ups, on copied saves (preseason, draft, free agency, playoffs), no console errors.
+
+Merging other branches afterwards: a one-line hook another session adds to `app.js` will conflict when the function
+it sits in has moved. Find the function (`grep -n "function NAME(" src/nba_gm_data/gui/app*.js`) and put the line
+there. Known one: RECORD-BOOK (`claude/priceless-wright-5d7886`) adds a `season-record-panel` line inside
+`seasonCommandDashboardMarkup`, which is now in `app-season-cards.js`.
 
 ## Resume state
 Step 1 committed? see git log on `claude/appjs-split`.
