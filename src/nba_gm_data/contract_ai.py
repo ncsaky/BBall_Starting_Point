@@ -1725,6 +1725,48 @@ def extension_first_year_limit(contract: dict[str, Any] | None, player: dict[str
     return min(ceiling, EXTENSION_FIRST_YEAR_SHARE * max(last_salary, average))
 
 
+# STAR-FA-PRICES (user decision 2026-11-29): an extension is priced from what he could expect on next summer's open
+# market, less a small discount for signing early; he waits for free agency only when the most the extension rules let
+# his team pay is clearly below that market value. One rule for AI teams (save.process_ai_extensions), contract talks
+# and the old extension builder (app_actions.extension_offer_terms). It replaced a no-pay-cut bar (95% of current pay
+# under 31, 80% from 31) and a 1.45x correction for the contract model's low asks.
+EXTENSION_EARLY_DISCOUNT = 0.05   # a year of security and no injury risk before free agency (see the task file)
+EXTENSION_WAIT_SHARE = 0.90       # he waits when the team's best legal price is under 90% of his market value
+
+
+def open_market_price_millions(canonical: dict[str, Any], player: dict[str, Any], season: str) -> float:
+    """His asking price on the open market for ``season`` (millions): the free-agency ask rules of
+    play.with_star_market_ask for a player without researched prices: the star price (market_price_tier) when it is
+    above the minutes rule, else the fitted price for rotation and depth players, else minutes x $0.48M."""
+    from .transactions import display_minutes_projection
+    minutes = display_minutes_projection(player)
+    floor = round(max(1.8, minutes * 0.48), 1)
+    try:
+        star = star_market_ask_millions(canonical, player, season)
+        if star is not None:
+            return star if star > minutes * 0.48 else floor
+        fitted = fitted_free_agent_ask_millions(canonical, player, season)
+    except (KeyError, ValueError, TypeError):   # missing inputs: the same fallback the market uses
+        return floor
+    return fitted if fitted is not None else floor
+
+
+def extension_price(canonical: dict[str, Any], player: dict[str, Any], contract: dict[str, Any] | None,
+                    start_season: str, kind: str = "veteran") -> dict[str, Any]:
+    """His extension price for a deal starting ``start_season`` (millions, first-season salary of a flat deal).
+
+    ``market_millions``: his open-market price next summer; ``price_millions``: that less the early-signing discount,
+    and never above the first-year limit; ``waits_for_free_agency``: the limit is under 90% of his market value."""
+    market = open_market_price_millions(canonical, player, start_season)
+    limit = extension_first_year_limit(contract, player, start_season, kind or "veteran") / 1_000_000
+    price = market * (1.0 - EXTENSION_EARLY_DISCOUNT)
+    if limit > 0:
+        price = min(price, limit)
+    return {"market_millions": round(market, 2), "price_millions": round(max(price, 1.8), 2),
+            "limit_millions": round(limit, 2) if limit > 0 else None,
+            "waits_for_free_agency": bool(limit > 0 and limit < market * EXTENSION_WAIT_SHARE)}
+
+
 def extension_deadline_for(contract: dict[str, Any] | None, player: dict[str, Any] | None, season_start_year: int,
                            save: dict[str, Any] | None = None) -> str:
     """The last day he can sign an extension this contract season (see the section notes): the day before opening

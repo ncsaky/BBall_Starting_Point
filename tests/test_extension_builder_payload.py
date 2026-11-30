@@ -21,30 +21,37 @@ ROOT = Path(__file__).resolve().parents[1]
 APP_JS = ROOT / "src/nba_gm_data/gui/app.js"
 
 
-def old_submit_line(candidate: dict, player_id: str, seed: int, guaranteed: bool) -> float:
-    """The acceptance line exactly as submit_extension_offer_action wrote it before the shared helper."""
+def market_line(candidate: dict, guaranteed: bool) -> float:
+    """STAR-FA-PRICES: his extension price (market value less the early-signing discount) with the security premium."""
+    from nba_gm_data.contract_ai import EXTENSION_EARLY_DISCOUNT
     from nba_gm_data.contract_protection import security_penalty
 
-    ask = float(candidate.get("projected_aav_millions") or 0.0)
-    fit = float(candidate.get("team_fit_score") or 50.0)
-    security = security_penalty(candidate, guaranteed)
-    flexibility = round(max(8.0, min(92.0, 38.0 + fit * 0.18 + (sum(ord(c) for c in f"{seed}:{player_id}:extension") % 31) - 15)), 1)
-    line = ask * (1.02 - flexibility / 260.0)
-    line *= 1 + security / 100
-    return line
+    market = float(candidate.get("extension_market_millions") or candidate.get("projected_aav_millions") or 0.0)
+    price = float(candidate.get("extension_price_millions") or market * (1 - EXTENSION_EARLY_DISCOUNT))
+    return price * (1 + security_penalty(candidate, guaranteed) / 100)
 
 
 class ExtensionPriceRuleTests(unittest.TestCase):
-    def test_shared_rule_equals_the_original_submit_math(self):
-        for ask in (2.1, 9.87, 21.55, 44.0):
+    def test_price_is_his_market_value_less_the_early_signing_discount(self):
+        """STAR-FA-PRICES (replaces the old flexibility-discount and pay-cut-bar tests): one price for every team, the
+        one AI teams pay; current pay and his flexibility with your team do not move it."""
+        for market in (2.1, 9.87, 21.55, 44.0):
             for minutes in (0.0, 11.0, 26.0, 34.5):
                 for seed in (1, 7, 447):
                     for player_id in ("player_a", "player_bkn-michael-porter-jr"):
-                        candidate = {"projected_aav_millions": ask, "minutes_projection": minutes}
+                        candidate = {"projected_aav_millions": market * 0.6, "extension_market_millions": market,
+                                     "minutes_projection": minutes,
+                                     "current_contract_seasons": [{"season": "2026-27", "salary": 60e6}]}
                         terms = aa.extension_offer_terms(candidate, player_id, seed)
+                        self.assertAlmostEqual(terms["extension_price_millions"], round(market * 0.95, 2))
+                        self.assertFalse(terms["waits_for_free_agency"])
                         for key, guaranteed in (("guaranteed", True), ("non_guaranteed", False)):
-                            with self.subTest(ask=ask, minutes=minutes, seed=seed, player=player_id, key=key):
-                                self.assertEqual(terms["accept_line_millions"][key], old_submit_line(candidate, player_id, seed, guaranteed))
+                            with self.subTest(market=market, minutes=minutes, seed=seed, player=player_id, key=key):
+                                self.assertAlmostEqual(terms["accept_line_millions"][key], market_line(candidate, guaranteed))
+        capped = aa.extension_offer_terms({"extension_market_millions": 40.0, "extension_price_millions": 30.0,
+                                           "waits_for_free_agency": True}, "player_a", 7)
+        self.assertEqual(capped["extension_price_millions"], 30.0)
+        self.assertTrue(capped["waits_for_free_agency"])
 
     def test_shown_price_is_the_smallest_accepted_offer(self):
         for line in (1.0, 5.0, 5.0005, 5.001, 5.0011, 12.3456, 19.245807692307693, 23.09496923076923, 40.0):
@@ -72,7 +79,9 @@ class ExtensionRoomIntegrationTests(unittest.TestCase):
         created = aa.dispatch_app_action("create_save", {"team": "BKN", "name": "ext", "seed": 7}, root=ROOT, save_dir=cls.save_dir, canonical=cls.canonical)
         cls.save_path = created["save_path"]
         room = cls.call("extension_room", {"team": "BKN"})
-        eligible = [c for c in room["candidates"] if c["eligible"]]
+        # STAR-FA-PRICES: a player whose first-year limit is far below his market value waits for free agency.
+        cls.waiting = [c for c in room["candidates"] if c["eligible"] and c.get("waits_for_free_agency")]
+        eligible = [c for c in room["candidates"] if c["eligible"] and not c.get("waits_for_free_agency")]
         if not eligible:
             raise unittest.SkipTest("no extension-eligible player on this roster in the current data")
         cls.room = cls.call("extension_room", {"team": "BKN", "player_id": eligible[0]["player_id"]})
@@ -117,6 +126,21 @@ class ExtensionRoomIntegrationTests(unittest.TestCase):
         added = [row for row in contract["seasons"] if row.get("season") >= c["start_season"]]
         self.assertEqual(len(added), years)
         self.assertTrue(all(abs(float(row["salary"]) - price * 1e6) < 1 for row in added))
+
+    def test_the_room_prices_from_his_market_value(self):
+        c = self.candidate
+        self.assertAlmostEqual(c["extension_price_millions"], round(min(c["extension_market_millions"] * 0.95,
+                                                                         c["first_year_limit_millions"] + 0.01), 2), places=1)
+        self.assertEqual(c["market_ask_millions"], round(c["extension_market_millions"], 2))
+
+    def test_a_player_whose_limit_is_far_below_his_market_value_waits_for_free_agency(self):
+        if not self.waiting:
+            self.skipTest("no player on this roster whose extension limit is far below his market value")
+        c = self.waiting[0]
+        self.assertLess(c["first_year_limit_millions"], 0.9 * c["extension_market_millions"] + 0.01)
+        result = self.call("submit_extension_offer", {"player_id": c["player_id"], "years": 2, "aav_millions": 30.0, "guaranteed": True})
+        self.assertEqual(result["status"], "blocked")
+        self.assertIn("waits for free agency", result["reason"])
 
     @unittest.skipUnless(shutil.which("node"), "node is needed to run the browser preview")
     def test_browser_verdict_matches_submit_rule(self):

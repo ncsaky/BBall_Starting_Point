@@ -3587,6 +3587,13 @@ def extension_room_payload(
         contract_seasons = list((contract_for_player(active, candidate_id) or {}).get("seasons") or [])
         # Offer-builder facts (additive), all from the rule submit_extension_offer_action applies:
         # his price from you, the market ask it starts from, and the multi-season cap table with the tax rule.
+        # STAR-FA-PRICES: his price is the one AI teams pay (contract_ai.extension_price).
+        from .contract_ai import extension_price
+        priced = extension_price(extension_active, player, current_contract, start_season,
+                                 str(candidate.get("extension_kind") or "veteran"))
+        candidate = {**candidate, "extension_market_millions": priced["market_millions"],
+                     "extension_price_millions": priced["price_millions"],
+                     "waits_for_free_agency": priced["waits_for_free_agency"]}
         candidate_terms = extension_offer_terms(candidate, candidate_id, room_seed)
         last_cap_year = max(current_year + 3, season_start_year_for_app(start_season) + max(1, safe_years) - 1)
         cap_table = [
@@ -3663,14 +3670,21 @@ EXTENSION_ACCEPT_MARGIN_MILLIONS = 0.001  # submit accepts when offer + 0.001 re
 def extension_offer_terms(candidate: dict[str, Any], player_id: str, seed: int) -> dict[str, Any]:
     """His price for an extension with your team: the rule submit_extension_offer_action applies.
 
-    The price starts from his market ask (the contract model's projected salary). His flexibility with your team
-    (38 + 0.18 x team fit, plus a fixed personal swing of -15..+15 from the seed and his id, kept in 8..92) lowers
-    it: he takes ``1.02 - flexibility / 260`` of the ask. Without a guarantee the price rises by the same security
-    premium free agents ask (contract_protection.security_penalty). He signs when the offer reaches the price.
+    STAR-FA-PRICES: the same price AI teams pay (contract_ai.extension_price): his open-market price next summer
+    (``extension_market_millions``, set by extension_room_payload) less the early-signing discount, never above the
+    first-year limit. When that limit is clearly below his market value he waits for free agency
+    (``waits_for_free_agency``) and submit refuses. Without a guarantee the price rises by the same security premium
+    free agents ask (contract_protection.security_penalty). He signs when the offer reaches the price. A candidate
+    without the market fields (a thin test row) is priced from his model ask (``projected_aav_millions``) the same
+    way. His flexibility with your team (38 + 0.18 x team fit, plus a fixed personal swing of -15..+15 from the seed
+    and his id, kept in 8..92) no longer lowers the price; it still feeds his interest in the deal.
     """
+    from .contract_ai import EXTENSION_EARLY_DISCOUNT
     from .contract_protection import security_penalty
 
     ask = float(candidate.get("projected_aav_millions") or 0.0)
+    market = float(candidate.get("extension_market_millions") or 0.0) or ask
+    price = float(candidate.get("extension_price_millions") or 0.0) or market * (1.0 - EXTENSION_EARLY_DISCOUNT)
     fit = float(candidate.get("team_fit_score") or 50.0)
     flexibility = round(max(8.0, min(92.0, 38.0 + fit * 0.18 + (sum(ord(char) for char in f"{seed}:{player_id}:extension") % 31) - 15)), 1)
     lines: dict[str, float] = {}
@@ -3678,18 +3692,19 @@ def extension_offer_terms(candidate: dict[str, Any], player_id: str, seed: int) 
     premiums: dict[str, float] = {}
     for key, guaranteed in (("guaranteed", True), ("non_guaranteed", False)):
         security = security_penalty(candidate, guaranteed)
-        line = ask * (1.02 - flexibility / 260.0)
-        line *= 1 + security / 100
+        line = price * (1 + security / 100)
         lines[key] = line
         premiums[key] = security
         offers[key] = max(EXTENSION_MINIMUM_AAV_MILLIONS, smallest_extension_offer_accepted(line))
     return {
-        "market_ask_millions": round(ask, 2),
+        "market_ask_millions": round(market, 2),
         "flexibility": flexibility,
-        "ask_share": round(1.02 - flexibility / 260.0, 4),
+        "ask_share": round(price / market, 4) if market else 1.0,
         "security_premium_pct": premiums,
         "accept_line_millions": lines,
         "accept_offer_millions": offers,
+        "extension_price_millions": round(price, 2),
+        "waits_for_free_agency": bool(candidate.get("waits_for_free_agency")),
     }
 
 
@@ -3795,6 +3810,10 @@ def submit_extension_offer_action(
         reason = ((candidate or {}).get("eligibility_reason") or (candidate or {}).get("eligibility_status")
                   or "The player is not currently extension eligible.")
         return {"status": "blocked", "reason": str(reason), "room": room}
+    if candidate.get("waits_for_free_agency"):
+        from . import contract_talks
+        # STAR-FA-PRICES: the extension rules cap his raise clearly below his market value (contract_ai.extension_price).
+        return {"status": "blocked", "reason": contract_talks.WAITS_TEXT, "room": room}
 
     years = int(payload.get("years") or candidate.get("preferred_years") or 1)
     if years < 1 or years > int(candidate.get("safe_years") or 0):
@@ -3850,7 +3869,8 @@ def extension_offer_context(canonical: dict[str, Any], save_path: Path, room: di
     seed = int(payload.get("seed") or save.get("meta", {}).get("seed") or 1)
     result = negotiate_extension(active, str(candidate.get("name") or player_id), str(team.get("abbrev")), seed=seed, max_rounds=3, date=current)
     negotiation = dict(result.get("negotiation") or {})
-    ask_millions = float(candidate.get("projected_aav_millions") or 0.0)
+    # STAR-FA-PRICES: his interest is measured against his market value (the price his extension is set from).
+    ask_millions = float(candidate.get("extension_market_millions") or candidate.get("projected_aav_millions") or 0.0)
     from .contract_protection import guarantee_choice
     guaranteed = guarantee_choice(payload.get('guaranteed', True))
     # One rule for the price shown in the extension builder and the decision here (extension_offer_terms).

@@ -7042,28 +7042,7 @@ def extension_headline_with_terms(team_abbrev: str | None, player_name: str | No
 
 
 AI_ROOKIE_SCALE_EXTENSION_PRIORITY = 55.0   # set so about 40% of eligible rookie-scale players extend (real 2023-26: 41 of 96, 7-14 a year)
-AI_EXTENSION_MODEL_UNDERPRICE = 1.45        # see the pay-cut bar in process_ai_extensions
 AI_VETERAN_EXTENSION_PRIORITY = 50.0       # was 78; with 78 the second probe season had 8 veteran extensions (real 17-27)
-
-
-def ai_extension_rescue_offer(result: dict[str, Any], contract: dict[str, Any] | None, player: dict[str, Any],
-                              candidate: dict[str, Any]) -> dict[str, Any] | None:
-    """CONTRACT-TERMS: talks the AI negotiation drops because its offers start from the contract model's price (about
-    1.45x below real deals for players under contract) end with the team offering what he asks or his no-pay-cut bar,
-    whichever is higher, when that is still within 1.45x his model price. Otherwise None (he waits)."""
-    negotiation = result.get("negotiation") or {}
-    offers = [o for o in negotiation.get("offers") or [] if o.get("annual_salary")]
-    if not offers or negotiation.get("status") != "no_agreement":
-        return None
-    ask = float((negotiation.get("player_ask") or {}).get("aav_millions") or 0.0) * 1e6
-    current_pay = max([float(r.get("salary") or 0.0) for r in (contract or {}).get("seasons") or []] or [0.0])
-    age = float(player.get("display_age", player.get("age")) or 27.0)
-    bar = current_pay * (0.95 if age < 31 else 0.80)
-    worth = float(candidate.get("projected_aav") or 0.0) or float(candidate.get("projected_aav_millions") or 0.0) * 1e6
-    price = max(ask, bar)
-    if not worth or not price or price > AI_EXTENSION_MODEL_UNDERPRICE * worth:
-        return None
-    return {**offers[-1], "annual_salary": round(price, 2), "status": "accepted", "rescued_from_walkaway": True}
 
 
 def ai_extension_pass_horizon(save: dict[str, Any], player: dict[str, Any], through_date: str,
@@ -7269,10 +7248,20 @@ def process_ai_extensions(
             note(candidate, "low priority")
             continue
         result = negotiate_extension(active, player_id, team_id, seed=seed, max_rounds=3, date=through_date)
-        rescued = None if result.get("accepted") else ai_extension_rescue_offer(result, contract_now, player, candidate)
-        if rescued or (result.get("accepted") and (result.get("decision") or {}).get("accepted_offer")):
-            negotiation = result.get("negotiation") or {}
-            offer = dict(rescued or (result.get("decision") or {}).get("accepted_offer") or {})
+        negotiation = result.get("negotiation") or {}
+        # STAR-FA-PRICES: the negotiation gives the deal's shape (length, dates); the price is his extension price
+        # (contract_ai.extension_price: his open-market price next summer less the early-signing discount, within the
+        # first-year limit). He waits for free agency only when that limit is clearly below his market value.
+        accepted_offer = (result.get("decision") or {}).get("accepted_offer") if result.get("accepted") else None
+        skeleton = accepted_offer or next((o for o in reversed(negotiation.get("offers") or []) if o.get("annual_salary")), None)
+        priced = None
+        if skeleton:
+            from .contract_ai import extension_price
+            priced = extension_price(active, player, contract_now,
+                                     str(skeleton.get("start_season") or extension_start_season_from_date_save(through_date)),
+                                     str(candidate.get("extension_kind") or "veteran"))
+        if skeleton and not priced["waits_for_free_agency"]:
+            offer = {**skeleton, "status": "accepted"}
             offer.setdefault("team_id", team_id)
             offer.setdefault("start_season", extension_start_season_from_date_save(through_date))
             # CONTRACT-TERMS: an extension is signed in the season of its date (its anniversaries count from there).
@@ -7284,21 +7273,17 @@ def process_ai_extensions(
             # pass may apply, which then never stopped a pass.)
             first_year_limit = extension_first_year_limit(current_contract, player, str(offer.get("start_season") or ""),
                                                           str(candidate.get("extension_kind") or "veteran"))
+            # Length by age and priority (the production factor this also applies to the salary is not used: the
+            # price is his extension price).
             offer = ai_adjust_extension_offer_for_current_season(save, candidate, player, offer, priority)
-            if first_year_limit and offer.get("annual_salary"):
-                # CONTRACT-TERMS: an extension's first year is at most 140% of the greater of his salary and the
-                # average salary (veterans), and never above his max.
-                offer = {**offer, "annual_salary": round(min(float(offer["annual_salary"]), float(first_year_limit)), 2)}
-            # CONTRACT-TERMS: the extension's shape (salary path, final-season option) at the real shares for the
-            # salary he ends up with (his pay-cut bar below, when the team meets it).
+            # CONTRACT-TERMS: the extension's shape (salary path, final-season option) at the real shares for his price.
             from .contract_ai import EXTENSION_MAX_RAISE
             from .contract_terms import ai_structure
-            annual_dollars = float(offer.get("annual_salary") or 0.0)
-            annual_dollars *= 1_000_000 if 0 < annual_dollars < 1_000_000 else 1
-            pay_before = max([float(r.get("salary") or 0.0) for r in (current_contract or {}).get("seasons") or []
-                              if str(r.get("season") or "") <= str(offer.get("start_season") or "")] or [0.0])
-            age_before = float(player.get("display_age", player.get("age")) or 27.0)
-            annual_dollars = max(annual_dollars, pay_before * (0.95 if age_before < 31 else 0.80))
+            annual_dollars = float(priced["price_millions"]) * 1_000_000
+            if first_year_limit:
+                # CONTRACT-TERMS: an extension's first year is at most 140% of the greater of his salary and the
+                # average salary (veterans), and never above his max (extension_price already holds to it).
+                annual_dollars = min(annual_dollars, float(first_year_limit))
             from .contract_terms import deal_kind
             shape = ai_structure(annual_dollars, int(offer.get("years") or 1), player_id=str(player_id),
                                  team_id=str(team_id), season=f"ext:{through_date[:4]}",
@@ -7306,30 +7291,10 @@ def process_ai_extensions(
             # The negotiated salary stays the average: a rising deal starts lower, a declining one higher.
             from .contract_terms import multipliers, path_rate
             steps = multipliers(int(offer.get("years") or 1), path_rate(shape["path"], EXTENSION_MAX_RAISE))
-            first = float(offer.get("annual_salary") or 0.0) * len(steps) / sum(steps)
+            # The price is the deal's average: a rising deal starts lower, a declining one higher.
+            first = annual_dollars * len(steps) / sum(steps)
             if first_year_limit:
                 first = min(first, float(first_year_limit))
-            # CONTRACT-TERMS: a player doesn't extend for a pay cut while he can still earn more: under 31 the new deal
-            # must average at least 95% of his current salary, from 31 on 80% (he waits for free agency instead).
-            current_pay = max([float(r.get("salary") or 0.0) for r in (current_contract or {}).get("seasons") or []
-                               if str(r.get("season") or "") <= str(offer.get("start_season") or "")] or [0.0])
-            age_now = float(player.get("display_age", player.get("age")) or 27.0)
-            average = first * sum(steps) / len(steps)
-            bar = current_pay * (0.95 if age_now < 31 else 0.80)
-            if current_pay and average < bar:
-                # A team that wants to keep him meets that bar when it is within what he is really worth: the contract
-                # model prices players under contract about 1.45x below their real deals (Trae Young $38.6M against a
-                # real $53.0M, Austin Reaves $31.8M against $46.25M: TRADE-VOLUME-2), so a bar up to 1.45x his model
-                # price is still a fair price. Above that he waits for free agency.
-                worth = float(candidate.get("projected_aav") or 0.0) or float(candidate.get("projected_aav_millions") or 0.0) * 1e6
-                if bar > AI_EXTENSION_MODEL_UNDERPRICE * worth:
-                    processed.add(key)
-                    note(candidate, "pay-cut bar above his worth")
-                    continue
-                first = bar * len(steps) / sum(steps)
-                if first_year_limit and first > float(first_year_limit) + 1.0:
-                    processed.add(key)
-                    continue
             offer = {**offer, "annual_salary": round(first, 2), "salary_path": shape["path"], "option": shape["option"],
                      "max_raise": EXTENSION_MAX_RAISE}
             offer = merge_extension_offer_with_existing_contract(offer, negotiation)
@@ -7377,7 +7342,7 @@ def process_ai_extensions(
             note(candidate, "extended")
             volume[bucket] = int(volume.get(bucket) or 0) + 1
         else:
-            note(candidate, "negotiation fails")
+            note(candidate, "waits for free agency" if skeleton else "negotiation fails")
             outlook = ai_extension_refusal_outlook(save, candidate, player, team_id, priority)
             if outlook.get("is_trade_demand"):
                 pressure = set(save.setdefault("ai_trade_pressure_player_ids", []))
