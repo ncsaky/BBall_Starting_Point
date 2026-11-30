@@ -7260,7 +7260,12 @@ def process_ai_extensions(
             priced = extension_price(active, player, contract_now,
                                      str(skeleton.get("start_season") or extension_start_season_from_date_save(through_date)),
                                      str(candidate.get("extension_kind") or "veteran"))
-        if skeleton and not priced["waits_for_free_agency"]:
+        # The team's own limit: it pays at most its walk-away share of his market value (contract_ai.team_walkaway_offer:
+        # fit, phase, financial discipline, star chasing; about 0.72 to 1.11). A rebuilding team facing an older player,
+        # or a disciplined one facing a poor fit, passes rather than pay the market.
+        team_share = float((negotiation.get("team_walkaway") or {}).get("personality_multiplier") or 1.0)
+        team_declines = bool(priced) and float(priced["price_millions"]) > float(priced["market_millions"]) * team_share + 1e-6
+        if skeleton and not priced["waits_for_free_agency"] and not team_declines:
             offer = {**skeleton, "status": "accepted"}
             offer.setdefault("team_id", team_id)
             offer.setdefault("start_season", extension_start_season_from_date_save(through_date))
@@ -7342,7 +7347,8 @@ def process_ai_extensions(
             note(candidate, "extended")
             volume[bucket] = int(volume.get(bucket) or 0) + 1
         else:
-            note(candidate, "waits for free agency" if skeleton else "negotiation fails")
+            note(candidate, "negotiation fails" if not skeleton else
+                 "waits for free agency" if priced["waits_for_free_agency"] else "team will not pay his market price")
             outlook = ai_extension_refusal_outlook(save, candidate, player, team_id, priority)
             if outlook.get("is_trade_demand"):
                 pressure = set(save.setdefault("ai_trade_pressure_player_ids", []))

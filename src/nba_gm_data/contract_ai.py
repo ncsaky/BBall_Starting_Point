@@ -1350,25 +1350,33 @@ def bird_rights_text(rights: dict[str, Any]) -> str:
             f"{years} years, {raise_pct}% raises. Other teams can offer at most 4 years with 5% raises.")
 
 
-def star_market_ask_millions(canonical: dict[str, Any], player: dict[str, Any], season: str,
-                             config: dict[str, Any] | None = None) -> float | None:
-    """What a starter-or-better free agent asks on the market, in millions (TRADE-VOLUME-2), or None below that tier.
+def market_pricing_player(player: dict[str, Any], valuation: dict[str, Any]) -> dict[str, Any]:
+    """The player as the contract market sees him: an injured regular at his healthy minutes (STAR-FA-PRICES).
 
-    After the opening summers (priced from precomputed market research) every free agent asked minutes x $0.48M, so
-    Nikola Jokic asked $17.8M and signed for $18.9M in 2028 (Kevin Durant $15.8M, Ja Morant $17.3M). This uses the same
-    contract-market formula the research used (value, role tier, age, health, asking multiplier), grown with the
-    salary cap from 2026-27, and never above the real maximum salary for his years in the league
-    (``cap_rules.max_salary``). Only the high-end-starter tier and above: below it the formula prices young bench
-    players at the rotation-tier cap (tested on the 2027 class: many $6M asks became $16.6M), so they keep the old
-    rule. Compared with real 2026 contracts it still prices stars low (Trae Young $38.6M against a real $53.0M; Austin
-    Reaves $31.8M against $46.25M), so callers use it as a floor on the old ask."""
+    A player out injured has no minutes in the coach's projection for that day (``apply_save_rotation_projection``),
+    so ``contract_role_tier`` read him as a bench player: in a new 2026 save Jimmy Butler, Brandon Ingram and Dereck
+    Lively were priced as rotation players, and Kon Knueppel after his April knee surgery. Trade values already read
+    such a player at his usual minutes (``transactions.trade_value_role_minutes``); the contract price does the same."""
+    from .transactions import trade_value_role_minutes
+    minutes = trade_value_role_minutes(player, valuation)
+    if minutes <= float(player.get("minutes_projection") or 0):
+        return player
+    return {**player, "minutes_projection": minutes}
+
+
+def _contract_model_ask_millions(canonical: dict[str, Any], player: dict[str, Any], season: str,
+                                 tiers: frozenset[str], config: dict[str, Any] | None = None) -> float | None:
+    """The contract model's open-market ask (millions) when his market tier is in ``tiers``, else None: the
+    contract-market formula (value, role tier, age, health, asking multiplier), grown with the salary cap from
+    2026-27 and never above the real maximum salary for his years in the league (``cap_rules.max_salary``)."""
     from .cap_rules import growth_factor, max_salary
     from .sim import player_feature_vector
     config = config or default_contract_market_config()
     valuation = valuation_for_player(canonical, player)
+    player = market_pricing_player(player, valuation)
     features = player_feature_vector(canonical, player).features
     role_tier = market_price_tier(player, valuation, contract_role_tier(player, valuation, features))
-    if role_tier not in STAR_PRICE_TIERS:
+    if role_tier not in tiers:
         return None
     contract = contract_for_player(canonical, player["id"]) or {}
     expected = clamp_salary_to_role(model_expected_aav(player, valuation, features, contract, role_tier, config),
@@ -1376,6 +1384,35 @@ def star_market_ask_millions(canonical: dict[str, Any], player: dict[str, Any], 
     asking = clamp_salary_to_role(expected * asking_multiplier(player, valuation, role_tier), role_tier, config)
     ceiling = max_salary(season, years_of_service(player, season))
     return round(min(asking * growth_factor(season), ceiling) / 1_000_000, 1)
+
+
+def star_market_ask_millions(canonical: dict[str, Any], player: dict[str, Any], season: str,
+                             config: dict[str, Any] | None = None) -> float | None:
+    """What a high-end-starter-or-better free agent asks on the market, in millions (TRADE-VOLUME-2), or None below
+    that tier.
+
+    After the opening summers (priced from precomputed market research) every free agent asked minutes x $0.48M, so
+    Nikola Jokic asked $17.8M and signed for $18.9M in 2028 (Kevin Durant $15.8M, Ja Morant $17.3M). This is the
+    contract model's ask (``_contract_model_ask_millions``) for the star tiers. The June re-signing pass keeps the
+    players this prices (``save.annotate_star_asks``); regular starters get the same formula on the open market
+    through ``starter_market_ask_millions``."""
+    return _contract_model_ask_millions(canonical, player, season, STAR_PRICE_TIERS, config)
+
+
+STARTER_PRICE_TIERS = frozenset({"starter", "elite_specialist"})
+
+
+def starter_market_ask_millions(canonical: dict[str, Any], player: dict[str, Any], season: str,
+                                config: dict[str, Any] | None = None) -> float | None:
+    """What a regular starter (or a specialist under starter minutes) asks on the market, in millions, or None outside
+    those tiers (STAR-FA-PRICES).
+
+    These tiers had no price of their own and asked minutes x $0.48M, so every starter asked $10-16M whatever his
+    value: Domantas Sabonis $15.6M, Jalen Green $12.9M, Jaylin Williams $9.6M; ten-season runs signed free agents rated
+    60 to 70 for a flat $15M. On the 82 real veteran deals of the 2025 and 2026 summers the minutes rule left the
+    $15-30M deals at 1.42 times the game's price (median); this formula, the one the star tiers use, brings that to
+    1.13 (see ``docs/agents/tasks/star-fa-prices.md``). The minutes rule stays as a floor (callers)."""
+    return _contract_model_ask_millions(canonical, player, season, STARTER_PRICE_TIERS, config)
 
 
 MARKET_STARTER_MINUTES = 24.0   # a specialist who starts (the high-end-starter tier's minutes)
@@ -1482,6 +1519,7 @@ def fitted_free_agent_ask_millions(canonical: dict[str, Any], player: dict[str, 
     value = maybe_float(valuation.get("on_court_value"))
     if value is None:
         return None
+    player = market_pricing_player(player, valuation)
     tier = contract_role_tier(player, valuation, player_feature_vector(canonical, player).features)
     if tier not in FITTED_FREE_AGENT_TIERS:
         return None
@@ -1736,15 +1774,18 @@ EXTENSION_WAIT_SHARE = 0.90       # he waits when the team's best legal price is
 
 def open_market_price_millions(canonical: dict[str, Any], player: dict[str, Any], season: str) -> float:
     """His asking price on the open market for ``season`` (millions): the free-agency ask rules of
-    play.with_star_market_ask for a player without researched prices: the star price (market_price_tier) when it is
-    above the minutes rule, else the fitted price for rotation and depth players, else minutes x $0.48M."""
+    play.with_star_market_ask for a player without researched prices: the contract model's price for star and starter
+    tiers when it is above the minutes rule, else the fitted price for rotation and depth players, else minutes x
+    $0.48M."""
     from .transactions import display_minutes_projection
     minutes = display_minutes_projection(player)
     floor = round(max(1.8, minutes * 0.48), 1)
     try:
-        star = star_market_ask_millions(canonical, player, season)
-        if star is not None:
-            return star if star > minutes * 0.48 else floor
+        model = star_market_ask_millions(canonical, player, season)
+        if model is None:
+            model = starter_market_ask_millions(canonical, player, season)
+        if model is not None:
+            return model if model > minutes * 0.48 else floor
         fitted = fitted_free_agent_ask_millions(canonical, player, season)
     except (KeyError, ValueError, TypeError):   # missing inputs: the same fallback the market uses
         return floor

@@ -5115,22 +5115,28 @@ def initialize_free_agency_market(canonical: dict[str, Any], save_path: Path, us
 
 def with_star_market_ask(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any],
                          market: dict[str, Any]) -> dict[str, Any]:
-    """Keep researched asks and the star floor. Fit unresearched rotation and depth asks."""
+    """Keep researched asks. Price unresearched stars and starters from the contract model (above the minutes rule)
+    and fit unresearched rotation and depth asks (``contract_ai.open_market_price_millions`` mirrors this)."""
     if not player or float(market.get("projected_aav_millions") or 0.0):
         return market
     from .contract_ai import (
-        fitted_free_agent_ask_millions, free_agent_salary_bounds_millions, star_market_ask_millions, years_of_service,
+        fitted_free_agent_ask_millions, free_agent_salary_bounds_millions, star_market_ask_millions,
+        starter_market_ask_millions, years_of_service,
     )
 
     season = contract_start_season_for_signing(save)
     try:
         star = star_market_ask_millions(active, player, season)
+        source = "contract_market_star"
+        if star is None:
+            star = starter_market_ask_millions(active, player, season)
+            source = "contract_market_starter"
     except (KeyError, ValueError, TypeError):  # Missing inputs for the existing star quote.
         return market
     if star is not None:
         if star <= display_minutes_projection(player) * 0.48:
             return market
-        return {**market, "projected_aav_millions": star, "ask_source": "contract_market_star"}
+        return {**market, "projected_aav_millions": star, "ask_source": source}
     ask = fitted_free_agent_ask_millions(active, player, season)
     if ask is None:
         return market
