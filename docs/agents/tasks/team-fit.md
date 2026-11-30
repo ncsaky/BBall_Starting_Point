@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 4/4 - step 1 (franchise icons) built, waiting for review
+Progress: 6/6 - step 2 (projections, read-only) built, waiting for the user's judgement of the table
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -159,6 +159,85 @@ A computer team does not trade its franchise icon unless he asks out.
   team plan, AI, multi-team, later-season and retired-player modules): 594 pass, one skipped. Full suite not run.
   13 tests in `tests/test_team_fit.py` (5 new for icons).
 
+## Step 2 built (read-only): projected strength by season (user: "Yes, projections next", 2026-11-30)
+
+`src/nba_gm_data/window_projection.py`; table: `PYTHONPATH=src python scripts/window_projection_table.py SAVE [--markdown] [--team GSW]`.
+Nothing in the game reads it yet. The label, the importance tiers and the strategy will, once the user has judged it.
+
+**How a season is projected** (every number measured from the game's own ten hands-off seasons, run
+`ten-season-1129`, so the projection agrees with how players grow, fade, re-sign and get drafted in this game):
+
+- **Players:** this season's on-court value, moved each year by the average change for his age: +3.3 at 19, +1.0 at
+  22, about 0 from 25 to 29, then -0.7 at 30, -1.4 at 31, -2.1 at 33, -3.5 at 35 (4,400 player-seasons). At 22-23
+  development upside adds a little. Players the contract model expects to retire drop out.
+- **Who is still there:** under contract counts in full. After his contract ends, a player counts at the share of such
+  players his team kept in the run: stars about 70% (44% past 34), starters about 30% (60% under 25), role players
+  11-29%. The rest of his minutes go to a replacement-level player (the league's typical tenth man).
+- **Draft picks:** each first-round pick a team holds becomes a rookie at what that slot was worth in the run (top
+  three: 62.6 as a rookie, 67.9 by year four; picks 4-10: 57.8 to 62.0; 11-20: 56.5 to 59.6). The slot comes from the
+  original team's projected finish. Protections and swaps are not modelled yet.
+- **Strength:** a ten-man minutes ladder plus the best player, fitted on 300 team-seasons of the run (explains 88% of
+  the spread). Each team keeps its own offset, so this season equals today's strength exactly. The league average is
+  held at today's each season (players who leave one team sign with another; the run's top and spread stayed steady).
+- **Contender share:** the share the label already uses, per season; it adds to 100% across the league. A serious
+  contender holds at least 1.3 times an average team's share (4.3%).
+- **Suggested label from the curve:** contending (serious this season and next, or twice an average team's share
+  now); past its peak (a contender this season only, or in the picture and fading); on the rise (a contender later,
+  or rising to at least 3%); steady middle (in the picture, flat); rebuilding (out of it). "Steady middle" is a fifth
+  word: which of the AI's four labels it maps to is the user's call.
+
+**Backtest** on the ten-season run (projections from its 2026-29 openings against what happened): the projection
+picks the future top six better than "every team stays as it is" (19, 19, 18 of 24 found, one, two and three
+seasons
+ahead, against 17, 15, 14), but moves teams too far: only about a third of a projected rise or fall happened (typical
+miss 0.86 / 1.42 / 1.64 against 0.80 / 1.18 / 1.55; scaled to a third it would be 0.76 / 1.12 / 1.32). Front offices in
+the game make up about two-thirds of a slide with their own moves. Kept unscaled on purpose: the window should be the
+team's outlook *with what it has*, since the moves that close the gap are what the window is there to prompt.
+
+**Speed:** 9 ms for the whole league.
+
+**New save, seed 7** (strength, rank, contender share; * = serious contender that season):
+
+| Team | Today | Projected | 2026-27 | 2027-28 | 2028-29 | 2029-30 |
+|---|---|---|---|---|---|---|
+| OKC | contending | contending | 76.3 #1 23.8%* | 76.7 #1 26.1%* | 76.4 #1 23.4%* | 76.2 #1 23.6%* |
+| TOR | contending | contending | 72.6 #2 8.3%* | 72.2 #3 7.3%* | 72.9 #3 8.8%* | 72.1 #3 7.2%* |
+| SAS | contending | contending | 72.6 #3 8.2%* | 73.8 #2 11.5%* | 74.6 #2 14.0%* | 74.0 #2 12.6%* |
+| CLE | contending | contending | 71.5 #4 6.1%* | 70.7 #4 4.8%* | 70.9 #5 5.0%* | 70.8 #5 5.0%* |
+| MIN | on the rise | contending | 70.9 #5 5.1%* | 70.7 #5 4.7%* | 71.2 #4 5.4%* | 69.1 #9 3.0% |
+| GSW | on the rise | past its peak | 70.4 #6 4.3%* | 67.6 #16 2.0% | 65.0 #24 0.9% | 63.6 #29 0.6% |
+| DET | on the rise | on the rise | 70.0 #7 3.9% | 70.3 #6 4.2% | 70.8 #6 4.7%* | 71.9 #4 6.9%* |
+| BOS | on the rise | past its peak | 69.9 #8 3.8% | 69.7 #7 3.5% | 69.0 #8 2.9% | 68.6 #11 2.6% |
+| DEN | past its peak | past its peak | 69.7 #9 3.6% | 68.8 #11 2.8% | 67.5 #16 1.9% | 65.4 #24 1.1% |
+| PHI | on the rise | past its peak | 69.5 #10 3.4% | 69.5 #8 3.3% | 68.8 #10 2.7% | 65.5 #23 1.1% |
+| LAL | on the rise | steady middle | 69.2 #11 3.1% | 69.3 #9 3.2% | 69.9 #7 3.7% | 69.3 #8 3.2% |
+| ORL | on the rise | steady middle | 69.1 #12 3.1% | 67.7 #15 2.0% | 68.8 #9 2.7% | 68.8 #10 2.9% |
+| HOU | past its peak | on the rise | 68.9 #13 2.9% | 68.8 #10 2.8% | 68.8 #11 2.7% | 70.2 #6 4.3% |
+| NYK | past its peak | past its peak | 68.5 #14 2.6% | 68.3 #12 2.4% | 67.7 #14 1.9% | 64.8 #26 0.9% |
+| POR | past its peak | past its peak | 68.1 #15 2.3% | 68.1 #14 2.3% | 64.9 #25 0.9% | 66.5 #18 1.5% |
+| ATL | rebuilding | on the rise | 68.0 #16 2.2% | 68.2 #13 2.3% | 68.2 #13 2.3% | 69.5 #7 3.5% |
+| IND | past its peak | rebuilding | 67.1 #17 1.7% | 67.0 #18 1.7% | 65.3 #22 1.0% | 64.7 #27 0.9% |
+| MEM | rebuilding | rebuilding | 66.5 #18 1.4% | 67.3 #17 1.8% | 67.6 #15 1.9% | 67.0 #16 1.7% |
+| CHA | rebuilding | rebuilding | 66.4 #19 1.4% | 66.7 #19 1.5% | 68.7 #12 2.6% | 67.5 #14 1.9% |
+| MIA | past its peak | rebuilding | 65.7 #20 1.1% | 65.4 #23 1.1% | 64.2 #26 0.7% | 62.8 #30 0.5% |
+| PHX | rebuilding | rebuilding | 65.4 #21 1.1% | 65.5 #21 1.1% | 65.9 #20 1.2% | 66.4 #20 1.4% |
+| NOP | rebuilding | rebuilding | 65.3 #22 1.0% | 66.2 #20 1.3% | 66.6 #17 1.4% | 66.3 #21 1.4% |
+| LAC | rebuilding | rebuilding | 64.7 #23 0.9% | 64.5 #25 0.8% | 63.9 #29 0.7% | 67.0 #17 1.7% |
+| DAL | rebuilding | rebuilding | 64.7 #24 0.9% | 65.4 #24 1.0% | 66.2 #19 1.3% | 64.5 #28 0.8% |
+| UTA | on the rise | rebuilding | 64.6 #25 0.8% | 65.5 #22 1.1% | 66.4 #18 1.4% | 67.4 #15 1.9% |
+| MIL | rebuilding | rebuilding | 64.6 #26 0.8% | 64.2 #27 0.7% | 64.2 #28 0.7% | 64.9 #25 0.9% |
+| WAS | rebuilding | rebuilding | 63.8 #27 0.7% | 64.0 #28 0.7% | 63.5 #30 0.6% | 66.5 #19 1.4% |
+| BKN | rebuilding | rebuilding | 63.2 #28 0.6% | 64.2 #26 0.8% | 64.2 #27 0.7% | 66.2 #22 1.3% |
+| CHI | rebuilding | rebuilding | 63.1 #29 0.6% | 64.0 #29 0.7% | 65.6 #21 1.1% | 67.6 #13 2.0% |
+| SAC | rebuilding | rebuilding | 62.1 #30 0.4% | 62.8 #30 0.5% | 65.1 #23 0.9% | 67.7 #12 2.0% |
+
+Labels that change: Minnesota on the rise to contending (Edwards and Ball under contract, a contender every season);
+Golden State on the rise to past its peak (a contender this season only, 16th next season, 29th by 2029-30); Boston and
+Philadelphia on the rise to past its peak; the Lakers and Orlando on the rise to steady middle; Houston and Atlanta to
+on the rise; Indiana, Miami and Utah to rebuilding.
+
+Tests: `tests/test_window_projection.py` (10).
+
 ## Design v2 (after the user's direction, 2026-11-30; not built)
 
 The user's direction: no hard lines for the window. Project each team's best players forward (development, decline,
@@ -236,8 +315,8 @@ its oldest core player, the moment it reads "exiting".
 ### Build order (each step its own commit, checked over a few hands-off seasons)
 
 1. **Icons and owner loyalty in trades** (built, see above).
-2. **Projected strength by season** (read-only first: a table of all 30 teams' contender scores over four seasons for
-   the user to judge), then the labels from it.
+2. **Projected strength by season**: read-only table built (see above); the labels from it wait for the user's
+   judgement of the table.
 3. **Importance tiers and strategy choice**: tiers from the projection (who re-signs and how hard), then the strategy
    for exiting and rebuilding teams, shown in the game.
 4. **Timeline fit** in place of the age rules; overlap in the basketball fit.

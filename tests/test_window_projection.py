@@ -1,0 +1,104 @@
+"""TEAM-FIT step 2: each team's projected strength and contender chances over the next seasons (read-only)."""
+import unittest
+
+from nba_gm_data import window_projection as wp
+
+
+def player(pid, team, age, value, end="2026-27", upside=0.0):
+    return ({"id": pid, "name": pid, "team_id": team, "age": age},
+            {"player_id": pid, "team_id": team, "on_court_value": value, "development_upside": upside},
+            {"player_id": pid, "seasons": [{"season": f"{y}-{str(y + 1)[-2:]}"} for y in range(2026, int(end[:4]) + 1)]})
+
+
+def league(rows, strengths, picks=()):
+    players, values, contracts = zip(*rows)
+    return {"meta": {"active_season": "2026-27"},
+            "teams": [{"id": tid} for tid in strengths],
+            "team_strategic_states": [{"team_id": tid, "contention_ceiling": s} for tid, s in strengths.items()],
+            "players": list(players), "player_asset_valuations": list(values), "contracts": list(contracts),
+            "draft_picks": list(picks)}
+
+
+class PieceTest(unittest.TestCase):
+    def test_age_curve_from_the_ten_season_run(self):
+        self.assertGreater(wp.age_change(20), 2.0)
+        self.assertAlmostEqual(wp.age_change(27), -0.03)
+        self.assertLess(wp.age_change(34), -2.5)
+        self.assertEqual(wp.age_change(45), wp.AGE_CHANGE[36])
+        # Development upside separates young players only.
+        self.assertGreater(wp.age_change(22, upside=12), wp.age_change(22, upside=2))
+        self.assertEqual(wp.age_change(28, upside=12), wp.age_change(28, upside=2))
+
+    def test_projected_value_adds_each_season(self):
+        self.assertAlmostEqual(wp.projected_value(70.0, 31.0, 0.0, 2), 70.0 - 1.36 - 1.72)
+        self.assertEqual(wp.projected_value(70.0, 31.0, 0.0, 0), 70.0)
+
+    def test_keep_share_and_rookies(self):
+        self.assertGreater(wp.keep_share(28, 70), wp.keep_share(28, 52))
+        self.assertGreater(wp.rookie_value(2, 1), wp.rookie_value(25, 1))
+        self.assertGreater(wp.rookie_value(2, 4), wp.rookie_value(2, 1))
+
+    def test_a_player_who_may_leave_is_partly_replaced(self):
+        full, _ = wp.ladder_strength([(70.0, 1.0)] * 10, 50.0)
+        half, _ = wp.ladder_strength([(70.0, 0.5)] + [(70.0, 1.0)] * 9, 50.0)
+        self.assertAlmostEqual(full, 70.0)
+        self.assertAlmostEqual(half, 70.0 - 0.5 * 20.0 * 36 / sum(wp.MINUTES_LADDER))
+
+
+class LeagueTest(unittest.TestCase):
+    def setUp(self):
+        rows = []
+        for i in range(12):
+            rows.append(player(f"old{i}", "team_old", 33, 66 - i, end="2029-30"))
+            rows.append(player(f"young{i}", "team_young", 21, 60 - i, end="2029-30", upside=8))
+            rows.append(player(f"mid{i}", "team_mid", 27, 62 - i, end="2029-30"))
+            rows.append(player(f"low{i}", "team_low", 27, 58 - i, end="2029-30"))
+        self.canonical = league(rows, {"team_old": 72.0, "team_young": 66.0, "team_mid": 68.0, "team_low": 64.0},
+                                picks=[{"round": 1, "season": "2027", "original_team_id": "team_low",
+                                        "current_owner_team_id": "team_mid"}])
+        self.table = wp.project_league_windows(self.canonical)
+
+    def test_this_season_is_todays_strength(self):
+        for state in self.canonical["team_strategic_states"]:
+            self.assertAlmostEqual(self.table[state["team_id"]][0]["strength"], state["contention_ceiling"], places=2)
+
+    def test_old_team_falls_and_young_team_rises(self):
+        old, young = self.table["team_old"], self.table["team_young"]
+        self.assertGreater(old[0]["strength"], old[-1]["strength"])
+        self.assertLess(young[0]["strength"], young[-1]["strength"])
+        self.assertEqual(len(old), wp.PROJECTION_SEASONS)
+
+    def test_league_average_is_held(self):
+        for year in range(wp.PROJECTION_SEASONS):
+            mean = sum(rows[year]["strength"] for rows in self.table.values()) / 4
+            self.assertAlmostEqual(mean, (72 + 66 + 68 + 64) / 4, places=1)
+
+    def test_shares_add_to_one_hundred(self):
+        for year in range(wp.PROJECTION_SEASONS):
+            self.assertAlmostEqual(sum(rows[year]["contender_share"] for rows in self.table.values()), 100.0, places=0)
+
+    def test_a_held_pick_adds_a_rookie(self):
+        plain = wp.project_league_windows({**self.canonical, "draft_picks": []}, detail_team="team_mid")
+        with_pick = wp.project_league_windows(self.canonical, detail_team="team_mid")
+        self.assertFalse(any("pick" in name for name, *_ in plain["team_mid"][1]["players"]))
+        self.assertTrue(any("2027 pick" in name for name, *_ in with_pick["team_mid"][1]["players"]))
+
+
+class WindowTest(unittest.TestCase):
+    def rows(self, shares, n=30):
+        line = wp.SERIOUS_SHARE_FACTOR * 100 / n
+        return [{"contender_share": s, "serious": s >= line, "strength": 70 - i, "rank": 5} for i, s in enumerate(shares)]
+
+    def test_shapes(self):
+        self.assertEqual(wp.projected_window(self.rows([6.1, 4.8, 5.0, 5.0])), "peak")
+        # Golden State: a contender this season only.
+        self.assertEqual(wp.projected_window(self.rows([4.4, 2.0, 0.9, 0.6])), "exiting")
+        self.assertEqual(wp.projected_window(self.rows([9.0, 2.0, 0.9, 0.6])), "peak")
+        self.assertEqual(wp.projected_window(self.rows([3.9, 4.2, 4.7, 6.9])), "entering")
+        self.assertEqual(wp.projected_window(self.rows([3.6, 2.8, 1.9, 1.1])), "exiting")
+        self.assertEqual(wp.projected_window(self.rows([3.1, 3.2, 3.7, 3.2])), "steady")
+        self.assertEqual(wp.projected_window(self.rows([0.4, 0.5, 0.9, 2.0])), "rebuilding")
+
+
+if __name__ == "__main__":
+    unittest.main()
