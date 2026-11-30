@@ -1,6 +1,6 @@
 # CONTRACT-TALKS: negotiating extensions and free-agent deals
 
-Progress: 4/5 on free-agent talks - engine and screen built and committed on the branch; waiting for the user's go-ahead to merge. Extensions are complete and merged.
+Progress: 5/5 on free-agent talks - merged into main 2026-11-29. Next: short talks for small deals, tuning against AI prices, speed of the talks views.
 
 **TL;DR**
 - Today the game tells you the exact salary a player signs for, has a button that fills it in, and forgets every offer he refuses. There is nothing to negotiate.
