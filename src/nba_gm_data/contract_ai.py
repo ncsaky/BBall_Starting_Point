@@ -1367,7 +1367,7 @@ def star_market_ask_millions(canonical: dict[str, Any], player: dict[str, Any], 
     config = config or default_contract_market_config()
     valuation = valuation_for_player(canonical, player)
     features = player_feature_vector(canonical, player).features
-    role_tier = contract_role_tier(player, valuation, features)
+    role_tier = market_price_tier(player, valuation, contract_role_tier(player, valuation, features))
     if role_tier not in STAR_PRICE_TIERS:
         return None
     contract = contract_for_player(canonical, player["id"]) or {}
@@ -1376,6 +1376,34 @@ def star_market_ask_millions(canonical: dict[str, Any], player: dict[str, Any], 
     asking = clamp_salary_to_role(expected * asking_multiplier(player, valuation, role_tier), role_tier, config)
     ceiling = max_salary(season, years_of_service(player, season))
     return round(min(asking * growth_factor(season), ceiling) / 1_000_000, 1)
+
+
+MARKET_STARTER_MINUTES = 24.0   # a specialist who starts (the high-end-starter tier's minutes)
+MARKET_STAR_MINUTES = 26.0      # ... and one at all-star value who plays a star's minutes
+
+
+def market_price_tier(player: dict[str, Any], valuation: dict[str, Any], role_tier: str) -> str:
+    """The tier the open market prices him at (STAR-FA-PRICES).
+
+    ``contract_role_tier`` calls a player an elite specialist when he is very good but not a high-usage creator
+    (``creator_star``). On the 94-input ratings that catches two-way stars: in a new 2026 save 22 of the 60 best
+    players by displayed overall, among them Tatum, Mobley, Adebayo, Holmgren, Mikal Bridges, Jalen Williams, Anunoby
+    and Towns. The specialist tier has no star price, so their free-agent ask fell back to minutes x $0.48M (about
+    $16M). Real teams pay such players like creators (Adebayo, Mobley, Holmgren and Williams all signed max or
+    near-max deals). So a specialist who starts is priced on the creator ladder without the creator test: all-star
+    value (``all_star_core``'s 78 player value, an on-court value of 70) and 26+ minutes as an all-star core player,
+    otherwise as a high-end starter. Only the open-market star price uses this; the label itself (used for
+    preferences, comparisons and extensions) is unchanged."""
+    if role_tier != "elite_specialist":
+        return role_tier
+    minutes = float(player.get("minutes_projection") or 0)
+    if minutes < MARKET_STARTER_MINUTES:
+        return role_tier
+    value = float(valuation.get("player_value") or 0)
+    on_court = float(valuation.get("on_court_value") or 0)
+    if value >= 78 and on_court >= 70 and minutes >= MARKET_STAR_MINUTES:
+        return "all_star_core"
+    return "high_end_starter"
 
 
 FITTED_FREE_AGENT_TIERS = frozenset({"rotation", "depth"})
