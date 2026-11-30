@@ -96,6 +96,16 @@ def rookie_value(slot: float, years_since: int) -> float:
     return row[min(len(row), max(1, years_since)) - 1]
 
 
+STAR_RANK = 30               # a top-30 player in the league (about one a team) is a star to build around
+STAR_STAY_SHARE = 0.5        # ... if he is more likely than not still on the team that season
+
+
+def projected_star_line(values_desc: list[float], year: int) -> float:
+    """Value of the league's STAR_RANK-th best player today. The league is held level (players leaving one team join
+    another), so the same line applies in later seasons."""
+    return values_desc[min(STAR_RANK, len(values_desc)) - 1] if values_desc else 99.0
+
+
 def season_label(start_year: int) -> str:
     return f"{start_year}-{str(start_year + 1)[-2:]}"
 
@@ -159,6 +169,7 @@ def project_league_windows(canonical: dict[str, Any], seasons: int = PROJECTION_
         label = season_label(start + year)
         model = {}
         details = []
+        stars: dict[str, float] = {}
         for tid in teams:
             rows = []
             for player, value, end, retire in entries[tid]:
@@ -182,6 +193,7 @@ def project_league_windows(canonical: dict[str, Any], seasons: int = PROJECTION_
                 if tid == detail_team:
                     details.append((f"{draft_year} pick (slot {slot:.0f})", rows[-1][0], 1.0))
             model[tid] = strength_from(*ladder_strength(rows, replacement))
+            stars[tid] = max((worth for worth, here in rows if here >= STAR_STAY_SHARE), default=0.0)
         if year == 0:
             base_model = model
         strengths = {tid: float(states[tid]["contention_ceiling"]) + model[tid] - base_model[tid] for tid in teams}
@@ -189,6 +201,10 @@ def project_league_windows(canonical: dict[str, Any], seasons: int = PROJECTION_
         # and spread steady (best team about 76 every season): so the league's average strength is held at today's.
         drift = (sum(base_model.values()) - sum(model.values())) / len(teams)
         strengths = {tid: value + drift for tid, value in strengths.items()}
+        # The league's STAR_RANK-th best projected player that season: a team with one at or above it who is likely
+        # still there has a star to build around (Haliburton, Giannis), whatever its share.
+        all_values = sorted((float(v["on_court_value"]) for v in values.values()), reverse=True)
+        star_line = projected_star_line(all_values, year)
         best = max(strengths.values())
         mass = sum(math.exp((s - best) / CONTENDER_SPREAD) for s in strengths.values())
         for tid in teams:
@@ -199,6 +215,7 @@ def project_league_windows(canonical: dict[str, Any], seasons: int = PROJECTION_
                 "season": label, "strength": round(strengths[tid], 2), "rank": rank,
                 "contender_share": round(share * 100, 2),
                 "serious": bool(share >= SERIOUS_SHARE_FACTOR / len(teams)),
+                "has_star": bool(stars[tid] >= star_line),
             })
             if tid == detail_team:
                 out[tid][-1]["players"] = sorted(details, key=lambda d: -d[1])
@@ -214,9 +231,10 @@ RISING_SHARE = 3.0            # percent; rising to at least this (about a top-te
 
 def projected_window(rows: list[dict[str, Any]], n_teams: int = 30) -> str:
     """The window the projected curve suggests (shown beside today's label for the user to judge; not used by the AI
-    yet). peak: a serious contender this season and next, or a clear one now. entering: a serious contender in a later season, or clearly rising
-    toward it. exiting: a contender this season only, or in the picture now and fading. steady: in the picture, neither rising nor fading.
-    rebuilding: out of the picture and not rising into it."""
+    yet). peak: a serious contender this season and next, or a clear one now. entering: a serious contender in a later
+    season, or clearly rising toward it. exiting: a contender this season only, or in the picture now and fading. middle: in the picture, or
+    holding a star to build around, neither rising nor fading: it has to move up or tear down. rebuilding: out of the
+    picture with no star, and not rising into it."""
     if not rows:
         return "rebuilding"
     now = rows[0]["contender_share"]
@@ -229,6 +247,9 @@ def projected_window(rows: list[dict[str, Any]], n_teams: int = 30) -> str:
         return "entering"
     if now >= RELEVANT_SHARE and later and max(later) <= now and later[-1] <= now * FADING_FACTOR:
         return "exiting"
-    if now >= RELEVANT_SHARE:
-        return "steady"
+    # The middle is not a place to stay (user, 2026-11-30): a team in the picture, or with a star to build around now
+    # and next season (Indiana with Haliburton, Miami with Giannis), has to move up or tear down; its strategy decides
+    # which and how patiently. Rebuilding is for a team out of the picture with no star.
+    if now >= RELEVANT_SHARE or (rows[0].get("has_star") and (len(rows) == 1 or rows[1].get("has_star"))):
+        return "middle"
     return "rebuilding"

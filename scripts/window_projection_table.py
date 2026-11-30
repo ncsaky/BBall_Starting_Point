@@ -19,7 +19,7 @@ from nba_gm_data.app_actions import active_canonical, load_app_canonical  # noqa
 from nba_gm_data.window_projection import project_league_windows, projected_window  # noqa: E402
 
 WORDS = {"peak": "contending", "entering": "on the rise", "exiting": "past its peak", "rebuilding": "rebuilding",
-         "steady": "steady middle"}
+         "middle": "middle"}
 
 
 def main() -> int:

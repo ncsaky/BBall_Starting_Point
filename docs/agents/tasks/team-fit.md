@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 6/6 - step 2 (projections, read-only) built, waiting for the user's judgement of the table
+Progress: 4/4 - step 2 labels revised after the user's review (stars keep a team out of rebuilding); next: labels in the game
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -209,16 +209,16 @@ team's outlook *with what it has*, since the moves that close the gap are what t
 | BOS | on the rise | past its peak | 69.9 #8 3.8% | 69.7 #7 3.5% | 69.0 #8 2.9% | 68.6 #11 2.6% |
 | DEN | past its peak | past its peak | 69.7 #9 3.6% | 68.8 #11 2.8% | 67.5 #16 1.9% | 65.4 #24 1.1% |
 | PHI | on the rise | past its peak | 69.5 #10 3.4% | 69.5 #8 3.3% | 68.8 #10 2.7% | 65.5 #23 1.1% |
-| LAL | on the rise | steady middle | 69.2 #11 3.1% | 69.3 #9 3.2% | 69.9 #7 3.7% | 69.3 #8 3.2% |
-| ORL | on the rise | steady middle | 69.1 #12 3.1% | 67.7 #15 2.0% | 68.8 #9 2.7% | 68.8 #10 2.9% |
+| LAL | on the rise | middle | 69.2 #11 3.1% | 69.3 #9 3.2% | 69.9 #7 3.7% | 69.3 #8 3.2% |
+| ORL | on the rise | middle | 69.1 #12 3.1% | 67.7 #15 2.0% | 68.8 #9 2.7% | 68.8 #10 2.9% |
 | HOU | past its peak | on the rise | 68.9 #13 2.9% | 68.8 #10 2.8% | 68.8 #11 2.7% | 70.2 #6 4.3% |
 | NYK | past its peak | past its peak | 68.5 #14 2.6% | 68.3 #12 2.4% | 67.7 #14 1.9% | 64.8 #26 0.9% |
 | POR | past its peak | past its peak | 68.1 #15 2.3% | 68.1 #14 2.3% | 64.9 #25 0.9% | 66.5 #18 1.5% |
 | ATL | rebuilding | on the rise | 68.0 #16 2.2% | 68.2 #13 2.3% | 68.2 #13 2.3% | 69.5 #7 3.5% |
-| IND | past its peak | rebuilding | 67.1 #17 1.7% | 67.0 #18 1.7% | 65.3 #22 1.0% | 64.7 #27 0.9% |
+| IND | past its peak | middle | 67.1 #17 1.7% | 67.0 #18 1.7% | 65.3 #22 1.0% | 64.7 #27 0.9% |
 | MEM | rebuilding | rebuilding | 66.5 #18 1.4% | 67.3 #17 1.8% | 67.6 #15 1.9% | 67.0 #16 1.7% |
 | CHA | rebuilding | rebuilding | 66.4 #19 1.4% | 66.7 #19 1.5% | 68.7 #12 2.6% | 67.5 #14 1.9% |
-| MIA | past its peak | rebuilding | 65.7 #20 1.1% | 65.4 #23 1.1% | 64.2 #26 0.7% | 62.8 #30 0.5% |
+| MIA | past its peak | middle | 65.7 #20 1.1% | 65.4 #23 1.1% | 64.2 #26 0.7% | 62.8 #30 0.5% |
 | PHX | rebuilding | rebuilding | 65.4 #21 1.1% | 65.5 #21 1.1% | 65.9 #20 1.2% | 66.4 #20 1.4% |
 | NOP | rebuilding | rebuilding | 65.3 #22 1.0% | 66.2 #20 1.3% | 66.6 #17 1.4% | 66.3 #21 1.4% |
 | LAC | rebuilding | rebuilding | 64.7 #23 0.9% | 64.5 #25 0.8% | 63.9 #29 0.7% | 67.0 #17 1.7% |
@@ -232,8 +232,21 @@ team's outlook *with what it has*, since the moves that close the gap are what t
 
 Labels that change: Minnesota on the rise to contending (Edwards and Ball under contract, a contender every season);
 Golden State on the rise to past its peak (a contender this season only, 16th next season, 29th by 2029-30); Boston and
-Philadelphia on the rise to past its peak; the Lakers and Orlando on the rise to steady middle; Houston and Atlanta to
-on the rise; Indiana, Miami and Utah to rebuilding.
+Philadelphia on the rise to past its peak; the Lakers and Orlando on the rise to middle; Indiana and Miami past its
+peak to middle; Houston and Atlanta to on the rise; Utah on the rise to rebuilding.
+
+**User review of the first table (2026-11-30)** and what changed:
+
+- Indiana read "rebuilding": wrong. Haliburton is healthy and projects elite through 2029-30 (74.7); the engine rates
+  the roster 17th today, which with Oklahoma City far ahead is a 1.7% share, under the 2% "in the picture" line. Fix:
+  a team with a star to build around (a top-30 player in the league, more likely than not still there this season and
+  next) is never "rebuilding". Indiana and Miami now read "middle".
+- Miami: not a contender, but trying to become one around two elite players who fit badly together; one or two years
+  of retooling, and the players around them must fit unusually well. That is a strategy (layer 2), not a label.
+- Utah: rebuilding, but trying to get better: rebuilds are not full tanks now that the lottery no longer rewards them.
+  Strategy again (layer 2).
+- "Steady middle" renamed "middle": no team wants to stay there (layer 2).
+- The other labels look roughly right to the user.
 
 Tests: `tests/test_window_projection.py` (10).
 
@@ -289,6 +302,20 @@ For a team exiting or rebuilding, the front office chooses one, and the game say
 
 Inputs: the best player's level and years left, the young talent and draft assets, the front office's existing
 urgency and patience traits, and franchise icons (layer 3). Entering and peak teams keep today's plans.
+
+User additions (2026-11-30, after the first table):
+
+- **The middle is not a place to stay.** Teams in the middle want to move up or tear down. Some get stuck there for a
+  while (an owner who hates rebuilds, or hates spending, with a team not good enough to compete), but it is never the
+  goal. So a middle team carries a patience clock: how many seasons it keeps pushing up before it tears down (or the
+  reverse). The clock depends on the owner and front office traits, the team's timeline (its stars' ages and years
+  left), and its stars' morale and willingness to stay through it: a star likely to leave shortens it, and a team may
+  sell him for value before he walks. Each season spent in the middle uses up patience, and the game says what the
+  team decided.
+- **Rebuilding is not tanking.** With the flatter lottery (3-2-1 in this game from 2027) rebuilding teams develop
+  their young players and try to improve each year; they do not lose on purpose (Utah).
+- **Retooling around stars who fit badly** (Miami: Giannis and Bam): push up by adding players who fit around both;
+  basketball fit, and overlap above all, matters most for these teams; one or two years before contending.
 
 ### 3. Franchise icons and owner loyalty
 

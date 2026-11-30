@@ -1,5 +1,6 @@
 """TEAM-FIT step 2: each team's projected strength and contender chances over the next seasons (read-only)."""
 import unittest
+from unittest.mock import patch
 
 from nba_gm_data import window_projection as wp
 
@@ -73,6 +74,13 @@ class LeagueTest(unittest.TestCase):
             mean = sum(rows[year]["strength"] for rows in self.table.values()) / 4
             self.assertAlmostEqual(mean, (72 + 66 + 68 + 64) / 4, places=1)
 
+    def test_star_flag(self):
+        # 48 players here, so the line is the 2nd-best player rather than the league's 30th.
+        with patch.object(wp, "STAR_RANK", 2):
+            table = wp.project_league_windows(self.canonical)
+        self.assertTrue(table["team_old"][0]["has_star"])
+        self.assertFalse(table["team_low"][0]["has_star"])
+
     def test_shares_add_to_one_hundred(self):
         for year in range(wp.PROJECTION_SEASONS):
             self.assertAlmostEqual(sum(rows[year]["contender_share"] for rows in self.table.values()), 100.0, places=0)
@@ -96,8 +104,18 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(wp.projected_window(self.rows([9.0, 2.0, 0.9, 0.6])), "peak")
         self.assertEqual(wp.projected_window(self.rows([3.9, 4.2, 4.7, 6.9])), "entering")
         self.assertEqual(wp.projected_window(self.rows([3.6, 2.8, 1.9, 1.1])), "exiting")
-        self.assertEqual(wp.projected_window(self.rows([3.1, 3.2, 3.7, 3.2])), "steady")
+        self.assertEqual(wp.projected_window(self.rows([3.1, 3.2, 3.7, 3.2])), "middle")
         self.assertEqual(wp.projected_window(self.rows([0.4, 0.5, 0.9, 2.0])), "rebuilding")
+
+    def test_a_star_to_build_around_is_not_a_rebuild(self):
+        # Indiana with Haliburton: out of the title picture, but not rebuilding.
+        rows = self.rows([1.7, 1.7, 1.0, 0.9])
+        self.assertEqual(wp.projected_window(rows), "rebuilding")
+        for row in rows:
+            row["has_star"] = True
+        self.assertEqual(wp.projected_window(rows), "middle")
+        rows[1]["has_star"] = False     # his contract runs out and he probably leaves
+        self.assertEqual(wp.projected_window(rows), "rebuilding")
 
 
 if __name__ == "__main__":
