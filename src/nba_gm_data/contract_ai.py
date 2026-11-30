@@ -1147,6 +1147,14 @@ def clamp_salary_to_role(aav: float, role_tier: str, config: dict[str, Any]) -> 
     return clamp(aav, floor, cap)
 
 
+ELITE_VETERAN_ON_COURT = 68.0   # on-court value of a player still good enough to start for a contender
+
+
+def still_elite_veteran(valuation: dict[str, Any], health: float, config: dict[str, Any]) -> bool:
+    return (float(valuation.get("on_court_value") or 0) >= ELITE_VETERAN_ON_COURT
+            and health < float(config["years"]["major_health_risk"]))
+
+
 def preferred_contract_years(player: dict[str, Any], valuation: dict[str, Any], role_tier: str, config: dict[str, Any]) -> tuple[int, int]:
     age = maybe_float(player.get("age")) or 27.0
     health = float(valuation.get("health_risk") or 0)
@@ -1156,7 +1164,9 @@ def preferred_contract_years(player: dict[str, Any], valuation: dict[str, Any], 
     elif age <= 25:
         preferred = 4
     elif age >= 36:
-        preferred = 1
+        # STAR-FA-PRICES round 3: not one season for everyone 36+. A player still at a star's level and healthy gets
+        # two, as real teams give them (LeBron James at 39, Kevin Durant at 37); everyone else one.
+        preferred = 2 if still_elite_veteran(valuation, health, config) else 1
     elif age >= 33 or health >= float(config["years"]["major_health_risk"]):
         preferred = 2
     elif role_tier in {"elite_specialist", "high_end_starter", "starter"}:
@@ -2007,7 +2017,11 @@ def team_walkaway_offer(canonical: dict[str, Any], player: dict[str, Any], team:
     if negotiation_type == "extension":
         multiplier += 0.04
     if state["phase"] in {"rebuilding", "developing"} and (maybe_float(player.get("age")) or 27) >= 31:
-        multiplier -= 0.18
+        # A rebuild pays little for a player 31+; a team entering its window (labelled "developing") only a little
+        # less, as signing_fit_score already treats it (STAR-FA-PRICES round 3: Golden State, entering its window
+        # with Curry, would pay Jimmy Butler only 0.72 of his market value under the full rebuild cut).
+        entering = state["phase"] == "developing" and state.get("window_phase") in {None, "entering"}
+        multiplier -= 0.04 if entering else 0.18
     if state["phase"] in {"contending", "contending_with_future_upside"} and float(valuation.get("playoff_value") or 50) >= 65:
         multiplier += 0.06
     max_overpay = float(config["negotiation"]["max_bad_gm_overpay_multiplier"])

@@ -7125,6 +7125,19 @@ def run_summer_extension_passes(canonical: dict[str, Any], save: dict[str, Any],
     return applied
 
 
+EXTENSION_CEILING_EXEMPT_MILLIONS = 30.0   # a star: worth this much next summer; stars have first claim on the count
+STAR_RESERVE_HORIZON = 20                  # look for pending stars once a season's count is this close to its limit
+
+
+def extension_ceiling_exempt(active: dict[str, Any], player: dict[str, Any], contract: dict[str, Any] | None,
+                             through_date: str) -> bool:
+    """STAR-FA-PRICES round 3: whether he is a star for the season's extension count (open-market value $30M+ next
+    summer). Stars have first claim on the count's slots (process_ai_extensions)."""
+    from .contract_ai import open_market_price_millions
+    season = extension_start_season_from_date_save(through_date)
+    return open_market_price_millions(active, player, season) >= EXTENSION_CEILING_EXEMPT_MILLIONS
+
+
 def process_ai_extensions(
     canonical: dict[str, Any],
     save: dict[str, Any],
@@ -7180,6 +7193,24 @@ def process_ai_extensions(
             diagnostics[name] = int(diagnostics.get(name) or 0) + 1
             if isinstance(diagnostics.get("_detail"), list):
                 diagnostics["_detail"].append((through_date, candidate.get("name"), reason))
+
+    star_cache: dict[str, dict[str, str]] = {}
+
+    def pending_extension_stars(bucket: str) -> set[str]:
+        """This season's eligible, not yet decided stars of this kind on AI teams (open-market value $30M+)."""
+        if bucket not in star_cache:
+            found: dict[str, str] = {}
+            for row in report.get("candidates", []):
+                pid, tid = row.get("player_id"), row.get("team_id")
+                if (not pid or not tid or tid in human_team_ids or not row.get("eligible")
+                        or stable_id("ai_extension", season, tid, pid) in processed
+                        or ("rookie_scale" if row.get("extension_kind") == "rookie_scale" else "veteran") != bucket):
+                    continue
+                star = players.get(pid)
+                if star and extension_ceiling_exempt(active, star, None, through_date):
+                    found[pid] = stable_id("ai_extension", season, tid, pid)
+            star_cache[bucket] = found
+        return {pid for pid, done_key in star_cache[bucket].items() if done_key not in processed}
 
     for candidate in report.get("candidates", []):
         player_id = candidate.get("player_id")
@@ -7238,10 +7269,21 @@ def process_ai_extensions(
             note(candidate, "team passes")
             continue
         bucket = "rookie_scale" if candidate.get("extension_kind") == "rookie_scale" else "veteran"
-        if int(volume.get(bucket) or 0) >= AI_EXTENSION_LIMITS.get(bucket, AI_EXTENSION_BUCKET_LIMIT):
-            processed.add(key)
-            note(candidate, "season ceiling")
-            continue
+        ceiling = AI_EXTENSION_LIMITS.get(bucket, AI_EXTENSION_BUCKET_LIMIT)
+        used = int(volume.get(bucket) or 0)
+        if used >= ceiling - STAR_RESERVE_HORIZON:
+            # STAR-FA-PRICES round 3: stars have first claim on the season's slots. An ordinary extension waits while
+            # the slots left are needed for this season's eligible stars who haven't extended yet; a star is held back
+            # only when every slot is used.
+            stars = pending_extension_stars(bucket)
+            if player_id in stars or extension_ceiling_exempt(active, player, contract_now, through_date):
+                blocked = used >= ceiling
+            else:
+                blocked = used + len(stars) >= ceiling   # (he is not in ``stars``)
+            if blocked:
+                processed.add(key)
+                note(candidate, "season ceiling")
+                continue
         if priority < (AI_ROOKIE_SCALE_EXTENSION_PRIORITY if bucket == "rookie_scale" else AI_VETERAN_EXTENSION_PRIORITY):
             # Fringe or bad-fit cases stay live for later checkpoints instead of being
             # burned for the full season before their role/team context has settled.
@@ -7264,7 +7306,17 @@ def process_ai_extensions(
         # fit, phase, financial discipline, star chasing; about 0.72 to 1.11). A rebuilding team facing an older player,
         # or a disciplined one facing a poor fit, passes rather than pay the market.
         team_share = float((negotiation.get("team_walkaway") or {}).get("personality_multiplier") or 1.0)
-        team_declines = bool(priced) and float(priced["price_millions"]) > float(priced["market_millions"]) * team_share + 1e-6
+        team_declines = False
+        if priced and not priced["waits_for_free_agency"]:
+            team_most = float(priced["market_millions"]) * team_share
+            if float(priced["price_millions"]) > team_most + 1e-6:
+                # They meet in the middle when they can: he takes the team's most if it is still at least what he would
+                # wait for free agency over (90% of his market value); otherwise the team passes.
+                from .contract_ai import EXTENSION_WAIT_SHARE
+                if team_most + 1e-6 >= float(priced["market_millions"]) * EXTENSION_WAIT_SHARE:
+                    priced = {**priced, "price_millions": round(team_most, 2)}
+                else:
+                    team_declines = True
         if skeleton and not priced["waits_for_free_agency"] and not team_declines:
             offer = {**skeleton, "status": "accepted"}
             offer.setdefault("team_id", team_id)
@@ -7419,6 +7471,10 @@ def extension_offer_fits_hard_cap(canonical: dict[str, Any], save: dict[str, Any
 
 def ai_extension_priority(save: dict[str, Any], candidate: dict[str, Any], player: dict[str, Any], team_id: str, seed: int) -> float:
     minutes = display_minutes_projection(player)
+    if player.get("_trade_value_unavailable"):
+        # STAR-FA-PRICES round 3: an injured regular keeps his usual minutes here (as in his price and trade value);
+        # Cleveland ranked Evan Mobley at 36 of 100, below the bar, while he was out.
+        minutes = max(minutes, min(42.0, float(player.get("_trade_value_minutes_projection") or 0.0)))
     age = float(player.get("display_age", player.get("age")) or 27.0)
     aav = float(candidate.get("projected_aav_millions") or 0.0)
     stats = save.get("player_season_stats", {}).get(player.get("id"), {})
@@ -11431,6 +11487,9 @@ def contract_last_season(contract: dict[str, Any] | None) -> str | None:
     return max(seasons) if seasons else None
 
 
+LEFTOVER_MINIMUM_MAX_MINUTES = 20.0   # the leftover pass signs a regular above this only by a real route
+
+
 def strategic_free_agent_signings(canonical: dict[str, Any], save: dict[str, Any], free_agents: list[str], next_season: str, seed: int) -> set[str]:
     from .waivers import pending_ids
     from .release_planning import reacquisition_blocked
@@ -11487,6 +11546,13 @@ def strategic_free_agent_signings(canonical: dict[str, Any], save: dict[str, Any
                 continue
             if not paid["ok"] or (salary > tax_space and len(roster) < ROSTER_MINIMUM):
                 if len(roster) >= ROSTER_MINIMUM:
+                    continue
+                # STAR-FA-PRICES round 3: a short roster fills with the minimum, but not with a regular (20+ healthy
+                # minutes): Ja Morant and Kelly Oubre went to Cleveland for $3.8M and $4.2M this way. A regular who
+                # reaches this pass found no real offer on the market's last call; he waits for one in season.
+                from .contract_ai import valuation_for_player
+                from .transactions import trade_value_role_minutes
+                if trade_value_role_minutes(player, valuation_for_player(active, player)) >= LEFTOVER_MINIMUM_MAX_MINUTES:
                     continue
                 paid = cap_ledger.quote(active, save, team["id"], player, 0, 1, season=next_season, route="minimum")
                 if not paid["ok"]:

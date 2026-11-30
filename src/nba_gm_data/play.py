@@ -5647,21 +5647,33 @@ def ai_bid_payment(active: dict[str, Any], save: dict[str, Any], team: dict[str,
         return cap_ledger.quote(active, save, team["id"], player, salary_m * 1_000_000, yrs, season=season,
                                 route=route, bird=bird, payroll=payroll, team_abbrev=team.get("abbrev"))
     keep = restricted_keep_cost(active, save, team["id"], exclude_player_id=player.get("id"))
+    # STAR-FA-PRICES round 3: the team's other live bids are commitments. In the 2028 test market Dallas held $23.7M of
+    # room for Ja Morant and then used its bi-annual exception on a bench guard (an exception over the cap gives up
+    # the room), and Memphis and Detroit each bid the mid-level on Kelly Oubre and then took a sign-and-trade that
+    # hard-capped them below it; all three offers died when he went to accept.
+    live = live_ai_bids(save, team["id"], exclude_player_id=player.get("id"))
+    live_total = sum(float(o.get("aav_millions") or 0.0) for o in live) * 1_000_000
+    holds_room = any(((o.get("payment") or {}).get("route") in ROOM_ROUTES) for o in live)
     def safe(quote: dict[str, Any]) -> bool:
         # FA-REAL slice 3: a team holding a restricted regular doesn't use an exception that hard-caps it below what
         # keeping him costs (real offices re-sign or match first; Orlando and Washington lost their restricted
-        # starters to that in the first replay).
+        # starters to that in the first replay). The same for the salaries of its other live bids.
+        if not quote.get("ok"):
+            return False
+        route = (quote.get("payment") or {}).get("route")
+        if holds_room and route in OVER_CAP_EXCEPTION_ROUTES:
+            return False
         level = (quote.get("payment") or {}).get("hard_cap")
-        if not quote.get("ok") or not level or not keep:
-            return bool(quote.get("ok"))
-        return float(quote.get("apron_after") or 0.0) + keep <= float(payroll["lines"][level]) + 1
+        if not level or not (keep or live_total):
+            return True
+        return float(quote.get("apron_after") or 0.0) + keep + live_total <= float(payroll["lines"][level]) + 1
     first = ask(aav, years)
     if safe(first):
         return {"aav": aav, "years": years, "quote": first}
     if first["ok"]:
         for route in ("cap_room", "room_mle", "minimum"):
             retry = ask(aav, years, route)
-            if retry["ok"]:
+            if safe(retry):
                 return {"aav": aav, "years": years, "quote": retry}
     floor = max(float(lower or 0.0), aav * min_share)
     for row in first["routes"]:
@@ -5685,9 +5697,20 @@ def ai_bid_payment(active: dict[str, Any], save: dict[str, Any], team: dict[str,
         if route == "bird" and (bird or {}).get("level") == "early":
             yrs = max(2, yrs)
         retry = ask(capacity, yrs, route)
-        if retry["ok"]:
+        if safe(retry):
             return {"aav": capacity, "years": yrs, "quote": retry}
     return None
+
+
+ROOM_ROUTES = frozenset({"cap_room", "room_mle"})
+OVER_CAP_EXCEPTION_ROUTES = frozenset({"non_taxpayer_mle", "taxpayer_mle", "bi_annual"})
+
+
+def live_ai_bids(save: dict[str, Any], team_id: str, exclude_player_id: str | None = None) -> list[dict[str, Any]]:
+    """The team's active free-agent bids above the minimum (its commitments), other than for ``exclude_player_id``."""
+    return [o for o in save.get("free_agent_offers", []) or []
+            if o.get("status") == "active" and o.get("team_id") == team_id and o.get("player_id") != exclude_player_id
+            and float(o.get("aav_millions") or 0.0) > league_minimum_aav_millions() + 0.05]
 
 
 def ai_shape_bid(active: dict[str, Any], save: dict[str, Any], team: dict[str, Any], player: dict[str, Any],
@@ -6343,6 +6366,7 @@ def advance_free_agency_day(canonical: dict[str, Any], save_path: Path, user_tea
     state = save.setdefault("free_agency_state", {})
     day = int(state.get("day") or 1)
     if day >= int(state.get("day_count") or 5):
+        free_agency_last_call_state(canonical, save, seed)   # STAR-FA-PRICES round 3: regulars take a real offer
         state["status"] = "completed"
     else:
         state["day"] = day + 1
@@ -6838,6 +6862,133 @@ def offer_departure(active: dict[str, Any], save: dict[str, Any], player: dict[s
     return departure(active, save, player, offer.get("team_id"), aav_millions=float(offer.get("aav_millions") or 0),
                      years=int(offer.get("years") or 1),
                      new_minutes=(offer.get("interest_context") or {}).get("projected_minutes"), own_offer=own_offer)
+
+
+LAST_CALL_MINUTES = 20.0      # a regular: 20+ healthy minutes ...
+LAST_CALL_ASK = 8.0           # ... or an ask of $8M+
+LAST_CALL_SUITORS = 12        # teams that look at him, besides his old team
+LAST_CALL_STEP = 0.85         # the owner's tax plan: the price comes down in steps until it fits
+LAST_CALL_FLOOR_SHARE = 0.25  # ... but not below a quarter of his ask (then that team has no real offer)
+PROVE_IT_SHARE = 0.7          # an offer under 70% of his ask is a one-season "prove it" deal
+
+
+def free_agency_last_call_state(canonical: dict[str, Any], save: dict[str, Any], seed: int) -> dict[str, Any]:
+    """The market's last day (STAR-FA-PRICES round 3): every regular still unsigned takes the best real offer.
+
+    In a summer where almost no team has cap room, a starter asking his real price can find that every bid for him
+    was withdrawn when the bidding team spent its exception or tax budget on someone else first (Ja Morant's $30.0M
+    from Milwaukee and $23.7M from Dallas, Kelly Oubre's two mid-level bids in the 2028 test run), while his ask came
+    down only a few percent a day. He then sat until the September roster pass signed him for the minimum. Here, before
+    the market closes, each AI team that might want him (his old team with his rights, and the teams that rate him
+    best) works out the most it can legally pay him (``ai_bid_payment`` with no 80% floor) that its owner's tax plan
+    and roster allow, never above his ask; he takes the best of those. Well below his ask it is a one-season deal."""
+    from .contract_ai import valuation_for_player
+    from .contract_protection import roster_signing_plan
+    from .offseason_decisions import restricted_player_ids
+    from .payroll_plan import payroll_check
+    from .transactions import trade_value_role_minutes
+    state = save.setdefault("free_agency_state", {})
+    asks = state.get("player_asks_millions") or {}
+    human_team_ids = human_controlled_team_ids(save)
+    restricted = restricted_player_ids(save)
+    retired = set(save.get("retired_player_ids") or [])
+    start_season = contract_start_season_for_signing(save)
+    report_by_id = canonical_free_agent_market_by_id(canonical)
+    active = with_transaction_context(canonical_with_save(canonical, save))
+
+    def regulars(view: dict[str, Any]) -> list[dict[str, Any]]:
+        players = {player["id"]: player for player in view.get("players", [])}
+        pool = []
+        for pid in save.get("free_agent_player_ids", []):
+            player = players.get(pid)
+            if (not player or pid in retired or pid in restricted or pid not in asks
+                    or player_already_has_accepted_offer(save, pid)):
+                continue
+            minutes = trade_value_role_minutes(player, valuation_for_player(view, player))
+            if minutes >= LAST_CALL_MINUTES or float(asks[pid]) >= LAST_CALL_ASK:
+                pool.append(player)
+        return sorted(pool, key=lambda p: (-free_agency_player_priority(view, save, p), p["id"]))
+
+    signed: list[dict[str, Any]] = []
+    tried: set[str] = set()
+    while True:
+        pool = [p for p in regulars(active) if p["id"] not in tried]
+        if not pool:
+            break
+        player = pool[0]
+        tried.add(player["id"])
+        ask = float(asks[player["id"]])
+        market = report_by_id.get(player["id"]) or {}
+        lower, upper = free_agency_fitted_bounds(save, player["id"]) or (league_minimum_aav_millions(), math.inf)
+        years = min(int(market.get("max_years") or 4), free_agency_preferred_years(player, ask),
+                    extension_safe_year_limit(player, start_season, 4))
+        if years < 1:
+            continue
+        teams = [team for team in active.get("teams", []) if team.get("id") not in human_team_ids]
+        suitors = ai_free_agency_suitors(active, save, player, teams, market, seed, int(state.get("day") or 1))
+        origin = origin_team(save, player["id"])
+        looked = [t for t in teams if t["id"] == origin] + [t for t in suitors if t["id"] != origin][:LAST_CALL_SUITORS]
+        best: tuple[float, int, dict[str, Any], dict[str, Any]] | None = None
+        rest = [t for t in suitors if t not in looked]
+        queue = list(looked)
+        while queue:
+            team = queue.pop(0)
+            if not queue and rest and (best is None or best[0] <= league_minimum_aav_millions() * 2):
+                # Never the minimum (or nothing) while a larger route is open anywhere: look at every other team.
+                queue, rest = rest, []
+            roster_count = sum(row.get("team_id") == team["id"] for row in active.get("players", []))
+            roster_count += sum(1 for r in ((save.get("two_way") or {}).get("contracts") or {}).values()
+                                if r.get("team_id") == team["id"])
+            if roster_count >= 21:
+                continue
+            bird = incumbent_bird_rights(active, save, player, team["id"])
+            price = clamp(ask, lower, upper)
+            paid = ai_bid_payment(active, save, team, player, price, years, lower, bird, min_share=0.0)
+            while paid is not None:
+                aav, team_years = float(paid["aav"]), int(paid["years"])
+                tax_plan = payroll_check(
+                    active, save, team["id"], start_season, add_salary=aav * 1_000_000,
+                    minutes=display_minutes_projection(player), kind="re_signing" if bird else "free_agency",
+                    committed=active_bid_commitment(save, team["id"], exclude_player_id=player["id"]) * 1_000_000,
+                    age=player.get("display_age", player.get("age")),
+                )
+                if tax_plan["ok"]:
+                    break
+                lower_price = round(aav * LAST_CALL_STEP, 1)
+                if lower_price < max(lower, ask * LAST_CALL_FLOOR_SHARE):
+                    paid = None
+                    break
+                paid = ai_bid_payment(active, save, team, player, lower_price, years, lower, bird, min_share=1.0)
+            if paid is None:
+                continue
+            plan = roster_signing_plan(active, save, player, team["id"], float(paid["aav"]), int(paid["years"]))
+            if not plan["ok"]:
+                continue
+            key = (float(paid["aav"]), 1 if team["id"] == origin else 0)
+            if best is None or key > (best[0], best[1]):
+                best = (key[0], key[1], team, paid)
+        if best is None:
+            continue
+        aav, _, team, paid = best
+        if aav < ask * PROVE_IT_SHARE and int(paid["years"]) > 1:
+            retry = ai_bid_payment(active, save, team, player, aav, 1, lower, incumbent_bird_rights(active, save, player, team["id"]),
+                                   min_share=1.0)
+            paid = retry or paid
+        paid = ai_shape_bid(active, save, team, player, paid, incumbent_bird_rights(active, save, player, team["id"]),
+                            start_season)
+        offer = build_free_agency_offer_record(active, save, player, team, int(paid["years"]), float(paid["aav"]), ask,
+                                               seed, "ai", terms=paid.get("terms"))
+        offer["last_call"] = True
+        from .cap_ledger import reserve
+        reserve(offer, paid["quote"]["payment"])
+        save.setdefault("free_agent_offers", []).append(offer)
+        result = apply_free_agency_offer_state(canonical, save, offer["id"], seed, prepared_active=active)
+        if result.get("status") == "applied":
+            signed.append({"player_id": player["id"], "team_id": team["id"], "aav_millions": offer["aav_millions"],
+                           "years": offer["years"], "ask_millions": round(ask, 1)})
+            active = with_transaction_context(canonical_with_save(canonical, save))
+    state["last_call_signings"] = signed
+    return {"signed": signed}
 
 
 def free_agency_accept_threshold(player: dict[str, Any], day: int) -> float:

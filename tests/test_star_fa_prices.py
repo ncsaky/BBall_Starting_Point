@@ -134,6 +134,7 @@ class AITeamLimitTests(unittest.TestCase):
             stack.enter_context(patch.object(ca, "extension_price", return_value={
                 "market_millions": 24.0, "price_millions": 22.8, "limit_millions": None, "waits_for_free_agency": False}))
             stack.enter_context(patch.object(ca, "merge_extension_offer_with_existing_contract", side_effect=lambda offer, _: offer))
+            stack.enter_context(patch.object(ca, "extension_first_year_limit", return_value=0.0))
             for name, value in (("ai_extension_priority", 90), ("ai_extension_due_date", "2030-10-01"),
                                 ("ai_extension_team_pass_outlook", None), ("extension_offer_fits_hard_cap", True)):
                 stack.enter_context(patch.object(sv, name, return_value=value))
@@ -149,10 +150,90 @@ class AITeamLimitTests(unittest.TestCase):
         self.assertEqual(result["applied_count"], 1)
         self.assertGreater(saved["contract_overrides"]["p1"]["annual_salary"], 18_000_000)   # his price, not the offer
 
-    def test_a_team_whose_limit_is_below_his_price_passes(self):
-        result, saved = self.run_pass(0.85)   # 0.85 x $24.0M = $20.4M, below his $22.8M price
+    def test_a_team_whose_limit_is_below_what_he_would_wait_over_passes(self):
+        result, saved = self.run_pass(0.85)   # 0.85 x $24.0M = $20.4M, under his floor (90% = $21.6M)
         self.assertEqual(result["applied_count"], 0)
         self.assertNotIn("p1", saved.get("contract_overrides", {}))
+
+    def test_they_meet_at_the_teams_limit_when_it_is_above_his_floor(self):
+        full, full_saved = self.run_pass(1.0)
+        met, met_saved = self.run_pass(0.92)  # 0.92 x $24.0M = $22.08M, between his floor and his $22.8M price
+        self.assertEqual(met["applied_count"], 1)
+        self.assertLess(met_saved["contract_overrides"]["p1"]["annual_salary"],
+                        full_saved["contract_overrides"]["p1"]["annual_salary"])
+
+
+class Round3ContractRuleTests(unittest.TestCase):
+    """STAR-FA-PRICES round 3: the user's notes on contract length at 36+, a team entering its window, and the
+    extension count."""
+
+    config = ca.default_contract_market_config()
+
+    def test_a_still_elite_healthy_veteran_gets_two_seasons_at_36_or_older(self):
+        elite = {"on_court_value": 71.0, "health_risk": 2.0}
+        faded = {"on_court_value": 58.0, "health_risk": 2.0}
+        hurt = {"on_court_value": 71.0, "health_risk": 12.0}
+        for age in (36, 39):
+            self.assertEqual(ca.preferred_contract_years({"age": age}, elite, "legacy_star", self.config), (2, 2))
+            self.assertEqual(ca.preferred_contract_years({"age": age}, faded, "legacy_star", self.config)[0], 1)
+            self.assertEqual(ca.preferred_contract_years({"age": age}, hurt, "legacy_star", self.config)[0], 1)
+
+    def walkaway(self, phase, window):
+        player = {"id": "p", "age": 33, "team_id": "t"}
+        canonical = {
+            "player_contract_market_profiles": [{"player_id": "p", "role_tier": "high_end_starter",
+                                                 "asking_aav": 30_000_000, "minimum_aav": 20_000_000, "max_years": 3}],
+            "front_office_profiles": [{"team_id": "t", "competence": 100, "aggressiveness": 55,
+                                       "financial_discipline": 55, "star_chasing": 55}],
+            "team_strategic_states": [{"team_id": "t", "phase": phase, "window_phase": window, "pressure": 50}],
+        }
+        with patch.object(ca, "valuation_for_player", return_value={"playoff_value": 50}), \
+             patch.object(ca, "signing_fit_score", return_value=55.0):
+            return ca.team_walkaway_offer(canonical, player, {"id": "t", "abbrev": "T"}, "extension", 1,
+                                          self.config)["personality_multiplier"]
+
+    def test_a_team_entering_its_window_is_not_cut_like_a_rebuild(self):
+        rebuild = self.walkaway("rebuilding", "rebuilding")
+        entering = self.walkaway("developing", "entering")
+        self.assertAlmostEqual(entering - rebuild, 0.14, places=3)   # the rebuild cut is 0.18, entering 0.04
+
+    def test_a_star_counts_as_a_star_for_the_seasons_extension_count(self):
+        from nba_gm_data import save as sv
+        with patch.object(ca, "open_market_price_millions", return_value=34.0):
+            self.assertTrue(sv.extension_ceiling_exempt({}, {"id": "s"}, {}, "2027-07-10"))
+        with patch.object(ca, "open_market_price_millions", return_value=12.0):
+            self.assertFalse(sv.extension_ceiling_exempt({}, {"id": "s"}, {}, "2027-07-10"))
+
+
+class LiveBidCommitmentTests(unittest.TestCase):
+    """A team's live free-agent bids are commitments: a new bid may not break them (STAR-FA-PRICES round 3)."""
+
+    def bid(self, live_route, live_aav, quote_route="bi_annual", apron_after=150e6):
+        from nba_gm_data import play, cap_ledger
+        save = {"free_agent_offers": [{"status": "active", "team_id": "t", "player_id": "other", "aav_millions": live_aav,
+                                       "payment": {"route": live_route}}]}
+        payroll = {"lines": {"first_apron": 200e6, "second_apron": 210e6}, "cap_room": 0.0, "reserved": {},
+                   "exceptions": {}}
+
+        def quote(active, save_, team_id, player, salary, years, **kw):
+            if kw.get("route"):   # only the first legal route works in this sketch
+                return {"ok": False, "routes": []}
+            hard = {"bi_annual": "first_apron", "non_taxpayer_mle": "first_apron"}.get(quote_route)
+            return {"ok": True, "apron_after": apron_after, "routes": [],
+                    "payment": {"route": quote_route, "hard_cap": hard}}
+        with patch.object(cap_ledger, "team_payroll", return_value=payroll), \
+             patch.object(cap_ledger, "quote", side_effect=quote), \
+             patch.object(play, "restricted_keep_cost", return_value=0.0), \
+             patch.object(play, "contract_start_season_for_signing", return_value="2028-29"):
+            return play.ai_bid_payment({}, save, {"id": "t", "abbrev": "T"}, {"id": "p"}, 5.0, 2, 2.0, None)
+
+    def test_a_team_holding_room_for_an_offer_does_not_spend_an_exception_that_gives_it_up(self):
+        self.assertIsNone(self.bid("cap_room", 23.7))                    # Dallas, Morant and the bi-annual
+        self.assertIsNotNone(self.bid("non_taxpayer_mle", 10.0))         # no room held: the bi-annual is fine
+
+    def test_a_hard_capping_bid_must_leave_room_for_its_other_live_offers(self):
+        self.assertIsNone(self.bid("bird", 60.0, quote_route="non_taxpayer_mle", apron_after=150e6))   # 210 > 200
+        self.assertIsNotNone(self.bid("bird", 40.0, quote_route="non_taxpayer_mle", apron_after=150e6))  # 190
 
 
 if __name__ == "__main__":
