@@ -1994,10 +1994,31 @@ def protected_pick_fallback_is_distinct(primary: dict[str, Any] | None, fallback
     )
 
 
+def agreed_protected_pick_obligation(canonical_or_save: dict[str, Any], term: dict[str, Any]) -> dict[str, Any] | None:
+    """The league's own live record of this protection, if it was agreed before (a real-life protection loaded at
+    startup, or one made in an earlier trade). Matches id, pick and range, so a new term can't borrow an old id."""
+    from .pick_rules import protection_bounds
+
+    if term.get("type") != "protected_pick" or not term.get("id"):
+        return None
+    for obligation in canonical_or_save.get("pick_obligations") or []:
+        if (obligation.get("id") != term.get("id") or obligation.get("type") != "protected_pick"
+                or obligation.get("primary_pick_id") != term.get("primary_pick_id")
+                or obligation.get("status", "active") not in {"active", "pending_resolution"}):
+            continue
+        try:
+            if protection_bounds(obligation) == protection_bounds(term):
+                return obligation
+        except ValueError:
+            return None
+    return None
+
+
 def pick_obligation_validation_errors(canonical_or_save: dict[str, Any], proposal: dict[str, Any] | None, term: dict[str, Any], *,
                                       new_term: bool = True) -> list[str]:
     """``new_term``: a condition being attached in a trade now (the league's protection limits apply). Pass False when
-    checking a condition that already exists, which keeps whatever range it was agreed with."""
+    checking a condition that already exists, which keeps whatever range it was agreed with. A term the league already
+    holds as an agreed protection counts as existing either way."""
     if not term or term.get("type") in {None, "unprotected"}:
         return []
     errors: list[str] = []
@@ -2006,6 +2027,14 @@ def pick_obligation_validation_errors(canonical_or_save: dict[str, Any], proposa
     locked = set(canonical_or_save.get("locked_pick_assets") or [])
     if term.get("type") == "protected_pick":
         from .pick_rules import new_protection_issue, protection_bounds
+
+        agreed = agreed_protected_pick_obligation(canonical_or_save, term)
+        own_fallback_ids = set((agreed or {}).get("fallback_pick_ids") or [])
+        if agreed:
+            # Old protections keep their range (Miami's real 2027 top-14), and their fallback is locked by themselves.
+            new_term = False
+            term = {**term, "_existing_fallback_pick_ids": [*(term.get("_existing_fallback_pick_ids") or []),
+                                                           *(agreed.get("fallback_pick_ids") or [])]}
 
         try:
             protection_bounds(term)
@@ -2051,7 +2080,7 @@ def pick_obligation_validation_errors(canonical_or_save: dict[str, Any], proposa
                 errors.append("protected pick fallback cannot be earlier than the primary pick")
             if fallback_id in locked and fallback_id not in set(term.get("_existing_fallback_pick_ids") or []):
                 errors.append(f"fallback pick {fallback_id} is already locked")
-            if fallback.get("_obligation_locked"):
+            if fallback.get("_obligation_locked") and fallback_id not in own_fallback_ids:
                 errors.append(f"fallback pick {fallback_id} is already locked")
         return sorted(dict.fromkeys(errors))
     if term.get("type") == "pick_swap":

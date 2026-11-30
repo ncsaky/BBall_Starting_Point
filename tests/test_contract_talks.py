@@ -674,6 +674,12 @@ class RealSaveTests(unittest.TestCase):
         self.assertEqual(room["status"], "ok")
         self.assertEqual(room["talks"]["status"], "before")
         self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), digest)
+        # The old tab's analysis and cap data ride along, without the old price rule's fields.
+        candidate = room["panels"]["candidate"]
+        self.assertIn("analysis", candidate)
+        self.assertTrue(candidate["cap_table"])
+        for field in ("flexibility", "ask_share", "accept_line_millions", "accept_offer_millions", "security_premium_pct"):
+            self.assertNotIn(field, candidate)
         blocked = self.call(path, "contract_talks_room", {"player_id": self.ineligible})
         self.assertEqual(blocked["status"], "blocked")
         self.assertTrue(blocked["eligibility_reason"])
