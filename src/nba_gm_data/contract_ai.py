@@ -1855,7 +1855,8 @@ def likely_suitors_for_player(canonical: dict[str, Any], player: dict[str, Any],
 def signing_fit_score(canonical: dict[str, Any], team_id: str, player: dict[str, Any], valuation: dict[str, Any]) -> float:
     state = next(item for item in canonical["team_strategic_states"] if item["team_id"] == team_id)
     front = next(item for item in canonical["front_office_profiles"] if item["team_id"] == team_id)
-    fit = team_fit_for_player(player, valuation, state) * 4.0
+    # TEAM-FIT: canonical lets the fit read the team's listed skill needs; court fit is added just below at its own cap.
+    fit = team_fit_for_player(player, valuation, state, canonical, include_spatial=False) * 4.0
     fit += spatial_fit_delta(canonical, team_id, player, cap=2.0) * 4.0
     age = maybe_float(player.get("age")) or 27.0
     position_bucket = player_position_bucket(player)

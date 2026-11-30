@@ -5740,6 +5740,36 @@ def block_willingness(score: float) -> str:
     return "listening_only"
 
 
+# TEAM-FIT: team_needs_and_excesses lists a skill need when the team's own reading of that skill is below 56, but the
+# fit read only "shooting" and "primary_creation" (20 of 75 listed skill needs in a new save). The other five are now
+# read against the player's reading of the same skill (the sim's player features, the scale the team need is built
+# from; ratings are not changed): no credit at NEED_SKILL_FLOOR or below, full credit NEED_SKILL_WEIGHT at
+# NEED_SKILL_FLOOR + NEED_SKILL_SPAN (about the league's top tenth among rotation players), at most NEED_SKILL_CAP in
+# all. A player who lacks the skill is not marked down: a need is something the team wants, not a filter.
+NEED_SKILL_FEATURES = {
+    "rim_pressure": "rim_pressure",
+    "rim_protection": "rim_deterrence",
+    "point_of_attack_defense": "defensive_events",
+    "passing": "passing",
+    "rebounding": "offensive_rebounding",
+}
+NEED_SKILL_FLOOR = 62.0
+NEED_SKILL_SPAN = 20.0
+NEED_SKILL_WEIGHT = 2.5
+NEED_SKILL_CAP = 6.0
+
+
+def need_skill_fit(canonical: dict[str, Any], player: dict[str, Any], needs: list[str]) -> float:
+    """Credit for the team's listed skill needs that this player supplies (see NEED_SKILL_FEATURES)."""
+    wanted = [NEED_SKILL_FEATURES[need] for need in needs if need in NEED_SKILL_FEATURES]
+    if not wanted or not player.get("id"):
+        return 0.0
+    features = _valuation_features(canonical, player, False)
+    credit = sum(NEED_SKILL_WEIGHT * clamp((float(features.get(key, 50.0)) - NEED_SKILL_FLOOR) / NEED_SKILL_SPAN, 0.0, 1.0)
+                 for key in wanted)
+    return round(min(NEED_SKILL_CAP, credit), 3)
+
+
 def team_fit_for_player(
     player: dict[str, Any],
     valuation: dict[str, Any],
@@ -5781,7 +5811,10 @@ def team_fit_for_player(
             fit += 4.5
         if state.get("phase") in {"rebuilding", "developing"} and age <= 24 and development >= 8:
             fit += 5.0
-        if state.get("phase") in {"rebuilding", "developing"} and age >= 30 and player_value >= 58:
+        # TEAM-FIT: a team only entering its window already took the 30+ penalty above; charging it again for the
+        # player being good made Jimmy Butler a poor fit for Golden State. Rebuilding teams keep both.
+        if (state.get("phase") in {"rebuilding", "developing"} and age >= 30 and player_value >= 58
+                and state.get("window_phase") != "entering"):
             fit -= 6.0
         if "shooting" in needs_text and portability >= 70:
             fit += 3.0
@@ -5792,6 +5825,8 @@ def team_fit_for_player(
             fit += 2.6
         if f"{bucket}_depth" in excess_text and player_value < 72:
             fit -= 3.2
+    if canonical is not None:
+        fit += need_skill_fit(canonical, player, state.get("needs", []))
     if include_spatial and canonical and state.get("team_id"):
         fit += spatial_fit_delta(canonical, str(state["team_id"]), player, cap=3.0)
     return round(fit, 3)
