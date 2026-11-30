@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 1/3 - importance tiers built read-only; waiting for the user to judge the table
+Progress: 2/6 - tiers revised after the user review; design of how they fit the game written; waiting for a go-ahead
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -333,6 +333,90 @@ position-blind), so a player can't yet be core because nobody else does his job.
 close to his asking price, how many years), and who it will move. The re-signing and extension price code belongs to
 the contract-pricing session (STAR-FA-PRICES: `contract_ai.py`, AI extensions in `save.py`), so this task supplies
 the tier and that code reads it; the trade side (who a team will move) is in this task's files.
+
+## Step 3b: what the tiers are for, and how they fit the game (after the user's review, 2026-11-30)
+
+User review of the first table: generally right. Problems: Porziņģis (out with an illness, no return in sight; in
+real life Golden State keeps him as salary for trades) is not core; Peterson and Bailey (2nd and 5th picks, far higher
+potential) should be rising or long-term core ahead of Podziemski and Moody; Hartenstein is core for now, not long
+term (older, paid a lot, and Holmgren and Mara are younger centers); Reed and Mamukelashvili as long-term core is
+"extremely weird": don't force a team to have a long-term core when nobody deserves it. Suggs looks overrated
+(Wagner is Orlando's best player); Avdija is great, young-ish, on a great contract and fits with many players; Trae
+Young as a useful piece is not wrong, but think about it.
+
+### What the save shows (checked, not assumed)
+
+| Player | AI on-court value (league rank) | Minutes | Contract value for money | Today's core list |
+|---|---|---|---|---|
+| Porziņģis | 73.4 (top 25) | 0, out for the season, illness, no timeline | +29 | yes |
+| Reed | 66.6 (58th) | 5 | +32 | yes |
+| Mamukelashvili | 65.7 (66th) | 26 | +23 | yes |
+| Hartenstein | 70.2 (28th) | 26 | +21 | yes |
+| Suggs / Wagner | 69.9 (29th) / 67.0 (49th) | 31 / 32 | | |
+| Avdija | 63.5 (86th) | 35 | +21 | yes |
+| Trae Young | 59.5 (141st) | 31 | -23 ($49.5M rising to $58.4M through 2029-30) | no |
+| Peterson / Bailey | 56.1 (223rd) / 53.3 (291st); potential 87 / 72 | 26 / 28 | +22 / +20 | yes / no |
+
+So the tier rule did not invent Reed or Mamukelashvili: the AI's own player values rank them 58th and 66th, ahead of
+Sengun, Avdija, Banchero and Trae. The tier can only be as right as those values. Fixing the values is a separate
+job (how on-court value is built from the ratings; ratings first, not tuned here).
+
+### What a tier means
+
+The front office's answer to one question: **how much do we need this player on the court in the seasons we are
+playing for, given who else could do his job?** It is not his price. Price is a second, separate reading the game
+already has (contract value for money). Decisions read both: a core player on a fair deal is kept; a useful player
+paid like a star (Trae on a rebuilding team) is the first salary to move; a useful player on a great deal (Avdija)
+is worth keeping and worth a lot in trades.
+
+### Fixes to the measure
+
+1. **Availability.** A player out for the season counts zero this season; one out with no timeline for a return
+   counts as uncertain in later seasons (half, until he plays again). A general rule from the injury report, not a
+   named exception: it covers Porziņģis and anyone like him later. Porziņģis then reads as salary, not core.
+2. **Young players from their own potential.** The game's development model grows a player toward his potential;
+   the projection used only the average for his age. Project each young player from the public scouting estimate of
+   his potential (what the user can see), measured against how players with that estimate actually grew in the
+   ten-season run. A rebuilding team also values the chance of a star, not only the average outcome. If the
+   development model really grows Peterson faster, he rises; if the run shows it does not, that is a development
+   question to raise separately, not something to hide in the tiers.
+3. **Position.** When a player leaves, his minutes go first to teammates at his position (guard, wing, big), not to
+   whoever is next on the list. Hartenstein's weight then shrinks as Mara grows: core for now.
+4. **No forced core.** Core needs two things: the team would miss him, and he is good enough to build around in the
+   league (about the top 75 projected players, two or three a team on average) and gets real minutes from the coach.
+   A team with nobody like that has no long-term core yet and says so.
+
+### How tiers fit the rest of the game (map of today's code)
+
+Today each of these judges a player's importance its own way:
+- **The team plan's core list** (`team_planning.window_assessments`): anyone within 4 points of the league's
+  90th-percentile on-court value, plus high-upside young players. A league-wide line, not relative to the team. About
+  twenty other parts read it: the trade block (core is nearly never shopped), refusing trades for promised core,
+  trade wants (open positions), trade targets, multi-team deals, counter-offers, extension priority (+8), roster cuts
+  (+3).
+- **Re-signing own free agents** (`save.should_ai_retain_expiring_player`): franchise icons and stars are kept;
+  everyone else is a seeded roll on minutes, points, win share and age.
+- **Extensions** (`save.ai_extension_priority`): minutes, points per game, core +8, age, record.
+- **Options, qualifying offers, matching offer sheets**: minutes and price; no value or core.
+- **Owner's tax budget for re-signing** (`payroll_plan.importance`): minutes.
+- **Trade block** (`trade_block_score`): age, value, contract, position surplus, health; core -75.
+- **Cuts and waivers** (`ai_roster_retention_score`): overall, minutes, potential, guaranteed money; ignores injuries.
+
+One existing flaw this exposes: an injured player's projected minutes drop to zero (Podziemski and Moody read 0
+minutes on opening night), and re-signing, extensions and star asks all read minutes, so a hurt starter can look
+unimportant to his own team.
+
+### Proposed plan
+
+1. **Fix the measure** (the four fixes above) and show the table again.
+2. **The core list comes from the tiers** (long-term core plus core for now) in place of the league-wide line. One
+   change, and everything that reads the core list follows: trade block, trade refusals, wants, extension priority.
+3. **Re-signing and extensions read the tier and the price:** long-term core and rising pieces kept and paid up to
+   their market price; core for now kept on shorter deals; useful pieces kept when the price is fair; replaceable
+   players let go. Those functions belong to the contract-pricing session's files, so done with it, not over it.
+4. **Trade block reads tier and price** (replaceable or overpaid first), and the strategy layer decides what a
+   falling team does with its core-for-now players.
+5. Later: basketball fit and overlap (Avdija's fit with many players), timeline fit.
 
 ## Design v2 (after the user's direction, 2026-11-30; not built)
 
