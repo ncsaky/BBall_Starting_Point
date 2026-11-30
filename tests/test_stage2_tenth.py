@@ -26,7 +26,7 @@ class Stage2TenthDefaultsTest(unittest.TestCase):
         # Kept on (fitted): assists by the teammates' passing, block and steal levels.
         self.assertEqual(G.LOOP["k_ast_team"], 2.0)
         self.assertEqual(G.LOOP["k_blk_level"], .8)
-        self.assertEqual(G.LOOP["k_steal_level"], .5)
+        self.assertEqual(G.LOOP["k_steal_level"], .2)   # .5 until S2-DEFENSE-BALANCE (teams' steals spread too wide)
         # Built and measured, kept off: per-player season stats did not improve beyond seed noise (task file).
         for key in ("k_trans_speed", "k_trans_pace", "k_putback_reach", "mix_hold"):
             self.assertEqual(G.LOOP[key], 0.0, key)
