@@ -156,6 +156,40 @@ the five-season runs are the check.
 - **New tests:** `tests/test_stage2_habit_aging.py` (10), `tests/test_offer_evaluation_league.py` (5), four added to
   `tests/test_save_engine_switch.py`.
 
+### Why Oklahoma City went 76-6 in Stage 2's first season (looked into 2026-11-29)
+Not one defect. Three things stack; none is a general "top teams too strong" problem (Stage 2's team spread is 0.89
+of real; San Antonio, Detroit, New York and Denver come out below their real level).
+
+1. **Both engines rate the 2026-27 Thunder about 2-3 points above the real 2025-26 team.** Net rating against the
+   league: real 2025-26 +11.4. Real season replayed with real minutes (`scripts/research/s2_team_replay.py`, every
+   game, 4 runs): today's +14.4, Stage 2 +13.3. The game's own rotations on the opening 2026-27 rosters, everyone
+   healthy (`--mode sandbox-sim`, 3 runs): today's +13.3, Stage 2 +14.3. Stage 2's save season: +14.9.
+2. **Stage 2 does not punish Oklahoma City's injuries; today's engine does.** Holmgren missed 45 games and Jalen
+   Williams 23. Stage 2: 41-4 and +11.4 without Holmgren (+19.1 and 35-2 with him), 15-1 with both out. Today's: +6.8
+   without Holmgren, +5.8 with both out (its defense does not move at all with who plays: 107.8 to 108.4 in every
+   split). The real team supports Stage 2 here: 68-14 with Holmgren missing 50 games in 2024-25, and +11.4 last
+   season with Jalen Williams missing most of it.
+3. **About four wins of luck.** A +14.9 team wins about 72.
+
+**Where Stage 2 is high on this team** (against the league; real / Stage 2 replay / Stage 2 own rotations):
+- Steals per 100: +1.2 / +2.5 / +2.8, while forced turnovers are about right (+2.1 / +2.5 / +3.1). League-wide Stage
+  2 spreads team steals 1.3 times as wide as real. A steal starts a fast break 60% of the time, so this is offense too.
+- Opponents' three-point %: +0.9 (worse than average) / -1.9 / -2.6 (best in the league). League-wide, Stage 2 gives
+  defenses as much spread in opponents' three-point % as real seasons show (1.09 against .96), but follows the real
+  order at only .24: most of the real spread is luck, so the engine's steady part is too large. The other way round
+  on twos: Stage 2's spread is .56 of real (Oklahoma City -2.6 against a real -5.8). The two roughly cancel for this
+  team's defense in the replay (-7.1 against a real -7.9).
+- Offensive rebounding: -3.7 / -0.7 / +1.6. The real Thunder choose not to crash. The 2026-27 roster also plays two
+  bigs nearly all game (bigs take 40% of its minutes against 25% for the real team: Hartenstein healthy, rookie Aday
+  Mara at 24 minutes), which lifts rebounds and free throws. Player free-throw rates themselves are right
+  (Gilgeous-Alexander .443 per shot against a real .465).
+- Not it: coaching (effects of +/-0.4 points, the same in the save and the replay); the players' defensive numbers
+  (the save's rotation is within 0.2 team spreads of the real rotation on each).
+
+**Options:** (a) leave it; (b) one bounded Stage 2 tuning piece on the two league-wide findings (team steal spread;
+defenses' hold on opponents' threes against twos), judged on both scorecards; (c) ratings look at prior-based rookie
+bigs who get rotation minutes on contenders (Mara), with independent evidence. No rating was changed.
+
 ### Run audit notes
 The old soak audit reports the same things each season on both engines (known Miami pick protection bug, players "not
 rostered" by the audit's own definition, Miami staff slots empty under the hands-off GM, 1-4 award audit issues).
