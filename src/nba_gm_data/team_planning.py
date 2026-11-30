@@ -291,11 +291,68 @@ def window_assessments(canonical, states, valuations):
 def core_commitment(canonical, team_id, player_id):
     if team_id in canonical.get('_human_team_ids', []):
         return False
+    if franchise_icon_kept(canonical, team_id, player_id):
+        return True
     plan = canonical.get('team_plans', {}).get(team_id, {})
     today = str(canonical.get('meta', {}).get('current_date') or '')
     until = max(str(plan.get('commit_until') or ''), str(plan.get('title_commit_until') or ''))
     return bool(player_id in plan.get('core_ids', []) and today and today <= until
                 and not review_frees(plan, [player_id]))
+
+
+# TEAM-FIT (user, 2026-11-30): a computer team does not trade its franchise icon unless he asks out. "There is extreme
+# owner loyalty to Steph Curry ... moving him without him demanding it would basically result in the city rioting."
+# An icon is franchise_ties' icon (10+ seasons with the team, or 8 as its star, or a homegrown star with 7) who has also
+# been a star there (an 18-points-a-game season): Dwight Powell's twelve Dallas seasons make him an icon on tenure
+# alone, and no owner refuses to move a backup center. He asks out only through a trade demand this season (the
+# game's existing demand, which states its reason in the news). The protection works through core_commitment, so
+# trade searches, counter-offers and trade blocks leave him out, and the trade evaluation refuses any return for him
+# (franchise_icon_outgoing). The human team's own icons are the user's call.
+ICON_PROTECTION = True
+_ICON_MEMO: dict = {}
+
+
+def franchise_icon_source(save):
+    """What franchise_icon_kept reads from the save, for the trade code's planning view (references, read-only)."""
+    season = str((save.get('meta') or {}).get('season') or '')
+    opened = f"{season[:4]}-07-01" if season[:4].isdigit() else ''
+    demands = sorted({pid for event in save.get('league_events') or []
+                      if event.get('kind') == 'trade_demand' and str(event.get('date') or '') >= opened
+                      for pid in event.get('player_ids') or []})
+    return {'franchise_ledger': save.get('franchise_ledger') or {}, 'incoming_rookies': save.get('incoming_rookies') or [],
+            'trade_demand_ids': demands, 'meta': {'season': season}}
+
+
+def franchise_icon_kept(canonical, team_id, player_id):
+    """An AI team's franchise icon who has not asked out this season (see ICON_PROTECTION)."""
+    source = (canonical.get('_trade_planning_save') or {}).get('franchise_icons')
+    if not ICON_PROTECTION or not source or not team_id or not player_id:
+        return False
+    if team_id in canonical.get('_human_team_ids', []) or player_id in source['trade_demand_ids']:
+        return False
+    key = (player_id, team_id, source['meta']['season'], len(source['franchise_ledger']), len(source['incoming_rookies']))
+    kept = _ICON_MEMO.get(key)
+    if kept is None:
+        from .transactions import player_by_id
+        from .franchise_ties import franchise_tie
+        player = player_by_id(canonical, player_id)
+        if player is None:
+            return False
+        tie = franchise_tie(source, player, team_id)
+        kept = bool(tie['icon'] and tie['star'])
+        if len(_ICON_MEMO) >= 50_000:
+            _ICON_MEMO.clear()
+        _ICON_MEMO[key] = kept
+    return kept
+
+
+def franchise_icon_outgoing(canonical, team_id, assets):
+    """The name of a kept franchise icon among the players this team would send, or ''."""
+    for asset in assets or []:
+        if asset.get('kind') == 'player' and franchise_icon_kept(canonical, team_id, asset.get('id')):
+            from .transactions import player_by_id
+            return str((player_by_id(canonical, asset.get('id')) or {}).get('name') or 'He')
+    return ''
 
 
 def title_promise(canonical, team_id):
@@ -395,8 +452,10 @@ def refresh_team_plans(active, save, stamp):
             route = 'review_core_ceiling_and_retool_alternatives'
         retool = None
         if len(core) > 1 and stamp > held and (route == 'review_core_ceiling_and_retool_alternatives' or phase == 'exiting'):
-            eligible = [pid for pid in core if route.startswith('review_') or
-                        float(players[pid].get('display_age', players[pid].get('age')) or 27) >= 30]
+            # TEAM-FIT: never the franchise icon (ICON_PROTECTION); today's rule picked Curry, the oldest core player.
+            eligible = [pid for pid in core if (route.startswith('review_') or
+                        float(players[pid].get('display_age', players[pid].get('age')) or 27) >= 30)
+                        and not franchise_icon_kept(active, tid, pid)]
             if eligible:
                 retool = max(eligible, key=lambda pid: (
                     float(players[pid].get('display_age', players[pid].get('age')) or 27)

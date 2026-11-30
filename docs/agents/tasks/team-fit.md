@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 7/7 - design v2 written, waiting for the user's go-ahead on step 1
+Progress: 4/4 - step 1 (franchise icons) built, waiting for review
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -134,6 +134,31 @@ market. For Golden State that could mean shopping Curry. See design part A.
 - **Scorecards:** both (the betting-odds test and the real-stat targets) simulate games on fixed rosters with no
   front-office activity, and the game engine is unchanged, so neither can move. Not rerun.
 
+## Step 1 built: franchise icons stay (user: "Yes, icons first", 2026-11-30)
+
+A computer team does not trade its franchise icon unless he asks out.
+
+- **Who:** the game's existing icon (10+ seasons with the team, or 8 as its star, or a homegrown star with 7) who has
+  also been a star there (an 18-points-a-game season). In the seed-7 save: Curry, Jokić, Murray, Embiid, Tatum,
+  Booker, Lillard, Vučević (Bam Adebayo too, but Miami is the user's team). Not protected: Dwight Powell (an icon on
+  twelve Dallas seasons as a backup) and Draymond Green (fourteen seasons, never an 18-point scorer): both can still
+  be traded, at the usual price.
+- **Asking out:** a trade demand this season (the game's existing demand, which states its reason in the news) lifts
+  the protection for that player; his team then treats him like any other core player. The demand rule itself is
+  unchanged (it lives in the AI extension code another session owns).
+- **How:** icons count as "promised core" (`team_planning.core_commitment`), which trade searches, counter-offers and
+  trade blocks already skip. On top of that the trade evaluation refuses any return for one, overpay included, with
+  the reason "Stephen Curry is the franchise's icon; the owner will not trade him unless he asks out." The plan's
+  retool pick (the aging core player a falling team marks to move) skips icons. The user's own icons are the user's
+  call.
+- **Checked on the seed-7 save:** Miami's offers for Curry and Jokić are refused with that reason; an offer for Draymond
+  Green is judged as usual; with a trade demand on record Curry falls back to the ordinary core rule. With Golden State
+  forced to "exiting" and its first-year promise expired, the retool pick was Curry before and is Butler now.
+- **Cost:** the icon lookup is remembered per player, team and season (about 9 ms for the whole league the first time).
+  A simulated month: 30.6 s processor time (31.2 s before). Focused tests (trade, contract, free agency, extension,
+  team plan, AI, multi-team, later-season and retired-player modules): 594 pass, one skipped. Full suite not run.
+  13 tests in `tests/test_team_fit.py` (5 new for icons).
+
 ## Design v2 (after the user's direction, 2026-11-30; not built)
 
 The user's direction: no hard lines for the window. Project each team's best players forward (development, decline,
@@ -163,6 +188,15 @@ Four layers, each separate and visible:
   rising (entering); contending now or recently but falling with no later peak (exiting); no contending season in
   sight (rebuilding). Golden State: about contender level now, falling, so exiting. The deep-playoff-run and record
   guards stay.
+
+- **Importance tiers inside the team (user, 2026-11-30).** The same projection tells a team who matters to its
+  title chances, judged against the rest of its roster, not in a vacuum: how much its projected contender score drops
+  in the seasons it cares about if he leaves, given who else is there and who is coming. That gives tiers, for
+  example: long-term core, core for now, useful piece, replaceable. A tier decides who the team re-signs or extends
+  and how hard it pushes (how close to his asking price, how many years), and who it is willing to move. A good player
+  can be replaceable on a team with a better one at his spot; an ordinary one can be core where nobody else does his
+  job. Re-signing aggression feeds the contract walk-away price, which belongs to the contract-pricing work
+  (STAR-FA-PRICES): this task would supply the tier, that code would read it.
 
 ### 2. Strategy: what a team does about its window (new, separate from the label)
 
@@ -201,10 +235,11 @@ its oldest core player, the moment it reads "exiting".
 
 ### Build order (each step its own commit, checked over a few hands-off seasons)
 
-1. **Icons and owner loyalty in trades** (small; removes the risk that the label change shops Curry).
+1. **Icons and owner loyalty in trades** (built, see above).
 2. **Projected strength by season** (read-only first: a table of all 30 teams' contender scores over four seasons for
    the user to judge), then the labels from it.
-3. **Strategy choice** for exiting and rebuilding teams, shown in the game.
+3. **Importance tiers and strategy choice**: tiers from the projection (who re-signs and how hard), then the strategy
+   for exiting and rebuilding teams, shown in the game.
 4. **Timeline fit** in place of the age rules; overlap in the basketball fit.
 
 Speed: projections are rebuilt at the existing plan reviews (dates, roster changes, injuries), not daily; the fits

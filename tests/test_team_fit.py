@@ -4,6 +4,8 @@ import unittest
 from unittest.mock import patch
 
 from nba_gm_data import contract_ai as ca
+from nba_gm_data import franchise_ties
+from nba_gm_data import team_planning as tp
 from nba_gm_data import transactions as tx
 
 
@@ -71,6 +73,47 @@ class SigningFitTest(unittest.TestCase):
             score = ca.signing_fit_score(canonical, "team_gsw", BUTLER, BUTLER_VALUE)
         # 50 + (team fit 1.6 x 4) + 8 wing need - 4 (31+, entering) - 5 tax team. It was 19.4 before TEAM-FIT.
         self.assertAlmostEqual(score, 50 + 1.6 * 4 + 8 - 4 - 5, places=2)
+
+
+class FranchiseIconTest(unittest.TestCase):
+    """An AI team keeps a franchise icon who has been its star unless he asks out (team_planning.ICON_PROTECTION)."""
+
+    def league(self, demands=(), human=()):
+        save = {"meta": {"season": "2026-27"}, "franchise_ledger": {}, "incoming_rookies": [],
+                "league_events": [
+                    {"kind": "trade_demand", "date": "2026-11-02", "player_ids": list(demands)},
+                    {"kind": "trade_demand", "date": "2026-03-01", "player_ids": ["player_last_season"]},
+                ]}
+        return {"players": [{"id": "player_curry", "name": "Stephen Curry", "team_id": "team_gsw"}],
+                "_human_team_ids": list(human), "team_plans": {}, "meta": {"current_date": "2026-11-20"},
+                "_trade_planning_save": {"franchise_icons": tp.franchise_icon_source(save)}}
+
+    def kept(self, canonical, icon=True, star=True):
+        tp._ICON_MEMO.clear()
+        with patch.object(franchise_ties, "franchise_tie", return_value={"icon": icon, "star": star}):
+            return tp.franchise_icon_kept(canonical, "team_gsw", "player_curry")
+
+    def test_icon_who_starred_is_kept_and_counts_as_core(self):
+        canonical = self.league()
+        self.assertTrue(self.kept(canonical))
+        self.assertTrue(tp.core_commitment(canonical, "team_gsw", "player_curry"))
+        self.assertEqual(tp.franchise_icon_outgoing(canonical, "team_gsw", [{"kind": "player", "id": "player_curry"}]),
+                         "Stephen Curry")
+
+    def test_tenure_alone_is_not_enough(self):
+        self.assertFalse(self.kept(self.league(), star=False))
+        self.assertFalse(self.kept(self.league(), icon=False))
+
+    def test_a_trade_demand_this_season_lifts_it(self):
+        self.assertFalse(self.kept(self.league(demands=["player_curry"])))
+        self.assertEqual(tp.franchise_icon_source({"meta": {"season": "2026-27"}, "league_events": [
+            {"kind": "trade_demand", "date": "2026-03-01", "player_ids": ["player_curry"]}]})["trade_demand_ids"], [])
+
+    def test_the_users_own_icon_is_the_users_call(self):
+        self.assertFalse(self.kept(self.league(human=["team_gsw"])))
+
+    def test_without_the_save_view_nothing_is_protected(self):
+        self.assertFalse(tp.franchise_icon_kept({"players": []}, "team_gsw", "player_curry"))
 
 
 if __name__ == "__main__":

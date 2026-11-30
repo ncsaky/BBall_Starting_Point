@@ -1602,10 +1602,12 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
     from .trade_ownership import LEDGER_KEY, tenure_ledger_view
     canonical[LEDGER_KEY] = tenure_ledger_view(save)  # read-only for trade code; never written back from here
     attach_trade_market(canonical, save)
+    from .team_planning import franchise_icon_source
     canonical['_trade_planning_save'] = {
         'meta': {'season': active_season}, 'state': dict(save.get('state') or {}),
         'season_schedules': save.get('season_schedules') or {},
         'team_plans': canonical['team_plans'], 'health_states': save.get('health_states') or [],
+        'franchise_icons': franchise_icon_source(save),  # TEAM-FIT: icons an AI team won't trade
     }
     canonical['_human_team_ids'] = sorted(human_controlled_team_ids(save))
     canonical['_coach_rest_team_ids'] = coach_rest_team_ids(save)
@@ -2347,12 +2349,14 @@ def advance_lifecycle_to(
     events: list[dict[str, Any]] = []
 
     def planning_view(league: dict[str, Any]) -> dict[str, Any]:
+        from .team_planning import franchise_icon_source
         return {
             "meta": {"season": save_active_contract_season(save)},
             "state": dict(save.get("state") or {}),
             "season_schedules": save.get("season_schedules") or {},
             "team_plans": league["team_plans"],
             "health_states": save.get("health_states") or [],
+            "franchise_icons": franchise_icon_source(save),  # TEAM-FIT: icons an AI team won't trade
         }
 
     while cursor < target or (cursor == target and pending_games):

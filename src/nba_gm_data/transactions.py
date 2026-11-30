@@ -4983,6 +4983,8 @@ def evaluate_trade_for_team(
 ) -> TradeEvaluation:
     if canonical.get('_search_work_counts') is not None:
         canonical['_search_work_counts']['participant_team_calls'] += 1
+    from .team_planning import franchise_icon_outgoing
+    icon_name = franchise_icon_outgoing(canonical, perspective_team_id, outgoing_assets)
     if _calculation_cache is not None and perspective_team_id in _calculation_cache:
         if canonical.get('_search_work_counts') is not None:
             canonical['_search_work_counts']['within_proposal_calculation_hits'] += 1
@@ -5013,6 +5015,9 @@ def evaluate_trade_for_team(
         from .team_planning import core_commitment
         committed = any(a.get('kind') == 'player' and core_commitment(canonical, perspective_team_id, a.get('id')) for a in outgoing_assets)
         commitment_blocked = committed and net < max(12.0, outgoing*.20)
+        # TEAM-FIT: no return buys a franchise icon who has not asked out (team_planning.ICON_PROTECTION).
+        if icon_name:
+            commitment_blocked = True
         if commitment_blocked:
             accepted = False
         premium_issue = premium_return_issue(canonical, perspective_team_id, incoming_assets, outgoing_assets)
@@ -5045,7 +5050,10 @@ def evaluate_trade_for_team(
         decision = "illegal_reject"
     reasons = []
     champions = False
-    if commitment_blocked:
+    if commitment_blocked and icon_name:
+        reasons.append(f'Core commitment: {icon_name} is the franchise\'s icon; the owner will not trade him unless he '
+                       'asks out.')
+    elif commitment_blocked:
         from .team_planning import title_promise
         champions = title_promise(canonical, perspective_team_id)
         reasons.append('Core commitment: as champions they are keeping this core together, and this return is not '
@@ -5085,7 +5093,8 @@ def evaluate_trade_for_team(
         decision_reasons=reasons,
         notes=(
             evaluation_notes(canonical, perspective_team_id, net, threshold, strategic, personality, legality, accepted=accepted)
-            + ((' Core commitment: an ordinary return does not break up a champion core.' if champions
+            + ((f' Core commitment: {icon_name} is the franchise icon and has not asked out.' if icon_name
+                else ' Core commitment: an ordinary return does not break up a champion core.' if champions
                 else ' Core commitment: ordinary return does not justify breaking the current trial window.')
                if commitment_blocked else '')
             + (f' {premium_issue}' if premium_issue else '')
