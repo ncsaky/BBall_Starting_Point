@@ -146,6 +146,8 @@ Settings > Game, and on the new-save screen: **Owner and job security, On or Off
 5. **Fired and rehired**: send-off, between jobs, offers, the move.
 6. **Hot-seat behaviour** (composure), then approaches from other teams.
 
+The owner judges you on expected wins, so those must come from the engine the save runs on. Stage 2 is being readied to become the main engine (S2-READINESS, merged 2026-11-29) and its win totals spread differently (Oklahoma City 76-6 in its first season), so the plan targets and meter steps need checking on both engines.
+
 Steps 2 and 5 change what AI teams do or how saves work, so they need the full test suite and a multi-season hands-off run. Step 6 changes AI trades and needs the trade checks.
 
 ## Choices for the user

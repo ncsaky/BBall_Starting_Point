@@ -752,19 +752,44 @@ def coaches_on_date(context: dict[str, Any], coach_by_team: dict[str, CoachRatin
 # Game engines the scorecards can choose between (Stage 2 seam). Normal gameplay always runs DEFAULT_ENGINE.
 DEFAULT_ENGINE = "current"
 ENGINES = ("current", "stage2")
-# Research-only switch for a save's own games (S2-MULTISEASON): set NBA_GM_SAVE_ENGINE=stage2 in the environment of a
-# test run (never the GUI) and every game a save plays (daily games, play-in and playoffs) uses that engine. Unset or
-# empty means today's engine, so normal gameplay is untouched. Not shown or stored anywhere in the save.
+# The engine a save's own games use (daily games, play-in and playoffs), in this order (S2-READINESS):
+# 1. NBA_GM_SAVE_ENGINE in the environment (research runs and playtest servers; wins over everything);
+# 2. the engine the save recorded when it was created (meta.game_engine);
+# 3. today's engine, for a save that recorded none.
+# A new save records NEW_SAVE_ENGINE (or the environment's choice) only when it is not today's engine, so saves made
+# on today's engine are unchanged. Making Stage 2 the main engine is NEW_SAVE_ENGINE = "stage2".
 SAVE_ENGINE_ENV = "NBA_GM_SAVE_ENGINE"
+SAVE_ENGINE_FALLBACK = "current"
+NEW_SAVE_ENGINE = "current"
 
 
-def save_game_engine() -> str:
-    """The engine a save's season loop plays its games with: DEFAULT_ENGINE unless the research switch says otherwise."""
-    import os
-    engine = (os.environ.get(SAVE_ENGINE_ENV) or "").strip() or DEFAULT_ENGINE
+def _checked_engine(engine: str, where: str) -> str:
     if engine not in ENGINES:
-        raise ValueError(f"{SAVE_ENGINE_ENV}={engine!r} is not an engine; choose one of {', '.join(ENGINES)}")
+        raise ValueError(f"{where}={engine!r} is not an engine; choose one of {', '.join(ENGINES)}")
     return engine
+
+
+def save_game_engine(save: Any = None) -> str:
+    """The engine a save's season loop plays its games with (see the order above). save=None: the environment's
+    choice, else today's engine."""
+    import os
+    env = (os.environ.get(SAVE_ENGINE_ENV) or "").strip()
+    if env:
+        return _checked_engine(env, SAVE_ENGINE_ENV)
+    recorded = ((save or {}).get("meta") or {}).get("game_engine") if isinstance(save, dict) else None
+    if recorded:
+        return _checked_engine(str(recorded), "the save's game_engine")
+    return SAVE_ENGINE_FALLBACK
+
+
+def new_save_game_engine(requested: str | None = None) -> str:
+    """The engine a save being created should record: an explicit request, else the environment's choice, else
+    NEW_SAVE_ENGINE."""
+    import os
+    if requested:
+        return _checked_engine(str(requested), "game_engine")
+    env = (os.environ.get(SAVE_ENGINE_ENV) or "").strip()
+    return _checked_engine(env, SAVE_ENGINE_ENV) if env else NEW_SAVE_ENGINE
 
 
 def sim_game(root: str | Path, game_id: str, mode: str = "replay-real-minutes", seed: int = 1) -> SimGameResult:
