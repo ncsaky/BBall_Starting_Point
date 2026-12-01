@@ -113,41 +113,73 @@ No player skipped steps in either season: sharp monthly drops only come from thi
 - Tyrese Proctor's page has the Talk button, and "Tell him to earn it" closes his talk with "He's heard you."
 - Fixed along the way: "He plays 0" in the preseason (now the coach's planned minutes), the name shown twice, a window too wide, a button running under the ratings, and a line quoting numbers that didn't support him.
 
-## Slice 4: when one of your players asks for a trade (built 2026-12-01 overnight, in review, not approved)
+## Slice 4: when one of your players asks for a trade (built 2026-12-01 overnight, reworked on the user's answers; in review, not approved)
 
-Built on the overnight coordinator's request; the user approves slices one at a time and has not approved this one.
+Built on the overnight coordinator's request, then reworked the same night on the user's answers to the first version
+("a difficult player may sit out more than 5 games ... it should have realistic cap impacts ... ignoring the player's
+trade request should not be an option"). The user approves slices one at a time and has not approved this one.
 
 **What changed for the game**
 
-- **A trade request now has answers** in the same conversation:
-  - **Agree to move him**: a promise to trade him by his date. A trade keeps it. If he's still there after the date, it's broken; a difficult player then starts refusing to play.
-  - **Talk him down**: only while the request is still private. You make one of the promises that fit his complaint (minutes, a starting spot, talks, help, looking into the coach). The request ends and he waits to see it kept.
-  - **Tell him he's under contract**: what follows depends on his ego:
-    - a professional plays on;
-    - an ordinary player sulks (teammates' confidence slips a little each month);
-    - a difficult player **refuses to play**: he sits out 5 games now and 5 more each month while it lasts. Each of those months costs team morale and every teammate's confidence, and the news says so ("James Harden is refusing to play for Cleveland.").
-- **Ignoring a request costs too.** If you never answer a difficult player and his date passes with him still on the team, he starts refusing to play.
-- **Suspend him (7 games)** once he is refusing to play:
-  - the locker room steadies (team morale up);
-  - he and his agency take it badly;
-  - he doesn't drain the room while suspended.
-- **Sitting out is availability, not ability.** It goes through the same list as your own "rest him" control, so he is simply out of the lineup and plays at full ratings when he returns. The rest control can't cancel a sit-out ("He is refusing to play."); it can lift a suspension. A trade ends both.
-- **The trade price:** AI teams pay 8% less for your player who has asked out in public, and 18% less while he refuses to play. This sits beside their existing discount for an injured player. Other teams' players are not affected yet (slice 7).
+- **A trade request must be answered.** When one of your players asks out, the game stops: the to-do list's top row turns red ("Answer a trade request") and the main button opens his talk. Pressing Sim says "James Harden has asked to be traded. Answer him before going on." until you do. (Scripted seasons and the two scorecards never stop for it, so a hands-off team is never held up; with no "ignored" path, an unanswered request in a script costs nothing.)
+- **The answers:**
+  - **Agree to move him**: a promise to trade him by his date. A trade keeps it; if he is still there after the date, it is broken, and a difficult player then starts refusing to play.
+  - **Talk him down**: only while the request is private, by making one of the promises that fit his complaint.
+  - **Tell him he's under contract**: a professional plays on; an ordinary player sulks in public (teammates' confidence slips a little each month); a difficult player refuses to play.
+  - **Change your mind**: "Agree to move him" stays open after a no, and agreeing ends a holdout (he plays while you look for a deal).
+- **How long a difficult player refuses to play depends on how difficult he is**, from his personality and mood (no dice):
+  - the most difficult (outspoken as well, and his overall mood 40 or lower) **holds out until he is traded** or the situation changes (you agree, or he calms down): "James Harden says he will not play for Cleveland again." (Simmons 2021-22, Harden 2023, Butler 2025);
+  - other difficult players sit out 5 games, then 5 more each month while it lasts.
+  - Either way, each month costs team morale and every teammate's confidence.
+- **Suspend him (7 games, without pay)** steadies the room (team morale up), costs you a step with his agency, and his reaction is his personality: a quieter player comes back ("Fine. I'll play until you find a deal."), an outspoken one digs in ("This changes nothing. Trade me.") and goes back to refusing when it ends.
+- **Pay and the cap:**
+  - A suspension docks **1/110 of his salary per game** (the league's rule).
+  - During a holdout you can choose to **dock his pay while he sits out** (the same rate). The talk shows "Pay docked so far".
+  - The team keeps the money, and its **luxury-tax payroll drops by the docked pay** (it comes off the payroll recorded for the tax when the postseason starts).
+  - The salary cap figure is unchanged.
+- **Sitting out is availability, not ability.** It goes through the same list as your own "rest him" control: he is out of the lineup and plays at full ratings when he returns. The rest control can't cancel a refusal to play ("He is refusing to play."); a trade ends it.
+- **The trade price:** AI teams pay **12% less** for your player who has asked out in public, **25% less** while he refuses to play (raised from 8% and 18% after the worked examples below). Other teams' players are not affected yet (slice 7).
+
+**Worked examples** (a new Cleveland save; the average of what the Lakers, Knicks and Rockets value each player at, on the trade AI's scale, where a typical first-round pick is worth about 61):
+
+| Player | Salary | Normal | Asked out publicly (12% off) | Refusing to play (25% off) | What the discount is worth |
+|---|---|---|---|---|---|
+| Donovan Mitchell | $50.1M | 106.8 | 94.0 | 80.1 | about a fifth of a first-round pick, then about two-fifths |
+| Evan Mobley | $50.1M | 98.6 | 86.8 | 74.0 | a fifth, then two-fifths |
+| Jarrett Allen | $28.0M | 83.4 | 73.4 | 62.6 | a sixth, then a third |
+| James Harden | $30.6M | 56.1 | 49.4 | 42.1 | a ninth, then a quarter |
+| Sam Merrill | $9.2M | 15.9 | 14.0 | 11.9 | small either way |
+
+At the first rates (8% and 18%) a star asking out cost the seller only about a seventh of a first-round pick, light next to how Butler's (2025) and Lillard's (2023) returns were judged at the time, so they were raised.
 
 **Checked:**
-- In a real game: on a Cleveland test save, James Harden (hand-set as difficult) asked out and was refused. He sat out opening night, with 4 games left on his sit-out and the news item written.
-- On the game screen: his talk shows "He is refusing to play: 4 more games." and the one answer left, "Suspend him (7 games)"; suspending answers "You're suspended for 7 games." and the note turns to "Suspended: 7 more games."
-- Fixed on the way: the "is his complaint fair" line said "he is down for 0" during a sit-out, so it is left out of trade-request talks.
+- **In a real game:** on a Cleveland test save, Harden (hand-set as difficult) was refused and sat out opening night.
+- **On the screen (a test save with Harden's request unanswered):**
+  - the red to-do row and the "Answer a trade request" main button open his talk;
+  - the sim refuses to go on until he is answered, and goes on after;
+  - after "under contract" the talk offers agree, dock his pay, and suspend.
 
-**Hands-off runs:** in a scripted season, a difficult player on the hands-off team whose public request goes unanswered past its date will sit out games. That needs a public request from a difficult player on that one team, which is rare at the tuned rates (about 2 star requests a season league-wide). It is noted here because the betting and real-stat scorecards run hands-off; Settings > Players speak up turns it off.
+**Where it lives:**
+- Engine:
+  - `player_talks.py`: answers, holdouts, suspension reactions, docking, the list of unanswered requests;
+  - `player_people.py`: asked-out marks and discount, the switch the game's sim turns on;
+  - `save.py`: the stop, the to-do count, the monthly call, the league-view marks;
+  - `app_actions.py`: the game's sim stops for requests, the rest guard;
+  - `transactions.py`: the discount, three lines beside the injury discount;
+  - `trade_tax.py`: the tax payroll less docked pay;
+  - `health.py`: the rest list shows the reason.
+- Screen: `gui/app-sim.js`, `gui/app-clipboard.js` and `gui/app-player-card.js` (the sim buttons say "interactive"); `gui/progress.js` (red row, main button); `gui/player-talk.js` and `.css`.
+- Tests: 13 request tests in `tests/test_player_talks.py`, 1 browser test.
 
-**Where it lives:** `player_talks.py` (request answers, sit-outs, suspension, the monthly request check), `player_people.py` (the asked-out marks and discount), `save.py` (the monthly call; the marks copied into the league view the trade AI reads), `transactions.py` (the discount, three lines beside the injury discount), `health.py` (the rest list shows the sit-out's reason), `app_actions.py` (the rest control can't cancel a sit-out), `gui/player-talk.js` and `.css` (the note line). Tests: 9 new engine tests and 1 new browser test.
-
-**Choices left for the user** (in `overnight-questions-2026-12-01.md`, question 6): sit-out length, whether a suspension costs pay, the discount sizes, and whether ignoring a request should count like a "no".
+**Choices I made that the user may want to change** (added to `overnight-questions-2026-12-01.md`, question 7):
+- "the most difficult" = difficult and outspoken, with his overall mood at 40 or lower;
+- after a suspension, an outspoken player digs in and a quieter one comes back;
+- a holdout's docking is charged for each stretch (or a month at a time while open-ended);
+- the cap figure stays while the tax payroll drops.
 
 ## Resume state
 
-- 2026-12-01 (overnight): slice 4 built, main merged in (slice 3, free-agent prices, Hall of Fame), focused and browser tests pass; full suite sent to Azure (job pap-slice4). Not approved, not merged.
+- 2026-12-01 (overnight): slice 4 built, then reworked on the user's answers (required answer, holdouts by difficulty, suspension reactions, docked pay, discounts 12%/25%). Main merged in; focused and browser tests pass; full suite on Azure. Not approved, not merged.
 
 - 2026-12-01: slice 3 built on the coordinator's word; main merged in before building; tests: 13 engine, 526 browser pass, quick suite below. Board row to review; not merged.
 
