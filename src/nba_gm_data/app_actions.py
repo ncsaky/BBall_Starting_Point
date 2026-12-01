@@ -308,7 +308,7 @@ BETWEEN_JOBS_BLOCKED = {
 MUTATING_ACTIONS = {
     "owner_choose_plan",
     "job_offer_answer",
-    "job_mode",
+    "job_skip_ahead",
     "advance_save",
     "advance_re_signing",
     "advance_free_agency",
@@ -662,8 +662,9 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return owner_choose_plan_action(canonical, save_path, payload)
     if action == "job_offer_answer":
         return job_offer_answer_action(canonical, save_path, payload)
-    if action == "job_mode":
-        return job_mode_action(canonical, save_path, payload)
+    if action == "job_skip_ahead":
+        from .job_market import skip_ahead
+        return skip_ahead(root, canonical, save_path, dispatch_save_action, int(payload.get("seed") or 1))
     if action == "player_outlook":
         return player_outlook_payload(canonical, save_path, str(payload.get("player_id") or ""))
     if action == "dashboard_trends":
@@ -2805,21 +2806,6 @@ def job_offer_answer_action(canonical: dict[str, Any], save_path: Path, payload:
         write_save(save_path, save)
         invalidate_read_cache(save_path)
     return result
-
-
-def job_mode_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
-    """Between jobs: 'watch' (the normal sim buttons) or 'skip' (the next sim runs until an offer arrives)."""
-    mode = str(payload.get("mode") or "")
-    if mode not in {"watch", "skip"}:
-        raise AppActionError("Choose watch or skip.")
-    save = ensure_league_save_defaults(load_save(save_path), canonical)
-    state = (save.get("meta") or {}).get("out_of_work")
-    if not state:
-        return {"status": "blocked", "reason": "You have a job."}
-    state["mode"] = mode
-    write_save(save_path, save)
-    invalidate_read_cache(save_path)
-    return {"status": "updated", "mode": mode}
 
 
 def general_managers_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:

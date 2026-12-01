@@ -103,7 +103,7 @@ def release_user_team(save: dict[str, Any], reason: str, how: str = "fired") -> 
     today = _today(save)
     removed = clear_human_settings(save, team_id) if team_id else {}
     meta["out_of_work"] = {"since": today, "from_team_id": team_id, "how": how, "reason": reason, "offers": [],
-                           "declined": [], "mode": "watch"}
+                           "declined": []}
     from .general_managers import USER_PERSON_ID, store
     value = store(save)
     if value is not None and team_id:
@@ -363,5 +363,78 @@ def offers_view(save: dict[str, Any], canonical: dict[str, Any]) -> dict[str, An
                      "best_players": [{"id": p["id"], "name": p.get("name")} for p in roster[:5]]})
     others = [{"team": _abbrev(o["team_id"]), "status": o["status"]} for o in state.get("offers") or [] if o.get("status") != "open"]
     return {"since": state.get("since"), "from_team": _abbrev(state.get("from_team_id")), "reason": state.get("reason"),
-            "send_off": state.get("send_off"), "offers": rows, "past_offers": others, "mode": state.get("mode"),
+            "send_off": state.get("send_off"), "offers": rows, "past_offers": others,
             "reputation": user_reputation(save), "floor_in_days": max(0, FLOOR_DAYS - _days(state.get("since") or _today(save), _today(save)))}
+
+
+# ------------------------------------------------------------------------------------------- skip ahead ----
+
+SKIP_MAX_DAYS = 400
+SKIP_MAX_STEPS = 120
+
+
+def skip_step(save: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """The next sim step with no team to run (the hands-off runner's choices, scripts/overnight_market_health.py)."""
+    from .offseason_calendar import offseason_dates
+    from .save import draft_completed_for_year, postseason_exit_required, season_start_year_from_date, trade_deadline_date
+    current = _today(save)
+    phase = (save.get("state") or {}).get("phase")
+    end_year = int(str((save.get("meta") or {}).get("season") or "2026")[:4]) + 1
+    if postseason_exit_required(save):
+        return "advance_save", {"postseason_exit": True}
+    if phase in {"play_in", "playoffs"}:
+        return "advance_save", {"postseason_sim": "all", "postseason_confirmed": f"{end_year}-04-13"}
+    if phase == "draft_lottery":
+        if (save.get("draft_orders") or {}).get(str(end_year)):
+            return "advance_save", {"draft_enter": True}
+        return "draft_reveal_lottery", {"year": str(end_year)}
+    if phase == "draft":
+        if draft_completed_for_year(save, end_year):
+            return "advance_save", {"to_date": offseason_dates(end_year)["after_draft"]}
+        return "draft_sim_all", {"year": str(end_year)}
+    if phase == "re_signing":
+        return "advance_re_signing", {"mode": "open_market"}
+    if phase == "free_agency":
+        done = (save.get("free_agency_state") or {}).get("status") == "completed"
+        return "advance_free_agency", {"mode": "end" if done else "day", "follow_advice": True}
+    if phase == "training_camp":
+        if current >= f"{end_year}-09-01":
+            return "advance_save", {"next_event": True}
+        return "advance_save", {"to_date": f"{current[:4]}-10-01"}
+    target = _plus(current, 31)
+    start = season_start_year_from_date(current)
+    deadline = trade_deadline_date(start)
+    payload: dict[str, Any] = {}
+    if current == deadline:
+        payload["trade_deadline_confirmed"] = current
+    boundaries = [d for d in (deadline, f"{start + 1}-04-13") if d > current]
+    payload["to_date"] = min([target, *boundaries])
+    return "advance_save", payload
+
+
+def skip_ahead(root: Any, canonical: dict[str, Any], save_path: Any, dispatch: Any, seed: int) -> dict[str, Any]:
+    """Between jobs, 'skip ahead': play the league on until a team calls (or SKIP_MAX_DAYS pass). ``dispatch`` is
+    app_actions.dispatch_save_action (each step is an ordinary sim action)."""
+    from .save import ensure_league_save_defaults, load_save
+    steps, started = 0, None
+    while steps < SKIP_MAX_STEPS:
+        save = ensure_league_save_defaults(load_save(save_path), canonical)
+        state = out_of_work(save)
+        if not state:
+            return {"status": "hired", "steps": steps}
+        started = started or _today(save)
+        if _live_offers(save):
+            return {"status": "offer", "steps": steps, "current_date": _today(save)}
+        if _days(started, _today(save)) >= SKIP_MAX_DAYS:
+            return {"status": "limit", "steps": steps, "current_date": _today(save)}
+        action, payload = skip_step(save)
+        before = (_today(save), (save.get("state") or {}).get("phase"))
+        dispatch(action, {**payload, "seed": seed}, root, canonical, save_path)
+        after_save = load_save(save_path)
+        if (_today(after_save), (after_save.get("state") or {}).get("phase")) == before and action == "advance_save":
+            return {"status": "stuck", "steps": steps, "action": action, "current_date": before[0]}
+        steps += 1
+        from .simulation_progress import simulation_stop_requested
+        if simulation_stop_requested():
+            return {"status": "stopped", "steps": steps, "current_date": _today(after_save)}
+    return {"status": "limit", "steps": steps}

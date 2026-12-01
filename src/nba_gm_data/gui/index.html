@@ -30,7 +30,7 @@
     <link rel="stylesheet" href="/popups.css?v=polish-d28" />
     <link rel="stylesheet" href="/popups-game.css?v=polish-d28" />
     <link rel="stylesheet" href="/record-book.css?v=record-1" />
-    <link rel="stylesheet" href="/executives.css?v=exec-1" />
+    <link rel="stylesheet" href="/executives.css?v=exec-2" />
   </head>
   <body class="unified-terminal-ui">
     <div id="app">
@@ -159,6 +159,11 @@
                     <option value="fantasy_draft">Fantasy Draft</option>
                   </select></label>
                   <label><span>Save name <small>Optional</small></span><input id="saveName" placeholder="My League" /></label>
+                  <label><span>Your name <small>Optional</small></span><input id="gmName" maxlength="40" placeholder="You" /></label>
+                  <label><span>Owner and job security</span><select id="ownerJobSelect" title="Your owner's plan, a job-security meter and being fired">
+                    <option value="on">On</option>
+                    <option value="off">Off</option>
+                  </select></label>
                 </div>
                 <button id="createSave" class="ui-command startup-primary-action">Create New Save</button>
               
@@ -221,7 +226,7 @@
     <script src="/news-page.js?v=polish-d28" defer></script>
     <script src="/trade-history.js?v=regrades-2" defer></script>
     <script src="/record-book.js?v=record-1" defer></script>
-    <script src="/executives.js?v=exec-1" defer></script>
+    <script src="/executives.js?v=exec-3" defer></script>
     <script src="/home-front.js?v=people-4" defer></script>
     <script src="/player-career.js?v=polish-d28" defer></script>
     <script src="/trade-market.js?v=polish-d28" defer></script>
@@ -238,7 +243,7 @@
     <script src="/body-outlines.js?v=polish-d28" defer></script>
     <script src="/arena.js?v=polish-d28" defer></script>
     <script src="/contract-talks.js?v=talks-4" defer></script>
-    <script src="/app.js?v=polish-d35" defer></script>
+    <script src="/app.js?v=exec-1" defer></script>
     <script src="/app-tutorial.js?v=people-3" defer></script>
     <script src="/app-sim.js?v=recap-1" defer></script>
     <script src="/app-sim-watch.js?v=recap-1" defer></script>

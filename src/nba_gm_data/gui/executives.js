@@ -12,6 +12,7 @@
   const VIEWS = [["job", "Your Job"], ["league", "General Managers"], ["candidates", "Candidates"], ["changes", "Changes"], ["awards", "Executive of the Year"]];
   const ui = {view: "job", person: "", sorts: {}};
   let job = null;
+  let skipping = "";
   let data = null;
   let dataKey = "";
   let asking = false;
@@ -55,9 +56,9 @@
       : {key, direction: column.first || (column.type === "text" ? "asc" : "desc")};
   }
 
-  const nameCol = {key: "name", label: "General Manager", type: "text", name: true, value: (row) => row.name,
+  const nameCol = {key: "name", label: "General Manager", type: "text", name: true, width: 180, value: (row) => row.name,
     cell: (row) => `<span class="rb-person"><span class="rb-name">${esc(row.name)}${row.user ? ' <em class="ex-you">You</em>' : ""}</span></span>`};
-  const repCol = {key: "reputation", label: "Reputation", value: (row) => row.reputation, cell: (row) => `<span class="ex-rep"><b>${Number(row.reputation).toFixed(0)}</b> ${esc(row.reputation_words || "")}</span>`, width: 230};
+  const repCol = {key: "reputation", label: "Reputation", value: (row) => row.reputation, cell: (row) => `<span class="ex-rep" title="${esc(row.reputation_words || "")}"><b>${Number(row.reputation).toFixed(0)}</b></span>`, width: 84};
   const TABLES = {
     league: () => [
       {key: "rank", label: "#", first: "asc", value: (row) => row.rank, cell: (row) => esc(row.rank), width: 40},
@@ -66,7 +67,6 @@
       {key: "years", label: "Years", value: (row) => row.seasons_in_job, cell: (row) => `${esc(row.seasons_in_job)}${row.since_known ? "" : "+"}`, width: 58},
       {key: "record", label: "Record", value: (row) => row.career?.wins, cell: (row) => record(row.career), width: 76},
       {key: "gap", label: "Vs exp.", value: (row) => row.career?.gap_per_season, cell: (row) => signed(row.career?.gap_per_season), width: 64},
-      {key: "series", label: "Series", value: (row) => row.career?.series_wins, cell: (row) => esc(row.career?.series_wins ?? 0), width: 58},
       {key: "titles", label: "Titles", value: (row) => row.career?.titles, cell: (row) => esc(row.career?.titles ?? 0), width: 54},
       repCol,
     ],
@@ -156,7 +156,8 @@
     return `${section("Between jobs", `<p>Fired by ${esc(out.from_team)} on ${esc(out.since)}: ${esc(out.reason)}.</p>
         ${sendOff.seasons ? `<p>Your record there: ${sendOff.wins}–${sendOff.losses} over ${sendOff.seasons} season${sendOff.seasons === 1 ? "" : "s"}${sendOff.titles ? `, ${sendOff.titles} title${sendOff.titles === 1 ? "" : "s"}` : ""}.</p>` : ""}
         <p>Reputation ${Number(out.reputation).toFixed(0)}. ${out.floor_in_days ? `A team will call within ${out.floor_in_days} days at most.` : "A team will call soon."}</p>
-        <div class="rb-pill" role="tablist"><button type="button" role="tab" data-ex-mode="watch" aria-selected="${out.mode !== "skip"}">Watch the league</button><button type="button" role="tab" data-ex-mode="skip" aria-selected="${out.mode === "skip"}">Skip ahead</button></div>`, " is-side")}
+        <p>Watch the league with the usual sim buttons, or skip ahead: the league plays on until a team calls.</p>
+        <button type="button" class="ui-command" data-ex-skip>${skipping ? "Stop" : "Skip ahead"}</button>`, " is-side")}
       ${section("Offers", offers ? `<ul class="ex-offers">${offers}</ul>` : `<p class="rb-none">No offers yet. Jobs open when general managers are fired or retire, mostly from April to June.</p>`, " is-fill is-scroll")}`;
   }
   function jobView() {
@@ -206,6 +207,31 @@
     }).catch(() => { failedKey = key; }).finally(() => { asking = false; paint(); });
   }
 
+  // Skip ahead: one streamed request (job_market.skip_ahead) that plays the league on until a team calls; Stop ends it at
+  // the end of the day like the sim's own Stop.
+  async function skip() {
+    if (skipping) {
+      fetch("/api/action", {method: "POST", mode: "same-origin", headers: await call("apiHeaders", "cancel_simulation"),
+        body: JSON.stringify({action: "cancel_simulation", payload: {simulation_id: skipping}})}).catch(() => {});
+      return;
+    }
+    skipping = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    paint();
+    try {
+      const result = await call("action", "job_skip_ahead", {...(call("savePayload") || {}), seed: 1}, {progress: () => {}, simulationId: skipping});
+      const words = {offer: "A team has called.", limit: "No call yet.", stopped: "Stopped.", stuck: "The league could not move on; use the sim buttons."};
+      if (result?.status) call("showToast", words[result.status] || result.status);
+    } catch (error) {
+      call("showToast", error?.message || "Skipping ahead failed.", true);
+    } finally {
+      skipping = "";
+      dataKey = "";
+      failedKey = "";
+      await call("refreshHome");
+      refresh();
+    }
+  }
+
   if (typeof document !== "undefined") {
     document.addEventListener("click", (event) => {
       const hit = (name) => event.target.closest?.(`.ex [${name}]`);
@@ -223,8 +249,7 @@
       if (accept) { send("job_offer_answer", {team_id: accept.dataset.exAccept, accept: true}); return; }
       const decline = hit("data-ex-decline");
       if (decline) { send("job_offer_answer", {team_id: decline.dataset.exDecline, accept: false}); return; }
-      const mode = hit("data-ex-mode");
-      if (mode) send("job_mode", {mode: mode.dataset.exMode});
+      if (hit("data-ex-skip")) { skip(); }
     });
     let frame = 0;
     const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(refresh); });
