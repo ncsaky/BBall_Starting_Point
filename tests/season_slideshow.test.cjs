@@ -29,6 +29,10 @@ test('every recap and outlook slide renders its data', () => {
     standings: {conferences: {East: [{rank: 1, team: team('BOS'), wins: 60, losses: 22, result_label: 'Won the title', is_user: true}], West: []}},
     awards: {awards: [{label: 'Sixth Man of the Year', criteria: 'Came off the bench', player: player('Bench Scorer'), detail: 'Off the bench in 60 games'}],
              all_nba: [{label: 'All-NBA First Team', players: [{...player('Star'), team_abbrev: 'DEN'}]}]},
+    more_awards: {coach_label: 'Coach of the Year', coach_criteria: 'Wins above expectation',
+                  coach: {name: 'Rick Carlisle', headshot_url: '', team: team('IND'), detail: '52-30: 10 wins per 82 games above the 42 expected of his roster.'},
+                  teams: [{criteria: 'Ten defenders', rows: [{label: 'All-Defensive First Team', players: [{...player('Stopper'), team_abbrev: 'ATL'}]}]},
+                          {criteria: 'Ten rookies', rows: [{label: 'All-Rookie First Team', players: [{...player('Rookie Star'), team_abbrev: 'MEM'}]}]}]},
     leaders: {categories: [{label: 'Screen assists', rows: [{name: 'Screener', team_abbrev: 'MEM', per_game: 5.3}]}]},
     your_season: {team: team('GSW'), record: '35-47', result_label: 'Missed the playoffs', conference_rank: 13, conference: 'West', stats: [{label: 'Wins', value: 35, rank: 23}],
                   team_mvp: player('Leader'), team_mvp_why: 'The most on-court value times minutes'},
@@ -52,7 +56,7 @@ test('every recap and outlook slide renders its data', () => {
     storylines: {items: [{title: 'Youth movement', text: 'Spurs have the best young group.'}]},
     injuries: {players: [{...player('Hurt Star'), team: team('HOU'), injury: 'ankle sprain', games: 35, return_date: '2028-01-11'}]},
   };
-  const expected = {champion: 'Finals MVP', standings: 'Won the title', awards: 'Off the bench in 60 games', leaders: 'Screener', your_season: '13th in the West',
+  const expected = {champion: 'Finals MVP', standings: 'Won the title', awards: 'Off the bench in 60 games', more_awards: 'Rookie Star', leaders: 'Screener', your_season: '13th in the West',
                     trades: 'After the trade: 29 G', coaching: 'Rides his stars', free_agents: '$23.9M', look_ahead: 'belongs to Utah Jazz', power: '▲2',
                     continuity: 'Newcomer (1500)', leaders_revisited: 'aria-label="moved to"', your_team: 'Rim Protector', team_profile: '$9.8M', contracts: 'Extend Me',
                     prospects: 'No. 4', storylines: 'Youth movement', injuries: 'games out'};
@@ -60,6 +64,11 @@ test('every recap and outlook slide renders its data', () => {
     const markup = RENDER[key]({key, ...slide});
     assert.ok(markup.includes(expected[key]), `${key} is missing ${expected[key]}`);
   }
+  const more = RENDER.more_awards({key: 'more_awards', ...slides.more_awards});
+  for (const text of ['Coach of the Year', 'Rick Carlisle', 'above the 42 expected', 'All-Defensive First Team', 'Stopper', 'All-Rookie First Team']) {
+    assert.ok(more.includes(text), `more_awards is missing ${text}`);
+  }
+  assert.match(RENDER.more_awards({key: 'more_awards', coach_label: 'Coach of the Year', teams: []}), /No head coach met/);
   assert.match(RENDER.continuity({rows: slides.continuity.rows, legend: {}}), /ss-kept" style="width:70%"[\s\S]*ss-injured" style="width:5%"[\s\S]*ss-gone" style="width:25%"/);
   // The bar speaks for itself: no "% kept · +N new" text and no repeated source line (playtest 2026-11-22).
   assert.doesNotMatch(RENDER.continuity({rows: slides.continuity.rows, legend: {}, note: 'Source'}), /kept ·|had no NBA minutes|ss-source/);
