@@ -69,7 +69,7 @@ PART_LABELS = {"ankle": "Ankle", "knee": "Knee", "back": "Back", "hamstring": "H
 @lru_cache(maxsize=4)
 def _load(path: str) -> dict[str, Any] | None:
     p = Path(path)
-    return json.loads(p.read_text()) if p.exists() else None
+    return json.loads(p.read_text()) if path and p.is_file() else None
 
 
 # Local only (per-player Basketball Index evidence, plus the public 2023-24 to 2025-26 injuries and illnesses the tracker
@@ -89,15 +89,52 @@ def _load_with_evidence(path: str, evidence_path: str) -> dict[str, Any] | None:
     return {**model, **{k: v for k, v in evidence.items() if k not in EVIDENCE_SUMMARY_KEYS}}
 
 
+def main_checkout(root: str | Path) -> Path | None:
+    """The main checkout of the git repository whose linked worktree `root` is, or None. A worktree's `.git` is a file
+    pointing at <main>/.git/worktrees/<name>."""
+    marker = Path(root) / ".git"
+    try:
+        text = marker.read_text(encoding="utf-8").strip() if marker.is_file() else ""
+    except OSError:
+        return None
+    if not text.startswith("gitdir:"):
+        return None
+    gitdir = Path(text[len("gitdir:"):].strip())
+    if not gitdir.is_absolute():
+        gitdir = (Path(root) / gitdir).resolve()
+    return gitdir.parent.parent.parent if gitdir.parent.name == "worktrees" else None
+
+
+def evidence_file(root: str | Path) -> Path | None:
+    """The newest real-injury evidence file under `root`, else under the main checkout when `root` is a git worktree.
+
+    The evidence is local only (Basketball Index data stays on this machine, so it is git-ignored) and a worktree has no
+    copy. Before this lookup a run from a worktree silently played with no real injury history: the 2026-11-29
+    ten-season run drew 29 injuries a team that cost a game in its first season (real 40.5-45.6) and its injury-prone
+    stars stayed healthy, climbing back to the real rate only as the game's own injuries built a history
+    (S2-MVP-INJURIES, 2026-12-01)."""
+    for base in (Path(root), main_checkout(root)):
+        if base is None:
+            continue
+        for name in (EVIDENCE_FILE, *FALLBACK_EVIDENCE_FILES):
+            if (base / name).is_file():
+                return base / name
+    return None
+
+
+_WARNED_NO_EVIDENCE: set[str] = set()
+
+
 def load_model(root: str | Path | None = None) -> dict[str, Any] | None:
     """The fitted model, plus real players' injury history/forecasts/recovery speed when the local evidence file exists."""
     root = Path(root) if root is not None else _PACKAGE_ROOT
-    evidence = root / EVIDENCE_FILE
-    for fallback in FALLBACK_EVIDENCE_FILES:
-        if evidence.exists():
-            break
-        evidence = root / fallback
-    return _load_with_evidence(str(root / MODEL_FILE), str(evidence))
+    evidence = evidence_file(root)
+    if evidence is None and str(root) not in _WARNED_NO_EVIDENCE and (root / MODEL_FILE).exists():
+        _WARNED_NO_EVIDENCE.add(str(root))
+        import sys
+        print(f"WARNING: no real injury history ({EVIDENCE_FILE}) under {root} or its main checkout: injuries will run "
+              f"about a quarter low at first and injury-prone players will look healthy.", file=sys.stderr, flush=True)
+    return _load_with_evidence(str(root / MODEL_FILE), str(evidence) if evidence is not None else "")
 
 
 def _parse(value: Any) -> date | None:

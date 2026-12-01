@@ -1,8 +1,92 @@
 """Season-start references and live award-watch rankings, separate from award results."""
 
+import math
 from collections import defaultdict
 from datetime import date, timedelta
 from typing import Any
+
+
+# ---- The MVP vote (S2-MVP-INJURIES, 2026-12-01) ----------------------------------------------------------------------
+# Real voters judge the season, not the player's ratings: production with efficiency, on a winning team, and they tire
+# of giving it to the same player. The old vote added up points, assists and rebounds (no efficiency, turnovers or
+# defence), the player's overall rating, and 17 x his team's winning share in a straight line. That let a high-volume
+# star on a 36-win team win (two of today's engine's ten seasons, 2026-11-29 run) and let small record gaps between good
+# teams decide close races. Checked on the three ten-season runs and on the real 2025-26 season (Gilgeous-Alexander
+# first by 3.8 points); see docs/agents/tasks/s2-mvp-injuries.md.
+#
+# Production: Hollinger's Game Score per game (points and made shots, minus misses and turnovers, plus rebounds, assists,
+# steals and blocks), the same measure as Finals MVP. Rebounds count 0.4 (box scores do not split them).
+# Team: an S-shaped credit worth up to MVP_TEAM_CREDIT Game Score points. Real MVPs come from good teams (the only
+# sub-.500 winner was 1976), but among good teams the better player wins: a .550 team earns half the credit, .650 earns
+# 5.3, .750 earns 5.9. So team record counts less among contenders and more against a star on a losing team.
+# Voter fatigue: since 1980 eleven players won two straight and only Bird won the third, so a player going for a third
+# straight loses MVP_THIRD_STRAIGHT points; a defending MVP also loses half of any drop in his Game Score per game from
+# his MVP season (voters compare him with his own last year).
+MVP_TEAM_CREDIT = 6.0
+MVP_TEAM_MIDPOINT = 0.55
+MVP_TEAM_SPREAD = 0.05
+MVP_AVAILABILITY_MAX = 2.0         # games played: up to 2 points (full at 70 games)
+MVP_THIRD_STRAIGHT = 2.5
+MVP_DECLINE_SHARE = 0.5
+# Before a season's first game (the award watch's preseason list only): Game Score per game estimated from the rating.
+MVP_PRESEASON_PER_OVERALL = 0.6
+
+
+def game_score_totals(totals: dict[str, Any]) -> float:
+    """Hollinger's Game Score summed over a season's totals (fouls not recorded; rebounds at 0.4)."""
+    get = lambda key: float(totals.get(key) or 0.0)  # noqa: E731
+    return (get("points") + 0.4 * get("fgm") - 0.7 * get("fga") - 0.4 * (get("fta") - get("ftm")) + 0.4 * get("rebounds")
+            + get("steals") + 0.7 * get("assists") + 0.7 * get("blocks") - get("turnovers"))
+
+
+def game_score_per_game(totals: dict[str, Any]) -> float:
+    games = int(totals.get("games") or 0)
+    return game_score_totals(totals) / games if games else 0.0
+
+
+def mvp_team_credit(win_pct: float) -> float:
+    return MVP_TEAM_CREDIT / (1.0 + math.exp(-(float(win_pct) - MVP_TEAM_MIDPOINT) / MVP_TEAM_SPREAD))
+
+
+def mvp_base_score(totals: dict[str, Any], win_pct: float, overall: float | None = None) -> float:
+    """The MVP and All-NBA score before voter fatigue: Game Score per game, team credit, games played."""
+    games = int(totals.get("games") or 0)
+    production = game_score_per_game(totals) if games else (float(overall or 50.0) - 50.0) * MVP_PRESEASON_PER_OVERALL
+    return production + mvp_team_credit(win_pct) + min(MVP_AVAILABILITY_MAX, games / 35.0)
+
+
+def mvp_fatigue(totals: dict[str, Any], straight_wins: int, last_mvp_game_score: float | None) -> float:
+    """Points a past winner loses with the voters: a drop from his last MVP season, and a third straight."""
+    if straight_wins <= 0 or not int(totals.get("games") or 0):
+        return 0.0
+    penalty = 0.0
+    if last_mvp_game_score is not None:
+        penalty += max(0.0, float(last_mvp_game_score) - game_score_per_game(totals)) * MVP_DECLINE_SHARE
+    if straight_wins >= 2:
+        penalty += MVP_THIRD_STRAIGHT
+    return penalty
+
+
+def _previous_label(season: str) -> str:
+    start = int(str(season)[:4]) - 1
+    return f"{start}-{str(start + 1)[-2:]}"
+
+
+def mvp_streaks(save: dict[str, Any], season: str) -> dict[str, tuple[int, float | None]]:
+    """{player_id: (MVPs won in the seasons straight before `season`, Game Score per game in the last of them)}."""
+    winners = {str(row.get("season")): row for row in save.get("league_awards", []) or [] if row.get("award") == "MVP"}
+    out: dict[str, tuple[int, float | None]] = {}
+    label = _previous_label(season)
+    last = winners.get(label)
+    if not last or not last.get("player_id"):
+        return out
+    player_id, count = last["player_id"], 0
+    while (winners.get(label) or {}).get("player_id") == player_id:
+        count += 1
+        label = _previous_label(label)
+    score = last.get("game_score")
+    out[player_id] = (count, float(score) if score is not None else None)
+    return out
 
 
 def award_score(award: str, ratings: dict[str, Any], totals: dict[str, Any], win_pct: float) -> float:
@@ -14,7 +98,7 @@ def award_score(award: str, ratings: dict[str, Any], totals: dict[str, Any], win
         return float(ratings.get("defense") or overall) * .58 + float(ratings.get("rim_deterrence") or overall) * .55 + pg("blocks") * 3.2 + pg("steals") * 2.6 + win_pct * 5
     if award == "ROTY":
         return pg("points") * 1.18 + pg("assists") * .92 + pg("rebounds") * .72 + overall * .48 + pg("minutes") * .18
-    return pg("points") * 1.25 + pg("assists") * 1.08 + pg("rebounds") * .66 + overall * .42 + win_pct * 17
+    return mvp_base_score(totals, win_pct, overall)
 
 
 def build_award_baselines(active: dict[str, Any], save: dict[str, Any]) -> dict[str, Any]:
@@ -66,6 +150,7 @@ def award_watch_payload(rows: list[dict[str, Any]], save: dict[str, Any]) -> dic
     except ValueError:
         previous_week_date = ""
     races = {}
+    streaks = mvp_streaks(save, season) if season else {}
     for award in ("MVP", "DPOY", "ROTY"):
         candidates = []
         for row in rows:
@@ -76,6 +161,8 @@ def award_watch_payload(rows: list[dict[str, Any]], save: dict[str, Any]) -> dic
             baseline = baselines.get(award, {}).get(row["player_id"])
             player_totals = totals.get(row["player_id"], {})
             score = award_score(award, row.get("award_ratings", row["values"]), player_totals, float(record.get("wins") or 0) / games if games else .5)
+            if award == "MVP" and row["player_id"] in streaks:
+                score -= mvp_fatigue(player_totals, *streaks[row["player_id"]])   # the same voter fatigue as the vote
             if not season_has_games:
                 score = (baseline or {}).get("score", score)
             candidates.append({key: row[key] for key in ("player_id", "player_name", "headshot_url", "team_id", "team_abbrev")})

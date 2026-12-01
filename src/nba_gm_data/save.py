@@ -10602,13 +10602,13 @@ AWARD_LABELS = {
 # Awards given to a group of players, by code prefix: each member is a separate record with its vote rank.
 TEAM_AWARD_PREFIXES = ("ALL_NBA", "ALL_DEF", "ALL_ROOKIE")
 AWARD_CRITERIA = {
-    "MVP": "Scoring, playmaking and rebounding per game, the player's on-court value, his team's winning percentage and games played. 65-game rule.",
+    "MVP": "This season's production with efficiency (Game Score per game: points and made shots, minus misses and turnovers, plus rebounds, assists, steals and blocks), on a winning team (a star on a losing team rarely wins; among good teams the better player does) and games played. Voters tire of a repeat: a defending MVP whose production fell, or one going for a third straight, loses ground. 65-game rule.",
     "DPOY": "Defensive and rim-protection ratings, defensive effort and screen navigation, blocks and steals per game, team winning. 65-game rule.",
     "ROTY": "First-season players only: points, assists and rebounds per game, on-court value and minutes. The league's 65-game rule does not apply to this award; 35 games and 650 minutes are needed.",
     "SMOY": "Came off the bench in more games than he started (box scores record the starting five): bench scoring first, then playmaking, rebounding, on-court value and team winning. 65-game rule.",
     "MIP": "The largest rise in production per game (points + 0.4 x rebounds + 0.7 x assists + steals + 0.7 x blocks) over last season, which needs 25+ games last season and 10+ production per game now. 65-game rule.",
     "FMVP": "The champion's player with the highest total Game Score across the NBA Finals (points, shooting efficiency, rebounds, assists, steals, blocks and turnovers; fouls are not recorded).",
-    "ALL_NBA": "Fifteen players, no positions (as in the real vote since 2024), ranked by the same score as MVP: First Team 1-5, Second 6-10, Third 11-15. 65-game rule.",
+    "ALL_NBA": "Fifteen players, no positions (as in the real vote since 2024), ranked by the same score as MVP without the repeat-winner fatigue: First Team 1-5, Second 6-10, Third 11-15. 65-game rule.",
     "COY": "The head coach whose team most beat the wins expected of its healthy roster before the season (allowing for injuries to its best players), with credit for a winning record and for improving on last season. He must have run the team from the start of the season.",
     "ALL_DEF": "Ten players, no positions (as in the real vote since 2024): defensive ratings, with a big man judged on rim protection and a guard or wing on containing his man and getting through screens, plus effort, blocks and steals per game, minutes and team winning. First Team 1-5, Second 6-10. 65-game rule.",
     "ALL_ROOKIE": "Ten first-season players, no positions, ranked by the Rookie of the Year score: First Team 1-5, Second 6-10. 35 games and 650 minutes are needed.",
@@ -10746,9 +10746,25 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
             + small_noise(row["player_id"], "DPOY")
         )
 
+    from .dashboard_metrics import game_score_per_game, mvp_base_score, mvp_fatigue, mvp_streaks
+
+    # S2-MVP-INJURIES: the season's production with efficiency (Game Score), an S-shaped team credit and games played;
+    # voter fatigue for the MVP alone (dashboard_metrics, which the award watch shares).
+    streaks = mvp_streaks(save, season)
+    for row in candidates:
+        totals = stats.get(row["player_id"]) or {}
+        row["game_score"] = round(game_score_per_game(totals), 2)
+        row["mvp_base"] = mvp_base_score(totals, row["win_pct"]) + small_noise(row["player_id"], "MVP") * 0.5
+        count, last = streaks.get(row["player_id"], (0, None))
+        if count and last is None:   # an MVP record from before Game Score was stored: his season totals then
+            last = game_score_per_game(previous.get(row["player_id"]) or {}) or None
+        row["mvp_fatigue"] = mvp_fatigue(totals, count, last)
+
+    def all_nba_score(row: dict[str, Any]) -> float:
+        return row["mvp_base"]
+
     def mvp_score(row: dict[str, Any]) -> float:
-        return (row["points_per_game"] * 1.25 + row["assists_per_game"] * 1.08 + row["rebounds_per_game"] * 0.66 + row["overall"] * 0.42
-                + row["win_pct"] * 17.0 + min(5.0, row["games"] / 14.0) + small_noise(row["player_id"], "MVP"))
+        return row["mvp_base"] - row["mvp_fatigue"]
 
     def all_defense_score(row: dict[str, Any]) -> float:
         # MISSING-AWARDS: positionless, like the real vote since 2024, yet not ten centres. Each player is judged on
@@ -10821,11 +10837,13 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
                      "bench_basis": winner.get("bench_basis", "top_minutes")}
         if award_name == "MIP":
             extra = {"production": winner["production"], "previous_production": winner["previous_production"]}
+        if award_name == "MVP":
+            extra = {"game_score": winner["game_score"], "voter_fatigue": round(winner["mvp_fatigue"], 2)}
         awards.append(record(award_name, winner, score_fn(winner), extra=extra))
         add_news(save, "award", f"{winner['player_name']} wins {AWARD_LABELS[award_name]} for {season} ({winner['team_abbrev']}).", date_value=end_date)
     # Award teams of five, no positions: All-NBA (three teams), All-Defensive and All-Rookie (two each).
     for prefix, pool, score_fn, team_count in (
-        ("ALL_NBA", eligible, mvp_score, 3),
+        ("ALL_NBA", eligible, all_nba_score, 3),
         ("ALL_DEF", eligible, all_defense_score, 2),
         ("ALL_ROOKIE", [row for row in candidates if row["rookie"]], rookie_score, 2),
     ):
