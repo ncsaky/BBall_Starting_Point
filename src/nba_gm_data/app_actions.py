@@ -6049,6 +6049,20 @@ def enrich_draft_board_scouting(
     return board
 
 
+def draft_lottery_seen(save: dict[str, Any], year: str, team_id: str) -> bool:
+    """Whether this team's manager has opened the year's lottery. In a shared league it always counts as seen: members
+    may not change the save with the reveal, so nobody can be held at the lottery."""
+    if save.get("multiplayer_state"):
+        return True
+    return team_id in ((save.get("draft_lottery_seen") or {}).get(str(year)) or [])
+
+
+def draft_started_for_year(state: dict[str, Any], year: str) -> bool:
+    """Whether the save's draft room state belongs to this year's draft (last year's stays on the save)."""
+    return (state.get("status") in {"in_progress", "completed"}
+            and str(year) in {str(state.get("year") or ""), str(state.get("completed_year") or "")})
+
+
 def draft_room_payload(
     canonical: dict[str, Any],
     save_path: Path,
@@ -6066,8 +6080,14 @@ def draft_room_payload(
     active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
     team = resolve_team(active, team_query)
     existing_state = save.get("draft_state") or {}
-    if phase != "draft" and existing_state.get("status") not in {"in_progress", "completed"}:
-        saved_order = (save.get("draft_orders") or {}).get(str(year)) or {}
+    saved_order = (save.get("draft_orders") or {}).get(str(year)) or {}
+    started = draft_started_for_year(existing_state, str(year))
+    seen = draft_lottery_seen(save, str(year), team["id"])
+    # The order is drawn in May, but the lottery screen comes first: a manager who never opened it sees it before the
+    # first pick (a saved order alone used to open the room at the reveal, or on draft night straight at the board).
+    picks_made = started and (existing_state.get("status") == "completed" or int(existing_state.get("current_index") or 0) > 0)
+    lottery_first = phase == "draft" and bool(saved_order) and not seen and not picks_made
+    if lottery_first or (phase != "draft" and not started):
         preview_order = saved_order or generate_draft_order(
             active,
             str(year),
@@ -6076,7 +6096,7 @@ def draft_room_payload(
         )
         if not saved_order:
             annotate_lottery_odds_context(active, save, preview_order)
-        lottery_revealed = bool(saved_order)
+        lottery_revealed = bool(saved_order) and seen
         board = enrich_draft_board_scouting(
             active,
             save,
@@ -6095,6 +6115,7 @@ def draft_room_payload(
             "current_selection": None,
             "next_user_selection": None,
             "presentation_stage": "reveal" if lottery_revealed else "odds",
+            "lottery_seen": lottery_revealed,
             "lottery": draft_lottery_view(active, preview_order, str(year), revealed=lottery_revealed),
             "previous_picks": [],
             "upcoming": [],
@@ -6148,7 +6169,7 @@ def draft_room_payload(
         if drafted:
             entry["selected_pick"] = (drafted.get("selection") or {}).get("overall_pick")
             entry["selected_team"] = drafted.get("team")
-    saved_order = (save.get("draft_orders") or {}).get(str(year)) or {}
+    saved_order = (save.get("draft_orders") or {}).get(str(year)) or {}   # the live draft may just have written it
     draft_complete = state.get("status") == "completed" or index >= len(pending)
     return {
         "year": str(year),
@@ -6223,10 +6244,15 @@ def draft_reveal_lottery_action(canonical: dict[str, Any], save_path: Path, payl
     revealed_save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, revealed_save)
     team = resolve_team(active, str(payload.get("team") or user_team_abbrev(canonical, save_path)))
+    first_viewing = not draft_lottery_seen(revealed_save, year, team["id"])
+    if first_viewing:
+        revealed_save.setdefault("draft_lottery_seen", {}).setdefault(year, []).append(team["id"])
+        write_save(save_path, revealed_save)
     room = {
         "year": year,
         "team": team,
         "presentation_stage": "reveal",
+        "lottery_seen": True,
         "lottery": draft_lottery_view(active, saved_order, year, revealed=True),
         "state": {
             "status": "lottery_revealed",
@@ -6248,7 +6274,7 @@ def draft_reveal_lottery_action(canonical: dict[str, Any], save_path: Path, payl
         "board_context_team": team,
         "trade_news": [],
     }
-    return {"status": "revealed", "lottery": room["lottery"], "room": room}
+    return {"status": "revealed", "lottery": room["lottery"], "room": room, "first_viewing": first_viewing}
 
 
 def draft_action_rejection(canonical: dict[str, Any], save: dict[str, Any], team: str, year: str, *, prospect_id: str | None = None, user_pick: bool | None = None) -> dict[str, Any] | None:
