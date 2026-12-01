@@ -438,7 +438,11 @@ def health_risk_scores(canonical: Mapping[str, Any], legacy_scores: Mapping[str,
         pid = player.get("id")
         if pid not in legacy_scores:
             continue
-        minutes = max(MIN_MINUTES_FOR_EXPOSURE, float(player.get("minutes_projection") or 0.0))
+        # An injured player is projected for 0 minutes while he is out; his exposure is the minutes he plays when healthy
+        # (_trade_value_minutes_projection, as the rest-day rules read it). Reading today's 0 ranked a player out for the
+        # season as the league's least exposed, so the AI's lowest injury risk (AI-PLAYER-VALUE, 2026-11-30).
+        minutes = max(MIN_MINUTES_FOR_EXPOSURE,
+                      float(player.get("_trade_value_minutes_projection") or player.get("minutes_projection") or 0.0))
         history = player_history(model, pid, by_player.get(pid, []))
         expected[pid] = expected_injury_games_82(model, player, traits.get(pid, {}), minutes, history, on)
     if not expected:
