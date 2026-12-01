@@ -18,7 +18,7 @@ full detail; this page is the short version to come back to. Update it when a ch
 | Trade talks part 2: "not available" to one team or everyone, a cost for spamming "ask for more", every offer type as a conversation, AI teams shopping players by conversation | Building (trade-talks-2) |
 | Owner follow-ups: press conferences removed, meter relabelled, three GM start years, rare in-season firings with real tenures | Building (owner-followups) |
 | Stage 2 as the default engine, with the name and owner fields on the new-save screen | Building (stage2-default) |
-| Draft lottery as a mandatory mid-May event (watch or skip) | Building (lottery-event) |
+| Draft lottery as a mandatory mid-May event (watch or skip) | Built and reviewed; full suite running before the merge |
 | Team fit, next steps (re-signing reads the tiers; each AI front office's strategy, wired into trades) | Built on its branch with you in the team fit chat; not merged yet |
 
 ## 2. Waiting on you
