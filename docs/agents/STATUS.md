@@ -15,12 +15,17 @@ full detail; this page is the short version to come back to. Update it when a ch
 
 | What | State |
 |---|---|
+| Trade talks part 2: "not available" to one team or everyone, a cost for spamming "ask for more", every offer type as a conversation, AI teams shopping players by conversation | Building (trade-talks-2) |
+| Owner follow-ups: press conferences removed, meter relabelled, three GM start years, rare in-season firings with real tenures | Building (owner-followups) |
+| Stage 2 as the default engine, with the name and owner fields on the new-save screen | Building (stage2-default) |
+| Draft lottery as a mandatory mid-May event (watch or skip) | Built and reviewed; full suite running before the merge |
+| Stage 2: MVP vote (less team record and old reputation) and the injury count (about 40% too many) | Building (s2-mvp-injuries) |
+| Stage 2: the squeezed league (too few bad teams, too few blowouts) | Tracing the cause (s2-squeezed-league) |
 | Team fit, next steps (re-signing reads the tiers; each AI front office's strategy, wired into trades) | Built on its branch with you in the team fit chat; not merged yet |
 
 ## 2. Waiting on you
 
-1. **The overnight question list** (`tasks/overnight-questions-2026-12-01.md`): choices made overnight for you to confirm
-   or change, in the owner build, trade talks, players as people part 4, overtime box scores and the lottery.
+1. ~~The overnight question list~~ **answered 2026-12-01**; four chats are building the answers.
 2. ~~Players as people, part 4~~ **merged** 2026-12-01 on your word. Parts 5-7 next, on your go-ahead.
 3. **Stage 2 playtest.** Stage 2 is merged but off (`game-stage2` launch entry, port 8768); one line makes it the
    default. The owner build only runs on Stage 2 saves, so this is also how you try it.
@@ -35,6 +40,9 @@ full detail; this page is the short version to come back to. Update it when a ch
    replaceable; `scripts/importance_tiers_table.py`). The AI's core list now uses it; re-signing decisions are next.
 
 ## 3. Up next (agreed 2026-11-29)
+
+**Queued (user 2026-12-01):** start trade talks "you call AI teams" and players as people part 5 (teammates) as soon as
+the lottery and trade talks part 2 merge.
 
 1. ~~Money bugs~~ merged (free-agent and extension prices, cap-room planning).
 2. ~~Later-season slowdown~~ done.
