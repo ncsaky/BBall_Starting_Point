@@ -31,6 +31,9 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=20261126)
     parser.add_argument("--team", default="BKN", help="the hands-off user team (no AI trades are made for it)")
     parser.add_argument("--seasons", type=int, default=1)
+    parser.add_argument("--engine", choices=("current", "stage2"), default="current",
+                        help="game engine (stage2 = the newer engine, off by default in the game)")
+    parser.add_argument("--no-snapshots", action="store_true", help="skip the per-phase save copies (long runs)")
     args = parser.parse_args()
     snapshots = Path(args.out).resolve() / "snapshots"
     snapshots.mkdir(parents=True, exist_ok=True)
@@ -44,9 +47,13 @@ def main() -> int:
             return
         last["key"] = key
         last["count"] += 1
-        name = f"{last['count']:02d}_{season}_{state['phase']}_{state['current_date']}.json.gz"
-        with gzip.open(snapshots / name, "wb", compresslevel=6) as handle:
-            handle.write(Path(runner.payload["save_path"]).read_bytes())
+        if args.no_snapshots:
+            name = None
+        else:
+            name = f"{last['count']:02d}_{season}_{state['phase']}_{state['current_date']}.json.gz"
+        if name:
+            with gzip.open(snapshots / name, "wb", compresslevel=6) as handle:
+                handle.write(Path(runner.payload["save_path"]).read_bytes())
         # Automatic collection is off for speed; one sweep per phase keeps a ten-season run from growing until the
         # machine kills it. The peak-memory line shows how close a run came. Harness only: results don't change.
         freed = gc.collect()
@@ -64,7 +71,7 @@ def main() -> int:
 
     soak.SoakRunner.action = action
     gc.disable()
-    return s2.run(argparse.Namespace(engine="current", seasons=args.seasons, seed=args.seed, team=args.team,
+    return s2.run(argparse.Namespace(engine=args.engine, seasons=args.seasons, seed=args.seed, team=args.team,
                                      checkpoint_days=31, out=args.out))
 
 

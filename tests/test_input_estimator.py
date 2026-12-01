@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import asdict
 import hashlib
 import json
+import statistics
 import os
 import random
 from pathlib import Path
@@ -588,10 +589,13 @@ class GeneratedInputTests(unittest.TestCase):
         low=InputEstimator().estimate_player_inputs(p,dict(shooting=25))
         high=InputEstimator().estimate_player_inputs(p,dict(shooting=90))
         self.assertGreater(scalar_value(high.input('S01')),scalar_value(low.input('S01'))+5)
-        shooter=InputEstimator().estimate_player_inputs(self.fictional(primary_off_role='movement_shooter'))
-        creator=InputEstimator().estimate_player_inputs(self.fictional(primary_off_role='lead_creator'))
-        self.assertGreater(scalar_value(shooter.input('S01')),scalar_value(creator.input('S01')))
-        self.assertGreater(scalar_value(creator.input('F01.recognition')),scalar_value(shooter.input('F01.recognition')))
+        # Each made-up player also carries one real template player's deviations (S2-LATER-STAR-LINES), so a single
+        # shooter can come out below a single creator, as among real players; on average the archetype sets the shape.
+        def mean(role,iid):
+            return statistics.mean(scalar_value(InputEstimator().estimate_player_inputs(
+                dict(self.fictional(primary_off_role=role),id=f'generated_test_{role}_{i}')).input(iid)) for i in range(12))
+        self.assertGreater(mean('movement_shooter','S01'),mean('lead_creator','S01'))
+        self.assertGreater(mean('lead_creator','F01.recognition'),mean('movement_shooter','F01.recognition'))
 
     def test_legacy_profile_preserves_distinct_specialists_at_same_ability(self):
         traits={k:60 for k in self.legacy_keys}
@@ -611,9 +615,11 @@ class GeneratedInputTests(unittest.TestCase):
                               for pid,ca,pos,shape,v in rows)
                     for iid,rows in table.items()}
         module._generated_definition_inputs.cache_clear()
+        module._template_deviation.cache_clear()
         with patch.object(module,'_generated_reference',return_value=controlled):
             result=InputEstimator().estimate_player_inputs(self.fictional())
         module._generated_definition_inputs.cache_clear()
+        module._template_deviation.cache_clear()
         self.assertEqual(61,result.input('S01')['value']['grade'])
         self.assertEqual(61,result.input('F09.execution')['value']['grade'])
         detail=json.loads(result.input('S01')['evidence'][0]['notes'])
