@@ -13,7 +13,14 @@ untouched; Stage 2 untouched.
 
 ## Resume state
 
-- 3 of 4 committed (overtime, lottery, roster page). Next: AI contract options.
+- 3 of 4 committed (overtime, lottery, roster page).
+- AI contract options: probe `scripts/probe_option_decisions.py` queued on Azure (job `option-probe`, fetches
+  `output/option-probe/`; redo counts with `--analyze-only`). New tests `tests/test_ai_contract_options.py` pass
+  (not committed yet). Candidate gap to confirm: the June pass skips rookie-scale options, so one still undecided after
+  the autumn deadline would never be decided.
+- Quick run with browser tests running into `output/four-small-fixes/quick-run.log`.
+- Overtime real-stat scorecard queued on Azure (job `ot-calib`, `output/four-small-fixes/calibration/`); delete the
+  temporary `scripts/zz_ot_sim_before.py` once that job has finished, and never commit it.
 
 ## 1. Overtime box-score lines (done)
 
@@ -45,6 +52,10 @@ games were identical in every number. **Different:** inside overtime games, whic
 attempts, shooting splits, rebounds and the possession count. Stats that follow from those player lines (season
 averages and whatever reads them) can drift slightly later in a career. The task prompt expected per-player points to
 stay as they were; that could not be kept (see the overnight questions file). Stage 2 does not use this code.
+
+One older check needed narrowing (`tests/test_box_star_stats.py`): it held every player's points within 2 when the
+free-throw rates are doubled. In an overtime game, who scores the extra points now follows tonight's lines, so that
+per-player bound applies to games decided in regulation; team scores and minutes are still checked for every game.
 
 ## 2. Draft lottery screen skip (done)
 
