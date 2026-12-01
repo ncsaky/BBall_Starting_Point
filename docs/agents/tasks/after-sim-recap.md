@@ -1,6 +1,6 @@
 # AFTER-SIM-RECAP: recap, stop for injuries, live trade offers (Next up item 5)
 
-Progress: 9/10 - quick run here and full suite on Azure
+Progress: 9/10 - full suite queued on Azure
 
 ## Objective (user, 2026-11-29)
 
@@ -59,9 +59,12 @@ small hooks in `gui/app-sim.js`, `app-modal.js`, `app-league-modals.js`, `app-he
 
 ## Resume state
 
-Code complete. Waiting on the test runs below.
+Code complete and committed. Waiting on the full suite on Azure (log `output/after-sim-recap/azure-suite.log`).
 
 ## Test results
 
 - Browser tests: 534, none failing.
-- New Python tests: 21, plus the existing progress tests, pass.
+- Quick Python run (2026-11-30): 2,809 tests, 0 failures, 0 errors, 80 skipped, 190 slow tests left out.
+- Full suite: queued on Azure.
+- Speed: on a save at the end of its second season (50,698 box-score lines) building a recap takes under half a
+  second. The league it reads is the one the screen refresh after a sim has just built, so nothing is rebuilt.
