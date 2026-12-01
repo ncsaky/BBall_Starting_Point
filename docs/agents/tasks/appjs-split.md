@@ -1,6 +1,6 @@
 # APPJS-SPLIT: Codex's UI edits, then split gui/app.js into page files
 
-Progress: 5/8 - split step C done; step D next
+Progress: 8/8 - done, in review (not merged)
 
 ## Objective
 1. Review Codex's uncommitted UI playtest edits (`~/.codex/worktrees/1532`, branch `codex/ui-playtest-annotations`) with before/after screenshots; keep the good ones on this branch as one commit. Codex's folder is left untouched.
@@ -59,5 +59,50 @@ it sits in has moved. Find the function (`grep -n "function NAME(" src/nba_gm_da
 there. Known one: RECORD-BOOK (`claude/priceless-wright-5d7886`) adds a `season-record-panel` line inside
 `seasonCommandDashboardMarkup`, which is now in `app-season-cards.js`.
 
-## Resume state
-Step 1 committed? see git log on `claude/appjs-split`.
+
+## The new layout (load order; all in `src/nba_gm_data/gui/`)
+| File | Lines | What it holds |
+|---|---|---|
+| `app.js` | 1,134 | the shared core: game state, page elements, saved settings, startup wiring, server calls, saves, multiplayer, refreshing the home data |
+| `app-tutorial.js` | 357 | game tutorial, first-run welcome |
+| `app-sim.js` | 1,321 | loading each view's data, simulating and its progress display, slideshow triggers, deadline and postseason prompts |
+| `app-shell.js` | 512 | drawing the app: start screen, multiplayer lobby, phase routing, dashboard and tabs, team colours |
+| `app-season-cards.js` | 2,096 | season dashboard cards: identity, heat maps, standings, games, opponent, sortable tables, efficiency, prospects, awards, staff, minutes, development, league wire |
+| `app-phase-pages.js` | 977 | franchise journey, fantasy draft, quick player cards, playoff stats and injuries |
+| `app-draft-offseason.js` | 837 | draft and lottery, offseason stops and checklist, Set The Roster |
+| `app-free-agency.js` | 916 | free-agent market, offer builder, signing page, cap sheet, sign-and-trade |
+| `app-cutdown.js` | 350 | opening roster and two-way places |
+| `app-phase-actions.js` | 471 | staff retention, phase wiring, fantasy draft actions, rotators |
+| `app-trades.js` | 1,528 | trade room, market, builder, finder, payroll effects, offers |
+| `app-clipboard.js` | 930 | phase windows, draft-night playback, free-agency room panels, waivers, signing cards |
+| `app-player-card.js` | 1,067 | player page: ratings, injury map, hotspots, layers, career, card windows |
+| `app-staff.js` | 548 | staff room |
+| `app-league-modals.js` | 726 | league and calendar views, settings, player finder, box scores, photo credits, issue reports |
+| `app-extensions.js` | 621 | contract extension window and analysis tabs |
+| `app-modal.js` | 290 | the shared pop-up renderer |
+| `app-dashboard-blocks.js` | 2,330 | dashboard building blocks: starting five, rotation, player and contract tables, standings, calendar, development charts, playoff bracket, dashboard wiring |
+| `app-format.js` | 134 | number, grade and date helpers |
+| `app-trade-tiles.js` | 661 | trade asset picking, deal tiles, offer and evaluation cards |
+| `app-helpers.js` | 612 | shared helpers: tables, league events, labels, money, busy state, confirm, toast, escaping |
+
+Proof of a pure move: `app.js` + each `app-*.js` minus its first (header) line, in `index.html` order, is
+byte-identical to `app.js` before the split (commit c6d04aa0); every file also parses on its own.
+
+## Follow-ups noticed (not done here)
+- Two functions are defined twice (`dashboardPlayerCard`, `freeAgentPlayerCard`); the earlier copies are dead code.
+- Going straight to Opening Roster can show "Available during Cutdown" until its roster loads.
+- Opening roster: Codex's "centre the two-way heading" has no visible effect.
+- `scripts/verify_contract_security_ui.cjs` and `scripts/verify_waiver_ui.cjs` (old one-off checks) load only
+  `app.js` into a fixture page; they'd need the page files too if anyone runs them again.
+- The extension-page price fix (board Next up 1: Haliburton extending at about half his salary) was parked behind
+  Codex's work; it is unblocked now.
+
+## Results (final)
+- Browser tests: 511 pass, 0 fail, 1 skipped (the usual one). Python tests that read the app source: 42 pass.
+- Live check on the `appjs-preview` server with copied saves: every page open in that phase plus player page tabs,
+  contract talks analysis, settings, player finder, league leaders and trade finder, on preseason (`st_camp`),
+  draft (`st_draft`), free-agency (`st_fa_open`) and playoffs (`st_playoffs`) saves. No script errors. Shots:
+  `output/appjs-split/pages-final/` in the main checkout. The only server refusal was the year-end recap asked for
+  mid-playoffs ("not available yet"), which the test forced.
+- A laptop crash interrupted the last commit; after restart the uncommitted step D was rechecked (byte-identical,
+  every file parses) and committed.
