@@ -566,10 +566,12 @@ def open_concerns(save: Mapping[str, Any]) -> int:
 
 
 # ------------------------------------------------------------------------------------ the price of asking out (slice 4)
-# A buyer pays a little less for one of your players who has asked out in public (the seller has less leverage) and
-# more less for one refusing to play. Judgment, kept small; the trade AI's own value of him is otherwise unchanged.
-ASKED_OUT_DISCOUNT = 0.08
-TOXIC_DISCOUNT = 0.18
+# A buyer pays less for one of your players who has asked out in public (the seller has less leverage) and less again
+# for one refusing to play. Started at 8% and 18%; worked examples on a new save (players-as-people-build.md) put the
+# 8% at about a seventh of a first-round pick for a star, light next to the returns for Butler (2025) and Lillard
+# (2023), so nudged up (2026-12-01, the user: "maybe a little generous to the selling team").
+ASKED_OUT_DISCOUNT = 0.12
+TOXIC_DISCOUNT = 0.25
 
 
 def asked_out_marks(save: Mapping[str, Any]) -> dict[str, str]:

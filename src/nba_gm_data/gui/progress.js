@@ -220,6 +220,8 @@
     // button is the pick itself: handled below.)
     const blocked = () => ({main: main(first.label, first.detail, `data-pages-go="${first.go.page}" data-progress-blocked`, true), more: []});
     if (c.required && first?.go?.page) return blocked();
+    // PLAYERS-AS-PEOPLE: a trade request stops the clock too; the button opens his talk.
+    if (first?.go?.run === "locker-room") return {main: main(first.label, "", 'data-progress-run="locker-room" data-progress-blocked', true), more: []};
     if (c.save.postseason_exit_required) return {main: main("Start the offseason", c.dates.offseason_opens ? `to ${day(c.dates.offseason_opens)}` : next, 'id="postseasonAdvance" data-phase-command="postseason-exit"'), more: []};
     // The fantasy draft: the footer picks and sims, as it does on rookie draft night.
     if (c.kind === "fantasy_draft") {
