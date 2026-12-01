@@ -5,8 +5,9 @@ The design is part 2 of docs/agents/tasks/contract-negotiation-design.md. In sho
 - **His number** (hidden) for each contract length: his asking price (the contract model's market salary) moved by
   your team's pull (88-104% of the ask, from the free-agent team-context score), by leverage (up to 6% either way)
   and by length (shorter than he prefers costs more per season; longer costs a young player more and gives a veteran
-  a small discount). It never goes under his no-pay-cut bar (the rule AI teams obey: 95% of his current salary under
-  31, 80% from 31 on). When that bar is more than 1.45 times his ask he will not extend and waits for free agency.
+  a small discount). His ask is the price AI teams pay (contract_ai.extension_price: his open-market price next
+  summer less a 5% early-signing discount, never above the first-year limit). When that limit is clearly below his
+  market value he will not extend and waits for free agency (STAR-FA-PRICES).
 - **The range** (shown) for each length always contains his number, so its top always signs him. Asking what he
   wants tightens it by a third, a refused offer becomes its bottom, his counter its top; a good agency relationship
   narrows it by a quarter and a strained one widens it by a quarter.
@@ -66,8 +67,7 @@ MINUTES_ALLOWANCE = 2.0
 MINUTES_LIMITS = {"min": 10, "max": 36, "step": 2}
 HAPPY_MARGIN = 0.02
 HAPPY_PATIENCE = 55.0
-PAY_CUT_AGE = 31
-PAY_CUT_YOUNG, PAY_CUT_OLD = 0.95, 0.80
+WAITS_TEXT = "The most an extension may pay him is well below what he can get next summer, so he waits for free agency."
 MINIMUM_AAV = 1.8
 CALL_WEAK_LEVERAGE = 0.45       # waiting for his call: under this leverage he calls first
 SILENCE_COST = 1.0              # contract satisfaction per week of waiting (1.5 when loyalty or role matters to him)
@@ -351,7 +351,6 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
     seasons = list(candidate.get("current_contract_seasons") or [])
     current_season = f"{season_start_year(today)}-{str(season_start_year(today) + 1)[-2:]}"
     paid = [r for r in seasons if float(r.get("salary") or 0.0) > 0]
-    current_pay = max([float(r.get("salary") or 0.0) for r in paid] or [0.0]) / 1e6
     salary_now = next((float(r.get("salary") or 0.0) / 1e6 for r in paid if str(r.get("season")) == current_season),
                       (float(paid[0].get("salary") or 0.0) / 1e6) if paid else 0.0)
     years_left = sum(1 for r in paid if str(r.get("season") or "") >= current_season)
@@ -419,7 +418,8 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
         return {"name": p.get("name"), "headshot": p.get("headshot_url") or ""} if p else None
 
     also = [face(p) for p in mates if agency_for(str(p.get("id")))["id"] == agency["id"]][:2]
-    ask = float(candidate.get("projected_aav_millions") or 0.0)
+    # STAR-FA-PRICES: the extension price AI teams pay (contract_ai.extension_price, set by extension_room_payload).
+    ask = float(candidate.get("extension_price_millions") or candidate.get("projected_aav_millions") or 0.0)
     comparables = []
     for event in reversed(save.get("league_events") or []):
         if len(comparables) >= 3 or str(event.get("date") or "") < f"{season_start_year(today) - 1}-07-01":
@@ -438,7 +438,9 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
                          "taxRoom": row.get("tax_space_millions")})
     return {
         "player_id": player_id, "team_id": team_id, "team_abbrev": team.get("abbrev"), "name": candidate.get("name") or player.get("name"),
-        "headshot": player.get("headshot_url") or "", "age": age, "ask": ask, "current_pay": current_pay,
+        "headshot": player.get("headshot_url") or "", "age": age, "ask": ask,
+        "market": float(candidate.get("extension_market_millions") or 0.0) or ask,
+        "waits_for_free_agency": bool(candidate.get("waits_for_free_agency")),
         "salary_now": salary_now, "years_left": years_left, "priorities": priorities,
         "preferred_years": preferred, "safe_years": int(candidate.get("safe_years") or 0), "cba_years": cba_years,
         "retire_years": int(retire_years), "max_aav_by_path": candidate.get("max_aav_by_path") or {},
@@ -510,16 +512,9 @@ def leverage_pct(leverage: float) -> float:
     return _clamp((float(leverage) - 0.5) / 0.45, -1.0, 1.0) * LEVERAGE_SWING
 
 
-def pay_cut_bar(facts: dict[str, Any]) -> float:
-    share = PAY_CUT_YOUNG if float(facts.get("age") or 27.0) < PAY_CUT_AGE else PAY_CUT_OLD
-    return float(facts.get("current_pay") or 0.0) * share
-
-
 def waits_for_free_agency(facts: dict[str, Any]) -> bool:
-    """The AI rule: when his no-pay-cut bar is more than 1.45 times his ask, he does not extend."""
-    from .save import AI_EXTENSION_MODEL_UNDERPRICE
-    ask = float(facts.get("ask") or 0.0)
-    return bool(ask) and pay_cut_bar(facts) > AI_EXTENSION_MODEL_UNDERPRICE * ask
+    """The AI rule (contract_ai.extension_price): the first-year limit is under 90% of his market value."""
+    return bool(facts.get("waits_for_free_agency"))
 
 
 def length_factor(facts: dict[str, Any], years: int) -> float:
@@ -572,7 +567,6 @@ def new_record(facts: dict[str, Any], today: str, attempt: int) -> dict[str, Any
     share = pull_share(facts.get("pull_score") or 70.0)
     lev = float(facts.get("leverage") or 0.5)
     lev_pct = leverage_pct(lev)
-    bar = pay_cut_bar(facts)
     closed = closed_lengths(facts)
     numbers: dict[str, float] = {}
     ranges: dict[str, list[float]] = {}
@@ -594,7 +588,7 @@ def new_record(facts: dict[str, Any], today: str, attempt: int) -> dict[str, Any
                 continue
             number = max(float(value), MINIMUM_AAV)
         else:
-            number = max(ask * share * (1.0 + lev_pct) * length_factor(facts, years), bar, MINIMUM_AAV)
+            number = max(ask * share * (1.0 + lev_pct) * length_factor(facts, years), MINIMUM_AAV)
         low, high = band(number, ask, base_width * width_factor, position)
         numbers[str(years)] = number
         ranges[str(years)] = [low, high]
@@ -614,7 +608,7 @@ def new_record(facts: dict[str, Any], today: str, attempt: int) -> dict[str, Any
         "team_id": facts["team_id"], "team_abbrev": facts.get("team_abbrev"), "player_name": facts.get("name"),
         "season": season, "attempt": attempt, "opened": None, "status": "before", "stance": None,
         "agency": facts["agency"]["id"], "agency_broken": broken, "preferred_years": int(facts.get("preferred_years") or 3),
-        "closed": {str(k): v for k, v in closed.items()}, "ask_m": ask, "bar": bar,
+        "closed": {str(k): v for k, v in closed.items()}, "ask_m": ask,
         "waits_for_free_agency": waits_for_free_agency(facts), "rookie_scale": facts.get("extension_kind") == "rookie_scale",
         "top_five": bool(facts.get("top_five")), "deadline": facts.get("deadline"),
         "loyalty_role": max(float(facts["priorities"].get("loyalty", 50.0)), float(facts["priorities"].get("role", 55.0))),
@@ -880,7 +874,7 @@ def act(save: dict[str, Any], facts: dict[str, Any], move: str, payload: dict[st
     if status == "signed":
         raise TalksError("He has already signed.")
     if record.get("waits_for_free_agency"):
-        raise TalksError("He will not take a pay cut, so he waits for free agency.")
+        raise TalksError(WAITS_TEXT)
     if not facts.get("eligible") and status != "over":
         raise TalksError(str(facts.get("eligibility_reason") or "He is not extension eligible."))
     if status == "over" and record.get("ending") in CLOSED_ENDINGS:
@@ -1429,9 +1423,8 @@ def _move_number(record: dict[str, Any], lev_delta: float) -> None:
     record["leverage"] = round(new, 3)
     factor = (1.0 + leverage_pct(new)) / (1.0 + float(hidden.get("lev_pct") or 0.0))
     hidden["lev_pct"] = leverage_pct(new)
-    bar = float(record.get("bar") or 0.0)
     for years in list(hidden["numbers"]):
-        number = max(float(hidden["numbers"][years]) * factor, bar, MINIMUM_AAV)
+        number = max(float(hidden["numbers"][years]) * factor, MINIMUM_AAV)
         moved = number / float(hidden["numbers"][years])
         hidden["numbers"][years] = number
         low, high = record["ranges"][years]
@@ -1973,7 +1966,7 @@ def _headline(record: dict[str, Any], facts: dict[str, Any], counter: dict[str, 
     patience = float(record["hidden"]["patience"])
     if record.get("waits_for_free_agency"):
         return ({"text": "He will wait for free agency", "tone": "bad"},
-                "He will not take a pay cut, so he waits for free agency.")
+                WAITS_TEXT)
     closes_today = str(record.get("deadline") or "") == today
     if status == "before":
         if record.get("kind") == "re_signing" and closes_today:

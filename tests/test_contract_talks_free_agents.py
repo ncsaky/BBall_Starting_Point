@@ -90,7 +90,7 @@ class JuneTests(unittest.TestCase):
         for i in range(40):
             facts = fa_facts(i, kind="re_signing")
             record = ct.new_record(facts, JUNE, 1)
-            self.assertEqual(ct.pay_cut_bar(facts), 0.0)
+            self.assertFalse(ct.waits_for_free_agency(facts))   # STAR-FA-PRICES: no pay-cut bar exists any more
             for years in map(int, record["ranges"]):
                 expected = max(facts["ask"] * ct.pull_share(facts["pull_score"]) * (1 + ct.leverage_pct(facts["leverage"]))
                                * ct.length_factor(facts, years), ct.MINIMUM_AAV)

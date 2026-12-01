@@ -35,7 +35,7 @@ def make_facts(i: int = 0, **over) -> dict:
     preferred = min(retire, 2 + int(unit("pref") * 3))
     facts = {
         "player_id": f"player_test-{i}", "team_id": "team_u", "team_abbrev": "USR", "name": f"Test Player {i}",
-        "headshot": "", "age": float(age), "ask": ask, "current_pay": round(ask * (0.2 + unit("pay") * 0.6), 2),
+        "headshot": "", "age": float(age), "ask": ask,
         "salary_now": ask * 0.5, "years_left": 1, "priorities": priorities, "preferred_years": preferred,
         "safe_years": retire, "cba_years": 5, "retire_years": retire,
         "max_aav_by_path": {p: {str(y): 80.0 for y in range(1, retire + 1)} for p in ("flat", "rising", "declining")},
@@ -98,10 +98,8 @@ def miss_offer(save: dict, facts: dict, years: int, share: float) -> float:
 
 
 def ordinary(i: int) -> dict:
-    """A made-up player whose pay-cut bar does not decide his number."""
-    facts = make_facts(i)
-    facts["current_pay"] = facts["ask"] * 0.3
-    return facts
+    """A made-up player who can extend (STAR-FA-PRICES: there is no pay-cut bar; kept for the tests that use it)."""
+    return make_facts(i)
 
 
 class RangeAndSigningTests(unittest.TestCase):
@@ -232,18 +230,20 @@ class PatienceTests(unittest.TestCase):
                                 for e in record["thread"]), i)
 
 
-class PayCutTests(unittest.TestCase):
-    def test_his_number_never_goes_under_the_pay_cut_bar(self):
-        facts = make_facts(9, ask=18.0, current_pay=22.0, age=28.0)
-        record = ct.new_record(facts, TODAY, 1)
-        self.assertFalse(record["waits_for_free_agency"])
-        for n in record["hidden"]["numbers"].values():
-            self.assertGreaterEqual(n, 22.0 * 0.95 - 1e-9)
-        older = ct.new_record(make_facts(9, ask=18.0, current_pay=22.0, age=32.0, safe_years=2, retire_years=2), TODAY, 1)
-        self.assertGreaterEqual(min(older["hidden"]["numbers"].values()), 22.0 * 0.80 - 1e-9)
+class ExtensionPriceTests(unittest.TestCase):
+    """STAR-FA-PRICES (replaces the pay-cut bar tests): his number follows his extension price (the ask), whatever his
+    current pay, and he waits for free agency only when the extension rules keep his price clearly below his market
+    value (``waits_for_free_agency`` from contract_ai.extension_price)."""
 
-    def test_a_bar_far_above_his_worth_means_he_waits_for_free_agency(self):
-        facts = make_facts(10, ask=21.0, current_pay=40.8, age=28.0)
+    def test_his_number_follows_his_price_not_his_current_pay(self):
+        cheap = ct.new_record(make_facts(9, ask=18.0, current_pay=40.0, age=28.0), TODAY, 1)
+        dear = ct.new_record(make_facts(9, ask=18.0, current_pay=5.0, age=28.0), TODAY, 1)
+        self.assertFalse(cheap["waits_for_free_agency"])
+        self.assertEqual(cheap["hidden"]["numbers"], dear["hidden"]["numbers"])
+        self.assertLess(max(cheap["hidden"]["numbers"].values()), 18.0 * 1.3)
+
+    def test_a_limit_far_below_his_market_value_means_he_waits_for_free_agency(self):
+        facts = make_facts(10, ask=21.0, age=28.0, waits_for_free_agency=True)
         save = bare_save()
         with self.assertRaises(ct.TalksError):
             ct.act(save, facts, "open", {"stance": "ask"}, TODAY)
