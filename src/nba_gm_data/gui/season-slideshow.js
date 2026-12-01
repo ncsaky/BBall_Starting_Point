@@ -182,6 +182,8 @@
   const teamCell = (team) => team?.abbrev ? `<span class="ss-team">${logo(team.abbrev)}<b>${esc(team.abbrev)}</b></span>` : "—";
   const playerCell = (player, extra = "") => `<span class="ss-player">${headshot(player)}<span><b>${esc(player?.name || "—")}</b>${extra ? `<small>${extra}</small>` : ""}</span></span>`;
   const note = (text) => text ? `<p class="ss-note">${esc(text)}</p>` : "";
+  // An award's teams of five (All-NBA, All-Defensive, All-Rookie): one row per team, players in vote order.
+  const awardTeams = (teams, criteria) => `<section class="ss-allnba" title="${attr(criteria)}">${(teams || []).map((team) => `<div class="ss-allnba-row"><h5>${esc(team.label)}</h5><ul>${(team.players || []).map((p) => `<li>${headshot(p)}<span><b>${esc(p.name)}</b><small>${esc(p.team_abbrev)}</small></span></li>`).join("")}</ul></div>`).join("")}</section>`;
 
   // ------------------------------------------------------------------ recap slides
   const RENDER = {
@@ -212,8 +214,15 @@
       const cards = (slide.awards || []).map((award) => `<section class="ss-award" title="${attr(award.criteria)}"><h4>${esc(award.label)}</h4>
         ${award.player ? `${playerCell(award.player, esc(`${award.team_abbrev || ""} · ${statLine(award.stat_line)}`))}${award.detail ? `<p class="ss-muted">${esc(award.detail)}</p>` : ""}` : `<p class="ss-muted">${esc(award.detail)}</p>`}
         <p class="ss-criteria">${esc(award.criteria)}</p></section>`).join("");
-      const teams = (slide.all_nba || []).map((team) => `<div class="ss-allnba-row"><h5>${esc(team.label)}</h5><ul>${team.players.map((p) => `<li>${headshot(p)}<span><b>${esc(p.name)}</b><small>${esc(p.team_abbrev)}</small></span></li>`).join("")}</ul></div>`).join("");
-      return `<div class="ss-awards">${cards}</div><section class="ss-allnba" title="${attr(slide.all_nba_criteria)}">${teams}</section>`;
+      return `<div class="ss-awards">${cards}</div>${awardTeams(slide.all_nba, slide.all_nba_criteria)}`;
+    },
+    // Coach of the Year, then the All-Defensive and All-Rookie teams in the All-NBA rows' layout (MISSING-AWARDS).
+    more_awards(slide) {
+      const c = slide.coach;
+      const coach = `<section class="ss-coach ss-coy" title="${attr(slide.coach_criteria)}">${c ? logo(c.team?.abbrev, "ss-logo-lg") : ""}<div><h4>${esc(slide.coach_label)}</h4>
+        ${c ? `${playerCell(c, esc(c.team?.name || ""))}<p class="ss-muted">${esc(c.detail)}</p>` : `<p class="ss-muted">No head coach met this award's rules this season.</p>`}
+        <p class="ss-criteria">${esc(slide.coach_criteria)}</p></div></section>`;
+      return coach + (slide.teams || []).map((group) => awardTeams(group.rows, group.criteria)).join("");
     },
     leaders(slide) {
       return `<div class="ss-grid">${(slide.categories || []).map((cat) => table([
@@ -320,7 +329,9 @@
         return `<div class="ss-viewall-bar"><button type="button" class="ss-back" data-ss-view-all="">← Back</button></div>
           <div class="ss-viewall">${table(columns, ordered, {sorted})}</div>`;
       }
-      const cats = (slide.categories || []).map((cat) => `<section class="ss-leader-cat">${panelTitle(cat.label, (slide.players || []).length ? `<button type="button" class="ss-view-all" data-ss-view-all="${attr(cat.stat)}">View all</button>` : "")}${table([
+      // Matches the current eligibility rules in season_slides.py.
+      const eligibility = (stat) => "At least 30 games played" + (stat === "fg3_pct" ? "; at least 3 three-point attempts per game" : stat === "ft_pct" ? "; at least 2 free-throw attempts per game" : "") + ".";
+      const cats = (slide.categories || []).map((cat) => `<section class="ss-leader-cat"><header class="ss-panel-head"><div class="ss-leader-heading"><h4 class="ss-panel-title">${esc(cat.label)}</h4><span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(eligibility(cat.stat))}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(eligibility(cat.stat))}</span></span></div>${(slide.players || []).length ? `<button type="button" class="ss-view-all" data-ss-view-all="${attr(cat.stat)}">View all</button>` : ""}</header>${table([
         {label: "Player", render: name, cls: "ss-left"},
         {label: "Team", render: (r) => where(r.team_abbrev, r.now), width: "120px"},
         {label: /_pct$/.test(cat.stat) ? "Pct" : "Per game", render: (r) => value(r.per_game), cls: "ss-num", width: "76px"},
@@ -512,7 +523,7 @@
     const counter = `${String(index + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
     root.hidden = false;
     root.innerHTML = `<div class="ss-backdrop" aria-hidden="true"></div>
-      <article class="ss-card${reducedMotion() || !direction ? "" : direction > 0 ? " ss-enter-next" : " ss-enter-prev"}" role="dialog" aria-modal="true" aria-labelledby="ssTitle" tabindex="-1" data-slide="${attr(slide.key)}">
+      <article class="ss-card${reducedMotion() || !direction ? "" : direction > 0 ? " ss-enter-next" : " ss-enter-prev"}" role="dialog" aria-modal="true" aria-labelledby="ssTitle" tabindex="-1" data-slide="${attr(slide.key)}" data-kind="${attr(data.kind)}">
         <header class="game-tutorial-titlebar ss-titlebar"><span>${esc(KIND_LABEL[data.kind] || "SEASON")} · ${esc(data.season)}</span><span aria-label="Slide ${index + 1} of ${slides.length}">${counter}</span></header>
         <div class="ss-content" aria-live="polite">
           <div class="ss-title-row"><h2 id="ssTitle"${slide.logo ? ` class="ss-title-team" aria-label="${attr(slide.title || "")}"` : ""}>${slide.logo ? titleTeam(slide) : esc(slide.title || "")}</h2>

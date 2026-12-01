@@ -157,20 +157,31 @@ def review_ai_stretches(canonical, save, stamp):
     from .roster_space import activate_target
     if not '07-01' <= stamp[5:] <= '08-31':
         return []
-    active = canonical_with_save(canonical, save)
+    # LATE-SEASON-SPEED: this runs every summer day over every waived-salary record there has ever been (about 2,000
+    # by a tenth season). The league is built only once a record gets past the cheap tests (most days none does),
+    # and a team's cap answer is worked out once, not once per record it owes.
+    active = None
     done = []
     state = save.get('free_agency_state', {})
     targets = state.get('roster_space_targets', {})
+    humans = human_controlled_team_ids(save)
+    free_agents = set(save.get('free_agent_player_ids', []))
+    can_sign_already: dict[str, bool] = {}
     for debt in list(save.get('waived_salary_obligations', [])):
         tid = debt['team_id']
         target = targets.get(tid, {})
-        if tid in human_controlled_team_ids(save) or target.get('day') != state.get('day'):
+        if tid in humans or target.get('day') != state.get('day'):
             continue
-        if target.get('player_id') not in set(save.get('free_agent_player_ids', [])):
+        if target.get('player_id') not in free_agents:
             continue
-        team = play.team_by_id(active, tid)
-        reserved = play.active_bid_commitment(save, tid, exclude_player_id=target['player_id'])
-        if play.signing_cap_check(active, save, team['abbrev'], target['aav_millions'], reserved_millions=reserved).get('ok'):
+        if active is None:
+            active = canonical_with_save(canonical, save)
+        if tid not in can_sign_already:
+            team = play.team_by_id(active, tid)
+            reserved = play.active_bid_commitment(save, tid, exclude_player_id=target['player_id'])
+            can_sign_already[tid] = bool(play.signing_cap_check(
+                active, save, team['abbrev'], target['aav_millions'], reserved_millions=reserved).get('ok'))
+        if can_sign_already[tid]:
             continue
         quote = stretch_quote(active, save, debt['id'], stamp)
         if not quote['ok']:
@@ -180,8 +191,17 @@ def review_ai_stretches(canonical, save, stamp):
         new = sum(r['salary'] for r in quote['cap_charges'] if r['season'] == season)
         if old-new < 2_000_000 or float(target.get('upgrade') or 0) < 8:
             continue
+        # Avoid extending debt into a forecast building window merely to fill
+        # the end of a rebuilding roster.
+        if save.get('team_plans', {}).get(tid, {}).get('window_phase') not in {'peak', 'entering'}:
+            continue
+        original_end = max(int(r['season'][:4]) for r in debt['seasons'])
+        tail = sum(r['salary'] for r in quote['cap_charges'] if int(r['season'][:4]) > original_end)/1e6
+        if float(target.get('upgrade') or 0) < tail*.22:
+            continue
         # Run the actual bid, rival-interest, financial and final-roster checks
         # on a disposable counterfactual before committing the extra debt years.
+        # (Last, after every test that needs no counterfactual: it copies the whole save and rebuilds the league.)
         # The whole save, copied in C: the same copy deepcopy makes, about ten times faster on a ten-season save.
         trial = copy_plain(save)
         if not elect_stretch(active, trial, debt['id'], stamp)['ok']:
@@ -194,18 +214,11 @@ def review_ai_stretches(canonical, save, stamp):
         if (not own or float(own.get('interest_score') or 0) < play.free_agency_accept_threshold(player, int(state.get('day') or 1))
                 or any(float(o.get('interest_score') or 0) > float(own.get('interest_score') or 0)+3 for o in offers)):
             continue
-        # Avoid extending debt into a forecast building window merely to fill
-        # the end of a rebuilding roster.
-        if save.get('team_plans', {}).get(tid, {}).get('window_phase') not in {'peak', 'entering'}:
-            continue
-        original_end = max(int(r['season'][:4]) for r in debt['seasons'])
-        tail = sum(r['salary'] for r in quote['cap_charges'] if int(r['season'][:4]) > original_end)/1e6
-        if float(target.get('upgrade') or 0) < tail*.22:
-            continue
         save['waived_salary_obligations'] = trial['waived_salary_obligations']
         save['transaction_logs'] = trial['transaction_logs']
         save['free_agent_offers'] = trial['free_agent_offers']
         save['free_agency_state'] = trial['free_agency_state']
         done.append(tid)
         active = canonical_with_save(canonical, save)
+        can_sign_already.clear()   # the save changed: every team's answer is worked out again
     return done

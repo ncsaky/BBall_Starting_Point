@@ -1589,8 +1589,8 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
     canonical["meta"]["draft_class_seed"] = int(class_seed if class_seed is not None else 1)
     canonical["save_team_records"] = copy_plain(save.get("team_records", {}))
     canonical["save_own_pick_history"] = own_first_round_slots(save)
-    canonical["transaction_logs"] = copy_plain(save.get("transaction_logs", []))
-    canonical['waived_salary_obligations'] = copy_plain(save.get('waived_salary_obligations', []))
+    canonical["transaction_logs"] = _history_rows(save.get("transaction_logs"))
+    canonical['waived_salary_obligations'] = _history_rows(save.get('waived_salary_obligations'))
     canonical['waiver_wire'] = copy_plain(save.get('waiver_wire', []))
     canonical['team_plans'] = copy_plain(save.get('team_plans', {}))
     canonical['team_trade_wants'] = copy_plain(save.get('team_trade_wants', {}))
@@ -1707,38 +1707,7 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
             strip_fantasy_pick_conditions(pick)
     canonical["pick_obligations"] = copy_plain(save.get("pick_obligations", []))
     canonical["locked_pick_assets"] = sorted(set(save.get("locked_pick_assets", [])))
-    contract_overrides = save.get("contract_overrides", {})
-    if contract_overrides:
-        contracts_by_player = {contract.get("player_id"): contract for contract in canonical.get("contracts", [])}
-        for player_id, override in contract_overrides.items():
-            if not override:
-                continue
-            seasons = override.get("seasons") or offer_to_contract_seasons(override)
-            record = {
-                "id": stable_id("save_contract", player_id),
-                "agreement_id": override.get('id') or override.get('agreement_id'),
-                "player_id": player_id,
-                "team_id": override.get("team_id") or override.get("accepted_team_id"),
-                "seasons": seasons,
-                "status": "save_state_contract_override",
-                "confidence": 0.45,
-                "source_ids": ["src_contract_market_config_v1"],
-                "notes": "Mutable save-state contract override.",
-                "original_contract_years": int(override.get("original_contract_years") or override.get("years") or override.get("term_years") or len(seasons)),
-                "signed_season": override.get("signed_season") or override.get("start_season"),
-                "extension_eligibility": dict(override.get("extension_eligibility") or {}),
-                # CONTRACT-TERMS: a contract the game wrote replaces the real one's signing history.
-                "contract_history": override.get("contract_history"),
-                # FA-REAL: how the deal was paid for and when he can first be traded (cap_ledger).
-                "payment_route": override.get("payment_route"),
-                "trade_eligible_date": override.get("trade_eligible_date"),
-                "_active_season": active_season,
-            }
-            backfill_contract_metadata(record, active_season)
-            if player_id in contracts_by_player:
-                contracts_by_player[player_id].update(record)
-            else:
-                canonical.setdefault("contracts", []).append(record)
+    _apply_contract_overrides(canonical, save.get("contract_overrides", {}), active_season)
     if save.get("staff_slots"):
         canonical["gameplay_staff_slots"] = copy_plain(save["staff_slots"])
     from .contract_protection import apply_imported_protection
@@ -1749,7 +1718,7 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
     if save.get("health_states"):
         canonical["player_health_states"] = copy_plain(save["health_states"])
     if save.get("injury_events"):
-        canonical["injury_events"] = copy_plain(save["injury_events"])
+        canonical["injury_events"] = _history_rows(save["injury_events"])
     from .ratings_model import INPUTS_V1, apply_development, install_inputs_model, ratings_model_for
     inputs_model = ratings_model_for(save) == INPUTS_V1
     if inputs_model:
@@ -1761,7 +1730,7 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
     habit_shifted = apply_stage2_habit_aging(canonical, save) if inputs_model else []
     developed: set[str] = set()
     if save.get("development_trait_totals") or save.get("development_events"):
-        canonical["development_events"] = copy_plain(save["development_events"])
+        canonical["development_events"] = _history_rows(save["development_events"])
         if inputs_model:
             apply_development(canonical, save.get("development_trait_totals") or {}, save.get("development_events") or [])
             developed = ({str(pid) for pid in (save.get("development_trait_totals") or {})}
@@ -1874,6 +1843,105 @@ def league_holding(active: dict[str, Any], player_id: Any) -> dict[str, Any] | N
     return past_players_view(active) if player_id in retired_players_by_id(active) else None
 
 
+def _history_rows(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """The save's record of things that happened (injuries, transactions, waived salary, development events), for a
+    league to read: its own list, the save's own rows.
+
+    A league used to get a private copy of every row, made again at every rebuild and every daily refresh. By a
+    tenth season that was 22,000 rows and close to half of each rebuild (LATE-SEASON-SPEED). League code reads these
+    rows and adds new ones to its own list; it does not edit them. A league now sees a change the save makes to a
+    row straight away instead of at its next refresh. ``NBA_GM_RUNTIME_AUDIT=1`` hands out rows that refuse edits."""
+    rows = rows or []
+    if _RUNTIME_AUDIT:
+        return [_ReadOnlyRow(row) for row in rows]
+    return list(rows)
+
+
+class _ReadOnlyRow(dict):
+    """A history row that stops the run if league code tries to change it (audit runs only)."""
+
+    def _refuse(self, *args: Any, **kwargs: Any) -> None:
+        raise AssertionError("League code edited a history row it shares with the save.")
+
+    __setitem__ = __delitem__ = update = pop = popitem = setdefault = clear = __ior__ = _refuse
+
+
+def _apply_contract_overrides(canonical: dict[str, Any], contract_overrides: dict[str, Any], active_season: str,
+                              only: set[str] | None = None) -> None:
+    """Write the save's contracts (signings, extensions) over the league's contract list. ``only``: just these
+    players' (each player's record depends on his own override alone)."""
+    if not contract_overrides:
+        return
+    contracts_by_player = {contract.get("player_id"): contract for contract in canonical.get("contracts", [])}
+    for player_id, override in contract_overrides.items():
+        if not override or (only is not None and player_id not in only):
+            continue
+        seasons = override.get("seasons") or offer_to_contract_seasons(override)
+        record = {
+            "id": stable_id("save_contract", player_id),
+            "agreement_id": override.get('id') or override.get('agreement_id'),
+            "player_id": player_id,
+            "team_id": override.get("team_id") or override.get("accepted_team_id"),
+            "seasons": seasons,
+            "status": "save_state_contract_override",
+            "confidence": 0.45,
+            "source_ids": ["src_contract_market_config_v1"],
+            "notes": "Mutable save-state contract override.",
+            "original_contract_years": int(override.get("original_contract_years") or override.get("years") or override.get("term_years") or len(seasons)),
+            "signed_season": override.get("signed_season") or override.get("start_season"),
+            "extension_eligibility": dict(override.get("extension_eligibility") or {}),
+            # CONTRACT-TERMS: a contract the game wrote replaces the real one's signing history.
+            "contract_history": override.get("contract_history"),
+            # FA-REAL: how the deal was paid for and when he can first be traded (cap_ledger).
+            "payment_route": override.get("payment_route"),
+            "trade_eligible_date": override.get("trade_eligible_date"),
+            "_active_season": active_season,
+        }
+        backfill_contract_metadata(record, active_season)
+        if player_id in contracts_by_player:
+            contracts_by_player[player_id].update(record)
+        else:
+            canonical.setdefault("contracts", []).append(record)
+
+
+def team_books_with(canonical: dict[str, Any], save: dict[str, Any], team_id: str) -> list[tuple[str, list[dict[str, Any]]]]:
+    """(player_id, contract seasons) for one team's players, exactly as a league rebuilt from ``save`` holds them,
+    without rebuilding the league (LATE-SEASON-SPEED). Same members, same order and same contract rows as
+    ``cap_ledger.team_contracts(canonical_with_save(canonical, save), save, team_id, fresh=False)``.
+
+    A rebuilt league's contracts depend only on the starting contracts and three steps that treat each contract on its
+    own (the save's contract overrides, imported guarantees, option years); who is on the team depends only on the
+    starting rosters, the made-up players and the roster overrides. This runs those same steps for one team."""
+    source = baseline_for_save(canonical, save) if isinstance(canonical, dict) else to_plain(canonical)
+    active_season = save_active_contract_season(save)
+    teams = {team["id"] for team in source.get("teams", [])}
+    retired = set(save.get("retired_player_ids") or [])
+    overrides = save.get("roster_overrides") or {}
+    members: set[str] = set()
+    seen: set[str] = set()
+    for player in (*source.get("players", []), *(save.get("generated_players") or [])):
+        pid = player.get("id")
+        if pid in seen:
+            continue
+        seen.add(pid)
+        team = overrides.get(pid) if pid in overrides else player.get("team_id")
+        if pid in overrides and team not in teams:
+            team = None
+        if team == team_id and pid not in retired:
+            members.add(pid)
+    mini = {"contracts": copy_plain([c for c in source.get("contracts", []) if c.get("player_id") in members])}
+    for contract in mini["contracts"]:
+        contract["_active_season"] = active_season
+        backfill_contract_metadata(contract, active_season)
+    _apply_contract_overrides(mini, save.get("contract_overrides") or {}, active_season, only=members)
+    from .contract_protection import apply_imported_protection
+    apply_imported_protection(mini, save)
+    from .offseason_decisions import apply_contract_options
+    apply_contract_options(mini, save)
+    by_player = {contract.get("player_id"): contract for contract in mini["contracts"] if contract.get("player_id")}
+    return [(pid, list((by_player.get(pid) or {}).get("seasons") or [])) for pid in sorted(members)]
+
+
 def apply_stage2_habit_aging(canonical: dict[str, Any], save: dict[str, Any]) -> list[str]:
     """Stage 2 saves: players add threes as they age and generated players arrive shooting like real newcomers
     (ratings_model.three_share_shift). Sets the shifts and returns the players it changed; their traits are derived by
@@ -1911,8 +1979,8 @@ def refresh_active_runtime_state(
     active["meta"]["current_date"] = save.get("state", {}).get("current_date")
     active["save_team_records"] = copy_plain(save.get("team_records", {}))
     active["save_own_pick_history"] = own_first_round_slots(save)
-    active["transaction_logs"] = copy_plain(save.get("transaction_logs", []))
-    active['waived_salary_obligations'] = copy_plain(save.get('waived_salary_obligations', []))
+    active["transaction_logs"] = _history_rows(save.get("transaction_logs"))
+    active['waived_salary_obligations'] = _history_rows(save.get('waived_salary_obligations'))
     active['waiver_wire'] = copy_plain(save.get('waiver_wire', []))
     active['team_plans'] = copy_plain(save.get('team_plans', {}))
     active['team_trade_wants'] = copy_plain(save.get('team_trade_wants', {}))
@@ -1929,7 +1997,7 @@ def refresh_active_runtime_state(
     active["player_health_states"] = copy_plain(
         [state for state in save.get("health_states", []) if state.get("player_id") not in departed_ids]
         if departed_ids else save.get("health_states", []))
-    active["injury_events"] = copy_plain(save.get("injury_events", []))
+    active["injury_events"] = _history_rows(save.get("injury_events"))
     active["gameplay_staff_slots"] = copy_plain(save.get("staff_slots", []))
     stats_by_player = save.get("player_season_stats") or {}
     stats_copy = copy_plain(stats_by_player) if stats_by_player else {}   # one copy, not one per player
@@ -4978,6 +5046,7 @@ def complete_offseason_and_rollover(
         "development_months": sorted(save.get("applied_development_months", [])),
     }
     save.setdefault("season_history", []).append(history_entry)
+    from .trade_report_cards import season_review; season_review(canonical, save, save_path, current_season)  # TRADE-REGRADES
     # Review the completed season before its records and staff change limits reset.
     staff_recommendations = offseason_coaching_recommendations(canonical, save)
     apply_ai_staff_recommendations(canonical, save, {"recommendations": staff_recommendations}, seed)
@@ -5024,6 +5093,7 @@ def complete_offseason_and_rollover(
     clean_free_agency_state(save, next_label)
     refresh_health_for_new_season(save, f"{next_start}-10-01")
     prune_settled_waiver_entries(save, next_start)
+    prune_paid_waived_salary(save, next_start)
     # Offseason and training-camp injuries; the season just played already carries its own long injuries over.
     apply_season_start_injuries(root, canonical_with_save(canonical, save), save, generated, seed, carried=False)
     age_staff_contracts(save, canonical, seed=seed)
@@ -7344,10 +7414,13 @@ def process_ai_extensions(
 
 
 def extension_offer_fits_hard_cap(canonical: dict[str, Any], save: dict[str, Any], player_id: str, offer: dict[str, Any]) -> bool:
-    """Check every new extension season against the game's hard cap."""
-    trial = _copy_runtime_tree(save)
-    trial.setdefault("contract_overrides", {})[player_id] = deepcopy(offer)
-    active = canonical_with_save(canonical, trial)
+    """Check every new extension season against the game's hard cap.
+
+    The team's books with the offer written in, season by season: the same sum, in the same order, as
+    ``team_cap_summary`` on a league rebuilt with the offer (which is how this used to answer, copying the whole
+    save and rebuilding the league for every offer: 39 seconds of a tenth summer; LATE-SEASON-SPEED)."""
+    from .cap_ledger import cap_charge, season_row
+    from .contract_protection import waived_total
     team_id = offer.get("team_id") or offer.get("accepted_team_id")
     start_season = str(offer.get("start_season") or offer.get("signed_season") or "")
     if not team_id or not start_season:
@@ -7360,10 +7433,18 @@ def extension_offer_fits_hard_cap(canonical: dict[str, Any], save: dict[str, Any
     if not extension_seasons:
         projected = offer_to_contract_seasons({**offer, "season": start_season})
         extension_seasons = {str(row.get("season")) for row in projected if row.get("season")}
-    return all(
-        float(team_cap_summary(active, trial, str(team_id), season).get("hard_cap_space_millions") or 0.0) >= -0.01
-        for season in extension_seasons
-    )
+    trial = {**save, "contract_overrides": {**(save.get("contract_overrides") or {}), player_id: deepcopy(offer)}}
+    books = team_books_with(canonical, trial, str(team_id))
+    for season in extension_seasons:
+        signed = 0.0
+        for _, seasons in books:
+            row = season_row(seasons, season)
+            if row is not None:
+                signed += cap_charge(row)
+        total = signed + float(waived_total(trial, str(team_id), season))
+        if round((float(cap_lines_for_season(season)["hard_cap"]) - total) / 1_000_000, 2) < -0.01:
+            return False
+    return True
 
 
 def ai_extension_priority(save: dict[str, Any], candidate: dict[str, Any], player: dict[str, Any], team_id: str, seed: int) -> float:
@@ -10371,7 +10452,14 @@ AWARD_LABELS = {
     "ALL_NBA_1": "All-NBA First Team",
     "ALL_NBA_2": "All-NBA Second Team",
     "ALL_NBA_3": "All-NBA Third Team",
+    "COY": "Coach of the Year",
+    "ALL_DEF_1": "All-Defensive First Team",
+    "ALL_DEF_2": "All-Defensive Second Team",
+    "ALL_ROOKIE_1": "All-Rookie First Team",
+    "ALL_ROOKIE_2": "All-Rookie Second Team",
 }
+# Awards given to a group of players, by code prefix: each member is a separate record with its vote rank.
+TEAM_AWARD_PREFIXES = ("ALL_NBA", "ALL_DEF", "ALL_ROOKIE")
 AWARD_CRITERIA = {
     "MVP": "Scoring, playmaking and rebounding per game, the player's on-court value, his team's winning percentage and games played. 65-game rule.",
     "DPOY": "Defensive and rim-protection ratings, defensive effort and screen navigation, blocks and steals per game, team winning. 65-game rule.",
@@ -10380,7 +10468,15 @@ AWARD_CRITERIA = {
     "MIP": "The largest rise in production per game (points + 0.4 x rebounds + 0.7 x assists + steals + 0.7 x blocks) over last season, which needs 25+ games last season and 10+ production per game now. 65-game rule.",
     "FMVP": "The champion's player with the highest total Game Score across the NBA Finals (points, shooting efficiency, rebounds, assists, steals, blocks and turnovers; fouls are not recorded).",
     "ALL_NBA": "Fifteen players, no positions (as in the real vote since 2024), ranked by the same score as MVP: First Team 1-5, Second 6-10, Third 11-15. 65-game rule.",
+    "COY": "The head coach whose team most beat the wins expected of its healthy roster before the season (allowing for injuries to its best players), with credit for a winning record and for improving on last season. He must have run the team from the start of the season.",
+    "ALL_DEF": "Ten players, no positions (as in the real vote since 2024): defensive ratings, with a big man judged on rim protection and a guard or wing on containing his man and getting through screens, plus effort, blocks and steals per game, minutes and team winning. First Team 1-5, Second 6-10. 65-game rule.",
+    "ALL_ROOKIE": "Ten first-season players, no positions, ranked by the Rookie of the Year score: First Team 1-5, Second 6-10. 35 games and 650 minutes are needed.",
 }
+
+
+def award_base_code(award: str) -> str:
+    """The criteria key for an award code: a team award's code without its team number (ALL_DEF_2 -> ALL_DEF)."""
+    return next((prefix for prefix in TEAM_AWARD_PREFIXES if str(award).startswith(prefix + "_")), str(award))
 
 
 def award_qualifying_games(totals: dict[str, Any]) -> int:
@@ -10476,6 +10572,10 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
                 "rim_deterrence": float(attrs.get("rim_deterrence") or 50.0),
                 "def_effort": float(attrs.get("def_effort") or 50.0),
                 "screen_nav": float(attrs.get("screen_nav") or 50.0),
+                "steal": float(attrs.get("steal") or 50.0),
+                "block": float(attrs.get("block") or 50.0),
+                "lateral_agility": float(attrs.get("lateral_agility") or 50.0),
+                "scheme_iq": float(attrs.get("scheme_iq") or 50.0),
                 "win_pct": round(win_pct, 3),
                 "rookie": is_rookie_for_awards(player, season, save),
             }
@@ -10509,6 +10609,23 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
         return (row["points_per_game"] * 1.25 + row["assists_per_game"] * 1.08 + row["rebounds_per_game"] * 0.66 + row["overall"] * 0.42
                 + row["win_pct"] * 17.0 + min(5.0, row["games"] / 14.0) + small_noise(row["player_id"], "MVP"))
 
+    def all_defense_score(row: dict[str, Any]) -> float:
+        # MISSING-AWARDS: positionless, like the real vote since 2024, yet not ten centres. Each player is judged on
+        # the defensive job he does: a big on rim protection and blocking, a guard or wing on staying in front,
+        # getting through screens and taking the ball. The better of the two counts most, so an elite stopper at
+        # either end of the floor can make it. Minutes matter (voters pick starters who defend the best players).
+        interior = row["rim_deterrence"] * 0.62 + row["block"] * 0.38
+        perimeter = row["lateral_agility"] * 0.36 + row["screen_nav"] * 0.32 + row["steal"] * 0.32
+        role = max(interior, perimeter) * 0.75 + min(interior, perimeter) * 0.25
+        return (row["defense"] * 0.45 + role * 0.55 + row["def_effort"] * 0.18 + row["scheme_iq"] * 0.08
+                + min(row["blocks_per_game"], 3.5) * 1.6 + min(row["steals_per_game"], 2.2) * 2.2
+                + min(row["minutes_per_game"], 34.0) * 0.25 + row["win_pct"] * 5.0
+                + small_noise(row["player_id"], "ALL_DEF"))
+
+    def rookie_score(row: dict[str, Any]) -> float:
+        return (row["points_per_game"] * 1.18 + row["assists_per_game"] * 0.92 + row["rebounds_per_game"] * 0.72 + row["overall"] * 0.48
+                + row["minutes_per_game"] * 0.18 + small_noise(row["player_id"], "ROTY"))
+
     def sixth_man_score(row: dict[str, Any]) -> float:
         return (row["points_per_game"] * 1.0 + row["assists_per_game"] * 0.5 + row["rebounds_per_game"] * 0.4 + row["overall"] * 0.25
                 + row["win_pct"] * 6.0 + small_noise(row["player_id"], "SMOY"))
@@ -10519,8 +10636,7 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
     eligible = [row for row in candidates if row["eligible"]]
     pools = {
         "MVP": (eligible, mvp_score),
-        "ROTY": ([row for row in candidates if row["rookie"]],
-                 lambda row: row["points_per_game"] * 1.18 + row["assists_per_game"] * 0.92 + row["rebounds_per_game"] * 0.72 + row["overall"] * 0.48 + row["minutes_per_game"] * 0.18 + small_noise(row["player_id"], "ROTY")),
+        "ROTY": ([row for row in candidates if row["rookie"]], rookie_score),
         "DPOY": (eligible, dpoy_score),
         "SMOY": ([row for row in eligible if row["bench_known"] and row["bench_games"] > row["top_minutes_games"]], sixth_man_score),
         "MIP": ([row for row in eligible if row["previous_production"] is not None and row["previous_games"] >= 25 and row["production"] >= 10.0
@@ -10529,7 +10645,7 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
     end_date = save.get("state", {}).get("current_date") or f"{season_end_year(season)}-06-30"
 
     def record(award_name: str, winner: dict[str, Any], score: float, *, record_id: str | None = None, extra: dict[str, Any] | None = None) -> dict[str, Any]:
-        base = award_name if not award_name.startswith("ALL_NBA") else "ALL_NBA"
+        base = award_base_code(award_name)
         return {
             "id": record_id or stable_id("league_award", season, award_name),
             "season": season,
@@ -10566,11 +10682,27 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
             extra = {"production": winner["production"], "previous_production": winner["previous_production"]}
         awards.append(record(award_name, winner, score_fn(winner), extra=extra))
         add_news(save, "award", f"{winner['player_name']} wins {AWARD_LABELS[award_name]} for {season} ({winner['team_abbrev']}).", date_value=end_date)
-    for index, row in enumerate(sorted(eligible, key=lambda row: (-mvp_score(row), row["player_id"]))[:15]):
-        team_no = index // 5 + 1
-        name = f"ALL_NBA_{team_no}"
-        awards.append(record(name, row, mvp_score(row), record_id=stable_id("league_award", season, name, row["player_id"]),
-                             extra={"vote_rank": index + 1}))
+    # Award teams of five, no positions: All-NBA (three teams), All-Defensive and All-Rookie (two each).
+    for prefix, pool, score_fn, team_count in (
+        ("ALL_NBA", eligible, mvp_score, 3),
+        ("ALL_DEF", eligible, all_defense_score, 2),
+        ("ALL_ROOKIE", [row for row in candidates if row["rookie"]], rookie_score, 2),
+    ):
+        ranked = sorted(pool, key=lambda row: (-score_fn(row), row["player_id"]))
+        if prefix == "ALL_DEF":
+            # The Defensive Player of the Year is always on the First Team (as in every real vote).
+            dpoy_id = next((award["player_id"] for award in awards if award["award"] == "DPOY"), None)
+            at = next((index for index, row in enumerate(ranked) if row["player_id"] == dpoy_id), None)
+            if at is not None and at >= 5:
+                ranked.insert(4, ranked.pop(at))
+        for index, row in enumerate(ranked[:5 * team_count]):
+            name = f"{prefix}_{index // 5 + 1}"
+            awards.append(record(name, row, score_fn(row), record_id=stable_id("league_award", season, name, row["player_id"]),
+                                 extra={"vote_rank": index + 1}))
+    coach = coach_of_the_year_award(active, save, season, seed)
+    if coach:
+        awards.append(coach)
+        add_news(save, "award", f"{coach['coach_name']} wins Coach of the Year for {season} ({coach['team_abbrev']}).", date_value=end_date)
     finals = save.get("finals_mvp") or {}
     if finals.get("player_id") and str(finals.get("season") or season) == season:
         totals = stats.get(finals["player_id"], {})
@@ -10588,6 +10720,87 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
         key=lambda item: (item.get("season", ""), item.get("award", ""), int(item.get("vote_rank") or 0)),
     )
     return awards
+
+
+def previous_season_wins(active: dict[str, Any], save: dict[str, Any], season: str) -> dict[str, float]:
+    """Each team's wins per 82 games in the season before `season`: the save's own history, or for a new save's
+    first season the real 2025-26 records."""
+    previous = next((item for item in reversed(save.get("season_history", []) or [])
+                     if str(item.get("season") or "") < season and item.get("team_records")), None)
+    out: dict[str, float] = {}
+    if previous:
+        for team_id, record in (previous.get("team_records") or {}).items():
+            games = int(record.get("wins") or 0) + int(record.get("losses") or 0)
+            if games:
+                out[team_id] = 82.0 * int(record.get("wins") or 0) / games
+        return out
+    if season != CANONICAL_SEASON:
+        return out
+    from .season_slides import real_season_summary
+
+    team_ids = {str(team.get("abbrev") or "").upper(): team["id"] for team in active.get("teams", [])}
+    for abbrev, record in (real_season_summary().get("teams") or {}).items():
+        games = int(record.get("wins") or 0) + int(record.get("losses") or 0)
+        if games and str(abbrev).upper() in team_ids:
+            out[team_ids[str(abbrev).upper()]] = 82.0 * int(record.get("wins") or 0) / games
+    return out
+
+
+def coach_of_the_year_award(active: dict[str, Any], save: dict[str, Any], season: str, seed: int = 1) -> dict[str, Any] | None:
+    """MISSING-AWARDS: the head coach whose team most beat what its roster was expected to do. Real voters reward
+    three things, and recent winners show all three (Atkinson 2025: 64 wins, 16 more than the year before;
+    Daigneault 2024: 57 wins from a 40-win team; Mike Brown 2023: 48 wins from a team expected to miss the playoffs):
+    wins above the preseason expectation (allowing for injuries to the team's best players, as when coaches are
+    reviewed), a winning record, and improvement on last season. A coach hired after the season began is not eligible."""
+    from .coach_review import lost_wins_by_team, team_review
+    from .staff_lifecycle import staff_person_id
+
+    expectations = (save.get("staff_preseason_expectations") or {}).get(season) or {}
+    records = save.get("team_records") or {}
+    teams = {team["id"]: team for team in active.get("teams", [])}
+    previous = previous_season_wins(active, save, season)
+    losses_by_team = lost_wins_by_team(save)
+    opener = f"{season_start_year(season)}-10-21"
+    rows = []
+    for head in save.get("staff_slots", []) or []:
+        team_id = head.get("team_id")
+        if head.get("slot") != "head_coach" or team_id not in records or team_id not in teams:
+            continue
+        if str(head.get("staff_hired_on") or "")[:10] > opener:
+            continue
+        review = team_review(active, save, team_id, float(expectations.get(team_id, 0.5)), losses_by_team)
+        if not review or review["games"] < 50:
+            continue
+        wins_82 = 82.0 * review["wins"] / review["games"]
+        before = previous.get(team_id)
+        improvement = wins_82 - before if before is not None else 0.0
+        digest = hashlib.sha256(f"{seed}:{season}:COY:{team_id}".encode("utf-8")).hexdigest()
+        noise = (int(digest[:8], 16) / 0xFFFFFFFF - 0.5) * 1.5
+        score = review["gap"] + (wins_82 - 41.0) * 0.45 + improvement * 0.30 + noise
+        rows.append((score, team_id, head, review, before))
+    if not rows:
+        return None
+    score, team_id, head, review, before = max(rows, key=lambda row: (row[0], row[1]))
+    return {
+        "id": stable_id("league_award", season, "COY"),
+        "season": season,
+        "award": "COY",
+        "label": AWARD_LABELS["COY"],
+        "player_id": None,
+        "coach_id": staff_person_id(head),
+        "coach_name": head.get("name"),
+        "coach_headshot_url": head.get("headshot_url"),
+        "team_id": team_id,
+        "team_abbrev": teams[team_id].get("abbrev"),
+        "score": round(score, 3),
+        "wins": review["wins"],
+        "losses": review["losses"],
+        "expected_wins": review["expected_wins"],
+        "wins_above_expected": review["gap"],
+        "previous_wins": round(before, 1) if before is not None else None,
+        "criteria": AWARD_CRITERIA["COY"],
+        "notes": "Coach of the Year vote proxy: wins per 82 games above the roster's injury-adjusted expectation, the team's record and its improvement on last season.",
+    }
 
 
 def is_rookie_for_awards(player: dict[str, Any], season: str, save: dict[str, Any] | None = None) -> bool:
@@ -12362,6 +12575,30 @@ def prune_settled_waiver_entries(save: dict[str, Any], new_start_year: int) -> i
     dropped = len(wire) - len(kept)
     if dropped:
         save["waiver_wire"] = kept
+    return dropped
+
+
+def prune_paid_waived_salary(save: dict[str, Any], new_start_year: int) -> int:
+    """Drop waived-salary records with nothing left to pay, at the season rollover (LATE-SEASON-SPEED).
+
+    These records are read for a team's dead money in a given season, for stretch elections and when a waiver claim
+    is settled. One whose last season is behind us, and whose waiver-wire entry has already been dropped
+    (prune_settled_waiver_entries), is read by nothing: about 200 a season, 1,700 of the 2,000 held by a tenth
+    season, walked every summer day and handed to every league rebuilt. The transaction log and each season's saved
+    payrolls keep the history. Returns how many were dropped."""
+    rows = save.get("waived_salary_obligations") or []
+    on_the_wire = {entry.get("id") for entry in save.get("waiver_wire") or []}
+
+    def keep(row: dict[str, Any]) -> bool:
+        if row.get("id") in on_the_wire:
+            return True
+        seasons = [str(season.get("season") or "") for season in row.get("seasons") or []]
+        return not seasons or any(not season[:4].isdigit() or int(season[:4]) >= new_start_year for season in seasons)
+
+    kept = [row for row in rows if keep(row)]
+    dropped = len(rows) - len(kept)
+    if dropped:
+        save["waived_salary_obligations"] = kept
     return dropped
 
 

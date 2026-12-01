@@ -19,6 +19,13 @@ ROOT = Path(__file__).resolve().parents[1]
 APP_JS = ROOT / "src/nba_gm_data/gui/app.js"
 
 
+def app_js_source(gui: Path) -> str:
+    """app.js and its page files (app-*.js), joined in the order index.html loads them."""
+    import re
+    names = re.findall(r'<script src="/(app(?:-[a-z0-9-]+)?\.js)\?v=', (gui / "index.html").read_text(encoding="utf-8"))
+    return "".join((gui / name).read_text(encoding="utf-8") for name in names)
+
+
 def player(minutes: float, **extra) -> dict:
     return {"id": f"p{minutes}", "name": "Test Player", "age": 27, "position": "SF", "minutes_projection": minutes,
             "team_id": None, **extra}
@@ -120,7 +127,7 @@ class CapPreviewParityTests(unittest.TestCase):
     sent by free_agent_offer_quote): on a grid of payrolls and offers the browser says yes exactly when the engine does."""
 
     def js_verdicts(self, quotes: list[dict], rules: dict | None = None) -> list[dict]:
-        source = APP_JS.read_text()
+        source = app_js_source(APP_JS.parent)
         start = source.index("function freeAgencyCapVerdict(")
         end = source.index("function requestFreeAgencyQuote(", start)
         script = (source[start:end]

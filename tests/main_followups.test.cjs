@@ -8,7 +8,7 @@ const vm = require('node:vm');
 
 const gui = path.join(__dirname, '../src/nba_gm_data/gui');
 const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
-const app = read('app.js');
+const app = require('./app_source.cjs')();
 const cut = (start, end) => app.slice(app.indexOf(start), app.indexOf(end, app.indexOf(start)));
 
 function lotteryContext() {

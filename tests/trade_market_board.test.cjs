@@ -7,7 +7,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const app = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/app.js'), 'utf8');
+const app = require('./app_source.cjs')();
 
 function extract(name) {
   const start = app.indexOf(`function ${name}(`);

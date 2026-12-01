@@ -1622,7 +1622,13 @@ class _BilateralSettlementMaterialization:
     def active(self):
         if self._active is None:
             from .save import canonical_with_save
-            private_save = copy_plain(self._saved)
+            # A private save for the rebuild: its own copy of the fields a rebuild writes (_NORMALIZATION_FIELDS),
+            # the career's own objects for everything else, which a rebuild only reads. (It used to be a copy of the
+            # whole career for every trade settled: LATE-SEASON-SPEED.)
+            private_save = dict(self._saved)
+            for key in self._NORMALIZATION_FIELDS:
+                if key in private_save:
+                    private_save[key] = copy_plain(private_save[key])
             active = canonical_with_save(self._source, private_save)
             # Freeze the save effects before any derived validation view can
             # annotate its owned data. Do not retain the whole copied career.

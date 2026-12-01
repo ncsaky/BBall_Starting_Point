@@ -624,6 +624,10 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return trade_team_impact_payload(canonical, save_path, payload)
     if action == "home_storylines":
         return home_storylines_payload(canonical, save_path)
+    if action == "trade_history":  # TRADE-REGRADES: League > Trades
+        from .trade_report_cards import trade_history_payload; return trade_history_payload(canonical, load_save(save_path))
+    if action == "record_book":
+        return record_book_payload(canonical, save_path)
     if action == "player_outlook":
         return player_outlook_payload(canonical, save_path, str(payload.get("player_id") or ""))
     if action == "dashboard_trends":
@@ -1412,6 +1416,7 @@ def league_activity_payload(canonical: dict[str, Any], save_path: Path, prepared
             groups = [{"team": team_label(tid), "team_name": teams.get(str(tid), {}).get("name") or team_label(tid), "subjects": subjects}]
         event["activity_groups"] = groups
         event["activity_headline"], event["activity_comments"] = league_activity_copy(event)
+    from .trade_report_cards import attach_report_cards; attach_report_cards(save, feed.get("events", []), {tid: t.get("name") or tid for tid, t in teams.items()})
     feed["assistant_messages"] = assistant_gm_messages(active, save, feed)
     return feed
 
@@ -2723,6 +2728,30 @@ def player_outlook_payload(canonical: dict[str, Any], save_path: Path, player_id
     if player is None or not player.get("team_id") or player.get("_inactive_player"):
         return {"player_id": player_id, "start_season": start, "projection": []}
     return {"player_id": player_id, "start_season": start, "projection": ability_projection(active, player, start, start + 5)}
+
+
+def record_book_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    """Display only (League > Record Book): champions, award winners, franchise records, league single-season
+    records and the user's résumé, read from the save's finished seasons (record_book.py). Nothing is saved."""
+    from .record_book import build_record_book
+
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    book = build_record_book(save, list(canonical.get("teams") or []), save_path)
+    # Every person in the book with a picture: real players (retired ones too), made-up players and coaches. Read
+    # straight from the universe and the save: building the save's league would take seconds on a long career.
+    from .faces import save_staff_people
+
+    people = [*canonical.get("players", []), *(save.get("generated_players") or []), *save_staff_people(save)]
+    faces = {str(person.get("id")): person.get("headshot_url") for person in people if person.get("id") and person.get("headshot_url")}
+    shown: set[str] = set()
+    for row in book["awards"]:
+        shown.add(str(row.get("id") or ""))
+    for row in book["league"]["player_seasons"]:
+        shown.add(row["player_id"])
+    for franchise in book["franchises"]:
+        shown.update(row["player_id"] for row in franchise["career_leaders"] + franchise["season_leaders"])
+    book["faces"] = {person_id: faces[person_id] for person_id in sorted(shown) if person_id in faces}
+    return book
 
 
 def home_storylines_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
@@ -5548,6 +5577,8 @@ def advance_re_signing_action(canonical: dict[str, Any], save_path: Path, payloa
     team = str(payload.get("team") or user_team_abbrev(canonical, save_path))
     seed = int(payload.get("seed") or 1)
     mode = str(payload.get("mode") or "day")
+    from .save_recovery import headless_run
+    headless = headless_run()   # a scripted run never shows the room that these steps would build on the way out
     initialize_free_agency_market(canonical, save_path, team, seed)
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     if str((save.get("state") or {}).get("phase") or "") != "re_signing":
@@ -5561,14 +5592,15 @@ def advance_re_signing_action(canonical: dict[str, Any], save_path: Path, payloa
     current = str(save.get("state", {}).get("current_date") or "")
     if current < calendar["draft_round_one"]:
         advance_save(root or Path.cwd(), canonical, save_path, to_date=calendar["draft_round_one"], seed=seed)
-        return {"status": "draft", "room": free_agency_room_payload(canonical, save_path, team, seed)}
+        return {"status": "draft", "room": {} if headless else free_agency_room_payload(canonical, save_path, team, seed)}
     del mode   # one way forward from the after-draft checklist: the market
     from .play import open_free_agency_from_re_signing
     user_team_id = resolve_team(canonical_with_save(canonical, save), team)["id"]
     notes = open_free_agency_from_re_signing(save, user_team_id, canonical)
     write_save(save_path, save)
     initialize_free_agency_market(canonical, save_path, team, seed)
-    return {"status": "open_market", "defaults": notes, "room": free_agency_room_payload(canonical, save_path, team, seed)}
+    return {"status": "open_market", "defaults": notes,
+            "room": {} if headless else free_agency_room_payload(canonical, save_path, team, seed)}
 
 
 def advance_free_agency_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any], root: Path) -> dict[str, Any]:
@@ -5595,7 +5627,10 @@ def advance_free_agency_action(canonical: dict[str, Any], save_path: Path, paylo
             result = simulate_free_agency_to_end(canonical, save_path, team, seed, root=root)
     else:
         result = advance_free_agency_day(canonical, save_path, team, seed, root=root, let_sheets_expire=expire)
-    room = free_agency_room_payload(canonical, save_path, team, seed)
+    from .save_recovery import headless_run
+    # A scripted run never shows the room; building it loads the save and rebuilds the league once more.
+    room = ({} if headless_run() and result.get("status") != "decision_needed"
+            else free_agency_room_payload(canonical, save_path, team, seed))
     if result.get("status") == "decision_needed":
         names = ", ".join(v.get("name") or "" for v in (room.get("offer_sheets") or {}).get("for_you") or [])
         return {"status": "decision_needed", "result": result, "room": room,
@@ -6189,6 +6224,9 @@ def draft_sim_action(canonical: dict[str, Any], save_path: Path, payload: dict[s
         return {"status": "blocked", "notes": "Draft controls unlock during the draft phase.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
     ensure_live_draft_state(canonical, save_path, year, seed)
     result = sim_entire_draft(save_path, canonical=canonical, user_team=team, seed=seed) if mode == "all" else sim_to_next_user_pick(canonical, save_path, team, seed=seed)
+    from .save_recovery import headless_run
+    if headless_run():   # a scripted run never shows the draft room
+        return {"status": "simulated", "result": result, "room": {}}
     return {"status": "simulated", "result": result, "room": draft_room_payload(canonical, save_path, team, year, seed)}
 
 

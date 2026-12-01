@@ -1,6 +1,6 @@
 # LATE-SEASON-SPEED: months and offseasons that don't slow down as a career ages
 
-Progress: 10/10 - retired players are out of the live league: tested, three seasons compared before and after, committed
+Progress: 14/14 - third batch done (quick test tier, cheaper offseason); saves identical, full suite passing
 
 Owner: Claude (coordinator session, worktree `optimistic-elgamal-874c16`, branch `claude/project-priorities-3c0439`).
 User request 2026-11-29: fix speed and memory before any more long test runs, because test time is the bottleneck.
@@ -294,6 +294,58 @@ players set aside). The error is the worktree-only one (a test that starts `.ven
 opened before it in the same session (52.2 against 52.7 for one rating on old code): an earlier page re-projects
 minutes on the shared league the averages are read from.
 
+## Third batch: waiting time (2026-11-30, after the user's steer)
+
+User, 2026-11-30: the real complaint is hours spent waiting on tests and season runs; a small change in results is
+acceptable for speed if they are told. Everything in this batch still leaves the saves identical.
+
+**The test suite.**
+- `scripts/run_tests_parallel.py --quick`: every test except the 190 listed in `tests/slow_tests.json` (the long
+  simulations: 7% of the tests, 93% of the suite's time). **2,717 tests in about 3 minutes** on three workers.
+  The full suite stays the rule before merging shared engine or save changes (`AGENTS.md` section 5).
+- Test workers leave at once when done. Python was taking each worker's whole heap apart at exit, which took as long
+  as the tests in a quick run (342 s to 179 s).
+- The runner works from a git worktree (it falls back to the Python running it), and the one test that started
+  `.venv/bin/python` does the same, so worktree runs no longer end in a known false error.
+- Every run writes each test's own time to `output/test_seconds.json`; `--all --save-slow-list` rewrites the list.
+
+**The offseason** (stopwatch runs with `output/speed3/tools/off_wall.py`, `step_wall.py`, `draft_wall.py`):
+1. The hard-cap check on an AI extension offer reads one team's books (`save.team_books_with`) instead of copying
+   the whole save and rebuilding the league for every offer: 47 s of a tenth summer, 9 s of a first.
+2. History rows are handed to a league, not copied into it (`save._history_rows`: injuries, transactions, waived
+   salary, development events). By season ten that was 22,000 rows copied at every rebuild and refresh, close to half
+   of a rebuild. League code reads those rows and adds to its own list; `NBA_GM_RUNTIME_AUDIT=1` hands out rows that
+   refuse edits.
+3. Paid-off waived-salary records are dropped at each rollover (`prune_paid_waived_salary`): 1,766 of 2,066 by a
+   tenth season, none still owing money.
+4. The summer review of waived contracts builds the league only when a record gets past the cheap tests, works out
+   each team's cap answer once, and runs its whole-save trial last, after the tests that need no trial.
+5. Draft-night trades between two teams use the universe the draft already has. They used to pass none, so each
+   one reloaded the starting universe from disk and rebuilt the draft class (about 10 s of a draft night).
+6. Settling a trade gives the rebuild a private copy of the five save fields a rebuild writes, not of the whole
+   career.
+7. Scripted runs (`NBA_GM_HEADLESS=1`) skip the draft-room and free-agency-room pages that the game window shows
+   after each step.
+
+**Measured** (laptop, test-run mode, processor seconds, old and new side by side; the two runs of a pair share the
+laptop, so read the ratio, not the absolute numbers):
+
+| | Before | After | Final save |
+|---|---:|---:|---|
+| Playoffs and offseason, season ten | 509 s | 363 s | identical, apart from the dropped paid-off records |
+| Playoffs and offseason, season one | 256 s | 219 s | identical |
+| Draft night alone, season ten / season one | 56 s / 36 s | 41 s / 24 s | |
+| November, season ten (before items 5 and 6) | 31.2 s | 26.6 s | identical |
+| November, season one (before items 5 and 6) | 16.7 s | 16.3 s | identical |
+
+Since LATE-SEASON-SPEED began, the season-ten playoffs and offseason have gone from 744 s to about 360 s and a
+season-ten November from about 49 s to about 27 s; a season-ten month is now about 1.6 times a season-one month.
+
+**Where the time still is** (season one offseason, about 200 s): free agency's five days and the weeks after them,
+about half; draft night about 30 s; the play-in and playoffs about 24 s; camp about 22 s. Inside a free-agency day
+the AI's trade search is the bulk and it is spread thin across valuation, forecasts and planning: no single waste
+found. League rebuilds are still about 270 a summer.
+
 ## Not done yet
 
 - **Offseason rebuild cost**: a rebuild still copies and rates every player ever, then sets the departed aside. Not
@@ -311,6 +363,10 @@ minutes on the shared league the averages are read from.
   (about 4 s by season ten), and the home screen re-reads every past season.
 
 ## Resume state
+
+- 2026-11-30 (third batch): everything above is in. Full suite on the code before items 5 and 6: 2,912 tests, all
+  passed; rerun on the final code before the commit. Parked saves for step timing: `output/speed3/at_draft_s1`,
+  `output/speed3/at_fa_s1` (made by `tools/to_phase.py`); final-save comparison `tools/compare_final.py`.
 
 - 2026-11-30 (later): retired players set aside (section above). Full suite 2,898 tests, no failures after one test
   was updated; the one error is the worktree's own. The run folders were deleted afterwards; the three-season

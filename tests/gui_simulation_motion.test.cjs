@@ -5,7 +5,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const gui = path.join(__dirname, '../src/nba_gm_data/gui');
-const app = fs.readFileSync(path.join(gui, 'app.js'), 'utf8');
+const app = require('./app_source.cjs')();
 
 test('streamed regular-season results update records and conference ranks without mutating the snapshot', () => {
   const start = app.indexOf('function standingsAfterProgressGame(');

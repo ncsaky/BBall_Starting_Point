@@ -123,7 +123,7 @@ test('invalid preferences get a starter workspace, while phase decisions retain 
 });
 
 test('tutorial previews its hidden cards temporarily and restores the workspace on skip or finish', () => {
-  const app = fs.readFileSync(path.join(gui,'app.js'),'utf8');
+  const app = require('./app_source.cjs')();
   const board = fs.readFileSync(path.join(gui,'card-board.js'),'utf8');
   assert.match(app,/window\.CardBoard\?\.previewTutorialWindow\(step\.card\)/);
   assert.match(app,/function finishGameTutorial\(\)[\s\S]*?window\.CardBoard\?\.endTutorialPreview\(\)/);

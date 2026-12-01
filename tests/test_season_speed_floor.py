@@ -167,6 +167,53 @@ class WaiverPruneTests(unittest.TestCase):
         self.assertEqual(prune_settled_waiver_entries(save, 2029), 2)
         self.assertEqual([e["id"] for e in save["waiver_wire"]], ["old_running", "last_season", "pending"])
 
+    def test_paid_off_waived_salary_is_dropped_once_its_wire_entry_is_gone(self):
+        from nba_gm_data.save import prune_paid_waived_salary
+
+        def debt(wid, seasons):
+            return {"id": wid, "team_id": "t", "seasons": [{"season": s, "salary": 1.0} for s in seasons]}
+
+        save = {"waiver_wire": [{"id": "paid_but_on_the_wire"}],
+                "waived_salary_obligations": [
+                    debt("paid", ["2026-27", "2027-28"]),                  # dropped
+                    debt("paid_but_on_the_wire", ["2027-28"]),             # a wire entry still points at it
+                    debt("ends_this_season", ["2028-29", "2029-30"]),      # money in the season that is starting
+                    debt("stretched", ["2027-28", "2031-32"]),
+                    {"id": "no_seasons", "team_id": "t", "seasons": []},   # unknown term: left alone
+                ]}
+        self.assertEqual(prune_paid_waived_salary(save, 2029), 1)
+        self.assertEqual([row["id"] for row in save["waived_salary_obligations"]],
+                         ["paid_but_on_the_wire", "ends_this_season", "stretched", "no_seasons"])
+        self.assertEqual(prune_paid_waived_salary(save, 2029), 0)
+
+
+class HistoryRowsTests(unittest.TestCase):
+    """A league reads the save's history rows without copying them: its own list, the save's rows."""
+
+    def test_the_league_gets_its_own_list_of_the_same_rows(self):
+        from nba_gm_data import save as save_module
+        rows = [{"id": "a"}, {"id": "b"}]
+        shared = save_module._history_rows(rows)
+        self.assertEqual(shared, rows)
+        self.assertIsNot(shared, rows)
+        self.assertIs(shared[0], rows[0])
+        shared.append({"id": "c"})            # a league adding a row leaves the save's list alone
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(save_module._history_rows(None), [])
+
+    def test_an_audit_run_stops_on_an_edit(self):
+        from unittest import mock
+        from nba_gm_data import save as save_module
+        rows = [{"id": "a", "status": "x"}]
+        with mock.patch.object(save_module, "_RUNTIME_AUDIT", True):
+            shared = save_module._history_rows(rows)
+        self.assertEqual(shared, rows)
+        for edit in (lambda: shared[0].__setitem__("status", "y"), lambda: shared[0].update(status="y"),
+                     lambda: shared[0].pop("status"), lambda: shared[0].setdefault("new", 1)):
+            with self.assertRaises(AssertionError):
+                edit()
+        self.assertEqual(rows, [{"id": "a", "status": "x"}])
+
 
 if __name__ == "__main__":
     unittest.main()
