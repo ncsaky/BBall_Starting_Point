@@ -139,7 +139,7 @@ in part 1 too).
 
 ## Resume state
 - 2026-12-01: built, committed on the branch (b426ff90 and later), GUI checked. Quick suite and the month speed check
-  run on Azure (`speedrun/month_speed.py`, results in `speedrun/result.json`, logs in `output/trade-talks-2/`). Test
+  ran on Azure (`output/trade-talks-2/speedrun/month_speed.py`, moved there after the run; results in `result.json`, logs in `output/trade-talks-2/`). Test
   league `output/trade-talks-2/saves/den_talks.json`; GUI copy `output/trade-talks-2/gui_saves/` (now Stage 2);
   scripts in `output/trade-talks-2/`. Local launch entry `talks2-preview` (port 8782) in `.claude/launch.json`, marked
   assume-unchanged, not committed.
