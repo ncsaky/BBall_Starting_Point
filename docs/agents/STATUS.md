@@ -8,7 +8,7 @@ full detail; this page is the short version to come back to. Update it when a ch
   arena banners, four small fixes, the owner/job/reputation build (Stage 2 only), and trade talks as a conversation.
 - Also merged: the Player Development graph (young players' real growth). Still finishing: team fit (full suite),
   Stage 2 later-season star lines.
-- Waiting on you: players as people part 4 (built, not merged), the Stage 2 playtest, and the overnight question list
+- Players as people part 4 merged in the morning. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
 ## 1. Working right now
@@ -22,9 +22,7 @@ full detail; this page is the short version to come back to. Update it when a ch
 
 1. **The overnight question list** (`tasks/overnight-questions-2026-12-01.md`): choices made overnight for you to confirm
    or change, in the owner build, trade talks, players as people part 4, overtime box scores and the lottery.
-2. **Players as people, part 4: approve to merge.** Built to your answers (a trade request must be answered; holdouts by
-   personality; 7-game unpaid suspension; docked pay lowers the tax bill, not the cap figure; discounts raised to 12%
-   and 25% after worked examples). Full suite passed. Branch `claude/practical-bouman-1acf7e`.
+2. ~~Players as people, part 4~~ **merged** 2026-12-01 on your word. Parts 5-7 next, on your go-ahead.
 3. **Stage 2 playtest.** Stage 2 is merged but off (`game-stage2` launch entry, port 8768); one line makes it the
    default. The owner build only runs on Stage 2 saves, so this is also how you try it.
 4. **Basketball Index: optional last pass before Dec 16.** Everything that still works is captured (350 MB, plus a copy
@@ -44,7 +42,7 @@ full detail; this page is the short version to come back to. Update it when a ch
 5. ~~After-sim recap~~ merged.
 6. **Trade talks as a conversation:** slice 1 **merged 2026-12-01** (AI teams open with interest; ask for more, best
    offer, "not available" remembered for 60 days). Next: you calling AI teams (slice 2); three-team and salary offers.
-7. **Players as people:** parts 1-3 merged; part 4 waits for your approval; parts 5-7 after.
+7. **Players as people:** parts 1-4 merged (part 4: answering trade requests, holdouts, suspensions); parts 5-7 next.
 8. ~~Missing awards~~ merged.
 9. ~~Split `gui/app.js`~~ merged.
 
