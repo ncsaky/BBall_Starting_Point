@@ -14,7 +14,7 @@ full detail; this page is the short version to come back to. Update it when a ch
 
 | What | Chat | State |
 |---|---|---|
-| Free-agent and extension prices (stars at ~$16M; Haliburton's extension; Ja Morant signing for $3.8M) | "Fix stars signing cheap in free agency" (started by "Game engagement") | Part 1 merged. Round 3 adds a "last call" so good free agents don't sit unsigned until September; its two-summer check run is pending, then review and merge |
+| Free-agent and extension prices (stars at ~$16M; Haliburton's extension; Ja Morant signing for $3.8M) | "Fix stars signing cheap in free agency" (started by "Game engagement") | Part 1 merged. Round 3 reviewed 2026-11-30: the "last call" works (Morant re-signs for $30M+ in the replay; 16 of 19 eligible stars extend), but its run takes 5 to 15 times longer from mid-April to the end of June, so it was sent back for a round 4: find and remove that cost, and make the last call weigh the user's own offers. Then full suite and merge |
 | Team fit that reads basketball, not just age | "Team fit that reads basketball..." | 8 commits on its branch: projected windows, franchise icons stay, skill needs. Not merged |
 | AI teams plan cap room ahead for a free-agent target | "AI GMs plan cap room ahead..." | 1 commit on its branch, idle, waiting for review. Fixes mid-level free agents all bunching near $15M |
 | Ratings: the AI's hidden rating scale had uneven steps | "Project priorities discussion" | **Merged** (2026-11-30). Ratings on screen never bunched; the hidden number the AI reads did, and its steps are now even. Both scorecards identical |
@@ -98,7 +98,10 @@ Lottery screen sometimes skipped; flat growth projection for some young players;
 engine; turnovers creep up by season four; camp deals and sign-and-trades give no departure reason; AI never decides
 player and team options; overtime box lines make every shot; both engines rate Oklahoma City 2-3 points too strong;
 Stage 2 needs its own win forecast (the owner plan depends on it); fewer blowouts than real in Stage 2; no tests for
-the trade impact, Home storylines and player outlook code.
+the trade impact, Home storylines and player outlook code; backup centers rated 77-80 on screen whom coaches and the
+market treat as backups (they sign minimum camp deals: Jonathan Isaac, Day'Ron Sharpe, Goga Bitadze), a displayed-rating
+question; the extension check treats the second apron as a hard cap in every future season (it blocked Dylan Harper's
+rookie extension in a test run).
 
 ## 7. Done recently (Nov 25-30)
 
