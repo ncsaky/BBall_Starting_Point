@@ -17,11 +17,16 @@ class DraftApplicationDuplicateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.canonical = load_app_canonical(ROOT)
-        with tempfile.TemporaryDirectory(prefix='draft-duplicate-fixture-') as directory:
-            cls.base = create_league_save(ROOT, cls.canonical, 'GSW', Path(directory) / 'draft.json', seed=17)
         cls.draft = simulate_draft(cls.canonical, '2027', seed=3)
         cls.first = cls.draft['pending_draft_selections'][0]
         cls.other = cls.draft['pending_draft_selections'][1]
+        # The save belongs to the team holding the first pick, as in a real game. Live picks re-choose only for AI
+        # teams (play.ai_pick_reacts_to_board), so a save owned by another team let the AI replace the fixture's
+        # first prospect whenever its board preferred someone else (TEAM-FIT's window labels changed the 2027 order,
+        # Houston took Stokes over Holt, and the "duplicate" requests below stopped being duplicates).
+        owner = next(team['abbrev'] for team in cls.canonical['teams'] if team['id'] == cls.first['selection']['team_id'])
+        with tempfile.TemporaryDirectory(prefix='draft-duplicate-fixture-') as directory:
+            cls.base = create_league_save(ROOT, cls.canonical, owner, Path(directory) / 'draft.json', seed=17)
 
     def fixture(self):
         save = deepcopy(self.base)
