@@ -31,8 +31,9 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=20261126)
     parser.add_argument("--team", default="BKN", help="the hands-off user team (no AI trades are made for it)")
     parser.add_argument("--seasons", type=int, default=1)
-    parser.add_argument("--engine", choices=("current", "stage2"), default="current",
-                        help="game engine (stage2 = the newer engine, off by default in the game)")
+    parser.add_argument("--engine", choices=("current", "stage2", "default"), default="current",
+                        help="game engine: current (the first engine), stage2 (the game's default since 2026-12-01), "
+                             "or default (no switch: the save records and plays the game's default, as in the GUI)")
     parser.add_argument("--no-snapshots", action="store_true", help="skip the per-phase save copies (long runs)")
     args = parser.parse_args()
     snapshots = Path(args.out).resolve() / "snapshots"

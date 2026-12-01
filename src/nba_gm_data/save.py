@@ -193,7 +193,7 @@ def _create_league_save(
             "ai_difficulty": normalize_ai_difficulty(ai_difficulty),
             "game_mode": normalized_game_mode,
             "ratings_model": ratings_model,
-            # Recorded only when it is not today's engine (sim.save_game_engine): saves on today's engine are unchanged.
+            # Recorded only when it is not the first engine (sim.save_game_engine): saves on the first engine are unchanged.
             **({"game_engine": game_engine} if game_engine != SAVE_ENGINE_FALLBACK else {}),
             "created_at": start_date,
             "gameplay_start_date": start_date,
