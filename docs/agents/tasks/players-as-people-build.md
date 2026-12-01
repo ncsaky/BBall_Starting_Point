@@ -179,7 +179,7 @@ At the first rates (8% and 18%) a star asking out cost the seller only about a s
 
 ## Resume state
 
-- 2026-12-01 (overnight): slice 4 built, then reworked on the user's answers (required answer, holdouts by difficulty, suspension reactions, docked pay, discounts 12%/25%). Main merged in; focused and browser tests pass; full suite on Azure. Not approved, not merged.
+- 2026-12-01 (overnight): slice 4 built, then reworked on the user's answers (required answer, holdouts by difficulty, suspension reactions, docked pay, discounts 12%/25%). Full suite on Azure on the final code: 3,074 tests, 0 failures. Main merged again afterwards (four small fixes: overtime box lines, lottery screen, opening roster, AI contract options); browser tests 550 pass and the player-people engine tests pass on that merge (the full suite was not rerun after it). Not approved, not merged.
 
 - 2026-12-01: slice 3 built on the coordinator's word; main merged in before building; tests: 13 engine, 526 browser pass, quick suite below. Board row to review; not merged.
 
