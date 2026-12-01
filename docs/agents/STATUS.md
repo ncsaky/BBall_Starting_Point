@@ -17,8 +17,8 @@ full detail; this page is the short version to come back to. Update it when a ch
 | Free-agent and extension prices (stars at ~$16M; Haliburton's extension; Ja Morant signing for $3.8M) | "Fix stars signing cheap in free agency" (started by "Game engagement") | Part 1 merged. Round 3 reviewed 2026-11-30: the "last call" works (Morant re-signs for $30M+ in the replay; 16 of 19 eligible stars extend), but its run takes 5 to 15 times longer from mid-April to the end of June, so it was sent back for a round 4: find and remove that cost, and make the last call weigh the user's own offers. Then full suite and merge |
 | Team fit that reads basketball, not just age | "Team fit that reads basketball..." | 8 commits on its branch: projected windows, franchise icons stay, skill needs. Not merged |
 | AI teams plan cap room ahead for a free-agent target | "AI GMs plan cap room ahead..." | 1 commit on its branch, idle, waiting for review. Fixes mid-level free agents all bunching near $15M |
-| Ratings: the AI's hidden rating scale had uneven steps | "Project priorities discussion" | Written and checked, not committed; waiting for the full test run (laptop was overloaded) |
-| Star stat lines: too few 25-point scorers, no 10-rebound or 8-assist seasons by year ten | "Project priorities discussion" | Built, season-one before/after run going |
+| Ratings: the AI's hidden rating scale had uneven steps | "Project priorities discussion" | **Merged** (2026-11-30). Ratings on screen never bunched; the hidden number the AI reads did, and its steps are now even. Both scorecards identical |
+| Star stat lines: too few 25-point scorers, no 10-rebound or 8-assist seasons by year ten | "Project priorities discussion" | Fix for today's engine built and checked **Merged** (2026-11-30). Season one: 25+ scorers 6 to 9, 20+ scorers 24 to 35 (real 13 and 38); the team forecast now shares shots the same way. **Stage 2 does not have this fault** (one live season: 10 and 40). Later seasons thinning out is a separate cause, not fixed |
 
 ## 2. Waiting on you
 
@@ -63,7 +63,7 @@ full detail; this page is the short version to come back to. Update it when a ch
    re-signing, trade demands and free-agent interest, never ratings. Designed 2026-11-30 with your answers in;
    slice 1 of 7 built (section 2).
 8. **Missing awards:** Coach of the Year, All-Defense, All-Rookie.
-9. **Split `gui/app.js` into page files.** Waits for Codex's UI work (section 2, item 4).
+9. **Split `gui/app.js` into page files.** Merged 2026-11-30, with Codex's UI playtest edits reviewed and kept.
 
 **Engine fix order from the ten-season run** (agreed 2026-11-29): speed (done) -> rating steps (in progress) -> star
 stat lines (in progress) -> free-agent prices (in progress) -> then players used per game, the MVP vote going to faded

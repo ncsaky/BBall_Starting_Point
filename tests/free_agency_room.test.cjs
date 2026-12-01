@@ -7,7 +7,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const gui = path.join(__dirname, '../src/nba_gm_data/gui');
-const app = fs.readFileSync(path.join(gui, 'app.js'), 'utf8');
+const app = require('./app_source.cjs')();
 const board = fs.readFileSync(path.join(gui, 'card-board.js'), 'utf8');
 const slice = (from, to) => {
   const start = app.indexOf(from);

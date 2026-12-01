@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/app.js'), 'utf8');
+const source = require('./app_source.cjs')();
 const playerStart = source.indexOf('function playerCardRatingGroups(');
 const playerEnd = source.indexOf("\ndocument.addEventListener(", source.indexOf('function wirePlayerCardPages('));
 assert.ok(playerStart >= 0 && playerEnd > playerStart);

@@ -1,0 +1,837 @@
+/* app-draft-offseason.js: the draft and lottery, the offseason stops, checklist and Set The Roster. Split out of app.js (2026-11-30); loads after it, in index.html order. */
+function draftDashboardWorkspace() {
+  const draft = state.data.draft || {};
+  const current = draft.current_selection || {};
+  const selection = current.selection || {};
+  const prospect = current.prospect || {};
+  const status = draft.state?.status || "in_progress";
+  const locked = status === "locked_until_draft";
+  const completedDraft = !state.draftPlaybackRunning && (status === "completed" || (!current.selection && (draft.draft_timeline || []).length > 0));
+  const presentationKey = `${state.currentSave}:${draft.year || "draft"}`;
+  if (state.draftPresentationKey !== presentationKey) {
+    state.draftPresentationKey = presentationKey;
+    state.draftPresentationStage = draft.presentation_stage || (locked ? "odds" : "draft");
+  } else if (draft.presentation_stage === "draft" && state.draftPresentationStage === "odds") {
+    state.draftPresentationStage = "draft";
+  }
+  if (locked && !["odds","reveal"].includes(state.draftPresentationStage)) state.draftPresentationStage = draft.presentation_stage || "odds";
+  if (state.draftPresentationStage === "odds") return draftLotteryOddsWorkspace(draft);
+  if (state.draftPresentationStage === "reveal") return draftLotteryRevealWorkspace(draft);
+  const boardRows = draftBoardRows(draft.draft_board);
+  // The prospect just taken stays on the Available view for the frame that announces him, struck through.
+  const freshPick = draftFreshPick(draft);
+  const filteredBoard = state.draftBoardFilter === "all" ? boardRows : boardRows.filter((row) => row.status !== "drafted" || (freshPick && Number(row.selectedPick) === freshPick));
+  const visibleBoard = sortDraftBoardRows(filteredBoard, state.draftBoardSort);
+  // The team that owns the current pick (from the draft order), not the board's point of view.
+  const clockTeam = current.team || (draft.draft_timeline || []).find((row) => row.draft_status === "current")?.team || selection.team_id || draft.board_context_team;
+  const currentPick = Number(selection.overall_pick || 0);
+  const currentPickKey = `${draft.year || "draft"}:${currentPick}:${teamLabel(clockTeam)}`;
+  const userOnClock = Boolean(draft.current_pick_is_user_owned);
+  const availableIds = new Set(boardRows.filter((row) => row.status !== "drafted").map((row) => String(row.id)));
+  if (state.draftSelectionPickKey !== currentPickKey) {
+    state.draftSelectionPickKey = currentPickKey;
+    state.selectedDraftProspect = "";
+  }
+  if (!availableIds.has(String(state.selectedDraftProspect || ""))) state.selectedDraftProspect = "";
+  const selectedProspect = boardRows.find((row) => String(row.id) === String(state.selectedDraftProspect || ""));
+  const nextUserPick = Number(draft.next_user_selection?.selection?.overall_pick || 0);
+  const canSimToUser = Boolean(current.selection && !userOnClock && nextUserPick > currentPick);
+  const boardContext = teamLabel(draft.board_context_team || clockTeam);
+  return `
+    <div class="draft-night-shell">
+      <div class="draft-night-grid">
+        ${completedDraft ? `<section class="draft-prospect-panel draft-summary-panel">
+          <div class="draft-panel-head">
+            <div><h4>${escapeHtml(draft.year || "")} Draft Summary</h4><p>Every selection, in order. The draft board is closed.</p></div>
+            <span class="pill">${escapeHtml((draft.draft_timeline || []).length)} picks</span>
+          </div>
+          ${completedDraftSummary(draft.draft_timeline || [])}
+        </section>
+        <aside class="draft-ledger-column">
+          <section class="draft-ledger-panel draft-trade-recap-panel">
+            <div class="draft-panel-head"><div><h4>Draft-Night Trades</h4><p>Every trade completed during the draft.</p></div></div>
+            ${completedDraftTradeRecap(draft.trade_recap || draft.trade_news || [])}
+          </section>
+        </aside>` : `<section class="draft-prospect-panel draft-night-board" aria-label="Draft-night prospect board">
+          <header class="draft-board-stage">
+            <div class="draft-board-clock">
+              ${draftTeamLogo(clockTeam)}
+              <div>
+                <p>${current.selection ? `On the clock · Pick ${escapeHtml(selection.overall_pick)} of ${escapeHtml(draft.state?.total_picks || "")}` : "Draft complete"}</p>
+                <h4>${current.selection ? escapeHtml(teamLabel(clockTeam)) : `${escapeHtml(draft.year || "")} Draft Complete`}</h4>
+              </div>
+            </div>
+            <div class="draft-board-decision">${current.selection
+              ? `<span>${userOnClock ? "Your pick" : "AI selection"}</span><strong>${userOnClock ? (selectedProspect ? escapeHtml(selectedProspect.name) : "Choose a prospect from the board") : `Next: pick #${escapeHtml(currentPick)}`}</strong>`
+              : `<span>All ${escapeHtml(draft.state?.total_picks || "")} selections are in</span>`}</div>
+            ${pageInfoMark(`Consensus: the median of all 30 teams' scouting. Your board: ${boardContext}'s scouts, talent only${draft.draft_board?.month_label ? ` (${draft.draft_board.month_label} update)` : ""}. ${userOnClock ? "Click a row, or press Enter on it, to choose your pick." : "Rows become selectable when your team is on the clock."}`)}
+            <label class="draft-board-filter"><span>Show</span><select id="draftBoardFilter" aria-label="Prospect availability filter"><option value="available" ${state.draftBoardFilter === "available" ? "selected" : ""}>Available</option><option value="all" ${state.draftBoardFilter === "all" ? "selected" : ""}>All prospects</option></select></label>
+          </header>
+          ${draftPickStage(draft, freshPick)}
+          ${(draft.trade_news || []).length ? `<div class="draft-news-strip"><strong>Breaking:</strong> ${escapeHtml((draft.trade_news || []).map((item) => item.headline || textValue(item)).join(" · "))}</div>` : ""}
+          ${draftProspectBoard(visibleBoard, userOnClock, state.selectedDraftProspect, freshPick)}
+        </section>
+        <aside class="draft-ledger-column">
+          <section class="draft-ledger-panel draft-order-ledger-panel">
+            <div class="draft-panel-head"><div><h4>Draft Order</h4><p>${escapeHtml((draft.previous_picks || []).length)} complete · current pick centered</p></div></div>
+            ${draftPickTimeline(draft.draft_timeline || [], freshPick)}
+          </section>
+        </aside>`}
+      </div>
+    </div>`;
+}
+
+// Per-pick animation, once: a pick animates the first time it becomes the newest completed selection on screen
+// (a playback frame, a single simulated pick, or the user's own pick). Picks already made when the draft room is
+// first shown, re-renders (sorting, selecting, reloads) and the final room after playback never animate again.
+function draftFreshPick(draft = state.data.draft || {}) {
+  const key = `${state.currentSave}:${draft.year || "draft"}`;
+  const latest = (draft.draft_timeline || []).reduce((max, row) => row.draft_status === "selected" ? Math.max(max, Number(row.selection?.overall_pick) || 0) : max, 0);
+  if (state.draftAnimatedKey !== key || latest < Number(state.draftAnimatedThrough || 0)) {
+    state.draftAnimatedKey = key;
+    state.draftAnimatedThrough = latest;
+    return 0;
+  }
+  if (latest > state.draftAnimatedThrough) {
+    state.draftAnimatedThrough = latest;
+    return latest;
+  }
+  return 0;
+}
+
+function draftPickWhy(explanation) {
+  return String(explanation || "").replace(/^[^:]*: /, "");
+}
+
+// The pick reveal at the top of the board: during playback, the pick being announced (with Skip); otherwise the
+// most recent selection. Only the pick that is fresh in this render carries the animation class.
+function draftPickStage(draft, freshPick) {
+  const playing = Boolean(state.draftPlaybackRunning);
+  const reveal = playing && state.draftPlaybackReveal?.type === "pick" ? state.draftPlaybackReveal : null;
+  const lastRow = [...(draft.draft_timeline || [])].reverse().find((row) => row.draft_status === "selected");
+  const pick = reveal
+    ? {pick:reveal.overall_pick, team:reveal.team, prospect:reveal.prospect || {}, why:draftPickWhy(reveal.explanation)}
+    : lastRow ? {pick:lastRow.selection?.overall_pick, team:lastRow.team, prospect:lastRow.prospect || {}, why:draftPickWhy(lastRow.explanation)} : null;
+  const skip = playing ? `<button type="button" class="ui-command draft-playback-skip" data-draft-playback-skip>Skip to results</button>` : "";
+  if (!pick) return playing ? `<div class="draft-pick-reveal is-playing" role="status" aria-live="polite"><span class="draft-pick-reveal-number">Draft selections underway</span><div class="draft-pick-reveal-text"><strong>Revealing picks in order</strong></div>${skip}</div>` : "";
+  const fresh = Number(freshPick) > 0 && Number(pick.pick) === Number(freshPick);
+  const age = Number(pick.prospect.age);
+  const detail = [pick.prospect.position, Number.isFinite(age) && age > 0 ? `age ${Math.round(age)}` : ""].filter(Boolean).join(" · ");
+  return `<div class="draft-pick-reveal${fresh ? " is-fresh" : ""}${playing ? " is-playing" : " is-last-pick"}"${playing ? ' role="status" aria-live="polite"' : ""} data-draft-reveal-pick="${escapeAttr(pick.pick)}">
+    ${draftTeamLogo(pick.team)}
+    <span class="draft-pick-reveal-number">${playing ? "Pick" : "Last pick"} #${escapeHtml(pick.pick)}</span>
+    <div class="draft-pick-reveal-text"><strong>${escapeHtml(teamLabel(pick.team))} selects ${escapeHtml(pick.prospect.name || "Unknown prospect")}</strong>${detail ? `<small>${escapeHtml(detail)}</small>` : ""}${pick.why ? `<small class="draft-pick-why" title="${escapeAttr(pick.why)}">${escapeHtml(pick.why)}</small>` : ""}</div>
+    ${skip}
+  </div>`;
+}
+
+function draftLotteryOddsWorkspace(draft) {
+  const lottery = draft.lottery || {};
+  return `<div class="draft-lottery-card" style="--lottery-rows:${Math.ceil((lottery.odds || []).length / 2) || 7}">
+    <header class="draft-lottery-summary"><strong>${escapeHtml(draft.year || "")} Draft Lottery</strong><span>No. 1 Odds</span></header>
+    <div class="draft-odds-grid">${(lottery.odds || []).map((row) => `<article class="draft-odds-row"><span class="draft-seed">${escapeHtml(row.seed)}</span>${draftTeamLogo(row.team)}<strong>${escapeHtml(teamLabel(row.team))}</strong><em>${(Number(row.odds || 0) * (Number(row.odds || 0) <= 1 ? 100 : 1)).toFixed(1)}%</em>${row.context ? `<small>${escapeHtml(row.context)}</small>` : ""}</article>`).join("") || `<div class="empty">Lottery odds are not available for this fixed draft order.</div>`}</div>
+    <footer class="draft-lottery-note">${lotteryDrawsEveryPick(lottery) ? `All ${(lottery.odds || []).length} picks drawn` : "Four picks drawn · Remaining teams follow record order."}</footer>
+  </div>`;
+}
+
+// Grid placement only: pick 1 sits top-left and the last pick bottom-right.
+// Reveal order (last pick first) comes from GameSimulation.lotteryRevealState.
+function draftLotteryGridPicks(total) {
+  return Array.from({length:Math.max(0, Number(total) || 0)},(_,i)=>i+1);
+}
+
+// From the 2027 draft the lottery is the NBA's "3-2-1" format: 16 teams, every pick drawn (lottery.format).
+function lotteryDrawsEveryPick(lottery) { return lottery?.format === "3-2-1"; }
+
+function draftLotteryRevealWorkspace(draft) {
+  const lottery = draft.lottery || {};
+  const count = lotteryRevealCount(draft);
+  const reveal = GameSimulation.lotteryRevealState(lottery,count);
+  const visible = new Map(reveal.revealed.map(row=>[Number(row.pick),row]));
+  const jumping = lotteryDrawsEveryPick(lottery) ? [] : (lottery.odds || []).filter(row=>reveal.promoted.includes(row.team.id) && !reveal.revealed.some(p=>p.original_team?.id===row.team.id));
+  return `<div class="draft-lottery-card draft-reveal-shell" aria-label="Draft lottery reveal" style="--lottery-rows:${Math.ceil(reveal.total / 2) || 7}">
+    <header class="draft-lottery-summary"><strong>${escapeHtml(draft.year || "")} Draft Lottery</strong><span>${reveal.complete ? 'Order Complete' : `Next: #${reveal.nextPick}`}</span></header>
+    <div class="draft-reveal-grid">${draftLotteryGridPicks(reveal.total).map(pick=>{
+      const row = visible.get(pick);
+      if (!row) return `<article class="draft-reveal-row is-unrevealed" data-lottery-pick="${pick}"><span class="draft-pick-number">${pick}</span><div class="lottery-envelope" aria-hidden="true"></div><strong>Unrevealed</strong><span>—</span></article>`;
+      return `<article class="draft-reveal-row${row === reveal.revealed.at(-1) ? ' is-latest' : ''}" data-lottery-pick="${pick}" data-revealed="true"><span class="draft-pick-number">${pick}</span>${draftTeamLogo(row.original_team)}<div><strong>${escapeHtml(teamLabel(row.original_team))}</strong><small>Seed ${escapeHtml(row.starting_seed || pick)}${row.ownership_changed ? ` · Pick → ${escapeHtml(teamLabel(row.owner_team))}` : ''}</small></div><em class="${Number(row.movement)>0?'up':Number(row.movement)<0?'down':''}">${Number(row.movement)>0?`↑${row.movement}`:Number(row.movement)<0?`↓${Math.abs(row.movement)}`:'—'}</em></article>`;
+    }).join('')}</div>
+    <footer class="draft-lottery-note${jumping.length ? ' lottery-jump-notice' : ''}" role="status">${jumping.length ? `${jumping.map(row=>escapeHtml(teamLabel(row.team))).join(', ')} jumped into the top four` : reveal.complete ? 'Lottery complete' : `${reveal.total} → 1`}</footer>
+  </div>`;
+}
+
+function lotteryRevealKey(draft = state.data.draft || {}) { return `nbaGmLotteryReveal:${state.currentSave}:${draft.year}`; }
+function lotteryRevealCount(draft = state.data.draft || {}) {
+  if (state.lotteryRevealKey !== lotteryRevealKey(draft)) {
+    state.lotteryRevealKey = lotteryRevealKey(draft);
+    try { state.lotteryRevealCount = Math.max(0,Number(localStorage.getItem(state.lotteryRevealKey) || 0)) || 0; }
+    catch { state.lotteryRevealCount = 0; }
+  }
+  return state.lotteryRevealCount || 0;
+}
+
+function clipboardPhaseCommands() {
+  const button = (id,command,label,disabled=false)=>`<button type="button" class="ui-command" id="${id}" data-phase-command="${command}"${disabled?' disabled':''}>${label}</button>`;
+  if (state.home?.save?.postseason_exit_required) return button('postseasonAdvance','postseason-exit','Start The Offseason (Jun 17)');
+  if (dashboardPhaseKind() === 'free_agency') return freeAgencyPhaseCommands(button);
+  if (!dashboardPhaseKind() && state.home?.save?.phase === 'preseason') return preseasonPhaseCommands(button);
+  // Late summer and training camp (taste deck round 3): nothing happens day to day in the offseason, so one button
+  // goes straight to the next stop (the engine's next event: camp, then opening week). No Sim menu.
+  if (!dashboardPhaseKind() && ['offseason', 'training_camp'].includes(state.home?.save?.phase)) {
+    const dates = offseasonCalendar();
+    const today = String(state.home?.save?.current_date || '');
+    const next = dates.camp && today < dates.camp ? `Go To Training Camp (${shortDate(dates.camp)})` : 'Go To The Preseason';
+    return button('offseasonNextStop', 'offseason-next', next);
+  }
+  if (dashboardPhaseKind() !== 'draft') return '';
+  const draft = state.data.draft || {};
+  if (state.draftPresentationStage === 'odds') return button('draftRevealLottery','lottery-reveal','Reveal Lottery');
+  if (state.draftPresentationStage === 'reveal') {
+    if (state.lotteryRevealRunning) return button('draftSkipReveal','lottery-skip','Skip Reveal');
+    if (lotteryRevealCount(draft) < (draft.lottery?.reveal || []).length) return button('draftRevealLottery','lottery-reveal','Continue Reveal');
+    return button('draftEnterNight','draft-enter','Enter Draft Night');
+  }
+  const current = draft.current_selection?.selection;
+  if (!current) return button('draftAdvanceStage','draft-next','Advance To Next Stage');
+  const picked = draftBoardRows(draft.draft_board).find(row=>row.id===state.selectedDraftProspect);
+  return (draft.current_pick_is_user_owned
+    ? button('draftApply','draft-apply',picked?`Draft ${escapeHtml(picked.name)}`:'Choose A Prospect',!picked)
+    : button('draftSimCurrent','draft-one',`Sim Pick #${Number(current.overall_pick)}`))
+    + (!draft.current_pick_is_user_owned && draft.next_user_selection ? button('draftToUser','draft-user','Sim To My Pick'):'')
+    + button('draftAll','draft-all','Finish Draft');
+}
+
+async function runLotteryReveal() {
+  if (state.lotteryRevealRunning) return;
+  const draft = state.data.draft, key = lotteryRevealKey(draft), save = state.currentSave;
+  lotteryRevealCount(draft);
+  const runId = (state.lotteryRunId || 0) + 1;
+  state.lotteryRunId = runId;
+  state.lotteryRevealRunning = true;
+  renderDashboard();
+  try {
+    while (state.currentSave === save && state.lotteryRunId === runId && state.lotteryRevealKey === key && state.lotteryRevealCount < (draft.lottery?.reveal || []).length) {
+      await GameSimulation.wait(1100);
+      if (!state.lotteryRevealRunning || state.currentSave !== save || state.lotteryRunId !== runId) break;
+      state.lotteryRevealCount += 1;
+      globalThis.GameSound?.play("reveal");
+      try { localStorage.setItem(key,String(state.lotteryRevealCount)); } catch {}
+      const panel = document.querySelector('[data-board-window="phase-draft-lottery"] .draft-lottery-card');
+      if (panel) panel.outerHTML = draftLotteryRevealWorkspace(draft);
+    }
+  } finally {
+    if (state.lotteryRunId === runId) {
+      state.lotteryRevealRunning = false;
+      if (state.currentSave === save && !state.simulationRunning) renderDashboard();
+    }
+  }
+}
+
+function finishLotteryReveal() {
+  state.lotteryRunId = (state.lotteryRunId || 0) + 1;
+  state.lotteryRevealRunning = false;
+  state.lotteryRevealCount = (state.data.draft?.lottery?.reveal || []).length;
+  try { localStorage.setItem(lotteryRevealKey(),String(state.lotteryRevealCount)); } catch {}
+  renderDashboard();
+}
+
+// Two boards side by side (draft-boards plan): the league consensus (median of the 30 teams' scouting, with the
+// range of team ranks) and your scouts' board (talent only, with the change since last month). "Fit for us" is the
+// GM's need and roster fit, kept apart from the scouts' talent read. Now/Pot are your scouts' estimates.
+// Draft-night layout follows the expanded Upcoming Prospects card (rank, origin logo + name, Now -> Pot, your board,
+// scouted bar), enlarged, on the shared table style. Columns: [key, label, width, sort keys].
+const DRAFT_BOARD_HEADINGS = [
+  ["consensus", "Consensus", 70, ["consensus"]], ["name", "Prospect", 196, ["name"]], ["position", "Pos", 46, ["position"]],
+  ["age", "Age", 38, ["age"]], ["height", "Ht", 42, ["height"]], ["nowpot", "Now → Pot", 82, ["now", "potential"]],
+  ["rank", "Your board", 72, ["rank"]], ["type", "Scouts' read", 150, ["type"]], ["scouted", "Scouted", 108, ["scouted"]],
+  ["fit", "Fit for us", 56, ["fit"]], ["injury", "Injury", 80, ["injury"]], ["status", "Status", 86, ["status"]],
+];
+const DRAFT_BOARD_TIPS = {
+  consensus: "League consensus: the median of all 30 teams' scouting reports. The small range is where most teams (the middle half) rank him.",
+  name: "Prospect and where he plays now. Click a name for the full scouting report.",
+  injury: "Injury history, any current injury, and projected injury risk from his medical file.",
+  status: "Available, your selection, or the pick that took him.",
+  rank: "Your scouts' board: talent only (current level, upside, age, risk), no team fit. The arrow is the change since last month's update.",
+  now: "Your scouts' estimate of his current level on the overall scale.",
+  potential: "Your scouts' estimate of his realistic peak. Not his hidden true rating.",
+  type: "Your scouts' read: raw with upside, ready now, or some of both.",
+  scouted: "How much of him your scouts have seen. More coverage means tighter estimates.",
+  fit: "Fit for us: your positional need and roster fit (the GM's view). Your scouts' board ignores it.",
+};
+
+function draftRankMove(change) {
+  const value = Number(change);
+  if (change == null || !Number.isFinite(value) || value === 0) return "";
+  return `<span class="draft-rank-move ${value > 0 ? "is-up" : "is-down"}" title="${value > 0 ? "Up" : "Down"} ${Math.abs(value)} since last month">${value > 0 ? "▲" : "▼"}${Math.abs(value)}</span>`;
+}
+
+function draftBoardSortHeader(key, label) {
+  const sort = state.draftBoardSort || {};
+  const active = sort.key === key;
+  const direction = active ? (sort.direction === "desc" ? "descending" : "ascending") : "";
+  return `<button type="button" class="draft-sort-button${active ? " is-active" : ""}" data-draft-sort="${escapeAttr(key)}" aria-label="Sort by ${escapeAttr(label)}${direction ? `, ${direction}` : ""}"${DRAFT_BOARD_TIPS[key] ? ` title="${escapeAttr(DRAFT_BOARD_TIPS[key])}"` : ""}>${escapeHtml(label)}${draftSortMark(key)}</button>`;
+}
+
+function draftProspectBoard(rows, selectable = false, selectedId = "", freshPick = 0) {
+  const sort = state.draftBoardSort || {};
+  const sortedColumn = DRAFT_BOARD_HEADINGS.find(([, , , keys]) => keys.includes(sort.key))?.[0] || "";
+  const sortedClass = (key) => (sortedColumn === key ? " is-sorted" : "");
+  const head = DRAFT_BOARD_HEADINGS.map(([key, label, , keys]) => {
+    const ariaSort = sortedColumn === key ? (sort.direction === "desc" ? "descending" : "ascending") : "none";
+    const content = key === "nowpot"
+      ? `<span class="draft-nowpot-sorts">${draftBoardSortHeader("now", "Now")}<i aria-hidden="true">→</i>${draftBoardSortHeader("potential", "Pot")}</span>`
+      : draftBoardSortHeader(keys[0], label);
+    return `<th scope="col" class="draft-col-${escapeAttr(key)}${sortedClass(key)}" aria-sort="${ariaSort}">${content}</th>`;
+  }).join("");
+  const body = rows.map((row) => {
+    const available = row.status !== "drafted";
+    const selected = available && String(row.id) === String(selectedId || "");
+    const fresh = !available && Number(freshPick) > 0 && Number(row.selectedPick) === Number(freshPick);
+    const spread = row.draftRangeLow != null && row.draftRangeHigh != null ? `<small class="draft-rank-spread" title="Most teams (the middle half) rank him #${escapeAttr(row.draftRangeLow)} to #${escapeAttr(row.draftRangeHigh)}; every team: #${escapeAttr(row.consensusBest ?? row.draftRangeLow)} to #${escapeAttr(row.consensusWorst ?? row.draftRangeHigh)}">${row.draftRangeLow === row.draftRangeHigh ? `#${escapeHtml(row.draftRangeLow)}` : `${escapeHtml(row.draftRangeLow)}–${escapeHtml(row.draftRangeHigh)}`}</small>` : "";
+    const consensus = Number(row.consensusRank);
+    const scouted = Number(row.scoutedPct);
+    const now = Number(row.now), potential = Number(row.potential), fit = Number(row.fit);
+    const cells = {
+      consensus: `<span class="draft-board-rank">${Number.isFinite(consensus) ? String(consensus).padStart(2, "0") : "—"}</span>${spread}`,
+      name: `<span class="draft-board-name">${prospectFaceMarkup(row)}${prospectOriginMarkup(row.sourceTeam)}<button type="button" class="draft-prospect-name" data-draft-prospect-card="${escapeAttr(row.id)}" title="${escapeAttr(`Open scouting report for ${row.name || "this prospect"}${row.scoutsDiffer ? `. Your scouts are ${row.scoutsDiffer} than the league.` : ""}`)}">${escapeHtml(row.name || "Unknown")}</button></span>`,
+      position: escapeHtml(row.position || "—"), age: escapeHtml(row.age ?? "—"), height: escapeHtml(row.height || "—"),
+      nowpot: `<span class="draft-board-nowpot" title="Your scouts' estimates: current level ${Number.isFinite(now) ? now.toFixed(1) : "unknown"}, realistic peak ${Number.isFinite(potential) ? potential.toFixed(1) : "unknown"}"><strong>${Number.isFinite(now) ? now.toFixed(0) : "—"}</strong><i aria-hidden="true">→</i><b>${Number.isFinite(potential) ? potential.toFixed(0) : "—"}</b></span>`,
+      rank: `<span class="draft-board-yours"><strong>#${escapeHtml(row.rank ?? "—")}</strong>${draftRankMove(row.rankChange)}</span>`,
+      type: `<span class="draft-scout-read draft-scout-read-${escapeAttr(row.developmentKey || "balanced")}" title="${escapeAttr(row.developmentTimeline || row.developmentLabel || "")}">${escapeHtml(row.developmentLabel || "—")}</span>`,
+      scouted: Number.isFinite(scouted) ? `<span class="season-scouted draft-board-scouted" aria-label="Scouted ${scouted.toFixed(0)} percent"><i><b style="${performanceBarStyle(scouted)}"></b></i><strong>${scouted.toFixed(0)}%</strong></span>` : "—",
+      fit: Number.isFinite(fit) ? `<span title="${escapeAttr(DRAFT_BOARD_TIPS.fit)}">${fit.toFixed(0)}</span>` : "—",
+      injury: prospectInjuryMarkup(row.injuryReport) || `<span class="muted" title="No medical file">—</span>`,
+      status: row.status === "drafted" ? `<span class="drafted-badge${fresh ? " is-fresh" : ""}">#${escapeHtml(row.selectedPick)} ${escapeHtml(teamLabel(row.selectedTeam))}</span>` : selected ? `<span class="available-badge selected-badge">Selected</span>` : `<span class="available-badge">Available</span>`,
+    };
+    const rowLabel = selectable && available ? ` aria-label="${escapeAttr(`${row.name || "Prospect"}, consensus ${Number.isFinite(consensus) ? `#${consensus}` : "unranked"}${selected ? ", selected" : ""}. Press Enter to choose.`)}"` : "";
+    return `<tr class="${row.status === "drafted" ? "is-drafted" : ""}${selected ? " is-selected" : ""}${fresh ? " is-fresh" : ""}${selectable && available ? " is-selectable" : ""}" ${selectable && available ? `data-draft-prospect="${escapeAttr(row.id)}" tabindex="0"` : ""}${rowLabel}>${DRAFT_BOARD_HEADINGS.map(([key]) => `<td class="draft-col-${escapeAttr(key)}${key === "injury" ? " draft-prospect-injury" : ""}${sortedClass(key)}">${cells[key]}</td>`).join("")}</tr>`;
+  }).join("");
+  return `<div class="draft-prospect-scroll" data-draft-board-scroll><table class="draft-prospect-table draft-two-boards draft-board-table" aria-label="Prospect board"><colgroup>${DRAFT_BOARD_HEADINGS.map(([key, , width]) => `<col class="draft-col-${escapeAttr(key)}" style="width:${width}px">`).join("")}</colgroup><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${DRAFT_BOARD_HEADINGS.length}" class="empty">No prospects match this view.</td></tr>`}</tbody></table></div>`;
+}
+
+function draftPickTimeline(rows, freshPick = 0) {
+  return `<div class="draft-ledger-scroll" data-draft-ledger>${rows.map((row) => {
+    const status = row.draft_status || "upcoming";
+    const completed = status === "selected";
+    const current = status === "current";
+    const revealing = completed && Number(freshPick) > 0 && Number(freshPick) === Number(row.selection?.overall_pick);
+    return `<div class="draft-ledger-row ${current ? "is-current" : completed ? "is-complete" : "is-upcoming"}${revealing ? " is-revealing" : ""}" data-draft-pick="${escapeAttr(row.selection?.overall_pick || "")}" ${current ? "data-current-draft-pick" : ""}${completed && row.explanation ? ` title="${escapeAttr(row.explanation)}"` : ""}><span class="draft-pick-number">${escapeHtml(row.selection?.overall_pick || "—")}</span>${draftTeamLogo(row.team)}<div><strong>${completed ? escapeHtml(row.prospect?.name || "Unknown prospect") : escapeHtml(teamLabel(row.team))}</strong><small>${completed ? `${escapeHtml(teamLabel(row.team))} · ${escapeHtml(row.prospect?.position || "")}` : current ? "On the clock" : "Upcoming pick"}</small></div>${current ? `<em>NOW</em>` : ""}</div>`;
+  }).join("") || `<div class="empty">No draft order is available.</div>`}</div>`;
+}
+
+function completedDraftSummary(rows) {
+  return `<div class="draft-summary-scroll"><table class="draft-summary-table"><thead><tr><th>Pick</th><th>Team</th><th>Prospect</th><th>Pos</th><th>Age</th><th>Height</th><th>Why</th></tr></thead><tbody>${rows.map((row) => {
+    const prospect = row.prospect || {};
+    const why = String(row.explanation || "").replace(/^[^:]*: /, "");
+    return `<tr><td><strong>#${escapeHtml(row.selection?.overall_pick || "—")}</strong></td><td><span class="draft-summary-team">${draftTeamLogo(row.team)}<span>${escapeHtml(teamLabel(row.team))}</span></span></td><td><strong>${escapeHtml(prospect.name || "Unknown prospect")}</strong></td><td>${escapeHtml(prospect.position || "—")}</td><td>${escapeHtml(prospect.age ?? "—")}</td><td>${escapeHtml(heightFromRow(prospect) || "—")}</td><td class="draft-summary-why" title="${escapeAttr(row.explanation || "")}">${escapeHtml(why || "—")}</td></tr>`;
+  }).join("") || `<tr><td colspan="7" class="empty">No selections were recorded.</td></tr>`}</tbody></table></div>`;
+}
+
+function completedDraftTradeRecap(rows) {
+  return `<div class="draft-trade-recap-list">${rows.map((row, index) => `<article class="draft-trade-recap-item"><span>${row.overall_pick ? `Pick #${escapeHtml(row.overall_pick)}` : `Trade ${index + 1}`}</span><strong>${escapeHtml(row.headline || textValue(row))}</strong>${row.date ? `<small>${escapeHtml(formatWrittenDate(row.date) || row.date)}</small>` : ""}</article>`).join("") || `<div class="draft-trade-recap-empty"><strong>No draft-night trades</strong><p>All selections were made without a trade.</p></div>`}</div>`;
+}
+
+function draftTeamLogo(team) {
+  const abbrev = teamLabel(team);
+  const logo = teamLogoSrc(abbrev);
+  return logo ? `<span class="draft-team-logo"><img src="${escapeAttr(logo)}" alt="${escapeAttr(abbrev)} logo" /></span>` : `<span class="draft-team-logo draft-team-logo-fallback">${escapeHtml(abbrev)}</span>`;
+}
+
+// Free-agency room: the market table, the offer builder and the signing wire open together once per phase entry.
+// Every number is the engine's: market asks and rival bids from the AI market, the salary your offer must reach and the
+// retirement limit from the signing rule the Sign button runs (manual_save_pool_signing), and the cap check from the
+// rule that blocks a signing (signing_cap_check). Selecting, sorting and building an offer update the windows in place.
+const FREE_AGENCY_POSITIONS = ["PG", "SG", "SF", "PF", "C"];
+const FREE_AGENCY_SIGNING_KINDS = new Set(["free_agent_signing", "free_agency_signing", "free_agency"]);
+
+function freeAgencyRoomState(room = state.data.freeagency || {}) {
+  const phase = String(room.phase || "");
+  const status = String(room.state?.status || "");
+  const exclusive = phase === "re_signing";
+  const completed = phase === "free_agency" && status === "completed";
+  return { phase, exclusive, completed, open: exclusive || (phase === "free_agency" && !completed) };
+}
+
+function ensureFreeAgencySelection(room = state.data.freeagency || {}) {
+  const candidates = room.candidates || [];
+  state.freeAgentCompareIds = state.freeAgentCompareIds.filter((id) => candidates.some((candidate) => candidate.id === id)).slice(0, 3);
+  if (!candidates.some((candidate) => String(candidate.id) === String(state.selectedFreeAgent || ""))) {
+    state.selectedFreeAgent = freeAgencyMarketRows(room)[0]?.id || sortFreeAgencyCandidates(candidates)[0]?.id || null;
+  }
+}
+
+function freeAgencyDashboardWorkspace() {
+  const room = state.data.freeagency || {};
+  ensureFreeAgencySelection(room);
+  return `<div class="fa-room" data-free-agency-room>
+    ${phaseFreeAgencyMarketCard(room)}
+    ${freeAgencySigningWirePanel(room)}
+    ${room.offseason_checklist ? offseasonChecklistPanel(room) : ""}
+  </div>`;
+}
+
+// Preseason (taste deck round 2: "once the roster is set there should be one clear button"): while decisions are
+// waiting, one button opens Set The Roster; once none are, one button starts the season. No Sim menu here.
+function preseasonPhaseCommands(button) {
+  const list = state.data.setRoster;
+  if (!list) return "";
+  const waiting = (list.items || []).filter((item) => item.status === "pending").length;
+  if (waiting) return button("presetSetRoster", "preseason-roster", `Finish Set The Roster (${waiting} left)`);
+  const opening = list.calendar?.opening_night;
+  return button("presetStartSeason", "preseason-start", `Start The Season${opening ? ` (${shortDate(opening)})` : ""}`);
+}
+
+function freeAgencyPhaseCommands(button) {
+  if (!state.data.freeagency) return "";
+  const { exclusive, completed } = freeAgencyRoomState();
+  // FA-REAL slice 2: stop 1 (decide who to keep) runs to the draft, then on to the market June 30.
+  if (exclusive) {
+    const dates = offseasonCalendar();
+    const beforeDraft = dates.draft_round_one && String(state.home?.save?.current_date || "") < dates.draft_round_one;
+    return beforeDraft
+      ? button("reSignToDraft", "resign-day", `Go To Draft Night (${shortDate(dates.draft_round_one)})`)
+      : button("reSignOpenMarket", "resign-open", `Open Free Agency (${shortDate(dates.market_opens)})`);
+  }
+  if (completed) return button("faAdvanceStage", "fa-next", "Continue To Late Summer");
+  return button("faAdvanceDay", "fa-day", "Next Market Day") + button("faAdvanceEnd", "fa-end", "Finish First Wave");
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// FA-REAL slice 2: the four offseason stops. Stop 1 (decide who to keep) and stop 3 (signing day) live in the
+// free-agency room's checklist window; stop 2 is the market; stop 4 (set the roster) is a preseason window.
+
+function offseasonCalendar() {
+  return state.data.freeagency?.offseason_checklist?.calendar || state.data.setRoster?.calendar || {};
+}
+
+function shortDate(value) {
+  if (!value) return "";
+  const [, month, day] = String(value).split("-").map(Number);
+  return `${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][month - 1] || ""} ${day}`;
+}
+
+const OFFSEASON_STOPS = [
+  ["decide_who_to_keep", "1", "Decide who to keep"],
+  ["make_offers", "2", "Make offers"],
+  ["finalize", "3", "Signing day"],
+  ["set_the_roster", "4", "Set the roster"],
+];
+
+// The four stops, one short date each (playtest 2026-11-22: less text). The finer dates and the rules for the current
+// stop sit in its tooltip; a badge on the current stop counts the decisions waiting.
+function offseasonStopTimeline(stop, dates, waiting = 0, note = "") {
+  const range = (from, to) => {
+    const a = shortDate(from), b = shortDate(to);
+    if (!a || !b) return a || b;
+    return a.split(" ")[0] === b.split(" ")[0] ? `${a}–${b.split(" ")[1]}` : `${a} – ${b}`;
+  };
+  const when = {
+    decide_who_to_keep: range(dates.offseason_opens, dates.decisions_deadline),
+    make_offers: dates.market_opens ? `From ${shortDate(dates.market_opens)}` : "",
+    finalize: dates.market_wave_ends ? `After ${shortDate(dates.market_wave_ends)}` : "",
+    set_the_roster: dates.roster_deadline ? `By ${shortDate(dates.roster_deadline)}` : "",
+  };
+  const tips = {
+    decide_who_to_keep: dates.draft_round_one ? `Draft ${range(dates.draft_round_one, dates.draft_round_two)}.` : "",
+    make_offers: dates.league_year ? `League year opens ${shortDate(dates.league_year)}.` : "",
+    finalize: "", set_the_roster: "Opening roster: 15 players.",
+  };
+  return `<ol class="offseason-stops" aria-label="The four offseason stops">${OFFSEASON_STOPS.map(([key, number, label]) => {
+    const current = key === stop;
+    const tip = [tips[key], current ? note : ""].filter(Boolean).join(" ");
+    return `
+    <li class="${current ? "is-current" : ""}"${current ? ' aria-current="step"' : ""}${tip ? ` title="${escapeAttr(tip)}"` : ""}><b>${number}</b><span>${escapeHtml(label)}${current && waiting ? ` <em class="offseason-waiting" title="${waiting} decision${waiting === 1 ? "" : "s"} waiting">${waiting}</em>` : ""}</span><small>${escapeHtml(when[key] || "")}</small></li>`;
+  }).join("")}</ol>`;
+}
+
+const OFFSEASON_ITEM_LABELS = {
+  team_option: "Team option",
+  rookie_option: "Rookie-scale option",
+  player_option_result: "Player option",
+  qualifying_offer: "Qualifying offer",
+  own_free_agent: "Your free agent",
+  roster: "Opening roster",
+  rookie_extension: "Rookie-scale extension",
+  two_way_qualifying_offer: "Two-way qualifying offer",
+  two_way_places: "Two-way places",
+};
+
+// Status as a coloured icon and plain text, never a coloured pill (taste deck 2026-11-23).
+const STATUS_MARK_TONES = {
+  pending: ["pending", "◷"], exercised: ["good", "✓"], kept: ["good", "✓"], accepted: ["good", "✓"], signed: ["good", "✓"], done: ["good", "✓"],
+  tendered: ["info", "➜"], restricted: ["info", "◆"], open: ["info", "○"], free_agent: ["muted", "○"],
+  declined: ["bad", "✕"], not_tendered: ["bad", "✕"], withdrawn: ["bad", "✕"], lapsed: ["bad", "✕"],
+};
+function statusMarkMarkup(status, words, title = "") {
+  const [tone, icon] = STATUS_MARK_TONES[status] || ["muted", "•"];
+  return `<span class="status-mark is-${tone}"${title ? ` title="${escapeAttr(title)}"` : ""}><i aria-hidden="true">${icon}</i>${escapeHtml(words)}</span>`;
+}
+
+function offseasonItemStatus(item) {
+  const words = {
+    pending: "Your decision", exercised: "Kept", declined: "Declined", tendered: "Offer sent",
+    not_tendered: "No offer", withdrawn: "Withdrawn", accepted: "He signed it", signed: "Re-signed",
+    free_agent: "Free agent", restricted: "Restricted", open: "Open", done: "Done",
+  };
+  return words[item.status] || rowLabel(item.status || "");
+}
+
+function offseasonItemMoney(item) {
+  if (item.kind === "qualifying_offer") {
+    return `${money(item.amount_millions)}${item.max_qo_millions ? `<small>max ${money(item.max_qo_millions)}</small>` : ""}`;
+  }
+  if (item.kind === "own_free_agent") return item.hold_millions != null ? `${money(item.hold_millions)}<small>cap hold</small>` : "—";
+  if (item.salary_millions != null) return money(item.salary_millions);
+  if (item.kind === "roster" || item.kind === "two_way_places") return `${item.count} / ${item.target}`;
+  if (item.kind === "two_way_qualifying_offer") return item.amount_millions != null ? money(item.amount_millions) : "—";
+  return "—";
+}
+
+function offseasonItemActions(item, editable) {
+  if (!editable) return "";
+  const pid = escapeAttr(item.player_id || "");
+  if (["team_option", "rookie_option"].includes(item.kind) && item.status === "pending") {
+    return `<button type="button" class="ui-command" data-offseason-option="exercise" data-player-id="${pid}">Keep him</button>
+      <button type="button" class="ui-command" data-offseason-option="decline" data-player-id="${pid}">Decline</button>`;
+  }
+  if (item.kind === "qualifying_offer") {
+    if (["pending", "not_tendered"].includes(item.status) && String(state.home?.save?.current_date || "") <= String(item.deadline || "")) {
+      return `<button type="button" class="ui-command" data-offseason-qo="tender" data-player-id="${pid}">Send offer</button>
+        ${item.max_qo_millions ? `<button type="button" class="ui-command" data-offseason-qo="maximum" data-player-id="${pid}" title="Also offer five years at his maximum salary: he may take either">Max offer</button>` : ""}
+        ${item.status === "pending" ? `<button type="button" class="ui-command" data-offseason-qo="none" data-player-id="${pid}">No offer</button>` : ""}`;
+    }
+    if (item.status === "tendered") return `<button type="button" class="ui-command" data-offseason-qo="withdraw" data-player-id="${pid}">Withdraw</button>`;
+    return "";
+  }
+  if (item.kind === "own_free_agent") {
+    const hold = (state.data.freeagency?.cap_ledger?.current?.holds || []).find((row) => String(row.player_id) === String(item.player_id));
+    return `${typeof signingsOpen !== "function" || signingsOpen() ? `<button type="button" class="ui-command" data-offseason-negotiate="${pid}">Negotiate</button>` : ""}
+      ${hold?.renounce ? `<button type="button" class="ui-command" data-fa-renounce="${pid}" title="${escapeAttr(hold.renounce.loses)}">Renounce</button>` : ""}`;
+  }
+  if (item.kind === "rookie_extension") return `<button type="button" class="ui-command" data-offseason-extend="${pid}">Extend</button>`;
+  if (item.kind === "roster" || item.kind === "two_way_places") return `<button type="button" class="ui-command" data-offseason-cutdown>${item.kind === "roster" && item.status === "pending" ? "Cut down" : "Roster view"}</button>`;
+  if (item.kind === "two_way_qualifying_offer") {
+    if (["pending", "not_tendered", "tendered"].includes(item.status) && String(state.home?.save?.current_date || "") <= String(item.deadline || "")) {
+      return `${item.status !== "tendered" ? `<button type="button" class="ui-command" data-offseason-twqo="tender" data-player-id="${pid}">Send offer</button>` : ""}
+        ${item.status !== "not_tendered" ? `<button type="button" class="ui-command" data-offseason-twqo="none" data-player-id="${pid}">No offer</button>` : ""}`;
+    }
+    return "";
+  }
+  return "";
+}
+
+// CONTRACT-TERMS part 3: the Option Decisions card. Player options are the player's call (with his reason: the money
+// available, his role, age or an injury); your team options wait for your Keep or Decline. Notable decisions around
+// the league are listed below yours. Every row is a record the engine wrote (offseason_decisions.option_decisions_view).
+const OPTION_ITEM_KINDS = new Set(["team_option", "rookie_option", "player_option_result"]);
+
+function optionDecisionWords(row) {
+  if (row.status === "pending") return "Your decision";
+  if (row.decided_by === "player") return row.status === "exercised" ? "Opted in" : "Opted out";
+  if (row.decided_by === "default") return "Lapsed";
+  return row.status === "exercised" ? "Kept" : "Declined";
+}
+
+function optionDecisionWho(row) {
+  if (row.decided_by === "player") return "The player";
+  if (row.decided_by === "user" || row.status === "pending") return "You";
+  if (row.decided_by === "default") return "Deadline passed";
+  return "The team";
+}
+
+// Your options and your deadlines share one column set, so the two tables line up (playtest 2026-11-22).
+const OFFSEASON_COLUMNS = `<colgroup><col style="width:230px"><col style="width:84px"><col style="width:190px"><col style="width:90px"><col style="width:64px"><col style="width:110px"><col></colgroup>
+      <thead><tr><th scope="col">Player</th><th scope="col">OVR</th><th scope="col">Decision</th><th scope="col">Money</th><th scope="col">Due</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>`;
+
+function optionDecisionsMarkup(view, editable) {
+  const yours = view?.yours || [];
+  const league = view?.league || [];
+  if (!yours.length && !league.length) return "";
+  const chipTone = (row) => row.status === "pending" ? "pending" : row.status === "exercised" ? "exercised" : "declined";
+  const actions = (row) => editable && row.status === "pending" && ["team_option", "rookie_option"].includes(row.kind)
+    ? `<button type="button" class="ui-command" data-offseason-option="exercise" data-player-id="${escapeAttr(row.player_id || "")}">Keep him</button>
+       <button type="button" class="ui-command" data-offseason-option="decline" data-player-id="${escapeAttr(row.player_id || "")}">Decline</button>` : "";
+  // The option's terms drop down from a Details toggle (game content, not a rule; taste deck 2026-11-23).
+  const option = (row) => {
+    const name = escapeHtml(row.kind_words.replace(/^./, (c) => c.toUpperCase()));
+    const season = shortSeasonLabel(view.season || "");
+    const terms = [`One more season (${season}) at ${money(row.salary_millions)}.`, row.reason || ""].filter(Boolean).join(" ");
+    return `<details class="option-terms"><summary>${name}</summary><p>${escapeHtml(terms)}</p></details>`;
+  };
+  // Why the decision went this way (or what happens by default) reads on hover instead of a paragraph per row.
+  const why = (row) => [row.reason, row.status === "pending" ? `Declined if you do nothing by ${shortDate(row.deadline)}.` : ""].filter(Boolean).join(" ");
+  const chip = (row) => statusMarkMarkup(row.decided_by === "default" ? "lapsed" : row.status, optionDecisionWords(row), why(row));
+  const yourRows = yours.map((row) => `<tr class="${row.status === "pending" ? "is-pending" : ""}">
+      <th scope="row" class="offseason-player">${offseasonPlayerCell(row)}</th>
+      <td>${row.overall != null ? compactRatingBar(row.overall) : "—"}</td>
+      <td>${option(row)}</td>
+      <td class="offseason-money">${row.salary_millions != null ? escapeHtml(contractLabel(row.salary_millions, 1)) : "—"}</td>
+      <td class="offseason-due">${row.status === "pending" ? escapeHtml(shortDate(row.deadline)) : "—"}</td>
+      <td class="offseason-status">${chip(row)}</td>
+      <td class="offseason-actions">${actions(row)}</td>
+    </tr>`).join("");
+  const leagueRows = league.map((row) => `<tr>
+      <th scope="row" class="offseason-player">${offseasonPlayerCell(row)}</th>
+      <td>${teamLogoSrc(row.team_abbrev) ? `<span class="offseason-team"><img src="${escapeAttr(teamLogoSrc(row.team_abbrev))}" alt="" aria-hidden="true">${escapeHtml(row.team_abbrev || "")}</span>` : escapeHtml(row.team_abbrev || "")}</td>
+      <td>${row.overall != null ? compactRatingBar(row.overall) : "—"}</td>
+      <td>${option(row)}</td>
+      <td class="offseason-money">${row.salary_millions != null ? escapeHtml(contractLabel(row.salary_millions, 1)) : "—"}</td>
+      <td class="offseason-status">${chip(row)}</td>
+    </tr>`).join("");
+  return `<section class="option-decisions" data-option-decisions aria-label="Option decisions">
+    <h4>Options · ${escapeHtml(shortSeasonLabel(view.season || ""))}</h4>
+    ${yours.length ? `<table class="offseason-table option-decisions-table" aria-label="Your team's option decisions">
+      ${OFFSEASON_COLUMNS}
+      <tbody>${yourRows}</tbody></table>` : `<p class="offseason-empty">No options on your team this time.</p>`}
+    ${league.length ? `<h4>Around the league</h4><table class="offseason-table option-decisions-table" aria-label="Notable option decisions around the league">
+      <colgroup><col style="width:230px"><col style="width:84px"><col style="width:84px"><col style="width:160px"><col style="width:84px"><col style="width:110px"></colgroup>
+      <thead><tr><th scope="col">Player</th><th scope="col">Team</th><th scope="col">OVR</th><th scope="col">Option</th><th scope="col">Salary</th><th scope="col">Decision</th></tr></thead>
+      <tbody>${leagueRows}</tbody></table>` : ""}
+  </section>`;
+}
+
+// Player cell for the offseason tables: headshot and name (opens his card).
+function offseasonPlayerCell(row) {
+  if (!row.player_id) return escapeHtml(row.name || "");
+  const face = playerHeadshotMarkup(row, "roster-player-headshot") || playerHeadshotMarkup({is_prospect: true}, "roster-player-headshot");
+  return `<span class="offseason-player-cell">${face}<button type="button" class="fa-player-name" data-fa-player-card="${escapeAttr(row.player_id)}">${escapeHtml(row.name || "")}</button></span>`;
+}
+
+function offseasonChecklistTable(items, editable) {
+  if (!items.length) return "";
+  const bird = (item) => item.bird_level ? ` (${({full: "Full Bird", early: "Early Bird", non: "Non-Bird"}[item.bird_level] || "")})` : "";
+  const detail = (item) => [item.text, item.basis ? `Amount: ${item.basis}.` : "", item.status === "pending" ? item.default : ""].filter(Boolean).join(" ");
+  const rows = items.map((item) => {
+    const label = OFFSEASON_ITEM_LABELS[item.kind] || rowLabel(item.kind);
+    const tip = detail(item);
+    return `<tr class="${item.status === "pending" ? "is-pending" : ""}"${tip ? ` title="${escapeAttr(tip)}"` : ""}>
+      <th scope="row" class="offseason-player">${item.player_id ? offseasonPlayerCell(item) : escapeHtml(label)}</th>
+      <td>${item.overall != null ? compactRatingBar(item.overall) : ""}</td>
+      <td>${item.player_id ? escapeHtml(label + bird(item)) : ""}</td>
+      <td class="offseason-money">${offseasonItemMoney(item)}</td>
+      <td class="offseason-due">${escapeHtml(shortDate(item.deadline))}</td>
+      <td class="offseason-status">${statusMarkMarkup(item.status || "", offseasonItemStatus(item))}</td>
+      <td class="offseason-actions">${offseasonItemActions(item, editable)}</td>
+    </tr>`;
+  }).join("");
+  return `<section class="offseason-deadlines"><h4>Deadlines</h4><table class="offseason-table" aria-label="Offseason decisions">
+    ${OFFSEASON_COLUMNS}
+    <tbody>${rows}</tbody></table></section>`;
+}
+
+// Stop 3: who signed, who left, and what is still open after the first wave.
+function signingDayRecap(room) {
+  const userId = room.team?.id;
+  const mine = (room.league_moves || []).filter((move) => (move.team_ids || []).includes(userId)
+    && FREE_AGENCY_SIGNING_KINDS.has(move.kind));
+  const departed = (room.offseason_checklist?.departed || []).map((row) => ({headline: `${row.name} signed with ${row.team_abbrev}${row.departure_text ? `, ${row.departure_text}` : ""}.`}));
+  const line = (move) => `<li>${escapeHtml(move.headline || move.player_name || "")}${move.aav_millions ? ` <small>${money(move.aav_millions)}${move.years ? ` × ${move.years}` : ""}</small>` : ""}</li>`;
+  return `<div class="offseason-recap">
+    <section><h4>Your signings</h4>${mine.length ? `<ul>${mine.slice(0, 8).map(line).join("")}</ul>` : "<p>None yet.</p>"}</section>
+    <section><h4>Your free agents who left</h4>${departed.length ? `<ul>${departed.slice(0, 8).map(line).join("")}</ul>` : "<p>None.</p>"}</section>
+    <section><h4>Still open</h4>${offerSheetStillOpen(room)}</section>
+  </div>`;
+}
+
+// FA-REAL slice 3: offer sheets. A rival's sheet for one of your restricted free agents waits for your Match or Pass
+// (the day does not end until you decide). Every number is the engine's (offer_sheets.sheet_view).
+function offerSheetStillOpen(room) {
+  const sheets = room.offer_sheets || {};
+  const waiting = sheets.for_you || [];
+  const yours = (sheets.yours || []).filter((row) => row.status === "pending");
+  const decided = (sheets.league || []).filter((row) => row.status !== "pending");
+  const line = (row) => `<li>${escapeHtml(row.name || "")} <small>${escapeHtml(row.bidder_abbrev)} sheet · ${money(row.total_millions)} over ${row.years.length} years · ${escapeHtml(offerSheetStatusWords(row))}</small></li>`;
+  const parts = [];
+  if (waiting.length) parts.push(`<p><b>Your decision:</b> ${waiting.map((row) => `${escapeHtml(row.name)} (${escapeHtml(row.bidder_abbrev)} sheet, decide by ${escapeHtml(shortDate(row.match_deadline))})`).join("; ")}.</p>`);
+  if (yours.length) parts.push(`<p><b>Your sheets:</b> ${yours.map((row) => `${escapeHtml(row.name)} (${escapeHtml(row.rights_abbrev)} decides by ${escapeHtml(shortDate(row.match_deadline))}; your ${escapeHtml(row.paid_with || "payment")} stays reserved)`).join("; ")}.</p>`);
+  if (decided.length) parts.push(`<ul>${decided.slice(0, 6).map(line).join("")}</ul>`);
+  if (!parts.length) parts.push("<p>No offer sheets this summer yet. Other teams may still sign your restricted free agents to one; you then get a day to match. A restricted free agent can also sign his qualifying offer or wait (it expires October 1).</p>");
+  return parts.join("");
+}
+
+function offerSheetStatusWords(row) {
+  if (row.status === "matched") return `${row.rights_abbrev} matched`;
+  if (row.status === "passed") return `${row.rights_abbrev} passed: he joins ${row.bidder_abbrev}`;
+  return `${row.rights_abbrev} decides by ${shortDate(row.match_deadline)}`;
+}
+
+function offerSheetDecisionMarkup(room = state.data.freeagency || {}) {
+  const waiting = room.offer_sheets?.for_you || [];
+  if (!waiting.length) return "";
+  const editable = !state.hydrating;
+  return waiting.map((sheet) => {
+    const due = Number(sheet.days_left || 0);
+    const countdown = due <= 0 ? "Decide today" : `${due} day${due === 1 ? "" : "s"} left`;
+    const cell = (value) => (value == null ? `<td class="fa-muted">—</td>` : `<td class="${Number(value) < 0 ? "is-negative" : ""}">${signedMoney(value)}</td>`);
+    const effect = (sheet.years || []).map((year, index) => {
+      const row = (sheet.cap_effect || [])[index] || {};
+      return `<tr>
+        <th scope="row">${escapeHtml(shortSeasonLabel(year.season))}</th>
+        <td><strong>${money(year.salary_millions)}</strong></td>
+        <td>${row.payroll_millions == null ? "—" : money(row.payroll_millions)}</td>
+        <td>${row.after_millions == null ? "—" : money(row.after_millions)}</td>
+        ${cell(row.cap_room_after_millions)}${cell(row.tax_room_after_millions)}${cell(row.first_apron_room_after_millions)}
+      </tr>`;
+    }).join("");
+    const hardCap = sheet.hard_cap ? `You are hard-capped at ${escapeHtml(sheet.hard_cap.words || "an apron")} (${money(sheet.hard_cap.amount_millions)}) this season.` : "No hard cap this season.";
+    return `<section class="offer-sheet-decision" data-offer-sheet="${escapeAttr(sheet.id)}" aria-label="Offer sheet for ${escapeAttr(sheet.name)}: match or pass">
+      <header>
+        <div><p>Offer sheet · ${escapeHtml(sheet.bidder_abbrev)} · signed ${escapeHtml(shortDate(sheet.signed_date))}</p>
+          <h4><button type="button" class="fa-player-name" data-fa-player-card="${escapeAttr(sheet.player_id)}">${escapeHtml(sheet.name)}</button></h4>
+          <span>${money(sheet.total_millions)} over ${sheet.years.length} years${sheet.backloaded ? " · back-loaded (year-3 jump)" : ""}</span></div>
+        <div class="offer-sheet-clock${due <= 0 ? " is-due" : ""}" role="timer" aria-label="Match deadline"><strong>${escapeHtml(countdown)}</strong><small>by the end of ${escapeHtml(shortDate(sheet.match_deadline))}</small></div>
+      </header>
+      <table class="fa-cap-table offer-sheet-table" aria-label="What matching does to your cap, year by year">
+        <colgroup><col style="width:12%"><col style="width:14%"><col style="width:14%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:15%"></colgroup>
+        <thead><tr><th scope="col">Season</th><th scope="col" title="His salary that season under the sheet">Salary</th><th scope="col" title="Your payroll now (signed salaries and dead money)">Payroll</th><th scope="col" title="Your payroll if you match">If matched</th><th scope="col">Cap room</th><th scope="col">Tax room</th><th scope="col">1st apron</th></tr></thead>
+        <tbody>${effect}</tbody>
+      </table>
+      <dl class="offer-sheet-facts">
+        <div><dt>Matching</dt><dd>${sheet.can_match ? `Paid with <strong>${escapeHtml(sheet.match_route || "Bird rights")}</strong>. ${escapeHtml(hardCap)}` : `<strong class="is-negative">You can't match:</strong> ${escapeHtml(sheet.match_blocked || "")}`}</dd></div>
+        ${Number(sheet.tax_cost_millions) > 0 ? `<div><dt>Luxury tax</dt><dd>About ${money(sheet.tax_cost_millions)} more this season if you match.</dd></div>` : ""}
+        <div><dt>If you match</dt><dd>${escapeHtml(sheet.if_matched || "")}</dd></div>
+        <div><dt>If you pass</dt><dd>${escapeHtml(sheet.if_passed || "")}</dd></div>
+        <div><dt>Assistant GM</dt><dd>${escapeHtml(sheet.advice?.reason || "")}</dd></div>
+      </dl>
+      <footer>${editable ? `<button type="button" class="ui-command is-ready" data-offer-sheet-match="${escapeAttr(sheet.id)}" ${sheet.can_match ? "" : "disabled"}>Match</button>
+        <button type="button" class="ui-command" data-offer-sheet-pass="${escapeAttr(sheet.id)}">Pass</button>` : ""}</footer>
+    </section>`;
+  }).join("");
+}
+
+async function decideOfferSheet(sheetId, match) {
+  const sheet = (state.data.freeagency?.offer_sheets?.for_you || []).find((row) => row.id === sheetId);
+  const name = sheet?.name || "him";
+  const question = match
+    ? `Match ${sheet?.bidder_abbrev || "the"} offer sheet and keep ${name}: ${money(sheet?.total_millions)} over ${sheet?.years?.length || ""} years? He can't be traded for a year. This cannot be undone.`
+    : `Pass and let ${name} join ${sheet?.bidder_abbrev || "the other team"}? You get nothing back. This cannot be undone.`;
+  if (!await askConfirm(question)) return;
+  const result = await action("offer_sheet_decision", { ...savePayload(), team: userTeam(), sheet_id: sheetId, match, seed: 7 });
+  if (result.status === "blocked") {
+    showToast(result.reason || "That decision could not be made.", true);
+    return;
+  }
+  showToast(result.headline || (match ? "Matched." : "Passed."));
+  await refreshDashboardAfterPhaseMutation("freeagency", result.room);
+}
+
+function offseasonChecklistPanel(room = state.data.freeagency || {}) {
+  const list = room.offseason_checklist || {};
+  const stop = room.stop || list.stop || "decide_who_to_keep";
+  const dates = list.calendar || {};
+  const items = list.items || [];
+  const editable = !state.hydrating;
+  const notes = {
+    decide_who_to_keep: `Teams may talk to their own free agents now; deals are official the moment both sides agree. Options and qualifying offers are due ${shortDate(dates.decisions_deadline)}. Other teams' free agents open ${shortDate(dates.market_opens)}.`,
+    make_offers: "Talk to anyone. Another team's restricted free agent (one sent a qualifying offer) signs with you only on an offer sheet, which his team may match by the end of the next day.",
+    finalize: "The first wave is over. Late summer runs in the background; the game stops only for your decisions.",
+  };
+  // FA-REAL slice 3: a rival's offer sheet waiting for your Match or Pass is a decision too.
+  const pending = items.filter((item) => item.status === "pending").length + (room.offer_sheets?.for_you || []).length;
+  return `<section class="fa-panel offseason-checklist" data-offseason-checklist aria-label="Offseason checklist">
+    <header class="offseason-head is-compact">
+      <div class="offseason-cap">${list.cap_room_millions != null ? `<span class="fa-cap-chip${Number(list.cap_room_millions) < 0 ? " is-over" : ""}"><small>Cap room</small><strong>${escapeHtml(signedMoney(list.cap_room_millions))}</strong></span>` : ""}${list.holds_millions ? `<span class="fa-cap-chip"><small>Cap holds</small><strong>${escapeHtml(money(list.holds_millions))}</strong></span>` : ""}</div>
+    </header>
+    <div class="offseason-scroll"${notes[stop] ? ` title="${escapeAttr(notes[stop])}"` : ""}>${offerSheetDecisionMarkup(room)}${stop === "finalize" ? signingDayRecap(room) : ""}${optionDecisionsMarkup(list.option_decisions, editable)}${offseasonChecklistTable(list.option_decisions ? items.filter((item) => !OPTION_ITEM_KINDS.has(item.kind)) : items, editable)}</div>
+  </section>`;
+}
+
+function setRosterChecklistPanel(list = state.data.setRoster || {}) {
+  const dates = list.calendar || {};
+  const items = list.items || [];
+  const pending = items.filter((item) => item.status === "pending").length;
+  // No four-stop offseason timeline here: the preseason card is just the decisions, each with its own due date
+  // (taste deck 2026-11-23: the offseason stops felt forced into this card).
+  void dates; void pending;
+  // Round 3 ("too bare"): beside the decisions, what they are for: the next four seasons' payroll and this
+  // season's room under the tax and the hard cap.
+  const dash = state.data.dashboard || {};
+  const rows = rosterRows(dash);
+  const seasons = contractSeasons(rows).slice(0, 4);
+  const cap = (dash.cap_by_year || {})[seasons[0]] || {};
+  const payroll = Number(cap.salary_total_millions), tax = Number(cap.tax_line_millions), hard = Number(cap.hard_cap_millions);
+  const room = (line) => Number.isFinite(payroll) && Number.isFinite(line) && line > 0 ? `<b class="${payroll > line ? "is-over" : "is-under"}">${money(Math.abs(line - payroll))}</b> ${payroll > line ? "over" : "under"}` : "—";
+  const outlook = rows.length && seasons.length ? `<aside class="set-roster-outlook">
+      <h4>Payroll, next four seasons</h4>
+      <div class="set-roster-chart">${summaryContractChart(rows, seasons, dash)}</div>
+      <dl class="set-roster-room"><div><dt>Payroll ${escapeHtml(shortSeasonLabel(seasons[0]))}</dt><dd>${Number.isFinite(payroll) ? money(payroll) : "—"}</dd></div><div><dt>Tax line</dt><dd>${room(tax)}</dd></div><div><dt>Hard cap</dt><dd>${room(hard)}</dd></div><div><dt>Roster</dt><dd>${rows.length} players</dd></div></dl>
+    </aside>` : "";
+  return `<section class="fa-panel offseason-checklist has-outlook" data-set-roster-checklist aria-label="Set the roster">
+    <div class="offseason-scroll">${optionDecisionsMarkup(list.option_decisions, !state.hydrating)}${offseasonChecklistTable(list.option_decisions ? items.filter((item) => !OPTION_ITEM_KINDS.has(item.kind)) : items, !state.hydrating)}</div>
+    ${outlook}
+  </section>`;
+}
+
+// The opening-roster (cut-down) window is open all preseason, but the preseason dashboard loads through the snapshot,
+// which leaves its roster unloaded: the window opened locked and empty ("Available during Cutdown"). Load the roster
+// first, rebuild the board so the window has content, then open it (playtest 2026-11-22).
+async function openRosterView() {
+  if (!state.data.cutdown && preseasonRosterViewOpen()) {
+    try {
+      state.data.cutdown = await action("roster_cutdown", savePayload());
+    } catch (error) {
+      showToast(error.message || "Could not load the roster.", true);
+      return;
+    }
+    renderDashboard();
+  }
+  window.CardBoard?.open("phase-cutdown-decision");
+}
+
+function wireOffseasonChecklist(panel) {
+  panel.querySelectorAll("[data-offseason-option]").forEach((button) => button.addEventListener("click", () =>
+    decideOffseasonOption(button.dataset.playerId || "", button.dataset.offseasonOption === "exercise")));
+  panel.querySelectorAll("[data-offseason-qo]").forEach((button) => button.addEventListener("click", () =>
+    decideQualifyingOffer(button.dataset.playerId || "", button.dataset.offseasonQo || "")));
+  panel.querySelectorAll("[data-offer-sheet-match]").forEach((button) => button.addEventListener("click", () => decideOfferSheet(button.dataset.offerSheetMatch || "", true)));
+  panel.querySelectorAll("[data-offer-sheet-pass]").forEach((button) => button.addEventListener("click", () => decideOfferSheet(button.dataset.offerSheetPass || "", false)));
+  panel.querySelectorAll("[data-offseason-negotiate]").forEach((button) => button.addEventListener("click", () => openFreeAgentNegotiation(button.dataset.offseasonNegotiate || "")));
+  panel.querySelectorAll("[data-fa-renounce]").forEach((button) => button.addEventListener("click", () => renounceCapHold(button.dataset.faRenounce || "")));
+  panel.querySelectorAll("[data-offseason-extend]").forEach((button) => button.addEventListener("click", () => openExtensionNegotiation(button.dataset.offseasonExtend || "")));
+  panel.querySelectorAll("[data-offseason-cutdown]").forEach((button) => button.addEventListener("click", () => openRosterView()));
+  panel.querySelectorAll("[data-offseason-twqo]").forEach((button) => button.addEventListener("click", async () => {
+    const result = await action("two_way_qualifying_offer", { ...savePayload(), team: userTeam(), player_id: button.dataset.playerId || "", tender: button.dataset.offseasonTwqo === "tender" });
+    await afterOffseasonDecision(result, result?.status === "tendered" ? "Two-way qualifying offer sent" : "No two-way offer");
+  }));
+  panel.querySelectorAll("[data-fa-player-card]").forEach((button) => button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    freeAgentPlayerCard(button.dataset.faPlayerCard || "");
+  }));
+}
+
+async function afterOffseasonDecision(result, okText) {
+  if (!result || result.status === "blocked") {
+    showToast(result?.reason || "That decision could not be made.", true);
+    return;
+  }
+  showToast(okText);
+  if (state.data.setRoster && result.checklist?.stop === "set_the_roster") {
+    state.data.setRoster = result.checklist;
+    renderDashboard();
+    return;
+  }
+  const room = await action("free_agency_room", { ...savePayload(), team: userTeam(), seed: 7 });
+  await refreshDashboardAfterPhaseMutation("freeagency", room);
+}
+
+async function decideOffseasonOption(playerId, exercise) {
+  const item = [...(state.data.freeagency?.offseason_checklist?.items || []), ...(state.data.setRoster?.items || [])]
+    .find((row) => String(row.player_id) === String(playerId));
+  if (!exercise && !await askConfirm(`Decline ${item?.name || "his"} option? ${item?.kind === "rookie_option" ? "His deal ends after next season and he becomes an unrestricted free agent." : "He becomes a free agent now; you keep his Bird rights."}`)) return;
+  const result = await action("decide_option", { ...savePayload(), team: userTeam(), player_id: playerId, exercise });
+  await afterOffseasonDecision(result, `${item?.name || "Option"}: ${exercise ? "kept" : "declined"}.`);
+}
+
+async function decideQualifyingOffer(playerId, choice) {
+  const payload = { ...savePayload(), team: userTeam(), player_id: playerId };
+  if (choice === "withdraw") {
+    if (!await askConfirm("Withdraw the qualifying offer? Through July 13 you keep his Bird rights; after that you give up his rights too.")) return;
+    payload.withdraw = true;
+  } else {
+    payload.tender = choice !== "none";
+    payload.maximum = choice === "maximum";
+  }
+  const result = await action("qualifying_offer", payload);
+  await afterOffseasonDecision(result, result?.qualifying_offer?.reason || "Qualifying offer updated.");
+}
+

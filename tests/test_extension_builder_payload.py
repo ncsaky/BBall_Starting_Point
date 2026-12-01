@@ -21,6 +21,13 @@ ROOT = Path(__file__).resolve().parents[1]
 APP_JS = ROOT / "src/nba_gm_data/gui/app.js"
 
 
+def app_js_source(gui: Path) -> str:
+    """app.js and its page files (app-*.js), joined in the order index.html loads them."""
+    import re
+    names = re.findall(r'<script src="/(app(?:-[a-z0-9-]+)?\.js)\?v=', (gui / "index.html").read_text(encoding="utf-8"))
+    return "".join((gui / name).read_text(encoding="utf-8") for name in names)
+
+
 def old_submit_line(candidate: dict, player_id: str, seed: int, guaranteed: bool) -> float:
     """The acceptance line exactly as submit_extension_offer_action wrote it before the shared helper."""
     from nba_gm_data.contract_protection import security_penalty
@@ -144,7 +151,7 @@ class ExtensionRoomIntegrationTests(unittest.TestCase):
 
 
 def js_source(start_marker: str, end_marker: str) -> str:
-    source = APP_JS.read_text()
+    source = app_js_source(APP_JS.parent)
     start = source.index(start_marker)
     return source[start:source.index(end_marker, start)]
 

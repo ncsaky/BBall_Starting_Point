@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const test=require('node:test');
-const source=fs.readFileSync(require('node:path').join(__dirname,'../src/nba_gm_data/gui/app.js'),'utf8');
+const source=require('./app_source.cjs')();
 function panel(row){
   const scope={tradeKnownNumber:v=>v==null?null:Number(v),clampNumber:(v,a,b)=>Math.max(a,Math.min(b,v)),
     textValue:String,escapeHtml:v=>String(v).replaceAll('<','&lt;'),teamLabel:String};

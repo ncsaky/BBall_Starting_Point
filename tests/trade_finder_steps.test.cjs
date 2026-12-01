@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const gui = path.join(__dirname, '..', 'src', 'nba_gm_data', 'gui');
 const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
-const source = read('app.js');
+const source = require('./app_source.cjs')();
 const code = source.slice(source.indexOf('function renderTradeFinder('), source.indexOf('function hydrateTradeSelection('));
 
 function render(overrides = {}) {

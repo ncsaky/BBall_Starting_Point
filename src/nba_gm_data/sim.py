@@ -2113,6 +2113,62 @@ def _team_line(team: dict[str, Any], team_features: dict[str, float], opp_featur
     return team_line
 
 
+# How a team's points are shared between its players (STAR-LINES, 2026-11-30). Each player comes into the game with a
+# fitted scoring rate (points per 36) that matches real players' rates one for one. A team scores what the game says it
+# scores, so the rates on the floor have to be fitted to that total, and how they are fitted decides whether stars
+# keep star lines:
+# - SCORING_SHARE_POWER: the rate is raised to this power before sharing. The later steps of the box score (room for
+#   made threes, rounding, role floors) pull scorers toward the middle by about 7%; this gives it back, so a replayed
+#   2025-26 season returns each scorer his real rate (1.0 real -> 0.90 at power 1.0).
+# - SCORING_CUT_POWER: when the rates on the floor add up to MORE than the team scores, the shortfall is not taken
+#   in proportion to each player's points (which costs the best scorer the most shots); each player gives up a number
+#   of points per minute proportional to (league rate / his rate) ^ SCORING_CUT_POWER, so the offense still runs
+#   through its scorers and the lost shots come mostly from the bottom of the rotation. In live seasons the rates add up
+#   to 106-110% of team points (a healthier league than the 2025-26 the rates were fitted on, strong rookie classes,
+#   made-up players), and the proportional cut left 6 players at 25 points a game against a real 13.
+#   When the rates add up to LESS than the team scores, everyone is scaled up in plain proportion, as before.
+# At 1.0 and 0.0 this is the plain proportion used until 2026-11-30. The cut alone returns a replayed 2025-26 season's
+# scorers to their real rates (25+ per-36 scorers 28.0 real: 26.8 -> 28.1; under 14: 12.0 real, 12.5 -> 11.8), so the
+# power stays at 1.0; a live season one goes from 6 players at 25 points and 24 at 20 to 9 and 35 (real 13 and 38), and
+# 40-point games from 93 to 134 (real 133).
+SCORING_SHARE_POWER = 1.0
+SCORING_CUT_POWER = 2.0
+SCORING_SHARE_REFERENCE = 17.4   # the league's points per 36 a player
+SCORING_RATE_FLOOR = 0.25        # nobody is cut below this share of his own rate
+
+
+def scoring_share_rate(points_per36: float) -> float:
+    if SCORING_SHARE_POWER == 1.0 or points_per36 <= 0:
+        return points_per36
+    return SCORING_SHARE_REFERENCE * (points_per36 / SCORING_SHARE_REFERENCE) ** SCORING_SHARE_POWER
+
+
+def shared_scoring_expectations(minutes: list[float], rates: list[float], team_points: float) -> list[float]:
+    """Each player's expected points tonight: his (powered) rate times his minutes, fitted to the team's points."""
+    raw = [max(0.0, m) * max(0.0, r) / 36.0 for m, r in zip(minutes, rates)]
+    total = sum(raw)
+    if total <= 0:
+        return [0.0 for _ in raw]
+    if SCORING_CUT_POWER <= 0 or total <= team_points:
+        return [team_points * value / total for value in raw]
+    burden = [(SCORING_SHARE_REFERENCE / max(3.0, r)) ** SCORING_CUT_POWER for r in rates]
+
+    def handed_out(cut: float) -> float:
+        return sum(max(0.0, m) * max(SCORING_RATE_FLOOR * r, r - cut * b) / 36.0 for m, r, b in zip(minutes, rates, burden))
+
+    low, high = 0.0, 60.0
+    for _ in range(50):
+        middle = (low + high) / 2.0
+        if handed_out(middle) > team_points:
+            low = middle
+        else:
+            high = middle
+    cut = (low + high) / 2.0
+    shares = [max(0.0, m) * max(SCORING_RATE_FLOOR * r, r - cut * b) / 36.0 for m, r, b in zip(minutes, rates, burden)]
+    scale = team_points / (sum(shares) or 1.0)   # exact total (and the fallback if every player is at his floor)
+    return [value * scale for value in shares]
+
+
 def distribute_player_lines(canonical: dict[str, Any], team: dict[str, Any], pool: list[dict[str, Any]], team_points: int, possessions: float, rng: random.Random) -> list[dict[str, Any]]:
     from .offense import support_passing
     features = {
@@ -2125,10 +2181,12 @@ def distribute_player_lines(canonical: dict[str, Any], team: dict[str, Any], poo
         # (box_rates.POINTS_INPUTS, out-of-fold r 0.93 with real 2025-26 scoring) times his minutes. The old
         # hand-tuned weights and per-player caps held stars well under their real scoring (Wembanyama 20.5 per 36
         # vs 30.8, Porter Jr. 18.6 vs 26.8) and gave low-usage starters too much (2026-11-18).
-        weights = [max(0.0, float(item.get("minutes") or 0.0)) * float(features[item["player"]["id"]]["points_per36"]) / 36.0
-                   for item in pool]
-        weight_total = sum(weights) or 1.0
-        scoring_expectations = [team_points * weight / weight_total for weight in weights]
+        share_minutes = [max(0.0, float(item.get("minutes") or 0.0)) for item in pool]
+        share_rates = [scoring_share_rate(float(features[item["player"]["id"]]["points_per36"])) for item in pool]
+        scoring_expectations = shared_scoring_expectations(share_minutes, share_rates, team_points)
+        # Tonight's shares also weight the later hand-outs (a capped point going to someone else).
+        weights = list(scoring_expectations) if (SCORING_CUT_POWER > 0 or SCORING_SHARE_POWER != 1.0) else [
+            minutes * rate / 36.0 for minutes, rate in zip(share_minutes, share_rates)]
     else:
         weights = [scoring_weight(item, features[item["player"]["id"]],
                    feeder=support_passing(pool, features, item['player']['id'])
