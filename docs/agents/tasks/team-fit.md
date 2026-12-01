@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 4/6 - tier fixes built and merged with main (2026-12-01); waiting for the user to judge the table
+Progress: 5/6 - tier fixes merged with main and tested (one draft test gap noted); at review, waiting for the user to judge the table
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -383,6 +383,15 @@ at healthy minutes, young players' upside from the engine's expected growth), a 
 and rising tiers as the table below; only six teams' useful pieces differ. The two trade-finder tests in
 `test_foundation.py`, which each task had moved to a different player, now shop Jalen Smith (five offers on the
 combined code, from the Clippers and Oklahoma City; Zach Collins and Josh Giddey also have offers).
+
+**One test fails after the merge: `test_draft_application_duplicates` (stale-clock subtests), and only with the
+projected labels** (`NBA_GM_OLD_WINDOWS=1` passes). The labels change the generated 2027 draft order the test builds
+its draft from (pick 1: Houston, holding Phoenix's pick, in place of Memphis holding the Lakers'). In that draft, one
+duplicate request (an already-drafted prospect sent again on a different team's pick, "another-pick") gets past the
+early duplicate check; the live draft then re-syncs pick owners, the new owner re-chooses its prospect, and the save
+is written before the request is turned down ("blocked" for a user pick, "not_applied" for a sim pick, the file
+changed in both). The other four duplicate forms are rejected with the file untouched. So a gap in the draft code's
+duplicate protection, exposed by a different fixture; not changed here (draft code is outside this task).
 
 **New seed-7 save, revised tiers** (players above "replaceable"):
 
