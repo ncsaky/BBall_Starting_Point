@@ -21,6 +21,13 @@ ROOT = Path(__file__).resolve().parents[1]
 APP_JS = ROOT / "src/nba_gm_data/gui/app.js"
 
 
+def app_js_source(gui: Path) -> str:
+    """app.js and its page files (app-*.js), joined in the order index.html loads them."""
+    import re
+    names = re.findall(r'<script src="/(app(?:-[a-z0-9-]+)?\.js)\?v=', (gui / "index.html").read_text(encoding="utf-8"))
+    return "".join((gui / name).read_text(encoding="utf-8") for name in names)
+
+
 def market_line(candidate: dict, guaranteed: bool) -> float:
     """STAR-FA-PRICES: his extension price (market value less the early-signing discount) with the security premium."""
     from nba_gm_data.contract_ai import EXTENSION_EARLY_DISCOUNT
@@ -168,7 +175,7 @@ class ExtensionRoomIntegrationTests(unittest.TestCase):
 
 
 def js_source(start_marker: str, end_marker: str) -> str:
-    source = APP_JS.read_text()
+    source = app_js_source(APP_JS.parent)
     start = source.index(start_marker)
     return source[start:source.index(end_marker, start)]
 

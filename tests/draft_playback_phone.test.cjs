@@ -122,7 +122,7 @@ test('draft trade batch auto-dismisses without requiring interaction', async () 
 });
 
 test('multi-pick draft playback waits for each trade alert before revealing the next pick', async () => {
-  const app = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/app.js'), 'utf8');
+  const app = require('./app_source.cjs')();
   const start = app.indexOf('async function playDraftSimulation(');
   const end = app.indexOf('\nfunction updateDraftPlaybackCard()', start);
   const order = [];

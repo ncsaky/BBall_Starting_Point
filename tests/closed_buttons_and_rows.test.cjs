@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const gui = path.join(__dirname, '..', 'src', 'nba_gm_data', 'gui');
 const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
-const app = read('app.js');
+const app = require('./app_source.cjs')();
 const pages = read('card-pages.js');
 const helpers = app.slice(app.indexOf('function clipboardLegalActions('), app.indexOf('if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("gm:pagechange"'));
 

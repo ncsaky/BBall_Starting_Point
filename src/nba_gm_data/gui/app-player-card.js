@@ -1,0 +1,1067 @@
+/* app-player-card.js: the player page: ratings, injury body map, hotspots, layers, career and contract pieces, card windows, free-agent offers. Split out of app.js (2026-11-30); loads after it, in index.html order. */
+async function loadPlayerCardDetail(playerId) {
+  if (!playerId) return null;
+  if (!state.playerCardDetails[playerId]) {
+    state.playerCardDetails[playerId] = await action("player_card", { ...savePayload(), player_id: playerId });
+  }
+  return state.playerCardDetails[playerId];
+}
+
+function playerCardRatingGroups(ratings = {}, includeOverall = true, includeLocked = false) {
+  const group = (label, rows) => ({label, rows: rows.filter(([, value]) => includeLocked || (value !== undefined && value !== null))});
+  const hasInterior = ["post_creation", "assisted_finishing", "screening"].some(key => Object.prototype.hasOwnProperty.call(ratings, key));
+  return [
+    group("Offense", [
+      ...(includeOverall ? [["OVR", ratings.overall, "overall"]] : []), ["Shooting", ratings.shooting, "shooting"], ["Release", ratings.release, "release"],
+      ["Range", ratings.range, "range"], ["Shot versatility", ratings.versatility, "versatility"], ["Spacing", ratings.spacing, "spacing"],
+      ["Creation", ratings.creation, "creation"], ["Handle", ratings.handle, "handle"], ["Passing", ratings.passing, "passing"],
+      ...(!hasInterior ? [["Rim pressure", ratings.rim_pressure, "rim_pressure"]] : []),
+    ]),
+    ...(hasInterior ? [group("Interior & Rebounding", [
+      ["Rim pressure", ratings.rim_pressure, "rim_pressure"], ["Post creation", ratings.post_creation, "post_creation"],
+      ["Assisted finishing", ratings.assisted_finishing, "assisted_finishing"], ["Screening", ratings.screening, "screening"],
+      ["Rebounding", ratings.rebounding, "rebounding"],
+      ["Offensive rebounding", ratings.offensive_rebounding ?? ratings.oreb, ratings.offensive_rebounding != null ? "offensive_rebounding" : "oreb"],
+    ])] : []),
+    group("Defense", [
+      ["Defense", ratings.defense, "defense"], ["Defensive effort", ratings.def_effort, "def_effort"],
+      ["Screen navigation", ratings.screen_nav, "screen_nav"], ["Steal", ratings.steal, "steal"],
+      ["Block", ratings.block, "block"], ["Rim deterrence", ratings.rim_deterrence, "rim_deterrence"],
+      ...(hasInterior ? [["Athleticism", ratings.athleticism, "athleticism"], ["Lateral agility", ratings.lateral_agility, "lateral_agility"]] : []),
+    ]),
+    ...(!hasInterior ? [group("Rebounding", [
+      ["Rebounding", ratings.rebounding, "rebounding"],
+      ["Offensive rebounding", ratings.offensive_rebounding ?? ratings.oreb, ratings.offensive_rebounding != null ? "offensive_rebounding" : "oreb"],
+    ])] : []),
+    group(hasInterior ? "Mind, Body & Coach" : "Mental and Physical", [
+      ...(!hasInterior ? [["Athleticism", ratings.athleticism, "athleticism"], ["Lateral agility", ratings.lateral_agility, "lateral_agility"]] : []),
+      ["Stamina", ratings.stamina, "stamina"], ["Basketball IQ", ratings.iq, "iq"], ["Scheme IQ", ratings.scheme_iq, "scheme_iq"],
+      ...(hasInterior ? [["Portability", ratings.portability, "portability"], ["Playoff translation", ratings.playoff, "playoff"]] : []),
+    ]),
+    ...(!hasInterior ? [group("Coach Perspective", [
+      ["Portability", ratings.portability, "portability"], ["Playoff translation", ratings.playoff, "playoff"],
+    ])] : []),
+  ].filter(item => item.rows.length);
+}
+
+function playerCardRatingRows(ratings = {}) {
+  return playerCardRatingGroups(ratings).flatMap(group => group.rows);
+}
+
+function playerCardRatingBar(label, value, key, detail = {}) {
+  if (detail.is_prospect && value == null) return `<div class="prospect-rating-locked" aria-label="${escapeAttr(label)}: not unlocked yet"><span>${escapeHtml(label)}</span><i aria-hidden="true"></i><strong title="Unlock through scouting">Locked</strong></div>`;
+  const score = clampNumber(Number(value || 0), 0, 99);
+  const reference = Number(detail.rating_league_averages?.[key]);
+  const referenceLabel = detail.rating_average_label || "League average";
+  // No marker when there is no real reference value (never a made-up midpoint).
+  const marker = Number.isFinite(reference)
+    ? (() => { const average = clampNumber(reference, 0, 99); return `<em class="rating-average-marker" style="left:${average}%" title="${escapeAttr(referenceLabel)}: ${average.toFixed(1)}" aria-label="${escapeAttr(referenceLabel)} ${average.toFixed(1)}"></em>`; })()
+    : "";
+  return `<div class="${ratingQuartileTone(value, key, detail.rating_quartiles)}"><span>${escapeHtml(label)}</span><i><b style="${performanceBarStyle(score)}"></b>${marker}</i><strong>${draftMetric(value)}</strong></div>`;
+}
+
+function ratingQuartileTone(value, key, thresholds = {}) {
+  const score = Number(value);
+  const bands = thresholds?.[key] || {};
+  if (!Number.isFinite(score) || !Number.isFinite(Number(bands.lower))) return ratingTone(value);
+  if (score >= Number(bands.upper)) return "elite";
+  if (score >= Number(bands.middle)) return "strong";
+  if (score >= Number(bands.lower)) return "average";
+  return "weak";
+}
+
+function playerEvidenceRing(label, value, maximum, color, suffix = "") {
+  const progress = clampNumber(Number(value || 0) / Math.max(0.01, maximum), 0, 1);
+  const circumference = 100.53;
+  return `<div class="player-evidence-ring" aria-label="${escapeAttr(`${label}: ${draftMetric(value)}${suffix}`)}">
+    <span><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16"></circle><circle cx="20" cy="20" r="16" style="stroke:${escapeAttr(color)};stroke-dasharray:${circumference};stroke-dashoffset:${circumference * (1 - progress)}"></circle></svg><strong>${draftMetric(value)}</strong></span>
+    <div><b>${escapeHtml(label)}</b><small>${escapeHtml(suffix)}</small></div>
+  </div>`;
+}
+
+function prospectLockIcon() {
+  return `<svg class="prospect-lock-icon" viewBox="0 0 48 56" aria-hidden="true"><path d="M12 24v-9a12 12 0 0 1 24 0v9" fill="none" stroke="currentColor" stroke-width="5"/><rect x="4" y="22" width="40" height="31" rx="5" fill="currentColor"/><circle cx="24" cy="35" r="4" fill="var(--ui-panel)"/><path d="M24 35v8" stroke="var(--ui-panel)" stroke-width="4"/></svg>`;
+}
+
+// Round 8: the card header shows plain facts (team, contract, roles, size) instead of injury risk, decline watch and
+// trade value (those stay on their own pages and in the trade room).
+function playerHeaderFacts(detail) {
+  // Round 10: contract and roles as three label / value rows set exactly like the OVR / OFF / DEF rows beside them
+  // (same font, size, colours and row spacing), so the header reads as one piece.
+  const coach = detail.inputs_profile?.coach || {};
+  const seasons = (detail.salary_seasons || []).filter(row => row.salary_millions !== null && Number.isFinite(Number(row.salary_millions)));
+  const row = (label, value, extra = "") => `<div class="player-header-fact"><small>${label}</small><span>${value}${extra}</span></div>`;
+  const contract = seasons.length
+    ? row("Contract", `${escapeHtml(money(Number(seasons[0].salary_millions)))} × ${seasons.length}`)
+    : row("Contract", detail.is_prospect ? "Prospect" : "None");
+  const role = (key, side) => {
+    if (!key) return "";
+    const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[key]) || [rowLabel(key), "unknown"];
+    return row(side, `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`);
+  };
+  return `<div class="player-header-facts">${contract}${role(coach.primary_off_role, "Offensive role")}${role(coach.primary_def_role, "Defensive role")}</div>`;
+}
+
+function playerCardEvidence(detail) {
+  if (detail.is_prospect) {
+    const low = detail.rank_range?.low ?? detail.board_rank;
+    const high = detail.rank_range?.high ?? detail.board_rank;
+    const range = low == null ? '—' : low === high ? `#${low}` : `#${low}–${high}`;
+    // Even at 100% scouting this is the scouts' estimate; a prospect's true potential stays hidden until he signs.
+    const upside = detail.upside_unlocked
+      ? `<div title="Your scouts' estimate of this prospect's upside: the gap between their read of his potential and his current level, on a 0-5 scale. His true potential stays hidden until he signs and plays.">${playerEvidenceRing("Scouts' upside estimate", detail.upside_remaining, 5, playerUpsideColor(detail.upside_remaining), " / 5")}</div>`
+      : `<div class="player-evidence-ring prospect-upside-locked" aria-label="Scouts' upside estimate: available at 100% scouting" title="Your scouts' estimate of this prospect's upside (the gap between their read of his potential and his current level, 0-5) appears once he is fully scouted. Even then it is their estimate; his true potential stays hidden until he signs."><span>${prospectLockIcon()}</span><div><b>Scouts' upside estimate</b><small>At 100% scouting</small></div></div>`;
+    const boards = detail.draft_boards || {};
+    const twoBoards = boards.consensus_rank != null
+      ? `<div class="prospect-rank-range prospect-two-boards" aria-label="Consensus ${escapeAttr(boards.consensus_rank)}, your board ${escapeAttr(boards.scout_rank)}" title="${escapeAttr(`${boards.note || ""} Consensus: median of all 30 teams' scouting (most teams rank him ${range}; every team: #${boards.consensus_best}-${boards.consensus_worst}). Your board: your scouts' talent ranking${boards.month_label ? `, ${boards.month_label} update` : ""}.`)}"><b>Consensus #${escapeHtml(boards.consensus_rank)} · Your board #${escapeHtml(boards.scout_rank)}${draftRankMove(boards.scout_rank_change)}</b><strong>${escapeHtml(boards.development?.label || "")}</strong><small>${escapeHtml(boards.note || `Teams: ${range}`)}</small></div>`
+      : `<div class="prospect-rank-range" aria-label="Projected ranking range ${escapeAttr(range)}"><b>Projected rank</b><strong>${escapeHtml(range)}</strong><small>Draft range</small></div>`;
+    return `<div class="approved-player-evidence"><div class="player-evidence-rings">${playerEvidenceRing("Scouted", detail.scouting_coverage, 100, "#668ea7", "%")}${upside}${twoBoards}</div></div>`;
+  }
+  const upside = clampNumber(Number(detail.upside_remaining || 0), 0, 5);
+  const upsideColor = playerUpsideColor(upside);
+  return `<div class="approved-player-evidence"><div class="player-evidence-rings">${injuryBodyMini(detail)}${declineWatchApplies(detail) ? `<div class="player-evidence-ring player-decline-watch" title="${escapeAttr(declineWatchDetail(detail.decline_watch))}" aria-label="${escapeAttr(declineWatchDetail(detail.decline_watch))}"><span><strong>${Number(detail.decline_watch.per_year).toFixed(1)}</strong></span><div><b>Decline watch</b><small>per rating, next year</small></div></div>` : playerEvidenceRing("Growth runway", upside, 5, upsideColor, " / 5")}${playerEvidenceRing("Trade Value", detail.trade_value, 100, "#668ea7")}</div></div>`;
+}
+
+// ---- Injury body map (2026-11-19): per-body-part outlook from the injury model the sim uses ----
+const INJURY_BODY_SPOTS = {
+  front: {
+    head: [[60, 20]], shoulder: [[33, 50], [87, 50]], wrist: [[19, 148], [101, 148]], hand: [[16, 165], [104, 165]],
+    thumb: [[22, 163], [98, 163]], hip: [[40, 136], [80, 136]], groin: [[60, 146]], quadriceps: [[48, 172], [72, 172]],
+    knee: [[47, 203], [73, 203]], ankle: [[47, 243], [73, 243]], foot: [[46, 252], [74, 252]], toe: [[39, 255], [81, 255]],
+  },
+  back: {
+    shoulder: [[33, 50], [87, 50]], back: [[60, 108]], hamstring: [[48, 176], [72, 176]], calf: [[47, 220], [73, 220]],
+    achilles: [[47, 240], [73, 240]],
+  },
+};
+const INJURY_RISK_STOPS = [[0.6, [79, 191, 134]], [1.0, [222, 220, 204]], [1.3, [242, 193, 78]], [1.7, [239, 138, 58]], [2.3, [216, 67, 75]]];
+
+function injuryRiskColor(relative) {
+  const value = Number.isFinite(relative) ? relative : 1;
+  if (value <= INJURY_RISK_STOPS[0][0]) return `rgb(${INJURY_RISK_STOPS[0][1].join(",")})`;
+  for (let index = 1; index < INJURY_RISK_STOPS.length; index += 1) {
+    const [high, highColor] = INJURY_RISK_STOPS[index];
+    const [low, lowColor] = INJURY_RISK_STOPS[index - 1];
+    if (value <= high) {
+      const t = (value - low) / (high - low);
+      return `rgb(${lowColor.map((c, i) => Math.round(c + (highColor[i] - c) * t)).join(",")})`;
+    }
+  }
+  return `rgb(${INJURY_RISK_STOPS[INJURY_RISK_STOPS.length - 1][1].join(",")})`;
+}
+
+function injuryPartTitle(part, map) {
+  const typical = Number(part.typical_games || 0);
+  const relative = part.relative == null ? "" : ` (${Math.round(part.relative * 100)}% of a typical rotation player's ${typical.toFixed(1)})`;
+  const history = part.recent_injuries ? ` · ${part.recent_injuries} injur${part.recent_injuries === 1 ? "y" : "ies"} here in the last 3 years` : "";
+  const current = part.current ? ` · CURRENT INJURY${map.current_label ? `: ${map.current_label}` : ""}` : "";
+  return `${part.label}: about ${Number(part.expected_games).toFixed(1)} games a season expected to be missed${relative}${history}${current}`;
+}
+
+// Round 13: the body is a real figure (public-domain outlines, body-outlines.js, a 148 x 318 frame) and each part's
+// risk glows inside its outline, so the colours follow the body's shape. These are the parts' places on that figure.
+const INJURY_BODY_SPOTS_REAL = {
+  front: {
+    head: [[74,25]],
+    shoulder: [[27,58],[121,58]],
+    wrist: [[8,150],[140,150]],
+    hand: [[6,171],[143,171]],
+    thumb: [[16,160],[132,160]],
+    hip: [[45,158],[103,158]],
+    groin: [[74,164]],
+    quadriceps: [[57,198],[91,198]],
+    knee: [[57,235],[91,235]],
+    ankle: [[53,298],[95,298]],
+    foot: [[51,315],[97,315]],
+    toe: [[48,323],[100,323]],
+  },
+  back: {
+    shoulder: [[27,58],[121,58]],
+    back: [[74,112]],
+    hamstring: [[57,208],[91,208]],
+    calf: [[55,262],[93,262]],
+    achilles: [[53,296],[95,296]],
+  },
+};
+
+function injuryBodyFigureReal(map, view, options = {}) {
+  const outline = (globalThis.INJURY_BODY_OUTLINES || {})[view];
+  if (!outline) return "";
+  const parts = Object.fromEntries((map?.parts || []).map(part => [part.part, part]));
+  const overall = map && map.typical_games_total ? map.expected_games_total / map.typical_games_total : 1;
+  const tone = injuryRiskColor(overall);
+  const clip = `injury-clip-${view}`;
+  const path = (row, extra = "") => `<path d="${escapeAttr(row.d)}"${row.transform ? ` transform="${escapeAttr(row.transform)}"` : ""}${extra}/>`;
+  const shapes = outline.filter(row => row.kind === "shape");
+  const spots = Object.entries(INJURY_BODY_SPOTS_REAL[view]).flatMap(([key, points]) => {
+    const part = parts[key];
+    if (!part) return [];
+    const games = Math.max(0, Number(part.expected_games || 0));
+    const relative = Number(part.relative ?? 1);
+    const radius = Math.max(6, Math.min(22, 6 + 5 * Math.sqrt(games)));
+    const color = part.current ? "rgb(155,16,48)" : injuryRiskColor(relative);
+    const strength = part.current ? 0.95 : Math.min(0.92, 0.35 + 0.55 * Math.min(1, Math.abs(relative - 1) / 0.8));
+    const title = escapeHtml(injuryPartTitle(part, map));
+    return points.map(([x, y]) => `<g class="injury-spot${part.current ? " is-current" : ""}" data-injury-part="${escapeAttr(key)}"><title>${title}</title>
+      <g style="opacity:${strength.toFixed(2)}">${[[1, 0.25], [0.66, 0.5], [0.36, 0.95]].map(([scale, alpha]) => `<circle cx="${x}" cy="${y}" r="${(radius * scale).toFixed(1)}" fill="${color}" fill-opacity="${alpha}"/>`).join("")}</g>
+      ${part.current ? `<circle class="injury-current-ring" cx="${x}" cy="${y}" r="${(radius * 0.7).toFixed(1)}"/>` : ""}</g>`);
+  }).join("");
+  const label = options.mini ? "" : `<text class="injury-body-view-label" x="74" y="342">${view === "front" ? "Front" : "Back"}</text>`;
+  return `<svg class="injury-body-figure is-real${options.mini ? " mini" : ""}" viewBox="0 0 148 ${options.mini ? 332 : 348}" role="img" aria-label="${escapeAttr(`${view === "front" ? "Front" : "Back"} body map of injury risk`)}">
+    <defs><clipPath id="${clip}">${shapes.map(row => path(row)).join("")}</clipPath></defs>
+    <g class="injury-body-real" style="--injury-body-tone:${tone}">${shapes.map(row => path(row, ' class="injury-body-fill"')).join("")}</g>
+    <g class="injury-spots" clip-path="url(#${clip})">${spots}</g>
+    <g class="injury-body-lines">${shapes.map(row => path(row, ' class="injury-body-outline"')).join("")}${outline.filter(row => row.kind === "line").map(row => path(row, ' class="injury-body-outline"')).join("")}${outline.filter(row => row.kind === "detail").map(row => path(row, ' class="injury-body-detail"')).join("")}</g>
+    ${label}</svg>`;
+}
+
+function injuryBodyFigure(map, view, options = {}) {
+  if (globalThis.INJURY_BODY_OUTLINES?.[view]) return injuryBodyFigureReal(map, view, options);
+  const parts = Object.fromEntries((map?.parts || []).map(part => [part.part, part]));
+  const overall = map && map.typical_games_total ? map.expected_games_total / map.typical_games_total : 1;
+  const tone = injuryRiskColor(overall);
+  const limb = (x1, y1, x2, y2, w) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-width="${w}"/>`;
+  const silhouette = `<g class="injury-body-shape" style="--injury-body-tone:${tone}">
+    <circle cx="60" cy="20" r="13"/><rect x="54" y="31" width="12" height="11" rx="3"/>
+    <path d="M35 45 Q60 38 85 45 L87 92 Q83 116 81 128 L83 146 L37 146 L39 128 Q37 116 33 92 Z"/>
+    <g class="injury-body-limbs">${limb(33, 51, 24, 106, 12)}${limb(87, 51, 96, 106, 12)}${limb(24, 106, 18, 152, 10)}${limb(96, 106, 102, 152, 10)}
+    ${limb(48, 144, 47, 205, 18)}${limb(72, 144, 73, 205, 18)}${limb(47, 205, 47, 243, 13)}${limb(73, 205, 73, 243, 13)}</g>
+    <circle cx="16" cy="163" r="6"/><circle cx="104" cy="163" r="6"/>
+    <ellipse cx="44" cy="251" rx="9" ry="5"/><ellipse cx="76" cy="251" rx="9" ry="5"/>
+    ${view === "back" ? `<path class="injury-body-spine" d="M60 46 L60 140"/>` : ""}
+  </g>`;
+  const spots = Object.entries(INJURY_BODY_SPOTS[view]).flatMap(([key, points]) => {
+    const part = parts[key];
+    if (!part) return [];
+    const games = Math.max(0, Number(part.expected_games || 0));
+    const relative = Number(part.relative ?? 1);
+    const radius = Math.max(options.mini ? 6 : 4, Math.min(options.mini ? 20 : 16, 4 + 4.2 * Math.sqrt(games))) * (options.mini ? 1.2 : 1);
+    const color = part.current ? "rgb(155,16,48)" : injuryRiskColor(relative);
+    const strength = part.current ? 0.95 : Math.min(0.9, 0.3 + 0.55 * Math.min(1, Math.abs(relative - 1) / 0.8));
+    const title = escapeHtml(injuryPartTitle(part, map));
+    return points.map(([x, y]) => `<g class="injury-spot${part.current ? " is-current" : ""}" data-injury-part="${escapeAttr(key)}"><title>${title}</title>
+      <g style="opacity:${strength.toFixed(2)}">${[[1, 0.28], [0.68, 0.5], [0.38, 0.95]].map(([scale, alpha]) => `<circle cx="${x}" cy="${y}" r="${(radius * scale).toFixed(1)}" fill="${color}" fill-opacity="${alpha}"/>`).join("")}</g>
+      ${part.current ? `<circle class="injury-current-ring" cx="${x}" cy="${y}" r="${(radius * 0.7).toFixed(1)}"/>` : ""}</g>`);
+  }).join("");
+  const label = options.mini ? "" : `<text class="injury-body-view-label" x="60" y="274">${view === "front" ? "Front" : "Back"}</text>`;
+  return `<svg class="injury-body-figure${options.mini ? " mini" : ""}" viewBox="0 ${options.mini ? 0 : 0} 120 ${options.mini ? 262 : 280}" role="img" aria-label="${escapeAttr(`${view === "front" ? "Front" : "Back"} body map of injury risk`)}">
+    ${silhouette}<g class="injury-spots">${spots}</g>${label}</svg>`;
+}
+
+const INJURY_PART_LABELS = {ankle: "Ankle", knee: "Knee", back: "Back", hamstring: "Hamstring", hip: "Hip", foot: "Foot", calf: "Calf",
+  shoulder: "Shoulder", groin: "Groin", quadriceps: "Quad", toe: "Toe", head: "Head", wrist: "Wrist", hand: "Hand", achilles: "Achilles",
+  thumb: "Thumb", illness: "Illness"};
+
+function injuryBodyFromCompact(body) {
+  if (body?.parts) return body;
+  if (!body?.p?.length) return null;
+  const parts = body.p.map(([part, games, relative]) => ({
+    part, label: INJURY_PART_LABELS[part] || part, expected_games: Number(games), relative: relative == null ? null : Number(relative),
+    typical_games: relative ? Number(games) / Number(relative) : Number(games), recent_injuries: 0, current: part === body.c,
+  }));
+  return {parts, current_part: body.c || null, current_label: body.c ? (INJURY_PART_LABELS[body.c] || body.c) : null,
+    expected_games_total: body.t, typical_games_total: body.y};
+}
+
+function injuryRiskBody(risk, body, label = "Injury risk") {
+  const map = injuryBodyFromCompact(body);
+  const value = risk == null || !Number.isFinite(Number(risk)) ? null : Number(risk);
+  const index = value == null ? "" : ` ${draftMetric(value)} model index`;
+  if (!map) return value == null ? `<span class="injury-risk-body" title="${escapeAttr(`${label} unavailable`)}">—</span>`
+    : `<span class="injury-risk-body is-meter" title="${escapeAttr(`${label}${index}`)}">${injuryRiskMeter(value)}<b>${draftMetric(value)}</b></span>`;
+  const hottest = map.current_part ? map.parts.find(part => part.current)
+    : [...map.parts].sort((a, b) => (b.expected_games - b.typical_games) - (a.expected_games - a.typical_games))[0];
+  const note = map.current_part ? `Injured: ${map.current_label}` : hottest && hottest.relative > 1.15 ? `Watch: ${hottest.label}` : "No hotspot";
+  const title = `${label}${index} (the front office's injury-risk score; most players 1–4). Body map: about ${map.expected_games_total} games a season expected to be missed to injury (typical rotation player ${map.typical_games_total}). ${note}.`;
+  // Round 6: a five-step meter (light yellow to dark red as it fills, like fatigue) instead of the tiny body figure;
+  // the full body map stays on the player card's Health page.
+  return `<span class="injury-risk-body is-meter" title="${escapeAttr(title)}" aria-label="${escapeAttr(title)}">${injuryRiskMeter(value)}${value == null ? "" : `<b>${draftMetric(value)}</b>`}</span>`;
+}
+
+function injuryRiskMeter(value) {
+  const colors = ["#f2dd7a", "#f2c25e", "#ef9a45", "#e06a3e", "#c8423a"];
+  const filled = value == null ? 0 : Math.max(0, Math.min(5, Math.round(Number(value))));
+  return `<i class="injury-risk-meter" aria-hidden="true">${colors.map((color, index) => `<b${index < filled ? ` style="background:${color}"` : ""}></b>`).join("")}</i>`;
+}
+
+function injuryBodyMini(detail) {
+  const risk = Number(detail.health_risk || 0);
+  const map = detail.injury_body_map;
+  if (!map?.parts?.length) return playerEvidenceRing("Health risk", risk, 10, risk >= 7 ? "#e04d55" : risk >= 4 ? "#bd5b5d" : "#8e6263", "/10");
+  const top = map.current_part ? map.parts.find(part => part.current) : [...map.parts].sort((a, b) => (b.expected_games - b.typical_games) - (a.expected_games - a.typical_games))[0];
+  const note = map.current_part ? `Injured: ${map.current_label || top?.label || "out"}` : top && top.relative > 1.15 ? `Watch: ${top.label}` : "No hotspot";
+  const summary = `Injury risk ${draftMetric(risk)} model index (the front office's injury-risk score; most players 1–4). Body map: about ${map.expected_games_total} games a season expected to be missed to injury, against ${map.typical_games_total} for a typical rotation player. ${note}. See the Health page for the full map.`;
+  // The figure carries it: no index number or "Watch" line beside it (playtest 2026-11-22); both stay in the tooltip.
+  return `<div class="player-evidence-ring injury-body-evidence" title="${escapeAttr(summary)}" aria-label="${escapeAttr(summary)}"><span>${injuryBodyFigure(map, "front", { mini: true })}</span><div><b>Injury risk</b></div></div>`;
+}
+
+function injuryBodyMapPanel(detail) {
+  const map = detail.injury_body_map;
+  if (!map?.parts?.length) return `<section class="approved-card-panel injury-body-panel"><header>Injury Outlook</header><p class="player-page-empty">Body map unavailable for this player.</p></section>`;
+  const ranked = [...map.parts].filter(part => part.part !== "illness").sort((a, b) => b.expected_games - a.expected_games).slice(0, 8);
+  const scale = Math.max(...ranked.map(part => Math.max(part.expected_games, part.typical_games)), 1);
+  const illness = map.parts.find(part => part.part === "illness");
+  const rows = ranked.map(part => `<tr class="${part.current ? "is-current" : ""}" title="${escapeAttr(injuryPartTitle(part, map))}"><th scope="row"><i style="background:${part.current ? "rgb(155,16,48)" : injuryRiskColor(Number(part.relative ?? 1))}"></i>${escapeHtml(part.label)}${part.current ? " <b>now</b>" : ""}</th>
+    <td><span class="injury-bar"><span style="width:${(part.expected_games / scale * 100).toFixed(1)}%;background:${injuryRiskColor(Number(part.relative ?? 1))}"></span><em style="left:${(part.typical_games / scale * 100).toFixed(1)}%" title="Typical rotation player"></em></span></td>
+    <td>${Number(part.expected_games).toFixed(1)}</td><td>${part.relative == null ? "—" : `${Math.round(part.relative * 100)}%`}</td><td>${part.recent_injuries || "—"}</td></tr>`).join("");
+  const current = map.current_part ? `<p class="injury-body-current">Currently injured: <b>${escapeHtml(map.current_label || map.current_part)}</b></p>` : "";
+  return `<section class="approved-card-panel injury-body-panel"><header>Injury Outlook · Body Map</header>
+    <div class="injury-body-layout">
+      <div class="injury-body-figures">${injuryBodyFigure(map, "front")}${injuryBodyFigure(map, "back")}</div>
+      <div class="injury-body-detail">
+        <p class="injury-body-summary">About <b>${map.expected_games_total}</b> games a season expected to be missed to injury, assuming about ${map.minutes_basis} minutes a game. A typical rotation player: ${map.typical_games_total}.</p>
+        ${current}
+        <table class="injury-body-table"><thead><tr><th scope="col">Body part</th><th scope="col">Games a season vs typical</th><th scope="col">Games</th><th scope="col">vs typical</th><th scope="col">Last 3 yrs</th></tr></thead><tbody>${rows}</tbody></table>
+        ${illness ? `<p class="injury-body-note">Illness: about ${Number(illness.expected_games).toFixed(1)} games a season.</p>` : ""}
+        <div class="injury-body-key" aria-label="Color key"><span><i style="background:${injuryRiskColor(0.6)}"></i>Lower than typical</span><span><i style="background:${injuryRiskColor(1)}"></i>Typical</span><span><i style="background:${injuryRiskColor(1.5)}"></i>Higher</span><span><i style="background:${injuryRiskColor(2.3)}"></i>Much higher</span><span><i style="background:rgb(155,16,48)"></i>Current injury</span><span class="injury-key-size">Bigger spot = more games at stake</span></div>
+        <p class="injury-body-note">From the same per-body-part injury model the season simulation uses: age, size, workload, playing style and this player's injury history. Recent injuries to a body part raise its risk; the effect fades over about two years.</p>
+      </div>
+    </div></section>`;
+}
+
+function selectSpatialCourtView(button) {
+  const root = button.closest(".spatial-heatmap");
+  const group = button.dataset.courtGroup;
+  const view = button.dataset.courtTab;
+  if (!root || !SPATIAL_COURT_VIEWS[view]) return;
+  root.querySelectorAll(`.spatial-court[data-court-group="${group}"]`).forEach(svg => svg.toggleAttribute("hidden", svg.dataset.courtView !== view));
+  root.querySelectorAll(`.spatial-court-tab[data-court-group="${group}"]`).forEach(tab => tab.setAttribute("aria-pressed", String(tab === button)));
+  const legend = root.querySelectorAll(".spatial-legend > span")[group === "offense" ? 0 : 1];
+  if (legend) legend.textContent = SPATIAL_COURT_VIEWS[view].legend;
+  const caption = root.querySelector(`[data-court-caption="${group}"]`);
+  if (caption) caption.textContent = spatialCourtCaption(view, root.dataset.courtEntity === "team");
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("click", event => {
+    const button = event.target.closest?.(".spatial-court-tab");
+    if (button) { event.preventDefault(); selectSpatialCourtView(button); }
+  });
+}
+
+function playerUpsideColor(upside) {
+  return upside >= 3.5 ? "#2fc77a" : upside >= 1.5 ? "#4e9c70" : "#687c70";
+}
+
+function gameArtwork(category, extraClass = "") {
+  const subjects = {shooting: "Stephen Curry shooting", rebounding: "Dennis Rodman rebounding", "trade-builder": "Trade builder", "trade-finder": "Trade finder", defense: "Kawhi Leonard defending", mentality: "Kobe Bryant", coach: "Gregg Popovich", prospects: "Victor Wembanyama and Adam Silver on draft night", staff: "Coaching clipboard", awards: "Basketball trophy", payroll: "Cash bundles", availability: "Stopwatch and medical cross"};
+  if (!subjects[category]) return "";
+  return `<span class="game-artwork ${escapeAttr(extraClass)}" data-artwork="${category}" aria-hidden="true" title="${escapeAttr(subjects[category])} artwork"><img class="game-artwork-light" src="/assets/game-art/${category}-silver.webp" alt="" decoding="async" draggable="false"><img class="game-artwork-dark" src="/assets/game-art/${category}-ink.webp" alt="" decoding="async" draggable="false"></span>`;
+}
+
+function gameArtworkTitle(title, category) {
+  return `<span class="illustrated-panel-title">${gameArtwork(category, "panel-heading-art")}<span>${escapeHtml(title)}</span></span>`;
+}
+
+function playerSeasonTeamLogos(season) {
+  if (season.college_team) return `<span class="player-season-teams">${prospectOriginMarkup(season.college_team)}</span>`;
+  return `<span class="player-season-teams">${(season.team_abbrevs || []).map(team => {
+    const logo = teamLogoSrc(team);
+    return logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(team)}" title="${escapeAttr(team)}" width="24" height="24">` : '';
+  }).join('')}</span>`;
+}
+
+function scoutingNotesMarkup(scouting) {
+  // The scouts' strengths and concerns for a real prospect (public boards / recruiting services, paraphrased).
+  if (!scouting) return "";
+  const rows = [["Scouts like", scouting.strengths], ["Concerns", scouting.weaknesses]].filter(([, tags]) => (tags || []).length);
+  const lines = rows.map(([label, tags]) => `<li><span class="scouting-label">${label}:</span> ${escapeHtml(tags.join(" · "))}</li>`);
+  if (scouting.declare_note) lines.push(`<li class="scouting-declare-note">${escapeHtml(scouting.declare_note)}</li>`);
+  return lines.length ? `<ul class="scouting-notes" title="${escapeAttr(scouting.rank_hint || "")}">${lines.join("")}</ul>` : "";
+}
+
+function scoutingProfileStrip(scouting) {
+  // Real high-school and international prospects: no college games, so the scouting view leads the card.
+  return `<section class="approved-card-panel approved-season-line scouting-profile-line"><header><span>Scouting Report</span><span title="${escapeAttr(scouting.rank_hint || "")}">${escapeHtml(scouting.rank_label || "")}</span></header>${scoutingNotesMarkup(scouting) || `<ul class="scouting-notes"><li>No scouting notes yet.</li></ul>`}</section>`;
+}
+
+function collegeProfileStrip(profile, scouting = null) {
+  // Real college prospects: the college rates his game skills are read from (same strip style as the season line).
+  const stats = profile.stats || [];
+  const facts = [scouting?.rank_label, profile.conference, profile.class_year, profile.role, profile.recruit_rating != null ? `Recruit ${draftMetric(profile.recruit_rating)}` : ""].filter(Boolean).join(" · ");
+  return `<section class="approved-card-panel approved-season-line college-profile-line" title="${escapeAttr(profile.stats_note || "")}"><header><span>College Profile</span><span title="${escapeAttr(scouting?.rank_hint || "")}">${escapeHtml(facts)}</span></header><div style="--season-field-count:${stats.length}">${stats.map(([label, value, hint]) => `<span title="${escapeAttr(hint || label)}"><small>${escapeHtml(label)}</small><strong>${escapeHtml(value == null ? "—" : draftMetric(value))}</strong></span>`).join("")}</div>${scoutingNotesMarkup(scouting)}</section>`;
+}
+
+function playerSeasonStrip(season, career = []) {
+  season = career.find(row => row.season === season.season) || season;
+  const fields=[['GP/All',`${season.games ?? 0}/${season.team_games ?? '—'}`,'Games played / team games played'],['MPG',season.mpg],['PTS',season.ppg],['REB',season.rpg],['AST',season.apg],...(season.screen_assists_per_game!=null?[['SAST',season.screen_assists_per_game,"Screen assists per game: screens that directly led to a teammate's basket"]]:[]),['STL',season.spg],['BLK',season.bpg],['TO',season.topg],['FGA',season.fga_per_game],['FG%',season.fg_pct,'Field-goal percentage'],['3PM',season.fg3m_per_game],['3PA',season.fg3a_per_game],['3P%',season.fg3_pct,'Three-point percentage'],['FTA',season.fta_per_game],['FT%',season.ft_pct,'Free-throw percentage']];
+  return `<section class="approved-card-panel approved-season-line" data-player-career-options="${escapeAttr(JSON.stringify(career.length?career:[season]))}"><header><span>${season.college_team ? "College Season" : "Season"}</span><details class="player-career-picker"><summary aria-label="Select player career season">${playerSeasonTeamLogos(season)}<span>${escapeHtml(season.season || 'Current season')}</span><span aria-hidden="true">▾</span></summary><div class="player-career-menu" aria-label="Career seasons">${(career.length?career:[season]).map(row=>`<button type="button" data-player-career-season="${escapeAttr(row.season || '')}" aria-pressed="${row.season===season.season}">${playerSeasonTeamLogos(row)}<span>${escapeHtml(row.season || 'Current season')}</span></button>`).join('')}</div></details></header><div style="--season-field-count:${fields.length}">${fields.map(([label,value,hint])=>`<span title="${escapeAttr(hint || `${label} per game`)}"><small>${label}</small><strong>${escapeHtml(typeof value==='string'?value:value==null?'—':draftMetric(value))}</strong></span>`).join('')}</div></section>`;
+}
+
+function playerCardGroupedRatings(ratings, detail, profiles = {}) {
+  const groups = playerCardRatingGroups(ratings, false, detail.is_prospect);
+  const interior = groups.find(group => group.label === "Interior & Rebounding");
+  const columns = interior ? [
+    [groups.find(group => group.label === "Offense")],
+    [groups.find(group => group.label === "Defense")],
+    [interior, groups.find(group => group.label === "Mind, Body & Coach")],
+  ] : [
+    [groups.find(group => group.label === "Offense")],
+    [groups.find(group => group.label === "Defense")],
+    [groups.find(group => group.label === "Rebounding"), groups.find(group => group.label === "Mental and Physical"), groups.find(group => group.label === "Coach Perspective")],
+  ];
+  const categoryArt = {Offense: "shooting", Rebounding: "rebounding", "Interior & Rebounding": "rebounding", Defense: "defense", "Mental and Physical": "mentality", "Coach Perspective": "coach"};
+  const headingArt = label => label === "Mind, Body & Coach"
+    ? gameArtwork("mentality", "rating-category-art") + gameArtwork("coach", "rating-category-art")
+    : gameArtwork(categoryArt[label], "rating-category-art");
+  return `<div class="approved-rating-groups">${columns.map(column => `<div class="approved-rating-column">${column.filter(Boolean).map(group => `<section class="${profiles[group.label] ? 'rating-group-with-radar' : ''}" style="--rating-rows:${group.rows.length}"><h4 class="illustrated-rating-heading"><span>${escapeHtml(group.label)}</span>${headingArt(group.label)}</h4>${profiles[group.label] || ''}<div class="approved-rating-rail">${group.rows.map(([label, value, key]) => playerCardRatingBar(label, value, key, detail)).join("")}</div></section>`).join("")}</div>`).join("")}</div>`;
+}
+
+function approvedCapShareChart(detail, options = {}) {
+  const years = (detail.salary_seasons || []).slice(0, 4);
+  while (years.length < 4) years.push({ season: `Year ${years.length + 1}`, salary_millions: null });
+  const playerId=String(detail.player?.id||detail.player_id||'player-focus');
+  const salaryByYear=Object.fromEntries(years.map(row=>[row.season,Number(row.salary_millions||0)]));
+  return salaryHorizonChart({seasons:years.map(row=>row.season),rows:[{id:playerId,salary_by_year:salaryByYear}],capByYear:detail.cap_by_year||{},highlightPlayerId:playerId,offer:Boolean(options.offer),className:'approved-cap-share'});
+}
+
+function approvedSalaryLedger(detail) {
+  const rows = [...(detail.salary_seasons || [])].slice(0, 6);
+  while (rows.length < 6) rows.push({ season: `Year ${rows.length + 1}`, salary_millions: null });
+  return `<div class="approved-salary-ledger">${rows.map((row) => `<div><span>${escapeHtml(shortSeasonLabel(row.season))}</span><strong>${Number(row.salary_millions || 0) ? money(row.salary_millions) : "—"}</strong></div>`).join("")}</div>`;
+}
+
+function approvedRecentGames(detail) {
+  const rows = [...(detail.recent_games || [])].slice(-5).reverse();
+  while (rows.length < 5) rows.push(null);
+  return `<div class="approved-recent-games">${rows.map(row => {
+    if (!row) return `<div class="is-empty"><span>—</span><span class="approved-recent-opponent">—</span><strong>—</strong><span>—</span><span>—</span><em>—</em></div>`;
+    const opponent = row.opponent_abbrev || "";
+    const logo = teamLogoSrc(opponent);
+    return `<div><span>${escapeHtml(String(row.date || "").slice(5))}</span><span class="approved-recent-opponent" title="${escapeAttr(opponent || 'Opponent unavailable')}">${logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(opponent)} logo" decoding="async">` : "—"}</span><strong>${escapeHtml(row.points ?? 0)} PTS</strong><span>${escapeHtml(row.rebounds ?? 0)} REB</span><span>${escapeHtml(row.assists ?? 0)} AST</span><em>${draftMetric(row.game_score)} GS</em></div>`;
+  }).join("")}</div>`;
+}
+
+function approvedGameScoreChart(detail) {
+  const rows = (detail.recent_games || []).filter(row=>Number(row.minutes || 0)>0);
+  const gamesPlayed = Math.max(0, Number(detail.season?.games ?? rows.length) || 0);
+  const points = (gamesPlayed ? rows.slice(-Math.min(15, gamesPlayed)) : []).map(row => ({label:String(row.date || "").slice(5), value:Number(row.game_score || 0)}));
+
+  return `<div class="approved-game-score-chart" data-game-score-points="${escapeAttr(JSON.stringify(points))}">${playerGameScoreSvg(points, 420, 220)}</div>`;
+}
+
+function playerGameScoreSvg(points, width, height) {
+  const left = 28, right = width - 7, top = 7, bottom = height - 42;
+  const plotWidth = right - left, plotHeight = bottom - top;
+  const min = -5, max = 60;
+  const xFor = index => left + index / 14 * plotWidth;
+  const yFor = value => top + (max - clampNumber(value, min, max)) / (max - min) * plotHeight;
+  const plottedY = value => yFor(value);
+  // One column per game; five-point score intervals keep the cells readable.
+  const columns = 14;
+  const gridRows = (max - min) / 2.5;
+  const labelStep = 2;
+  const verticalGrid = Array.from({length:columns + 1}, (_, index) => {
+    const x = left + index / columns * plotWidth;
+    return `<line class="grid vertical" x1="${x}" y1="${top}" x2="${x}" y2="${bottom}"></line>`;
+  }).join("");
+  const horizontalGrid = Array.from({length:gridRows + 1}, (_, index) => {
+    const y = top + index / gridRows * plotHeight;
+    const value = max - index / gridRows * (max - min);
+    const labeled = index === 0 || index === gridRows || index % labelStep === 0;
+    return `<line class="grid horizontal" x1="${left}" y1="${y}" x2="${right}" y2="${y}"></line>${labeled ? `<line class="axis-notch" x1="${left - 3}" y1="${y}" x2="${left}" y2="${y}"></line><text class="axis-label" x="${left - 5}" y="${y}">${value.toFixed(0)}</text>` : ""}`;
+  }).join("");
+  const dates = points.map((point,index) => `<line class="axis-notch" x1="${xFor(index)}" y1="${bottom}" x2="${xFor(index)}" y2="${bottom + 3}"></line><text class="axis-label x-label" transform="translate(${xFor(index)},${bottom + 8}) rotate(-60)">${escapeHtml(point.label)}</text>`).join("");
+  const mean = points.length ? points.reduce((sum,point)=>sum+point.value,0)/points.length : 0;
+  const tone = mean > .15 ? "positive" : mean < -.15 ? "negative" : "neutral";
+  return `<svg class="player-game-score-chart season-efficiency-chart" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="Game score over the last 15 games on a shared league-wide scale from minus 5 to 60">${verticalGrid}${horizontalGrid}${dates}<line class="zero" x1="${left}" y1="${yFor(0)}" x2="${right}" y2="${yFor(0)}"></line><polyline class="net ${tone}" points="${points.map((point,index) => `${xFor(index)},${plottedY(point.value)}`).join(" ")}"><title>${escapeHtml(points.length ? `Game score from ${points[0].label} to ${points.at(-1).label}` : "No game-score history yet")}</title></polyline>${points.map((point,index) => `<circle class="chart-node ${tone}" cx="${xFor(index)}" cy="${plottedY(point.value)}" r="1.8"><title>${escapeHtml(point.label)}: ${point.value.toFixed(1)}</title></circle>`).join("")}</svg>`;
+}
+
+let playerGameScoreResizeObserver, playerGameScoreFrame = 0;
+function wirePlayerGameScoreCharts() {
+  playerGameScoreResizeObserver?.disconnect();
+  cancelAnimationFrame(playerGameScoreFrame);
+  const charts = [...document.querySelectorAll('[data-game-score-points]')];
+  if (!charts.length) return;
+  const redraw = () => {
+    for (const chart of charts) {
+      if (!chart.isConnected) continue;
+      const svg = chart.querySelector('svg');
+      if (!svg || svg.clientWidth < 40 || svg.clientHeight < 50) continue;
+      const signature = `${svg.clientWidth},${svg.clientHeight}`;
+      if (chart.dataset.chartSize === signature) continue;
+      chart.dataset.chartSize = signature;
+      chart.innerHTML = playerGameScoreSvg(JSON.parse(chart.dataset.gameScorePoints), svg.clientWidth, svg.clientHeight);
+    }
+  };
+  const schedule = () => { cancelAnimationFrame(playerGameScoreFrame); playerGameScoreFrame = requestAnimationFrame(redraw); };
+  playerGameScoreResizeObserver = new ResizeObserver(schedule);
+  charts.forEach(chart => playerGameScoreResizeObserver.observe(chart));
+  schedule();
+}
+
+// New "Ratings & Profiles" page for inputs-model universes (payload key inputs_profile).
+const PC4_SEG = ["--pc4-seg1", "--pc4-seg2", "--pc4-seg3", "--pc4-seg4", "--pc4-seg5"];
+const PC4_TIER = { core_rotation: "Core rotation", rotation: "Rotation player", deep_rotation: "Deep rotation", fringe: "Fringe roster spot", development_priority: "Development player" };
+const pc4Pct = value => `${Math.round(value * 100)}%`;
+const pc4Pretty = key => String(key).replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+const pc4Evidence = row => row.evidence === "player" ? "Based on this player's stats" : "Estimate from similar players";
+const pc4FtIn = inches => `${Math.floor(inches / 12)}'${Math.round(inches % 12)}"`;
+
+function pc4Track(fill, prior, avg, band, tall) {
+  const lo = band ? clampNumber(band[0], 0, 100) : 0, hi = band ? clampNumber(band[1], 0, 100) : 0;
+  const bandHtml = band ? `<i class="pc4-band" style="left:${lo}%;width:${Math.max(0.5, hi - lo)}%"></i>` : "";
+  const avgHtml = avg == null ? "" : `<i class="pc4-avg" style="left:${clampNumber(avg, 0, 100)}%"></i>`;
+  // Round 6: every bar carries his dot, and nothing is drawn as "estimated".
+  void prior;
+  const dot = `<i class="pc4-rg-dot" style="left:${clampNumber(fill, 0, 100)}%;--dot:${typeof ratingInkColor === "function" ? ratingInkColor(clampNumber(fill, 0, 100)) : "#3f7fc1"}"></i>`;
+  return `<div class="pc4-track has-dot${tall ? " tall" : ""}">${bandHtml}<i class="pc4-fill" style="width:${clampNumber(fill, 0, 100)}%"></i>${avgHtml}${dot}</div>`;
+}
+
+// Round 4: every rating as a range bar, like Four Factors. Each row's axis runs from the league's lowest to its
+// highest (so every row's range is the same width), the whisker is that full range, the box the middle half, the
+// tick the median; the small mark is the position average and the dot is this player (round 6: always solid; once hollow when estimated from
+// similar players), coloured by his league percentile. The faint strip around the dot is his likely range.
+function pc4RangeTrack(row, value = row.value, avg = row.pos_avg, band = row.interval) {
+  const league = row.league;
+  if (!Array.isArray(league) || league.length < 5 || !Number.isFinite(Number(value))) return null;
+  let lo = Math.min(Number(league[0]), Number(value)), hi = Math.max(Number(league[4]), Number(value));
+  if (!(hi > lo)) hi = lo + 1;
+  const pad = (hi - lo) * .04; lo -= pad; hi += pad;
+  const at = (x) => clampNumber((Number(x) - lo) / (hi - lo) * 100, 0, 100).toFixed(2);
+  const [min, q1, median, q3, max] = league.map(Number);
+  const pct = Number.isFinite(Number(row.pct)) ? Number(row.pct) : 50;
+  const color = typeof ratingInkColor === "function" ? ratingInkColor(pct) : "#3f7fc1";
+  const bandHtml = Array.isArray(band) && band.length === 2 && Number.isFinite(Number(band[0]))
+    ? `<i class="pc4-rg-band" style="left:${at(Math.max(lo, band[0]))}%;width:${Math.max(0.6, at(Math.min(hi, band[1])) - at(Math.max(lo, band[0]))).toFixed(2)}%;background:${color}"></i>` : "";
+  const avgHtml = avg == null || !Number.isFinite(Number(avg)) ? "" : `<i class="pc4-rg-avg" style="left:${at(avg)}%"></i>`;
+  return `<div class="pc4-rg" role="img" aria-label="${escapeAttr(`${row.name}: league percentile ${Math.round(pct)}`)}"><i class="pc4-rg-whisker" style="left:${at(min)}%;width:${(at(max) - at(min)).toFixed(2)}%"></i><i class="pc4-rg-box" style="left:${at(q1)}%;width:${Math.max(0.6, at(q3) - at(q1)).toFixed(2)}%"></i><i class="pc4-rg-median" style="left:${at(median)}%"></i>${bandHtml}${avgHtml}<i class="pc4-rg-dot" style="left:${at(value)}%;--dot:${color}"></i></div>`;
+}
+
+function pc4Range(row) {
+  if (!row.interval) return "";
+  const [lo, hi] = row.interval;
+  return ` | likely range ${row.kind === "propensity" ? `${pc4Pct(lo)}-${pc4Pct(hi)}` : `${Math.round(lo)}-${Math.round(hi)}`}`;
+}
+
+function pc4Tip(row, valueText) {
+  const pct = row.pct != null ? ` | league percentile ${Math.round(row.pct)}` : "";
+  return escapeAttr(`${row.name} · ${valueText}${pc4Range(row)}${pct}`);
+}
+
+function pc4GradeRow(row) {
+  const value = Math.round(row.value);
+  return `<div class="pc4-r" title="${pc4Tip(row, value)}"><span class="pc4-l">${escapeHtml(row.name)}</span>${pc4RangeTrack(row) || pc4Track(row.value, row.evidence === "prior", row.pos_avg, row.interval)}<strong${typeof ratingInkColor === "function" ? ` style="color:${ratingInkColor(Number(row.pct ?? 50))}"` : ""}>${value}</strong></div>`;
+}
+
+function pc4PassingRows(pairs) {
+  const cell = row => `${pc4RangeTrack(row) || pc4Track(row.value, row.evidence === "prior", row.pos_avg, row.interval)}<strong title="${pc4Tip(row, Math.round(row.value))}"${typeof ratingInkColor === "function" ? ` style="color:${ratingInkColor(Number(row.pct ?? 50))}"` : ""}>${Math.round(row.value)}</strong>`;
+  return `<div class="pc4-pass-head"><span></span><b>Read</b><span></span><b>Delivery</b><span></span></div>`
+    + pairs.map(pair => `<div class="pc4-r pass" title="${escapeAttr(pair.name)}"><span class="pc4-l">${escapeHtml(pair.name)}</span>${cell(pair.read)}${cell(pair.delivery)}</div>`).join("");
+}
+
+function pc4MeasureText(row, coach) {
+  const cm = row.value, inch = cm / 2.54;
+  if (row.id === "P04") return `${Math.round(coach.weight_lbs || cm * 2.2046)} lb <small>${Math.round(cm)} kg</small>`;
+  if (row.id === "P10") return `${Math.round(inch)} in <small>${Math.round(cm)} cm</small>`;
+  return `${pc4FtIn(inch)} <small>${Math.round(cm)} cm</small>`;
+}
+
+function pc4MeasureRow(row, coach) {
+  return `<div class="pc4-r measure" title="${pc4Tip(row, `${Number(row.value).toFixed(1)} ${row.unit || ""}`)}"><span class="pc4-l">${escapeHtml(row.name)}</span>${pc4RangeTrack(row) || pc4Track(row.pct, row.evidence === "prior", row.pos_avg_pct, row.interval_pct)}<strong>${pc4MeasureText(row, coach)}</strong></div>`;
+}
+
+function pc4PropensityRow(row) {
+  const band = row.interval ? row.interval.map(x => x * 100) : null;
+  return `<div class="pc4-r" title="${pc4Tip(row, pc4Pct(row.value))}"><span class="pc4-l">${escapeHtml(row.name)}</span>${pc4RangeTrack(row) || pc4Track(row.value * 100, row.evidence === "prior", row.pos_avg * 100, band)}<strong>${pc4Pct(row.value)}</strong></div>`;
+}
+
+function pc4DistributionRow(row) {
+  const keys = (row.outcomes && row.outcomes.length ? row.outcomes : Object.keys(row.value)).filter(key => key in row.value);
+  const segments = keys.map((key, index) => {
+    const range = row.intervals && row.intervals[key] ? ` (range ${pc4Pct(row.intervals[key][0])}-${pc4Pct(row.intervals[key][1])})` : "";
+    const avg = row.pos_avg && row.pos_avg[key] != null ? `, position average ${pc4Pct(row.pos_avg[key])}` : "";
+    return `<i style="width:${row.value[key] * 100}%;background:var(${PC4_SEG[index % 5]})" title="${escapeAttr(`${pc4Pretty(key)} ${pc4Pct(row.value[key])}${range}${avg}`)}"></i>`;
+  }).join("");
+  const legend = keys.map((key, index) => `<span><em style="background:var(${PC4_SEG[index % 5]})"></em>${escapeHtml(pc4Pretty(key))} <b>${pc4Pct(row.value[key])}</b></span>`).join("");
+  const prior = row.evidence === "prior";
+  void prior;
+  return `<div class="pc4-dist" title="${escapeAttr(row.name)}"><div class="pc4-t">${escapeHtml(row.name)}</div><div class="pc4-stackbar">${segments}</div><div class="pc4-dleg">${legend}</div></div>`;
+}
+
+function pc4Entry(row, coach) {
+  if (row.kind === "measure") return pc4MeasureRow(row, coach);
+  if (row.kind === "propensity") return pc4PropensityRow(row);
+  if (row.kind === "distribution") return pc4DistributionRow(row);
+  return pc4GradeRow(row);
+}
+
+function pc4Group(group, coach) {
+  const count = group.pairs ? "9 types, read and delivery" : group.entries.length;
+  const rows = group.pairs ? pc4PassingRows(group.pairs) : group.entries.map(row => pc4Entry(row, coach)).join("");
+  void count; // Round 6: no counts or captions ("how often", "each bar adds to 100%") beside group headers.
+  return `<div class="pc4-group"><h4>${escapeHtml(group.name)}</h4>${rows}</div>`;
+}
+
+function pc4LayerHeader(index, layer) {
+  // Round 5: the layer's explanation is hover info (an "i" mark), not a line of text under the header.
+  // Round 6: ratings read as definite: no numbering, no "N of M from player data" count (the engine still knows
+  // which values are estimates; the card doesn't show it).
+  void index;
+  return `<header><h2>${escapeHtml(layer.title)}<i class="pc4-info" tabindex="0" title="${escapeAttr(layer.subtitle || "")}" aria-label="${escapeAttr(layer.subtitle || "")}">i</i></h2></header>`;
+}
+
+function pc4CoachLayer(profile) {
+  const coach = profile.coach || {};
+  const minutes = Number(coach.minutes_projection);
+  const tags = [coach.primary_off_role || "None", coach.secondary_off_role].filter(Boolean).map(role => `<span class="pc4-tag">${escapeHtml(role)}</span>`).join("");
+  const defRole = coach.primary_def_role === "Hidden" ? "Not yet revealed" : coach.primary_def_role || "None";
+  const minutesRow = coach.availability_note && !(minutes > 0)
+    ? `<strong>${escapeHtml(coach.availability_note)}</strong>`
+    : Number.isFinite(minutes)
+    ? `<div class="pc4-minbar"><div class="pc4-track tall"><i class="pc4-fill" style="width:${clampNumber(minutes / 40 * 100, 0, 100)}%"></i></div><strong>${minutes.toFixed(1)} per game</strong></div>`
+    : "<strong>—</strong>";
+  return `<section class="pc4-layer pc4-coach"><header><h2>Coach Usage &amp; Deployment<i class="pc4-info" tabindex="0" title="Decided by the coach, not player talent. Changes with team, lineup and game. You set rough minutes for your own team; the coach adjusts game by game (foul trouble, fatigue, hot hands, blowouts, matchups)." aria-label="Decided by the coach, not player talent. Changes with team, lineup and game.">i</i></h2></header>
+    <div class="pc4-body">
+      <div class="pc4-kv"><span>Position</span><strong>${escapeHtml(coach.position || "—")}</strong></div>
+      <div class="pc4-kv"><span>Offensive role</span><strong>${tags}</strong></div>
+      <div class="pc4-kv"><span>Defensive role</span><strong><span class="pc4-tag">${escapeHtml(defRole)}</span></strong></div>
+      <div class="pc4-kv"><span>Projected minutes</span>${minutesRow}</div>
+      <div class="pc4-kv"><span>Usage share</span><strong class="pc4-ph">Set by the coach during games</strong></div>
+      <div class="pc4-kv"><span>Rotation spot</span><strong>${escapeHtml(PC4_TIER[coach.rotation_priority] || coach.rotation_priority || "—")}</strong></div>
+    </div></section>`;
+}
+
+function inputsProfilePage(profile) {
+  const coach = profile.coach || {};
+  const [technique, physical, tendencies] = profile.layers;
+  // Round 8: whole groups stay in one column; the passing pairs get their own full-width band so their read and
+  // delivery bars are as long as every other bar.
+  const left = technique.groups.filter(group => group.column === 0 && !group.pairs).map(group => pc4Group(group, coach)).join("");
+  const right = technique.groups.filter(group => group.column === 1 && !group.pairs).map(group => pc4Group(group, coach)).join("");
+  const passing = technique.groups.filter(group => group.pairs).map(group => {
+    const per = Math.ceil(group.pairs.length / 3);
+    const chunks = [0, 1, 2].map(index => group.pairs.slice(index * per, index * per + per)).filter(chunk => chunk.length);
+    return `<div class="pc4-group is-pairs"><h4>${escapeHtml(group.name)}</h4><div class="pc4-pass-cols">${chunks.map(chunk => `<div>${pc4PassingRows(chunk)}</div>`).join("")}</div></div>`;
+  }).join("");
+  return `<div class="pc4" data-inputs-profile>
+    <div class="pc4-legend pc4-legend-range">
+      <span><i class="pc4-key whisker"></i>League range</span>
+      <span><i class="pc4-key box"></i>Middle half</span>
+      <span><i class="pc4-key median"></i>Median</span>
+      <span><i class="pc4-key avg"></i>${escapeHtml(profile.position || "Position")} average</span>
+      <span><i class="pc4-key dot"></i>Him</span>
+    </div>
+    <div class="pc4-layers">
+      <section class="pc4-layer">${pc4LayerHeader(1, technique)}<div class="pc4-body"><div class="pc4-cols"><div>${left}</div><div>${right}</div></div>${passing ? `<div class="pc4-pass-band">${passing}</div>` : ""}</div></section>
+      <div class="pc4-stack"><section class="pc4-layer">${pc4LayerHeader(2, physical)}<div class="pc4-body">${physical.groups.map(group => pc4Group({ ...group, note: "" }, coach).replace(/<h4>.*?<\/h4>/, "")).join("")}</div></section>${pc4CoachLayer(profile)}</div>
+      <section class="pc4-layer">${pc4LayerHeader(3, tendencies)}<div class="pc4-body">${tendencies.groups.map(group => pc4Group(group, coach)).join("")}</div></section>
+    </div></div>`;
+}
+
+function approvedPlayerCardBody(detail, options = {}) {
+  // Contract talks (real mode) takes the extension tab's place as a player's first tab (contract-talks.js).
+  const talksReal = Boolean(globalThis.ContractTalks?.realFor?.(detail, options));
+  const extension = talksReal ? null : options.extension || null;
+  const signing = options.signing || null;
+  const pageOffset = extension || signing || talksReal ? 1 : 0;
+  const ratings = detail.ratings || options.ratings || {};
+  const season = detail.season || {};
+  const offenseAxes = [["Shooting", ratings.shooting], ["Spacing", ratings.spacing], ["Creation", ratings.creation], ["Passing", ratings.passing], ["Rim pressure", ratings.rim_pressure], ["Portability", ratings.portability]].filter(([, value]) => detail.is_prospect || value != null);
+  const defenseAxes = [["Defense", ratings.defense], ["Effort", ratings.def_effort], ["Navigation", ratings.screen_nav], ["Rim protect", ratings.rim_deterrence], ["Rebound", ratings.rebounding], ["Athleticism", ratings.athleticism]].filter(([, value]) => detail.is_prospect || value != null);
+  const radar = (title, axes, tone) => {
+    if (detail.is_prospect && axes.some(([,value]) => value == null)) return `<div class="player-rating-radar prospect-radar-placeholder" role="img" aria-label="${escapeAttr(title)} locked until its ratings are scouted">${prospectLockIcon()}<span>Profile locked</span><small>Scout all profile ratings to unlock</small></div>`;
+    return axes.length >= 3 ? fantasyPlayerRadar(title, axes, `${tone} player-rating-radar`, false) : `<div class="player-page-empty">${escapeHtml(title)} profile unavailable.</div>`;
+  };
+  // On a page (not the small floating card) a contracted player's first tab is his career (player-career.js; user,
+  // 2026-11-27) and the heat maps are a tab of their own. Prospects keep their college page.
+  const careerFirst = !detail.is_prospect && Boolean(globalThis.CardPages?.enabled?.()) && Boolean(globalThis.PlayerCareer);
+  // A prospect's page splits the same way: with the maps under the college tables they were drawn over each other.
+  const prospectCourt = Boolean(detail.is_prospect) && Boolean(globalThis.CardPages?.enabled?.());
+  const careerShift = careerFirst || prospectCourt ? 1 : 0;
+  const court = `<section class="approved-card-panel approved-player-spatial player-overview-court">${spatialHeatmapMarkup(detail.spatial_profile, { compact: true })}</section>`;
+  return `<div class="approved-player-card approved-player-pages${detail.is_prospect ? " approved-prospect-pages" : ""}" data-player-pages>
+    <div class="player-page-bar"><span data-player-page-title>${extension ? "Contract Extension" : signing ? freeAgencySigningTitle(signing.player, signing.room) : detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}</span><div class="player-page-nav"><button type="button" class="ui-command" data-player-page-step="-1" aria-label="Previous player card page" title="Previous page">‹</button><button type="button" class="ui-command" data-player-page-step="1" aria-label="Next player card page" title="Next page">›</button><span data-player-page-count aria-live="polite" aria-atomic="true">1/${(extension || talksReal ? 1 : 0) + 2 + (detail.is_prospect ? 0 : 1) + careerShift}</span></div></div>
+    <section class="approved-player-identity player-page-identity"><div class="approved-player-profile-head"><span class="profile-headshot-wrap">${playerHeadshotMarkup(detail, "approved-profile-headshot")}${detail.team?.abbrev && typeof teamLogoSrc === "function" && teamLogoSrc(detail.team.abbrev) ? `<img class="profile-team-badge" src="${escapeAttr(teamLogoSrc(detail.team.abbrev))}" alt="${escapeAttr(detail.team.name || detail.team.abbrev)}" title="${escapeAttr(detail.team.name || detail.team.abbrev)}" />` : ""}</span><div class="approved-profile-name"><h3>${escapeHtml(detail.name || options.name || "Player")}</h3><p>${escapeHtml([detail.position, detail.age != null ? `${detail.age} years` : "", detail.height].filter(Boolean).join(" · "))}${globalThis.ContractTalks?.promiseMark?.(detail.player_id ?? detail.id) || ""}</p><p class="player-draft-details">${escapeHtml(detail.is_prospect ? [detail.college_profile ? detail.source_team : (detail.scouting_profile?.where || detail.source_team), detail.college_profile?.coach ? `Coach ${detail.college_profile.coach}` : "", `${detail.draft_year} draft class`].filter(Boolean).join(" · ") : detail.draft_position ? `${detail.draft_year || 'Draft'} · Pick #${detail.draft_position}` : detail.draft_status==='undrafted' ? `Undrafted${detail.draft_year?` · ${detail.draft_year}`:''}` : detail.draft_year ? `Draft year ${detail.draft_year}` : 'Draft details unavailable')}</p></div>${playerSummaryRatings(detail)}</div>${typeof playerHeaderFacts === "function" ? playerHeaderFacts(detail) : playerCardEvidence(detail)}${options.actions || ""}</section>
+    ${extension ? extensionNegotiationPage(extension.room, extension.selectedPlayerId, extension.response, detail, extension.draft) : ""}
+    ${talksReal ? `<section class="player-card-page player-card-page--talks" data-player-page="0" data-page-title="Contract talks" aria-label="Contract talks">${globalThis.ContractTalks.pageMarkup(detail, {real: true, signing: options.signing})}</section>` : ""}
+    ${signing && !talksReal ? freeAgencySigningPage(signing.room, signing.player) : ""}
+    ${careerFirst ? `<section class="player-card-page player-card-page--overview player-card-page--career" data-player-page="${pageOffset}" data-page-title="Career, Contract & Outlook" aria-label="Career statistics, contract and outlook"${signing ? " hidden" : ""}>
+      ${globalThis.PlayerCareer.page(detail)}
+    </section>
+    <section class="player-card-page player-card-page--overview player-card-page--hotspots" data-player-page="${pageOffset + 1}" data-page-title="Hotspots" aria-label="Shooting and defense by zone" hidden>
+      <section class="approved-card-panel approved-player-spatial player-overview-court">${spatialHeatmapMarkup(detail.spatial_profile, { compact: true })}</section>
+    </section>` : `<section class="player-card-page player-card-page--overview" data-player-page="${pageOffset}" data-page-title="${detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}" aria-label="Season statistics, recent games, game score and contract">
+      ${detail.scouting_profile && !detail.college_profile ? scoutingProfileStrip(detail.scouting_profile) : playerSeasonStrip(season, detail.career_seasons || [])}
+      ${detail.college_profile ? collegeProfileStrip(detail.college_profile, detail.scouting_profile) : ""}
+      ${/* Round 10: the heat maps are this page's main display (recent games, the game-score chart and the payroll
+          share left the page; the contract is in the header). */ ""}
+      ${prospectCourt ? "" : court}
+    </section>${prospectCourt ? `<section class="player-card-page player-card-page--overview player-card-page--hotspots" data-player-page="${pageOffset + 1}" data-page-title="Hotspots" aria-label="Shooting and defense by zone" hidden>
+      ${court}
+    </section>` : ""}`}
+    <section class="player-card-page player-card-page--details${detail.inputs_profile ? " player-card-page--layers" : ""}" data-player-page="${pageOffset + 1 + careerShift}" data-page-title="Ratings & Profiles" aria-label="Complete ratings and radar profiles" hidden>
+      ${detail.inputs_profile ? inputsProfilePage(detail.inputs_profile) : `<div class="approved-player-identity-ratings" aria-label="Complete ratings">${playerCardGroupedRatings(ratings, detail, {
+        Offense: radar("Offensive shape", offenseAxes, "offense"),
+        Defense: radar("Defense / physical", defenseAxes, "defense")
+      })}</div>`}
+    </section>
+    ${detail.is_prospect ? "" : `<section class="player-card-page player-card-page--health" data-player-page="${pageOffset + 2 + careerShift}" data-page-title="Health & Injury Outlook" aria-label="Injury body map and outlook" hidden>${injuryBodyMapPanel(detail)}</section>`}
+    ${globalThis.ContractTalks?.demoEnabled?.() && !detail.is_prospect && !extension && !signing ? `<section class="player-card-page player-card-page--talks" data-player-page="${pageOffset + 3 + careerShift}" data-page-title="Contract talks" aria-label="Contract talks" hidden>${globalThis.ContractTalks.pageMarkup(detail)}</section>` : ""}
+  </div>`;
+}
+
+// Round 13: a click anywhere on a player's row in a board table opens his card (not only on his name).
+if (typeof document !== "undefined" && !globalThis.__rowCardClickWired) {
+  globalThis.__rowCardClickWired = true;
+  document.addEventListener("click", event => {
+    const row = event.target.closest?.(".card-board-body tbody tr");
+    if (!row || event.target.closest("button, a, input, select, textarea, summary, details, label, [role='button']")) return;
+    row.querySelector("[data-fa-player-card], [data-dashboard-player-card]")?.click();
+  });
+}
+
+function wirePlayerCardPages(card, entry) {
+  const root = card.querySelector('[data-player-pages]');
+  if (!root) return;
+  const pages = [...root.querySelectorAll('[data-player-page]')];
+  if (!pages.length) return;
+  if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(root);
+  const showPage = index => {
+    entry.page = ((index % pages.length) + pages.length) % pages.length;
+    pages.forEach((page, pageIndex) => { page.hidden = pageIndex !== entry.page; });
+    root.dataset.page = String(entry.page);
+    root.querySelector('[data-player-page-title]').textContent = pages[entry.page].dataset.pageTitle;
+    root.querySelector('[data-player-page-count]').textContent = `${entry.page + 1}/${pages.length}`;
+  };
+  card._showPlayerCardPage = showPage;
+  globalThis.ContractTalks?.attach?.(root);
+  card._playerCardPageRoot = root;
+  // Round 13: the view pills, keys and captions above and below each heat map are exactly as wide as the court drawn
+  // (the court keeps its shape inside a wider box), so nothing overhangs the maps.
+  const fitCourts = () => root.querySelectorAll('.player-overview-court .spatial-heatmap').forEach(map => {
+    const court = [...map.querySelectorAll('svg.spatial-court')].find(svg => svg.clientHeight > 0);
+    const box = court?.viewBox?.baseVal;
+    if (!court || !box?.height) return;
+    map.style.setProperty('--court-draw-w', `${Math.round(Math.min(court.clientWidth, court.clientHeight * box.width / box.height))}px`);
+    // Round 14: then line each pill, key and caption up with its own court's centre (the court columns and the pill
+    // columns are separate grids, so they drifted a few pixels apart: left on offense, right on defense).
+    const courts = [...map.querySelectorAll('svg.spatial-court')].filter(svg => svg.clientHeight > 0);
+    const rows = ['.spatial-court-tab-group', '.spatial-legend', '.spatial-court-caption'].map(selector => [...map.querySelectorAll(selector)]);
+    const scale = map.getBoundingClientRect().width / Math.max(1, map.offsetWidth) || 1;
+    courts.forEach((svg, index) => {
+      const target = svg.getBoundingClientRect();
+      const centre = target.left + target.width / 2;
+      rows.forEach(list => {
+        const node = list[index];
+        if (!node) return;
+        node.style.transform = '';
+        const own = node.getBoundingClientRect();
+        const shift = (centre - (own.left + own.width / 2)) / scale;
+        if (Math.abs(shift) >= 0.5) node.style.transform = `translateX(${shift.toFixed(1)}px)`;
+      });
+    });
+  });
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(() => fitCourts());
+    root.querySelectorAll('.player-overview-court').forEach(node => observer.observe(node));
+  }
+  if (typeof setTimeout === 'function') setTimeout(fitCourts, 0);
+  showPage(Number.isInteger(entry.page) ? entry.page : 0);
+  const updateSeason = (strip, selected) => {
+    const career = JSON.parse(strip.dataset.playerCareerOptions || '[]');
+    const season = career.find(row=>row.season===selected);
+    if (season) strip.outerHTML=playerSeasonStrip(season,career);
+  };
+  const strip=root.querySelector('[data-player-career-options]');
+  if (strip && entry.careerSeason) updateSeason(strip,entry.careerSeason);
+  root.addEventListener('click',event=>{
+    const choice=event.target.closest('[data-player-career-season]');
+    if (!choice) return;
+    event.preventDefault();
+    entry.careerSeason=choice.dataset.playerCareerSeason;
+    updateSeason(choice.closest('[data-player-career-options]'),entry.careerSeason);
+    root.querySelector('.player-career-picker summary')?.focus();
+  });
+  root.addEventListener('keydown',event=>{
+    if (event.key==='Escape') {
+      const picker=root.querySelector('.player-career-picker[open]');
+      if (picker) { picker.open=false; picker.querySelector('summary').focus(); event.preventDefault(); }
+    }
+  });
+  if (!card._playerCardPageClickHandler) {
+    card._playerCardPageClickHandler = event => {
+      const button = event.target.closest('[data-player-page-step]');
+      const activeRoot = card._playerCardPageRoot;
+      if (!button || !activeRoot?.contains(button)) return;
+      event.preventDefault();
+      card._showPlayerCardPage?.(entry.page + Number(button.dataset.playerPageStep));
+      // Keep the same card DOM, size, scroll position, and selection when paging.
+      wirePlayerGameScoreCharts();
+    };
+    card.addEventListener('click', card._playerCardPageClickHandler);
+  }
+}
+
+document.addEventListener('click',event=>{
+  document.querySelectorAll('.player-career-picker[open]').forEach(picker=>{
+    if (!picker.contains(event.target)) picker.open=false;
+  });
+});
+
+function clipboardPlayerCardWindows(cardId = null) {
+  const saveId = String(state.currentSave || "");
+  return (state.clipboardPlayerCards || []).filter(entry => entry.saveId === saveId && (!cardId || entry.id === cardId)).map(entry => {
+    if (entry.kind === "signing") entry.body = signingCardBody(entry.context);
+    const card = document.createElement("div");
+    card.className = `clipboard-player-card${entry.kind === "fantasy" ? " clipboard-player-card--fantasy" : entry.kind === "extension" ? " clipboard-player-card--extension" : entry.kind === "signing" ? " clipboard-player-card--extension clipboard-player-card--signing" : entry.kind === "coach" ? " clipboard-player-card--coach" : ""}`;
+    if(entry.kind==="extension") card.dataset.extensionEntryId=entry.id;
+    card.innerHTML = entry.body;
+    wirePlayerCardPages(card, entry);
+    if (entry.context?.tradeReturn) {
+      card.addEventListener("click", event => {
+        if (event.target.closest('[data-player-return-trade]')) returnToPlayerTradeContext(entry.context.tradeReturn);
+      });
+    }
+    if (entry.kind === "extension") {
+      const redraw=()=>{ entry.body=extensionNegotiationBody(entry.context.room,entry.context.selectedPlayerId,entry.context.response,entry.context.detail); card.innerHTML=entry.body; card.classList.remove("has-extension-result"); wirePlayerCardPages(card,entry); wireExtensionNegotiationModal(card,entry.context,redraw,close); if(entry.context.outcome) mountPlayerExtensionOutcome(card,entry.context,close); };
+      const close=async()=>{ const applied=Boolean(entry.context?.extensionApplied); if(applied) entry.context.extensionApplied=false; card.closest('.card-board-window')?.querySelector('[data-board-close]')?.click(); state.clipboardPlayerCards=state.clipboardPlayerCards.filter(item=>item.id!==entry.id); if(applied){ showToast(`${entry.context.outcome?.message||"Player signed an extension."}`); await refreshHome(); } };
+      wireExtensionNegotiationModal(card,entry.context,redraw,close);
+      if(entry.context?.outcome) mountPlayerExtensionOutcome(card,entry.context,close);
+    } else if (entry.kind === "signing") {
+      wireFreeAgencyRoom(card);
+    } else if (entry.kind === "freeAgent") {
+      card.addEventListener("click", event => {
+        const button = event.target.closest("[data-fa-card-negotiate]");
+        if (button) openFreeAgentNegotiation(button.dataset.faCardNegotiate || "");
+      });
+    } else if (entry.kind === "fantasy") {
+      card.addEventListener("click", async event => {
+        const select = event.target.closest("[data-fantasy-card-select]");
+        if (select) {
+          state.selectedFantasyPlayer = select.dataset.fantasyCardSelect || "";
+          rememberFantasyBoardScroll();
+          renderDashboard();
+          showToast("Player selected for the draft.");
+          return;
+        }
+        const watch = event.target.closest("[data-fantasy-card-watch]");
+        if (watch) {
+          const playerId = watch.dataset.fantasyCardWatch || "";
+          await fantasyDraftToggleWatchlist(playerId);
+          await fantasyPlayerCard(playerId);
+        }
+      });
+    }
+    const isFantasyCard = entry.kind === "fantasy";
+    const isExtensionCard = entry.kind === "extension" || entry.kind === "signing";
+    const sizeRevision = Number(entry.sizeRevision) || 0;
+    return {
+      id:entry.id,
+      title:entry.title,
+      card,
+      // Round 7 ("make it wholesale larger", no scrolling): player cards are 2100 x 1270 (round 8: larger again, ratings on one line) and shown at 65%, not 70%.
+      width:isExtensionCard ? (sizeRevision >= 8 && entry.width ? entry.width : 1530) : sizeRevision >= 6 && entry.width ? entry.width : isFantasyCard ? 1120 : entry.kind === "coach" ? 900 : 2100,
+      height:sizeRevision >= 6 && entry.height ? entry.height : isFantasyCard ? 700 : entry.kind === "coach" ? 252 : 1270,
+      initialScale:isExtensionCard ? .626166 : isFantasyCard || entry.kind === "coach" ? 1 : .65,
+      minScale:isExtensionCard ? .5 : undefined,
+      sizeRevision:isExtensionCard ? 9 : 6,
+      galleryVisible:false,
+      iconKind:entry.kind,
+    };
+  });
+}
+
+async function focusOpenExtensionCard(playerId) {
+  const entry = state.clipboardPlayerCards.find(item => item.saveId === String(state.currentSave || "") && item.key === `extension:${playerId}` && (window.CardBoard?.isOpen(item.id) ?? item.windowOpen));
+  if (!entry) return false;
+  closeAllModals();
+  if (state.view !== "dashboard") {
+    state.view = "dashboard";
+    state.dashboardTeam = userTeam();
+    state.dashboardTab = "overview";
+    await ensureViewData(true);
+    render();
+  }
+  return Boolean(window.CardBoard?.open(entry.id));
+}
+
+async function openPlayerCardOnClipboard({key, title, body, kind = "player", context = null}) {
+  const playerId = /^(?:dashboard|free-agent|extension):(.+)$/.exec(key)?.[1];
+  if (playerId && await focusOpenExtensionCard(playerId)) return;
+  closeAllModals();
+  const saveId = String(state.currentSave || "");
+  if (!saveId) return;
+  let entry = state.clipboardPlayerCards.find(item => item.saveId === saveId && item.key === key);
+  if (!entry && kind === "extension") entry = state.clipboardPlayerCards.find(item => item.saveId === saveId && item.key === `dashboard:${context?.selectedPlayerId}`);
+  if (!entry) {
+    state.clipboardPlayerCardSequence += 1;
+    entry = {id:`player-card-${state.clipboardPlayerCardSequence}`, saveId, key, title, body, kind, width:kind === "coach" ? 900 : kind === "fantasy" ? 1120 : kind === "extension" || kind === "signing" ? 1530 : 2100, height:kind === "coach" ? 252 : kind === "fantasy" ? 700 : kind === "extension" || kind === "signing" ? 900 : 1270, sizeRevision:kind === "extension" || kind === "signing" ? 9 : 6};
+    state.clipboardPlayerCards.push(entry);
+  } else {
+    const extensionSizeUpdate = kind === "extension" && (Number(entry.sizeRevision) || 0) < 9
+      ? {sizeRevision:9}
+      : {};
+    Object.assign(entry, {key, title, body, kind, ...extensionSizeUpdate});
+  }
+  entry.context=context;
+  if(kind==="extension" || kind==="signing") entry.page=0;
+
+  if (state.view !== "dashboard") {
+    state.view = "dashboard";
+    state.dashboardTeam = userTeam();
+    state.dashboardTab = "overview";
+    await ensureViewData(true);
+    render();
+  }
+  let descriptor = clipboardPlayerCardWindows(entry.id)[0];
+  let opened = descriptor && window.CardBoard?.addCard(descriptor);
+  if (!opened) {
+    render();
+    descriptor = clipboardPlayerCardWindows(entry.id)[0];
+    opened = descriptor && window.CardBoard?.addCard(descriptor);
+  }
+  if (!opened) showToast("Player cards are available on the season card workspace.", true);
+  wirePlayerGameScoreCharts();
+}
+
+async function dashboardPlayerCard(playerId) {
+  if (await focusOpenExtensionCard(playerId)) return;
+  const tradeReturn = ["tradeRoom", "tradeOffers"].includes(state.modal?.kind) ? {...state.modal, activeTab:state.tradeTab} : null;
+  const player = rosterRows(state.data.dashboard || {}).find((row) => String(row.id) === String(playerId));
+  const detail = await loadPlayerCardDetail(playerId);
+  if (!detail) return;
+  // A free agent you can sign is negotiated with wherever you open him.
+  if (!tradeReturn && state.data.freeagency && freeAgencyCandidate(playerId) && signingsOpen()) return openFreeAgentNegotiation(playerId);
+  const returnLabel = tradeReturn?.kind === "tradeOffers" ? "Back to Offers" : tradeReturn?.activeTab === "finder" ? "Back to Trade Finder" : "Back to Trade Builder";
+  await openPlayerCardOnClipboard({
+    key:`dashboard:${playerId}`,
+    title:`${detail.name || player?.name || "Player"} · Player Card`,
+    body:approvedPlayerCardBody(detail, {name:player?.name, ratings:player?.display_ratings || player?.ratings,
+      actions:tradeReturn ? `<button type="button" class="ui-command player-page-return" data-player-return-trade>${returnLabel}</button>` : ""}),
+    context:tradeReturn ? {tradeReturn} : null,
+  });
+}
+
+async function freeAgentPlayerCard(playerId) {
+  if (await focusOpenExtensionCard(playerId)) return;
+  const player = freeAgencyCandidate(playerId);
+  // Round 13: offseason tables use this button for the user's own players too; they get their regular card.
+  if (!player) return dashboardPlayerCard(playerId);
+  if (signingsOpen()) return openFreeAgentNegotiation(playerId);
+  const detail = await loadPlayerCardDetail(playerId);
+  if (!detail) return;
+  await openPlayerCardOnClipboard({
+    key:`free-agent:${playerId}`,
+    title:`${player.name || "Free Agent"} · Player Card`,
+    kind:"freeAgent",
+    body:approvedPlayerCardBody({ ...detail, ratings: player.ratings || detail.ratings, name: player.name }),
+  });
+}
+
+function openFreeAgentComparison() {
+  const players = state.freeAgentCompareIds.map(freeAgencyCandidate).filter(Boolean).slice(0, 3);
+  if (players.length < 2) {
+    showToast("Select at least two free agents to compare.", true);
+    return;
+  }
+  const ratingFields = [
+    ["OVR", "overall"], ["Shooting", "shooting"], ["Spacing", "spacing"], ["Creation", "creation"],
+    ["Passing", "passing"], ["Defense", "defense"], ["Rebounding", "rebounding"],
+    ["Rim protection", "rim_deterrence"], ["Athleticism", "athleticism"], ["Basketball IQ", "iq"],
+  ];
+  state.modal = {
+    kind: "freeAgentComparison",
+    title: "Compare Free Agents",
+    subtitle: `${players.length} players · previous-season production and live market context`,
+    body: `<div class="free-agent-comparison" style="--comparison-count:${players.length}">${players.map((player) => `<article class="free-agent-comparison-column">
+      <header><button type="button" data-fa-comparison-card="${escapeAttr(player.id)}">${escapeHtml(player.name)}</button><span>${escapeHtml(player.position || "—")} · age ${escapeHtml(player.age ?? "—")} · ${escapeHtml(player.height || "—")}</span></header>
+      <div class="free-agent-comparison-overview">${playerSummaryRatings(player)}<b>${money(player.ask_millions)} ask</b></div>
+      <div class="free-agent-comparison-market"><span>${escapeHtml(player.offer_count || 0)} active offer${Number(player.offer_count || 0) === 1 ? "" : "s"}</span>${freeAgentOfferSummary(player)}</div>
+      <div class="free-agent-comparison-stats"><span><small>GP</small><b>${escapeHtml(player.games || 0)}</b></span><span><small>MPG</small><b>${draftMetric(player.previous_mpg)}</b></span><span><small>PTS</small><b>${draftMetric(player.ppg)}</b></span><span><small>REB</small><b>${draftMetric(player.rpg)}</b></span><span><small>AST</small><b>${draftMetric(player.apg)}</b></span><span><small>STL</small><b>${draftMetric(player.spg)}</b></span><span><small>BLK</small><b>${draftMetric(player.bpg)}</b></span><span><small>TO</small><b>${draftMetric(player.topg)}</b></span></div>
+      <div class="free-agent-comparison-ratings">${ratingFields.map(([label, key]) => `<div><span>${escapeHtml(label)}</span><i><b style="width:${clampNumber(Number(player.ratings?.[key] || 0), 0, 99)}%"></b></i><strong>${draftMetric(player.ratings?.[key])}</strong></div>`).join("")}</div>
+      ${signingsOpen() ? `<button type="button" class="free-agency-negotiate-button" data-fa-comparison-negotiate="${escapeAttr(player.id)}">Negotiate</button>` : ""}
+    </article>`).join("")}</div>`,
+  };
+  renderModal();
+}
+
+async function submitFreeAgentOffer(playerId = state.selectedFreeAgent) {
+  const room = state.data.freeagency || {};
+  const player = freeAgencyCandidate(playerId);
+  if (!player) {
+    showToast("Choose a player first.", true);
+    return;
+  }
+  const preview = freeAgencyOfferPreview(player, room, freeAgencyOfferDraft(player, room));
+  if (!preview.canSubmit) {
+    showToast(preview.verdict.detail, true);
+    return;
+  }
+  const { exclusive } = freeAgencyRoomState(room);
+  const draft = freeAgencyOfferDraft(player, room);
+  const quote = preview.quote;
+  const byYear = quote?.schedule?.length ? quote.schedule.map((row) => money(row.salary_millions)).join(", ") : `${money(preview.aav)} a season`;
+  const optionWords = preview.years >= 2 && (draft.option || "none") !== "none" ? `, ${CONTRACT_OPTION_LABELS[draft.option].toLowerCase()} on the last season` : "";
+  const terms = `${byYear} over ${preview.years} season${preview.years === 1 ? "" : "s"} (${money(preview.total)} total, ${preview.guaranteed ? "guaranteed" : "non-guaranteed"}${optionWords})`;
+  const paid = quote?.ok ? `\n\nPaid with ${quote.label}.${quote.locks ? ` ${quote.locks}` : ""}` : "";
+  const question = preview.offerSheet
+    ? `Sign ${player.name} to an offer sheet: ${terms}?${paid}\n\n${player.restricted?.team_abbrev || "His team"} can match it by the end of the next day. If it does, he stays there; if not, he joins you. This cannot be undone.`
+    : preview.accepts
+    ? `${exclusive ? "Re-sign" : "Sign"} ${player.name}: ${terms}?${paid}\n\nThis cannot be undone.`
+    : `Offer ${player.name} ${terms}?${paid}\n\n${preview.verdict.detail}`;
+  if (!await askConfirm(question)) return;
+  const result = await action("submit_free_agent_offer", { ...savePayload(), player_id: player.id, team: userTeam(), years: preview.years, guaranteed: preview.guaranteed, aav_millions: preview.aav, route: draft.route || "", raise_pct: freeAgencyRaisePct(player, draft), salary_path: draft.path || "rising", option: draft.option || "none", backload: Boolean(draft.backload), auto_apply: true, seed: 7 });
+  state.freeAgentQuotes = {};
+  if ((result.offer_sheet && result.status === "offer_sheet_signed") || result.apply_result?.status === "applied") closeSigningCards(player.id);
+  if (result.offer_sheet) {
+    // FA-REAL slice 3: an offer sheet is signed when he agrees; his team then has a day to match.
+    if (result.status === "offer_sheet_signed") showToast(`${player.name} signed your offer sheet: ${terms}. ${player.restricted?.team_abbrev || "His team"} has until the end of ${result.sheet?.match_deadline || "tomorrow"} to match.`);
+    else showToast(result.reason || result.offer_sheet.player_reason || "He did not sign the sheet.", true);
+    const nextRoom = await action("free_agency_room", { ...savePayload(), team: userTeam(), seed: 7 });
+    await refreshDashboardAfterPhaseMutation("freeagency", nextRoom);
+    return;
+  }
+  const decision = result.negotiation?.decision || {};
+  const signed = result.apply_result?.status === "applied";
+  state.freeAgentOfferResults ||= {};
+  state.freeAgentOfferResults[`${state.currentSave || ""}:${player.id}`] = {
+    date: state.home?.save?.current_date, aav_millions: preview.aav, years: preview.years, guaranteed: preview.guaranteed,
+    accepted: signed, decision: result.status === "blocked" ? "blocked" : decision.decision, needed_millions: decision.ask_threshold_millions,
+  };
+  if (result.status === "blocked") {
+    showToast(result.cap_check?.message || result.reason || "Offer blocked.", true);
+    refreshFreeAgencyPanels({ builder: true });
+    return;
+  }
+  if (signed) showToast(`${player.name} ${exclusive ? "re-signed" : "signed"}: ${terms}.`);
+  else if (decision.accepted) showToast(`${player.name} agreed, but the contract was not recorded: ${result.apply_result?.notes || result.apply_result?.status || "unknown reason"}.`, true);
+  else showToast(`${player.name} turned it down${decision.decision === "retirement_risk" ? ": he plans to retire before it ends" : decision.ask_threshold_millions ? `: he needs ${money(decision.ask_threshold_millions)}` : ""}.`, true);
+  const nextRoom = await action("free_agency_room", { ...savePayload(), team: userTeam(), seed: 7 });
+  await refreshDashboardAfterPhaseMutation("freeagency", nextRoom);
+}
+
+async function advanceReSigning(mode) {
+  const result = await action("advance_re_signing", { ...savePayload(), team: userTeam(), mode, seed: 7 });
+  const defaults = (result.defaults || []).join(" ");
+  showToast(result.status === "open_market" ? `Free agency is open: talk to anyone.${defaults ? ` ${defaults}` : ""}`
+    : result.status === "draft" ? "Draft night." : (result.reason || result.status), result.status === "blocked");
+  await refreshDashboardAfterPhaseMutation("freeagency", result.room);
+}
+
+async function advanceFreeAgency(mode) {
+  const result = await action("advance_free_agency", { ...savePayload(), team: userTeam(), mode, seed: 7 });
+  if (result.status === "decision_needed") {
+    // FA-REAL slice 3: a rival's offer sheet for one of your players: Match or Pass before the day ends.
+    showToast(result.reason || "Match or pass on the offer sheet first.", true);
+    await refreshDashboardAfterPhaseMutation("freeagency", result.room);
+    window.CardBoard?.open("phase-free_agency-checklist");
+    return;
+  }
+  const done = result.room?.state?.status === "completed";
+  showToast(done ? "The first wave is over: signing day recap." : `Market day ${result.room?.state?.day || ""}: ${Number(result.result?.accepted_count || 0)} signing(s).`);
+  await refreshDashboardAfterPhaseMutation("freeagency", result.room);
+  if (done) window.CardBoard?.open("phase-free_agency-checklist");
+}
+
+async function freeAgencyAdvanceStage() {
+  const result = await action("advance_save", { ...savePayload(), next_event: true, seed: 7 });
+  state.home = result.home;
+  clearViewCaches();
+  applyPhaseRouting();
+  if (state.view === "freeagents" || state.view === "freeagency") state.view = "dashboard";
+  await ensureViewData(true);
+  render();
+  showToast(`Advanced to ${formatDashboardShortDate(state.home?.save?.current_date) || "the next phase"}`);
+}
+

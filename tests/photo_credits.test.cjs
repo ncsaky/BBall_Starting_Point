@@ -7,7 +7,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const gui = path.join(__dirname, '../src/nba_gm_data/gui');
-const app = fs.readFileSync(path.join(gui, 'app.js'), 'utf8');
+const app = require('./app_source.cjs')();
 const css = fs.readFileSync(path.join(gui, 'card-board.css'), 'utf8');
 const credits = JSON.parse(fs.readFileSync(path.join(gui, 'assets/headshots/stock/credits.json'), 'utf8'));
 const real = JSON.parse(fs.readFileSync(path.join(gui, 'assets/headshots/real/manifest.json'), 'utf8'));

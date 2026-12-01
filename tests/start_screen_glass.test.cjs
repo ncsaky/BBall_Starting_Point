@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const gui = path.join(__dirname, '..', 'src', 'nba_gm_data', 'gui');
 const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
 const css = read('startup.css').replace(/\/\*[\s\S]*?\*\//g, '');
-const app = read('app.js');
+const app = require('./app_source.cjs')();
 
 test('the start screen reads the shared values: no literal sizes, numeric weights, italic or old fonts', () => {
   assert.doesNotMatch(css, /font-size\s*:\s*\d|font:\s*[^;]*\b\d+px|font-style\s*:\s*italic|font-weight\s*:\s*\d|Arial|Helvetica/);
