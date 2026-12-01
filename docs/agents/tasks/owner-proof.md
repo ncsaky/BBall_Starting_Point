@@ -1,6 +1,6 @@
 # OWNER-PROOF: can a save change hands?
 
-Progress: 4/7 - three end-to-end runs queued on Azure (all machines busy); every build slice written, unit-tested, committed
+Progress: 5/7 - Stage 2 proof done (works; one gap fixed); career run and today's-engine run queued on Azure
 
 Owner: Claude (side session, branch `claude/owner-proof-script-175a53`). Started 2026-12-01, overnight, while the user sleeps.
 Step 1 of the build order in `owner-job-reputation-design.md`. A proof script only: no screens, no change to normal play.
@@ -49,6 +49,37 @@ covers the whole build order, slice by slice on this branch. Gaps the proof find
 - League > Executives page: Your Job, General Managers, Candidates, Changes, Executive of the Year. New-save fields:
   your name, owner and job security on/off. Setting `owner_job` (on by default).
 - Stage 2 saves only; today's-engine saves have no general managers and behave as before.
+
+## Proof results (Stage 2, 2026-12-01; `scripts/probe_team_handover.py`, output `output/owner-proof/stage2/`)
+
+A fresh Stage 2 save as Miami, typed minutes and nine locked players, played to January 12 2027. Then the user was
+put out of work with the game's own status (`job_market.release_user_team`), the season, playoffs and draft played
+out, and on June 17 the save was pointed at Atlanta and played on to November 15. No stall, no crash, 9.6 minutes.
+
+What works:
+- **The old team becomes a real AI team.** From January to November Miami traded 4 times (AI teams averaged 3.0),
+  signed and re-signed players, gave an extension, cut 9 (AI average 7), took two-way and camp players, and decided
+  its options like an AI team. It made no draft picks because it had traded both 2027 picks away.
+- **Its coach plans its minutes.** After the hand-over the typed plan was gone and stayed gone; the coach used 33
+  different starting fives in 63 games and about 10 players a game (before: the user's fixed plan).
+- **It makes its own trade wants** (none were typed; the AI wrote its own after the hand-over).
+- **The new team's screens answer for the new team**, asked without naming a team, as the game window does: home,
+  team page, offseason checklist, staff room, draft board and draft room all showed Atlanta; editing minutes was
+  allowed for Atlanta and refused for Miami.
+- **Speed:** the new owner and general-manager work costs about a millisecond a month.
+
+Gaps found, and what was done:
+- **Press conferences for the old team** kept being queued while out of work (trade deadline, season's end), because
+  those spots read the save's team directly. Fixed: no press conferences, drama events or roster-minimum reminders
+  between jobs (506786be).
+- **A save with no team at all breaks** (status and home screens fail, roster screen crashes, Golden State shows up
+  as a stand-in). Confirms the design's route: keep the save pointing at the old team with an out-of-work status.
+- **Options at the switch:** in the proof the switch came the day the offseason opened, after the AI had already
+  decided Atlanta's options, so none waited for the user. In the game a new job is taken when the user accepts an
+  offer; offers come when the playoffs end, a few days before options are decided. If the user waits past June 17
+  the team's new general manager decides them. Small; left as is.
+- **Staff window:** Atlanta had no staff contract ending, so the retention window could not be tried for the new team
+  here; the window is chosen by the save's team (staff.py), the same lookup that made the other screens right.
 
 ## Resume state
 
