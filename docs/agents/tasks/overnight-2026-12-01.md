@@ -31,7 +31,7 @@ user can do it), the Basketball Index renewal.
 ## Laptop rule for the night
 
 At most two heavy local jobs. Full suites and multi-season runs go to Azure. Every work chat checks before a local
-test run: `ps -Ao command | grep -cE "^[^ ]*[Pp]ython[^ ]* .*run_tests_parallel"`; if it is 2 or more, send the run to
+test run: `ps -Ao command | grep -cE "^[^ ]*[Pp]ython[^ ]* [^ ]*run_tests_parallel"` (counts local runs only; a heavy probe or season run counts too); if it is 2 or more, send the run to
 Azure (`scripts/azure_worker.py run ...`) or wait.
 
 ## Resume state
