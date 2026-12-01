@@ -89,7 +89,9 @@ def available_slideshows(save: dict[str, Any]) -> list[dict[str, str]]:
     outlook_seasons = [*(store.get("outlooks") or {}), *[s for s in archived_outlook_seasons(save) if s not in (store.get("outlooks") or {})]]
     rows = [{"kind": "recap", "season": season, "label": f"{season} Year-End Recap"} for season in seasons_with_recaps]
     rows += [{"kind": "outlook", "season": season, "label": f"{season} Preseason Outlook"} for season in outlook_seasons]
-    return sorted(rows, key=lambda row: (row["season"], row["kind"] == "outlook"), reverse=True)
+    rows += [{"kind": "farewell", "season": season, "label": f"{season} Farewells"} for season in farewell_seasons(save)]
+    order = {"outlook": 2, "farewell": 1, "recap": 0}
+    return sorted(rows, key=lambda row: (row["season"], order.get(row["kind"], 0)), reverse=True)
 
 
 def outlook_due(save: dict[str, Any]) -> bool:
@@ -113,7 +115,31 @@ def pending_slideshow(save: dict[str, Any]) -> dict[str, str] | None:
         return {"kind": "recap", "season": season}
     if outlook_due(save) and f"outlook:{season}" not in seen:
         return {"kind": "outlook", "season": season}
+    if phase in FAREWELL_PHASES and f"farewell:{season}" not in seen and season in farewell_seasons(save):
+        return {"kind": "farewell", "season": season}
     return None
+
+
+# --------------------------------------------------------------------------------------------- farewells
+
+# The offseason phases after the summer's retirements, when the farewells open by themselves (once).
+FAREWELL_PHASES = {"re_signing", "free_agency"}
+
+
+def farewell_seasons(save: dict[str, Any]) -> list[str]:
+    """Seasons whose summer had send-offs (hall_of_fame.py keeps the retired greats' careers)."""
+    retirees = ((save.get("hall_of_fame") or {}).get("retirees") or {}).values()
+    return sorted({str(row.get("left")) for row in retirees if row.get("send_off") and row.get("left")}, reverse=True)
+
+
+def build_farewells(save: dict[str, Any], season: str) -> dict[str, Any] | None:
+    """One slide for each great who retired in the summer after ``season``, best careers first."""
+    from .hall_of_fame import season_send_offs
+    cards = season_send_offs(save, season)
+    if not cards:
+        return None
+    return {"kind": "farewell", "season": season, "title": f"{season} Farewells",
+            "slides": [{"key": "send_off", "title": card["name"], **card} for card in cards]}
 
 
 def mark_seen(save: dict[str, Any], kind: str, season: str) -> None:
@@ -246,6 +272,7 @@ def build_year_end_recap(canonical: dict[str, Any], save: dict[str, Any], save_p
         _safe(lambda: recap_standings_slide(context), "standings", "Final standings"),
         _safe(lambda: recap_awards_slide(context), "awards", "Awards"),
         _safe(lambda: recap_more_awards_slide(context), "more_awards", "Coach of the Year, All-Defense and All-Rookie"),
+        _safe(lambda: recap_hall_of_fame_slide(context), "hall_of_fame", "Hall of Fame"),
         _safe(lambda: recap_leaders_slide(context), "leaders", "League leaders"),
         _safe(lambda: recap_your_season_slide(context), "your_season", "Your season"),
         _safe(lambda: recap_trades_slide(context), "trades", "Biggest trades"),
@@ -254,7 +281,17 @@ def build_year_end_recap(canonical: dict[str, Any], save: dict[str, Any], save_p
         _safe(lambda: recap_look_ahead_slide(context), "look_ahead", "Looking ahead"),
     ]
     return {"kind": "recap", "season": season, "built_on": (save.get("state") or {}).get("current_date"),
-            "user_team_id": user_team_id, "title": f"{season} Year-End Recap", "slides": slides}
+            "user_team_id": user_team_id, "title": f"{season} Year-End Recap", "slides": [slide for slide in slides if slide]}
+
+
+def recap_hall_of_fame_slide(ctx: dict[str, Any]) -> dict[str, Any] | None:
+    """This summer's Hall of Fame class (HALL-OF-FAME): no slide when the class is empty."""
+    from .hall_of_fame import season_class
+    members = season_class(ctx["save"], ctx["season"])
+    if not members:
+        return None
+    year = members[0].get("inducted")
+    return {"key": "hall_of_fame", "title": f"Hall of Fame class of {year}", "members": members}
 
 
 def recap_champion_slide(ctx: dict[str, Any]) -> dict[str, Any]:
@@ -1512,6 +1549,12 @@ def ensure_year_end_recap(canonical: dict[str, Any], save: dict[str, Any], save_
     existing = stored_recap(save, season)
     if existing:
         return existing
+    # HALL-OF-FAME: the summer's class is chosen when the Finals end (it reads only players retired three or more
+    # summers ago), so the recap can announce it.
+    from .hall_of_fame import induct_class
+    end = season.split("-")[0]
+    if end.isdigit():
+        induct_class(save, int(end) + 1)
     recap = build_year_end_recap(canonical, save, save_path)
     slideshow_store(save)["recaps"][season] = recap
     return recap

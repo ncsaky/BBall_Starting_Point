@@ -1,0 +1,28 @@
+/* Players as people, slice 3: the conversation with one of your players (player-talk.js). */
+/* The window: narrower than the default, sized to the talk. */
+.modal-shell.modal-player-talk { width: min(560px, 94vw); max-width: min(560px, 94vw); }
+.pt-room { display: grid; gap: var(--gm-space-3); color: var(--gm-ink); font: var(--gm-size-row)/1.35 var(--gm-font); }
+.pt-head { display: flex; align-items: center; gap: var(--gm-space-3); }
+.pt-face { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; object-position: center top; background: var(--gm-glass-tile); }
+.pt-head b { display: block; font-size: 15px; }
+.pt-mood { display: block; color: var(--gm-ink-2); }
+.pt-mood.is-restless { color: var(--gm-warn); }
+.pt-mood.is-unhappy, .pt-mood.is-wants_out { color: var(--gm-bad); }
+.pt-thread { display: grid; gap: var(--gm-space-2); }
+.pt-msg { display: flex; }
+.pt-msg.is-you { justify-content: flex-end; }
+.pt-msg p { margin: 0; max-width: 78%; padding: var(--gm-space-2) var(--gm-space-3); border-radius: var(--gm-radius-tile); background: var(--gm-glass-tile); border: 1px solid var(--gm-line); color: var(--gm-ink); }
+.pt-msg.is-you p { background: color-mix(in srgb, var(--gm-accent) 16%, transparent); border-color: color-mix(in srgb, var(--gm-accent) 40%, transparent); }
+.pt-fair, .pt-quiet { margin: 0; color: var(--gm-ink-2); font-size: var(--gm-size-small); }
+.pt-promises { margin: 0; padding: 0; list-style: none; color: var(--gm-ink-2); font-size: var(--gm-size-small); }
+.pt-promises li::before { content: "\25C6"; margin-right: 6px; color: var(--gm-warn); }
+.pt-answers { display: grid; gap: var(--gm-space-2); }
+.pt-answers .pt-answer { justify-self: stretch; text-align: left; }
+.pt-answers .pt-answer[disabled] { opacity: .55; cursor: not-allowed; }
+.pt-minutes { display: grid; gap: 4px; }
+.pt-minutes label { display: flex; justify-content: space-between; color: var(--gm-ink-2); }
+.pt-minutes output { color: var(--gm-ink); font-weight: var(--gm-weight-bold); }
+.pt-minutes input { width: 100%; accent-color: var(--gm-accent); }
+.pt-minutes small { color: var(--gm-ink-2); font-size: var(--gm-size-small); }
+/* The page's "Talk to him" button under the mood line. */
+.approved-profile-name .player-talk-open { display: inline-flex !important; width: auto !important; max-width: 180px; min-height: 0 !important; margin-top: 4px; padding: 2px 10px !important; font-size: var(--gm-size-small); justify-self: start; align-self: start; }

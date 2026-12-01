@@ -1,8 +1,8 @@
 # Players as people: build
 
-Progress: 2/7 - slices 1 and 2 merged into main 2026-12-01; slice 3 (conversations and promises) waits for the user's go-ahead
+Progress: 3/7 - slice 3 (talking to your players, promises) built and tested; in review, not merged
 
-Owner: Claude (side session, branch `claude/practical-bouman-1acf7e`). Design: `players-as-people-design.md` (all ten choices answered 2026-11-30). User go-ahead for slice 1: 2026-11-30 ("Yes, build slice 1"); for slice 2: 2026-11-30 ("Go"). The laptop crashed during slice 2; work was recovered from disk and main (with the app.js split) merged in.
+Owner: Claude (side session, branch `claude/practical-bouman-1acf7e`). Design: `players-as-people-design.md` (all ten choices answered 2026-11-30). User go-ahead for slice 1: 2026-11-30 ("Yes, build slice 1"); for slice 2: 2026-11-30 ("Go"); for slice 3: 2026-12-01 ("Yes, start slice 3"; "Start player as people part 3"). The laptop crashed during slice 2; work was recovered from disk and main (with the app.js split) merged in.
 
 ## Slice 1: groundwork and personality (done 2026-11-30)
 
@@ -73,7 +73,49 @@ No player skipped steps in either season: sharp monthly drops only come from thi
 
 **Not on the new-save screen:** the switch lives in Settings only; it is on by default and can be flipped at any time.
 
+## Slice 3: talking to your players, and promises (built 2026-12-01, in review)
+
+**What changed for the game**
+
+- **You can answer a player who has spoken up.** "Talk to him" under his mood line on his page, or the Locker room row in the to-do list (it opens the most upset player still waiting for an answer). He says what is wrong in one line, with numbers only when they are on his side ("The coach has me down for 11 minutes. At my level I should be closer to 19."), and the game says whether his level backs him up.
+- **Answers by concern:**
+  - role: promise minutes (a slider, starting from what would satisfy him), promise a starting spot, tell him to earn it;
+  - the coach: back the coach, say you'll look into it (a promise), promise minutes;
+  - contract: open contract talks (takes you to his page), promise talks within two months, not now;
+  - the team's direction: promise help by the trade deadline (only while it is ahead), tell him it's a rebuild.
+- **A stance** ("earn it", "not now", "back the coach") costs his mood a little, nothing when his complaint isn't fair for his level. "It's a rebuild" costs almost nothing.
+- **A promise** lifts him a step down at once, and he waits to see it kept instead of climbing further.
+- **How each promise is judged:**
+  - minutes: contract talks' monthly check;
+  - starting spot: under two-thirds of his games started, two months running, breaks it;
+  - talks: kept if contract talks with him open (or he signs) by the date;
+  - help: kept if a player at a starter's level joins by the deadline;
+  - "I'll look into it": kept if the head coach changes, or he is content by season's end.
+- **Kept:** he comes down another step, his mood rises, and the news says the team kept its word.
+- **Broken:**
+  - his mood drops hard and he climbs a step at once (in public if that makes him Unhappy);
+  - every teammate's confidence in the team drops a little;
+  - his agency moves toward Strained;
+  - he won't believe that kind of promise again this season (the answer shows, greyed, with the reason).
+- **Leaving the team** ends his promises quietly.
+- **Records for later:** every kept or broken promise goes into a ledger, which the team's name as a place to play (slice 6) will read.
+- **Promise marks:** promises made in a talk carry the same diamond after his name as contract talks' promises, with the promise on hover.
+- **Not here yet:** trade requests show his line and date, but their answers (agree, talk him down, refuse) are slice 4.
+
+**Where it lives:**
+- Engine: `player_talks.py` (new: the room, answers, the new promises, daily checks, costs); `player_people.py` (a waiting player does not climb; the list of players waiting for an answer); `save.py` (the daily call, the dashboard's waiting list); `contract_talks.py` (the marks include the new promises; three lines); `app_actions.py` (two actions: read the talk, answer it).
+- Screen: `gui/player-talk.js` and `gui/player-talk.css` (new: the conversation window); `gui/app-player-card.js` (the Talk button); `gui/progress.js` (the to-do row opens it); `gui/app-modal.js` (its window size); `gui/contract-talks.js` (marks list the new promises); `gui/index.html`.
+- Tests: `tests/test_player_talks.py` (13, every promise kept and broken); `tests/player_talk.test.cjs` (2).
+
+**Checked in the game** (a Cleveland test save with two players made restless):
+- the Locker room row opens Sam Merrill's talk;
+- promising him a starting spot answers "You'll start.", lists the promise, and turns him back to Fine with a diamond on the roster;
+- Tyrese Proctor's page has the Talk button, and "Tell him to earn it" closes his talk with "He's heard you."
+- Fixed along the way: "He plays 0" in the preseason (now the coach's planned minutes), the name shown twice, a window too wide, a button running under the ratings, and a line quoting numbers that didn't support him.
+
 ## Resume state
+
+- 2026-12-01: slice 3 built on the coordinator's word; main merged in before building; tests: 13 engine, 526 browser pass, quick suite below. Board row to review; not merged.
 
 - 2026-12-01: slices 1 and 2 merged into main (full suite 2,941 pass; main's record book, awards and trade report cards merged in, then quick suite and browser tests).
 - 2026-11-30 (evening): slice 2 built, merged with main (app.js split), tuned on two hands-off seasons, tested and committed. Next: the user's go-ahead for slice 3 (conversations and promises).
