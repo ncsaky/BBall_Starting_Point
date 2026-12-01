@@ -541,6 +541,19 @@ def _inbox(save: dict[str, Any], move: Mapping[str, Any], headline: str, day: st
         items.append(item)
 
 
+def waiting_answers(save: Mapping[str, Any]) -> list[str]:
+    """Your players who have spoken up and not had an answer at their current stage (player_talks), most upset first."""
+    from .save import human_controlled_team_ids
+    if not players_speak_up(save):
+        return []
+    humans = set(human_controlled_team_ids(dict(save)))
+    ladder = (save.get(STORE_KEY) or {}).get("ladder") or {}
+    rows = [(STAGES.index(row.get("stage") or "content"), pid) for pid, row in ladder.items()
+            if row.get("team_id") in humans and (row.get("stage") or "content") != "content"
+            and row.get("answered_stage") != row.get("stage")]
+    return [pid for _stage, pid in sorted(rows, key=lambda item: (-item[0], item[1]))]
+
+
 def open_concerns(save: Mapping[str, Any]) -> int:
     """How many of the user's players have said something and are not content (the to-do list's count)."""
     from .save import human_controlled_team_ids

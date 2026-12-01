@@ -1,0 +1,95 @@
+/* Players as people, slice 3: talking to one of your players who has spoken up.
+
+   He says what is wrong in one line; you answer with a stance or a promise (player_talks.py on the server). Opened
+   from his page ("Talk to him") and from the Locker room row of the to-do list (the first player still waiting for
+   an answer). Promises made here carry the same mark beside his name as contract talks' promises. */
+(() => {
+  const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[ch]));
+  let current = null;
+
+  function markup(room) {
+    if (!room || room.status === "quiet") return `<div class="pt-room"><p class="pt-quiet">He has nothing to talk about.</p></div>`;
+    const mood = room.mood || {};
+    const word = [mood.word, mood.reason].filter(Boolean).join(" · ");
+    const face = room.headshot_url ? `<img class="pt-face" src="${esc(room.headshot_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : "";
+    const thread = (room.thread || []).map((entry) => `<div class="pt-msg is-${entry.who === "you" ? "you" : "him"}"><p>${esc(entry.text)}</p></div>`).join("");
+    const fair = room.fair?.text ? `<p class="pt-fair">${esc(room.fair.text)}</p>` : "";
+    const promises = (room.promises || []).length ? `<ul class="pt-promises">${room.promises.map((text) => `<li>${esc(text)}</li>`).join("")}</ul>` : "";
+    const answers = (room.options || []).map((option) => {
+      const slider = option.minutes ? `<div class="pt-minutes"><label for="pt-minutes">Minutes a game <output data-pt-minutes-out>${esc(option.minutes.value)}</output></label><input id="pt-minutes" type="range" data-pt-minutes min="${esc(option.minutes.min)}" max="${esc(option.minutes.max)}" step="${esc(option.minutes.step)}" value="${esc(option.minutes.value)}"><small>He plays ${esc(option.minutes.playing)} now</small></div>` : "";
+      const off = option.disabled ? ` disabled title="${esc(option.disabled)}"` : "";
+      return `${slider}<button type="button" class="ui-command pt-answer${option.kind === "promise" ? " is-promise" : ""}" data-pt-answer="${esc(option.key)}"${off}>${esc(option.label)}</button>`;
+    }).join("");
+    let foot = "";
+    if (room.status === "content") foot = `<p class="pt-quiet">He's fine for now.</p>`;
+    else if (room.answered) foot = `<p class="pt-quiet">${(room.promises || []).length ? "He'll wait and see." : "He's heard you."}</p>`;
+    return `<div class="pt-room" data-pt-player="${esc(room.player_id)}">
+      <header class="pt-head">${face}<div><b>${esc(room.name)}</b><span class="pt-mood is-${esc(room.stage || "content")}">${esc(word)}</span></div></header>
+      <div class="pt-thread">${thread}</div>${fair}${promises}
+      ${answers ? `<div class="pt-answers">${answers}</div>` : ""}${foot}
+    </div>`;
+  }
+
+  function show(room) {
+    current = room;
+    if (typeof state === "undefined" || typeof renderModal !== "function") return;
+    state.modal = {kind: "playerTalk", title: room?.name || "Player", subtitle: "", body: markup(room)};
+    renderModal();
+  }
+
+  async function open(playerId) {
+    if (!playerId || typeof action !== "function") return;
+    try {
+      show(await action("player_talk", {...savePayload(), player_id: playerId}));
+    } catch (error) {
+      if (typeof showToast === "function") showToast(error.message || String(error), true);
+    }
+  }
+
+  // The first of your players still waiting for an answer (the to-do list's Locker room row).
+  function openNext() {
+    const dash = (typeof state !== "undefined" && (state.data?.statusDashboard || state.data?.dashboard)) || {};
+    const next = (dash.locker_room_waiting || [])[0] || (dash.rotation || []).find((row) => row.mood && row.mood.stage !== "content")?.id;
+    if (next) open(next);
+  }
+
+  async function refreshAfter() {
+    try {
+      globalThis.ContractTalks?.loadPromises?.();
+      if (typeof loadDashboardSnapshot === "function" && typeof userTeam === "function") await loadDashboardSnapshot(userTeam());
+      if (typeof render === "function") render();
+    } catch { /* the marks catch up on the next refresh */ }
+  }
+
+  async function send(key) {
+    if (!current || typeof action !== "function") return;
+    const minutesInput = document.querySelector("[data-pt-minutes]");
+    const payload = {...savePayload(), player_id: current.player_id, answer: key};
+    if (key === "promise_minutes" && minutesInput) payload.minutes = Number(minutesInput.value);
+    try {
+      const room = await action("player_talk_answer", payload);
+      if (key === "open_talks" && typeof dashboardPlayerCard === "function") {
+        state.modal = null;
+        renderModal();
+        dashboardPlayerCard(current.player_id);
+      } else show(room);
+      refreshAfter();
+    } catch (error) {
+      if (typeof showToast === "function") showToast(error.message || String(error), true);
+    }
+  }
+
+  document.addEventListener("click", (event) => {
+    const answer = event.target.closest?.("[data-pt-answer]");
+    if (answer && !answer.disabled) { send(answer.dataset.ptAnswer); return; }
+    const opener = event.target.closest?.("[data-pt-open]");
+    if (opener) { event.preventDefault(); open(opener.dataset.ptOpen); }
+  });
+  document.addEventListener("input", (event) => {
+    if (!event.target.matches?.("[data-pt-minutes]")) return;
+    const out = document.querySelector("[data-pt-minutes-out]");
+    if (out) out.textContent = event.target.value;
+  });
+
+  globalThis.PlayerTalk = Object.freeze({open, openNext, markup});
+})();

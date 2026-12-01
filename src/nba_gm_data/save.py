@@ -5235,7 +5235,7 @@ def team_dashboard(
         should_write = should_write or previous_rotation_overrides != (save.get("rotation_overrides") or {})
         should_write = should_write or previous_rotation_locks != (save.get("rotation_locked_player_ids") or {})
     team = resolve_team(canonical, team_query)
-    from .player_people import mood_summary as people_mood_summary, open_concerns as people_open_concerns
+    from .player_people import mood_summary as people_mood_summary, open_concerns as people_open_concerns, waiting_answers as people_waiting_answers
     active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
     # Dashboard snapshots pass an already enriched active universe, but direct
     # dashboard refreshes (including rotation edits) start from canonical_with_save,
@@ -5352,6 +5352,7 @@ def team_dashboard(
         "record": record,
         # PLAYERS-AS-PEOPLE: how many of your players have said something and are not content (the to-do list).
         "locker_room_open": people_open_concerns(save),
+        "locker_room_waiting": people_waiting_answers(save),
         "rotation": [
             {
                 "id": player["id"],
