@@ -236,6 +236,7 @@ class TradeRequestTests(PlayerTalkTests):
         self.assertEqual((self.rest()["kind"], self.rest()["games_left"], self.rest()["reason"]),
                          ("holdout", 5, "refusing to play: wants a trade"))
         self.assertEqual(room["note"], "He is refusing to play: 5 more games.")
+        self.assertIsNone(room["fair"])
         self.assertEqual([o["key"] for o in room["options"]], ["suspend"])
         self.assertEqual(self.save["player_people"]["ladder"]["a"]["public"], True)
         # A month as a distraction: the team pays, and he sits again once the stretch is over.

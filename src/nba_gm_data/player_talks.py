@@ -211,6 +211,7 @@ def _request_room(canonical: Mapping[str, Any], save: dict[str, Any], player_id:
                   out: dict[str, Any], voiced: str, today: str) -> dict[str, Any]:
     """A trade request: agree to move him, talk him down while it is private (with a promise), or refuse him; and
     once he is refusing to play, suspend him."""
+    out["fair"] = None   # his minutes now say nothing once he is asking out (and are 0 while he refuses to play)
     out["request"] = {"by": row.get("deadline"), "public": bool(row.get("public")), "agreed": bool(row.get("agreed")),
                       "refused": bool(row.get("refused")), "toxic": bool(row.get("toxic"))}
     sitting = sitting_out(save, player_id)
