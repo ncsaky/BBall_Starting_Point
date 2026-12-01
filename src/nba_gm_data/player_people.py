@@ -280,7 +280,7 @@ SHARP_DROP = 10.0                # a concern that fell this much in a month can 
 BIG_DROP = 15.0                  # ... and this much, for a star, straight to a public trade request
 COACH_BUY_IN = 2.5               # a role complaint is about the coach when his "player buy-in" is this low (stars)
 NEW_WORDS_A_MONTH = 2            # at most this many of the user's players move up in one month; the rest wait
-EVENTS_KEPT = 600
+EVENTS_KEPT = 1500
 
 PRIVATE_LINES = {
     "role": "{name}'s agent called. He wants a bigger role.",
