@@ -165,6 +165,8 @@
       colOf({basis: 540}, card("phase-playoffs-injuries", {fill: true})))})},
     // Record Book: champions, awards, franchises, league records and your résumé from the finished seasons (record-book.js).
     {id: "record-book", group: "league", label: "Record Book", layout: () => ({full: {fits: [1180, 620], roomy: [1500, 900]}, ...row(card("record-book", {bare: true, fill: true}))})},
+    // Executives: the league's general managers as people, candidates, changes, Executive of the Year (executives.js).
+    {id: "executives", group: "league", label: "Executives", layout: () => ({full: {fits: [1180, 620], roomy: [1500, 900]}, ...row(card("executives", {bare: true, fill: true}))})},
   ];
 
   const phaseHasGames = () => {

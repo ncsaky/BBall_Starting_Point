@@ -212,7 +212,17 @@ def traits_view(save: dict[str, Any]) -> dict[str, dict[str, Any]]:
         return {}
     from .save import season_start_year_from_date
     current = str((save.get("state") or {}).get("current_date") or "")
-    return drifted(stored, season_start_year_from_date(current) if current else None)
+    rows = drifted(stored, season_start_year_from_date(current) if current else None)
+    seats = ((save.get("general_managers") or {}).get("hot_seats") or {}) if isinstance(save.get("general_managers"), dict) else {}
+    if seats:
+        # OWNER-JOB-REPUTATION step 6: a general manager on the hot seat trades by his composure.
+        from .general_managers import apply_pressure, pressure_for
+        rows = dict(rows)
+        for team_id in seats:
+            seat = pressure_for(save, team_id)
+            if seat and team_id in rows:
+                rows[team_id] = apply_pressure(rows[team_id], seat)
+    return rows
 
 
 def office(canonical: dict[str, Any], team_id: str) -> dict[str, Any] | None:
@@ -399,6 +409,9 @@ def personality_terms(canonical: dict[str, Any], team_id: str, incoming: list[di
     terms = []
     stance = _stance(canonical, team_id)
     window = WINDOW_FACTOR.get(stance, 0.0)
+    pressure = row.get("pressure") or {}
+    if pressure.get("style") == "desperate":
+        window = max(window, 0.6 * float(pressure.get("level") or 0.0))   # a desperate GM goes for it anyway
     level = urgency_level(row)
     # 1. Win-now urgency: a premium for players who help now, while the window is open.
     if window > 0 and level != 0:
@@ -409,6 +422,10 @@ def personality_terms(canonical: dict[str, Any], team_id: str, incoming: list[di
             if level > 0:
                 points = min(URGENCY_CAP, level * URGENCY_RATE * help_now * window)
                 text = f"{abbrev}'s win-now urgency: it pays a premium while its window is open"
+                if pressure.get("style") == "desperate":
+                    text = f"{abbrev}'s general manager is under pressure to win now: he pays a premium for help"
+                elif pressure.get("style") == "decisive":
+                    text = f"{abbrev}'s general manager, under pressure, moves decisively for help now"
             else:
                 points = max(-URGENCY_CAP / 2, level * URGENCY_LOW_RATE * help_now * window)
                 text = f"{abbrev} is in no hurry: it will not pay up for help now"
