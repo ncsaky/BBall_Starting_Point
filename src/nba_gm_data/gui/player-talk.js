@@ -16,12 +16,12 @@
     const fair = room.fair?.text ? `<p class="pt-fair">${esc(room.fair.text)}</p>` : "";
     const promises = (room.promises || []).length ? `<ul class="pt-promises">${room.promises.map((text) => `<li>${esc(text)}</li>`).join("")}</ul>` : "";
     const answers = (room.options || []).map((option) => {
-      const slider = option.minutes ? `<div class="pt-minutes"><label for="pt-minutes">Minutes a game <output data-pt-minutes-out>${esc(option.minutes.value)}</output></label><input id="pt-minutes" type="range" data-pt-minutes min="${esc(option.minutes.min)}" max="${esc(option.minutes.max)}" step="${esc(option.minutes.step)}" value="${esc(option.minutes.value)}"><small>He plays ${esc(option.minutes.playing)} now</small></div>` : "";
+      const slider = option.minutes ? `<div class="pt-minutes"><label for="pt-minutes">Minutes a game <output data-pt-minutes-out>${esc(option.minutes.value)}</output></label><input id="pt-minutes" type="range" data-pt-minutes min="${esc(option.minutes.min)}" max="${esc(option.minutes.max)}" step="${esc(option.minutes.step)}" value="${esc(option.minutes.value)}"><small>${option.minutes.played === false ? "The coach has him down for" : "He plays"} ${esc(Math.round(option.minutes.playing))} now</small></div>` : "";
       const off = option.disabled ? ` disabled title="${esc(option.disabled)}"` : "";
       return `${slider}<button type="button" class="ui-command pt-answer${option.kind === "promise" ? " is-promise" : ""}" data-pt-answer="${esc(option.key)}"${off}>${esc(option.label)}</button>`;
     }).join("");
     let foot = "";
-    if (room.status === "content") foot = `<p class="pt-quiet">He's fine for now.</p>`;
+    if (room.status === "content") foot = `<p class="pt-quiet">${(room.promises || []).length ? "He'll wait and see." : "He's fine for now."}</p>`;
     else if (room.answered) foot = `<p class="pt-quiet">${(room.promises || []).length ? "He'll wait and see." : "He's heard you."}</p>`;
     return `<div class="pt-room" data-pt-player="${esc(room.player_id)}">
       <header class="pt-head">${face}<div><b>${esc(room.name)}</b><span class="pt-mood is-${esc(room.stage || "content")}">${esc(word)}</span></div></header>
@@ -33,7 +33,7 @@
   function show(room) {
     current = room;
     if (typeof state === "undefined" || typeof renderModal !== "function") return;
-    state.modal = {kind: "playerTalk", title: room?.name || "Player", subtitle: "", body: markup(room)};
+    state.modal = {kind: "playerTalk", title: "Locker room", subtitle: "", body: markup(room)};
     renderModal();
   }
 

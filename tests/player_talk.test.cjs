@@ -46,7 +46,8 @@ test('after an answer: the thread, his promises and a short closing line', () =>
   const html = talk.markup(answered);
   assert.match(html, /class="pt-msg is-you"><p>You&#39;ll start.<\/p>/);
   assert.match(html, /<ul class="pt-promises"><li>You promised him a starting spot<\/li><\/ul>/);
-  assert.match(html, /He's fine for now./);
+  assert.match(html, /He'll wait and see./, 'a promise is still open');
+  assert.match(talk.markup(room({options: [], status: 'content', stage: 'content'})), /He's fine for now./);
   assert.match(talk.markup(room({options: [], answered: true})), /He's heard you./);
   assert.match(talk.markup({status: 'quiet'}), /He has nothing to talk about./);
 });

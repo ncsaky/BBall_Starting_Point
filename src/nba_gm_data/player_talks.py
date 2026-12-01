@@ -91,6 +91,20 @@ def _season_line(save: Mapping[str, Any], player_id: str) -> tuple[float, int, i
     return (float(stats.get("minutes") or 0.0) / games if games else 0.0), games, int(stats.get("games_started") or 0)
 
 
+MIN_GAMES_FOR_LINE = 3           # fewer games than this and he talks about the coach's plan instead
+
+
+def _minutes_now(canonical: Mapping[str, Any], save: Mapping[str, Any], player_id: str) -> tuple[float, bool]:
+    """His minutes a game this season, or the coach's planned minutes before he has played a few games.
+    Returns (minutes, played)."""
+    mpg, games, _starts = _season_line(save, player_id)
+    if games >= MIN_GAMES_FOR_LINE:
+        return mpg, True
+    from .save import display_minutes_projection
+    player = next((p for p in canonical.get("players", []) or [] if str(p.get("id")) == str(player_id)), {})
+    return float(display_minutes_projection(player)), False
+
+
 def live_promises(save: Mapping[str, Any], player_id: str | None = None) -> list[dict[str, Any]]:
     return [p for p in ((save.get(ct.BOOK_KEY) or {}).get("promises") or [])
             if p.get("status") == "live" and (player_id is None or str(p.get("player_id")) == str(player_id))]
@@ -107,15 +121,17 @@ def _deadline(today: str) -> str:
     return trade_deadline_date(year if month >= 7 else year - 1)
 
 
-def _opening_line(save: Mapping[str, Any], player: Mapping[str, Any], row: Mapping[str, Any], today: str) -> str:
+def _opening_line(canonical: Mapping[str, Any], save: Mapping[str, Any], player: Mapping[str, Any],
+                  row: Mapping[str, Any], today: str) -> str:
     voiced = row.get("voiced") or row.get("concern") or "role"
     if row.get("stage") == "wants_out":
         return f"I want to be traded by {_long_date(str(row.get('deadline') or today))}."
-    mpg, games, _starts = _season_line(save, player["id"])
+    minutes, played = _minutes_now(canonical, save, player["id"])
     expected = expected_minutes(save, player["id"])
     if voiced == "role":
-        if games and expected:
-            return f"I'm playing {mpg:.0f} minutes a game. At my level I should be closer to {expected:.0f}."
+        if expected and expected - minutes >= 2.0:   # he only quotes the numbers when they are on his side
+            now = f"I'm playing {minutes:.0f} minutes a game." if played else f"The coach has me down for {minutes:.0f} minutes."
+            return f"{now} At my level I should be closer to {expected:.0f}."
         return "I want a bigger role."
     if voiced == "coach":
         return "The coach doesn't trust me. I need someone to look at how I'm being used."
@@ -128,16 +144,16 @@ def _opening_line(save: Mapping[str, Any], player: Mapping[str, Any], row: Mappi
     return "I want to know the plan. Are we trying to win?"
 
 
-def _fair(save: Mapping[str, Any], player_id: str, voiced: str) -> dict[str, Any] | None:
+def _fair(canonical: Mapping[str, Any], save: Mapping[str, Any], player_id: str, voiced: str) -> dict[str, Any] | None:
     """For a role complaint: does his level back it up (minutes he plays against minutes his level earns)?"""
     if voiced not in ("role", "coach"):
         return None
-    mpg, games, _ = _season_line(save, player_id)
+    mpg, played = _minutes_now(canonical, save, player_id)
     expected = expected_minutes(save, player_id)
-    if not games or expected is None:
+    if expected is None:
         return None
     fair = expected - mpg >= FAIR_GAP
-    text = (f"Players at his level play about {expected:.0f} minutes; he plays {mpg:.0f}."
+    text = (f"Players at his level play about {expected:.0f} minutes; he {'plays' if played else 'is down for'} {mpg:.0f}."
             + (" He has a point." if fair else " His level doesn't back him up."))
     return {"fair": fair, "text": text}
 
@@ -161,9 +177,9 @@ def talk_room(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str
         out["status"] = "content"
         return out
     if not out["thread"] or out["thread"][-1].get("stage") != stage:
-        out["thread"].append({"who": "him", "text": _opening_line(save, player, row, today), "date": row.get("since"),
+        out["thread"].append({"who": "him", "text": _opening_line(canonical, save, player, row, today), "date": row.get("since"),
                               "stage": stage})
-    out["fair"] = _fair(save, player_id, voiced)
+    out["fair"] = _fair(canonical, save, player_id, voiced)
     out["answered"] = row.get("answered_stage") == stage
     if stage == "wants_out" or out["answered"]:
         return out
@@ -177,12 +193,12 @@ def talk_room(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str
         if spec.get("promise") and _distrusts(save, player_id, spec["promise"], today):
             option["disabled"] = "He won't believe that again this season."
         if key == "promise_minutes":
-            mpg, _g, _s = _season_line(save, player_id)
+            mpg, played = _minutes_now(canonical, save, player_id)
             expected = expected_minutes(save, player_id) or 0.0
             low, high = ct.MINUTES_LIMITS["min"], ct.MINUTES_LIMITS["max"]
             suggest = int(min(high, max(low, round(max(mpg + 4.0, expected) / 2.0) * 2)))
             option["minutes"] = {"min": low, "max": high, "step": ct.MINUTES_LIMITS["step"], "value": suggest,
-                                 "playing": round(mpg, 1)}
+                                 "playing": round(mpg, 1), "played": played}
         out["options"].append(option)
     return out
 
