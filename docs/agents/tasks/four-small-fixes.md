@@ -13,8 +13,11 @@ untouched; Stage 2 untouched.
 
 ## Resume state
 
-- All four fixes are committed and marked `review` on the board. Nothing left to do here but the coordinator's review
-  and merge.
+- All four fixes are committed and marked `review` on the board. Nothing left but the coordinator's review and merge.
+- Final quick run with browser tests (04:20, all four fixes in): 2,828 Python tests, 0 failures, 80 skipped; browser
+  tests all passed. **The full suite has not been run** (190 slow tests left out).
+- Merging: one expected conflict in `gui/index.html` (cache-version lines). Take our `app-clipboard.js` version, the
+  newer `app-player-card.js` one, and a fresh version for `progress.js` (both sides changed that file).
 
 ## 1. Overtime box-score lines (done)
 
