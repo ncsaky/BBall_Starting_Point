@@ -1672,6 +1672,9 @@ def apply_trade_to_state(
         broken = break_promises_for_trade(save, proposal.get("proposal") or proposal, date, canonical)
         if broken:
             result["promises_broken"] = broken
+    if result.get("status") == "applied" and proposal and save.get("owner_job"):
+        from .owner import note_trade   # OWNER-JOB-REPUTATION: trading the owner's favourite
+        note_trade(save, proposal)
     if proposal and proposal.get("market_deal"):
         from .trade_market import note_market_execution
         note_market_execution(save, proposal, result, date)

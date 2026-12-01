@@ -1,0 +1,226 @@
+"""Your owner, the job-security meter, being fired and hired again (OWNER-JOB-REPUTATION steps 4 and 5)."""
+
+from __future__ import annotations
+
+import os
+import unittest
+from unittest import mock
+
+from nba_gm_data import general_managers as gm
+from nba_gm_data import job_market, owner
+from nba_gm_data.save import human_controlled_team_ids
+
+from tests.test_general_managers import TEAMS, league_save
+
+
+def started(meter: float = 60.0, plan: str = "playoffs") -> dict:
+    save = league_save()
+    gm.ensure_general_managers(save, {"teams": TEAMS})
+    save["owner_confidence"] = {"team_bos": meter}
+    state = owner.job(save)
+    state["protected_until"] = "2025-26"
+    state["plans"]["2026-27"] = {"season": "2026-27", "team_id": "team_bos", "expected_wins": 45.0, "chosen": plan,
+                                 "chosen_by": "user", "options": [{"id": plan}], "money_line": None, "ask": None,
+                                 "owner": {"favourites": [{"player_id": "p_star", "name": "Star Player", "why": "a franchise icon"}]},
+                                 "result": None}
+    return save
+
+
+class OwnerTests(unittest.TestCase):
+    def setUp(self):
+        self._env = mock.patch.dict(os.environ, {"NBA_GM_SAVE_ENGINE": ""})
+        self._env.start()
+
+    def tearDown(self):
+        self._env.stop()
+
+    def test_plans_follow_the_roster_and_the_owner(self):
+        patient = {"patience": 70.0}
+        impatient = {"patience": 30.0}
+        self.assertEqual(owner.offered_plans(61, "peak", impatient), ["title", "conference_finals"])
+        self.assertIn("develop", owner.offered_plans(36, "rebuilding", patient))
+        self.assertNotIn("develop", owner.offered_plans(36, "middle", {"patience": 50.0}))
+        self.assertEqual(owner.offered_plans(28, "rebuilding", impatient), ["play_in", "wins"])
+
+    def test_off_switch_and_todays_engine(self):
+        save = started()
+        save["game_settings"] = {"owner_job": False}
+        self.assertFalse(owner.enabled(save))
+        self.assertIsNone(owner.move_meter(save, -20, "test", "test"))
+        save = started()
+        save["meta"]["game_engine"] = "current"
+        self.assertFalse(owner.enabled(save))
+
+    def test_meter_stages_are_announced_and_an_ultimatum_names_its_condition(self):
+        save = started(meter=50.0)
+        owner.move_meter(save, -10, "bad month", "month")
+        self.assertEqual(owner.job(save)["stage"], "review")
+        owner.move_meter(save, -15, "worse month", "month")
+        state = owner.job(save)
+        self.assertEqual(state["stage"], "ultimatum")
+        self.assertEqual(state["ultimatum"]["target"], "Make the playoffs")
+        self.assertTrue(any("Ultimatum" in n["headline"] for n in save["news_items"]))
+
+    def test_a_protected_season_never_reaches_the_ultimatum(self):
+        save = started(meter=40.0)
+        owner.job(save)["protected_until"] = "2026-27"
+        owner.move_meter(save, -40, "collapse", "month")
+        self.assertGreaterEqual(owner.meter(save), owner.REVIEW)
+        self.assertNotEqual(owner.job(save)["stage"], "ultimatum")
+
+    def test_trading_the_favourite_costs_standing_unless_the_return_is_strong(self):
+        save = started(meter=60.0)
+        owner.favourite_traded(save, ["p_star"], 50.0, 70.0)
+        self.assertEqual(owner.meter(save), 60.0)
+        owner.favourite_traded(save, ["p_star"], 50.0, 40.0)
+        self.assertLess(owner.meter(save), 60.0)
+
+    def test_missing_the_ultimatum_gets_you_fired_and_the_team_becomes_an_ai_team(self):
+        save = started(meter=20.0)
+        state = owner.job(save)
+        state["stage"] = "ultimatum"
+        state["ultimatum"] = {"issued": "2026-12-01", "season": "2026-27", "target": "Make the playoffs",
+                              "judged_by": "playoffs", "value": 1}
+        save["rotation_overrides"] = {"team_bos": {"p1": 30}}
+        save["team_trade_wants"] = {"team_bos": {"need": "guard"}}
+        save["user_trade_offers"] = [{"id": "offer", "status": "pending", "to_team_id": "team_bos"}]
+        result = owner.season_end({"teams": TEAMS}, save)
+        self.assertEqual(result["fired"]["status"], "fired")
+        self.assertTrue(save["meta"]["out_of_work"])
+        self.assertNotIn("team_bos", human_controlled_team_ids(save))
+        self.assertNotIn("team_bos", save["rotation_overrides"])
+        self.assertNotIn("team_bos", save["team_trade_wants"])
+        self.assertEqual(save["user_trade_offers"], [])
+        self.assertNotEqual(save[gm.STORE]["teams"].get("team_bos"), gm.USER_PERSON_ID)
+        self.assertIsNotNone(save[gm.STORE]["teams"].get("team_bos"))        # a new general manager took over
+
+    def test_never_fired_without_an_ultimatum(self):
+        save = started(meter=31.0)
+        result = owner.season_end({"teams": TEAMS}, save)
+        self.assertIsNone(result["fired"])
+        self.assertFalse(save["meta"].get("out_of_work"))
+
+
+class JobMarketTests(unittest.TestCase):
+    def setUp(self):
+        self._env = mock.patch.dict(os.environ, {"NBA_GM_SAVE_ENGINE": ""})
+        self._env.start()
+
+    def tearDown(self):
+        self._env.stop()
+
+    def fired(self) -> dict:
+        save = started()
+        job_market.user_fired({"teams": TEAMS}, save, "test")
+        return save
+
+    def test_offers_follow_reputation_and_the_floor_guarantees_one(self):
+        save = self.fired()
+        with mock.patch.object(job_market, "team_bar", return_value=90.0):
+            self.assertEqual(job_market.consider_openings(save, ["team_sac"]), [])
+            save["meta"]["out_of_work"]["since"] = "2026-01-01"           # out of work for well over a year
+            self.assertEqual(job_market.consider_openings(save, ["team_sac"]), ["team_sac"])
+        with mock.patch.object(job_market, "team_bar", return_value=10.0):
+            self.assertEqual(job_market.consider_openings(save, ["team_mia"]), ["team_mia"])
+
+    def test_accepting_an_offer_points_the_save_at_the_new_team(self):
+        save = self.fired()
+        with mock.patch.object(job_market, "team_bar", return_value=10.0):
+            job_market.consider_openings(save, ["team_sac"])
+        old_gm = save[gm.STORE]["teams"].get("team_sac")
+        result = job_market.answer_offer({"teams": TEAMS}, save, "team_sac", True)
+        self.assertEqual(result["status"], "hired")
+        self.assertEqual(save["meta"]["user_team_id"], "team_sac")
+        self.assertNotIn("out_of_work", save["meta"])
+        self.assertIn("team_sac", human_controlled_team_ids(save))
+        self.assertEqual(save[gm.STORE]["teams"]["team_sac"], gm.USER_PERSON_ID)
+        if old_gm:
+            self.assertEqual(save[gm.STORE]["people"][old_gm]["status"], "available")
+        self.assertEqual(save["owner_confidence"]["team_sac"], owner.START_METER)
+        self.assertEqual(owner.job(save)["stage"], "secure")
+
+    def test_an_unanswered_offer_expires_and_the_team_hires_elsewhere(self):
+        save = self.fired()
+        with mock.patch.object(job_market, "team_bar", return_value=10.0):
+            job_market.consider_openings(save, ["team_sac"])
+        save[gm.STORE]["teams"].pop("team_sac", None)
+        save["state"]["current_date"] = "2027-07-30"
+        job_market.daily_check({"teams": TEAMS}, save)
+        self.assertEqual(save["meta"]["out_of_work"]["offers"][0]["status"], "expired")
+        self.assertIn("team_sac", save[gm.STORE]["teams"])
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class SummerOrderTests(unittest.TestCase):
+    def setUp(self):
+        self._env = mock.patch.dict(os.environ, {"NBA_GM_SAVE_ENGINE": ""})
+        self._env.start()
+
+    def tearDown(self):
+        self._env.stop()
+
+    def test_fired_at_seasons_end_you_hear_about_this_summers_openings(self):
+        save = started(meter=20.0)
+        state = owner.job(save)
+        state["stage"] = "ultimatum"
+        state["ultimatum"] = {"issued": "2026-12-01", "season": "2026-27", "target": "Make the playoffs",
+                              "judged_by": "playoffs", "value": 1}
+        canonical = {"teams": TEAMS}
+        with mock.patch.object(gm, "firing_chance", side_effect=lambda gap, **k: 1.0 if gap < -20 else 0.0), \
+                mock.patch.object(gm, "retire_chance", return_value=0.0), \
+                mock.patch.object(job_market, "team_bar", return_value=10.0):
+            gm.season_review(canonical, save, 7, between=lambda: owner.season_end(canonical, save))
+        offers = save["meta"]["out_of_work"]["offers"]
+        self.assertEqual([o["team_id"] for o in offers], ["team_sac"])
+        self.assertNotIn("team_sac", save[gm.STORE]["teams"])        # waiting for your answer
+        bos = save[gm.STORE]["teams"]["team_bos"]                     # your old job went to someone, who kept it
+        self.assertNotEqual(bos, gm.USER_PERSON_ID)
+        you = save[gm.STORE]["people"][gm.USER_PERSON_ID]
+        self.assertEqual(you["record"][-1]["team_id"], "team_bos")    # your last season counts in your record
+
+
+class BetweenJobsQuietTests(unittest.TestCase):
+    def test_no_press_conferences_or_roster_reminders_for_the_old_team(self):
+        from nba_gm_data.save import queue_aggregated_press_event
+        save = league_save()
+        save["meta"]["out_of_work"] = {"since": "2027-01-12", "from_team_id": "team_bos", "offers": []}
+        self.assertIsNone(queue_aggregated_press_event(save, "trade", "BOS trades a guard", ["team_bos"]))
+        self.assertEqual(save.get("pending_press_events") or [], [])
+
+
+class PlanAndOfferFixTests(unittest.TestCase):
+    """Found by the career run (scripts/probe_owner_career.py, 2026-12-01)."""
+
+    def setUp(self):
+        self._env = mock.patch.dict(os.environ, {"NBA_GM_SAVE_ENGINE": ""})
+        self._env.start()
+
+    def tearDown(self):
+        self._env.stop()
+
+    def test_a_weak_team_is_asked_to_beat_its_forecast_not_to_reach_the_play_in(self):
+        self.assertEqual(owner.offered_plans(30, "middle", {"patience": 30.0}), ["play_in", "wins"])
+        self.assertEqual(owner.offered_plans(30, "middle", {"patience": 50.0}), ["wins", "develop"])
+        option = owner.make_option("wins", 30.2)
+        self.assertEqual((option["label"], option["value"]), ("Win at least 33 games", 33))
+
+    def test_one_missed_season_moves_you_about_one_stage(self):
+        save = started(meter=46.0, plan="play_in")
+        save["team_records"]["team_bos"] = {"wins": 35, "losses": 47}
+        save["playoff_state"]["series"] = []
+        owner.season_end({"teams": TEAMS}, save)
+        self.assertEqual(owner.job(save)["stage"], "review")
+
+    def test_accepting_one_offer_releases_the_other_waiting_jobs(self):
+        save = started()
+        job_market.user_fired({"teams": TEAMS}, save, "test")
+        for team_id in ("team_sac", "team_mia"):
+            save[gm.STORE]["teams"].pop(team_id, None)
+        with mock.patch.object(job_market, "team_bar", return_value=10.0):
+            job_market.consider_openings(save, ["team_sac", "team_mia"])
+        job_market.answer_offer({"teams": TEAMS}, save, "team_sac", True)
+        self.assertIn("team_mia", save[gm.STORE]["teams"])
+        self.assertNotEqual(save[gm.STORE]["teams"]["team_mia"], gm.USER_PERSON_ID)

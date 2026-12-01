@@ -10,9 +10,10 @@
    nothing invented. app.js only draws the empty panel (.season-record-panel); this file fills it. */
 (() => {
   "use strict";
-  const VIEWS = [["champions", "Champions"], ["awards", "Awards"], ["franchises", "Franchises"], ["league", "League Records"], ["resume", "Your Résumé"]];
+  const VIEWS = [["champions", "Champions"], ["awards", "Awards"], ["franchises", "Franchises"], ["league", "League Records"], ["hall", "Hall of Fame"], ["resume", "Your Résumé"]];
+  const HALL_VIEWS = [["members", "Inductees"], ["farewells", "Farewells"], ["waiting", "Waiting"]];
   const LIMIT = 10;
-  const ui = {view: "champions", award: "", team: "", leaders: "career", sorts: {}};
+  const ui = {view: "champions", award: "", team: "", leaders: "career", hall: "members", sorts: {}};
   let book = null;
   let bookKey = "";
   let asking = false;
@@ -127,6 +128,17 @@
     "league-best": () => [teamCol(), seasonCol, recordCol, resultCol],
     "league-worst": () => [teamCol(), seasonCol, recordCol, resultCol],
     "resume-seasons": () => [seasonCol, recordCol, seedCol, resultCol],
+    "hall-waiting": () => [
+      {key: "name", label: "Player", type: "text", name: true, value: (row) => row.name, cell: (row) => person(row.player_id, row.name, {abbrev: row.teams?.[0]?.abbrev}, "retired")},
+      {key: "last", label: "Last season", type: "text", first: "desc", value: (row) => row.last, cell: (row) => esc(row.last), width: 96},
+      {key: "eligible", label: "Eligible", first: "asc", value: (row) => row.eligible, cell: (row) => esc(row.eligible), width: 76},
+      {key: "allnba", label: "All-NBA", value: (row) => row.all_nba, cell: (row) => number(row.all_nba), width: 70},
+      {key: "titles", label: "Titles", value: (row) => (row.titles || []).length, cell: (row) => number((row.titles || []).length), width: 60},
+      {key: "games", label: "G", value: (row) => row.games, cell: (row) => number(row.games), width: 60},
+      {key: "pts", label: "PTS", value: (row) => row.per_game?.ppg, cell: (row) => average(row.per_game?.ppg), width: 52},
+      {key: "reb", label: "REB", value: (row) => row.per_game?.rpg, cell: (row) => average(row.per_game?.rpg), width: 52},
+      {key: "ast", label: "AST", value: (row) => row.per_game?.apg, cell: (row) => average(row.per_game?.apg), width: 52},
+    ],
     "resume-awards": () => [
       seasonCol,
       {key: "award", label: "Award", type: "text", value: (row) => row.label, cell: (row) => esc(row.label), width: 220},
@@ -213,7 +225,43 @@
     </div>`;
   }
 
-  const VIEW_MARKUP = {champions: championsView, awards: awardsView, franchises: franchisesView, league: leagueView, resume: resumeView};
+  // HALL-OF-FAME: the classes (plaques by year, newest first), the retired greats' farewells, and who is waiting.
+  // A plaque opens that player's farewell card.
+  function hallView() {
+    const hall = book.hall_of_fame || {};
+    const rules = hall.rules || {};
+    const bar = `<div class="rb-bar">${pills("hall", HALL_VIEWS, ui.hall)}</div>`;
+    const plaques = (rows) => `<div class="rb-plaques">${rows.map((row) => globalThis.SendOff?.plaque(row) || "").join("")}</div>`;
+    if (ui.hall === "farewells") {
+      const bySummer = new Map();
+      for (const row of hall.send_offs || []) { if (!bySummer.has(row.left)) bySummer.set(row.left, []); bySummer.get(row.left).push(row); }
+      const body = [...bySummer].map(([season, rows]) => section(`Summer ${String(Number(String(season).slice(0, 4)) + 1)}`, plaques(rows))).join("");
+      return `${bar}<div class="rb-hall is-scroll">${body || `<p class="rb-none">No great has retired yet.</p>`}</div>`;
+    }
+    if (ui.hall === "waiting") {
+      const rows = hall.waiting || [];
+      return `${bar}${rows.length ? section("", table("hall-waiting", TABLES["hall-waiting"](), rows, {sort: {key: "eligible", direction: "asc"}}), " is-fill is-scroll") : `<p class="rb-none">No one is waiting for a vote.</p>`}`;
+    }
+    const body = (hall.classes || []).map((row) => section(`Class of ${row.year}`, plaques(row.members))).join("");
+    const none = `<p class="rb-none">No one has been inducted yet. A retired player can be voted in ${esc(rules.wait_seasons ?? 3)} seasons after his last.</p>`;
+    return `${bar}<div class="rb-hall is-scroll">${body || none}</div>`;
+  }
+
+  // A plaque opens the farewell card of that career (the slideshow window, one slide per player of that group).
+  function openFarewell(playerId) {
+    const hall = book?.hall_of_fame || {};
+    const all = [...(hall.classes || []).flatMap((row) => row.members), ...(hall.send_offs || [])];
+    const row = all.find((item) => item.player_id === playerId);
+    if (!row || !globalThis.SeasonSlideshow) return;
+    const group = ui.hall === "farewells" ? (hall.send_offs || []).filter((item) => item.left === row.left)
+      : (hall.classes || []).find((item) => item.members.some((member) => member.player_id === playerId))?.members || [row];
+    const faces = book.faces || {};
+    const slides = group.map((item) => ({key: "send_off", title: item.name, ...item, headshot_url: item.headshot_url || faces[item.player_id]}));
+    const label = ui.hall === "farewells" ? (row.left || "") : `Class of ${row.inducted || ""}`;
+    globalThis.SeasonSlideshow.present({kind: "farewell", season: label, slides}, {startAt: Math.max(0, group.indexOf(row))});
+  }
+
+  const VIEW_MARKUP = {champions: championsView, awards: awardsView, franchises: franchisesView, league: leagueView, hall: hallView, resume: resumeView};
 
   function markup() {
     const st = app();
@@ -246,6 +294,7 @@
       if (!result || keyOf(app()) !== key) return;
       book = result;
       bookKey = key;
+      globalThis.RecordBookFaces = result.faces || {};
       if (!ui.team) ui.team = String(result.user_team_id || "");
     }).catch(() => { failedKey = key; }).finally(() => { asking = false; paint(); });
   }
@@ -257,6 +306,10 @@
       if (view) { ui.view = view.dataset.rbView; paint(); return; }
       const award = hit("data-rb-award");
       if (award) { ui.award = award.dataset.rbAward; paint(); return; }
+      const hallPick = hit("data-rb-hall");
+      if (hallPick) { ui.hall = hallPick.dataset.rbHall; paint(); return; }
+      const plaque = event.target.closest?.(".rb [data-so-open]");
+      if (plaque) { openFarewell(plaque.dataset.soOpen); return; }
       const leaders = hit("data-rb-leaders");
       if (leaders) { ui.leaders = leaders.dataset.rbLeaders; paint(); return; }
       const club = hit("data-rb-franchise");

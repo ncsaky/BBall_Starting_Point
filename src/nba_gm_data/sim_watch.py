@@ -113,7 +113,16 @@ def offer_notice(save: dict[str, Any], offer: dict[str, Any]) -> dict[str, Any]:
         from .transactions import trade_team_ids
         others = sorted(team for team in trade_team_ids(offer) if team != user)
         partner = others[0] if others else None
-    return {"id": _offer_id(offer), "team_id": partner, "gets": gets, "gives": gives}
+    notice = {"id": _offer_id(offer), "team_id": partner, "gets": gets, "gives": gives}
+    # TRADE-TALKS: an offer about one player opens as a conversation, so the notice names him, not a full deal.
+    from .trade_talks import subject_id, talk_kind
+    kind = talk_kind(offer, user)
+    if kind:
+        subject = subject_id(offer)
+        assets = (proposal.get("from_assets") or [])
+        name = next((_asset_name(a) for a in assets if str(a.get("id")) == subject), "a player")
+        notice.update(talk=kind, player=name)
+    return notice
 
 
 def start_watching_offers(save: dict[str, Any]) -> None:
@@ -134,10 +143,11 @@ def report_new_offers(save: dict[str, Any]) -> None:
         return
     state["offers"].update(_offer_id(offer) for offer in fresh)
     try:
-        from .transactions import trade_offer_fingerprint
+        from .trade_talks import group_key
 
         notices = [offer_notice(save, offer) for offer in fresh]
-        count = len({trade_offer_fingerprint(offer) for offer in pending})
+        user = (save.get("meta") or {}).get("user_team_id")
+        count = len({group_key(offer, user) for offer in pending})
     except Exception:
         return   # a notice that cannot be written must not stop the sim
     emit_progress(save, "offers", offers=notices, offer_count=count)

@@ -1,0 +1,23 @@
+/* trade-talks.css: an AI team's offer as a short conversation (trade-talks.js). The card is an incoming-offer card;
+   these rules add the thread (their lines left with the team logo, yours right in the accent tint, as in contract
+   talks), the players they asked about, and the row of moves. */
+body.unified-terminal-ui .trade-talk .incoming-offer-heading > div { display: flex; align-items: center; gap: 8px; }
+body.unified-terminal-ui .trade-talk .incoming-offer-heading .tt-logo { width: 22px; height: 22px; object-fit: contain; }
+body.unified-terminal-ui .trade-talk .tt-chip { padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: var(--gm-weight-bold, 700); color: var(--gm-ink, #1d2a33); background: color-mix(in srgb, var(--gm-ink, #1d2a33) 8%, transparent); white-space: nowrap; }
+body.unified-terminal-ui .trade-talk .tt-chip.is-final { background: color-mix(in srgb, #c9733b 22%, transparent); }
+
+body.unified-terminal-ui .trade-talk .tt-thread { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; }
+body.unified-terminal-ui .trade-talk .tt-line { display: flex; align-items: flex-end; gap: 6px; }
+body.unified-terminal-ui .trade-talk .tt-line.is-you { justify-content: flex-end; }
+body.unified-terminal-ui .trade-talk .tt-who { flex: none; width: 22px; height: 22px; display: grid; place-items: center; font-size: 10px; font-weight: var(--gm-weight-bold, 700); color: var(--gm-ink-2, #5b6874); }
+body.unified-terminal-ui .trade-talk .tt-who .tt-logo { width: 22px; height: 22px; object-fit: contain; }
+body.unified-terminal-ui .trade-talk .tt-bubble { margin: 0; max-width: 78%; padding: 6px 10px; border-radius: 12px; font-size: 12.5px; line-height: 1.35; color: var(--gm-ink, #1d2a33); background: var(--gm-glass-tile, #ffffff); border: 1px solid var(--gm-line, #dfe5ea); }
+body.unified-terminal-ui .trade-talk .tt-line.is-you .tt-bubble { background: color-mix(in srgb, var(--gm-accent, #2f6fb3) 16%, transparent); border-color: color-mix(in srgb, var(--gm-accent, #2f6fb3) 40%, transparent); }
+body.unified-terminal-ui .trade-talk .tt-earlier > summary { cursor: pointer; font-size: 11px; color: var(--gm-ink-2, #5b6874); margin-bottom: 4px; }
+body.unified-terminal-ui .trade-talk .tt-earlier[open] { display: flex; flex-direction: column; gap: 6px; }
+
+body.unified-terminal-ui .trade-talk .tt-options { margin: 0; padding: 0 10px 6px; list-style: none; overflow: visible; }
+body.unified-terminal-ui .trade-talk .tt-insights { border-top: 1px solid var(--gm-line-row, #dfe5ea); padding: 0 10px; }
+body.unified-terminal-ui .trade-talk .tt-moves { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; padding: 6px 10px 8px; border-top: 1px solid var(--gm-line-row, #dfe5ea); }
+body.unified-terminal-ui .trade-talk .tt-moves .tr-text-button:first-child { margin-right: auto; }
+body.unified-terminal-ui .trade-talk .tt-moves button[disabled] { opacity: .55; cursor: default; }

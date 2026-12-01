@@ -207,7 +207,6 @@ def gather_fa_facts(active: dict[str, Any], save: dict[str, Any], player: dict[s
     facts = {
         "kind": kind, "player_id": player_id, "team_id": team_id, "team_abbrev": team.get("abbrev"),
         "name": player.get("name"), "headshot": player.get("headshot_url") or "", "age": age, "ask": ask,
-        "current_pay": 0.0,                   # no pay-cut bar: he is a free agent and the market sets his price
         "salary_now": round(previous / 1e6, 1), "years_left": 0, "priorities": priorities,
         "preferred_years": preferred, "safe_years": safe, "cba_years": max_years, "retire_years": retire,
         "max_aav_by_path": {p: {str(y): payable_by_years[y] for y in range(1, safe + 1) if payable_by_years.get(y)}

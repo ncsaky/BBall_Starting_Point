@@ -1,0 +1,2466 @@
+{
+ "version": 1,
+ "retrieved_at": "2026-12-01",
+ "source": "Basketball-Reference award pages (https://www.basketball-reference.com/awards/all_league.html, all_defense.html, mvp.html, dpoy.html, roy.html, smoy.html, mip.html, finals_mvp.html)",
+ "seasons": "2003-04 to 2025-26 (every season of every player in the 2026 league)",
+ "use": "Real awards before a save begins, for send-offs and Hall of Fame scores (hall_of_fame.py). Keyed by Basketball-Reference id; matched to game players by name.",
+ "players": {
+  "adebaba01": {
+   "name": "Bam Adebayo",
+   "awards": {
+    "ALL_DEF_2": [
+     "2019-20",
+     "2020-21",
+     "2021-22",
+     "2022-23",
+     "2025-26"
+    ],
+    "ALL_DEF_1": [
+     "2023-24"
+    ]
+   }
+  },
+  "aldrila01": {
+   "name": "LaMarcus Aldridge",
+   "awards": {
+    "ALL_NBA_2": [
+     "2014-15",
+     "2017-18"
+    ],
+    "ALL_NBA_3": [
+     "2010-11",
+     "2013-14",
+     "2015-16"
+    ]
+   }
+  },
+  "alexani01": {
+   "name": "Nickeil Alexander-Walker",
+   "awards": {
+    "MIP": [
+     "2025-26"
+    ]
+   }
+  },
+  "allenra02": {
+   "name": "Ray Allen",
+   "awards": {
+    "ALL_NBA_2": [
+     "2004-05"
+    ]
+   }
+  },
+  "allento01": {
+   "name": "Tony Allen",
+   "awards": {
+    "ALL_DEF_2": [
+     "2010-11",
+     "2015-16",
+     "2016-17"
+    ],
+    "ALL_DEF_1": [
+     "2011-12",
+     "2012-13",
+     "2014-15"
+    ]
+   }
+  },
+  "anderry01": {
+   "name": "Ryan Anderson",
+   "awards": {
+    "MIP": [
+     "2011-12"
+    ]
+   }
+  },
+  "antetgi01": {
+   "name": "Giannis Antetokounmpo",
+   "awards": {
+    "ALL_NBA_1": [
+     "2018-19",
+     "2019-20",
+     "2020-21",
+     "2021-22",
+     "2022-23",
+     "2023-24",
+     "2024-25"
+    ],
+    "ALL_NBA_2": [
+     "2016-17",
+     "2017-18"
+    ],
+    "ALL_DEF_1": [
+     "2018-19",
+     "2019-20",
+     "2020-21",
+     "2021-22"
+    ],
+    "ALL_DEF_2": [
+     "2016-17"
+    ],
+    "MVP": [
+     "2018-19",
+     "2019-20"
+    ],
+    "DPOY": [
+     "2019-20"
+    ],
+    "MIP": [
+     "2016-17"
+    ],
+    "FMVP": [
+     "2020-21"
+    ]
+   }
+  },
+  "anthoca01": {
+   "name": "Carmelo Anthony",
+   "awards": {
+    "ALL_NBA_2": [
+     "2009-10",
+     "2012-13"
+    ],
+    "ALL_NBA_3": [
+     "2005-06",
+     "2006-07",
+     "2008-09",
+     "2011-12"
+    ]
+   }
+  },
+  "anunoog01": {
+   "name": "OG Anunoby",
+   "awards": {
+    "ALL_DEF_2": [
+     "2022-23",
+     "2025-26"
+    ]
+   }
+  },
+  "arenagi01": {
+   "name": "Gilbert Arenas",
+   "awards": {
+    "ALL_NBA_2": [
+     "2006-07"
+    ],
+    "ALL_NBA_3": [
+     "2004-05",
+     "2005-06"
+    ]
+   }
+  },
+  "artesro01": {
+   "name": "Metta World Peace",
+   "awards": {
+    "ALL_NBA_3": [
+     "2003-04"
+    ],
+    "ALL_DEF_2": [
+     "2008-09"
+    ],
+    "ALL_DEF_1": [
+     "2003-04",
+     "2005-06"
+    ],
+    "DPOY": [
+     "2003-04"
+    ]
+   }
+  },
+  "ballla01": {
+   "name": "LaMelo Ball",
+   "awards": {
+    "ROY": [
+     "2020-21"
+    ]
+   }
+  },
+  "banchpa01": {
+   "name": "Paolo Banchero",
+   "awards": {
+    "ROY": [
+     "2022-23"
+    ]
+   }
+  },
+  "barbole01": {
+   "name": "Leandro Barbosa",
+   "awards": {
+    "SMOY": [
+     "2006-07"
+    ]
+   }
+  },
+  "barnesc01": {
+   "name": "Scottie Barnes",
+   "awards": {
+    "ALL_DEF_2": [
+     "2025-26"
+    ],
+    "ROY": [
+     "2021-22"
+    ]
+   }
+  },
+  "battish01": {
+   "name": "Shane Battier",
+   "awards": {
+    "ALL_DEF_2": [
+     "2007-08",
+     "2008-09"
+    ]
+   }
+  },
+  "bealbr01": {
+   "name": "Bradley Beal",
+   "awards": {
+    "ALL_NBA_3": [
+     "2020-21"
+    ]
+   }
+  },
+  "bellra01": {
+   "name": "Raja Bell",
+   "awards": {
+    "ALL_DEF_2": [
+     "2007-08"
+    ],
+    "ALL_DEF_1": [
+     "2006-07"
+    ]
+   }
+  },
+  "beverpa01": {
+   "name": "Patrick Beverley",
+   "awards": {
+    "ALL_DEF_2": [
+     "2013-14",
+     "2019-20"
+    ],
+    "ALL_DEF_1": [
+     "2016-17"
+    ]
+   }
+  },
+  "billuch01": {
+   "name": "Chauncey Billups",
+   "awards": {
+    "ALL_NBA_3": [
+     "2006-07",
+     "2008-09"
+    ],
+    "ALL_NBA_2": [
+     "2005-06"
+    ],
+    "ALL_DEF_2": [
+     "2004-05",
+     "2005-06"
+    ],
+    "FMVP": [
+     "2003-04"
+    ]
+   }
+  },
+  "bledser01": {
+   "name": "Eric Bledsoe",
+   "awards": {
+    "ALL_DEF_2": [
+     "2019-20"
+    ],
+    "ALL_DEF_1": [
+     "2018-19"
+    ]
+   }
+  },
+  "bogutan01": {
+   "name": "Andrew Bogut",
+   "awards": {
+    "ALL_NBA_3": [
+     "2009-10"
+    ],
+    "ALL_DEF_2": [
+     "2014-15"
+    ]
+   }
+  },
+  "bookede01": {
+   "name": "Devin Booker",
+   "awards": {
+    "ALL_NBA_3": [
+     "2023-24"
+    ],
+    "ALL_NBA_1": [
+     "2021-22"
+    ]
+   }
+  },
+  "boozeca01": {
+   "name": "Carlos Boozer",
+   "awards": {
+    "ALL_NBA_3": [
+     "2007-08"
+    ]
+   }
+  },
+  "boshch01": {
+   "name": "Chris Bosh",
+   "awards": {
+    "ALL_NBA_2": [
+     "2006-07"
+    ]
+   }
+  },
+  "bowenbr01": {
+   "name": "Bruce Bowen",
+   "awards": {
+    "ALL_DEF_1": [
+     "2003-04",
+     "2004-05",
+     "2005-06",
+     "2006-07",
+     "2007-08"
+    ]
+   }
+  },
+  "bradlav01": {
+   "name": "Avery Bradley",
+   "awards": {
+    "ALL_DEF_1": [
+     "2015-16"
+    ],
+    "ALL_DEF_2": [
+     "2012-13"
+    ]
+   }
+  },
+  "brandel01": {
+   "name": "Elton Brand",
+   "awards": {
+    "ALL_NBA_2": [
+     "2005-06"
+    ]
+   }
+  },
+  "bridgmi01": {
+   "name": "Mikal Bridges",
+   "awards": {
+    "ALL_DEF_1": [
+     "2021-22"
+    ]
+   }
+  },
+  "brogdma01": {
+   "name": "Malcolm Brogdon",
+   "awards": {
+    "ROY": [
+     "2016-17"
+    ],
+    "SMOY": [
+     "2022-23"
+    ]
+   }
+  },
+  "brookaa01": {
+   "name": "Aaron Brooks",
+   "awards": {
+    "MIP": [
+     "2009-10"
+    ]
+   }
+  },
+  "brookdi01": {
+   "name": "Dillon Brooks",
+   "awards": {
+    "ALL_DEF_2": [
+     "2022-23"
+    ]
+   }
+  },
+  "brownja02": {
+   "name": "Jaylen Brown",
+   "awards": {
+    "ALL_NBA_2": [
+     "2022-23",
+     "2025-26"
+    ],
+    "FMVP": [
+     "2023-24"
+    ]
+   }
+  },
+  "brunsja01": {
+   "name": "Jalen Brunson",
+   "awards": {
+    "ALL_NBA_2": [
+     "2023-24",
+     "2024-25",
+     "2025-26"
+    ],
+    "FMVP": [
+     "2025-26"
+    ]
+   }
+  },
+  "bryanko01": {
+   "name": "Kobe Bryant",
+   "awards": {
+    "ALL_NBA_1": [
+     "2003-04",
+     "2005-06",
+     "2006-07",
+     "2007-08",
+     "2008-09",
+     "2009-10",
+     "2010-11",
+     "2011-12",
+     "2012-13"
+    ],
+    "ALL_NBA_3": [
+     "2004-05"
+    ],
+    "ALL_DEF_2": [
+     "2011-12"
+    ],
+    "ALL_DEF_1": [
+     "2003-04",
+     "2005-06",
+     "2006-07",
+     "2007-08",
+     "2008-09",
+     "2009-10",
+     "2010-11"
+    ],
+    "MVP": [
+     "2007-08"
+    ],
+    "FMVP": [
+     "2008-09",
+     "2009-10"
+    ]
+   }
+  },
+  "butleji01": {
+   "name": "Jimmy Butler",
+   "awards": {
+    "ALL_NBA_2": [
+     "2022-23"
+    ],
+    "ALL_NBA_3": [
+     "2016-17",
+     "2017-18",
+     "2019-20",
+     "2020-21"
+    ],
+    "ALL_DEF_2": [
+     "2013-14",
+     "2014-15",
+     "2015-16",
+     "2017-18",
+     "2020-21"
+    ],
+    "MIP": [
+     "2014-15"
+    ]
+   }
+  },
+  "bynuman01": {
+   "name": "Andrew Bynum",
+   "awards": {
+    "ALL_NBA_2": [
+     "2011-12"
+    ]
+   }
+  },
+  "camarto01": {
+   "name": "Toumani Camara",
+   "awards": {
+    "ALL_DEF_2": [
+     "2024-25"
+    ]
+   }
+  },
+  "cambyma01": {
+   "name": "Marcus Camby",
+   "awards": {
+    "ALL_DEF_1": [
+     "2006-07",
+     "2007-08"
+    ],
+    "ALL_DEF_2": [
+     "2004-05",
+     "2005-06"
+    ],
+    "DPOY": [
+     "2006-07"
+    ]
+   }
+  },
+  "cartemi01": {
+   "name": "Michael Carter-Williams",
+   "awards": {
+    "ROY": [
+     "2013-14"
+    ]
+   }
+  },
+  "carusal01": {
+   "name": "Alex Caruso",
+   "awards": {
+    "ALL_DEF_2": [
+     "2023-24"
+    ],
+    "ALL_DEF_1": [
+     "2022-23"
+    ]
+   }
+  },
+  "cassesa01": {
+   "name": "Sam Cassell",
+   "awards": {
+    "ALL_NBA_2": [
+     "2003-04"
+    ]
+   }
+  },
+  "castlst01": {
+   "name": "Stephon Castle",
+   "awards": {
+    "ROY": [
+     "2024-25"
+    ]
+   }
+  },
+  "chandty01": {
+   "name": "Tyson Chandler",
+   "awards": {
+    "ALL_NBA_3": [
+     "2011-12"
+    ],
+    "ALL_DEF_1": [
+     "2012-13"
+    ],
+    "ALL_DEF_2": [
+     "2010-11",
+     "2011-12"
+    ],
+    "DPOY": [
+     "2011-12"
+    ]
+   }
+  },
+  "chrisdo01": {
+   "name": "Doug Christie",
+   "awards": {
+    "ALL_DEF_2": [
+     "2003-04"
+    ]
+   }
+  },
+  "clarkjo01": {
+   "name": "Jordan Clarkson",
+   "awards": {
+    "SMOY": [
+     "2020-21"
+    ]
+   }
+  },
+  "conlemi01": {
+   "name": "Mike Conley",
+   "awards": {
+    "ALL_DEF_2": [
+     "2012-13"
+    ]
+   }
+  },
+  "couside01": {
+   "name": "DeMarcus Cousins",
+   "awards": {
+    "ALL_NBA_2": [
+     "2014-15",
+     "2015-16"
+    ]
+   }
+  },
+  "covinro01": {
+   "name": "Robert Covington",
+   "awards": {
+    "ALL_DEF_1": [
+     "2017-18"
+    ]
+   }
+  },
+  "crawfja01": {
+   "name": "Jamal Crawford",
+   "awards": {
+    "SMOY": [
+     "2009-10",
+     "2013-14",
+     "2015-16"
+    ]
+   }
+  },
+  "cunnica01": {
+   "name": "Cade Cunningham",
+   "awards": {
+    "ALL_NBA_1": [
+     "2025-26"
+    ],
+    "ALL_NBA_3": [
+     "2024-25"
+    ]
+   }
+  },
+  "curryst01": {
+   "name": "Stephen Curry",
+   "awards": {
+    "ALL_NBA_2": [
+     "2013-14",
+     "2016-17",
+     "2021-22",
+     "2022-23",
+     "2024-25"
+    ],
+    "ALL_NBA_3": [
+     "2017-18",
+     "2023-24"
+    ],
+    "ALL_NBA_1": [
+     "2014-15",
+     "2015-16",
+     "2018-19",
+     "2020-21"
+    ],
+    "MVP": [
+     "2014-15",
+     "2015-16"
+    ],
+    "FMVP": [
+     "2021-22"
+    ]
+   }
+  },
+  "daniedy01": {
+   "name": "Dyson Daniels",
+   "awards": {
+    "ALL_DEF_2": [
+     "2025-26"
+    ],
+    "ALL_DEF_1": [
+     "2024-25"
+    ],
+    "MIP": [
+     "2024-25"
+    ]
+   }
+  },
+  "davisan02": {
+   "name": "Anthony Davis",
+   "awards": {
+    "ALL_NBA_2": [
+     "2023-24"
+    ],
+    "ALL_NBA_1": [
+     "2014-15",
+     "2016-17",
+     "2017-18",
+     "2019-20"
+    ],
+    "ALL_DEF_1": [
+     "2017-18",
+     "2019-20",
+     "2023-24"
+    ],
+    "ALL_DEF_2": [
+     "2014-15",
+     "2016-17"
+    ]
+   }
+  },
+  "davisba01": {
+   "name": "Baron Davis",
+   "awards": {
+    "ALL_NBA_3": [
+     "2003-04"
+    ]
+   }
+  },
+  "denglu01": {
+   "name": "Luol Deng",
+   "awards": {
+    "ALL_DEF_2": [
+     "2011-12"
+    ]
+   }
+  },
+  "derozde01": {
+   "name": "DeMar DeRozan",
+   "awards": {
+    "ALL_NBA_2": [
+     "2017-18",
+     "2021-22"
+    ],
+    "ALL_NBA_3": [
+     "2016-17"
+    ]
+   }
+  },
+  "diawbo01": {
+   "name": "Boris Diaw",
+   "awards": {
+    "MIP": [
+     "2005-06"
+    ]
+   }
+  },
+  "doncilu01": {
+   "name": "Luka Dončić",
+   "awards": {
+    "ALL_NBA_1": [
+     "2019-20",
+     "2020-21",
+     "2021-22",
+     "2022-23",
+     "2023-24",
+     "2025-26"
+    ],
+    "ROY": [
+     "2018-19"
+    ]
+   }
+  },
+  "dortlu01": {
+   "name": "Luguentz Dort",
+   "awards": {
+    "ALL_DEF_1": [
+     "2024-25"
+    ]
+   }
+  },
+  "dragigo01": {
+   "name": "Goran Dragić",
+   "awards": {
+    "ALL_NBA_3": [
+     "2013-14"
+    ],
+    "MIP": [
+     "2013-14"
+    ]
+   }
+  },
+  "drumman01": {
+   "name": "Andre Drummond",
+   "awards": {
+    "ALL_NBA_3": [
+     "2015-16"
+    ]
+   }
+  },
+  "duncati01": {
+   "name": "Tim Duncan",
+   "awards": {
+    "ALL_NBA_3": [
+     "2009-10",
+     "2014-15"
+    ],
+    "ALL_NBA_1": [
+     "2003-04",
+     "2004-05",
+     "2006-07",
+     "2012-13"
+    ],
+    "ALL_NBA_2": [
+     "2005-06",
+     "2007-08",
+     "2008-09"
+    ],
+    "ALL_DEF_2": [
+     "2003-04",
+     "2005-06",
+     "2008-09",
+     "2009-10",
+     "2012-13",
+     "2014-15"
+    ],
+    "ALL_DEF_1": [
+     "2004-05",
+     "2006-07",
+     "2007-08"
+    ],
+    "FMVP": [
+     "2004-05"
+    ]
+   }
+  },
+  "duranke01": {
+   "name": "Kevin Durant",
+   "awards": {
+    "ALL_NBA_2": [
+     "2015-16",
+     "2016-17",
+     "2018-19",
+     "2021-22",
+     "2023-24",
+     "2025-26"
+    ],
+    "ALL_NBA_1": [
+     "2009-10",
+     "2010-11",
+     "2011-12",
+     "2012-13",
+     "2013-14",
+     "2017-18"
+    ],
+    "MVP": [
+     "2013-14"
+    ],
+    "ROY": [
+     "2007-08"
+    ],
+    "FMVP": [
+     "2016-17",
+     "2017-18"
+    ]
+   }
+  },
+  "durenja01": {
+   "name": "Jalen Duren",
+   "awards": {
+    "ALL_NBA_3": [
+     "2025-26"
+    ]
+   }
+  },
+  "edwaran01": {
+   "name": "Anthony Edwards",
+   "awards": {
+    "ALL_NBA_2": [
+     "2023-24",
+     "2024-25"
+    ]
+   }
+  },
+  "ellismo01": {
+   "name": "Monta Ellis",
+   "awards": {
+    "MIP": [
+     "2006-07"
+    ]
+   }
+  },
+  "embiijo01": {
+   "name": "Joel Embiid",
+   "awards": {
+    "ALL_NBA_1": [
+     "2022-23"
+    ],
+    "ALL_NBA_2": [
+     "2017-18",
+     "2018-19",
+     "2020-21",
+     "2021-22"
+    ],
+    "ALL_DEF_2": [
+     "2017-18",
+     "2018-19",
+     "2020-21"
+    ],
+    "MVP": [
+     "2022-23"
+    ]
+   }
+  },
+  "evansty01": {
+   "name": "Tyreke Evans",
+   "awards": {
+    "ROY": [
+     "2009-10"
+    ]
+   }
+  },
+  "flaggco01": {
+   "name": "Cooper Flagg",
+   "awards": {
+    "ROY": [
+     "2025-26"
+    ]
+   }
+  },
+  "foxde01": {
+   "name": "De'Aaron Fox",
+   "awards": {
+    "ALL_NBA_3": [
+     "2022-23"
+    ]
+   }
+  },
+  "garneke01": {
+   "name": "Kevin Garnett",
+   "awards": {
+    "ALL_NBA_1": [
+     "2003-04",
+     "2007-08"
+    ],
+    "ALL_NBA_3": [
+     "2006-07"
+    ],
+    "ALL_NBA_2": [
+     "2004-05"
+    ],
+    "ALL_DEF_2": [
+     "2005-06",
+     "2006-07",
+     "2011-12"
+    ],
+    "ALL_DEF_1": [
+     "2003-04",
+     "2004-05",
+     "2007-08",
+     "2008-09",
+     "2010-11"
+    ],
+    "MVP": [
+     "2003-04"
+    ],
+    "DPOY": [
+     "2007-08"
+    ]
+   }
+  },
+  "gasolma01": {
+   "name": "Marc Gasol",
+   "awards": {
+    "ALL_NBA_1": [
+     "2014-15"
+    ],
+    "ALL_NBA_2": [
+     "2012-13"
+    ],
+    "ALL_DEF_2": [
+     "2012-13"
+    ],
+    "DPOY": [
+     "2012-13"
+    ]
+   }
+  },
+  "gasolpa01": {
+   "name": "Pau Gasol",
+   "awards": {
+    "ALL_NBA_2": [
+     "2010-11",
+     "2014-15"
+    ],
+    "ALL_NBA_3": [
+     "2008-09",
+     "2009-10"
+    ]
+   }
+  },
+  "georgpa01": {
+   "name": "Paul George",
+   "awards": {
+    "ALL_NBA_3": [
+     "2012-13",
+     "2013-14",
+     "2015-16",
+     "2017-18",
+     "2020-21"
+    ],
+    "ALL_NBA_1": [
+     "2018-19"
+    ],
+    "ALL_DEF_1": [
+     "2013-14",
+     "2018-19"
+    ],
+    "ALL_DEF_2": [
+     "2012-13",
+     "2015-16"
+    ],
+    "MIP": [
+     "2012-13"
+    ]
+   }
+  },
+  "gilgesh01": {
+   "name": "Shai Gilgeous-Alexander",
+   "awards": {
+    "ALL_NBA_1": [
+     "2022-23",
+     "2023-24",
+     "2024-25",
+     "2025-26"
+    ],
+    "MVP": [
+     "2024-25",
+     "2025-26"
+    ],
+    "FMVP": [
+     "2024-25"
+    ]
+   }
+  },
+  "ginobma01": {
+   "name": "Manu Ginóbili",
+   "awards": {
+    "ALL_NBA_3": [
+     "2007-08",
+     "2010-11"
+    ],
+    "SMOY": [
+     "2007-08"
+    ]
+   }
+  },
+  "goberru01": {
+   "name": "Rudy Gobert",
+   "awards": {
+    "ALL_NBA_3": [
+     "2018-19",
+     "2019-20",
+     "2020-21"
+    ],
+    "ALL_NBA_2": [
+     "2016-17"
+    ],
+    "ALL_DEF_1": [
+     "2016-17",
+     "2017-18",
+     "2018-19",
+     "2019-20",
+     "2020-21",
+     "2021-22",
+     "2023-24",
+     "2025-26"
+    ],
+    "ALL_DEF_2": [
+     "2024-25"
+    ],
+    "DPOY": [
+     "2017-18",
+     "2018-19",
+     "2020-21",
+     "2023-24"
+    ]
+   }
+  },
+  "gordobe01": {
+   "name": "Ben Gordon",
+   "awards": {
+    "SMOY": [
+     "2004-05"
+    ]
+   }
+  },
+  "gordoer01": {
+   "name": "Eric Gordon",
+   "awards": {
+    "SMOY": [
+     "2016-17"
+    ]
+   }
+  },
+  "grangda01": {
+   "name": "Danny Granger",
+   "awards": {
+    "MIP": [
+     "2008-09"
+    ]
+   }
+  },
+  "greenda02": {
+   "name": "Danny Green",
+   "awards": {
+    "ALL_DEF_2": [
+     "2016-17"
+    ]
+   }
+  },
+  "greendr01": {
+   "name": "Draymond Green",
+   "awards": {
+    "ALL_NBA_3": [
+     "2016-17"
+    ],
+    "ALL_NBA_2": [
+     "2015-16"
+    ],
+    "ALL_DEF_1": [
+     "2014-15",
+     "2015-16",
+     "2016-17",
+     "2020-21",
+     "2024-25"
+    ],
+    "ALL_DEF_2": [
+     "2017-18",
+     "2018-19",
+     "2021-22",
+     "2022-23"
+    ],
+    "DPOY": [
+     "2016-17"
+    ]
+   }
+  },
+  "griffbl01": {
+   "name": "Blake Griffin",
+   "awards": {
+    "ALL_NBA_3": [
+     "2014-15",
+     "2018-19"
+    ],
+    "ALL_NBA_2": [
+     "2011-12",
+     "2012-13",
+     "2013-14"
+    ],
+    "ROY": [
+     "2010-11"
+    ]
+   }
+  },
+  "halibty01": {
+   "name": "Tyrese Haliburton",
+   "awards": {
+    "ALL_NBA_3": [
+     "2023-24",
+     "2024-25"
+    ]
+   }
+  },
+  "hardeja01": {
+   "name": "James Harden",
+   "awards": {
+    "ALL_NBA_3": [
+     "2012-13",
+     "2024-25"
+    ],
+    "ALL_NBA_1": [
+     "2013-14",
+     "2014-15",
+     "2016-17",
+     "2017-18",
+     "2018-19",
+     "2019-20"
+    ],
+    "MVP": [
+     "2017-18"
+    ],
+    "SMOY": [
+     "2011-12"
+    ]
+   }
+  },
+  "harremo01": {
+   "name": "Montrezl Harrell",
+   "awards": {
+    "SMOY": [
+     "2019-20"
+    ]
+   }
+  },
+  "herroty01": {
+   "name": "Tyler Herro",
+   "awards": {
+    "SMOY": [
+     "2021-22"
+    ]
+   }
+  },
+  "hibbero01": {
+   "name": "Roy Hibbert",
+   "awards": {
+    "ALL_DEF_2": [
+     "2013-14"
+    ]
+   }
+  },
+  "hinriki01": {
+   "name": "Kirk Hinrich",
+   "awards": {
+    "ALL_DEF_2": [
+     "2006-07"
+    ]
+   }
+  },
+  "holidjr01": {
+   "name": "Jrue Holiday",
+   "awards": {
+    "ALL_DEF_2": [
+     "2018-19",
+     "2021-22",
+     "2023-24"
+    ],
+    "ALL_DEF_1": [
+     "2017-18",
+     "2020-21",
+     "2022-23"
+    ]
+   }
+  },
+  "holmgch01": {
+   "name": "Chet Holmgren",
+   "awards": {
+    "ALL_NBA_3": [
+     "2025-26"
+    ],
+    "ALL_DEF_1": [
+     "2025-26"
+    ]
+   }
+  },
+  "horfoal01": {
+   "name": "Al Horford",
+   "awards": {
+    "ALL_NBA_3": [
+     "2010-11"
+    ],
+    "ALL_DEF_2": [
+     "2017-18"
+    ]
+   }
+  },
+  "howardw01": {
+   "name": "Dwight Howard",
+   "awards": {
+    "ALL_NBA_2": [
+     "2013-14"
+    ],
+    "ALL_NBA_3": [
+     "2006-07",
+     "2012-13"
+    ],
+    "ALL_NBA_1": [
+     "2007-08",
+     "2008-09",
+     "2009-10",
+     "2010-11",
+     "2011-12"
+    ],
+    "ALL_DEF_1": [
+     "2008-09",
+     "2009-10",
+     "2010-11",
+     "2011-12"
+    ],
+    "ALL_DEF_2": [
+     "2007-08"
+    ],
+    "DPOY": [
+     "2008-09",
+     "2009-10",
+     "2010-11"
+    ]
+   }
+  },
+  "hughela01": {
+   "name": "Larry Hughes",
+   "awards": {
+    "ALL_DEF_1": [
+     "2004-05"
+    ]
+   }
+  },
+  "ibakase01": {
+   "name": "Serge Ibaka",
+   "awards": {
+    "ALL_DEF_1": [
+     "2011-12",
+     "2012-13",
+     "2013-14"
+    ]
+   }
+  },
+  "iguodan01": {
+   "name": "Andre Iguodala",
+   "awards": {
+    "ALL_DEF_1": [
+     "2013-14"
+    ],
+    "ALL_DEF_2": [
+     "2010-11"
+    ],
+    "FMVP": [
+     "2014-15"
+    ]
+   }
+  },
+  "ingrabr01": {
+   "name": "Brandon Ingram",
+   "awards": {
+    "MIP": [
+     "2019-20"
+    ]
+   }
+  },
+  "irvinky01": {
+   "name": "Kyrie Irving",
+   "awards": {
+    "ALL_NBA_3": [
+     "2014-15",
+     "2020-21"
+    ],
+    "ALL_NBA_2": [
+     "2018-19"
+    ],
+    "ROY": [
+     "2011-12"
+    ]
+   }
+  },
+  "iversal01": {
+   "name": "Allen Iverson",
+   "awards": {
+    "ALL_NBA_3": [
+     "2005-06"
+    ],
+    "ALL_NBA_1": [
+     "2004-05"
+    ]
+   }
+  },
+  "jacksja02": {
+   "name": "Jaren Jackson Jr.",
+   "awards": {
+    "ALL_DEF_2": [
+     "2024-25"
+    ],
+    "ALL_DEF_1": [
+     "2021-22",
+     "2022-23"
+    ],
+    "DPOY": [
+     "2022-23"
+    ]
+   }
+  },
+  "jamesle01": {
+   "name": "LeBron James",
+   "awards": {
+    "ALL_NBA_2": [
+     "2004-05",
+     "2006-07",
+     "2020-21",
+     "2024-25"
+    ],
+    "ALL_NBA_3": [
+     "2018-19",
+     "2021-22",
+     "2022-23",
+     "2023-24"
+    ],
+    "ALL_NBA_1": [
+     "2005-06",
+     "2007-08",
+     "2008-09",
+     "2009-10",
+     "2010-11",
+     "2011-12",
+     "2012-13",
+     "2013-14",
+     "2014-15",
+     "2015-16",
+     "2016-17",
+     "2017-18",
+     "2019-20"
+    ],
+    "ALL_DEF_2": [
+     "2013-14"
+    ],
+    "ALL_DEF_1": [
+     "2008-09",
+     "2009-10",
+     "2010-11",
+     "2011-12",
+     "2012-13"
+    ],
+    "MVP": [
+     "2008-09",
+     "2009-10",
+     "2011-12",
+     "2012-13"
+    ],
+    "ROY": [
+     "2003-04"
+    ],
+    "FMVP": [
+     "2011-12",
+     "2012-13",
+     "2015-16",
+     "2019-20"
+    ]
+   }
+  },
+  "jamisan01": {
+   "name": "Antawn Jamison",
+   "awards": {
+    "SMOY": [
+     "2003-04"
+    ]
+   }
+  },
+  "jeffeal01": {
+   "name": "Al Jefferson",
+   "awards": {
+    "ALL_NBA_3": [
+     "2013-14"
+    ]
+   }
+  },
+  "johnsja05": {
+   "name": "Jalen Johnson",
+   "awards": {
+    "ALL_NBA_3": [
+     "2025-26"
+    ]
+   }
+  },
+  "johnsjo02": {
+   "name": "Joe Johnson",
+   "awards": {
+    "ALL_NBA_3": [
+     "2009-10"
+    ]
+   }
+  },
+  "johnske04": {
+   "name": "Keldon Johnson",
+   "awards": {
+    "SMOY": [
+     "2025-26"
+    ]
+   }
+  },
+  "jokicni01": {
+   "name": "Nikola Jokić",
+   "awards": {
+    "ALL_NBA_1": [
+     "2018-19",
+     "2020-21",
+     "2021-22",
+     "2023-24",
+     "2024-25",
+     "2025-26"
+    ],
+    "ALL_NBA_2": [
+     "2019-20",
+     "2022-23"
+    ],
+    "MVP": [
+     "2020-21",
+     "2021-22",
+     "2023-24"
+    ],
+    "FMVP": [
+     "2022-23"
+    ]
+   }
+  },
+  "joneshe01": {
+   "name": "Herbert Jones",
+   "awards": {
+    "ALL_DEF_1": [
+     "2023-24"
+    ]
+   }
+  },
+  "jordade01": {
+   "name": "DeAndre Jordan",
+   "awards": {
+    "ALL_NBA_3": [
+     "2014-15",
+     "2016-17"
+    ],
+    "ALL_NBA_1": [
+     "2015-16"
+    ],
+    "ALL_DEF_1": [
+     "2014-15",
+     "2015-16"
+    ]
+   }
+  },
+  "kiddja01": {
+   "name": "Jason Kidd",
+   "awards": {
+    "ALL_NBA_1": [
+     "2003-04"
+    ],
+    "ALL_DEF_2": [
+     "2003-04",
+     "2004-05",
+     "2006-07"
+    ]
+   }
+  },
+  "kirilan01": {
+   "name": "Andrei Kirilenko",
+   "awards": {
+    "ALL_DEF_1": [
+     "2005-06"
+    ],
+    "ALL_DEF_2": [
+     "2003-04",
+     "2004-05"
+    ]
+   }
+  },
+  "leeda02": {
+   "name": "David Lee",
+   "awards": {
+    "ALL_NBA_3": [
+     "2012-13"
+    ]
+   }
+  },
+  "leonaka01": {
+   "name": "Kawhi Leonard",
+   "awards": {
+    "ALL_NBA_2": [
+     "2018-19",
+     "2019-20",
+     "2023-24",
+     "2025-26"
+    ],
+    "ALL_NBA_1": [
+     "2015-16",
+     "2016-17",
+     "2020-21"
+    ],
+    "ALL_DEF_2": [
+     "2013-14",
+     "2018-19",
+     "2019-20",
+     "2020-21"
+    ],
+    "ALL_DEF_1": [
+     "2014-15",
+     "2015-16",
+     "2016-17"
+    ],
+    "DPOY": [
+     "2014-15",
+     "2015-16"
+    ],
+    "FMVP": [
+     "2013-14",
+     "2018-19"
+    ]
+   }
+  },
+  "lillada01": {
+   "name": "Damian Lillard",
+   "awards": {
+    "ALL_NBA_3": [
+     "2013-14",
+     "2022-23"
+    ],
+    "ALL_NBA_2": [
+     "2015-16",
+     "2018-19",
+     "2019-20",
+     "2020-21"
+    ],
+    "ALL_NBA_1": [
+     "2017-18"
+    ],
+    "ROY": [
+     "2012-13"
+    ]
+   }
+  },
+  "lopezbr01": {
+   "name": "Brook Lopez",
+   "awards": {
+    "ALL_DEF_1": [
+     "2022-23"
+    ],
+    "ALL_DEF_2": [
+     "2019-20"
+    ]
+   }
+  },
+  "loveke01": {
+   "name": "Kevin Love",
+   "awards": {
+    "ALL_NBA_2": [
+     "2011-12",
+     "2013-14"
+    ],
+    "MIP": [
+     "2010-11"
+    ]
+   }
+  },
+  "lowryky01": {
+   "name": "Kyle Lowry",
+   "awards": {
+    "ALL_NBA_3": [
+     "2015-16"
+    ]
+   }
+  },
+  "mariosh01": {
+   "name": "Shawn Marion",
+   "awards": {
+    "ALL_NBA_3": [
+     "2004-05",
+     "2005-06"
+    ]
+   }
+  },
+  "markkla01": {
+   "name": "Lauri Markkanen",
+   "awards": {
+    "MIP": [
+     "2022-23"
+    ]
+   }
+  },
+  "maxeyty01": {
+   "name": "Tyrese Maxey",
+   "awards": {
+    "ALL_NBA_3": [
+     "2025-26"
+    ],
+    "MIP": [
+     "2023-24"
+    ]
+   }
+  },
+  "mccolcj01": {
+   "name": "CJ McCollum",
+   "awards": {
+    "MIP": [
+     "2015-16"
+    ]
+   }
+  },
+  "mcdanja02": {
+   "name": "Jaden McDaniels",
+   "awards": {
+    "ALL_DEF_2": [
+     "2023-24"
+    ]
+   }
+  },
+  "mcgratr01": {
+   "name": "Tracy McGrady",
+   "awards": {
+    "ALL_NBA_3": [
+     "2004-05",
+     "2007-08"
+    ],
+    "ALL_NBA_2": [
+     "2003-04",
+     "2006-07"
+    ]
+   }
+  },
+  "millemi01": {
+   "name": "Mike Miller",
+   "awards": {
+    "SMOY": [
+     "2005-06"
+    ]
+   }
+  },
+  "millspa01": {
+   "name": "Paul Millsap",
+   "awards": {
+    "ALL_DEF_2": [
+     "2015-16"
+    ]
+   }
+  },
+  "mingya01": {
+   "name": "Yao Ming",
+   "awards": {
+    "ALL_NBA_2": [
+     "2006-07",
+     "2008-09"
+    ],
+    "ALL_NBA_3": [
+     "2003-04",
+     "2005-06",
+     "2007-08"
+    ]
+   }
+  },
+  "mitchdo01": {
+   "name": "Donovan Mitchell",
+   "awards": {
+    "ALL_NBA_2": [
+     "2022-23",
+     "2025-26"
+    ],
+    "ALL_NBA_1": [
+     "2024-25"
+    ]
+   }
+  },
+  "mobleev01": {
+   "name": "Evan Mobley",
+   "awards": {
+    "ALL_NBA_2": [
+     "2024-25"
+    ],
+    "ALL_DEF_1": [
+     "2022-23",
+     "2024-25"
+    ],
+    "DPOY": [
+     "2024-25"
+    ]
+   }
+  },
+  "moranja01": {
+   "name": "Ja Morant",
+   "awards": {
+    "ALL_NBA_2": [
+     "2021-22"
+    ],
+    "ROY": [
+     "2019-20"
+    ],
+    "MIP": [
+     "2021-22"
+    ]
+   }
+  },
+  "murrade01": {
+   "name": "Dejounte Murray",
+   "awards": {
+    "ALL_DEF_2": [
+     "2017-18"
+    ]
+   }
+  },
+  "murraja01": {
+   "name": "Jamal Murray",
+   "awards": {
+    "ALL_NBA_3": [
+     "2025-26"
+    ]
+   }
+  },
+  "nashst01": {
+   "name": "Steve Nash",
+   "awards": {
+    "ALL_NBA_2": [
+     "2007-08",
+     "2009-10"
+    ],
+    "ALL_NBA_1": [
+     "2004-05",
+     "2005-06",
+     "2006-07"
+    ],
+    "MVP": [
+     "2004-05",
+     "2005-06"
+    ]
+   }
+  },
+  "noahjo01": {
+   "name": "Joakim Noah",
+   "awards": {
+    "ALL_NBA_1": [
+     "2013-14"
+    ],
+    "ALL_DEF_1": [
+     "2013-14"
+    ],
+    "ALL_DEF_2": [
+     "2010-11"
+    ],
+    "DPOY": [
+     "2013-14"
+    ]
+   }
+  },
+  "nowitdi01": {
+   "name": "Dirk Nowitzki",
+   "awards": {
+    "ALL_NBA_3": [
+     "2003-04",
+     "2011-12"
+    ],
+    "ALL_NBA_2": [
+     "2007-08",
+     "2009-10",
+     "2010-11"
+    ],
+    "ALL_NBA_1": [
+     "2004-05",
+     "2005-06",
+     "2006-07",
+     "2008-09"
+    ],
+    "MVP": [
+     "2006-07"
+    ],
+    "FMVP": [
+     "2010-11"
+    ]
+   }
+  },
+  "odomla01": {
+   "name": "Lamar Odom",
+   "awards": {
+    "SMOY": [
+     "2010-11"
+    ]
+   }
+  },
+  "okafoem01": {
+   "name": "Emeka Okafor",
+   "awards": {
+    "ROY": [
+     "2004-05"
+    ]
+   }
+  },
+  "oladivi01": {
+   "name": "Victor Oladipo",
+   "awards": {
+    "ALL_NBA_3": [
+     "2017-18"
+    ],
+    "ALL_DEF_1": [
+     "2017-18"
+    ],
+    "MIP": [
+     "2017-18"
+    ]
+   }
+  },
+  "onealje01": {
+   "name": "Jermaine O'Neal",
+   "awards": {
+    "ALL_NBA_2": [
+     "2003-04"
+    ]
+   }
+  },
+  "onealsh01": {
+   "name": "Shaquille O'Neal",
+   "awards": {
+    "ALL_NBA_3": [
+     "2008-09"
+    ],
+    "ALL_NBA_1": [
+     "2003-04",
+     "2004-05",
+     "2005-06"
+    ]
+   }
+  },
+  "parketo01": {
+   "name": "Tony Parker",
+   "awards": {
+    "ALL_NBA_2": [
+     "2011-12",
+     "2012-13",
+     "2013-14"
+    ],
+    "ALL_NBA_3": [
+     "2008-09"
+    ],
+    "FMVP": [
+     "2006-07"
+    ]
+   }
+  },
+  "paulch01": {
+   "name": "Chris Paul",
+   "awards": {
+    "ALL_NBA_3": [
+     "2010-11",
+     "2021-22"
+    ],
+    "ALL_NBA_2": [
+     "2008-09",
+     "2014-15",
+     "2015-16",
+     "2019-20",
+     "2020-21"
+    ],
+    "ALL_NBA_1": [
+     "2007-08",
+     "2011-12",
+     "2012-13",
+     "2013-14"
+    ],
+    "ALL_DEF_1": [
+     "2008-09",
+     "2011-12",
+     "2012-13",
+     "2013-14",
+     "2014-15",
+     "2015-16",
+     "2016-17"
+    ],
+    "ALL_DEF_2": [
+     "2007-08",
+     "2010-11"
+    ],
+    "ROY": [
+     "2005-06"
+    ]
+   }
+  },
+  "piercpa01": {
+   "name": "Paul Pierce",
+   "awards": {
+    "ALL_NBA_2": [
+     "2008-09"
+    ],
+    "ALL_NBA_3": [
+     "2007-08"
+    ],
+    "FMVP": [
+     "2007-08"
+    ]
+   }
+  },
+  "princta01": {
+   "name": "Tayshaun Prince",
+   "awards": {
+    "ALL_DEF_2": [
+     "2004-05",
+     "2005-06",
+     "2006-07",
+     "2007-08"
+    ]
+   }
+  },
+  "pritcpa01": {
+   "name": "Payton Pritchard",
+   "awards": {
+    "SMOY": [
+     "2024-25"
+    ]
+   }
+  },
+  "randlju01": {
+   "name": "Julius Randle",
+   "awards": {
+    "ALL_NBA_3": [
+     "2022-23"
+    ],
+    "ALL_NBA_2": [
+     "2020-21"
+    ],
+    "MIP": [
+     "2020-21"
+    ]
+   }
+  },
+  "randoza01": {
+   "name": "Zach Randolph",
+   "awards": {
+    "ALL_NBA_3": [
+     "2010-11"
+    ],
+    "MIP": [
+     "2003-04"
+    ]
+   }
+  },
+  "ratlith01": {
+   "name": "Theo Ratliff",
+   "awards": {
+    "ALL_DEF_2": [
+     "2003-04"
+    ]
+   }
+  },
+  "reddmi01": {
+   "name": "Michael Redd",
+   "awards": {
+    "ALL_NBA_3": [
+     "2003-04"
+    ]
+   }
+  },
+  "reidna01": {
+   "name": "Naz Reid",
+   "awards": {
+    "SMOY": [
+     "2023-24"
+    ]
+   }
+  },
+  "roberan03": {
+   "name": "Andre Roberson",
+   "awards": {
+    "ALL_DEF_2": [
+     "2016-17"
+    ]
+   }
+  },
+  "rondora01": {
+   "name": "Rajon Rondo",
+   "awards": {
+    "ALL_NBA_3": [
+     "2011-12"
+    ],
+    "ALL_DEF_2": [
+     "2008-09",
+     "2011-12"
+    ],
+    "ALL_DEF_1": [
+     "2009-10",
+     "2010-11"
+    ]
+   }
+  },
+  "rosede01": {
+   "name": "Derrick Rose",
+   "awards": {
+    "ALL_NBA_1": [
+     "2010-11"
+    ],
+    "MVP": [
+     "2010-11"
+    ],
+    "ROY": [
+     "2008-09"
+    ]
+   }
+  },
+  "roybr01": {
+   "name": "Brandon Roy",
+   "awards": {
+    "ALL_NBA_3": [
+     "2009-10"
+    ],
+    "ALL_NBA_2": [
+     "2008-09"
+    ],
+    "ROY": [
+     "2006-07"
+    ]
+   }
+  },
+  "sabondo01": {
+   "name": "Domantas Sabonis",
+   "awards": {
+    "ALL_NBA_3": [
+     "2022-23",
+     "2023-24"
+    ]
+   }
+  },
+  "sefolth01": {
+   "name": "Thabo Sefolosha",
+   "awards": {
+    "ALL_DEF_2": [
+     "2009-10"
+    ]
+   }
+  },
+  "siakapa01": {
+   "name": "Pascal Siakam",
+   "awards": {
+    "ALL_NBA_3": [
+     "2021-22"
+    ],
+    "ALL_NBA_2": [
+     "2019-20"
+    ],
+    "MIP": [
+     "2018-19"
+    ]
+   }
+  },
+  "simmobe01": {
+   "name": "Ben Simmons",
+   "awards": {
+    "ALL_NBA_3": [
+     "2019-20"
+    ],
+    "ALL_DEF_1": [
+     "2019-20",
+     "2020-21"
+    ],
+    "ROY": [
+     "2017-18"
+    ]
+   }
+  },
+  "simmobo01": {
+   "name": "Bobby Simmons",
+   "awards": {
+    "MIP": [
+     "2004-05"
+    ]
+   }
+  },
+  "smartma01": {
+   "name": "Marcus Smart",
+   "awards": {
+    "ALL_DEF_1": [
+     "2018-19",
+     "2019-20",
+     "2021-22"
+    ],
+    "DPOY": [
+     "2021-22"
+    ]
+   }
+  },
+  "smithjo03": {
+   "name": "Josh Smith",
+   "awards": {
+    "ALL_DEF_2": [
+     "2009-10"
+    ]
+   }
+  },
+  "smithjr01": {
+   "name": "J.R. Smith",
+   "awards": {
+    "SMOY": [
+     "2012-13"
+    ]
+   }
+  },
+  "stojape01": {
+   "name": "Peja Stojaković",
+   "awards": {
+    "ALL_NBA_2": [
+     "2003-04"
+    ]
+   }
+  },
+  "stoudam01": {
+   "name": "Amar'e Stoudemire",
+   "awards": {
+    "ALL_NBA_2": [
+     "2004-05",
+     "2007-08",
+     "2009-10",
+     "2010-11"
+    ],
+    "ALL_NBA_1": [
+     "2006-07"
+    ]
+   }
+  },
+  "suggsja01": {
+   "name": "Jalen Suggs",
+   "awards": {
+    "ALL_DEF_2": [
+     "2023-24"
+    ]
+   }
+  },
+  "tatumja01": {
+   "name": "Jayson Tatum",
+   "awards": {
+    "ALL_NBA_1": [
+     "2021-22",
+     "2022-23",
+     "2023-24",
+     "2024-25"
+    ],
+    "ALL_NBA_3": [
+     "2019-20"
+    ]
+   }
+  },
+  "terryja01": {
+   "name": "Jason Terry",
+   "awards": {
+    "SMOY": [
+     "2008-09"
+    ]
+   }
+  },
+  "thomais02": {
+   "name": "Isaiah Thomas",
+   "awards": {
+    "ALL_NBA_2": [
+     "2016-17"
+    ]
+   }
+  },
+  "thompam01": {
+   "name": "Amen Thompson",
+   "awards": {
+    "ALL_DEF_1": [
+     "2024-25"
+    ]
+   }
+  },
+  "thompau01": {
+   "name": "Ausar Thompson",
+   "awards": {
+    "ALL_DEF_1": [
+     "2025-26"
+    ]
+   }
+  },
+  "thompkl01": {
+   "name": "Klay Thompson",
+   "awards": {
+    "ALL_NBA_3": [
+     "2014-15",
+     "2015-16"
+    ],
+    "ALL_DEF_2": [
+     "2018-19"
+    ]
+   }
+  },
+  "thybuma01": {
+   "name": "Matisse Thybulle",
+   "awards": {
+    "ALL_DEF_2": [
+     "2020-21",
+     "2021-22"
+    ]
+   }
+  },
+  "townska01": {
+   "name": "Karl-Anthony Towns",
+   "awards": {
+    "ALL_NBA_3": [
+     "2017-18",
+     "2021-22",
+     "2024-25"
+    ],
+    "ROY": [
+     "2015-16"
+    ]
+   }
+  },
+  "turkohe01": {
+   "name": "Hedo Türkoğlu",
+   "awards": {
+    "MIP": [
+     "2007-08"
+    ]
+   }
+  },
+  "varejan01": {
+   "name": "Anderson Varejão",
+   "awards": {
+    "ALL_DEF_2": [
+     "2009-10"
+    ]
+   }
+  },
+  "wadedw01": {
+   "name": "Dwyane Wade",
+   "awards": {
+    "ALL_NBA_3": [
+     "2006-07",
+     "2011-12",
+     "2012-13"
+    ],
+    "ALL_NBA_2": [
+     "2004-05",
+     "2005-06",
+     "2010-11"
+    ],
+    "ALL_NBA_1": [
+     "2008-09",
+     "2009-10"
+    ],
+    "ALL_DEF_2": [
+     "2008-09",
+     "2009-10"
+    ],
+    "FMVP": [
+     "2005-06"
+    ]
+   }
+  },
+  "walkeke02": {
+   "name": "Kemba Walker",
+   "awards": {
+    "ALL_NBA_3": [
+     "2018-19"
+    ]
+   }
+  },
+  "wallabe01": {
+   "name": "Ben Wallace",
+   "awards": {
+    "ALL_NBA_2": [
+     "2003-04",
+     "2005-06"
+    ],
+    "ALL_NBA_3": [
+     "2004-05"
+    ],
+    "ALL_DEF_2": [
+     "2006-07"
+    ],
+    "ALL_DEF_1": [
+     "2003-04",
+     "2004-05",
+     "2005-06"
+    ],
+    "DPOY": [
+     "2004-05",
+     "2005-06"
+    ]
+   }
+  },
+  "wallaca01": {
+   "name": "Cason Wallace",
+   "awards": {
+    "ALL_DEF_2": [
+     "2025-26"
+    ]
+   }
+  },
+  "wallage01": {
+   "name": "Gerald Wallace",
+   "awards": {
+    "ALL_DEF_1": [
+     "2009-10"
+    ]
+   }
+  },
+  "walljo01": {
+   "name": "John Wall",
+   "awards": {
+    "ALL_NBA_3": [
+     "2016-17"
+    ],
+    "ALL_DEF_2": [
+     "2014-15"
+    ]
+   }
+  },
+  "wembavi01": {
+   "name": "Victor Wembanyama",
+   "awards": {
+    "ALL_NBA_1": [
+     "2025-26"
+    ],
+    "ALL_DEF_1": [
+     "2023-24",
+     "2025-26"
+    ],
+    "DPOY": [
+     "2025-26"
+    ],
+    "ROY": [
+     "2023-24"
+    ]
+   }
+  },
+  "westbru01": {
+   "name": "Russell Westbrook",
+   "awards": {
+    "ALL_NBA_3": [
+     "2018-19",
+     "2019-20"
+    ],
+    "ALL_NBA_2": [
+     "2010-11",
+     "2011-12",
+     "2012-13",
+     "2014-15",
+     "2017-18"
+    ],
+    "ALL_NBA_1": [
+     "2015-16",
+     "2016-17"
+    ],
+    "MVP": [
+     "2016-17"
+    ]
+   }
+  },
+  "whitede01": {
+   "name": "Derrick White",
+   "awards": {
+    "ALL_DEF_1": [
+     "2025-26"
+    ],
+    "ALL_DEF_2": [
+     "2022-23",
+     "2023-24"
+    ]
+   }
+  },
+  "whiteha01": {
+   "name": "Hassan Whiteside",
+   "awards": {
+    "ALL_DEF_2": [
+     "2015-16"
+    ]
+   }
+  },
+  "wiggian01": {
+   "name": "Andrew Wiggins",
+   "awards": {
+    "ROY": [
+     "2014-15"
+    ]
+   }
+  },
+  "willide01": {
+   "name": "Deron Williams",
+   "awards": {
+    "ALL_NBA_2": [
+     "2007-08",
+     "2009-10"
+    ]
+   }
+  },
+  "willija06": {
+   "name": "Jalen Williams",
+   "awards": {
+    "ALL_NBA_3": [
+     "2024-25"
+    ],
+    "ALL_DEF_2": [
+     "2024-25"
+    ]
+   }
+  },
+  "willilo02": {
+   "name": "Lou Williams",
+   "awards": {
+    "SMOY": [
+     "2014-15",
+     "2017-18",
+     "2018-19"
+    ]
+   }
+  },
+  "williro04": {
+   "name": "Robert Williams",
+   "awards": {
+    "ALL_DEF_2": [
+     "2021-22"
+    ]
+   }
+  },
+  "youngtr01": {
+   "name": "Trae Young",
+   "awards": {
+    "ALL_NBA_3": [
+     "2021-22"
+    ]
+   }
+  },
+  "zubaciv01": {
+   "name": "Ivica Zubac",
+   "awards": {
+    "ALL_DEF_2": [
+     "2024-25"
+    ]
+   }
+  }
+ }
+}

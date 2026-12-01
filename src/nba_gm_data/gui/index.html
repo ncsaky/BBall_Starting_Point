@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="/card-board.css?v=polish-d28" />
     <link rel="stylesheet" href="/startup.css?v=polish-d28" />
     <link rel="stylesheet" href="/tutorial.css?v=polish-d28" />
-    <link rel="stylesheet" href="/season-slideshow.css?v=polish-d29" />
+    <link rel="stylesheet" href="/season-slideshow.css?v=batch2-1" />
     <link rel="stylesheet" href="/sim-recap.css?v=recap-1" />
     <link rel="stylesheet" href="/assistant-phone.css?v=polish-d28" />
     <link rel="stylesheet" href="/trade-workspace.css?v=polish-d28" />
@@ -27,9 +27,12 @@
     <link rel="stylesheet" href="/player-page.css?v=people-3" />
     <link rel="stylesheet" href="/extension-window.css?v=polish-d29" />
     <link rel="stylesheet" href="/contract-talks.css?v=talks-4" />
+    <link rel="stylesheet" href="/player-talk.css?v=people-8" />
     <link rel="stylesheet" href="/popups.css?v=polish-d28" />
     <link rel="stylesheet" href="/popups-game.css?v=polish-d28" />
-    <link rel="stylesheet" href="/record-book.css?v=record-1" />
+    <link rel="stylesheet" href="/record-book.css?v=hall-1" />
+    <link rel="stylesheet" href="/send-off.css?v=hall-4" />
+    <link rel="stylesheet" href="/executives.css?v=exec-3" />
   </head>
   <body class="unified-terminal-ui">
     <div id="app">
@@ -158,6 +161,11 @@
                     <option value="fantasy_draft">Fantasy Draft</option>
                   </select></label>
                   <label><span>Save name <small>Optional</small></span><input id="saveName" placeholder="My League" /></label>
+                  <label><span>Your name <small>Optional</small></span><input id="gmName" maxlength="40" placeholder="You" /></label>
+                  <label><span>Owner and job security</span><select id="ownerJobSelect" title="Your owner's plan, a job-security meter and being fired">
+                    <option value="on">On</option>
+                    <option value="off">Off</option>
+                  </select></label>
                 </div>
                 <button id="createSave" class="ui-command startup-primary-action">Create New Save</button>
               
@@ -210,16 +218,18 @@
     </div>
     <script src="/interface.js?v=polish-d28" defer></script>
     <script src="/house-table.js?v=polish-d28" defer></script>
-    <script src="/window-icons.js?v=polish-d28" defer></script>
+    <script src="/window-icons.js?v=exec-2" defer></script>
     <script src="/card-visuals.js?v=polish-d28" defer></script>
-    <script src="/card-board.js?v=polish-d28" defer></script>
-    <script src="/card-pages.js?v=polish-d29" defer></script>
-    <script src="/progress.js?v=people-3" defer></script>
+    <script src="/card-board.js?v=overnight-2" defer></script>
+    <script src="/card-pages.js?v=overnight-2" defer></script>
+    <script src="/progress.js?v=overnight-2" defer></script>
     <script src="/sound.js?v=polish-d28" defer></script>
     <script src="/music.js?v=polish-d28" defer></script>
     <script src="/news-page.js?v=polish-d28" defer></script>
     <script src="/trade-history.js?v=regrades-2" defer></script>
-    <script src="/record-book.js?v=record-1" defer></script>
+    <script src="/send-off.js?v=hall-4" defer></script>
+    <script src="/record-book.js?v=hall-1" defer></script>
+    <script src="/executives.js?v=exec-3" defer></script>
     <script src="/home-front.js?v=people-4" defer></script>
     <script src="/player-career.js?v=polish-d28" defer></script>
     <script src="/trade-market.js?v=polish-d28" defer></script>
@@ -231,32 +241,35 @@
     <script src="/trade-projection.js?v=polish-d28" defer></script>
     <script src="/trade-pick-terms.js?v=polish-d28" defer></script>
     <script src="/simulation-presentation.js?v=polish-d28" defer></script>
-    <script src="/season-slideshow.js?v=recap-1" defer></script>
+    <script src="/season-slideshow.js?v=batch2-1" defer></script>
     <script src="/sim-recap.js?v=recap-1" defer></script>
     <script src="/body-outlines.js?v=polish-d28" defer></script>
-    <script src="/arena.js?v=polish-d28" defer></script>
-    <script src="/contract-talks.js?v=talks-4" defer></script>
-    <script src="/app.js?v=polish-d35" defer></script>
+    <script src="/arena-banners.js?v=hall-2" defer></script>
+    <script src="/arena.js?v=hall-1" defer></script>
+    <script src="/contract-talks.js?v=talks-5" defer></script>
+    <script src="/player-talk.js?v=people-8" defer></script>
+    <script src="/app.js?v=exec-2" defer></script>
     <script src="/app-tutorial.js?v=people-3" defer></script>
     <script src="/app-sim.js?v=recap-1" defer></script>
-    <script src="/app-sim-watch.js?v=recap-1" defer></script>
+    <script src="/app-sim-watch.js?v=talks-1" defer></script>
     <script src="/app-shell.js?v=recap-1" defer></script>
-    <script src="/app-season-cards.js?v=split-1" defer></script>
-    <script src="/app-phase-pages.js?v=split-1" defer></script>
-    <script src="/app-draft-offseason.js?v=split-1" defer></script>
+    <script src="/app-season-cards.js?v=overnight-2" defer></script>
+    <script src="/app-phase-pages.js?v=overnight-2" defer></script>
+    <script src="/app-draft-offseason.js?v=overnight-2" defer></script>
     <script src="/app-free-agency.js?v=split-1" defer></script>
-    <script src="/app-cutdown.js?v=split-1" defer></script>
+    <script src="/app-cutdown.js?v=roster-polish-1" defer></script>
     <script src="/app-phase-actions.js?v=split-1" defer></script>
-    <script src="/app-trades.js?v=split-1" defer></script>
-    <script src="/app-clipboard.js?v=split-1" defer></script>
-    <script src="/app-player-card.js?v=people-3" defer></script>
+    <script src="/app-trades.js?v=talks-1" defer></script>
+    <script src="/trade-talks.js?v=talks-3" defer></script>
+    <script src="/app-clipboard.js?v=overnight-1" defer></script>
+    <script src="/app-player-card.js?v=people-5" defer></script>
     <script src="/app-staff.js?v=split-1" defer></script>
     <script src="/app-league-modals.js?v=recap-1" defer></script>
     <script src="/app-extensions.js?v=split-1" defer></script>
-    <script src="/app-modal.js?v=recap-1" defer></script>
+    <script src="/app-modal.js?v=batch2-1" defer></script>
     <script src="/app-dashboard-blocks.js?v=people-3" defer></script>
     <script src="/app-format.js?v=split-1" defer></script>
-    <script src="/app-trade-tiles.js?v=split-1" defer></script>
+    <script src="/app-trade-tiles.js?v=talks-1" defer></script>
     <script src="/app-helpers.js?v=recap-1" defer></script>
     <script src="/assets-desktop.js?v=polish-d28" defer></script>
     <script src="/team-wants.js?v=polish-d28" defer></script>
@@ -267,13 +280,14 @@
     <link rel="stylesheet" href="/free-agency.css?v=polish-d28">
     <link rel="stylesheet" href="/offseason.css?v=polish-d28">
     <link rel="stylesheet" href="/trade-room.css?v=polish-d28">
-    <link rel="stylesheet" href="/table-style.css?v=polish-d28">
+    <link rel="stylesheet" href="/trade-talks.css?v=talks-1">
+    <link rel="stylesheet" href="/table-style.css?v=roster-polish-1">
     <link rel="stylesheet" href="/glass.css?v=polish-d28">
-    <link rel="stylesheet" href="/glass-clear.css?v=polish-d28">
+    <link rel="stylesheet" href="/glass-clear.css?v=roster-polish-1">
     <link rel="stylesheet" href="/fonts.css?v=polish-d28">
     <link rel="stylesheet" href="/jfresh.css?v=polish-d28">
     <link rel="stylesheet" href="/progress.css?v=polish-d29">
-    <link rel="stylesheet" href="/full-pages.css?v=polish-d29">
+    <link rel="stylesheet" href="/full-pages.css?v=overnight-2">
     <link rel="stylesheet" href="/card-pages.css?v=people-3">
   </body>
 </html>
