@@ -1,6 +1,6 @@
 # Four small fixes (overnight, 2026-12-01)
 
-Progress: 4/4 - AI contract options (probe, then fixes)
+Progress: 4/4 - all four done, ready for review
 
 Owner: Claude (overnight chat, branch `claude/four-small-fixes-65efb1`). The prompts are the four sections under
 "Ready now (2026-12-01)" in `docs/agents/CODEX_QUEUE.md`; Claude does them in place of Codex, one commit each.
@@ -13,14 +13,8 @@ untouched; Stage 2 untouched.
 
 ## Resume state
 
-- 3 of 4 committed (overtime, lottery, roster page).
-- AI contract options: probe `scripts/probe_option_decisions.py` queued on Azure (job `option-probe`, fetches
-  `output/option-probe/`; redo counts with `--analyze-only`). New tests `tests/test_ai_contract_options.py` pass
-  (not committed yet). Candidate gap to confirm: the June pass skips rookie-scale options, so one still undecided after
-  the autumn deadline would never be decided.
-- Quick run with browser tests running into `output/four-small-fixes/quick-run.log`.
-- Overtime real-stat scorecard queued on Azure (job `ot-calib`, `output/four-small-fixes/calibration/`); delete the
-  temporary `scripts/zz_ot_sim_before.py` once that job has finished, and never commit it.
+- All four fixes are committed and marked `review` on the board. Nothing left to do here but the coordinator's review
+  and merge.
 
 ## 1. Overtime box-score lines (done)
 
@@ -52,6 +46,10 @@ games were identical in every number. **Different:** inside overtime games, whic
 attempts, shooting splits, rebounds and the possession count. Stats that follow from those player lines (season
 averages and whatever reads them) can drift slightly later in a career. The task prompt expected per-player points to
 stay as they were; that could not be kept (see the overnight questions file). Stage 2 does not use this code.
+
+**Real-stat scorecard** (1,230 replayed games, before and after, run on Azure): 21 of 21 league targets and 6 of 6
+box-score texture targets in range both times. League true shooting 58.4% to 58.3%, offensive rating 113.16 to 113.06,
+shots per 100 possessions 87.35 to 87.41. The betting-odds scorecard was not run (team scores are unchanged).
 
 One older check needed narrowing (`tests/test_box_star_stats.py`): it held every player's points within 2 when the
 free-throw rates are doubled. In an overtime game, who scores the extra points now follows tonight's lines, so that
@@ -96,3 +94,38 @@ the title off-centre. The page had no loading line, only the "not available yet"
 board layout; Details opens; the loading line appears and is replaced by the roster; a player card opens from the Team
 page and from the free-agent checklist. Screenshots `output/four-small-fixes/roster-before-pages.jpg` and
 `roster-after-pages.jpg`. Browser tests: all pass. Full Python suite not run (screen-only change).
+
+## 4. AI contract options (done: nothing to fix)
+
+**What changes for the player:** nothing. The "AI never decides player and team options" problem on the board is out
+of date: the game already decides them. No game code changed and simulation results are the same.
+
+**How it was checked:** `scripts/probe_option_decisions.py`, a hands-off new career (Golden State, seed 17) from the
+2026 offseason to June 17, 2028, counting every option the day the offseason opens and after the autumn rookie
+deadline. Run on the laptop (the Azure queue was too long). Log, counts and save copies: `output/option-probe/`.
+
+| | Summer 2027 | Summer 2028 |
+|---|---|---|
+| Player and veteran team options waiting just before June 17 | 63 | 39 |
+| Decided on June 17 | 62 (the other: LeBron James retired that day) | 38, plus 1 of yours waiting for you |
+| Of them, on contracts the game itself wrote | 0 | 20 |
+| AI options still undecided afterwards | 0 | 0 |
+| Player options declined (he becomes a free agent) | 12 of 34 | 8 of 24 |
+| AI team options declined | 16 of 28 | 8 of 14 |
+| Rookie-scale options the autumn before, declined (yours included) | 4 of 48 | 3 of 53 (1 yours, lapsed unanswered) |
+
+Also zero both years: older option years left undecided, and decisions that did not reach the contract (kept = marked
+exercised; declined = the contract ends before that year), which is what payroll and the screens read.
+
+The rules already behave as the prompt describes (for example Jokic and Brunson opt out to sign longer deals; Ingram
+and Anunoby keep options far above their market price), so no number was changed.
+
+**Tests added:** `tests/test_ai_contract_options.py` (second-summer options on game-written contracts: opt out or stay
+by market price and minutes, AI team keeps a regular and drops a deep-bench player, your option waits, decisions show
+on the contract, nothing decided twice).
+
+**Not fixed, not seen:** the June pass leaves rookie-scale options to the autumn deadline. A player who somehow held
+an undecided one after that deadline would not be revisited. It did not happen in two summers.
+
+**Caveat:** the probe ran on this branch's starting point, before the new free-agent prices merged into main that
+night. The decision rules are unchanged by them, but the share of players opting out can move.
