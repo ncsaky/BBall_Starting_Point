@@ -489,6 +489,9 @@ class TeamStrategicState:
     contend_distance: float = 0.0
     last_push: bool = False      # TEAM-FIT: "exiting" because it contends this season only; not a seller
     projected_window: str = ''   # TEAM-FIT: the projected window before the four-label mapping ("middle" included)
+    # TEAM-FIT step 3: each player's importance tier to this team (window_projection.importance_tier); the core list is
+    # its long-term core and core-for-now players.
+    importance_tiers: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

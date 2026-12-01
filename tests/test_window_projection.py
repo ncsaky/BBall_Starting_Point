@@ -157,6 +157,27 @@ class LabelSwitchTest(unittest.TestCase):
             old = tp.window_assessments(data, states, values)
         self.assertFalse(any(row.get("last_push") for row in old.values()))
 
+    def test_core_list_comes_from_the_tiers(self):
+        from nba_gm_data import team_planning as tp
+        data, states, values = self.league()
+        for player in data["players"]:
+            player["minutes_projection"] = 30.0 - int(player["id"].split("p")[-1]) * 2
+        values = [v if v.player_id != "t0p0" else type(v)(**{**vars(v), "on_court_value": 80.0}) for v in values]
+        # The test league has 80 players: build-around line at its 12th-best value, so the best team's star is core
+        # and a middling team of near-equal players has none.
+        with patch.object(wp, "CORE_RANK", 12):
+            result = tp.window_assessments(data, states, values)
+        for tid, row in result.items():
+            tiers = row["importance_tiers"]
+            self.assertEqual(set(tiers), {f"{tid}p{j}" for j in range(10)})
+            self.assertEqual(set(row["core_candidates"]), {pid for pid, tier in tiers.items() if tier in tp.CORE_TIERS})
+        self.assertTrue(result["t0"]["core_candidates"])            # the best team has players to build around
+        self.assertEqual(result["t3"]["core_candidates"], [])       # nobody good enough: no forced core
+        # The old rule (the league's 90th-percentile line) when switched off.
+        with patch.object(tp, "TIERED_CORE", False):
+            old = tp.window_assessments(data, states, values)
+        self.assertNotIn("importance_tiers", old["t0"])
+
 
 class ImportanceTest(unittest.TestCase):
     """TEAM-FIT step 3 (read-only): how much each player's team loses without him, and the tier that gives."""

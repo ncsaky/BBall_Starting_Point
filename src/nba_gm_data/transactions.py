@@ -330,7 +330,8 @@ def build_team_strategic_states(canonical: dict[str, Any] | Any, valuations: lis
                 window_phase=row['window_phase'], league_rank=row['league_rank'], contender_index=row['contender_index'],
                 window_trend=row['trend'], core_candidates=row['core_candidates'],
                 contend_distance=row.get('contend_distance', 0.0), last_push=bool(row.get('last_push')),
-                projected_window=str(row.get('projected_window') or '')))
+                projected_window=str(row.get('projected_window') or ''),
+                importance_tiers=dict(row.get('importance_tiers') or {})))
         return revised
     return output
 

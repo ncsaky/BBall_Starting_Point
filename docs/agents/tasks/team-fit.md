@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 5/6 - tier fixes merged with main and tested (one draft test gap noted); at review, waiting for the user to judge the table
+Progress: 7/7 - core list from the tiers built and tested; at review
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -333,6 +333,39 @@ position-blind), so a player can't yet be core because nobody else does his job.
 close to his asking price, how many years), and who it will move. The re-signing and extension price code belongs to
 the contract-pricing session (STAR-FA-PRICES: `contract_ai.py`, AI extensions in `save.py`), so this task supplies
 the tier and that code reads it; the trade side (who a team will move) is in this task's files.
+
+## Step 3d built: the AI's core list comes from the tiers (user: "Yes, wire into core list", 2026-12-01)
+
+A team's core list (`team_plans.core_ids`, which about twenty parts of the trade AI read: the trade block, refusing
+trades for promised core, trade wants, extension priority, roster cuts) is now its long-term core, core-for-now and
+rising players from the importance tiers, computed where the window labels are set, with each team's final label.
+Before, it was anyone within 4 of the league's 90th-percentile on-court value plus high-upside young players: one
+league-wide line, not relative to the team. Each team's strategy record also keeps every player's tier
+(`TeamStrategicState.importance_tiers`) for the re-signing work to read later.
+
+Continuity: a core player stays core while he is at least a useful piece (before: while his value was 52 or more).
+Franchise icons stay protected as before. `NBA_GM_OLD_WINDOWS=1` (or `team_planning.TIERED_CORE = False`) restores
+the old core rule.
+
+**New seed-7 save:** 63 core players where the old rule had 90 (31 out, 4 in).
+- Out (old rule's core, not core now): the AI-value oddities (Reed, Mamukelashvili, Porziņģis); Golden State's
+  Podziemski, Moody, Butler; and starters the AI values just under the build-around line (Sengun, Anunoby, Gobert,
+  Avdija, Okongwu, Trey Murphy, Harden, Gafford, Irving, Poeltl, Caruso, Jaylin Williams, among others).
+- In: Edgecombe (Philadelphia), Wagler (the Clippers, who had no core before), Murray-Boyles and Graves (Toronto).
+  Peterson and Sharpe were core under the old rule too (as high-upside young players) and stay, now as rising pieces.
+- Chicago, Milwaukee and Sacramento have no core list (none under the old rule either for Milwaukee and Sacramento;
+  Chicago loses Caleb Wilson).
+
+**One month on a new seed-7 save (opening day to November 20, each rule from save creation):** the same activity, 17
+extensions and 2 trades either way, all small. Old rule: Minnesota's Joan Beringer for Milwaukee's Jericho Sims, and
+Golden State's Gary Payton II for a second-round pick. Tiered core: Beringer to Washington for a 2028 first-round pick
+swap, and Orlando's Goga Bitadze for Minnesota's Jaylen Clark. No core player moved under either rule. Speed: 63.4
+processor seconds against 62.1 on the Azure machine (+1.3 s, about 2%).
+
+**Tests (Azure, merged code):** the trade, team, contract, free-agency, extension and foundation modules, 2,602
+tests, all pass. The draft duplicates test passes again: with the tiered core the generated 2027 draft order changed
+once more, so the test no longer reaches the case noted above. That gap in the draft code's duplicate protection is
+still there, only not exercised by the test.
 
 ## Step 3c built (read-only): the four fixes to the tiers (user: "Yes, fix the measure", 2026-11-30)
 

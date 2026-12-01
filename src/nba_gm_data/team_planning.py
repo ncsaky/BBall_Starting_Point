@@ -201,14 +201,23 @@ PROJECTED_TO_LABEL = {'peak': 'peak', 'entering': 'entering', 'middle': 'enterin
                       'rebuilding': 'rebuilding'}
 
 
-def projected_table(canonical, rows, valuations):
+# TEAM-FIT step 3 (user 2026-12-01: "Yes, wire into core list"): a team's core is its long-term core, core-for-now and rising
+# players from the importance tiers, in place of the league-wide line (within 4 of the league's 90th-percentile value,
+# or a high-upside young player). Off with the old window labels (NBA_GM_OLD_WINDOWS=1).
+TIERED_CORE = True
+CORE_TIERS = ('long_term_core', 'core_for_now', 'rising')
+# Continuity: a core player stays core while his tier is at least this (a small dip can't erase a core).
+CORE_KEEP_TIERS = ('long_term_core', 'core_for_now', 'rising', 'useful')
+
+
+def projected_table(canonical, rows, valuations, collect=None):
     """window_projection's table, starting from each team's assessed strength (roster blended with record)."""
     from .window_projection import project_league_windows
     view = {**canonical,
             'team_strategic_states': [{'team_id': tid, 'contention_ceiling': row['strength']} for tid, row in rows.items()],
             'player_asset_valuations': [{'player_id': v.player_id, 'on_court_value': v.on_court_value,
                                          'development_upside': v.development_upside} for v in valuations]}
-    return project_league_windows(view) or None
+    return project_league_windows(view, collect=collect) or None
 
 
 def projected_phase(table, team_id, shift, n_teams):
@@ -285,7 +294,9 @@ def window_assessments(canonical, states, valuations):
         share = math.exp((strength-best)/3.5)/mass
         return _classify_window(trial, rank, share, n_teams, best, future_best), rank, share
 
-    projected = projected_table(canonical, rows, valuations) if PROJECTED_WINDOWS and n_teams >= 4 else None
+    collected = {}
+    projected = (projected_table(canonical, rows, valuations, collect=collected)
+                 if PROJECTED_WINDOWS and n_teams >= 4 else None)
     for tid, row in rows.items():
         # One aging star can make near-term strength decline while a capable
         # young foundation is still entering its window. Keep both signals.
@@ -326,6 +337,15 @@ def window_assessments(canonical, states, valuations):
         row['future_strength'] = round(row['future_strength'], 3)
         row['trend'] = round(row['trend'], 3)
         row.pop('_elite', None)
+    if TIERED_CORE and projected is not None and collected.get('teams'):
+        from .window_projection import player_importance
+        tiers = player_importance(canonical, labels={tid: row['window_phase'] for tid, row in rows.items()},
+                                  collected=collected)
+        for tid, row in rows.items():
+            team = tiers.get(tid) or {}
+            row['importance_tiers'] = {pid: entry['tier'] for pid, entry in team.items()}
+            row['core_candidates'] = [pid for pid, entry in sorted(team.items(), key=lambda kv: (-kv[1]['weighted'], kv[0]))
+                                      if entry['tier'] in CORE_TIERS]
     return rows
 
 
@@ -452,8 +472,14 @@ def refresh_team_plans(active, save, stamp):
         previous = plans.get(tid, {})
         candidates = list(state.get('core_candidates') or [])
         old_core = [pid for pid in previous.get('core_ids', []) if owners.get(pid) == tid]
-        # Continuity has slack; a small rating fluctuation cannot erase a core.
-        core = sorted(set(candidates) | {pid for pid in old_core if float(values.get(pid, {}).get('on_court_value') or 0) >= 52})
+        # Continuity has slack; a small rating fluctuation cannot erase a core. With the importance tiers, a core
+        # player stays while he is at least a useful piece (TEAM-FIT); otherwise while his value is 52 or more.
+        tiers = state.get('importance_tiers') or {}
+        if tiers:
+            kept = {pid for pid in old_core if tiers.get(pid) in CORE_KEEP_TIERS}
+        else:
+            kept = {pid for pid in old_core if float(values.get(pid, {}).get('on_court_value') or 0) >= 52}
+        core = sorted(set(candidates) | kept)
         acquired = max(acquisition_date(context, tid, core, values), previous.get('major_acquisition_date', ''))
         until = previous.get('commit_until')
         if not previous:
