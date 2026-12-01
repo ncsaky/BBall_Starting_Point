@@ -60,6 +60,29 @@ PLAYOFF_RUN_ROUNDS = 1
 TITLE_ROUNDS = 4
 
 
+def real_title_outcome(active, team_id, core):
+    """[the title outcome] when ``team_id`` won the real title the season before the league's first season, else []."""
+    from .franchise_ties import real_champions
+    season = str((active.get('meta') or {}).get('season') or '')
+    if not season[:4].isdigit():
+        return []
+    start = int(season[:4])
+    previous_season = f"{start - 1}-{str(start)[-2:]}"
+    abbrev = next((t.get('abbrev') for t in active.get('teams', []) if t.get('id') == team_id), None)
+    if not abbrev or real_champions().get(previous_season) != abbrev:
+        return []
+    return [{'year': str(start), 'rounds_won': TITLE_ROUNDS, 'core_ids': list(core), 'source': 'real_champion'}]
+
+
+def recent_rounds(outcomes, stamp):
+    """Playoff rounds won in the latest postseason, if it was the one just past (0 otherwise)."""
+    if not outcomes or len(stamp) < 7:
+        return 0
+    year, month = int(stamp[:4]), int(stamp[5:7])
+    latest = max(outcomes, key=lambda o: str(o.get('year') or ''))
+    return int(latest.get('rounds_won') or 0) if str(latest.get('year')) == str(year if month >= 7 else year - 1) else 0
+
+
 def title_commitment_end(outcomes, owners, team_id):
     """The date a title keeps the champion's core promised: June 30 after the title, or '' when the latest postseason on
     record was not a title or most of the players who won it have left. ``owners`` maps player id to team id."""
@@ -502,6 +525,10 @@ def refresh_team_plans(active, save, stamp):
             exception = 'core_trade_pressure_review'
         overlap = len(set(old_core) & set(core))/max(1, len(old_core))
         outcomes = deepcopy(previous.get('postseason_outcomes', [])) if overlap >= .5 else []
+        if not previous:
+            # TEAM-FIT: a new league remembers last season's real champion (data/research/nba_champions.json): the
+            # Knicks won the 2025-26 title, so they start as champions keeping their core (title commitment, strategy).
+            outcomes += real_title_outcome(active, tid, core)
         postseason = save.get('playoff_state') or {}
         year = str(postseason.get('year') or '')
         if postseason.get('status') == 'completed' and year and not any(o['year'] == year for o in outcomes):
@@ -521,11 +548,29 @@ def refresh_team_plans(active, save, stamp):
         held = max(until or '', title_until)
         if stalled and phase != 'peak' and float(state.get('window_trend') or 0) <= .5 and stamp > held:
             route = 'review_core_ceiling_and_retool_alternatives'
+        # TEAM-FIT step 4: what the front office does about its window (team_strategy.choose_strategy); the trade
+        # AI's phase follows it (transactions.build_team_strategic_states, STRATEGY_WIRED).
+        strategy = reason = None
+        sell_star = None
+        middle_since = None
+        if state.get('importance_tiers'):
+            from .team_strategy import choose_strategy, team_inputs
+            inputs = team_inputs(active, save, state, values, previous, star_line,
+                                 last_rounds=recent_rounds(outcomes, stamp), traits=offices.get(tid))
+            strategy, reason, details = choose_strategy(inputs)
+            if details.get('sell_star') and inputs.get('best') and not franchise_icon_kept(active, tid, inputs['best']['id']):
+                sell_star = inputs['best']['id']
+            if inputs['window'] == 'middle':
+                middle_since = previous.get('middle_since') or inputs['season'] or None
         retool = None
         # TEAM-FIT: a team making a last push (a contender this season only) is not selling its core.
         last_push = bool(state.get('last_push'))
-        if (len(core) > 1 and stamp > held and not last_push
-                and (route == 'review_core_ceiling_and_retool_alternatives' or phase == 'exiting')):
+        # TEAM-FIT step 4: a team pushing back in (now or patiently) isn't selling either; a middle team out of patience
+        # that retools or rebuilds is.
+        pushing = strategy in ('push_now', 'push_patient', 'contend')
+        tearing_down = strategy in ('retool', 'rebuild') and phase != 'rebuilding'
+        if (len(core) > 1 and stamp > held and not last_push and not pushing
+                and (route == 'review_core_ceiling_and_retool_alternatives' or phase == 'exiting' or tearing_down)):
             # TEAM-FIT: never the franchise icon (ICON_PROTECTION); today's rule picked Curry, the oldest core player.
             eligible = [pid for pid in core if (route.startswith('review_') or
                         float(players[pid].get('display_age', players[pid].get('age')) or 27) >= 30)
@@ -535,15 +580,8 @@ def refresh_team_plans(active, save, stamp):
                     float(players[pid].get('display_age', players[pid].get('age')) or 27)
                     + float(values.get(pid, {}).get('health_risk') or 0)*.15
                     - float(values.get(pid, {}).get('on_court_value') or 0)*.12, pid))
-        # TEAM-FIT step 4 (read-only): what the front office does about its window (team_strategy.choose_strategy).
-        strategy = reason = None
-        middle_since = None
-        if state.get('importance_tiers'):
-            from .team_strategy import choose_strategy, team_inputs
-            inputs = team_inputs(active, save, state, values, previous, star_line)
-            strategy, reason, _ = choose_strategy(inputs)
-            if inputs['window'] == 'middle':
-                middle_since = previous.get('middle_since') or inputs['season'] or None
+        if sell_star and stamp > held and sell_star in {p for p, o in owners.items() if o == tid}:
+            retool = sell_star   # TEAM-FIT step 4: an aging or departing star it would rather trade than lose
         entry = {'version': VERSION, 'reviewed_on': stamp, 'core_ids': core,
                  # TEAM-FIT: each player's importance tier, read by June re-signing and extensions (save.py).
                  'importance_tiers': dict(state.get('importance_tiers') or {}),

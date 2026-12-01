@@ -51,6 +51,8 @@ def refresh_team_plans(active, save, stamp):
             exception = 'core_trade_pressure_review'
         overlap = len(set(old_core) & set(core))/max(1, len(old_core))
         outcomes = deepcopy(previous.get('postseason_outcomes', [])) if overlap >= .5 else []
+        if not previous:
+            outcomes += real_title_outcome(active, tid, core)   # TEAM-FIT, mirrored
         postseason = save.get('playoff_state') or {}
         year = str(postseason.get('year') or '')
         if postseason.get('status') == 'completed' and year and not any(o['year'] == year for o in outcomes):
@@ -77,11 +79,13 @@ def refresh_team_plans(active, save, stamp):
         strategy = reason = middle_since = None   # TEAM-FIT step 4, mirrored
         if state.get('importance_tiers'):
             from nba_gm_data.team_strategy import choose_strategy, team_inputs
+            from nba_gm_data.front_office import traits_view
             from nba_gm_data.window_projection import STAR_RANK
             on_team = sorted((float(v.get('on_court_value') or 0.0) for pid, v in values.items()
                               if owners.get(pid) and not players.get(pid, {}).get('_inactive_player')), reverse=True)
             star_line = on_team[min(STAR_RANK, len(on_team)) - 1] if on_team else 99.0
-            inputs = team_inputs(active, save, state, values, previous, star_line)
+            inputs = team_inputs(active, save, state, values, previous, star_line,
+                                 last_rounds=recent_rounds(outcomes, stamp), traits=traits_view(save).get(tid))
             strategy, reason, _ = choose_strategy(inputs)
             if inputs['window'] == 'middle':
                 middle_since = previous.get('middle_since') or inputs['season'] or None

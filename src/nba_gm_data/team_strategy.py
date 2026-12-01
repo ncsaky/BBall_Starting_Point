@@ -13,9 +13,13 @@ says what the front office does about it. From the user's direction:
 - **Rebuilding is not tanking.** A rebuilding team develops its young players and tries to improve each year (the game
   has no rule that loses on purpose; the flatter lottery gives no reason to).
 - **Franchise icons stay** (team_planning.franchise_icon_kept) whatever the strategy.
+- **Champions keep their core.** Last season's champion that reads past its peak or middle goes for another title
+  (a new league remembers the real 2025-26 champion, team_planning.real_title_outcome).
 
-Read-only for now: the plan stores the strategy and its reason (team_planning.refresh_team_plans), nothing in the AI
-reads it yet (STRATEGY_PHASE is the planned mapping onto the trade AI's phase).
+The plan stores the strategy and its reason (team_planning.refresh_team_plans). A computer team past its peak or in
+the middle takes the trade AI's phase from it (STRATEGY_PHASE, transactions.build_team_strategic_states, user
+2026-12-01: "Wire them in"); its sell pick follows it too (a team pushing back in sells nobody; an aging or departing
+star it would rather trade is put up first).
 """
 from __future__ import annotations
 
@@ -26,7 +30,7 @@ WORDS = {"contend": "contend", "build_up": "build toward its window", "push_now"
          "push_patient": "push back in patiently", "push_up": "push up out of the middle", "retool": "retool",
          "rebuild": "rebuild"}
 
-# The trade AI's phase each strategy would use once wired (not read yet).
+# The trade AI's phase each strategy uses.
 STRATEGY_PHASE = {"contend": "contending", "build_up": "developing", "push_now": "contending",
                   "push_patient": "developing", "push_up": "developing", "retool": "retooling", "rebuild": "rebuilding"}
 
@@ -38,6 +42,7 @@ IMPATIENT_OFFICE = 35
 URGENT_OFFICE = 65           # urgency at or above: a falling team with an aging star pushes now rather than retooling
 URGENT_RETOOL = 50           # urgency at or above: a falling team with two or more core-for-now players retools, not rebuilds
 CORE_TIERS = ("long_term_core", "core_for_now", "rising")
+CHAMPION_ROUNDS = 4          # last season's champion (rounds won in the postseason just past)
 
 
 def middle_seasons(middle_since: str | None, season: str) -> int:
@@ -72,6 +77,10 @@ def choose_strategy(info: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
         return "contend", "a title contender: it adds to the roster to win now", details
     if window == "entering":
         return "build_up", "on the rise: it grows its core and adds selectively", details
+    if int(info.get("last_rounds") or 0) >= CHAMPION_ROUNDS and window in ("exiting", "middle"):
+        # Champions keep their core and play to win again (user 2026-12-01: the Knicks won the 2026 title and kept
+        # the team): they act as a contender whatever the projection says.
+        return "push_now", "the reigning champions keep their core and go for another title", details
     if window == "rebuilding":
         if star and walking:
             return "rebuild", f"rebuilding; {name} may leave, so it listens to offers for him", {"sell_star": True}
@@ -119,7 +128,8 @@ def choose_strategy(info: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
 
 
 def team_inputs(active: dict[str, Any], save: dict[str, Any], state: dict[str, Any], values: dict[str, dict[str, Any]],
-                previous: dict[str, Any], star_line: float) -> dict[str, Any]:
+                previous: dict[str, Any], star_line: float, last_rounds: int = 0,
+                traits: dict[str, Any] | None = None) -> dict[str, Any]:
     """choose_strategy's inputs for one team from the league, its strategy record, the valuations and its last plan."""
     from .front_office import office
     tid = state["team_id"]
@@ -140,11 +150,12 @@ def team_inputs(active: dict[str, Any], save: dict[str, Any], state: dict[str, A
         best = {"id": pid, "name": player.get("name"), "age": float(player.get("display_age", player.get("age")) or 27.0),
                 "tier": tiers.get(pid), "star": value >= star_line, "unhappy": _unhappy(save, pid),
                 "years_left": _years_left(active, pid, str((active.get("meta") or {}).get("season") or ""))}
-    traits = office(active, tid) or {}
+    traits = traits or office(active, tid) or {}
     season = str((save.get("meta") or {}).get("season") or (active.get("meta") or {}).get("season") or "")
     return {"window": state.get("projected_window") or state.get("window_phase"), "last_push": bool(state.get("last_push")),
             "best": best, "tiers": counts, "urgency": traits.get("urgency"), "patience": traits.get("patience"),
-            "seasons_in_middle": middle_seasons(previous.get("middle_since"), season), "season": season}
+            "seasons_in_middle": middle_seasons(previous.get("middle_since"), season), "season": season,
+            "last_rounds": int(last_rounds or 0)}
 
 
 def _unhappy(save: dict[str, Any], player_id: str) -> bool:

@@ -317,11 +317,20 @@ def build_team_strategic_states(canonical: dict[str, Any] | Any, valuations: lis
         )
     from .team_planning import window_assessments, LEGACY_PHASE
     assessments = window_assessments(canonical, output, valuations)
+    human_ids = set(canonical.get('_human_team_ids') or [])
     if len(output) >= 4:
         revised = []
         for state in output:
             row = assessments[state.team_id]
             phase = LEGACY_PHASE[row['window_phase']]
+            # TEAM-FIT step 4: a computer team past its peak or in the middle acts on its front office's strategy (its
+            # plan, team_strategy.STRATEGY_PHASE): pushing back in now buys like a contender, patiently like a team on
+            # the rise, retooling and rebuilding as before.
+            if STRATEGY_WIRED and state.team_id not in human_ids and (
+                    row['window_phase'] == 'exiting' or row.get('projected_window') == 'middle'):
+                from .team_strategy import STRATEGY_PHASE
+                strategy = ((canonical.get('team_plans') or {}).get(state.team_id) or {}).get('strategy')
+                phase = STRATEGY_PHASE.get(strategy, phase)
             if phase == 'contending' and state.youth_pipeline >= 45:
                 phase = 'contending_with_future_upside'
             needs, excesses = team_needs_and_excesses(canonical, team_by_id(canonical, state.team_id),
@@ -5855,6 +5864,9 @@ def block_willingness(score: float) -> str:
 # from; ratings are not changed): no credit at NEED_SKILL_FLOOR or below, full credit NEED_SKILL_WEIGHT at
 # NEED_SKILL_FLOOR + NEED_SKILL_SPAN (about the league's top tenth among rotation players), at most NEED_SKILL_CAP in
 # all. A player who lacks the skill is not marked down: a need is something the team wants, not a filter.
+# TEAM-FIT step 4: the trade AI's phase follows each computer front office's strategy (team_strategy.py).
+STRATEGY_WIRED = True
+
 NEED_SKILL_FEATURES = {
     "rim_pressure": "rim_pressure",
     "rim_protection": "rim_deterrence",

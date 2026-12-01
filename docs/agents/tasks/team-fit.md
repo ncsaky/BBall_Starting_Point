@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 1/2 - strategy chooser built read-only; waiting for the user to judge the table
+Progress: 2/2 - strategies wired into the trade AI; quick suite passes; at review
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -333,6 +333,39 @@ position-blind), so a player can't yet be core because nobody else does his job.
 close to his asking price, how many years), and who it will move. The re-signing and extension price code belongs to
 the contract-pricing session (STAR-FA-PRICES: `contract_ai.py`, AI extensions in `save.py`), so this task supplies
 the tier and that code reads it; the trade side (who a team will move) is in this task's files.
+
+## Step 4b built: the strategies drive the trade AI (user: "Wire them in", 2026-12-01)
+
+- **Trade phase.** A computer team past its peak or in the middle now acts on its strategy
+  (`transactions.build_team_strategic_states`, `STRATEGY_WIRED`): pushing back in now buys like a contender; pushing
+  back in patiently or pushing up acts like a team on the rise; retool and rebuild as before. Contending, rising and
+  rebuilding teams are unchanged. The user's team is never changed.
+- **Who is up for trade.** A team pushing back in (now or patiently) picks no veteran to sell; a middle team out of
+  patience that now retools or rebuilds does; a team that said it would trade an aging or departing star (Washington
+  and Anthony Davis) puts him up first, once its promise to its core has run out. Franchise icons stay.
+- **Champions keep their core** (user: the Knicks won the 2026 title and kept the team). A new league remembers the
+  real 2025-26 champion from `data/research/nba_champions.json` (`team_planning.real_title_outcome`): the Knicks
+  start with the title on record, so the existing rules apply as for a simulated title. Their core is promised
+  through June 2027, the deep-playoff-run rule reads them as contending, and if they read past its peak or middle
+  their strategy is "the reigning champions keep their core and go for another title" (they act as a contender).
+
+**New seed-7 save:** Boston, Denver and Philadelphia move from retooling to building around their star; Golden
+State from retooling to contending (its last push); the Knicks read contending.
+
+**Opening day to January 10 (Azure, new seed-7 save):** 9 trades either way, at about the same speed (220 against 226
+processor seconds). Different trades: with the strategies, Boston (pushing back in patiently) moves Mitchell Robinson
+for a second-round pick and joins a three-team deal with Golden State and Minnesota; Memphis-Portland, Dallas-Boston
+and the Lakers-Oklahoma City trades of the old run don't happen.
+
+Tests: quick suite (laptop, two workers), 2,935 tests, all pass (190 slow tests left out; the full suite has not
+been run). Two Azure attempts failed for reasons outside the code (one machine ran out of memory; then Azure
+timed out starting a machine).
+
+**Not changed here, for the player-value work (user 2026-12-01):** the Knicks rank 14th in team strength (68.5)
+because of the AI's player values (Anunoby on-court 65.6, playoff value 56.8; Bridges 62.4); Cleveland ranks 4th
+(71.5) and the AI rates Harden's playoff value (68.1) above his regular value (66.1), where the analysts the user
+follows don't trust him in the playoffs. The player-value audit session is archived, so this waits for a new value
+task.
 
 ## Step 4a built (read-only): each front office's strategy (user: "Strategy layer next", 2026-12-01)
 

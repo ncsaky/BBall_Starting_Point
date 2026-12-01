@@ -59,6 +59,14 @@ class StrategyTest(unittest.TestCase):
         self.assertTrue(details["sell_star"])
         self.assertIn("would trade Anthony Davis", reason)
 
+    def test_champions_keep_their_core_and_go_again(self):
+        strategy, reason, _ = ts.choose_strategy({**info("exiting", best=STAR_LASTS, tiers={"core_for_now": 2}),
+                                                  "last_rounds": 4})
+        self.assertEqual(strategy, "push_now")
+        self.assertIn("reigning champions", reason)
+        self.assertEqual(ts.choose_strategy({**info("middle"), "last_rounds": 4})[0], "push_now")
+        self.assertEqual(ts.choose_strategy({**info("rebuilding"), "last_rounds": 4})[0], "rebuild")
+
     def test_middle_seasons(self):
         self.assertEqual(ts.middle_seasons("2026-27", "2028-29"), 2)
         self.assertEqual(ts.middle_seasons(None, "2028-29"), 0)
