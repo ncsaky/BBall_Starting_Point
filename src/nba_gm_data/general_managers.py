@@ -364,7 +364,7 @@ def season_review(canonical: dict[str, Any], save: dict[str, Any], seed: int,
         headline = (f"{team} {verb} general manager {change['name']} ({change['reason']})." if change["how"] == "fired"
                     else f"{team} general manager {change['name']} {change['reason']}.")
         if hired:
-            headline += f" {hired['name']} takes over, known for {_known_for(hired)}."
+            headline += f" {hired['name']} takes over ({_known_for(hired)})."
         add_news(save, "front_office", headline, date_value=today or None)
         change["headline"] = headline
     value["changes"].extend(changes)

@@ -4125,7 +4125,7 @@ def complete_playoff_champion(canonical: dict[str, Any], save: dict[str, Any], s
         from .owner import season_end as owner_season_end
         general_manager_review(canonical, save, int(state.get("seed") or 1),
                                between=lambda: owner_season_end(canonical, save))
-    user_team_id = save.get("meta", {}).get("user_team_id")
+    user_team_id = None if save.get("meta", {}).get("out_of_work") else save.get("meta", {}).get("user_team_id")
     if user_team_id:
         headline = f"Season complete: {team_by_id(canonical, winner_team_id)['abbrev']} wins the NBA title."
         save.setdefault("pending_press_events", []).append(
@@ -5807,6 +5807,9 @@ class RosterMinimumRequired(ValueError):
 
 def refresh_user_roster_minimum(canonical: dict[str, Any], save: dict[str, Any]) -> None:
     team_id = (save.get("meta") or {}).get("user_team_id")
+    if (save.get("meta") or {}).get("out_of_work"):
+        save.pop("pending_roster_minimum", None)
+        return
     if not team_id or not is_league_save(save):
         return
     roster = save.get("roster_overrides") or {}
@@ -6566,7 +6569,7 @@ def add_notable_development_social(save: dict[str, Any], canonical: dict[str, An
 
 def maybe_queue_rare_drama(save: dict[str, Any], canonical: dict[str, Any], current: str, target: str, seed: int) -> None:
     user_team_id = save.get("meta", {}).get("user_team_id")
-    if not user_team_id or save.get("rare_drama_triggered"):
+    if not user_team_id or save.get("rare_drama_triggered") or save.get("meta", {}).get("out_of_work"):
         return
     if phase_for_date(target) not in {"regular_season", "playoffs"}:
         return
@@ -9801,6 +9804,8 @@ def queue_aggregated_press_event(
     if kind in {"staff_hire", "staff_fire", "staff_change"} and "head coach" not in str(headline or "").lower():
         return None
     user_team_id = save.get("meta", {}).get("user_team_id") or save.get("state", {}).get("user_team_id")
+    if save.get("meta", {}).get("out_of_work"):     # OWNER-JOB-REPUTATION: between jobs, no press conferences
+        return None
     if not user_team_id or user_team_id not in set(team_ids):
         return
     date_value = date_value or save.get("state", {}).get("current_date") or CANONICAL_START_DATE
@@ -12348,7 +12353,7 @@ def user_roster_short(canonical: dict[str, Any], save: dict[str, Any], active: d
                       ) -> dict[str, Any] | None:
     """The user's team below the roster minimum (FA-REAL slice 4: the game no longer signs players onto it)."""
     team_id = (save.get("meta") or {}).get("user_team_id")
-    if not team_id or (save.get("state") or {}).get("phase") not in {"preseason", "regular_season"}:
+    if not team_id or (save.get("meta") or {}).get("out_of_work") or (save.get("state") or {}).get("phase") not in {"preseason", "regular_season"}:
         return None
     active = active if active is not None else canonical_with_save(canonical, save)
     count = sum(1 for player in active.get("players", []) if player.get("team_id") == team_id
@@ -12399,7 +12404,7 @@ def ensure_roster_minimums(canonical: dict[str, Any], save: dict[str, Any], seed
     user_count = None
     for team in active.get("teams", []):
         count = sum(1 for player in active.get("players", []) if player.get("team_id") == team.get("id"))
-        if team.get("id") == (save.get("meta") or {}).get("user_team_id"):
+        if team.get("id") == (save.get("meta") or {}).get("user_team_id") and not (save.get("meta") or {}).get("out_of_work"):
             user_count = count
         if count < ROSTER_MINIMUM and team.get("id") not in humans and team.get("id") not in waiting:
             needs_repair = True

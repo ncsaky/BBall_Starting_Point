@@ -180,3 +180,12 @@ class SummerOrderTests(unittest.TestCase):
         self.assertNotEqual(bos, gm.USER_PERSON_ID)
         you = save[gm.STORE]["people"][gm.USER_PERSON_ID]
         self.assertEqual(you["record"][-1]["team_id"], "team_bos")    # your last season counts in your record
+
+
+class BetweenJobsQuietTests(unittest.TestCase):
+    def test_no_press_conferences_or_roster_reminders_for_the_old_team(self):
+        from nba_gm_data.save import queue_aggregated_press_event
+        save = league_save()
+        save["meta"]["out_of_work"] = {"since": "2027-01-12", "from_team_id": "team_bos", "offers": []}
+        self.assertIsNone(queue_aggregated_press_event(save, "trade", "BOS trades a guard", ["team_bos"]))
+        self.assertEqual(save.get("pending_press_events") or [], [])
