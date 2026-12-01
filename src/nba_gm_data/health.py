@@ -1623,7 +1623,9 @@ def apply_user_rest(state: dict[str, Any], team_id: str, game: dict[str, Any], g
         state.pop("user_rest", None)
         return False
     state["games_rested"] = int(state.get("games_rested") or 0) + 1
-    state.update({"rest_game_id": str(game["externalGameId"]), "rest_date": date_to_str(game_date), "rest_reason": "rested by the GM"})
+    # PLAYERS-AS-PEOPLE: the same list carries a player refusing to play and a suspension (player_talks._sit).
+    state.update({"rest_game_id": str(game["externalGameId"]), "rest_date": date_to_str(game_date),
+                  "rest_reason": rest.get("reason") or "rested by the GM"})
     if left - 1 <= 0:
         state.pop("user_rest", None)
     else:

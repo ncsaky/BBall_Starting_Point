@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 2/2 - strategies wired into the trade AI; quick suite passes; at review
+Progress: 2/2 - strategies wired into the trade AI; main has the branch through step 3d, steps 3e-4b wait for review
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -499,8 +499,8 @@ processor seconds against 62.1 on the Azure machine (+1.3 s, about 2%).
 
 **Tests (Azure, merged code):** the trade, team, contract, free-agency, extension and foundation modules, 2,602
 tests, all pass. The draft duplicates test passes again: with the tiered core the generated 2027 draft order changed
-once more, so the test no longer reaches the case noted above. That gap in the draft code's duplicate protection is
-still there, only not exercised by the test.
+once more, so the test no longer reaches the case noted above. (Correction, 2026-12-01: there was no gap in the draft
+code; see the correction below.)
 
 ## Step 3c built (read-only): the four fixes to the tiers (user: "Yes, fix the measure", 2026-11-30)
 
@@ -558,8 +558,11 @@ its draft from (pick 1: Houston, holding Phoenix's pick, in place of Memphis hol
 duplicate request (an already-drafted prospect sent again on a different team's pick, "another-pick") gets past the
 early duplicate check; the live draft then re-syncs pick owners, the new owner re-chooses its prospect, and the save
 is written before the request is turned down ("blocked" for a user pick, "not_applied" for a sim pick, the file
-changed in both). The other four duplicate forms are rejected with the file untouched. So a gap in the draft code's
-duplicate protection, exposed by a different fixture; not changed here (draft code is outside this task).
+changed in both). The other four duplicate forms are rejected with the file untouched. I read this as a gap in the
+draft code's duplicate protection. **Correction (coordinator, 2026-12-01): it was the test fixture.** The test's save
+belonged to Golden State while the test picked as Houston, so the draft's AI re-chose Houston's pick
+(`ai_pick_reacts_to_board`) and the first prospect was never drafted. The test now gives the save to the first pick's
+team (commit 034f9281) and passes with the new and old labels; no draft code changed.
 
 **New seed-7 save, revised tiers** (players above "replaceable"):
 

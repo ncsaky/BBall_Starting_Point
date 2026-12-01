@@ -308,7 +308,8 @@ async function advanceSave(payload, simulationId) {
   try {
     document.body.classList.add("simulation-live");
     window.AssistantGMPhone?.setSimulationPlaybackActive(true);
-    result = await action("advance_save", { ...savePayload(), ...payload }, {progress:displaySimulationProgress, simulationId});
+    // interactive: the game stops for a required answer, such as a player's trade request (PLAYERS-AS-PEOPLE).
+    result = await action("advance_save", { ...savePayload(), ...payload, interactive: true }, {progress:displaySimulationProgress, simulationId});
   } catch (error) {
     state.home = originalHome;
     // Never replay an uncertain mutation after a dropped connection.

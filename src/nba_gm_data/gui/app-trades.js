@@ -1455,6 +1455,7 @@ function returnToPlayerTradeContext(context) {
 function wireOfferButtons(root, offers) {
   wireDashboardPlayerCards(root);
   wireTradeInsightPagers(root);
+  globalThis.TradeTalks?.wire(root, offers);
   root.querySelectorAll("[data-offer-accept]").forEach((button) => {
     button.addEventListener("click", () => respondOffer(offers[Number(button.dataset.offerAccept)], "accept").catch(error => showToast(error.message, true)));
   });

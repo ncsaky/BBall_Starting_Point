@@ -1746,19 +1746,106 @@ def _generated_tendency_reference(root: str) -> dict[str, tuple]:
                     continue
                 for outcome, (keys, _) in _DISTRIBUTION_PRIOR_LINKS[iid].items():
                     shape = _mean(traits.get(k, ability + 7) for k in keys)
-                    reference.setdefault(f'{iid}.{outcome}', []).append((ability, position, shape, float(probs[outcome])))
+                    reference.setdefault(f'{iid}.{outcome}', []).append((pid, ability, position, shape, float(probs[outcome])))
             elif 'probability' in value and iid in _LEGACY_PRIOR_LINKS:
                 shape = _mean(traits.get(k, ability + 7) for k in _LEGACY_PRIOR_LINKS[iid])
-                reference.setdefault(iid, []).append((ability, position, shape, float(value['probability'])))
+                reference.setdefault(iid, []).append((pid, ability, position, shape, float(value['probability'])))
     return {key: tuple(rows) for key, rows in reference.items()}
 
 
-def _real_habit(rows: tuple, ability: float, shape: float, position: str) -> float:
-    """Weighted mean of the 24 nearest real players (same distance and weights as the generated skills)."""
+def _real_habit(rows: tuple, ability: float, shape: float, position: str, exclude: str | None = None) -> float:
+    """Weighted mean of the 24 nearest real players (same distance and weights as the generated skills); `exclude`
+    leaves one real player out (his own neighbours' mean, for his template deviation)."""
     candidates = sorted((((ca - ability) / 8)**2 + ((s - shape) / 10)**2 + 2 * (pos != position), v)
-                        for ca, pos, s, v in rows)[:24]
+                        for rid, ca, pos, s, v in rows if rid != exclude)[:24]
     weights = [(math.exp(-(d - candidates[0][0]) / 2), v) for d, v in candidates]
     return sum(w * v for w, v in weights) / sum(w for w, _ in weights)
+
+
+# S2-LATER-STAR-LINES (2026-12-01): a made-up player's skills and habits were each the weighted mean of the 24 real
+# players nearest him, plus a small independent wobble (12% of the neighbours' spread for skills, .10 log-odds for
+# habits). Averaging 24 players keeps the middle and loses the extremes: in two ten-season runs made-up players had a
+# quarter of real players' spread in foul-drawing craft (S24), about half in offensive-rebound technique (S29), crashing
+# (T12) and contact seeking (T18), two thirds in involvement; 49 real players start the league above 75 foul-drawing
+# craft and 7 are left by season ten, and the link between using possessions and drawing fouls went with them (high-usage
+# made-up players took .23-.25 free throws per shot against .36 for real high-usage players). So the league's free
+# throws, fouls and offensive rebounds slid and star lines thinned as the made-up players took over.
+# Now each made-up player also takes ONE real "template" player, drawn (stable per player) from the 24 real players
+# nearest his ability, position and whole legacy profile, and every input gets that template's deviation from the
+# template's own neighbours' mean (log-odds for grades and habits, log for mix shares, centimetres for vertical). The
+# centre stays the same neighbour mean as before, so averages do not move; the spread and the way habits go together
+# (a high-usage scorer who also lives at the line, a big who crashes and has the technique for it) come from a real
+# player. TEMPLATE_SCALE 1 = the template's whole deviation; 0 = the old wobble.
+TEMPLATE_SCALE = 1.0
+TEMPLATE_NEIGHBORS = 24
+
+
+@lru_cache(maxsize=1)
+def _template_pool(root: str) -> tuple:
+    return tuple((pid, ability, _position(player), dict(traits))
+                 for pid, player, ability, traits, _ in _real_reference_players(root))
+
+
+def _generated_template(player: dict, ability: float, values: Mapping[str, float],
+                        position: str) -> tuple[str, tuple] | None:
+    """The real player whose deviations this made-up player takes: a stable weighted draw from the 24 real players
+    nearest him in ability (8 points), whole legacy profile (10 points per trait, mean square) and position family.
+    Returns (that player, ((candidate, weight), ...) for all 24, weights summing to 1)."""
+    from .resource_paths import game_resource_root
+    pool = _template_pool(str(game_resource_root()))
+    keys = sorted(values)
+    if not pool or TEMPLATE_SCALE == 0:
+        return None
+    scored = sorted((((ca - ability) / 8)**2 + _mean(((traits.get(k, ca + 7) - values[k]) / 10)**2 for k in keys)
+                     + 2 * (pos != position), pid) for pid, ca, pos, traits in pool)[:TEMPLATE_NEIGHBORS]
+    weights = [math.exp(-(d - scored[0][0]) / 2) for d, _ in scored]
+    total = sum(weights)
+    candidates = tuple((pid, w / total) for w, (_, pid) in zip(weights, scored))
+    remaining = (_generated_detail(player, 'template') + 1) / 2
+    for pid, weight in candidates:
+        remaining -= weight
+        if remaining <= 0:
+            return pid, candidates
+    return candidates[-1][0], candidates
+
+
+@lru_cache(maxsize=200_000)
+def _template_deviation(root: str, table: str, key: str, template: str) -> tuple[float, float] | None:
+    """(the template's own value, the mean of his 24 nearest other real players) for one reference key, or None."""
+    rows = (_generated_reference(root) if table == 'skill' else _generated_tendency_reference(root)).get(key) or ()
+    own = next((row for row in rows if row[0] == template), None)
+    if own is None:
+        return None
+    _, ability, position, shape, value = own
+    return float(value), _real_habit(rows, ability, shape, position, exclude=template)
+
+
+def _deviation_in(kind: str, deviation: tuple[float, float]) -> float:
+    own, center = deviation
+    if kind == 'add':
+        return own - center
+    if kind == 'log':
+        return math.log(max(1e-4, own) / max(1e-4, center))
+    scale = 100.0 if kind == 'logit100' else 1.0
+    clamp = lambda v: min(.9999, max(1e-4, v / scale))
+    return _logit(clamp(own)) - _logit(clamp(center))
+
+
+def _template_shift(root: str, table: str, key: str, template: tuple[str, tuple] | None, kind: str) -> float | None:
+    """The chosen template's deviation for one input, in `kind` units ('logit100' grades, 'logit' habits, 'log' mix
+    shares, 'add' native units), minus the weighted mean deviation of all 24 candidates he was drawn from, so a made-up
+    player's expected deviation is exactly zero: the template adds spread and coherence, never a shift in averages
+    (without this, the draw favoured real players above their neighbours' mean in foul drawing and contact seeking, and
+    made-up rookies took .32 free throws per shot). None when the template has no value for this input."""
+    if template is None or TEMPLATE_SCALE == 0:
+        return None
+    chosen, candidates = template
+    own = _template_deviation(root, table, key, chosen)
+    if own is None:
+        return None
+    pairs = [(w, d) for pid, w in candidates if (d := _template_deviation(root, table, key, pid)) is not None]
+    mean = sum(w * _deviation_in(kind, d) for w, d in pairs) / sum(w for w, _ in pairs)
+    return TEMPLATE_SCALE * (_deviation_in(kind, own) - mean)
 
 
 # Everything a made-up player's estimate reads from his record (with his traits). ratings_model keys its store of
@@ -1833,6 +1920,8 @@ def _generated_definition_inputs(player_json: str, traits_json: str) -> PlayerIn
     physicals = _physical_inputs(player, False)
     tendencies = _tendency_inputs(player, False)
     position = _position(player)
+    root = str(game_resource_root())
+    template = _generated_template(player, ability, values, position)
     records = {}
     definition = dict(player_id=pid, current_ability=ability, potential=potential,
                       archetype=archetype, traits=values, height_inches=player.get('height_inches'),
@@ -1853,11 +1942,19 @@ def _generated_definition_inputs(player_json: str, traits_json: str) -> PlayerIn
             total = sum(w for w, _, _ in weighted)
             center = sum(w * v for w, _, v in weighted) / total
             sd = math.sqrt(sum(w * (v - center)**2 for w, _, v in weighted) / total)
-            detail = .12 * sd * _generated_detail(player, iid)
-            # Smooth grade rescaling keeps generated detail inside the scale;
-            # there is no clipping or mass at the upper endpoint.
-            scalar = (100 * _probability(_logit(center / 100) + detail / 25)
-                      if iid != 'P10' and 0 < center < 100 else center + detail)
+            grade_scale = iid != 'P10' and 0 < center < 100
+            shift = _template_shift(root, 'skill', iid, template, 'logit100' if grade_scale else 'add')
+            if shift is None:
+                detail = .12 * sd * _generated_detail(player, iid)
+                # Smooth grade rescaling keeps generated detail inside the scale;
+                # there is no clipping or mass at the upper endpoint.
+                scalar = (100 * _probability(_logit(center / 100) + detail / 25)
+                          if iid != 'P10' and 0 < center < 100 else center + detail)
+            elif grade_scale:
+                # The template's deviation in log-odds: the same smooth scale, never clipped at either end.
+                scalar = 100 * _probability(_logit(center / 100) + shift)
+            else:
+                scalar = center + shift
             if iid in college:
                 target, weight = college[iid]
                 scalar = _soft_grade_bounds((1 - weight) * scalar + weight * float(target))
@@ -1891,7 +1988,9 @@ def _generated_definition_inputs(player_json: str, traits_json: str) -> PlayerIn
                 tref = _generated_tendency_reference(str(game_resource_root()))
                 if links:
                     center = _real_habit(tref[iid], ability, _mean(values.get(k, ability+7) for k in links), position)
-                    probability = _probability(_logit(min(.9999, max(1e-4, center))) + .10 * _generated_detail(player, iid))
+                    shift = _template_shift(root, 'habit', iid, template, 'logit')
+                    probability = _probability(_logit(min(.9999, max(1e-4, center)))
+                                               + (shift if shift is not None else .10 * _generated_detail(player, iid)))
                     if iid in college:
                         target, weight = college[iid]
                         probability = (1 - weight) * probability + weight * float(target)
@@ -1902,7 +2001,10 @@ def _generated_definition_inputs(player_json: str, traits_json: str) -> PlayerIn
                     for outcome, (keys, _) in _DISTRIBUTION_PRIOR_LINKS[iid].items():
                         center = _real_habit(tref[f'{iid}.{outcome}'], ability,
                                              _mean(values.get(k, ability+7) for k in keys), position)
-                        probs[outcome] = max(1e-4, center) * math.exp(.10 * _generated_detail(player, iid+outcome))
+                        shift = _template_shift(root, 'habit', f'{iid}.{outcome}', template, 'log')
+                        if shift is None:
+                            shift = .10 * _generated_detail(player, iid+outcome)
+                        probs[outcome] = max(1e-4, center) * math.exp(shift)
                     total = sum(probs.values())
                     probs = {k: v/total for k, v in probs.items()}
                     record['value']['rows'][0]['probabilities'] = probs
@@ -1910,11 +2012,16 @@ def _generated_definition_inputs(player_json: str, traits_json: str) -> PlayerIn
             else:
                 # Involvement tracks ability in the real league (better players finish and create more
                 # possessions): start from the same real neighbors as the skills, then let the profile tilt it.
+                shift = _template_shift(root, 'skill', 'T08', template, 'logit')
                 record['value']['probability'] = _generated_involvement(
-                    reference['T08'], ability, _mean(values.get(k, ability+7) for k in links), position)
+                    reference['T08'], ability, _mean(values.get(k, ability+7) for k in links), position, shift)
                 residual = (_mean(values.get(k, ability+7) for k in links) - _mean(values.values())) / 20
                 old = record['value']['probability']
-                probability = _probability(_logit(old) + .5 * residual + .10 * _generated_detail(player, iid))
+                # With a template the real player's own involvement deviation replaces both the profile tilt and the
+                # wobble: the profile already picks his neighbours and the template, so a tilt on top counts it twice
+                # (made-up players then had 2-3 times the real number of 35%-usage players).
+                probability = (_probability(_logit(old)) if shift is not None else
+                               _probability(_logit(old) + .5 * residual + .10 * _generated_detail(player, iid)))
                 if iid in college:
                     target, weight = college[iid]
                     probability = (1 - weight) * probability + weight * _estimator_involvement(float(target))
@@ -1926,7 +2033,7 @@ def _generated_definition_inputs(player_json: str, traits_json: str) -> PlayerIn
                      potential_use='generator conversion and future ceiling; no extra mapping bonus')
         record.update(reason='generated', evidence=[_evidence('draft_model', GENERATED_METHOD, 'generated:'+pid,
             notes=canonical_json(dict(definition=definition, reference=GENERATED_INPUTS_PATH,
-                                      neighbors=selected)).strip())])
+                                      neighbors=selected, template=template[0] if template else None)).strip())])
         record['uncertainty'].update(confidence='medium', notes=canonical_json(notes).strip())
         records[iid] = record
     return PlayerInputs(dict(version=INPUT_VERSION, registry_version=REGISTRY_VERSION,
@@ -1939,7 +2046,8 @@ def _involvement_scale(root: str) -> dict | None:
     return (load_scale_map(Path(root)) or {}).get('T08')
 
 
-def _generated_involvement(reference: tuple, ability: float, shape: float, position: str) -> float:
+def _generated_involvement(reference: tuple, ability: float, shape: float, position: str,
+                           shift: float | None = None) -> float:
     """Involvement (T08) for a fictional player from the 24 nearest real players (same distance as the skills).
 
     Real inputs hold measured true usage; generated players are later placed on that measured scale by rank
@@ -1948,6 +2056,9 @@ def _generated_involvement(reference: tuple, ability: float, shape: float, posit
                         for _, ca, pos, s, v in reference)[:24]
     weights = [(math.exp(-(d - candidates[0][0]) / 2), v) for d, v in candidates]
     measured = sum(w * v for w, v in weights) / sum(w for w, _ in weights)
+    if shift is not None:
+        # The template's own involvement against his neighbours', on the measured scale (S2-LATER-STAR-LINES).
+        measured = _probability(_logit(min(.9999, max(1e-4, measured))) + shift)
     from .bbi_evidence import map_to_measured
     from .resource_paths import game_resource_root
     scale = _involvement_scale(str(game_resource_root()))

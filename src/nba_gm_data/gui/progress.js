@@ -121,6 +121,8 @@
     if (Number(pending.staff || 0) > 0) add("must", "Keep or replace your coach", plural(Number(pending.staff), "decision"), {page: "staff-retention"});
     if (Number(pending.cutdowns || 0) > 0) add("must", `Cut ${plural(Number(pending.cutdowns), "player")}`, rosterCount(c), {page: "roster-moves"});
     // The game's pending figure only says the roster is short (1 or 0); how many short comes from the roster itself.
+    // PLAYERS-AS-PEOPLE: a trade request must be answered before the season goes on.
+    if (Number(pending.trade_requests || 0) > 0) add("must", Number(pending.trade_requests) === 1 ? "Answer a trade request" : `Answer ${Number(pending.trade_requests)} trade requests`, "", {run: "locker-room"});
     if (Number(pending.roster_minimum || 0) > 0) {
       const short = c.data.cutdown?.short;
       const need = Number(short?.minimum) - Number(short?.count);
@@ -218,6 +220,8 @@
     // button is the pick itself: handled below.)
     const blocked = () => ({main: main(first.label, first.detail, `data-pages-go="${first.go.page}" data-progress-blocked`, true), more: []});
     if (c.required && first?.go?.page) return blocked();
+    // PLAYERS-AS-PEOPLE: a trade request stops the clock too; the button opens his talk.
+    if (first?.go?.run === "locker-room") return {main: main(first.label, "", 'data-progress-run="locker-room" data-progress-blocked', true), more: []};
     if (c.save.postseason_exit_required) return {main: main("Start the offseason", c.dates.offseason_opens ? `to ${day(c.dates.offseason_opens)}` : next, 'id="postseasonAdvance" data-phase-command="postseason-exit"'), more: []};
     // The fantasy draft: the footer picks and sims, as it does on rookie draft night.
     if (c.kind === "fantasy_draft") {

@@ -1,6 +1,6 @@
 # Overnight run, night of Nov 30 to Dec 1
 
-Progress: 4/9 - work chats built their first versions; all waiting on Azure test runs (12 jobs for 4 machines)
+Progress: 7/9 - merged: batch of four, small fixes, owner build, trade talks; finishing team fit, dev graph, Stage 2 star lines
 
 Owner: Claude Code (coordinator for the night). Started 02:20 on Dec 1 from the user's "keep working through the night
 and finish everything we talked about today". Questions for the user go in `overnight-questions-2026-12-01.md`.
@@ -47,3 +47,10 @@ Azure (`scripts/azure_worker.py run ...`) or wait.
   answers sent to the players-as-people chat.
 - 03:55 Azure queue: 12 jobs, 4 machines. Moved the option probe and the Stage 2 owner proof to the laptop (the two
   heavy slots). Reviewed three of the four small fixes (overtime lines, lottery screen, opening roster): fine.
+- 06:08 four small fixes merged (full suite 3,076 pass).
+- ~08:45 owner, job and reputation merged (full suite 3,082 in four shares; quick + browser after merging main).
+- ~09:00 trade talks slice 1 merged (full suite 3,075; quick + browser after merging main). Basketball Index capture
+  done (350 MB; new-site account needed for this season's query tool: question 10). Players as people part 4 built and
+  fully tested, waiting for the user's approval.
+- ~09:05 took over the development graph merge; its full suite runs half on the laptop, half on Azure. Team fit's
+  suite runs on Azure (recovery chat merges). Stage 2 star lines: cause found, fix in five-season testing.

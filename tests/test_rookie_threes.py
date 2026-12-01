@@ -100,3 +100,35 @@ class GeneratedHabitTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class GeneratedSpreadTests(unittest.TestCase):
+    """S2-LATER-STAR-LINES: made-up players carry one real template player's deviations, so their skills and habits
+    spread like real players' instead of averaging out (foul-drawing craft had a quarter of the real spread)."""
+
+    @classmethod
+    def setUpClass(cls):
+        base = json.loads((ROOT / UNIVERSE_PATH).read_text())
+        cls.legacy_keys = sorted({t['trait_key'] for t in base['traits']})
+        cls.real = _real_reference_players(str(ROOT))
+
+    def generated(self, n=40, ability=50.0):
+        traits = {k: ability + 7 for k in self.legacy_keys}
+        return [InputEstimator().estimate_player_inputs(fictional(f'generated_player_spread_{i}', 'SG', ability), traits,
+                                                        prospect=True).to_dict()['inputs'] for i in range(n)]
+
+    def test_identical_definitions_still_differ_like_real_players(self):
+        players = [flatten_inputs(inputs) for inputs in self.generated()]
+        real = [flatten_inputs(inputs) for _, p, ability, _, inputs in self.real
+                if _position(p) == 'guard' and 42 <= ability < 58]
+        for key in ('S24', 'S29', 'T18', 'T12', 'T08'):
+            generated_sd = statistics.pstdev(p[key] for p in players)
+            real_sd = statistics.pstdev(p[key] for p in real if p.get(key) is not None)
+            # Same definition, so the old rule left only a small wobble (a fifth to a third of the real spread).
+            self.assertGreater(generated_sd, .45 * real_sd, (key, generated_sd, real_sd))
+
+    def test_one_template_carries_every_input(self):
+        inputs = self.generated(n=1)[0]
+        templates = {json.loads(record['evidence'][0]['notes']).get('template') for record in inputs.values()}
+        self.assertEqual(1, len(templates))
+        self.assertIsNotNone(templates.pop())

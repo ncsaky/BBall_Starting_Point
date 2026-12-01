@@ -274,7 +274,9 @@ html[data-layout="pages"] .pages-head .pages-tabs {
   display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); align-items: stretch;
   height: 32px; margin-left: var(--gm-space-5); padding: 0; box-sizing: border-box; overflow: hidden;
   background: var(--gm-glass-tile); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-pill);
+  max-width: 100%; overflow-x: auto; scrollbar-width: none;   /* a narrow window scrolls the tabs (League has nine) */
 }
+html[data-layout="pages"] .pages-head .pages-tabs::-webkit-scrollbar { display: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-head .pages-tabs > button {
   display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; height: auto !important; min-height: 0 !important; min-width: 84px !important;
   margin: 0 !important; padding: 0 var(--gm-space-4) !important; border: 0 !important; border-radius: var(--gm-radius-pill) !important;

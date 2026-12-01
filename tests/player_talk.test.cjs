@@ -51,3 +51,10 @@ test('after an answer: the thread, his promises and a short closing line', () =>
   assert.match(talk.markup(room({options: [], answered: true})), /He's heard you./);
   assert.match(talk.markup({status: 'quiet'}), /He has nothing to talk about./);
 });
+
+test('a player refusing to play: the note and the one answer left', () => {
+  const html = load().markup(room({stage: 'wants_out', answered: true, note: 'He is refusing to play: 5 more games.',
+    options: [{key: 'suspend', label: 'Suspend him (7 games)', kind: 'stance'}]}));
+  assert.match(html, /<p class="pt-fair pt-note">He is refusing to play: 5 more games.<\/p>/);
+  assert.match(html, /data-pt-answer="suspend">Suspend him \(7 games\)/);
+});

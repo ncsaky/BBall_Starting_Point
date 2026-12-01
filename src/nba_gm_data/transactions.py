@@ -1683,6 +1683,9 @@ def apply_trade_to_state(
         broken = break_promises_for_trade(save, proposal.get("proposal") or proposal, date, canonical)
         if broken:
             result["promises_broken"] = broken
+    if result.get("status") == "applied" and proposal and save.get("owner_job"):
+        from .owner import note_trade   # OWNER-JOB-REPUTATION: trading the owner's favourite
+        note_trade(save, proposal)
     if proposal and proposal.get("market_deal"):
         from .trade_market import note_market_execution
         note_market_execution(save, proposal, result, date)
@@ -5995,6 +5998,9 @@ def package_value_components(
                     # AI-TRADES-SENSE: a buyer pays less for a player who will miss much of the season (trade_injury).
                     from .trade_injury import injury_discount
                     adjusted *= 1.0 - injury_discount(canonical, asset["id"], perspective_team_id)
+                    # PLAYERS-AS-PEOPLE: ... and less for a player who has asked out in public (more if he sits out).
+                    from .player_people import asked_out_discount
+                    adjusted *= 1.0 - asked_out_discount(canonical, asset["id"])
                 adjusted += recently_acquired_player_premium(canonical, player, perspective_team_id, player_value)
             player_adjusted_values.append(adjusted)
             total += adjusted

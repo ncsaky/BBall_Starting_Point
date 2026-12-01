@@ -503,6 +503,8 @@ function tradeReceipts(proposal) {
 }
 
 function offerCard(offer, index) {
+  // TRADE-TALKS: an offer about one player is a short conversation (trade-talks.js).
+  if (offer.talk && globalThis.TradeTalks) return globalThis.TradeTalks.cardMarkup(offer, index);
   const proposal = offer.proposal || {};
   const from = teamLabel(proposal.from_team_id || proposal.from_team);
   const to = teamLabel(proposal.to_team_id || proposal.to_team);

@@ -13,7 +13,8 @@
     const word = [mood.word, mood.reason].filter(Boolean).join(" · ");
     const face = room.headshot_url ? `<img class="pt-face" src="${esc(room.headshot_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : "";
     const thread = (room.thread || []).map((entry) => `<div class="pt-msg is-${entry.who === "you" ? "you" : "him"}"><p>${esc(entry.text)}</p></div>`).join("");
-    const fair = room.fair?.text ? `<p class="pt-fair">${esc(room.fair.text)}</p>` : "";
+    const fair = (room.fair?.text ? `<p class="pt-fair">${esc(room.fair.text)}</p>` : "")
+      + (room.note ? `<p class="pt-fair pt-note">${esc(room.note)}</p>` : "");   // refusing to play, suspended
     const promises = (room.promises || []).length ? `<ul class="pt-promises">${room.promises.map((text) => `<li>${esc(text)}</li>`).join("")}</ul>` : "";
     const answers = (room.options || []).map((option) => {
       const slider = option.minutes ? `<div class="pt-minutes"><label for="pt-minutes">Minutes a game <output data-pt-minutes-out>${esc(option.minutes.value)}</output></label><input id="pt-minutes" type="range" data-pt-minutes min="${esc(option.minutes.min)}" max="${esc(option.minutes.max)}" step="${esc(option.minutes.step)}" value="${esc(option.minutes.value)}"><small>${option.minutes.played === false ? "The coach has him down for" : "He plays"} ${esc(Math.round(option.minutes.playing))} now</small></div>` : "";
