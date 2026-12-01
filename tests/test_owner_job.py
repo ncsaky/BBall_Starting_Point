@@ -40,7 +40,7 @@ class OwnerTests(unittest.TestCase):
         self.assertEqual(owner.offered_plans(61, "peak", impatient), ["title", "conference_finals"])
         self.assertIn("develop", owner.offered_plans(36, "rebuilding", patient))
         self.assertNotIn("develop", owner.offered_plans(36, "middle", {"patience": 50.0}))
-        self.assertEqual(owner.offered_plans(28, "rebuilding", impatient), ["play_in"])
+        self.assertEqual(owner.offered_plans(28, "rebuilding", impatient), ["play_in", "wins"])
 
     def test_off_switch_and_todays_engine(self):
         save = started()
@@ -189,3 +189,38 @@ class BetweenJobsQuietTests(unittest.TestCase):
         save["meta"]["out_of_work"] = {"since": "2027-01-12", "from_team_id": "team_bos", "offers": []}
         self.assertIsNone(queue_aggregated_press_event(save, "trade", "BOS trades a guard", ["team_bos"]))
         self.assertEqual(save.get("pending_press_events") or [], [])
+
+
+class PlanAndOfferFixTests(unittest.TestCase):
+    """Found by the career run (scripts/probe_owner_career.py, 2026-12-01)."""
+
+    def setUp(self):
+        self._env = mock.patch.dict(os.environ, {"NBA_GM_SAVE_ENGINE": ""})
+        self._env.start()
+
+    def tearDown(self):
+        self._env.stop()
+
+    def test_a_weak_team_is_asked_to_beat_its_forecast_not_to_reach_the_play_in(self):
+        self.assertEqual(owner.offered_plans(30, "middle", {"patience": 30.0}), ["play_in", "wins"])
+        self.assertEqual(owner.offered_plans(30, "middle", {"patience": 50.0}), ["wins", "develop"])
+        option = owner.make_option("wins", 30.2)
+        self.assertEqual((option["label"], option["value"]), ("Win at least 33 games", 33))
+
+    def test_one_missed_season_moves_you_about_one_stage(self):
+        save = started(meter=46.0, plan="play_in")
+        save["team_records"]["team_bos"] = {"wins": 35, "losses": 47}
+        save["playoff_state"]["series"] = []
+        owner.season_end({"teams": TEAMS}, save)
+        self.assertEqual(owner.job(save)["stage"], "review")
+
+    def test_accepting_one_offer_releases_the_other_waiting_jobs(self):
+        save = started()
+        job_market.user_fired({"teams": TEAMS}, save, "test")
+        for team_id in ("team_sac", "team_mia"):
+            save[gm.STORE]["teams"].pop(team_id, None)
+        with mock.patch.object(job_market, "team_bar", return_value=10.0):
+            job_market.consider_openings(save, ["team_sac", "team_mia"])
+        job_market.answer_offer({"teams": TEAMS}, save, "team_sac", True)
+        self.assertIn("team_mia", save[gm.STORE]["teams"])
+        self.assertNotEqual(save[gm.STORE]["teams"]["team_mia"], gm.USER_PERSON_ID)

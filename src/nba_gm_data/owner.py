@@ -111,8 +111,24 @@ PLAN_TARGETS = {
     "playoff_round": ("Win a playoff round", "series_wins", 1, 2.0),
     "playoffs": ("Make the playoffs", "playoffs", 1, 1.5),
     "play_in": ("Reach the play-in", "seed", 10, 1.0),
+    "wins": ("Win at least {n} games", "wins", 0, 1.0),       # n: the expected wins plus WINS_PLAN_MARGIN
     "develop": ("Develop the young players; the record does not matter this year", "develop", 0, 1.0),
 }
+WINS_PLAN_MARGIN = 3
+
+
+def make_option(pid: str, expected_wins: float) -> dict[str, Any]:
+    label, judged_by, value, difficulty = PLAN_TARGETS[pid]
+    if pid == "wins":
+        value = int(round(expected_wins)) + WINS_PLAN_MARGIN
+        label = label.format(n=value)
+    return {"id": pid, "label": label, "judged_by": judged_by, "value": value, "difficulty": difficulty}
+
+
+def chosen_option(plan: dict[str, Any]) -> dict[str, Any]:
+    built = make_option(plan.get("chosen") or "playoffs", float(plan.get("expected_wins") or 41))
+    stored = next((o for o in plan.get("options") or [] if o.get("id") == plan.get("chosen")), {})
+    return {**built, **stored}
 
 
 def offered_plans(expected_wins: float, phase: str | None, owner: dict[str, Any]) -> list[str]:
@@ -125,10 +141,14 @@ def offered_plans(expected_wins: float, phase: str | None, owner: dict[str, Any]
         plans = ["conference_finals", "playoff_round"] if impatient else ["conference_finals", "playoff_round", "playoffs"]
     elif expected_wins >= 42:
         plans = ["playoff_round", "playoffs"] if impatient else ["playoff_round", "playoffs", "play_in"]
-    elif expected_wins >= 33:
-        plans = ["playoffs", "play_in"] + (["develop"] if patient or phase in {"rebuilding", "exiting"} else [])
+    elif expected_wins >= 35:
+        plans = ["playoffs", "play_in"] if impatient else ["playoffs", "play_in", "wins"]
+    elif impatient:
+        plans = ["play_in", "wins"]           # a weak roster, an owner in a hurry: beat the forecast at least
     else:
-        plans = ["play_in", "develop"] if not impatient else ["play_in"]
+        plans = ["wins", "develop"]           # a weak roster: beat the forecast, or a development year
+    if patient and phase in {"rebuilding", "exiting"} and "develop" not in plans:
+        plans.append("develop")
     return plans
 
 
@@ -158,7 +178,7 @@ def start_season(canonical: dict[str, Any], save: dict[str, Any], active: dict[s
     expected = round(82 * float(expectations[team_id]), 1)
     phase = ((save.get("team_plans") or {}).get(team_id) or {}).get("window_phase")
     ids = offered_plans(expected, phase, owner)
-    options = [{"id": pid, "label": PLAN_TARGETS[pid][0], "difficulty": PLAN_TARGETS[pid][3]} for pid in ids]
+    options = [make_option(pid, expected) for pid in ids]
     ask = None
     if owner["favourites"]:
         fav = owner["favourites"][0]
@@ -172,7 +192,7 @@ def start_season(canonical: dict[str, Any], save: dict[str, Any], active: dict[s
     for label in sorted(state["plans"])[:-3]:
         del state["plans"][label]
     add_news(save, "owner", f"The owner's plan for {season}: choose one of {len(options)} targets by {plan['choose_by']} "
-                            f"(expected wins {expected:.0f}). Until then: \"{PLAN_TARGETS[chosen][0]}\".", date_value=today or None)
+                            f"(expected wins {expected:.0f}). Until then: \"{chosen_option(plan)['label']}\".", date_value=today or None)
     return plan
 
 
@@ -219,7 +239,7 @@ def _reputation_factor(save: dict[str, Any]) -> float:
     return max(0.6, min(1.2, 1.0 - (person_reputation(person) - 50.0) / 100.0))
 
 
-def move_meter(save: dict[str, Any], delta: float, reason: str, kind: str) -> dict[str, Any] | None:
+def move_meter(save: dict[str, Any], delta: float, reason: str, kind: str, floor: float = 0.0) -> dict[str, Any] | None:
     """Move the meter (falls are slowed by reputation), record why, and announce a change of stage."""
     team_id = user_team(save)
     if not team_id or not enabled(save) or abs(delta) < 0.01:
@@ -228,7 +248,7 @@ def move_meter(save: dict[str, Any], delta: float, reason: str, kind: str) -> di
     if delta < 0:
         delta *= _reputation_factor(save)
     before = meter(save)
-    after = round(max(0.0, min(100.0, before + delta)), 2)
+    after = round(max(min(before, floor), 0.0, min(100.0, before + delta)), 2)
     protected = _season(save) <= str(state.get("protected_until") or "")
     if protected:
         after = max(after, REVIEW)       # a protected season never reaches the ultimatum
@@ -254,12 +274,15 @@ def _restage(save: dict[str, Any], state: dict[str, Any], value: float, today: s
         plan = state["plans"].get(_season(save)) or {}
         late = today[5:7] in {"02", "03", "04", "05", "06"} and today[5:] >= "02-01"
         target_season = _next_label(_season(save)) if late or not plan else _season(save)
-        condition = (PLAN_TARGETS.get(plan.get("chosen") or "playoffs") or PLAN_TARGETS["playoffs"])
-        if late:
-            condition = PLAN_TARGETS["playoffs"] if (plan.get("expected_wins") or 41) >= 38 else PLAN_TARGETS["play_in"]
-        state["ultimatum"] = {"issued": today, "season": target_season, "target": condition[0], "judged_by": condition[1],
-                              "value": condition[2]}
-        text = f"Ultimatum from the owner: \"{condition[0].lower()} in {target_season}, or we make a change.\""
+        expected = float(plan.get("expected_wins") or 41)
+        condition = chosen_option(plan) if plan else make_option("playoffs", expected)
+        if late or condition["id"] == "develop":
+            # Judged next season, on a result: what the roster should at least manage.
+            pick = "playoffs" if expected >= 42 else "play_in" if expected >= 36 else "wins"
+            condition = make_option(pick, expected)
+        state["ultimatum"] = {"issued": today, "season": target_season, "target": condition["label"],
+                              "judged_by": condition["judged_by"], "value": condition["value"]}
+        text = f"Ultimatum from the owner: \"{condition['label'].lower()} in {target_season}, or we make a change.\""
     else:
         state["ultimatum"] = None
         text = "The owner is satisfied again: your job is secure."
@@ -310,9 +333,10 @@ def _deadline_day(save: dict[str, Any], day: str) -> bool:
         return False
 
 
-def plan_met(save: dict[str, Any], plan_id: str, team_id: str, judged_by: str | None = None, value: int | None = None) -> bool:
-    label, kind, target, _ = PLAN_TARGETS[plan_id]
-    kind, target = judged_by or kind, target if value is None else value
+def plan_met(save: dict[str, Any], team_id: str, kind: str, target: int) -> bool:
+    if kind == "wins":
+        record = (save.get("team_records") or {}).get(team_id) or {}
+        return int(record.get("wins") or 0) >= int(target)
     playoffs = save.get("playoff_state") or {}
     series = sum(1 for row in playoffs.get("series") or [] if row.get("winner_team_id") == team_id)
     in_playoffs = any(team_id in (row.get("team_ids") or []) for row in playoffs.get("series") or [])
@@ -349,22 +373,25 @@ def season_end(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, Any
     review = team_review(canonical, save, team_id, float(((save.get("staff_preseason_expectations") or {}).get(season)
                                                           or {}).get(team_id, 0.5))) or {}
     gap = float(review.get("gap") or 0.0)
-    chosen = plan["chosen"]
-    difficulty = PLAN_TARGETS[chosen][3]
+    option = chosen_option(plan)
+    difficulty = float(option["difficulty"])
     champion = (save.get("playoff_state") or {}).get("champion_team_id") == team_id
-    if chosen == "develop":
+    if option["id"] == "develop":
         met = development_met(canonical, save, team_id)
     else:
-        met = plan_met(save, chosen, team_id)
+        met = plan_met(save, team_id, option["judged_by"], option["value"])
     if champion:
         delta, words = 30.0, "won the title"
     elif met:
-        delta, words = 6.0 + 4.0 * difficulty, f"met the plan ({PLAN_TARGETS[chosen][0].lower()})"
+        delta, words = 6.0 + 4.0 * difficulty, f"met the plan ({option['label'].lower()})"
     else:
-        delta, words = -(8.0 + 4.0 * (5.0 - difficulty)), f"missed the plan ({PLAN_TARGETS[chosen][0].lower()})"
+        # A missed bar costs most when it was a low one; one missed season moves you about one stage.
+        delta, words = -(6.0 + 2.0 * (5.0 - difficulty)), f"missed the plan ({option['label'].lower()})"
     delta += max(-6.0, min(6.0, 0.4 * gap))
+    # One season moves you down at most one stage: from secure you land under review, never straight at the ultimatum.
+    floor = REVIEW + 0.5 if meter(save) >= SECURE else 0.0
     move_meter(save, delta, f"{words}; {review.get('wins', 0)}-{review.get('losses', 0)} against "
-                            f"{review.get('expected_wins', 0):.0f} expected", "season")
+                            f"{review.get('expected_wins', 0):.0f} expected", "season", floor=floor)
     money = money_verdict(canonical, save, team_id, plan.get("money_line"))
     if money and money["over"]:
         move_meter(save, -6.0 if money["kind"] == "under_tax" else -4.0,
@@ -377,7 +404,7 @@ def season_end(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, Any
     verdict = None
     ultimatum = state.get("ultimatum")
     if ultimatum and ultimatum.get("season") == season and not champion:
-        kept = plan_met(save, "playoffs", team_id, ultimatum["judged_by"], ultimatum["value"])
+        kept = plan_met(save, team_id, ultimatum["judged_by"], ultimatum["value"])
         if not kept and season > str(state.get("protected_until") or ""):
             verdict = fire_user(canonical, save, f"the owner's condition ({ultimatum['target'].lower()}) was not met")
         elif kept:

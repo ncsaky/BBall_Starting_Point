@@ -325,6 +325,15 @@ def answer_offer(canonical: dict[str, Any], save: dict[str, Any], team_id: str, 
                  exclude={"gm_user"})
         return {"status": "declined"}
     offer["status"] = "accepted"
+    # The other teams that were holding their job for you hire someone else now.
+    from .general_managers import fill_job, store, _season_start
+    value = store(save)
+    for other in state.get("offers") or []:
+        if other is not offer and other.get("status") == "open":
+            other["status"] = "withdrawn"
+            if value is not None and other["team_id"] not in value["teams"]:
+                fill_job(save, other["team_id"], _season_start(save), _today(save),
+                         int((save.get("meta") or {}).get("seed") or 1), exclude={"gm_user"})
     send_off_record = state.get("send_off")
     result = take_over_team(canonical, save, team_id)
     save.setdefault("meta", {}).setdefault("job_history", []).append(
