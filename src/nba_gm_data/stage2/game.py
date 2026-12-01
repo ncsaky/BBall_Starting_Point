@@ -131,6 +131,16 @@ LOOP = {
     # garbage-time lineups, the trailing team's urgency). Without it the margin around the engine's own expectation
     # varied 17.4 points (today's engine 13.1; real margins vary about 14.1 around the market spread). FITTED to that.
     "k_lead": .007,
+    # ... in generated games (S2-SQUEEZED-LEAGUE). The .007 above was fitted before the in-game coach existed, standing
+    # in for garbage-time lineups too. In generated games the coach now plays those lineups for real (blowout exits, spot
+    # players and reserves, fitted to the rotation study), so .007 counted garbage time twice: unequal teams were pulled
+    # together and blowouts were short (2026 offseason rosters, the coach's own rotations, 2025-26 schedule: team
+    # strengths spread 4.8 against a real 5.9, games 12.9 around them against 14.2, 17% won by 20+ against 22.8%). What
+    # is left is effort and the trailing team's urgency. FITTED to the real swing of games around team strength
+    # (scripts/research/s2_margin_shape.py): .004 gives 14.4, 22.0% won by 20+, average final margin 13.1 (real 13.3),
+    # home margin 1.73 (real 1.75, not fitted). Replayed games keep .007: the coach keeps to the real minutes there, so
+    # nothing else times the garbage-time lineups (the betting test is unchanged).
+    "k_lead_generated": .004,
     # Heave chance when under 3 s remain at the start of a possession.
     "heave": .45,
     # Share of rebounds credited to no player (team rebounds). FITTED: rotation players' rebounds per 36 ran 1.0 high
@@ -564,6 +574,9 @@ class Game:
         self.lg_pace = home.league["pace_mean"]
         self.lg_trans = home.league["trans_mean"]
         self.use_coach = bool(L["coach"]) and home.coach is not None and away.coach is not None
+        # Score effect: generated games (the coach plays garbage time itself) use the smaller k_lead_generated.
+        generated = self.use_coach and not (home.coach.faithful or away.coach.faithful)
+        self.k_lead = L["k_lead_generated"] if generated else L["k_lead"]
         # Foul caution by fouls already committed (log-odds on shooting fouls; weight on non-shooting fouls).
         c4, c5 = (L["caution_4"], L["caution_5"]) if self.use_coach else (1.0, 1.0)
         self.caution_w = (1.0, 1.0, 1.0, 1.0, c4, c5, c5, c5)
@@ -1157,7 +1170,7 @@ class Game:
         lead = off.points - de.points
         z = (card.make_logit[kind] + self.zone_make[kind] + off.eff + off.off_shift - de.eff_def
              - (self.k_diff * card.diff if kind != PUTBACK and kind != HEAVE else 0.0)
-             - L["k_lead"] * (25 if lead > 25 else -25 if lead < -25 else lead) + ((self.late[3] + (self.late[4] if kind in THREE_KINDS else 0.0)) if kind != HEAVE else 0.0))
+             - self.k_lead * (25 if lead > 25 else -25 if lead < -25 else lead) + ((self.late[3] + (self.late[4] if kind in THREE_KINDS else 0.0)) if kind != HEAVE else 0.0))
         fz = 0.0
         if L["matchups"] and kind != HEAVE:
             # d_scale (S2-DEFENSE-BALANCE): the share of the defense's make terms that reaches this shot.
