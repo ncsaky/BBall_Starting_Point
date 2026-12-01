@@ -3,22 +3,21 @@
 _Written 2026-11-30 by Claude Code from the board, git and the planning chats. The board (`BOARD.md`) still holds the
 full detail; this page is the short version to come back to. Update it when a chat finishes or a decision is made._
 
-**TL;DR**
-- Four chats are working: free-agent prices, team fit, cap-room planning (all from the "game engagement" chat), and
-  ratings + star stat lines (the "project priorities" chat).
-- Six things wait on you (below). The biggest: Stage 2 playtest, the go-ahead on owner/job, and what to do with
-  three finished fixes that were never merged.
-- The agreed "up next" list still has 7 of 9 items unbuilt. Nothing from it is forgotten; it is all listed here.
+**TL;DR** (updated 2026-12-01, late Nov 30 evening)
+- Five things merged tonight: the `app.js` split (with Codex's UI edits kept), the missing awards, the record book,
+  trade report cards and re-drafts, and the first two parts of players as people.
+- Three finished pieces wait for review and merge: free-agent prices (rounds 2-4), cap-room planning, team fit.
+- Waiting on you: team fit's go-ahead, players-as-people part 3, owner/job go-ahead, Stage 2 playtest.
 
 ## 1. Working right now
 
-| What | Chat | State |
-|---|---|---|
-| Free-agent and extension prices (stars at ~$16M; Haliburton's extension; Ja Morant signing for $3.8M) | "Fix stars signing cheap in free agency" (started by "Game engagement") | Part 1 merged. Round 3 reviewed 2026-11-30: the "last call" works (Morant re-signs for $30M+ in the replay; 16 of 19 eligible stars extend), but its run takes 5 to 15 times longer from mid-April to the end of June, so it was sent back for a round 4: find and remove that cost, and make the last call weigh the user's own offers. Then full suite and merge |
-| Team fit that reads basketball, not just age | "Team fit that reads basketball..." | 8 commits on its branch: projected windows, franchise icons stay, skill needs. Not merged |
-| AI teams plan cap room ahead for a free-agent target | "AI GMs plan cap room ahead..." | 1 commit on its branch, idle, waiting for review. Fixes mid-level free agents all bunching near $15M |
-| Ratings: the AI's hidden rating scale had uneven steps | "Project priorities discussion" | **Merged** (2026-11-30). Ratings on screen never bunched; the hidden number the AI reads did, and its steps are now even. Both scorecards identical |
-| Star stat lines: too few 25-point scorers, no 10-rebound or 8-assist seasons by year ten | "Project priorities discussion" | Fix for today's engine built and checked **Merged** (2026-11-30). Season one: 25+ scorers 6 to 9, 20+ scorers 24 to 35 (real 13 and 38); the team forecast now shares shots the same way. **Stage 2 does not have this fault** (one live season: 10 and 40). Later seasons thinning out is a separate cause, not fixed |
+| What | State |
+|---|---|
+| Free-agent and extension prices (stars at ~$16M; Haliburton's extension; Ja Morant at $3.8M) | Part 1 merged. Rounds 2-4 **in review**: starters priced by the contract model, one extension price (market value less 5%), teams keep their open offers, and a last call on the market's final day gives every unsigned regular the best real offer. The slowdown the review flagged was other jobs on the laptop, not the code (on Azure: 1,816 s against main's 1,820 s) |
+| AI teams plan cap room ahead for a free-agent target | Done, **in review**. Fixes mid-level free agents all bunching near $15M |
+| Team fit that reads basketball, not just age | 10 commits on its branch; importance tiers revised after your review, design written. **Waiting for your go-ahead** |
+| Ratings: even steps on the AI's hidden rating scale | **Merged** 2026-11-30 |
+| Star stat lines (today's engine) | **Merged** 2026-11-30. Season one: 25+ point scorers 6 to 9, 20+ scorers 24 to 35 (real 13 and 38). Stage 2 never had this fault. Later seasons thinning out is a separate cause, not fixed |
 
 ## 2. Waiting on you
 
@@ -34,15 +33,14 @@ full detail; this page is the short version to come back to. Update it when a ch
      overlap the later speed work. (Nov 27; `output/parked-work-2026-11-30/month-speed-3.patch`)
    - Speed: faster copying of league data, 0.5-3 s a month, same results. (Nov 30; branch
      `claude/infallible-kowalevski-9641a3`, committed)
-4. **Codex's UI playtest work is sitting unsaved.** 18 files changed in Codex's worktree since Nov 27
-   (`~/.codex/worktrees/1532`, branch `codex/ui-playtest-annotations`), never committed. It blocks splitting `app.js`
-   and the extension-page fix. Finish it in Codex, or ask Claude to review and merge it. The ratings-scale onboarding
-   design from Codex has also been "in review" since Nov 27.
+4. ~~Codex's UI playtest work~~ reviewed, kept and merged with the `app.js` split (2026-11-30). The ratings-scale
+   onboarding design from Codex is still "in review" since Nov 27.
 5. **Basketball Index subscription renews Dec 16** ($5/month). Cancel or keep.
-6. **Players as people: slices 1 and 2 built, on their branch, not merged** (`claude/practical-bouman-1acf7e`).
-   Your players' moods now show (roster dot, player page, Locker room to-do row, news), with an off switch in Settings.
-   Merge them, and say go for slice 3 (talking to them and making promises).
-7. **After Azure hours reset on Dec 1:** Claude recommends a ten-season Stage 2 run on two seeds, with the star
+6. **Players as people, part 3.** Parts 1 and 2 of 7 are merged: your players' moods show (roster dot, player page,
+   Locker room to-do row, news), with an off switch in Settings. Say go for part 3 (talking to them and making promises).
+7. **Team fit: go-ahead.** The importance tiers were revised after your review; the design of how they fit the game is
+   written and waiting for you.
+8. **After Azure hours reset on Dec 1:** Claude recommends a ten-season Stage 2 run on two seeds, with the star
    stat-line table, before more tuning. Today's ten-season findings came from one seed on the engine you're retiring.
 
 ## 3. Up next (agreed 2026-11-29, in this order)
@@ -51,7 +49,9 @@ full detail; this page is the short version to come back to. Update it when a ch
 2. **Later-season slowdown:** done: season-ten months and offseasons much faster, quick 4-minute test run.
 3. **Owner, your job and reputation.** Designed, waiting for your go-ahead (section 2). Includes Executive of the Year,
    general managers as named people with habits, composure under the hot seat, an off switch.
-4. **A game that remembers.** Record book (champions, awards, franchise records, your résumé), yearly trade re-grades,
+4. **A game that remembers.** Record book and trade report cards (reporter grades, yearly re-grades, re-drafts after
+   three seasons) **merged 2026-12-01**. Still to build: send-offs for retiring greats, Hall of Fame, championship
+   banners in the arena background. The full item: record book (champions, awards, franchise records, your résumé), yearly trade re-grades,
    re-drafts after three years, reporters grading trades in the news, send-offs for retiring greats, Hall of Fame,
    championship banners in the arena background.
 5. **After-sim recap.** A short slideshow after each sim step; stop the sim when a player on your chosen list gets
@@ -65,8 +65,8 @@ full detail; this page is the short version to come back to. Update it when a ch
 8. **Missing awards:** Coach of the Year, All-Defense, All-Rookie. Merged 2026-12-01.
 9. **Split `gui/app.js` into page files.** Merged 2026-11-30, with Codex's UI playtest edits reviewed and kept.
 
-**Engine fix order from the ten-season run** (agreed 2026-11-29): speed (done) -> rating steps (in progress) -> star
-stat lines (in progress) -> free-agent prices (in progress) -> then players used per game, the MVP vote going to faded
+**Engine fix order from the ten-season run** (agreed 2026-11-29): speed (done) -> rating steps (done) -> star
+stat lines (done, today's engine) -> free-agent prices (in review) -> then players used per game, the MVP vote going to faded
 veterans, season-one home advantage (home teams won 49.9%, real 55%), no truly bad AI teams, scoring creep.
 
 ## 4. Ideas raised but not yet decided
@@ -107,7 +107,11 @@ market treat as backups (they sign minimum camp deals: Jonathan Isaac, Day'Ron S
 question; the extension check treats the second apron as a hard cap in every future season (it blocked Dylan Harper's
 rookie extension in a test run).
 
-## 7. Done recently (Nov 25-30)
+## 7. Done recently (Nov 25-Dec 1)
+
+Dec 1: `app.js` split into page files (Codex's UI edits kept); Coach of the Year, All-Defense, All-Rookie; record
+book; trade report cards and re-drafts; players as people parts 1-2; even rating steps; star stat lines.
+
 
 Contract talks (June window and the open market); Stage 2 readiness and defense balance; coach rotations (each coach's
 own bench depth, stars swing more night to night); later-season speed in three batches plus retired players out of the
