@@ -216,6 +216,8 @@ async function advance(payload) {
   state.simulationStopRequested = false;
   state.simulationProcessedGames = new Set();
   const recordBefore = {...(state.home?.save?.user_team_record || {})};
+  clearSimNotices();
+  window.SimRecap?.cancel();
   try {
     return await advanceSave(payload, state.simulationId);
   } finally {
@@ -238,6 +240,8 @@ async function advance(payload) {
     });
     setBusy(state.busyDepth > 0 || state.hydrating);
     maybeCelebrateChampion();
+    simWatchEnded().catch(error => showToast(error.message || "Could not open the offer.", true));
+    window.SimRecap?.maybeOpen();
     maybeOpenSeasonSlideshow();
     if(typeof maybeShowWantReminder==='function')maybeShowWantReminder();
   }
@@ -326,6 +330,9 @@ async function advanceSave(payload, simulationId) {
   }
   syncDevelopmentAdvanceState(previousDevelopmentSignature);
   render();
+  window.SimRecap?.afterStep(result, payload);
+  const hurt = result.injury_stops || [];
+  showSimInjuryNotices(hurt);
   if (result.trade_deadline_checkpoint) {
     showTradeDeadlinePrompt(result.trade_deadline_checkpoint, payload);
   } else if (result.postseason_checkpoint) {
@@ -335,10 +342,16 @@ async function advanceSave(payload, simulationId) {
     const names = (result.rookie_option_checkpoint.pending || []).map((row) => row.name).join(", ");
     showToast(`Rookie-scale options are due today: ${names}. Decide them in Set The Roster; advancing again lets them lapse.`, true);
     window.CardBoard?.open("phase-set_roster-checklist");
+  } else if (hurt.length) {
+    // A player you watch got hurt: the same place a stop of the game's own leaves you, with the reason.
+    const message = simStopMessage(hurt, result.result?.through_date || state.home?.save?.current_date);
+    if (firstRunLayout()) landHomeForStop(message);
+    else showToast(message);
   } else if (result.status === "stopped" || result.result?.status === "stopped") {
     const stoppedDate = result.result?.through_date || state.home?.save?.current_date;
     showToast(`Simulation stopped at ${formatDashboardShortDate(stoppedDate) || "the current date"}.`);
-  } else {
+  } else if (!window.SimRecap?.waiting()) {
+    // A recap on its way says where the sim got to; a message would only cover it.
     showToast(`Advanced to ${formatDashboardShortDate(state.home?.save?.current_date) || "the next date"}`);
   }
 }
@@ -475,100 +488,29 @@ function animatePlayoffFlights(shell, flights) {
   }
 }
 
-function simulationOfferRows(value) {
-  if(Array.isArray(value)) return value;
-  if(Array.isArray(value?.offers)) return value.offers;
-  if(Array.isArray(value?.incoming_offers)) return value.incoming_offers;
-  if(value?.offer&&typeof value.offer==='object') return simulationOfferRows(value.offer);
-  return value&&typeof value==='object'?[value]:[];
-}
 function simulationOfferKey(offer) {
   const id=offer?.offer_id||offer?.id||offer?.proposal?.offer_id||offer?.proposal?.id;
   if(id!=null) return String(id);
   try { return JSON.stringify(offer); } catch { return String(offer); }
 }
-function simulationOfferTeamAbbrev(offer) {
-  const proposal=offer?.proposal||offer?.trade_proposal||offer||{};
-  const userId=String(state.home?.save?.user_team?.id||state.home?.save?.team?.id||'');
-  const fromId=proposal.from_team_id||(typeof proposal.from_team==='object'?proposal.from_team?.id:proposal.from_team)||offer?.sender_team_id||offer?.proposing_team_id||'';
-  const toId=proposal.to_team_id||(typeof proposal.to_team==='object'?proposal.to_team?.id:proposal.to_team)||'';
-  const userAbbrev=userTeam();
-  const isUser=id=>String(id)===userId||Boolean(id&&teamLabel(id)===userAbbrev);
-  const otherId=isUser(fromId)?toId:isUser(toId)?fromId:'';
-  const direct=otherId||offer?.sender_team_abbrev||offer?.proposing_team_abbrev||offer?.counterparty_team_abbrev||offer?.partner_team_abbrev||offer?.team_abbrev||'';
-  if(direct) {
-    const team=state.teams.find(row=>String(row.id||row.team_id||'')===String(direct));
-    return team?.abbrev||teamLabel(direct);
-  }
-  const candidate=state.teams.find(row=>String(row.id||row.team_id||'')===String(fromId||toId));
-  return candidate?.abbrev||teamLabel(fromId||toId)||'an NBA team';
-}
-function simulationOfferCountFromEvent(event) {
-  const candidates=[event.pending_user_trade_offer_count,event.user_trade_offer_count,event.pending_offer_count,event.offer_count,event.pending_counts?.user_trade_offers,event.pending_counts?.trade_offers];
-  const count=candidates.find(value=>value!==undefined&&value!==null&&Number.isFinite(Number(value)));
-  return count===undefined?null:Math.max(0,Math.floor(Number(count)));
-}
-async function processSimulationTradeOffers(event) {
-  const deltaKeys=['new_user_trade_offers','trade_offers_added','new_trade_offers','incoming_offers_added','trade_offer_arrivals'];
-  let added=deltaKeys.flatMap(key=>simulationOfferRows(event[key]));
-  const singular=event.trade_offer_arrived||event.new_trade_offer||event.new_offer||((/trade[_ -]?offer/i.test(String(event.kind||event.type||'')))?event.offer:null);
-  if(singular) added.push(...simulationOfferRows(singular));
-  const cumulativeValue=event.pending_user_trade_offers??event.user_trade_offers??event.pending_offers_snapshot??event.trade_offers??event.offers;
-  const hasCumulative=cumulativeValue!==undefined&&cumulativeValue!==null;
-  const cumulative=hasCumulative?simulationOfferRows(cumulativeValue):[];
-  const previousCount=Number(state.simulationOfferCount||0);
+// Offers that arrive while days are played (sim_watch.py): the inbox count moves and a notice shows each one.
+function processSimulationTradeOffers(event) {
   const ids=state.simulationOfferIds instanceof Set?state.simulationOfferIds:(state.simulationOfferIds=new Set());
-  let fresh=[];
-  if(added.length) {
-    const batchKeys=new Set();
-    fresh=added.filter(offer=>{
-      const key=simulationOfferKey(offer);
-      if(ids.has(key)||batchKeys.has(key)) return false;
-      batchKeys.add(key); return true;
-    });
-  }
-  if(cumulative.length) {
-    const unseen=cumulative.filter(offer=>!ids.has(simulationOfferKey(offer)));
-    if(!added.length&&!ids.size&&previousCount>0&&cumulative.length>previousCount) fresh=unseen.slice(-(cumulative.length-previousCount));
-    else if(!added.length) fresh=unseen;
-    for(const offer of cumulative) ids.add(simulationOfferKey(offer));
-  }
-  for(const offer of fresh) ids.add(simulationOfferKey(offer));
-  const reportedCount=simulationOfferCountFromEvent(event);
-  const nextCount=reportedCount??(hasCumulative?cumulative.length:previousCount+fresh.length);
-  state.simulationOfferCount=nextCount;
-  let phoneAlerts=fresh;
-  const senderAbbrev=event.new_trade_offer_from_team_abbrev||event.trade_offer_from_team_abbrev||event.offer_sender_abbrev;
-  const senderId=event.new_trade_offer_from_team_id||event.trade_offer_from_team_id||event.offer_sender_team_id;
-  if(!phoneAlerts.length&&nextCount>previousCount&&(senderAbbrev||senderId)) {
-    phoneAlerts=Array.from({length:nextCount-previousCount},(_,index)=>({id:`progress-offer:${event.date||'today'}:${nextCount-index}`,sender_team_abbrev:senderAbbrev,sender_team_id:senderId}));
-  }
-  if(state.home?.save) {
-    state.home.save.pending_counts={...(state.home.save.pending_counts||{}),user_trade_offers:nextCount};
-  }
-  if(fresh.length||reportedCount!==null||hasCumulative) {
-    const prior=state.data.dashboardOffers||{};
-    const current=prior.offers||[];
-    const merged=new Map(current.map(offer=>[simulationOfferKey(offer),offer]));
-    for(const offer of hasCumulative?cumulative:fresh) merged.set(simulationOfferKey(offer),offer);
-    if(hasCumulative) state.data.dashboardOffers={...prior,offers:cumulative};
-    else if(fresh.length) state.data.dashboardOffers={...prior,offers:[...merged.values()]};
-  }
-  let displayedCount=previousCount;
-  for(const offer of phoneAlerts) {
-    if(nextCount>displayedCount) {
-      displayedCount=Math.min(nextCount,displayedCount+1);
-      window.CardBoard?.updateOfferCount(displayedCount,{animate:true});
-    }
-    globalThis.GameSound?.play("news");
-    await window.AssistantGMPhone?.presentSimulationTradeOffer({
-      teamAbbrev:simulationOfferTeamAbbrev(offer),
-      date:event.date?formatWrittenDate(event.date):'Today',
-    });
-  }
-  if(displayedCount!==nextCount||(!phoneAlerts.length&&(fresh.length||reportedCount!==null||hasCumulative))) {
-    window.CardBoard?.updateOfferCount(nextCount,{animate:nextCount>previousCount&&!phoneAlerts.length});
-  }
+  const fresh=(event.new_user_trade_offers||[]).filter(offer=>{
+    const key=simulationOfferKey(offer);
+    if(ids.has(key)) return false;
+    ids.add(key); return true;
+  });
+  const reported=event.pending_user_trade_offer_count;
+  if(!fresh.length&&!Number.isFinite(reported)) return;
+  const previous=Number(state.simulationOfferCount||0);
+  const next=Number.isFinite(reported)?Math.max(0,reported):previous+fresh.length;
+  state.simulationOfferCount=next;
+  if(state.home?.save) state.home.save.pending_counts={...(state.home.save.pending_counts||{}),user_trade_offers:next};
+  window.CardBoard?.updateOfferCount(next,{animate:next>previous});
+  if(!fresh.length) return;
+  globalThis.GameSound?.play("news");
+  showSimOfferNotices(fresh);
 }
 
 async function displaySimulationProgress(event) {
@@ -593,7 +535,7 @@ async function displaySimulationProgress(event) {
   // Stats rows may be display-ready or carry nested season totals.
   const statsSnapshot=event.dashboard_stats||event.player_stats_snapshot||event.player_stats||event.user_player_stats||event.user_stats||event.user_stats_snapshot||event.dashboard?.players||event.dashboard_snapshot?.dashboard||event.live_stats||event.stats_snapshot||null;
   if(statsSnapshot) window.updateDashboardStatsDuringSimulation?.(statsSnapshot);
-  await processSimulationTradeOffers(event);
+  processSimulationTradeOffers(event);
   if (!event.date || !state.home?.save) return;
   const previousDate = state.simulationLastDate;
   const dateChanged = event.date !== previousDate;

@@ -7,15 +7,19 @@ from typing import Callable, Any
 
 _listener: ContextVar[Callable[[dict[str, Any]], None] | None] = ContextVar("simulation_progress", default=None)
 _stop_event: ContextVar[Event | None] = ContextVar("simulation_stop_event", default=None)
+# What this request has noticed for the person playing (sim_watch.py): offers already reported, why it stopped.
+_watch: ContextVar[dict[str, Any] | None] = ContextVar("simulation_watch", default=None)
 
 
 @contextmanager
 def progress_listener(callback, *, stop_event: Event | None = None):
     token = _listener.set(callback)
     stop_token = _stop_event.set(stop_event)
+    watch_token = _watch.set({})
     try:
         yield
     finally:
+        _watch.reset(watch_token)
         _stop_event.reset(stop_token)
         _listener.reset(token)
 
@@ -29,7 +33,24 @@ def simulation_stop_requested() -> bool:
     return bool(event and event.is_set())
 
 
-def emit_progress(save, kind, *, game=None, series_id=None, rotation=None, team_signals=None, opponent=None, calendar=None):
+def simulation_can_stop() -> bool:
+    """A sim someone is watching: it has a Stop button. Scripted runs and tests have none."""
+    return _stop_event.get() is not None
+
+
+def request_simulation_stop_from_game() -> None:
+    """Stop at the end of the day, exactly as the Stop button does."""
+    event = _stop_event.get()
+    if event is not None:
+        event.set()
+
+
+def watch_state() -> dict[str, Any] | None:
+    return _watch.get()
+
+
+def emit_progress(save, kind, *, game=None, series_id=None, rotation=None, team_signals=None, opponent=None, calendar=None,
+                  offers=None, offer_count=None):
     callback = _listener.get()
     if callback is None:
         return
@@ -45,6 +66,10 @@ def emit_progress(save, kind, *, game=None, series_id=None, rotation=None, team_
         event["opponent"] = opponent
     if calendar is not None:
         event["calendar"] = calendar
+    if offers is not None:
+        event["new_user_trade_offers"] = offers
+    if offer_count is not None:
+        event["pending_user_trade_offer_count"] = offer_count
     if series_id:
         event["series_id"] = series_id
     if save.get("playoff_state"):

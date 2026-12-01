@@ -1,0 +1,179 @@
+// The after-sim recap (sim-recap.js) and what a running sim tells you (app-sim-watch.js).
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const gui = path.join(__dirname, '../src/nba_gm_data/gui');
+const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
+const app = require('./app_source.cjs')();
+
+const team = (abbrev) => ({id: `team_${abbrev.toLowerCase()}`, abbrev, name: `${abbrev} Team`});
+const game = {opponent: team('BOS'), home: true, result: 'W', points: 118, opponent_points: 109, date: '2026-11-05', game_id: 'g'};
+const person = (name, user = false) => ({id: name, name, team: team(user ? 'PHI' : 'DEN'), user, headshot_url: 'face.png'});
+
+const SLIDES = {
+  stretch_team: {team: team('PHI'), wins: 2, losses: 1, season_wins: 9, season_losses: 4, place: 3, place_before: 5, conference: 'East',
+    games: [game, {...game, result: 'L', points: 90, opponent_points: 120}],
+    players: [{...person('Scorer', true), games: 3, minutes: 34, points: 28.3, points_before: 21, rebounds: 5, assists: 7},
+              {...person('New', true), games: 2, minutes: 20, points: 8, points_before: null, rebounds: 2, assists: 1}]},
+  stretch_stars: {rows: [{...person('Big Night'), points: 47, rebounds: 14, assists: 7, steals: 4, blocks: 3, game_score: 72.8, game}]},
+  stretch_highs: {rows: [{...person('Kid'), kind: 'career', label: 'points', value: 38, previous: 28, history: [9, 28, 38], game},
+                         {...person('Vet'), kind: 'season', label: 'rebounds', value: 21, previous: 15, history: [15, 21], game}]},
+  stretch_streaks: {teams: [{team: team('OKC'), user: false, result: 'W', length: 12, games: [{result: 'W', opponent: team('SAS'), points: 100, opponent_points: 90}]}],
+                    players: [{...person('Hot Hand'), threshold: 30, length: 3, values: [31, 35, 33]}]},
+  stretch_milestones: {milestones: [{...person('Old Hand'), step: 10000, total: 10129, label: 'points', game}],
+                       triple_doubles: [{...person('Maestro'), points: 32, rebounds: 13, assists: 10, steals: 5, blocks: 0, count: 2, season_count: 5, game}]},
+};
+
+function load({settings = {}, recap = null, modal = null} = {}) {
+  const calls = {actions: [], presented: [], toasts: []};
+  const window = {SeasonSlideshow: {RENDER: {}, isOpen: () => false, present: (data) => { calls.presented.push(data); return true; }}};
+  const state = {currentSave: 'save', home: {game_settings: settings}, modal, multiplayer: {}};
+  const context = vm.createContext({window, state, document: {readyState: 'complete'},
+    escapeHtml: (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;'), escapeAttr: (v) => String(v).replace(/"/g, '&quot;'),
+    teamLogoSrc: (abbrev) => `/logo/${abbrev}.png`, savePayload: () => ({save_id: 'save'}),
+    action: async (name, payload) => { calls.actions.push([name, payload]); return {recap}; },
+    showToast: (message) => calls.toasts.push(message), maybeOpenSeasonSlideshow() {}});
+  vm.runInContext(read('sim-recap.js'), context);
+  return {recap: window.SimRecap, slideshow: window.SeasonSlideshow, state, calls};
+}
+
+const step = (extra = {}) => ({status: 'advanced', result: {from_date: '2026-11-01', through_date: '2026-11-08', games_simulated: 50}, ...extra});
+
+test('every recap slide renders its data, with players that open their pages', () => {
+  const {recap, slideshow} = load();
+  const expected = {stretch_team: ['2-1', '9-4 on the season', '5th', '3rd', '+9', '-30', '28.3', '+7.3', 'Before these games'],
+    stretch_stars: ['Big Night', '47', 'Game score', '72.8', 'STL'], stretch_highs: ['Career high', 'Season high', '38', 'rebounds'],
+    stretch_streaks: ['Teams', 'Scorers', '12', 'straight 30+'], stretch_milestones: ['10,000', 'career points', 'Triple-doubles', '2 in these games, 5 this season']};
+  assert.deepEqual(Object.keys(slideshow.RENDER).sort(), Object.keys(expected).sort());
+  for (const [key, words] of Object.entries(expected)) {
+    const html = recap.RENDER[key](SLIDES[key]);
+    for (const word of words) assert.ok(html.includes(word), `${key} shows ${word}: ${html.slice(0, 400)}`);
+    assert.doesNotMatch(html, /undefined|NaN|\[object/, key);
+    if (key !== 'stretch_streaks') assert.match(html, /data-ss-player="/, key);
+  }
+  assert.match(recap.RENDER.stretch_team(SLIDES.stretch_team), /class="ss-table sr-players"[\s\S]*data-ss-sort/);
+});
+
+test('names are escaped', () => {
+  const {recap} = load();
+  const html = recap.RENDER.stretch_stars({rows: [{...SLIDES.stretch_stars.rows[0], name: '<img>'}]});
+  assert.ok(html.includes('&lt;img>'));
+});
+
+test('only a finished sim of several days asks for a recap', () => {
+  const {recap} = load();
+  assert.equal(recap.afterStep(step(), {days: 7}), true);
+  const day = {from_date: '2026-11-01', through_date: '2026-11-02', games_simulated: 8};
+  for (const [response, payload] of [
+    [step({result: day}), {days: 1}],
+    [step({result: {...step().result, games_simulated: 0}}), {days: 7}],
+    [step(), {next_event: true}],
+    [step(), {postseason_sim: 'all'}],
+    [step({status: 'stopped'}), {days: 30}],
+    [step({injury_stops: [{name: 'Hurt'}]}), {days: 30}],
+    [{status: 'trade_deadline', result: {through_date: '2027-02-05'}}, {}],
+  ]) assert.equal(recap.afterStep(response, payload), false, JSON.stringify([response, payload]));
+  assert.equal(recap.afterStep(step({status: 'trade_deadline'}), {}), true);   // the sim ran to the deadline
+  assert.equal(load({settings: {sim_recap: false}}).recap.afterStep(step(), {days: 7}), false);
+});
+
+test('the recap is asked for once, and waits while a window is open', async () => {
+  const data = {kind: 'stretch', first_game_date: '2026-11-02', last_game_date: '2026-11-08', slides: [{key: 'stretch_stars', title: 'Best games', rows: []}]};
+  const {recap, state, calls} = load({recap: data, modal: {kind: 'wants'}});
+  recap.afterStep(step(), {days: 7});
+  assert.equal(await recap.maybeOpen(), false);
+  assert.equal(calls.actions.length, 0);
+  state.modal = null;
+  assert.equal(await recap.maybeOpen(), true);
+  assert.equal(await recap.maybeOpen(), false);
+  assert.equal(calls.actions.length, 1);
+  assert.equal(calls.actions[0][0], 'sim_recap');
+  assert.deepEqual([calls.actions[0][1].from_date, calls.actions[0][1].through_date], ['2026-11-01', '2026-11-08']);
+  assert.deepEqual([calls.presented[0].period, calls.presented[0].skip_label], ['Nov 2 to Nov 8', 'Skip recap']);
+});
+
+test('the slideshow card takes the recap\'s own heading and skip button', () => {
+  const source = read('season-slideshow.js');
+  assert.match(source, /data\.label\?\.toUpperCase\(\) \|\| KIND_LABEL/);
+  assert.match(source, /data\.period \|\| data\.season/);
+  assert.match(source, /data\.skip_label \|\| SKIP_LABEL/);
+});
+
+function watch(extra = {}) {
+  const nodes = {};
+  const root = {innerHTML: '', hidden: false, addEventListener() {}, setAttribute() {}};
+  const state = {currentSave: 'save', simulationRunning: true, teams: [{id: 'team_bos', abbrev: 'BOS'}], home: {game_settings: {}}, data: {}};
+  const stops = [];
+  const context = vm.createContext({state, document: {getElementById: () => nodes.root || null, createElement: () => root, body: {append: (n) => { nodes.root = n; }}},
+    window: {}, escapeHtml: String, escapeAttr: String, teamLabel: String, teamLogoSrc: (a) => `/logo/${a}.png`,
+    requestSimulationStop: () => stops.push(true), formatDashboardShortDate: () => 'Nov 5',
+    settingsRow: (label, control) => `<div>${label}${control}</div>`, settingsPill: (label, buttons) => `<div>${buttons}</div>`, ...extra});
+  vm.runInContext(read('app-sim-watch.js'), context);
+  return {context, state, root, stops};
+}
+
+test('an offer notice names the team and both sides, and its button stops the sim', () => {
+  const {context, root, stops} = watch();
+  context.showSimOfferNotices([{id: 'o1', team_id: 'team_bos', gets: ['Their Guard', '2027 1st'], gives: ['Your Wing']}]);
+  for (const word of ['BOS sent an offer', 'Their Guard, 2027 1st', 'Your Wing', 'Stop and look']) assert.ok(root.innerHTML.includes(word), word);
+  context.onSimNoticeClick({target: {closest: (selector) => (selector === '[data-sim-offer-look]' ? {} : null)}});
+  assert.equal(stops.length, 1);
+  assert.match(root.innerHTML, /disabled>Stopping/);
+});
+
+test('only three offer notices show at once, and ones that lapsed go when the sim ends', async () => {
+  const {context, state, root} = watch();
+  context.showSimOfferNotices([1, 2, 3, 4].map((n) => ({id: `o${n}`, team_id: 'team_bos', gets: [], gives: []})));
+  assert.equal(root.innerHTML.split('sent an offer').length - 1, 3);
+  assert.ok(root.innerHTML.includes('+1 more in your inbox'));
+  state.simulationRunning = false;
+  state.data.dashboardOffers = {offers: [{proposal: {id: 'o4'}}]};
+  await context.simWatchEnded();
+  assert.equal(root.innerHTML.split('sent an offer').length - 1, 1);
+  assert.ok(root.innerHTML.includes('View offer'));
+});
+
+test('an injury notice and the stop message say who is hurt', () => {
+  const {context, root} = watch();
+  context.showSimInjuryNotices([{name: 'Tyrese', games: 1, diagnosis: 'ankle sprain', headshot_url: 'x.png'}]);
+  for (const word of ['Tyrese is hurt', '1 game out', 'Ankle sprain', 'Set minutes']) assert.ok(root.innerHTML.includes(word), word);
+  assert.equal(context.simStopMessage([{name: 'A'}, {name: 'B'}], '2026-11-05'), 'Stopped Nov 5: A and B are hurt.');
+});
+
+test('settings offer the recap switch and the three stop choices, starters by default', () => {
+  const {context, state} = watch();
+  const onOff = (attr, on) => `<span ${attr}="${on ? 'on' : 'off'}"></span>`;
+  let html = context.simWatchSettingsRows(onOff);
+  assert.match(html, /data-sim-recap-choice="on"/);
+  assert.match(html, /data-injury-stop-choice="starters" aria-pressed="true"/);
+  assert.match(html, /data-injury-stop-pick hidden/);
+  state.home.game_settings = {injury_stop: 'chosen', injury_stop_player_ids: ['a', 'b']};
+  html = context.simWatchSettingsRows(onOff);
+  assert.match(html, /data-injury-stop-pick>2 players/);
+});
+
+test('progress updates move the offer count and show each new offer once', () => {
+  const shown = [], counts = [];
+  const state = {simulationOfferCount: 1, home: {save: {}}};
+  const context = vm.createContext({state, window: {CardBoard: {updateOfferCount: (n) => counts.push(n)}}, showSimOfferNotices: (rows) => shown.push(...rows)});
+  vm.runInContext(app.slice(app.indexOf('function simulationOfferKey('), app.indexOf('async function displaySimulationProgress(')), context);
+  vm.runInContext('state.simulationOfferIds = new Set(["old"])', context);   // a Set of the page's own realm
+  context.processSimulationTradeOffers({kind: 'date'});
+  assert.deepEqual([counts.length, shown.length], [0, 0]);
+  const event = {kind: 'offers', new_user_trade_offers: [{id: 'new'}, {id: 'old'}], pending_user_trade_offer_count: 2};
+  context.processSimulationTradeOffers(event);
+  context.processSimulationTradeOffers(event);
+  assert.deepEqual(shown.map((row) => row.id), ['new']);
+  assert.equal(state.home.save.pending_counts.user_trade_offers, 2);
+});
+
+test('sim notices and the recap stay clickable while a sim holds the other controls', () => {
+  assert.match(app, /control\.closest\("#seasonSlideshow, #simNotices"\)/);
+  assert.match(read('index.html'), /sim-recap\.css[\s\S]*sim-recap\.js[\s\S]*app-sim-watch\.js/);
+  const css = read('sim-recap.css');
+  assert.match(css, /body\.season-slideshow-open \.sim-notices \{ display: none/);
+  assert.doesNotMatch(css, /font-style:\s*italic/);
+});
