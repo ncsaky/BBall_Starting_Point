@@ -70,3 +70,9 @@ Answer any you like in the morning; nothing is blocked on them tonight. Each say
      league, news and sims all work. OK?
    - **The new-save screen shows "Your name" and "Owner and job security"** even though only Stage 2 saves use them.
      Hide them until Stage 2 is the default?
+10. **Basketball Index: one more pass needs you (before Dec 16).** The overnight capture got every tool that still
+    works (350 MB, including Player Profiles for all 14 seasons with 836 metrics and their definitions, shot maps, player
+    trends and on/off). The site was rebuilt: this season's full query tool needs a new account on www.bball-index.com
+    with the same email, which only you can create. If you sign up and sign in in the browser pane, one short pass gets
+    this season's every metric. Otherwise nothing else is missing: every metric the player model uses has 2025-26 and
+    all past seasons saved.
