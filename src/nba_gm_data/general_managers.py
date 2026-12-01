@@ -131,6 +131,8 @@ def ensure_general_managers(save: dict[str, Any], canonical: dict[str, Any]) -> 
     people[USER_PERSON_ID] = user_person(save, season)
     if user_team:
         teams[user_team] = USER_PERSON_ID
+        from .owner import START_METER
+        save.setdefault("owner_confidence", {})[user_team] = START_METER   # a new save is a new job: the honeymoon
     value = {"version": 1, "teams": teams, "people": people, "changes": [], "reviewed": [], "seed": seed}
     save[STORE] = value
     refill_pool(save, season)

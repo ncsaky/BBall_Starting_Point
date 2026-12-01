@@ -152,6 +152,7 @@ def take_over_team(canonical: dict[str, Any], save: dict[str, Any], team_id: str
     label = str(meta.get("season") or "")
     first = label if today[5:7] in {"10", "11", "12", "01", "02", "03"} else _next_label(label)
     state.update(stage="secure", ultimatum=None, job_started=first, protected_until=first)
+    state.pop("first_meeting_done", None)
     state["plans"] = {}
     save.setdefault("owner_confidence", {})[team_id] = START_METER
     return {"team_id": team_id, "previous_team_id": previous}

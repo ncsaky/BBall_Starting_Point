@@ -91,7 +91,8 @@ function seasonTeamSignalsCard(dash) {
   const moraleRows = [
     ["Locker Room", averageNumber((morale.players || []).map((item) => item.morale?.overall ?? item.morale), 50)],
     ["Coach Trust", morale.team_morale?.overall ?? morale.team_morale ?? 50],
-    ["Owner", morale.owner_confidence?.overall ?? morale.owner_confidence ?? 50],
+    // The owner's meter is your job security (owner.py); shown only when it moves (Stage 2, owner feature on).
+    ...(morale.job_security ? [["Job Security", morale.job_security.value]] : []),
     ["Fans", morale.fan_confidence?.overall ?? morale.fan_confidence ?? 50],
   ];
   const factors = state.data.dashboardTrends?.four_factors || [];

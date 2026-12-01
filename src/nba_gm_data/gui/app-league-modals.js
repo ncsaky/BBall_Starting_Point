@@ -113,18 +113,15 @@ function renderSettings() {
     openSettingsModal();
     return;
   }
-  const gameSettings = state.home?.game_settings || {};
   const narrative = state.data.settings || {};
   els.content.innerHTML = `
     <section class="section featured">
       ${sectionHead("Settings")}
       <div class="grid-2">
-        <div class="item"><strong>Press Conferences</strong><span class="muted">Forced press interruptions are temporarily ${gameSettings.press_conferences_enabled ? "enabled" : "disabled"}.</span></div>
         <div class="item"><strong>Narrative</strong><span class="muted">${escapeHtml(narrative.status || "")} | ${escapeHtml(narrative.provider || "")} ${escapeHtml(narrative.model || "")}</span></div>
       </div>
       <div class="toolbar">
         <button id="replayGameTutorial">Replay Tutorial</button>
-        <button id="togglePress">${gameSettings.press_conferences_enabled ? "Disable" : "Enable"} Press Conferences</button>
         <button id="leaveGame">Leave Game</button>
       </div>
     </section>`;
@@ -132,10 +129,6 @@ function renderSettings() {
     state.view = "dashboard";
     await refreshHome();
     startGameTutorial(true);
-  });
-  document.getElementById("togglePress").addEventListener("click", async () => {
-    await action("update_game_settings", { ...savePayload(), settings: { press_conferences_enabled: !gameSettings.press_conferences_enabled } });
-    await refreshHome();
   });
   document.getElementById("leaveGame").addEventListener("click", () => {
     localStorage.removeItem(LAST_SAVE_KEY);
@@ -503,7 +496,6 @@ function openSettingsModal() {
       ${state.currentSave ? `<section class="settings-group settings-game">
         <h4>Game</h4>
         ${settingsRow("Coach rests my players", onOff("data-coach-rest-choice", typeof coachRestsPlayers === "function" && coachRestsPlayers()), "Off (default): you set the minutes and nobody is rested automatically; the blue zZ shows when your coach would rest a player. On: your coach rests players by the same rules as the AI coaches.")}
-        ${settingsRow("Press conferences", onOff("data-press-choice", game.press_conferences_enabled), "Whether press conferences can interrupt the season.")}
         ${settingsRow("Players speak up", onOff("data-speak-choice", game.players_speak_up !== false), "On (default): your players complain about their role, contract or the team's direction, and can ask to be traded. Off: they keep it to themselves.")}
         ${typeof simWatchSettingsRows === "function" ? simWatchSettingsRows(onOff) : ""}
       </section>` : ""}

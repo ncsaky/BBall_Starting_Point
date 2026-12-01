@@ -89,6 +89,7 @@ from .save import (
     initialize_postseason,
     repair_unplayed_playoff_round,
     press_conferences_enabled,
+    PRESS_CONFERENCES_AVAILABLE,
     process_ai_actions,
     recent_rookie_protected_player_ids,
     refresh_roster_cutdowns,
@@ -7372,7 +7373,7 @@ def job_offer_answer_action(canonical: dict[str, Any], save_path: Path, payload:
 def update_game_settings_action(canonical: dict[str, Any], save_path: Path, settings: dict[str, Any]) -> dict[str, Any]:
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     game_settings = ensure_game_settings(save)
-    if "press_conferences_enabled" in settings:
+    if "press_conferences_enabled" in settings and PRESS_CONFERENCES_AVAILABLE:   # removed for now (save.py)
         game_settings["press_conferences_enabled"] = bool(settings.get("press_conferences_enabled"))
     if "coach_rests_players" in settings:
         # Let the head coach rest the GM's players by the AI coaches' rule (back-to-backs, fatigue, age, late season).

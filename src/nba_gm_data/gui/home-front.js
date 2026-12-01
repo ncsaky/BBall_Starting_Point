@@ -79,11 +79,12 @@
     const meters = [
       ["Locker room", players.length ? players.reduce((sum, value) => sum + value, 0) / players.length : NaN],
       ["Coach trust", number(morale.team_morale)],
-      ["Owner", number(morale.owner_confidence)],
+      // The owner's meter is your job security (owner.py); shown only when it moves (Stage 2, owner feature on).
+      ["Job security", number(morale.job_security?.value), {secure: "is-good", review: "is-mid", ultimatum: "is-bad"}[morale.job_security?.stage]],
       ["Fans", number(morale.fan_confidence)],
     ].filter(([, value]) => Number.isFinite(value));
     const tone = (value) => (value >= 67 ? "is-good" : value >= 45 ? "is-mid" : "is-bad");
-    const meterBlock = meters.length ? `<button type="button" class="front-meters" data-front-go="identity">${meters.map(([label, value]) => `<span class="front-meter ${tone(value)}"><small>${label}</small><b>${Math.round(value)}</b><i><u style="width:${Math.max(4, Math.min(100, value)).toFixed(0)}%"></u></i></span>`).join("")}</button>` : "";
+    const meterBlock = meters.length ? `<button type="button" class="front-meters" data-front-go="identity">${meters.map(([label, value, stageTone]) => `<span class="front-meter ${stageTone || tone(value)}"><small>${label}</small><b>${Math.round(value)}</b><i><u style="width:${Math.max(4, Math.min(100, value)).toFixed(0)}%"></u></i></span>`).join("")}</button>` : "";
 
     const out = new Set(dash.health_summary?.unavailable_player_ids || []);
     const hurt = (dash.rotation || []).filter((row) => out.has(row.id));

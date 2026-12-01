@@ -32,7 +32,16 @@ from typing import Any
 
 STORE = "owner_job"
 SETTING = "owner_job"
-START_METER = 60.0
+# Where the meter starts in every new job, a new save included (OWNER-FOLLOWUPS, 2026-12-01; flagged for the user).
+# A honeymoon: the owner just picked you. From here a GM who misses his plan by a little every season is fired after
+# his third, and one who has two bad years and then turns it round survives (scripts/probe_owner_meter.py); real
+# general managers who are fired have usually had three or four seasons.
+START_METER = 66.0
+# The first meeting (opening week of the first season, when the forecast exists) moves it once:
+FIRST_MEETING_PATIENT = 4.0           # a patient owner (patience 60+) gives more rope; an impatient one (under 38) less
+FIRST_MEETING_WEAK_ROSTER = 4.0       # inherited a weak roster (under 35 expected wins): he knows it is a rebuild
+FIRST_MEETING_CONTENDER = -4.0        # inherited a contender (55+ expected wins): he expects results now
+WEAK_ROSTER_WINS, CONTENDER_WINS = 35.0, 55.0
 SECURE, REVIEW = 45.0, 30.0           # at or above SECURE: secure; at or above REVIEW: under review; below: ultimatum
 TITLE_FLOOR = 62.0                    # a champion starts the next season at least here
 MID_SEASON_FIRING_METER = 8.0
@@ -189,11 +198,43 @@ def start_season(canonical: dict[str, Any], save: dict[str, Any], active: dict[s
             "chosen": chosen, "chosen_by": "default", "money_line": money_line(owner), "ask": ask, "owner": owner,
             "offered_on": today, "choose_by": _days_after(today, 21), "result": None}
     state["plans"][season] = plan
+    first_meeting(save, state, season, owner, expected, today)
     for label in sorted(state["plans"])[:-3]:
         del state["plans"][label]
     add_news(save, "owner", f"The owner's plan for {season}: choose one of {len(options)} targets by {plan['choose_by']} "
                             f"(expected wins {expected:.0f}). Until then: \"{chosen_option(plan)['label']}\".", date_value=today or None)
     return plan
+
+
+def first_meeting_steps(owner: dict[str, Any], expected_wins: float) -> list[tuple[float, str]]:
+    """The one-time moves at the first meeting of a job: the owner's patience and the roster he handed you."""
+    steps = []
+    if float(owner.get("patience") or 50) >= 60:
+        steps.append((FIRST_MEETING_PATIENT, "a patient owner"))
+    elif float(owner.get("patience") or 50) < 38:
+        steps.append((-FIRST_MEETING_PATIENT, "an impatient owner"))
+    if expected_wins < WEAK_ROSTER_WINS:
+        steps.append((FIRST_MEETING_WEAK_ROSTER, f"he knows a {expected_wins:.0f}-win roster is a rebuild"))
+    elif expected_wins >= CONTENDER_WINS:
+        steps.append((FIRST_MEETING_CONTENDER, f"he expects a {expected_wins:.0f}-win roster to contend now"))
+    return steps
+
+
+def first_meeting(save: dict[str, Any], state: dict[str, Any], season: str, owner: dict[str, Any],
+                  expected_wins: float, today: str) -> None:
+    """Once per job, in the first season's opening week: set the honeymoon by the owner and the roster."""
+    if state.get("first_meeting_done") or season != str(state.get("job_started") or season):
+        return
+    state["first_meeting_done"] = season
+    steps = first_meeting_steps(owner, expected_wins)
+    if not steps:
+        return
+    team_id = user_team(save)
+    before = meter(save)
+    after = round(max(0.0, min(100.0, before + sum(d for d, _ in steps))), 2)
+    save.setdefault("owner_confidence", {})[team_id] = after
+    state["events"].append({"date": today, "kind": "first_meeting", "delta": round(after - before, 2), "meter": after,
+                            "reason": "first meeting: " + "; ".join(words for _, words in steps)})
 
 
 def choose_plan(save: dict[str, Any], plan_id: str) -> dict[str, Any]:

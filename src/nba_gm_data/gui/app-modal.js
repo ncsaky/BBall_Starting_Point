@@ -126,17 +126,6 @@ function renderModal() {
       button.parentElement.querySelectorAll("[data-coach-rest-choice]").forEach(other => other.setAttribute("aria-pressed", String(other === button)));
       setCoachRestsPlayers(on);
     }));
-    els.modalRoot.querySelectorAll("[data-press-choice]").forEach(button => button.addEventListener("click", async () => {
-      const on = button.dataset.pressChoice === "on";
-      button.parentElement.querySelectorAll("[data-press-choice]").forEach(other => other.setAttribute("aria-pressed", String(other === button)));
-      try {
-        const result = await action("update_game_settings", { ...savePayload(), settings: { press_conferences_enabled: on } });
-        if (state.home) state.home.game_settings = result.game_settings || { ...(state.home.game_settings || {}), press_conferences_enabled: on };
-        showToast(on ? "Press conferences on" : "Press conferences off");
-      } catch (error) {
-        showToast(`Setting not saved. ${error.message || String(error)}`, true);
-      }
-    }));
     els.modalRoot.querySelectorAll("[data-speak-choice]").forEach(button => button.addEventListener("click", async () => {
       const on = button.dataset.speakChoice === "on";
       button.parentElement.querySelectorAll("[data-speak-choice]").forEach(other => other.setAttribute("aria-pressed", String(other === button)));
