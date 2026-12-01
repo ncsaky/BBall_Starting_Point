@@ -1,6 +1,6 @@
 # TRADE-REGRADES: reporter trade grades, yearly re-grades, re-drafts
 
-Progress: 7/8 - quick test run (waiting for the laptop's other test runs to finish)
+Progress: 8/8 - merged by the coordinator (2026-12-01)
 
 Owner: Claude (side session started by the coordinator), branch `claude/nice-elgamal-07c68e`.
 
