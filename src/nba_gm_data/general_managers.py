@@ -32,14 +32,17 @@ OWNER_HABITS = {"tax_averse", "spends_tax"}   # the owner's spending: stays with
 
 # The real decision-maker of each team and the season he took charge (start year). From the research file's
 # "decision_maker" lines; Pat Riley's 1995 from the design's sourced reference (Hoops Rumors longest-tenured list).
+# Koby Altman (Cleveland GM from June 2017, president 2022), Lawrence Frank (Clippers, head of basketball operations
+# from August 2017) and Tim Connelly (Minnesota, May 2022): Basketball-Reference executives pages and Hoops Rumors'
+# longest-tenured list (data/research/front_office_current_tenures_2026.csv, OWNER-FOLLOWUPS).
 # None: the research names him but not the year; treated as an established regime of DEFAULT_TENURE seasons.
 REAL_GMS: dict[str, tuple[str, int | None]] = {
     "ATL": ("Onsi Saleh", 2025), "BOS": ("Brad Stevens", 2021), "BKN": ("Sean Marks", 2016),
-    "CHA": ("Jeff Peterson", 2024), "CHI": ("Bryson Graham", 2026), "CLE": ("Koby Altman", None),
+    "CHA": ("Jeff Peterson", 2024), "CHI": ("Bryson Graham", 2026), "CLE": ("Koby Altman", 2017),
     "DAL": ("Masai Ujiri", 2026), "DEN": ("Ben Tenzer", 2025), "DET": ("Trajan Langdon", 2024),
     "GSW": ("Mike Dunleavy Jr.", 2023), "HOU": ("Rafael Stone", 2020), "IND": ("Chad Buchanan", 2017),
-    "LAC": ("Lawrence Frank", None), "LAL": ("Rob Pelinka", 2017), "MEM": ("Zach Kleiman", 2019),
-    "MIA": ("Pat Riley", 1995), "MIL": ("Jon Horst", 2017), "MIN": ("Tim Connelly", None),
+    "LAC": ("Lawrence Frank", 2017), "LAL": ("Rob Pelinka", 2017), "MEM": ("Zach Kleiman", 2019),
+    "MIA": ("Pat Riley", 1995), "MIL": ("Jon Horst", 2017), "MIN": ("Tim Connelly", 2022),
     "NOP": ("Joe Dumars", 2025), "NYK": ("Leon Rose", 2020), "OKC": ("Sam Presti", 2007),
     "ORL": ("Anthony Parker", 2023), "PHI": ("Mike Gansey", 2026), "PHX": ("Brian Gregory", 2025),
     "POR": ("Joe Cronin", 2021), "SAC": ("Scott Perry", 2025), "SAS": ("Brian Wright", 2019),
