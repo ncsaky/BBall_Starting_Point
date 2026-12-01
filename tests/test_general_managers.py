@@ -149,3 +149,84 @@ class HotSeatTests(unittest.TestCase):
         # A first season in the job is never a hot seat.
         sac["since"] = 2026
         self.assertNotIn("team_sac", gm.update_hot_seats({"teams": TEAMS}, save, "2027-03-01"))
+
+
+class MidseasonFiringTests(unittest.TestCase):
+    """Rare in-season firings of AI general managers (OWNER-FOLLOWUPS, user 2026-12-01)."""
+
+    def setUp(self):
+        self._env = mock.patch.dict(os.environ, {"NBA_GM_SAVE_ENGINE": ""})
+        self._env.start()
+
+    def tearDown(self):
+        self._env.stop()
+
+    def hot(self, day: str = "2027-02-10"):
+        save = league_save()
+        save["state"]["current_date"] = day
+        gm.ensure_general_managers(save, {"teams": TEAMS})
+        sac = gm.person_for_team(save, "team_sac")
+        sac["since"] = 2022
+        save["team_records"]["team_sac"] = {"wins": 12, "losses": 40}
+        save[gm.STORE]["hot_seats"] = {"team_sac": {"since": "2027-01-01", "person_id": sac["id"], "level": 1.0,
+                                                    "style": "decisive", "gap": -14.0}}
+        return save, sac
+
+    def test_a_collapsing_season_can_end_a_job_in_mid_season_once_a_month(self):
+        save, sac = self.hot()
+        with mock.patch.object(gm, "MIDSEASON_HOT_CHANCE", 1.0), mock.patch.object(gm, "MIDSEASON_ANY_CHANCE", 0.0):
+            changes = gm.midseason_firings({"teams": TEAMS}, save, "2027-02-10", 7)
+            self.assertEqual([c["team_id"] for c in changes], ["team_sac"])
+            self.assertTrue(changes[0]["midseason"])
+            self.assertIn("12-40 in mid-season, 14 wins short", changes[0]["reason"])
+            self.assertEqual(sac["status"], "available")
+            new = gm.person_for_team(save, "team_sac")
+            self.assertNotEqual(new["id"], sac["id"])
+            self.assertEqual(new["since"], 2026)                    # hired in February: this season is his first
+            self.assertTrue(any("fires general manager" in n["headline"] for n in save["news_items"]))
+            self.assertEqual(gm.midseason_firings({"teams": TEAMS}, save, "2027-02-20", 7), [])   # once a month
+
+    def test_never_in_the_summer_on_deadline_day_in_a_first_season_or_for_the_user(self):
+        with mock.patch.object(gm, "MIDSEASON_HOT_CHANCE", 1.0), mock.patch.object(gm, "MIDSEASON_ANY_CHANCE", 1.0):
+            save, _ = self.hot("2027-06-10")
+            self.assertEqual(gm.midseason_firings({"teams": TEAMS}, save, "2027-06-10", 7), [])
+            save, _ = self.hot()
+            with mock.patch("nba_gm_data.owner._deadline_day", return_value=True):
+                self.assertEqual(gm.midseason_firings({"teams": TEAMS}, save, "2027-02-10", 7), [])
+            save, sac = self.hot()
+            for person in save[gm.STORE]["people"].values():
+                if person.get("team_id") and person["id"] != sac["id"]:
+                    person["since"] = 2026                          # first seasons are left alone
+            changes = gm.midseason_firings({"teams": TEAMS}, save, "2027-02-10", 7)
+            self.assertEqual([c["team_id"] for c in changes], ["team_sac"])
+            self.assertEqual(save[gm.STORE]["teams"]["team_bos"], gm.USER_PERSON_ID)
+
+    def test_a_user_between_jobs_is_offered_the_opening(self):
+        from nba_gm_data import job_market
+        save, sac = self.hot()
+        save["meta"]["out_of_work"] = {"since": "2026-12-01", "from_team_id": "team_bos", "offers": []}
+        with mock.patch.object(gm, "MIDSEASON_HOT_CHANCE", 1.0), mock.patch.object(gm, "MIDSEASON_ANY_CHANCE", 0.0), \
+                mock.patch.object(job_market, "team_bar", return_value=10.0):
+            changes = gm.midseason_firings({"teams": TEAMS}, save, "2027-02-10", 7)
+        self.assertIsNone(changes[0]["hired"])
+        self.assertNotIn("team_sac", save[gm.STORE]["teams"])        # held for the user's answer
+        self.assertEqual(save["meta"]["out_of_work"]["offers"][0]["team_id"], "team_sac")
+
+    def test_the_rate_is_rare_without_pressure(self):
+        save, _ = self.hot()
+        save[gm.STORE]["hot_seats"] = {}
+        fired = 0
+        for k in range(200):
+            save[gm.STORE]["seed"] = k
+            save[gm.STORE]["midseason_checked"] = []
+            fired += len(gm.midseason_firings({"teams": TEAMS}, save, "2027-01-10", 7))
+            for team_id, pid in list(save[gm.STORE]["teams"].items()):
+                save[gm.STORE]["people"][pid]["since"] = 2020 if pid != gm.USER_PERSON_ID else 2026
+        self.assertLess(fired, 5)                                   # 3 teams x 200 checks at under 0.1% each
+
+    def test_hires_date_their_first_season_from_the_hire_date(self):
+        self.assertEqual(gm.first_season("2026-11-20", 2026), 2026)
+        self.assertEqual(gm.first_season("2027-02-10", 2026), 2026)
+        self.assertEqual(gm.first_season("2027-06-14", 2026), 2027)
+        self.assertEqual(gm.first_season("2027-08-01", 2026), 2027)
+        self.assertEqual(gm.first_season("2027-10-05", 2027), 2027)
