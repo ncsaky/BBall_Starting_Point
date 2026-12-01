@@ -185,6 +185,9 @@
     else if (c.phase !== "fantasy_draft") add("shut", "Extensions", c.dates.league_year && c.today < c.dates.league_year && ["re_signing", "free_agency", "draft"].includes(c.phase) ? "closed for now" : "closed");
     if (c.phase === "regular_season" && c.deadline && c.today < c.deadline) add("open", "Trade deadline", day(c.deadline), {page: "schedule"});
     if (["offseason", "training_camp"].includes(c.phase)) add("open", "Roster", rosterCount(c), {page: "roster"});
+    // PLAYERS-AS-PEOPLE: players of yours who have said something (their mood word is on the roster).
+    const speaking = Number(c.dash.locker_room_open || 0);
+    if (speaking > 0) add("open", "Locker room", `${plural(speaking, "player")} unhappy`, {page: "roster"});
     if (["play_in", "playoffs"].includes(c.phase)) add("shut", "Signings", "closed until the offseason");
     if (["draft", "draft_lottery"].includes(c.phase)) add("shut", "Signings", c.dates.market_opens && c.today < c.dates.market_opens ? `from ${day(c.dates.market_opens)}` : "closed");
 

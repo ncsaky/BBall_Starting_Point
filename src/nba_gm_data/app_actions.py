@@ -2242,6 +2242,8 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
     # PLAYERS-AS-PEOPLE: a known public reputation (hand-set personalities only; the traits themselves stay hidden).
     from .player_people import personality
     result["reputation"] = personality(player_id)["reputation"]
+    from .player_people import mood_summary
+    result["mood"] = mood_summary(save, player_id)   # your own players only
     from .career_stats import career_record, player_career_seasons
     career = career_record(player)
     rookie = next((row for row in save.get("incoming_rookies", []) if row.get("player_id") == player_id), {})
@@ -6993,6 +6995,9 @@ def update_game_settings_action(canonical: dict[str, Any], save_path: Path, sett
     if "coach_rests_players" in settings:
         # Let the head coach rest the GM's players by the AI coaches' rule (back-to-backs, fatigue, age, late season).
         game_settings["coach_rests_players"] = bool(settings.get("coach_rests_players"))
+    if "players_speak_up" in settings:
+        # PLAYERS-AS-PEOPLE: off means your players keep their moods to themselves (no complaints or trade requests).
+        game_settings["players_speak_up"] = bool(settings.get("players_speak_up"))
     current = save.get("state", {}).get("current_date")
     if current:
         save["state"]["legal_actions"] = save_legal_actions_for_date(save, current)

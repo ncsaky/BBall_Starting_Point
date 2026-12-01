@@ -248,3 +248,297 @@ def prune_trade_pressure(canonical: Mapping[str, Any], save: dict[str, Any], day
     if removed:
         save[PRESSURE_KEY] = sorted(keep)
     return removed
+
+
+# ------------------------------------------------------------------------------------------ the mood ladder (slice 2)
+# Once a month every rostered player's three morale concerns (role, contract, confidence in the team) are read against
+# a line set by his personality, his standing and what he cares about. A concern that stays under its line moves him up
+# one stage at a time: Restless (a private word), Unhappy (in public), Wants out (a private trade request with a date,
+# public if he is still there on that date). A difficult player hit by a sharp drop can skip ahead. Calm months bring
+# him back down. Only the user's team sees anything in slice 2; the same ladder runs silently for every team so the
+# league-wide numbers can be tuned (AI teams act on it in slice 7). Nothing here touches ratings or game results.
+
+STAGES = ("content", "restless", "unhappy", "wants_out")
+STAGE_WORDS = {"restless": "Restless", "unhappy": "Unhappy", "wants_out": "Wants out"}
+CONCERNS = ("role", "contract", "direction")
+CONCERN_FIELDS = {"role": "role_satisfaction", "contract": "contract_satisfaction", "direction": "team_confidence"}
+CONCERN_LINES = {"role": 42.0, "contract": 40.0, "direction": 40.0}   # under this a concern counts
+DEEP = 6.0                       # this far under the line it can make him go public, or ask out
+CALM = 4.0                       # this far over the line he comes down a stage
+WANTS_OUT_CALM = 10.0            # a trade request needs a clearly better situation to be taken back
+VOICE_LINE = {"patient": -4.0, "ordinary": 0.0, "outspoken": 4.0}
+VOICE_MONTHS = {"patient": 3, "ordinary": 2, "outspoken": 1}        # months under the line before each step up
+PRIORITY_LINE = 3.0              # a concern he ranks first in his priorities counts this much sooner
+PRIORITY_KEYS = {"role": "role", "contract": "money", "direction": "winning"}
+# Standing, from the minutes his level earns: lesser players usually know their place (user, 2026-11-30).
+STAR_MINUTES, ROTATION_MINUTES = 28.0, 16.0
+STANDING_LINE = {"star": 0.0, "rotation": -3.0, "bench": -8.0}
+STANDING_TOP = {"star": 3, "rotation": 2, "bench": 1}                # the highest stage each standing reaches ...
+DIFFICULT_TOP = {"star": 3, "rotation": 3, "bench": 2}               # ... and for a difficult player
+YOUNG_AGE, YOUNG_DIRECTION_LINE = 23.0, -6.0                         # young players are patient about losing
+SHARP_DROP = 10.0                # a concern that fell this much in a month can make a difficult player skip a step
+BIG_DROP = 15.0                  # ... and this much, for a star, straight to a public trade request
+COACH_BUY_IN = 2.5               # a role complaint is about the coach when his "player buy-in" is this low (stars)
+NEW_WORDS_A_MONTH = 2            # at most this many of the user's players move up in one month; the rest wait
+EVENTS_KEPT = 600
+
+PRIVATE_LINES = {
+    "role": "{name}'s agent called. He wants a bigger role.",
+    "contract": "{name}'s agent called about his contract.",
+    "direction": "{name} is frustrated with where the team is heading.",
+    "coach": "{name} is losing faith in the coach.",
+}
+PUBLIC_LINES = {
+    "role": "{name} wants a bigger role in {place}.",
+    "contract": "{name} says he wants a new deal in {place}.",
+    "direction": "{name} is frustrated with the direction in {place}.",
+    "coach": "{name} and the {place} coaching staff are not on the same page.",
+}
+REQUEST_PRIVATE = "{name} has asked to be traded by {date}."
+REQUEST_PUBLIC = "{name} has asked {place} for a trade."
+REASON_WORDS = {"role": "wants a bigger role", "contract": "wants a new deal", "direction": "unhappy with the direction",
+                "coach": "losing faith in the coach"}
+
+
+def players_speak_up(save: Mapping[str, Any]) -> bool:
+    return bool((save.get("game_settings") or {}).get("players_speak_up", True))
+
+
+def standing(expected: float | None) -> str:
+    expected = float(expected or 0.0)
+    return "star" if expected >= STAR_MINUTES else "rotation" if expected >= ROTATION_MINUTES else "bench"
+
+
+def _priorities(canonical: Mapping[str, Any]) -> dict[str, dict[str, float]]:
+    cached = canonical.get("_people_priorities") if isinstance(canonical, dict) else None
+    if isinstance(cached, dict):
+        return cached
+    rows = {str(row.get("player_id")): dict(row.get("priorities") or {})
+            for row in canonical.get("player_contract_preferences", []) or [] if row.get("player_id")}
+    if isinstance(canonical, dict) and canonical.get("_allow_internal_caches"):
+        canonical["_people_priorities"] = rows
+    return rows
+
+
+def concern_lines(player: Mapping[str, Any], expected: float | None, priorities: Mapping[str, float] | None) -> dict[str, float]:
+    """The line each concern must stay under before he says something (higher = sooner)."""
+    person = personality(str(player.get("id")))
+    base = VOICE_LINE[person["voice"]] + STANDING_LINE[standing(expected)]
+    age = float(player.get("display_age", player.get("age")) or 27.0)
+    first = None
+    if priorities:
+        ranked = sorted(((float(priorities.get(key) or 0.0), concern) for concern, key in PRIORITY_KEYS.items()), reverse=True)
+        first = ranked[0][1]
+    lines = {}
+    for concern in CONCERNS:
+        line = CONCERN_LINES[concern] + base + (PRIORITY_LINE if concern == first else 0.0)
+        if concern == "direction" and age <= YOUNG_AGE:
+            line += YOUNG_DIRECTION_LINE
+        lines[concern] = line
+    return lines
+
+
+def _deadline_for(day: str) -> str:
+    """The date a private trade request names: the trade deadline while it is ahead, otherwise the draft."""
+    from .offseason_calendar import draft_dates
+    from .save import trade_deadline_date
+    year, month = int(day[:4]), int(day[5:7])
+    start_year = year if month >= 7 else year - 1
+    deadline = trade_deadline_date(start_year)
+    if day < deadline:
+        return deadline
+    draft_year = start_year + 1 if day < f"{start_year + 1}-06-22" else start_year + 2
+    return draft_dates(draft_year)[1].isoformat()
+
+
+def _long_date(value: str) -> str:
+    months = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+              "November", "December")
+    return f"{months[int(value[5:7]) - 1]} {int(value[8:10])}"
+
+
+def mood_word(save: Mapping[str, Any], player_id: str) -> str:
+    row = ((save.get(STORE_KEY) or {}).get("ladder") or {}).get(str(player_id)) or {}
+    stage = row.get("stage") or "content"
+    if stage != "content":
+        return STAGE_WORDS[stage]
+    morale = (save.get("player_morale") or {}).get(str(player_id)) or {}
+    return "Happy" if float(morale.get("overall", 56.0)) >= 62.0 else "Fine"
+
+
+def mood_summary(save: Mapping[str, Any], player_id: str) -> dict[str, Any] | None:
+    """What the screens show for one of the user's players: his mood word and, when he has said something, why."""
+    from .save import human_controlled_team_ids
+    if not players_speak_up(save):
+        return None
+    row = ((save.get(STORE_KEY) or {}).get("ladder") or {}).get(str(player_id))
+    if not row or row.get("team_id") not in set(human_controlled_team_ids(dict(save))):
+        return None   # other teams' players keep their moods to themselves
+    stage = row.get("stage") or "content"
+    summary = {"word": mood_word(save, player_id), "stage": stage}
+    if stage != "content":
+        summary["reason"] = REASON_WORDS.get(row.get("voiced") or row.get("concern") or "", "")
+        summary["public"] = bool(row.get("public"))
+        if stage == "wants_out":
+            summary["by"] = row.get("deadline")
+    return summary
+
+
+def _place(canonical: Mapping[str, Any], team_id: str) -> str:
+    """"Cleveland", or the full name where two teams share a city (contract talks' rule)."""
+    from .contract_talks_fa import _team_place
+    return _team_place(next((t for t in canonical.get("teams", []) or [] if t.get("id") == team_id), {}))
+
+
+def _coach_buy_in(canonical: Mapping[str, Any], save: Mapping[str, Any]) -> dict[str, float]:
+    from .save import save_coach_ratings
+    try:
+        ratings = save_coach_ratings(dict(canonical), dict(save))
+    except Exception:   # a save without staff slots (tests, very old saves)
+        return {}
+    return {team_id: float((rating.ratings or {}).get("player_buy_in") or 3.0) for team_id, rating in ratings.items()}
+
+
+def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) -> list[dict[str, Any]]:
+    """The month's ladder check (first call in a new month; nothing during the playoffs). Returns the moves made."""
+    from .save import add_news, human_controlled_team_ids, phase_for_date
+    book = store(save)
+    month = str(day)[:7]
+    if book.get("ladder_month") == month:
+        return []
+    book["ladder_month"] = month
+    day = str(day)[:10]
+    if phase_for_date(day) in {"playoffs", "play_in"}:
+        return []
+    ladder = book.setdefault("ladder", {})
+    expected_all = book.get("expected_minutes") or {}
+    morale_all = save.get("player_morale") or {}
+    priorities = _priorities(canonical)
+    humans = set(human_controlled_team_ids(save))
+    speak = players_speak_up(save)
+    buy_in = _coach_buy_in(canonical, save)
+    moves: list[dict[str, Any]] = []
+    candidates: list[tuple[float, dict[str, Any]]] = []
+    seen = set()
+    for player in canonical.get("players", []) or []:
+        player_id = str(player.get("id"))
+        team_id = _current_team(canonical, save, player_id)
+        if team_id is None or player_id in seen:
+            continue
+        seen.add(player_id)
+        human = team_id in humans
+        row = ladder.get(player_id)
+        if row is None or row.get("team_id") != team_id:
+            row = ladder[player_id] = {"team_id": team_id, "stage": "content", "months": 0, "since": day}
+        if human and not speak:
+            row.update(stage="content", months=0, public=False)
+            row.pop("deadline", None)
+            continue
+        morale = morale_all.get(player_id) or {}
+        values = {concern: float(morale.get(field, 55.0)) for concern, field in CONCERN_FIELDS.items()}
+        previous = row.get("last") or values
+        row["last"] = values
+        expected = expected_all.get(player_id)
+        rank = standing(expected)
+        lines = concern_lines(player, expected, priorities.get(player_id))
+        gaps = {concern: lines[concern] - values[concern] for concern in CONCERNS}   # > 0: under the line
+        concern = max(CONCERNS, key=lambda c: gaps[c])
+        gap = gaps[concern]
+        drop = previous.get(concern, values[concern]) - values[concern]
+        person = personality(player_id)
+        difficult = person["ego"] == "difficult"
+        top = (DIFFICULT_TOP if difficult else STANDING_TOP)[rank]
+        stage = row.get("stage") or "content"
+        index = STAGES.index(stage)
+        # His request date has come and he is still here: it goes public.
+        if stage == "wants_out" and not row.get("public") and day >= str(row.get("deadline") or "9999"):
+            row["public"] = True
+            moves.append({"player_id": player_id, "team_id": team_id, "from": stage, "to": stage, "concern": row.get("voiced"),
+                          "public": True, "human": human, "date": day, "kind": "request_public"})
+        # Coming down.
+        calm_needed = WANTS_OUT_CALM if stage == "wants_out" else CALM
+        if index > 0 and -gaps.get(row.get("concern") or concern, -99.0) >= calm_needed:
+            new = STAGES[index - 1]
+            row.update(stage=new, months=0, since=day)
+            if new == "content":
+                row.update(public=False)
+                row.pop("voiced", None)
+            row.pop("deadline", None)
+            moves.append({"player_id": player_id, "team_id": team_id, "from": stage, "to": new, "concern": row.get("concern"),
+                          "public": False, "human": human, "date": day, "kind": "calmer"})
+            continue
+        if gap <= 0:
+            row["months"] = 0
+            continue
+        row["months"] = int(row.get("months") or 0) + 1
+        target = index
+        skipped = False
+        if difficult and drop >= SHARP_DROP and index < top:
+            target = min(top, 3 if (rank == "star" and drop >= BIG_DROP) else max(index + 1, 2))
+            skipped = target > index + 1
+        elif row["months"] >= VOICE_MONTHS[person["voice"]] and index < top:
+            if index == 0 or gap >= DEEP:
+                target = index + 1
+        if target > index:
+            candidates.append((gap + (100.0 if human and target == 3 else 0.0), {
+                "row": row, "player": player, "player_id": player_id, "team_id": team_id, "from": stage,
+                "to": STAGES[target], "concern": concern, "human": human, "skipped": skipped,
+                "coach": concern == "role" and rank == "star" and buy_in.get(team_id, 3.0) <= COACH_BUY_IN}))
+    # The user's team: at most a couple of new words a month, the most pressing first; the rest wait a month.
+    budget = NEW_WORDS_A_MONTH
+    for _gap, move in sorted(candidates, key=lambda item: -item[0]):
+        if move["human"]:
+            if budget <= 0:
+                continue
+            budget -= 1
+        row, target = move["row"], move["to"]
+        voiced = "coach" if move["coach"] else move["concern"]
+        row.update(stage=target, months=0, since=day, concern=move["concern"], voiced=voiced)
+        # A complaint is public; a trade request starts private (it goes public on its date), unless he skipped ahead.
+        row["public"] = True if target == "unhappy" else bool(move["skipped"]) if target == "wants_out" else False
+        if target == "wants_out":
+            row["deadline"] = _deadline_for(day)
+        moves.append({"player_id": move["player_id"], "team_id": move["team_id"], "from": move["from"], "to": target,
+                      "concern": voiced, "public": row["public"], "human": move["human"], "date": day,
+                      "kind": "skipped" if move["skipped"] else "up"})
+    # What the user sees: an inbox line for every private word, news for every public one.
+    names = {str(p.get("id")): p.get("name") or "A player" for p in canonical.get("players", []) or []}
+    for move in moves:
+        if not move["human"] or move["kind"] == "calmer":
+            continue
+        name, place = names.get(move["player_id"], "A player"), _place(canonical, move["team_id"])
+        concern = move.get("concern") or "role"
+        row = ladder[move["player_id"]]
+        if move["to"] == "wants_out":
+            if move["public"]:
+                add_news(save, "player_mood", REQUEST_PUBLIC.format(name=name, place=place), date_value=day)
+            if move["kind"] != "request_public":
+                _inbox(save, move, REQUEST_PRIVATE.format(name=name, date=_long_date(row["deadline"])), day)
+        elif move["to"] == "unhappy":
+            add_news(save, "player_mood", PUBLIC_LINES[concern].format(name=name, place=place), date_value=day)
+        elif move["to"] == "restless":
+            _inbox(save, move, PRIVATE_LINES[concern].format(name=name), day)
+    events = book.setdefault("events", [])
+    events.extend({k: v for k, v in move.items() if k != "human"} | {"user_team": move["human"]} for move in moves)
+    del events[:-EVENTS_KEPT]
+    return moves
+
+
+def _inbox(save: dict[str, Any], move: Mapping[str, Any], headline: str, day: str) -> None:
+    from .save import stable_id
+    item = {"id": stable_id("inbox", "player_mood", move["player_id"], move["to"], day), "date": day,
+            "kind": "player_mood", "headline": headline, "status": "unread", "player_id": move["player_id"],
+            "stage": move["to"], "concern": move.get("concern")}
+    items = save.setdefault("inbox_items", [])
+    if all(existing.get("id") != item["id"] for existing in items):
+        items.append(item)
+
+
+def open_concerns(save: Mapping[str, Any]) -> int:
+    """How many of the user's players have said something and are not content (the to-do list's count)."""
+    from .save import human_controlled_team_ids
+    if not players_speak_up(save):
+        return 0
+    humans = set(human_controlled_team_ids(save))
+    ladder = (save.get(STORE_KEY) or {}).get("ladder") or {}
+    return sum(1 for row in ladder.values() if row.get("team_id") in humans and (row.get("stage") or "content") != "content")

@@ -287,3 +287,11 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .fantasy-player-card .fantasy-player-contract-year { grid-template-rows: auto 36px auto !important; align-content: start !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .fantasy-player-card .fantasy-player-contract-column { height: 36px !important; min-height: 0 !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .fantasy-player-card .fantasy-player-contract-year > strong, html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .fantasy-player-card .fantasy-player-contract-year > span { white-space: nowrap; line-height: 1.2 !important; }
+
+/* PLAYERS-AS-PEOPLE: the mood line on one of your players' pages, coloured like the mark on the roster. */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .approved-profile-name p.player-mood.is-restless,
+body.unified-terminal-ui .approved-profile-name p.player-mood.is-restless { color: var(--gm-warn) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .approved-profile-name p.player-mood.is-unhappy,
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .approved-profile-name p.player-mood.is-wants_out,
+body.unified-terminal-ui .approved-profile-name p.player-mood.is-unhappy,
+body.unified-terminal-ui .approved-profile-name p.player-mood.is-wants_out { color: var(--gm-bad) !important; }

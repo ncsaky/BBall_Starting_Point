@@ -2722,9 +2722,11 @@ def advance_save_day(
     contract_talks_day(canonical, save, target)
     # PLAYERS-AS-PEOPLE: once a month, the minutes each player expects for his level, and the AI trade-pressure list
     # without the players whose reason for being on it has passed.
-    from .player_people import prune_trade_pressure, refresh_expectations
-    refresh_expectations(runtime_canonical if runtime_canonical is not None else canonical, save, target)
-    prune_trade_pressure(runtime_canonical if runtime_canonical is not None else canonical, save, target)
+    from .player_people import monthly_moods, prune_trade_pressure, refresh_expectations
+    people_league = runtime_canonical if runtime_canonical is not None else canonical
+    refresh_expectations(people_league, save, target)
+    prune_trade_pressure(people_league, save, target)
+    monthly_moods(people_league, save, target)   # the month's mood check: complaints and trade requests
     if save["state"]["phase"] in {"regular_season", "preseason"} and target[5:] in ROOKIE_OPTION_WINDOW:
         # FA-REAL slice 2: AI teams decide rookie-scale options on their deadline (October 31 or the next weekday);
         # the user's undecided ones lapse the day after it.
@@ -5230,6 +5232,7 @@ def team_dashboard(
         should_write = should_write or previous_rotation_overrides != (save.get("rotation_overrides") or {})
         should_write = should_write or previous_rotation_locks != (save.get("rotation_locked_player_ids") or {})
     team = resolve_team(canonical, team_query)
+    from .player_people import mood_summary as people_mood_summary, open_concerns as people_open_concerns
     active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
     # Dashboard snapshots pass an already enriched active universe, but direct
     # dashboard refreshes (including rotation edits) start from canonical_with_save,
@@ -5344,10 +5347,13 @@ def team_dashboard(
         "legal_actions": current_legal_actions,
         "extension_window_open": extension_window_open,
         "record": record,
+        # PLAYERS-AS-PEOPLE: how many of your players have said something and are not content (the to-do list).
+        "locker_room_open": people_open_concerns(save),
         "rotation": [
             {
                 "id": player["id"],
                 "name": player["name"],
+                "mood": people_mood_summary(save, player["id"]),
                 "headshot_url": player.get("headshot_url"),
                 "position": player.get("position"),
                 "age": player.get("display_age", player.get("age")),
@@ -5621,6 +5627,8 @@ def ensure_game_settings(save: dict[str, Any]) -> dict[str, Any]:
     settings.setdefault("press_conferences_enabled", False)
     # Off by default: the GM sets his own minutes, so his coach only suggests rest (the blue "zZ") unless allowed.
     settings.setdefault("coach_rests_players", False)
+    # PLAYERS-AS-PEOPLE: your players speak up (complaints, trade requests). On by default (user, 2026-11-30).
+    settings.setdefault("players_speak_up", True)
     return settings
 
 

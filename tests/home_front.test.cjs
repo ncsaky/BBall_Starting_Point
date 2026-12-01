@@ -142,6 +142,11 @@ const storyState = () => {
     {player: {id: 'p1', name: 'Ajay Mitchell'}, morale: {overall: 41, role_satisfaction: 30, contract_satisfaction: 60, team_confidence: 70}},
     {player: {id: 'p2', name: 'Chet Holmgren'}, morale: {overall: 80, role_satisfaction: 85, contract_satisfaction: 60, team_confidence: 70}},
   ];
+  // PLAYERS-AS-PEOPLE: the room's storylines come from the mood ladder (the roster rows' mood), not raw numbers.
+  state.data.statusDashboard.rotation = [
+    {id: 'p1', name: 'Ajay Mitchell', mood: {word: 'Unhappy', stage: 'unhappy', reason: 'wants a bigger role', public: true}},
+    {id: 'p2', name: 'Chet Holmgren', mood: {word: 'Happy', stage: 'content'}},
+  ];
   return state;
 };
 
@@ -169,8 +174,9 @@ test('storylines: routine things alone are not stories; your own players come fi
   assert.ok(!keys.includes('player:p_young'), 'on the market and nothing else: the market list already shows him');
   assert.ok(!keys.includes('player:p2'), 'a content player');
   assert.equal(threads[0].key, 'player:p1', 'the unhappy player on your team leads');
-  assert.match(threads[0].steps[0].text, /Unhappy with his role right now \(30 of 100\)/);
-  assert.equal(threads[0].steps[0].date, '', 'the game keeps no history of morale, so the step has no date');
+  assert.equal(threads[0].steps[0].text, 'Wants a bigger role');
+  assert.equal(threads[0].status, 'Unhappy');
+  assert.equal(threads[0].steps[0].date, '', 'the ladder keeps no dated history yet, so the step has no date');
   assert.equal(threads[0].mine, true);
 });
 
@@ -179,7 +185,7 @@ test('storylines on the page: dated steps, escaped names, a decision date only w
   const html = load(state).markup();
   assert.match(html, /<h2><button type="button" data-front-go="storylines">Storylines<\/button><\/h2>/, 'the heading opens the Storylines page');
   assert.match(html, /Jaylen &lt;b&gt;Brown&lt;\/b&gt;/);
-  assert.match(html, /<time>Now<\/time><span>Unhappy with his role/);
+  assert.match(html, /<time>Now<\/time><span>Wants a bigger role/);
   assert.match(html, /Bidding war, 4 teams, decision by 2026-12-30/);
   state.home.save.current_date = '2027-01-05';
   assert.doesNotMatch(load(state).markup(), /decision by/);
@@ -197,6 +203,7 @@ const quiet = () => {
   state.home.league_events.events = [];
   state.data.tradeMarket = {shopped: []};
   state.data.dashboardMorale.players = [];
+  state.data.statusDashboard.rotation = (state.data.statusDashboard.rotation || []).map(({mood, ...row}) => row);
   return state;
 };
 const lines = (state, key) => {

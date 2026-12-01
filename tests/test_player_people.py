@@ -115,3 +115,113 @@ class TradePressureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MoodLadderTests(unittest.TestCase):
+    """Slice 2: the monthly ladder on a small made-up league (personalities fixed by a patch)."""
+
+    def setUp(self):
+        from unittest import mock
+        import nba_gm_data.player_people as pp
+        self.pp = pp
+        self.people = {"star": ("ordinary", "ordinary"), "bench": ("ordinary", "ordinary"),
+                       "hot": ("ordinary", "difficult"), "ai": ("ordinary", "ordinary"),
+                       "two": ("outspoken", "ordinary"), "three": ("outspoken", "ordinary")}
+        patcher = mock.patch.object(pp, "personality", lambda pid: {
+            "voice": self.people[pid][0], "ego": self.people[pid][1], "hand_set": False, "reputation": ""})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.canonical = {"teams": [{"id": "t_me", "city": "Cleveland"}, {"id": "t_ai", "city": "Denver"}],
+                          "players": [{"id": pid, "name": pid.title(), "team_id": "t_ai" if pid == "ai" else "t_me",
+                                       "age": 27} for pid in self.people]}
+        self.save = {"meta": {"user_team_id": "t_me"}, "news_items": [], "inbox_items": [],
+                     "player_people": {"expected_minutes": {pid: (8.0 if pid == "bench" else 32.0) for pid in self.people}},
+                     "player_morale": {pid: {"overall": 56.0, "role_satisfaction": 58.0, "team_confidence": 58.0,
+                                             "contract_satisfaction": 58.0} for pid in self.people}}
+
+    def month(self, day):
+        return self.pp.monthly_moods(self.canonical, self.save, day)
+
+    def stage(self, pid):
+        return self.save["player_people"]["ladder"][pid]["stage"]
+
+    def test_a_star_climbs_one_step_at_a_time_and_goes_public_on_his_date(self):
+        self.save["player_morale"]["star"]["role_satisfaction"] = 30.0
+        stages = []
+        for day in ("2026-11-01", "2026-12-01", "2027-01-01", "2027-02-01", "2027-03-01", "2027-04-01"):
+            self.month(day)
+            stages.append(self.stage("star"))
+        self.assertEqual(stages, ["content", "restless", "restless", "unhappy", "unhappy", "wants_out"])
+        row = self.save["player_people"]["ladder"]["star"]
+        self.assertFalse(row["public"])                                   # the request starts private
+        self.assertNotIn("Star has asked Cleveland for a trade.", [item["headline"] for item in self.save["news_items"]])
+        self.assertEqual(row["deadline"], "2027-06-23")                  # past the trade deadline: the draft
+        kinds = [item["stage"] for item in self.save["inbox_items"] if item.get("player_id") == "star"]
+        self.assertEqual(kinds, ["restless", "wants_out"])
+        news = [item["headline"] for item in self.save["news_items"]]
+        self.assertIn("Star wants a bigger role in Cleveland.", news)
+        self.month("2027-07-01")
+        self.assertIn("Star has asked Cleveland for a trade.", [item["headline"] for item in self.save["news_items"]])
+        summary = self.pp.mood_summary(self.save, "star")
+        self.assertEqual((summary["word"], summary["reason"], summary["public"]), ("Wants out", "wants a bigger role", True))
+
+    def test_a_bench_player_knows_his_place(self):
+        self.save["player_morale"]["bench"]["role_satisfaction"] = 20.0
+        for day in ("2026-11-01", "2026-12-01", "2027-01-01", "2027-02-01", "2027-03-01", "2027-04-01"):
+            self.month(day)
+        self.assertEqual(self.stage("bench"), "restless")
+
+    def test_a_difficult_star_can_skip_straight_to_a_public_request(self):
+        self.month("2026-11-01")
+        self.save["player_morale"]["hot"]["role_satisfaction"] = 38.0        # down 20 in a month
+        self.month("2026-12-01")
+        row = self.save["player_people"]["ladder"]["hot"]
+        self.assertEqual((row["stage"], row["public"], row["deadline"]), ("wants_out", True, "2027-02-05"))
+        self.assertIn("Hot has asked Cleveland for a trade.", [item["headline"] for item in self.save["news_items"]])
+
+    def test_calm_months_bring_him_back_down(self):
+        self.save["player_morale"]["star"]["role_satisfaction"] = 30.0
+        self.month("2026-11-01"); self.month("2026-12-01")
+        self.assertEqual(self.stage("star"), "restless")
+        self.save["player_morale"]["star"]["role_satisfaction"] = 50.0
+        self.month("2027-01-01")
+        self.assertEqual(self.stage("star"), "content")
+        self.assertEqual(self.pp.mood_summary(self.save, "star")["word"], "Fine")
+
+    def test_a_couple_of_new_words_a_month_on_your_team(self):
+        self.people["star"] = ("outspoken", "ordinary")                   # outspoken: one month is enough
+        for pid in ("star", "two", "three"):
+            self.save["player_morale"][pid]["role_satisfaction"] = 30.0
+        self.month("2026-11-01")
+        stages = {pid: self.stage(pid) for pid in ("star", "two", "three")}
+        self.assertEqual(sorted(stages.values()), ["content", "restless", "restless"])
+        waiting = next(pid for pid, stage in stages.items() if stage == "content")
+        self.assertEqual(self.save["player_people"]["ladder"][waiting]["months"], 1)   # he waits for next month
+        self.assertEqual(len(self.save["inbox_items"]), 2)
+
+    def test_off_switch_quiets_your_players_only(self):
+        self.save["game_settings"] = {"players_speak_up": False}
+        for pid in ("star", "ai"):
+            self.save["player_morale"][pid]["role_satisfaction"] = 30.0
+        self.month("2026-11-01"); self.month("2026-12-01")
+        self.assertEqual((self.stage("star"), self.stage("ai")), ("content", "restless"))
+        self.assertEqual(self.save["inbox_items"], [])
+        self.assertIsNone(self.pp.mood_summary(self.save, "star"))
+        self.assertEqual(self.pp.open_concerns(self.save), 0)
+
+    def test_other_teams_moods_stay_hidden_and_quiet(self):
+        self.save["player_morale"]["ai"]["role_satisfaction"] = 30.0
+        for day in ("2026-11-01", "2026-12-01", "2027-01-01", "2027-02-01"):
+            self.month(day)
+        self.assertEqual(self.stage("ai"), "unhappy")
+        self.assertIsNone(self.pp.mood_summary(self.save, "ai"))
+        self.assertEqual(self.save["news_items"], [])
+        events = self.save["player_people"]["events"]
+        self.assertTrue(events and all(not event["user_team"] for event in events))
+
+    def test_no_check_in_the_playoffs_and_once_a_month(self):
+        self.save["player_morale"]["star"]["role_satisfaction"] = 30.0
+        self.month("2027-05-01"); self.month("2027-05-15")
+        self.assertNotIn("star", self.save["player_people"].get("ladder", {}))
+        self.month("2027-07-01"); self.month("2027-07-02")
+        self.assertEqual(self.save["player_people"]["ladder"]["star"]["months"], 1)
