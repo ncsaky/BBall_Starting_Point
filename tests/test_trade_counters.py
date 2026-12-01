@@ -419,7 +419,7 @@ class LateDeadlinePassTests(unittest.TestCase):
                                                                               {"id": "phx", "abbrev": "PHX"}]}), \
                 patch("nba_gm_data.trade_review.MarketReview"), \
                 patch("nba_gm_data.transactions.simulate_ai_trades", return_value={"proposals": [offer]}) as search, \
-                patch.object(sv, "queue_user_trade_offers", side_effect=lambda s, offers, d: queued.extend(offers)):
+                patch.object(sv, "queue_user_trade_offers", side_effect=lambda s, offers, d, **kw: queued.extend(offers)):
             self.assertEqual(sv.late_deadline_user_offers({}, save, "2027-02-05", 17, {"gsw"}), 1)
         self.assertEqual(search.call_args.kwargs["involving_team_ids"], {"gsw"})
         self.assertIn("after GSW's trade earlier today", queued[0]["trade_reasons"]["text"])

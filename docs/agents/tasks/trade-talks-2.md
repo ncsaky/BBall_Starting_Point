@@ -1,6 +1,6 @@
 # Trade talks, part 2 (TRADE-TALKS-2)
 
-Progress: 6/7 - quick suite and speed check running on Azure; report written
+Progress: 7/7 - done, in review
 
 Branch `claude/trade-talks-2-e094e6` (own worktree). Started by the coordinator chat; don't merge, the coordinator
 reviews. Part 1 (merged): `docs/agents/tasks/trade-talks.md`.
@@ -121,7 +121,17 @@ for Siakam ($48.9M salary), so that call ended with "Nothing on your roster work
 ladder's held-back best and rival-bid floor, league-wide memory and its premium, premium calls, three-team steps and
 their rule, shopping calls, the trade window's tougher price), `tests/test_trade_talks.py` updated (asking after a
 final offer is now pressing), `tests/trade_talks.test.cjs` (8). All browser tests pass (556, one skipped as usual in a
-worktree). Quick suite and speed: see below.
+worktree). Quick suite (Azure, two workers): 3,003 tests, no failures, one error: a test's stand-in for the offer
+queue did not accept the new optional argument; fixed (`tests/test_trade_counters.py`), that test passes. The full
+suite has not been run.
+
+**Speed** (Azure, the Denver test league from Jan 25; the sim stops at the trade deadline, Feb 5, so 11 market days
+including deadline week; processor seconds, three runs back to back in one job). New pieces switched off: 95.1 s; on:
+81.5 s; on with Murray off the market league-wide: 80.1 s (the first run is slower from warm-up, so read these as "no
+measurable change"). Stopwatch on the new pieces: under 0.01 s in total for the 11 days (8 shopping checks, 6 call
+checks), plus 2.4 s for the one premium check, which runs only when a player is off the market league-wide, at most
+every two weeks per player. In those 11 days, 5 teams that started shopping a player called Denver (one a day at
+most; deadline week is busy).
 
 **Follow-ups.** Real salary-for-picks offers reach the user rarely; if the user wants more of them, that is the trade
 search, not talks. The home page's "offers waiting" count can lag after answering talks until the next refresh (seen
