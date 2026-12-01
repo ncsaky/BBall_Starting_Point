@@ -50,9 +50,14 @@ POOL_SIZE = 10                 # available candidates kept in the pool
 SECOND_CHANCE_WAIT = 1         # seasons a fired general manager sits out before teams consider him
 
 # Summer firing chance by the blended win gap (wins per 82 against the adjusted expectation; this season half, the
-# two before a quarter each). Gentler than coaches' (coach_review.SUMMER_CHANCES). Tuned so about four to six jobs
-# change a season across the league (scripts/probe_gm_turnover.py).
-FIRING_CHANCES = ((-12.0, 0.75), (-7.0, 0.58), (-3.0, 0.40), (2.0, 0.17), (999.0, 0.05))
+# two before a quarter each). Gentler than coaches' (coach_review.SUMMER_CHANCES). Scaled by the seasons in the job
+# (TENURE_FACTOR): owners rarely move in a general manager's second or third season, judge hardest in his fourth to
+# sixth, and a ten-year man is no safer than anyone else unless he won a title there. Calibrated, with the in-season
+# firings below, against real changes of the top basketball decision-maker 2006-07 to 2024-25 (OWNER-FOLLOWUPS,
+# data/research/front_office_changes_2006_2026.csv; scripts/probe_gm_turnover.py): about 4.8 jobs change a season,
+# 1.5 of them in season, tenures at exit median 4 (middle half 3 to 7), 7% after one season, 17% after ten or more.
+FIRING_CHANCES = ((-12.0, 0.62), (-7.0, 0.48), (-3.0, 0.33), (2.0, 0.14), (999.0, 0.04))
+TENURE_FACTOR = {1: 0.25, 2: 0.25, 3: 0.5, 4: 1.3, 5: 1.3, 6: 1.3, 7: 1.1, 8: 1.1, 9: 1.1}   # 10+: 1.0
 RETIRE_BASE, RETIRE_PER_YEAR_OVER_12 = 0.02, 0.008
 
 
@@ -251,12 +256,7 @@ def firing_chance(gap: float, *, seasons: int, titles_here: int, since_title: in
         return 0.0 if gap > -12 else chance * 0.1     # a long-serving champion: close to unfireable
     if titles_here:
         chance *= 0.25 if (since_title is not None and since_title <= 4) else 0.5
-    if seasons <= 1:
-        chance *= 0.15                                 # a first season is almost always allowed to finish
-    elif seasons == 2:
-        chance *= 0.55
-    elif seasons >= 10:
-        chance *= 0.6
+    chance *= TENURE_FACTOR.get(max(1, seasons), 1.0)
     if second_poor:
         chance *= 1.35
     return min(0.8, chance)
@@ -561,9 +561,12 @@ def update_hot_seats(canonical: dict[str, Any], save: dict[str, Any], today: str
 # change that is not about this season's record (a new owner, a clash with ownership: Neil Olshey, Sam Hinkie).
 # Calibrated against real changes of the top basketball decision-maker since 2006 (data/research/front_office_changes_
 # 2006_2026.csv; report in docs/agents/tasks/owner-followups.md).
-MIDSEASON_MONTH_WEIGHT = {"12": 0.6, "01": 1.0, "02": 1.3, "03": 1.0, "04": 0.7}   # by the check's month
-MIDSEASON_HOT_CHANCE = 0.03       # per monthly check, at full hot-seat pressure (level 1.0); scaled by the level
-MIDSEASON_ANY_CHANCE = 0.0008     # per monthly check, any general manager past his first season
+# Real in-season changes: about 1.5 a season (30% of all), 7 in November-December, 2 in January, 6 in February, 5 in
+# March and 10 in the last weeks of the regular season (April). A check on the 1st looks back on the month before.
+MIDSEASON_MONTH_WEIGHT = {"12": 0.6, "01": 0.8, "02": 0.6, "03": 1.0, "04": 1.8}
+MIDSEASON_HOT_CHANCE = 0.07       # per monthly check, at full hot-seat pressure (level 1.0); scaled by the level
+MIDSEASON_ANY_CHANCE = 0.0045      # per monthly check, any general manager past his first season whose team is not
+MIDSEASON_ANY_MAX_GAP = 3.0       # beating its forecast by more than this (wins per 82): a new direction from above
 
 
 def midseason_firings(canonical: dict[str, Any], save: dict[str, Any], today: str, seed: int) -> list[dict[str, Any]]:
@@ -590,6 +593,9 @@ def midseason_firings(canonical: dict[str, Any], save: dict[str, Any], today: st
     seats = value.get("hot_seats") or {}
     records = save.get("team_records") or {}
     weight = MIDSEASON_MONTH_WEIGHT[month]
+    expectations = (save.get("staff_preseason_expectations") or {}).get(season_label) or {}
+    from .coach_review import lost_wins_by_team, team_review
+    lost = lost_wins_by_team(save)
     changes = []
     for team_id, pid in sorted(value["teams"].items()):
         person = value["people"].get(pid) or {}
@@ -597,7 +603,10 @@ def midseason_firings(canonical: dict[str, Any], save: dict[str, Any], today: st
             continue
         seat = pressure_for(save, team_id)
         level = float(seat.get("level") or 0.0) if seat else 0.0
-        chance = weight * (MIDSEASON_ANY_CHANCE + MIDSEASON_HOT_CHANCE * level)
+        review = team_review(canonical, save, team_id, float(expectations[team_id]), lost) \
+            if team_id in expectations else None
+        calm = review is None or float(review.get("gap") or 0.0) <= MIDSEASON_ANY_MAX_GAP
+        chance = weight * ((MIDSEASON_ANY_CHANCE if calm else 0.0) + MIDSEASON_HOT_CHANCE * level)
         rng = random.Random(f"{value.get('seed')}:{season_label}:{today[:7]}:{team_id}:{pid}:gm-midseason-v1")
         if rng.random() >= chance:
             continue
@@ -606,7 +615,7 @@ def midseason_firings(canonical: dict[str, Any], save: dict[str, Any], today: st
         if seat:
             reason = f"{wins}-{losses} in mid-season, {abs(float(seat.get('gap') or 0)):.0f} wins short of expectations"
         else:
-            reason = f"the owner wanted a change in mid-season ({wins}-{losses})"
+            reason = f"{wins}-{losses}; the owner wanted a new direction in mid-season"
         change = _leave(save, team_id, person, "fired", reason, season, today)
         change["midseason"] = True
         seats.pop(team_id, None)

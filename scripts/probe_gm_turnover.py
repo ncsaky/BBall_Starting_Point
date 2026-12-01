@@ -55,7 +55,9 @@ def run(seed: int, seasons: int, spread: float, carry: float, noise: float):
                 for month, share in CHECKS:
                     so_far = gap + rng.gauss(0.0, noise * (1.0 - share) ** 0.5)
                     level = hot_level(so_far, history[abbrev], share)
-                    chance = gm.MIDSEASON_MONTH_WEIGHT[month] * (gm.MIDSEASON_ANY_CHANCE + gm.MIDSEASON_HOT_CHANCE * level)
+                    calm = so_far <= gm.MIDSEASON_ANY_MAX_GAP
+                    chance = gm.MIDSEASON_MONTH_WEIGHT[month] * ((gm.MIDSEASON_ANY_CHANCE if calm else 0.0)
+                                                                 + gm.MIDSEASON_HOT_CHANCE * level)
                     if rng.random() < chance:
                         fired_now = True
                         break
@@ -103,23 +105,29 @@ def describe(name: str, per_season: list[int], in_season: list[int], exits: list
           f"quartiles {q[0]:.0f}-{q[2]:.0f}; " + ", ".join(f"{k}: {v:.0%}" for k, v in b.items()))
 
 
+def real_tenure(row: dict) -> int | None:
+    """Seasons started in the job, from the dates: a hire from April on starts the next season; a departure before
+    November leaves the season about to start unstarted."""
+    try:
+        sy, sm = (int(x) for x in (row["start_date"].split("-") + ["06"])[:2])
+        ey, em = (int(x) for x in (row["end_date"].split("-") + ["06"])[:2])
+    except ValueError:
+        return None
+    return (ey if em >= 11 else ey - 1) - (sy - 1 if sm <= 3 else sy) + 1
+
+
 def real() -> None:
     if not REAL_CSV.exists():
         print("(no research file yet)")
         return
-    rows = list(csv.DictReader(REAL_CSV.open()))
+    rows = [r for r in csv.DictReader(REAL_CSV.open()) if not r["notes"].startswith("[NOT COUNTED]")]
     by_season: dict[str, list[dict]] = {}
     for row in rows:
         by_season.setdefault(row["season"], []).append(row)
     full = sorted(s for s in by_season if "2006-07" <= s <= "2024-25")
     per = [len(by_season[s]) for s in full]
     ins = [sum(r["timing"].strip().lower() in {"regular season", "regular_season", "playoffs"} for r in by_season[s]) for s in full]
-    exits = []
-    for row in rows:
-        try:
-            exits.append(int(float(row["tenure_seasons"])))
-        except (TypeError, ValueError):
-            pass
+    exits = [t for t in (real_tenure(row) for row in rows) if t is not None]
     describe(f"real ({full[0]} to {full[-1]})", per, ins, exits)
 
 

@@ -174,7 +174,7 @@ class MidseasonFiringTests(unittest.TestCase):
 
     def test_a_collapsing_season_can_end_a_job_in_mid_season_once_a_month(self):
         save, sac = self.hot()
-        with mock.patch.object(gm, "MIDSEASON_HOT_CHANCE", 1.0), mock.patch.object(gm, "MIDSEASON_ANY_CHANCE", 0.0):
+        with mock.patch.object(gm, "MIDSEASON_HOT_CHANCE", 10.0), mock.patch.object(gm, "MIDSEASON_ANY_CHANCE", 0.0):
             changes = gm.midseason_firings({"teams": TEAMS}, save, "2027-02-10", 7)
             self.assertEqual([c["team_id"] for c in changes], ["team_sac"])
             self.assertTrue(changes[0]["midseason"])
@@ -187,7 +187,7 @@ class MidseasonFiringTests(unittest.TestCase):
             self.assertEqual(gm.midseason_firings({"teams": TEAMS}, save, "2027-02-20", 7), [])   # once a month
 
     def test_never_in_the_summer_on_deadline_day_in_a_first_season_or_for_the_user(self):
-        with mock.patch.object(gm, "MIDSEASON_HOT_CHANCE", 1.0), mock.patch.object(gm, "MIDSEASON_ANY_CHANCE", 1.0):
+        with mock.patch.object(gm, "MIDSEASON_HOT_CHANCE", 10.0), mock.patch.object(gm, "MIDSEASON_ANY_CHANCE", 10.0):
             save, _ = self.hot("2027-06-10")
             self.assertEqual(gm.midseason_firings({"teams": TEAMS}, save, "2027-06-10", 7), [])
             save, _ = self.hot()
@@ -205,7 +205,7 @@ class MidseasonFiringTests(unittest.TestCase):
         from nba_gm_data import job_market
         save, sac = self.hot()
         save["meta"]["out_of_work"] = {"since": "2026-12-01", "from_team_id": "team_bos", "offers": []}
-        with mock.patch.object(gm, "MIDSEASON_HOT_CHANCE", 1.0), mock.patch.object(gm, "MIDSEASON_ANY_CHANCE", 0.0), \
+        with mock.patch.object(gm, "MIDSEASON_HOT_CHANCE", 10.0), mock.patch.object(gm, "MIDSEASON_ANY_CHANCE", 0.0), \
                 mock.patch.object(job_market, "team_bar", return_value=10.0):
             changes = gm.midseason_firings({"teams": TEAMS}, save, "2027-02-10", 7)
         self.assertIsNone(changes[0]["hired"])
@@ -222,7 +222,7 @@ class MidseasonFiringTests(unittest.TestCase):
             fired += len(gm.midseason_firings({"teams": TEAMS}, save, "2027-01-10", 7))
             for team_id, pid in list(save[gm.STORE]["teams"].items()):
                 save[gm.STORE]["people"][pid]["since"] = 2020 if pid != gm.USER_PERSON_ID else 2026
-        self.assertLess(fired, 5)                                   # 3 teams x 200 checks at under 0.1% each
+        self.assertLess(fired, 8)                                   # 2 eligible teams x 200 checks at 0.24% each
 
     def test_hires_date_their_first_season_from_the_hire_date(self):
         self.assertEqual(gm.first_season("2026-11-20", 2026), 2026)
