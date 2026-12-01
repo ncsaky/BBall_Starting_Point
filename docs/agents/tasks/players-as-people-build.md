@@ -1,6 +1,6 @@
 # Players as people: build
 
-Progress: 2/7 - slice 2 (moods for your team, read-only) built, tuned and tested; slice 3 waits for the user's go-ahead
+Progress: 2/7 - slices 1 and 2 merged into main 2026-12-01; slice 3 (conversations and promises) waits for the user's go-ahead
 
 Owner: Claude (side session, branch `claude/practical-bouman-1acf7e`). Design: `players-as-people-design.md` (all ten choices answered 2026-11-30). User go-ahead for slice 1: 2026-11-30 ("Yes, build slice 1"); for slice 2: 2026-11-30 ("Go"). The laptop crashed during slice 2; work was recovered from disk and main (with the app.js split) merged in.
 
@@ -75,5 +75,6 @@ No player skipped steps in either season: sharp monthly drops only come from thi
 
 ## Resume state
 
+- 2026-12-01: slices 1 and 2 merged into main (full suite 2,941 pass; main's record book, awards and trade report cards merged in, then quick suite and browser tests).
 - 2026-11-30 (evening): slice 2 built, merged with main (app.js split), tuned on two hands-off seasons, tested and committed. Next: the user's go-ahead for slice 3 (conversations and promises).
 - 2026-11-30: slice 1 built, focused tests pass (player people, trade forecasts, contract talks, tutorial). Quick suite: see the board row. Next: the user's go-ahead for slice 2 (the ladder for the user's team, read-only, with the off switch).
