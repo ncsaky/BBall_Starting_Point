@@ -2753,6 +2753,8 @@ def record_book_payload(canonical: dict[str, Any], save_path: Path) -> dict[str,
 
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     book = build_record_book(save, list(canonical.get("teams") or []), save_path)
+    from .hall_of_fame import hall_view
+    book["hall_of_fame"] = hall_view(save)   # HALL-OF-FAME: read from the stored careers
     # Every person in the book with a picture: real players (retired ones too), made-up players and coaches. Read
     # straight from the universe and the save: building the save's league would take seconds on a long career.
     from .faces import save_staff_people
@@ -2767,6 +2769,10 @@ def record_book_payload(canonical: dict[str, Any], save_path: Path) -> dict[str,
     for franchise in book["franchises"]:
         shown.update(row["player_id"] for row in franchise["career_leaders"] + franchise["season_leaders"])
     book["faces"] = {person_id: faces[person_id] for person_id in sorted(shown) if person_id in faces}
+    hall = book["hall_of_fame"]
+    for card in [*(member for row in hall["classes"] for member in row["members"]), *hall["send_offs"], *hall["waiting"]]:
+        if card.get("player_id") in faces:
+            book["faces"][card["player_id"]] = faces[card["player_id"]]
     return book
 
 
@@ -6852,15 +6858,21 @@ def mark_user_offer_status(save: dict[str, Any], proposal_id: str, status: str) 
 def season_slideshow_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     """A season slideshow (year-end recap or preseason outlook). The current season's is built on first request
     when the season-end or season-start hook has not stored it yet (a new career's first outlook)."""
-    from .season_slides import (available_slideshows, ensure_preseason_outlook, ensure_year_end_recap, pending_slideshow,
-                                stored_outlook, stored_recap)
+    from .season_slides import (available_slideshows, build_farewells, ensure_preseason_outlook, ensure_year_end_recap,
+                                pending_slideshow, stored_outlook, stored_recap)
 
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     kind = str(payload.get("kind") or "")
-    if kind not in {"recap", "outlook"}:
-        raise AppActionError("Choose the year-end recap or the preseason outlook.")
+    if kind not in {"recap", "outlook", "farewell"}:
+        raise AppActionError("Choose the year-end recap, the preseason outlook or the farewells.")
     current = str((save.get("meta") or {}).get("season") or "")
     season = str(payload.get("season") or current)
+    if kind == "farewell":
+        # HALL-OF-FAME: read from the retired greats' stored careers; nothing is built or saved.
+        data = build_farewells(save, season)
+        if data is None:
+            raise AppActionError("That slideshow is not available yet.")
+        return {"slideshow": data, "available": available_slideshows(save), "pending": pending_slideshow(save)}
     data = stored_recap(save, season, save_path) if kind == "recap" else stored_outlook(save, season, save_path)
     from .season_slides import OUTLOOK_FORMAT
     if kind == "outlook" and data is not None and season == current and data.get("format") != OUTLOOK_FORMAT \
@@ -6882,8 +6894,8 @@ def season_slideshow_seen_action(canonical: dict[str, Any], save_path: Path, pay
 
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     kind = str(payload.get("kind") or "")
-    if kind not in {"recap", "outlook"}:
-        raise AppActionError("Choose the year-end recap or the preseason outlook.")
+    if kind not in {"recap", "outlook", "farewell"}:
+        raise AppActionError("Choose the year-end recap, the preseason outlook or the farewells.")
     mark_seen(save, kind, str(payload.get("season") or (save.get("meta") or {}).get("season") or ""))
     write_save(save_path, save)
     return {"status": "seen", "available": available_slideshows(save), "pending": pending_slideshow(save)}
