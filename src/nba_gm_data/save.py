@@ -6896,9 +6896,15 @@ def queue_user_trade_offers(save: dict[str, Any], offers: list[dict[str, Any]], 
     queued = repeated = 0
     from .contract_talks import promise_warnings
     promises_live = bool(save.get("contract_talks"))
+    # TRADE-TALKS: a team you told a player is not available stops asking about him for a while.
+    from .trade_talks import offer_remembered, prune_memory
+    prune_memory(save, date_value)
+    user_id = (save.get("meta") or {}).get("user_team_id")
     for offer in offers:
         proposal_id = (offer.get("proposal") or {}).get("id") or offer.get("id")
         if not proposal_id or proposal_id in existing:
+            continue
+        if offer_remembered(save, offer, date_value):
             continue
         fingerprint = trade_offer_fingerprint(offer)
         previous = pending_by_fingerprint.get(fingerprint)
@@ -8867,7 +8873,8 @@ def add_month(value: date) -> date:
 
 
 def pending_counts(save: dict[str, Any]) -> dict[str, int]:
-    from .transactions import trade_offer_fingerprint
+    from .trade_talks import group_key
+    user_id = (save.get("meta") or {}).get("user_team_id")
 
     pending_user_offers = [
         item for item in save.get("user_trade_offers", [])
@@ -8878,7 +8885,7 @@ def pending_counts(save: dict[str, Any]) -> dict[str, int]:
         "contracts": len(save.get("pending_contract_negotiations", [])),
         "draft": len(save.get("pending_draft_selections", [])),
         "staff": len([item for item in save.get("staff_retention_windows", []) if item.get("status") == "pending_user_decision"]),
-        "user_trade_offers": len({trade_offer_fingerprint(item) for item in pending_user_offers}),
+        "user_trade_offers": len({group_key(item, user_id) for item in pending_user_offers}),
         "cutdowns": len(save.get("pending_roster_cutdowns", [])),
         # FA-REAL slice 4: the user's team below the roster minimum (games wait; the roster window offers a fill).
         "roster_minimum": int(bool((save.get("pending_roster_minimum") or {}).get("blocking"))),
