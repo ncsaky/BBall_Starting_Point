@@ -1,8 +1,49 @@
 # STAR-FA-PRICES: stars signing for about $16M; one market-based extension price
 
-Progress: 8/8 - round 3 done with its final run, replay and focused tests; ready for the coordinator's review
+Progress: 4/5 - round 4: cause timed (not the code), user offers in the last call; quiet-laptop run queued
 
 Owner: Claude (side session, worktree `sharp-jepsen-3b5c3d`, branch `claude/sharp-jepsen-3b5c3d`). Not pushed to main.
+
+## Round 4 (2026-11-30): the April-June slowdown, and the user's offers on the last day
+**TL;DR**
+- The slowdown is not in the code. Timed on the same saved league, round 3's code and round 2's take the same time
+  from mid-April to the June 30 market (about 103 s of processor time each). The round 3 run shared the laptop with
+  other sessions' jobs.
+- The last call now weighs the user's standing offers: a player takes the user's offer when it pays at least as much
+  as the best AI offer, so he no longer signs with an AI team for less than the user offered.
+- Rebased onto main (`9444b978`); the two-summer run on a quiet laptop is below.
+
+### Timing (stopwatch, processor seconds; `output/star-fa-speed/phase_timer.py`)
+From a run's end-of-regular-season save (April 13, 2028) to the free-agency market, driven by the same choices the
+run makes, each in its own process with one other job on the laptop:
+
+| Step | Round 3 code, round 3 league | Round 2 code, same league | Round 3 code, round 2's league |
+|---|---|---|---|
+| play-in and playoffs (April 13 -> June 12) | 39.2 | 39.5 | 40.1 |
+| playoffs -> June 17 | 6.6 | 6.8 | 6.1 |
+| re-signing, first window | 7.7 | 7.8 | 6.9 |
+| draft | 35.8 | 37.5 | 38.2 |
+| draft -> two days later | 2.0 | 2.0 | 2.2 |
+| re-signing -> June 30 | 9.6 | 9.9 | 9.8 |
+| **total** | **100.9** | **103.5** | **103.3** |
+
+The same stretch took 1,153 s in the round 3 run log and 166 s in round 2's. The suspects named in the review were
+also timed directly on the April 13 save: the AI extension pass takes 0.7 s with the star reserve on or off (the
+stars' market values are computed once per pass already, about 10 of them). Other sessions' jobs ran during the round
+3 run: a parallel test suite until 15:30, star-line calibration runs at 15:41-15:43, a league-profile build at 15:48.
+The run's first regular-season month (November 2026, before any round 3 rule can act) was already twice round 2's
+(29.7 s against 15.4 s). No speed change was made.
+
+### The user's offers on the market's last day
+Bids are stored in `free_agent_offers` with the bidding team; each market day `resolve_free_agency_day_state` lets
+every player take his best acceptable offer, the user's included. The last call ran after that and asked AI teams
+only, so a regular holding a user offer below his ask could sign with an AI team for less (for example $3.9M against
+the user's $10M). Now `play.free_agency_last_call_state` takes the user's best active offer when it pays at least as
+much as the best AI offer, or when there is none; an AI team gets him only if the user's offer can no longer be
+completed (the cap). Hands-off runs have no user offers, so their results don't change. Tests:
+`LastCallUserOfferTests` (3).
+
+ROUND4_RUN
 
 ## Round 3 (2026-11-30): good free agents no longer fall through to the minimum
 **TL;DR**
