@@ -2,8 +2,8 @@
 
 In new ratings the card's OVR reads the 94 inputs. The graph's preview used to hand the card raised hidden ratings
 without moving the inputs, so every young player's line stayed flat (a 19-year-old: 73.0, 73.2, 73.2, 73.0, 73.2).
-The preview now routes each year's growth through the inputs, as real development does, and values the result with
-the card's OVR.
+The graph's middle line is now the engine's own healthy forecast (the one the AI's development upside reads), routed
+through the inputs as real development is and valued with the card's OVR; the seven role scenarios give the range.
 """
 import json
 import statistics
@@ -12,7 +12,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from nba_gm_data import ratings_model as rm
-from nba_gm_data.development_outlook import future_ratings
+from nba_gm_data.development_outlook import expected_display_path, expected_overall_change, future_ratings
 from nba_gm_data.extension_analysis import ability_projection
 from nba_gm_data.health import advance_development
 from nba_gm_data.save import apply_development_events, display_ratings_for_traits, player_display_attribute_summary
@@ -81,6 +81,21 @@ class DevelopmentProjectionTests(unittest.TestCase):
                 self.assertLessEqual(point["overall"], point["high"])
         self.assertTrue(any(point["high"] - point["low"] >= 1.0 for player in self.sample
                             for point in self.graph[player["id"]][1:]))
+
+    def test_middle_line_is_the_engines_forecast(self):
+        """One forecast: the graph's middle line, and on the AI's scale the same routed growth."""
+        for player in self.sample[:3]:
+            path = self.graph[player["id"]]
+            expected = expected_display_path(self.active, player, 3)
+            self.assertEqual([point["overall"] for point in path[1:]], [round(x, 1) for x in expected])
+        player = self.sample[0]
+        self.assertGreater(expected_overall_change(self.active, player, 36), expected_overall_change(self.active, player, 12))
+
+    def test_a_player_out_today_projects_at_his_healthy_minutes(self):
+        player = self.sample[0]
+        out = {**player, "minutes_projection": 0.0, "_trade_value_minutes_projection": player["minutes_projection"]}
+        self.assertEqual(ability_projection(self.active, out, 2026, 2028),
+                         ability_projection(self.active, player, 2026, 2028))
 
     def test_no_growth_values_like_the_card(self):
         player = self.sample[0]

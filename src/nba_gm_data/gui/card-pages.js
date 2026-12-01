@@ -155,6 +155,7 @@
     {id: "news", group: "league", label: "News", layout: () => ({full: {fits: [1180, 620], roomy: [1500, 900]}, ...row(card("league-wire", {expanded: true, bare: true, fill: true}))})},
     // Storylines: every thread the game is following, and the whole history of the one you pick (home-front.js).
     {id: "storylines", group: "league", label: "Storylines", layout: () => ({full: {fits: [1100, 600], roomy: [1500, 900]}, ...row(card("storylines", {bare: true, fill: true}))})},
+    {id: "trade-history", group: "league", label: "Trades", layout: () => ({full: {fits: [1100, 600], roomy: [1500, 900]}, ...row(card("trade-history", {bare: true, fill: true}))})},  // trade-history.js
     {id: "awards", group: "league", label: "Awards", controls: "awards", layout: () => ({full: {fits: [1120, 560], roomy: [1500, 900]}, ...row(
       // Each race lists its ten candidates on a page (four in a board window), so the cards are taller here.
       card("award-mvp", {fill: true, natural: "fit", size: [396, 590]}), card("award-dpoy", {fill: true, natural: "fit", size: [396, 590]}), card("award-roty", {fill: true, natural: "fit", size: [396, 590]}))})},
@@ -162,6 +163,8 @@
     {id: "playoff-stats", group: "league", label: "Playoff Stats", layout: () => ({full: {fits: [1220, 580], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("phase-playoffs-leaders", {fill: true})),
       colOf({basis: 540}, card("phase-playoffs-injuries", {fill: true})))})},
+    // Record Book: champions, awards, franchises, league records and your résumé from the finished seasons (record-book.js).
+    {id: "record-book", group: "league", label: "Record Book", layout: () => ({full: {fits: [1180, 620], roomy: [1500, 900]}, ...row(card("record-book", {bare: true, fill: true}))})},
   ];
 
   const phaseHasGames = () => {
@@ -278,7 +281,7 @@
     // The phase, the year and the to-do list (progress.js), then the pages, then the search field.
     const progressEl = document.createElement("section");
     progressEl.className = "pages-progress";
-    progressEl.innerHTML = `<header class="progress-top"></header><aside class="progress-rail"></aside>`;
+    progressEl.innerHTML = `<aside class="progress-rail"></aside>`;
     club.after(progressEl);
     progressEl.after(nav);
     if (finder) nav.after(finder);
@@ -451,11 +454,10 @@
       renderNav();
     }
 
-    // The sidebar's phase, year strip and to-do list, drawn by progress.js from the save.
+    // The year strip and sidebar to-do list, drawn by progress.js from the save.
     const progress = () => (typeof window !== "undefined" ? window.GameProgress : null);
     function renderProgress() {
       if (!progress()) { progressEl.hidden = true; return; }
-      progressEl.querySelector(".progress-top").innerHTML = progress().topMarkup();
       // The year strip runs across the top of the page (user, 2026-11-26), not in the sidebar.
       shell.querySelector(".pages-year").innerHTML = progress().yearMarkup();
       progressEl.querySelector(".progress-rail").innerHTML = progress().listMarkup((pageId) => pageEls.has(pageId));

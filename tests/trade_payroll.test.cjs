@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const test=require('node:test');
-const source=fs.readFileSync(require('node:path').join(__dirname,'../src/nba_gm_data/gui/app.js'),'utf8');
+const source=require('./app_source.cjs')();
 const runtime=()=>{
   const scope={escapeHtml:value=>String(value),escapeAttr:value=>String(value),shortSeasonLabel:value=>value,money:value=>`$${Number(value).toFixed(1)}M`,clampNumber:(value,min,max)=>Math.max(min,Math.min(max,value))};
   vm.createContext(scope);

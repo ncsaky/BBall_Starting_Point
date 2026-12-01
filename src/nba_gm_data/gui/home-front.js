@@ -224,18 +224,17 @@
       threads.set(`award:${award}`, {key: `award:${award}`, kind: "award", id: lead.player_id, name: `${award} race`, face: lead.headshot_url || "", team: abbrevOf(lead.team_abbrev),
         steps: [{type: "lead", date: "", text: `${lead.player_name} took the lead from ${passed.player_name} this week`}]});
     }
-    // 4. Your own room: who is unhappy today, and with what (the game keeps no history of morale, so no dates).
-    const names = new Map((st?.data?.statusDashboard?.rotation || []).map((row) => [row.id, row]));
-    for (const item of st?.data?.dashboardMorale?.players || []) {
-      const morale = item.morale || {};
-      const player = item.player || {};
-      const parts = [["role_satisfaction", "his role"], ["contract_satisfaction", "his contract"], ["team_confidence", "the team's direction"]]
-        .map(([key, label]) => [Number(morale[key]), label]).filter(([value]) => Number.isFinite(value)).sort((a, b) => a[0] - b[0]);
-      const overall = Number(morale.overall);
-      if (!player.id || !parts.length || !(overall < 45 || parts[0][0] < 38)) continue;
-      const entry = thread(`player:${player.id}`, {kind: "player", id: player.id, team: mine});
-      entry.name ||= player.name; entry.face ||= names.get(player.id)?.headshot_url || player.headshot_url || "";
-      entry.steps.push({type: "unhappy", date: "", text: `Unhappy with ${parts[0][1]} right now (${Math.round(parts[0][0])} of 100)`});
+    // 4. Your own room: players who have spoken up (PLAYERS-AS-PEOPLE mood ladder; the same word as the roster mark).
+    const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const byDate = (iso) => (iso && iso.length >= 10 ? `${SHORT_MONTHS[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}` : "");
+    for (const row of st?.data?.statusDashboard?.rotation || []) {
+      const mood = row.mood;
+      if (!row.id || !mood || !mood.stage || mood.stage === "content") continue;
+      const entry = thread(`player:${row.id}`, {kind: "player", id: row.id, team: mine});
+      entry.name ||= row.name; entry.face ||= row.headshot_url || "";
+      const reason = mood.reason ? mood.reason.charAt(0).toUpperCase() + mood.reason.slice(1) : "";
+      if (mood.stage === "wants_out") entry.steps.push({type: "demand", date: "", text: `${mood.public ? "Asked for a trade" : "Asked privately for a trade"}${mood.by ? ` by ${byDate(mood.by)}` : ""}${reason ? `. ${reason}` : ""}`});
+      else entry.steps.push({type: mood.stage === "restless" ? "restless" : "unhappy", date: "", text: reason || mood.word});
     }
     // 5. From the home_storylines action (asked for once a game day): the trade market's own ledger, this season's
     // results, the injury log and the coaches' review numbers.
@@ -332,12 +331,12 @@
       if (!entry.steps.some((step) => step.type === "fired")) entry.steps.push({type: "hot", date: "", text: `${seat.name}: on pace for ${entry.gap.toFixed(0)} fewer wins than expected, ${seat.games} games in`});
     }
     // Who it is, where it stands, and how much it matters.
-    const weight = {demand: 100, final: 92, offer: 86, bidding: 85, bid: 84, target: 82, collapsed: 80, hint: 78, unhappy: 70, talks: 66, snapped: 62, fired: 60, returned: 56, lead: 55, streak: 54, hot: 52, market: 50, injured: 48, due: 48, hired: 40, traded: 40, signed: 30, stalled: 15};
+    const weight = {demand: 100, final: 92, offer: 86, bidding: 85, bid: 84, target: 82, collapsed: 80, hint: 78, unhappy: 70, restless: 64, talks: 66, snapped: 62, fired: 60, returned: 56, lead: 55, streak: 54, hot: 52, market: 50, injured: 48, due: 48, hired: 40, traded: 40, signed: 30, stalled: 15};
     const closing = new Set(["traded", "signed", "hired", "collapsed", "snapped", "returned"]);
-    const status = {demand: "Wants out", bidding: "Bidding war", bid: "Bidding war", market: "On the market", stalled: "Talks stalled", unhappy: "Unhappy", fired: "Job open", lead: "New leader", traded: "Traded", signed: "Signed", hired: "Filled",
+    const status = {demand: "Wants out", bidding: "Bidding war", bid: "Bidding war", market: "On the market", stalled: "Talks stalled", unhappy: "Unhappy", restless: "Restless", fired: "Job open", lead: "New leader", traded: "Traded", signed: "Signed", hired: "Filled",
       talks: "In talks", hint: "In talks", target: "In talks", offer: "Offer made", final: "Final offer", collapsed: "Fell apart", streak: "Streak", snapped: "Streak over", injured: "Out", due: "Out", returned: "Back", hot: "Hot seat"};
     const family = {demand: "trade", bidding: "trade", bid: "trade", market: "trade", stalled: "trade", traded: "trade", signed: "trade", talks: "trade", hint: "trade", target: "trade", offer: "trade", final: "trade", collapsed: "trade",
-      streak: "streak", snapped: "streak", injured: "injury", due: "injury", returned: "injury", hot: "staff", fired: "staff", hired: "staff", lead: "award", unhappy: "room"};
+      streak: "streak", snapped: "streak", injured: "injury", due: "injury", returned: "injury", hot: "staff", fired: "staff", hired: "staff", lead: "award", unhappy: "room", restless: "room"};
     const out = [];
     for (const entry of threads.values()) {
       entry.steps.sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || (closing.has(a.type) ? 1 : 0) - (closing.has(b.type) ? 1 : 0));
@@ -352,7 +351,7 @@
       entry.status = last.type === "streak" ? `${entry.streak} straight ${entry.won ? "wins" : "losses"}` : status[last.type] || "";
       entry.mine = Boolean(mine) && entry.team === mine;
       // The last thing that has happened in it; something still going on (a streak, a hot seat, a mood) is today's.
-      const ongoing = !entry.closed && ["streak", "hot", "unhappy", "lead"].includes(last.type);
+      const ongoing = !entry.closed && ["streak", "hot", "unhappy", "restless", "lead"].includes(last.type);
       entry.latest = ongoing ? today : entry.steps.map((step) => step.date).filter((date) => date && (!today || date <= today)).sort().at(-1) || "";
       const stale = today && entry.latest ? Math.max(0, daysBetween(entry.latest, today)) : 0;
       const top = Math.max(...entry.steps.map((step) => weight[step.type] || 0));

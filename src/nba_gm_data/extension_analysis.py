@@ -25,27 +25,26 @@ def position_group(position: str) -> str:
     return "Centers"
 
 
-def _season_of(month: str) -> int:
-    return int(month[:4]) - (int(month[5:7]) < 7)
-
-
 def ability_projection(active: dict[str, Any], player: dict[str, Any], current_year: int, end_year: int) -> list[dict[str, Any]]:
-    """Explore the existing monthly development model with fixed role scenarios.
+    """The Player Development graph and the extension page: the player's card OVR now and a whole year on, each year.
 
-    Seeds belong to this preview, not the save's future simulation. The envelope
-    is a scenario range, not a confidence interval or a prediction of injuries.
+    The middle line is the engine's own healthy forecast (development_outlook.expected_display_path), the one the AI's
+    development upside and the card's upside meter read, at the minutes he plays when healthy. The range runs the
+    same monthly development model through seven fixed role scenarios (more or fewer minutes, better or worse
+    coaching, some missed time, good and bad years). Seeds belong to this preview, not the save's future simulation;
+    the envelope is a scenario range, not a confidence interval or a prediction of injuries.
 
-    Each point is the player a whole year on from the save's date. In new-ratings mode the year's hidden-rating
-    changes use the season's development curve and are routed through the 94 inputs and re-derived, exactly as real
-    development applies them (development_outlook.future_ratings); the card's OVR reads those inputs, so handing it
-    raised hidden ratings alone showed almost no growth (DEV-GRAPH, 2026-11-30).
+    In new-ratings mode each year's hidden-rating changes are routed through the 94 inputs and re-derived, exactly as
+    real development applies them (development_outlook.future_ratings). The card's OVR reads those inputs, so handing
+    it raised hidden ratings alone showed almost no growth (DEV-GRAPH, 2026-11-30).
     """
-    from .development_outlook import _months_after, future_ratings
+    from .development_outlook import _months_after, expected_display_path, future_ratings, season_of
     from .health import INPUTS_CURVE, LEGACY_CURVE
     from .ratings_model import MODEL_KEY, uses_inputs_model
     player_id = player["id"]
     age = float(player.get("display_age", player.get("age")) or 27)
-    minutes = display_minutes_projection(player)
+    healthy = float(player.get("_trade_value_minutes_projection") or player.get("minutes_projection") or 0.0)
+    minutes = display_minutes_projection({"minutes_projection": healthy})
     values = trait_values_by_player(active).get(player_id, {})
     if not values:
         return []
@@ -74,7 +73,7 @@ def ability_projection(active: dict[str, Any], player: dict[str, Any], current_y
                 month_key = months[index]
                 # Ages step once a season, as the save's do (save.apply_effective_player_ages): the season that
                 # starts in July.
-                projected["age"] = age + _season_of(month_key) - _season_of(start)
+                projected["age"] = age + season_of(month_key) - season_of(start)
                 projected["minutes_projection"] = role_minutes
                 focus = development_trait_focus(projected, projected_staff, traits, 4100 + scenario, month_key, curve=curve)
                 if not should_generate_development_event(projected, projected["age"], role_minutes):
@@ -107,8 +106,12 @@ def ability_projection(active: dict[str, Any], player: dict[str, Any], current_y
                 shown = player_display_attribute_summary(snapshot, player_id)
             path.append(shown["overall"])
         paths.append(path)
+    expected = expected_display_path(active, {**player, "minutes_projection": healthy}, years, start)
+    middle = [baseline] + expected if expected and len(expected) == years else None
+    if middle:
+        paths.append(middle)
     return [{"season": season_label(year), "age": round(age + year - current_year),
-             "overall": round(median(path[index] for path in paths), 1),
+             "overall": round(middle[index] if middle else median(path[index] for path in paths), 1),
              "low": round(min(path[index] for path in paths), 1),
              "high": round(max(path[index] for path in paths), 1)}
             for index, year in enumerate(range(current_year, end_year + 1))]

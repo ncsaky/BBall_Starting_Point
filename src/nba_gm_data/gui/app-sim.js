@@ -1,0 +1,1263 @@
+/* app-sim.js: loading each view's data, the dashboard snapshot, simulating and its progress display, season slideshow triggers, deadline and postseason prompts. Split out of app.js (2026-11-30); loads after it, in index.html order. */
+function clearViewCaches() {
+  state.wantsRead = null;
+  state.data = {};
+  state.playerCardDetails = {};
+  state.tradeCandidate = null;
+  state.tradeResults = [];
+  state.tradeSearchCompleted = false;
+  state.startingDraft = null;
+  state.startingSavedSignature = "";
+  state.startingPickerSlot = null;
+}
+
+function syncDefaultPartner() {
+  const user = userTeam();
+  if (!state.tradePartner || state.tradePartner === user) {
+    state.tradePartner = (state.teams.find((team) => team.abbrev !== user) || {}).abbrev || "BOS";
+  }
+}
+
+async function ensureViewData(force = false) {
+  if (!state.currentSave) return;
+  if (dashboardPhaseKind() === "fantasy_draft" && state.view !== "dashboard") {
+    if (force || !state.data.fantasyDraft) {
+      state.data.fantasyDraft = await action("fantasy_draft_room", {
+        ...savePayload(),
+        team: userTeam(),
+      });
+    }
+    return;
+  }
+  const key = state.view;
+  if (key === "dashboard" && !dashboardPhaseKind()) {
+    await loadDashboardSnapshot(state.dashboardTeam || userTeam());
+    return;
+  }
+  if (force || !state.data.statusDashboard) {
+    state.data.statusDashboard = await action("team_dashboard", { ...savePayload(), team: userTeam() }); globalThis.ContractTalks?.loadPromises?.();
+  }
+  if (!force && state.data[key]) return;
+  if (key === "dashboard") {
+    const team = state.dashboardTeam || userTeam();
+    state.data.dashboard = team === userTeam()
+      ? state.data.statusDashboard
+      : await action("team_dashboard", { ...savePayload(), team });
+    if (team === userTeam()) {
+      state.data.staff = await action("staff_room", {
+        ...savePayload(),
+        team: userTeam(),
+        slot: state.staffSlot || undefined,
+        limit: 30,
+      });
+    }
+    const phase = dashboardPhaseKind();
+    if (phase === "fantasy_draft") {
+      state.data.fantasyDraft = await action("fantasy_draft_room", {
+        ...savePayload(),
+        team: userTeam(),
+      });
+    }
+    if (phase === "playoffs") {
+      state.data.playoffs = await action("playoff_room", savePayload());
+      state.data.playoffLeaders = await action("playoff_leaders", { ...savePayload(), stat: "points", limit: PLAYOFF_STATS_LIMIT });
+      state.data.playoffInjuries = await loadPlayoffInjuries();
+    }
+    if (phase === "draft") {
+      state.data.draft = await action("draft_room", { ...savePayload(), team: userTeam(), seed: 7 });
+    }
+    if (phase !== 'playoffs' && state.home?.save?.playoff_status === 'completed') {
+      state.data.playoffs = await action('playoff_room',savePayload());
+    }
+    if (phase === "free_agency") {
+      state.data.freeagency = await action("free_agency_room", { ...savePayload(), team: userTeam(), seed: 7 });
+    }
+    if (phase === "staff_retention") {
+      state.data.staffRetention = await action("staff_retention_room", savePayload());
+    }
+    if (phase === "cutdown" || preseasonRosterViewOpen()) {
+      // FA-REAL slice 4: the opening-roster view (21 to 15, two-way places) is open all preseason, not only when a
+      // cut is required.
+      state.data.cutdown = await action("roster_cutdown", savePayload());
+    }
+    if (phase) return;
+  }
+  if (key === "league") {
+    state.data.standings = await action("standings", savePayload());
+    state.data.events = await action("league_events", { ...savePayload(), limit: 50, kind: "transactions" });
+    state.data.leagueLeaders = await action("league_leaders", { ...savePayload(), stat: state.leagueStat, limit: 30 });
+    state.data.leagueTraits = await action("league_traits", { ...savePayload(), trait: state.leagueTrait, limit: 40 });
+  }
+  if (key === "calendar") state.data.calendar = await action("calendar", savePayload());
+  if (key === "trade") await loadTradeAssets();
+  if (key === "offers") state.data.offers = await action("user_trade_offers", savePayload());
+  if (key === "draft") state.data.draft = await action("draft_room", { ...savePayload(), team: userTeam(), seed: 7 });
+  if (key === "playoffs") state.data.playoffs = await action("playoff_room", savePayload());
+  if (key === "freeagents" || key === "freeagency") state.data.freeagency = await action("free_agency_room", { ...savePayload(), team: userTeam(), seed: 7 });
+  if (key === "staff") state.data.staff = await action("staff_room", { ...savePayload(), team: userTeam(), slot: state.staffSlot || undefined, limit: 30 });
+  if (key === "social") state.data.social = await action("social_feed", { ...savePayload(), limit: 18 });
+  if (key === "settings") state.data.settings = await action("narrative_settings", savePayload());
+}
+
+async function loadDashboardSnapshot(team) {
+  const current = state.home?.save?.current_date || "";
+  const month = state.calendarMonth || current.slice(0, 7);
+  const from = month ? `${month}-01` : undefined;
+  const snapshot = await action("dashboard_snapshot", {
+    ...savePayload(),
+    team,
+    from_date: from,
+    through_date: from ? monthEndDate(`${addMonths(month, 1)}-01`) : undefined,
+    draft_year: state.home ? dashboardProspectYear() : undefined,
+    leader_limit: 9,
+    prospect_limit: 8,
+  });
+  applyDashboardSnapshot(snapshot, team);
+  return snapshot;
+}
+
+function applyDashboardSnapshot(snapshot, team) {
+  state.home = snapshot.home || state.home;
+  state.dashboardRevision = snapshot.revision || "";
+  if (snapshot.phase_only) return snapshot;
+  state.data.dashboard = snapshot.dashboard;
+  if (team === userTeam()) { state.data.statusDashboard = snapshot.dashboard; globalThis.ContractTalks?.loadPromises?.(); }
+  if (team === userTeam()) state.data.setRoster = snapshot.set_roster || null;
+  state.data.dashboardStandings = snapshot.standings;
+  state.data.dashboardSummaryLeaders = snapshot.summary_leaders;
+  state.data.dashboardTrends = snapshot.trends;
+  state.data.dashboardMorale = snapshot.morale;
+  state.data.dashboardCalendar = snapshot.calendar;
+  state.data.dashboardOffers = snapshot.offers;
+  window.CardBoard?.updateOfferCount(Number(snapshot.offers?.offers?.length || 0));
+  state.data.dashboardOpponent = snapshot.opponent;
+  state.data.dashboardProspects = snapshot.prospects;
+  return snapshot;
+}
+
+async function loadDashboardCalendar(team) {
+  const current = state.home?.save?.current_date || "";
+  const month = state.calendarMonth || current.slice(0, 7);
+  if (!month) return;
+  const from = `${month}-01`;
+  const through = monthEndDate(`${addMonths(month, 1)}-01`);
+  state.data.dashboardCalendar = await action("calendar", { ...savePayload(), from_date: from, through_date: through });
+}
+
+async function loadSimulationPlayerRatings() {
+  const currentDate = String(state.home?.save?.current_date || "").slice(0, 10);
+  const cached = state.playerFinder?.saveId === state.currentSave
+    && state.playerFinder.payload?.as_of_date === currentDate
+    ? state.playerFinder.payload
+    : null;
+  const payload = cached || await action("player_finder", savePayload());
+  return new Map((payload.rows || []).map((row) => [
+    String(row.id || row.player_id || ""),
+    row.display_ratings || row.ratings || {},
+  ]).filter(([id, ratings]) => id && Object.keys(ratings).length));
+}
+
+function mergeSimulationCalendar(current, incoming) {
+  if (!incoming) return current || {};
+  const games = new Map();
+  for (const game of [...(current?.games || current?.calendar || []), ...(incoming.games || incoming.calendar || [])]) {
+    const key = String(game.game_id || game.id || `${game.date || ""}:${game.home_team || game.home_team_id || ""}:${game.away_team || game.away_team_id || ""}`);
+    games.set(key, game);
+  }
+  const ranges = [current?.from_date, incoming.from_date].filter(Boolean).sort();
+  const ends = [current?.through_date, incoming.through_date].filter(Boolean).sort();
+  return {
+    ...current,
+    ...incoming,
+    from_date:ranges[0] || incoming.from_date,
+    through_date:ends.at(-1) || incoming.through_date,
+    games:[...games.values()],
+    game_count:games.size,
+  };
+}
+
+function dashboardWeekRange(dateText) {
+  const date = new Date(`${String(dateText || "").slice(0, 10) || "2026-10-01"}T00:00:00Z`);
+  const monday = new Date(date);
+  monday.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+  const sunday = new Date(monday);
+  sunday.setUTCDate(monday.getUTCDate() + 6);
+  return {
+    from_date:monday.toISOString().slice(0, 10),
+    through_date:sunday.toISOString().slice(0, 10),
+  };
+}
+
+async function loadSimulationWeekCalendar(dateText) {
+  const calendar = await action("calendar", { ...savePayload(), ...dashboardWeekRange(dateText) });
+  state.data.dashboardCalendar = mergeSimulationCalendar(state.data.dashboardCalendar, calendar);
+}
+
+async function loadTradeAssets() {
+  syncDefaultPartner();
+  const user = userTeam();
+  state.data.tradeUser = await action("team_assets", { ...savePayload(), team: user });
+  state.data.tradePartner = await action("team_assets", { ...savePayload(), team: state.tradePartner });
+}
+
+async function waitForSimulationIdle(timeoutMs = 60000) {
+  const started = Date.now();
+  while (state.simulationRunning || state.busy || state.lotteryRevealRunning) {
+    if (Date.now() - started > timeoutMs) return false;
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+  return true;
+}
+
+async function advance(payload) {
+  if (state.simulationRunning || state.busy || state.lotteryRevealRunning) return;
+  state.simulationRunning = true;
+  state.simulationId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  state.simulationStopRequested = false;
+  state.simulationProcessedGames = new Set();
+  const recordBefore = {...(state.home?.save?.user_team_record || {})};
+  clearSimNotices();
+  window.SimRecap?.cancel();
+  try {
+    return await advanceSave(payload, state.simulationId);
+  } finally {
+    globalThis.GameSound?.result(recordBefore, state.home?.save?.user_team_record);
+    window.AssistantGMPhone?.setSimulationPlaybackActive(false);
+    state.simulationRunning = false;
+    state.simulationId = "";
+    state.simulationOfferIds = new Set();
+    state.simulationOfferCount = 0;
+    state.simulationStopRequested = false;
+    state.simulationGameCache = null;
+    state.simulationPlayerRatingsById = null;
+    state.simulationOpponentResult = null;
+    state.simulationPendingOpponent = null;
+    state.simulationUpcomingGames = null;
+    document.body.classList.remove("simulation-live");
+    document.querySelector('[data-simulation-status]')?.remove();
+    document.querySelectorAll('[data-minute-player]').forEach((input) => {
+      input.disabled = Boolean(input.closest('.season-minute-row')?.classList.contains('injured'));
+    });
+    setBusy(state.busyDepth > 0 || state.hydrating);
+    maybeCelebrateChampion();
+    simWatchEnded().catch(error => showToast(error.message || "Could not open the offer.", true));
+    window.SimRecap?.maybeOpen();
+    maybeOpenSeasonSlideshow();
+    if(typeof maybeShowWantReminder==='function')maybeShowWantReminder();
+  }
+}
+
+async function advanceSave(payload, simulationId) {
+  if (!state.currentSave) return showToast("Create or select a save first.", true);
+  if (requiredClipboardDecision()) return revealRequiredClipboardDecision();
+  if (!(await ensureStartingFiveReadyForAdvance())) return;
+  const currentDate = String(state.home?.save?.current_date || "").slice(0, 10);
+  const deadline = tradeDeadlineDate();
+  if (currentDate === deadline && hasAcknowledgedTradeDeadline(deadline)
+      && payload.trade_deadline_confirmed !== deadline) {
+    payload = {...payload, trade_deadline_confirmed:deadline};
+  }
+  const postseasonBoundary = postseasonBoundaryDate();
+  if (currentDate >= postseasonBoundary && hasReviewedPostseason(postseasonBoundary)) {
+    payload = {...payload, postseason_confirmed:postseasonBoundary};
+  }
+  if (state.multiplayer.league?.status === "active") {
+    if (state.home?.save?.current_date === tradeDeadlineDate() && payload.trade_deadline_confirmed !== tradeDeadlineDate()) {
+      return showTradeDeadlinePrompt();
+    }
+    try {
+      const result = await multiplayerRequest("set_ready", {
+        ready: true,
+        expected_revision: state.multiplayer.league.revision,
+      });
+      state.multiplayer.league = result.league || result;
+      state.multiplayer.manager = state.multiplayer.league.managers.find(
+        (row) => row.id === state.multiplayer.session.manager_id,
+      );
+      if (result.status === "advanced") {
+        await refreshHome();
+        if (result.result?.trade_deadline_checkpoint) showTradeDeadlinePrompt(result.result.trade_deadline_checkpoint, payload);
+        else showToast("Every manager was ready. The league advanced.");
+      } else {
+        renderMultiplayerBar();
+        showToast("Ready recorded. The league advances when everyone is ready or the clock expires.");
+      }
+      return;
+    } catch (error) {
+      showToast(error.message || String(error), true);
+      return;
+    }
+  }
+  state.simulationPlayerRatingsById = await loadSimulationPlayerRatings().catch(() => new Map());
+  const previousDevelopmentSignature = developmentTrendSignature();
+  const originalHome = structuredClone(state.home);
+  state.simulationGameCache = new Map();
+  state.simulationLastDate = state.home?.save?.current_date;
+  state.simulationOpponentSignature = "";
+  state.simulationCompletedGameIds = new Set();
+  state.simulationPendingOpponent = null;
+  state.simulationOpponentResult = null;
+  state.simulationUpcomingGames = [...(state.data.dashboard?.next_games || [])];
+  const initialOffers=state.data.dashboardOffers?.offers||[];
+  state.simulationOfferIds=new Set(initialOffers.map(simulationOfferKey));
+  state.simulationOfferCount=Math.max(initialOffers.length,Number(state.home?.save?.pending_counts?.user_trade_offers||0));
+  for (const payload of Object.values(state.data.playoffs?.play_in || {})) {
+    for (const game of payload.games || []) state.simulationGameCache.set(game.game_id, game);
+  }
+  let result;
+  try {
+    document.body.classList.add("simulation-live");
+    window.AssistantGMPhone?.setSimulationPlaybackActive(true);
+    result = await action("advance_save", { ...savePayload(), ...payload }, {progress:displaySimulationProgress, simulationId});
+  } catch (error) {
+    state.home = originalHome;
+    // Never replay an uncertain mutation after a dropped connection.
+    await refreshHome().catch(()=>{});
+    showToast(error.message || "Simulation failed. Your save has been refreshed.", true);
+    throw error;
+  }
+  // A W/L banner still playing (sim finished or was stopped mid-animation)
+  // finishes on the completed game; then the final snapshot shows the real next opponent.
+  const resultHold = state.simulationOpponentResult;
+  if (resultHold) { resultHold.final = true; await resultHold.done; }
+  state.home = result.home;
+  clearViewCaches();
+  applyPhaseRouting();
+  if (result.dashboard_snapshot && !result.dashboard_snapshot.phase_only) {
+    applyDashboardSnapshot(result.dashboard_snapshot, userTeam());
+  } else {
+    await ensureViewData(true);
+  }
+  syncDevelopmentAdvanceState(previousDevelopmentSignature);
+  render();
+  window.SimRecap?.afterStep(result, payload);
+  const hurt = result.injury_stops || [];
+  showSimInjuryNotices(hurt);
+  if (result.trade_deadline_checkpoint) {
+    showTradeDeadlinePrompt(result.trade_deadline_checkpoint, payload);
+  } else if (result.postseason_checkpoint) {
+    showPostseasonPrompt(result.postseason_checkpoint, payload);
+  } else if (result.rookie_option_checkpoint) {
+    // FA-REAL slice 2: the calendar stops on the rookie-option deadline while one of yours is undecided.
+    const names = (result.rookie_option_checkpoint.pending || []).map((row) => row.name).join(", ");
+    showToast(`Rookie-scale options are due today: ${names}. Decide them in Set The Roster; advancing again lets them lapse.`, true);
+    window.CardBoard?.open("phase-set_roster-checklist");
+  } else if (hurt.length) {
+    // A player you watch got hurt: the same place a stop of the game's own leaves you, with the reason.
+    const message = simStopMessage(hurt, result.result?.through_date || state.home?.save?.current_date);
+    if (firstRunLayout()) landHomeForStop(message);
+    else showToast(message);
+  } else if (result.status === "stopped" || result.result?.status === "stopped") {
+    const stoppedDate = result.result?.through_date || state.home?.save?.current_date;
+    showToast(`Simulation stopped at ${formatDashboardShortDate(stoppedDate) || "the current date"}.`);
+  } else if (!window.SimRecap?.waiting()) {
+    // A recap on its way says where the sim got to; a message would only cover it.
+    showToast(`Advanced to ${formatDashboardShortDate(state.home?.save?.current_date) || "the next date"}`);
+  }
+}
+
+async function requestSimulationStop() {
+  if (!state.simulationRunning || !state.simulationId || state.simulationStopRequested) return;
+  state.simulationStopRequested = true;
+  const button = document.querySelector('[data-simulation-stop]');
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Stopping…";
+    button.setAttribute("aria-label", "Stopping simulation");
+  }
+  try {
+    const response = await fetch("/api/action", {
+      method: "POST",
+      mode: "same-origin",
+      headers: await apiHeaders("cancel_simulation"),
+      body: JSON.stringify({action:"cancel_simulation", payload:{simulation_id:state.simulationId}}),
+    });
+    const data = await response.json();
+    if (!response.ok || data.ok === false) throw new Error(data.error || `${response.status} ${response.statusText}`);
+  } catch (error) {
+    state.simulationStopRequested = false;
+    const currentStatus = document.querySelector('[data-simulation-status]');
+    if (currentStatus) {
+      currentStatus.disabled = false;
+      currentStatus.textContent = state.simulationLastDate ? `Simulating · ${formatWrittenDate(state.simulationLastDate)}` : "Starting simulation…";
+      currentStatus.setAttribute("aria-label", "Stop simulation");
+    }
+    showToast(error.message || "Couldn't stop the simulation.", true);
+  }
+}
+
+function playoffProgressFlightPlan(raw, event) {
+  const game = event?.game;
+  if (game) {
+    const entry = Object.entries(raw?.play_in || {}).find(([, payload]) => (payload.games || []).includes(game.game_id));
+    if (entry) {
+      const [conference, payload] = entry;
+      const stage = payload.games.indexOf(game.game_id);
+      const homeScore = Number(game.home_score), awayScore = Number(game.away_score);
+      if (homeScore === awayScore || !Number.isFinite(homeScore) || !Number.isFinite(awayScore)) return [];
+      const winner = homeScore > awayScore ? game.home_team_id : game.away_team_id;
+      const loser = homeScore > awayScore ? game.away_team_id : game.home_team_id;
+      if (stage === 0) return [
+        {teamId:winner, conference, sourceStage:stage, destination:"first_round", route:"qualifier", seed:"7"},
+        {teamId:loser, conference, sourceStage:stage, destination:"play_in_final", route:"7-8-loser"},
+      ];
+      if (stage === 1) return [{teamId:winner, conference, sourceStage:stage, destination:"play_in_final", route:"9-10-winner"}];
+      if (stage === 2) return [{teamId:winner, conference, sourceStage:stage, destination:"first_round", route:"qualifier", seed:"8"}];
+      return [];
+    }
+  }
+  if (event?.series_id) {
+    const series = (raw?.series || []).find(item => item.id === event.series_id);
+    const teamId = series?.winner_team_id;
+    if (series?.status === "completed" && teamId) return [{teamId, conference:series.conference, sourceSeriesId:series.id, destination:"next_series", route:"series-advance"}];
+  }
+  return [];
+}
+
+function bracketTeamRow(root, selector, teamId) {
+  const scope = root.querySelector(selector);
+  return scope && [...scope.querySelectorAll(".series-team[data-team-id]")].find(row => row.dataset.teamId === String(teamId));
+}
+
+function bracketPathScreenPoints(path) {
+  if (!path?.ownerSVGElement || !path.getScreenCTM()) return [];
+  const svg = path.ownerSVGElement;
+  const matrix = path.getScreenCTM();
+  const length = path.getTotalLength();
+  if (!length) return [];
+  return [0, 0.25, 0.5, 0.75, 1].map(fraction => {
+    const point = svg.createSVGPoint();
+    const local = path.getPointAtLength(length * fraction);
+    point.x = local.x;
+    point.y = local.y;
+    return point.matrixTransform(matrix);
+  });
+}
+
+function capturePlayoffFlights(shell, plan) {
+  return plan.flatMap(item => {
+    let source, path;
+    if (item.sourceSeriesId) {
+      source = bracketTeamRow(shell, `.bracket-node[data-bracket-series="${item.sourceSeriesId}"]`, item.teamId);
+      path = [...shell.querySelectorAll(".bracket-round-links path[data-from-series]")].find(node => node.dataset.fromSeries === item.sourceSeriesId);
+    } else {
+      source = bracketTeamRow(shell, `.bracket-play-in [data-play-in-stage="${item.sourceStage}"]`, item.teamId);
+      path = item.route === "qualifier"
+        ? [...shell.querySelectorAll(".bracket-play-in .bracket-round-links path[data-qualifier-seed]")].find(node => node.dataset.qualifierSeed === item.seed)
+        : [...shell.querySelectorAll(".play-in-feeder-links path[data-playin-flow]")].find(node => node.dataset.playinFlow === item.route);
+    }
+    const sourceLogo = source?.querySelector("img");
+    if (!sourceLogo?.getClientRects().length) return [];
+    const rect = sourceLogo.getBoundingClientRect();
+    return [{...item, sourceLogoClone:sourceLogo.cloneNode(true), startRect:rect, routePoints:bracketPathScreenPoints(path), targetSeriesId:path?.dataset.toSeries || ""}];
+  });
+}
+
+function animatePlayoffFlights(shell, flights) {
+  if (!flights.length || GameSimulation.reducedMotion() || !Element.prototype.animate) return;
+  for (const flight of flights) {
+    let target;
+    if (flight.destination === "first_round") target = bracketTeamRow(shell, ".bracket-first_round", flight.teamId);
+    else if (flight.destination === "play_in_final") target = bracketTeamRow(shell, '.bracket-play-in [data-play-in-stage="2"]', flight.teamId);
+    else if (flight.destination === "next_series") {
+      const node = [...shell.querySelectorAll(".bracket-node[data-bracket-series]")].find(item => item.dataset.bracketSeries === flight.targetSeriesId);
+      target = node && bracketTeamRow(node, ".series-card", flight.teamId);
+    }
+    const targetLogo = target?.querySelector("img");
+    if (!targetLogo?.getClientRects().length) continue;
+    const start = flight.startRect, end = targetLogo.getBoundingClientRect();
+    const points = [{x:start.left + start.width / 2,y:start.top + start.height / 2}, ...flight.routePoints, {x:end.left + end.width / 2,y:end.top + end.height / 2}];
+    const distances = points.slice(1).map((point, index) => Math.hypot(point.x - points[index].x, point.y - points[index].y));
+    const total = distances.reduce((sum, distance) => sum + distance, 0) || 1;
+    let traversed = 0;
+    const startCenterX = start.left + start.width / 2, startCenterY = start.top + start.height / 2;
+    const keyframes = points.map((point, index) => {
+      if (index) traversed += distances[index - 1];
+      const progress = traversed / total;
+      return {offset:progress,transform:`translate(${point.x - startCenterX}px,${point.y - startCenterY}px)`};
+    });
+    const clone = flight.sourceLogoClone;
+    clone.classList.add("bracket-team-flight");
+    Object.assign(clone.style,{position:"fixed",left:`${start.left}px`,top:`${start.top}px`,width:`${start.width}px`,height:`${start.height}px`,maxWidth:`${start.width}px`,maxHeight:`${start.height}px`,objectFit:"contain",margin:"0",zIndex:"99999",pointerEvents:"none"});
+    document.body.append(clone);
+    const previousOpacity = targetLogo.style.opacity;
+    targetLogo.style.opacity = "0";
+    const animation = clone.animate(keyframes,{duration:440,easing:"ease-in-out",fill:"forwards"});
+    const finish = () => { clone.remove(); targetLogo.style.opacity = previousOpacity; };
+    animation.finished.then(finish,finish);
+  }
+}
+
+function simulationOfferKey(offer) {
+  const id=offer?.offer_id||offer?.id||offer?.proposal?.offer_id||offer?.proposal?.id;
+  if(id!=null) return String(id);
+  try { return JSON.stringify(offer); } catch { return String(offer); }
+}
+// Offers that arrive while days are played (sim_watch.py): the inbox count moves and a notice shows each one.
+function processSimulationTradeOffers(event) {
+  const ids=state.simulationOfferIds instanceof Set?state.simulationOfferIds:(state.simulationOfferIds=new Set());
+  const fresh=(event.new_user_trade_offers||[]).filter(offer=>{
+    const key=simulationOfferKey(offer);
+    if(ids.has(key)) return false;
+    ids.add(key); return true;
+  });
+  const reported=event.pending_user_trade_offer_count;
+  if(!fresh.length&&!Number.isFinite(reported)) return;
+  const previous=Number(state.simulationOfferCount||0);
+  const next=Number.isFinite(reported)?Math.max(0,reported):previous+fresh.length;
+  state.simulationOfferCount=next;
+  if(state.home?.save) state.home.save.pending_counts={...(state.home.save.pending_counts||{}),user_trade_offers:next};
+  window.CardBoard?.updateOfferCount(next,{animate:next>previous});
+  if(!fresh.length) return;
+  globalThis.GameSound?.play("news");
+  showSimOfferNotices(fresh);
+}
+
+async function displaySimulationProgress(event) {
+  let status = document.querySelector('[data-simulation-status]');
+  if (!status) {
+    status = document.createElement('button');
+    status.type = "button";
+    status.dataset.simulationStatus = '';
+    status.dataset.simulationStop = '';
+    status.className = "ui-command simulation-stop-control";
+    status.setAttribute('role','status');
+    status.setAttribute('aria-live','polite');
+    document.querySelector('[data-card-board-tools]')?.append(status);
+  }
+  status.textContent = state.simulationStopRequested ? "Stopping…" : event.date ? `Simulating · ${formatWrittenDate(event.date)}` : 'Starting simulation…';
+  status.disabled = Boolean(state.simulationStopRequested);
+  status.setAttribute("aria-label", state.simulationStopRequested ? "Stopping simulation" : "Stop simulation");
+  // Live event contract: dashboard_stats contains a cumulative user-roster
+  // snapshot; new_user_trade_offers contains arriving offers; and
+  // pending_user_trade_offer_count is the current inbox count. Accept the
+  // equivalent aliases below while the simulation stream is being aligned.
+  // Stats rows may be display-ready or carry nested season totals.
+  const statsSnapshot=event.dashboard_stats||event.player_stats_snapshot||event.player_stats||event.user_player_stats||event.user_stats||event.user_stats_snapshot||event.dashboard?.players||event.dashboard_snapshot?.dashboard||event.live_stats||event.stats_snapshot||null;
+  if(statsSnapshot) window.updateDashboardStatsDuringSimulation?.(statsSnapshot);
+  processSimulationTradeOffers(event);
+  if (!event.date || !state.home?.save) return;
+  const previousDate = state.simulationLastDate;
+  const dateChanged = event.date !== previousDate;
+  state.simulationLastDate = event.date;
+  state.home.save.current_date = event.date;
+  if (dateChanged) state.calendarMonth = event.date.slice(0,7);
+  if (event.calendar) state.data.dashboardCalendar = mergeSimulationCalendar(state.data.dashboardCalendar, event.calendar);
+  if (dateChanged && previousDate && dashboardWeekRange(previousDate).from_date !== dashboardWeekRange(event.date).from_date) {
+    await loadSimulationWeekCalendar(event.date).catch(() => {});
+  }
+  const time = document.querySelector('.season-command-date time');
+  if (time) { time.dateTime = event.date; time.textContent = `${formatDashboardShortDate(event.date)}, ${event.date.slice(0,4)}`; }
+  const teamRef = id => state.teams.find(team=>team.id===id) || {id,abbrev:String(id || '').replace('team_','').toUpperCase()};
+  let standingsMoved = false;
+  if (event.rotation) updateRotationDuringSimulation(event.rotation);
+  if (event.team_signals) updateTeamSignalsDuringSimulation(event.team_signals);
+  if (event.opponent) updateOpponentDuringSimulation(event.opponent);
+  if (event.game) {
+    standingsMoved = applyStandingsGameProgress(event);
+    const game = {...event.game, date:event.date, home_team:teamRef(event.game.home_team_id), away_team:teamRef(event.game.away_team_id)};
+    state.simulationGameCache.set(game.game_id, game);
+    state.data.dashboardCalendar ||= {games:[]};
+    state.data.dashboardCalendar.games = [...(state.data.dashboardCalendar.games || []).filter(g=>g.game_id!==game.game_id), {...game,status:'simulated'}];
+    showSimulationOpponentResult(event);
+  }
+  const week = document.querySelector('[data-board-window="week"] .season-week-panel');
+  if (week) {
+    const oldBubble = week.querySelector('.season-week-day.today .season-week-node')?.getBoundingClientRect();
+    if (week.classList.contains('is-expanded')) renderCalendar(week, {team:userTeam(),dataKey:'dashboardCalendar'});
+    else {
+      week.innerHTML = seasonWeekCard(state.data.dashboard || {}, userTeam());
+      wireWeekCardBoxScores(week);
+      const bubble = week.querySelector('.season-week-day.today .season-week-node');
+      if (dateChanged && bubble && oldBubble && !GameSimulation.reducedMotion()) {
+        const rect = bubble.getBoundingClientRect(), parent = week.getBoundingClientRect();
+        const scale = week.offsetWidth ? parent.width / week.offsetWidth : 1;
+        const cursor = document.createElement('span');
+        cursor.className = 'simulation-week-cursor';
+        Object.assign(cursor.style,{left:`${(rect.left-parent.left)/scale}px`,top:`${(rect.top-parent.top)/scale}px`,width:`${rect.width/scale}px`,height:`${rect.height/scale}px`});
+        week.append(cursor);
+        cursor.animate([{transform:`translate(${(oldBubble.left-rect.left)/scale}px,${(oldBubble.top-rect.top)/scale}px)`},{transform:'translate(0,0)'}],{duration:220,easing:'ease-in-out'}).finished.then(()=>cursor.remove(),()=>cursor.remove());
+      }
+    }
+  }
+  if (event.playoffs) {
+    const raw = event.playoffs;
+    const shell = document.querySelector('[data-board-window="phase-playoffs-bracket"] .phase-bracket-shell');
+    const flights = shell ? capturePlayoffFlights(shell, playoffProgressFlightPlan(raw,event)) : [];
+    let series = [...(raw.series || [])];
+    if (raw.round === 'play_in') for (const [conference, locked] of Object.entries(raw.locked_seeds || {})) {
+      const pi = raw.play_in?.[conference] || {};
+      const seeds = {...locked,7:pi.seed_7_team_id,8:pi.seed_8_team_id};
+      for (const [high,low] of [[1,8],[4,5],[3,6],[2,7]]) series.push({id:`preview:${conference}:${high}`,conference,round:'first_round',team_ids:[seeds[high],seeds[low]],pending_seed:seeds[low]?null:String(low),wins:{}});
+    }
+    const room = {...state.data.playoffs, playoff_state:raw, status:raw.status, round:raw.round,
+      champion:raw.champion_team_id ? teamRef(raw.champion_team_id) : null,
+      series:series.map(s=>({...s,teams:s.team_ids.map(id=>id?teamRef(id):null),score:s.team_ids.map(id=>s.wins?.[id] || 0),winner:s.winner_team_id?teamRef(s.winner_team_id):null})),
+      play_in:Object.fromEntries(Object.entries(raw.play_in || {}).map(([conf, pi])=>[conf,{...pi,teams:Object.fromEntries(Object.entries(pi.teams || {}).map(([seed,id])=>[seed,teamRef(id)])),games:(pi.games || []).map(id=>state.simulationGameCache.get(id)).filter(Boolean)}]))};
+    state.data.playoffs = room;
+    if (shell) {
+      const left = shell.scrollLeft;
+      shell.innerHTML = playoffBracket(room.series,room.champion,room.play_in);
+      shell.scrollLeft = left;
+      const piConference = event.game ? Object.entries(raw.play_in || {}).find(([,pi])=>(pi.games || []).includes(event.game.game_id)) : null;
+      const changed = event.series_id ? [...shell.querySelectorAll('[data-bracket-series]')].find(node=>node.dataset.bracketSeries===event.series_id) : piConference ? shell.querySelector(`.bracket-conference.${piConference[0].toLowerCase()} [data-play-in-stage="${piConference[1].games.indexOf(event.game.game_id)}"]`) : null;
+      changed?.classList.add('simulation-score-update');
+      animatePlayoffFlights(shell,flights);
+    }
+  }
+  setBusy(true);
+  const isUserGame = [event.game?.home_team_id,event.game?.away_team_id].includes(state.home.save.user_team?.id);
+  const opponentFrame = document.querySelector('[data-board-window="opponent"]');
+  const resultVisible = event.kind === "game" && isUserGame && opponentFrame
+    && !opponentFrame.classList.contains("is-minimized") && opponentFrame.getClientRects().length > 0;
+  if (event.kind==='game' && (event.playoffs || isUserGame)) await GameSimulation.wait(GameSimulation.reducedMotion()?25:resultVisible?480:180);
+  else if (event.kind==='game' && standingsMoved && !GameSimulation.reducedMotion()) await GameSimulation.wait(28);
+  else if (dateChanged) await GameSimulation.wait(GameSimulation.reducedMotion()?0:70);
+}
+
+function standingsAfterProgressGame(snapshot, game) {
+  const field = Array.isArray(snapshot) ? null
+    : ["standings", "rows", "teams"].find((key) => Array.isArray(snapshot?.[key]));
+  const sourceRows = Array.isArray(snapshot) ? snapshot : field ? snapshot[field] : [];
+  const homeScore = Number(game?.home_score), awayScore = Number(game?.away_score);
+  if (!Number.isFinite(homeScore) || !Number.isFinite(awayScore) || homeScore === awayScore) return null;
+  const homeId = String(game.home_team_id || ""), awayId = String(game.away_team_id || "");
+  const rows = sourceRows.map((row) => ({...row, team: row.team && typeof row.team === "object" ? {...row.team} : row.team}));
+  const keyOf = (row) => String(row.team?.id || row.team_id || row.id || "");
+  const home = rows.find((row) => keyOf(row) === homeId);
+  const away = rows.find((row) => keyOf(row) === awayId);
+  if (!home || !away) return null;
+  const conferenceOf = (row) => String(row.team?.conference || row.conference || "");
+  const abbrevOf = (row) => String(row.team?.abbrev || row.team_abbrev || row.team?.name || "");
+  const compare = (left, right) => conferenceOf(left).localeCompare(conferenceOf(right))
+    || Number(right.win_pct || 0) - Number(left.win_pct || 0)
+    || Number(right.point_diff || 0) - Number(left.point_diff || 0)
+    || abbrevOf(left).localeCompare(abbrevOf(right));
+  const rankMap = (items) => {
+    const ranks = new Map();
+    let conference = null, rank = 0;
+    for (const row of [...items].sort(compare)) {
+      const current = conferenceOf(row);
+      if (current !== conference) { conference = current; rank = 0; }
+      ranks.set(keyOf(row), ++rank);
+    }
+    return ranks;
+  };
+  const previousRanks = rankMap(rows);
+  const homeWon = homeScore > awayScore;
+  for (const [row, points, pointsAgainst, won] of [[home, homeScore, awayScore, homeWon], [away, awayScore, homeScore, !homeWon]]) {
+    row.wins = Number(row.wins || 0) + Number(won);
+    row.losses = Number(row.losses || 0) + Number(!won);
+    row.games = Number(row.games || 0) + 1;
+    row.points_for = Number(row.points_for ?? 0) + points;
+    row.points_against = Number(row.points_against ?? 0) + pointsAgainst;
+    row.point_diff = Math.round((Number(row.points_for) - Number(row.points_against)) * 100) / 100;
+    row.win_pct = Math.round((row.wins / row.games) * 1000) / 1000;
+  }
+  rows.sort(compare);
+  return {
+    snapshot: Array.isArray(snapshot) ? rows : {...snapshot, [field]: rows},
+    previousRanks,
+    nextRanks: rankMap(rows),
+  };
+}
+
+function applyStandingsGameProgress(event) {
+  if (event.phase !== "regular_season" || !event.game?.game_id || !state.data.dashboardStandings) return false;
+  const gameId = String(event.game.game_id);
+  if (state.simulationProcessedGames.has(gameId)) return false;
+  const update = standingsAfterProgressGame(state.data.dashboardStandings, event.game);
+  if (!update) return false;
+  state.simulationProcessedGames.add(gameId);
+  const panel = document.querySelector('[data-board-window="standings"] .season-standings-panel');
+  const displayedRows = [...(panel?.querySelectorAll(".season-standing-row") || [])];
+  const displayedIds = displayedRows.map((row) => row.querySelector("[data-standing-team-id]")?.dataset.standingTeamId).filter(Boolean);
+  const rankChanged = displayedIds.some((id) => update.previousRanks.get(id) !== update.nextRanks.get(id));
+  const expanded = panel?.classList.contains("is-expanded") || false;
+  state.data.dashboardStandings = update.snapshot;
+  if (!panel) return false;
+  if (rankChanged) {
+    const oldPositions = new Map(displayedRows.map((row) => [
+      row.querySelector("[data-standing-team-id]")?.dataset.standingTeamId,
+      row.getBoundingClientRect().top,
+    ]));
+    setStandingsCardExpanded(expanded, panel);
+    panel.querySelectorAll(".season-standing-row").forEach((row) => {
+      const id = row.querySelector("[data-standing-team-id]")?.dataset.standingTeamId;
+      if (!id) return;
+      const movement = update.previousRanks.get(id) - update.nextRanks.get(id);
+      if (movement) showRowMovement(row, movement > 0 ? "up" : "down", Math.abs(movement));
+      const previousTop = oldPositions.get(id);
+      if (previousTop !== undefined) animateRowFromPreviousPosition(row, previousTop);
+    });
+    return true;
+  }
+  const rowsById = new Map(standingsRows(update.snapshot).map((row) => [String(row.team?.id || row.team_id || row.id || ""), row]));
+  for (const rowNode of displayedRows) {
+    const id = rowNode.querySelector("[data-standing-team-id]")?.dataset.standingTeamId;
+    const row = rowsById.get(id);
+    if (!row) continue;
+    const conference = String(row.team?.conference || row.conference || "");
+    const leader = standingsRows(update.snapshot).find((candidate) => String(candidate.team?.conference || candidate.conference || "") === conference);
+    const gamesBack = leader ? ((Number(leader.wins || 0) - Number(row.wins || 0)) + (Number(row.losses || 0) - Number(leader.losses || 0))) / 2 : 0;
+    const cells = rowNode.querySelectorAll(":scope > span");
+    if (cells[0]) cells[0].textContent = String(update.nextRanks.get(id) || "");
+    if (cells[2]) cells[2].textContent = `${Number(row.wins || 0)}-${Number(row.losses || 0)}`;
+    if (cells[3]) cells[3].textContent = winPct(row.win_pct);
+    if (cells[4]) cells[4].textContent = gamesBack <= 0 ? "—" : Number.isInteger(gamesBack) ? String(gamesBack) : gamesBack.toFixed(1).replace(/^0/, "");
+  }
+  // A sort other than seed (e.g. Win%) follows the updated numbers.
+  if (typeof applyHouseSort === "function") panel.querySelectorAll("[data-house-table]").forEach(applyHouseSort);
+  return false;
+}
+
+function updateRotationDuringSimulation(rotation) {
+  const updates = Array.isArray(rotation) ? rotation : [];
+  const table = document.querySelector('[data-board-window="minutes"] .season-minutes-table');
+  const cardRows = table ? [...table.querySelectorAll(":scope > .season-minute-row")] : [];
+  for (const update of updates) {
+    const id = String(update.id || "");
+    if (!id) continue;
+    const minutes = Number(update.rotation_target_minutes ?? update.minutes_projection ?? 0);
+    state.rotationDraft[id] = clampNumber(Number.isFinite(minutes) ? minutes : 0, 0, 48);
+    if (update.rotation_user_set) state.rotationLockedPlayerIds.add(id);
+    else state.rotationLockedPlayerIds.delete(id);
+    const row = cardRows.find((item) => item.dataset.minuteRow === id);
+    if (!row) continue;
+    const injured = isPlayerInjured(update.health);
+    const resting = playerIsResting({health:update.health});
+    row.classList.toggle("injured", injured);
+    row.classList.toggle("resting", resting);
+    const input = row.querySelector("[data-minute-player]");
+    if (input) input.disabled = injured || resting || state.simulationRunning;
+    const button = row.querySelector("button[data-dashboard-player-card]");
+    if (button) {
+      button.querySelectorAll(".season-injury-status").forEach((node) => node.remove());
+      const markerRow = {id, name:button.dataset.playerName || "Player", health:update.health};
+      const statusMarkup = playerInjuryStatusMarkup(markerRow) + playerRustMarkup(markerRow) + playerRestMarkup(markerRow);
+      if (statusMarkup) {
+        const template = document.createElement("template");
+        template.innerHTML = statusMarkup;
+        const motion = button.querySelector(".season-row-motion");
+        for (const node of [...template.content.children]) button.insertBefore(node, motion || null);
+      }
+    }
+    const fatigue = row.querySelector(".season-fatigue");
+    if (fatigue) {
+      const template = document.createElement("template");
+      template.innerHTML = seasonFatigueCell({health:update.health});
+      fatigue.replaceWith(template.content.firstElementChild);
+    }
+  }
+  if (table) {
+    syncRotationInputs(table);
+    normalizeMinutesDomOrder(table);
+  }
+}
+
+function updateTeamSignalsDuringSimulation(identity) {
+  if (teamLabel(state.data.dashboard?.team || state.dashboardTeam || userTeam()) !== userTeam()) return;
+  const panel = document.querySelector('[data-board-window="signals"] .season-identity-signals');
+  if (!panel) return;
+  const metrics = identity?.metrics || {};
+  const ranks = identity?.ranks || {};
+  const count = Number(identity?.league_team_count || identity?.team_count || 30);
+  for (const row of panel.querySelectorAll(".season-signal-row[data-team-signal-key]")) {
+    const key = row.dataset.teamSignalKey;
+    const rank = Number(ranks[key] || count);
+    const width = clampNumber(((count - rank + 1) / Math.max(1, count)) * 100, 3, 100);
+    const bar = row.querySelector("i > b");
+    const rankLabel = row.querySelector("[data-team-signal-rank]");
+    if (bar) {
+      const color = performanceBarColor(width);
+      bar.style.setProperty("--fill", `${width}%`);
+      bar.style.setProperty("--bar-color", color);
+      bar.style.setProperty("background-color", color, "important");
+    }
+    if (rankLabel) rankLabel.textContent = `#${rank}/${count}`;
+    row.title = `${Number(metrics[key] || 0).toFixed(1)} team rating · ranked ${rank} of ${count}`;
+  }
+  state.data.dashboard ||= {};
+  state.data.dashboard.team_identity = identity;
+}
+
+function updateOpponentDuringSimulation(opponent) {
+  if (teamLabel(state.data.dashboard?.team || state.dashboardTeam || userTeam()) !== userTeam()) return;
+  const game = opponent?.next_game;
+  if (!opponent?.team || !game) return;
+  // Never move the card back to a game this sim already finished.
+  if (state.simulationCompletedGameIds?.has(String(game.game_id))) return;
+  // While a W/L banner plays, the card stays on the finished game; the newest
+  // opponent is applied when the banner ends.
+  if (state.simulationOpponentResult) { state.simulationPendingOpponent = opponent; return; }
+  opponent = simulationOpponentForDisplay(opponent);
+  const signature = JSON.stringify([
+    game.game_id, opponent.team?.id, opponent.record?.wins, opponent.record?.losses,
+    (opponent.rotation || []).map((row) => [row.id, row.minutes_projection, row.health?.status, row.health?.days_left, row.display_ratings]),
+    opponent.last_games?.[0]?.date,
+  ]);
+  if (signature === state.simulationOpponentSignature) return;
+  state.simulationOpponentSignature = signature;
+  state.data.dashboardOpponent = opponent;
+  state.data.dashboard ||= {};
+  state.data.dashboard.next_games = [game];
+  renderSimulationOpponentPanel();
+}
+
+function renderSimulationOpponentPanel() {
+  const panel = document.querySelector('[data-board-window="opponent"] .season-opponent-panel');
+  if (!panel) return;
+  panel.innerHTML = seasonOpponentCard(state.data.dashboard, userTeam());
+  wireDashboardPlayerCards(panel);
+  wireSeasonOpponentSorting(panel);
+  wireSeasonOpponentInjuryTicker(panel);
+}
+
+// Earliest unplayed game for a team, skipping games finished during this sim.
+function nextScheduledTeamGame(games, {completedIds = new Set(), afterDate = "", involvesTeam = () => true} = {}) {
+  return [...(games || [])]
+    .filter((game) => {
+      const date = String(game?.date || "").slice(0, 10);
+      if (!date || date < String(afterDate || "").slice(0, 10)) return false;
+      if (completedIds.has(String(game.game_id || ""))) return false;
+      if (game.status === "simulated" || game.result || (game.home_score != null && game.away_score != null)) return false;
+      return involvesTeam(game);
+    })
+    .sort((left, right) => String(left.date).localeCompare(String(right.date)))[0] || null;
+}
+
+// Called when a W/L banner ends and the sim has not yet streamed the next
+// opponent's full card: show the next scheduled game from the schedule data
+// already loaded, or a waiting state. The next live update fills in the rest.
+function showSimulationNextOpponentPreview(afterDate) {
+  const viewed = userTeam();
+  if (teamLabel(state.data.dashboard?.team || state.dashboardTeam || viewed) !== viewed) return;
+  const calendar = state.data.dashboardCalendar || {};
+  const next = nextScheduledTeamGame([...(state.simulationUpcomingGames || []), ...(calendar.games || calendar.calendar || [])], {
+    completedIds: state.simulationCompletedGameIds || new Set(),
+    afterDate,
+    involvesTeam: (game) => [seasonGameTeamLabel(game, "home"), seasonGameTeamLabel(game, "away")].includes(viewed),
+  });
+  const opponentLabel = next ? seasonGameOpponent(next, viewed) : "";
+  const standing = opponentLabel ? standingsRows(state.data.dashboardStandings).find((row) => teamLabel(row.team) === opponentLabel) : null;
+  state.simulationOpponentSignature = "";
+  state.data.dashboard ||= {};
+  state.data.dashboard.next_games = next ? [{...next, is_home: next.is_home ?? seasonGameTeamLabel(next, "home") === viewed}] : [];
+  state.data.dashboardOpponent = {
+    pending: true,
+    team: opponentLabel ? (standing?.team || state.teams.find((team) => teamLabel(team) === opponentLabel) || opponentLabel) : null,
+    record: standing ? {wins: standing.wins, losses: standing.losses} : {},
+    rotation: [],
+    last_games: [],
+  };
+  renderSimulationOpponentPanel();
+}
+
+function finishSimulationOpponentResult(hold) {
+  hold.banner?.remove();
+  if (state.simulationOpponentResult === hold) {
+    state.simulationOpponentResult = null;
+    const pending = state.simulationPendingOpponent;
+    state.simulationPendingOpponent = null;
+    // After the sim ends, the final dashboard snapshot is the authority.
+    if (state.simulationRunning && !hold.final) {
+      if (pending) updateOpponentDuringSimulation(pending);
+      else showSimulationNextOpponentPreview(hold.date);
+    }
+  }
+  hold.resolve?.();
+}
+
+const DISPLAY_RATING_ANCHORS = [
+  [1, 25], [20, 36], [30, 48], [40, 60], [50, 70],
+  [60, 80], [70, 88], [80, 95], [90, 98], [99, 99],
+];
+
+function displayRatingValue(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return null;
+  const raw = clampNumber(numeric, 1, 99);
+  for (let index = 1; index < DISPLAY_RATING_ANCHORS.length; index += 1) {
+    const [highRaw, highDisplay] = DISPLAY_RATING_ANCHORS[index];
+    const [lowRaw, lowDisplay] = DISPLAY_RATING_ANCHORS[index - 1];
+    if (raw <= highRaw) {
+      const share = (raw - lowRaw) / Math.max(0.001, highRaw - lowRaw);
+      return Math.round(clampNumber(lowDisplay + share * (highDisplay - lowDisplay), 1, 99) * 10) / 10;
+    }
+  }
+  return 99;
+}
+
+function simulationOpponentForDisplay(opponent) {
+  return {
+    ...opponent,
+    rotation: (opponent.rotation || []).map((row) => {
+      const cachedRatings = state.simulationPlayerRatingsById?.get(String(row.id || row.player_id || ""));
+      if (cachedRatings) return {...row, display_ratings:cachedRatings};
+      if (row.display_ratings || !row.attributes) return row;
+      const attributes = row.attributes || {};
+      const displayRatings = Object.fromEntries(Object.entries(attributes)
+        .map(([key, value]) => [key, displayRatingValue(value)])
+        .filter(([, value]) => value !== null));
+      return Object.keys(displayRatings).length ? {...row, display_ratings:displayRatings} : row;
+    }),
+  };
+}
+
+function simulationOpponentResult(event, userTeamId) {
+  const game = event?.game;
+  const home = Number(game?.home_score);
+  const away = Number(game?.away_score);
+  if (!game?.game_id || !userTeamId || !Number.isFinite(home) || !Number.isFinite(away) || home === away) return null;
+  const userIsHome = String(game.home_team_id) === String(userTeamId);
+  if (!userIsHome && String(game.away_team_id) !== String(userTeamId)) return null;
+  const score = userIsHome ? home : away;
+  const opponentScore = userIsHome ? away : home;
+  return {
+    result: score > opponentScore ? "W" : "L",
+    score,
+    opponentScore,
+    opponentId: userIsHome ? game.away_team_id : game.home_team_id,
+  };
+}
+
+function showSimulationOpponentResult(event) {
+  const outcome = simulationOpponentResult(event, state.home?.save?.user_team?.id);
+  if (!outcome) return false;
+  // A banner still playing for an earlier game ends now, so this result lands
+  // on its own opponent rather than the previous one.
+  if (state.simulationOpponentResult && state.simulationOpponentResult.gameId !== String(event.game.game_id)) {
+    finishSimulationOpponentResult(state.simulationOpponentResult);
+  }
+  state.simulationCompletedGameIds?.add(String(event.game.game_id));
+  const frame = document.querySelector('[data-board-window="opponent"]');
+  const panel = frame?.querySelector(".season-opponent-panel");
+  const table = panel?.querySelector(".season-opponent-table");
+  if (!table || frame.dataset.resultGameId === String(event.game.game_id)) return false;
+  frame.dataset.resultGameId = String(event.game.game_id);
+  const userLabel = teamLabel(state.home?.save?.user_team || userTeam());
+  const opponent = teamLabel(state.teams.find((team) => team.id === outcome.opponentId) || outcome.opponentId);
+  panel.querySelector(".season-simulation-result-banner")?.remove();
+  const banner = document.createElement("div");
+  banner.className = `season-simulation-result-banner ${outcome.result === "W" ? "is-win" : "is-loss"}`;
+  banner.setAttribute("role", "status");
+  banner.setAttribute("aria-live", "polite");
+  banner.innerHTML = `<strong>${outcome.result}</strong><span>${escapeHtml(userLabel)} ${outcome.score} <i>·</i> ${escapeHtml(opponent)} ${outcome.opponentScore}</span><small>FINAL</small>`;
+  table.append(banner);
+  const hold = {gameId:String(event.game.game_id), date:String(event.date || ""), banner, final:false};
+  hold.done = new Promise((resolve) => { hold.resolve = resolve; });
+  state.simulationOpponentResult = hold;
+  // Matches the 1500ms banner animation in card-board.css.
+  window.setTimeout(() => finishSimulationOpponentResult(hold), 1500);
+  return true;
+}
+
+function captureTeamSignalBars() {
+  const panel = document.querySelector('[data-board-window="signals"] .season-identity-signals');
+  if (!panel) return null;
+  return Object.fromEntries([...panel.querySelectorAll(".season-signal-row[data-team-signal-key]")].map((row) => {
+    const bar = row.querySelector("i > b");
+    return [row.dataset.teamSignalKey, {
+      fill: bar ? getComputedStyle(bar).width : "0px",
+      color: bar ? getComputedStyle(bar).backgroundColor : "#73838b",
+    }];
+  }));
+}
+
+function animateTeamSignalsFrom(previous) {
+  if (!previous || GameSimulation.reducedMotion()) return;
+  const panel = document.querySelector('[data-board-window="signals"] .season-identity-signals');
+  if (!panel) return;
+  for (const row of panel.querySelectorAll(".season-signal-row[data-team-signal-key]")) {
+    const prior = previous[row.dataset.teamSignalKey];
+    const bar = row.querySelector("i > b");
+    if (!prior || !bar) continue;
+    const parentWidth = bar.parentElement?.clientWidth || 1;
+    const priorPercent = clampNumber((parseFloat(prior.fill) / parentWidth) * 100, 0, 100);
+    bar.style.transition = "none";
+    bar.style.setProperty("--fill", `${priorPercent}%`);
+    bar.style.setProperty("--bar-color", prior.color);
+    bar.style.setProperty("background-color", prior.color, "important");
+    void bar.offsetWidth;
+  }
+  requestAnimationFrame(() => {
+    panel.querySelectorAll(".season-signal-row[data-team-signal-key] > i > b").forEach((bar) => bar.style.removeProperty("transition"));
+    updateTeamSignalsDuringSimulation(state.data.dashboard?.team_identity || {});
+  });
+}
+
+// Minutes rows follow the table's sort (minutes by default) through the shared house-table comparator. While a
+// slider is being dragged, rows stay put (no row moves under the pointer); they settle when it is released.
+function minutesRowsInSortOrder(table, rows) {
+  const minutesRows = rows.filter((row) => row.matches?.("[data-house-row]") ?? true);
+  if (typeof HouseTable !== "object") return minutesRows;
+  return houseOrderedRows("minutes", minutesRows);
+}
+
+function reorderMinutesTable(table) {
+  const rows = table ? [...table.querySelectorAll(":scope > .season-minute-row")] : [];
+  if (rows.length < 2 || table.dataset.houseDragging) return;
+  const previousTops = new Map(rows.map((row) => [row, row.getBoundingClientRect().top]));
+  const previousOrder = new Map([...rows].sort((left, right) => previousTops.get(left) - previousTops.get(right)).map((row, index) => [row, index]));
+  const ordered = minutesRowsInSortOrder(table, rows);
+  ordered.forEach((row, index) => { row.style.gridRow = String(index + 2); });
+  ordered.forEach((row, index) => {
+    const previousIndex = previousOrder.get(row);
+    if (previousIndex !== index) showRowMovement(row, index < previousIndex ? "up" : "down", Math.abs(previousIndex - index));
+    animateRowFromPreviousPosition(row, previousTops.get(row));
+  });
+  if (typeof HouseTable === "object") {
+    HouseTable.stripe(ordered);
+    houseMarkTable(table);
+  }
+}
+
+function normalizeMinutesDomOrder(table) {
+  if (!table) return;
+  const rows = minutesRowsInSortOrder(table, [...table.querySelectorAll(":scope > .season-minute-row")]);
+  if (typeof HouseTable === "object") {
+    HouseTable.placeRows(table, rows);
+    houseMarkTable(table);
+  } else rows.forEach((row) => { row.style.gridRow = ""; table.append(row); });
+}
+
+function showRowMovement(row, direction, places = 1) {
+  const indicator = row.querySelector(".season-row-motion");
+  if (!indicator) return;
+  window.clearTimeout(indicator._movementTimer);
+  indicator.className = `season-row-motion ${direction}`;
+  indicator.textContent = `${direction === "up" ? "↑" : "↓"}${places > 1 ? places : ""}`;
+  indicator.title = `Moved ${direction} ${places} ${places === 1 ? "place" : "places"}`;
+  indicator.hidden = false;
+  indicator._movementTimer = window.setTimeout(() => { indicator.hidden = true; }, 1200);
+}
+
+function animateRowFromPreviousPosition(row, previousTop) {
+  if (previousTop === undefined || GameSimulation.reducedMotion() || typeof row.animate !== "function") return;
+  const delta = previousTop - row.getBoundingClientRect().top;
+  if (Math.abs(delta) < 1) return;
+  row.getAnimations().forEach((animation) => animation.cancel());
+  row.animate([{transform:`translateY(${delta}px)`},{transform:"translateY(0)"}], {duration:320, easing:"cubic-bezier(.2,.75,.25,1)"});
+}
+
+// Season slideshows (season-slideshow.js draws them; season_slides.py builds them). Each opens by itself once:
+// the year-end recap after the champion screen, the preseason outlook at the start of a season. Settings and the
+// command palette reopen them.
+function seasonSlideshowsAvailable() {
+  return state.home?.save?.season_slideshow?.available || [];
+}
+
+async function openSeasonSlideshow(kind, season, {auto = false} = {}) {
+  if (!state.currentSave || !window.SeasonSlideshow || window.SeasonSlideshow.isOpen()) return false;
+  state.slideshowOpening = true;
+  try {
+    const response = await action("season_slideshow", {...savePayload(), kind, season});
+    if (state.home?.save) state.home.save.season_slideshow = {pending: response.pending, available: response.available};
+    if (state.tutorial || window.SeasonSlideshow.isOpen()) return false;
+    if (state.modal) {
+      // Opening by itself waits for the open window (it will try again when that closes); a requested one replaces it.
+      if (auto) { state.seasonSlideshowAutoKeys?.delete(`${state.currentSave}:${kind}:${season}`); return false; }
+      closeAllModals();
+    }
+    const shown = window.SeasonSlideshow.present(response.slideshow);
+    if (shown && auto) {
+      // Opens once: recorded as soon as it is on screen, so a reload or a later sim does not bring it back.
+      const seen = await action("season_slideshow_seen", {...savePayload(), kind, season: response.slideshow?.season || season});
+      if (state.home?.save) state.home.save.season_slideshow = {pending: seen.pending, available: seen.available};
+    }
+    return shown;
+  } finally {
+    state.slideshowOpening = false;
+  }
+}
+
+function openLatestSeasonSlideshow(kind) {
+  const row = seasonSlideshowsAvailable().find(item => item.kind === kind);
+  openSeasonSlideshow(kind, row?.season || state.home?.save?.season).catch(error => showToast(error.message || "Could not open the slideshow.", true));
+}
+
+function maybeOpenSeasonSlideshow() {
+  const pending = state.home?.save?.season_slideshow?.pending;
+  if (!pending || !state.currentSave || state.slideshowOpening || window.SeasonSlideshow?.isOpen()) return;
+  // During a fantasy draft the game refuses the slideshow (a red message after the welcome); it opens afterwards.
+  if (String(state.home?.save?.phase || "") === "fantasy_draft") return;
+  if (state.modal || state.tutorial || state.simulationRunning || state.hydrating || state.multiplayer?.session) return;
+  if (firstRunDue()) return;   // the welcome first; it opens this when it ends
+  state.seasonSlideshowAutoKeys ||= new Set();
+  const key = `${state.currentSave}:${pending.kind}:${pending.season}`;
+  if (state.seasonSlideshowAutoKeys.has(key)) return;
+  state.seasonSlideshowAutoKeys.add(key);
+  openSeasonSlideshow(pending.kind, pending.season, {auto:true}).catch(error => showToast(error.message || "Could not open the slideshow.", true));
+}
+
+window.addEventListener("season-slideshow-closed", () => {
+  queueFirstRunTutorial();
+});
+
+function maybeCelebrateChampion() {
+  if (!state.home?.save?.postseason_exit_required || state.simulationRunning || state.hydrating || state.modal || state.tutorial) return;
+  const key = `nbaGmChampionCelebrated:${state.currentSave}:${state.home.save.season}`;
+  state.championCelebratedKeys ||= new Set();
+  if (state.championCelebratedKeys.has(key)) return;
+  try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key,'1'); } catch {}
+  state.championCelebratedKeys.add(key);
+  window.CardBoard?.open('phase-playoffs-bracket');
+  const champion = teamLabel(state.data.playoffs?.champion || state.home.save.playoff_champion_team_id);
+  const confettiColors = ['#bd922e','#e2c66c','#a74a51','#607f99','#f0e6ca'];
+  const confetti = Array.from({length:30},(_,index)=>{
+    const x=(index*37+11)%100;
+    const drift=(index*19)%65-32;
+    const spin=(index*53)%500-250;
+    return `<i class="champion-confetti-piece" style="--x:${x}%;--delay:${(index%9)*42}ms;--drift:${drift}px;--spin:${spin}deg;--confetti-color:${confettiColors[index%confettiColors.length]}"></i>`;
+  }).join('');
+  globalThis.GameSound?.play("champion");
+  state.modal = {kind:'champion',title:'NBA Champions',body:`<section class="champion-celebration"><div class="champion-confetti" aria-hidden="true">${confetti}</div><img class="champion-trophy" src="/assets/header-art/exports/trophy-press-ink.png" alt="Championship trophy"/><h2>${escapeHtml(dashboardTeamName(champion) || champion)}</h2><p>${escapeHtml(state.home.save.season)} NBA Champions</p><button type="button" class="ui-command" data-champion-bracket data-close-modal>View Bracket</button></section>`};
+  renderModal();
+}
+
+function tradeDeadlineDate() {
+  const current = String(state.home?.save?.current_date || "");
+  const startYear = Number(current.slice(0, 4)) - (Number(current.slice(5, 7)) < 7 ? 1 : 0);
+  return state.home?.trade_deadline?.date || `${startYear + 1}-02-05`;
+}
+
+function tradeDeadlineAcknowledgmentKey(deadline) {
+  const save = String(state.currentSave || "active-save");
+  return `nbaGmTradeDeadlineAcknowledged:${encodeURIComponent(save)}:${deadline}`;
+}
+
+function hasAcknowledgedTradeDeadline(deadline) {
+  if (state.tradeDeadlineAcknowledgedSave === state.currentSave
+      && state.tradeDeadlineAcknowledgedDate === deadline) return true;
+  try { return localStorage.getItem(tradeDeadlineAcknowledgmentKey(deadline)) === "1"; }
+  catch { return false; }
+}
+
+function acknowledgeTradeDeadline(deadline) {
+  if (!deadline) return;
+  state.tradeDeadlineAcknowledgedSave = state.currentSave;
+  state.tradeDeadlineAcknowledgedDate = deadline;
+  try { localStorage.setItem(tradeDeadlineAcknowledgmentKey(deadline), "1"); }
+  catch { /* Keep this session's confirmation if browser storage is unavailable. */ }
+}
+
+function tradeDeadlineCalendarNotice(month) {
+  const deadline = tradeDeadlineDate();
+  if (deadline.slice(0, 7) !== month) return "";
+  const today = state.home?.save?.current_date === deadline;
+  return `<div class="trade-deadline-calendar-notice"${today ? ' role="status"' : ""}><strong>Trade deadline${today ? " · Today" : ""}</strong><span>${escapeHtml(formatWrittenDate(deadline))}</span></div>`;
+}
+
+function showTradeDeadlinePrompt(checkpoint = {}, payload = {}) {
+  if (!checkpoint.date && state.modal?.kind === "tradeDeadline") return;
+  const deadline = checkpoint.date || tradeDeadlineDate();
+  if (hasAcknowledgedTradeDeadline(deadline)) return;
+  // Pages layout: no pause window. The sim has stopped on Home, whose list carries the deadline and whose button
+  // reads "Sim past the deadline".
+  if (firstRunLayout()) return landHomeForStop("The sim stopped: today is the trade deadline.");
+  const followingDay = new Date(`${deadline}T00:00:00Z`);
+  followingDay.setUTCDate(followingDay.getUTCDate() + 1);
+  const target = checkpoint.requested_to_date > deadline ? checkpoint.requested_to_date : followingDay.toISOString().slice(0, 10);
+  const resume = {...payload, to_date:target, next_event:false, checkpoint_days:payload.checkpoint_days || 31, trade_deadline_confirmed:deadline};
+  delete resume.days;
+  state.modal = {
+    kind:"tradeDeadline", title:"Trade Deadline", subtitle:"", deadlineResume:resume,
+    body:`<section class="trade-deadline-prompt"><strong class="trade-deadline-prompt-date">${escapeHtml(formatWrittenDate(deadline))}</strong><p>The sim is paused. This is the last day to trade before the deadline closes.</p><p>Enter the deadline to make deals, or continue simming to ${escapeHtml(formatWrittenDate(target))}.</p><div class="trade-deadline-prompt-actions"><button type="button" class="ui-command" data-enter-trade-deadline>Enter Trade Deadline</button><button type="button" class="ui-command" data-sim-through-deadline>Sim Through Deadline</button></div></section>`,
+  };
+  renderModal();
+}
+
+function postseasonBoundaryDate() {
+  const season = String(state.home?.save?.season || "");
+  const current = String(state.home?.save?.current_date || "");
+  const start = Number(season.slice(0, 4)) || (Number(current.slice(0, 4)) - (Number(current.slice(5, 7)) < 7 ? 1 : 0));
+  return `${start + 1}-04-13`;
+}
+
+function postseasonReviewKey(date) {
+  return `nbaGmPostseasonReviewed:${encodeURIComponent(state.currentSave || "active-save")}:${date}`;
+}
+
+function hasReviewedPostseason(date) {
+  if (state.postseasonReviewedSave === state.currentSave && state.postseasonReviewedDate === date) return true;
+  try { return localStorage.getItem(postseasonReviewKey(date)) === "1"; } catch { return false; }
+}
+
+// A stop the game makes by itself (pages layout): back to Home, one line saying why.
+function landHomeForStop(message) {
+  globalThis.CardPages?.landHome?.();
+  globalThis.GameSound?.play("must");
+  showToast(message);
+}
+
+function showPostseasonPrompt(checkpoint) {
+  if (firstRunLayout()) {
+    // Pages layout: Home shows the postseason and its button; the bracket has its own page.
+    state.postseasonReviewedSave = state.currentSave;
+    state.postseasonReviewedDate = checkpoint.date;
+    try { localStorage.setItem(postseasonReviewKey(checkpoint.date), "1"); } catch {}
+    return landHomeForStop("The regular season is over. The postseason is next.");
+  }
+  state.modal = {
+    kind:"postseason", title:"Regular Season Complete", subtitle:"", postseasonBoundary:checkpoint.date,
+    body:`<section class="trade-deadline-prompt"><strong class="trade-deadline-prompt-date">${escapeHtml(formatWrittenDate(state.home?.save?.current_date || checkpoint.date))}</strong><p>The regular season is over. The sim is paused before postseason games begin.</p><p>Review the bracket, including the play-in, then choose a sim command to continue.</p><div class="trade-deadline-prompt-actions"><button type="button" class="ui-command" data-review-postseason>Review Bracket</button></div></section>`,
+  };
+  renderModal();
+}
+
+async function ensureStartingFiveReadyForAdvance() {
+  const user = userTeam();
+  if (!user) return true;
+  let dash = state.data.statusDashboard;
+  if (!dash) {
+    dash = await action("team_dashboard", { ...savePayload(), team: user });
+    state.data.statusDashboard = dash;
+    if (state.view === "dashboard" && (!state.dashboardTeam || state.dashboardTeam === user)) {
+      state.data.dashboard = dash;
+    }
+  }
+
+  const rows = rosterRows(dash);
+  const saved = savedStartingFiveMap(rows, dash);
+  const savedComplete = startingMapComplete(saved);
+  const isUserDashboard =
+    state.view === "dashboard" &&
+    teamLabel((state.data.dashboard || dash || {}).team || state.dashboardTeam || user) === user;
+
+  if (isUserDashboard) {
+    ensureStartingDraft(rows);
+    if (!startingMapComplete(state.startingDraft)) {
+      await showStartingFiveAdvanceBlock("Set a complete Starting 5 before simming.");
+      return false;
+    }
+    if (startingDraftChanged(rows)) {
+      await showStartingFiveAdvanceBlock("Press Set to save your Starting 5 before simming.");
+      return false;
+    }
+  }
+
+  if (!savedComplete) {
+    await showStartingFiveAdvanceBlock("Set a complete Starting 5 before simming.");
+    return false;
+  }
+  return true;
+}
+
+async function showStartingFiveAdvanceBlock(message) {
+  state.view = "dashboard";
+  state.dashboardTeam = userTeam();
+  syncNavActive();
+  await ensureViewData(true);
+  render();
+  showToast(message, true);
+}
+
+function advanceToMilestone(kind) {
+  if (!state.currentSave) return showToast("Create or select a save first.", true);
+  const season = state.home?.save?.season || "";
+  const startYear = Number(String(season).slice(0, 4)) || Number(String(state.home?.save?.current_date || "").slice(0, 4)) || 2025;
+  const target = kind === "deadline" ? `${startYear + 1}-02-05` : `${startYear + 1}-04-15`;
+  return advance({ to_date: target, checkpoint_days: 31 });
+}
+

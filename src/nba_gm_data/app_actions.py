@@ -44,6 +44,7 @@ from .ingest import build_universe, enrich_player_external_metadata, load_player
 from .history_store import active_season_floor, load_history_records, validate_save_components
 from .save_locking import save_lock
 from .simulation_progress import simulation_stop_requested
+from .sim_watch import INJURY_STOP_CHOICES, injury_stops
 from .save_recovery import (
     MAX_ARCHIVE_BYTES, create_export, ensure_new_save_path, previous_backup_path,
     recover_previous_save, restore_export,
@@ -287,7 +288,7 @@ def dispatch_app_action(
             with action_runtime_scope():
                 result = dispatch_save_action(action, payload, root_path, data, save_path)
             return result
-    if action in {"dashboard_snapshot", "team_assets", "player_card", "prospect_card", "coach_card", "free_agency_room", "team_wants"}:
+    if action in {"dashboard_snapshot", "team_assets", "player_card", "prospect_card", "coach_card", "free_agency_room", "team_wants", "sim_recap"}:
         with save_lock(save_path):
             return dispatch_save_action(action, payload, root_path, data, save_path)
     return dispatch_save_action(action, payload, root_path, data, save_path)
@@ -456,6 +457,7 @@ def runtime_status(root: Path, save_dir: Path) -> dict[str, Any]:
                 "contract_talks_quote",
                 "narrative_settings",
                 "advance_save",
+                "sim_recap",
                 "apply_trade",
                 "process_ai_actions",
                 "update_game_settings",
@@ -624,6 +626,10 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return trade_team_impact_payload(canonical, save_path, payload)
     if action == "home_storylines":
         return home_storylines_payload(canonical, save_path)
+    if action == "trade_history":  # TRADE-REGRADES: League > Trades
+        from .trade_report_cards import trade_history_payload; return trade_history_payload(canonical, load_save(save_path))
+    if action == "record_book":
+        return record_book_payload(canonical, save_path)
     if action == "player_outlook":
         return player_outlook_payload(canonical, save_path, str(payload.get("player_id") or ""))
     if action == "dashboard_trends":
@@ -1022,6 +1028,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return season_slideshow_seen_action(canonical, save_path, payload)
     if action == "advance_save":
         return advance_action(root, canonical, save_path, payload)
+    if action == "sim_recap":
+        return sim_recap_action(canonical, save_path, payload)
     if action == "process_ai_actions":
         return process_ai_actions(canonical, save_path, seed=int(payload.get("seed") or 1), execute=bool(payload.get("execute", True)), limit=int(payload.get("limit") or 30))
     if action == "apply_trade":
@@ -1412,6 +1420,7 @@ def league_activity_payload(canonical: dict[str, Any], save_path: Path, prepared
             groups = [{"team": team_label(tid), "team_name": teams.get(str(tid), {}).get("name") or team_label(tid), "subjects": subjects}]
         event["activity_groups"] = groups
         event["activity_headline"], event["activity_comments"] = league_activity_copy(event)
+    from .trade_report_cards import attach_report_cards; attach_report_cards(save, feed.get("events", []), {tid: t.get("name") or tid for tid, t in teams.items()})
     feed["assistant_messages"] = assistant_gm_messages(active, save, feed)
     return feed
 
@@ -2239,6 +2248,11 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
         "salary_seasons": [{"season": season, "salary_millions": salary_by_year.get(season)} for season in salary_seasons],
         "cap_by_year": cap_by_year,
     }
+    # PLAYERS-AS-PEOPLE: a known public reputation (hand-set personalities only; the traits themselves stay hidden).
+    from .player_people import personality
+    result["reputation"] = personality(player_id)["reputation"]
+    from .player_people import mood_summary
+    result["mood"] = mood_summary(save, player_id)   # your own players only
     from .career_stats import career_record, player_career_seasons
     career = career_record(player)
     rookie = next((row for row in save.get("incoming_rookies", []) if row.get("player_id") == player_id), {})
@@ -2723,6 +2737,30 @@ def player_outlook_payload(canonical: dict[str, Any], save_path: Path, player_id
     if player is None or not player.get("team_id") or player.get("_inactive_player"):
         return {"player_id": player_id, "start_season": start, "projection": []}
     return {"player_id": player_id, "start_season": start, "projection": ability_projection(active, player, start, start + 5)}
+
+
+def record_book_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    """Display only (League > Record Book): champions, award winners, franchise records, league single-season
+    records and the user's résumé, read from the save's finished seasons (record_book.py). Nothing is saved."""
+    from .record_book import build_record_book
+
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    book = build_record_book(save, list(canonical.get("teams") or []), save_path)
+    # Every person in the book with a picture: real players (retired ones too), made-up players and coaches. Read
+    # straight from the universe and the save: building the save's league would take seconds on a long career.
+    from .faces import save_staff_people
+
+    people = [*canonical.get("players", []), *(save.get("generated_players") or []), *save_staff_people(save)]
+    faces = {str(person.get("id")): person.get("headshot_url") for person in people if person.get("id") and person.get("headshot_url")}
+    shown: set[str] = set()
+    for row in book["awards"]:
+        shown.add(str(row.get("id") or ""))
+    for row in book["league"]["player_seasons"]:
+        shown.add(row["player_id"])
+    for franchise in book["franchises"]:
+        shown.update(row["player_id"] for row in franchise["career_leaders"] + franchise["season_leaders"])
+    book["faces"] = {person_id: faces[person_id] for person_id in sorted(shown) if person_id in faces}
+    return book
 
 
 def home_storylines_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
@@ -6796,6 +6834,22 @@ def season_slideshow_seen_action(canonical: dict[str, Any], save_path: Path, pay
     return {"status": "seen", "available": available_slideshows(save), "pending": pending_slideshow(save)}
 
 
+def sim_recap_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """The recap of a sim step that just ended (sim_recap.py). Read-only; asked for once, when the step ends."""
+    from .sim_recap import build_sim_recap
+
+    from_date, through_date = str(payload.get("from_date") or "")[:10], str(payload.get("through_date") or "")[:10]
+    try:
+        date.fromisoformat(from_date), date.fromisoformat(through_date)
+    except ValueError as exc:
+        raise AppActionError("The recap needs the first and last day of the stretch.") from exc
+    context = dashboard_read_context(canonical, save_path)
+    save = context["save"]
+    if not (save.get("game_settings") or {}).get("sim_recap", True):
+        return {"recap": None}
+    return {"recap": build_sim_recap(context["active"], save, save_path, from_date, through_date)}
+
+
 def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     prepared_save = copy_plain(normalized_read_save(canonical, save_path)) if save_path.exists() else None
     saved_seed = (prepared_save or {}).get("meta", {}).get("seed")
@@ -6933,6 +6987,9 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
         # Retain the lightweight seam used by callers that supply their own
         # persistence layer or a mocked advancement backend.
         return {"status": "stopped" if result.get("status") == "stopped" else "advanced", "result": result, "home": home_payload(root, canonical, save_path)}
+    if result.get("status") == "stopped":
+        # Stopped on the way there (the Stop button or a hurt player): the deadline or boundary ahead is not reached.
+        deadline_stop = option_stop = postseason_stop = None
     status = ("stopped" if result.get("status") == "stopped" else "trade_deadline" if deadline_stop
               else "rookie_option_deadline" if option_stop else "postseason" if postseason_stop else "advanced")
     from .save_recovery import headless_run
@@ -6947,7 +7004,8 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
         {"leader_limit": 9, "prospect_limit": 8},
     )
     return {"status": status, "trade_deadline_checkpoint": deadline_stop, "postseason_checkpoint": postseason_stop,
-            "rookie_option_checkpoint": option_stop, "result": result, "home": snapshot["home"], "dashboard_snapshot": snapshot}
+            "rookie_option_checkpoint": option_stop, "result": result, "home": snapshot["home"], "dashboard_snapshot": snapshot,
+            "injury_stops": injury_stops()}
 
 
 def rookie_option_stop(canonical: dict[str, Any], save: dict[str, Any], current: str, target: str | None) -> dict[str, Any] | None:
@@ -6990,6 +7048,20 @@ def update_game_settings_action(canonical: dict[str, Any], save_path: Path, sett
     if "coach_rests_players" in settings:
         # Let the head coach rest the GM's players by the AI coaches' rule (back-to-backs, fatigue, age, late season).
         game_settings["coach_rests_players"] = bool(settings.get("coach_rests_players"))
+    if "players_speak_up" in settings:
+        # PLAYERS-AS-PEOPLE: off means your players keep their moods to themselves (no complaints or trade requests).
+        game_settings["players_speak_up"] = bool(settings.get("players_speak_up"))
+    if "sim_recap" in settings:
+        game_settings["sim_recap"] = bool(settings.get("sim_recap"))
+    if "injury_stop" in settings:
+        if settings.get("injury_stop") not in INJURY_STOP_CHOICES:
+            raise AppActionError("Choose off, your starters or your own list.")
+        game_settings["injury_stop"] = settings["injury_stop"]
+    if "injury_stop_player_ids" in settings:
+        chosen = settings.get("injury_stop_player_ids")
+        if not isinstance(chosen, list) or len(chosen) > 30 or not all(isinstance(value, str) for value in chosen):
+            raise AppActionError("The injury list is a list of your players.")
+        game_settings["injury_stop_player_ids"] = list(dict.fromkeys(chosen))
     current = save.get("state", {}).get("current_date")
     if current:
         save["state"]["legal_actions"] = save_legal_actions_for_date(save, current)

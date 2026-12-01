@@ -30,6 +30,7 @@ from typing import Any, Callable, Iterator
 from .health import add_box_score_fatigue, advance_development, simulate_health
 from .injury_model import injury_phrase
 from .simulation_progress import emit_progress, progress_listener_active, simulation_stop_requested
+from .sim_watch import report_new_offers, start_watching_offers, watch_new_injuries
 from .history_store import HISTORY_KEYS, SaveValidationError, archive_save_history, hydrate_save_history, load_history_records, validate_save_components
 from .save_locking import fsync_directory, save_lock
 from .narrative import (
@@ -175,6 +176,9 @@ def _create_league_save(
     opening_schedule = generate_future_schedule(root, CANONICAL_SEASON, season_start_year(CANONICAL_SEASON))
     mark_national_tv_safely(opening_schedule, canonical)
     start_date = new_career_start_date(opening_schedule)
+    # PLAYERS-AS-PEOPLE: the minutes each player expects for his level (player_people), refreshed monthly.
+    from .player_people import expected_minutes_by_player
+    people_expected = expected_minutes_by_player(canonical)
     save = {
         "version": SAVE_VERSION,
         "meta": {
@@ -249,7 +253,8 @@ def _create_league_save(
         "game_results": [],
         "team_records": initial_team_records(canonical),
         "team_morale": initial_team_morale(canonical),
-        "player_morale": initial_player_morale(canonical),
+        "player_morale": initial_player_morale(canonical, expected=people_expected),
+        "player_people": {"expected_minutes": people_expected, "expected_month": start_date[:7]},
         "rotation_recommendations": {},
         "rotation_overrides": {},
         "starting_lineups": {},
@@ -2300,6 +2305,7 @@ def advance_save(
     applied_count = 0
     signing_count = 0
     stopped = False
+    start_watching_offers(save)
     if save.get("state", {}).get("phase") in {"play_in", "playoffs"}:
         initialize_postseason(canonical, save, save_path, effective_seed)
         if not stop_before_postseason_games:
@@ -2350,6 +2356,7 @@ def advance_save(
         applied_count += day_result["ai_applied_count"]
         signing_count += day_result["inseason_free_agent_signings"]
         current = through_date
+        report_new_offers(save)
         if simulation_stop_requested() and current < target:
             target = current
             stopped = True
@@ -2716,6 +2723,13 @@ def advance_save_day(
     # as a contract change for the rest of the day's work).
     from .contract_talks import daily_update as contract_talks_day
     contract_talks_day(canonical, save, target)
+    # PLAYERS-AS-PEOPLE: once a month, the minutes each player expects for his level, and the AI trade-pressure list
+    # without the players whose reason for being on it has passed.
+    from .player_people import monthly_moods, prune_trade_pressure, refresh_expectations
+    people_league = runtime_canonical if runtime_canonical is not None else canonical
+    refresh_expectations(people_league, save, target)
+    prune_trade_pressure(people_league, save, target)
+    monthly_moods(people_league, save, target)   # the month's mood check: complaints and trade requests
     if save["state"]["phase"] in {"regular_season", "preseason"} and target[5:] in ROOKIE_OPTION_WINDOW:
         # FA-REAL slice 2: AI teams decide rookie-scale options on their deadline (October 31 or the next weekday);
         # the user's undecided ones lapse the day after it.
@@ -5046,6 +5060,7 @@ def complete_offseason_and_rollover(
         "development_months": sorted(save.get("applied_development_months", [])),
     }
     save.setdefault("season_history", []).append(history_entry)
+    from .trade_report_cards import season_review; season_review(canonical, save, save_path, current_season)  # TRADE-REGRADES
     # Review the completed season before its records and staff change limits reset.
     staff_recommendations = offseason_coaching_recommendations(canonical, save)
     apply_ai_staff_recommendations(canonical, save, {"recommendations": staff_recommendations}, seed)
@@ -5221,6 +5236,7 @@ def team_dashboard(
         should_write = should_write or previous_rotation_overrides != (save.get("rotation_overrides") or {})
         should_write = should_write or previous_rotation_locks != (save.get("rotation_locked_player_ids") or {})
     team = resolve_team(canonical, team_query)
+    from .player_people import mood_summary as people_mood_summary, open_concerns as people_open_concerns
     active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
     # Dashboard snapshots pass an already enriched active universe, but direct
     # dashboard refreshes (including rotation edits) start from canonical_with_save,
@@ -5335,10 +5351,13 @@ def team_dashboard(
         "legal_actions": current_legal_actions,
         "extension_window_open": extension_window_open,
         "record": record,
+        # PLAYERS-AS-PEOPLE: how many of your players have said something and are not content (the to-do list).
+        "locker_room_open": people_open_concerns(save),
         "rotation": [
             {
                 "id": player["id"],
                 "name": player["name"],
+                "mood": people_mood_summary(save, player["id"]),
                 "headshot_url": player.get("headshot_url"),
                 "position": player.get("position"),
                 "age": player.get("display_age", player.get("age")),
@@ -5612,6 +5631,12 @@ def ensure_game_settings(save: dict[str, Any]) -> dict[str, Any]:
     settings.setdefault("press_conferences_enabled", False)
     # Off by default: the GM sets his own minutes, so his coach only suggests rest (the blue "zZ") unless allowed.
     settings.setdefault("coach_rests_players", False)
+    # PLAYERS-AS-PEOPLE: your players speak up (complaints, trade requests). On by default (user, 2026-11-30).
+    settings.setdefault("players_speak_up", True)
+    # AFTER-SIM-RECAP: the recap after a week or longer, and the players whose injury stops a sim (sim_watch.py).
+    settings.setdefault("sim_recap", True)
+    settings.setdefault("injury_stop", "starters")
+    settings.setdefault("injury_stop_player_ids", [])
     return settings
 
 
@@ -6366,6 +6391,7 @@ def merge_health_results(save: dict[str, Any], health: dict[str, Any], canonical
     record_rest_decisions(save, health.get("rest_decisions") or [])
     current_states = {state.get("player_id"): state for state in save.get("health_states", [])}
     seen = {event.get("id") for event in save.get("injury_events", [])}
+    added: list[dict[str, Any]] = []
     socialized = set(save.setdefault("socialized_injury_event_ids", []))
     for event in health.get("events", []):
         if event.get("id") not in seen:
@@ -6377,6 +6403,7 @@ def merge_health_results(save: dict[str, Any], health: dict[str, Any], canonical
                 event.setdefault("health_risk", valuation["health_risk"])
             save.setdefault("injury_events", []).append(event)
             seen.add(event.get("id"))
+            added.append(event)
             record_lasting_injury_effect(save, event)
         player = players.get(event.get("player_id"), {})
         player_name = player.get("name") or event.get("player_id") or "A player"
@@ -6418,6 +6445,7 @@ def merge_health_results(save: dict[str, Any], health: dict[str, Any], canonical
     add_return_from_injury_social(save, canonical or {}, previous_states, current_states)
     save["injury_events"] = sorted(save.get("injury_events", []), key=lambda item: item.get("id", ""))
     normalize_user_rotation_for_injuries(save, canonical or {})
+    watch_new_injuries(save, added, players)
 
 
 def normalize_user_rotation_for_injuries(save: dict[str, Any], canonical: dict[str, Any]) -> None:
@@ -9520,20 +9548,26 @@ def initial_team_morale(canonical: dict[str, Any]) -> dict[str, dict[str, float]
     return output
 
 
-def initial_player_morale(canonical: dict[str, Any]) -> dict[str, dict[str, float]]:
+def initial_player_morale(canonical: dict[str, Any], expected: dict[str, float] | None = None) -> dict[str, dict[str, float]]:
+    """Opening morale. Role satisfaction comes from the coach's projected minutes against the minutes his level earns
+    (player_people.role_target; PLAYERS-AS-PEOPLE), or from the old minutes steps for a player with no expectation."""
+    from .player_people import role_target
     team_morale = initial_team_morale(canonical)
     output = {}
     for player in canonical.get("players", []):
         minutes = display_minutes_projection(player)
         team_base = team_morale.get(player.get("team_id"), {}).get("overall", 54.0)
-        role = 60.0 if minutes >= 28 else 56.0 if minutes >= 18 else 51.0 if minutes >= 10 else 46.0
         age = float(player.get("age") or 27.0)
+        if expected is not None and player["id"] in expected:
+            role = role_target(minutes, expected[player["id"]])
+        else:
+            role = 60.0 if minutes >= 28 else 56.0 if minutes >= 18 else 51.0 if minutes >= 10 else 46.0
+            if age >= 34 and minutes < 16:
+                role -= 2.5
         contract = 55.0 + deterministic_small(player["id"], "contract") * 6.0
-        if age >= 34 and minutes < 16:
-            role -= 2.5
         output[player["id"]] = {
             "overall": round(clamp(team_base * 0.55 + role * 0.35 + 6.0 + deterministic_small(player["id"], "overall") * 3.0, 35, 78), 2),
-            "role_satisfaction": round(clamp(role + deterministic_small(player["id"], "role") * 5.5, 30, 82), 2),
+            "role_satisfaction": round(clamp(role + deterministic_small(player["id"], "role") * 5.5, 24, 82), 2),
             "team_confidence": round(clamp(team_base + deterministic_small(player["id"], "team") * 4.0, 32, 82), 2),
             "contract_satisfaction": round(clamp(contract, 30, 82), 2),
         }
@@ -9579,10 +9613,14 @@ def update_player_game_morale(save: dict[str, Any], line: dict[str, Any], won: b
     minutes = float(line.get("minutes") or 0.0)
     points = float(line.get("points") or 0.0)
     delta = (0.28 if won else -0.22) + min(0.35, margin / 70.0) * (1 if won else -1)
-    role_delta = 0.08 if minutes >= 18 else -0.04 if minutes <= 8 else 0.0
     scoring_delta = clamp((points - minutes * 0.34) / 120.0, -0.12, 0.18)
-    morale["overall"] = round(clamp(float(morale.get("overall", 56.0)) + delta + scoring_delta, 0, 100), 2)
-    morale["role_satisfaction"] = round(clamp(float(morale.get("role_satisfaction", 55.0)) + role_delta, 0, 100), 2)
+    # PLAYERS-AS-PEOPLE: his role moves toward what tonight's minutes mean against the minutes his level earns.
+    from .player_people import OVERALL_PER_ROLE, game_role_update
+    role_change = game_role_update(save, morale, player_id, minutes)
+    if role_change == 0.0 and (save.get("player_people") or {}).get("expected_minutes") is None:
+        role_delta = 0.08 if minutes >= 18 else -0.04 if minutes <= 8 else 0.0   # a save made before PLAYERS-AS-PEOPLE
+        morale["role_satisfaction"] = round(clamp(float(morale.get("role_satisfaction", 55.0)) + role_delta, 0, 100), 2)
+    morale["overall"] = round(clamp(float(morale.get("overall", 56.0)) + delta + scoring_delta + OVERALL_PER_ROLE * role_change, 0, 100), 2)
     morale["team_confidence"] = round(clamp(float(morale.get("team_confidence", 55.0)) + delta * 0.72, 0, 100), 2)
 
 
@@ -10451,7 +10489,14 @@ AWARD_LABELS = {
     "ALL_NBA_1": "All-NBA First Team",
     "ALL_NBA_2": "All-NBA Second Team",
     "ALL_NBA_3": "All-NBA Third Team",
+    "COY": "Coach of the Year",
+    "ALL_DEF_1": "All-Defensive First Team",
+    "ALL_DEF_2": "All-Defensive Second Team",
+    "ALL_ROOKIE_1": "All-Rookie First Team",
+    "ALL_ROOKIE_2": "All-Rookie Second Team",
 }
+# Awards given to a group of players, by code prefix: each member is a separate record with its vote rank.
+TEAM_AWARD_PREFIXES = ("ALL_NBA", "ALL_DEF", "ALL_ROOKIE")
 AWARD_CRITERIA = {
     "MVP": "Scoring, playmaking and rebounding per game, the player's on-court value, his team's winning percentage and games played. 65-game rule.",
     "DPOY": "Defensive and rim-protection ratings, defensive effort and screen navigation, blocks and steals per game, team winning. 65-game rule.",
@@ -10460,7 +10505,15 @@ AWARD_CRITERIA = {
     "MIP": "The largest rise in production per game (points + 0.4 x rebounds + 0.7 x assists + steals + 0.7 x blocks) over last season, which needs 25+ games last season and 10+ production per game now. 65-game rule.",
     "FMVP": "The champion's player with the highest total Game Score across the NBA Finals (points, shooting efficiency, rebounds, assists, steals, blocks and turnovers; fouls are not recorded).",
     "ALL_NBA": "Fifteen players, no positions (as in the real vote since 2024), ranked by the same score as MVP: First Team 1-5, Second 6-10, Third 11-15. 65-game rule.",
+    "COY": "The head coach whose team most beat the wins expected of its healthy roster before the season (allowing for injuries to its best players), with credit for a winning record and for improving on last season. He must have run the team from the start of the season.",
+    "ALL_DEF": "Ten players, no positions (as in the real vote since 2024): defensive ratings, with a big man judged on rim protection and a guard or wing on containing his man and getting through screens, plus effort, blocks and steals per game, minutes and team winning. First Team 1-5, Second 6-10. 65-game rule.",
+    "ALL_ROOKIE": "Ten first-season players, no positions, ranked by the Rookie of the Year score: First Team 1-5, Second 6-10. 35 games and 650 minutes are needed.",
 }
+
+
+def award_base_code(award: str) -> str:
+    """The criteria key for an award code: a team award's code without its team number (ALL_DEF_2 -> ALL_DEF)."""
+    return next((prefix for prefix in TEAM_AWARD_PREFIXES if str(award).startswith(prefix + "_")), str(award))
 
 
 def award_qualifying_games(totals: dict[str, Any]) -> int:
@@ -10556,6 +10609,10 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
                 "rim_deterrence": float(attrs.get("rim_deterrence") or 50.0),
                 "def_effort": float(attrs.get("def_effort") or 50.0),
                 "screen_nav": float(attrs.get("screen_nav") or 50.0),
+                "steal": float(attrs.get("steal") or 50.0),
+                "block": float(attrs.get("block") or 50.0),
+                "lateral_agility": float(attrs.get("lateral_agility") or 50.0),
+                "scheme_iq": float(attrs.get("scheme_iq") or 50.0),
                 "win_pct": round(win_pct, 3),
                 "rookie": is_rookie_for_awards(player, season, save),
             }
@@ -10589,6 +10646,23 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
         return (row["points_per_game"] * 1.25 + row["assists_per_game"] * 1.08 + row["rebounds_per_game"] * 0.66 + row["overall"] * 0.42
                 + row["win_pct"] * 17.0 + min(5.0, row["games"] / 14.0) + small_noise(row["player_id"], "MVP"))
 
+    def all_defense_score(row: dict[str, Any]) -> float:
+        # MISSING-AWARDS: positionless, like the real vote since 2024, yet not ten centres. Each player is judged on
+        # the defensive job he does: a big on rim protection and blocking, a guard or wing on staying in front,
+        # getting through screens and taking the ball. The better of the two counts most, so an elite stopper at
+        # either end of the floor can make it. Minutes matter (voters pick starters who defend the best players).
+        interior = row["rim_deterrence"] * 0.62 + row["block"] * 0.38
+        perimeter = row["lateral_agility"] * 0.36 + row["screen_nav"] * 0.32 + row["steal"] * 0.32
+        role = max(interior, perimeter) * 0.75 + min(interior, perimeter) * 0.25
+        return (row["defense"] * 0.45 + role * 0.55 + row["def_effort"] * 0.18 + row["scheme_iq"] * 0.08
+                + min(row["blocks_per_game"], 3.5) * 1.6 + min(row["steals_per_game"], 2.2) * 2.2
+                + min(row["minutes_per_game"], 34.0) * 0.25 + row["win_pct"] * 5.0
+                + small_noise(row["player_id"], "ALL_DEF"))
+
+    def rookie_score(row: dict[str, Any]) -> float:
+        return (row["points_per_game"] * 1.18 + row["assists_per_game"] * 0.92 + row["rebounds_per_game"] * 0.72 + row["overall"] * 0.48
+                + row["minutes_per_game"] * 0.18 + small_noise(row["player_id"], "ROTY"))
+
     def sixth_man_score(row: dict[str, Any]) -> float:
         return (row["points_per_game"] * 1.0 + row["assists_per_game"] * 0.5 + row["rebounds_per_game"] * 0.4 + row["overall"] * 0.25
                 + row["win_pct"] * 6.0 + small_noise(row["player_id"], "SMOY"))
@@ -10599,8 +10673,7 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
     eligible = [row for row in candidates if row["eligible"]]
     pools = {
         "MVP": (eligible, mvp_score),
-        "ROTY": ([row for row in candidates if row["rookie"]],
-                 lambda row: row["points_per_game"] * 1.18 + row["assists_per_game"] * 0.92 + row["rebounds_per_game"] * 0.72 + row["overall"] * 0.48 + row["minutes_per_game"] * 0.18 + small_noise(row["player_id"], "ROTY")),
+        "ROTY": ([row for row in candidates if row["rookie"]], rookie_score),
         "DPOY": (eligible, dpoy_score),
         "SMOY": ([row for row in eligible if row["bench_known"] and row["bench_games"] > row["top_minutes_games"]], sixth_man_score),
         "MIP": ([row for row in eligible if row["previous_production"] is not None and row["previous_games"] >= 25 and row["production"] >= 10.0
@@ -10609,7 +10682,7 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
     end_date = save.get("state", {}).get("current_date") or f"{season_end_year(season)}-06-30"
 
     def record(award_name: str, winner: dict[str, Any], score: float, *, record_id: str | None = None, extra: dict[str, Any] | None = None) -> dict[str, Any]:
-        base = award_name if not award_name.startswith("ALL_NBA") else "ALL_NBA"
+        base = award_base_code(award_name)
         return {
             "id": record_id or stable_id("league_award", season, award_name),
             "season": season,
@@ -10646,11 +10719,27 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
             extra = {"production": winner["production"], "previous_production": winner["previous_production"]}
         awards.append(record(award_name, winner, score_fn(winner), extra=extra))
         add_news(save, "award", f"{winner['player_name']} wins {AWARD_LABELS[award_name]} for {season} ({winner['team_abbrev']}).", date_value=end_date)
-    for index, row in enumerate(sorted(eligible, key=lambda row: (-mvp_score(row), row["player_id"]))[:15]):
-        team_no = index // 5 + 1
-        name = f"ALL_NBA_{team_no}"
-        awards.append(record(name, row, mvp_score(row), record_id=stable_id("league_award", season, name, row["player_id"]),
-                             extra={"vote_rank": index + 1}))
+    # Award teams of five, no positions: All-NBA (three teams), All-Defensive and All-Rookie (two each).
+    for prefix, pool, score_fn, team_count in (
+        ("ALL_NBA", eligible, mvp_score, 3),
+        ("ALL_DEF", eligible, all_defense_score, 2),
+        ("ALL_ROOKIE", [row for row in candidates if row["rookie"]], rookie_score, 2),
+    ):
+        ranked = sorted(pool, key=lambda row: (-score_fn(row), row["player_id"]))
+        if prefix == "ALL_DEF":
+            # The Defensive Player of the Year is always on the First Team (as in every real vote).
+            dpoy_id = next((award["player_id"] for award in awards if award["award"] == "DPOY"), None)
+            at = next((index for index, row in enumerate(ranked) if row["player_id"] == dpoy_id), None)
+            if at is not None and at >= 5:
+                ranked.insert(4, ranked.pop(at))
+        for index, row in enumerate(ranked[:5 * team_count]):
+            name = f"{prefix}_{index // 5 + 1}"
+            awards.append(record(name, row, score_fn(row), record_id=stable_id("league_award", season, name, row["player_id"]),
+                                 extra={"vote_rank": index + 1}))
+    coach = coach_of_the_year_award(active, save, season, seed)
+    if coach:
+        awards.append(coach)
+        add_news(save, "award", f"{coach['coach_name']} wins Coach of the Year for {season} ({coach['team_abbrev']}).", date_value=end_date)
     finals = save.get("finals_mvp") or {}
     if finals.get("player_id") and str(finals.get("season") or season) == season:
         totals = stats.get(finals["player_id"], {})
@@ -10668,6 +10757,87 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
         key=lambda item: (item.get("season", ""), item.get("award", ""), int(item.get("vote_rank") or 0)),
     )
     return awards
+
+
+def previous_season_wins(active: dict[str, Any], save: dict[str, Any], season: str) -> dict[str, float]:
+    """Each team's wins per 82 games in the season before `season`: the save's own history, or for a new save's
+    first season the real 2025-26 records."""
+    previous = next((item for item in reversed(save.get("season_history", []) or [])
+                     if str(item.get("season") or "") < season and item.get("team_records")), None)
+    out: dict[str, float] = {}
+    if previous:
+        for team_id, record in (previous.get("team_records") or {}).items():
+            games = int(record.get("wins") or 0) + int(record.get("losses") or 0)
+            if games:
+                out[team_id] = 82.0 * int(record.get("wins") or 0) / games
+        return out
+    if season != CANONICAL_SEASON:
+        return out
+    from .season_slides import real_season_summary
+
+    team_ids = {str(team.get("abbrev") or "").upper(): team["id"] for team in active.get("teams", [])}
+    for abbrev, record in (real_season_summary().get("teams") or {}).items():
+        games = int(record.get("wins") or 0) + int(record.get("losses") or 0)
+        if games and str(abbrev).upper() in team_ids:
+            out[team_ids[str(abbrev).upper()]] = 82.0 * int(record.get("wins") or 0) / games
+    return out
+
+
+def coach_of_the_year_award(active: dict[str, Any], save: dict[str, Any], season: str, seed: int = 1) -> dict[str, Any] | None:
+    """MISSING-AWARDS: the head coach whose team most beat what its roster was expected to do. Real voters reward
+    three things, and recent winners show all three (Atkinson 2025: 64 wins, 16 more than the year before;
+    Daigneault 2024: 57 wins from a 40-win team; Mike Brown 2023: 48 wins from a team expected to miss the playoffs):
+    wins above the preseason expectation (allowing for injuries to the team's best players, as when coaches are
+    reviewed), a winning record, and improvement on last season. A coach hired after the season began is not eligible."""
+    from .coach_review import lost_wins_by_team, team_review
+    from .staff_lifecycle import staff_person_id
+
+    expectations = (save.get("staff_preseason_expectations") or {}).get(season) or {}
+    records = save.get("team_records") or {}
+    teams = {team["id"]: team for team in active.get("teams", [])}
+    previous = previous_season_wins(active, save, season)
+    losses_by_team = lost_wins_by_team(save)
+    opener = f"{season_start_year(season)}-10-21"
+    rows = []
+    for head in save.get("staff_slots", []) or []:
+        team_id = head.get("team_id")
+        if head.get("slot") != "head_coach" or team_id not in records or team_id not in teams:
+            continue
+        if str(head.get("staff_hired_on") or "")[:10] > opener:
+            continue
+        review = team_review(active, save, team_id, float(expectations.get(team_id, 0.5)), losses_by_team)
+        if not review or review["games"] < 50:
+            continue
+        wins_82 = 82.0 * review["wins"] / review["games"]
+        before = previous.get(team_id)
+        improvement = wins_82 - before if before is not None else 0.0
+        digest = hashlib.sha256(f"{seed}:{season}:COY:{team_id}".encode("utf-8")).hexdigest()
+        noise = (int(digest[:8], 16) / 0xFFFFFFFF - 0.5) * 1.5
+        score = review["gap"] + (wins_82 - 41.0) * 0.45 + improvement * 0.30 + noise
+        rows.append((score, team_id, head, review, before))
+    if not rows:
+        return None
+    score, team_id, head, review, before = max(rows, key=lambda row: (row[0], row[1]))
+    return {
+        "id": stable_id("league_award", season, "COY"),
+        "season": season,
+        "award": "COY",
+        "label": AWARD_LABELS["COY"],
+        "player_id": None,
+        "coach_id": staff_person_id(head),
+        "coach_name": head.get("name"),
+        "coach_headshot_url": head.get("headshot_url"),
+        "team_id": team_id,
+        "team_abbrev": teams[team_id].get("abbrev"),
+        "score": round(score, 3),
+        "wins": review["wins"],
+        "losses": review["losses"],
+        "expected_wins": review["expected_wins"],
+        "wins_above_expected": review["gap"],
+        "previous_wins": round(before, 1) if before is not None else None,
+        "criteria": AWARD_CRITERIA["COY"],
+        "notes": "Coach of the Year vote proxy: wins per 82 games above the roster's injury-adjusted expectation, the team's record and its improvement on last season.",
+    }
 
 
 def is_rookie_for_awards(player: dict[str, Any], season: str, save: dict[str, Any] | None = None) -> bool:

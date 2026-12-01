@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const crypto = require('node:crypto');
 
 const gui = path.join(__dirname, '../src/nba_gm_data/gui');
-const app = fs.readFileSync(path.join(gui, 'app.js'), 'utf8');
+const app = require('./app_source.cjs')();
 const html = fs.readFileSync(path.join(gui, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(gui, 'startup.css'), 'utf8');
 const player = fs.readFileSync(path.join(gui, 'startup-video.js'), 'utf8');
