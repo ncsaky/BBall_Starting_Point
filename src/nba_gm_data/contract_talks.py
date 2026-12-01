@@ -1555,6 +1555,10 @@ def contract_promises_view(save: dict[str, Any], team_id: str) -> dict[str, dict
             row["no_trade_until"] = promise.get("until")
         elif promise.get("kind") == "minutes":
             row["minutes"] = promise.get("minutes")
+    # PLAYERS-AS-PEOPLE: promises made in a conversation with an unhappy player (starting spot, talks by a date, ...).
+    from .player_talks import promise_lines_for_marks
+    for player_id, lines in promise_lines_for_marks(save, team_id).items():
+        out.setdefault(player_id, {"no_trade_until": None, "minutes": None})["lines"] = lines
     return out
 
 

@@ -2727,6 +2727,8 @@ def advance_save_day(
     refresh_expectations(people_league, save, target)
     prune_trade_pressure(people_league, save, target)
     monthly_moods(people_league, save, target)   # the month's mood check: complaints and trade requests
+    from .player_talks import promise_day as people_promise_day
+    people_promise_day(people_league, save, target)   # promises made in a conversation: kept or broken
     if save["state"]["phase"] in {"regular_season", "preseason"} and target[5:] in ROOKIE_OPTION_WINDOW:
         # FA-REAL slice 2: AI teams decide rookie-scale options on their deadline (October 31 or the next weekday);
         # the user's undecided ones lapse the day after it.

@@ -470,6 +470,10 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
             moves.append({"player_id": player_id, "team_id": team_id, "from": stage, "to": new, "concern": row.get("concern"),
                           "public": False, "human": human, "date": day, "kind": "calmer"})
             continue
+        if row.get("waiting") and any(p.get("id") == row["waiting"] and p.get("status") == "live"
+                                      for p in ((save.get("contract_talks") or {}).get("promises") or [])):
+            row["months"] = 0                 # he was promised something and waits to see it kept (player_talks)
+            continue
         if gap <= 0:
             row["months"] = 0
             continue
