@@ -8,7 +8,7 @@ const test = require('node:test');
 const vm = require('node:vm');
 
 const gui = path.join(__dirname, '../src/nba_gm_data/gui');
-const app = fs.readFileSync(path.join(gui, 'app.js'), 'utf8');
+const app = require('./app_source.cjs')();
 const slice = (from, to) => {
   const start = app.indexOf(from);
   const end = app.indexOf(to, start + 1);
@@ -97,7 +97,7 @@ test('extension page shows the engine numbers and no invented interest bars', ()
   assert.match(html, /Signs with you from/);
   assert.match(html, /\$19\.3M/);
   assert.match(html, /Market ask/);
-  assert.match(html, /Longest deal/);
+  assert.match(html, /Preferred length/);
   assert.match(html, /Will He Sign\?/);
   assert.match(html, /Cap Position With This Extension/);
   assert.match(html, /Tax room/); assert.match(html, /Hard-cap room/); assert.match(html, /Tax \/ payout/);

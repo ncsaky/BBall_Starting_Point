@@ -67,7 +67,7 @@ test('music is off by default, waits for a click, then plays, fades in, skips an
 });
 
 test('Settings > Sound has the music switch, its volume and Next track; the credits list names the tracks', () => {
-  const app = read('app.js');
+  const app = require('./app_source.cjs')();
   for (const hook of ['data-music-choice', 'data-music-volume', 'data-music-skip', 'data-music-track']) assert.ok(app.includes(hook), hook);
   assert.match(app, /fetch\("\/assets\/music\/tracks\.json"/);
   assert.match(app, />Photo and music credits<\/button>/);

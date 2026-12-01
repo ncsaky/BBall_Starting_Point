@@ -1,0 +1,661 @@
+/* app-trade-tiles.js: trade asset picking, deal tiles, offer and evaluation cards, staff and prospect card pieces. Split out of app.js (2026-11-30); loads after it, in index.html order. */
+function wireTradeAssetControls(root) {
+  wireTradePickTerms(root);
+  root.querySelectorAll("[data-asset-side]").forEach((button) => {
+    button.addEventListener("click", () => toggleAsset(button.dataset.assetSide, button.dataset.assetKind, button.dataset.assetId));
+  });
+  // A click anywhere on a list row adds or removes it (the name, contract details and controls keep their own clicks).
+  root.querySelectorAll("tr[data-trade-row]").forEach(row => row.addEventListener("click", event => {
+    if (event.target.closest("button, input, select, summary, details, a, label")) return;
+    row.querySelector("[data-asset-side]")?.click();
+  }));
+  root.querySelectorAll("[data-remove-side]").forEach((button) => {
+    button.addEventListener("click", () => removeAsset(button.dataset.removeSide, button.dataset.assetId));
+  });
+  // Round 8: the asset list scrolls again (the user allows it here), so no pages.
+  root.querySelectorAll("[data-asset-filter-side]").forEach((control) => {
+    const apply = value => { state.tradeAssetFilters ||= {}; state.tradeAssetFilters[control.dataset.assetFilterSide] = value || "all"; if (state.tradeAssetPages) state.tradeAssetPages[control.dataset.assetFilterSide] = 0; renderTradeRoom(); };
+    if (control.tagName === "SELECT") control.addEventListener("change", () => apply(control.value));
+    else control.addEventListener("click", () => apply(control.dataset.assetFilter));
+  });
+  root.querySelectorAll("th[data-trade-sort]").forEach((header) => {
+    const sort = () => {
+      const side = header.dataset.tradeSortSide, key = header.dataset.tradeSort;
+      state.tradeAssetSorts ||= {};
+      const current = state.tradeAssetSorts[side] || {key: "value", dir: "desc"};
+      state.tradeAssetSorts[side] = {key, dir: current.key === key ? (current.dir === "asc" ? "desc" : "asc") : TRADE_ASSET_ASCENDING.has(key) ? "asc" : "desc"};
+      if (state.tradeAssetPages) state.tradeAssetPages[side] = 0;
+      renderTradeRoom();
+    };
+    header.addEventListener("click", sort);
+    header.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); sort(); } });
+  });
+  root.querySelectorAll("[data-trade-destination]").forEach(select => select.addEventListener("change", () => {
+    state.tradeAssetRoutes ||= {};
+    state.tradeAssetRoutes[select.dataset.tradeDestination] = select.value;
+    state.tradeCandidate = null;
+    state.tradeIdentityPreview = null;
+    renderTradeRoom();
+  }));
+}
+
+function tradeCapStrip(cap) {
+  const payroll = Number(cap.salary_total_millions || 0);
+  const taxRoom = Number(cap.tax_space_millions || 0);
+  const hardRoom = Number(cap.hard_cap_space_millions || 0);
+  const limit = Math.max(1, payroll + Math.max(0, hardRoom));
+  const payrollWidth = clampNumber((payroll / limit) * 100, 5, 100);
+  return `
+    <div class="trade-cap-strip">
+      <div><span>Payroll</span><strong>${money(payroll)}</strong></div>
+      <div class="${taxRoom < 0 ? "negative" : "positive"}"><span>Tax room</span><strong>${signedMoney(taxRoom)}</strong></div>
+      <div class="${hardRoom < 0 ? "negative" : "positive"}"><span>Hard-cap room</span><strong>${signedMoney(hardRoom)}</strong></div>
+      <i><b style="width:${payrollWidth.toFixed(1)}%"></b></i>
+    </div>`;
+}
+
+function selectedTradeValue(items) {
+  return items.reduce((sum, item) => sum + Number(item.trade_value || 0), 0);
+}
+
+function selectedPackage(title, items, side, team, teamPayload = null) {
+  const total = selectedTradeValue(items);
+  return `
+    <section class="trade-selected-package ${teamPayload ? "trade-builder-package" : ""}" ${teamBrandStyle(team)}>
+      ${teamPayload ? `<header class="trade-package-builder-header">
+        ${tradeTeamHeading(team, teamPayload)}
+        <div class="trade-package-total"><span>${escapeHtml(title)}</span><strong>${total.toFixed(1)}</strong></div>
+      </header>` : `<header>
+        <div>${teamLogoSrc(team) ? `<img src="${escapeAttr(teamLogoSrc(team))}" alt="" />` : ""}<span>${escapeHtml(title)}</span></div>
+        <strong>${total.toFixed(1)}</strong>
+      </header>`}
+      <div class="trade-selected-list" data-trade-scroll="selected-${escapeAttr(side)}" tabindex="0" aria-label="${escapeAttr(title)}">
+        ${items.length ? tradeAssetTable(items, {removeSide:side, label:title, routeFrom:(state.tradeAdditionalTeams || []).length ? team : null}) : `<div class="trade-package-empty"><p>No assets selected</p></div>`}
+      </div>
+    </section>`;
+}
+
+function tradePackageBalance(outgoing, incoming, outgoingTeam, incomingTeam) {
+  const outValue = selectedTradeValue(outgoing);
+  const inValue = selectedTradeValue(incoming);
+  const maxValue = Math.max(1, outValue, inValue);
+  const delta = inValue - outValue;
+  return `
+    <div class="trade-package-balance">
+      <div class="trade-balance-labels"><span>${escapeHtml(outgoingTeam)} sends <b>${outValue.toFixed(1)}</b></span><strong class="${Math.abs(delta) < 5 ? "balanced" : delta > 0 ? "positive" : "negative"}">${delta >= 0 ? "+" : ""}${delta.toFixed(1)}</strong><span>${escapeHtml(incomingTeam)} sends <b>${inValue.toFixed(1)}</b></span></div>
+      <div class="trade-balance-track"><i class="outgoing" style="width:${(outValue / maxValue * 50).toFixed(1)}%"></i><b></b><i class="incoming" style="width:${(inValue / maxValue * 50).toFixed(1)}%"></i></div>
+      <small>Owner-context estimate · final evaluation includes fit, role, contract, and team direction</small>
+    </div>`;
+}
+
+function toggleAsset(side, kind, id) {
+  const source = tradeSidePayload(side);
+  const asset = (source.assets || []).find((item) => item.id === id && item.kind === kind);
+  if (!asset) return;
+  const list = selectedList(side);
+  const existing = list.findIndex((item) => item.id === id);
+  if (existing >= 0) list.splice(existing, 1);
+  else {
+    if (state.tradeTab === "finder" && list.length >= 2) return showToast("Trade Finder can search up to two assets at once.", true);
+    state.tradeFreshAsset = `${side}:${asset.kind}:${asset.id}`;
+    if (state.tradeTab !== "finder" && asset.kind === "pick" && globalThis.TradePickTerms?.eligible(asset)) state.tradePickTermsFor = asset.id;
+    list.push({
+      ...asset,
+      kind: asset.kind,
+      id: asset.id,
+      value: asset.value || asset.id,
+      label: asset.label || asset.name || asset.id,
+      trade_value: Number(asset.trade_value || 0),
+      position: asset.position || "",
+      season: asset.season,
+      round: asset.round,
+      original_team_id: asset.original_team_id,
+      original_team_abbrev: asset.original_team_abbrev,
+      original_team_ids: asset.original_team_ids || [],
+      original_team_abbrevs: asset.original_team_abbrevs || [],
+      protection_summary: asset.protection_summary,
+      condition_summary: asset.condition_summary,
+      salary_by_year: asset.salary_by_year || {},
+      ratings: asset.ratings || {},
+      overall: asset.ratings?.overall ?? asset.overall,
+    });
+  }
+  state.tradeCandidate = null;
+  pruneTradePickRules();
+  if (state.tradeTab === "finder") {
+    state.tradeResults = [];
+    state.tradeSearchCompleted = false;
+  }
+  renderTradeRoom();
+}
+
+function selectedList(side) {
+  if (String(side).startsWith("extra:")) {
+    state.tradeExtraSelections ||= {};
+    return state.tradeExtraSelections[String(side).slice(6)] ||= [];
+  }
+  return side === "from" ? state.selectedFrom : state.selectedTo;
+}
+
+function removeAsset(side, id) {
+  const list = selectedList(side);
+  const idx = list.findIndex((item) => item.id === id);
+  if (idx >= 0) list.splice(idx, 1);
+  pruneTradePickRules();
+  state.tradeCandidate = null;
+  if (state.tradeTab === "finder") {
+    state.tradeResults = [];
+    state.tradeSearchCompleted = false;
+  }
+  renderTradeRoom();
+}
+
+function assetSpec(asset) {
+  return { kind: asset.kind, value: asset.value || asset.id };
+}
+
+// The other side's answer, at a glance: a half-dial whose needle sits left of their price when the deal falls short
+// and right of it when it clears (the same value margin the engine decides on: what they get minus what they give,
+// plus strategy and their manager's lean, against the price this deal needs), one headline word and one short line.
+// Everything else (each team's numbers, counters, the assistant GM's read) sits behind Details.
+function tradeReadout(candidate) {
+  const dial = (score, tone, label) => {
+    const point = value => { const angle = Math.PI * (1 - value / 100); return [(90 + 70 * Math.cos(angle)).toFixed(1), (86 - 70 * Math.sin(angle)).toFixed(1)]; };
+    const arc = (from, to, cls) => { const [x1, y1] = point(from), [x2, y2] = point(to); return `<path class="${cls}" d="M${x1} ${y1} A70 70 0 0 1 ${x2} ${y2}" />`; };
+    const needle = score === null ? "" : `<g class="tr-dial-needle" style="--tr-needle:${(score * 1.8 - 90).toFixed(1)}deg"><line x1="90" y1="86" x2="90" y2="26" /><circle cx="90" cy="86" r="5" /></g>`;
+    return `<svg class="tr-dial is-${tone}" viewBox="0 0 180 96" role="img" aria-label="${escapeHtml(label)}">${arc(0, 33, "tr-dial-far")}${arc(33, 49.4, "tr-dial-near")}${arc(50.6, 100, "tr-dial-yes")}<line class="tr-dial-price" x1="90" y1="8" x2="90" y2="24" />${needle}</svg>`;
+  };
+  const marginOf = row => {
+    const notes = String(row.notes || "");
+    const read = pattern => { const match = notes.match(pattern); return match ? Number(match[1]) : null; };
+    const known = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+    const net = known(row.net_value) ?? read(/net\s+([+-]?\d+(?:\.\d+)?)/i);
+    const threshold = row.incoming_asset_value == null ? read(/threshold\s+([+-]?\d+(?:\.\d+)?)/i) ?? known(row.acceptance_threshold) : known(row.acceptance_threshold);
+    return net !== null && threshold !== null ? net - threshold : null;
+  };
+  if (!candidate) return `<div class="trade-evaluation-board tr-answer is-waiting" aria-live="polite">${dial(null, "waiting", "Not asked yet")}<strong class="tr-answer-word">Not asked yet</strong></div>`;
+  const legal = candidate.legality?.status || "unknown";
+  const userId = state.home?.save?.user_team?.id;
+  const partners = (candidate.evaluations || []).filter(row => row.perspective_team_id !== userId && teamLabel(row.perspective_team_id) !== userTeam());
+  const canApply = legal === "legal" && partners.length > 0 && partners.every(row => row.accepted);
+  const counter = canApply ? "" : tradeCounterOffer(candidate.counter_offer, candidate.counter_closed);
+  const hasCounter = !canApply && Boolean(candidate.counter_offer?.proposal && !candidate.counter_offer.proposal.transfers);
+  const margins = partners.map(marginOf).filter(value => value !== null);
+  const margin = margins.length ? Math.min(...margins) : null;
+  const score = margin === null ? (canApply ? 70 : legal === "legal" ? 30 : null) : Math.max(2, Math.min(98, 50 + margin * 4.5));
+  const tone = legal !== "legal" ? "blocked" : canApply ? "yes" : hasCounter ? "counter" : "no";
+  const word = legal !== "legal" ? "Not possible" : canApply ? (partners.length > 1 ? "All accept" : "Accepts") : hasCounter ? "Counters" : "Declines";
+  const issues = [...(candidate.legality?.issues || []), ...(candidate.legality?.manual_review || [])];
+  const reasons = partners.flatMap(row => row.decision_reasons || []);
+  const line = legal !== "legal" ? textValue(issues[0] || "A trade rule blocks this deal.")
+    : candidate.final_declined ? "Final offer declined."
+    : margin === null ? "" : !canApply && margin >= 0 && reasons.length ? textValue(reasons[0])
+    : `${Math.abs(margin).toFixed(1)} ${margin >= 0 ? "above" : "short of"} their price`;
+  const many = partners.length > 1 ? `<ul class="tr-answer-teams">${partners.map(row => { const m = marginOf(row); return `<li class="${row.accepted ? "is-yes" : "is-no"}"><b>${escapeHtml(row.team_abbrev || teamLabel(row.perspective_team_id))}</b><span>${row.accepted ? "Yes" : "No"}</span><em>${m === null ? "—" : `${m >= 0 ? "+" : "−"}${Math.abs(m).toFixed(1)}`}</em></li>`; }).join("")}</ul>` : "";
+  const details = [
+    tradeLegalityBadge(candidate),
+    tradeLegalityIssues(candidate),
+    candidate.final_declined ? `<div class="trade-counter-offer trade-legality-issues"><strong>Final offer declined:</strong> ${escapeHtml(textValue(candidate.final_declined))}</div>` : "",
+    candidate.partner_read ? frontOfficeReadMarkup(candidate.partner_read, "Your assistant GM's read") : "",
+  ].join("");
+  return `
+    <div class="trade-evaluation-board tr-answer is-${tone}${hasCounter ? " has-counter" : ""}" aria-live="polite">
+      ${dial(score, tone, word)}
+      <strong class="tr-answer-word">${escapeHtml(word)}</strong>
+      ${line ? `<span class="tr-answer-line">${escapeHtml(line)}</span>` : ""}
+      ${many}
+      ${candidate.market_competition?.text ? `<div class="trade-market-competition${candidate.market_competition.beaten ? " is-beaten" : ""}">${escapeHtml(textValue(candidate.market_competition.text))}</div>` : ""}
+      ${canApply ? `<button type="button" id="applyBuiltTrade" class="tr-button is-primary trade-execute-button">Accept Trade</button>` : ""}
+      ${counter}
+      ${details.trim() ? `<details class="tr-details"><summary>Details</summary>${details}</details>` : ""}
+    </div>`;
+}
+
+// Trade step 3: a partner that is a little short answers with a counter-offer. It is the exact deal the engine
+// executes on Accept (the evaluated candidate), so the full package each side sends is listed, not just the change.
+// Earlier counters in the same negotiation are listed above it; Edit loads it into the builder to answer it.
+function tradeCounterOffer(counter, closed) {
+  const earlier = (state.tradeCounterChain?.rounds || []).filter(row => row.text && row.package !== counter?.counter?.package);
+  const history = earlier.length ? `<details class="tr-details"><summary>Earlier rounds</summary><ol class="trade-counter-history">${earlier.map(row => `<li>Round ${escapeHtml(textValue(row.round))}: ${escapeHtml(textValue(row.text))}</li>`).join("")}</ol></details>` : "";
+  if (closed && !counter) return `<div class="trade-counter-offer trade-legality-issues">${history}<strong>No more counters:</strong> the partner has made its last counter-offer in this negotiation.</div>`;
+  if (!counter || !counter.proposal || counter.proposal.transfers) return "";
+  const proposal = counter.proposal;
+  const names = assets => (assets || []).map(asset => escapeHtml(textValue(asset.label || asset.name || asset.id))).join(", ") || "nothing";
+  const round = counter.counter?.rounds;
+  return `<div class="trade-counter-offer" aria-live="polite">
+      <p><strong>Counter-offer${round > 1 ? ` (round ${escapeHtml(textValue(round))})` : ""}:</strong> ${escapeHtml(textValue(counter.counter?.text || "The partner proposes a different package."))}${counter.counter?.last_round && !counter.counter?.final_offer ? " This is its last counter." : ""}</p>
+      <div class="tr-counter-actions"><button type="button" id="declineCounterTrade" class="tr-text-button">Decline</button><button type="button" id="editCounterTrade" class="tr-text-button">Edit</button><button type="button" id="acceptCounterTrade" class="tr-button is-primary trade-execute-button">Accept counter</button></div>
+      <details class="tr-details"><summary>Their package</summary><div class="tr-counter-package"><div>${escapeHtml(teamLabel(proposal.from_team_id))} sends: ${names(proposal.from_assets)}</div><div>${escapeHtml(teamLabel(proposal.to_team_id))} sends: ${names(proposal.to_assets)}</div></div></details>
+      ${history}
+    </div>`;
+}
+
+function tradeResultCards(results) {
+  if (!results.length) return state.tradeSearchCompleted
+    ? `<div class="trade-results-empty"><strong>No matching offers</strong><p>No legal, approved trades matched this package and team. Try another team or adjust the selected assets.</p></div>`
+    : `<div class="trade-results-empty"><strong>Select assets to find trades</strong><p>Choose up to two players or draft assets, then search. You can review each returned offer in the builder.</p></div>`;
+  return results.map((result, index) => tradeCandidateCard(result, index, "finder")).join("");
+}
+
+function playerSummaryRatings(player) {
+  const ratings = player.ratings || {};
+  const offenseParts = [ratings.shooting, ratings.creation, ratings.passing].filter(value => value != null && Number.isFinite(Number(value))).map(Number);
+  const header = player.inputs_profile?.header;
+  const values = header ? [["OVR", header.ovr], ["OFF", header.off], ["DEF", header.def]] : [
+    ["OVR", player.overall ?? ratings.overall],
+    ["OFF", player.offense ?? ratings.offense ?? (offenseParts.length ? offenseParts.reduce((sum,value) => sum + value, 0) / offenseParts.length : null)],
+    ["DEF", player.defense ?? ratings.defense],
+  ];
+  return `<span class="player-summary-ratings">${values.map(([label,value]) => `<span class="player-summary-rating"><small>${label}</small><span class="linked-rating assets-rating-bar player-rating-bar"><span>${value == null ? "—" : draftMetric(value)}</span><i>${value == null ? "" : `<b style="${playerRatingBarStyle(value)}"></b>`}</i></span></span>`).join("")}</span>`;
+}
+
+function tradeAssetContract(asset) {
+  const salaries = Object.entries(asset.salary_by_year || {}).filter(([, value]) => Number(value) > 0).sort(([a], [b]) => a.localeCompare(b));
+  if (!salaries.length && !asset.contract_terms?.length) return escapeHtml(asset.contract || "—");
+  const schedule = salaries.map(([season, amount]) => `${shortSeasonLabel(season)} ${money(amount)}`).join(" · ");
+  const terms = asset.contract_terms?.length ? asset.contract_terms : [{salary:Number(salaries[0][1])*1_000_000, years:salaries.length}];
+  const label = terms.map(term => `${money(Number(term.salary)/1_000_000)} × ${term.years}`).join(", ");
+  return `<span title="${escapeAttr(schedule)}">${escapeHtml(label)}</span>`;
+}
+
+function tradeKnownNumber(value) {
+  return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+}
+
+function tradeInsightPager(labels, page, key) {
+  return `<nav class="trade-insight-pager" aria-label="Trade detail pages"><strong>${escapeHtml(labels[page])}</strong><span>${page + 1} / ${labels.length}</span><button type="button" class="ui-command trade-icon-button" data-trade-insight-step="-1" data-trade-insight-key="${escapeAttr(key)}" data-trade-insight-count="${labels.length}" aria-label="Previous trade detail page" title="Previous page" ${page === 0 ? "disabled" : ""}>&larr;</button><button type="button" class="ui-command trade-icon-button" data-trade-insight-step="1" data-trade-insight-key="${escapeAttr(key)}" data-trade-insight-count="${labels.length}" aria-label="Next trade detail page" title="Next page" ${page === labels.length - 1 ? "disabled" : ""}>&rarr;</button></nav>`;
+}
+
+function wireTradeInsightPagers(root) {
+  root.querySelectorAll("[data-trade-insight-step]").forEach(button => button.addEventListener("click", () => {
+    const key = button.dataset.tradeInsightKey;
+    const current = key === "builder" ? state.tradeInsightPage || 0 : state.tradeOfferPages?.[key] || 0;
+    const page = Math.max(0, Math.min(Number(button.dataset.tradeInsightCount) - 1, current + Number(button.dataset.tradeInsightStep)));
+    if (key === "builder") state.tradeInsightPage = page;
+    else { state.tradeOfferPages ||= {}; state.tradeOfferPages[key] = page; }
+    if (state.modal?.kind === "tradeOffers") {
+      state.modal.body = tradeOffersModalBody(state.modal.offers || []);
+      renderModal();
+    } else if (state.modal?.kind === "tradeRoom") renderTradeRoom();
+    else renderOffers();
+    const selector = `[data-trade-insight-key="${CSS.escape(key)}"][data-trade-insight-step="${button.dataset.tradeInsightStep}"]`;
+    const target = els.modalRoot?.querySelector(selector) || els.content?.querySelector(selector);
+    (target?.disabled ? target.parentElement.querySelector("button:not(:disabled)") : target)?.focus({preventScroll:true});
+  }));
+}
+
+function tradeResponseEffect(result) {
+  const toast = typeof document !== "undefined" ? document.getElementById("toast") : null;
+  if (!toast) return;
+  toast.classList.remove("trade-response-accepted", "trade-response-declined");
+  void toast.offsetWidth;
+  toast.classList.add(`trade-response-${result}`);
+}
+
+function tradeIdentityContext() {
+  const participants = tradeWorkspaceParticipants();
+  const wanted = state.tradeIdentityTeam === "partner" ? "to" : state.tradeIdentityTeam === "user" ? "from" : state.tradeIdentityTeam || "from";
+  const participant = participants.find(row => row.side === wanted) || participants[0];
+  const players = participant.payload.players || [];
+  const outgoing = participant.selected;
+  const incoming = tradeReceivedAssets(participant.team,participants);
+  const team = participant.team;
+  const after = window.TradeProjection.afterRoster(players, outgoing, incoming);
+  const key = JSON.stringify([state.currentSave, state.home?.save?.current_date, team, players.map(row => [row.id,row.mpg,row.ratings,row.health]), outgoing.map(row => [row.kind,row.id]), incoming.map(row => [row.kind,row.id,row.mpg,row.ratings,row.health])]);
+  return {key,team,side:participant.side,players,after,changed:outgoing.some(row => row.kind === "player") || incoming.some(row => row.kind === "player")};
+}
+
+function tradeIdentityPage(options = {}) {
+  const context = tradeIdentityContext();
+  const preview = state.tradeIdentityPreview;
+  const toolbar = `<div class="trade-identity-toolbar"><div>${tradeWorkspaceParticipants().map(({side,team}) => `<button type="button" class="trade-identity-logo" data-trade-identity-team="${escapeAttr(side)}" aria-pressed="${context.side === side}" aria-label="${escapeAttr(team)}" title="${escapeAttr(team)}">${teamLogoSrc(team) ? `<img src="${escapeAttr(teamLogoSrc(team))}" alt="" />` : ""}<span>${escapeHtml(team)}</span></button>`).join("")}</div><span title="Illustrative minutes, not a saved rotation. Current injuries excluded; coaching, chemistry and lineups are not re-simulated.">Rotation-weighted projection · 240 minutes</span></div>`;
+  if (preview?.key !== context.key || preview.status === "loading") return `${toolbar}<div class="trade-identity-empty" role="status">Loading player spatial profiles${preview?.loaded != null ? ` · ${preview.loaded}/${preview.total}` : ""}</div>`;
+  if (preview.error) return `${toolbar}<div class="trade-identity-empty" role="status">${escapeHtml(preview.error)} <button type="button" class="ui-command" data-trade-identity-retry>Retry</button></div>`;
+  const before = window.TradeProjection.rotation(context.players);
+  const after = context.changed ? window.TradeProjection.rotation(context.after, true) : before;
+  if (!before || !after) return `${toolbar}<div class="trade-identity-empty">At least five available players are required for a 240-minute projection.</div>`;
+  const a = window.TradeProjection.combine(before, preview.profiles, `trade-${context.team}-before`);
+  const b = window.TradeProjection.combine(after, preview.profiles, `trade-${context.team}-after`);
+  if (!a || !b) return `${toolbar}<div class="trade-identity-empty">Complete spatial reference data is unavailable for this rotation.</div>`;
+  const beforeById = new Map(before.map(row => [row.id,row.minutes]));
+  // One pair of maps that fades from before to after and back (user, 2026-11-26: "have the heat fade from one to
+  // the other instead of having them one on top of the other"); the switch holds either one.
+  const fade = ["before", "after"].includes(state.tradeFade) ? state.tradeFade : "auto";
+  const fadeSwitch = `<div class="tr-fade-switch" role="group" aria-label="Which maps">${[["before", "Before"], ["auto", "Fade"], ["after", "After"]].map(([value, label]) => `<button type="button" data-trade-fade="${value}" aria-pressed="${fade === value}">${label}</button>`).join("")}</div>`;
+  return `${toolbar}<div class="trade-identity-fade" data-fade="${fade}">${fadeSwitch}<div class="trade-identity-comparison"><section class="is-before"><h4>Before the trade</h4>${spatialHeatmapMarkup(a,{compact:true})}</section><section class="is-after"><h4>After the trade</h4>${spatialHeatmapMarkup(b,{compact:true})}</section></div></div><details class="trade-inferred-minutes"${options.openMinutes ? " open" : ""}><summary>Minutes behind these maps</summary><table><thead><tr><th>Player</th><th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>${[...new Map([...before,...after].map(row => [row.id,row])).values()].map(row => { const old = beforeById.get(row.id) || 0; const next = after.find(item => item.id === row.id)?.minutes || 0; return `<tr><th>${escapeHtml(row.name || row.label)}</th><td>${old}</td><td>${next}</td><td>${next-old > 0 ? "+" : ""}${next-old}</td></tr>`; }).join("")}</tbody></table></details>`;
+}
+
+async function loadTradeIdentity(force = false) {
+  const context = tradeIdentityContext();
+  if (!force && state.tradeIdentityPreview?.key === context.key && state.tradeIdentityPreview.status !== "cancelled") return;
+  const players = [...new Map([...context.players,...context.after].map(row => [row.id,row])).values()];
+  const preview = {key:context.key,status:"loading",profiles:{},loaded:0,total:players.length};
+  state.tradeIdentityPreview = preview;
+  const save = state.currentSave;
+  try {
+    for (let index=0; index<players.length; index+=2) {
+      if (state.tradeIdentityPreview !== preview || save !== state.currentSave || state.modal?.kind !== "tradeRoom" || state.tradeView !== "effect") { preview.status = "cancelled"; return; }
+      const results = await Promise.all(players.slice(index,index+2).map(row => action("player_card", {...savePayload(),player_id:row.id})));
+      if (state.tradeIdentityPreview !== preview || save !== state.currentSave) return;
+      results.forEach((result,offset) => { preview.profiles[players[index+offset].id] = result.spatial_profile; preview.loaded++; });
+      const progress = els.modalRoot?.querySelector(".trade-identity-empty");
+      if (progress && state.tradeIdentityPreview === preview) progress.textContent = `Loading player spatial profiles · ${preview.loaded}/${preview.total}`;
+    }
+    preview.status = "ready";
+  } catch (error) { preview.status = "error"; preview.error = error.message || "Spatial preview could not be loaded."; }
+  if (state.tradeIdentityPreview === preview && state.modal?.kind === "tradeRoom" && state.tradeView === "effect") renderTradeRoom();
+}
+
+function tradeAssetTable(assets, options = {}) {
+  const control = options.side || options.removeSide;
+  const sortSide = options.sort && options.side ? options.side : "";
+  const head = (key, label, cls = "", title = "") => {
+    const sorted = sortSide && options.sort.key === key;
+    const sortAttrs = sortSide ? ` data-trade-sort="${key}" data-trade-sort-side="${escapeAttr(sortSide)}" tabindex="0"${sorted ? ` aria-sort="${options.sort.dir === "asc" ? "ascending" : "descending"}"` : ""}` : "";
+    return `<th class="${cls}${sorted ? " is-sorted" : ""}"${sortAttrs}${title ? ` title="${escapeAttr(title)}"` : ""}>${label}</th>`;
+  };
+  return `<table class="trade-ledger tr-table${options.routeFrom ? " is-routed" : ""}" data-no-sort aria-label="${escapeAttr(options.label || "Trade assets")}"${sortSide ? ` data-sorted-key="${escapeAttr(options.sort.key)}"` : ""}><thead><tr>${control ? '<th class="trade-ledger-control"><span class="sr-only">Select or remove</span></th>' : ""}${options.routeFrom ? '<th class="trade-ledger-route">Destination</th>' : ""}<th class="trade-ledger-portrait" aria-label="Portrait"></th>${head("name", "Player / asset", "tr-col-name")}${head("pos", "Pos", "tr-col-pos")}${head("age", "Age", "tr-col-age")}${head("height", "Ht", "tr-col-ht")}${head("roles", "Roles", "tr-col-roles")}${head("ovr", "OVR", "tr-col-rating")}${head("off", "OFF", "tr-col-rating")}${head("def", "DEF", "tr-col-rating")}${head("runway", "Runway", "tr-col-runway", "Growth runway: room this player has left to improve, from age, role and current level, on a 0-5 scale. Not a prediction of a future rating; 0 for most players 27 and older.")}${head("injury", "Injury risk", "tr-col-injury", "Model injury-risk index, not a probability. Most players score 1-4.")}${head("contract", "Contract", "tr-col-contract")}${head("value", "Value", "tr-col-value", "Listed trade value: what this asset is worth on the market before the receiving team's fit and role")}</tr></thead><tbody>${assets.map(asset => tradeAssetRow(asset, {...options, sortKey: sortSide ? options.sort.key : ""})).join("")}</tbody></table>`;
+}
+
+function tradeAssetRow(asset, {side, removeSide, routeFrom, sortKey = ""} = {}) {
+  const id = asset.id || asset.value || "";
+  const name = asset.name || asset.label || id || "Unknown";
+  const selected = side ? selectedList(side).some(item => item.id === id && item.kind === asset.kind) : false;
+  const cell = (key, cls, content, title = "") => `<td class="${cls}${sortKey === key ? " is-sorted" : ""}"${title ? ` title="${escapeAttr(title)}"` : ""}>${content}</td>`;
+  const control = side ? `<td class="trade-ledger-control"><input type="checkbox" data-asset-side="${escapeAttr(side)}" data-asset-kind="${escapeAttr(asset.kind)}" data-asset-id="${escapeAttr(id)}" aria-label="${selected ? "Remove" : "Add"} ${escapeAttr(name)} ${selected ? "from" : "to"} package" ${selected ? "checked" : ""}></td>` : removeSide ? `<td class="trade-ledger-control"><button type="button" class="trade-row-remove tr-text-button" data-remove-side="${escapeAttr(removeSide)}" data-asset-id="${escapeAttr(id)}" aria-label="Remove ${escapeAttr(name)}" title="Remove ${escapeAttr(name)}">×</button></td>` : "";
+  const route = routeFrom ? `<td class="trade-ledger-route"><select data-trade-destination="${escapeAttr(tradeRouteKey(routeFrom,asset))}" aria-label="Destination for ${escapeAttr(name)}">${tradeWorkspaceParticipants().filter(row => row.team !== routeFrom).map(row => `<option value="${escapeAttr(row.team)}" ${tradeAssetDestination(routeFrom,asset) === row.team ? "selected" : ""}>${escapeHtml(row.team)}</option>`).join("")}</select></td>` : "";
+  const rowAttrs = side ? ` data-trade-row` : "";
+  if (asset.kind !== "player") {
+    const pick = tradePickText(asset);
+    const rule=(side || removeSide) ? (state.tradePickRules || []).find(r=>r.pick_id===id && r.enabled!==false) : null;
+    const authored = rule ? rule.type==='pick_swap' ? `${rule.benefit==='worse'?'Less':'More'} favorable swap right` : `Picks ${rule.from}–${rule.through} protected` : '';
+    const kind = asset.kind === "pick_swap" || rule?.type==='pick_swap' ? "Swap right" : "Draft pick";
+    return `<tr class="trade-ledger-pick${selected ? " is-selected" : ""}"${rowAttrs}>${control}${route}<td class="trade-ledger-portrait">${draftAssetGlyph(asset, true, true)}</td><th scope="row" class="tr-col-name${sortKey === "name" ? " is-sorted" : ""}"${pick.full ? ` title="${escapeAttr(pick.full)}"` : ""}><strong>${escapeHtml(pick.short)}</strong></th><td class="tr-col-pos"></td><td class="tr-col-age"></td><td class="tr-col-ht"></td><td class="tr-col-roles tr-col-notes">${escapeHtml([kind === "Swap right" ? "Swap right" : "", authored || pick.note || ""].filter(Boolean).join(" · ") || pick.full || "")}</td><td class="tr-col-rating"></td><td class="tr-col-rating"></td><td class="tr-col-rating"></td><td class="tr-col-runway"></td><td class="tr-col-injury"></td><td class="tr-col-contract"></td>${cell("value", "trade-ledger-value tr-col-value", tradeValueBar(tradeKnownNumber(asset.trade_value)))}</tr>`;
+  // Round 5: a pick's row is its name, then its notes (protection, swap) across the row, then its value; no "Pick"
+  // in the position column and no empty dashes.
+  }
+  const ratings = asset.ratings || {};
+  const offense = [ratings.shooting, ratings.creation, ratings.passing].map(tradeKnownNumber).filter(value => value !== null);
+  const values = [["ovr", asset.overall ?? ratings.overall], ["off", asset.offense ?? ratings.offense ?? (offense.length ? offense.reduce((a,b) => a+b,0) / offense.length : null)], ["def", asset.defense ?? ratings.defense]];
+  const injury = typeof isPlayerInjured === "function" && isPlayerInjured(asset.health);
+  // OVR is the coloured number; OFF and DEF are plain, smaller and lighter, so the eye lands on OVR (taste deck round 3).
+  const ratingCell = ([key, value]) => { const n = tradeKnownNumber(value); return cell(key, "trade-ledger-rating tr-col-rating", n === null ? "—" : key === "ovr" ? `<b class="tr-rating" style="color:${tradeRatingColor(n)}">${draftMetric(n)}</b>` : `<span class="tr-rating-plain">${draftMetric(n)}</span>`); };
+  const runway = tradeKnownNumber(asset.upside_remaining);
+  const evidence = [asset.potential != null ? `Potential ${draftMetric(asset.potential)}` : "", asset.mpg != null ? `${draftMetric(asset.mpg)} MPG` : "", asset.ppg != null ? `${draftMetric(asset.ppg)} PPG` : ""].filter(Boolean).join(" · ");
+  const salaries = Object.entries(asset.salary_by_year || {}).filter(([,value]) => Number(value) > 0).sort(([a],[b]) => a.localeCompare(b));
+  // Roles as coloured text, not chips (style guide), offense then defense.
+  const roleText = (role) => { if (!role) return ""; const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[role]) || [role, "unknown"]; return `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`; };
+  const roles = asset.primary_off_role || asset.primary_def_role ? `<span class="tr-role-pair">${roleText(asset.primary_off_role)}${roleText(asset.primary_def_role)}</span>` : "—";
+  return `<tr class="trade-ledger-player${selected ? " is-selected" : ""}${injury ? " is-injured" : ""}"${rowAttrs}>${control}${route}<td class="trade-ledger-portrait">${playerHeadshotMarkup(asset, "trade-player-headshot") || '<span class="trade-portrait-empty" aria-hidden="true">&mdash;</span>'}</td><th scope="row" class="tr-col-name${sortKey === "name" ? " is-sorted" : ""}"><button type="button" class="trade-player-link" data-dashboard-player-card="${escapeAttr(id)}" title="${escapeAttr(evidence || name)}">${playerNameWithInjuryMarkup(asset, name)}</button>${evidence ? `<span class="sr-only">${escapeHtml(evidence)}</span>` : ""}</th>${cell("pos", "tr-col-pos", escapeHtml(asset.position || "—"))}${cell("age", "tr-col-age", asset.age == null ? "—" : escapeHtml(asset.age))}${cell("height", "tr-col-ht", escapeHtml(asset.height || "—"))}${cell("roles", "tr-col-roles", roles)}${values.map(ratingCell).join("")}${cell("runway", "trade-ledger-meter tr-col-runway", runway === null ? "—" : draftMetric(runway), runway === null ? "Runway unavailable" : `Runway ${runway.toFixed(1)}/5`)}${cell("injury", "trade-ledger-meter trade-ledger-injury tr-col-injury", injuryRiskBody(asset.health_risk, asset.injury_body))}${cell("contract", "trade-ledger-contract tr-col-contract", salaries.length ? `<details><summary>${tradeAssetContract(asset)}</summary><div>${salaries.map(([season, amount]) => `<span>${escapeHtml(shortSeasonLabel(season))} <b>${money(Number(amount))}</b></span>`).join("")}${asset.contract ? `<span>${escapeHtml(asset.contract)}</span>` : ""}</div></details>` : tradeAssetContract(asset))}${cell("value", "trade-ledger-value tr-col-value", tradeValueBar(tradeKnownNumber(asset.trade_value)))}</tr>`;
+}
+
+function tradeLegalityBadge(candidate) {
+  const status = candidate?.legality?.status || "unknown";
+  const labels = {legal:"Legal", illegal:"Illegal", manual_review_required:"Review required", unknown:"Not verified"};
+  return `<span class="trade-legal-badge ${status === "legal" ? "legal" : status === "illegal" ? "illegal" : "review"}">${escapeHtml(labels[status] || rowLabel(status))}</span>`;
+}
+
+function tradeLegalityIssues(candidate) {
+  const issues = [...(candidate?.legality?.issues || []), ...(candidate?.legality?.manual_review || [])];
+  return issues.length ? `<ul class="trade-legality-issues">${issues.map(issue => `<li>${escapeHtml(textValue(issue))}</li>`).join("")}</ul>` : "";
+}
+
+function tradeCandidateInsights(candidate, key) {
+  const page = Math.max(0, Math.min(1, state.tradeOfferPages?.[key] || 0));
+  const proposal = candidate.proposal || {};
+  if (proposal.transfers && page === 0) return `<details class="incoming-offer-evaluation" ${state.tradeOfferPages?.[key] != null ? 'open' : ''}><summary>Trade analysis</summary>${tradeInsightPager(['Team value','Payroll impact'],page,key)}<div class="trade-team-decisions">${(candidate.evaluations || []).map(tradeEvaluationPanel).join('')}</div></details>`;
+  return `<details class="incoming-offer-evaluation" ${state.tradeOfferPages?.[key] != null ? "open" : ""}><summary>Trade analysis</summary>${tradeInsightPager(["Team value", "Payroll impact"], page, key)}${page === 0 ? `<div class="trade-team-decisions">${(candidate.evaluations || []).map(tradeEvaluationPanel).join("")}</div>${tradeSegmentedValueBoard(candidate, proposal.from_assets || [], proposal.to_assets || [], teamLabel(proposal.from_team_id || proposal.from_team), teamLabel(proposal.to_team_id || proposal.to_team))}` : `<div class="trade-candidate-finances">${Object.entries(candidate.team_finances || {}).map(([team, row]) => `<section><h4>${escapeHtml(teamLabel(team))}</h4><dl><div><dt>Current payroll</dt><dd>${row.cap?.salary_total_millions == null ? "—" : money(row.cap.salary_total_millions)}</dd></div><div><dt>Outgoing salary</dt><dd>${row.outgoing_salary_millions == null ? "—" : money(row.outgoing_salary_millions)}</dd></div><div><dt>Incoming salary</dt><dd>${row.incoming_salary_millions == null ? "—" : money(row.incoming_salary_millions)}</dd></div><div><dt>After trade</dt><dd>${row.payroll_after_millions == null ? "—" : money(row.payroll_after_millions)}</dd></div></dl></section>`).join("") || '<div class="trade-package-empty">Payroll details unavailable</div>'}</div>`}</details>`;
+}
+
+// A draft asset in a few words ("2027 R1 NOP · top-4 protected"); the full terms go in the hover text.
+function tradePickText(asset) {
+  const label = String(asset.label || asset.name || asset.id || "Draft pick");
+  const known = asset.season && asset.round && asset.original_team_abbrev;
+  const swapTeams = (asset.original_team_abbrevs || []).filter(Boolean);
+  const short = asset.kind === "pick_swap" && asset.season && asset.round ? `${asset.season} R${asset.round} swap${swapTeams.length ? ` ${swapTeams.join("/")}` : ""}`
+    : known ? `${asset.season} R${asset.round} ${asset.original_team_abbrev}` : label.split(/[;:]/)[0].trim();
+  const protection = String(asset.protection_summary || "").trim();
+  const condition = String(asset.condition_summary || "").trim();
+  const plainProtection = protection && !/^unprotected[.\s]*$/i.test(protection) && !short.toLowerCase().includes(protection.toLowerCase()) ? protection : "";
+  const note = plainProtection || (!protection && condition && !/^unprotected[.\s]*$/i.test(condition) ? (condition.length > 40 ? "Conditions" : condition) : "");
+  const fuller = [asset.pick_presentation?.label, condition, label].map(text => String(text || "").trim()).sort((a, b) => b.length - a.length)[0];
+  const full = fuller && fuller.length > `${short} ${note}`.length + 12 ? fuller : "";
+  return {short, note, full};
+}
+
+// Rating numbers in the red-to-blue colour of the game's rating bars (60-98 spread), so a 77 and a 94 differ at a glance.
+function tradeRatingColor(value) {
+  const number = Number(value);
+  const fill = Number.isFinite(number) ? Math.max(3, Math.min(100, (number - 60) / 38 * 100)) : 0;
+  // Text-safe colours (round 3 contrast check): the bar colours were too light for numbers on white.
+  if (typeof ratingInkColor === "function") return ratingInkColor(fill);
+  return fill >= 74 ? "#1e5e96" : fill >= 52 ? "#705608" : "#9e202e";
+}
+
+// One asset in a deal, as a compact tile: greyscale headshot, name, position and age, the role pair, OVR as a
+// coloured number, the contract as "$X × N" and the listed value. Picks show their year, round and protection.
+// Listed trade value as a bar (taste deck round 2: value is the main thing to read on a player in a deal, and a
+// bare number reads like a grade). One scale for every asset: the league's best contracts list near 120.
+const TRADE_VALUE_SCALE = 120;
+// Colours for the assets one side gives (round 4: each asset its own colour, the side's total a segmented bar of them).
+// Mid-light tints that read on both the clear and the frosted glass.
+const TRADE_ASSET_COLORS = ["#5aa2f0", "#e8a04e", "#5dbf83", "#b58ae8", "#e2716f", "#4fc1c0", "#c9b458", "#8f9df0"];
+function tradeValueColor(share) {
+  const TRADE_VALUE_STOPS = [[0, [255, 138, 128]], [0.35, [255, 176, 102]], [0.5, [246, 211, 101]], [0.65, [158, 224, 143]], [0.8, [124, 196, 255]], [1, [169, 184, 255]]];
+  const t = Math.max(0, Math.min(1, Number(share) || 0));
+  const upper = TRADE_VALUE_STOPS.findIndex(([at]) => at >= t);
+  if (upper <= 0) return `rgb(${TRADE_VALUE_STOPS[0][1].join(",")})`;
+  const [a, from] = TRADE_VALUE_STOPS[upper - 1], [b, to] = TRADE_VALUE_STOPS[upper];
+  const k = (t - a) / (b - a);
+  return `rgb(${from.map((v, i) => Math.round(v + (to[i] - v) * k)).join(",")})`;
+}
+
+function tradeValueBar(value, color = "") {
+  if (value === null) return `<span class="tr-tile-value is-empty" title="Listed trade value">—</span>`;
+  const width = Math.max(2, Math.min(100, value / TRADE_VALUE_SCALE * 100));
+  // Round 6: saturated colours from red (low) through yellow and green to blue (high); the old bar palette's middle
+  // was grey.
+  const pct = Math.max(0, Math.min(1, value / 90));
+  const fill = color || tradeValueColor(pct);
+  return `<span class="tr-tile-value" title="Listed trade value ${value.toFixed(1)}: what he is worth on the market before the receiving team's fit and role"><strong>${value.toFixed(1)}</strong><i><b style="width:${width.toFixed(1)}%;background:${fill}"></b></i></span>`;
+}
+
+function tradeDealTile(asset, {removeSide = "", routeFrom = "", fresh = false, color = ""} = {}) {
+  const id = asset.id || asset.value || "";
+  const name = asset.name || asset.label || id || "Asset";
+  const remove = removeSide ? `<button type="button" class="tr-tile-remove" data-remove-side="${escapeAttr(removeSide)}" data-asset-id="${escapeAttr(id)}" aria-label="Remove ${escapeAttr(name)}" title="Remove ${escapeAttr(name)}">×</button>` : "";
+  const route = routeFrom && typeof tradeWorkspaceParticipants === "function" ? `<label class="tr-tile-route">${teamLogoSrc(tradeAssetDestination(routeFrom, asset)) ? `<img class="tr-route-logo" src="${escapeAttr(teamLogoSrc(tradeAssetDestination(routeFrom, asset)))}" alt="" />` : ""}<span class="sr-only">to</span><select data-trade-destination="${escapeAttr(tradeRouteKey(routeFrom, asset))}" aria-label="Destination for ${escapeAttr(name)}">${tradeWorkspaceParticipants().filter(row => row.team !== routeFrom).map(row => `<option value="${escapeAttr(row.team)}" ${tradeAssetDestination(routeFrom, asset) === row.team ? "selected" : ""}>${escapeHtml(row.team)}</option>`).join("")}</select></label>` : "";
+  const value = tradeKnownNumber(asset.trade_value);
+  const valueCell = tradeValueBar(value, color);
+  if (asset.kind !== "player") {
+    const pick = tradePickText(asset);
+    // Round 6: the pick's terms in its own field, with the full wording behind a Details drop-down (not a hover).
+    const terms = [asset.kind === "pick_swap" ? "Swap right" : "", pick.note || ""].filter(Boolean).join(" · ");
+    const details = pick.full ? `<details class="tr-tile-details"><summary>Details</summary><p>${escapeHtml(pick.full)}</p></details>` : "";
+    return `<li class="tr-tile is-pick${fresh ? " is-new" : ""}"><span class="tr-tile-face">${typeof draftAssetGlyph === "function" ? draftAssetGlyph(asset, true, true) : ""}</span><span class="tr-tile-main"><strong class="tr-tile-name">${escapeHtml(pick.short)}</strong></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}<span class="tr-tile-roles tr-tile-terms">${terms ? `<span class="tr-tile-note">${escapeHtml(terms)}</span>` : ""}${removeSide && state.tradeTab !== "finder" && asset.kind === "pick" && globalThis.TradePickTerms?.eligible(asset) && typeof tradePickRuleSummary === "function" ? `<button type="button" class="tr-text-button tr-tile-conditions" data-pick-terms-open="${escapeAttr(id)}">${escapeHtml(tradePickRuleSummary(id) || "Add conditions")}</button>` : ""}</span>${valueCell}<span class="tr-tile-ovr"></span><span class="tr-tile-contract tr-tile-terms">${details}</span>${remove}</li>`;
+  }
+  const overall = tradeKnownNumber(asset.overall ?? asset.ratings?.overall);
+  const roles = typeof playerRoleChip === "function" && (asset.primary_off_role || asset.primary_def_role) ? `<span class="tr-role-pair">${playerRoleChip(asset.primary_off_role)}${playerRoleChip(asset.primary_def_role)}</span>` : "";
+  const sub = [asset.position, asset.age != null ? `${asset.age}` : ""].filter(Boolean).map(escapeHtml).join(" · ");
+  const contract = Object.keys(asset.salary_by_year || {}).length || asset.contract_terms?.length || asset.contract ? tradeAssetContract(asset) : "—";
+  void roles;
+  const roleField = `<span class="tr-tile-roles">${[asset.primary_off_role, asset.primary_def_role].filter(Boolean).map(role => { const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[role]) || [role, "unknown"]; return `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`; }).join("") || "—"}</span>`;
+  return `<li class="tr-tile${fresh ? " is-new" : ""}"><span class="tr-tile-face">${playerHeadshotMarkup(asset, "trade-player-headshot") || ""}</span><span class="tr-tile-main"><span class="tr-tile-top"><button type="button" class="trade-player-link tr-tile-name" data-dashboard-player-card="${escapeAttr(id)}">${playerNameWithInjuryMarkup(asset, name)}</button>${sub ? `<span class="tr-tile-meta">${sub}</span>` : ""}</span></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}${roleField}${valueCell}<span class="tr-tile-ovr" title="Overall rating">${overall === null ? "—" : `<b style="color:${tradeRatingColor(overall)}">${overall.toFixed(0)}</b>`}</span><span class="tr-tile-contract">${contract}</span>${remove}</li>`;
+}
+
+function incomingOfferAsset(asset) {
+  return `<div class="trade-ledger-scroll">${tradeAssetTable([asset])}</div>`;
+}
+
+function incomingOfferSide(team, assets, { compact = false } = {}) {
+  return `<section class="incoming-offer-side"><header>${teamLogoSrc(team)?`<img src="${escapeAttr(teamLogoSrc(team))}" alt="">`:""}<strong>${escapeHtml(team)} receives</strong></header><ul class="tr-tiles" aria-label="${escapeAttr(team)} incoming assets">${assets.length ? assets.map(asset => tradeDealTile(asset)).join("") : '<li class="tr-tiles-empty offer-pick-empty">No assets in this package</li>'}</ul></section>`;
+}
+
+function incomingOfferPackage(receipts) {
+  return `<div class="incoming-offer-package">${receipts.map(({team,assets}) => incomingOfferSide(team,assets || [])).join("")}</div>`;
+}
+
+function tradeReceipts(proposal) {
+  if (!proposal.transfers) return [{team:teamLabel(proposal.to_team_id || proposal.to_team),assets:proposal.from_assets},
+    {team:teamLabel(proposal.from_team_id || proposal.from_team),assets:proposal.to_assets}];
+  return [...new Set(proposal.transfers.flatMap(leg => [leg.from_team_id,leg.to_team_id]))].map(id => ({
+    team:teamLabel(id),assets:proposal.transfers.filter(leg => leg.to_team_id === id).flatMap(leg => leg.assets)}));
+}
+
+function offerCard(offer, index) {
+  const proposal = offer.proposal || {};
+  const from = teamLabel(proposal.from_team_id || proposal.from_team);
+  const to = teamLabel(proposal.to_team_id || proposal.to_team);
+  const legal = offer.legality?.status || "unknown";
+  const repeatCount = Math.max(1, Number(offer.repeat_count) || 1);
+  const lastProposed = offer.repeat_dates?.at?.(-1) || offer.offer_context?.last_proposed_date || offer.offer_context?.created_date;
+  const repeatedLabel = repeatCount > 1 ? `<small class="incoming-offer-repeat" title="This identical trade has been proposed ${repeatCount} times">Sent ${repeatCount}×${lastProposed ? ` · latest ${escapeHtml(typeof shortDate === "function" ? shortDate(lastProposed) : lastProposed)}` : ""}</small>` : "";
+  return `<article class="incoming-offer${repeatCount > 1 ? " incoming-offer--repeated" : ""}">
+    <header class="incoming-offer-heading"><div><span>Offer ${index + 1}</span>${repeatedLabel}<strong>${escapeHtml(proposal.transfers ? tradeReceipts(proposal).map(row=>row.team).join(' ↔ ') : `${from} ↔ ${to}`)}</strong></div>${tradeLegalityBadge(offer)}</header>
+    ${incomingOfferPackage(tradeReceipts(proposal))}
+    ${offer.offer_context?.final_offer ? `<p class="incoming-offer-final"><strong>Final offer:</strong> ${escapeHtml(textValue(offer.offer_context.final_offer.text))}</p>` : ""}
+    ${offer.trade_reasons?.text ? `<p class="incoming-offer-reason"><strong>Why:</strong> ${escapeHtml(offer.trade_reasons.text)}</p>` : ""}
+    ${typeof tradeWantsOfferSummary==='function'?tradeWantsOfferSummary(offer):''}
+    ${tradeLegalityIssues(offer)}${globalThis.ContractTalks?.warningsMarkup?.(offer.promise_warnings) || ""}
+    <div class="incoming-offer-analysis-row">
+      ${tradeCandidateInsights(offer, proposal.id || `offer-${index}`)}
+      <div class="incoming-offer-analysis-actions"><button type="button" class="tr-text-button" data-offer-reject="${index}">Decline</button><button type="button" class="tr-button is-primary" data-offer-accept="${index}" ${legal !== "legal" ? "disabled" : ""}>Accept Trade</button></div>
+    </div>
+  </article>`;
+}
+
+function tradeCandidateCard(candidate, index, mode) {
+  const proposal = candidate?.proposal || {};
+  const fromTeam = teamLabel(proposal.from_team_id || proposal.from_team || "");
+  const toTeam = teamLabel(proposal.to_team_id || proposal.to_team || "");
+  const legal = candidate?.legality?.status || "unknown";
+  const evaluations = candidate?.evaluations || [];
+  return `
+    <article class="trade-candidate-card ${mode === "offer" ? "incoming" : "market"}">
+      <header class="trade-candidate-head">
+        <div><span>${mode === "offer" ? "Incoming proposal" : `Option ${index + 1}`}</span><strong>${escapeHtml(proposal.transfers ? tradeReceipts(proposal).map(row=>row.team).join(' ↔ ') : `${fromTeam} ↔ ${toTeam}`)}</strong></div>
+        ${tradeLegalityBadge(candidate)}
+      </header>
+      ${incomingOfferPackage(tradeReceipts(proposal))}
+      ${typeof tradeWantsOfferSummary==='function'?tradeWantsOfferSummary(candidate):''}
+      ${tradeLegalityIssues(candidate)}${globalThis.ContractTalks?.warningsMarkup?.(candidate.promise_warnings) || ""}
+      ${tradeCandidateInsights(candidate, proposal.id || `finder-${index}`)}
+      <footer>
+        ${mode === "offer"
+          ? `<div><button type="button" data-offer-reject="${index}" class="tr-text-button trade-reject-button">Decline</button><button type="button" data-offer-accept="${index}" class="tr-button is-primary trade-accept-button" ${legal === "legal" ? "" : "disabled"}>Accept Trade</button></div>`
+          : `<button type="button" data-inspect-finder="${index}" class="tr-button is-primary trade-accept-button">Open in builder</button>`}
+      </footer>
+    </article>`;
+}
+
+function tradeOfferSide(team, assets, evaluation) {
+  return `
+    <section class="trade-offer-side" ${teamBrandStyle(team)}>
+      <header>${teamLogoSrc(team) ? `<img src="${escapeAttr(teamLogoSrc(team))}" alt="" />` : ""}<strong>${escapeHtml(team)}</strong><span>SENDS</span></header>
+      <div>${assets.length ? assets.map((asset) => `<p><b>${escapeHtml(asset.label || asset.name || asset.value || asset.id || "Asset")}</b><small>${escapeHtml(asset.kind === "player" ? asset.position || "Player" : asset.kind === "pick_swap" ? "Pick swap right" : "Draft capital")}</small></p>`).join("") : `<p><b>Future considerations</b></p>`}</div>
+      <footer><span>Incoming value</span><strong>${Number(evaluation?.incoming_value || 0).toFixed(1)}</strong></footer>
+    </section>`;
+}
+
+function tradeEvaluationPanel(row) {
+  const net = tradeKnownNumber(row.net_value);
+  const decision = String(row.decision || "").toLowerCase();
+  const legality = String(row.legality_status || "legal").toLowerCase();
+  const accepted = Boolean(row.accepted) || decision === "accept" || decision.startsWith("accept_");
+  const outcome = legality === "manual_review_required" ? "Needs review" : legality === "illegal" ? "Cannot accept" : accepted ? decision === 'accept_bounded_ai_discretion' ? 'Accepts limited value loss' : "Would accept" : "Would decline";
+  const outcomeClass = accepted && legality === "legal" ? "accepted" : "rejected";
+  const notes = textValue(row.notes || "");
+  const noteValue = (pattern) => {
+    const match = notes.match(pattern);
+    return match ? tradeKnownNumber(match[1]) : null;
+  };
+  const threshold = row.incoming_asset_value == null
+    ? noteValue(/threshold\s+([+-]?\d+(?:\.\d+)?)/i) ?? tradeKnownNumber(row.acceptance_threshold)
+    : tradeKnownNumber(row.acceptance_threshold);
+  const rawScore = net !== null && threshold !== null ? 50 + (net-threshold)*4.5 : tradeKnownNumber(row.acceptance_score);
+  const score = rawScore === null ? null : clampNumber(rawScore, 0, 100);
+  const margin = net !== null && threshold !== null ? net-threshold : null;
+  const strategic = noteValue(/strategic fit\s+([+-]?\d+(?:\.\d+)?)/i);
+  const personality = tradeKnownNumber(row.personality_adjustments?.total) ?? noteValue(/personality adjustment\s+([+-]?\d+(?:\.\d+)?)/i);
+  const phaseKey = row.window_phase || notes.match(/\bPhase=([^;.]+)/i)?.[1]?.trim() || '';
+  const phase = ({peak:'Peak window',entering:'Entering peak window',exiting:'Exiting peak window',rebuilding:'Rebuilding',contending:'Peak window',contending_with_future_upside:'Peak window',developing:'Entering peak window',retooling:'Exiting peak window'})[phaseKey] || '';
+  const signed = (value) => value == null ? "—" : `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(1)}`;
+  const details = [
+    ["Receives · roster value", row.incoming_asset_value == null ? '—' : Number(row.incoming_asset_value).toFixed(1)],
+    ["Sends · roster value", row.outgoing_value == null ? '—' : Number(row.outgoing_value).toFixed(1)],
+    ["Strategy + roster plan", signed(tradeKnownNumber(row.strategic_adjustment) ?? strategic)],
+    ["Manager lean", signed(personality)],
+    ["Net benefit", signed(net)],
+    ["Required benefit", signed(threshold)],
+    ["Team direction", phase],
+  ].filter(([, value]) => value !== "—" && value !== "");
+  const noteHasBreakdown = /\bPhase=/i.test(notes);
+  return `
+    <div class="trade-evaluation-panel ${outcomeClass}">
+      <header><strong>${escapeHtml(row.team_abbrev || teamLabel(row.perspective_team_id))}</strong><span>${outcome}</span></header>
+      ${margin === null ? "" : `<div class="trade-evaluation-score" title="Net benefit minus required benefit. A positive margin passes the value test; core, premium-return, roster and legality safeguards can still block a trade. Not an acceptance probability."><span>Value margin</span><strong>${signed(margin)} ${margin >= 0 ? 'above' : 'below'} line</strong></div><div class="trade-evaluation-meter tr-margin-meter" aria-hidden="true"><i class="${margin >= 0 ? "is-above" : "is-below"}" style="left:${Math.min(50, score).toFixed(1)}%;width:${Math.abs(score - 50).toFixed(1)}%"></i><b></b></div>`}
+      ${details.length ? `<dl class="trade-evaluation-details">${details.map(([label, value]) => `<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}
+      ${(row.decision_reasons || []).length ? `<ul class="trade-decision-reasons">${row.decision_reasons.map(reason=>`<li>${escapeHtml(reason)}</li>`).join('')}</ul>` : ''}
+      <details class="trade-value-help"><summary>Why this decision?</summary><p>Receives − sends + strategy and roster plan + manager lean = net benefit. The required benefit is specific to this deal. Meeting it is necessary for ordinary approval, but does not override core commitments, premium-player returns, roster planning or trade rules.${decision === 'accept_bounded_ai_discretion' ? ' This GM accepted a limited value loss through bounded negotiation discretion.' : ''}</p>${notes ? `<p>${escapeHtml(notes)}</p>` : ''}</details>
+    </div>`;
+}
+
+function freeAgentOfferPanel(player, exclusive = false) {
+  const minimum = 1.9;
+  const maximum = Math.max(minimum, Number(state.data.freeagency?.cap?.max_offer_aav_millions || minimum));
+  const initial = clampNumber(Number(player.ask_millions || minimum), minimum, maximum);
+  return `
+    <div class="section-head"><div><h3>${escapeHtml(player.name)}</h3><p class="muted">${escapeHtml(player.position)} age ${escapeHtml(player.age)} ${escapeHtml(player.height)}</p></div><span class="pill">${money(player.ask_millions)} ask</span></div>
+    <div class="grid-3">
+      <div class="item"><strong>Role</strong><span>${player.mpg} MPG | ${player.ppg} PPG</span></div>
+      <div class="item"><strong>Ratings</strong>${playerSummaryRatings(player)}</div>
+      <div class="item"><strong>Fit</strong><span>${player.team_fit_score ?? "n/a"}</span></div>
+    </div>
+    <div class="form-grid">
+      <label>AAV<input id="faAav" type="number" min="${minimum.toFixed(1)}" max="${maximum.toFixed(1)}" step="0.1" value="${initial.toFixed(1)}" aria-describedby="faOfferLimit" /></label>
+      <label>Years<input id="faYears" type="number" min="1" max="5" step="1" value="2" /></label>
+      <span id="faOfferLimit" class="free-agent-offer-limit">Maximum ${money(maximum)} AAV</span>
+      <button id="submitFaOffer">${exclusive ? "Offer Re-Signing" : "Make Offer"}</button>
+    </div>`;
+}
+
+function staffCandidateCard(candidate) {
+  return `
+    <div class="item">
+      <strong>${escapeHtml(candidate.name)} <span class="pill">${Number(candidate.grade || 0).toFixed(1)}</span></strong>
+      <div class="asset-meta">${escapeHtml(rowLabel(candidate.slot))} | ${escapeHtml(candidate.archetype || "")} | ask ${money(candidate.asking_salary_millions)} × ${candidate.asking_years || 2}</div>
+      <div class="toolbar"><button ${staffActionAttributes(candidate.slot, "negotiate")} data-staff-id="${escapeAttr(candidate.id)}" data-staff-slot="${escapeAttr(candidate.slot)}" data-staff-ask="${escapeAttr(candidate.asking_salary_millions)}" data-staff-years="${escapeAttr(candidate.asking_years || 2)}">Offer And Hire</button></div>
+    </div>`;
+}
+
+function prospectInjuryTitle(report) {
+  if (!report?.available) return "No injury information on file";
+  const history = report.history || [];
+  const lines = [history.length
+    ? `History: ${history.map((row) => `${row.body_area} (${row.severity}${row.season ? `, ${row.season}` : ""}${row.status ? `, ${row.status}` : ""})`).join("; ")}`
+    : "History: none on file"];
+  lines.push(report.current ? `Current: ${report.current.body_area} (${report.current.severity}), expected back ${report.current.return_date || "unknown"}` : "Current: healthy");
+  lines.push(`Projected risk: ${report.risk_label || "unknown"}${report.injury_prone ? " (injury prone)" : ""}`);
+  return lines.join("\n");
+}
+
+// Compact marker: current injury cross, past-injury count, projected-risk word. Empty when the engine has no medical data.
+// compact: only show something notable (current injury, history, or above-low risk), for dense cards.
+// Small headshot at the start of a draft-board name cell (bottom-aligned, filling the row; lazy-loaded).
+function prospectFaceMarkup(row) {
+  const source = String(row?.prospect?.headshot_url || row?.headshot_url || "").trim();
+  if (!source) return "";
+  return `<span class="player-headshot-frame prospect-board-face" aria-hidden="true"><img class="roster-player-headshot" src="${escapeAttr(source)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" /></span>`;
+}
+
+function prospectInjuryMarkup(report, { compact = false } = {}) {
+  if (!report?.available) return "";
+  const history = (report.history || []).length;
+  if (compact && !history && !report.current && String(report.risk_label || "Low") === "Low") return "";
+  const current = report.current ? `<span class="season-injury-status prospect-injury-current" aria-hidden="true">✚</span>` : "";
+  const past = history ? `<span class="prospect-injury-history">${history} past</span>` : "";
+  const risk = `<span class="prospect-injury-risk prospect-injury-risk-${escapeAttr(String(report.risk_label || "low").toLowerCase())}">${escapeHtml(report.risk_label || "Low")}</span>`;
+  const title = prospectInjuryTitle(report);
+  return `<span class="prospect-injury-marker" role="img" aria-label="${escapeAttr(title.replace(/\n/g, ". "))}" title="${escapeAttr(title)}">${current}${past}${risk}</span>`;
+}
+

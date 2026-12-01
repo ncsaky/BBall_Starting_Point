@@ -478,3 +478,13 @@ html[data-glass="clear"] .ss-depth-table.is-fields thead tr.ss-depth-fields th {
 
 /* Final sweep: nothing on a slide under 11px. */
 html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slideshow :is(.ss-view-all, .ss-tile-pos, .ss-depth-name, .sort-label, .ss-clamp, th, .rating-drop) { font-size: var(--gm-size-small) !important; }
+
+/* Playtest: center outlook headings and their content when space permits.
+   Safe alignment keeps the beginning reachable when a slide needs to scroll. */
+.ss-card[data-kind="outlook"] .ss-title-row { justify-content: center; }
+.ss-card[data-kind="outlook"] .ss-body { display: grid; align-content: safe center; }
+.ss-card[data-kind="outlook"] .ss-legend { justify-content: center; }
+
+.ss-leader-heading { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+/* Let the depth chart's card edge finish the table without a second bottom rule. */
+.season-slideshow .ss-depth-table tbody tr:last-child td { border-bottom: 0 !important; }
