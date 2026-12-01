@@ -6811,8 +6811,9 @@ def queue_ai_recommendations(
             owner_start_season(canonical, save, active=canonical)
             if from_date[:7] != through_date[:7]:
                 owner_monthly_review(canonical, save, through_date)
-                from .general_managers import update_hot_seats
+                from .general_managers import midseason_firings, update_hot_seats
                 update_hot_seats(canonical, save, through_date)
+                midseason_firings(canonical, save, through_date, seed)   # OWNER-FOLLOWUPS: the rare in-season firing
         if (save.get("meta") or {}).get("out_of_work"):
             from .job_market import daily_check
             daily_check(canonical, save)

@@ -431,11 +431,21 @@ def fill_job(save: dict[str, Any], team_id: str, season: int, today: str, seed: 
     return chosen
 
 
+def first_season(today: str, season: int) -> int:
+    """The start year of a new hire's first season: hired from April to September, the next season; from October to
+    March, the season under way (it counts). From the date, since the save's season label changes in October."""
+    try:
+        year, month = int(today[:4]), int(today[5:7])
+    except (TypeError, ValueError):
+        return season + 1 if str(today)[5:7] >= "04" else season
+    return year - 1 if month <= 3 else year
+
+
 def hire(save: dict[str, Any], team_id: str, person: dict[str, Any], season: int, today: str) -> None:
     value = save[STORE]
     person["status"] = "employed"
     person["team_id"] = team_id
-    person["since"] = season + 1 if today[5:7] >= "04" else season   # hired in the summer: next season is his first
+    person["since"] = first_season(today, season)
     person["hired_on"] = today
     person.setdefault("jobs", []).append({"team_id": team_id, "from": person["since"], "to": None, "how": None})
     value["teams"][team_id] = person["id"]
@@ -543,6 +553,81 @@ def update_hot_seats(canonical: dict[str, Any], save: dict[str, Any], today: str
             seats[team_id] = {"since": today, "person_id": pid}
         seats[team_id].update(level=level, style=style, gap=round(gap, 1))
     return seats
+
+
+# In-season firings (OWNER-FOLLOWUPS, user 2026-12-01: "rare in-season firings, at a realistic rate"). Checked with the
+# hot seats, once a month from December to April (never in the playoffs or on deadline day). Two kinds, as in real life:
+# a general manager on the hot seat whose season is collapsing (Dell Demps, Ernie Grunfeld, Nico Harrison), and a rare
+# change that is not about this season's record (a new owner, a clash with ownership: Neil Olshey, Sam Hinkie).
+# Calibrated against real changes of the top basketball decision-maker since 2006 (data/research/front_office_changes_
+# 2006_2026.csv; report in docs/agents/tasks/owner-followups.md).
+MIDSEASON_MONTH_WEIGHT = {"12": 0.6, "01": 1.0, "02": 1.3, "03": 1.0, "04": 0.7}   # by the check's month
+MIDSEASON_HOT_CHANCE = 0.03       # per monthly check, at full hot-seat pressure (level 1.0); scaled by the level
+MIDSEASON_ANY_CHANCE = 0.0008     # per monthly check, any general manager past his first season
+
+
+def midseason_firings(canonical: dict[str, Any], save: dict[str, Any], today: str, seed: int) -> list[dict[str, Any]]:
+    """Monthly, in the regular season, after update_hot_seats: the rare in-season firing of an AI general manager. The
+    job is filled at once (an interim from the pool, as real teams name one) unless the user, between jobs, is
+    offered it."""
+    value = store(save)
+    month = str(today)[5:7]
+    if value is None or month not in MIDSEASON_MONTH_WEIGHT:
+        return []
+    from .owner import _deadline_day
+    if _deadline_day(save, today):
+        return []
+    season_label = str((save.get("meta") or {}).get("season") or "")
+    checked = value.setdefault("midseason_checked", [])
+    key = f"{season_label}:{today[:7]}"
+    if key in checked:
+        return []
+    checked.append(key)
+    value["midseason_checked"] = checked[-12:]
+    from .save import add_news, human_controlled_team_ids
+    season = _season_start(save)
+    humans = human_controlled_team_ids(save)
+    seats = value.get("hot_seats") or {}
+    records = save.get("team_records") or {}
+    weight = MIDSEASON_MONTH_WEIGHT[month]
+    changes = []
+    for team_id, pid in sorted(value["teams"].items()):
+        person = value["people"].get(pid) or {}
+        if team_id in humans or pid == USER_PERSON_ID or seasons_in_job(person, season) < 2:
+            continue
+        seat = pressure_for(save, team_id)
+        level = float(seat.get("level") or 0.0) if seat else 0.0
+        chance = weight * (MIDSEASON_ANY_CHANCE + MIDSEASON_HOT_CHANCE * level)
+        rng = random.Random(f"{value.get('seed')}:{season_label}:{today[:7]}:{team_id}:{pid}:gm-midseason-v1")
+        if rng.random() >= chance:
+            continue
+        record = records.get(team_id) or {}
+        wins, losses = int(record.get("wins") or 0), int(record.get("losses") or 0)
+        if seat:
+            reason = f"{wins}-{losses} in mid-season, {abs(float(seat.get('gap') or 0)):.0f} wins short of expectations"
+        else:
+            reason = f"the owner wanted a change in mid-season ({wins}-{losses})"
+        change = _leave(save, team_id, person, "fired", reason, season, today)
+        change["midseason"] = True
+        seats.pop(team_id, None)
+        changes.append(change)
+    if not changes:
+        return []
+    held: set[str] = set()
+    if (save.get("meta") or {}).get("out_of_work"):
+        from .job_market import consider_openings
+        held = set(consider_openings(save, [c["team_id"] for c in changes]))
+    for change in changes:
+        hired = None if change["team_id"] in held else fill_job(save, change["team_id"], season, today, seed)
+        change["hired"] = hired["id"] if hired else None
+        headline = f"{_abbrev(change['team_id'])} fires general manager {change['name']} ({change['reason']})."
+        if hired:
+            headline += f" {hired['name']} takes over ({_known_for(hired)})."
+        add_news(save, "front_office", headline, date_value=today or None)
+        change["headline"] = headline
+    value["changes"].extend(changes)
+    value["changes"] = value["changes"][-120:]
+    return changes
 
 
 def pressure_for(save: dict[str, Any], team_id: str) -> dict[str, Any] | None:
