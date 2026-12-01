@@ -6891,10 +6891,16 @@ def queue_ai_recommendations(
             payload["proposal_count"] = len(payload["proposals"])
             # TRADE-FOLLOWUPS: only the deals the review executes today are recorded as agreed.
             apply_market_updates(save, payload.get('market_updates'), canonical, chosen=chosen_market_keys(chosen))
-            # TRADE-TALKS-2: a team that starts shopping a player calls the user about him.
-            from .trade_talks import open_shopping_talks
+            # TRADE-TALKS-2: a team that starts shopping a player calls the user about him; a team that really
+            # wants a player the user took off the market may call with a premium (checked every two weeks).
+            from .trade_talks import open_shopping_talks, premium_calls
+            from .transactions import with_transaction_context
             open_shopping_talks(save, through_date, {v.get('player_id'): float(v.get('player_value') or 0.0)
                                                      for v in canonical.get('player_asset_valuations') or []})
+            premium = premium_calls(lambda: with_transaction_context(canonical), save,
+                                    (save.get("meta") or {}).get("user_team_id"), through_date)
+            if premium:
+                queue_user_trade_offers(save, premium, through_date)
             if not payload["proposals"]:
                 save.setdefault('processed_hidden_ai_actions', []).append({
                     'id': action_id, 'date': through_date, 'action_type': 'trade_market_review',

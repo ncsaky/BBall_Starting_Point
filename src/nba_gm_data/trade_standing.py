@@ -30,7 +30,7 @@ CALL_SCALE, CALL_FLOOR = 30.0, 0.3           # chance an offer reaches you: 1 + 
 PATIENCE_CUTS = ((-15.0, 2), (-6.0, 1))      # one ask fewer from -6, two from -15
 TOUGH_AT = -8.0                              # from here its best talk package is held back ...
 PRICE_PREMIUMS = ((-15.0, 4.0), (-8.0, 2.0))  # ... and the trade window wants this much more value
-WORDS = ((-2.0, "Good"), (-8.0, "Cool"), (-15.0, "Strained"))
+WORDS = ((-6.0, "Good"), (-8.0, "Cool"), (-15.0, "Strained"))  # each word starts where an effect does
 LOG_KEEP = 8
 
 
@@ -151,7 +151,7 @@ def price_premium(value: float) -> float:
 
 
 def words(value: float) -> str:
-    return next((text for limit, text in WORDS if value >= limit), "Poor")
+    return next((text for limit, text in WORDS if value > limit), "Poor")
 
 
 def view(save: dict[str, Any], team_id: str | None, today: str) -> dict[str, Any]:

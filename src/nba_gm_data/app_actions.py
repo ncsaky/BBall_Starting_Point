@@ -7087,7 +7087,10 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         partner_eval = next((e for e in fresh.get("evaluations") or [] if e.get("perspective_team_id") == partner), {})
         min_price = talks.shop_min_price(save, offer, talk.get("chosen") or talk.get("subject_id"))
         beaten = min_price is not None and talks.partner_price(fresh, partner) < min_price
-        if (fresh.get("legality") or {}).get("status") != "legal" or not partner_eval.get("accepted") or beaten:
+        agreed = bool(partner_eval.get("accepted"))
+        if (offer.get("offer_context") or {}).get("premium_for_off_market"):
+            agreed = talks.premium_still_good(offer, fresh, partner)  # its deliberate premium (TRADE-TALKS-2)
+        if (fresh.get("legality") or {}).get("status") != "legal" or not agreed or beaten:
             talk["thread"].append(talks._line("them", "Things have changed on our end. That deal is off the table.",
                                               today))
             talks._close(talk, "changed")
@@ -7121,6 +7124,15 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         raise AppActionError(str(exc)) from exc
     if talk["stage"] == "over":
         close_group("rejected_by_user")
+    if move == "not_available" and payload.get("scope") == "league":
+        # Off the market for everyone: other teams' waiting talks about him end too (premium offers aside).
+        for item in save.get("user_trade_offers", []):
+            context = item.setdefault("offer_context", {})
+            if (context.get("status") == "pending_user_review" and item is not offer
+                    and not context.get("premium_for_off_market")
+                    and talks.offer_remembered(save, item, today)):
+                context["status"] = "off_market"
+                context["responded_date"] = today
     write_save(save_path, save)
     return {"status": "over" if talk["stage"] == "over" else "open", "talk": talk,
             "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}

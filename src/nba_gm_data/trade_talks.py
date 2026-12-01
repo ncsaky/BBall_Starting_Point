@@ -24,8 +24,9 @@ never listed in its openers. AI-vs-AI trading never reads it.
 
 Part 2 (TRADE-TALKS-2, docs/agents/tasks/trade-talks-2.md):
 - "Not available" to this team (NOT_AVAILABLE_DAYS) or to anyone (until the summer). A player off the market league-wide
-  reaches you only from a team whose top trade target he fits and whose best package gives you a clear premium
-  (``premium_offer``): a filter on the AI's own acceptable packages, never a loosening.
+  reaches you only from a team whose top trade target he fits, and then with a deliberate premium: its best package
+  plus its own picks until it pays about PREMIUM_SHARE of his value past its own price (``premium_offer``). That is
+  the one place the AI pays past its own check, by design; everything else here is its unchanged check.
 - Asking for more within the office's comfort (its patience count, less for poor standing) moves a step or, now and
   then, holds; after its last offer more asks are pressing: no more value, a cost in standing among GMs
   (trade_standing.py), and the GM may end the talks.
@@ -42,8 +43,11 @@ from typing import Any
 
 NOT_AVAILABLE_DAYS = 60
 LEAGUE_WIDE = "*"             # the "team" of a league-wide "not available"
-PREMIUM_SHARE, PREMIUM_MIN = 0.20, 10.0  # league-wide: your side must come out ahead by this share of his value (or more)
-PREMIUM_TARGETS = 1           # ... from a team whose top trade target(s) he fits
+PREMIUM_SHARE, PREMIUM_MIN = 0.15, 8.0  # league-wide: the buyer pays this share of his market value past its own price
+PREMIUM_MAX_SHARE = 0.40      # ... and at most this share (picks come in lumps: one second-round pick can be 20+)
+PREMIUM_PICK_TRIES = 6        # ... adding its own picks, cheapest first (one check each)
+PREMIUM_TARGETS = 2           # ... only a team for which he fits one of its two most important trade targets
+PREMIUM_CHECK_DAYS = 14       # each off-the-market player: teams that really want him are checked this often
 HOLD_SAVVY = ((30.0, 0.05), (80.0, 0.40))  # chance an ask within comfort holds, by the office's savvy (straight line)
 WALK_OUT = (0.40, 0.75, 1.0)  # chance the GM ends the talks on the first, second, third press past its last offer
 SHOP_CALLS_PER_DAY = 1
@@ -97,7 +101,7 @@ def _legs(offer: dict[str, Any]) -> list[dict[str, Any]]:
 def subject_id(offer: dict[str, Any], user_id: str | None = None) -> str | None:
     """The player the offer is about. The user-offer search always puts the seller first (``from_team``) with the
     one player it is shopping or being asked for. A three-team deal: the player whose salary you would take, else the
-    first player coming to you, else the first you would send."""
+    first player coming to you, else the first you would send, else the first in the deal."""
     legs = _legs(offer)
     if legs:
         absorbed = (offer.get("offer_context") or {}).get("absorbed_player_id")
@@ -109,7 +113,10 @@ def subject_id(offer: dict[str, Any], user_id: str | None = None) -> str | None:
                     player = next((a for a in leg.get("assets") or [] if a.get("kind") == "player" and a.get("id")), None)
                     if player:
                         return str(player["id"])
-        return None
+        # Only picks move through your team: the deal is about the first player in it.
+        player = next((a for leg in legs for a in leg.get("assets") or [] if a.get("kind") == "player" and a.get("id")),
+                      None)
+        return str(player["id"]) if player else None
     for asset in (offer.get("proposal") or {}).get("from_assets") or []:
         if asset.get("kind") == "player" and asset.get("id"):
             return str(asset["id"])
@@ -746,7 +753,10 @@ def _start_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, 
         line = _offer_line(active, talk, talk["ladder"][talk["step"]], best=talk["final"], user_id=user_id)
         talk["thread"].append(_line("them", line + (_final_words(offer) if talk["final"] else ""), today))
         return
-    packages = ladder(active, offer, talk, player_id, user_id, 1 if best else asks + 1)
+    if (offer.get("offer_context") or {}).get("premium_for_off_market"):
+        packages = [_package(offer, talk["partner_id"], user_id)]  # its premium offer, as made: final
+    else:
+        packages = ladder(active, offer, talk, player_id, user_id, 1 if best else asks + 1)
     if not packages:
         talk["struck"].append(player_id)
         talk["options"] = [p for p in talk["options"] if p != player_id]
@@ -755,10 +765,13 @@ def _start_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, 
             talk["thread"].append(_line("them", f"We can't make the numbers work on {name}. Would you move {rest}?",
                                         today))
             talk["stage"] = "opener"
+        elif talk["kind"] == "sell":
+            words = " Another team has offered more." if talk.get("min_price") is not None else ""
+            talk["thread"].append(_line("them", f"Nothing on your roster works for us on {name}.{words}", today))
+            _close(talk, "no_deal")
         else:
-            words = ("Another team has offered more. We'll keep taking offers." if talk.get("min_price") is not None
-                     else "We'll keep looking.")
-            talk["thread"].append(_line("them", f"We can't make the numbers work on {name}. {words}", today))
+            talk["thread"].append(_line("them", f"We can't make the numbers work on {name}. We'll keep looking.",
+                                        today))
             _close(talk, "no_deal")
         return
     talk.update(stage="offer", chosen=player_id, ladder=packages, step=0,
@@ -914,12 +927,18 @@ def moves(talk: dict[str, Any]) -> list[str]:
 
 
 def premium_needed(row: dict[str, Any]) -> float:
-    """The premium a league-wide off-the-market player needs: your side ahead by 20% of his trade value, at least 10."""
+    """The premium for a league-wide off-the-market player: the buyer pays at least this much past its own price for
+    him (15% of his market value, at least 8 points; a first-round pick is worth about 30 to 60)."""
     return round(max(PREMIUM_MIN, PREMIUM_SHARE * float(row.get("market") or 0.0)), 2)
 
 
+def premium_cap(row: dict[str, Any]) -> float:
+    """... and at most this much (40% of his market value, never below the least premium plus 6)."""
+    return round(max(premium_needed(row) + 6.0, PREMIUM_MAX_SHARE * float(row.get("market") or 0.0)), 2)
+
+
 def really_wants(active: dict[str, Any], buyer_id: str, row: dict[str, Any]) -> bool:
-    """He fits the buyer's top trade target (its most important need)."""
+    """He fits one of the buyer's most important trade targets (its top two needs)."""
     from . import trade_targets as tt
     try:
         targets = list(tt.team_trade_targets(active, buyer_id))[:PREMIUM_TARGETS]
@@ -928,11 +947,47 @@ def really_wants(active: dict[str, Any], buyer_id: str, row: dict[str, Any]) -> 
     return any(tt.target_match(target, row) is not None for target in targets)
 
 
+def sweeten(active: dict[str, Any], package: dict[str, Any], buyer: str, user_id: str, needed: float, today: str,
+            seed: int, cap: float | None = None) -> dict[str, Any] | None:
+    """The buyer's best package plus its own picks (cheapest first) until it pays at least ``needed`` past its own
+    price, and no more than ``cap``. None when its picks can't land there legally."""
+    cap = needed + 6.0 if cap is None else cap
+    tx = _tx()
+    base = float(package["price"])
+    buyer_side = "to_assets" if package.get("from_team_id") == user_id else "from_assets"
+    used = {f"{a.get('kind')}:{a.get('id')}" for side in ("from_assets", "to_assets") for a in package.get(side) or []}
+    picks = sorted((p for p in tx.tradeable_picks_for_team(active, buyer) if f"pick:{p['id']}" not in used),
+                   key=lambda p: (tx.pick_asset_value(p, "neutral"), p["id"]))
+    current = deepcopy_package(package)
+    for pick in picks[:PREMIUM_PICK_TRIES]:
+        trial = deepcopy_package(current)
+        trial[buyer_side].append({"kind": "pick", "id": pick["id"], "label": pick.get("label")})
+        try:
+            candidate = fresh_candidate(active, trial, today, seed)
+        except (ValueError, KeyError):
+            continue
+        if (candidate.get("legality") or {}).get("status") != "legal":
+            continue
+        overpay = base - partner_price(candidate, buyer)
+        if overpay > cap:
+            continue  # too big a pick: try the next one on its own
+        current = trial
+        if overpay >= needed:
+            candidate["_premium_overpay"] = round(overpay, 2)
+            return candidate
+    return None
+
+
+def deepcopy_package(package: dict[str, Any]) -> dict[str, Any]:
+    return {**package, "from_assets": [dict(a) for a in package.get("from_assets") or []],
+            "to_assets": [dict(a) for a in package.get("to_assets") or []]}
+
+
 def premium_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], user_id: str,
                   today: str) -> dict[str, Any] | None:
-    """For an AI offer asking for a player you took off the market league-wide: the AI team's best package if it
-    really wants him and that package gives you a clear premium, marked so it reaches your inbox; else None (dropped).
-    Every package is one its own unchanged check accepts."""
+    """For an AI offer asking for a player you took off the market league-wide: if he fits the buyer's top target, its
+    best package with a deliberate premium on top (its own picks, 15% to 40% of his value past its own price), marked so it reaches your inbox; else None (dropped). The one place the AI pays past its own check, by
+    design (user 2026-12-01: "unless a team REALLY wants him and is VERY willing to pay a premium")."""
     if talk_kind(offer, user_id) != "buy":
         return None
     subject, buyer = subject_id(offer), partner_id(offer, user_id)
@@ -942,17 +997,35 @@ def premium_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str,
         return None
     stub = _blank_talk("buy", buyer, subject, today)
     packages = ladder(active, offer, stub, subject, user_id, 1)
-    if not packages or packages[-1]["user_net"] < premium_needed(row):
+    if not packages:
         return None
-    best = packages[-1]
-    candidate = fresh_candidate(active, best, today, _seed(offer))
-    if not _accepted_by_partner(candidate, buyer):
+    needed = premium_needed(row)
+    candidate = sweeten(active, packages[-1], buyer, user_id, needed, today, _seed(offer), premium_cap(row))
+    if candidate is None:
         return None
+    overpay = candidate.pop("_premium_overpay", needed)
     candidate = _tx().mark_ai_trade_accepted(candidate)
+    for evaluation in candidate.get("evaluations") or []:
+        if evaluation.get("perspective_team_id") == buyer:
+            evaluation["accepted"] = True
+            evaluation["decision"] = "accept_premium_off_market"
     candidate["offer_context"] = {**(offer.get("offer_context") or {}), "premium_for_off_market": True,
-                                  "premium": {"needed": premium_needed(row), "user_net": best["user_net"],
-                                              "market_value": round(float(row.get("market") or 0.0), 2)}}
+                                  "premium": {"needed": needed, "cap": premium_cap(row), "overpay": overpay,
+                                              "base_price": packages[-1]["price"],
+                                              "market_value": round(float(row.get("market") or 0.0), 2),
+                                              "user_net_before": packages[-1]["user_net"],
+                                              "user_net": round(_user_net(candidate, user_id), 2)}}
     return candidate
+
+
+def premium_still_good(offer: dict[str, Any], candidate: dict[str, Any], buyer: str) -> bool:
+    """Accepting a premium offer: legal, and the buyer still within its premium of its own price on today's rosters."""
+    premium = (offer.get("offer_context") or {}).get("premium") or {}
+    if (candidate.get("legality") or {}).get("status") != "legal" or not premium:
+        return False
+    cap = float(premium.get("cap") or float(premium.get("needed") or 0.0) + 6.0)
+    floor = float(premium.get("base_price") or 0.0) - cap - 1.0
+    return partner_price(candidate, buyer) >= floor
 
 
 def screen_off_market(active_fn, save: dict[str, Any], offers: list[dict[str, Any]], user_id: str | None,
@@ -981,6 +1054,41 @@ def screen_off_market(active_fn, save: dict[str, Any], offers: list[dict[str, An
         if premium is not None:
             out.append(premium)
     return out
+
+
+def premium_calls(active_fn, save: dict[str, Any], user_id: str | None, today: str) -> list[dict[str, Any]]:
+    """Teams that really want a player you took off the market league-wide call with a premium offer. Each such player
+    is checked every PREMIUM_CHECK_DAYS, at most one a market day (one trade-finder run): the team whose top needs he
+    fits, first by id, gets its premium offer built (``premium_offer``). Returns the offers to queue (usually none)."""
+    book = (save.get("trade_market") or {}).get("not_available") or {}
+    if not user_id:
+        return []
+    due = [row for key, row in sorted(book.items()) if key.startswith(f"{LEAGUE_WIDE}|") and _live(book, key, today)
+           and (not row.get("premium_checked") or _after(row["premium_checked"], PREMIUM_CHECK_DAYS) <= _day(today))]
+    if not due:
+        return []
+    row = due[0]
+    row["premium_checked"] = _day(today)
+    active = active_fn()
+    from . import trade_targets as tt
+    player = tt.player_rows(active).get(str(row.get("player_id")))
+    if player is None or player.get("team_id") != user_id:
+        return []
+    humans = set(active.get("_human_team_ids") or []) | {user_id}
+    for team in sorted(active.get("teams") or [], key=lambda t: t["id"]):
+        if team["id"] in humans or not really_wants(active, team["id"], player):
+            continue
+        call_id = f"premium-{player['id']}-{team['id']}-{_day(today)}"
+        stub = {"id": call_id, "proposal": {"id": call_id, "from_team_id": user_id, "to_team_id": team["id"],
+                                            "from_assets": [{"kind": "player", "id": player["id"],
+                                                             "label": player.get("name")}], "to_assets": []},
+                "offer_context": {}}
+        try:
+            made = premium_offer(active, save, stub, user_id, today)
+        except (ValueError, KeyError):
+            made = None
+        return [made] if made is not None else []
+    return []
 
 
 # ------------------------------------------------------------------------------------------------ shopping calls

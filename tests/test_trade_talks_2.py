@@ -70,7 +70,8 @@ class StandingTests(unittest.TestCase):
         self.assertEqual(standing.call_chance(-60.0), standing.CALL_FLOOR)
         self.assertEqual([standing.patience_cut(v) for v in (0.0, -6.0, -15.0)], [0, 1, 2])
         self.assertEqual([standing.price_premium(v) for v in (-7.0, -8.0, -16.0)], [0.0, 2.0, 4.0])
-        self.assertEqual([standing.words(v) for v in (0.0, -5.0, -10.0, -20.0)], ["Good", "Cool", "Strained", "Poor"])
+        self.assertEqual([standing.words(v) for v in (0.0, -5.0, -7.0, -10.0, -20.0)],
+                         ["Good", "Good", "Cool", "Strained", "Poor"])
 
     def test_fewer_calls_from_a_gm_you_pressed(self):
         save = {"meta": {"user_team_id": USER}}
@@ -214,29 +215,71 @@ class OffMarketTests(unittest.TestCase):
         self.assertEqual(built, ["a"])  # one check a day
         self.assertEqual([r["proposal"]["id"] for r in out], ["a", "c"])
 
-    def test_a_premium_needs_a_top_target_and_a_clear_edge(self):
+    def test_a_premium_needs_a_top_target_and_picks_that_land_on_it(self):
         row = {"id": "u1", "market": 80.0}
-        self.assertEqual(talks.premium_needed(row), 16.0)
+        self.assertEqual(talks.premium_needed(row), 12.0)
         self.assertEqual(talks.premium_needed({"market": 30.0}), talks.PREMIUM_MIN)
+        self.assertEqual(talks.premium_cap(row), 32.0)
+        self.assertEqual(talks.premium_cap({"market": 30.0}), 14.0)
         save = {"meta": {"user_team_id": USER}}
         league = active()
+        best = package(5.0, -2.0, "best")
         with patch("nba_gm_data.trade_targets.player_rows", return_value={"u1": row}), \
              patch.object(talks, "really_wants", return_value=False):
             self.assertIsNone(talks.premium_offer(league, save, offer(), USER, "2027-01-25"))
+        league["draft_picks"] = [
+            {"id": f"p{i}", "current_owner_team_id": AI, "round": 2 if i < 3 else 1, "season": "2029", "label": f"P{i}"}
+            for i in range(4)]
+        overpay_by_picks = {1: 4.0, 2: 9.0, 3: 40.0}  # what each pick costs the buyer in its own eyes
+
+        def evaluate(active_league, trial, today, seed):
+            added = [a for a in trial["to_assets"] if a["id"].startswith("p")]
+            cost = sum(overpay_by_picks.get(int(a["id"][1:]) + 1, 0.0) for a in added)
+            return {"proposal": {"id": "fresh", "from_team_id": USER, "to_team_id": AI, "from_assets": trial["from_assets"],
+                                 "to_assets": trial["to_assets"]},
+                    "legality": {"status": "legal"}, "accepted_by_all": cost == 0,
+                    "evaluations": [{"perspective_team_id": AI, "accepted": cost == 0, "net_value": 5.0 - cost,
+                                     "acceptance_threshold": 0.0},
+                                    {"perspective_team_id": USER, "accepted": True, "net_value": -2.0 + cost}]}
         with patch("nba_gm_data.trade_targets.player_rows", return_value={"u1": row}), \
              patch.object(talks, "really_wants", return_value=True), \
-             patch.object(talks, "ladder", return_value=[package(1.0, 15.0, "short")]):
-            self.assertIsNone(talks.premium_offer(league, save, offer(), USER, "2027-01-25"))
-        fresh = {"proposal": {"id": "fresh"}, "evaluations": [{"perspective_team_id": AI, "accepted": True}],
-                 "legality": {"status": "legal"}, "accepted_by_all": True}
-        with patch("nba_gm_data.trade_targets.player_rows", return_value={"u1": row}), \
-             patch.object(talks, "really_wants", return_value=True), \
-             patch.object(talks, "ladder", return_value=[package(1.0, 17.0, "enough")]), \
-             patch.object(talks, "fresh_candidate", return_value=fresh):
+             patch.object(talks, "ladder", return_value=[best]), \
+             patch("nba_gm_data.transactions.tradeable_picks_for_team", side_effect=lambda a, t: a["draft_picks"]), \
+             patch("nba_gm_data.transactions.pick_asset_value", side_effect=lambda p, phase: float(p["id"][1:])), \
+             patch.object(talks, "partner_price", side_effect=lambda c, p: next(
+                 e["net_value"] for e in c["evaluations"] if e["perspective_team_id"] == p)), \
+             patch.object(talks, "fresh_candidate", side_effect=evaluate):
             made = talks.premium_offer(league, save, offer(), USER, "2027-01-25")
-        self.assertTrue(made["offer_context"]["premium_for_off_market"])
-        self.assertEqual(made["offer_context"]["premium"]["needed"], 16.0)
-        self.assertEqual(talks.asks_allowed(league, made, AI), 0)  # its best, final
+            self.assertEqual([a["id"] for a in made["proposal"]["to_assets"]][-2:], ["p0", "p1"])  # 4 + 9 >= 12
+            premium = made["offer_context"]["premium"]
+            self.assertEqual((premium["needed"], premium["overpay"], premium["base_price"]), (12.0, 13.0, 5.0))
+            self.assertTrue(made["offer_context"]["premium_for_off_market"])
+            self.assertTrue(next(e for e in made["evaluations"] if e["perspective_team_id"] == AI)["accepted"])
+            self.assertEqual(talks.asks_allowed(league, made, AI), 0)  # its best, final
+            self.assertTrue(talks.premium_still_good(made, made, AI))
+            richer = deepcopy(made)
+            richer["evaluations"][0]["net_value"] = -40.0  # it would now pay far past its premium cap
+            self.assertFalse(talks.premium_still_good(made, richer, AI))
+
+
+class PremiumCallTests(unittest.TestCase):
+    def test_a_team_that_really_wants_him_calls_every_two_weeks_at_most(self):
+        save = {"meta": {"user_team_id": USER}}
+        talks.remember_not_available(save, AI, ["u1"], "2027-01-20", league_wide=True)
+        league = active()
+        built = []
+
+        def premium(active_league, s, stub, user, today):
+            built.append(stub["proposal"]["to_team_id"])
+            return {"proposal": {"id": "premium"}, "offer_context": {"premium_for_off_market": True}}
+        rows = {"u1": {"id": "u1", "team_id": USER, "name": "Ann Guard", "market": 70.0}}
+        with patch("nba_gm_data.trade_targets.player_rows", return_value=rows), \
+             patch.object(talks, "really_wants", side_effect=lambda a, team, row: team == AI), \
+             patch.object(talks, "premium_offer", side_effect=premium):
+            self.assertEqual(len(talks.premium_calls(lambda: league, save, USER, "2027-01-21")), 1)
+            self.assertEqual(talks.premium_calls(lambda: league, save, USER, "2027-01-30"), [])  # not yet
+            self.assertEqual(len(talks.premium_calls(lambda: league, save, USER, "2027-02-04")), 1)
+        self.assertEqual(built, [AI, AI])
 
 
 def multi_offer(kind="absorb_salary_for_picks"):

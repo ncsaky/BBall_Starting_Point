@@ -1,6 +1,6 @@
 # Trade talks, part 2 (TRADE-TALKS-2)
 
-Progress: 2/7 - building league-wide "not available" and the limits on asking for more
+Progress: 5/7 - checking on a real league (premium example, three-team and shopping talks)
 
 Branch `claude/trade-talks-2-e094e6` (own worktree). Started by the coordinator chat; don't merge, the coordinator
 reviews. Part 1 (merged): `docs/agents/tasks/trade-talks.md`.

@@ -120,7 +120,7 @@
     return `<article class="incoming-offer trade-talk is-${attr(talk.stage)}" data-talk-index="${index}">
       <header class="incoming-offer-heading"><div>${logo(team)}<strong>${esc(team)}</strong></div>${chip(talk)}</header>
       ${threadMarkup(talk, team)}
-      ${talk.stage === "opener" ? optionsMarkup(talk) : ""}
+      ${talk.stage === "opener" && talk.kind !== "multi" ? optionsMarkup(talk) : ""}
       ${packageMarkup(talk)}
       ${movesMarkup(talk)}
     </article>`;
