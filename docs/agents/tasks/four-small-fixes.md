@@ -1,6 +1,6 @@
 # Four small fixes (overnight, 2026-12-01)
 
-Progress: 2/4 - lottery screen skip
+Progress: 3/4 - opening roster polish
 
 Owner: Claude (overnight chat, branch `claude/four-small-fixes-65efb1`). The prompts are the four sections under
 "Ready now (2026-12-01)" in `docs/agents/CODEX_QUEUE.md`; Claude does them in place of Codex, one commit each.
@@ -13,7 +13,7 @@ untouched; Stage 2 untouched.
 
 ## Resume state
 
-- 1 of 4 committed (overtime). Next: lottery screen skip.
+- 2 of 4 committed (overtime, lottery). Next: opening roster polish.
 
 ## 1. Overtime box-score lines (done)
 
@@ -45,3 +45,26 @@ games were identical in every number. **Different:** inside overtime games, whic
 attempts, shooting splits, rebounds and the possession count. Stats that follow from those player lines (season
 averages and whatever reads them) can drift slightly later in a career. The task prompt expected per-player points to
 stay as they were; that could not be kept (see the overnight questions file). Stage 2 does not use this code.
+
+## 2. Draft lottery screen skip (done)
+
+**What changes for the player:** when draft night starts you now see the lottery first (the odds card, then "Reveal
+the lottery", which you can skip, then "Go to draft night"). Once your team has opened it, it is not forced again.
+
+**The exact cause:** the lottery is drawn in May and the order saved. The draft room read "an order is saved" as "the
+user has watched it": before draft night it opened at the reveal with no odds card, and on draft night it opened
+straight at the board. A second fault: last year's finished draft stayed on the save, so from the second season on,
+opening the draft room during the playoffs or re-signing built the new year's live draft early.
+
+**What changed:** the save records which team has opened each year's lottery (`draft_lottery_seen`). Until then the
+room shows the odds in the playoffs, re-signing and draft night (before the first pick). Last year's draft no longer
+counts. A browser that remembers a finished reveal under the same save name and year starts from the envelopes again.
+The to-do row says "Draft lottery" instead of "Draft results" while it is up.
+
+**Checked:** on a copy of a Miami save moved to June 20, 2027 with the lottery drawn. Before: "Go to draft night" went
+straight to the prospect board. After: odds card, reveal, skip, board with pick 1 still to make. Screenshots in
+`output/four-small-fixes/lottery-*.jpg`. The draw itself and simulation results are unchanged.
+
+**Not done:** there is still no button to watch the lottery before draft night (the sidebar has no draft page during
+re-signing; adding one needs the page layout). In shared (multiplayer) leagues the old behaviour remains, because
+members are not allowed to record the viewing. Reloading the page in the middle of a reveal goes to the board.

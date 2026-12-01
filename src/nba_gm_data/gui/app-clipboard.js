@@ -354,6 +354,7 @@ async function draftRevealLottery() {
   }
   state.data.draft = result.room;
   state.draftPresentationStage = "reveal";
+  if (result.first_viewing) forgetLotteryReveal(result.room);
   await runLotteryReveal();
 }
 
