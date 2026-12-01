@@ -413,6 +413,7 @@ def build_player_asset_valuations(canonical: dict[str, Any] | Any, config: dict[
                    for player in canonical.get("players", []) if player.get("id")}
     from .injury_model import health_risk_scores
     base_risk = health_risk_scores(canonical, legacy_risk)
+    upside_context: dict[str, Any] = {}
     for player in canonical.get("players", []):
         # Valuation consumes scalar basketball/offensive-role features only.
         # Keep minutes and role calculations fresh; zone grids are unused here.
@@ -425,7 +426,7 @@ def build_player_asset_valuations(canonical: dict[str, Any] | Any, config: dict[
         playoff = features.get("playoff_translation", 50.0)
         on_court = fitted_on_court.get(player["id"]) or player_on_court_value(features, portability)
         age_curve = player_age_curve(age)
-        development = player_development_upside(player, age, features)
+        development = player_development_upside(player, age, features, canonical, upside_context)
         state = health_states.get(player["id"], {})
         health_risk = clamp(base_risk.get(player["id"], legacy_risk.get(player["id"], 0.0))
                             + (1.25 if state.get("availability_status") not in (None, "active") else 0.0)
@@ -1623,7 +1624,13 @@ class _BilateralSettlementMaterialization:
     def active(self):
         if self._active is None:
             from .save import canonical_with_save
-            private_save = copy_plain(self._saved)
+            # A private save for the rebuild: its own copy of the fields a rebuild writes (_NORMALIZATION_FIELDS),
+            # the career's own objects for everything else, which a rebuild only reads. (It used to be a copy of the
+            # whole career for every trade settled: LATE-SEASON-SPEED.)
+            private_save = dict(self._saved)
+            for key in self._NORMALIZATION_FIELDS:
+                if key in private_save:
+                    private_save[key] = copy_plain(private_save[key])
             active = canonical_with_save(self._source, private_save)
             # Freeze the save effects before any derived validation view can
             # annotate its owned data. Do not retain the whole copied career.
@@ -5323,7 +5330,98 @@ def player_age_curve(age: float) -> float:
     return -8.5
 
 
-def player_development_upside(player: dict[str, Any], age: float, features: dict[str, float]) -> float:
+# Development upside is the engine's own expected growth (AI-PLAYER-VALUE, 2026-11-30). It used to read age alone, so a
+# 19-year-old with potential 40 got about the same upside as one with potential 87. Now it is the overall-rating gain the
+# season's monthly development function expects from today until his mid-20s peak (development_outlook, healthy, no
+# noise; the same forecast as the decline watch), on the AI's own overall scale.
+UPSIDE_PEAK_AGE = 25.0
+UPSIDE_MIN_MONTHS, UPSIDE_MAX_MONTHS = 3, 60
+UPSIDE_STEP_MONTHS = 3      # quarterly steps of the monthly function: within ~0.1 of monthly, a third of the work
+UPSIDE_MINUTES_BIN = 2.0    # the coach moves minutes a little every game; growth hardly changes inside two minutes
+# Everything the development model (health.monthly_trait_delta and its helpers) and the overall rating
+# (impact_value.predictor_row, offense.offensive_profile) read from the player record.
+UPSIDE_PLAYER_FIELDS = ("team_id", "position", "archetype", "primary_off_role", "rotation_priority", "current_ability",
+                        "potential", "draft_year", "height_inches", "weight_lbs", "wingspan_inches")
+_UPSIDE_CACHE: dict[bytes, float | None] = {}
+_UPSIDE_CACHE_LIMIT = 20_000
+
+
+def player_development_upside(player: dict[str, Any], age: float, features: dict[str, float],
+                              canonical: dict[str, Any] | None = None, context: dict[str, Any] | None = None) -> float:
+    if age > 26:
+        return 0.0
+    if canonical is not None:
+        gain = expected_development_gain(canonical, player, age, context if context is not None else {})
+        if gain is not None:
+            # No ceiling (the old formula stopped at 22): the best prospects stay distinguishable. The card's 0-5 upside
+            # meter still tops out at 22.
+            return max(0.0, gain)
+    return _age_only_development_upside(player, age, features)
+
+
+def _upside_forecast_start(canonical: dict[str, Any]) -> str:
+    """The forecast starts at the season's opening month, so it changes only when the player does (his ratings, team,
+    minutes, age), not every month: cache hits through the season, and the result is a function of the key alone."""
+    current = str((canonical.get("meta") or {}).get("current_date") or "2026-10-20")
+    year, month = int(current[:4]), int(current[5:7])
+    return f"{year if month >= 7 else year - 1}-10"
+
+
+def expected_development_gain(canonical: dict[str, Any], player: dict[str, Any], age: float,
+                              context: dict[str, Any]) -> float | None:
+    """Expected overall gain until UPSIDE_PEAK_AGE (at most 60 months) at his healthy minutes (to the nearest two).
+    0 at UPSIDE_PEAK_AGE or older: no growth window left. None when he has no hidden ratings."""
+    from .development_outlook import expected_overall_change
+    from .health import coach_development_by_team, development_staff_modifiers
+    from .ratings_model import MODEL_KEY
+    from .sim import canonical_sim_cache
+    if age >= UPSIDE_PEAK_AGE:
+        return 0.0
+    pid = player.get("id")
+    rows = canonical_sim_cache(canonical)["traits_by_player"].get(pid)
+    if not pid or not rows:
+        return None
+    # The forecast sees only the fields the development model and the overall rating read, so its result is a function
+    # of the cache key alone (deterministic whatever was cached before) and changes only when the player does. Fields
+    # that come and go between views of the league (display_age, the season's bookkeeping) are left out; age is the
+    # valuation's own.
+    healthy = float(player.get("_trade_value_minutes_projection") or player.get("minutes_projection") or 0.0)
+    record = {k: player.get(k) for k in UPSIDE_PLAYER_FIELDS if player.get(k) is not None}
+    record.update(id=pid, age=float(age), minutes_projection=round(healthy / UPSIDE_MINUTES_BIN) * UPSIDE_MINUTES_BIN)
+    months = int(round(clamp((UPSIDE_PEAK_AGE - age) * 12.0, UPSIDE_MIN_MONTHS, UPSIDE_MAX_MONTHS)))
+    start = _upside_forecast_start(canonical)
+    if "coach" not in context:
+        context["coach"] = coach_development_by_team(canonical)
+    staff_by_team = context.setdefault("staff", {})
+    team_id = player.get("team_id")
+    if team_id not in staff_by_team:
+        staff_by_team[team_id] = development_staff_modifiers(canonical, team_id, context["coach"].get(team_id, 3.0))
+    model = canonical.get(MODEL_KEY) or {}
+    meta = canonical.get("meta") or {}
+    try:
+        key = pickle.dumps((
+            "development_upside_v2", sorted(record.items()), start, months, staff_by_team[team_id],
+            tuple((name, row.get("value"), (row.get("components") or {}).get("career_capacity")) if isinstance(row, dict)
+                  else (name, row) for name, row in rows.items()),
+            meta.get("talent_model_version"), meta.get("offense_model_version"),
+            (meta.get("offensive_profiles") or {}).get(pid),
+            [model.get(field) for field in ("mode", "inputs_key", "fitted_key", "impact_tables_key")],
+            (model.get("input_deltas") or {}).get(pid), (model.get("generated") or {}).get(pid),
+        ), protocol=pickle.HIGHEST_PROTOCOL)
+    except (pickle.PicklingError, TypeError, AttributeError):
+        key = None
+    if key is not None and key in _UPSIDE_CACHE:
+        return _UPSIDE_CACHE[key]
+    gain = expected_overall_change(canonical, record, months, start_month=start, step_months=UPSIDE_STEP_MONTHS, rows=rows)
+    if key is not None:
+        if len(_UPSIDE_CACHE) >= _UPSIDE_CACHE_LIMIT:
+            _UPSIDE_CACHE.pop(next(iter(_UPSIDE_CACHE)))
+        _UPSIDE_CACHE[key] = gain
+    return gain
+
+
+def _age_only_development_upside(player: dict[str, Any], age: float, features: dict[str, float]) -> float:
+    """The old age-only upside, for a player with no hidden ratings to forecast from."""
     minutes = float(player.get("minutes_projection") or 0)
     if age > 26:
         return 0.0

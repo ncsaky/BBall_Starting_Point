@@ -9,8 +9,9 @@ Four effects, all small next to a season of games (a win moves team morale 1-3.5
 
 1. Role. Each player on a team in the deal whose projected minutes change (the coach's projection, now and with the
    new rosters: save.team_rotation_projection) moves part of the way to the role satisfaction his new minutes carry,
-   on the same minutes-to-role scale the save's opening morale uses (save.initial_player_morale: 28+ minutes 60,
-   18+ 56, 10+ 51, less 46), and his overall morale by the same 0.35 weight that scale has there. Basis: role and
+   judged against the minutes his level earns (player_people.role_target, PLAYERS-AS-PEOPLE; a player with no
+   expectation in the save uses the old steps: 28+ minutes 60, 18+ 56, 10+ 51, less 46), and his overall morale by
+   the same 0.35 weight role has in overall mood. Basis: role and
    playing time are what players and agents most often cite when a player wants out (judgment; the size is the save's
    own scale, applied 60% at once and left to games to finish). Shifts under 2 minutes are left out.
 2. The traded player. He leaves his teammates and city: overall morale -1.0, and his confidence in his team moves
@@ -29,6 +30,8 @@ Morale is stored and shown; the game engine does not read it (no effect on resul
 from __future__ import annotations
 
 from typing import Any
+
+from .player_people import expected_minutes, role_target
 
 ROLE_LEVELS = ((0.0, 44.0), (10.0, 51.0), (18.0, 56.0), (28.0, 60.0), (36.0, 62.0))
 ROLE_SHARE = 0.6
@@ -167,7 +170,11 @@ def compute_trade_morale(canonical: dict[str, Any], save: dict[str, Any], moves:
             before = {**PLAYER_DEFAULT, **(player_store.get(player_id) or {})}
             after = dict(before)
             reasons = []
-            role_delta = ROLE_SHARE * (role_level(minutes_after) - role_level(minutes_before))
+            expected = expected_minutes(save, player_id)   # PLAYERS-AS-PEOPLE: against what his level earns
+            if expected is None:
+                role_delta = ROLE_SHARE * (role_level(minutes_after) - role_level(minutes_before))
+            else:
+                role_delta = ROLE_SHARE * (role_target(minutes_after, expected) - role_target(minutes_before, expected))
             if abs(minutes_after - minutes_before) >= ROLE_MIN_CHANGE:
                 after["role_satisfaction"] += role_delta
                 after["overall"] += OVERALL_PER_ROLE * role_delta

@@ -2910,7 +2910,7 @@ def print_offseason_reports(canonical: dict[str, Any], save_path: Path, user_tea
         for award in [item for item in awards if item.get("season") == latest_season]:
             line = award.get("stat_line") or {}
             print(
-                f"  {award.get('award'):<4} {str(award.get('player_name') or '-'):<24} "
+                f"  {award.get('award'):<4} {str(award.get('player_name') or award.get('coach_name') or '-'):<24} "
                 f"{award.get('team_abbrev') or '-':<3}  "
                 f"{float(line.get('pts') or 0):>4.1f}p {float(line.get('reb') or 0):>4.1f}r {float(line.get('ast') or 0):>4.1f}a"
             )
@@ -3197,7 +3197,10 @@ def maybe_run_ai_draft_trades_before_pick_state(
         save,
         proposal_id,
         date=save.get("state", {}).get("current_date") or CANONICAL_START_DATE,
-        canonical=canonical if proposal.get("transfers") else None,
+        # The universe this draft is already working from. (Two-team trades used to pass none here, so each one
+        # reloaded the starting universe from disk and rebuilt the draft class from it: about ten seconds of a
+        # draft night; LATE-SEASON-SPEED.)
+        canonical=canonical,
     )
     if applied.get("status") != "applied":
         if proposal.get("transfers"):

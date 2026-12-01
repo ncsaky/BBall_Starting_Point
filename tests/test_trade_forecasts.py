@@ -154,7 +154,10 @@ class TradeForecastTests(unittest.TestCase):
         self.assertIn(f"{star['name']} leaves", minnesota["reasons"])
         players = {row["player_id"]: row for row in effect["players"]}
         self.assertIn("traded", players[star["id"]]["reasons"])
-        self.assertLess(players[star["id"]]["after"]["overall"], players[star["id"]]["before"]["overall"] + 0.5)
+        # Leaving costs him a point of mood; his new role (against the minutes his level earns) adds or takes the rest.
+        row = players[star["id"]]
+        role_change = row["after"]["role_satisfaction"] - row["before"]["role_satisfaction"]
+        self.assertAlmostEqual(row["after"]["overall"], row["before"]["overall"] - 1.0 + 0.35 * role_change, delta=0.02)
         stayed = [row for row in effect["players"] if row["team_id_after"] == "team_min" and row["player_id"] != other["id"]]
         self.assertTrue(stayed)
         for row in stayed:

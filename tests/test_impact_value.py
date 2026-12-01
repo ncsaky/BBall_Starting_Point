@@ -34,9 +34,39 @@ class NoHardTopTests(unittest.TestCase):
     def value(self, overall):
         return iv.mapped(self.tables, {"offense": 0.0, "defense": 0.0, "overall": overall}, "overall")
 
-    def test_baseline_players_keep_their_rounded_value(self):
+    def test_baseline_players_stay_close_and_the_ends_stay_exact(self):
+        # RATING-STEPS (2026-11-30): the map's steps are evened out, so a baseline player may move by a little.
         for i in range(60):
-            self.assertEqual(round(self.value(i * 0.1), 1), sorted(self.target)[i])
+            self.assertAlmostEqual(self.value(i * 0.1), sorted(self.target)[i], delta=0.95)
+        spread = sorted(iv.unround(self.target))
+        self.assertAlmostEqual(self.value(0.0), spread[0], places=9)
+        self.assertAlmostEqual(self.value(5.9), spread[-1], places=9)
+
+    def test_a_shelf_and_a_cliff_are_evened_out(self):
+        # An opening-day league like the real one near the top: ten players on almost one number, then a gap.
+        fitted = [i * 0.1 for i in range(40)]
+        scale = [50 + i * 0.5 for i in range(20)] + [60.0 + i * 0.02 for i in range(10)] + [66 + i * 0.5 for i in range(10)]
+        exact = {"source": fitted, "target": scale}
+        xs, ys = iv.smooth_pairs(fitted, scale)
+        self.assertEqual(xs, sorted(xs))
+        self.assertEqual(ys, sorted(ys))
+
+        def biggest_and_smallest_step(source, target):
+            steps = [iv._carry(source, target, x / 100 + 0.2) - iv._carry(source, target, x / 100) for x in range(150, 360)]
+            return max(steps), min(steps)
+
+        old_big, old_small = biggest_and_smallest_step(exact["source"], exact["target"])
+        new_big, new_small = biggest_and_smallest_step(xs, ys)
+        self.assertGreater(old_big, 5.0)      # the gap, crossed in one small step
+        self.assertLess(old_small, 0.05)      # the shelf: the same step worth almost nothing
+        self.assertLess(new_big, old_big / 2)
+        self.assertGreater(new_small, old_small * 5)
+
+    def test_the_game_sims_own_scale_keeps_the_exact_rank_match(self):
+        target = [float(i) ** 1.5 for i in range(60)]
+        tables = iv.build_tables(self.predictions, {"sim_impact": target, "overall": target})
+        self.assertEqual(tables["sim_impact"]["target"], sorted(target))
+        self.assertNotEqual(tables["overall"]["target"], sorted(target))
 
     def test_no_flat_stretches_no_repeated_values_and_no_top(self):
         xs = [x / 100 for x in range(-200, 1200)]

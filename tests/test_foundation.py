@@ -5108,7 +5108,9 @@ class DataFoundationTests(unittest.TestCase):
         jaren = values[players["jaren jackson jr"].id]
         self.assertGreater(caruso.portability, giddey.portability + 25)
         self.assertLess(davis.contract_surplus, 0)
-        self.assertGreater(kon.development_upside, 8)
+        # Upside is the engine's expected growth until 25 (AI-PLAYER-VALUE, 2026-11-30), not an age rule: about +5 for
+        # Knueppel at 21 (it was 8+ under the age rule).
+        self.assertGreater(kon.development_upside, 3)
         self.assertGreater(kon.contract_surplus, 20)
         self.assertGreater(jaren.player_value, 58)
         self.assertGreater(jaren.portability, 70)
@@ -5136,11 +5138,11 @@ class DataFoundationTests(unittest.TestCase):
         # TRADE-VOLUME (2026-11-19): the trade code now uses the real $200.4M tax line (it used $207.4M). Dailyn
         # Swain's one acceptable offer came from Detroit at $199.6M, which taking his salary would now push into the
         # tax, so Detroit declines (correctly). Patrick Williams has several acceptable offers under the real line.
-        # TEAM-FIT (2026-11-30): window labels now come from projected strength. Williams's only offers were the
-        # Clippers sending back Bradley Beal. The projection reads the Clippers (26th, Ingram and Garland) as rebuilding,
-        # and a rebuilding team keeps no "add a skill" want, so the finder no longer asks them (they would still accept).
-        # Zach Collins has offers from Denver and Milwaukee under both rules.
-        report = find_trade(self.plain, "Zach Collins", "CHI", limit=2, seed=2)
+        # TEAM-FIT and AI-PLAYER-VALUE (2026-11-30, merged 2026-12-01): Williams's only offers were the Clippers sending
+        # back Bradley Beal. Each change on its own moved the test to a different player (TEAM-FIT: projected window
+        # labels drop the Clippers' skill want; AI-PLAYER-VALUE: Beal's injury risk is read at his healthy minutes).
+        # On the combined code Jalen Smith has the most offers (five, from the Clippers and Oklahoma City).
+        report = find_trade(self.plain, "Jalen Smith", "CHI", limit=2, seed=2)
         self.assertGreater(report["candidate_count"], 0)
         self.assertIn("summary", report["candidates"][0])
         self.assertEqual(len(report["candidates"][0]["evaluations"]), 2)
@@ -5165,7 +5167,7 @@ class DataFoundationTests(unittest.TestCase):
     def test_trade_finder_preserves_untouchables_and_bounded_multi_asset_packages(self):
         self.assertEqual(find_trade(self.plain, "Stephen Curry", "GSW", limit=4, seed=2)["candidate_count"], 0)
         self.assertEqual(find_trade(self.plain, "Victor Wembanyama", "SAS", limit=4, seed=2)["candidate_count"], 0)
-        movable = find_trade(self.plain, "Zach Collins", "CHI", limit=8, seed=9)   # see the note above
+        movable = find_trade(self.plain, "Jalen Smith", "CHI", limit=8, seed=9)   # see the note above
         self.assertGreater(movable["candidate_count"], 0)
         self.assertTrue(all(candidate["legality"]["status"] == "legal" for candidate in movable["candidates"]))
         self.assertTrue(all(len(candidate["proposal"]["from_assets"]) <= 4 for candidate in movable["candidates"]))

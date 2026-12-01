@@ -1,0 +1,916 @@
+/* app-free-agency.js: free agency: market table, offer builder, signing page, cap sheet, sign-and-trade. Split out of app.js (2026-11-30); loads after it, in index.html order. */
+async function openFreeAgencyFromStopOne() {
+  const items = state.data.freeagency?.offseason_checklist?.items || [];
+  const waiting = items.filter((item) => item.status === "pending");
+  if (waiting.length) {
+    const lines = waiting.map((item) => `• ${item.name}: ${item.default || "no decision"}`).join("\n");
+    if (!await askConfirm(`These are still undecided and take their default when free agency opens:\n${lines}\n\nOpen free agency?`)) return;
+  }
+  await advanceReSigning("open_market");
+}
+
+function freeAgencyMinimum(room = state.data.freeagency || {}) {
+  return Number(room.offer_rules?.minimum_aav_millions ?? 1.9);
+}
+
+// The largest salary the cap rule allows (the league minimum is always allowed).
+function freeAgencyMaxOffer(room = state.data.freeagency || {}) {
+  return Math.max(freeAgencyMinimum(room), Number(room.cap?.max_offer_aav_millions ?? freeAgencyMinimum(room)));
+}
+
+// Rosters are cut to the season maximum before opening night (15).
+function freeAgencyRosterMaximum(room = state.data.freeagency || {}) {
+  return Number(room.offer_rules?.season_roster_maximum ?? 15);
+}
+
+// Open roster spots under the season maximum. Your own expiring players in the re-signing window are not on the
+// roster yet, so re-signing one takes a spot too.
+function freeAgencyOpenRosterSpots(room = state.data.freeagency || {}) {
+  const count = Number(room.roster_count);
+  return room.roster_count != null && Number.isFinite(count) ? Math.max(0, freeAgencyRosterMaximum(room) - count) : Infinity;
+}
+
+// His legal salary range from your team (cap_ledger via the room payload: his minimum by years of service, and the most
+// any legal way to pay lets you offer him: Bird rights, cap room or an exception's remaining budget).
+function freeAgencyPlayerMinimum(player, room = state.data.freeagency || {}) {
+  const value = Number(player?.legal?.min_millions);
+  // Rounded up to the slider's tenth: rounding down offered a salary under his real minimum, which nothing can pay.
+  return Number.isFinite(value) && value > 0 ? Math.ceil(value * 10 - 1e-6) / 10 : freeAgencyMinimum(room);
+}
+
+function freeAgencyPlayerMaximum(player, room = state.data.freeagency || {}) {
+  const value = Number(player?.legal?.most_you_can_pay_millions);
+  const top = Number.isFinite(value) && value > 0 ? value : Math.max(freeAgencyMaxOffer(room), Number(player?.bird_rights?.limit_millions || 0));
+  // Rounded down to the slider's tenth, so the top of the slider is a salary that can really be paid.
+  return Math.max(freeAgencyPlayerMinimum(player, room), Math.floor(top * 10 + 1e-6) / 10);
+}
+
+// "Fits our room": he would sign a guaranteed offer you can legally make, and you have an open roster spot.
+function freeAgencyPlayerFitsRoom(player, room) {
+  const floor = Number(player.accept_floor_offer_millions?.guaranteed);
+  return Number.isFinite(floor) && floor <= freeAgencyPlayerMaximum(player, room) + 1e-9 && freeAgencyOpenRosterSpots(room) > 0;
+}
+
+function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
+  const { phase, exclusive, completed } = freeAgencyRoomState(room);
+  const rows = freeAgencyMarketRows(room);
+  const total = (room.candidates || []).length;
+  const cap = room.cap || {};
+  const ledger = room.cap_ledger?.current || {};
+  const logo = teamLogoSrc(userTeam());
+  const title = exclusive ? "Your Free Agents" : phase === "free_agency" ? "Free Agency" : "Current Free Agents";
+  const calendar = room.offseason_checklist?.calendar || {};
+  const day = exclusive
+    ? `Own-team talks · other teams from ${shortDate(calendar.market_opens) || "June 30"}`
+    : phase === "free_agency" ? (completed ? "First wave over" : `Market day ${room.state?.day || 1} of ${room.state?.day_count || 5}`) : rowLabel(phase || "regular_season");
+  const note = exclusive
+    ? "Only your own free agents for now: Bird rights let you go over the cap and the tax to keep them (never past a hard cap you triggered). A deal is official as soon as he agrees."
+    : phase === "free_agency"
+      ? (completed ? "Free agency is over. Advance to the next phase from the top bar." : "Your offers are answered right away by the rule rival bids face: reach today's bar and beat the best bid.")
+      : "Signings open in the re-signing window and in free agency.";
+  const filters = state.freeAgentMarketFilters || {};
+  const scopes = [
+    ["market", "All", total],
+    ["shortlist", "Shortlist", state.freeAgentShortlistIds.length],
+    ["bids", "Has bids", (room.candidates || []).filter((p) => Number(p.offer_count || 0) > 0).length],
+    ["offers", "My offers", freeAgencyMyOfferIds(room).size],
+  ];
+  const compareMode = state.freeAgentCompareMode;
+  const compared = state.freeAgentCompareIds.length;
+  const compareLabel = !compareMode ? "Compare" : compared >= 2 ? `Compare ${compared}` : "Cancel compare";
+  const chip = (label, value, tone = "") => `<span class="fa-cap-chip${tone ? ` is-${tone}` : ""}"><small>${escapeHtml(label)}</small><strong>${escapeHtml(value)}</strong></span>`;
+  return `<section class="fa-panel fa-market" data-free-agency-market-card aria-label="Free-agent market">
+    <header class="fa-market-head">
+      <div class="fa-market-title">
+        ${logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(userTeam())} logo" />` : ""}
+        <div><p>${escapeHtml(day)} · ${escapeHtml(rows.length)} of ${escapeHtml(total)} players</p><h3>${escapeHtml(title)}${pageInfoMark(note)}</h3></div>
+      </div>
+      <div class="fa-cap-chips" aria-label="${escapeAttr(`${room.signing_season || "Next season"} cap position`)}" title="${escapeAttr(`Your ${room.signing_season || "next-season"} books, the season a new contract starts. Cap room counts cap holds and empty roster spots; the tax and the aprons count signed salaries only.`)}">
+        ${chip("Roster", room.roster_count == null ? "—" : `${room.roster_count} / ${freeAgencyRosterMaximum(room)}`, Number(room.roster_count) >= freeAgencyRosterMaximum(room) ? "over" : "")}
+        ${chip("Payroll", money(cap.salary_total_millions) || "—")}
+        ${chip("Cap room", signedMoney(ledger.cap_room_millions ?? cap.cap_room_millions) || "—", Number(ledger.cap_room_millions) < 0 ? "over" : "")}
+        ${chip("Under tax", signedMoney(cap.tax_space_millions) || "—", Number(cap.tax_space_millions) < 0 ? "over" : "")}
+        ${chip("Under 1st apron", signedMoney(ledger.room_under_first_apron_millions) || "—", Number(ledger.room_under_first_apron_millions) < 0 ? "over" : "")}
+        ${ledger.hard_cap ? chip("Hard-capped", `${ledger.hard_cap.level === "first_apron" ? "1st" : "2nd"} apron`, "over") : chip("Largest offer", money(freeAgencyMaxOffer(room)))}
+        ${cap.tax_payout ? chip(`Tax ${cap.tax_payout.tax_bill_millions > 0 ? "bill" : "payout"} ${shortSeasonLabel(cap.tax_payout.season)}`, cap.tax_payout.tax_bill_millions > 0 ? signedMoney(-cap.tax_payout.tax_bill_millions) : signedMoney(cap.tax_payout.payout_millions), cap.tax_payout.tax_bill_millions > 0 ? "over" : "") : ""}
+      </div>
+    </header>
+    <div class="fa-market-tools" role="group" aria-label="Filter and sort free agents">
+      <div class="fa-scope" role="radiogroup" aria-label="Which players">${scopes.map(([scope, label, count]) => `<button type="button" role="radio" aria-checked="${state.freeAgentMarketScope === scope}" class="${state.freeAgentMarketScope === scope ? "is-active" : ""}" data-fa-market-scope="${scope}">${escapeHtml(label)} <b>${escapeHtml(count)}</b></button>`).join("")}</div>
+      <label class="fa-filter-search"><span class="sr-only">Search players</span><input type="search" data-fa-filter-search value="${escapeAttr(filters.search || "")}" placeholder="Search players" autocomplete="off" /></label>
+      <label><span>Pos</span><select data-fa-filter-position aria-label="Position">${[["all", "All"], ...FREE_AGENCY_POSITIONS.map((p) => [p, p])].map(([value, label]) => `<option value="${value}" ${(filters.position || "all") === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+      <label><span>Age</span><select data-fa-filter-age aria-label="Maximum age">${[["", "Any"], ["24", "≤ 24"], ["27", "≤ 27"], ["30", "≤ 30"], ["33", "≤ 33"]].map(([value, label]) => `<option value="${value}" ${String(filters.maxAge || "") === value ? "selected" : ""}>${label}</option>`).join("")}</select></label>
+      <label><span>OVR ≥</span><input type="number" min="1" max="99" step="1" data-fa-filter-overall value="${escapeAttr(filters.minOverall || "")}" placeholder="Any" aria-label="Minimum overall rating" /></label>
+      <label class="fa-filter-check" title="${escapeAttr(`Only players who would sign a guaranteed offer from you that fits under your cap limit, while you have an open roster spot (${room.roster_count ?? "?"} of ${freeAgencyRosterMaximum(room)} used; rosters are cut to ${freeAgencyRosterMaximum(room)} before opening night)`)}"><input type="checkbox" data-fa-filter-afford ${filters.afford ? "checked" : ""} /> <span>Fits our room</span></label>
+      <button type="button" class="ui-command" data-fa-filter-reset>Reset</button>
+      <button type="button" class="ui-command${compareMode ? " is-active" : ""}" data-fa-compare-toggle aria-pressed="${compareMode}">${escapeHtml(compareLabel)}</button>
+      <span class="fa-market-links"><button type="button" class="ui-command" data-fa-open-roster>My Roster</button>${tradingOpen() ? `<button type="button" class="ui-command" data-fa-open-trade>Trade Room</button>` : ""}<button type="button" class="ui-command" data-open-waivers>Waivers</button></span>
+    </div>
+    <div class="fa-market-scroll">${freeAgencyMarketTable(rows, room)}</div>
+  </section>`;
+}
+
+function freeAgencyMyOfferIds(room) {
+  return new Set([
+    ...(room.user_offers || []).map((offer) => String(offer.player_id || "")),
+    ...(room.user_offer_history || []).map((offer) => String(offer.player_id || "")),
+  ].filter(Boolean));
+}
+
+function scopedFreeAgencyCandidates(room) {
+  const filters = state.freeAgentMarketFilters || {};
+  const query = String(filters.search || "").trim().toLowerCase();
+  const minimum = Number(filters.minOverall);
+  const maxAge = Number(filters.maxAge);
+  let candidates = (room.candidates || []).filter((candidate) => {
+    if (query && !String(candidate.name || "").toLowerCase().includes(query)) return false;
+    if (filters.position && filters.position !== "all" && !String(candidate.position || "").split("/").includes(filters.position)) return false;
+    if (filters.minOverall !== "" && filters.minOverall != null && Number.isFinite(minimum) && Number(candidate.ratings?.overall || 0) < minimum) return false;
+    if (filters.maxAge && Number.isFinite(maxAge) && Number(candidate.age || 0) > maxAge) return false;
+    if (filters.afford && !freeAgencyPlayerFitsRoom(candidate, room)) return false;
+    return true;
+  });
+  if (state.freeAgentMarketScope === "shortlist") {
+    const shortlisted = new Set(state.freeAgentShortlistIds.map(String));
+    candidates = candidates.filter((candidate) => shortlisted.has(String(candidate.id)));
+  } else if (state.freeAgentMarketScope === "bids") {
+    candidates = candidates.filter((candidate) => Number(candidate.offer_count || 0) > 0);
+  } else if (state.freeAgentMarketScope === "offers") {
+    const offered = freeAgencyMyOfferIds(room);
+    candidates = candidates.filter((candidate) => offered.has(String(candidate.id)));
+  }
+  return candidates;
+}
+
+function freeAgencyMarketRows(room = state.data.freeagency || {}) {
+  return sortFreeAgencyCandidates(scopedFreeAgencyCandidates(room));
+}
+
+// Rival-bid mood: his best bid's interest against the bar he needs today to sign it (the bar falls each day).
+function freeAgencyMood(player, exclusive = false) {
+  if (exclusive) return { tone: "rights", label: "Your rights", interest: null, bar: null, title: "Exclusive re-signing window: no other team may bid yet." };
+  const offer = player.highest_offer;
+  if (!offer) return { tone: "quiet", label: "No bids", interest: null, bar: null, title: "No team has bid on him yet." };
+  const interest = Number(offer.interest_score || 0);
+  const bar = Number(player.sign_bar_today);
+  const ready = Number.isFinite(bar) && interest >= bar;
+  return {
+    tone: ready ? "hot" : "cool",
+    label: ready ? "Ready to sign" : "Weighing bids",
+    interest, bar: Number.isFinite(bar) ? bar : null,
+    title: `Best bid: ${offer.team_abbrev || "—"}. ${ready ? "He is ready to sign it at the end of the day unless a better bid arrives." : "He is still weighing it."}`,
+  };
+}
+
+function freeAgencyMoodCell(player, exclusive = false) {
+  const mood = freeAgencyMood(player, exclusive);
+  // No rival score or bar is printed: an interest level (Strong / Some / Watching) from the same two numbers.
+  const level = mood.interest == null ? "" : globalThis.ContractTalks?.interestMarkup?.(globalThis.ContractTalks.interestLevel(mood.interest, mood.bar)) || "";
+  return `<span class="fa-mood fa-mood-${mood.tone}" title="${escapeAttr(mood.title)}">${level || `<em>${escapeHtml(mood.label)}</em>`}</span>`;
+}
+
+function freeAgencyBidsCell(player, exclusive = false) {
+  const offer = player.highest_offer;
+  const count = Number(player.offer_count || 0);
+  // FA-REAL slices 2-3: a restricted free agent signs elsewhere only on an offer sheet his team may match.
+  if (player.offer_sheet_pending) {
+    const sheet = player.offer_sheet_pending;
+    return `<span class="fa-sheet-chip" title="${escapeAttr(`He signed an offer sheet with ${sheet.bidder_abbrev}; ${sheet.rights_abbrev} has until the end of ${sheet.match_deadline} to match.`)}">Sheet · ${escapeHtml(sheet.bidder_abbrev)}</span>`;
+  }
+  if (player.restricted && (!offer || !count)) {
+    const holder = player.restricted.yours ? "you" : player.restricted.team_abbrev;
+    return `<span class="fa-muted" title="${escapeAttr(holder === "you" ? "Your restricted free agent: other teams can sign him only to an offer sheet, which you may match." : `Restricted free agent of ${holder}: sign him to an offer sheet, which ${holder} may match.`)}">Restricted · ${escapeHtml(holder === "you" ? "yours" : holder)}</span>`;
+  }
+  if (!offer || !count) return `<span class="fa-muted">${exclusive ? "Exclusive" : "—"}</span>`;
+  const logo = teamLogoSrc(offer.team_abbrev);
+  return `<span class="fa-bids" title="${escapeAttr(`${count} live bid${count === 1 ? "" : "s"}; best: ${offer.team_abbrev}`)}"><b>${escapeHtml(count)}</b>${logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(offer.team_abbrev || "")}" />` : ""}<span>${escapeHtml(offer.team_abbrev || "")}</span></span>`;
+}
+
+const FREE_AGENCY_MARKET_COLUMNS = [
+  { key: "shortlist", label: "", sortable: false, width: 22, title: "Shortlist" },
+  { key: "name", label: "Player", width: 146 },
+  { key: "position", label: "Pos", width: 36 },
+  { key: "age", label: "Age", width: 32 },
+  { key: "overall", label: "OVR", width: 80, title: "Overall rating (the same number the roster tables show)" },
+  { key: "offense", label: "OFF", width: 80 },
+  { key: "defense", label: "DEF", width: 80 },
+  { key: "production", label: "Last season", width: 66, title: "Points / rebounds / assists per game last season (sorts by points)" },
+  { key: "ask_millions", label: "Ask", width: 66, title: "His market ask per season: what rival teams bid against. It moves each day." },
+  { key: "bids", label: "Bids", width: 90, title: "Live rival bids and the best one" },
+  { key: "interest", label: "Mood", width: 104, title: "His best rival bid's interest against the bar he needs today to sign it" },
+  { key: "team_fit_score", label: "Fit for us", width: 44, title: "A rough guide: his overall rating plus how many rotation players you have at his position (+6 if he is one of your likely suitors). It does not change whether he signs." },
+];
+
+function freeAgencyMarketTable(rows, room = state.data.freeagency || {}) {
+  const { exclusive } = freeAgencyRoomState(room);
+  const sort = state.freeAgentMarketSort || { key: "overall", direction: "desc" };
+  const columns = [
+    ...(state.freeAgentCompareMode ? [{ key: "compare", label: "", sortable: false, width: 24, title: "Compare" }] : []),
+    ...FREE_AGENCY_MARKET_COLUMNS,
+  ];
+  const width = columns.reduce((sum, column) => sum + column.width, 0);
+  const sorted = (key) => (sort.key === key ? " is-sorted" : "");
+  const head = columns.map((column) => {
+    if (column.sortable === false) return `<th scope="col" class="fa-col-${column.key}"><span class="sr-only">${escapeHtml(column.title || column.key)}</span></th>`;
+    const active = sort.key === column.key;
+    const aria = active ? (sort.direction === "asc" ? "ascending" : "descending") : "none";
+    return `<th scope="col" class="fa-col-${column.key}${sorted(column.key)}" aria-sort="${aria}"><button type="button" data-fa-market-sort="${column.key}"${column.title ? ` title="${escapeAttr(column.title)}"` : ""}>${escapeHtml(column.label)}${active ? `<i class="sort-tri" aria-hidden="true">${sort.direction === "asc" ? "▲" : "▼"}</i>` : ""}</button></th>`;
+  }).join("");
+  const body = rows.map((player) => {
+    const ratings = player.ratings || {};
+    const id = String(player.id);
+    const selected = String(state.selectedFreeAgent || "") === id;
+    const shortlisted = state.freeAgentShortlistIds.includes(player.id);
+    const compared = state.freeAgentCompareIds.includes(player.id);
+    const bar = (value) => `<span class="fa-rating player-rating-bar" style="${playerRatingBarStyle(value)}"><em>${draftMetric(value)}</em><i aria-hidden="true"><b style="${playerRatingBarStyle(value)}"></b></i></span>`;
+    return `<tr class="${selected ? "is-selected" : ""}" data-fa-select="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" aria-selected="${selected}">
+      ${state.freeAgentCompareMode ? `<td class="fa-col-compare"><input type="checkbox" class="free-agency-compare-checkbox" data-fa-compare="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" aria-label="Compare ${escapeAttr(player.name)}" ${compared ? "checked" : ""} /></td>` : ""}
+      <td class="fa-col-shortlist"><button type="button" class="fa-star${shortlisted ? " is-active" : ""}" data-fa-shortlist="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" aria-pressed="${shortlisted}" aria-label="${shortlisted ? "Remove from" : "Add to"} shortlist: ${escapeAttr(player.name)}" title="${shortlisted ? "On your shortlist" : "Add to shortlist"}">${shortlisted ? "★" : "☆"}</button></td>
+      <th scope="row" class="fa-col-name${sorted("name")}"><span class="fa-player">${playerHeadshotMarkup(player, "roster-player-headshot") || playerHeadshotMarkup({ is_prospect: true }, "roster-player-headshot")}<button type="button" class="fa-player-name" data-fa-player-card="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" title="Open ${escapeAttr(player.name)}'s player card">${playerNameWithInjuryMarkup(player)}</button></span></th>
+      <td class="${sorted("position").trim()}">${escapeHtml(player.position || "—")}</td>
+      <td class="${sorted("age").trim()}">${escapeHtml(Number.isFinite(Number(player.age)) ? Math.round(Number(player.age)) : "—")}</td>
+      <td class="${sorted("overall").trim()}">${bar(ratings.overall)}</td>
+      <td class="${sorted("offense").trim()}">${bar(ratings.offense ?? ratings.overall)}</td>
+      <td class="${sorted("defense").trim()}">${bar(ratings.defense)}</td>
+      <td class="${sorted("production").trim()}">${Number(player.games || 0) ? `${draftMetric(player.ppg)}/${draftMetric(player.rpg)}/${draftMetric(player.apg)}` : `<span class="fa-muted" title="No games played last season">—</span>`}</td>
+      <td class="${sorted("ask_millions").trim()}"><span class="fa-ask"><strong>${escapeHtml(compactMarketMoney(player.ask_millions))}</strong>${freeAgencyAskChange(player.ask_change_millions)}</span></td>
+      <td class="${sorted("bids").trim()}">${freeAgencyBidsCell(player, exclusive)}</td>
+      <td class="${sorted("interest").trim()}">${freeAgencyMoodCell(player, exclusive)}</td>
+      <td class="${sorted("team_fit_score").trim()}">${draftMetric(player.team_fit_score)}</td>
+    </tr>`;
+  }).join("");
+  return `<table class="fa-market-table" style="min-width:${width}px" aria-label="Free agents" aria-rowcount="${rows.length}">
+    <colgroup>${columns.map((column) => `<col style="width:${column.width}px">`).join("")}</colgroup>
+    <thead><tr>${head}</tr></thead>
+    <tbody>${body || `<tr><td colspan="${columns.length}" class="fa-empty">No players match these filters.</td></tr>`}</tbody>
+  </table>`;
+}
+
+function sortFreeAgencyCandidates(candidates) {
+  const sort = state.freeAgentMarketSort || { key: "overall", direction: "desc" };
+  const direction = sort.direction === "asc" ? 1 : -1;
+  return [...candidates].sort((a, b) => {
+    const av = freeAgencySortValue(a, sort.key);
+    const bv = freeAgencySortValue(b, sort.key);
+    if (typeof av === "number" && typeof bv === "number") return (av - bv) * direction || String(a.name || "").localeCompare(String(b.name || ""));
+    return String(av).localeCompare(String(bv), undefined, { numeric: true, sensitivity: "base" }) * direction || String(a.name || "").localeCompare(String(b.name || ""));
+  });
+}
+
+function freeAgencySortValue(player, key) {
+  const ratings = player.ratings || {};
+  if (key === "offense") return Number(ratings.offense ?? ratings.overall ?? 0);
+  if (key in ratings) return Number(ratings[key] || 0);
+  if (key === "production") return Number(player.ppg || 0);
+  if (key === "interest") return Number(player.highest_offer?.interest_score || 0);
+  if (key === "highest_offer") return Number(player.highest_offer?.aav_millions || 0);
+  if (key === "bids") return Number(player.offer_count || 0) * 1000 + Number(player.highest_offer?.aav_millions || 0);
+  if (key === "age") return Number(player.age || 0);
+  const value = player[key];
+  return typeof value === "number" ? value : String(value || "");
+}
+
+// ---- Offer builder -------------------------------------------------------------------------------------------------
+
+function roundOfferTenth(value) {
+  return Math.round(Number(value || 0) * 10) / 10;
+}
+
+function freeAgencyOfferDraft(player, room = state.data.freeagency || {}) {
+  if (!player) return null;
+  state.freeAgentOfferDrafts ||= {};
+  const key = `${state.currentSave || ""}:${room.phase || ""}:${player.id}`;
+  if (!state.freeAgentOfferDrafts[key]) {
+    const minimum = freeAgencyPlayerMinimum(player, room);
+    const safe = Number.isFinite(Number(player.safe_years)) ? Number(player.safe_years) : 5;
+    const sheet = player.offer_sheet;
+    state.freeAgentOfferDrafts[key] = {
+      aav: roundOfferTenth(clampNumber(Number((sheet ? sheet.want_millions : 0) || player.ask_millions || minimum), minimum, freeAgencyPlayerMaximum(player, room))),
+      years: Math.max(sheet ? Number(sheet.min_years || 2) : player.bird_rights?.level === "early" ? 2 : 1, Math.min(4, safe || 1)),
+      backload: false,  // FA-REAL slice 3: the Arenas year-3 jump (offer sheets to players with 1-2 years in the league)
+      guaranteed: true,
+      route: "",       // "" = the best legal way to pay (cap_ledger.quote picks it)
+      // CONTRACT-TERMS: the salary path ("rising" = the largest legal raise, "flat", "declining" = the largest legal
+      // decrease) and the final-season option ("none", "player", "team").
+      path: "rising",
+      option: "none",
+      // Not touched yet: if the cap blocks these terms, the page moves to ones it allows (freeAgencyStartStep).
+      auto: true,
+    };
+  }
+  return state.freeAgentOfferDrafts[key];
+}
+
+// The signing page opens on an offer you can make (user, 2026-11-27). When the game says the opening terms cannot be
+// paid, these are tried in turn, largest salary first: each way of paying that the cap sheet shows money in. The game's
+// quote decides every one; nothing here says what is legal.
+function freeAgencyStartCandidates(player, room, draft) {
+  const minimum = freeAgencyPlayerMinimum(player, room);
+  const fewest = player.offer_sheet ? Number(player.offer_sheet.min_years || 2) : 1;
+  const books = room.cap_ledger?.current || {};
+  const ways = [
+    ...(player.bird_rights ? [{ most: Number(player.bird_rights.limit_millions), longest: draft.years }] : []),
+    { most: Number(books.cap_room_millions), longest: draft.years },
+    ...Object.values(books.exceptions || {}).filter((row) => row.available).map((row) => ({ most: Number(row.balance_millions), longest: Number(row.max_years) })),
+    { most: minimum, longest: 2 },
+  ];
+  const seen = new Set([`${draft.aav}:${draft.years}`]);
+  return ways.map((way) => ({
+    aav: roundOfferTenth(Math.min(Number(draft.aav), Math.floor(way.most * 10 + 1e-6) / 10)),
+    years: Math.max(fewest, Math.min(Number(draft.years), way.longest || draft.years)),
+  })).filter((terms) => {
+    const key = `${terms.aav}:${terms.years}`;
+    if (!(terms.aav >= minimum - 1e-9) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).sort((a, b) => b.aav - a.aav || b.years - a.years);
+}
+
+// One step of that search, after a quote arrives. True when the terms changed and the page should ask again. When
+// nothing can be paid the opening terms come back, with the reasons.
+function freeAgencyStartStep(player, room, draft, quote) {
+  if (!draft.auto || !quote) return false;
+  if (quote.ok || player.offer_sheet?.blocked_reason || player.signing_blocked_reason) { draft.auto = false; return false; }
+  if (draft.auto === true) draft.auto = { first: { aav: draft.aav, years: draft.years }, left: freeAgencyStartCandidates(player, room, draft) };
+  const next = draft.auto.left.shift();
+  Object.assign(draft, next || draft.auto.first);
+  if (!next) draft.auto = false;
+  return true;
+}
+
+const CONTRACT_PATH_LABELS = { rising: "Rising", flat: "Flat", declining: "Declining" };
+const CONTRACT_OPTION_LABELS = { none: "None", player: "Player option", team: "Team option" };
+
+// Plain words for a salary path and option (the engine's contract_terms.describe says the same).
+function contractShapeTitle(path, pct) {
+  if (path === "flat") return "The same salary every season";
+  if (path === "declining") return `The salary falls by ${pct}% of the first year each season (the largest legal decrease)`;
+  return `The salary rises by ${pct}% of the first year each season (the largest legal raise)`;
+}
+
+function contractOptionTitle(option) {
+  if (option === "player") return "Player option on the last season: he decides whether to play it (players like this)";
+  if (option === "team") return "Team option on the last season: you decide whether to keep him (players count it as less money)";
+  return "Every season is part of the deal";
+}
+
+// FA-REAL: legality comes from the engine's money calculator (action free_agent_offer_quote -> cap_ledger.quote), the
+// same call submit_free_agent_offer makes, so the screen and the save agree. The room caches one quote per offer.
+function freeAgencyQuoteKey(player, draft = {}) {
+  return [state.currentSave || "", player?.id || "", roundOfferTenth(draft.aav).toFixed(1), Number(draft.years || 1), draft.route || "", draft.path || "rising", draft.option || "none", draft.guaranteed === false ? "n" : "g", draft.backload ? "b" : ""].join("|");
+}
+
+function freeAgencyQuote(player, draft = {}) {
+  return state.freeAgentQuotes?.[freeAgencyQuoteKey(player, draft)] || null;
+}
+
+function freeAgencyRaisePct(player, draft = {}) {
+  return (draft.path || "rising") === "flat" ? 0 : null;
+}
+
+function freeAgencyCapVerdict(quote, rules = {}) {
+  if (rules.blocked_reason) return { ok: false, pending: false, limit: "review", message: rules.blocked_reason };
+  if (!quote) return { ok: true, pending: true, limit: "", message: "" };
+  return {
+    ok: Boolean(quote.ok), pending: false, limit: quote.route || "", quote,
+    message: quote.ok ? `Paid with ${quote.label || "a legal route"}.` : (quote.message || "Your team has no legal way to pay this."),
+  };
+}
+
+function requestFreeAgencyQuote(player, draft, done) {
+  if (!player || freeAgencyQuote(player, draft)) return;
+  const key = freeAgencyQuoteKey(player, draft);
+  clearTimeout(state.freeAgentQuoteTimer);
+  state.freeAgentQuoteTimer = setTimeout(async () => {
+    try {
+      const result = await action("free_agent_offer_quote", {
+        ...savePayload(), team: userTeam(), player_id: player.id, years: Number(draft.years || 1),
+        aav_millions: roundOfferTenth(draft.aav), route: draft.route || "", raise_pct: freeAgencyRaisePct(player, draft),
+        salary_path: draft.path || "rising", option: draft.option || "none", guaranteed: draft.guaranteed !== false,
+        backload: Boolean(draft.backload),
+      });
+      state.freeAgentQuotes ||= {};
+      state.freeAgentQuotes[key] = result.quote ? { ...result.quote, offer_sheet: result.offer_sheet || null, player_terms: result.player_terms || null } : null;
+      if (freeAgencyQuoteKey(player, draft) === key) done?.();
+    } catch (error) {
+      console.warn("free_agent_offer_quote failed", error);
+    }
+  }, 160);
+}
+
+function freeAgencyCapSeasons(room = {}) {
+  const start = String(room.signing_season || "");
+  return Object.entries(room.cap_by_year || {})
+    .filter(([season]) => !start || season >= start)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(0, 5);
+}
+
+function freeAgencyAcceptFloor(player, years, key = "guaranteed") {
+  const table = player?.accept_floor_by_years?.[key];
+  const raw = table && Object.prototype.hasOwnProperty.call(table, String(years)) ? table[String(years)] : player?.accept_floor_offer_millions?.[key];
+  return raw === null || raw === undefined || raw === "" ? Infinity : Number(raw);
+}
+
+function freeAgencyOfferPreview(player, room = {}, draft = {}) {
+  const rules = room.offer_rules || {};
+  const aav = roundOfferTenth(draft.aav);
+  const maxYears = freeAgencyMaxYears(player, rules);
+  const sheetTerms = player?.offer_sheet || null;
+  const minYears = sheetTerms ? Number(sheetTerms.min_years || 2) : 1;
+  const years = Math.max(minYears, Math.min(maxYears, Math.round(Number(draft.years || 1))));
+  const guaranteed = sheetTerms ? true : draft.guaranteed !== false;
+  const key = guaranteed ? "guaranteed" : "non_guaranteed";
+  // The engine's floor for this length and guarantee (the AI bids' rule: today's bar and the best rival bid); null means
+  // no salary wins him from you today.
+  const safe = Number.isFinite(Number(player?.safe_years)) ? Number(player.safe_years) : 5;
+  const quote = freeAgencyQuote(player, { ...draft, aav, years });
+  // CONTRACT-TERMS: with a salary path or option other than the usual (rising, no option) the engine's quote says what
+  // the shape is worth to him and the first-year salary he needs on these terms (play.user_offer_decision).
+  const terms = sheetTerms ? null : quote?.player_terms || null;
+  const usual = (draft.path || "rising") === "rising" && (draft.option || "none") === "none";
+  const floor = terms ? (terms.floor_millions === null || terms.floor_millions === undefined ? Infinity : Number(terms.floor_millions))
+    : usual ? freeAgencyAcceptFloor(player, years, key) : NaN;
+  const floorOffer = floor;
+  const cap = freeAgencyCapVerdict(quote, rules);
+  const retires = years > safe;
+  const optionProblem = terms?.option_problem || ((draft.option || "none") !== "none" && years < 2 ? "An option needs a contract of at least two seasons (the option is the last one)." : "");
+  const accepts = !optionProblem && Number.isFinite(floor) && aav >= floor && !retires;
+  const ratio = Number.isFinite(floor) && floor > 0 ? aav / floor : 0;
+  const schedule = quote?.schedule || [];
+  // The ledger's books by season (cap_ledger.cap_table): this season's cap payroll counts holds and empty-spot charges.
+  const seasons = (room.cap_ledger?.by_year || []).map((row, index) => {
+    const year = schedule[index];
+    const salary = index < years ? Number(year ? year.salary_millions : aav) : 0;
+    const charge = index < years ? Number(year ? year.cap_charge_millions : aav) : 0;
+    const capRoom = index === 0 && quote?.ok && quote.cap_room_after_millions != null
+      ? Number(quote.cap_room_after_millions) : Number(row.cap_room_millions || 0) - charge;
+    return {
+      season: row.season, salary, charge, payroll: Number(row.cap_payroll_millions || 0),
+      after: Number(row.tax_payroll_millions || 0) + charge, capRoom,
+      taxRoom: Number(row.room_under_tax_millions || 0) - charge,
+      apronRoom: Number(row.room_under_first_apron_millions || 0) - charge,
+      holds: Number(row.holds_millions || 0), hardCap: row.hard_cap,
+    };
+  });
+  const total = schedule.length ? schedule.reduce((sum, row) => sum + Number(row.salary_millions || 0), 0) : aav * years;
+  let verdict;
+  const sheetQuote = quote?.offer_sheet || null;
+  if (sheetTerms) {
+    // FA-REAL slice 3: another team's restricted free agent signs only an offer sheet (offer_sheets.player_takes_sheet).
+    const signs = sheetQuote ? sheetQuote.player_signs : aav >= Number(sheetTerms.want_millions || 0);
+    if (sheetTerms.blocked_reason) verdict = { tone: "blocked", headline: "No offer sheet now", detail: sheetTerms.blocked_reason };
+    else if (!cap.ok) verdict = { tone: "blocked", headline: sheetQuote && !sheetQuote.legal ? "Not a legal offer sheet" : "Blocked by the cap", detail: cap.message };
+    else if (!signs) verdict = { tone: "no", headline: "He won't sign this sheet", detail: sheetQuote?.player_reason || `He wants at least ${money(sheetTerms.want_millions)} a year now.` };
+    else verdict = { tone: "yes", headline: "He signs the offer sheet", detail: `${player.restricted?.team_abbrev || "His team"} then has until the end of the next day to match. ${cap.message || ""}`.trim() };
+    return { aav, years, maxYears, minYears, guaranteed, total, floor, floorOffer, safe, cap, quote, retires: false, accepts: signs && cap.ok, ratio, seasons, verdict,
+      canSubmit: cap.ok && !sheetTerms.blocked_reason, offerSheet: sheetTerms };
+  }
+  const effect = terms?.effect ? ` ${terms.effect}` : "";
+  if (player?.signing_blocked_reason) verdict = { tone: "blocked", headline: "Can't sign him", detail: player.signing_blocked_reason };
+  else if (optionProblem) verdict = { tone: "blocked", headline: "Option not allowed", detail: optionProblem };
+  else if (!cap.ok) verdict = { tone: "blocked", headline: "Blocked by the cap", detail: cap.message };
+  else if (Number.isNaN(floor)) verdict = { tone: "pending", headline: "Checking his answer…", detail: "Working out what these terms are worth to him." };
+  else if (retires) verdict = safe < 1
+    ? { tone: "no", headline: "He turns this down", detail: "He plans to retire before the season starts; he will not sign a new contract." }
+    : { tone: "no", headline: "He turns this down", detail: `He plans to retire after ${safe} season${safe === 1 ? "" : "s"}. Offer ${safe} year${safe === 1 ? "" : "s"} or fewer.` };
+  else if (!accepts && !Number.isFinite(floor)) verdict = { tone: "no", headline: "He turns this down", detail: `No salary wins him from you today${player?.offer_rule?.best_rival ? `: ${player.offer_rule.best_rival.team_abbrev || "a rival"}'s bid interests him more` : ""}. His bar drops each day.` };
+  else if (!accepts) verdict = { tone: "no", headline: "He turns this down", detail: `He signs with you from ${money(floorOffer)} in the first year on these terms${guaranteed ? "" : " (non-guaranteed)"}. You are ${money(Math.max(0, floorOffer - aav))} short.${effect}` };
+  else verdict = { tone: "yes", headline: "He signs", detail: `${money(aav)} in the first year meets the ${money(floorOffer)} he needs from you on these terms${guaranteed ? "" : " without a guarantee"}.${effect}${cap.message ? ` ${cap.message}` : ""}` };
+  return { aav, years, maxYears, guaranteed, total, floor, floorOffer, safe, cap, quote, retires, accepts, ratio, seasons, verdict, terms,
+    canSubmit: cap.ok && !player?.signing_blocked_reason && !optionProblem };
+}
+
+// CONTRACT-TERMS: one line under the selectors: the shape in words and what it does to his answer.
+function freeAgencyShapeNote(preview, draft = {}) {
+  const terms = preview.terms;
+  const words = terms?.words || (preview.years < 2 ? "One season" : `${CONTRACT_PATH_LABELS[draft.path || "rising"]} salary, ${CONTRACT_OPTION_LABELS[draft.option || "none"].toLowerCase()}`);
+  const value = terms && Math.abs(Number(terms.factor || 1) - 1) >= 0.005
+    ? ` He counts these terms as ${Math.round(Math.abs(Number(terms.factor) - 1) * 100)}% ${Number(terms.factor) > 1 ? "more" : "less"} than the same first-year salary with the usual raises and no option.`
+    : "";
+  return `${words}. Salaries are saved year by year and the cap, tax and roster plans use them.${value}`;
+}
+
+// Only a team with full Bird rights may offer a fifth year (submit_free_agent_offer_action); everyone else offers four.
+function freeAgencyMaxYears(player, rules = {}) {
+  if (player?.offer_sheet) return Number(player.offer_sheet.max_years || 4);
+  return Math.min(Number(rules.max_years || 5), Number(player?.bird_rights?.max_years || rules.outside_max_years || 4));
+}
+
+// One place to negotiate (user, 2026-11-27): a free agent is signed on his own page, the first tab, laid out like
+// the contract extension page. There is no offer builder beside the market or the checklist any more.
+const FREE_AGENCY_SIGNING_VIEWS = [["pay", "How it's paid"], ["bids", "Rival bids"], ["cap", "Your cap sheet"], ["other", "Other ways"]];
+const FREE_AGENCY_SIGNING_TITLES = {pay: "How It's Paid", bids: "Rival Bids", cap: "Your Cap Sheet", other: "Other Ways To Add Him"};
+
+function freeAgencySigningTitle(player, room = state.data.freeagency || {}) {
+  return player?.offer_sheet ? "Offer Sheet" : freeAgencyRoomState(room).exclusive ? "Re-signing Offer" : "Contract Offer";
+}
+
+function freeAgencySigningPage(room, player) {
+  const title = freeAgencySigningTitle(player, room);
+  return `<section class="player-card-page player-card-page--extension player-card-page--signing" data-player-page="0" data-page-title="${title}" aria-label="${title}">${freeAgencySigningLayout(room, player.id)}</section>`;
+}
+
+// What he asks for. The "signs with you from" figure follows the length you choose.
+function freeAgencyFloorMarkup(player, preview) {
+  const floor = freeAgencyAcceptFloor(player, preview.years, "guaranteed");
+  const loose = freeAgencyAcceptFloor(player, preview.years, "non_guaranteed");
+  const term = `${preview.years} year${preview.years === 1 ? "" : "s"}`;
+  const words = Number.isFinite(floor)
+    ? `${term}, guaranteed: ${money(floor)}; without a guarantee: ${Number.isFinite(loose) ? money(loose) : "no salary"}. Your offer is judged by the same rule as rival bids.`
+    : `No salary beats the best rival bid for ${term}. His bar drops each day.`;
+  return `<div title="${escapeAttr(words)}"><dt>Signs with you from <i class="ext-info" aria-hidden="true">i</i></dt><dd><strong>${Number.isFinite(floor) ? money(floor) : "Not today"}</strong><span class="ext-hint">${escapeHtml(words)}</span></dd></div>`;
+}
+
+function freeAgencySigningLayout(room, playerId) {
+  const player = (room.candidates || []).find((candidate) => String(candidate.id) === String(playerId)) || null;
+  if (!player) return `<div class="extension-page-layout" data-free-agency-builder data-fa-builder-player=""><p class="extension-analysis-empty">He is no longer a free agent.</p></div>`;
+  const { exclusive, open } = freeAgencyRoomState(room);
+  const draft = freeAgencyOfferDraft(player, room);
+  const preview = freeAgencyOfferPreview(player, room, draft);
+  const minimum = freeAgencyPlayerMinimum(player, room);
+  const maximum = freeAgencyPlayerMaximum(player, room);
+  const sheet = player.offer_sheet || null;
+  const routes = (room.offer_rules?.routes || []).filter((row) => sheet ? (sheet.routes || []).includes(row.route) : (row.route !== "bird" || player.bird_rights));
+  const legal = clipboardLegalActions().has("free_agent_signings");
+  const shortlisted = state.freeAgentShortlistIds.includes(player.id);
+  const safe = preview.safe;
+  const radio = (name, value, label, checked, disabled = false, title = "") => `<button type="button" role="radio" aria-checked="${checked}" class="${checked ? "is-active" : ""}" data-fa-offer-${name}="${escapeAttr(value)}" tabindex="${checked ? 0 : -1}"${disabled ? " disabled" : ""}${title ? ` title="${escapeAttr(title)}"` : ""}>${escapeHtml(label)}</button>`;
+  const info = `<i class="ext-info" aria-hidden="true">i</i>`;
+  const limit = `${money(minimum)} his minimum (${player.legal?.years_of_service ?? "?"} years in the league) to ${money(maximum)}, the most a legal way to pay lets you offer${Number(player.legal?.max_millions) > maximum + 0.05 ? ` (his maximum is ${money(player.legal.max_millions)})` : ""}.${player.bird_rights ? ` ${player.bird_rights.text}` : ""}`;
+  const guaranteeWords = preview.guaranteed ? "Every season is owed in full, even if you release him." : `Each season becomes guaranteed on ${room.offer_rules?.non_guaranteed_until || "January 10"}; release him before then and you owe nothing. He asks more for this.`;
+  const routeWords = "Bird rights, cap room, the minimum, the mid-level or the bi-annual. The engine picks the first legal one unless you choose.";
+  const pct = Number(preview.terms?.max_raise ? Math.round(preview.terms.max_raise * 100) : (player.bird_rights && ["full", "early"].includes(player.bird_rights.level) ? 8 : 5));
+  const path = draft.path || "rising";
+  const option = draft.option || "none";
+  const pathButtons = ["rising", "flat", "declining"].map((value) => radio("path", value, CONTRACT_PATH_LABELS[value], path === value, Boolean(sheet) && value === "declining", sheet && value === "declining" ? "Offer sheets rise or stay flat" : contractShapeTitle(value, pct))).join("");
+  const optionButtons = ["none", "player", "team"].map((value) => radio("option", value, CONTRACT_OPTION_LABELS[value], option === value, Boolean(sheet) && value !== "none", sheet && value !== "none" ? "Offer sheets in this game carry no option" : contractOptionTitle(value))).join("");
+  const bids = (room.active_offers || [])
+    .filter((offer) => String(offer.player_id || "") === String(player.id))
+    .sort((a, b) => Number(b.interest_score || 0) - Number(a.interest_score || 0) || Number(b.aav_millions || 0) - Number(a.aav_millions || 0));
+  const bar = Number(player.sign_bar_today);
+  const history = (room.user_offer_history || []).filter((row) => String(row.player_id) === String(player.id));
+  const lastResult = state.freeAgentOfferResults?.[`${state.currentSave || ""}:${player.id}`];
+  const other = freeAgencyOtherDealsMarkup(player, room);
+  const views = FREE_AGENCY_SIGNING_VIEWS.filter(([key]) => key !== "other" || other);
+  const view = views.some(([key]) => key === state.freeAgentSigningView) ? state.freeAgentSigningView : "pay";
+  const count = { bids: exclusive ? 0 : bids.length };
+  const bidsMarkup = `<div class="fa-builder-bids">${exclusive
+        ? `<p class="fa-muted">Exclusive window: no other team may bid until free agency opens.</p>`
+        : bids.length ? `<ol>${bids.map((offer, index) => {
+          const team = teamLabel(offer.team_id || offer.team_abbrev || "");
+          const logo = teamLogoSrc(team);
+          const interest = Number(offer.interest_score || 0);
+          const ready = Number.isFinite(bar) && interest >= bar;
+          return `<li class="${index === 0 ? "is-leading" : ""}">${globalThis.ContractTalks?.rivalMarkup?.(team, globalThis.ContractTalks.interestLevel(interest, bar), () => logo) || escapeHtml(team)}<small>${index === 0 ? (ready ? "Leading · ready to sign" : "Leading") : `Day ${escapeHtml(offer.day || 1)}`}</small></li>`;
+        }).join("")}</ol><p class="fa-muted">He settles rival bids at the end of each day: the best bid signs once its interest reaches today's bar. Your offer is judged the same way, on the spot: it must reach that bar and beat the leading bid.</p>` : `<p class="fa-muted">No rival bids yet.</p>`}</div>
+      ${history.length || lastResult ? `<div class="fa-builder-history"><h4>Your Offers To Him</h4><ol>${[
+        ...(lastResult ? [lastResult] : []),
+        ...history.filter((row) => !lastResult || row.date !== lastResult.date || Number(row.aav_millions) !== Number(lastResult.aav_millions)),
+      ].slice(0, 4).map((row) => `<li><span>${escapeHtml(String(row.date || "").slice(5))}</span><strong>${money(row.aav_millions)} × ${escapeHtml(row.years || 1)}${row.guaranteed === false ? " non-gtd" : ""}</strong><em class="${row.accepted ? "is-yes" : "is-no"}">${escapeHtml(row.accepted ? "Signed" : row.decision === "retirement_risk" ? "Declined: retiring" : row.decision === "blocked" ? "Blocked" : `Declined${row.needed_millions ? ` · needed ${money(row.needed_millions)}` : ""}`)}</em></li>`).join("")}</ol></div>` : ""}
+`;
+  const body = { pay: `${sheet ? freeAgencyOfferSheetMarkup(player, draft, preview) : ""}<div data-fa-slot="pay">${freeAgencyPayMarkup(preview, sheet?.blocked_reason)}</div>`, bids: bidsMarkup, cap: freeAgencyCapSheetMarkup(room), other };
+  return `<div class="extension-page-layout" data-free-agency-builder data-fa-builder-player="${escapeAttr(player.id)}" aria-label="Contract offer for ${escapeAttr(player.name)}">
+      <div class="fa-panel fa-builder ext-builder">
+        <div class="fa-builder-scroll">
+          <section class="approved-card-panel fa-builder-market"><header>What He Wants${exclusive ? "" : `<button type="button" class="ui-command fa-star signing-star${shortlisted ? " is-active" : ""}" data-fa-shortlist="${escapeAttr(player.id)}" aria-pressed="${shortlisted}">${shortlisted ? "★ Shortlisted" : "☆ Shortlist"}</button>`}</header><dl>
+            <div title="His market ask per season: what rival teams bid against. It moves each day."><dt>Market ask ${info}</dt><dd><strong>${money(player.ask_millions)}</strong>${freeAgencyAskChange(player.ask_change_millions)}</dd></div>
+            <div class="signing-floor" data-fa-slot="floor">${freeAgencyFloorMarkup(player, preview)}</div>
+            <div title="${safe >= 5 ? "The league maximum" : "He plans to retire after that"}"><dt>Longest deal ${info}</dt><dd><strong>${safe >= 5 ? "5 years" : safe < 1 ? "None" : `${safe} year${safe === 1 ? "" : "s"}`}</strong></dd></div>
+          </dl></section>
+          <section class="approved-card-panel fa-builder-offer"><header>Your Offer</header>
+            <div class="fa-offer-field fa-offer-salary" title="${escapeAttr(limit)}">
+              <label for="faOfferAav"><small>Salary per season ${info}</small></label>
+              <span class="money-input"><b>$</b><input id="faOfferAav" type="number" inputmode="decimal" min="${minimum.toFixed(1)}" max="${maximum.toFixed(1)}" step="0.1" value="${preview.aav.toFixed(1)}" data-fa-offer-aav aria-describedby="faOfferAavHelp"><b>M</b></span>
+              <div class="salary-track"><input type="range" min="${minimum.toFixed(1)}" max="${maximum.toFixed(1)}" step="0.1" value="${preview.aav.toFixed(1)}" data-fa-offer-range aria-label="Salary per season, in millions" />
+                ${salaryMarksMarkup([
+                  ...(Number.isFinite(preview.floorOffer) ? [{ label: "His price", value: preview.floorOffer, attr: "data-fa-offer-set", title: `What he signs for from you: ${money(preview.floorOffer)}` }] : []),
+                  { label: "Market ask", value: Number(player.ask_millions), attr: "data-fa-offer-set", title: `His market ask: ${money(player.ask_millions)}` },
+                  { label: "Minimum", value: minimum, attr: "data-fa-offer-set", title: `His minimum: ${money(minimum)}` },
+                ])}</div>
+              <small id="faOfferAavHelp" class="ext-hint">${escapeHtml(limit)}</small>
+            </div>
+            <div class="fa-offer-pair"><div class="fa-offer-field"><small id="faOfferYearsLabel">Years</small><div class="fa-segmented" role="radiogroup" aria-labelledby="faOfferYearsLabel">${[1, 2, 3, 4, 5].map((years) => radio("years", years, String(years), preview.years === years, years > preview.maxYears || years < (preview.minYears || 1), sheet && (years > preview.maxYears || years < preview.minYears) ? `An offer sheet runs ${preview.minYears} to ${preview.maxYears} seasons` : years > preview.maxYears ? "Only a team with full Bird rights can offer a fifth year" : years > safe ? `He plans to retire after ${safe} season${safe === 1 ? "" : "s"}; he refuses ${years} years` : "")).join("")}</div></div>
+              <div class="fa-offer-field" title="${escapeAttr(guaranteeWords)}"><small id="faOfferGuaranteeLabel">Guarantee ${info}</small><div class="fa-segmented" role="radiogroup" aria-labelledby="faOfferGuaranteeLabel">${radio("guarantee", "true", "Guaranteed", preview.guaranteed)}${radio("guarantee", "false", "Non-guaranteed", !preview.guaranteed, Boolean(sheet), sheet ? "Offer sheets are fully guaranteed" : "")}</div>
+                <p class="fa-offer-note ext-hint">${escapeHtml(guaranteeWords)}</p></div></div>
+            <div class="fa-offer-pair"><div class="fa-offer-field"><small id="faOfferPathLabel">Salary path</small><div class="fa-segmented" role="radiogroup" aria-labelledby="faOfferPathLabel" data-fa-path-group>${pathButtons}</div></div>
+              <div class="fa-offer-field"><small id="faOfferOptionLabel">Option on the last season</small><div class="fa-segmented" role="radiogroup" aria-labelledby="faOfferOptionLabel" data-fa-option-group>${optionButtons}</div></div></div>
+            <div class="fa-offer-field signing-route" title="${escapeAttr(routeWords)}"><label for="faOfferRoute"><small>How you pay ${info}</small></label><select id="faOfferRoute" data-fa-offer-route aria-describedby="faOfferRouteHelp"><option value="">Best legal way</option>${routes.map((row) => `<option value="${escapeAttr(row.route)}" ${draft.route === row.route ? "selected" : ""}>${escapeHtml(row.short)}</option>`).join("")}</select><p id="faOfferRouteHelp" class="fa-offer-note ext-hint">${routeWords}</p></div>
+            <p class="fa-offer-note fa-offer-options ext-hint" data-fa-offer-shape>${escapeHtml(freeAgencyShapeNote(preview, draft))}</p>
+          </section>
+        </div>
+        <div data-fa-slot="verdict">${freeAgencyVerdictMarkup(preview)}</div>
+        <footer class="fa-builder-foot" data-fa-offer-foot>${freeAgencyOfferFootMarkup(player, preview, { legal, open, exclusive })}</footer>
+      </div>
+      <div class="extension-page-impact" data-signing-open="${view}">
+        <section class="approved-card-panel fa-offer-cap ext-cap" data-fa-slot="cap">${freeAgencyCapTableMarkup(preview)}</section>
+        <section class="approved-card-panel extension-analysis signing-more"><header><span data-signing-title>${FREE_AGENCY_SIGNING_TITLES[view]}</span><div class="extension-analysis-tabs" role="tablist" aria-label="More about this offer">${views.map(([key, label]) => `<button type="button" role="tab" data-signing-tab="${key}" aria-selected="${key === view}">${label}${count[key] ? ` · ${count[key]}` : ""}</button>`).join("")}</div></header>
+          ${views.map(([key]) => `<div class="signing-view" data-signing-view="${key}"${key === view ? "" : " hidden"}>${body[key]}</div>`).join("")}
+        </section>
+      </div>
+    </div>`;
+}
+
+// FA-REAL slice 4: the other ways to add a player: a two-way contract, a camp deal (Exhibit 10), a sign-and-trade.
+// Every button shows the engine's own eligibility answer (two_way, camp, sign_and_trade).
+function freeAgencyOtherDealsMarkup(player, room = state.data.freeagency || {}) {
+  const edge = player.roster_edge;
+  if (!edge) return "";
+  const legal = clipboardLegalActions().has("free_agent_signings") || ["offseason", "training_camp", "preseason"].includes(String(state.home?.save?.phase || ""));
+  const tw = edge.two_way || {};
+  const camp = edge.camp || {};
+  const snt = edge.sign_and_trade || {};
+  const twoWay = `<div class="fa-edge-row"><div><strong>Two-way contract</strong><small>${escapeHtml(tw.ok
+    ? `${money(tw.pay_millions)} this season, outside the salary cap; up to 50 NBA games; he doesn't take one of your 15 spots.`
+    : (tw.reason || "Not available."))}</small></div>
+    ${legal ? `<span class="fa-edge-buttons"><button type="button" class="ui-command" data-fa-two-way="1" ${tw.ok ? "" : "disabled"}>Sign: 1 season</button>${tw.two_years ? `<button type="button" class="ui-command" data-fa-two-way="2">2 seasons</button>` : ""}</span>` : ""}</div>`;
+  const campRow = `<div class="fa-edge-row"><div><strong>Camp invite (Exhibit 10)</strong><small>${escapeHtml(camp.ok
+    ? `One season at his minimum (${money(camp.salary_millions)}), not guaranteed. Cut him before opening night and he can join your G League affiliate for up to ${money((camp.bonus || 0) / 1e6)}; or move him to a two-way.`
+    : (camp.reason || "Not available."))}</small></div>
+    ${legal ? `<span class="fa-edge-buttons"><button type="button" class="ui-command" data-fa-camp-invite ${camp.ok ? "" : "disabled"}>Invite to camp</button></span>` : ""}</div>`;
+  const sntRow = snt.available ? `<div class="fa-edge-row"><div><strong>Sign-and-trade</strong><small>${escapeHtml(snt.role === "sender"
+    ? "You re-sign him with your rights and trade him at once to the team he wants to join, and get something back instead of losing him for nothing."
+    : `${snt.rights_abbrev} holds his rights: they re-sign him and trade him to you. You send back salary (if you're over the cap) and a pick; you become hard-capped at the first apron.`)}</small></div>
+    <span class="fa-edge-buttons"><button type="button" class="ui-command" data-fa-snt-open>${snt.role === "sender" ? "Find a partner" : `Ask ${escapeHtml(snt.rights_abbrev)}`}</button></span></div>
+    ${state.signAndTrade?.player_id === String(player.id) ? freeAgencySignAndTradeMarkup(player, room) : ""}` : "";
+  return `<section class="approved-card-panel fa-builder-edge" data-fa-edge>${twoWay}${campRow}${sntRow}</section>`;
+}
+
+function freeAgencySignAndTradeMarkup(player, room) {
+  const st = state.signAndTrade || {};
+  const options = st.options || {};
+  if (st.loading) return `<div class="fa-snt"><p class="fa-muted">Checking the rules…</p></div>`;
+  if (options.available === false) return `<div class="fa-snt"><p class="fa-muted">${escapeHtml(options.reason || "")}</p></div>`;
+  const verdict = (terms, answer) => {
+    if (!terms) return "";
+    const lines = [...(terms.problems || []).map((t) => `<li class="is-no">${escapeHtml(t)}</li>`), ...(terms.notes || []).map((t) => `<li>${escapeHtml(t)}</li>`)];
+    const schedule = (terms.schedule || []).map((row) => `${shortSeasonLabel(row.season)} ${money(row.salary / 1e6)}`).join(" · ");
+    return `<div class="fa-snt-verdict ${terms.ok && answer?.ok ? "is-ok" : "is-no"}"><p><b>${terms.ok ? (answer?.ok ? "Legal, and everyone agrees." : `Legal, but ${escapeHtml(answer?.reason || "")}`) : "Not legal:"}</b>${schedule ? ` ${escapeHtml(schedule)}` : ""}</p><ul>${lines.join("")}</ul></div>`;
+  };
+  if (options.role === "sender") {
+    const rows = (options.receivers || []).map((row) => `<li class="${row.ok ? "is-ok" : ""}"><b>${escapeHtml(row.abbrev)}</b><span>${escapeHtml(row.ok ? `${money(row.salary_millions)} × ${row.years}${(row.outgoing_ids || []).length ? `, they send ${(row.outgoing_ids || []).length} player${(row.outgoing_ids || []).length === 1 ? "" : "s"} back` : ""}${(row.pick_ids || []).length ? " and a second-round pick" : ""}` : (row.problems || [])[0] || "Not legal")}</span>${row.ok ? `<button type="button" class="ui-command" data-fa-snt-propose="${escapeAttr(row.team_id)}">Propose</button>` : ""}</li>`).join("");
+    return `<div class="fa-snt"><p class="fa-muted">Teams he'd join, at his ask (${money(options.ask_millions)} a year, ${options.years} years, 5% raises, first year guaranteed):</p><ol class="fa-snt-teams">${rows || "<li>No team he wants can take him.</li>"}</ol>${verdict(st.terms, st.answer)}</div>`;
+  }
+  const picked = new Set(st.outgoing || []);
+  const bench = options.bench || [];
+  return `<div class="fa-snt"><p class="fa-muted">${escapeHtml(options.sender_abbrev || "")} re-signs him for ${money(options.ask_millions)} × ${options.years} years and trades him to you. Over the cap, you send salary back:</p>
+    <div class="fa-snt-players">${bench.map((row) => `<label><input type="checkbox" data-fa-snt-out="${escapeAttr(row.player_id)}" ${picked.has(String(row.player_id)) ? "checked" : ""}> ${escapeHtml(row.name || "")} <small>${money(row.salary_millions)}</small></label>`).join("") || "<small>No player you can trade.</small>"}</div>
+    ${options.pick_id ? `<label class="fa-snt-pick"><input type="checkbox" data-fa-snt-pick ${st.pick ? "checked" : ""}> Add our next second-round pick</label>` : ""}
+    <span class="fa-edge-buttons"><button type="button" class="ui-command" data-fa-snt-check>Check the rules</button><button type="button" class="ui-command" data-fa-snt-submit ${st.terms?.ok && st.answer?.ok ? "" : "disabled"}>Make the deal</button></span>
+    ${verdict(st.terms, st.answer)}</div>`;
+}
+
+async function freeAgencySignAndTrade(player, step, extra = {}) {
+  const st = state.signAndTrade = (state.signAndTrade?.player_id === String(player.id) ? state.signAndTrade : { player_id: String(player.id) });
+  const rerender = () => refreshFreeAgencyPanels({ builder: true });
+  if (step === "open") {
+    st.loading = true; rerender();
+    const result = await action("sign_and_trade_options", { ...savePayload(), team: userTeam(), player_id: player.id });
+    st.loading = false;
+    st.options = result.options || { available: false, reason: result.reason };
+    rerender();
+    return;
+  }
+  const options = st.options || {};
+  const payload = {
+    ...savePayload(), team: userTeam(), player_id: player.id,
+    salary_millions: options.ask_millions, years: options.years,
+  };
+  if (options.role === "sender") {
+    const row = (options.receivers || []).find((r) => r.team_id === extra.receiver) || {};
+    Object.assign(payload, { sender: state.data.freeagency?.team?.id, receiver: extra.receiver, outgoing_ids: row.outgoing_ids || [], pick_ids: row.pick_ids || [] });
+  } else {
+    Object.assign(payload, { sender: options.sender ? undefined : undefined, receiver: state.data.freeagency?.team?.id, outgoing_ids: st.outgoing || [], pick_ids: st.pick && st.pick_id ? [st.pick_id] : [] });
+  }
+  if (step === "check" || (options.role === "sender" && step === "propose" && !extra.confirmed)) {
+    const result = await action("sign_and_trade_quote", payload);
+    st.terms = result.terms; st.answer = result.answer;
+    rerender();
+    if (!(step === "propose" && result.terms?.ok && result.answer?.ok)) return;
+    const words = (result.terms.schedule || []).map((row) => `${row.season}: ${money(row.salary / 1e6)}`).join("\n");
+    if (!await askConfirm(`Sign-and-trade ${player.name} to ${teamLabel(extra.receiver)}?\n\n${words}\n\n${(result.terms.notes || []).join("\n")}`)) return;
+  } else if (step === "submit") {
+    if (!await askConfirm(`Make the sign-and-trade for ${player.name}? It is official at once.\n\n${(st.terms?.notes || []).join("\n")}`)) return;
+  }
+  const done = await action("sign_and_trade_submit", payload);
+  if (done.status !== "executed") {
+    st.terms = done.terms || st.terms; st.answer = done.answer || { ok: false, reason: done.reason };
+    showToast(done.reason || done.answer?.reason || "The sign-and-trade did not happen.", true);
+    rerender();
+    return;
+  }
+  state.signAndTrade = null;
+  closeSigningCards(player.id);
+  showToast(`Sign-and-trade done: ${player.name}.`);
+  const room = await action("free_agency_room", { ...savePayload(), team: userTeam(), seed: 7 });
+  await refreshDashboardAfterPhaseMutation("freeagency", room);
+}
+
+async function freeAgencyRosterEdgeSign(player, kind, years = 1) {
+  const words = kind === "camp" ? `Invite ${player.name} to camp on an Exhibit 10 deal (one season at his minimum, not guaranteed)?`
+    : `Sign ${player.name} to a ${years}-season two-way contract (outside the salary cap and your 15 spots)?`;
+  if (!await askConfirm(words)) return;
+  const result = await action(kind === "camp" ? "camp_invite" : "two_way_sign", { ...savePayload(), team: userTeam(), player_id: player.id, years });
+  if (!result || result.status !== "signed") {
+    showToast(result?.reason || "Not allowed.", true);
+    return;
+  }
+  showToast(kind === "camp" ? `${player.name} invited to camp` : `${player.name} signed to a two-way contract`);
+  state.selectedFreeAgent = null;
+  closeSigningCards(player.id);
+  const room = await action("free_agency_room", { ...savePayload(), team: userTeam(), seed: 7 });
+  await refreshDashboardAfterPhaseMutation("freeagency", room);
+}
+
+// FA-REAL slice 3: the offer-sheet terms for another team's restricted free agent (offer_sheets.sheet_terms).
+function freeAgencyOfferSheetMarkup(player, draft, preview) {
+  const sheet = player.offer_sheet || {};
+  const quoted = preview.quote?.offer_sheet;
+  const backload = sheet.arenas ? `<div class="fa-offer-field"><small id="faOfferShapeLabel">Shape</small><div class="fa-segmented" role="radiogroup" aria-labelledby="faOfferShapeLabel">
+      <button type="button" role="radio" aria-checked="${!draft.backload}" class="${draft.backload ? "" : "is-active"}" data-fa-offer-backload="0">Even raises</button>
+      <button type="button" role="radio" aria-checked="${Boolean(draft.backload)}" class="${draft.backload ? "is-active" : ""}" data-fa-offer-backload="1" title="Year one at the full mid-level, year two 5% more, then a jump in year three (needs cap room for the average)">Year-3 jump</button></div>
+      <p class="fa-offer-note">He has ${escapeHtml(sheet.years_of_service)} year${Number(sheet.years_of_service) === 1 ? "" : "s"} in the league: year one can't pass ${money(sheet.first_year_limit_millions)} (the Arenas rule). With the jump you count the average each year; ${escapeHtml(player.restricted?.team_abbrev || "his team")} would count the real salaries.</p></div>` : "";
+  const schedule = quoted?.salaries_millions?.length ? `<p class="fa-offer-note"><b>Salary by year:</b> ${quoted.salaries_millions.map((v) => money(v)).join(" · ")}${quoted.backloaded ? ` · you count ${money(quoted.bidder_charges_millions[0])} each year` : ""}</p>` : "";
+  return `<div class="fa-offer-sheet" data-fa-offer-sheet>
+      <p class="fa-offer-note fa-offer-sheet-words"><b>Offer sheet.</b> ${escapeHtml(sheet.words || "")}</p>
+      <p class="fa-offer-note">His qualifying offer: ${money(sheet.qualifying_offer_millions)}. He signs a sheet from ${money(sheet.want_millions)} a year today.</p>
+      ${backload}${schedule}
+      ${sheet.blocked_reason ? `<p class="fa-offer-note fa-pay-blocked">${escapeHtml(sheet.blocked_reason)}</p>` : ""}
+    </div>`;
+}
+
+function freeAgencyVerdictMarkup(preview) {
+  const verdict = preview.verdict;
+  const meter = clampNumber(preview.ratio * 100, 0, 150);
+  // A no within a tenth of his price is amber and says so, as on the extension page. It is still a no.
+  const close = verdict.tone === "no" && !preview.offerSheet && Number(preview.ratio) >= 0.9 && Number(preview.ratio) < 1;
+  return `<section class="approved-card-panel fa-offer-verdict ext-verdict fa-verdict-${verdict.tone}${close ? " is-close" : ""}" role="status" aria-live="polite">
+      <header>Will He Sign?</header>
+      <div class="fa-verdict-line" title="${escapeAttr(verdict.detail)}"><strong>${escapeHtml(close ? "Close, but he says no" : verdict.headline)}</strong> <i class="ext-info" aria-hidden="true">i</i><span class="ext-hint">${escapeHtml(verdict.detail)}</span></div>
+      ${Number.isFinite(preview.floor) ? `<div class="fa-verdict-meter" title="Your salary against the salary he needs from you (100% signs)"><i><b style="width:${meter / 1.5}%"></b><u style="left:${100 / 1.5}%"></u></i><em>${Math.round(preview.ratio * 100)}% of his price</em></div>` : ""}
+    </section>`;
+}
+
+function freeAgencyCapTableMarkup(preview) {
+  const rows = preview.seasons.map((row, index) => {
+    const tone = row.apronRoom < 0 ? "is-hard" : row.taxRoom < 0 ? "is-tax" : "";
+    return `<tr class="${row.salary ? "has-offer" : ""} ${tone}">
+      <th scope="row"${index === 0 ? ` title="The signing is checked against this season; its cap payroll includes ${escapeAttr(money(row.holds))} of cap holds"` : ""}>${escapeHtml(shortSeasonLabel(row.season))}${index === 0 ? "*" : ""}</th>
+      <td>${money(row.payroll)}</td>
+      <td>${row.salary ? `+${money(row.charge)}` : `<span class="fa-muted">—</span>`}</td>
+      <td><strong>${money(row.after)}</strong></td>
+      <td class="${row.capRoom < 0 ? "is-negative" : ""}">${signedMoney(row.capRoom)}</td>
+      <td class="${row.taxRoom < 0 ? "is-negative" : ""}">${signedMoney(row.taxRoom)}</td>
+      <td class="${row.apronRoom < 0 ? "is-negative" : ""}">${signedMoney(row.apronRoom)}</td>
+    </tr>`;
+  }).join("");
+  return `<header>Cap Position With This Offer <i class="ext-info" aria-hidden="true" title="${escapeAttr(`${preview.seasons[0] ? shortSeasonLabel(preview.seasons[0].season) : "Next season"} payroll counts cap holds for your unsigned free agents and a minimum charge for each empty spot below 12; later seasons count signed contracts only.`)}">i</i></header>
+      <table class="fa-cap-table ext-cap-table" aria-label="Payroll by season with this offer">
+        <colgroup><col style="width:12%"><col style="width:15%"><col style="width:13%"><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:15%"></colgroup>
+        <thead><tr><th scope="col">Season</th><th scope="col" title="Cap payroll: signed salaries, dead money and, this season, cap holds and empty-spot charges">Payroll</th><th scope="col" title="What this contract counts on the cap that season">Offer</th><th scope="col" title="Tax payroll after this offer (signed salaries and dead money)">After</th><th scope="col" title="Cap room after this offer">Cap room</th><th scope="col" title="Room under the luxury tax after this offer">Tax room</th><th scope="col" title="Room under the first apron after this offer">1st apron</th></tr></thead>
+        <tbody>${rows || `<tr><td colspan="7" class="fa-empty">No cap seasons available.</td></tr>`}</tbody>
+      </table>
+      <p class="fa-muted ext-hint">* ${escapeHtml(preview.seasons[0] ? shortSeasonLabel(preview.seasons[0].season) : "Next season")} payroll counts cap holds for your unsigned free agents and a minimum charge for each empty spot below 12; later seasons count signed contracts only.</p>`;
+}
+
+function freeAgencyPayMarkup(preview, said = "") {
+  const quote = preview.quote;
+  const paidWith = !quote ? `<p class="fa-muted fa-pay-pending">Checking how you can pay…</p>` : quote.ok
+    ? `<dl class="fa-pay-terms">
+        <div><dt>Paid with</dt><dd><strong>${escapeHtml(quote.label || "")}</strong></dd></div>
+        <div><dt>Salary by year</dt><dd>${quote.schedule.map((row) => `<span title="${escapeAttr(row.cap_charge_millions !== row.salary_millions ? `Counts ${money(row.cap_charge_millions)} on the cap: the league pays the rest of a veteran's one-year minimum` : "")}">${escapeHtml(shortSeasonLabel(row.season))} ${money(row.salary_millions)}</span>`).join(" · ")}<small>${escapeHtml(money(quote.total_millions))} total${Number(quote.raise_pct) > 0 ? `, ${quote.raise_pct}% raises` : Number(quote.raise_pct) < 0 ? `, ${-quote.raise_pct}% decreases` : ", flat"}${preview.terms?.option && preview.terms.option !== "none" ? `, ${CONTRACT_OPTION_LABELS[preview.terms.option].toLowerCase()} on ${escapeHtml(shortSeasonLabel(quote.schedule[quote.schedule.length - 1]?.season || ""))}` : ""}</small></dd></div>
+        ${quote.locks ? `<div><dt>Locks in</dt><dd class="${quote.hard_cap ? "fa-pay-lock" : ""}">${escapeHtml(quote.locks)}</dd></div>` : ""}
+        <div><dt>Tradable from</dt><dd>${escapeHtml(formatWrittenDate(quote.trade_eligible_date) || quote.trade_eligible_date || "—")}</dd></div>
+      </dl>`
+    : freeAgencyBlockedMarkup(quote, said);
+  return paidWith;
+}
+
+// No legal way to pay: the headline once, then one line per way. The game's message repeats every way's reason after
+// its first sentence, so only that sentence heads the list when the list is there.
+function freeAgencyBlockedMarkup(quote, said = "") {
+  const rows = (quote.routes || []).filter((row) => row.reason && row.route !== "bird" || row.ok);
+  const full = String(quote.message || "No legal way to pay this.");
+  const repeats = rows.some((row) => row.reason && full.includes(`${row.short}: ${row.reason}`));
+  const message = repeats ? full.split(/(?<=\.)\s/)[0] : full;
+  return `${said && message === said ? "" : `<p class="fa-pay-blocked">${escapeHtml(message)}</p>`}<ul class="fa-pay-routes">${rows.map((row) => `<li class="${row.ok ? "is-ok" : ""}"><b>${escapeHtml(row.short)}</b> ${escapeHtml(row.ok ? "would work" : row.reason)}</li>`).join("")}</ul>`;
+}
+
+// FA-REAL: your books as the cap ledger sees them, with the holds you can renounce (before/after room shown).
+function freeAgencyCapSheetMarkup(room = state.data.freeagency || {}) {
+  const ledger = room.cap_ledger || {};
+  const now = ledger.current;
+  if (!now) return "";
+  const line = (label, value, title = "") => `<div${title ? ` title="${escapeAttr(title)}"` : ""}><dt>${escapeHtml(label)}</dt><dd>${value}</dd></div>`;
+  const order = ["non_taxpayer_mle", "taxpayer_mle", "room_mle", "bi_annual"];
+  const exceptions = Object.entries(now.exceptions || {}).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b)).map(([key, row]) => `<tr class="${row.available ? "" : "is-off"}">
+      <th scope="row">${escapeHtml(row.short)}</th><td>${money(row.amount_millions)}</td><td><strong>${money(row.balance_millions)}</strong></td><td>${escapeHtml(row.max_years)} yr</td>
+      <td title="${escapeAttr(row.reason || (row.hard_cap ? `Using it hard-caps you at the ${row.hard_cap === "first_apron" ? "first" : "second"} apron for the season` : "No hard cap"))}">${escapeHtml(row.available ? (row.hard_cap ? `Hard-caps at ${row.hard_cap === "first_apron" ? "1st" : "2nd"} apron` : "Available") : (row.reason || "Not available"))}</td></tr>`).join("");
+  const holds = (now.holds || []).map((hold) => `<tr>
+      <th scope="row">${escapeHtml(hold.name || hold.player_id)}</th><td>${escapeHtml(String(hold.kind || "").replace("_bird", " Bird").replace(/^./, (c) => c.toUpperCase()))}</td>
+      <td>${money(hold.amount_millions)}</td>
+      <td>${hold.renounce ? signedMoney(hold.renounce.cap_room_after_millions) : "—"}</td>
+      <td>${hold.renounce ? `<button type="button" class="ui-command" data-fa-renounce="${escapeAttr(hold.player_id)}" title="${escapeAttr(hold.renounce.loses)}">Renounce</button>` : ""}</td></tr>`).join("");
+  return `<section class="approved-card-panel fa-cap-sheet" data-fa-cap-sheet aria-label="Your cap sheet ${escapeAttr(shortSeasonLabel(ledger.season))}">
+    <dl class="fa-cap-lines">
+      ${line("Signed salaries", money(now.signed_millions))}
+      ${line("Dead money", money(now.dead_millions))}
+      ${line("Cap holds", money(now.holds_millions), ledger.words?.hold || "")}
+      ${line("Empty-spot charges", `${money(now.roster_charge_millions)}${now.empty_roster_spots ? ` <small>${escapeHtml(now.empty_roster_spots)} spot${now.empty_roster_spots === 1 ? "" : "s"}</small>` : ""}`)}
+      ${line("Cap payroll", `<strong>${money(now.cap_payroll_millions)}</strong> <small>cap ${money(now.salary_cap_millions)}</small>`)}
+      ${line("Cap room", `<strong class="${Number(now.cap_room_millions) < 0 ? "is-negative" : ""}">${signedMoney(now.cap_room_millions)}</strong>`, ledger.words?.cap_room || "")}
+      ${line("Under the tax", signedMoney(now.room_under_tax_millions), `Tax line ${money(now.tax_line_millions)}`)}
+      ${line("Under 1st / 2nd apron", `${signedMoney(now.room_under_first_apron_millions)} / ${signedMoney(now.room_under_second_apron_millions)}`, `Aprons ${money(now.first_apron_millions)} and ${money(now.second_apron_millions)}`)}
+      ${line("Hard cap", now.hard_cap ? `<strong class="is-negative">${escapeHtml(now.hard_cap.words)} (${money(now.hard_cap.amount_millions)})</strong> <small>after ${escapeHtml(now.hard_cap.trigger || "an earlier move")}</small>` : "None this season", ledger.words?.hard_cap || "")}
+    </dl>
+    <table class="fa-cap-table fa-exception-table" aria-label="Exceptions this season">
+      <colgroup><col style="width:28%"><col style="width:14%"><col style="width:14%"><col style="width:10%"><col style="width:34%"></colgroup>
+      <thead><tr><th scope="col" title="${escapeAttr(ledger.words?.mid_level || "")}">Exception</th><th scope="col">Budget</th><th scope="col">Left</th><th scope="col">Years</th><th scope="col">Status</th></tr></thead>
+      <tbody>${exceptions}</tbody>
+    </table>
+    <table class="fa-cap-table fa-hold-table" aria-label="Cap holds">
+      <colgroup><col style="width:32%"><col style="width:18%"><col style="width:15%"><col style="width:17%"><col style="width:18%"></colgroup>
+      <thead><tr><th scope="col">Cap hold</th><th scope="col">Rights</th><th scope="col">Hold</th><th scope="col" title="Your cap room if you renounce this hold">Room after</th><th scope="col"></th></tr></thead>
+      <tbody>${holds || `<tr><td colspan="5" class="fa-empty">No cap holds: you hold no unsigned free agents' rights.</td></tr>`}</tbody>
+    </table>
+  </section>`;
+}
+
+function freeAgencyOfferFootMarkup(player, preview, { legal = true, open = true, exclusive = false } = {}) {
+  const reason = !legal || !open ? (exclusive ? "" : "Signings are closed right now.") : "";
+  const disabled = !legal || !open || !preview.canSubmit;
+  const label = preview.offerSheet ? "Sign Offer Sheet" : preview.accepts ? `${exclusive ? "Re-sign" : "Sign"} for ${money(preview.aav)} × ${preview.years}` : "Make Offer";
+  const paid = preview.quote?.ok ? `paid with ${preview.quote.label}` : preview.quote ? "no legal way to pay" : "checking how you pay";
+  return `<div><strong>${escapeHtml(money(preview.aav))} first year × ${escapeHtml(preview.years)} yr${preview.years === 1 ? "" : "s"} · ${escapeHtml(money(preview.total))} total</strong><span>${escapeHtml(reason || `${preview.guaranteed ? "Guaranteed" : "Non-guaranteed"} · ${paid} · ${preview.verdict.headline.toLowerCase()}`)}</span></div>
+    <button type="button" class="ui-command fa-submit extension-submit${preview.accepts && !disabled ? " is-ready" : ""}" data-fa-submit-offer="${escapeAttr(player.id)}" ${disabled ? "disabled" : ""}>${escapeHtml(label)}</button>`;
+}
+
+// ---- Signing wire --------------------------------------------------------------------------------------------------
+
+function freeAgencyWireKind(kind) {
+  if (FREE_AGENCY_SIGNING_KINDS.has(String(kind || ""))) return "signing";
+  if (String(kind || "") === "trade") return "trade";
+  return "other";
+}
+
+function sentenceCase(text) { const value = String(text || ""); return value.charAt(0).toUpperCase() + value.slice(1); }
+
+function freeAgencySigningWirePanel(room = state.data.freeagency || {}) {
+  const userId = room.team?.id || "";
+  const filter = state.freeAgencyWireFilter || "all";
+  const moves = (room.league_moves || room.recent_signings?.map((event) => ({
+    date: event.date, kind: event.kind, headline: event.headline, team_ids: event.team_ids || [],
+    player_name: event.details?.player_name, aav_millions: event.details?.aav_millions, years: event.details?.years,
+  })) || []);
+  const visible = moves.filter((move) => filter === "all" || (filter === "ours" ? (move.team_ids || []).includes(userId) : freeAgencyWireKind(move.kind) === filter));
+  const offers = room.active_offers || [];
+  const contested = new Set(offers.map((offer) => String(offer.player_id || ""))).size;
+  const ready = (room.candidates || []).filter((player) => freeAgencyMood(player).tone === "hot").length;
+  const { exclusive } = freeAgencyRoomState(room);
+  const filters = [["all", "All"], ["signing", "Signings"], ["trade", "Trades"], ["ours", "Ours"]];
+  return `<section class="fa-panel fa-wire" data-free-agency-wire aria-label="Signing wire">
+    <header class="fa-wire-head">
+      <p>${exclusive ? "Exclusive window: no outside bids yet" : `${escapeHtml(offers.length)} live bid${offers.length === 1 ? "" : "s"} on ${escapeHtml(contested)} player${contested === 1 ? "" : "s"} · ${escapeHtml(ready)} ready to sign`}</p>
+      <div class="fa-scope" role="radiogroup" aria-label="Which moves">${filters.map(([value, label]) => `<button type="button" role="radio" aria-checked="${filter === value}" class="${filter === value ? "is-active" : ""}" data-fa-wire-filter="${value}">${label}</button>`).join("")}</div>
+    </header>
+    <ol class="fa-wire-list">${visible.map((move) => {
+      const kind = freeAgencyWireKind(move.kind);
+      const teams = (move.team_ids || []).map((id) => teamLabel(id)).filter(Boolean);
+      const ours = (move.team_ids || []).includes(userId);
+      const logos = teams.slice(0, 2).map((team) => teamLogoSrc(team) ? `<img src="${escapeAttr(teamLogoSrc(team))}" alt="${escapeAttr(team)} logo" />` : `<b>${escapeHtml(team)}</b>`).join("");
+      const title = kind === "signing" ? (move.player_name || String(move.headline || "").split(" signs")[0]) : kind === "trade" ? `Trade · ${teams.join(" / ")}` : rowLabel(move.kind);
+      const terms = kind === "signing" && move.aav_millions
+        ? `${teams[0] || ""} · ${money(move.aav_millions)}${move.years ? ` × ${move.years}` : ""}${move.years ? ` · ${money(Number(move.aav_millions) * Number(move.years))} total` : ""}`
+        : String(move.headline || "").replace(/^Trade completed:\s*/, "");
+      const when = freeAgencyWireDate(move.date, room.as_of_date);
+      return `<li class="fa-wire-row fa-wire-${kind}${ours ? " is-ours" : ""}"><time datetime="${escapeAttr(when.date)}"${when.title ? ` title="${escapeAttr(when.title)}"` : ""}>${escapeHtml(when.label)}</time><span class="fa-wire-logos">${logos}</span><div><strong>${escapeHtml(title)}</strong><span title="${escapeAttr(move.headline || "")}">${escapeHtml(terms)}</span>${kind === "signing" && move.departure_text ? `<span class="fa-wire-why">${escapeHtml(sentenceCase(move.departure_text))}</span>` : ""}</div></li>`;
+    }).join("") || `<li class="fa-empty">${moves.length ? "No moves of this kind yet." : "No league moves yet."}</li>`}</ol>
+  </section>`;
+}
+
+// Wire dates: a move the game has already applied never shows a date after today (the engine records some offseason
+// moves for 1 or 3 July while applying them when the re-signing window opens), and moves from another year say so.
+function freeAgencyWireDate(value, today = "") {
+  const recorded = String(value || "");
+  const asOf = String(today || "");
+  const date = asOf && recorded > asOf ? asOf : recorded;
+  const label = !date ? "" : asOf && date.slice(0, 4) !== asOf.slice(0, 4)
+    ? `${date.slice(5).replace("-", "/")}/${date.slice(2, 4)}`
+    : date.slice(5).replace("-", "/");
+  return { date, label, title: date !== recorded ? `Already done; recorded for ${recorded}` : "" };
+}
+
+function shortSeasonLabel(season) {
+  const match = String(season || "").match(/(\d{4})-(\d{2,4})/);
+  if (!match) return season || "—";
+  return `${match[1].slice(-2)}-${match[2].slice(-2)}`;
+}
+
+function freeAgencyAskChange(value) {
+  const change = Number(value || 0);
+  if (!Number.isFinite(change) || Math.abs(change) < 0.05) return "";
+  const direction = change > 0 ? "up" : "down";
+  const arrow = change > 0 ? "▲" : "▼";
+  return `<span class="ask-change ask-change-${direction}" title="${change > 0 ? "Up" : "Down"} ${money(Math.abs(change))} since yesterday"><span class="ask-change-arrows" aria-hidden="true"><i>${arrow}</i><i>${arrow}</i><i>${arrow}</i></span><b>${money(Math.abs(change))}</b></span>`;
+}
+
