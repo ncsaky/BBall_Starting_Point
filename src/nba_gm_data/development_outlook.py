@@ -88,8 +88,7 @@ def decline_summary(totals: dict[str, float] | None) -> dict[str, float] | None:
 def expected_overall_change(active: dict[str, Any], player: dict[str, Any], months: int = 12,
                             start_month: str | None = None, seed: int = 1) -> float | None:
     """Expected overall change over `months` if healthy (minutes held at today's projection)."""
-    from .save import trait_values_by_player
-    from .ratings_model import MODEL_KEY, uses_inputs_model
+    from .ratings_model import MODEL_KEY
     pid = player.get("id")
     rows = (active.get("_transaction_traits_by_player") or {}).get(pid)
     if rows is None:
@@ -117,19 +116,34 @@ def expected_overall_change(active: dict[str, Any], player: dict[str, Any], mont
                                         curve=curve)
             current[key] += delta
             totals[key] = totals.get(key, 0.0) + delta
-    model = active.get(MODEL_KEY) if uses_inputs_model(active) else None
-    if model is None:
+    future = future_ratings(active, player, totals)
+    if future is None:
         return round(_overall(active, player, current, None) - _overall(active, player, traits, None), 1)
-    from .ratings_model import _FITTED_CACHE, _effective, _player_base_inputs, route_trait_deltas
+    model = active[MODEL_KEY]
+    from .ratings_model import _FITTED_CACHE, _effective
     from .trait_adapter import derive_traits
+    future_model, future_traits = future
+    now_traits = derive_traits(_effective(model, pid), _FITTED_CACHE[tuple(model["fitted_key"])])
+    return round(_overall(active, player, future_traits, future_model) - _overall(active, player, now_traits, model), 1)
+
+
+def future_ratings(active: dict[str, Any], player: dict[str, Any],
+                   trait_totals: dict[str, float]) -> tuple[dict[str, Any], dict[str, float]] | None:
+    """The ratings model and hidden ratings a player would have after `trait_totals` more hidden-rating development,
+    routed through the 94 inputs and re-derived the way the season applies development (ratings_model.
+    apply_development). None outside new-ratings mode or for a player without inputs. Read-only."""
+    from .ratings_model import (MODEL_KEY, _FITTED_CACHE, _effective, _player_base_inputs, route_trait_deltas,
+                                uses_inputs_model)
+    from .trait_adapter import derive_traits
+    if not uses_inputs_model(active):
+        return None
+    model = active[MODEL_KEY]
+    pid = player.get("id")
     base = _player_base_inputs(model, pid)
     if base is None:
-        return round(_overall(active, player, current, None) - _overall(active, player, traits, None), 1)
+        return None
     accumulated = dict((model.get("input_deltas") or {}).get(pid) or {})
-    for input_id, delta in route_trait_deltas(base, totals).items():
+    for input_id, delta in route_trait_deltas(base, trait_totals).items():
         accumulated[input_id] = round(accumulated.get(input_id, 0.0) + delta, 6)
     future_model = {**model, "input_deltas": {**(model.get("input_deltas") or {}), pid: accumulated}}
-    fitted = _FITTED_CACHE[tuple(model["fitted_key"])]
-    future_traits = derive_traits(_effective(future_model, pid), fitted)
-    now_traits = derive_traits(_effective(model, pid), fitted)
-    return round(_overall(active, player, future_traits, future_model) - _overall(active, player, now_traits, model), 1)
+    return future_model, derive_traits(_effective(future_model, pid), _FITTED_CACHE[tuple(model["fitted_key"])])
