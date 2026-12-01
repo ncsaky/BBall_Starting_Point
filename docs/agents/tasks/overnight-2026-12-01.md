@@ -1,6 +1,6 @@
 # Overnight run, night of Nov 30 to Dec 1
 
-Progress: 1/9 - plan written, starting the work chats
+Progress: 3/9 - five work chats running; batch of four merged; waiting on team fit and the work chats
 
 Owner: Claude Code (coordinator for the night). Started 02:20 on Dec 1 from the user's "keep working through the night
 and finish everything we talked about today". Questions for the user go in `overnight-questions-2026-12-01.md`.
@@ -36,4 +36,9 @@ Azure (`scripts/azure_worker.py run ...`) or wait.
 
 ## Resume state
 
-- 02:20 plan written. Next: start chats for items 1-3; item 4 and 5 once the batch-2 merge lands.
+- 02:20 plan written. Chats started for items 1-5 (four small fixes, trade talks, Stage 2 star lines, owner proof,
+  players as people slice 4).
+- ~03:00 merged by the consolidation chat (e429cc26): free-agent prices rounds 2-4, cap-room planning, players as
+  people part 3, Hall of Fame/send-offs/banners. Full suite on Azure, one worker: 3,061 tests, 0 failures. Memory
+  warning: full suites now need `--workers 1` on a 16 GB Azure machine (or `--shard I/N` across machines).
+- Waiting on: team fit merge (recovery chat), development graph, and the five work chats.
