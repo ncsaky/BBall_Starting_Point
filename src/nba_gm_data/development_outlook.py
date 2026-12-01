@@ -86,12 +86,17 @@ def decline_summary(totals: dict[str, float] | None) -> dict[str, float] | None:
 
 
 def expected_overall_change(active: dict[str, Any], player: dict[str, Any], months: int = 12,
-                            start_month: str | None = None, seed: int = 1) -> float | None:
-    """Expected overall change over `months` if healthy (minutes held at today's projection)."""
+                            start_month: str | None = None, seed: int = 1, step_months: int = 1,
+                            rows: dict[str, Any] | None = None) -> float | None:
+    """Expected overall change over `months` if healthy (minutes held at today's projection).
+
+    step_months > 1 evaluates the same monthly development function every `step_months` months and counts each step
+    `step_months` times (the AI's development upside uses quarterly steps: a third of the work, AI-PLAYER-VALUE)."""
     from .save import trait_values_by_player
     from .ratings_model import MODEL_KEY, uses_inputs_model
     pid = player.get("id")
-    rows = (active.get("_transaction_traits_by_player") or {}).get(pid)
+    if rows is None:
+        rows = (active.get("_transaction_traits_by_player") or {}).get(pid)
     if rows is None:
         rows = {t["trait_key"]: t for t in active.get("traits", []) if t.get("player_id") == pid}
     if not rows:
@@ -105,7 +110,11 @@ def expected_overall_change(active: dict[str, Any], player: dict[str, Any], mont
     totals: dict[str, float] = {}
     curve = _curve(active)
     current = dict(traits)
+    step = max(1, int(step_months))
     for index, month in enumerate(_months_after(start, months)):
+        if (index + 1) % step and index + 1 != months:
+            continue
+        weight = step if (index + 1) % step == 0 else (index + 1) % step
         month_age = None if age is None else age + (index + 1) / 12.0
         focus = development_trait_focus(player, staff, rows, seed, month, curve=curve)
         for key in DEVELOPMENT_TRAITS:
@@ -114,7 +123,7 @@ def expected_overall_change(active: dict[str, Any], player: dict[str, Any], mont
             context = (rows.get(key, {}).get("components") or {}).get("career_capacity")
             delta = monthly_trait_delta(player, key, current[key], month_age, minutes, staff, 0.0, seed, month,
                                         float(focus.get(key, 0.32)), context, expected=True,
-                                        curve=curve)
+                                        curve=curve) * weight
             current[key] += delta
             totals[key] = totals.get(key, 0.0) + delta
     model = active.get(MODEL_KEY) if uses_inputs_model(active) else None

@@ -300,6 +300,7 @@ MUTATING_ACTIONS = {
     "apply_contract",
     "submit_extension_offer",
     "contract_talks_act",
+    "player_talk_answer",
     "apply_trade",
     "apply_trade_candidate",
     "draft_apply_current",
@@ -454,6 +455,8 @@ def runtime_status(root: Path, save_dir: Path) -> dict[str, Any]:
                 "contract_talks_act",
                 "contract_promises",
                 "contract_talks_quote",
+                "player_talk",
+                "player_talk_answer",
                 "narrative_settings",
                 "advance_save",
                 "apply_trade",
@@ -792,6 +795,10 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return contract_talks_quote_action(canonical, save_path, payload)
     if action == "contract_promises":
         return contract_promises_action(canonical, save_path, payload)
+    if action == "player_talk":
+        return player_talk_action(canonical, save_path, payload)
+    if action == "player_talk_answer":
+        return player_talk_answer_action(canonical, save_path, payload)
     if action == "submit_free_agent_offer":
         return submit_free_agent_offer_action(canonical, save_path, payload)
     if action == "free_agent_offer_quote":
@@ -4272,6 +4279,34 @@ def contract_promises_action(canonical: dict[str, Any], save_path: Path, payload
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     team = resolve_team(canonical, str(payload.get("team") or save.get("meta", {}).get("user_team_abbrev") or ""))
     return {"team": team.get("abbrev"), "promises": contract_promises_view(save, str(team.get("id")))}
+
+
+def player_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Read-only: the conversation with one of your players who has spoken up (PLAYERS-AS-PEOPLE slice 3)."""
+    from .player_talks import talk_room
+
+    player_id = str(payload.get("player_id") or "")
+    if not player_id:
+        raise AppActionError("Choose one of your players.")
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    return talk_room(canonical_with_save(canonical, save), save, player_id)
+
+
+def player_talk_answer_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Answer a player who has spoken up: a stance or a promise (PLAYERS-AS-PEOPLE slice 3). Writes the save."""
+    from .player_talks import answer
+
+    player_id = str(payload.get("player_id") or "")
+    key = str(payload.get("answer") or "")
+    minutes = payload.get("minutes")
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    try:
+        room = answer(canonical_with_save(canonical, save), save, player_id, key,
+                      int(float(minutes)) if minutes not in (None, "") else None)
+    except ValueError as error:
+        raise AppActionError(str(error)) from error
+    write_save(save_path, save)
+    return room
 
 
 def contract_talks_room_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
