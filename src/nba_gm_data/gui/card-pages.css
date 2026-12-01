@@ -406,3 +406,9 @@ html[data-layout="pages"] body.unified-terminal-ui .ask-confirm footer .ui-comma
 html[data-layout="pages"] body.unified-terminal-ui .ask-confirm footer .ui-command.ask-confirm-ok:hover { background: var(--gm-glass-button-hover) !important; }
 html[data-layout="pages"] body.unified-terminal-ui .ask-confirm footer .ui-command:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 1px; }
 
+
+/* Keep the league ticker legible in the page footer. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-wire-item :is(strong, em) { font-size: var(--gm-size-row) !important; }
+/* A board table's header rule ends at the table edge: no edge pieces stepping past it (playtest). */
+html[data-layout="pages"][data-glass="clear"] body.unified-terminal-ui #app .has-card-board .card-board-body table > thead > tr > th:first-child::before,
+html[data-layout="pages"][data-glass="clear"] body.unified-terminal-ui #app .has-card-board .card-board-body table > thead > tr > th:last-child::after { content: none !important; }

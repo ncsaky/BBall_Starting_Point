@@ -51,7 +51,7 @@ test('the layer drifts and cross-fades on the shared timings, and stands still w
   const tokens = read('tokens.css');
   assert.match(tokens, /--gm-motion-scene: 1\.2s;/);
   assert.match(tokens, /--gm-motion-drift: 90s;/);
-  const app = read('app.js');
+  const app = require('./app_source.cjs')();
   assert.match(app, /motion: \{ key: "nbaGmBackgroundMotion", label: "Background movement", fallback: "on"/);
   assert.match(app, /uiLookMenuMarkup\("motion"\)/);
   assert.match(app, /globalThis\.ArenaBackdrop\?\.show\?\.\(team, phase\);/);

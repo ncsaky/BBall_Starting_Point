@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const gui = path.join(__dirname, '..', 'src', 'nba_gm_data', 'gui');
 const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
-const app = read('app.js');
+const app = require('./app_source.cjs')();
 const slice = (from, to) => app.slice(app.indexOf(from), app.indexOf(to));
 
 test('there is one signing page, opened as the player page, and no side builder', () => {

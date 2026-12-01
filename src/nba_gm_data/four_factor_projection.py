@@ -79,14 +79,16 @@ def expected_line(offense: dict[str, Any], defense: dict[str, Any], points: floa
     pressure = (float(opp.get("defensive_events", 60)) - 60) / 40
     rim = (float(opp.get("defense_rim", opp.get("rim_deterrence", 60))) - 60) / 40
     passing = (float(own.get("passing", 60)) - 60) / 40
-    weights = [max(0.0, float(item.get("minutes") or 0.0)) * float(feat["points_per36"]) / 36.0
-               for item, feat in offense["players"]]
-    weight_total = sum(weights) or 1.0
+    # The engine's own sharing rule (sim.shared_scoring_expectations, STAR-LINES): when the rotation is worth more than
+    # the team scores, the lost shots come mostly from the bottom of the rotation.
+    shares = sim.shared_scoring_expectations(
+        [max(0.0, float(item.get("minutes") or 0.0)) for item, _ in offense["players"]],
+        [sim.scoring_share_rate(float(feat["points_per36"])) for _, feat in offense["players"]],
+        points)
     fta = ftm = fg3a = fg3m = turnovers = 0.0
     rooms, chances = [], []
-    for (item, feat), weight in zip(offense["players"], weights):
+    for (item, feat), player_points in zip(offense["players"], shares):
         minutes = max(0.0, float(item.get("minutes") or 0.0))
-        player_points = points * weight / weight_total
         player_fta = player_points * float(feat.get("fta_per_point") or 0.0) * FT_LEVEL * FREE_THROWS_KEPT
         player_ftm = player_fta * float(feat.get("ft_pct") or .75)
         player_fg3a = minutes * float(feat["three_per36"]) / 36.0

@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const gui = path.join(__dirname, '../src/nba_gm_data/gui');
 const source = fs.readFileSync(path.join(gui, 'season-slideshow.js'), 'utf8');
-const app = fs.readFileSync(path.join(gui, 'app.js'), 'utf8');
+const app = require('./app_source.cjs')();
 const css = fs.readFileSync(path.join(gui, 'season-slideshow.css'), 'utf8');
 const html = fs.readFileSync(path.join(gui, 'index.html'), 'utf8');
 

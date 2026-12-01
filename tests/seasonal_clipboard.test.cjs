@@ -12,7 +12,7 @@ vm.runInContext(fs.readFileSync(path.join(gui, 'card-board.js'), 'utf8'), contex
 const {defaultLayout, enterPhase, restoreLayout, migrateDefaultCalendar, toggleWindowExpansion, enforceRequiredWindows, centerNewRequiredWindows, constrainCardBounds, snapCardPositions, clipboardExtent, diagonalScaleDelta, migrateCardSizes, galleryCategoryFor, switchableWindowOrder, frontmostVisibleWindow, selectedWindowId, cycleWindowIndex, altWindowSwitcherDirection} = context.window.CardBoard;
 
 test('prospect origins use bundled college marks or country flags', () => {
-  const appSource = fs.readFileSync(path.join(gui,'app.js'),'utf8');
+  const appSource = require('./app_source.cjs')();
   const originStart = appSource.indexOf('const PROSPECT_COLLEGE_LOGOS =');
   const originEnd = appSource.indexOf('\nfunction seasonProspectsCard(',originStart);
   assert.ok(originStart >= 0 && originEnd > originStart);
@@ -116,7 +116,7 @@ test('M, P, and Space operate on the selected card', () => {
 
 test('window switcher has keyboard access and an accessible dialog', () => {
   const source = fs.readFileSync(path.join(gui,'card-board.js'),'utf8');
-  const appSource = fs.readFileSync(path.join(gui,'app.js'),'utf8');
+  const appSource = require('./app_source.cjs')();
   assert.match(source,/data-window-switcher-open[^>]*aria-controls="cardWindowSwitcher"[^>]*aria-haspopup="dialog"/);
   assert.match(source,/aria-keyshortcuts="Alt\+Tab Alt\+Backquote"/);
   assert.match(source,/event\.code === "Backquote"/);
@@ -131,7 +131,7 @@ test('window switcher has keyboard access and an accessible dialog', () => {
 test('Trades menu opens with T without stealing the G C Cards shortcut', () => {
   const interfaceSource = fs.readFileSync(path.join(gui,'interface.js'),'utf8');
   const boardSource = fs.readFileSync(path.join(gui,'card-board.js'),'utf8');
-  const appSource = fs.readFileSync(path.join(gui,'app.js'),'utf8');
+  const appSource = require('./app_source.cjs')();
   assert.match(interfaceSource,/if \(key === 't' && !config\.modal\(\)\) \{\s*const trigger = document\.querySelector\('\[data-trade-menu-trigger\]'\);\s*if \(trigger && !trigger\.disabled\) \{ event\.preventDefault\(\); trigger\.click\(\); \}/);
   assert.ok(interfaceSource.indexOf('if (prefix) {') < interfaceSource.indexOf("if (key === 't' && !config.modal())"));
   const prefixStart = interfaceSource.indexOf("if (['g','s'].includes(key))");
@@ -143,7 +143,7 @@ test('Trades menu opens with T without stealing the G C Cards shortcut', () => {
 });
 
 test('prospect and staff extensions do not retain navigation keybinds and card tables use stronger labels', () => {
-  const appSource = fs.readFileSync(path.join(gui,'app.js'),'utf8');
+  const appSource = require('./app_source.cjs')();
   const interfaceSource = fs.readFileSync(path.join(gui,'interface.js'),'utf8');
   const css = fs.readFileSync(path.join(gui,'card-board.css'),'utf8');
   assert.doesNotMatch(appSource,/label:"Prospects", keys:"g p"|label:"Coaching staff", keys:"g s"/);
@@ -312,7 +312,7 @@ test('new draft presentation sections open once and next season reopens saved ca
   assert.equal(layout.board.y, next.cards.board.y);
 });
 
-const app = fs.readFileSync(path.join(gui, 'app.js'), 'utf8');
+const app = require('./app_source.cjs')();
 function loadPlayerRowMarkup(scope) {
   const start = app.indexOf('function playerHeadshotMarkup(');
   const end = app.indexOf('function injuryGamesRemaining(', start);
@@ -441,7 +441,7 @@ test('opponent and staff card body typography matches standings rows', () => {
   assert.match(css,/\[data-board-window="staff"\] \.season-staff-person strong\s*\{[^}]*font-size:11px/);
 });
 test('coaching staff card keeps payroll only and displays compact single-line contracts', () => {
-  const source = fs.readFileSync(path.join(gui,'app.js'),'utf8');
+  const source = require('./app_source.cjs')();
   const cardSource = source.slice(source.indexOf('const COACH_PORTRAIT_IDS'),source.indexOf('\nfunction staffRoleLabel('));
   const scope = {
     state:{data:{}},
@@ -471,7 +471,7 @@ test('coaching staff card keeps payroll only and displays compact single-line co
   assert.match(css,/\.season-staff-contract strong\s*\{[^}]*white-space:nowrap/s);
 });
 test('staff rows and coach cards share six distinct transparent coach portraits', async () => {
-  const app = fs.readFileSync(path.join(gui,'app.js'),'utf8');
+  const app = require('./app_source.cjs')();
   const source = app.slice(app.indexOf('const COACH_PORTRAIT_IDS'),app.indexOf('\nfunction staffRoleLabel('));
   const roles = ['head_coach','offensive_coordinator','defensive_coordinator','performance_lead','development_lead','scouting_lead'];
   const rows = roles.map((slot,index)=>({
@@ -530,7 +530,7 @@ test('standings typography matches the larger team-block type without scaling th
   assert.doesNotMatch(sizeFactors,/standings/);
 });
 test('radar shape tracks league rank and uses the full card body at standings-sized type', () => {
-  const app = fs.readFileSync(path.join(gui,'app.js'),'utf8');
+  const app = require('./app_source.cjs')();
   const board = fs.readFileSync(path.join(gui,'card-board.js'),'utf8');
   const css = fs.readFileSync(path.join(gui,'card-board.css'),'utf8');
   const source = app.slice(app.indexOf('function seasonIdentityRadar('),app.indexOf('\nfunction seasonStandingsCard('));
@@ -570,7 +570,7 @@ test('standings expansion toggles the existing window size and restores its comp
 });
 test('prospects and staff expand inside their existing cards, with wider prospect fields', () => {
   const board = fs.readFileSync(path.join(gui,'card-board.js'),'utf8');
-  const appSource = fs.readFileSync(path.join(gui,'app.js'),'utf8');
+  const appSource = require('./app_source.cjs')();
   const desktop = fs.readFileSync(path.join(gui,'assets-desktop.js'),'utf8');
   const css = fs.readFileSync(path.join(gui,'card-board.css'),'utf8');
   assert.match(board,/prospects:\s*\[1\.92, 1\.22\]/);
@@ -613,7 +613,7 @@ test('Calendar opens compact and unmarked legacy weekly layouts migrate once', (
   const compact = {version:1,cards:restored};
   assert.deepEqual(migrateDefaultCalendar(restoreLayout(JSON.stringify(compact),defaults),compact).week,restored.week);
 
-  const appSource = fs.readFileSync(path.join(gui,'app.js'),'utf8');
+  const appSource = require('./app_source.cjs')();
   const boardSource = fs.readFileSync(path.join(gui,'card-board.js'),'utf8');
   assert.match(boardSource,/\["week", "\.season-week-panel", "Calendar"\]/);
   assert.doesNotMatch(boardSource,/\["calendar", "Full Calendar"\]/);
@@ -649,7 +649,7 @@ test('expanded standings show West left and East right with fifteen teams each',
   const rows = ['East','West'].flatMap(conference => Array.from({length:15},(_unused,index) => ({
     team:{abbrev:`${conference[0]}${index}`,conference}, wins:15-index, losses:index, win_pct:(15-index)/15,
   })));
-  const app = fs.readFileSync(path.join(gui,'app.js'),'utf8');
+  const app = require('./app_source.cjs')();
   const source = app.slice(app.indexOf('function seasonStandingsCard('),app.indexOf('\nfunction setStandingsCardExpanded'));
   const scope = {
     state:{data:{dashboardStandings:{standings:rows}}},
