@@ -1,6 +1,6 @@
 # Players as people: build
 
-Progress: 3/7 - slice 3 (talking to your players, promises) built and tested; in review, not merged
+Progress: 4/7 - slice 4 (trade requests) built and tested; in review, not approved by the user, not merged
 
 Owner: Claude (side session, branch `claude/practical-bouman-1acf7e`). Design: `players-as-people-design.md` (all ten choices answered 2026-11-30). User go-ahead for slice 1: 2026-11-30 ("Yes, build slice 1"); for slice 2: 2026-11-30 ("Go"); for slice 3: 2026-12-01 ("Yes, start slice 3"; "Start player as people part 3"). The laptop crashed during slice 2; work was recovered from disk and main (with the app.js split) merged in.
 
@@ -113,7 +113,41 @@ No player skipped steps in either season: sharp monthly drops only come from thi
 - Tyrese Proctor's page has the Talk button, and "Tell him to earn it" closes his talk with "He's heard you."
 - Fixed along the way: "He plays 0" in the preseason (now the coach's planned minutes), the name shown twice, a window too wide, a button running under the ratings, and a line quoting numbers that didn't support him.
 
+## Slice 4: when one of your players asks for a trade (built 2026-12-01 overnight, in review, not approved)
+
+Built on the overnight coordinator's request; the user approves slices one at a time and has not approved this one.
+
+**What changed for the game**
+
+- **A trade request now has answers** in the same conversation:
+  - **Agree to move him**: a promise to trade him by his date. A trade keeps it. If he's still there after the date, it's broken; a difficult player then starts refusing to play.
+  - **Talk him down**: only while the request is still private. You make one of the promises that fit his complaint (minutes, a starting spot, talks, help, looking into the coach). The request ends and he waits to see it kept.
+  - **Tell him he's under contract**: what follows depends on his ego:
+    - a professional plays on;
+    - an ordinary player sulks (teammates' confidence slips a little each month);
+    - a difficult player **refuses to play**: he sits out 5 games now and 5 more each month while it lasts. Each of those months costs team morale and every teammate's confidence, and the news says so ("James Harden is refusing to play for Cleveland.").
+- **Ignoring a request costs too.** If you never answer a difficult player and his date passes with him still on the team, he starts refusing to play.
+- **Suspend him (7 games)** once he is refusing to play:
+  - the locker room steadies (team morale up);
+  - he and his agency take it badly;
+  - he doesn't drain the room while suspended.
+- **Sitting out is availability, not ability.** It goes through the same list as your own "rest him" control, so he is simply out of the lineup and plays at full ratings when he returns. The rest control can't cancel a sit-out ("He is refusing to play."); it can lift a suspension. A trade ends both.
+- **The trade price:** AI teams pay 8% less for your player who has asked out in public, and 18% less while he refuses to play. This sits beside their existing discount for an injured player. Other teams' players are not affected yet (slice 7).
+
+**Checked:**
+- In a real game: on a Cleveland test save, James Harden (hand-set as difficult) asked out and was refused. He sat out opening night, with 4 games left on his sit-out and the news item written.
+- On the game screen: his talk shows "He is refusing to play: 4 more games." and the one answer left, "Suspend him (7 games)"; suspending answers "You're suspended for 7 games." and the note turns to "Suspended: 7 more games."
+- Fixed on the way: the "is his complaint fair" line said "he is down for 0" during a sit-out, so it is left out of trade-request talks.
+
+**Hands-off runs:** in a scripted season, a difficult player on the hands-off team whose public request goes unanswered past its date will sit out games. That needs a public request from a difficult player on that one team, which is rare at the tuned rates (about 2 star requests a season league-wide). It is noted here because the betting and real-stat scorecards run hands-off; Settings > Players speak up turns it off.
+
+**Where it lives:** `player_talks.py` (request answers, sit-outs, suspension, the monthly request check), `player_people.py` (the asked-out marks and discount), `save.py` (the monthly call; the marks copied into the league view the trade AI reads), `transactions.py` (the discount, three lines beside the injury discount), `health.py` (the rest list shows the sit-out's reason), `app_actions.py` (the rest control can't cancel a sit-out), `gui/player-talk.js` and `.css` (the note line). Tests: 9 new engine tests and 1 new browser test.
+
+**Choices left for the user** (in `overnight-questions-2026-12-01.md`, question 6): sit-out length, whether a suspension costs pay, the discount sizes, and whether ignoring a request should count like a "no".
+
 ## Resume state
+
+- 2026-12-01 (overnight): slice 4 built, main merged in (slice 3, free-agent prices, Hall of Fame), focused and browser tests pass; full suite sent to Azure (job pap-slice4). Not approved, not merged.
 
 - 2026-12-01: slice 3 built on the coordinator's word; main merged in before building; tests: 13 engine, 526 browser pass, quick suite below. Board row to review; not merged.
 
