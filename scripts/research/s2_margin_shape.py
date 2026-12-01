@@ -9,6 +9,7 @@ spread and the real result. Two modes:
     PYTHONPATH=src .venv/bin/python scripts/research/s2_margin_shape.py collect --mode sandbox-sim --runs 4 --tag base
     PYTHONPATH=src .venv/bin/python scripts/research/s2_margin_shape.py collect ... loop.k_lead=0 coach.blowout_margin=99
     PYTHONPATH=src .venv/bin/python scripts/research/s2_margin_shape.py report output/s2-squeezed/*.json
+    PYTHONPATH=src .venv/bin/python scripts/research/s2_margin_shape.py seasons output/<run>/games.jsonl.gz [--skip team_bkn]
 
 `report` prints, per file: the spread of team strengths (a least-squares team rating from every run, and from single
 runs, which carry a season's luck), the game-to-game swing around each game's own average, the share of games won by
@@ -172,6 +173,35 @@ def report(files: list[Path]) -> None:
         print(r["file"], r.get("overrides"))
 
 
+def seasons(path: Path, skip: str) -> None:
+    """A save run's box scores (season_almanac_run.py games.jsonl.gz), season by season; the empty user chair is left
+    out of the team numbers (its games still count for its opponents)."""
+    import gzip
+    by = defaultdict(list)
+    for line in gzip.open(path, "rt"):
+        g = json.loads(line)
+        if g.get("kind") != "regular":
+            continue
+        y, m = int(g["date"][:4]), int(g["date"][5:7])
+        by[y if m >= 8 else y - 1].append((g["home"], g["away"], g["home_score"] - g["away_score"]))
+    print("season  strength_sd  game_swing  won_by_20+  avg_margin  wins_sd  at_25_or_fewer  best  worst")
+    for season in sorted(by):
+        games = by[season]
+        rating, hca = team_ratings(games)
+        resid = [m - (hca + rating[h] - rating[a]) for h, a, m in games]
+        wins, played = defaultdict(int), defaultdict(int)
+        for h, a, m in games:
+            played[h] += 1
+            played[a] += 1
+            wins[h if m > 0 else a] += 1
+        w82 = [82 * wins[t] / played[t] for t in played if t != skip]
+        print(f"{season}    {statistics.pstdev(v for t, v in rating.items() if t != skip):9.2f}"
+              f"  {math.sqrt(statistics.fmean(r * r for r in resid) * len(games) / (len(games) - 31)):10.2f}"
+              f"  {100 * statistics.fmean(abs(m) >= 20 for *_, m in games):9.1f}%"
+              f"  {statistics.fmean(abs(m) for *_, m in games):10.2f}  {statistics.pstdev(w82):7.1f}"
+              f"  {sum(x <= 25.5 for x in w82):14d}  {max(w82):4.0f}  {min(w82):5.0f}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -184,9 +214,14 @@ def main() -> int:
     c.add_argument("--tag", default="")
     r = sub.add_parser("report")
     r.add_argument("files", nargs="+")
+    sp = sub.add_parser("seasons")
+    sp.add_argument("games")
+    sp.add_argument("--skip", default="team_bkn")
     args, rest = ap.parse_known_args()
     if args.cmd == "collect":
         collect(args.mode, args.runs, args.seed, args.limit, args.tag, args.engine, apply_overrides(rest))
+    elif args.cmd == "seasons":
+        seasons(Path(args.games), args.skip)
     else:
         report([Path(f) for f in args.files])
     return 0
