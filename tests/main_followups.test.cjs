@@ -68,3 +68,31 @@ test('the signing wire says why a free agent left, on a line that wraps', () => 
   const server = fs.readFileSync(path.join(gui, '../app_actions.py'), 'utf8');
   assert.match(server, /"departure_text": details\.get\("departure_text"\)/, 'the wire rows carry it');
 });
+
+test('the draft room opens on the odds until this manager has opened the lottery', () => {
+  const stored = new Map([['nbaGmLotteryReveal:career:2027', '16']]);
+  const context = {state: {currentSave: 'career'},
+    localStorage: {getItem: (key) => stored.get(key) ?? null, removeItem: (key) => stored.delete(key)}};
+  vm.createContext(context);
+  vm.runInContext(cut('function syncDraftPresentationStage(', '// Per-pick animation, once:') +
+    cut('function lotteryRevealKey(', 'function clipboardPhaseCommands('), context);
+  const stage = (room, locked = room.state?.status === 'locked_until_draft') => {
+    context.syncDraftPresentationStage(room, locked);
+    return context.state.draftPresentationStage;
+  };
+  const unseen = {year: '2027', presentation_stage: 'odds', lottery_seen: false, state: {status: 'locked_until_draft'}};
+  assert.equal(stage(unseen), 'odds');
+  // Opening it moves to the reveal, and a later refresh from draft night leaves the user on it until they move on.
+  context.state.draftPresentationStage = 'reveal';
+  assert.equal(stage({year: '2027', presentation_stage: 'draft', state: {status: 'in_progress'}}), 'reveal');
+  context.state.draftPresentationStage = 'draft';
+  assert.equal(stage({year: '2027', presentation_stage: 'draft', state: {status: 'in_progress'}}), 'draft');
+  // A new career under the same name and year starts at the odds again, whatever the screen or browser remembers.
+  assert.equal(stage(unseen), 'odds');
+  assert.equal(context.lotteryRevealCount(unseen), 16);
+  context.forgetLotteryReveal(unseen);
+  assert.equal(context.lotteryRevealCount(unseen), 0);
+  // A watched lottery is not forced again: the game opens the room at the board.
+  context.state.draftPresentationKey = '';
+  assert.equal(stage({year: '2027', presentation_stage: 'draft', state: {status: 'in_progress'}}), 'draft');
+});

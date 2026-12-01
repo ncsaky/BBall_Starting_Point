@@ -294,7 +294,21 @@ def dispatch_app_action(
     return dispatch_save_action(action, payload, root_path, data, save_path)
 
 
+# Team-control actions refused while the user is between jobs (job_market.py).
+BETWEEN_JOBS_BLOCKED = {
+    "set_rotation_minutes", "set_starting_five", "set_player_rest", "apply_trade", "apply_trade_candidate",
+    "submit_free_agent_offer", "submit_extension_offer", "contract_talks_act", "waive_player", "buyout_player",
+    "claim_waiver", "decide_option", "qualifying_offer", "offer_sheet_decision", "hire_staff", "fire_staff",
+    "negotiate_staff", "resolve_staff_retention", "set_team_block", "two_way_sign", "two_way_release",
+    "two_way_convert", "two_way_qualifying_offer", "camp_invite", "camp_to_two_way", "submit_roster",
+    "fill_roster_minimum", "respond_user_trade_offer", "draft_apply_current", "renounce_cap_hold", "apply_contract",
+    "sign_and_trade_quote",
+}
+
 MUTATING_ACTIONS = {
+    "owner_choose_plan",
+    "job_offer_answer",
+    "job_skip_ahead",
     "advance_save",
     "advance_re_signing",
     "advance_free_agency",
@@ -559,6 +573,13 @@ def _create_save_action_at_path(root: Path, canonical: dict[str, Any], save_path
         ratings_model=str(payload.get("ratings_model") or "inputs_v1"),
     )
     ensure_game_settings(save)
+    # OWNER-JOB-REPUTATION: your name in the table of general managers, and the owner-and-job switch.
+    if str(payload.get("gm_name") or "").strip():
+        save["meta"]["gm_name"] = str(payload["gm_name"]).strip()[:40]
+    if "owner_job" in payload:
+        save["game_settings"]["owner_job"] = bool(payload.get("owner_job"))
+    if save.get("general_managers") and save["meta"].get("gm_name"):
+        save["general_managers"]["people"]["gm_user"]["name"] = save["meta"]["gm_name"]
     if (save.get("fantasy_draft_state") or {}).get("status") == "in_progress":
         save["state"]["phase"] = "fantasy_draft"
         save["state"]["legal_actions"] = ["fantasy_draft_pick"]
@@ -576,6 +597,9 @@ def _create_save_action_at_path(root: Path, canonical: dict[str, Any], save_path
 def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
     if action in MUTATING_ACTIONS:
         gate_save = ensure_league_save_defaults(load_save(save_path), canonical)
+        if action in BETWEEN_JOBS_BLOCKED and (gate_save.get("meta") or {}).get("out_of_work"):
+            # OWNER-JOB-REPUTATION: between jobs there is no team to run (the old one has a new general manager).
+            return {"status": "blocked", "reason": "You are between jobs: your old team has a new general manager."}
         if (gate_save.get("fantasy_draft_state") or {}).get("status") == "in_progress":
             allowed = {
                 "fantasy_draft_pick",
@@ -633,6 +657,17 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         from .trade_report_cards import trade_history_payload; return trade_history_payload(canonical, load_save(save_path))
     if action == "record_book":
         return record_book_payload(canonical, save_path)
+    if action == "general_managers":
+        return general_managers_payload(canonical, save_path)
+    if action == "owner_job":
+        return owner_job_payload(canonical, save_path)
+    if action == "owner_choose_plan":
+        return owner_choose_plan_action(canonical, save_path, payload)
+    if action == "job_offer_answer":
+        return job_offer_answer_action(canonical, save_path, payload)
+    if action == "job_skip_ahead":
+        from .job_market import skip_ahead
+        return skip_ahead(root, canonical, save_path, dispatch_save_action, int(payload.get("seed") or 1))
     if action == "player_outlook":
         return player_outlook_payload(canonical, save_path, str(payload.get("player_id") or ""))
     if action == "dashboard_trends":
@@ -2746,6 +2781,33 @@ def player_outlook_payload(canonical: dict[str, Any], save_path: Path, player_id
     if player is None or not player.get("team_id") or player.get("_inactive_player"):
         return {"player_id": player_id, "start_season": start, "projection": []}
     return {"player_id": player_id, "start_season": start, "projection": ability_projection(active, player, start, start + 5)}
+
+
+def owner_job_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    """Display only (League > Executives > Your Job): the owner's plan, the job-security meter and its stage, what
+    moved it, and, between jobs, the send-off and the offers (owner.py, job_market.py)."""
+    from .job_market import offers_view
+    from .owner import status_view
+
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    result = status_view(save)
+    result["between_jobs"] = offers_view(save, canonical)
+    result["user_team_id"] = (save.get("meta") or {}).get("user_team_id")
+    result["gm_name"] = (save.get("meta") or {}).get("gm_name") or "You"
+    return result
+
+
+def general_managers_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    """Display only (League > Executives): every general manager in a job with his record, reputation and habits,
+    the candidates waiting for a job, recent changes and Executives of the Year (general_managers.py). Stage 2 saves
+    only; other saves get ``enabled: False``. Nothing is saved."""
+    from .general_managers import league_table
+
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    table = league_table(save, {"teams": list(canonical.get("teams") or [])})
+    table["user_team_id"] = (save.get("meta") or {}).get("user_team_id")
+    table["season"] = (save.get("meta") or {}).get("season")
+    return table
 
 
 def record_book_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
@@ -5989,6 +6051,20 @@ def enrich_draft_board_scouting(
     return board
 
 
+def draft_lottery_seen(save: dict[str, Any], year: str, team_id: str) -> bool:
+    """Whether this team's manager has opened the year's lottery. In a shared league it always counts as seen: members
+    may not change the save with the reveal, so nobody can be held at the lottery."""
+    if save.get("multiplayer_state"):
+        return True
+    return team_id in ((save.get("draft_lottery_seen") or {}).get(str(year)) or [])
+
+
+def draft_started_for_year(state: dict[str, Any], year: str) -> bool:
+    """Whether the save's draft room state belongs to this year's draft (last year's stays on the save)."""
+    return (state.get("status") in {"in_progress", "completed"}
+            and str(year) in {str(state.get("year") or ""), str(state.get("completed_year") or "")})
+
+
 def draft_room_payload(
     canonical: dict[str, Any],
     save_path: Path,
@@ -6006,8 +6082,14 @@ def draft_room_payload(
     active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
     team = resolve_team(active, team_query)
     existing_state = save.get("draft_state") or {}
-    if phase != "draft" and existing_state.get("status") not in {"in_progress", "completed"}:
-        saved_order = (save.get("draft_orders") or {}).get(str(year)) or {}
+    saved_order = (save.get("draft_orders") or {}).get(str(year)) or {}
+    started = draft_started_for_year(existing_state, str(year))
+    seen = draft_lottery_seen(save, str(year), team["id"])
+    # The order is drawn in May, but the lottery screen comes first: a manager who never opened it sees it before the
+    # first pick (a saved order alone used to open the room at the reveal, or on draft night straight at the board).
+    picks_made = started and (existing_state.get("status") == "completed" or int(existing_state.get("current_index") or 0) > 0)
+    lottery_first = phase == "draft" and bool(saved_order) and not seen and not picks_made
+    if lottery_first or (phase != "draft" and not started):
         preview_order = saved_order or generate_draft_order(
             active,
             str(year),
@@ -6016,7 +6098,7 @@ def draft_room_payload(
         )
         if not saved_order:
             annotate_lottery_odds_context(active, save, preview_order)
-        lottery_revealed = bool(saved_order)
+        lottery_revealed = bool(saved_order) and seen
         board = enrich_draft_board_scouting(
             active,
             save,
@@ -6035,6 +6117,7 @@ def draft_room_payload(
             "current_selection": None,
             "next_user_selection": None,
             "presentation_stage": "reveal" if lottery_revealed else "odds",
+            "lottery_seen": lottery_revealed,
             "lottery": draft_lottery_view(active, preview_order, str(year), revealed=lottery_revealed),
             "previous_picks": [],
             "upcoming": [],
@@ -6088,7 +6171,7 @@ def draft_room_payload(
         if drafted:
             entry["selected_pick"] = (drafted.get("selection") or {}).get("overall_pick")
             entry["selected_team"] = drafted.get("team")
-    saved_order = (save.get("draft_orders") or {}).get(str(year)) or {}
+    saved_order = (save.get("draft_orders") or {}).get(str(year)) or {}   # the live draft may just have written it
     draft_complete = state.get("status") == "completed" or index >= len(pending)
     return {
         "year": str(year),
@@ -6163,10 +6246,15 @@ def draft_reveal_lottery_action(canonical: dict[str, Any], save_path: Path, payl
     revealed_save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, revealed_save)
     team = resolve_team(active, str(payload.get("team") or user_team_abbrev(canonical, save_path)))
+    first_viewing = not draft_lottery_seen(revealed_save, year, team["id"])
+    if first_viewing:
+        revealed_save.setdefault("draft_lottery_seen", {}).setdefault(year, []).append(team["id"])
+        write_save(save_path, revealed_save)
     room = {
         "year": year,
         "team": team,
         "presentation_stage": "reveal",
+        "lottery_seen": True,
         "lottery": draft_lottery_view(active, saved_order, year, revealed=True),
         "state": {
             "status": "lottery_revealed",
@@ -6188,7 +6276,7 @@ def draft_reveal_lottery_action(canonical: dict[str, Any], save_path: Path, payl
         "board_context_team": team,
         "trade_news": [],
     }
-    return {"status": "revealed", "lottery": room["lottery"], "room": room}
+    return {"status": "revealed", "lottery": room["lottery"], "room": room, "first_viewing": first_viewing}
 
 
 def draft_action_rejection(canonical: dict[str, Any], save: dict[str, Any], team: str, year: str, *, prospect_id: str | None = None, user_pick: bool | None = None) -> dict[str, Any] | None:
@@ -7251,6 +7339,26 @@ def advance_with_checkpoints(
     return advance_save(root, canonical, save_path, to_date=target, seed=seed, prepared_save=save, pause_at_champion=True)
 
 
+def owner_choose_plan_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    from .owner import choose_plan
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    result = choose_plan(save, str(payload.get("plan_id") or ""))
+    if result.get("status") == "chosen":
+        write_save(save_path, save)
+        invalidate_read_cache(save_path)
+    return result
+
+
+def job_offer_answer_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    from .job_market import answer_offer
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    result = answer_offer(canonical, save, str(payload.get("team_id") or ""), bool(payload.get("accept")))
+    if result.get("status") in {"hired", "declined"}:
+        write_save(save_path, save)
+        invalidate_read_cache(save_path)
+    return result
+
+
 def update_game_settings_action(canonical: dict[str, Any], save_path: Path, settings: dict[str, Any]) -> dict[str, Any]:
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     game_settings = ensure_game_settings(save)
@@ -7264,6 +7372,9 @@ def update_game_settings_action(canonical: dict[str, Any], save_path: Path, sett
         game_settings["players_speak_up"] = bool(settings.get("players_speak_up"))
     if "sim_recap" in settings:
         game_settings["sim_recap"] = bool(settings.get("sim_recap"))
+    if "owner_job" in settings:
+        # OWNER-JOB-REPUTATION: off means no plan, no meter and no firing for you; other GMs still come and go.
+        game_settings["owner_job"] = bool(settings.get("owner_job"))
     if "injury_stop" in settings:
         if settings.get("injury_stop") not in INJURY_STOP_CHOICES:
             raise AppActionError("Choose off, your starters or your own list.")

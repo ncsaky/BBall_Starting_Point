@@ -1064,3 +1064,34 @@ test('resize input projects onto the window diagonal and preserves its aspect ra
   assert.ok(Math.abs(diagonalScaleDelta(card,-card.width*factor,card.height*factor,'left')-factor)<1e-12);
   assert.ok(Math.abs(diagonalScaleDelta(card,card.width*factor,-card.height*factor,'left')+factor)<1e-12);
 });
+
+test('the opening roster shows a loading line while it is on its way, never "Available during Cutdown"', () => {
+  const element = () => ({className:'', dataset:{}, innerHTML:'', childNodes:[], children:[],
+    append(...nodes){ this.children.push(...nodes); }, querySelector:()=>null, querySelectorAll:()=>[], remove(){}, cloneNode:element});
+  const cards = (extra) => {
+    const scope = {state:{data:{}, hydrating:false, home:{save:{phase:'preseason'}}}, window:{innerWidth:1200},
+      document:{createElement:element}, CLIPBOARD_FIXED_CARD_SIZES:{}, dashboardPhaseKind:()=>'', requiredClipboardDecision:()=>'',
+      preseasonRosterViewOpen:()=>true, clipboardLegalActions:()=>new Set(), setRosterClipboardCard:()=>null,
+      escapeHtml:String, rowLabel:()=>'Cutdown', ...extra};
+    vm.createContext(scope);
+    vm.runInContext(app.slice(app.indexOf('function seasonalClipboardCards('), app.indexOf('// Stop 4 (set the roster)')), scope);
+    return scope.seasonalClipboardCards(element()).find((entry) => entry.id === 'phase-cutdown-decision').card.innerHTML;
+  };
+  // Preseason from the snapshot: the roster is not loaded yet.
+  assert.match(cards({}), /Loading roster…/);
+  // A required cut while the save is still loading.
+  assert.match(cards({preseasonRosterViewOpen:()=>false, dashboardPhaseKind:()=>'cutdown'}), /Loading roster…/);
+  // Outside the roster's time of year the window still says when it opens.
+  assert.match(cards({preseasonRosterViewOpen:()=>false}), /Available during Cutdown/);
+});
+
+test('opening the roster loads it first, then opens the window', async () => {
+  const calls = [];
+  const scope = {state:{data:{}}, preseasonRosterViewOpen:()=>true, savePayload:()=>({}), showToast:()=>{},
+    action:async (name) => { calls.push(name); return {players:[]}; }, renderDashboard:()=>calls.push('render'),
+    window:{CardBoard:{open:(id)=>calls.push(`open ${id}`)}}};
+  vm.createContext(scope);
+  vm.runInContext(app.slice(app.indexOf('async function openRosterView('), app.indexOf('function wireOffseasonChecklist(')), scope);
+  await scope.openRosterView();
+  assert.deepEqual(calls, ['roster_cutdown', 'render', 'open phase-cutdown-decision']);
+});

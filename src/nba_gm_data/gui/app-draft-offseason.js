@@ -7,14 +7,7 @@ function draftDashboardWorkspace() {
   const status = draft.state?.status || "in_progress";
   const locked = status === "locked_until_draft";
   const completedDraft = !state.draftPlaybackRunning && (status === "completed" || (!current.selection && (draft.draft_timeline || []).length > 0));
-  const presentationKey = `${state.currentSave}:${draft.year || "draft"}`;
-  if (state.draftPresentationKey !== presentationKey) {
-    state.draftPresentationKey = presentationKey;
-    state.draftPresentationStage = draft.presentation_stage || (locked ? "odds" : "draft");
-  } else if (draft.presentation_stage === "draft" && state.draftPresentationStage === "odds") {
-    state.draftPresentationStage = "draft";
-  }
-  if (locked && !["odds","reveal"].includes(state.draftPresentationStage)) state.draftPresentationStage = draft.presentation_stage || "odds";
+  syncDraftPresentationStage(draft, locked);
   if (state.draftPresentationStage === "odds") return draftLotteryOddsWorkspace(draft);
   if (state.draftPresentationStage === "reveal") return draftLotteryRevealWorkspace(draft);
   const boardRows = draftBoardRows(draft.draft_board);
@@ -79,6 +72,22 @@ function draftDashboardWorkspace() {
         </aside>`}
       </div>
     </div>`;
+}
+
+// Which of the draft's three screens to show: the odds card, the reveal or draft night. The game says where a room
+// opens; after that the screen only moves on when the user does, except that a lottery this manager has not opened
+// always starts at the odds (also over a same-named earlier career's screen).
+function syncDraftPresentationStage(draft, locked) {
+  const key = `${state.currentSave}:${draft.year || "draft"}`;
+  if (state.draftPresentationKey !== key) {
+    state.draftPresentationKey = key;
+    state.draftPresentationStage = draft.presentation_stage || (locked ? "odds" : "draft");
+  } else if (draft.presentation_stage === "odds" && draft.lottery_seen === false) {
+    state.draftPresentationStage = "odds";
+  } else if (draft.presentation_stage === "draft" && state.draftPresentationStage === "odds") {
+    state.draftPresentationStage = "draft";
+  }
+  if (locked && !["odds","reveal"].includes(state.draftPresentationStage)) state.draftPresentationStage = draft.presentation_stage || "odds";
 }
 
 // Per-pick animation, once: a pick animates the first time it becomes the newest completed selection on screen
@@ -168,6 +177,12 @@ function lotteryRevealCount(draft = state.data.draft || {}) {
     catch { state.lotteryRevealCount = 0; }
   }
   return state.lotteryRevealCount || 0;
+}
+
+// A first viewing starts from the sealed envelopes, whatever this browser remembers under the same save name and year.
+function forgetLotteryReveal(draft) {
+  try { localStorage.removeItem(lotteryRevealKey(draft)); } catch {}
+  state.lotteryRevealKey = "";
 }
 
 function clipboardPhaseCommands() {

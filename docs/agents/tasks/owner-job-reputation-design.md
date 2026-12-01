@@ -196,4 +196,10 @@ The user answered two and changed the engine target. The other five drew no obje
 
 ## Resume state
 
+- 2026-12-01: **the user said "Go ahead and build"**. Built on branch `claude/owner-proof-script-175a53` (not merged),
+  task file `docs/agents/tasks/owner-proof.md`. The proof (step 1) ran on Stage 2: a save changes hands cleanly. The
+  old team behaves like any AI team (trades, signings, extension, cuts, options, its own minutes and trade wants);
+  the new team's screens answer for the new team; nothing is left waiting except press conferences, now fixed. A
+  save with no team at all breaks, which confirms the out-of-work route below. Steps 2-6 are built and unit-tested;
+  the career run (fired and rehired end to end) and the full suite are next.
 - 2026-11-29: survey of existing code done, real-life reference gathered, design written. The user answered the choices (both ways to pass time between jobs; owners unnamed; Stage 2 only). Code read says changing teams inside a save is feasible. Next: the user's go-ahead, then the proof script in step 1.
