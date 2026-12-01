@@ -6,8 +6,7 @@ full detail; this page is the short version to come back to. Update it when a ch
 **TL;DR** (updated the morning of 2026-12-01, after the overnight run)
 - Merged overnight: free-agent prices and cap-room planning, players as people part 3, Hall of Fame with send-offs and
   arena banners, four small fixes, the owner/job/reputation build (Stage 2 only), and trade talks as a conversation.
-- Also merged: the Player Development graph (young players' real growth). Still finishing: team fit (full suite),
-  Stage 2 later-season star lines.
+- Also merged: the Player Development graph (young players' real growth). Also merged: Stage 2 later-season star lines. Still finishing: team fit (full suite).
 - Players as people part 4 merged in the morning. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
@@ -16,7 +15,6 @@ full detail; this page is the short version to come back to. Update it when a ch
 | What | State |
 |---|---|
 | Team fit that reads basketball, not just age | Built and reviewed; full suite running on Azure ("Session recovery" chat merges it on pass) |
-| Stage 2: star lines thinning from season three, and the habit drift | Cause found in how made-up players' habits are drawn; fix in testing on five-season runs (branch `claude/s2-later-star-lines-e78a3c`) |
 
 ## 2. Waiting on you
 
@@ -46,7 +44,7 @@ full detail; this page is the short version to come back to. Update it when a ch
 8. ~~Missing awards~~ merged.
 9. ~~Split `gui/app.js`~~ merged.
 
-**Engine (Stage 2) fix order:** star lines with habit drift (in progress) -> squeezed league and blowouts -> injury
+**Engine (Stage 2) fix order:** star lines with habit drift (**merged 2026-12-01**: made-up players take one real player's quirks; more star seasons, free throws hold) -> made-up big men's draft profiles (offensive rebounds still slide) -> squeezed league and blowouts -> injury
 count -> MVP vote -> later-season minutes -> memory.
 
 ## 4. Ideas raised but not yet decided
