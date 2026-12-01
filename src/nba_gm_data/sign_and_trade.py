@@ -431,6 +431,14 @@ def ai_pass(active: dict[str, Any], save: dict[str, Any], when: str, *, seed: in
         years = MAX_YEARS if age <= 29 else MIN_YEARS
         suitors = [t for t in ai_free_agency_suitors(active, save, player, teams, market_by_id.get(pid) or {}, seed, 9)
                    if t["id"] != sender][:int(RULES["suitors"])]
+        # CAP-ROOM-PLAN: a team that planned this sign-and-trade before the market goes first and skips the daily
+        # chance draw (summer_plans.sign_and_trade_planner).
+        from .summer_plans import sign_and_trade_planner
+        planner = sign_and_trade_planner(save, pid)
+        if planner and planner != sender:
+            planned = next((t for t in teams if t["id"] == planner), None)
+            if planned:
+                suitors = [planned] + [t for t in suitors if t["id"] != planner]
         for team in suitors:
             receiver = team["id"]
             direct = cap_ledger.quote(active, save, receiver, player, salary, min(years, 4), season=season, bird=None)
@@ -467,11 +475,12 @@ def ai_pass(active: dict[str, Any], save: dict[str, Any], when: str, *, seed: in
                                   kind="free_agency", age=age)
             if not check["ok"]:
                 continue
-            if _hash(seed, season, pid, receiver, day_key, "sign-and-trade") >= float(RULES["agree_rate"]):
+            if receiver != planner and _hash(seed, season, pid, receiver, day_key, "sign-and-trade") >= float(RULES["agree_rate"]):
                 continue
             terms["cash"] = not pick
             reasons = {
-                receiver: (f"wanted {player.get('name')} ({display_minutes_projection(player):.0f} minutes) but had no "
+                receiver: (f"{'had made him its summer target' if receiver == planner else 'wanted'} "
+                           f"{player.get('name')} ({display_minutes_projection(player):.0f} minutes) but had no "
                            f"room or exception big enough to sign him outright"),
                 sender: (f"wasn't keeping him and got {'a second-round pick' if pick else 'cash'}"
                          f"{' and salary that matched' if outgoing else ''} instead of losing him for nothing"),

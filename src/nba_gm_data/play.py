@@ -5217,6 +5217,10 @@ def open_free_agency_from_re_signing(save: dict[str, Any], team_id: str, canonic
     # CONTRACT-TALKS: June talks that did not end in a deal close as "he tests the market" (before the date moves).
     from .contract_talks import window_closed as contract_talks_window_closed
     contract_talks_window_closed(save, team_id, str((save.get("state") or {}).get("current_date") or ""))
+    # CAP-ROOM-PLAN: before the market opens, a few computer teams name a free-agent target and clear room for him (or
+    # line up a sign-and-trade).
+    from .summer_plans import plan_summer
+    plan_summer(canonical, save, seed=int(save.get("meta", {}).get("seed", 1)))
     advance_lifecycle_to(canonical, save, offseason_dates(end_year)["market_opens"], int(save.get("meta", {}).get("seed", 1)))
     return notes
 
@@ -5846,6 +5850,10 @@ def ai_free_agency_suitors(
         position_need = 4.0 if sum(1 for row in roster if row.get("position") == player.get("position")) <= 2 else 0.0
         rng = random.Random(f"{seed}:{day}:{team['id']}:{player['id']}:suitor")
         scored.append((fit + position_need + rng.uniform(-6.0, 8.0), team))
+    # CAP-ROOM-PLAN: a team that planned its summer around this player bids first; one holding room for another
+    # target stays out of this player's market until its target decides (summer_plans.order_suitors).
+    from .summer_plans import order_suitors
+    scored = order_suitors(save, player, scored)
     scored.sort(key=lambda item: item[0], reverse=True)
     return [team for _, team in scored]
 
@@ -6633,8 +6641,10 @@ def free_agency_cap_dump_candidate_for_team(active: dict[str, Any], save: dict[s
         return None
     _, salary, player = sorted(dumpable, key=lambda item: (item[0], -item[1]))[0]
     recipients = []
+    from .summer_plans import guarded_planners
+    holding_room = guarded_planners(save)   # CAP-ROOM-PLAN: room kept for a named target is not a dumping ground
     for other in active.get("teams", []):
-        if other.get("id") in {team_id, user_team_id}:
+        if other.get("id") in {team_id, user_team_id} or other.get("id") in holding_room:
             continue
         cap = team_cap_summary(active, save, other["id"])
         if float(cap.get("tax_space_millions") or 0.0) >= salary / 1_000_000 + 1.0:
