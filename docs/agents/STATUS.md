@@ -60,9 +60,9 @@ full detail; this page is the short version to come back to. Update it when a ch
    move A, B or C?") and the deal forms over a few exchanges. Claude's additions: you can call them too, "not
    available" is remembered, and "just send your best offer" skips ahead.
 7. **Players as people.** Your players ask out, complain about roles, react to broken promises. Morale works through
-   re-signing, trade demands and free-agent interest, never ratings. Designed 2026-11-30 with your answers in;
-   slice 1 of 7 built (section 2).
-8. **Missing awards:** Coach of the Year, All-Defense, All-Rookie.
+   re-signing, trade demands and free-agent interest, never ratings. Slices 1 and 2 of 7 merged 2026-12-01
+   (moods you can see; talking to players and promises are next).
+8. **Missing awards:** Coach of the Year, All-Defense, All-Rookie. Merged 2026-12-01.
 9. **Split `gui/app.js` into page files.** Merged 2026-11-30, with Codex's UI playtest edits reviewed and kept.
 
 **Engine fix order from the ten-season run** (agreed 2026-11-29): speed (done) -> rating steps (in progress) -> star

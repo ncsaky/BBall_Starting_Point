@@ -38,6 +38,8 @@ function seasonCommandDashboardMarkup(rows, dash, editable, viewedTeam) {
     <main class="season-command-grid">
       <section class="season-command-panel season-front-panel">${globalThis.CardPages?.enabled?.() ? globalThis.HomeFront?.markup?.() || "" : ""}</section>
       <section class="season-command-panel season-stories-panel">${globalThis.CardPages?.enabled?.() ? globalThis.HomeFront?.storiesPage?.() || "" : ""}</section>
+      <section class="season-command-panel trade-history-panel">${globalThis.CardPages?.enabled?.() ? globalThis.TradeHistory?.markup?.() || "" : ""}</section>
+      <section class="season-command-panel season-record-panel">${globalThis.CardPages?.enabled?.() ? globalThis.RecordBook?.markup?.() || "" : ""}</section>
       <div class="season-diagnostics-row">
         <section class="season-command-panel season-identity-panel">${seasonIdentityCard(rows, dash)}</section>
         <div class="season-signals-panel">${seasonTeamSignalsCard(dash)}</div>

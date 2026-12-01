@@ -1,0 +1,131 @@
+/* League › Record Book (record-book.js). A full-size page: the view picker (the standard long pill), then the view.
+   Tables follow the house rules of full-pages.css: 11px bold headings on one solid line, 13px rows on hairlines, a
+   whole-row hover, a small triangle beside the sorted heading, headshots standing on the row's line. Long lists
+   (champions, award winners, seasons) scroll under their pinned headings. */
+
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-record-panel {
+  display: flex !important; flex-direction: column; background: transparent !important; border: 0 !important; box-shadow: none !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb {
+  flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gm-space-4);
+  color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font); font-variant-numeric: tabular-nums;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb button:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: -2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb .rb-none { margin: auto 0; padding: var(--gm-space-5) 0; text-align: center; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-row)/1.4 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb:is(.is-empty, .is-waiting) { justify-content: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gm-space-4); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-bar { flex: 0 0 auto; display: flex; align-items: center; gap: var(--gm-space-3); }
+
+/* The long pill: a faint tray, the chosen option a brighter pill with bold text (as the page's own tabs). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-pill {
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); height: 30px; overflow: hidden;
+  background: var(--gm-glass-tile); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-pill);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-pill > button {
+  display: inline-flex !important; align-items: center; justify-content: center; height: auto !important; min-height: 0 !important; min-width: 72px !important;
+  margin: 0 !important; padding: 0 var(--gm-space-3) !important; border: 0 !important; border-radius: var(--gm-radius-pill) !important;
+  background: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font) !important; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--gm-motion-quick) var(--gm-ease), color var(--gm-motion-quick) var(--gm-ease);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-pill > button:hover { color: var(--gm-ink) !important; background: var(--gm-glass-tile) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-pill > button[aria-selected="true"] {
+  color: var(--gm-ink) !important; font-weight: var(--gm-weight-bold) !important; background: var(--gm-glass-button) !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22) !important;
+}
+
+/* Columns and sections. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-cols { flex: 1 1 0; min-height: 0; display: flex; gap: var(--gm-space-6); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-stack { flex: 0 0 440px; min-height: 0; display: flex; flex-direction: column; gap: var(--gm-space-5); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-section { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-section.is-fill { flex: 1 1 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-cols > .rb-section.is-side { flex: 0 0 440px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-section.is-scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent; }
+/* A section's title and a section's picker take the same height, so tables side by side start on one line. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-section > :is(h3, .rb-bar) { flex: 0 0 auto; height: 32px; margin: 0 0 var(--gm-space-2); box-sizing: border-box; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-section > h3 {
+  display: flex; align-items: center; padding: 0; color: var(--gm-ink); letter-spacing: 0;
+  font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-section > .rb-none { margin: 0; padding: var(--gm-space-2); text-align: left; }
+
+/* Tables. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-table {
+  width: 100% !important; table-layout: fixed !important; border-collapse: separate !important; border-spacing: 0 !important; margin: 0 !important;
+  background: transparent !important; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; font-variant-numeric: tabular-nums;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-table thead th {
+  position: sticky !important; top: 0; z-index: 1; height: 26px !important; padding: 0 2px !important; box-sizing: border-box; vertical-align: middle; text-align: center;
+  background: color-mix(in srgb, var(--gm-glass-popup) 92%, transparent) !important; border: 0 !important; border-bottom: 1.5px solid var(--gm-line-strong) !important; box-shadow: none !important;
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-table thead th > button {
+  display: inline-flex !important; align-items: center; justify-content: center; gap: 3px; width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important;
+  background: transparent !important; border: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  color: var(--gm-ink) !important; letter-spacing: 0 !important; text-transform: none !important; text-decoration: none !important; white-space: nowrap; cursor: pointer;
+  font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-table thead th > button > i { font-style: normal; font-size: calc(var(--gm-size-small) * .72); color: var(--gm-ink); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-table :is(th, td).is-name { text-align: left !important; padding-left: var(--gm-space-2) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-table thead th.is-name > button { justify-content: flex-start; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-table tbody td {
+  height: var(--gm-row-h) !important; padding: 0 2px !important; box-sizing: border-box; vertical-align: middle; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--gm-line-row) !important;
+  color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-table tbody td.is-name { vertical-align: bottom; white-space: normal; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-table tbody tr:is(:hover, :focus-within) > td { background: var(--gm-glass-tile) !important; }
+/* Your team's rows: a thin bar of the accent colour at the row's start. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-table tbody tr.is-mine > td:first-child { box-shadow: inset 3px 0 var(--gm-accent) !important; }
+
+/* A team: logo with its abbreviation. A person: picture standing on the row's line, then the name. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb .rb-logo { width: 20px; height: 20px; object-fit: contain; flex: 0 0 auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-team { display: inline-flex; align-items: center; gap: var(--gm-space-1); vertical-align: middle; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-person {
+  display: flex !important; align-items: center; gap: var(--gm-space-2); width: 100% !important; min-width: 0; height: calc(var(--gm-row-h) - 1px) !important; min-height: 0 !important;
+  margin: 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  color: var(--gm-ink) !important; text-align: left; text-decoration: none !important; font: inherit !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full button.rb-person { cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-face { flex: 0 0 auto; align-self: flex-end; display: flex; align-items: flex-end; justify-content: center; width: 30px; height: calc(100% - 1px); overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-face > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-face.is-logo { align-self: center; align-items: center; height: auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-face.is-logo > img { width: 22px; height: 22px; object-fit: contain; }
+/* A name that cannot fit takes a second line; it is never cut short with dots. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-name { align-self: center; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.1; font-weight: var(--gm-weight-semibold); }
+
+/* Champions: a banner for every team that has won, its number of titles under the logo. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-banners { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-banner {
+  display: flex !important; flex-direction: column; align-items: center; justify-content: flex-start; gap: var(--gm-space-1);
+  width: 58px !important; height: 82px !important; min-height: 0 !important; margin: 0 !important; padding: var(--gm-space-2) 0 0 !important;
+  background: var(--gm-glass-tile) !important; border: 0 !important; border-radius: 0 !important; box-shadow: inset 0 3px var(--gm-line-strong) !important;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 84%, 0 100%); cursor: pointer;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-banner:hover { background: var(--gm-glass-tile-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-banner.is-mine { box-shadow: inset 0 3px var(--gm-accent) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-banner .rb-logo { width: 30px; height: 30px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-banner > b { color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); }
+
+/* Franchises: every team's logo in one row (a number for its titles), then the chosen team. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-teams { flex: 0 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(32px, 1fr)); gap: 2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-teams > button {
+  position: relative; display: grid !important; place-items: center; height: 36px !important; min-height: 0 !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important;
+  background: transparent !important; border: 1px solid transparent !important; border-radius: var(--gm-radius-tile) !important; box-shadow: none !important; cursor: pointer;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-teams > button:hover { background: var(--gm-glass-tile) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-teams > button[aria-selected="true"] { background: var(--gm-glass-button) !important; border-color: var(--gm-line-strong) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-teams .rb-logo { width: 24px; height: 24px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-teams > button > i {
+  position: absolute; top: 1px; right: 2px; color: var(--gm-ink); font: var(--gm-weight-bold) 10px/1 var(--gm-font); font-style: normal;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-franchise-head { flex: 0 0 auto; display: flex; align-items: center; gap: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-franchise-head > .rb-logo { width: 40px; height: 40px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-franchise-head > h3 { flex: 1 1 auto; margin: 0; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font); letter-spacing: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-tiles { display: flex; gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 76px; height: 58px; padding: 0 var(--gm-space-3); box-sizing: border-box;
+  background: var(--gm-glass-tile); border-radius: var(--gm-radius-tile);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-tile > b { display: flex; align-items: baseline; gap: var(--gm-space-1); color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-tile > b > small { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-tile > span { color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); }
