@@ -6,7 +6,8 @@ full detail; this page is the short version to come back to. Update it when a ch
 **TL;DR** (updated the morning of 2026-12-01, after the overnight run)
 - Merged overnight: free-agent prices and cap-room planning, players as people part 3, Hall of Fame with send-offs and
   arena banners, four small fixes, the owner/job/reputation build (Stage 2 only), and trade talks as a conversation.
-- Still finishing: team fit (full suite), the development graph (full suite), Stage 2 later-season star lines.
+- Also merged: the Player Development graph (young players' real growth). Still finishing: team fit (full suite),
+  Stage 2 later-season star lines.
 - Waiting on you: players as people part 4 (built, not merged), the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
@@ -15,7 +16,6 @@ full detail; this page is the short version to come back to. Update it when a ch
 | What | State |
 |---|---|
 | Team fit that reads basketball, not just age | Built and reviewed; full suite running on Azure ("Session recovery" chat merges it on pass) |
-| Player Development graph shows the engine's real growth | Built (Dybantsa 73 to 87 by 2030 instead of flat); full suite running (coordinator merges on pass) |
 | Stage 2: star lines thinning from season three, and the habit drift | Cause found in how made-up players' habits are drawn; fix in testing on five-season runs (branch `claude/s2-later-star-lines-e78a3c`) |
 
 ## 2. Waiting on you
@@ -80,7 +80,7 @@ priority); falling-prospect draft board; shared table system; playoff stats tabl
 
 ## 6. Known problems not yet assigned
 
-Flat growth projection for some young players (fix in its full test run); two-point % a bit high in today's
+two-point % a bit high in today's
 engine; turnovers creep up by season four; camp deals and sign-and-trades give no departure reason; both engines rate Oklahoma City 2-3 points too strong;
 Stage 2 needs its own win forecast (the owner plan depends on it); fewer blowouts than real in Stage 2; no tests for
 the trade impact, Home storylines and player outlook code; backup centers rated 77-80 on screen whom coaches and the
