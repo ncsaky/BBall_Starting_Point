@@ -1,0 +1,1001 @@
+{
+ "about": "Hand-set personalities for each team's top three players in a new save's opening league (90 players), from a sourced research pass on public reputation, 2026-11-30 (PLAYERS-AS-PEOPLE slice 1). voice = how soon and how publicly he says he is unhappy; ego = how he behaves once he is. Basketball workplace only: off-court matters and health are excluded. Defaults are ordinary/ordinary; young players with little record lean patient. The reputation line is shown on the player page; the traits are hidden. Read by player_people.personality.",
+ "players": [
+  {
+   "id": "player_atl-jalen-johnson",
+   "name": "Jalen Johnson",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_atl-dyson-daniels",
+   "name": "Dyson Daniels",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_atl-onyeka-okongwu",
+   "name": "Onyeka Okongwu",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_bkn-julius-randle",
+   "name": "Julius Randle",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_bkn-mikel-brown-jr",
+   "name": "Mikel Brown Jr.",
+   "voice": "patient",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Rookie or near-rookie with little NBA record.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_bkn-cam-thomas",
+   "name": "Cam Thomas",
+   "voice": "outspoken",
+   "ego": "difficult",
+   "reputation": "Criticised the Nets publicly in 2025-26",
+   "evidence": "Held out on a long deal and took the qualifying offer in 2025; jabbed Nets GM on social media and said after his 2026 release that the Nets 'don't believe in nobody'.",
+   "sources": [
+    "https://www.cbssports.com/nba/news/cam-thomas-jabs-nets-gm-lashes-out-at-consensus-ball-hog-opinion-in-social-media-barrage",
+    "https://bleacherreport.com/articles/25401535-cam-thomas-calls-out-nets-after-being-released-nba-trade-deadline-they-dont-believe-nobody"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_bos-jayson-tatum",
+   "name": "Jayson Tatum",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_bos-paul-george",
+   "name": "Paul George",
+   "voice": "ordinary",
+   "ego": "difficult",
+   "reputation": "Asked for trades out of Indiana and Oklahoma City",
+   "evidence": "Asked the Pacers for a trade in 2017 and asked OKC to send him to the Clippers in 2019 after Kawhi Leonard signed.",
+   "sources": [
+    "https://www.cbssports.com/nba/news/paul-george-claims-pacers-could-have-gotten-star-power-forward-but-chose-not-to-leading-to-his-trade/",
+    "https://thescore.com/nba/news/1794563"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_bos-derrick-white",
+   "name": "Derrick White",
+   "voice": "patient",
+   "ego": "professional",
+   "reputation": "Moves between starting and bench roles without fuss",
+   "evidence": "Long record of praise in Boston for steady effort whether starting or off the bench (Ringer 2022; SI).",
+   "sources": [
+    "https://www.theringer.com/2022/06/07/nba/derrick-white-boston-celtics",
+    "https://www.si.com/nba/celtics/top-stories/derrick-white-discusses-keys-to-celtics-success-and-shuffling-between-starting-and-second-unit"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_cha-brandon-miller",
+   "name": "Brandon Miller",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_cha-naz-reid",
+   "name": "Naz Reid",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_cha-coby-white",
+   "name": "Coby White",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_chi-norman-powell",
+   "name": "Norman Powell",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_chi-nic-claxton",
+   "name": "Nic Claxton",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_chi-caleb-wilson",
+   "name": "Caleb Wilson",
+   "voice": "patient",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Rookie or near-rookie with little NBA record.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_cle-evan-mobley",
+   "name": "Evan Mobley",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_cle-donovan-mitchell",
+   "name": "Donovan Mitchell",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_cle-james-harden",
+   "name": "James Harden",
+   "voice": "outspoken",
+   "ego": "difficult",
+   "reputation": "Requested trades from three teams",
+   "evidence": "Pushed out of Houston (2020-21), Brooklyn (2022) and Philadelphia (2023); in Aug 2023 called Sixers boss Daryl Morey a liar publicly.",
+   "sources": [
+    "https://global.espn.com/nba/story/_/id/38257806/james-harden-trade-request-history-nets-76ers-rockets",
+    "https://www.cbssports.com/nba/news/james-harden-calls-76ers-daryl-morey-a-liar-as-star-guard-publicly-escalates-standoff-with-team"
+   ],
+   "confidence": "high"
+  },
+  {
+   "id": "player_dal-cooper-flagg",
+   "name": "Cooper Flagg",
+   "voice": "patient",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Rookie or near-rookie with little NBA record.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_dal-kyrie-irving",
+   "name": "Kyrie Irving",
+   "voice": "outspoken",
+   "ego": "difficult",
+   "reputation": "Asked for trades from Cleveland and Brooklyn",
+   "evidence": "Requested a trade from Cleveland in July 2017 and from Brooklyn in Feb 2023, threatening to leave in free agency.",
+   "sources": [
+    "https://www.nba.com/news/report-kyrie-irving-seeks-trade-cleveland-cavaliers",
+    "https://sports.yahoo.com/nba-all-star-kyrie-irving-reportedly-requests-trade-from-brooklyn-nets-ahead-of-deadline-185646433.html"
+   ],
+   "confidence": "high"
+  },
+  {
+   "id": "player_dal-daniel-gafford",
+   "name": "Daniel Gafford",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_den-nikola-jokic",
+   "name": "Nikola Jokić",
+   "voice": "patient",
+   "ego": "professional",
+   "reputation": "Known for staying humble and team-first",
+   "evidence": "Wide coverage of him deflecting praise and calling himself fine not being the Nuggets' best player on a given night.",
+   "sources": [
+    "https://www.nba.com/nuggets/news/why-nikola-jokic-is-unlike-any-other-superstar-in-the-nba"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_den-jamal-murray",
+   "name": "Jamal Murray",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_den-aaron-gordon",
+   "name": "Aaron Gordon",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_det-cade-cunningham",
+   "name": "Cade Cunningham",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_det-ausar-thompson",
+   "name": "Ausar Thompson",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_det-jalen-duren",
+   "name": "Jalen Duren",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Little or no documented front-office friction.",
+   "sources": [],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_gsw-stephen-curry",
+   "name": "Stephen Curry",
+   "voice": "patient",
+   "ego": "professional",
+   "reputation": "Took a pay cut to help the Warriors",
+   "evidence": "Offered a discount in 2017 and agreed to a 2026 extension below the maximum to leave cap room for Golden State.",
+   "sources": [
+    "https://www.tsn.ca/nba/article/currys-desire-to-win-again-finish-career-with-warriors-led-to-him-accepting-less-money/",
+    "https://nbcsports.com/nba/news/stephen-curry-said-he-offered-to-take-salary-discount-for-warriors"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_gsw-jimmy-butler-iii",
+   "name": "Jimmy Butler III",
+   "voice": "outspoken",
+   "ego": "difficult",
+   "reputation": "Suspended by Miami in 2025 before a trade",
+   "evidence": "Heat suspended him three times in Jan 2025 (conduct detrimental, missed flight) after he sought a trade; he was sent to Golden State.",
+   "sources": [
+    "https://www.cbssports.com/nba/news/jimmy-butler-trade-request-heat-suspend-star-forward-for-seven-games-will-listen-to-offers/",
+    "https://global.espn.com/nba/story/_/id/43587920/jimmy-butler-line-dysfunction-infamous-practices-six-all-star-games"
+   ],
+   "confidence": "high"
+  },
+  {
+   "id": "player_gsw-kristaps-porzingis",
+   "name": "Kristaps Porziņģis",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "Skipped Knicks exit meetings in 2017",
+   "evidence": "Skipped his April 2017 season-ending meetings with the Knicks over frustration with team dysfunction; teams then called about trades. Coordinator: one skipped meeting is too thin for 'difficult'; ego kept ordinary, reputation line kept.",
+   "sources": [
+    "https://africa.espn.com/nba/story/_/id/19160908/frustrated-kristaps-porzingis-skips-exit-meetings-new-york-knicks-management",
+    "https://www.si.com/nba/2017/04/14/report-kristaps-porzingis-skips-knicks-exit-meetings"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_hou-kevin-durant",
+   "name": "Kevin Durant",
+   "voice": "outspoken",
+   "ego": "difficult",
+   "reputation": "Asked out of Brooklyn in 2022 and 2023",
+   "evidence": "Asked Brooklyn for a trade in June 2022 (later withdrew it) and again in February 2023, naming Phoenix; traded to the Suns in 2023.",
+   "sources": [
+    "https://www.nba.com/news/reports-kevin-durant-requests-trade-from-nets",
+    "https://sports.yahoo.com/espn-kevin-durant-requested-trade-193441723.html",
+    "https://global.espn.com/nba/insider/story/_/id/35631094/how-suns-deal-kevin-durant-came-together-fell-apart-shocked-nba"
+   ],
+   "confidence": "high"
+  },
+  {
+   "id": "player_hou-alperen-sengun",
+   "name": "Alperen Sengun",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Signed a $185M Rockets extension and praised coach Udoka; dismissed friction talk with Durant.",
+   "sources": [
+    "https://www.si.com/nba/rockets/onsi/should-rockets-center-alperen-sengun-be-safe-from-trade-talks"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_hou-amen-thompson",
+   "name": "Amen Thompson",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No notable documented incident found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_ind-pascal-siakam",
+   "name": "Pascal Siakam",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No notable documented incident found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_ind-tyrese-haliburton",
+   "name": "Tyrese Haliburton",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Candid about losses and his own play (called the 2023 Pacers 'embarrassing') but no documented clash with team or coach.",
+   "sources": [
+    "https://hoopshype.games.cbssports.com/nba/news/tyrese-haliburton-says-pacers-are-putting-an-embarrassing-product-on-the-floor-and-need-a-reality-check/"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_ind-ivica-zubac",
+   "name": "Ivica Zubac",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No notable documented incident found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_lac-brandon-ingram",
+   "name": "Brandon Ingram",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "Turned down a Pelicans extension in 2025",
+   "evidence": "Stalled extension talks in New Orleans; he reportedly declined a four-year, $160M offer and was traded to Toronto in February 2025. No public attack on the team found.",
+   "sources": [
+    "https://www.cbssports.com/nba/news/brandon-ingram-trade-pelicans-send-former-all-star-to-raptors-for-bruce-brown-kelly-olynyk-picks/",
+    "https://fansided.com/brandon-ingram-declined-same-deal-from-pelicans-he-just-signed-with-raptors"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_lac-darius-garland",
+   "name": "Darius Garland",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Traded Cleveland to the Clippers in February 2026; his camp signed off and he spoke of a new chapter. No request or complaint found.",
+   "sources": [
+    "https://africa.espn.com/nba/story/_/id/47835265/clippers-garland-eager-next-chapter-trade-cavs"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_lac-max-strus",
+   "name": "Max Strus",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No notable documented incident found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_lal-luka-doncic",
+   "name": "Luka Dončić",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No notable documented incident found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_lal-walker-kessler",
+   "name": "Walker Kessler",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No notable documented incident found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_lal-austin-reaves",
+   "name": "Austin Reaves",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No notable documented incident found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_mem-cam-spencer",
+   "name": "Cam Spencer",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No notable documented incident found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_mem-cameron-boozer",
+   "name": "Cameron Boozer",
+   "voice": "patient",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Young player with little NBA record; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_mem-isaiah-stewart",
+   "name": "Isaiah Stewart",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No notable documented incident found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_mia-giannis-antetokounmpo",
+   "name": "Giannis Antetokounmpo",
+   "voice": "outspoken",
+   "ego": "difficult",
+   "reputation": "Asked Milwaukee for a trade in 2026",
+   "evidence": "Reported in January 2026 to have formally asked the Bucks to explore trades; the standoff lasted into the offseason and he was moved to Miami in 2026 (move per one outlet, not confirmed elsewhere).",
+   "sources": [
+    "https://www.si.com/nba/giannis-antetokounmpo-trade-request-bucks",
+    "https://www.cbssports.com/nba/news/giannis-antetokounmpo-trade-rumors-bucks-reopens-talks/",
+    "https://bleacherreport.com/articles/25444936-giannis-reportedly-questioned-if-bucks-would-have-balls-trade-him-during-regular-season"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_mia-bam-adebayo",
+   "name": "Bam Adebayo",
+   "voice": "patient",
+   "ego": "professional",
+   "reputation": "Known as a team-first culture carrier",
+   "evidence": "Long record of accepting role changes in Miami (Kentucky role player, then undersized center) and praised by Spoelstra, Haslem and Wade as a carrier of Heat culture.",
+   "sources": [
+    "https://bleacherreport.com/articles/10127451-spoelstra-hypes-bam-adebayos-heat-contract-hes-a-caretaker-now-for-this-culture",
+    "https://www.si.com/nba/2022/11/30/bam-adebayo-miami-heat-culture"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_mia-andrew-wiggins",
+   "name": "Andrew Wiggins",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No notable documented incident found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_mil-tyler-herro",
+   "name": "Tyler Herro",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Said 2023 trade rumors were frustrating but chose not to ask for a trade and kept playing.",
+   "sources": [
+    "https://www.aol.com/does-heat-tyler-herro-feel-171201282.html"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_mil-kelel-ware",
+   "name": "Kel'el Ware",
+   "voice": "patient",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Young player with little NBA record; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_mil-brayden-burries",
+   "name": "Brayden Burries",
+   "voice": "patient",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Young player with little NBA record; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_min-anthony-edwards",
+   "name": "Anthony Edwards",
+   "voice": "outspoken",
+   "ego": "ordinary",
+   "reputation": "Called out his own team in public in 2024",
+   "evidence": "In November and December 2024 he called Minnesota 'soft' and 'a bunch of little kids' after losses; coach Chris Finch backed him. He was also fined $40,000 for criticizing officials.",
+   "sources": [
+    "https://abcnews.go.com/Sports/wireStory/anthony-edwards-calls-struggling-timberwolves-soft-bunch-kids-116298910",
+    "https://www.nbcsports.com/nba/news/anthony-edwards-calls-timberwolves-frontrunners-who-are-not-even-happy-for-each-other-out-there",
+    "https://www.startribune.com/timberwolves-anthony-edwards-early-season-controversy-losing-record/601188556"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_min-lamelo-ball",
+   "name": "LaMelo Ball",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Nov 2025 report said he was open to a trade; he denied it publicly. A Jan 2026 claim of a heated exchange with coach Charles Lee came from an analyst and is unconfirmed, so not counted.",
+   "sources": [
+    "https://www.hoopsrumors.com/2025/11/hornets-lamelo-ball-reportedly-open-to-trade.html",
+    "https://www.wsls.com/sports/2025/11/21/lamelo-ball-says-he-loves-playing-for-the-hornets-and-denies-reports-that-hes-frustrated/"
+   ],
+   "confidence": "low"
+  },
+  {
+   "id": "player_min-rudy-gobert",
+   "name": "Rudy Gobert",
+   "voice": "outspoken",
+   "ego": "difficult",
+   "reputation": "Punched a teammate in a 2023 timeout",
+   "evidence": "Punched Kyle Anderson in a timeout on April 9, 2023 and was suspended one game by Minnesota; in early 2026 he publicly criticized teammates' effort and accountability after a loss to New Orleans, which Chris Finch said should have stayed in-house.",
+   "sources": [
+    "https://www.cbssports.com/nba/news/rudy-gobert-sent-home-by-timberwolves-after-punching-teammate-kyle-anderson-during-a-timeout",
+    "https://www.hoopsrumors.com/2026/02/timberwolves-rudy-gobert-calls-out-teammates-for-lack-of-effort.html",
+    "https://www.si.com/nba/timberwolves/onsi/minnesota-timberwolves-news/chris-finch-calls-goberts-accountability-comments-disappointing"
+   ],
+   "confidence": "high"
+  },
+  {
+   "id": "player_nop-zion-williamson",
+   "name": "Zion Williamson",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Reported frustration inside New Orleans over accountability, but no public attack by him found.",
+   "sources": [
+    "https://www.si.com/nba/pelicans/news/new-report-on-frustration-in-pelicans-locker-room-01js0krwd2fc"
+   ],
+   "confidence": "low"
+  },
+  {
+   "id": "player_nop-trey-murphy-iii",
+   "name": "Trey Murphy III",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No notable documented incident found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_nop-dejounte-murray",
+   "name": "Dejounte Murray",
+   "voice": "outspoken",
+   "ego": "ordinary",
+   "reputation": "Reported trade request in November 2026",
+   "evidence": "Pelicans said on Nov 13, 2026 they would try to move him after his agents asked for a trade; he had denied a request in February 2026 and answered fan criticism on social media.",
+   "sources": [
+    "https://nba.com/news/dejounte-murray-requests-trade-pelicans-confirm",
+    "https://www.cbssports.com/nba/news/dejounte-murray-landing-spots-pelicans-guard-requests-trade",
+    "https://bleacherreport.com/articles/25400994-dejounte-murray-vehemently-denies-requesting-pelicans-trade-locked-come-back-after-injury"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_nyk-mikal-bridges",
+   "name": "Mikal Bridges",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No notable documented incident found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_nyk-og-anunoby",
+   "name": "OG Anunoby",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No notable documented incident found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_nyk-jalen-brunson",
+   "name": "Jalen Brunson",
+   "voice": "patient",
+   "ego": "professional",
+   "reputation": "Took a big discount to help the Knicks",
+   "evidence": "Signed a 2024 Knicks extension worth about $113M less guaranteed money than he could have gotten, which let the team add Bridges and keep Anunoby.",
+   "sources": [
+    "https://www.espn.com/nba/story/_/id/40547744/knicks-jalen-brunson-accepts-1565m-113m-less-25-deal",
+    "https://www.cbssports.com/nba/news/jalen-brunson-is-on-the-fast-track-to-becoming-the-most-beloved-player-in-knicks-history/"
+   ],
+   "confidence": "high"
+  },
+  {
+   "id": "player_okc-shai-gilgeous-alexander",
+   "name": "Shai Gilgeous-Alexander",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_okc-chet-holmgren",
+   "name": "Chet Holmgren",
+   "voice": "patient",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_okc-jalen-williams",
+   "name": "Jalen Williams",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_orl-franz-wagner",
+   "name": "Franz Wagner",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_orl-paolo-banchero",
+   "name": "Paolo Banchero",
+   "voice": "patient",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_orl-jalen-suggs",
+   "name": "Jalen Suggs",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_phi-joel-embiid",
+   "name": "Joel Embiid",
+   "voice": "outspoken",
+   "ego": "ordinary",
+   "reputation": "Publicly questioned the 76ers front office in 2026",
+   "evidence": "In April 2026 he said he was angry at being held out of a game at Washington and pointed reporters to GM Daryl Morey.",
+   "sources": [
+    "https://cbssports.com/nba/news/76ers-joel-embiid-pissed-off-daryl-morey",
+    "https://www.inquirer.com/sixers/joel-embiid-daryl-morey-sixers-wizards-wolves-twitter-20260404.html"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_phi-tyrese-maxey",
+   "name": "Tyrese Maxey",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_phi-jaylen-brown",
+   "name": "Jaylen Brown",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "He was traded from Boston to Philadelphia in July 2026; reporting says he never requested a trade.",
+   "sources": [
+    "https://basketball.realgm.com/wiretap/286509/Jaylen-Brown-Never-Requested-Trade"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_phx-devin-booker",
+   "name": "Devin Booker",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_phx-mark-williams",
+   "name": "Mark Williams",
+   "voice": "patient",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_phx-miles-bridges",
+   "name": "Miles Bridges",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_por-jrue-holiday",
+   "name": "Jrue Holiday",
+   "voice": "patient",
+   "ego": "professional",
+   "reputation": "Accepted a bench role without complaint",
+   "evidence": "In 2023 he went along with coming off the bench for Boston; long reputation as a team-first veteran.",
+   "sources": [
+    "https://www.si.com/nba/celtics/news/jrue-holiday-open-to-sixth-man-role-i-like-winning",
+    "https://hardwoodhoudini.com/2023/10/16/jrue-holiday-bench-role-boston-celtics"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_por-deni-avdija",
+   "name": "Deni Avdija",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_por-ja-morant",
+   "name": "Ja Morant",
+   "voice": "ordinary",
+   "ego": "difficult",
+   "reputation": "Clashed with his coach and a teammate in 2025-26",
+   "evidence": "Suspended one game by Memphis in Nov 2025 after a postgame confrontation with coach Tuomas Iisalo; had a heated practice exchange with Vince Williams Jr. in Jan 2026 before being traded to Portland.",
+   "sources": [
+    "https://www.aol.com/articles/ja-morant-vince-williams-jr-135426981.html",
+    "https://africa.espn.com/nba/story/_/id/46849285/why-was-ja-morant-suspended-next-faq-latest-grizzlies-drama",
+    "https://www.espn.com/nba/story/_/id/49218970"
+   ],
+   "confidence": "high"
+  },
+  {
+   "id": "player_sac-domantas-sabonis",
+   "name": "Domantas Sabonis",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "Reported unhappy with Sacramento's direction in 2025-26, but league sources said he did not ask for a trade.",
+   "sources": [
+    "https://bleacherreport.com/articles/25216617-domantas-sabonis-reportedly-hasnt-demanded-trade-kings-committed-star-amid-rumors"
+   ],
+   "confidence": "low"
+  },
+  {
+   "id": "player_sac-zach-lavine",
+   "name": "Zach LaVine",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "Told the Bulls he was open to a trade in 2023",
+   "evidence": "In Nov 2023 reports said he told Chicago he was open to being moved and gave a list of preferred teams; he said publicly he was frustrated with losing but did not demand out.",
+   "sources": [
+    "https://www.si.com/nba/bulls/news/drama-between-zach-lavine-and-chicago-bulls-revealed-01j47g67npp8",
+    "https://hoopsrumors.com/2023/11/central-notes-lavine-derozan-smith-giannis.html"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_sac-deandre-hunter",
+   "name": "De'Andre Hunter",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_sas-victor-wembanyama",
+   "name": "Victor Wembanyama",
+   "voice": "patient",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_sas-deaaron-fox",
+   "name": "De'Aaron Fox",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "In 2024-25 he declined an extension with Sacramento and the Kings explored trades, but he said he never requested a trade and nothing shows a public dispute.",
+   "sources": [
+    "https://bleacherreport.com/articles/10152751-deaaron-fox-says-he-didnt-request-trade-amid-nba-rumors-you-would-know-if-i-did"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_sas-stephon-castle",
+   "name": "Stephon Castle",
+   "voice": "patient",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_tor-kawhi-leonard",
+   "name": "Kawhi Leonard",
+   "voice": "ordinary",
+   "ego": "difficult",
+   "reputation": "Asked the Spurs for a trade in 2018",
+   "evidence": "Requested a trade from San Antonio in June 2018 after a dispute over his injury handling, then was reported to have no desire to play in Toronto after being traded.",
+   "sources": [
+    "https://global.espn.com/nba/story/_/id/23937582/how-kawhi-leonard-went-san-antonio-spurs-star-toronto-raptor-nba",
+    "https://www.nba.com/news/spurs-gm-rc-buford-holds-out-hope-relationship-kawhi-leonard-can-be-repaired"
+   ],
+   "confidence": "high"
+  },
+  {
+   "id": "player_tor-scottie-barnes",
+   "name": "Scottie Barnes",
+   "voice": "patient",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_tor-immanuel-quickley",
+   "name": "Immanuel Quickley",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_uta-jaren-jackson-jr",
+   "name": "Jaren Jackson Jr.",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_uta-lauri-markkanen",
+   "name": "Lauri Markkanen",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_uta-ace-bailey",
+   "name": "Ace Bailey",
+   "voice": "patient",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_was-anthony-davis",
+   "name": "Anthony Davis",
+   "voice": "outspoken",
+   "ego": "difficult",
+   "reputation": "Asked to be traded by New Orleans in 2019",
+   "evidence": "In Jan 2019 his agent publicly announced he wanted out of New Orleans and would not extend; he played on but forced the trade to the Lakers.",
+   "sources": [
+    "https://www.nba.com/news/report-anthony-davis-requesting-trade-pelicans",
+    "https://www.cbssports.com/nba/news/pelicans-address-anthony-davis-trade-request-say-they-will-seek-deal-on-their-terms-and-timeline"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "id": "player_was-alex-sarr",
+   "name": "Alex Sarr",
+   "voice": "patient",
+   "ego": "ordinary",
+   "reputation": "",
+   "evidence": "No documented role, contract or team disputes found; default call.",
+   "sources": [],
+   "confidence": "low"
+  },
+  {
+   "id": "player_was-trae-young",
+   "name": "Trae Young",
+   "voice": "ordinary",
+   "ego": "ordinary",
+   "reputation": "Pushed for a trade out of Atlanta in 2026",
+   "evidence": "He and his agents pushed for a move to Washington in Jan 2026 after Atlanta did not offer an extension; he handled it politely in public.",
+   "sources": [
+    "https://www.nbcsports.com/nba/news/trae-young-says-atlanta-front-office-turnover-led-to-his-push-for-trade",
+    "https://www.si.com/nba/trae-young-why-he-targeted-wizards-washington-dc-as-trade-destination"
+   ],
+   "confidence": "medium"
+  }
+ ]
+}

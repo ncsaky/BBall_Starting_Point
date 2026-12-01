@@ -175,6 +175,9 @@ def _create_league_save(
     opening_schedule = generate_future_schedule(root, CANONICAL_SEASON, season_start_year(CANONICAL_SEASON))
     mark_national_tv_safely(opening_schedule, canonical)
     start_date = new_career_start_date(opening_schedule)
+    # PLAYERS-AS-PEOPLE: the minutes each player expects for his level (player_people), refreshed monthly.
+    from .player_people import expected_minutes_by_player
+    people_expected = expected_minutes_by_player(canonical)
     save = {
         "version": SAVE_VERSION,
         "meta": {
@@ -249,7 +252,8 @@ def _create_league_save(
         "game_results": [],
         "team_records": initial_team_records(canonical),
         "team_morale": initial_team_morale(canonical),
-        "player_morale": initial_player_morale(canonical),
+        "player_morale": initial_player_morale(canonical, expected=people_expected),
+        "player_people": {"expected_minutes": people_expected, "expected_month": start_date[:7]},
         "rotation_recommendations": {},
         "rotation_overrides": {},
         "starting_lineups": {},
@@ -2716,6 +2720,13 @@ def advance_save_day(
     # as a contract change for the rest of the day's work).
     from .contract_talks import daily_update as contract_talks_day
     contract_talks_day(canonical, save, target)
+    # PLAYERS-AS-PEOPLE: once a month, the minutes each player expects for his level, and the AI trade-pressure list
+    # without the players whose reason for being on it has passed.
+    from .player_people import monthly_moods, prune_trade_pressure, refresh_expectations
+    people_league = runtime_canonical if runtime_canonical is not None else canonical
+    refresh_expectations(people_league, save, target)
+    prune_trade_pressure(people_league, save, target)
+    monthly_moods(people_league, save, target)   # the month's mood check: complaints and trade requests
     if save["state"]["phase"] in {"regular_season", "preseason"} and target[5:] in ROOKIE_OPTION_WINDOW:
         # FA-REAL slice 2: AI teams decide rookie-scale options on their deadline (October 31 or the next weekday);
         # the user's undecided ones lapse the day after it.
@@ -5222,6 +5233,7 @@ def team_dashboard(
         should_write = should_write or previous_rotation_overrides != (save.get("rotation_overrides") or {})
         should_write = should_write or previous_rotation_locks != (save.get("rotation_locked_player_ids") or {})
     team = resolve_team(canonical, team_query)
+    from .player_people import mood_summary as people_mood_summary, open_concerns as people_open_concerns
     active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
     # Dashboard snapshots pass an already enriched active universe, but direct
     # dashboard refreshes (including rotation edits) start from canonical_with_save,
@@ -5336,10 +5348,13 @@ def team_dashboard(
         "legal_actions": current_legal_actions,
         "extension_window_open": extension_window_open,
         "record": record,
+        # PLAYERS-AS-PEOPLE: how many of your players have said something and are not content (the to-do list).
+        "locker_room_open": people_open_concerns(save),
         "rotation": [
             {
                 "id": player["id"],
                 "name": player["name"],
+                "mood": people_mood_summary(save, player["id"]),
                 "headshot_url": player.get("headshot_url"),
                 "position": player.get("position"),
                 "age": player.get("display_age", player.get("age")),
@@ -5613,6 +5628,8 @@ def ensure_game_settings(save: dict[str, Any]) -> dict[str, Any]:
     settings.setdefault("press_conferences_enabled", False)
     # Off by default: the GM sets his own minutes, so his coach only suggests rest (the blue "zZ") unless allowed.
     settings.setdefault("coach_rests_players", False)
+    # PLAYERS-AS-PEOPLE: your players speak up (complaints, trade requests). On by default (user, 2026-11-30).
+    settings.setdefault("players_speak_up", True)
     return settings
 
 
@@ -9521,20 +9538,26 @@ def initial_team_morale(canonical: dict[str, Any]) -> dict[str, dict[str, float]
     return output
 
 
-def initial_player_morale(canonical: dict[str, Any]) -> dict[str, dict[str, float]]:
+def initial_player_morale(canonical: dict[str, Any], expected: dict[str, float] | None = None) -> dict[str, dict[str, float]]:
+    """Opening morale. Role satisfaction comes from the coach's projected minutes against the minutes his level earns
+    (player_people.role_target; PLAYERS-AS-PEOPLE), or from the old minutes steps for a player with no expectation."""
+    from .player_people import role_target
     team_morale = initial_team_morale(canonical)
     output = {}
     for player in canonical.get("players", []):
         minutes = display_minutes_projection(player)
         team_base = team_morale.get(player.get("team_id"), {}).get("overall", 54.0)
-        role = 60.0 if minutes >= 28 else 56.0 if minutes >= 18 else 51.0 if minutes >= 10 else 46.0
         age = float(player.get("age") or 27.0)
+        if expected is not None and player["id"] in expected:
+            role = role_target(minutes, expected[player["id"]])
+        else:
+            role = 60.0 if minutes >= 28 else 56.0 if minutes >= 18 else 51.0 if minutes >= 10 else 46.0
+            if age >= 34 and minutes < 16:
+                role -= 2.5
         contract = 55.0 + deterministic_small(player["id"], "contract") * 6.0
-        if age >= 34 and minutes < 16:
-            role -= 2.5
         output[player["id"]] = {
             "overall": round(clamp(team_base * 0.55 + role * 0.35 + 6.0 + deterministic_small(player["id"], "overall") * 3.0, 35, 78), 2),
-            "role_satisfaction": round(clamp(role + deterministic_small(player["id"], "role") * 5.5, 30, 82), 2),
+            "role_satisfaction": round(clamp(role + deterministic_small(player["id"], "role") * 5.5, 24, 82), 2),
             "team_confidence": round(clamp(team_base + deterministic_small(player["id"], "team") * 4.0, 32, 82), 2),
             "contract_satisfaction": round(clamp(contract, 30, 82), 2),
         }
@@ -9580,10 +9603,14 @@ def update_player_game_morale(save: dict[str, Any], line: dict[str, Any], won: b
     minutes = float(line.get("minutes") or 0.0)
     points = float(line.get("points") or 0.0)
     delta = (0.28 if won else -0.22) + min(0.35, margin / 70.0) * (1 if won else -1)
-    role_delta = 0.08 if minutes >= 18 else -0.04 if minutes <= 8 else 0.0
     scoring_delta = clamp((points - minutes * 0.34) / 120.0, -0.12, 0.18)
-    morale["overall"] = round(clamp(float(morale.get("overall", 56.0)) + delta + scoring_delta, 0, 100), 2)
-    morale["role_satisfaction"] = round(clamp(float(morale.get("role_satisfaction", 55.0)) + role_delta, 0, 100), 2)
+    # PLAYERS-AS-PEOPLE: his role moves toward what tonight's minutes mean against the minutes his level earns.
+    from .player_people import OVERALL_PER_ROLE, game_role_update
+    role_change = game_role_update(save, morale, player_id, minutes)
+    if role_change == 0.0 and (save.get("player_people") or {}).get("expected_minutes") is None:
+        role_delta = 0.08 if minutes >= 18 else -0.04 if minutes <= 8 else 0.0   # a save made before PLAYERS-AS-PEOPLE
+        morale["role_satisfaction"] = round(clamp(float(morale.get("role_satisfaction", 55.0)) + role_delta, 0, 100), 2)
+    morale["overall"] = round(clamp(float(morale.get("overall", 56.0)) + delta + scoring_delta + OVERALL_PER_ROLE * role_change, 0, 100), 2)
     morale["team_confidence"] = round(clamp(float(morale.get("team_confidence", 55.0)) + delta * 0.72, 0, 100), 2)
 
 

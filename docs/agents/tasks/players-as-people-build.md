@@ -1,0 +1,80 @@
+# Players as people: build
+
+Progress: 2/7 - slices 1 and 2 merged into main 2026-12-01; slice 3 (conversations and promises) waits for the user's go-ahead
+
+Owner: Claude (side session, branch `claude/practical-bouman-1acf7e`). Design: `players-as-people-design.md` (all ten choices answered 2026-11-30). User go-ahead for slice 1: 2026-11-30 ("Yes, build slice 1"); for slice 2: 2026-11-30 ("Go"). The laptop crashed during slice 2; work was recovered from disk and main (with the app.js split) merged in.
+
+## Slice 1: groundwork and personality (done 2026-11-30)
+
+**What changed for the game**
+
+- **A player's role is judged against what his level earns.** Each player expects the minutes a player of his level gets on an average team, ranked by overall rating within his position group (centres against centres, everyone else together, because a team plays one centre at a time). A tenth man at 10 minutes is now content; a starter-level player at 10 minutes is not. Role mood moves a few percent toward its new level each game, so a month of a changed role shows and one odd game does not. Extra minutes please a player less than missing minutes hurt. Players 34 and older expect a little less.
+- **Every player has a personality**: how soon he speaks up (patient, ordinary, outspoken) and how he behaves when unhappy (professional, ordinary, difficult). Hidden, fixed for his career, and used from slice 2 on. Nothing reads it yet.
+- **90 hand-set personalities** for each team's top three players in a new save, from a sourced research pass on public basketball behaviour (trade requests, holdouts, team suspensions, public criticism of the team, fights with teammates; off-court matters and health excluded): 11 difficult, 6 professional, 11 outspoken, 20 patient (mostly young players), the rest ordinary. Three of the newest calls were spot-checked against the reporting (Morant's suspension for his clash with his coach, Thomas's "they don't believe in nobody", Gobert calling out his teammates). Porziņģis was kept ordinary: one skipped exit meeting is too thin.
+- **Their public reputation shows on the player page** as one short line under the draft line (24 players have one, for example "Requested trades from three teams", "Took a big discount to help the Knicks"). The traits themselves stay hidden.
+- **The AI's "wants out" list now clears.** A player put on his team's trade-pressure list (failed extension talks on a losing team) comes off when he is traded, signs a new deal, or leaves the league's rosters. It used to keep him for ever. LeBron James never stays on it.
+- **A help line no longer says morale shapes game results.** The engine does not read morale.
+
+**Where it lives**
+
+- `src/nba_gm_data/player_people.py` (new): personality, expected minutes, role target, the per-game role step, trade-pressure pruning.
+- `data/overrides/player_personality.json` (new): the 90 hand-set players with evidence, sources and confidence.
+- `save.py`: a new save stores expected minutes in `save["player_people"]` and opens role moods from them; the per-game role step; a monthly refresh and the daily pruning next to the contract-talks daily work.
+- `trade_morale.py`: a trade's role change judged the same way.
+- `app_actions.py`, `gui/app.js` and `gui/card-pages.css`: the reputation line (it wraps at 180px, because the name column runs under the summary ratings beside it); `gui/index.html` cache versions.
+- Tests: `tests/test_player_people.py` (new, 8 tests); `tests/test_trade_forecasts.py` (one check rewritten: a traded star's mood now rises when he moves into a bigger role than he had; leaving still costs a point); `tests/tutorial.test.cjs` (the help line).
+
+**Checked in the game** (a fresh Cleveland save on a separate preview server): James Harden's page shows "Requested trades from three teams" under his draft line, wrapping before the ratings.
+
+**Measured**
+
+- Cost: the monthly refresh took 0.04 seconds of processor time in a simulated October 20 to November 30 (299 games); the daily pruning rounds to zero. Making a new save costs about 2 seconds more (ratings for every player, worked out once).
+- Where role moods settle after that month (from the minutes actually played): middle half between 54 and 68, about 6% of regular players clearly unhappy with their role (under 42). The unhappiest are players rated as rotation regulars who are buried: Thybulle, Sochan, Jerami Grant, Middleton, Poole.
+- The game's results do not change: nothing in the game engine reads morale.
+
+**Not done in slice 1**
+
+- No player speaks yet: no inbox items, news, conversations or requests (slice 2 on).
+- Expected minutes were shaped on the current engine's minutes; retune on Stage 2 in slice 2's multi-season run.
+
+## Slice 2: moods for your team, read-only (built 2026-11-30)
+
+**What changed for the game**
+
+- **Once a month every player's mood is checked** against three concerns the game already tracks: his role, his contract, and his confidence in where the team is going. A concern that stays low climbs a ladder, one step at a time: **Restless** (a private word: "James Harden's agent called. He wants a bigger role."), **Unhappy** (in public: "James Harden wants a bigger role in Cleveland."), **Wants out** (a private trade request with a date: the trade deadline, or the draft after it; it goes public if he is still there on that date).
+- **When he speaks up depends on who he is:** outspoken players after one bad month, ordinary after two, patient after three; the concern he cares most about (role, money or winning) counts sooner; young players are patient about losing.
+- **Lesser players usually know their place:** a bench player stops at a private word, a rotation player at a public complaint; only players at a starter's level ask out, unless they are difficult.
+- **Difficult players can skip steps** after a sharp drop in a month (10 points): straight to a public complaint, and a star who drops 15 goes straight to a public trade request.
+- **A star's role complaint is about the coach** when the head coach's player buy-in is low.
+- **Calm months bring him back down** a step (a trade request needs a clearly better situation to be taken back).
+- **No new checks during the playoffs.** At most two of your players move up in a month; the rest wait.
+- **What you see:** a small dot after the name on the roster (amber restless, red unhappy or asking out; the reason on hover), the mood on his page ("Wants out · wants a bigger role"), a **Locker room** row in the to-do list ("2 players unhappy"), news at the public steps, and the Home page Storylines now tell the same story (they used to label anyone with a low number "Unhappy").
+- **Settings > Game > Players speak up**, on by default. Off: your players keep their moods to themselves. AI teams' players run on the same ladder silently (nothing visible until slice 7).
+- No answers yet (slice 3), and nothing changes ratings or game results.
+
+**Where it lives:** `player_people.py` (the ladder, words, the to-do count, the screens' summary), `save.py` (the monthly call, the setting's default, the dashboard's mood fields), `app_actions.py` (the setting, the player page's mood), `gui/app-dashboard-blocks.js` (roster mark), `gui/app-player-card.js` (page line), `gui/app-league-modals.js` and `gui/app-modal.js` (setting), `gui/progress.js` (to-do row), `gui/home-front.js` (storylines), `gui/card-pages.css` and `gui/player-page.css`, `tests/test_player_people.py` (8 new ladder tests), `tests/home_front.test.cjs`.
+
+**Checked in the game** (a Cleveland test save with Harden's role and Merrill's confidence set low, after the merge): the to-do row, the roster dots with their reasons, the Storylines, Harden's red "Wants out" line, and the Settings switch (saved to the file).
+
+**Tuned on two hands-off seasons** (2026-27, the laptop, about 11 minutes each):
+
+| League-wide, one season | First lines (role 42, direction 40, deep 6) | Tuned (46, 46, deep 4) | Target |
+|---|---|---|---|
+| Private grumbles | 34 | 79 | many |
+| Public complaints | 2 | 17 (10 role, 7 direction) | 8 to 15 |
+| Trade requests | 1 (a star) | 2 (both stars: Keegan Murray over the direction in Sacramento, Paul Reed over his role in Detroit) | 3 to 6, stars 0 to 2 |
+| The hands-off user team | 1 private | 5 private, 1 public | 2 to 5 private, 0 to 2 public |
+
+No player skipped steps in either season: sharp monthly drops only come from things a user does (benching a star, a broken promise, a lowball). Both runs logged two bookkeeping warnings from the season audit (players missing from every list, one award issue); they are not about moods and were left alone.
+
+**Contract complaints:** contract mood only moves through your own contract talks, so it stayed 53 to 57 for every player all season and contract complaints cannot happen yet. Feeding it from "underpaid against his market price" waits for the free-agent price work in another chat (STAR-FA-PRICES), whose price estimate covers only some players today.
+
+**Tests:** 16 player-people tests, 77 focused tests (player people, trade forecasts, contract talks), all 513 browser tests (one skipped), quick suite 2,751 Python tests with no failures (the full suite has not been run).
+
+**Not on the new-save screen:** the switch lives in Settings only; it is on by default and can be flipped at any time.
+
+## Resume state
+
+- 2026-12-01: slices 1 and 2 merged into main (full suite 2,941 pass; main's record book, awards and trade report cards merged in, then quick suite and browser tests).
+- 2026-11-30 (evening): slice 2 built, merged with main (app.js split), tuned on two hands-off seasons, tested and committed. Next: the user's go-ahead for slice 3 (conversations and promises).
+- 2026-11-30: slice 1 built, focused tests pass (player people, trade forecasts, contract talks, tutorial). Quick suite: see the board row. Next: the user's go-ahead for slice 2 (the ladder for the user's team, read-only, with the off switch).

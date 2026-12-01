@@ -412,3 +412,17 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-wire
 /* A board table's header rule ends at the table edge: no edge pieces stepping past it (playtest). */
 html[data-layout="pages"][data-glass="clear"] body.unified-terminal-ui #app .has-card-board .card-board-body table > thead > tr > th:first-child::before,
 html[data-layout="pages"][data-glass="clear"] body.unified-terminal-ui #app .has-card-board .card-board-body table > thead > tr > th:last-child::after { content: none !important; }
+/* PLAYERS-AS-PEOPLE: a known public reputation under the draft line. The name column runs under the summary ratings
+   beside it after about 184px, so the line wraps before it reaches them. */
+.approved-profile-name .player-reputation { max-width: 180px; line-height: 1.25; }
+.approved-profile-name .player-mood { max-width: 180px; line-height: 1.25; }
+/* Both lines wrap, also on the small floating card, whose name lines do not. */
+.approved-profile-name p.player-reputation, .approved-profile-name p.player-mood { white-space: normal !important; }
+/* The mood line's colour on the small floating card (the full page's is in player-page.css). */
+body.unified-terminal-ui .approved-profile-name p.player-mood.is-restless { color: var(--gm-warn) !important; }
+body.unified-terminal-ui .approved-profile-name p.player-mood.is-unhappy,
+body.unified-terminal-ui .approved-profile-name p.player-mood.is-wants_out { color: var(--gm-bad) !important; }
+/* The mark after a name on the roster: a small speech dot, amber when restless, red when unhappy or asking out. */
+.player-mood-mark { display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: 50%; vertical-align: middle; cursor: help; background: var(--gm-warn); }
+.player-mood-mark.is-unhappy { background: var(--gm-bad); }
+.player-mood-mark.is-wants_out { background: var(--gm-bad); box-shadow: 0 0 0 2px rgba(255, 154, 154, 0.35); }

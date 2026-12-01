@@ -628,8 +628,16 @@ function playerInjuryStatusMarkup(row) {
   return `<span class="season-injury-status" role="img" aria-label="${escapeAttr(description)}" title="${escapeAttr(description)}"><span aria-hidden="true">✚</span>${games === null ? "" : `<span>${games}</span>`}</span>`;
 }
 
+// PLAYERS-AS-PEOPLE: a mark after the name of one of your players who has said something (Restless, Unhappy, Wants
+// out), with his reason on hover. Content players carry no mark.
+function playerMoodMarkup(mood) {
+  if (!mood || !mood.stage || mood.stage === "content") return "";
+  const text = [mood.word, mood.reason].filter(Boolean).join(": ");
+  return `<span class="player-mood-mark is-${escapeAttr(mood.stage)}" role="img" aria-label="${escapeAttr(text)}" title="${escapeAttr(text)}"></span>`;
+}
+
 function playerNameWithInjuryMarkup(row, name = row.name || row.player_name || "Unknown") {
-  return `<span class="summary-player-name-label player-name-with-injury"><span class="player-name-text">${escapeHtml(name)}</span>${globalThis.ContractTalks?.promiseMark?.(row.id ?? row.player_id) || ""}${playerInjuryStatusMarkup(row)}${playerRustMarkup(row)}${playerRestMarkup(row)}</span>`;
+  return `<span class="summary-player-name-label player-name-with-injury"><span class="player-name-text">${escapeHtml(name)}</span>${globalThis.ContractTalks?.promiseMark?.(row.id ?? row.player_id) || ""}${playerMoodMarkup(row.mood)}${playerInjuryStatusMarkup(row)}${playerRustMarkup(row)}${playerRestMarkup(row)}</span>`;
 }
 
 // Back from injury but rusty: the engine lowers this player's in-game ratings by `rust_penalty` points for his first

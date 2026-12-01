@@ -133,6 +133,17 @@ function renderModal() {
         showToast(`Setting not saved. ${error.message || String(error)}`, true);
       }
     }));
+    els.modalRoot.querySelectorAll("[data-speak-choice]").forEach(button => button.addEventListener("click", async () => {
+      const on = button.dataset.speakChoice === "on";
+      button.parentElement.querySelectorAll("[data-speak-choice]").forEach(other => other.setAttribute("aria-pressed", String(other === button)));
+      try {
+        const result = await action("update_game_settings", { ...savePayload(), settings: { players_speak_up: on } });
+        if (state.home) state.home.game_settings = result.game_settings || { ...(state.home.game_settings || {}), players_speak_up: on };
+        showToast(on ? "Your players will speak up" : "Your players will keep it to themselves");
+      } catch (error) {
+        showToast(`Setting not saved. ${error.message || String(error)}`, true);
+      }
+    }));
     els.modalRoot.querySelector("[data-report-issue]")?.addEventListener("click", openIssueReport);
     els.modalRoot.querySelector("[data-photo-credits]")?.addEventListener("click", openPhotoCreditsModal);
     els.modalRoot.querySelector("[data-return-save-selection]")?.addEventListener("click", returnToSaveSelection);
