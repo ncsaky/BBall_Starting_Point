@@ -170,6 +170,9 @@ function seasonalClipboardCards(dashboard) {
           const news = seed.querySelector(".draft-news-strip, .draft-ceremony-note");
           if (news) parent.append(news);
         }
+      } else if (phase === "cutdown" && (active || rosterView)) {
+        // The roster is open now and only still on its way (the window loads it as it opens).
+        card.innerHTML = `<div class="empty" role="status">Loading roster…</div>`;
       } else card.innerHTML = `<div class="empty">Available during ${escapeHtml(rowLabel(phase))}.</div>`;
       const archiveBracket = phase === 'playoffs' && name === 'bracket' && state.home?.save?.playoff_status === 'completed';
       const available = Boolean(panel) && (active || archiveBracket || rosterView || phase === "free_agency");
@@ -871,61 +874,3 @@ function freeAgentOfferSummary(player) {
   if (!offer) return `<span>${state.data.freeagency?.phase === "re_signing" ? "Exclusive rights · no outside bids" : "No active offers"}</span>`;
   return `<span class="free-agent-modal-leading">${teamLogoSrc(offer.team_abbrev) ? `<img src="${escapeAttr(teamLogoSrc(offer.team_abbrev))}" alt="${escapeAttr(offer.team_abbrev)} logo" />` : ""}${escapeHtml(offer.team_abbrev || "—")} is bidding</span>`;
 }
-
-function freeAgentPlayerCard(playerId) {
-  const player = freeAgencyCandidate(playerId);
-  if (!player) return;
-  const ratings = player.ratings || {};
-  const offenseAxes = [
-    ["Shooting", ratings.shooting], ["Spacing", ratings.spacing], ["Creation", ratings.creation],
-    ["Passing", ratings.passing], ["Rim pressure", ratings.rim_pressure], ["Portability", ratings.portability],
-  ];
-  const defenseAxes = [
-    ["Defense", ratings.defense], ["Effort", ratings.def_effort], ["Navigation", ratings.screen_nav],
-    ["Rim protect", ratings.rim_deterrence], ["Rebound", ratings.rebounding], ["Athleticism", ratings.athleticism],
-  ];
-  const ratingRows = [
-    ["OVR", ratings.overall], ["Shooting", ratings.shooting], ["Release", ratings.release],
-    ["Range", ratings.range], ["Shot versatility", ratings.versatility], ["Spacing", ratings.spacing],
-    ["Creation", ratings.creation], ["Handle", ratings.handle], ["Passing", ratings.passing],
-    ["Rim pressure", ratings.rim_pressure], ["Defense", ratings.defense], ["Defensive effort", ratings.def_effort],
-    ["Screen navigation", ratings.screen_nav], ["Rim deterrence", ratings.rim_deterrence],
-    ["Rebounding", ratings.rebounding], ["Offensive rebounding", ratings.oreb],
-    ["Athleticism", ratings.athleticism], ["Stamina", ratings.stamina], ["Basketball IQ", ratings.iq],
-    ["Portability", ratings.portability], ["Playoff translation", ratings.playoff],
-  ].filter(([, value]) => value !== undefined && value !== null);
-  state.modal = {
-    kind: "freeAgentPlayer",
-    title: player.name || "Free Agent",
-    subtitle: `Free agent · ${player.position || "—"} · age ${decimalNumber(player.age)} · ${player.height || "height unavailable"}`,
-    body: `<div class="fantasy-player-card free-agent-player-card">
-      <section class="fantasy-card-hero">
-        <div class="fantasy-card-number"><span>OVR</span><strong>${plainNumber(ratings.overall)}</strong><small>Free agent</small></div>
-        <div class="fantasy-card-outlook dashboard-player-production">
-          <p class="eyebrow">Previous-season production</p>
-          <h4>${plainNumber(player.ppg)} PPG · ${plainNumber(player.rpg)} RPG · ${plainNumber(player.apg)} APG</h4>
-          <div><span><small>Minutes</small><strong>${plainNumber(player.previous_mpg)} MPG</strong></span><span><small>Games</small><strong>${escapeHtml(player.games || 0)} played</strong></span><span><small>Projected role</small><strong>${plainNumber(player.mpg)} MPG</strong></span></div>
-          <p>${plainNumber(player.spg)} STL · ${plainNumber(player.bpg)} BLK · ${plainNumber(player.topg)} TO</p>
-        </div>
-        <div class="fantasy-card-actions dashboard-player-context">
-          <span><small>Ask</small><strong>${money(player.ask_millions)}</strong></span>
-          <span><small>Team fit</small><strong>${draftMetric(player.team_fit_score)}</strong></span>
-          <span><small>Active offers</small><strong>${escapeHtml(player.offer_count || 0)}</strong></span>
-          ${freeAgentOfferSummary(player)}
-          <button type="button" data-fa-card-negotiate="${escapeAttr(player.id)}">Negotiate</button>
-        </div>
-      </section>
-      <section class="fantasy-card-radars">${fantasyPlayerRadar("Offensive shape", offenseAxes, "offense")}${fantasyPlayerRadar("Defense / physical", defenseAxes, "defense")}</section>
-      <section class="fantasy-card-ratings">
-        <div class="fantasy-card-section-head"><span>Rating ledger</span><small>same 1-99 presentation scale used across the game</small></div>
-        <div class="fantasy-rating-grid">${ratingRows.map(([label, value]) => `<div class="${ratingTone(value)}"><span>${escapeHtml(label)}</span><strong>${plainNumber(value)}</strong><i style="--rating:${clampNumber(Number(value || 0), 0, 99)}%"></i></div>`).join("")}</div>
-      </section>
-      <section class="fantasy-card-contract free-agent-market-outlook">
-        <div class="fantasy-card-section-head"><span>Market outlook</span><small>live bidding context</small></div>
-        <div class="draft-outlook-strip"><span><small>Asking AAV</small><strong>${money(player.ask_millions)}</strong></span><span><small>Offers</small><strong>${escapeHtml(player.offer_count || 0)}</strong></span><span><small>Current leader</small><strong>${escapeHtml(player.highest_offer?.team_abbrev || "None")}</strong></span><span><small>Leading AAV</small><strong>${player.highest_offer ? money(player.highest_offer.aav_millions) : "—"}</strong></span></div>
-      </section>
-    </div>`,
-  };
-  renderModal();
-}
-

@@ -1,6 +1,6 @@
 # Four small fixes (overnight, 2026-12-01)
 
-Progress: 3/4 - opening roster polish
+Progress: 4/4 - AI contract options (probe, then fixes)
 
 Owner: Claude (overnight chat, branch `claude/four-small-fixes-65efb1`). The prompts are the four sections under
 "Ready now (2026-12-01)" in `docs/agents/CODEX_QUEUE.md`; Claude does them in place of Codex, one commit each.
@@ -13,7 +13,7 @@ untouched; Stage 2 untouched.
 
 ## Resume state
 
-- 2 of 4 committed (overtime, lottery). Next: opening roster polish.
+- 3 of 4 committed (overtime, lottery, roster page). Next: AI contract options.
 
 ## 1. Overtime box-score lines (done)
 
@@ -68,3 +68,20 @@ straight to the prospect board. After: odds card, reveal, skip, board with pick 
 **Not done:** there is still no button to watch the lottery before draft night (the sidebar has no draft page during
 re-signing; adding one needs the page layout). In shared (multiplayer) leagues the old behaviour remains, because
 members are not allowed to record the viewing. Reloading the page in the middle of a reveal goes to the board.
+
+## 3. Opening Roster polish (done)
+
+**What changes for the player:** the "Two-way places" heading sits in the true middle, with Details beside it (same
+gap and padding as before). Going straight to the page shows "Loading roster…" for a moment instead of "Available
+during Cutdown". Nothing else changes; simulation results are untouched.
+
+**Causes:** the heading cell also counted as the "player name" column, whose left-align rule won; Details also pushed
+the title off-centre. The page had no loading line, only the "not available yet" one.
+
+**Also:** deleted the two dead duplicate functions (`dashboardPlayerCard` in `app-phase-pages.js`,
+`freeAgentPlayerCard` in `app-clipboard.js`); the duplicate search now prints nothing.
+
+**Checked in the game** (copied saves): heading measured centred in the pages look, with clear glass off, and in the
+board layout; Details opens; the loading line appears and is replaced by the roster; a player card opens from the Team
+page and from the free-agent checklist. Screenshots `output/four-small-fixes/roster-before-pages.jpg` and
+`roster-after-pages.jpg`. Browser tests: all pass. Full Python suite not run (screen-only change).
