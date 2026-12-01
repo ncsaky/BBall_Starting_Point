@@ -221,6 +221,8 @@ document.addEventListener("DOMContentLoaded", () => {
     "startupTeamSelectedName",
     "gameModeSelect",
     "saveName",
+    "gmName",
+    "ownerJobSelect",
     "createSave",
     "nav",
     "startupScreen",
@@ -923,6 +925,8 @@ async function createSave() {
       team,
       game_mode: gameMode,
       save_name: saveName || undefined,
+      gm_name: els.gmName?.value.trim() || undefined,
+      owner_job: (els.ownerJobSelect?.value || "on") !== "off",
     });
   } finally {
     button.textContent = idleLabel;

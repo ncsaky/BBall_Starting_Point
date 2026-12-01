@@ -118,7 +118,7 @@ def human_controlled_team_ids(save: dict[str, Any]) -> set[str]:
     """Return every protected human roster, including legacy single-player saves."""
     meta = save.get("meta") or {}
     teams = {str(team_id) for team_id in meta.get("human_team_ids") or [] if team_id}
-    if meta.get("user_team_id"):
+    if meta.get("user_team_id") and not meta.get("out_of_work"):   # OWNER-JOB-REPUTATION: between jobs, an AI team
         teams.add(str(meta["user_team_id"]))
     return teams
 
@@ -1289,6 +1289,9 @@ def ensure_league_save_defaults(save: dict[str, Any], canonical: dict[str, Any] 
     if canonical is not None and not (save.get("front_office_traits") or {}).get("teams"):
         from .front_office import ensure_save_traits
         ensure_save_traits(save, canonical)
+    if canonical is not None and "general_managers" not in save:
+        from .general_managers import ensure_general_managers   # OWNER-JOB-REPUTATION (Stage 2 saves only)
+        ensure_general_managers(save, canonical)
     save.setdefault("contract_overrides", {})
     save.setdefault("draft_pick_overrides", {})
     save.setdefault("generated_draft_picks", [])
@@ -1615,6 +1618,8 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
     canonical['_human_team_ids'] = sorted(human_controlled_team_ids(save))
     canonical['_coach_rest_team_ids'] = coach_rest_team_ids(save)
     canonical["ai_trade_pressure_player_ids"] = list(save.get("ai_trade_pressure_player_ids", []))
+    from .player_people import asked_out_marks
+    canonical["people_asked_out"] = asked_out_marks(save)   # PLAYERS-AS-PEOPLE: buyers pay a little less
     canonical["team_trade_blocks"] = copy_plain(save.get("team_trade_blocks", {}))
     existing_pick_ids = {pick.get("id") for pick in canonical.get("draft_picks", [])}
     # Generated rows are copied as one list (the same independent copies as one copy per row, without the per-copy
@@ -1997,6 +2002,8 @@ def refresh_active_runtime_state(
     active['_human_team_ids'] = sorted(human_controlled_team_ids(save))
     active['_coach_rest_team_ids'] = coach_rest_team_ids(save)
     active["ai_trade_pressure_player_ids"] = list(save.get("ai_trade_pressure_player_ids", []))
+    from .player_people import asked_out_marks
+    active["people_asked_out"] = asked_out_marks(save)   # PLAYERS-AS-PEOPLE: buyers pay a little less
     active["team_trade_blocks"] = copy_plain(save.get("team_trade_blocks", {}))
     departed_ids = {player.get("id") for player in active.get("retired_players") or []}
     active["player_health_states"] = copy_plain(
@@ -2325,9 +2332,10 @@ def advance_save(
         through_date = next_date_str(current, 1)
         try:
             guard_required_phase_actions(save, current, through_date)
-        except RosterMinimumRequired:
+        except (RosterMinimumRequired, PlayerRequestWaiting):
             # FA-REAL slice 4: the user's roster fell below the minimum during this advance (the two-week grace for a
             # 13th man ran out): stop here, keeping the days already played, for the user to sign someone.
+            # PLAYERS-AS-PEOPLE slice 4: likewise when one of the user's players has just asked to be traded.
             if current == from_date:
                 raise
             target = current
@@ -2730,13 +2738,16 @@ def advance_save_day(
     refresh_expectations(people_league, save, target)
     prune_trade_pressure(people_league, save, target)
     monthly_moods(people_league, save, target)   # the month's mood check: complaints and trade requests
+    from .player_talks import promise_day as people_promise_day, request_month as people_request_month
+    people_promise_day(people_league, save, target)   # promises made in a conversation: kept or broken
+    people_request_month(people_league, save, target)   # trade requests: sit-outs and sulks, once a month
     if save["state"]["phase"] in {"regular_season", "preseason"} and target[5:] in ROOKIE_OPTION_WINDOW:
         # FA-REAL slice 2: AI teams decide rookie-scale options on their deadline (October 31 or the next weekday);
         # the user's undecided ones lapse the day after it.
         from .offseason_decisions import decide_rookie_options
         decide_rookie_options(canonical, save, target)
     if save["state"]["phase"] in {"re_signing", "free_agency"}:
-        prepare_free_agency_pool(canonical, save)
+        prepare_free_agency_pool(canonical, save, save_path)
     elif save["state"]["phase"] in {"preseason", "regular_season", "training_camp"}:
         # The day's lifecycle state already reflects every roster move so far (games, health and development
         # do not move players), so it can answer "is any roster short?" without a full rebuild.
@@ -2877,6 +2888,7 @@ def save_status(
         "playoff_champion_team_id": playoff_state.get("champion_team_id"),
         "postseason_exit_required": postseason_exit_required(save),
         "season_slideshow": season_slideshow_status(save),
+        "titles_in_save": titles_in_save(save, user_team.get("id")),   # HALL-OF-FAME: banners in the arena
         "legal_actions": save.get("state", {}).get("legal_actions", []),
         "next_event_date": next_event_date(root, canonical, save),
         "user_team_record": record,
@@ -2886,6 +2898,11 @@ def save_status(
         "recent_social": visible_social[-5:],
         "high_importance_social": high_social,
     }
+
+
+def titles_in_save(save: dict[str, Any], team_id: str | None) -> list[str]:
+    from .hall_of_fame import titles_won_in_save
+    return titles_won_in_save(save, team_id)
 
 
 def season_slideshow_status(save: dict[str, Any]) -> dict[str, Any]:
@@ -4109,7 +4126,12 @@ def complete_playoff_champion(canonical: dict[str, Any], save: dict[str, Any], s
     # Season awards are decided when the playoffs end (the year-end recap shows them before the lottery); the
     # rollover's call later finds them and does nothing.
     generate_league_awards(canonical, save, save.get("meta", {}).get("season") or CANONICAL_SEASON, int(state.get("seed") or 1))
-    user_team_id = save.get("meta", {}).get("user_team_id")
+    if save.get("general_managers"):
+        from .general_managers import season_review as general_manager_review   # OWNER-JOB-REPUTATION
+        from .owner import season_end as owner_season_end
+        general_manager_review(canonical, save, int(state.get("seed") or 1),
+                               between=lambda: owner_season_end(canonical, save))
+    user_team_id = None if save.get("meta", {}).get("out_of_work") else save.get("meta", {}).get("user_team_id")
     if user_team_id:
         headline = f"Season complete: {team_by_id(canonical, winner_team_id)['abbrev']} wins the NBA title."
         save.setdefault("pending_press_events", []).append(
@@ -5069,7 +5091,7 @@ def complete_offseason_and_rollover(
         upsert_by_id(save, "year_reviews", review)
     next_start = season_start_year(current_season) + 1
     next_label = season_label_from_start(next_start)
-    offseason_changes = apply_offseason_roster_transitions(canonical, save, current_season, next_label, seed)
+    offseason_changes = apply_offseason_roster_transitions(canonical, save, current_season, next_label, seed, save_path)
     generated = generate_future_schedule(root, next_label, next_start)
     mark_national_tv_safely(generated, canonical, save)
     save.setdefault("season_schedules", {})[next_label] = generated
@@ -5236,7 +5258,7 @@ def team_dashboard(
         should_write = should_write or previous_rotation_overrides != (save.get("rotation_overrides") or {})
         should_write = should_write or previous_rotation_locks != (save.get("rotation_locked_player_ids") or {})
     team = resolve_team(canonical, team_query)
-    from .player_people import mood_summary as people_mood_summary, open_concerns as people_open_concerns
+    from .player_people import mood_summary as people_mood_summary, open_concerns as people_open_concerns, waiting_answers as people_waiting_answers
     active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
     # Dashboard snapshots pass an already enriched active universe, but direct
     # dashboard refreshes (including rotation edits) start from canonical_with_save,
@@ -5353,6 +5375,7 @@ def team_dashboard(
         "record": record,
         # PLAYERS-AS-PEOPLE: how many of your players have said something and are not content (the to-do list).
         "locker_room_open": people_open_concerns(save),
+        "locker_room_waiting": people_waiting_answers(save),
         "rotation": [
             {
                 "id": player["id"],
@@ -5637,6 +5660,8 @@ def ensure_game_settings(save: dict[str, Any]) -> dict[str, Any]:
     settings.setdefault("sim_recap", True)
     settings.setdefault("injury_stop", "starters")
     settings.setdefault("injury_stop_player_ids", [])
+    # OWNER-JOB-REPUTATION: your owner's plan, the job-security meter and firing (Stage 2 saves; owner.py). On by default.
+    settings.setdefault("owner_job", True)
     return settings
 
 
@@ -5786,8 +5811,16 @@ class RosterMinimumRequired(ValueError):
     """The user's team is below the roster minimum (FA-REAL slice 4); games wait for a signing."""
 
 
+class PlayerRequestWaiting(ValueError):
+    """One of the user's players has asked to be traded and has no answer yet (PLAYERS-AS-PEOPLE slice 4): the game's
+    own sim stops until the user answers him or his agent."""
+
+
 def refresh_user_roster_minimum(canonical: dict[str, Any], save: dict[str, Any]) -> None:
     team_id = (save.get("meta") or {}).get("user_team_id")
+    if (save.get("meta") or {}).get("out_of_work"):
+        save.pop("pending_roster_minimum", None)
+        return
     if not team_id or not is_league_save(save):
         return
     roster = save.get("roster_overrides") or {}
@@ -5822,6 +5855,15 @@ def guard_required_phase_actions(save: dict[str, Any], current: str, target: str
             f"Your team has {short.get('count')} players; teams must carry {short.get('minimum')} (13 for up to two "
             "weeks). Sign a free agent, or let your assistant fill the roster with minimum contracts."
         )
+    from .player_people import stopping_for_requests
+    if target > current and stopping_for_requests():
+        from .player_talks import unanswered_requests
+        waiting = unanswered_requests(save)
+        if waiting:
+            names = " and ".join(name for _pid, name in waiting[:2])
+            raise PlayerRequestWaiting(f"{names} {'has' if len(waiting) == 1 else 'have'} asked to be traded. "
+                                       "Answer him before going on." if len(waiting) == 1 else
+                                       f"{names} have asked to be traded. Answer them before going on.")
     if current < playoff_gate <= target:
         state = save.get("playoff_state") or {}
         if phase in {"play_in", "playoffs"} and state.get("status") != "completed":
@@ -6547,7 +6589,7 @@ def add_notable_development_social(save: dict[str, Any], canonical: dict[str, An
 
 def maybe_queue_rare_drama(save: dict[str, Any], canonical: dict[str, Any], current: str, target: str, seed: int) -> None:
     user_team_id = save.get("meta", {}).get("user_team_id")
-    if not user_team_id or save.get("rare_drama_triggered"):
+    if not user_team_id or save.get("rare_drama_triggered") or save.get("meta", {}).get("out_of_work"):
         return
     if phase_for_date(target) not in {"regular_season", "playoffs"}:
         return
@@ -6739,6 +6781,18 @@ def queue_ai_recommendations(
     if phase == "regular_season":
         remember_opening_coaching_staff(save)
         set_season_expectations(canonical, save)   # COACHES-FREE-AGENTS: coaches are judged against these
+    if save.get("general_managers"):
+        # OWNER-JOB-REPUTATION: the owner's plan once a season, the meter each month, offers while out of work.
+        from .owner import monthly_review as owner_monthly_review, start_season as owner_start_season
+        if phase == "regular_season":
+            owner_start_season(canonical, save, active=canonical)
+            if from_date[:7] != through_date[:7]:
+                owner_monthly_review(canonical, save, through_date)
+                from .general_managers import update_hot_seats
+                update_hot_seats(canonical, save, through_date)
+        if (save.get("meta") or {}).get("out_of_work"):
+            from .job_market import daily_check
+            daily_check(canonical, save)
     staff_review_due = (
         from_date[:7] != through_date[:7]
         or phase in {"training_camp", "offseason", "draft_lottery", "draft", "re_signing", "free_agency"}
@@ -6896,9 +6950,15 @@ def queue_user_trade_offers(save: dict[str, Any], offers: list[dict[str, Any]], 
     queued = repeated = 0
     from .contract_talks import promise_warnings
     promises_live = bool(save.get("contract_talks"))
+    # TRADE-TALKS: a team you told a player is not available stops asking about him for a while.
+    from .trade_talks import offer_remembered, prune_memory
+    prune_memory(save, date_value)
+    user_id = (save.get("meta") or {}).get("user_team_id")
     for offer in offers:
         proposal_id = (offer.get("proposal") or {}).get("id") or offer.get("id")
         if not proposal_id or proposal_id in existing:
+            continue
+        if offer_remembered(save, offer, date_value):
             continue
         fingerprint = trade_offer_fingerprint(offer)
         previous = pending_by_fingerprint.get(fingerprint)
@@ -7070,28 +7130,7 @@ def extension_headline_with_terms(team_abbrev: str | None, player_name: str | No
 
 
 AI_ROOKIE_SCALE_EXTENSION_PRIORITY = 55.0   # set so about 40% of eligible rookie-scale players extend (real 2023-26: 41 of 96, 7-14 a year)
-AI_EXTENSION_MODEL_UNDERPRICE = 1.45        # see the pay-cut bar in process_ai_extensions
 AI_VETERAN_EXTENSION_PRIORITY = 50.0       # was 78; with 78 the second probe season had 8 veteran extensions (real 17-27)
-
-
-def ai_extension_rescue_offer(result: dict[str, Any], contract: dict[str, Any] | None, player: dict[str, Any],
-                              candidate: dict[str, Any]) -> dict[str, Any] | None:
-    """CONTRACT-TERMS: talks the AI negotiation drops because its offers start from the contract model's price (about
-    1.45x below real deals for players under contract) end with the team offering what he asks or his no-pay-cut bar,
-    whichever is higher, when that is still within 1.45x his model price. Otherwise None (he waits)."""
-    negotiation = result.get("negotiation") or {}
-    offers = [o for o in negotiation.get("offers") or [] if o.get("annual_salary")]
-    if not offers or negotiation.get("status") != "no_agreement":
-        return None
-    ask = float((negotiation.get("player_ask") or {}).get("aav_millions") or 0.0) * 1e6
-    current_pay = max([float(r.get("salary") or 0.0) for r in (contract or {}).get("seasons") or []] or [0.0])
-    age = float(player.get("display_age", player.get("age")) or 27.0)
-    bar = current_pay * (0.95 if age < 31 else 0.80)
-    worth = float(candidate.get("projected_aav") or 0.0) or float(candidate.get("projected_aav_millions") or 0.0) * 1e6
-    price = max(ask, bar)
-    if not worth or not price or price > AI_EXTENSION_MODEL_UNDERPRICE * worth:
-        return None
-    return {**offers[-1], "annual_salary": round(price, 2), "status": "accepted", "rescued_from_walkaway": True}
 
 
 def ai_extension_pass_horizon(save: dict[str, Any], player: dict[str, Any], through_date: str,
@@ -7174,6 +7213,19 @@ def run_summer_extension_passes(canonical: dict[str, Any], save: dict[str, Any],
     return applied
 
 
+EXTENSION_CEILING_EXEMPT_MILLIONS = 30.0   # a star: worth this much next summer; stars have first claim on the count
+STAR_RESERVE_HORIZON = 20                  # look for pending stars once a season's count is this close to its limit
+
+
+def extension_ceiling_exempt(active: dict[str, Any], player: dict[str, Any], contract: dict[str, Any] | None,
+                             through_date: str) -> bool:
+    """STAR-FA-PRICES round 3: whether he is a star for the season's extension count (open-market value $30M+ next
+    summer). Stars have first claim on the count's slots (process_ai_extensions)."""
+    from .contract_ai import open_market_price_millions
+    season = extension_start_season_from_date_save(through_date)
+    return open_market_price_millions(active, player, season) >= EXTENSION_CEILING_EXEMPT_MILLIONS
+
+
 def process_ai_extensions(
     canonical: dict[str, Any],
     save: dict[str, Any],
@@ -7229,6 +7281,24 @@ def process_ai_extensions(
             diagnostics[name] = int(diagnostics.get(name) or 0) + 1
             if isinstance(diagnostics.get("_detail"), list):
                 diagnostics["_detail"].append((through_date, candidate.get("name"), reason))
+
+    star_cache: dict[str, dict[str, str]] = {}
+
+    def pending_extension_stars(bucket: str) -> set[str]:
+        """This season's eligible, not yet decided stars of this kind on AI teams (open-market value $30M+)."""
+        if bucket not in star_cache:
+            found: dict[str, str] = {}
+            for row in report.get("candidates", []):
+                pid, tid = row.get("player_id"), row.get("team_id")
+                if (not pid or not tid or tid in human_team_ids or not row.get("eligible")
+                        or stable_id("ai_extension", season, tid, pid) in processed
+                        or ("rookie_scale" if row.get("extension_kind") == "rookie_scale" else "veteran") != bucket):
+                    continue
+                star = players.get(pid)
+                if star and extension_ceiling_exempt(active, star, None, through_date):
+                    found[pid] = stable_id("ai_extension", season, tid, pid)
+            star_cache[bucket] = found
+        return {pid for pid, done_key in star_cache[bucket].items() if done_key not in processed}
 
     for candidate in report.get("candidates", []):
         player_id = candidate.get("player_id")
@@ -7287,20 +7357,56 @@ def process_ai_extensions(
             note(candidate, "team passes")
             continue
         bucket = "rookie_scale" if candidate.get("extension_kind") == "rookie_scale" else "veteran"
-        if int(volume.get(bucket) or 0) >= AI_EXTENSION_LIMITS.get(bucket, AI_EXTENSION_BUCKET_LIMIT):
-            processed.add(key)
-            note(candidate, "season ceiling")
-            continue
+        ceiling = AI_EXTENSION_LIMITS.get(bucket, AI_EXTENSION_BUCKET_LIMIT)
+        used = int(volume.get(bucket) or 0)
+        if used >= ceiling - STAR_RESERVE_HORIZON:
+            # STAR-FA-PRICES round 3: stars have first claim on the season's slots. An ordinary extension waits while
+            # the slots left are needed for this season's eligible stars who haven't extended yet; a star is held back
+            # only when every slot is used.
+            stars = pending_extension_stars(bucket)
+            if player_id in stars or extension_ceiling_exempt(active, player, contract_now, through_date):
+                blocked = used >= ceiling
+            else:
+                blocked = used + len(stars) >= ceiling   # (he is not in ``stars``)
+            if blocked:
+                processed.add(key)
+                note(candidate, "season ceiling")
+                continue
         if priority < (AI_ROOKIE_SCALE_EXTENSION_PRIORITY if bucket == "rookie_scale" else AI_VETERAN_EXTENSION_PRIORITY):
             # Fringe or bad-fit cases stay live for later checkpoints instead of being
             # burned for the full season before their role/team context has settled.
             note(candidate, "low priority")
             continue
         result = negotiate_extension(active, player_id, team_id, seed=seed, max_rounds=3, date=through_date)
-        rescued = None if result.get("accepted") else ai_extension_rescue_offer(result, contract_now, player, candidate)
-        if rescued or (result.get("accepted") and (result.get("decision") or {}).get("accepted_offer")):
-            negotiation = result.get("negotiation") or {}
-            offer = dict(rescued or (result.get("decision") or {}).get("accepted_offer") or {})
+        negotiation = result.get("negotiation") or {}
+        # STAR-FA-PRICES: the negotiation gives the deal's shape (length, dates); the price is his extension price
+        # (contract_ai.extension_price: his open-market price next summer less the early-signing discount, within the
+        # first-year limit). He waits for free agency only when that limit is clearly below his market value.
+        accepted_offer = (result.get("decision") or {}).get("accepted_offer") if result.get("accepted") else None
+        skeleton = accepted_offer or next((o for o in reversed(negotiation.get("offers") or []) if o.get("annual_salary")), None)
+        priced = None
+        if skeleton:
+            from .contract_ai import extension_price
+            priced = extension_price(active, player, contract_now,
+                                     str(skeleton.get("start_season") or extension_start_season_from_date_save(through_date)),
+                                     str(candidate.get("extension_kind") or "veteran"))
+        # The team's own limit: it pays at most its walk-away share of his market value (contract_ai.team_walkaway_offer:
+        # fit, phase, financial discipline, star chasing; about 0.72 to 1.11). A rebuilding team facing an older player,
+        # or a disciplined one facing a poor fit, passes rather than pay the market.
+        team_share = float((negotiation.get("team_walkaway") or {}).get("personality_multiplier") or 1.0)
+        team_declines = False
+        if priced and not priced["waits_for_free_agency"]:
+            team_most = float(priced["market_millions"]) * team_share
+            if float(priced["price_millions"]) > team_most + 1e-6:
+                # They meet in the middle when they can: he takes the team's most if it is still at least what he would
+                # wait for free agency over (90% of his market value); otherwise the team passes.
+                from .contract_ai import EXTENSION_WAIT_SHARE
+                if team_most + 1e-6 >= float(priced["market_millions"]) * EXTENSION_WAIT_SHARE:
+                    priced = {**priced, "price_millions": round(team_most, 2)}
+                else:
+                    team_declines = True
+        if skeleton and not priced["waits_for_free_agency"] and not team_declines:
+            offer = {**skeleton, "status": "accepted"}
             offer.setdefault("team_id", team_id)
             offer.setdefault("start_season", extension_start_season_from_date_save(through_date))
             # CONTRACT-TERMS: an extension is signed in the season of its date (its anniversaries count from there).
@@ -7312,21 +7418,17 @@ def process_ai_extensions(
             # pass may apply, which then never stopped a pass.)
             first_year_limit = extension_first_year_limit(current_contract, player, str(offer.get("start_season") or ""),
                                                           str(candidate.get("extension_kind") or "veteran"))
+            # Length by age and priority (the production factor this also applies to the salary is not used: the
+            # price is his extension price).
             offer = ai_adjust_extension_offer_for_current_season(save, candidate, player, offer, priority)
-            if first_year_limit and offer.get("annual_salary"):
-                # CONTRACT-TERMS: an extension's first year is at most 140% of the greater of his salary and the
-                # average salary (veterans), and never above his max.
-                offer = {**offer, "annual_salary": round(min(float(offer["annual_salary"]), float(first_year_limit)), 2)}
-            # CONTRACT-TERMS: the extension's shape (salary path, final-season option) at the real shares for the
-            # salary he ends up with (his pay-cut bar below, when the team meets it).
+            # CONTRACT-TERMS: the extension's shape (salary path, final-season option) at the real shares for his price.
             from .contract_ai import EXTENSION_MAX_RAISE
             from .contract_terms import ai_structure
-            annual_dollars = float(offer.get("annual_salary") or 0.0)
-            annual_dollars *= 1_000_000 if 0 < annual_dollars < 1_000_000 else 1
-            pay_before = max([float(r.get("salary") or 0.0) for r in (current_contract or {}).get("seasons") or []
-                              if str(r.get("season") or "") <= str(offer.get("start_season") or "")] or [0.0])
-            age_before = float(player.get("display_age", player.get("age")) or 27.0)
-            annual_dollars = max(annual_dollars, pay_before * (0.95 if age_before < 31 else 0.80))
+            annual_dollars = float(priced["price_millions"]) * 1_000_000
+            if first_year_limit:
+                # CONTRACT-TERMS: an extension's first year is at most 140% of the greater of his salary and the
+                # average salary (veterans), and never above his max (extension_price already holds to it).
+                annual_dollars = min(annual_dollars, float(first_year_limit))
             from .contract_terms import deal_kind
             shape = ai_structure(annual_dollars, int(offer.get("years") or 1), player_id=str(player_id),
                                  team_id=str(team_id), season=f"ext:{through_date[:4]}",
@@ -7334,30 +7436,10 @@ def process_ai_extensions(
             # The negotiated salary stays the average: a rising deal starts lower, a declining one higher.
             from .contract_terms import multipliers, path_rate
             steps = multipliers(int(offer.get("years") or 1), path_rate(shape["path"], EXTENSION_MAX_RAISE))
-            first = float(offer.get("annual_salary") or 0.0) * len(steps) / sum(steps)
+            # The price is the deal's average: a rising deal starts lower, a declining one higher.
+            first = annual_dollars * len(steps) / sum(steps)
             if first_year_limit:
                 first = min(first, float(first_year_limit))
-            # CONTRACT-TERMS: a player doesn't extend for a pay cut while he can still earn more: under 31 the new deal
-            # must average at least 95% of his current salary, from 31 on 80% (he waits for free agency instead).
-            current_pay = max([float(r.get("salary") or 0.0) for r in (current_contract or {}).get("seasons") or []
-                               if str(r.get("season") or "") <= str(offer.get("start_season") or "")] or [0.0])
-            age_now = float(player.get("display_age", player.get("age")) or 27.0)
-            average = first * sum(steps) / len(steps)
-            bar = current_pay * (0.95 if age_now < 31 else 0.80)
-            if current_pay and average < bar:
-                # A team that wants to keep him meets that bar when it is within what he is really worth: the contract
-                # model prices players under contract about 1.45x below their real deals (Trae Young $38.6M against a
-                # real $53.0M, Austin Reaves $31.8M against $46.25M: TRADE-VOLUME-2), so a bar up to 1.45x his model
-                # price is still a fair price. Above that he waits for free agency.
-                worth = float(candidate.get("projected_aav") or 0.0) or float(candidate.get("projected_aav_millions") or 0.0) * 1e6
-                if bar > AI_EXTENSION_MODEL_UNDERPRICE * worth:
-                    processed.add(key)
-                    note(candidate, "pay-cut bar above his worth")
-                    continue
-                first = bar * len(steps) / sum(steps)
-                if first_year_limit and first > float(first_year_limit) + 1.0:
-                    processed.add(key)
-                    continue
             offer = {**offer, "annual_salary": round(first, 2), "salary_path": shape["path"], "option": shape["option"],
                      "max_raise": EXTENSION_MAX_RAISE}
             offer = merge_extension_offer_with_existing_contract(offer, negotiation)
@@ -7405,7 +7487,8 @@ def process_ai_extensions(
             note(candidate, "extended")
             volume[bucket] = int(volume.get(bucket) or 0) + 1
         else:
-            note(candidate, "negotiation fails")
+            note(candidate, "negotiation fails" if not skeleton else
+                 "waits for free agency" if priced["waits_for_free_agency"] else "team will not pay his market price")
             outlook = ai_extension_refusal_outlook(save, candidate, player, team_id, priority)
             if outlook.get("is_trade_demand"):
                 pressure = set(save.setdefault("ai_trade_pressure_player_ids", []))
@@ -7476,6 +7559,10 @@ def extension_offer_fits_hard_cap(canonical: dict[str, Any], save: dict[str, Any
 
 def ai_extension_priority(save: dict[str, Any], candidate: dict[str, Any], player: dict[str, Any], team_id: str, seed: int) -> float:
     minutes = display_minutes_projection(player)
+    if player.get("_trade_value_unavailable"):
+        # STAR-FA-PRICES round 3: an injured regular keeps his usual minutes here (as in his price and trade value);
+        # Cleveland ranked Evan Mobley at 36 of 100, below the bar, while he was out.
+        minutes = max(minutes, min(42.0, float(player.get("_trade_value_minutes_projection") or 0.0)))
     age = float(player.get("display_age", player.get("age")) or 27.0)
     aav = float(candidate.get("projected_aav_millions") or 0.0)
     stats = save.get("player_season_stats", {}).get(player.get("id"), {})
@@ -8866,8 +8953,14 @@ def add_month(value: date) -> date:
     return date(value.year, value.month + 1, 1)
 
 
+def _people_unanswered(save: dict[str, Any]) -> list[tuple[str, str]]:
+    from .player_talks import unanswered_requests
+    return unanswered_requests(save)
+
+
 def pending_counts(save: dict[str, Any]) -> dict[str, int]:
-    from .transactions import trade_offer_fingerprint
+    from .trade_talks import group_key
+    user_id = (save.get("meta") or {}).get("user_team_id")
 
     pending_user_offers = [
         item for item in save.get("user_trade_offers", [])
@@ -8878,10 +8971,12 @@ def pending_counts(save: dict[str, Any]) -> dict[str, int]:
         "contracts": len(save.get("pending_contract_negotiations", [])),
         "draft": len(save.get("pending_draft_selections", [])),
         "staff": len([item for item in save.get("staff_retention_windows", []) if item.get("status") == "pending_user_decision"]),
-        "user_trade_offers": len({trade_offer_fingerprint(item) for item in pending_user_offers}),
+        "user_trade_offers": len({group_key(item, user_id) for item in pending_user_offers}),
         "cutdowns": len(save.get("pending_roster_cutdowns", [])),
         # FA-REAL slice 4: the user's team below the roster minimum (games wait; the roster window offers a fill).
         "roster_minimum": int(bool((save.get("pending_roster_minimum") or {}).get("blocking"))),
+        # PLAYERS-AS-PEOPLE slice 4: trade requests waiting for an answer (the sim stops for them).
+        "trade_requests": len(_people_unanswered(save)),
         "ai_actions": len([item for item in save.get("pending_ai_actions", []) if ai_action_is_visible(item)]),
     }
 
@@ -9743,6 +9838,8 @@ def queue_aggregated_press_event(
     if kind in {"staff_hire", "staff_fire", "staff_change"} and "head coach" not in str(headline or "").lower():
         return None
     user_team_id = save.get("meta", {}).get("user_team_id") or save.get("state", {}).get("user_team_id")
+    if save.get("meta", {}).get("out_of_work"):     # OWNER-JOB-REPUTATION: between jobs, no press conferences
+        return None
     if not user_team_id or user_team_id not in set(team_ids):
         return
     date_value = date_value or save.get("state", {}).get("current_date") or CANONICAL_START_DATE
@@ -10353,7 +10450,8 @@ def own_first_round_slots(save: dict[str, Any]) -> dict[str, dict[str, int]]:
     return history
 
 
-def apply_offseason_roster_transitions(canonical: dict[str, Any], save: dict[str, Any], current_season: str, next_season: str, seed: int) -> dict[str, Any]:
+def apply_offseason_roster_transitions(canonical: dict[str, Any], save: dict[str, Any], current_season: str, next_season: str, seed: int,
+                                       save_path: str | Path | None = None) -> dict[str, Any]:
     record_season(save)   # COACHES-FREE-AGENTS: who played where and who won, before this season's stats reset
     active = canonical_with_save(canonical, save)
     players = {player["id"]: player for player in active.get("players", [])}
@@ -10410,6 +10508,8 @@ def apply_offseason_roster_transitions(canonical: dict[str, Any], save: dict[str
     league_exits = archive_excess_free_agents(canonical, save, current_season, next_season, seed)
     if retired_this_offseason:
         record_offseason_retirements(save, current_season, next_season, players, retired_this_offseason)
+    remember_careers(save, players, current_season, next_season, retired_this_offseason, save_path,
+                     left_ids=[row["player_id"] for row in league_exits])
     if expired or retired_this_offseason or signed or league_exits:
         add_news(
             save,
@@ -10880,7 +10980,7 @@ def next_season_age(player: dict[str, Any]) -> float | None:
         return None
 
 
-def prepare_free_agency_pool(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, Any]:
+def prepare_free_agency_pool(canonical: dict[str, Any], save: dict[str, Any], save_path: str | Path | None = None) -> dict[str, Any]:
     current_season = save.get("meta", {}).get("season") or CANONICAL_SEASON
     clean_free_agency_state(save, current_season)
     if current_season in set(save.get("free_agency_prepared_seasons", [])):
@@ -10888,7 +10988,7 @@ def prepare_free_agency_pool(canonical: dict[str, Any], save: dict[str, Any]) ->
     seed = int(save.get("meta", {}).get("seed") or 1)
     next_season = season_label_from_start(season_start_year(current_season) + 1)
     record_season(save)   # COACHES-FREE-AGENTS: who played where and who won, before any re-signing decision
-    retirement_count = prepare_offseason_retirements(canonical, save, current_season, next_season, seed)
+    retirement_count = prepare_offseason_retirements(canonical, save, current_season, next_season, seed, save_path)
     # FA-REAL slice 2: options for next season are decided first (players decide theirs, AI teams theirs; the user's
     # wait for the user), so a player who opts out is a free agent like any expiring contract.
     from .offseason_decisions import decide_veteran_options, prepare_qualifying_offers
@@ -10973,7 +11073,8 @@ def record_offseason_retirements(save: dict[str, Any], current_season: str, next
     add_news(save, "retirement", f"Retirement report: {names or len(rows)} player(s) retired.", date_value=report["date"])
 
 
-def prepare_offseason_retirements(canonical: dict[str, Any], save: dict[str, Any], current_season: str, next_season: str, seed: int) -> int:
+def prepare_offseason_retirements(canonical: dict[str, Any], save: dict[str, Any], current_season: str, next_season: str, seed: int,
+                                  save_path: str | Path | None = None) -> int:
     active = canonical_with_save(canonical, save)
     players = {player["id"]: player for player in active.get("players", [])}
     contracts_by_player = {contract.get("player_id"): contract for contract in active.get("contracts", [])}
@@ -10993,6 +11094,7 @@ def prepare_offseason_retirements(canonical: dict[str, Any], save: dict[str, Any
         retired_this_offseason.append(player_id)
     if not retired_this_offseason:
         save["retired_player_ids"] = sorted(retired)
+        remember_careers(save, players, current_season, next_season, [], save_path)
         return 0
     save["retired_player_ids"] = sorted(retired)
     save["free_agent_player_ids"] = [
@@ -11000,8 +11102,20 @@ def prepare_offseason_retirements(canonical: dict[str, Any], save: dict[str, Any
         if player_id not in retired
     ]
     record_offseason_retirements(save, current_season, next_season, players, retired_this_offseason)
+    remember_careers(save, players, current_season, next_season, retired_this_offseason, save_path)
     clean_free_agency_state(save, current_season)
     return len(retired_this_offseason)
+
+
+def remember_careers(save: dict[str, Any], players: dict[str, dict[str, Any]], current_season: str, next_season: str,
+                     retired_ids: list[str], save_path: str | Path | None = None, *, left_ids: list[str] | None = None) -> None:
+    """HALL-OF-FAME: keep the careers of this summer's retirees (send-offs for the great ones), then induct the
+    summer's Hall of Fame class. Reads stored seasons only; calling it again changes nothing."""
+    from .hall_of_fame import record_departures, summer
+    date_value = f"{season_start_year(next_season)}-07-01"
+    if left_ids:
+        record_departures(save, players, list(left_ids), current_season, save_path, retired=False, date_value=date_value)
+    summer(save, players, list(retired_ids), current_season, save_path, date_value=date_value)
 
 
 def archive_excess_free_agents(
@@ -11630,6 +11744,9 @@ def contract_last_season(contract: dict[str, Any] | None) -> str | None:
     return max(seasons) if seasons else None
 
 
+LEFTOVER_MINIMUM_MAX_MINUTES = 20.0   # the leftover pass signs a regular above this only by a real route
+
+
 def strategic_free_agent_signings(canonical: dict[str, Any], save: dict[str, Any], free_agents: list[str], next_season: str, seed: int) -> set[str]:
     from .waivers import pending_ids
     from .release_planning import reacquisition_blocked
@@ -11686,6 +11803,13 @@ def strategic_free_agent_signings(canonical: dict[str, Any], save: dict[str, Any
                 continue
             if not paid["ok"] or (salary > tax_space and len(roster) < ROSTER_MINIMUM):
                 if len(roster) >= ROSTER_MINIMUM:
+                    continue
+                # STAR-FA-PRICES round 3: a short roster fills with the minimum, but not with a regular (20+ healthy
+                # minutes): Ja Morant and Kelly Oubre went to Cleveland for $3.8M and $4.2M this way. A regular who
+                # reaches this pass found no real offer on the market's last call; he waits for one in season.
+                from .contract_ai import valuation_for_player
+                from .transactions import trade_value_role_minutes
+                if trade_value_role_minutes(player, valuation_for_player(active, player)) >= LEFTOVER_MINIMUM_MAX_MINUTES:
                     continue
                 paid = cap_ledger.quote(active, save, team["id"], player, 0, 1, season=next_season, route="minimum")
                 if not paid["ok"]:
@@ -12263,7 +12387,7 @@ def user_roster_short(canonical: dict[str, Any], save: dict[str, Any], active: d
                       ) -> dict[str, Any] | None:
     """The user's team below the roster minimum (FA-REAL slice 4: the game no longer signs players onto it)."""
     team_id = (save.get("meta") or {}).get("user_team_id")
-    if not team_id or (save.get("state") or {}).get("phase") not in {"preseason", "regular_season"}:
+    if not team_id or (save.get("meta") or {}).get("out_of_work") or (save.get("state") or {}).get("phase") not in {"preseason", "regular_season"}:
         return None
     active = active if active is not None else canonical_with_save(canonical, save)
     count = sum(1 for player in active.get("players", []) if player.get("team_id") == team_id
@@ -12314,7 +12438,7 @@ def ensure_roster_minimums(canonical: dict[str, Any], save: dict[str, Any], seed
     user_count = None
     for team in active.get("teams", []):
         count = sum(1 for player in active.get("players", []) if player.get("team_id") == team.get("id"))
-        if team.get("id") == (save.get("meta") or {}).get("user_team_id"):
+        if team.get("id") == (save.get("meta") or {}).get("user_team_id") and not (save.get("meta") or {}).get("out_of_work"):
             user_count = count
         if count < ROSTER_MINIMUM and team.get("id") not in humans and team.get("id") not in waiting:
             needs_repair = True

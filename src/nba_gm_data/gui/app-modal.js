@@ -29,6 +29,8 @@ function renderModal() {
         ? " modal-settings modal-injury-stop"
       : ["dashboardSettings", "issueReport"].includes(state.modal.kind)
         ? " modal-settings"
+      : state.modal.kind === "playerTalk"
+        ? " modal-player-talk"
       : state.modal.kind === "staffNegotiation"
         ? " modal-staff-negotiation"
       : state.modal.kind === "contractExtension"

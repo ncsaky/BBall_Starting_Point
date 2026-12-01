@@ -1,0 +1,83 @@
+/* Send-offs and Hall of Fame plaques (send-off.js). Drawn on the game's dark glass with the shared style values
+   (tokens.css): white text, soft second ink, faint tiles, gold (--gm-warn) only for titles. Shared by the season
+   slideshow and the record book. */
+
+.so-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "hero numbers" "won won" "arc arc" "best best";
+  grid-template-rows: auto auto minmax(150px, 1fr) auto; height: 100%; box-sizing: border-box;
+  gap: var(--gm-space-4) var(--gm-space-6); color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.25 var(--gm-font); font-variant-numeric: tabular-nums; }
+.so-card h4 { margin: 0 0 var(--gm-space-2); padding-bottom: var(--gm-space-1); border-bottom: 1.5px solid var(--gm-line-strong);
+  color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); letter-spacing: .06em; text-transform: uppercase; }
+
+/* Picture, years and teams. */
+.so-hero { grid-area: hero; display: flex; align-items: flex-end; gap: var(--gm-space-4); min-width: 0; position: relative; }
+.so-hero-text { display: flex; flex-direction: column; gap: var(--gm-space-3); min-width: 0; padding-bottom: var(--gm-space-2); }
+.so-span { margin: 0; display: flex; align-items: baseline; gap: var(--gm-space-3); font: var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); color: var(--gm-ink); }
+.so-span span { font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); color: var(--gm-ink-2); }
+.so-face { display: inline-flex; align-items: flex-end; justify-content: center; overflow: hidden; flex: none; }
+.so-face img { width: 100%; height: 100%; object-fit: contain; object-position: center bottom; display: block; filter: saturate(.55) contrast(1.05); }
+.so-face-xl { width: 196px; height: 150px; border-bottom: 1.5px solid var(--gm-line-strong); }
+.so-face-lg { width: 120px; height: 92px; }
+.so-face.is-logo { align-items: center; }
+.so-face-logo { width: 62%; height: 62%; object-fit: contain; opacity: .85; }
+.so-logo { width: 22px; height: 22px; object-fit: contain; flex: none; }
+.so-teams { display: flex; flex-wrap: wrap; gap: var(--gm-space-2) var(--gm-space-4); margin: 0; padding: 0; list-style: none; }
+.so-teams li { display: flex; align-items: center; gap: 6px; }
+.so-teams li > span { display: flex; align-items: baseline; gap: 5px; }
+.so-teams b { font-weight: var(--gm-weight-bold); }
+.so-teams small { color: var(--gm-ink-2); font-size: var(--gm-size-small); font-weight: var(--gm-weight-semibold); }
+.so-teams small::after { content: " yrs"; }
+
+/* Career totals and per game: big numbers, small labels. */
+.so-numbers { grid-area: numbers; display: grid; grid-template-columns: 4fr 3fr; gap: var(--gm-space-4); align-self: end; }
+.so-tiles, .so-honours { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--gm-space-2); margin: 0; padding: 0; list-style: none; }
+.so-tiles li, .so-honours li { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: var(--gm-space-2) 4px;
+  background: var(--gm-glass-tile); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-tile); }
+.so-tiles b { font: var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); color: var(--gm-ink); white-space: nowrap; }
+.so-tiles span, .so-honours span { color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1.15 var(--gm-font); text-align: center; }
+
+/* What he won: titles in gold (set inline on the number: the clear-glass sheet resets text colour otherwise), then
+   awards. */
+.so-won { grid-area: won; }
+.so-honours { grid-auto-columns: minmax(0, 1fr); }
+.so-honours b { font: var(--gm-weight-bold) var(--gm-size-lead)/1 var(--gm-font); color: var(--gm-ink); }
+.so-honours li.is-title { border-color: color-mix(in srgb, var(--gm-warn) 55%, transparent); background: color-mix(in srgb, var(--gm-warn) 12%, transparent); }
+.so-honours li.is-title b, .so-plaque .so-honours li.is-title b { color: var(--gm-warn) !important; }
+
+/* Season by season. */
+.so-arc-wrap { grid-area: arc; display: flex; flex-direction: column; min-height: 0; }
+.so-arc-box { flex: 1 1 auto; min-height: 120px; display: flex; flex-direction: column; }
+.so-arc { display: block; width: 100%; flex: 1 1 auto; min-height: 96px; overflow: visible; }
+.so-arc-years { display: flex; justify-content: space-between; padding-top: 4px; color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); }
+.so-arc-base { stroke: var(--gm-line-strong); stroke-width: 1; }
+.so-arc-bar { fill: color-mix(in srgb, var(--gm-accent) 46%, transparent); }
+.so-arc-bar.is-best { fill: var(--gm-accent); }
+.so-arc-title { fill: var(--gm-warn); }
+.so-arc g:hover .so-arc-bar { fill: var(--gm-ink); }
+
+/* The best season: one table row. */
+.so-best { grid-area: best; width: 100%; border-collapse: collapse; table-layout: fixed; }
+.so-best th { height: 26px; padding: 0 4px; text-align: center; border-bottom: 1.5px solid var(--gm-line-strong); color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); }
+.so-best td { height: 34px; padding: 0 4px; text-align: center; }
+.so-best :is(th, td).is-name { text-align: left; }
+.so-best th:nth-child(1) { width: 110px; } .so-best th:nth-child(2) { width: 84px; } .so-best th:is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) { width: 56px; }
+.so-team { display: inline-flex; align-items: center; gap: 5px; }
+
+/* A Hall of Fame plaque. */
+.so-plaque { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: var(--gm-space-3) var(--gm-space-2) var(--gm-space-3);
+  color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font); text-align: center;
+  background: var(--gm-glass-tile); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-tile); box-shadow: none; cursor: default; }
+button.so-plaque { cursor: pointer; transition: background-color var(--gm-motion-quick) var(--gm-ease); }
+button.so-plaque:hover { background: var(--gm-glass-tile-hover); }
+.so-plaque .so-face-lg { border-bottom: 1.5px solid var(--gm-line-strong); }
+.so-plaque-name { font: var(--gm-weight-bold) 15px/1.15 var(--gm-font); }
+.so-plaque-years { color: var(--gm-ink-2); font-weight: var(--gm-weight-semibold); font-size: var(--gm-size-small); }
+.so-plaque-teams { display: flex; justify-content: center; gap: 6px; min-height: 22px; }
+.so-plaque .so-honours { width: 100%; }
+.so-plaque .so-honours li { padding: 6px 2px; }
+.so-plaque .so-honours b { font-size: var(--gm-size-figure); }
+.so-plaque.is-tall { justify-content: center; gap: var(--gm-space-3); padding: var(--gm-space-5) var(--gm-space-4); }
+.so-plaque.is-tall .so-plaque-name { font-size: var(--gm-size-figure); }
+.so-plaque.is-tall .so-plaque-years { font-size: var(--gm-size-row); }
+.so-plaque.is-tall .so-plaque-teams .so-logo { width: 28px; height: 28px; }
+.so-plaque.is-tall .so-honours, .so-plaque.is-tall .so-tiles { width: 100%; }
+.so-plaque.is-tall .so-honours b { font-size: var(--gm-size-lead); }

@@ -2965,6 +2965,9 @@ def resolve_overtime_if_tied(
     if int(home_team_line["points"]) != int(away_team_line["points"]):
         return 0
     periods = 1
+    # Who scores and misses in overtime has its own stream, seeded from the overtime stream's state without drawing
+    # from it: the team totals of every period, and so the winner, stay what the same seed always gave.
+    shot_rng = random.Random(f"overtime-shots:{rng.getstate()}")
     if tracking_periods is not None:
         from .plus_minus import scoring_snapshot
         tracking_periods.append(scoring_snapshot(home_line+away_line))
@@ -2976,16 +2979,16 @@ def resolve_overtime_if_tied(
                 home_extra += 1 + int(rng.random() * 3)
             else:
                 away_extra += 1 + int(rng.random() * 3)
-        add_overtime_points(home_line, home_extra)
-        add_overtime_points(away_line, away_extra)
+        add_overtime_points(home_line, home_extra, shot_rng, exclude_ids)
+        add_overtime_points(away_line, away_extra, shot_rng, exclude_ids)
         add_overtime_minutes(home_line, exclude_ids)
         add_overtime_minutes(away_line, exclude_ids)
         if tracking_periods is not None:
             tracking_periods.append(scoring_snapshot(home_line+away_line))
         home_team_line["points"] = int(home_team_line["points"]) + home_extra
         away_team_line["points"] = int(away_team_line["points"]) + away_extra
-        home_team_line["possessions"] = round(float(home_team_line.get("possessions") or 0) + 5.0, 1)
-        away_team_line["possessions"] = round(float(away_team_line.get("possessions") or 0) + 5.0, 1)
+        home_team_line["possessions"] = round(float(home_team_line.get("possessions") or 0) + OVERTIME_POSSESSIONS, 1)
+        away_team_line["possessions"] = round(float(away_team_line.get("possessions") or 0) + OVERTIME_POSSESSIONS, 1)
         for players, team in [(home_line, home_team_line), (away_line, away_team_line)]:
             for key in ["fgm", "fga", "fg3m", "fg3a", "ftm", "fta"]:
                 team[key] = sum(int(line.get(key) or 0) for line in players)
@@ -2996,22 +2999,79 @@ def resolve_overtime_if_tied(
     return int(home_team_line.get("overtime_periods") or 0)
 
 
-def add_overtime_points(lines: list[dict[str, Any]], extra_points: int) -> None:
+# Overtime scoring (OVERTIME-BOX-LINES, 2026-12-01). An extra period's points arrive as baskets and free throws, each
+# with the misses that go with it. Until then every overtime attempt went in, and the ~10 points a team scored were
+# spread so thin that most players got exactly one, a made free throw (7.4 of every 10 points).
+# OVERTIME_POINT_SHARE: where a player's points come from (1 free throws, 2 twos, 3 threes) before his own game is mixed
+# in. (made, attempted, typical make rate, low, high) per kind of shot: his own rate tonight, pulled toward the typical
+# rate by OVERTIME_PRIOR_ATTEMPTS attempts' worth and kept inside sane bounds.
+# A team has about 10 possessions in five minutes (about 100 in 48). The box score sizes its shot attempts from the
+# possession count (box_variation), which used to gain only 5 a period and so took misses back out of overtime games.
+OVERTIME_POSSESSIONS = 10.0
+OVERTIME_POINT_SHARE = {1: 0.16, 2: 0.50, 3: 0.34}
+OVERTIME_PRIOR_POINTS = 12.0
+OVERTIME_PRIOR_ATTEMPTS = 10.0
+OVERTIME_MAKE_RATES = {1: (0.78, 0.55, 0.92), 2: (0.45, 0.35, 0.60), 3: (0.36, 0.25, 0.45)}
+
+
+def overtime_shooting_profile(line: dict[str, Any]) -> dict[int, tuple[float, float]]:
+    """(chance a scoring play of his is this kind, his make rate on it) for free throws, twos and threes."""
+    made = {1: int(line.get("ftm") or 0), 3: int(line.get("fg3m") or 0)}
+    made[2] = max(0, int(line.get("fgm") or 0) - made[3])
+    tried = {1: int(line.get("fta") or 0), 3: int(line.get("fg3a") or 0)}
+    tried[2] = max(made[2], int(line.get("fga") or 0) - tried[3])
+    own_points = sum(kind * count for kind, count in made.items())
+    profile = {}
+    for kind, (typical, low, high) in OVERTIME_MAKE_RATES.items():
+        share = ((kind * made[kind] + OVERTIME_PRIOR_POINTS * OVERTIME_POINT_SHARE[kind])
+                 / (own_points + OVERTIME_PRIOR_POINTS))
+        rate = (made[kind] + OVERTIME_PRIOR_ATTEMPTS * typical) / (max(tried[kind], made[kind]) + OVERTIME_PRIOR_ATTEMPTS)
+        profile[kind] = (share / kind, clamp(rate, low, high))
+    return profile
+
+
+def add_overtime_points(lines: list[dict[str, Any]], extra_points: int, rng: random.Random | None = None,
+                        exclude_ids: set[str] | None = None) -> None:
+    """Add one overtime period's points to a team's lines, with realistic shot attempts.
+
+    The points go to players still in the game (not fouled out or hurt: exclude_ids), as separate baskets and free
+    throws picked in proportion to tonight's scoring and minutes. Each make brings its share of misses, which anyone in
+    the game can take."""
     if not lines or extra_points <= 0:
         return
-    weights = [max(1.0, float(line.get("points") or 0) + float(line.get("minutes") or 0) * 0.18) for line in lines]
-    extras = normalize_point_values(weights, extra_points)
-    for line, points in zip(lines, extras, strict=False):
-        line["points"] = int(line.get("points") or 0) + points
-        threes = 1 if points >= 6 else 0
-        twos, frees = divmod(points - threes * 3, 2)
-        line["fg3m"] = int(line.get("fg3m") or 0) + threes
-        line["fg3a"] = int(line.get("fg3a") or 0) + threes
-        line["ftm"] = int(line.get("ftm") or 0) + frees
-        line["fta"] = int(line.get("fta") or 0) + frees
-        made = threes + twos
-        line["fgm"] = int(line.get("fgm") or 0) + made
-        line["fga"] = int(line.get("fga") or 0) + made + (1 if points >= 5 else 0)
+    rng = rng or random.Random(f"overtime-points:{extra_points}:{len(lines)}")
+    active = [line for line in lines if float(line.get("minutes") or 0) > 0
+              and not (exclude_ids and line.get("player_id") in exclude_ids)]
+    active = active or [line for line in lines if float(line.get("minutes") or 0) > 0] or lines
+    weights = [max(1.0, float(line.get("points") or 0) + float(line.get("minutes") or 0) * 0.18) for line in active]
+    profiles = [overtime_shooting_profile(line) for line in active]
+    players = range(len(active))
+    plays: list[tuple[int, int]] = []  # (player, points)
+    left = int(extra_points)
+    while left > 0:
+        shooter = rng.choices(players, weights)[0]
+        kinds = [kind for kind in (1, 2, 3) if kind <= left]
+        kind = rng.choices(kinds, [profiles[shooter][item][0] for item in kinds])[0]
+        plays.append((shooter, kind))
+        left -= kind
+    misses: list[tuple[int, int]] = []
+    for shooter, kind in plays:
+        # Misses before a make average (1 - rate) / rate, so a team's overtime percentages come out at its own rates.
+        for _ in range(12):
+            if rng.random() < profiles[shooter][kind][1]:
+                break
+            taker = rng.choices(players, [weights[i] * profiles[i][kind][0] * (1 - profiles[i][kind][1])
+                                          for i in players])[0]
+            misses.append((taker, kind))
+    for events, made in ((plays, True), (misses, False)):
+        for player, kind in events:
+            line = active[player]
+            keys = ["fta"] if kind == 1 else ["fga"] if kind == 2 else ["fga", "fg3a"]
+            if made:
+                keys += ["ftm"] if kind == 1 else ["fgm"] if kind == 2 else ["fgm", "fg3m"]
+                line["points"] = int(line.get("points") or 0) + kind
+            for key in keys:
+                line[key] = int(line.get(key) or 0) + 1
 
 
 def add_overtime_minutes(lines: list[dict[str, Any]], exclude_ids: set[str] | None = None) -> None:

@@ -1,8 +1,8 @@
 # Players as people: build
 
-Progress: 2/7 - slices 1 and 2 merged into main 2026-12-01; slice 3 (conversations and promises) waits for the user's go-ahead
+Progress: 4/7 - slice 4 (trade requests) built and tested; in review, not approved by the user, not merged
 
-Owner: Claude (side session, branch `claude/practical-bouman-1acf7e`). Design: `players-as-people-design.md` (all ten choices answered 2026-11-30). User go-ahead for slice 1: 2026-11-30 ("Yes, build slice 1"); for slice 2: 2026-11-30 ("Go"). The laptop crashed during slice 2; work was recovered from disk and main (with the app.js split) merged in.
+Owner: Claude (side session, branch `claude/practical-bouman-1acf7e`). Design: `players-as-people-design.md` (all ten choices answered 2026-11-30). User go-ahead for slice 1: 2026-11-30 ("Yes, build slice 1"); for slice 2: 2026-11-30 ("Go"); for slice 3: 2026-12-01 ("Yes, start slice 3"; "Start player as people part 3"). The laptop crashed during slice 2; work was recovered from disk and main (with the app.js split) merged in.
 
 ## Slice 1: groundwork and personality (done 2026-11-30)
 
@@ -73,7 +73,115 @@ No player skipped steps in either season: sharp monthly drops only come from thi
 
 **Not on the new-save screen:** the switch lives in Settings only; it is on by default and can be flipped at any time.
 
+## Slice 3: talking to your players, and promises (built 2026-12-01, in review)
+
+**What changed for the game**
+
+- **You can answer a player who has spoken up.** "Talk to him" under his mood line on his page, or the Locker room row in the to-do list (it opens the most upset player still waiting for an answer). He says what is wrong in one line, with numbers only when they are on his side ("The coach has me down for 11 minutes. At my level I should be closer to 19."), and the game says whether his level backs him up.
+- **Answers by concern:**
+  - role: promise minutes (a slider, starting from what would satisfy him), promise a starting spot, tell him to earn it;
+  - the coach: back the coach, say you'll look into it (a promise), promise minutes;
+  - contract: open contract talks (takes you to his page), promise talks within two months, not now;
+  - the team's direction: promise help by the trade deadline (only while it is ahead), tell him it's a rebuild.
+- **A stance** ("earn it", "not now", "back the coach") costs his mood a little, nothing when his complaint isn't fair for his level. "It's a rebuild" costs almost nothing.
+- **A promise** lifts him a step down at once, and he waits to see it kept instead of climbing further.
+- **How each promise is judged:**
+  - minutes: contract talks' monthly check;
+  - starting spot: under two-thirds of his games started, two months running, breaks it;
+  - talks: kept if contract talks with him open (or he signs) by the date;
+  - help: kept if a player at a starter's level joins by the deadline;
+  - "I'll look into it": kept if the head coach changes, or he is content by season's end.
+- **Kept:** he comes down another step, his mood rises, and the news says the team kept its word.
+- **Broken:**
+  - his mood drops hard and he climbs a step at once (in public if that makes him Unhappy);
+  - every teammate's confidence in the team drops a little;
+  - his agency moves toward Strained;
+  - he won't believe that kind of promise again this season (the answer shows, greyed, with the reason).
+- **Leaving the team** ends his promises quietly.
+- **Records for later:** every kept or broken promise goes into a ledger, which the team's name as a place to play (slice 6) will read.
+- **Promise marks:** promises made in a talk carry the same diamond after his name as contract talks' promises, with the promise on hover.
+- **Not here yet:** trade requests show his line and date, but their answers (agree, talk him down, refuse) are slice 4.
+
+**Where it lives:**
+- Engine: `player_talks.py` (new: the room, answers, the new promises, daily checks, costs); `player_people.py` (a waiting player does not climb; the list of players waiting for an answer); `save.py` (the daily call, the dashboard's waiting list); `contract_talks.py` (the marks include the new promises; three lines); `app_actions.py` (two actions: read the talk, answer it).
+- Screen: `gui/player-talk.js` and `gui/player-talk.css` (new: the conversation window); `gui/app-player-card.js` (the Talk button); `gui/progress.js` (the to-do row opens it); `gui/app-modal.js` (its window size); `gui/contract-talks.js` (marks list the new promises); `gui/index.html`.
+- Tests: `tests/test_player_talks.py` (13, every promise kept and broken); `tests/player_talk.test.cjs` (2).
+
+**Checked in the game** (a Cleveland test save with two players made restless):
+- the Locker room row opens Sam Merrill's talk;
+- promising him a starting spot answers "You'll start.", lists the promise, and turns him back to Fine with a diamond on the roster;
+- Tyrese Proctor's page has the Talk button, and "Tell him to earn it" closes his talk with "He's heard you."
+- Fixed along the way: "He plays 0" in the preseason (now the coach's planned minutes), the name shown twice, a window too wide, a button running under the ratings, and a line quoting numbers that didn't support him.
+
+## Slice 4: when one of your players asks for a trade (built 2026-12-01 overnight, reworked on the user's answers; in review, not approved)
+
+Built on the overnight coordinator's request, then reworked the same night on the user's answers to the first version
+("a difficult player may sit out more than 5 games ... it should have realistic cap impacts ... ignoring the player's
+trade request should not be an option"). The user approves slices one at a time and has not approved this one.
+
+**What changed for the game**
+
+- **A trade request must be answered.** When one of your players asks out, the game stops: the to-do list's top row turns red ("Answer a trade request") and the main button opens his talk. Pressing Sim says "James Harden has asked to be traded. Answer him before going on." until you do. (Scripted seasons and the two scorecards never stop for it, so a hands-off team is never held up; with no "ignored" path, an unanswered request in a script costs nothing.)
+- **The answers:**
+  - **Agree to move him**: a promise to trade him by his date. A trade keeps it; if he is still there after the date, it is broken, and a difficult player then starts refusing to play.
+  - **Talk him down**: only while the request is private, by making one of the promises that fit his complaint.
+  - **Tell him he's under contract**: a professional plays on; an ordinary player sulks in public (teammates' confidence slips a little each month); a difficult player refuses to play.
+  - **Change your mind**: "Agree to move him" stays open after a no, and agreeing ends a holdout (he plays while you look for a deal).
+- **How long a difficult player refuses to play depends on how difficult he is**, from his personality and mood (no dice):
+  - the most difficult (outspoken as well, and his overall mood 40 or lower) **holds out until he is traded** or the situation changes (you agree, or he calms down): "James Harden says he will not play for Cleveland again." (Simmons 2021-22, Harden 2023, Butler 2025);
+  - other difficult players sit out 5 games, then 5 more each month while it lasts.
+  - Either way, each month costs team morale and every teammate's confidence.
+- **Suspend him (7 games, without pay)** steadies the room (team morale up), costs you a step with his agency, and his reaction is his personality: a quieter player comes back ("Fine. I'll play until you find a deal."), an outspoken one digs in ("This changes nothing. Trade me.") and goes back to refusing when it ends.
+- **Pay and the cap:**
+  - A suspension docks **1/110 of his salary per game** (the league's rule).
+  - During a holdout you can choose to **dock his pay while he sits out** (the same rate). The talk shows "Pay docked so far".
+  - The team keeps the money, and its **luxury-tax payroll drops by the docked pay** (it comes off the payroll recorded for the tax when the postseason starts).
+  - The salary cap figure is unchanged.
+- **Sitting out is availability, not ability.** It goes through the same list as your own "rest him" control: he is out of the lineup and plays at full ratings when he returns. The rest control can't cancel a refusal to play ("He is refusing to play."); a trade ends it.
+- **The trade price:** AI teams pay **12% less** for your player who has asked out in public, **25% less** while he refuses to play (raised from 8% and 18% after the worked examples below). Other teams' players are not affected yet (slice 7).
+
+**Worked examples** (a new Cleveland save; the average of what the Lakers, Knicks and Rockets value each player at, on the trade AI's scale, where a typical first-round pick is worth about 61):
+
+| Player | Salary | Normal | Asked out publicly (12% off) | Refusing to play (25% off) | What the discount is worth |
+|---|---|---|---|---|---|
+| Donovan Mitchell | $50.1M | 106.8 | 94.0 | 80.1 | about a fifth of a first-round pick, then about two-fifths |
+| Evan Mobley | $50.1M | 98.6 | 86.8 | 74.0 | a fifth, then two-fifths |
+| Jarrett Allen | $28.0M | 83.4 | 73.4 | 62.6 | a sixth, then a third |
+| James Harden | $30.6M | 56.1 | 49.4 | 42.1 | a ninth, then a quarter |
+| Sam Merrill | $9.2M | 15.9 | 14.0 | 11.9 | small either way |
+
+At the first rates (8% and 18%) a star asking out cost the seller only about a seventh of a first-round pick, light next to how Butler's (2025) and Lillard's (2023) returns were judged at the time, so they were raised.
+
+**Checked:**
+- **In a real game:** on a Cleveland test save, Harden (hand-set as difficult) was refused and sat out opening night.
+- **On the screen (a test save with Harden's request unanswered):**
+  - the red to-do row and the "Answer a trade request" main button open his talk;
+  - the sim refuses to go on until he is answered, and goes on after;
+  - after "under contract" the talk offers agree, dock his pay, and suspend.
+
+**Where it lives:**
+- Engine:
+  - `player_talks.py`: answers, holdouts, suspension reactions, docking, the list of unanswered requests;
+  - `player_people.py`: asked-out marks and discount, the switch the game's sim turns on;
+  - `save.py`: the stop, the to-do count, the monthly call, the league-view marks;
+  - `app_actions.py`: the game's sim stops for requests, the rest guard;
+  - `transactions.py`: the discount, three lines beside the injury discount;
+  - `trade_tax.py`: the tax payroll less docked pay;
+  - `health.py`: the rest list shows the reason.
+- Screen: `gui/app-sim.js`, `gui/app-clipboard.js` and `gui/app-player-card.js` (the sim buttons say "interactive"); `gui/progress.js` (red row, main button); `gui/player-talk.js` and `.css`.
+- Tests: 13 request tests in `tests/test_player_talks.py`, 1 browser test.
+
+**Choices I made that the user may want to change** (added to `overnight-questions-2026-12-01.md`, question 7):
+- "the most difficult" = difficult and outspoken, with his overall mood at 40 or lower;
+- after a suspension, an outspoken player digs in and a quieter one comes back;
+- a holdout's docking is charged for each stretch (or a month at a time while open-ended);
+- the cap figure stays while the tax payroll drops.
+
 ## Resume state
+
+- 2026-12-01 (overnight): slice 4 built, then reworked on the user's answers (required answer, holdouts by difficulty, suspension reactions, docked pay, discounts 12%/25%). Full suite on Azure on the final code: 3,074 tests, 0 failures. Main merged again afterwards (four small fixes: overtime box lines, lottery screen, opening roster, AI contract options); browser tests 550 pass and the player-people engine tests pass on that merge (the full suite was not rerun after it). Not approved, not merged.
+
+- 2026-12-01: slice 3 built on the coordinator's word; main merged in before building; tests: 13 engine, 526 browser pass, quick suite below. Board row to review; not merged.
 
 - 2026-12-01: slices 1 and 2 merged into main (full suite 2,941 pass; main's record book, awards and trade report cards merged in, then quick suite and browser tests).
 - 2026-11-30 (evening): slice 2 built, merged with main (app.js split), tuned on two hands-off seasons, tested and committed. Next: the user's go-ahead for slice 3 (conversations and promises).

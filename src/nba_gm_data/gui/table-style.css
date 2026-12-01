@@ -540,8 +540,11 @@ body.unified-terminal-ui .cutdown-text-button.is-sign { border-color: #2f6fb7; c
 .cutdown-workspace.is-compact .cutdown-table tbody th { border-right: 0 !important; }
 .cutdown-cost { color: var(--glass-ink, #121d27); font-weight: var(--gm-weight-regular); }
 .cutdown-cost.is-chosen { font-weight: var(--gm-weight-bold); }
-.cutdown-section-row > th { text-align: left !important; padding: 6px 10px !important; background: rgba(226, 234, 242, .9) !important; border-top: 2px solid #3f4b55 !important; font-size: 12px; font-weight: var(--gm-weight-bold); color: var(--glass-ink, #121d27); }
-.cutdown-section-row > th > span { margin-right: 12px; }
+.cutdown-section-row > th { text-align: center !important; padding: 6px 10px !important; background: rgba(226, 234, 242, .9) !important; border-top: 2px solid #3f4b55 !important; font-size: 12px; font-weight: var(--gm-weight-bold); color: var(--glass-ink, #121d27); }
+/* The title sits in the true middle; Details hangs beside it without pushing it over. */
+.cutdown-section-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: baseline; }
+.cutdown-section-head > span { grid-column: 2; }
+body.unified-terminal-ui .cutdown-section-head > .cutdown-details { grid-column: 3; justify-self: start; text-align: left; }
 .cutdown-details { display: inline-block; font-weight: var(--gm-weight-regular); }
 .cutdown-details > summary { cursor: pointer; color: #1f5590; font-size: 11px; }
 .cutdown-details > p { margin: 4px 0 0; max-width: 70ch; font-size: 11px; line-height: 1.4; color: var(--glass-ink-soft, #3b4a57); white-space: normal; }

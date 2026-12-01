@@ -412,11 +412,11 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                     raise AppActionError("Game action payload must be a JSON object.")
                 self.validate_save_paths(game_action, nested_payload)
             if parsed.path == "/api/action/stream":
-                if action != "advance_save":
+                if action not in {"advance_save", "job_skip_ahead"}:   # job_skip_ahead: between jobs (job_market.py)
                     raise AppActionError("Only simulation advancement supports progress streaming.")
                 if self.app_public_multiplayer_only:
                     raise MultiplayerAuthorizationError("Local simulation is unavailable on this server.")
-                self.stream_simulation(action_payload, payload.get("simulation_id"))
+                self.stream_simulation(action_payload, payload.get("simulation_id"), action)
                 return
             if parsed.path == "/api/action" and action == "cancel_simulation":
                 if self.app_public_multiplayer_only:
@@ -468,7 +468,7 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                 error["current_revision"] = exc.current_revision
             self.write_json(error, status=status)
 
-    def stream_simulation(self, payload: dict[str, Any], simulation_id: Any) -> None:
+    def stream_simulation(self, payload: dict[str, Any], simulation_id: Any, action: str = "advance_save") -> None:
         simulation_id = str(simulation_id or "")
         if not simulation_id or len(simulation_id) > 128:
             self.write_json({"ok": False, "error": "A valid simulation id is required.", "error_type": "AppActionError"}, status=400)
@@ -502,7 +502,7 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
         send({"type":"progress", "event":{"kind":"start"}})
         try:
             with progress_listener(lambda event:send({"type":"progress", "event":event}), stop_event=stop_event):
-                result = dispatch_app_action("advance_save", payload, root=self.app_root,
+                result = dispatch_app_action(action, payload, root=self.app_root,
                                              save_dir=self.app_save_dir, canonical=self.app_canonical)
             send({"type":"result", "result":result})
         except Exception as exc:

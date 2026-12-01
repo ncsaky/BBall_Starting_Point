@@ -75,6 +75,7 @@
     ["storylines", ".season-stories-panel", "Storylines"],
     ["trade-history", ".trade-history-panel", "Trade History"],
     ["record-book", ".season-record-panel", "Record Book"],
+    ["executives", ".season-executives-panel", "Executives"],
   ];
   const ASSET_CARDS = [
     ["roster", ".assets-roster", "Roster"],
