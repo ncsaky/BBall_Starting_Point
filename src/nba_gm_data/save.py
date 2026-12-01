@@ -1615,6 +1615,8 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
     canonical['_human_team_ids'] = sorted(human_controlled_team_ids(save))
     canonical['_coach_rest_team_ids'] = coach_rest_team_ids(save)
     canonical["ai_trade_pressure_player_ids"] = list(save.get("ai_trade_pressure_player_ids", []))
+    from .player_people import asked_out_marks
+    canonical["people_asked_out"] = asked_out_marks(save)   # PLAYERS-AS-PEOPLE: buyers pay a little less
     canonical["team_trade_blocks"] = copy_plain(save.get("team_trade_blocks", {}))
     existing_pick_ids = {pick.get("id") for pick in canonical.get("draft_picks", [])}
     # Generated rows are copied as one list (the same independent copies as one copy per row, without the per-copy
@@ -1997,6 +1999,8 @@ def refresh_active_runtime_state(
     active['_human_team_ids'] = sorted(human_controlled_team_ids(save))
     active['_coach_rest_team_ids'] = coach_rest_team_ids(save)
     active["ai_trade_pressure_player_ids"] = list(save.get("ai_trade_pressure_player_ids", []))
+    from .player_people import asked_out_marks
+    active["people_asked_out"] = asked_out_marks(save)   # PLAYERS-AS-PEOPLE: buyers pay a little less
     active["team_trade_blocks"] = copy_plain(save.get("team_trade_blocks", {}))
     departed_ids = {player.get("id") for player in active.get("retired_players") or []}
     active["player_health_states"] = copy_plain(
@@ -2730,8 +2734,9 @@ def advance_save_day(
     refresh_expectations(people_league, save, target)
     prune_trade_pressure(people_league, save, target)
     monthly_moods(people_league, save, target)   # the month's mood check: complaints and trade requests
-    from .player_talks import promise_day as people_promise_day
+    from .player_talks import promise_day as people_promise_day, request_month as people_request_month
     people_promise_day(people_league, save, target)   # promises made in a conversation: kept or broken
+    people_request_month(people_league, save, target)   # trade requests: sit-outs and sulks, once a month
     if save["state"]["phase"] in {"regular_season", "preseason"} and target[5:] in ROOKIE_OPTION_WINDOW:
         # FA-REAL slice 2: AI teams decide rookie-scale options on their deadline (October 31 or the next weekday);
         # the user's undecided ones lapse the day after it.

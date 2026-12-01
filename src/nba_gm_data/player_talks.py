@@ -34,7 +34,7 @@ from typing import Any, Mapping
 from . import contract_talks as ct
 from .player_people import CONCERN_FIELDS, STAGES, STORE_KEY, _current_team, _long_date, expected_minutes, store
 
-NEW_KINDS = ("starter", "talks_by", "help", "coach_review")
+NEW_KINDS = ("starter", "talks_by", "help", "coach_review", "trade_by")
 TALKS_WITHIN_DAYS = 60
 STARTER_SHARE = 2.0 / 3.0
 STARTER_MIN_GAMES = 4
@@ -75,7 +75,25 @@ PROMISE_LINES = {
     "talks_by": "You promised contract talks by {date}",
     "help": "You promised help by the trade deadline",
     "coach_review": "You promised to look at how the coach uses him",
+    "trade_by": "You agreed to trade him by {date}",
 }
+# ---- slice 4: a trade request (Wants out) and what follows a refusal.
+REQUEST_ANSWERS = {
+    "agree": {"label": "Agree to move him", "kind": "promise", "promise": "trade_by",
+              "says": "We'll find you a new team by {date}."},
+    "refuse": {"label": "Tell him he's under contract", "kind": "stance", "says": "You're under contract. We expect you to play."},
+    "suspend": {"label": "Suspend him", "kind": "stance", "says": "You're suspended for {games} games."},
+}
+TALK_DOWN_PREFIX = "Talk him down: "
+HOLDOUT_GAMES = 5                # a difficult player who has been turned down sits out this many games each month
+SUSPENSION_GAMES = 7             # Miami's first suspension of Butler (January 2025)
+TOXIC_TEAM_MORALE = -2.0         # each month he is a distraction (team morale, spread to chemistry and confidence)
+TOXIC_TEAMMATES = -1.5           # ... and every teammate's confidence in the team
+SULK_TEAMMATES = -0.5            # an ordinary player who was turned down sulks in public
+SUSPEND_TEAM_MORALE = 2.0        # the locker room steadies when the team acts
+SUSPEND_CONTRACT = -4.0          # ... and he takes it badly
+REFUSED_NEWS = "{name} is refusing to play for {place}."
+SUSPENDED_NEWS = "{place} suspends {name} for {games} games."
 KEPT_NEWS = "{name} says the team kept its word."
 BROKEN_NEWS = "{name} says the team broke its promise to him."
 
@@ -181,8 +199,40 @@ def talk_room(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str
                               "stage": stage})
     out["fair"] = _fair(canonical, save, player_id, voiced)
     out["answered"] = row.get("answered_stage") == stage
-    if stage == "wants_out" or out["answered"]:
+    if stage == "wants_out":
+        return _request_room(canonical, save, player_id, row, out, voiced, today)
+    if out["answered"]:
         return out
+    out["options"] = _concern_options(canonical, save, player_id, voiced, today)
+    return out
+
+
+def _request_room(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str, row: dict[str, Any],
+                  out: dict[str, Any], voiced: str, today: str) -> dict[str, Any]:
+    """A trade request: agree to move him, talk him down while it is private (with a promise), or refuse him; and
+    once he is refusing to play, suspend him."""
+    out["request"] = {"by": row.get("deadline"), "public": bool(row.get("public")), "agreed": bool(row.get("agreed")),
+                      "refused": bool(row.get("refused")), "toxic": bool(row.get("toxic"))}
+    sitting = sitting_out(save, player_id)
+    if sitting:
+        out["note"] = (f"Suspended: {sitting['games_left']} more games." if sitting["kind"] == "suspension"
+                       else f"He is refusing to play: {sitting['games_left']} more games.")
+    if row.get("toxic") and not (sitting and sitting["kind"] == "suspension"):
+        out["options"].append({"key": "suspend", "label": f"Suspend him ({SUSPENSION_GAMES} games)", "kind": "stance"})
+    if out["answered"]:
+        return out
+    out["options"].insert(0, {"key": "agree", "label": REQUEST_ANSWERS["agree"]["label"], "kind": "promise"})
+    if not row.get("public"):
+        for option in _concern_options(canonical, save, player_id, voiced, today):
+            if option["kind"] == "promise":
+                out["options"].append({**option, "key": f"down_{option['key']}", "label": TALK_DOWN_PREFIX + option["label"]})
+    out["options"].append({"key": "refuse", "label": REQUEST_ANSWERS["refuse"]["label"], "kind": "stance"})
+    return out
+
+
+def _concern_options(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str, voiced: str,
+                     today: str) -> list[dict[str, Any]]:
+    options = []
     for key in CONCERN_ANSWERS.get(voiced, ()):
         spec = ANSWERS[key]
         option = {"key": key, "label": spec["label"], "kind": spec["kind"]}
@@ -199,8 +249,8 @@ def talk_room(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str
             suggest = int(min(high, max(low, round(max(mpg + 4.0, expected) / 2.0) * 2)))
             option["minutes"] = {"min": low, "max": high, "step": ct.MINUTES_LIMITS["step"], "value": suggest,
                                  "playing": round(mpg, 1), "played": played}
-        out["options"].append(option)
-    return out
+        options.append(option)
+    return options
 
 
 def _add_days(today: str, days: int) -> str:
@@ -231,7 +281,7 @@ def answer(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str, k
     """Apply the user's answer; returns the room afterwards. Raises ValueError for an answer that is not on offer."""
     from .save import human_controlled_team_ids
     room = talk_room(canonical, save, player_id)
-    if room.get("status") != "ok" or room.get("answered") or room.get("stage") == "wants_out":
+    if room.get("status") != "ok" or (room.get("answered") and key != "suspend"):
         raise ValueError("He has nothing waiting for an answer.")
     option = next((o for o in room["options"] if o["key"] == key), None)
     if option is None:
@@ -243,11 +293,18 @@ def answer(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str, k
     if team_id not in human_controlled_team_ids(save):
         raise ValueError("He is not on your team.")
     today = str((save.get("state") or {}).get("current_date") or "")[:10]
-    spec = ANSWERS[key]
     player = next(p for p in canonical.get("players", []) or [] if str(p.get("id")) == str(player_id))
     thread = row.setdefault("thread", [])
     if not thread or thread[-1].get("stage") != row.get("stage"):
         thread.append({"who": "him", "text": room["thread"][-1]["text"], "date": row.get("since"), "stage": row.get("stage")})
+    if room["stage"] == "wants_out":
+        says = _answer_request(canonical, save, player, row, team_id, key, today, minutes, option)
+        thread.append({"who": "you", "text": says, "date": today, "stage": room["stage"], "answer": key})
+        _read_inbox(save, player_id)
+        result = talk_room(canonical, save, player_id)
+        result["answer"] = key
+        return result
+    spec = ANSWERS[key]
     if spec["kind"] == "promise":
         promise = _make_promise(save, player, team_id, spec["promise"], today, minutes, option)
         says = spec["says"].format(minutes=promise.get("minutes"), date=_long_date(str(promise.get("until"))))
@@ -268,12 +325,137 @@ def answer(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str, k
     if spec["kind"] != "promise":
         row["answered_stage"] = room["stage"]
     thread.append({"who": "you", "text": says, "date": today, "stage": room["stage"], "answer": key})
-    for item in save.get("inbox_items") or []:
-        if item.get("kind") == "player_mood" and str(item.get("player_id")) == str(player_id):
-            item["status"] = "read"
+    _read_inbox(save, player_id)
     result = talk_room(canonical, save, player_id)
     result["answer"] = key
     return result
+
+
+def _read_inbox(save: dict[str, Any], player_id: str) -> None:
+    for item in save.get("inbox_items") or []:
+        if item.get("kind") == "player_mood" and str(item.get("player_id")) == str(player_id):
+            item["status"] = "read"
+
+
+def _answer_request(canonical: Mapping[str, Any], save: dict[str, Any], player: Mapping[str, Any], row: dict[str, Any],
+                    team_id: str, key: str, today: str, minutes: int | None, option: Mapping[str, Any]) -> str:
+    """Agree, talk him down (a promise from his complaint's list), refuse him, or suspend him once he sits out."""
+    from .player_people import _deadline_for, _place, personality
+    from .save import add_news, apply_team_morale_delta
+    pid = str(player["id"])
+    name, place = player.get("name") or "He", _place(canonical, team_id)
+    if key == "agree":
+        promise = _make_promise(save, player, team_id, "trade_by", today, None, {"until": row.get("deadline") or _deadline_for(today)})
+        row.update(agreed=today, waiting=promise["id"], answered_stage="wants_out")
+        return REQUEST_ANSWERS["agree"]["says"].format(date=_long_date(str(promise["until"])))
+    if key.startswith("down_"):
+        spec = ANSWERS[key[len("down_"):]]
+        promise = _make_promise(save, player, team_id, spec["promise"], today, minutes, option)
+        _lift(save, pid, row, PROMISE_LIFT)
+        row.update(stage="unhappy", months=0, since=today, waiting=promise["id"], answered_stage="unhappy")
+        row.pop("deadline", None)
+        return spec["says"].format(minutes=promise.get("minutes"), date=_long_date(str(promise.get("until"))))
+    if key == "refuse":
+        row.update(refused=today, answered_stage="wants_out")
+        if personality(pid)["ego"] == "difficult":
+            _turn_toxic(save, row, pid, team_id, today, name, place)
+        return REQUEST_ANSWERS["refuse"]["says"]
+    if key == "suspend":
+        _sit(save, pid, team_id, SUSPENSION_GAMES, "suspension", "suspended by the team", today)
+        apply_team_morale_delta(save, team_id, SUSPEND_TEAM_MORALE)
+        ct._bump_morale(save, pid, contract_satisfaction=SUSPEND_CONTRACT)
+        ct._move_relationship(save, team_id, ct.agency_for(pid)["id"], -1, today, "suspension")
+        row["suspended"] = today
+        add_news(save, "player_mood", SUSPENDED_NEWS.format(name=name, place=place, games=SUSPENSION_GAMES), date_value=today)
+        return REQUEST_ANSWERS["suspend"]["says"].format(games=SUSPENSION_GAMES)
+    raise ValueError("That answer is not on offer.")
+
+
+def _turn_toxic(save: dict[str, Any], row: dict[str, Any], pid: str, team_id: str, today: str, name: str, place: str) -> None:
+    """A difficult player who was turned down (or whose request date passed) refuses to play: he sits out a stretch
+    now and another each month while it lasts, and the locker room pays (request_month)."""
+    from .save import add_news
+    if row.get("toxic"):
+        return
+    row["toxic"] = today
+    row["public"] = True
+    _sit(save, pid, team_id, HOLDOUT_GAMES, "holdout", "refusing to play: wants a trade", today)
+    add_news(save, "player_mood", REFUSED_NEWS.format(name=name, place=place), date_value=today)
+
+
+def sitting_out(save: Mapping[str, Any], player_id: str) -> dict[str, Any] | None:
+    """His current sit-out or suspension: {"kind", "games_left"} (the GM's rest list carries it), or None."""
+    state = next((s for s in save.get("health_states") or [] if str(s.get("player_id")) == str(player_id)), None)
+    rest = (state or {}).get("user_rest") or {}
+    if rest.get("kind") in ("holdout", "suspension") and int(rest.get("games_left") or 0) > 0:
+        return {"kind": rest["kind"], "games_left": int(rest["games_left"])}
+    return None
+
+
+def _sit(save: dict[str, Any], pid: str, team_id: str, games: int, kind: str, reason: str, today: str) -> None:
+    """Keep him out of his team's next games, through the same list the GM's own rest uses (health.apply_user_rest):
+    he is simply not in the lineup; when he plays he plays at his full ratings."""
+    from .health import default_state_dict
+    states = save.setdefault("health_states", [])
+    state = next((s for s in states if str(s.get("player_id")) == pid), None)
+    if state is None:
+        state = default_state_dict(pid, today)
+        states.append(state)
+    state["user_rest"] = {"games_left": int(games), "games": int(games), "since": today, "team_id": team_id,
+                          "kind": kind, "reason": reason}
+
+
+def request_month(canonical: Mapping[str, Any], save: dict[str, Any], day: str) -> list[dict[str, Any]]:
+    """Once a month, for your players who asked out: a difficult player whose request date has passed without a
+    trade turns toxic; a toxic player sits out another stretch and costs the locker room (not while suspended); an
+    ordinary player who was turned down sulks. Returns what happened."""
+    from .player_people import _place, personality, players_speak_up
+    from .save import apply_team_morale_delta, human_controlled_team_ids
+    people = store(save)
+    month = str(day)[:7]
+    if people.get("request_month") == month:
+        return []
+    people["request_month"] = month
+    if not players_speak_up(save):
+        return []
+    day = str(day)[:10]
+    humans = set(human_controlled_team_ids(save))
+    names = {str(p.get("id")): p.get("name") or "He" for p in canonical.get("players", []) or []}
+    events = []
+    for pid, row in list(((save.get(STORE_KEY) or {}).get("ladder") or {}).items()):
+        team_id = row.get("team_id")
+        if team_id not in humans or row.get("stage") != "wants_out":
+            row.pop("toxic", None)
+            continue
+        if _current_team(canonical, save, pid) != team_id:
+            continue
+        ego = personality(pid)["ego"]
+        overdue = bool(row.get("public")) and day > str(row.get("deadline") or "9999") and not _live_kind(save, pid, "trade_by")
+        if ego == "difficult" and not row.get("toxic") and (row.get("refused") or overdue):
+            _turn_toxic(save, row, pid, team_id, day, names.get(pid, "He"), _place(canonical, team_id))
+            events.append({"player_id": pid, "event": "toxic"})
+            continue
+        if row.get("toxic"):
+            sitting = sitting_out(save, pid)
+            if sitting and sitting["kind"] == "suspension":
+                continue
+            apply_team_morale_delta(save, team_id, TOXIC_TEAM_MORALE)
+            for mate in ct._team_roster_ids(save, None, team_id):
+                if mate != pid:
+                    ct._bump_morale(save, mate, team_confidence=TOXIC_TEAMMATES)
+            if not sitting:
+                _sit(save, pid, team_id, HOLDOUT_GAMES, "holdout", "refusing to play: wants a trade", day)
+            events.append({"player_id": pid, "event": "holdout"})
+        elif row.get("refused") and ego == "ordinary":
+            for mate in ct._team_roster_ids(save, None, team_id):
+                if mate != pid:
+                    ct._bump_morale(save, mate, team_confidence=SULK_TEAMMATES)
+            events.append({"player_id": pid, "event": "sulk"})
+    return events
+
+
+def _live_kind(save: Mapping[str, Any], player_id: str, kind: str) -> bool:
+    return any(p.get("kind") == kind for p in live_promises(save, player_id))
 
 
 def _lift(save: dict[str, Any], player_id: str, row: Mapping[str, Any], amount: float) -> None:
@@ -308,6 +490,8 @@ def _make_promise(save: dict[str, Any], player: Mapping[str, Any], team_id: str,
     elif kind == "help":
         roster = ct._team_roster_ids(save, None, team_id)
         promise = {**base, "until": _deadline(today), "roster": roster}
+    elif kind == "trade_by":
+        promise = {**base, "until": str(option.get("until") or _deadline(today))}
     else:   # coach_review
         promise = {**base, "until": ct.season_end_date(today), "coach": _head_coach(save, team_id)}
     promise["id"] = f"{kind}|talk|{team_id}|{pid}|{today}"
@@ -342,6 +526,13 @@ def promise_day(canonical: Mapping[str, Any], save: dict[str, Any], day: str) ->
             continue
         team_now = _current_team(canonical, save, str(promise["player_id"]))
         if team_now != promise.get("team_id"):
+            if kind == "trade_by":               # he was moved, as agreed
+                promise.update(status="kept", kept=day, people_settled=day)
+                ledger = store(save).setdefault("promise_ledger", [])
+                ledger.append({"date": day, "player_id": str(promise["player_id"]), "team_id": promise["team_id"],
+                               "kind": kind, "result": "kept"})
+                settled.append({"player_id": str(promise["player_id"]), "kind": kind, "kept": True})
+                continue
             promise.update(status="ended", ended=day, ended_by="left the team", people_settled=day)
             continue
         verdict = _verdict(canonical, save, promise, day)
@@ -354,6 +545,8 @@ def promise_day(canonical: Mapping[str, Any], save: dict[str, Any], day: str) ->
 def _verdict(canonical: Mapping[str, Any], save: dict[str, Any], promise: dict[str, Any], day: str) -> bool | None:
     """True kept, False broken, None not yet."""
     kind, pid, until = promise.get("kind"), str(promise["player_id"]), str(promise.get("until") or "")
+    if kind == "trade_by":                       # still here on the agreed date (a move ends it as kept, above)
+        return False if day > until else None
     if kind == "talks_by":
         record = ((save.get(ct.BOOK_KEY) or {}).get("talks") or {}).get(ct.talks_key(promise["team_id"], pid)) or {}
         if str(record.get("opened") or "") >= str(promise.get("made")) or _new_deal(save, promise):
@@ -437,6 +630,11 @@ def _settle(canonical: Mapping[str, Any], save: dict[str, Any], promise: dict[st
         if promise.get("kind") != "minutes":   # contract talks already moved the agency for a broken minutes promise
             ct._move_relationship(save, team_id, promise.get("agency") or ct.agency_for(pid)["id"], -1, day, "broken promise")
         people.setdefault("distrust", {}).setdefault(pid, {})[str(promise.get("kind"))] = ct.season_end_date(day)
+        if promise.get("kind") == "trade_by" and row is not None:
+            from .player_people import _place, personality
+            row["public"] = True
+            if personality(pid)["ego"] == "difficult":
+                _turn_toxic(save, row, pid, team_id, day, name, _place(canonical, team_id))
         if not quiet_break:
             add_news(save, "player_mood", BROKEN_NEWS.format(name=name), date_value=day)
     ledger = people.setdefault("promise_ledger", [])

@@ -3509,6 +3509,9 @@ def set_player_rest_action(root: Path, canonical: dict[str, Any], save_path: Pat
     current = str(save.get("state", {}).get("current_date") or "")
     states = save.setdefault("health_states", [])
     state = next((row for row in states if row.get("player_id") == player_id), None)
+    if ((state or {}).get("user_rest") or {}).get("kind") == "holdout":
+        # PLAYERS-AS-PEOPLE: he is refusing to play (player_talks); resting or un-resting him changes nothing.
+        return {"status": "blocked", "reason": f"{player.get('name')} is refusing to play."}
     if games and state and str(state.get("availability_status") or "active") != "active":
         return {"status": "blocked", "reason": f"{player.get('name')} is injured and already out."}
     if state is None:

@@ -562,3 +562,33 @@ def open_concerns(save: Mapping[str, Any]) -> int:
     humans = set(human_controlled_team_ids(save))
     ladder = (save.get(STORE_KEY) or {}).get("ladder") or {}
     return sum(1 for row in ladder.values() if row.get("team_id") in humans and (row.get("stage") or "content") != "content")
+
+
+# ------------------------------------------------------------------------------------ the price of asking out (slice 4)
+# A buyer pays a little less for one of your players who has asked out in public (the seller has less leverage) and
+# more less for one refusing to play. Judgment, kept small; the trade AI's own value of him is otherwise unchanged.
+ASKED_OUT_DISCOUNT = 0.08
+TOXIC_DISCOUNT = 0.18
+
+
+def asked_out_marks(save: Mapping[str, Any]) -> dict[str, str]:
+    """{player_id: "public" | "toxic"} for the user's players who have asked out in public (copied into the league
+    view the trade AI reads, as canonical["people_asked_out"])."""
+    from .save import human_controlled_team_ids
+    if not players_speak_up(save):
+        return {}
+    humans = set(human_controlled_team_ids(dict(save)))
+    out = {}
+    for pid, row in ((save.get(STORE_KEY) or {}).get("ladder") or {}).items():
+        if row.get("team_id") not in humans:
+            continue
+        if row.get("toxic") and row.get("stage") == "wants_out":
+            out[pid] = "toxic"
+        elif row.get("stage") == "wants_out" and row.get("public"):
+            out[pid] = "public"
+    return out
+
+
+def asked_out_discount(canonical: Mapping[str, Any], player_id: str) -> float:
+    mark = (canonical.get("people_asked_out") or {}).get(str(player_id))
+    return TOXIC_DISCOUNT if mark == "toxic" else ASKED_OUT_DISCOUNT if mark == "public" else 0.0
