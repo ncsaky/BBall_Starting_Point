@@ -41,6 +41,9 @@ full detail; this page is the short version to come back to. Update it when a ch
 
 ## 3. Up next (agreed 2026-11-29)
 
+**Queued (user 2026-12-01):** start trade talks "you call AI teams" and players as people part 5 (teammates) as soon as
+the lottery and trade talks part 2 merge.
+
 1. ~~Money bugs~~ merged (free-agent and extension prices, cap-room planning).
 2. ~~Later-season slowdown~~ done.
 3. ~~Owner, your job and reputation~~ **merged 2026-12-01** (Stage 2 saves only; Settings switch; League > Executives).
