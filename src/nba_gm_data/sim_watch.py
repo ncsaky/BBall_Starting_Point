@@ -1,0 +1,143 @@
+"""What a running sim watches for the person playing (AFTER-SIM-RECAP):
+
+- a chosen player gets hurt and will miss games: the sim stops at the end of that day, as the Stop button does;
+- an AI team sends them a trade offer: the sim's progress updates carry it, so it can be shown as it arrives.
+
+Both act only on a sim someone is watching (one with a Stop button). Neither changes a game or what the save records.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Iterable
+
+from .simulation_progress import (emit_progress, request_simulation_stop_from_game, simulation_can_stop, watch_state)
+
+# Settings > Game > Stop when hurt.
+INJURY_STOP_CHOICES = ("off", "starters", "chosen")
+# Without a saved starting five, the starters are the five expected to play most.
+STARTERS = 5
+
+
+# ------------------------------------------------------------------------------------------------ injuries
+
+
+def starter_ids(save: dict[str, Any], players: Iterable[dict[str, Any]] = ()) -> list[str]:
+    team_id = (save.get("meta") or {}).get("user_team_id")
+    slots = ((save.get("starting_lineups") or {}).get(team_id) or {}).get("slots") or {}
+    saved = [str(value) for value in slots.values() if value]
+    if saved:
+        return saved
+    roster = [player for player in players if player.get("team_id") == team_id]
+    roster.sort(key=lambda player: (-float(player.get("minutes_projection") or 0.0), str(player.get("id"))))
+    return [str(player.get("id")) for player in roster[:STARTERS]]
+
+
+def watched_player_ids(save: dict[str, Any], players: Iterable[dict[str, Any]] = ()) -> set[str]:
+    """The players whose injury stops a sim: the starters unless the user picked their own list or turned it off."""
+    settings = save.get("game_settings") or {}
+    choice = settings.get("injury_stop") or "starters"
+    if choice == "off":
+        return set()
+    if choice == "chosen":
+        return {str(value) for value in settings.get("injury_stop_player_ids") or []}
+    return set(starter_ids(save, players))
+
+
+def games_cost(event: dict[str, Any]) -> int:
+    return int(event.get("expected_games_missed") or 0)
+
+
+def watch_new_injuries(save: dict[str, Any], events: list[dict[str, Any]], players: dict[str, dict[str, Any]]) -> None:
+    """Called with the injuries just added to the save. A watched player who will miss games stops the sim."""
+    state = watch_state()
+    if state is None or not events or not simulation_can_stop():
+        return
+    team_id = (save.get("meta") or {}).get("user_team_id")
+    watched = watched_player_ids(save, players.values())
+    for event in events:
+        player_id = str(event.get("player_id") or "")
+        player = players.get(player_id) or {}
+        if player_id not in watched or (event.get("team_id") or player.get("team_id")) != team_id or games_cost(event) < 1:
+            continue
+        state.setdefault("injuries", []).append({
+            "player_id": player_id, "name": player.get("name") or player_id, "headshot_url": player.get("headshot_url"),
+            "diagnosis": event.get("diagnosis") or f"{event.get('body_area') or 'Injury'}".replace("_", " "),
+            "games": games_cost(event), "date": event.get("start_date"), "return_date": event.get("return_date"),
+        })
+        request_simulation_stop_from_game()
+
+
+def injury_stops() -> list[dict[str, Any]]:
+    """The watched injuries that stopped this request's sim (empty when none did)."""
+    return list((watch_state() or {}).get("injuries") or [])
+
+
+# ------------------------------------------------------------------------------------------------ trade offers
+
+
+def _pending(save: dict[str, Any]) -> list[dict[str, Any]]:
+    return [offer for offer in save.get("user_trade_offers", []) or []
+            if (offer.get("offer_context") or {}).get("status") == "pending_user_review"]
+
+
+def _offer_id(offer: dict[str, Any]) -> str:
+    return str((offer.get("proposal") or {}).get("id") or offer.get("id") or "")
+
+
+def _asset_name(asset: dict[str, Any]) -> str:
+    kind = str(asset.get("kind") or "")
+    if kind == "player":
+        return str(asset.get("label") or asset.get("id") or "A player")
+    season, round_no = asset.get("season"), asset.get("round")
+    which = {1: "1st", 2: "2nd"}.get(int(round_no) if str(round_no or "").isdigit() else 0, "")
+    if kind.startswith("pick") and season and which:
+        return f"{season} {which}{' swap' if kind == 'pick_swap' else ''}"
+    return str(asset.get("label") or kind.replace("_", " ") or "An asset")
+
+
+def offer_notice(save: dict[str, Any], offer: dict[str, Any]) -> dict[str, Any]:
+    """The little a live notice shows: who is asking, what you would get and what you would give."""
+    proposal = offer.get("proposal") or {}
+    user = (save.get("meta") or {}).get("user_team_id")
+    sides = (proposal.get("from_team_id"), proposal.get("to_team_id"))
+    gets: list[str] = []
+    gives: list[str] = []
+    partner = None
+    if user in sides:
+        from_user = sides[0] == user
+        partner = sides[1] if from_user else sides[0]
+        # A side's assets are what that side sends away.
+        gives = [_asset_name(a) for a in proposal.get("from_assets" if from_user else "to_assets") or []]
+        gets = [_asset_name(a) for a in proposal.get("to_assets" if from_user else "from_assets") or []]
+    else:
+        from .transactions import trade_team_ids
+        others = sorted(team for team in trade_team_ids(offer) if team != user)
+        partner = others[0] if others else None
+    return {"id": _offer_id(offer), "team_id": partner, "gets": gets, "gives": gives}
+
+
+def start_watching_offers(save: dict[str, Any]) -> None:
+    """Remember the offers already waiting, so only new ones are reported (once per request)."""
+    state = watch_state()
+    if state is not None and "offers" not in state:
+        state["offers"] = {_offer_id(offer) for offer in _pending(save)}
+
+
+def report_new_offers(save: dict[str, Any]) -> None:
+    """Send a progress update when offers have arrived since the last one. Costs nothing on other days."""
+    state = watch_state()
+    if state is None or "offers" not in state:
+        return
+    pending = _pending(save)
+    fresh = [offer for offer in pending if _offer_id(offer) not in state["offers"]]
+    if not fresh:
+        return
+    state["offers"].update(_offer_id(offer) for offer in fresh)
+    try:
+        from .transactions import trade_offer_fingerprint
+
+        notices = [offer_notice(save, offer) for offer in fresh]
+        count = len({trade_offer_fingerprint(offer) for offer in pending})
+    except Exception:
+        return   # a notice that cannot be written must not stop the sim
+    emit_progress(save, "offers", offers=notices, offer_count=count)

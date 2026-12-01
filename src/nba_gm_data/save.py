@@ -30,6 +30,7 @@ from typing import Any, Callable, Iterator
 from .health import add_box_score_fatigue, advance_development, simulate_health
 from .injury_model import injury_phrase
 from .simulation_progress import emit_progress, progress_listener_active, simulation_stop_requested
+from .sim_watch import report_new_offers, start_watching_offers, watch_new_injuries
 from .history_store import HISTORY_KEYS, SaveValidationError, archive_save_history, hydrate_save_history, load_history_records, validate_save_components
 from .save_locking import fsync_directory, save_lock
 from .narrative import (
@@ -2304,6 +2305,7 @@ def advance_save(
     applied_count = 0
     signing_count = 0
     stopped = False
+    start_watching_offers(save)
     if save.get("state", {}).get("phase") in {"play_in", "playoffs"}:
         initialize_postseason(canonical, save, save_path, effective_seed)
         if not stop_before_postseason_games:
@@ -2354,6 +2356,7 @@ def advance_save(
         applied_count += day_result["ai_applied_count"]
         signing_count += day_result["inseason_free_agent_signings"]
         current = through_date
+        report_new_offers(save)
         if simulation_stop_requested() and current < target:
             target = current
             stopped = True
@@ -5633,6 +5636,10 @@ def ensure_game_settings(save: dict[str, Any]) -> dict[str, Any]:
     settings.setdefault("coach_rests_players", False)
     # PLAYERS-AS-PEOPLE: your players speak up (complaints, trade requests). On by default (user, 2026-11-30).
     settings.setdefault("players_speak_up", True)
+    # AFTER-SIM-RECAP: the recap after a week or longer, and the players whose injury stops a sim (sim_watch.py).
+    settings.setdefault("sim_recap", True)
+    settings.setdefault("injury_stop", "starters")
+    settings.setdefault("injury_stop_player_ids", [])
     return settings
 
 
@@ -6387,6 +6394,7 @@ def merge_health_results(save: dict[str, Any], health: dict[str, Any], canonical
     record_rest_decisions(save, health.get("rest_decisions") or [])
     current_states = {state.get("player_id"): state for state in save.get("health_states", [])}
     seen = {event.get("id") for event in save.get("injury_events", [])}
+    added: list[dict[str, Any]] = []
     socialized = set(save.setdefault("socialized_injury_event_ids", []))
     for event in health.get("events", []):
         if event.get("id") not in seen:
@@ -6398,6 +6406,7 @@ def merge_health_results(save: dict[str, Any], health: dict[str, Any], canonical
                 event.setdefault("health_risk", valuation["health_risk"])
             save.setdefault("injury_events", []).append(event)
             seen.add(event.get("id"))
+            added.append(event)
             record_lasting_injury_effect(save, event)
         player = players.get(event.get("player_id"), {})
         player_name = player.get("name") or event.get("player_id") or "A player"
@@ -6439,6 +6448,7 @@ def merge_health_results(save: dict[str, Any], health: dict[str, Any], canonical
     add_return_from_injury_social(save, canonical or {}, previous_states, current_states)
     save["injury_events"] = sorted(save.get("injury_events", []), key=lambda item: item.get("id", ""))
     normalize_user_rotation_for_injuries(save, canonical or {})
+    watch_new_injuries(save, added, players)
 
 
 def normalize_user_rotation_for_injuries(save: dict[str, Any], canonical: dict[str, Any]) -> None:
