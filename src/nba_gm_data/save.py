@@ -7374,6 +7374,10 @@ def process_ai_extensions(
             # Length by age and priority (the production factor this also applies to the salary is not used: the
             # price is his extension price).
             offer = ai_adjust_extension_offer_for_current_season(save, candidate, player, offer, priority)
+            # TEAM-FIT: a team commits short to a player it rates core for now or replaceable.
+            tier_years = TIER_EXTENSION_MAX_YEARS.get(team_importance_tier(save, team_id, player_id) or "")
+            if tier_years and int(offer.get("years") or 1) > tier_years:
+                offer = {**offer, "years": tier_years, "original_contract_years": tier_years}
             # CONTRACT-TERMS: the extension's shape (salary path, final-season option) at the real shares for his price.
             from .contract_ai import EXTENSION_MAX_RAISE
             from .contract_terms import ai_structure
@@ -7524,7 +7528,10 @@ def ai_extension_priority(save: dict[str, Any], candidate: dict[str, Any], playe
     games = max(1, int(record.get("wins") or 0) + int(record.get("losses") or 0))
     win_pct = float(record.get("wins") or 0) / games
     score = 30.0 + minutes * 1.22 + min(13.0, ppg * 0.38) + min(12.0, aav * 0.25)
-    if player.get('id') in save.get('team_plans', {}).get(team_id, {}).get('core_ids', []):
+    tier = team_importance_tier(save, team_id, player.get("id"))
+    if tier is not None:
+        score += TIER_EXTENSION_BONUS.get(tier, 0.0)   # TEAM-FIT: by importance tier, in place of the flat core bonus
+    elif player.get('id') in save.get('team_plans', {}).get(team_id, {}).get('core_ids', []):
         score += 8.0
     if int(stats.get("games") or 0) >= 10 and minutes >= 16:
         expected_ppg = max(4.0, minutes * 0.48)
@@ -11233,6 +11240,32 @@ STAR_RETENTION_MAX_AGE = 33.0
 FRANCHISE_STAR_RANK = 15
 FRANCHISE_STAR_REBUILD_AGE = 31.0
 
+# TEAM-FIT (user 2026-12-01: "Yes, re-signing next"): the team's importance tier for each player (window_projection,
+# stored on its plan by team_planning.refresh_team_plans) decides who it re-signs and extends, and how hard. The
+# star, icon and restricted-player rules above stay first, with their prices; the tier changes the rest:
+# - long-term core and rising pieces are kept whenever the payroll plan allows, the young on longer deals;
+# - core for now is kept on a short deal, except by a rebuilding team once he is 31 or older;
+# - useful pieces keep the ordinary June chance; replaceable players half of it;
+# - extensions: a bonus by tier in place of the flat core bonus, a penalty for replaceable players, and at most two
+#   years for core for now and replaceable players (a new seed-7 save extended six "replaceable" role players for
+#   four or five years before this).
+# Without tiers on the plan (the old window rule, NBA_GM_OLD_WINDOWS=1) everything is as before.
+TIER_RE_SIGNING = True
+TIER_KEEP_ALWAYS = ("long_term_core", "rising")
+TIER_SHORT_DEAL_YEARS = 2            # core for now
+TIER_YOUNG_CORE_MIN_YEARS = 3        # long-term core or rising, 27 or younger
+TIER_REPLACEABLE_KEEP_SHARE = 0.5    # of the ordinary June keep chance
+TIER_EXTENSION_BONUS = {"long_term_core": 12.0, "rising": 10.0, "core_for_now": 4.0, "useful": 0.0,
+                        "replaceable": -12.0}
+TIER_EXTENSION_MAX_YEARS = {"core_for_now": 2, "replaceable": 2}   # extension length by tier (others: the usual rule)
+
+
+def team_importance_tier(save: dict[str, Any], team_id: str | None, player_id: str | None) -> str | None:
+    """The player's importance tier on his team's latest plan, or None (no tiers, or the rule switched off)."""
+    if not TIER_RE_SIGNING or not team_id or not player_id:
+        return None
+    return ((save.get("team_plans") or {}).get(team_id) or {}).get("importance_tiers", {}).get(player_id)
+
 
 def re_signing_order(players: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """A front office settles its stars' contracts first (TRADE-VOLUME-2): stars by market price, then the rest in
@@ -11363,6 +11396,12 @@ def should_ai_retain_expiring_player(save: dict[str, Any], player: dict[str, Any
     # 2028 (he signed with Boston for $18.9M). Real stars re-sign or extend almost without exception.
     if player.get("_star_ask_millions") and age <= STAR_RETENTION_MAX_AGE:
         return True
+    tier = team_importance_tier(save, team_id, player.get("id"))
+    if tier in TIER_KEEP_ALWAYS:
+        return True
+    if tier == "core_for_now":
+        rebuilding = ((save.get("team_plans") or {}).get(team_id) or {}).get("window_phase") == "rebuilding"
+        return not (rebuilding and age >= FRANCHISE_STAR_REBUILD_AGE)
     minutes = display_minutes_projection(player)
     age = float(player.get("age") or 27.0)
     record = save.get("team_records", {}).get(team_id, {})
@@ -11378,6 +11417,8 @@ def should_ai_retain_expiring_player(save: dict[str, Any], player: dict[str, Any
     if minutes < 10:
         threshold -= 0.08
     roll = int(hashlib.sha256(f"{seed}:{season}:{player['id']}:ai_retain_expiring".encode("utf-8")).hexdigest()[:8], 16) / 0xFFFFFFFF
+    if tier == "replaceable":
+        threshold *= TIER_REPLACEABLE_KEEP_SHARE
     if tie["loyal"]:   # COACHES-FREE-AGENTS: a player with roots here usually stays
         return roll < clamp(threshold + LOYAL_KEEP_BONUS, 0.02, 0.84)
     return roll < clamp(threshold, 0.02, 0.72)
@@ -11416,6 +11457,13 @@ def ai_re_signing_contract_terms(save: dict[str, Any], player: dict[str, Any], n
     # added each year (8% of $30M: $30M, $32.4M, $34.8M), not compounded ($34.99M in year three before).
     from .cap_ledger import minimum_salary, raise_schedule, years_of_service as service_years
     salary = max(salary, minimum_salary(next_season, service_years(player, next_season)))
+    # TEAM-FIT: the tier sets how long a deal the team wants: a short one for core for now, a longer one for a young
+    # long-term core player or rising piece.
+    tier = team_importance_tier(save, player.get("team_id"), player.get("id"))
+    if tier == "core_for_now":
+        years = min(years, TIER_SHORT_DEAL_YEARS)
+    elif tier in TIER_KEEP_ALWAYS and age <= 27:
+        years = max(years, TIER_YOUNG_CORE_MIN_YEARS)
     if (player.get("_bird") or {}).get("level") == "early":
         years = max(2, years)
     # CONTRACT-TERMS: the deal's shape (salary path, final-season option) at the real shares for its salary band.

@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 7/7 - core list from the tiers built and tested; at review
+Progress: 7/7 - re-signing and extensions read the tiers; tested; at review
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -333,6 +333,44 @@ position-blind), so a player can't yet be core because nobody else does his job.
 close to his asking price, how many years), and who it will move. The re-signing and extension price code belongs to
 the contract-pricing session (STAR-FA-PRICES: `contract_ai.py`, AI extensions in `save.py`), so this task supplies
 the tier and that code reads it; the trade side (who a team will move) is in this task's files.
+
+## Step 3e built: re-signing and extensions read the tiers (user: "Yes, re-signing next", 2026-12-01)
+
+Each team plan now stores every player's tier (`team_plans[team]["importance_tiers"]`), and June re-signing and
+extensions read it (`save.py`, `team_importance_tier`; `TIER_RE_SIGNING`). The star, franchise-icon and restricted
+free agent rules stay first, with their prices (the contract-pricing work's); the tier changes the rest:
+
+- **June re-signing:** long-term core and rising pieces are kept whenever the payroll plan allows (before: a dice
+  roll on minutes, points, record and age unless a star); core for now is kept, except by a rebuilding team once he
+  is 31 or older; useful pieces keep the ordinary chance; replaceable players get half of it.
+- **Deal length:** core for now at most two years; a long-term core player or rising piece 27 or younger at least
+  three.
+- **Extensions:** a bonus by tier in place of the flat core bonus (long-term core +12, rising +10, core for now +4,
+  useful 0, replaceable -12, on the 0-100 priority), and at most two new years for core-for-now and replaceable
+  players.
+
+Without tiers on the plan (`NBA_GM_OLD_WINDOWS=1`) everything is as before.
+
+**Checks (Azure).**
+- *One June re-signing pass* (the ten-season run's June 10 2027 league, stepped with the hands-off defaults until
+  the market opens): 127 expiring contracts. Kept in June: 6 with tiers against 9 without; the three let go are
+  replaceable (Charles Bassey, Sean Pedulla, Davion Mitchell). No core or rising player changed: Podziemski
+  (long-term core) and Cason Wallace (rising) became restricted free agents (qualifying offers tendered; their teams
+  can match) either way. Egor Dëmin (rising) reached the open market either way: his rookie deal in that run had
+  ended early (the league data runs it to 2028-29), and the June keep did not hold; not traced (most likely the
+  payroll check). Speed: 107 against 110 processor seconds.
+- *Extensions, a new seed-7 save from opening day to January 10:* 22 extensions with tiers against 24 (Daniss
+  Jenkins and Jordan Poole, both replaceable, not extended). Six replaceable role players (Clowney, Jaquez, Jarace
+  Walker, Keldon Johnson, Dort, Okoro) now sign two new years instead of four or five, at about $1M a year more.
+  Speed the same (221.5 against 223.7 processor seconds on the Azure machine).
+
+Not changed: team and player options and qualifying offers (`offseason_decisions.py`) still decide on minutes and
+market value, not the tier.
+
+**Tests (Azure):** the trade, team, contract, free-agency, extension, offseason and foundation modules plus the new
+`tests/test_tier_re_signing.py`, 2,741 tests, all pass after one fix: `test_context_demand_performance` compares team
+plans with a frozen reference copy of the plan refresh (`tests/fixtures/refresh_team_plans_roster_pass.py`), which now
+mirrors the tier continuity rule and the stored tiers.
 
 ## Step 3d built: the AI's core list comes from the tiers (user: "Yes, wire into core list", 2026-12-01)
 

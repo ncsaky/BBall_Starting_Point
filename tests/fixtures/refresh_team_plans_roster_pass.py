@@ -25,8 +25,14 @@ def refresh_team_plans(active, save, stamp):
         previous = plans.get(tid, {})
         candidates = list(state.get('core_candidates') or [])
         old_core = [pid for pid in previous.get('core_ids', []) if owners.get(pid) == tid]
-        # Continuity has slack; a small rating fluctuation cannot erase a core.
-        core = sorted(set(candidates) | {pid for pid in old_core if float(values.get(pid, {}).get('on_court_value') or 0) >= 52})
+        # Continuity has slack; a small rating fluctuation cannot erase a core. (TEAM-FIT, mirrored: with importance
+        # tiers a core player stays while at least a useful piece.)
+        tiers = state.get('importance_tiers') or {}
+        if tiers:
+            kept = {pid for pid in old_core if tiers.get(pid) in CORE_KEEP_TIERS}
+        else:
+            kept = {pid for pid in old_core if float(values.get(pid, {}).get('on_court_value') or 0) >= 52}
+        core = sorted(set(candidates) | kept)
         acquired = max(acquisition_date(context, tid, core, values), previous.get('major_acquisition_date', ''))
         until = previous.get('commit_until')
         if not previous:
@@ -69,6 +75,7 @@ def refresh_team_plans(active, save, stamp):
                     + float(values.get(pid, {}).get('health_risk') or 0)*.15
                     - float(values.get(pid, {}).get('on_court_value') or 0)*.12, pid))
         entry = {'version': VERSION, 'reviewed_on': stamp, 'core_ids': core,
+                 'importance_tiers': dict(state.get('importance_tiers') or {}),   # TEAM-FIT, mirrored
                  'window_phase': phase, 'league_rank': state.get('league_rank'),
                  'contender_index': state.get('contender_index'), 'window_trend': state.get('window_trend'),
                  'commit_until': until, 'major_acquisition_date': acquired,

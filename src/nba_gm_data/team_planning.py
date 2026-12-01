@@ -532,6 +532,8 @@ def refresh_team_plans(active, save, stamp):
                     + float(values.get(pid, {}).get('health_risk') or 0)*.15
                     - float(values.get(pid, {}).get('on_court_value') or 0)*.12, pid))
         entry = {'version': VERSION, 'reviewed_on': stamp, 'core_ids': core,
+                 # TEAM-FIT: each player's importance tier, read by June re-signing and extensions (save.py).
+                 'importance_tiers': dict(state.get('importance_tiers') or {}),
                  'window_phase': phase, 'league_rank': state.get('league_rank'),
                  'contender_index': state.get('contender_index'), 'window_trend': state.get('window_trend'),
                  'commit_until': until, 'major_acquisition_date': acquired,
