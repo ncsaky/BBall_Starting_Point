@@ -3032,7 +3032,7 @@ def finish_draft_phase(canonical: dict[str, Any], save_path: Path, year: str) ->
         state["status"] = "completed"
     from .offseason_calendar import offseason_dates
     advance_lifecycle_to(canonical, save, offseason_dates(int(year))["after_draft"], int(save.get("meta", {}).get("seed", 1)))
-    prepare_free_agency_pool(canonical, save)
+    prepare_free_agency_pool(canonical, save, save_path)
     write_save(save_path, save)
 
 
@@ -5067,7 +5067,7 @@ def free_agency_room(canonical: dict[str, Any], save_path: Path, user_team: str,
 def initialize_free_agency_market(canonical: dict[str, Any], save_path: Path, user_team: str, seed: int) -> dict[str, Any]:
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     before_pool = tuple(save.get("free_agent_player_ids") or [])
-    prepare_free_agency_pool(canonical, save)
+    prepare_free_agency_pool(canonical, save, save_path)
     changed = before_pool != tuple(save.get("free_agent_player_ids") or [])
     season = save.get("meta", {}).get("season") or CANONICAL_SEASON
     state = save.get("free_agency_state") or {}

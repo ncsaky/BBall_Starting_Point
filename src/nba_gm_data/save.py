@@ -2733,7 +2733,7 @@ def advance_save_day(
         from .offseason_decisions import decide_rookie_options
         decide_rookie_options(canonical, save, target)
     if save["state"]["phase"] in {"re_signing", "free_agency"}:
-        prepare_free_agency_pool(canonical, save)
+        prepare_free_agency_pool(canonical, save, save_path)
     elif save["state"]["phase"] in {"preseason", "regular_season", "training_camp"}:
         # The day's lifecycle state already reflects every roster move so far (games, health and development
         # do not move players), so it can answer "is any roster short?" without a full rebuild.
@@ -5066,7 +5066,7 @@ def complete_offseason_and_rollover(
         upsert_by_id(save, "year_reviews", review)
     next_start = season_start_year(current_season) + 1
     next_label = season_label_from_start(next_start)
-    offseason_changes = apply_offseason_roster_transitions(canonical, save, current_season, next_label, seed)
+    offseason_changes = apply_offseason_roster_transitions(canonical, save, current_season, next_label, seed, save_path)
     generated = generate_future_schedule(root, next_label, next_start)
     mark_national_tv_safely(generated, canonical, save)
     save.setdefault("season_schedules", {})[next_label] = generated
@@ -10343,7 +10343,8 @@ def own_first_round_slots(save: dict[str, Any]) -> dict[str, dict[str, int]]:
     return history
 
 
-def apply_offseason_roster_transitions(canonical: dict[str, Any], save: dict[str, Any], current_season: str, next_season: str, seed: int) -> dict[str, Any]:
+def apply_offseason_roster_transitions(canonical: dict[str, Any], save: dict[str, Any], current_season: str, next_season: str, seed: int,
+                                       save_path: str | Path | None = None) -> dict[str, Any]:
     record_season(save)   # COACHES-FREE-AGENTS: who played where and who won, before this season's stats reset
     active = canonical_with_save(canonical, save)
     players = {player["id"]: player for player in active.get("players", [])}
@@ -10400,6 +10401,8 @@ def apply_offseason_roster_transitions(canonical: dict[str, Any], save: dict[str
     league_exits = archive_excess_free_agents(canonical, save, current_season, next_season, seed)
     if retired_this_offseason:
         record_offseason_retirements(save, current_season, next_season, players, retired_this_offseason)
+    remember_careers(save, players, current_season, next_season, retired_this_offseason, save_path,
+                     left_ids=[row["player_id"] for row in league_exits])
     if expired or retired_this_offseason or signed or league_exits:
         add_news(
             save,
@@ -10870,7 +10873,7 @@ def next_season_age(player: dict[str, Any]) -> float | None:
         return None
 
 
-def prepare_free_agency_pool(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, Any]:
+def prepare_free_agency_pool(canonical: dict[str, Any], save: dict[str, Any], save_path: str | Path | None = None) -> dict[str, Any]:
     current_season = save.get("meta", {}).get("season") or CANONICAL_SEASON
     clean_free_agency_state(save, current_season)
     if current_season in set(save.get("free_agency_prepared_seasons", [])):
@@ -10878,7 +10881,7 @@ def prepare_free_agency_pool(canonical: dict[str, Any], save: dict[str, Any]) ->
     seed = int(save.get("meta", {}).get("seed") or 1)
     next_season = season_label_from_start(season_start_year(current_season) + 1)
     record_season(save)   # COACHES-FREE-AGENTS: who played where and who won, before any re-signing decision
-    retirement_count = prepare_offseason_retirements(canonical, save, current_season, next_season, seed)
+    retirement_count = prepare_offseason_retirements(canonical, save, current_season, next_season, seed, save_path)
     # FA-REAL slice 2: options for next season are decided first (players decide theirs, AI teams theirs; the user's
     # wait for the user), so a player who opts out is a free agent like any expiring contract.
     from .offseason_decisions import decide_veteran_options, prepare_qualifying_offers
@@ -10963,7 +10966,8 @@ def record_offseason_retirements(save: dict[str, Any], current_season: str, next
     add_news(save, "retirement", f"Retirement report: {names or len(rows)} player(s) retired.", date_value=report["date"])
 
 
-def prepare_offseason_retirements(canonical: dict[str, Any], save: dict[str, Any], current_season: str, next_season: str, seed: int) -> int:
+def prepare_offseason_retirements(canonical: dict[str, Any], save: dict[str, Any], current_season: str, next_season: str, seed: int,
+                                  save_path: str | Path | None = None) -> int:
     active = canonical_with_save(canonical, save)
     players = {player["id"]: player for player in active.get("players", [])}
     contracts_by_player = {contract.get("player_id"): contract for contract in active.get("contracts", [])}
@@ -10983,6 +10987,7 @@ def prepare_offseason_retirements(canonical: dict[str, Any], save: dict[str, Any
         retired_this_offseason.append(player_id)
     if not retired_this_offseason:
         save["retired_player_ids"] = sorted(retired)
+        remember_careers(save, players, current_season, next_season, [], save_path)
         return 0
     save["retired_player_ids"] = sorted(retired)
     save["free_agent_player_ids"] = [
@@ -10990,8 +10995,20 @@ def prepare_offseason_retirements(canonical: dict[str, Any], save: dict[str, Any
         if player_id not in retired
     ]
     record_offseason_retirements(save, current_season, next_season, players, retired_this_offseason)
+    remember_careers(save, players, current_season, next_season, retired_this_offseason, save_path)
     clean_free_agency_state(save, current_season)
     return len(retired_this_offseason)
+
+
+def remember_careers(save: dict[str, Any], players: dict[str, dict[str, Any]], current_season: str, next_season: str,
+                     retired_ids: list[str], save_path: str | Path | None = None, *, left_ids: list[str] | None = None) -> None:
+    """HALL-OF-FAME: keep the careers of this summer's retirees (send-offs for the great ones), then induct the
+    summer's Hall of Fame class. Reads stored seasons only; calling it again changes nothing."""
+    from .hall_of_fame import record_departures, summer
+    date_value = f"{season_start_year(next_season)}-07-01"
+    if left_ids:
+        record_departures(save, players, list(left_ids), current_season, save_path, retired=False, date_value=date_value)
+    summer(save, players, list(retired_ids), current_season, save_path, date_value=date_value)
 
 
 def archive_excess_free_agents(

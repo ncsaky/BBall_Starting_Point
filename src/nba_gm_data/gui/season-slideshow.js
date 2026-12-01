@@ -5,9 +5,9 @@
 (function () {
   "use strict";
 
-  const KIND_LABEL = {recap: "YEAR-END RECAP", outlook: "PRESEASON OUTLOOK"};
-  const SKIP_LABEL = {recap: "Skip recap", outlook: "Skip outlook"};
-  const KIND_TITLE = {recap: "Year-End Recap", outlook: "Preseason Outlook"};
+  const KIND_LABEL = {recap: "YEAR-END RECAP", outlook: "PRESEASON OUTLOOK", farewell: "FAREWELLS"};
+  const SKIP_LABEL = {recap: "Skip recap", outlook: "Skip outlook", farewell: "Close"};
+  const KIND_TITLE = {recap: "Year-End Recap", outlook: "Preseason Outlook", farewell: "Farewells"};
   const show = {open: false, data: null, index: 0, returnFocus: null, root: null, viewAll: null};
 
   const esc = (value) => (typeof escapeHtml === "function" ? escapeHtml(value) : String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])));
@@ -223,6 +223,13 @@
         ${c ? `${playerCell(c, esc(c.team?.name || ""))}<p class="ss-muted">${esc(c.detail)}</p>` : `<p class="ss-muted">No head coach met this award's rules this season.</p>`}
         <p class="ss-criteria">${esc(slide.coach_criteria)}</p></div></section>`;
       return coach + (slide.teams || []).map((group) => awardTeams(group.rows, group.criteria)).join("");
+    },
+    // HALL-OF-FAME: the summer's class (recap) and one retiring great (the Farewells), drawn by send-off.js.
+    hall_of_fame(slide) {
+      return `<div class="ss-hall" style="--ss-hall-count:${Math.max(1, (slide.members || []).length)}">${(slide.members || []).map((row) => window.SendOff?.plaque(row, {button: false, tall: true}) || "").join("")}</div>`;
+    },
+    send_off(slide) {
+      return window.SendOff?.card(slide) || "";
     },
     leaders(slide) {
       return `<div class="ss-grid">${(slide.categories || []).map((cat) => table([
