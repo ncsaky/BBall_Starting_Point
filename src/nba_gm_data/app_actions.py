@@ -1034,7 +1034,14 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
     if action == "season_slideshow_seen":
         return season_slideshow_seen_action(canonical, save_path, payload)
     if action == "advance_save":
-        return advance_action(root, canonical, save_path, payload)
+        # PLAYERS-AS-PEOPLE slice 4: the game's own sim buttons say "interactive"; they stop for a trade request that
+        # has no answer yet (scripts and scorecards don't, so a hands-off team is never held up).
+        from .player_people import stop_for_requests, stop_for_requests_reset
+        token = stop_for_requests(bool(payload.get("interactive")))
+        try:
+            return advance_action(root, canonical, save_path, payload)
+        finally:
+            stop_for_requests_reset(token)
     if action == "sim_recap":
         return sim_recap_action(canonical, save_path, payload)
     if action == "process_ai_actions":

@@ -136,6 +136,9 @@ def record_season_payrolls(save: dict[str, Any], canonical: dict[str, Any]) -> d
         payroll = tx.team_salary_total_for_season(active, team["id"], season)
         if payroll is None:
             continue
+        # PLAYERS-AS-PEOPLE slice 4: pay docked for a suspension or a holdout comes off the payroll the tax is on.
+        from .player_talks import docked_total
+        payroll = float(payroll) - docked_total(save, team_id=team["id"], season=season)
         rows[team["id"]] = {"payroll": round(float(payroll)), "tax_line": line, "taxed": float(payroll) > line}
     history[season] = rows
     payouts = save.setdefault("luxury_tax_payouts", {})

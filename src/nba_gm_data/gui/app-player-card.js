@@ -1055,7 +1055,7 @@ async function advanceFreeAgency(mode) {
 }
 
 async function freeAgencyAdvanceStage() {
-  const result = await action("advance_save", { ...savePayload(), next_event: true, seed: 7 });
+  const result = await action("advance_save", { ...savePayload(), next_event: true, seed: 7, interactive: true });
   state.home = result.home;
   clearViewCaches();
   applyPhaseRouting();

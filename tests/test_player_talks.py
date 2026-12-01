@@ -170,8 +170,9 @@ class TradeRequestTests(PlayerTalkTests):
         super().setUp()
         import nba_gm_data.player_people as pp
         from unittest import mock
-        self.egos = {}
-        patcher = mock.patch.object(pp, "personality", lambda pid: {"voice": "ordinary", "ego": self.egos.get(pid, "ordinary"),
+        self.egos, self.voices = {}, {}
+        patcher = mock.patch.object(pp, "personality", lambda pid: {"voice": self.voices.get(pid, "ordinary"),
+                                                                    "ego": self.egos.get(pid, "ordinary"),
                                                                     "hand_set": False, "reputation": ""})
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -237,7 +238,7 @@ class TradeRequestTests(PlayerTalkTests):
                          ("holdout", 5, "refusing to play: wants a trade"))
         self.assertEqual(room["note"], "He is refusing to play: 5 more games.")
         self.assertIsNone(room["fair"])
-        self.assertEqual([o["key"] for o in room["options"]], ["suspend"])
+        self.assertEqual([o["key"] for o in room["options"]], ["agree", "dock", "suspend"])   # a change of mind stays open
         self.assertEqual(self.save["player_people"]["ladder"]["a"]["public"], True)
         # A month as a distraction: the team pays, and he sits again once the stretch is over.
         self.save["health_states"][0]["user_rest"]["games_left"] = 0
@@ -250,7 +251,64 @@ class TradeRequestTests(PlayerTalkTests):
         self.assertEqual(room["note"], "Suspended: 7 more games.")
         self.assertEqual(self.save["team_morale"]["t_me"]["overall"], 58.0)
         self.assertIn("Cleveland suspends A for 7 games.", [n["headline"] for n in self.save["news_items"]])
-        self.assertEqual(self.month("2027-02-01"), [])                     # no drain while suspended
+        # A quieter player comes back after it: no more refusing, no more drain.
+        self.assertEqual(room["thread"][-1], {"who": "him", "text": "Fine. I'll play until you find a deal.",
+                                              "date": "2027-01-01", "stage": "wants_out"})
+        self.assertNotIn("toxic", self.save["player_people"]["ladder"]["a"])
+        self.save["health_states"][0]["user_rest"]["games_left"] = 0
+        self.assertEqual(self.month("2027-02-01"), [])
+
+    def test_an_outspoken_player_digs_in_after_a_suspension(self):
+        self.egos["a"], self.voices["a"] = "difficult", "outspoken"
+        self.answer("refuse")
+        room = self.answer("suspend")
+        self.assertEqual(room["thread"][-1]["text"], "This changes nothing. Trade me.")
+        self.assertTrue(self.save["player_people"]["ladder"]["a"]["toxic"])
+        self.save["health_states"][0]["user_rest"]["games_left"] = 0     # the suspension is over
+        self.assertEqual(self.month("2027-01-01"), [{"player_id": "a", "event": "holdout"}])
+        self.assertEqual(self.rest()["kind"], "holdout")
+
+    def test_the_most_difficult_holds_out_until_traded_or_you_agree(self):
+        self.egos["a"], self.voices["a"] = "difficult", "outspoken"
+        self.save["player_morale"]["a"]["overall"] = 35.0
+        room = self.answer("refuse")
+        self.assertEqual((self.rest()["games_left"], room["note"]), (82, "He is refusing to play until he is traded."))
+        self.assertIn("A says he will not play for Cleveland again.", [n["headline"] for n in self.save["news_items"]])
+        room = self.answer("agree")                                         # the situation changes
+        self.assertIsNone(self.rest())
+        self.assertNotIn("toxic", self.save["player_people"]["ladder"]["a"])
+        self.assertIn("You agreed to trade him by February 5", room["promises"])
+
+    def test_a_suspension_and_a_holdout_dock_his_pay_and_the_tax_payroll(self):
+        from unittest import mock
+        self.egos["a"] = "difficult"
+        with mock.patch.object(self.pt, "_season_salary", lambda canonical, pid: 33_000_000.0):
+            self.answer("refuse")
+            self.answer("dock")                                             # the 5 games he is sitting out
+            self.assertEqual(self.pt.docked_total(self.save, "a"), round(33_000_000 / 110) * 5)
+            self.answer("suspend")
+        expected = round(33_000_000 / 110 * 5) + round(33_000_000 / 110 * 7)
+        self.assertAlmostEqual(self.pt.docked_total(self.save, team_id="t_me", season="2026-27"), expected, delta=2)
+        self.assertEqual(self.pt.docked_total(self.save, team_id="t_me", season="2027-28"), 0.0)
+        self.assertIn("Pay docked so far: $3.6M.", self.room()["note"])
+
+    def test_a_request_must_be_answered_before_the_game_goes_on(self):
+        from nba_gm_data.save import PlayerRequestWaiting, guard_required_phase_actions, pending_counts
+        self.save["player_people"]["ladder"]["a"]["name"] = "A Player"
+        self.save["meta"]["season"] = "2026-27"
+        self.save["state"]["phase"] = "regular_season"
+        self.assertEqual(self.pt.unanswered_requests(self.save), [("a", "A Player")])
+        self.assertEqual(pending_counts(self.save)["trade_requests"], 1)
+        guard_required_phase_actions(self.save, "2026-12-10", "2026-12-11")      # scripts: never held up
+        token = self.pp.stop_for_requests(True)
+        try:
+            with self.assertRaisesRegex(PlayerRequestWaiting, "A Player has asked to be traded. Answer him"):
+                guard_required_phase_actions(self.save, "2026-12-10", "2026-12-11")
+            self.answer("refuse")
+            guard_required_phase_actions(self.save, "2026-12-10", "2026-12-11")
+        finally:
+            self.pp.stop_for_requests_reset(token)
+        self.assertEqual(pending_counts(self.save)["trade_requests"], 0)
 
     def test_buyers_pay_a_little_less_for_a_player_who_asked_out(self):
         self.assertEqual(self.pp.asked_out_marks(self.save), {})             # private: nobody knows

@@ -500,7 +500,8 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
             budget -= 1
         row, target = move["row"], move["to"]
         voiced = "coach" if move["coach"] else move["concern"]
-        row.update(stage=target, months=0, since=day, concern=move["concern"], voiced=voiced)
+        row.update(stage=target, months=0, since=day, concern=move["concern"], voiced=voiced,
+                   name=move["player"].get("name"))
         # A complaint is public; a trade request starts private (it goes public on its date), unless he skipped ahead.
         row["public"] = True if target == "unhappy" else bool(move["skipped"]) if target == "wants_out" else False
         if target == "wants_out":
@@ -592,3 +593,23 @@ def asked_out_marks(save: Mapping[str, Any]) -> dict[str, str]:
 def asked_out_discount(canonical: Mapping[str, Any], player_id: str) -> float:
     mark = (canonical.get("people_asked_out") or {}).get(str(player_id))
     return TOXIC_DISCOUNT if mark == "toxic" else ASKED_OUT_DISCOUNT if mark == "public" else 0.0
+
+
+# ------------------------------------------------------------------------- a trade request must be answered (slice 4)
+# The game's own sim buttons ask the engine to stop for an unanswered trade request (app_actions.advance_action, the
+# "interactive" flag the GUI sends); scripted seasons and the scorecards do not, so a hands-off team is never held up.
+import contextvars as _contextvars
+
+_STOP_FOR_REQUESTS: _contextvars.ContextVar[bool] = _contextvars.ContextVar("stop_for_player_requests", default=False)
+
+
+def stopping_for_requests() -> bool:
+    return _STOP_FOR_REQUESTS.get()
+
+
+def stop_for_requests(on: bool = True) -> _contextvars.Token:
+    return _STOP_FOR_REQUESTS.set(bool(on))
+
+
+def stop_for_requests_reset(token: _contextvars.Token) -> None:
+    _STOP_FOR_REQUESTS.reset(token)

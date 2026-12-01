@@ -2329,9 +2329,10 @@ def advance_save(
         through_date = next_date_str(current, 1)
         try:
             guard_required_phase_actions(save, current, through_date)
-        except RosterMinimumRequired:
+        except (RosterMinimumRequired, PlayerRequestWaiting):
             # FA-REAL slice 4: the user's roster fell below the minimum during this advance (the two-week grace for a
             # 13th man ran out): stop here, keeping the days already played, for the user to sign someone.
+            # PLAYERS-AS-PEOPLE slice 4: likewise when one of the user's players has just asked to be traded.
             if current == from_date:
                 raise
             target = current
@@ -5800,6 +5801,11 @@ class RosterMinimumRequired(ValueError):
     """The user's team is below the roster minimum (FA-REAL slice 4); games wait for a signing."""
 
 
+class PlayerRequestWaiting(ValueError):
+    """One of the user's players has asked to be traded and has no answer yet (PLAYERS-AS-PEOPLE slice 4): the game's
+    own sim stops until the user answers him or his agent."""
+
+
 def refresh_user_roster_minimum(canonical: dict[str, Any], save: dict[str, Any]) -> None:
     team_id = (save.get("meta") or {}).get("user_team_id")
     if not team_id or not is_league_save(save):
@@ -5836,6 +5842,15 @@ def guard_required_phase_actions(save: dict[str, Any], current: str, target: str
             f"Your team has {short.get('count')} players; teams must carry {short.get('minimum')} (13 for up to two "
             "weeks). Sign a free agent, or let your assistant fill the roster with minimum contracts."
         )
+    from .player_people import stopping_for_requests
+    if target > current and stopping_for_requests():
+        from .player_talks import unanswered_requests
+        waiting = unanswered_requests(save)
+        if waiting:
+            names = " and ".join(name for _pid, name in waiting[:2])
+            raise PlayerRequestWaiting(f"{names} {'has' if len(waiting) == 1 else 'have'} asked to be traded. "
+                                       "Answer him before going on." if len(waiting) == 1 else
+                                       f"{names} have asked to be traded. Answer them before going on.")
     if current < playoff_gate <= target:
         state = save.get("playoff_state") or {}
         if phase in {"play_in", "playoffs"} and state.get("status") != "completed":
@@ -8907,6 +8922,11 @@ def add_month(value: date) -> date:
     return date(value.year, value.month + 1, 1)
 
 
+def _people_unanswered(save: dict[str, Any]) -> list[tuple[str, str]]:
+    from .player_talks import unanswered_requests
+    return unanswered_requests(save)
+
+
 def pending_counts(save: dict[str, Any]) -> dict[str, int]:
     from .transactions import trade_offer_fingerprint
 
@@ -8923,6 +8943,8 @@ def pending_counts(save: dict[str, Any]) -> dict[str, int]:
         "cutdowns": len(save.get("pending_roster_cutdowns", [])),
         # FA-REAL slice 4: the user's team below the roster minimum (games wait; the roster window offers a fill).
         "roster_minimum": int(bool((save.get("pending_roster_minimum") or {}).get("blocking"))),
+        # PLAYERS-AS-PEOPLE slice 4: trade requests waiting for an answer (the sim stops for them).
+        "trade_requests": len(_people_unanswered(save)),
         "ai_actions": len([item for item in save.get("pending_ai_actions", []) if ai_action_is_visible(item)]),
     }
 
