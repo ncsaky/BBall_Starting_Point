@@ -6,7 +6,8 @@ full detail; this page is the short version to come back to. Update it when a ch
 **TL;DR** (updated the morning of 2026-12-01, after the overnight run)
 - Merged overnight: free-agent prices and cap-room planning, players as people part 3, Hall of Fame with send-offs and
   arena banners, four small fixes, the owner/job/reputation build (Stage 2 only), and trade talks as a conversation.
-- Also merged: the Player Development graph (young players' real growth). Also merged: Stage 2 later-season star lines. Still finishing: team fit (full suite).
+- Also merged: the Player Development graph (young players' real growth). Also merged: Stage 2 later-season star lines, and team fit (AI teams judge fit by basketball,
+  keep franchise icons, take their window labels from projected strength, and build their core from importance tiers).
 - Players as people part 4 merged in the morning. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
@@ -14,7 +15,7 @@ full detail; this page is the short version to come back to. Update it when a ch
 
 | What | State |
 |---|---|
-| Team fit that reads basketball, not just age | Built and reviewed; full suite running on Azure ("Session recovery" chat merges it on pass) |
+| Nothing | Everything from the overnight run is merged; the rest waits on your answers below |
 
 ## 2. Waiting on you
 
@@ -30,6 +31,8 @@ full detail; this page is the short version to come back to. Update it when a ch
    (`output/parked-work-2026-11-30/`, branch `claude/infallible-kowalevski-9641a3`)
 6. **Stage 2 fix order** after the star lines: the squeezed league and blowouts, the injury count, the MVP vote,
    later-season minutes, memory (`tasks/ten-season-s2.md`).
+7. **Team importance tiers:** your judgement on the tiers table (who each team counts as core, rising, useful or
+   replaceable; `scripts/importance_tiers_table.py`). The AI's core list now uses it; re-signing decisions are next.
 
 ## 3. Up next (agreed 2026-11-29)
 
