@@ -30,7 +30,7 @@ ROUND_WORDS = {"lottery": "Missed the playoffs", "play_in": "Lost in the play-in
                "conference_semifinals": "Lost in the second round", "conference_finals": "Lost in the conference finals",
                "finals": "Lost in the Finals", "champion": "Won the title"}
 PHASE_WORDS = {"peak": "contending", "entering": "on the rise", "exiting": "past its peak", "rebuilding": "rebuilding"}
-AWARD_ORDER = ["MVP", "FMVP", "DPOY", "ROTY", "SMOY", "MIP"]
+AWARD_ORDER = ["MVP", "FMVP", "DPOY", "ROTY", "SMOY", "MIP", "COY"]
 INJURY_SLIDE_MIN_GAMES = 20
 REGULAR_SEASON_START = "10-21"
 
@@ -245,6 +245,7 @@ def build_year_end_recap(canonical: dict[str, Any], save: dict[str, Any], save_p
         _safe(lambda: recap_champion_slide(context), "champion", "Champion"),
         _safe(lambda: recap_standings_slide(context), "standings", "Final standings"),
         _safe(lambda: recap_awards_slide(context), "awards", "Awards"),
+        _safe(lambda: recap_more_awards_slide(context), "more_awards", "Coach of the Year, All-Defense and All-Rookie"),
         _safe(lambda: recap_leaders_slide(context), "leaders", "League leaders"),
         _safe(lambda: recap_your_season_slide(context), "your_season", "Your season"),
         _safe(lambda: recap_trades_slide(context), "trades", "Biggest trades"),
@@ -331,18 +332,51 @@ def recap_awards_slide(ctx: dict[str, Any]) -> dict[str, Any]:
         else:
             singles.append({"award": code, "label": AWARD_LABELS[code], "criteria": AWARD_CRITERIA[code], "player": None,
                             "detail": "No player met this award's rules this season."})
-    all_nba = []
-    for team_no in (1, 2, 3):
-        members = sorted((item for item in rows if item.get("award") == f"ALL_NBA_{team_no}"), key=lambda item: int(item.get("vote_rank") or 0))
-        all_nba.append({"label": AWARD_LABELS[f"ALL_NBA_{team_no}"], "players": [
-            {**_player_ref(ctx["active"], item["player_id"], item.get("player_name")), "team_abbrev": item.get("team_abbrev"),
-             "stat_line": item.get("stat_line")} for item in members]})
+    all_nba = award_team_rows(ctx, rows, "ALL_NBA", 3)
     return {"key": "awards", "title": "Awards", "kicker": f"{ctx['season']} season awards", "awards": singles,
             "all_nba": all_nba, "all_nba_criteria": AWARD_CRITERIA["ALL_NBA"],
             "note": "Season awards need 65 games of 20+ minutes (two games of 15-20 minutes also count); Rookie of the Year is exempt, as in the real rule."}
 
 
+def award_team_rows(ctx: dict[str, Any], rows: list[dict[str, Any]], prefix: str, team_count: int) -> list[dict[str, Any]]:
+    """An award's teams of five (All-NBA, All-Defensive, All-Rookie), each in vote order."""
+    from .save import AWARD_LABELS
+
+    out = []
+    for team_no in range(1, team_count + 1):
+        code = f"{prefix}_{team_no}"
+        members = sorted((item for item in rows if item.get("award") == code), key=lambda item: int(item.get("vote_rank") or 0))
+        out.append({"label": AWARD_LABELS[code], "players": [
+            {**_player_ref(ctx["active"], item["player_id"], item.get("player_name")), "team_abbrev": item.get("team_abbrev"),
+             "stat_line": item.get("stat_line")} for item in members]})
+    return out
+
+
+def recap_more_awards_slide(ctx: dict[str, Any]) -> dict[str, Any]:
+    """MISSING-AWARDS: Coach of the Year, the All-Defensive teams and the All-Rookie teams."""
+    from .save import AWARD_CRITERIA, AWARD_LABELS
+
+    rows = [row for row in ctx["save"].get("league_awards") or [] if row.get("season") == ctx["season"]]
+    coach_row = next((item for item in rows if item.get("award") == "COY"), None)
+    coach = None
+    if coach_row:
+        coach = {"name": coach_row.get("coach_name"), "headshot_url": coach_row.get("coach_headshot_url"),
+                 "team": _team_ref(ctx["teams"], coach_row.get("team_id")), "detail": award_detail(coach_row)}
+    return {"key": "more_awards", "title": "More awards", "kicker": f"{ctx['season']} season awards",
+            "coach": coach, "coach_label": AWARD_LABELS["COY"], "coach_criteria": AWARD_CRITERIA["COY"],
+            "teams": [{"criteria": AWARD_CRITERIA["ALL_DEF"], "rows": award_team_rows(ctx, rows, "ALL_DEF", 2)},
+                      {"criteria": AWARD_CRITERIA["ALL_ROOKIE"], "rows": award_team_rows(ctx, rows, "ALL_ROOKIE", 2)}],
+            "note": "No positions on either team, as in the real vote since 2024."}
+
+
 def award_detail(row: dict[str, Any]) -> str:
+    if row.get("award") == "COY" and row.get("wins") is not None:
+        gap = float(row.get("wins_above_expected") or 0)
+        text = (f"{row['wins']}-{row['losses']}: {abs(gap):.0f} wins per 82 games {'above' if gap >= 0 else 'below'} "
+                f"the {float(row.get('expected_wins') or 0):.0f} expected of his roster")
+        if row.get("previous_wins") is not None:
+            text += f", after {float(row['previous_wins']):.0f} wins per 82 last season"
+        return text + "."
     if row.get("award") == "SMOY":
         if row.get("bench_basis") == "starts":
             return f"Off the bench in {row.get('bench_games')} games, started {row.get('top_minutes_games')}."
@@ -1019,6 +1053,7 @@ def _leader_line(totals: dict[str, Any]) -> dict[str, Any]:
 
 def outlook_leaders_slide(ctx: dict[str, Any]) -> dict[str, Any]:
     from .save import AWARD_LABELS
+    from .staff_lifecycle import staff_person_id
 
     active, last, teams = ctx["active"], ctx["last"], ctx["teams"]
     players = {row["id"]: row for row in active.get("players", [])}
@@ -1046,8 +1081,16 @@ def outlook_leaders_slide(ctx: dict[str, Any]) -> dict[str, Any]:
             categories.append({"stat": key, "label": label,
                                "rows": [{"player_id": row["player_id"], "name": row["name"], "team_abbrev": row["team_abbrev"], "per_game": row[key],
                                          "now": row["now"]} for row in ranked[:OUTLOOK_LEADER_ROWS]]})
-    winners = [{"label": AWARD_LABELS.get(row.get("award"), row.get("award")), "name": row.get("player_name"),
-                "then": row.get("team_abbrev"), "now": now(row.get("player_id"))}
+    coaches = {staff_person_id(slot): slot for slot in ctx["save"].get("staff_slots") or [] if slot.get("slot") == "head_coach" and slot.get("id")}
+
+    def coach_now(coach_id: str | None) -> dict[str, Any]:
+        slot = coaches.get(coach_id or "")
+        return {"team": _team_ref(teams, slot.get("team_id"))} if slot else {"team": None, "status": "No longer a head coach"}
+
+    winners = [{"label": AWARD_LABELS.get(row.get("award"), row.get("award")),
+                "name": row.get("coach_name") if row.get("award") == "COY" else row.get("player_name"),
+                "then": row.get("team_abbrev"),
+                "now": coach_now(row.get("coach_id")) if row.get("award") == "COY" else now(row.get("player_id"))}
                for row in sorted(last["awards"], key=lambda item: AWARD_ORDER.index(item["award"]) if item.get("award") in AWARD_ORDER else 99)
                if row.get("award") in AWARD_ORDER]
     return {"key": "leaders_revisited", "title": "Last season's leaders", "kicker": f"Where the {last['season']} leaders play now",

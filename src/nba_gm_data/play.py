@@ -2910,7 +2910,7 @@ def print_offseason_reports(canonical: dict[str, Any], save_path: Path, user_tea
         for award in [item for item in awards if item.get("season") == latest_season]:
             line = award.get("stat_line") or {}
             print(
-                f"  {award.get('award'):<4} {str(award.get('player_name') or '-'):<24} "
+                f"  {award.get('award'):<4} {str(award.get('player_name') or award.get('coach_name') or '-'):<24} "
                 f"{award.get('team_abbrev') or '-':<3}  "
                 f"{float(line.get('pts') or 0):>4.1f}p {float(line.get('reb') or 0):>4.1f}r {float(line.get('ast') or 0):>4.1f}a"
             )

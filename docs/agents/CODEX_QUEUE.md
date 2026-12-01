@@ -1,5 +1,166 @@
 # Codex task queue
 
+Sections from before 2026-12-01 are historical and may be done or stale: check the board before pasting any of them.
+
+## Ready now (2026-12-01): four bounded fixes (one fresh chat each)
+
+Paste one `###` section into a fresh Codex chat. Each starts from `main` in its own git worktree. Suggested settings for all four: GPT-6.2 Sol, Medium (High for AI-CONTRACT-OPTIONS). They touch different files, so they can run in parallel, but only two heavy test runs at once on the laptop.
+
+### AI-CONTRACT-OPTIONS: check that AI teams and players really decide their contract options, and fix what is missing
+
+Paste into a fresh Codex chat (own worktree from `main`):
+
+```
+Read AGENTS.md and docs/agents/BOARD.md first. Add a row "AI-CONTRACT-OPTIONS" to the board's in-flight table (or update the one that exists) and keep docs/agents/tasks/ai-contract-options.md with the objective, boundaries and a "resume state" section. Near its top keep one line "Progress: N/M - what you are doing now" (set M when you plan the task) and update it at each step.
+
+OBJECTIVE (plain words)
+The board lists "AI never decides player and team options" as a known problem. In real basketball, the last year of a contract can be an option: a PLAYER option (he chooses to stay or leave for free agency) or a TEAM option (the club chooses to keep him or let him go). In this game, no AI-controlled team or player should ever leave an option undecided or silently keep a stale option year. Make sure every option on every non-user contract is decided at the right time, with real-basketball logic, and recorded so the screens and cap math agree.
+
+WHAT I FOUND (read-only, from main; verify it, do not trust it blindly)
+- The decision machinery already exists in src/nba_gm_data/offseason_decisions.py (written in FA-REAL slice 2, report docs/agents/tasks/fa-real-slice2.md). decide_veteran_options(canonical, save, next_season) decides every player option / early-termination option (by the player: decide_player_option) and every AI team's veteran team option (decide_team_option_ai) for the coming season. It is called from save.py prepare_free_agency_pool (about line 10725) when the offseason opens (June 17). decide_rookie_options (called from save.py about line 2722) decides rookie-scale team options on the October 31 deadline. apply_contract_options writes decisions onto contracts (option_exercised, or the option year is cut off).
+- It only acts on a contract row where option_type is set, the option year equals next_season, and no decision exists yet (contract_option_rows / option_kind). Market prices come from market_values() in the same file (the free-agency room's opening ask: play.free_agency_initial_ask and with_star_market_ask).
+- The older save saves/was_2042924254.json (season 2030-31, four summers played, created before slice 2) holds 330 contract rows that carry an unexercised team_option for 2029-30 through 2033-34 and has no option decision records. That save predates the feature, so it proves nothing by itself, but it shows where gaps could be: options on contracts the game itself creates (draft.py about line 1408 gives first-round rookie deals a team option; contract_ai.py and contract_terms.apply_option give new free-agent deals an option), options more than one year ahead, options on contracts changed by trades or re-signings, and decisions that never reach the screens or the cap ledger.
+- docs/agents/tasks/fa-realism-research.md line 167 says "no user or AI offseason exercise/decline action on the normal save path"; that was written before slice 2 and may be stale.
+- There is NO function named contract_ai.open_market_price_millions on main. Do not invent a pricing rule. Use the existing market_values() (offseason_decisions.py), which is the same price the free-agency room uses. NOTE: another task (STAR-FA-PRICES, Claude, in review) is changing free-agent and extension prices inside contract_ai.py, save.py (AI extensions) and contract_talks.py. Do not edit those pricing functions; only call them.
+
+STEP 1: PROVE WHAT HAPPENS TODAY (before changing anything)
+Write a small script (scripts/probe_option_decisions.py or in the scratchpad; do not commit large outputs, large outputs go in output/) that starts a new save (see how tests/test_offseason_decisions.py and tests/test_foundation.py build one), simulates through the end of the 2026-27 season and the June 17 offseason opening (use the existing advance actions; seasons are slow, so run it on the Azure pool per AGENTS.md: .venv/bin/python scripts/azure_worker.py run --name option-probe --dir <worktree> --fetch <output path> -- env PYTHONPATH=src <command>), and reports: (a) how many contract rows in the league have option_type set for 2027-28, split by player option / team option / early termination / rookie option, and by user team vs AI team; (b) how many have a decision record in save["offseason_decisions"]["options"], by status; (c) any AI-team option row for the coming season with no decision after June 17; (d) the same count after a second summer (2028), because new contracts created inside the game carry options too. Put the numbers in the task file in plain language. If everything is already decided correctly, say so, and spend the rest of the task on the gaps in step 2 that the numbers show (and on tests that lock current behavior).
+
+STEP 2: FIX WHAT THE PROBE SHOWS
+Likely gaps to check (fix only the ones that are real):
+1. An AI team's or AI-signed player's option year that the June 17 pass skips (wrong season match, option_kind returns None, contract row replaced by a trade or extension so the option flag is lost, contract_overrides vs canonical contracts).
+2. Contracts created in the game (free-agent signings with an option, re-signings, rookie deals) whose option is never decided in later summers.
+3. Decisions that are recorded but not applied (option_exercised / declined year still on the books in payroll, cap holds, waivers, trades).
+4. Real-basketball behaviour (keep it simple, reuse existing rules): a player option is DECLINED (he goes to free agency) when he can earn clearly more on the open market (market_values() price at least about the option salary times RULES["player_option"]["opt_out_market_ratio"], with enough minutes played), and EXERCISED otherwise, and always exercised if injured past opening night. A team option is EXERCISED (picked up) when the player is worth more than the option salary (market price at least about the option times RULES["team_option"]["keep_market_ratio"] and a regular role), and DECLINED otherwise. Check the existing RULES table in offseason_decisions.py already encodes this; only change a number if the probe shows a clearly unreal result, and then say so and why.
+5. The user's own team's options must still wait for the user (status "pending", decided_by "user"); never auto-decide them except by the existing deadline rule.
+
+FILES YOU MAY TOUCH
+src/nba_gm_data/offseason_decisions.py, src/nba_gm_data/save.py (only the call sites of the option functions and only if the probe proves a gap there), src/nba_gm_data/contract_terms.py and src/nba_gm_data/draft.py (only if new contracts lose or mis-set their option flag), tests/test_offseason_decisions.py (add tests) or a new tests/test_ai_contract_options.py, scripts/probe_option_decisions.py, docs/agents/tasks/ai-contract-options.md, the board row.
+FILES YOU MUST NOT TOUCH
+src/nba_gm_data/contract_ai.py pricing functions, contract_talks.py, anything under src/nba_gm_data/gui/, transactions.py (LeBron's trade exception, goat_exception_player, stays exactly as is), ratings or player-model files (never change a rating to hide an engine defect), the experimental possession-engine files.
+
+ACCEPTANCE CHECKS
+- New tests that fail before and pass after for each real gap you fixed, plus tests that lock in: an AI player option for the coming season is declined when his market price is well above it and exercised when below; an AI team option is exercised for a regular worth more than the option and declined for a deep-bench player; the user's team's options stay pending; a second-summer option on a game-created contract is decided; a decided option shows on the contract (option_exercised) and a declined one ends the contract before that year.
+- PYTHONPATH=src .venv/bin/python -m unittest tests.test_offseason_decisions (and your new test module) pass.
+- .venv/bin/python scripts/run_tests_parallel.py --quick passes (say in your report that the full suite was not run; use --workers 2 while other heavy jobs run).
+- Before/after probe numbers in the task file.
+
+RULES THAT APPLY
+Leave all changes uncommitted (the coordinator commits). Plain, everyday language in your report (no internal IDs or jargon: say "player option", not a code). State up front whether simulation outcomes change: they WILL change for any season after a gap you fix (more or fewer players hit free agency), and the seeded random streams must not be disturbed otherwise (use the existing deterministic hash helpers like _hash_unit; do not add new draws to shared random streams). Old saves do not matter: no legacy compatibility. Do not make the daily simulation slower: the option pass runs once a summer. Ratings first: never change a rating to produce an option outcome. LeBron James's trade exception is untouched. When done: update your row on docs/agents/BOARD.md to "review", write the report (plain-language summary first, then details, then what you did not fix), and stop.
+```
+
+### LOTTERY-SCREEN-SKIP: the draft lottery screen sometimes never appears
+
+Paste into a fresh Codex chat (own worktree from `main`):
+
+```
+Read AGENTS.md and docs/agents/BOARD.md first. Add a row "LOTTERY-SCREEN-SKIP" to the board's in-flight table and keep docs/agents/tasks/lottery-screen-skip.md with the objective, boundaries and a "resume state" section. Near its top keep one line "Progress: N/M - what you are doing now" (set M when you plan the task) and update it at each step.
+
+OBJECTIVE (plain words)
+In the browser game, after the season ends the user is supposed to see the draft lottery screen (the odds card, then "Reveal Lottery", then the order revealed pick by pick) before draft night. Sometimes the game goes from the end of the season straight to the draft with the lottery never shown. This has been reported three times (see the "For the coordinator" note in docs/agents/tasks/ui-polish-pass.md near line 993: "the game goes from re-signing straight to draft night with presentation_stage 'reveal' already set"). Find the cause and make the lottery screen always show once per draft year, in the right order, without blocking anyone who wants to skip it.
+
+WHAT I FOUND (read-only, from main; verify it, do not trust it blindly)
+- Since FA-REAL slice 2 the lottery is DRAWN IN MAY by save.py maybe_run_spring_lottery (during the playoffs, on offseason_calendar.lottery_date), and the order is stored in save["draft_orders"][year]. No stop is made there ("nobody has to stop").
+- In app_actions.py the draft room builder (about lines 5900-5945) returns status "locked_until_draft" with presentation_stage "odds" if no order is stored, but "reveal" if one is stored: `lottery_revealed = bool(saved_order)` and `"presentation_stage": "reveal" if lottery_revealed else "odds"`. Because the order is already saved in May, the room arrives with stage "reveal" from the start, so the "odds" card never shows and the reveal count is whatever localStorage says. When the phase is "draft" the builder takes a different path (the branch `if phase != "draft" and ...` is skipped), so the lottery workspace is not offered at all and the room opens straight on the draft board.
+- GUI side: src/nba_gm_data/gui/app-draft-offseason.js (about lines 5-20: draftPresentationKey / draftPresentationStage; draftLotteryOddsWorkspace, draftLotteryRevealWorkspace, lotteryRevealKey / lotteryRevealCount which store progress in localStorage under nbaGmLotteryReveal:<save>:<year>; runLotteryReveal and finishLotteryReveal) and gui/app-clipboard.js (draftRevealLottery about line 349; the clipboard card "lottery" window about lines 71-186 and 250). Also gui/app.js lines 489-490 (lottery-reveal / lottery-skip commands) and the gate at app.js line 611 that blocks actions until a required clipboard decision is made.
+- Backend action: app_actions.py draft_reveal_lottery_action (about line 6050) is allowed in phases draft_lottery, draft, playoffs, re_signing only.
+- Related backend: play.py (about lines 285, 2850-2872) still has an older "draft_lottery" phase path; the day-by-day advance sets phases from offseason_calendar.phase_for_month_day; check whether the phase "draft_lottery" is still ever reached, and whether the season-end flow (slides, advance buttons, the "Next phase" shortcut at app.js line 281 that includes #draftRevealLottery) can jump from the playoffs/re-signing straight to the draft phase before the user has opened the lottery.
+- Likely causes to confirm or rule out: (1) stage "reveal" is chosen merely because the order exists, even though the user has not watched it, so the "odds" screen and the reveal animation are skipped; (2) once the phase becomes "draft" the lottery workspace is no longer reachable; (3) the draft key (save:year) already has a stored reveal count from an earlier career with the same save name or year; (4) the user's team is eliminated or in the play-in and the lottery card is not offered; (5) advancing the sim in the playoffs past the May lottery date and past June without a stop.
+
+STEP 1: REPRODUCE
+Use a COPY of a save (never the user's playtest save; test GUI on the gui-preview launch entry on port 8765 with copied saves, see docs/UI_INTERACTION_GUIDE.md and the launch configuration in .claude/launch.json). Candidate copies: saves/mia_2046782461.json (phase draft_lottery) and saves/playtest.json. Walk playoffs end -> re-signing -> draft in the browser and record exactly which screen the user sees at each phase and what the room's presentation_stage and state.status are (read them with the room's JSON, or write a Python test that calls the room builder at each phase). Write the exact condition under which the lottery is skipped in the task file.
+
+STEP 2: FIX
+Make the rule simple and testable: the lottery screen is offered once per draft year; the user sees the odds card first, then can reveal (animated) or skip; this stays reachable from the end of the playoffs until draft night starts; when draft night begins and the user never opened it, show it first (or give a clear one-click way to it) rather than silently marking it done. Keep the May draw and its stored order (the order must stay the deterministic, seeded draw it is today; do NOT redraw). Do not add a hard block: if the user wants to skip, "Skip Reveal" must still work (choices, not blocks).
+
+FILES YOU MAY TOUCH
+src/nba_gm_data/app_actions.py (draft room builder and draft_reveal_lottery_action only), src/nba_gm_data/gui/app-draft-offseason.js, src/nba_gm_data/gui/app-clipboard.js, src/nba_gm_data/gui/app.js (only the lottery command lines), CSS in src/nba_gm_data/gui/ only if the lottery card needs it, tests/*.cjs and tests/test_*.py for the lottery (for example tests/test_draft_lottery_321.py, tests/test_draft_lottery_field.py, tests/sidebar_pages.test.cjs, tests/seasonal_clipboard.test.cjs, or a new test file), docs/agents/tasks/lottery-screen-skip.md, the board row. Bump the cache-version query on any gui/*.js file you change in gui/index.html.
+FILES YOU MUST NOT TOUCH
+draft.py lottery math and odds (generate_draft_order), save.py maybe_run_spring_lottery draw/seed, ratings or player-model files, anything about LeBron's trade exception (transactions.py goat_exception_player), the experimental possession-engine files, the other app-*.js page files.
+
+ACCEPTANCE CHECKS
+- A Python test that calls the draft room builder in each phase that can show the lottery (playoffs after the May date, re_signing, draft) with a stored order and no reveal progress, and asserts the room offers the lottery (stage "odds" first) rather than skipping it; and one that asserts a user who already revealed it is not forced to watch it again.
+- A browser test (node --test tests/<file>.cjs) for the stage logic in app-draft-offseason.js.
+- Run: PYTHONPATH=src .venv/bin/python -m unittest tests.test_draft_lottery_321 tests.test_draft_lottery_field (plus your new module); node --test on every tests/*.cjs you touched or that mentions lottery (sidebar_pages.test.cjs, seasonal_clipboard.test.cjs); then .venv/bin/python scripts/run_tests_parallel.py --quick --js (say in your report that the full suite was not run).
+- A screenshot (or a plain description) of the lottery appearing in the game on a copied save, before and after.
+- Follow docs/UI_STYLE_GUIDE.md for any visual change (table style: one solid dark line under the header, small bold header text, alternating rows, whole-row hover, small white sort triangle); contrast rules apply.
+
+RULES THAT APPLY
+Leave all changes uncommitted. Plain, everyday language in your report. Simulation results do not change (the draw itself is untouched; say so). Ratings first: never change a rating. LeBron's trade exception untouched. UI text: fewer words, no kicker lines. Light testing is fine for UI-only changes (browser tests plus the focused Python tests; not the full Python suite). When done: update your row on docs/agents/BOARD.md to "review", write the report (plain-language summary first; the exact skip condition and the fix), and stop.
+```
+
+### OVERTIME-BOX-LINES: players' overtime points should not come with perfect shooting
+
+Paste into a fresh Codex chat (own worktree from `main`):
+
+```
+Read AGENTS.md and docs/agents/BOARD.md first. Add a row "OVERTIME-BOX-LINES" to the board's in-flight table and keep docs/agents/tasks/overtime-box-lines.md with the objective, boundaries and a "resume state" section. Near its top keep one line "Progress: N/M - what you are doing now" (set M when you plan the task) and update it at each step.
+
+OBJECTIVE (plain words)
+In games that go to overtime, the overtime part of each player's box-score line shows perfect shooting: every shot he takes in overtime goes in. A player who shot 5-for-12 in regulation ends 8-for-13 after overtime, and the team's shooting percentage jumps. Overtime points should come with realistic misses, so overtime games look like all other games and the extra period does not inflate shooting percentages.
+
+WHAT I FOUND (read-only, from main; verify it)
+- src/nba_gm_data/sim.py: resolve_overtime_if_tied (about line 2957) adds overtime periods when the score is tied, calling add_overtime_points (about line 2999) and add_overtime_minutes. It is called from the game function about line 962 with its own random stream overtime_rng = random.Random(f"{seed}:{game_id}:{mode}:overtime").
+- add_overtime_points splits the extra team points across players by weight, then for each player: one three if points >= 6, the rest as twos and free throws, and sets fg3a += threes (so fg3a equals fg3m), fta += frees (so every free throw is made), fgm += made shots and fga += made shots + (1 only if the player scored 5+). So overtime attempts are almost exactly the makes: 100% shooting.
+- box_score.py reconcile_box_score (about line 50) afterwards works from the finished lines, so it does not repair this. Team lines are summed from the player lines in resolve_overtime_if_tied.
+- Existing tests that cover overtime/box lines: tests/test_box_score_reconciliation.py, tests/test_basketball_accounting.py, tests/test_plus_minus.py (also look at tests/test_box_variation.py and tests/test_box_stat_tiebreak.py). Look in tests for other users of add_overtime_points before changing its signature.
+- Stage 2 (src/nba_gm_data/stage2/) is a separate engine that is OFF in normal play; check whether it reuses add_overtime_points; if it does, say so and keep it working, but do not tune Stage 2 here.
+
+THE FIX
+Keep the overtime POINTS as they are (the team totals and the winner come from the existing rng.gauss draws; do not change them). Change only the shot attempts that go with them: add realistic missed shots for each player's overtime points, using each player's own shooting where available (his regulation fg%, 3P% and FT% from his line in that game, bounded to sane league-typical rates when he has few attempts: about 45% on twos, 36% on threes, 78% on free throws), so a team's overtime shooting looks like ordinary shooting. Keep integrity: fgm <= fga, fg3m <= fg3a, fg3a <= fga, ftm <= fta; team lines still equal the sum of player lines; assists/rebounds/steals/blocks still reconcile (box_score.reconcile_box_score runs after and must still pass). Use a deterministic stream: either draw from the existing overtime_rng (pass it in; this only changes overtime games, and the later foul step uses a separate stream, so non-overtime games and later games are unchanged) or derive from a stable hash; do not touch any other random stream. Rebounds on the new misses are handled by the existing reconciliation; check that offensive/defensive rebound totals still fit the misses.
+
+FILES YOU MAY TOUCH
+src/nba_gm_data/sim.py (add_overtime_points, resolve_overtime_if_tied and their call site only), tests/test_box_score_reconciliation.py, tests/test_basketball_accounting.py, tests/test_plus_minus.py or a new tests/test_overtime_box_lines.py, docs/agents/tasks/overtime-box-lines.md, the board row.
+FILES YOU MUST NOT TOUCH
+Ratings or player-model files (never change a rating to hide an engine defect; this is a box-score accounting fix only), stage2/ files, box_score.py logic except if a failing test proves a reconciliation bug (then say so), anything under gui/, transactions.py (LeBron's trade exception stays), the experimental possession-engine files.
+
+HOW TO CHECK
+- Add a test that builds two tied teams' lines, runs resolve_overtime_if_tied with a fixed seed and asserts: points unchanged from before the fix for the same seed; the overtime-only shooting percentage over many simulated overtimes (e.g. 500 tied games with a seeded loop) lands near 40-50% from the field and 30-40% on threes and 70-85% from the line, not near 100%; all integrity rules above hold; team lines equal player sums; total minutes still 5 extra per team per overtime period.
+- A before/after count over a seeded season (or at least 200 simulated overtime games): average overtime field-goal attempts per team per extra period (real NBA is about 8-9 FGA and 2-3 FTA per team in a 5-minute overtime), overtime team FG% before and after.
+- PYTHONPATH=src .venv/bin/python -m unittest tests.test_box_score_reconciliation tests.test_basketball_accounting tests.test_plus_minus tests.test_box_variation (plus your new module), then .venv/bin/python scripts/run_tests_parallel.py --quick (say in your report that the full suite was not run). This touches the shared game engine: if you can, also run the two scorecards' light versions (scripts/calibration_report.py) and state they did not move for non-overtime games; overtime games are about 2.4-3% of games, so league-wide shooting percentages should drop by a few hundredths of a point only.
+
+RULES THAT APPLY
+Leave all changes uncommitted. Plain, everyday language in your report. Seeded determinism: say clearly that results change only inside overtime games (attempt counts and shooting splits; points, minutes, winners and the rest of the schedule are the same for the same seed), and verify it by comparing a seeded season before and after. Never change a rating. LeBron's trade exception untouched. Speed: do not slow the daily sim. When done: update your row on docs/agents/BOARD.md to "review", write the report (plain-language summary first, then before/after numbers, then what you did not fix), and stop.
+```
+
+### OPENING-ROSTER-POLISH: two Opening Roster page fixes and two dead duplicate functions
+
+Paste into a fresh Codex chat (own worktree from `main`):
+
+```
+Read AGENTS.md, docs/UI_STYLE_GUIDE.md and docs/agents/BOARD.md first. Add a row "OPENING-ROSTER-POLISH" to the board's in-flight table and keep docs/agents/tasks/opening-roster-polish.md with the objective, boundaries and a "resume state" section. Near its top keep one line "Progress: N/M - what you are doing now" (set M when you plan the task) and update it at each step. This is GUI work: test on a COPY of a save on the gui-preview launch entry (port 8765, see .claude/launch.json and docs/UI_INTERACTION_GUIDE.md), never the user's playtest save.
+
+OBJECTIVE (plain words)
+Three small clean-ups in the browser game, all about the Opening Roster page (the preseason cut-down page where you trim to 15 and fill the two-way places):
+A. The "Two-way places" heading row on that page has its spacing right but is not centred. Centre it, like the other section heading rows in this table style.
+B. Going straight to the Opening Roster page (for example from the sidebar, a deep link or the "Opening roster" checklist button right after loading a save) can briefly show "Available during Cutdown" in place of the roster, until the roster finishes loading. It should show nothing odd: either the roster, or a short loading state, never the "Available during" message while the roster is merely loading.
+C. Two JavaScript functions are defined twice across the gui/app*.js files. Scripts load in the order listed in gui/index.html, so the LATER definition wins and the earlier copy never runs. Delete the dead earlier copies:
+   - dashboardPlayerCard: the dead copy is the one in gui/app-phase-pages.js (about line 493, loads before app-player-card.js); the live one is `async function dashboardPlayerCard` in gui/app-player-card.js (about line 918).
+   - freeAgentPlayerCard: the dead copy is the one in gui/app-clipboard.js (about line 874); the live one is `async function freeAgentPlayerCard` in gui/app-player-card.js (about line 936).
+   Verify with: cat src/nba_gm_data/gui/app*.js | grep -o "^\(async \)\?function [A-Za-z0-9_]*" | sed 's/async //' | sort | uniq -d  (it should print nothing afterwards). Before deleting, confirm nothing relies on the old copy's behaviour (the live copies are async and load later; check callers, and any Python or .cjs test that reads those files by text, such as tests that read app.js and the page files).
+
+WHAT I FOUND (read-only, from main; verify it)
+- The page is src/nba_gm_data/gui/app-cutdown.js. cutdownTwoWayRows builds the heading: `<tr class="cutdown-section-row"><th scope="rowgroup" colspan="9"><span>Two-way places ...</span><details class="cutdown-details">...` (about line 95).
+- Heading CSS is spread over several files: gui/table-style.css lines about 543-544, 591, 702-704 (`.cutdown-section-row > th { text-align: left !important; padding: 6px 10px !important; ...}`), gui/full-pages.css lines about 878-900 (the sidebar "pages" layout, `.pages-stage.is-full .cutdown-table .cutdown-section-row > th`), gui/glass-clear.css lines about 628 and 964-967 (clear-glass look, which centres: `text-align:center`). Find which rule wins in each layout (pages layout is the normal one; the glass mode is a setting) and make the heading centred in all of them, with the Details toggle still reachable and not pushing the title off-centre (for example centre the title and keep the Details link beside it or beneath). Keep the spacing the user already likes (the vertical padding and the gap between the title and Details).
+- For B: gui/app-clipboard.js line about 173 renders `<div class="empty">Available during ${rowLabel(phase)}.</div>` when a clipboard window has no panel yet. The opening-roster window is open all preseason, but the dashboard snapshot leaves state.data.cutdown unloaded; gui/app-draft-offseason.js openRosterView (about line 768) already loads it (action("roster_cutdown")) before opening when started from the checklist button, but other entry points do not go through it: look at gui/app-shell.js (about line 488, the sidebar page for the opening roster), gui/app-sim.js (about line 79), the sidebar-pages code and any `CardBoard.open("phase-cutdown-decision")` or page route that opens the cutdown window directly. Make every entry point load the roster first (or show a neutral loading line), reusing openRosterView's approach, and never flash the "Available during Cutdown" message.
+
+FILES YOU MAY TOUCH
+src/nba_gm_data/gui/app-cutdown.js, app-clipboard.js, app-draft-offseason.js, app-shell.js, app-sim.js, app-phase-pages.js, app-player-card.js (only to delete the two dead duplicates or fix an entry point), the CSS files named above (table-style.css, full-pages.css, glass-clear.css, card-board.css), src/nba_gm_data/gui/index.html (cache-version bump on each changed file), tests/*.cjs and Python tests that read the gui files, docs/agents/tasks/opening-roster-polish.md, the board row.
+FILES YOU MUST NOT TOUCH
+Any Python engine or save file (this task is GUI only), ratings or player-model files, transactions.py (LeBron's trade exception stays), other page files, the table style rules themselves: match existing tables.
+
+ACCEPTANCE CHECKS
+- The duplicate-function command above prints nothing; the game still opens a player card from the dashboard and from free agency (click both in the game on a copied save and say you did).
+- The two-way heading is centred (screenshot before and after, in the pages layout and in clear-glass); the table still follows docs/UI_STYLE_GUIDE.md: one solid dark line under the header, small bold header text, alternating rows, whole-row hover, small white triangle beside the sorted heading, contrast checked against the real background (no grey-on-grey).
+- A browser test (node --test) for the load-before-open behaviour (extend tests/sidebar_pages.test.cjs, tests/seasonal_clipboard.test.cjs or tests/playthrough_fixes.test.cjs, whichever already covers the opening roster / cutdown), and node --test on every tests/*.cjs you touched. Then .venv/bin/python scripts/run_tests_parallel.py --quick --js. UI-only: the full Python suite is not needed (say so in your report). Run any Python test that reads gui files by text and mentions app.js or the cutdown window (grep tests/*.py for "app-cutdown" and "app-clipboard"; for example the sidebar and foundation tests) with PYTHONPATH=src .venv/bin/python -m unittest tests.test_<name>.
+- A screenshot (or plain description) of going straight to Opening Roster from a fresh page load of a copied preseason save with no flash of "Available during Cutdown".
+
+RULES THAT APPLY
+Leave all changes uncommitted. Plain, everyday language in your report (say what changed and what the user sees). Fewer words in the UI, no kicker lines or redundant captions. Simulation results do not change (GUI only). Never change a rating. LeBron's trade exception untouched. When done: update your row on docs/agents/BOARD.md to "review", write the report (plain-language summary first), and stop.
+```
+
+---
+
 Paste one prompt into a **fresh** Codex chat. One task per chat keeps it from drifting after context compaction. Each prompt is self-contained. Claude reviews the result and updates `BOARD.md`.
 
 Current priority (2026-11-23): HEADSHOT-GEN-LIBRARY batch 3 (faces for made-up people); DRAFT-REAL-ORDER after. GUI tasks are parked at the bottom.
