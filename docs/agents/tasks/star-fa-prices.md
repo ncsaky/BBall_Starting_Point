@@ -1,6 +1,6 @@
 # STAR-FA-PRICES: stars signing for about $16M; one market-based extension price
 
-Progress: 4/5 - round 4: cause timed (not the code), user offers in the last call; quiet-laptop run queued
+Progress: 5/5 - round 4 done: run on Azure in, report filled, ready for the coordinator's review
 
 Owner: Claude (side session, worktree `sharp-jepsen-3b5c3d`, branch `claude/sharp-jepsen-3b5c3d`). Not pushed to main.
 
@@ -11,7 +11,9 @@ Owner: Claude (side session, worktree `sharp-jepsen-3b5c3d`, branch `claude/shar
   other sessions' jobs.
 - The last call now weighs the user's standing offers: a player takes the user's offer when it pays at least as much
   as the best AI offer, so he no longer signs with an AI team for less than the user offered.
-- Rebased onto main (`9444b978`); the two-summer run on a quiet laptop is below.
+- On the Azure pool, the two-summer run on this branch takes the same time as on main (1,816 s against 1,820 s),
+  and April-June matches main step by step. The one new cost is the last call itself: about 20-25 s once per summer
+  on the market's last day (Azure seconds; the laptop is faster).
 
 ### Timing (stopwatch, processor seconds; `output/star-fa-speed/phase_timer.py`)
 From a run's end-of-regular-season save (April 13, 2028) to the free-agency market, driven by the same choices the
@@ -43,7 +45,40 @@ much as the best AI offer, or when there is none; an AI team gets him only if th
 completed (the cap). Hands-off runs have no user offers, so their results don't change. Tests:
 `LastCallUserOfferTests` (3).
 
-ROUND4_RUN
+### Two-summer run on the Azure pool, this branch against main (2026-12-01)
+Both jobs side by side on two idle pool machines (`star-fa-r4` on Sweden, `star-fa-main2` on Canada 2), same seed and
+engine (Stage 2), after merging main (`e0fb0533`: star stat lines, the app.js split). Main's run script was given this
+branch's `--engine` option (harness only). Seconds per step; Azure is slower than the laptop, so read the ratios:
+
+| Step | 2027 main | 2027 branch | 2028 main | 2028 branch |
+|---|---|---|---|---|
+| regular season, April 12 -> 13 | 6.5 | 6.4 | 9.5 | 9.5 |
+| play-in and playoffs | 46.3 | 45.6 | 71.9 | 64.3 |
+| playoffs -> June 17 | 13.2 | 14.1 | 18.7 | 19.5 |
+| re-signing, first window | 9.8 | 9.7 | 17.8 | 17.4 |
+| draft | 47.3 | 45.0 | 61.7 | 58.2 |
+| draft -> two days later | 6.8 | 6.7 | 9.3 | 9.4 |
+| re-signing -> June 30 | 19.1 | 19.6 | 23.1 | 22.0 |
+| free-agency days 1-4 | 133.8 | 128.7 | 147.1 | 145.5 |
+| **market's last day (the last call)** | **9.7** | **34.5** | **21.0** | **42.9** |
+| July 4 -> September 1 | 57.6 | 56.1 | 66.3 | 69.0 |
+| **whole run (two seasons)** | | | **1,820** | **1,816** |
+
+The last call asks every AI team about each unsigned regular and rebuilds the league view after each signing (19 in
+2027, 14 in 2028); that is its cost. Results differ from the round 3 run because main changed underneath (rating
+steps, star stat lines), not only by the minimum fallback: a run on main's code is a different league by summer 2027.
+
+Outcomes, this run (`output/star-fa-after-5`):
+- Free agents rated 76+ (with a market ask): 2027, 29, of whom 1 unsigned at the season's start (Adem Bona) and 6 on
+  camp deals; 2028, 40, of whom 3 unsigned (Jusuf Nurkić; Javon Small and Izaiyah Nelson) and 12 on camp deals.
+- Last-call signings: 19 (2027) and 14 (2028), most of them one-season deals under $4.5M.
+- Spending: $410.1M (2027) and $584.7M (2028; re-signings 11 deals $183.9M).
+- Extensions: 2027-28, 35 (27 veteran, 8 rookie-scale); 2028-29 through October 1, 31 (22, 9).
+- Stars who could extend: 16 of 19 in 2027; 11 of 15 in 2028 through October 1.
+
+Tests: the 13 focused modules plus `test_extension_builder_payload` (merge conflict there) on Azure after the merge:
+165 tests, no failures, 6 skipped on the pool machine (before the merge, on the laptop: 157, no failures, none
+skipped). The full suite is the coordinator's.
 
 ## Round 3 (2026-11-30): good free agents no longer fall through to the minimum
 **TL;DR**
