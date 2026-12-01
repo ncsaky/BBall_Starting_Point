@@ -39,9 +39,9 @@ full detail; this page is the short version to come back to. Update it when a ch
    and the extension-page fix. Finish it in Codex, or ask Claude to review and merge it. The ratings-scale onboarding
    design from Codex has also been "in review" since Nov 27.
 5. **Basketball Index subscription renews Dec 16** ($5/month). Cancel or keep.
-6. **Players as people: slice 1 built, on its branch, not merged** (`claude/practical-bouman-1acf7e`). Roles judged
-   against a player's level, a hidden personality for everyone (90 hand-set from research), the AI's "wants out" list
-   clears. Merge it, and say go for slice 2 (your players' moods and first complaints, read-only).
+6. **Players as people: slices 1 and 2 built, on their branch, not merged** (`claude/practical-bouman-1acf7e`).
+   Your players' moods now show (roster dot, player page, Locker room to-do row, news), with an off switch in Settings.
+   Merge them, and say go for slice 3 (talking to them and making promises).
 7. **After Azure hours reset on Dec 1:** Claude recommends a ten-season Stage 2 run on two seeds, with the star
    stat-line table, before more tuning. Today's ten-season findings came from one seed on the engine you're retiring.
 

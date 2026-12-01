@@ -262,8 +262,11 @@ STAGES = ("content", "restless", "unhappy", "wants_out")
 STAGE_WORDS = {"restless": "Restless", "unhappy": "Unhappy", "wants_out": "Wants out"}
 CONCERNS = ("role", "contract", "direction")
 CONCERN_FIELDS = {"role": "role_satisfaction", "contract": "contract_satisfaction", "direction": "team_confidence"}
-CONCERN_LINES = {"role": 42.0, "contract": 40.0, "direction": 40.0}   # under this a concern counts
-DEEP = 6.0                       # this far under the line it can make him go public, or ask out
+# Under this a concern counts. Tuned on a hands-off season (2026-11-30): at 42/40/40 with 6 for "deep" the league
+# had 2 public complaints and 1 trade request in a year (targets 8-15 and 3-6); role and confidence in the team spread
+# to about 41-65 by April (10th to 90th percentile), contract stays 53-57 because only your contract talks move it.
+CONCERN_LINES = {"role": 46.0, "contract": 40.0, "direction": 46.0}
+DEEP = 4.0                       # this far under the line it can make him go public, or ask out
 CALM = 4.0                       # this far over the line he comes down a stage
 WANTS_OUT_CALM = 10.0            # a trade request needs a clearly better situation to be taken back
 VOICE_LINE = {"patient": -4.0, "ordinary": 0.0, "outspoken": 4.0}

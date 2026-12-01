@@ -1,8 +1,8 @@
 # Players as people: build
 
-Progress: 1/7 - slice 1 (groundwork and personality) built and tested; slice 2 waits for the user's go-ahead
+Progress: 2/7 - slice 2 (moods for your team, read-only) built, tuned and tested; slice 3 waits for the user's go-ahead
 
-Owner: Claude (side session, branch `claude/practical-bouman-1acf7e`). Design: `players-as-people-design.md` (all ten choices answered 2026-11-30). User go-ahead for slice 1: 2026-11-30 ("Yes, build slice 1").
+Owner: Claude (side session, branch `claude/practical-bouman-1acf7e`). Design: `players-as-people-design.md` (all ten choices answered 2026-11-30). User go-ahead for slice 1: 2026-11-30 ("Yes, build slice 1"); for slice 2: 2026-11-30 ("Go"). The laptop crashed during slice 2; work was recovered from disk and main (with the app.js split) merged in.
 
 ## Slice 1: groundwork and personality (done 2026-11-30)
 
@@ -37,6 +37,43 @@ Owner: Claude (side session, branch `claude/practical-bouman-1acf7e`). Design: `
 - No player speaks yet: no inbox items, news, conversations or requests (slice 2 on).
 - Expected minutes were shaped on the current engine's minutes; retune on Stage 2 in slice 2's multi-season run.
 
+## Slice 2: moods for your team, read-only (built 2026-11-30)
+
+**What changed for the game**
+
+- **Once a month every player's mood is checked** against three concerns the game already tracks: his role, his contract, and his confidence in where the team is going. A concern that stays low climbs a ladder, one step at a time: **Restless** (a private word: "James Harden's agent called. He wants a bigger role."), **Unhappy** (in public: "James Harden wants a bigger role in Cleveland."), **Wants out** (a private trade request with a date: the trade deadline, or the draft after it; it goes public if he is still there on that date).
+- **When he speaks up depends on who he is:** outspoken players after one bad month, ordinary after two, patient after three; the concern he cares most about (role, money or winning) counts sooner; young players are patient about losing.
+- **Lesser players usually know their place:** a bench player stops at a private word, a rotation player at a public complaint; only players at a starter's level ask out, unless they are difficult.
+- **Difficult players can skip steps** after a sharp drop in a month (10 points): straight to a public complaint, and a star who drops 15 goes straight to a public trade request.
+- **A star's role complaint is about the coach** when the head coach's player buy-in is low.
+- **Calm months bring him back down** a step (a trade request needs a clearly better situation to be taken back).
+- **No new checks during the playoffs.** At most two of your players move up in a month; the rest wait.
+- **What you see:** a small dot after the name on the roster (amber restless, red unhappy or asking out; the reason on hover), the mood on his page ("Wants out · wants a bigger role"), a **Locker room** row in the to-do list ("2 players unhappy"), news at the public steps, and the Home page Storylines now tell the same story (they used to label anyone with a low number "Unhappy").
+- **Settings > Game > Players speak up**, on by default. Off: your players keep their moods to themselves. AI teams' players run on the same ladder silently (nothing visible until slice 7).
+- No answers yet (slice 3), and nothing changes ratings or game results.
+
+**Where it lives:** `player_people.py` (the ladder, words, the to-do count, the screens' summary), `save.py` (the monthly call, the setting's default, the dashboard's mood fields), `app_actions.py` (the setting, the player page's mood), `gui/app-dashboard-blocks.js` (roster mark), `gui/app-player-card.js` (page line), `gui/app-league-modals.js` and `gui/app-modal.js` (setting), `gui/progress.js` (to-do row), `gui/home-front.js` (storylines), `gui/card-pages.css` and `gui/player-page.css`, `tests/test_player_people.py` (8 new ladder tests), `tests/home_front.test.cjs`.
+
+**Checked in the game** (a Cleveland test save with Harden's role and Merrill's confidence set low, after the merge): the to-do row, the roster dots with their reasons, the Storylines, Harden's red "Wants out" line, and the Settings switch (saved to the file).
+
+**Tuned on two hands-off seasons** (2026-27, the laptop, about 11 minutes each):
+
+| League-wide, one season | First lines (role 42, direction 40, deep 6) | Tuned (46, 46, deep 4) | Target |
+|---|---|---|---|
+| Private grumbles | 34 | 79 | many |
+| Public complaints | 2 | 17 (10 role, 7 direction) | 8 to 15 |
+| Trade requests | 1 (a star) | 2 (both stars: Keegan Murray over the direction in Sacramento, Paul Reed over his role in Detroit) | 3 to 6, stars 0 to 2 |
+| The hands-off user team | 1 private | 5 private, 1 public | 2 to 5 private, 0 to 2 public |
+
+No player skipped steps in either season: sharp monthly drops only come from things a user does (benching a star, a broken promise, a lowball). Both runs logged two bookkeeping warnings from the season audit (players missing from every list, one award issue); they are not about moods and were left alone.
+
+**Contract complaints:** contract mood only moves through your own contract talks, so it stayed 53 to 57 for every player all season and contract complaints cannot happen yet. Feeding it from "underpaid against his market price" waits for the free-agent price work in another chat (STAR-FA-PRICES), whose price estimate covers only some players today.
+
+**Tests:** 16 player-people tests, 77 focused tests (player people, trade forecasts, contract talks), all 513 browser tests (one skipped), quick suite 2,751 Python tests with no failures (the full suite has not been run).
+
+**Not on the new-save screen:** the switch lives in Settings only; it is on by default and can be flipped at any time.
+
 ## Resume state
 
+- 2026-11-30 (evening): slice 2 built, merged with main (app.js split), tuned on two hands-off seasons, tested and committed. Next: the user's go-ahead for slice 3 (conversations and promises).
 - 2026-11-30: slice 1 built, focused tests pass (player people, trade forecasts, contract talks, tutorial). Quick suite: see the board row. Next: the user's go-ahead for slice 2 (the ladder for the user's team, read-only, with the off switch).
