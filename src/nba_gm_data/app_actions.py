@@ -2795,26 +2795,6 @@ def owner_job_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, A
     return result
 
 
-def owner_choose_plan_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
-    from .owner import choose_plan
-    save = ensure_league_save_defaults(load_save(save_path), canonical)
-    result = choose_plan(save, str(payload.get("plan_id") or ""))
-    if result.get("status") == "chosen":
-        write_save(save_path, save)
-        invalidate_read_cache(save_path)
-    return result
-
-
-def job_offer_answer_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
-    from .job_market import answer_offer
-    save = ensure_league_save_defaults(load_save(save_path), canonical)
-    result = answer_offer(canonical, save, str(payload.get("team_id") or ""), bool(payload.get("accept")))
-    if result.get("status") in {"hired", "declined"}:
-        write_save(save_path, save)
-        invalidate_read_cache(save_path)
-    return result
-
-
 def general_managers_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
     """Display only (League > Executives): every general manager in a job with his record, reputation and habits,
     the candidates waiting for a job, recent changes and Executives of the Year (general_managers.py). Stage 2 saves
@@ -7187,6 +7167,26 @@ def advance_with_checkpoints(
     save = prepared_save if prepared_save is not None else ensure_league_save_defaults(load_save(save_path), canonical)
     # Keep the legacy argument for callers; core advancement owns daily steps.
     return advance_save(root, canonical, save_path, to_date=target, seed=seed, prepared_save=save, pause_at_champion=True)
+
+
+def owner_choose_plan_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    from .owner import choose_plan
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    result = choose_plan(save, str(payload.get("plan_id") or ""))
+    if result.get("status") == "chosen":
+        write_save(save_path, save)
+        invalidate_read_cache(save_path)
+    return result
+
+
+def job_offer_answer_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    from .job_market import answer_offer
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    result = answer_offer(canonical, save, str(payload.get("team_id") or ""), bool(payload.get("accept")))
+    if result.get("status") in {"hired", "declined"}:
+        write_save(save_path, save)
+        invalidate_read_cache(save_path)
+    return result
 
 
 def update_game_settings_action(canonical: dict[str, Any], save_path: Path, settings: dict[str, Any]) -> dict[str, Any]:
