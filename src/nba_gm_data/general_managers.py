@@ -60,7 +60,7 @@ SECOND_CHANCE_WAIT = 1         # seasons a fired general manager sits out before
 # data/research/front_office_changes_2006_2026.csv; scripts/probe_gm_turnover.py): about 4.8 jobs change a season,
 # 1.5 of them in season, tenures at exit median 4 (middle half 3 to 7), 7% after one season, 17% after ten or more.
 FIRING_CHANCES = ((-12.0, 0.57), (-7.0, 0.44), (-3.0, 0.30), (2.0, 0.13), (999.0, 0.037))
-TENURE_FACTOR = {1: 0.25, 2: 0.25, 3: 0.5, 4: 1.3, 5: 1.3, 6: 1.3, 7: 1.1, 8: 1.1, 9: 1.1}   # 10+: 1.0
+TENURE_FACTOR = {1: 0.15, 2: 0.25, 3: 0.5, 4: 1.3, 5: 1.3, 6: 1.3, 7: 1.1, 8: 1.1, 9: 1.1}   # 10+: 1.0
 RETIRE_BASE, RETIRE_PER_YEAR_OVER_12 = 0.02, 0.008
 
 
@@ -388,7 +388,7 @@ def _firing_reason(row: dict[str, Any], gap: float, second_poor: bool, seasons: 
         return text
     if gap <= -3:
         return f"{record}, after seasons below what the roster was expected to do"
-    return f"{record}; the owner wanted a new direction after {seasons} seasons"
+    return f"{record}; the owner wanted a new direction after {seasons} season{'s' if seasons != 1 else ''}"
 
 
 def _leave(save: dict[str, Any], team_id: str, person: dict[str, Any], how: str, reason: str, season: int,
@@ -435,13 +435,14 @@ def fill_job(save: dict[str, Any], team_id: str, season: int, today: str, seed: 
 
 
 def first_season(today: str, season: int) -> int:
-    """The start year of a new hire's first season: hired from April to September, the next season; from October to
-    March, the season under way (it counts). From the date, since the save's season label changes in October."""
+    """The start year of a new hire's first season: hired during the regular season (October to mid-April), the season
+    under way (it counts); after it (mid-April to September), the next season. From the date, since the save's
+    season label changes in October."""
     try:
-        year, month = int(today[:4]), int(today[5:7])
+        year, month, day = int(today[:4]), int(today[5:7]), int(today[8:10])
     except (TypeError, ValueError):
         return season + 1 if str(today)[5:7] >= "04" else season
-    return year - 1 if month <= 3 else year
+    return year - 1 if month <= 3 or (month == 4 and day <= 15) else year
 
 
 def hire(save: dict[str, Any], team_id: str, person: dict[str, Any], season: int, today: str) -> None:
@@ -567,8 +568,8 @@ def update_hot_seats(canonical: dict[str, Any], save: dict[str, Any], today: str
 # Real in-season changes: about 1.5 a season (30% of all), 7 in November-December, 2 in January, 6 in February, 5 in
 # March and 10 in the last weeks of the regular season (April). A check on the 1st looks back on the month before.
 MIDSEASON_MONTH_WEIGHT = {"12": 0.6, "01": 0.8, "02": 0.6, "03": 1.0, "04": 1.8}
-MIDSEASON_HOT_CHANCE = 0.10       # per monthly check, at full hot-seat pressure (level 1.0); scaled by the level
-MIDSEASON_ANY_CHANCE = 0.0065    # per monthly check, any general manager past his first season whose team is not
+MIDSEASON_HOT_CHANCE = 0.085      # per monthly check, at full hot-seat pressure (level 1.0); scaled by the level
+MIDSEASON_ANY_CHANCE = 0.0055    # per monthly check, any general manager past his first season whose team is not
 MIDSEASON_ANY_MAX_GAP = 3.0       # beating its forecast by more than this (wins per 82): a new direction from above
 
 

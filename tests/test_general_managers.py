@@ -230,3 +230,5 @@ class MidseasonFiringTests(unittest.TestCase):
         self.assertEqual(gm.first_season("2027-06-14", 2026), 2027)
         self.assertEqual(gm.first_season("2027-08-01", 2026), 2027)
         self.assertEqual(gm.first_season("2027-10-05", 2027), 2027)
+        self.assertEqual(gm.first_season("2027-04-01", 2026), 2026)      # the April check is still the season
+        self.assertEqual(gm.first_season("2027-04-20", 2026), 2027)
