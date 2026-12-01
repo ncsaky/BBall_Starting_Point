@@ -137,13 +137,14 @@ def main() -> int:
     p.add_argument("--runs", type=int, default=50)
     p.add_argument("--spread", type=float, default=7.5)
     p.add_argument("--carry", type=float, default=0.4)
+    p.add_argument("--burn", type=int, default=5, help="seasons left out of the per-season counts (0: from today's league)")
     p.add_argument("--noise", type=float, default=8.0, help="spread of the gap so far against the final gap, early on")
     args = p.parse_args()
     per, ins, exits, current = [], [], [], []
     for k in range(args.runs):
         seasons, out, now = run(k, args.seasons, args.spread, args.carry, args.noise)
-        per += [a + b for a, b in seasons[5:]]           # after the starting tenures settle
-        ins += [b for _, b in seasons[5:]]
+        per += [a + b for a, b in seasons[args.burn:]]   # by default after the starting tenures settle
+        ins += [b for _, b in seasons[args.burn:]]
         exits += out
         current += now
     describe("sim (offline model)", per, ins, exits)

@@ -59,7 +59,7 @@ SECOND_CHANCE_WAIT = 1         # seasons a fired general manager sits out before
 # firings below, against real changes of the top basketball decision-maker 2006-07 to 2024-25 (OWNER-FOLLOWUPS,
 # data/research/front_office_changes_2006_2026.csv; scripts/probe_gm_turnover.py): about 4.8 jobs change a season,
 # 1.5 of them in season, tenures at exit median 4 (middle half 3 to 7), 7% after one season, 17% after ten or more.
-FIRING_CHANCES = ((-12.0, 0.62), (-7.0, 0.48), (-3.0, 0.33), (2.0, 0.14), (999.0, 0.04))
+FIRING_CHANCES = ((-12.0, 0.57), (-7.0, 0.44), (-3.0, 0.30), (2.0, 0.13), (999.0, 0.037))
 TENURE_FACTOR = {1: 0.25, 2: 0.25, 3: 0.5, 4: 1.3, 5: 1.3, 6: 1.3, 7: 1.1, 8: 1.1, 9: 1.1}   # 10+: 1.0
 RETIRE_BASE, RETIRE_PER_YEAR_OVER_12 = 0.02, 0.008
 
@@ -567,8 +567,8 @@ def update_hot_seats(canonical: dict[str, Any], save: dict[str, Any], today: str
 # Real in-season changes: about 1.5 a season (30% of all), 7 in November-December, 2 in January, 6 in February, 5 in
 # March and 10 in the last weeks of the regular season (April). A check on the 1st looks back on the month before.
 MIDSEASON_MONTH_WEIGHT = {"12": 0.6, "01": 0.8, "02": 0.6, "03": 1.0, "04": 1.8}
-MIDSEASON_HOT_CHANCE = 0.07       # per monthly check, at full hot-seat pressure (level 1.0); scaled by the level
-MIDSEASON_ANY_CHANCE = 0.0045      # per monthly check, any general manager past his first season whose team is not
+MIDSEASON_HOT_CHANCE = 0.10       # per monthly check, at full hot-seat pressure (level 1.0); scaled by the level
+MIDSEASON_ANY_CHANCE = 0.0065    # per monthly check, any general manager past his first season whose team is not
 MIDSEASON_ANY_MAX_GAP = 3.0       # beating its forecast by more than this (wins per 82): a new direction from above
 
 
