@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 3/6 - the four fixes to the tiers built (read-only); waiting for the user to judge the new table
+Progress: 4/6 - tier fixes built and merged with main (2026-12-01); waiting for the user to judge the table
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -377,6 +377,12 @@ player-value audit session), or a rule that long-term core must still be in his 
 rule; not added without the user's say).
 
 James Harden reads useful piece: his value (66.1) is 0.2 under the build-around line.
+
+**Merged with main (2026-12-01, after a laptop crash).** With the AI player-value fixes (injured players' injury risk
+at healthy minutes, young players' upside from the engine's expected growth), a fresh seed-7 save gives the same core
+and rising tiers as the table below; only six teams' useful pieces differ. The two trade-finder tests in
+`test_foundation.py`, which each task had moved to a different player, now shop Jalen Smith (five offers on the
+combined code, from the Clippers and Oklahoma City; Zach Collins and Josh Giddey also have offers).
 
 **New seed-7 save, revised tiers** (players above "replaceable"):
 
