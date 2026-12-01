@@ -40,8 +40,7 @@ full detail; this page is the short version to come back to. Update it when a ch
    Locker room to-do row, news), with an off switch in Settings. Say go for part 3 (talking to them and making promises).
 7. **Team fit: go-ahead.** The importance tiers were revised after your review; the design of how they fit the game is
    written and waiting for you.
-8. **After Azure hours reset on Dec 1:** Claude recommends a ten-season Stage 2 run on two seeds, with the star
-   stat-line table, before more tuning. Today's ten-season findings came from one seed on the engine you're retiring.
+8. **Ten-season Stage 2 run on two seeds: done (Dec 1).** Findings in `tasks/ten-season-s2.md`. Stage 2 fixes season one (11-12 players at 25+ points, real 13; home teams win 56%, real 55%; scoring flat for ten years). Still to fix: star lines thin out from season three, no truly bad teams and too few blowouts, the MVP vote, about 40% more injuries (not traced), memory growth. Your call: the Stage 2 fix order.
 
 ## 3. Up next (agreed 2026-11-29, in this order)
 
