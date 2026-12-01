@@ -1,6 +1,24 @@
 # OWNER-PROOF: can a save change hands?
 
-Progress: 6/7 - proof and career runs done, fixes in; full suite queued on Azure (two shares, one worker each)
+Progress: 7/7 - done, in review: full suite passed (3,082 Python tests, 545 browser tests); not merged
+
+## Report (2026-12-01)
+
+TL;DR: a save can change hands cleanly, and the whole owner, job and reputation design is built on this branch for
+Stage 2 saves. A two-season career runs end to end (plan, meter, ultimatum, fired, offer, new team). Full suite
+passes. Not merged; the coordinator reviews.
+
+- **Proof:** after you are fired, your old team is a real AI team (trades, signings, extension, cuts, options, its
+  own minutes and trade wants); the new team's screens answer for the new team. One gap (press conferences kept
+  coming for the old team) is fixed.
+- **Built:** the 30 real general managers as people whose habits travel with them, summer reviews (about 4-6 job
+  changes a season), reputation and Executive of the Year, your owner's yearly plan and the job-security meter (the
+  Owner bar), stages, ultimatum, firing, between jobs, offers by reputation with a one-year floor, skip ahead, the
+  hot seat (desperate or decisive). New page League > Executives; new-save name and on/off switch.
+- **Checks:** full suite on Azure in four shares (3,082 Python tests, 0 failures); 545 browser tests pass; memory no
+  higher than main (2.09 GB against 2.35 GB on the same heavy modules); the new work costs about a millisecond a month.
+- **Open questions** are in `docs/agents/tasks/overnight-questions-2026-12-01.md`, item 9.
+
 
 Owner: Claude (side session, branch `claude/owner-proof-script-175a53`). Started 2026-12-01, overnight, while the user sleeps.
 Step 1 of the build order in `owner-job-reputation-design.md`. A proof script only: no screens, no change to normal play.
@@ -112,5 +130,6 @@ Second run (after the fixes), no crash, 29 minutes on a busy laptop:
   browser on a fresh Stage 2 save: new-save fields, Your Job view, GM table and detail. Queued on Azure: the Stage 2
   hand-over proof (`output/owner-proof/stage2`), today's-engine proof (`.../current`), a two-season career with
   pressure (`.../career`). Next: read those results, fix what they find, full suite on Azure with `--workers 1`.
-- Known gaps: the League tab strip is too narrow for nine tabs at 800 px (Executives sits half off the edge);
+- 2026-12-01 later: career runs done and fixed; browser-test fixes; full suite passed. In review.
+- Known gaps (fixed: tab strip now scrolls): the League tab strip is too narrow for nine tabs at 800 px (Executives sits half off the edge);
   no AI mid-season GM firings yet.
