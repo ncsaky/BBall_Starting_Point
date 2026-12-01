@@ -55,7 +55,8 @@ full detail; this page is the short version to come back to. Update it when a ch
    re-drafts after three years, reporters grading trades in the news, send-offs for retiring greats, Hall of Fame,
    championship banners in the arena background.
 5. **After-sim recap.** A short slideshow after each sim step; stop the sim when a player on your chosen list gets
-   hurt; trade offers show live during the sim (no automatic stop).
+   hurt; trade offers show live during the sim (no automatic stop). **Merged 2026-12-01** (Settings: recap on/off, stop when hurt:
+   off, your starters or your own list).
 6. **Trade talks as a conversation.** An AI team opens with interest ("we want a guard this age and level; would you
    move A, B or C?") and the deal forms over a few exchanges. Claude's additions: you can call them too, "not
    available" is remembered, and "just send your best offer" skips ahead.
