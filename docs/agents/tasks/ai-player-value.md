@@ -1,6 +1,6 @@
 # AI-PLAYER-VALUE: why the AI front office's player values disagree with the user's taste
 
-Progress: 5/5 - fixes 1 and 3 built (user: "Yes, fix both bugs"); in review
+Progress: 5/5 - fixes 1 and 3 merged (2026-12-01); fixes 2, 4, 5 and 6 still wait for the user
 
 Owner: Claude (side session started from TEAM-FIT; branch `claude/distracted-jemison-6b1f5f`). Investigation first, then the
 two bug fixes the user approved (2026-11-30). Probe scripts were kept out of the repo (scratchpad).
