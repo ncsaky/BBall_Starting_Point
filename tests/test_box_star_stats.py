@@ -170,6 +170,10 @@ class ScoresUnchangedTests(unittest.TestCase):
             self.assertEqual((a['home_score'], a['away_score']), (b['home_score'], b['away_score']))
             self.assertEqual([(p['player_id'], p['minutes']) for p in a['player_lines']],
                              [(p['player_id'], p['minutes']) for p in b['player_lines']])
+            # In overtime, who scores follows tonight's lines (sim.add_overtime_points), so only a game decided in
+            # regulation holds each player's points this close.
+            if any(t.get('overtime_periods') for t in a['team_lines']):
+                continue
             for p, q in zip(a['player_lines'], b['player_lines']):
                 self.assertLessEqual(abs(p['points'] - q['points']), 2, (p['player_name'], p['points'], q['points']))
         with patch('nba_gm_data.sim.TURNOVER_LEVEL', 2.0), patch('nba_gm_data.sim.STEAL_LEVEL', 2.0):

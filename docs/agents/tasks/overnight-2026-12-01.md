@@ -1,6 +1,6 @@
 # Overnight run, night of Nov 30 to Dec 1
 
-Progress: 3/9 - five work chats running; batch of four merged; waiting on team fit and the work chats
+Progress: 4/9 - work chats built their first versions; all waiting on Azure test runs (12 jobs for 4 machines)
 
 Owner: Claude Code (coordinator for the night). Started 02:20 on Dec 1 from the user's "keep working through the night
 and finish everything we talked about today". Questions for the user go in `overnight-questions-2026-12-01.md`.
@@ -42,3 +42,8 @@ Azure (`scripts/azure_worker.py run ...`) or wait.
   people part 3, Hall of Fame/send-offs/banners. Full suite on Azure, one worker: 3,061 tests, 0 failures. Memory
   warning: full suites now need `--workers 1` on a 16 GB Azure machine (or `--shard I/N` across machines).
 - Waiting on: team fit merge (recovery chat), development graph, and the five work chats.
+- 02:50 user answers: build owner/job/reputation (owner chat moved into the build); not renewing Basketball Index
+  (final-capture chat started; pushing paid data to GitHub refused by the safety check, question queued); slice 4
+  answers sent to the players-as-people chat.
+- 03:55 Azure queue: 12 jobs, 4 machines. Moved the option probe and the Stage 2 owner proof to the laptop (the two
+  heavy slots). Reviewed three of the four small fixes (overtime lines, lottery screen, opening roster): fine.

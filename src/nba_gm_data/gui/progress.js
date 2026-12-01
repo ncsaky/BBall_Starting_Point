@@ -172,7 +172,7 @@
       const next = draft.next_user_selection?.selection || draft.next_user_selection;
       if (current && draft.current_pick_is_user_owned) add("must", "Your pick", "on the clock", {page: "draft-room"});
       else if (current && next?.overall_pick) add("open", "Your next pick", `pick ${Number(next.overall_pick)}`, {page: "draft-room"});
-      else add("open", current ? "Draft board" : "Draft results", "", {page: "draft-room"});
+      else add("open", ["odds", "reveal"].includes(c.st.draftPresentationStage) ? "Draft lottery" : current ? "Draft board" : "Draft results", "", {page: "draft-room"});
     }
 
     // Open all year where the game allows it; shown as closed where it does not.
