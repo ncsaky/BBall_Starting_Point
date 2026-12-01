@@ -1,6 +1,6 @@
 # HALL-OF-FAME: send-offs, a Hall of Fame, championship banners
 
-Progress: 7/8 - send-offs and Hall of Fame built and tested; banner mock-ups waiting for the user's pick
+Progress: 8/8 - done; in review (banners built in the look the user picked)
 
 **Objective** (board "Next up" item 4, the rest): a proper farewell when a great retires; a Hall of Fame with a yearly
 class (record-book view, news, season-end slides); the user's championship banners hanging in the arena background
@@ -16,8 +16,8 @@ after-sim recap chat owns its own slideshow); GUI: `record-book.js`, new `send-o
 **TL;DR.** When a real career ends, the game now sums it up and shows a farewell card that opens by itself in the
 offseason (LeBron James: 24 seasons, 4 titles, 4 MVPs, 21 All-NBA teams, his season-by-season arc). Each summer a
 Hall of Fame class is voted in from players retired three or more seasons, announced in the news and the year-end
-recap, and kept in a new Hall of Fame view in the record book. Banners: three looks mocked up on Boston, Golden State
-and Memphis; waiting for the user to pick one.
+recap, and kept in a new Hall of Fame view in the record book. Your team's championship banners (real ones and those
+won in the save) now hang in its arena background, in the rafters look the user picked.
 
 **Send-offs.** When a player retires (or an unsigned veteran's career quietly ends), his whole career is summed up once
 and kept in the save: his real seasons before the save began, every season the save played, his awards and his titles.
@@ -72,7 +72,7 @@ Waiting (retired careers above the bar not yet in, with the year each becomes el
   `farewell-chris-paul.jpg`, `record-book-hall-of-fame.jpg`, `recap-class-slide-layout-check.jpg` (layout check with
   stand-in members, not a real class).
 
-**Banners (stopped for the user's pick).** Drawn in the browser into the team's arena picture (so they drift and blur
+**Banners: the mock-ups (the user picked A, see the final section below).** Drawn in the browser into the team's arena picture (so they drift and blur
 with it), lit like the room and softened to the photo's blur: `gui/arena-banners.js` (not loaded by the game yet).
 Real titles from the arena tools' list (checked 2026-11-24 against Wikipedia) plus titles won in the save. Sheets:
 `output/hall-of-fame/banners-mockups-background.jpg` (three looks x Boston, Golden State, Memphis) and
@@ -101,8 +101,36 @@ changes).
 **Not done / follow-ups:** the final banner build (after the pick); real awards before 2003-04 are not needed for
 today's league; the send-off card and plaques are shown in the game's dark glass only.
 
+## Banners, final (user picked "A: Rafters", 2026-12-01)
+
+**What it does.** Your team's arena picture now has its championship banners hanging in it: the franchise's real
+titles plus every title it wins in the save, one banner a title, in two staggered rows hung beside the scoreboard,
+oldest at the outer ends. A new title appears in the picture as soon as the Finals end. Screenshots:
+`output/hall-of-fame/banners-final.jpg` (Boston 18, Golden State 7, Memphis with one title won in the save, Boston
+behind the game).
+
+**How.** `gui/arena-banners.js` paints the banners into the picture in the browser (lit like the room, softened to
+the photo's blur without canvas filters, so it works in every browser), once a session per picture and set of titles;
+`arena.js` swaps in the painted picture when it is ready, so the drift, lean and cross-fade carry on as before.
+`gui/assets/arenas/banners.json`: real titles (79 NBA titles 1947-2026, every one but the defunct Baltimore Bullets'
+1948, from the arena tools' list checked 2026-11-24 against Wikipedia; plus the Nets' and Pacers' 5 ABA titles, labelled
+"ABA CHAMPIONS"; conference titles are not championships), team colours, and each of the 59 pictures' scoreboard
+position, read by eye from a grid sheet. 14 pictures get no banners: they already show real banners or retired jerseys
+(Chicago's season photo, the Lakers' season and offseason, Miami, Orlando and Brooklyn offseason, Toronto playoffs and
+offseason, Charlotte's drawn arena) or are court-level close-ups with no roof in view (Boston, New York and Washington
+offseason, Cleveland offseason, Detroit). On those the banners show in the team's other pictures. The save summary
+sends `titles_in_save` (`hall_of_fame.titles_won_in_save`, from the franchise ledger the save keeps each summer, the
+season history and a finished live season).
+
+**Speed:** painting one picture takes a fraction of a second, once a session; nothing during a sim.
+
+**Tests:** `tests/arena_banners.test.cjs` (4: every picture has settings and the real titles add up; real plus save
+titles; pictures without banners and the no-titles case keep the plain file; banners never over the scoreboard and
+every title hung for 1, 2, 7 and 19 titles), one more in `tests/test_hall_of_fame.py` (titles won in the save). All
+532 browser tests: none failing (one existing skip). Quick suite rerun: 2,796 Python tests, 0 failures; full suite not run.
+
 ## Resume state
 - Branch `claude/reverent-poitras-ad562d`. Preview: launch entry `hof-preview` (port 8779), saves in
   `output/hall-of-fame/saves/`. Mock helpers: load `/arena-banners.js` in the page, `ArenaBanners.compose(url, {style,
   years, main, second, clear})`.
-- Waiting on: the user's banner pick (A, B or C, or changes).
+- Banners built in the rafters look (user's pick). Nothing waiting on the user.

@@ -2874,6 +2874,7 @@ def save_status(
         "playoff_champion_team_id": playoff_state.get("champion_team_id"),
         "postseason_exit_required": postseason_exit_required(save),
         "season_slideshow": season_slideshow_status(save),
+        "titles_in_save": titles_in_save(save, user_team.get("id")),   # HALL-OF-FAME: banners in the arena
         "legal_actions": save.get("state", {}).get("legal_actions", []),
         "next_event_date": next_event_date(root, canonical, save),
         "user_team_record": record,
@@ -2883,6 +2884,11 @@ def save_status(
         "recent_social": visible_social[-5:],
         "high_importance_social": high_social,
     }
+
+
+def titles_in_save(save: dict[str, Any], team_id: str | None) -> list[str]:
+    from .hall_of_fame import titles_won_in_save
+    return titles_won_in_save(save, team_id)
 
 
 def season_slideshow_status(save: dict[str, Any]) -> dict[str, Any]:

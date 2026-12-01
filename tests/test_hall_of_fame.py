@@ -179,5 +179,18 @@ class HallOfFameTest(unittest.TestCase):
         self.assertTrue(all(item["date"] == "2036-07-01" for item in save["news_items"]))
 
 
+
+class TitlesInSaveTest(unittest.TestCase):
+    def test_titles_won_in_the_save_for_the_arena_banners(self):
+        save = {"meta": {"season": "2029-30"}, "franchise_ledger": {"2026-27": {"champion": "WAS"}, "2027-28": {"champion": "BOS"}},
+                "season_history": [{"season": "2028-29", "playoff_state": {"champion_team_id": "team_was"}}],
+                "playoff_state": {"status": "completed", "champion_team_id": "team_was"}}
+        self.assertEqual(hof.titles_won_in_save(save, "team_was"), ["2027", "2029", "2030"])
+        self.assertEqual(hof.titles_won_in_save(save, "team_bos"), ["2028"])
+        save["playoff_state"]["status"] = "in_progress"
+        self.assertEqual(hof.titles_won_in_save(save, "team_was"), ["2027", "2029"])
+        self.assertEqual(hof.titles_won_in_save(save, None), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -542,3 +542,29 @@ def season_class(save: dict[str, Any], season: str) -> list[dict[str, Any]]:
     book = save.get(KEY) or {}
     ids = (book.get("classes") or {}).get(str(year)) or []
     return [_card(book["retirees"][pid]) for pid in ids if pid in (book.get("retirees") or {})]
+
+
+# ------------------------------------------------------------------------------------------ the arena's banners
+
+
+def titles_won_in_save(save: dict[str, Any], team_id: str | None) -> list[str]:
+    """The years (season end, "2029") a team won the title in this save, oldest first: every finished season the
+    franchise ledger keeps, the season history's champions, and the live season once its Finals are over. The arena
+    background hangs these beside the franchise's real banners (gui/arena-banners.js)."""
+    from .franchise_ties import LEDGER_KEY
+    abbrev = str(team_id or "").replace("team_", "").upper()
+    if not abbrev:
+        return []
+    won: set[str] = set()
+    for season, entry in (save.get(LEDGER_KEY) or {}).items():
+        if str(entry.get("champion") or "").upper() == abbrev and _end(season):
+            won.add(str(_end(season)))
+    for entry in save.get("season_history") or []:
+        if str((entry.get("playoff_state") or {}).get("champion_team_id") or "") == team_id and _end(entry.get("season")):
+            won.add(str(_end(entry.get("season"))))
+    playoffs = save.get("playoff_state") or {}
+    season = (save.get("meta") or {}).get("season")
+    if playoffs.get("status") == "completed" and str(playoffs.get("champion_team_id") or "") == team_id and _end(season):
+        won.add(str(_end(season)))
+    return sorted(won)
+
