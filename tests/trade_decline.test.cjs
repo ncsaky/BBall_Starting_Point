@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/app.js'), 'utf8');
+const source = require('./app_source.cjs')();
 const responseCode = source.slice(source.indexOf('async function respondOffer('), source.indexOf('function isClipboardPhase('));
 
 test('an offer follow-up renders one actionable package with its repeat count', () => {

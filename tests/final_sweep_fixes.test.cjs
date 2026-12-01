@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const gui = path.join(__dirname, '..', 'src', 'nba_gm_data', 'gui');
 const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
-const app = read('app.js');
+const app = require('./app_source.cjs')();
 const full = read('full-pages.css');
 
 test('a prospect on a page has the court maps on their own tab, never over the college tables', () => {

@@ -65,7 +65,7 @@ html[data-layout="pages"] .progress-sr { position: absolute; width: 1px; height:
 /* ---------- The one button, bottom right: what happens, and to which date. Quieter choices stand to its left. */
 html[data-layout="pages"] { --pages-foot-h: 66px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock .card-board-phase-actions > button.progress-go {
-  display: inline-flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  display: inline-flex !important; flex-direction: column; align-items: center; justify-content: center !important; gap: 0 !important;
   min-width: 232px; height: 48px !important; min-height: 48px !important; padding: 0 26px !important;
   border-radius: var(--gm-radius-pill) !important;
   background: var(--gm-glass-button) !important; border: 1px solid rgba(255, 255, 255, .36) !important;
@@ -176,3 +176,5 @@ body.unified-terminal-ui #modalRoot .settings-skip {
   color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; cursor: pointer;
 }
 body.unified-terminal-ui #modalRoot .settings-skip:hover { background: var(--gm-glass-tile-hover) !important; }
+/* Hover must not brighten the divider below a sidebar task. */
+html[data-layout="pages"][data-glass] body.unified-terminal-ui #app .pages-progress .progress-todo button.progress-job:hover { border-bottom-color: var(--gm-line-row) !important; box-shadow: none !important; }

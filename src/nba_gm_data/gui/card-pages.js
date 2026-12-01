@@ -279,7 +279,7 @@
     // The phase, the year and the to-do list (progress.js), then the pages, then the search field.
     const progressEl = document.createElement("section");
     progressEl.className = "pages-progress";
-    progressEl.innerHTML = `<header class="progress-top"></header><aside class="progress-rail"></aside>`;
+    progressEl.innerHTML = `<aside class="progress-rail"></aside>`;
     club.after(progressEl);
     progressEl.after(nav);
     if (finder) nav.after(finder);
@@ -452,11 +452,10 @@
       renderNav();
     }
 
-    // The sidebar's phase, year strip and to-do list, drawn by progress.js from the save.
+    // The year strip and sidebar to-do list, drawn by progress.js from the save.
     const progress = () => (typeof window !== "undefined" ? window.GameProgress : null);
     function renderProgress() {
       if (!progress()) { progressEl.hidden = true; return; }
-      progressEl.querySelector(".progress-top").innerHTML = progress().topMarkup();
       // The year strip runs across the top of the page (user, 2026-11-26), not in the sidebar.
       shell.querySelector(".pages-year").innerHTML = progress().yearMarkup();
       progressEl.querySelector(".progress-rail").innerHTML = progress().listMarkup((pageId) => pageEls.has(pageId));

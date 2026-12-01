@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const gui = path.join(__dirname, '../src/nba_gm_data/gui');
 const houseSource = fs.readFileSync(path.join(gui, 'house-table.js'), 'utf8');
-const app = fs.readFileSync(path.join(gui, 'app.js'), 'utf8');
+const app = require('./app_source.cjs')();
 
 function houseBlock() {
   const start = app.indexOf('const SEASON_OPPONENT_SORT_KEYS');
