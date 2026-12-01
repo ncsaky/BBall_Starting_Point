@@ -175,14 +175,65 @@ class ImportanceTest(unittest.TestCase):
         self.assertAlmostEqual(wp.strength_without(rows, "p", 52.0), wp.strength_without(sure, "p", 52.0))
 
     def test_tiers(self):
-        tier = lambda w, now, later: wp.importance_tier({"weighted": w, "now": now, "later": later})
+        def tier(w, now, later, **extra):
+            return wp.importance_tier({"weighted": w, "now": now, "later": later, **extra})
         self.assertEqual(tier(3.3, 3.3, 3.3), "long_term_core")        # Gilgeous-Alexander
         self.assertEqual(tier(1.1, 0.1, 1.4), "long_term_core")        # a top young player on a rebuilding team
         self.assertEqual(tier(2.0, 2.5, 1.1), "core_for_now")          # Leonard at 35: still core later, but fading
         self.assertEqual(tier(1.29, 1.35, 0.896), "core_for_now")     # Curry
-        self.assertEqual(tier(0.6, 0.5, 1.3), "rising")                # Podziemski on a falling Golden State
+        self.assertEqual(tier(0.6, 0.5, 0.7, could_rise=True), "rising")   # Peterson: core on his better path
+        self.assertEqual(tier(0.6, 0.5, 1.3), "useful")                # no longer "rising" without that path
         self.assertEqual(tier(0.35, 0.4, 0.3), "useful")
         self.assertEqual(tier(0.05, 0.1, 0.2), "replaceable")
+
+    def test_no_team_is_forced_to_have_a_core(self):
+        # Paul Reed: his team would miss him, but he plays five minutes; a thin team's fourth man is not good enough.
+        self.assertEqual(wp.importance_tier({"weighted": 1.2, "now": 1.2, "later": 1.2, "builds": False,
+                                             "builds_later": True, "plays": False}), "useful")
+        self.assertEqual(wp.importance_tier({"weighted": 1.2, "now": 1.2, "later": 1.2, "builds": False,
+                                             "builds_later": False, "plays": True}), "useful")
+        # Flagg: not yet good enough to build around, but he will be and he plays: long-term core.
+        self.assertEqual(wp.importance_tier({"weighted": 3.3, "now": 1.2, "later": 3.9, "builds": False,
+                                             "builds_later": True, "plays": True}), "long_term_core")
+
+    def test_a_younger_player_at_his_position_shrinks_his_weight(self):
+        info = {"c1": {"bucket": "big"}, "c2": {"bucket": "big"}, "g1": {"bucket": "guard"},
+                **{f"w{i}": {"bucket": "wing"} for i in range(8)}}
+        wings = [(f"w{i}", 60.0 - i, 1.0) for i in range(8)]
+        weak_backup = [("c1", 70.0, 1.0), ("c2", 52.0, 1.0)] + wings
+        good_backup = [("c1", 70.0, 1.0), ("c2", 67.0, 1.0)] + wings
+        self.assertGreater(wp.strength_without(weak_backup, "c1", 50.0, info),
+                           wp.strength_without(good_backup, "c1", 50.0, info))
+        # Nobody at his position behind him: everyone moves up one place (the position-blind removal).
+        alone = [("g1", 70.0, 1.0)] + wings
+        self.assertAlmostEqual(wp.strength_without(alone, "g1", 50.0, info), wp.strength_without(alone, "g1", 50.0))
+
+    def test_injuries_count(self):
+        out_for_year = {"availability_status": "out", "current_injury_severity": "season_ending",
+                        "current_injury_label": "Illness (no timeline for a return)", "return_date": "2027-06-30"}
+        self.assertEqual(wp.availability(out_for_year, 2026, "2026-10-20"), (0.0, wp.NO_TIMELINE_LATER))
+        month = {"availability_status": "out", "current_injury_severity": "medium", "return_date": "2026-11-19"}
+        now, later = wp.availability(month, 2026, "2026-10-20")
+        self.assertAlmostEqual(now, 1 - 30 / wp.SEASON_DAYS)
+        self.assertEqual(later, 1.0)
+        self.assertEqual(wp.availability({"availability_status": "active"}, 2026, "2026-10-20"), (1.0, 1.0))
+        rows = [("p", 74.0, 1.0)] + [(f"b{i}", 60.0, 1.0) for i in range(9)]
+        hurt = {"p": {"availability": (0.0, 0.5)}}
+        self.assertAlmostEqual(wp.strength_without(rows, "p", 52.0, hurt), 0.0)
+        self.assertLess(wp.strength_without(rows, "p", 52.0, hurt, later=True), wp.strength_without(rows, "p", 52.0))
+
+    def test_young_players_grow_with_their_potential(self):
+        high = wp.projected_value(56.0, 19.0, 15.0, 3, potential=87.0)
+        low = wp.projected_value(56.0, 19.0, 15.0, 3, potential=64.0)
+        self.assertAlmostEqual(high, 56.0 + 9.36)
+        self.assertAlmostEqual(low, 56.0 + 5.02)
+        # After three seasons the age curve takes over; without a potential the age curve is used throughout.
+        self.assertAlmostEqual(wp.projected_value(56.0, 19.0, 15.0, 4, potential=87.0), 56.0 + 9.36 + wp.age_change(22))
+        self.assertEqual(wp.projected_value(56.0, 19.0, 0.0, 2), wp.projected_value(56.0, 19.0, 0.0, 2, potential=None))
+        self.assertAlmostEqual(wp.projected_value(56.0, 19.0, 15.0, 3, potential=87.0, upside_path=True),
+                               high + 3 * wp.UPSIDE_PATH_PER_YEAR)
+        self.assertEqual(wp.public_potential({"potential": 87.45, "scouting_prior": {"potential": 80.0}}), 80.0)
+        self.assertEqual(wp.public_potential({"potential": 87.45}), 87.45)
 
     def test_horizon_follows_the_label(self):
         rows = []

@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 2/6 - tiers revised after the user review; design of how they fit the game written; waiting for a go-ahead
+Progress: 3/6 - the four fixes to the tiers built (read-only); waiting for the user to judge the new table
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -333,6 +333,85 @@ position-blind), so a player can't yet be core because nobody else does his job.
 close to his asking price, how many years), and who it will move. The re-signing and extension price code belongs to
 the contract-pricing session (STAR-FA-PRICES: `contract_ai.py`, AI extensions in `save.py`), so this task supplies
 the tier and that code reads it; the trade side (who a team will move) is in this task's files.
+
+## Step 3c built (read-only): the four fixes to the tiers (user: "Yes, fix the measure", 2026-11-30)
+
+1. **Injuries count.** Each player plays the share of the season the injury report allows: out for the season is
+   zero this season, out a month is 83%; "no timeline for a return" counts half in later seasons
+   (`window_projection.availability`). A player who can't play no longer holds a top minutes slot. Porziņģis: useful
+   piece (was long-term core). The window label still counts injured players at full health, as today's team
+   strength does.
+2. **Young players grow with their potential** (the scouting estimate the user sees). Measured in the ten-season run,
+   mean change in on-court value over three seasons, by age and potential:
+
+   | Age | 80+ | 74-80 | 68-74 | under 68 |
+   |---|---|---|---|---|
+   | 19 | +9.4 | +8.8 | +6.9 | +5.0 |
+   | 20 | +6.6 | +6.3 | +6.4 | +4.5 |
+   | 21 | +4.4 | +4.6 | +4.2 | +2.5 |
+   | 22 | +2.5 | +2.8 | +2.4 | +1.3 |
+
+   Potential separates growth less than its range suggests. The better outcomes matter too: a quarter of
+   19-20-year-olds beat the mean by 2 to 3.4 over three seasons, and 37% of those with potential 85+ reached 70
+   (about a top-30 player). A **rising piece** is a player 24 or under who would be core in the last projected season
+   on that better path (0.8 a season above the mean, for three seasons). Peterson (potential 87): rising piece. Bailey
+   (potential 72): projects to about 59 by 2029-30, so a useful piece; in this game a 72 potential is not a future
+   core player. The window label uses the mean path; this moved one label (Portland, past its peak to middle, which
+   the game reads as on the rise; its projected strength changes by at most 0.25).
+3. **Position.** When a player leaves, the next teammate at his position (guard, wing, big) takes his minutes and the
+   rest move up behind; with nobody at his position behind him, everyone moves up one place.
+4. **No forced core.** Core also needs a player good enough to build around: the league's 60th-best on-court value or
+   better (66.3 in this save; long-term core judged on his value in the last two projected seasons, core for now on
+   today's) and 20+ minutes from his coach (minutes before an injury count). Reed (5 minutes) and Mamukelashvili (his
+   value falls under the line in this measure) are useful pieces. Four rebuilding teams (Chicago, the Clippers,
+   Milwaukee, Sacramento) have no core yet.
+
+League totals: 45 long-term core, 13 core for now, 5 rising pieces. All 30 teams take 0.05 s.
+
+**Hartenstein is still long-term core,** and the position fix does not change it, because of the game's own numbers:
+the next big behind him, Jaylin Williams, is valued 65.6 and flat, and Mara (potential 77) projects from 56 to about
+60 by 2029-30, so nobody closes the gap on Hartenstein (70.2, about 69.5 at 30-31) within four seasons. His price
+($23-27M) is the second reading, value for money, which the AI rates +21 (good value). If he should be core for now,
+it would be either a development question (should a 77-potential center grow faster?) or a valuation one (the
+player-value audit session), or a rule that long-term core must still be in his prime past the projection (an age
+rule; not added without the user's say).
+
+James Harden reads useful piece: his value (66.1) is 0.2 under the build-around line.
+
+**New seed-7 save, revised tiers** (players above "replaceable"):
+
+| Team | Label | Tiers |
+|---|---|---|
+| ATL | on the rise | **long-term core**: Jalen Johnson; **useful piece**: Onyeka Okongwu, Mouhamed Gueye, Dyson Daniels, Nickeil Alexander-Walker, Zuby Ejiofor, Kingston Flemings |
+| BKN | rebuilding | **rising piece**: Day'Ron Sharpe; **useful piece**: Egor Dëmin, Keon Ellis, Michael Porter Jr., Josh Minott |
+| BOS | past its peak | **long-term core**: Jayson Tatum; **core for now**: Derrick White, Paul George; **useful piece**: Payton Pritchard, Mitchell Robinson, Neemias Queta, Baylor Scheierman, Sam Hauser, Luka Garza, Hugo González |
+| CHA | rebuilding | **long-term core**: Kon Knueppel, Brandon Miller; **useful piece**: Ryan Kalkbrenner, Naz Reid, Hannes Steinbach, Liam McNeeley, Coby White, Moussa Diabaté |
+| CHI | rebuilding | **useful piece**: Caleb Wilson, Jalen Smith, Zach Collins, Josh Giddey, Dailyn Swain, Tre Jones, Norman Powell |
+| CLE | contending | **long-term core**: Donovan Mitchell, Evan Mobley, Jarrett Allen; **useful piece**: James Harden, Craig Porter Jr., Thomas Bryant, Peyton Watson |
+| DAL | rebuilding | **long-term core**: Cooper Flagg; **useful piece**: Daniel Gafford, Dereck Lively II, Kyrie Irving, Santi Aldama, Naji Marshall, Morez Johnson Jr., Moussa Cisse |
+| DEN | past its peak | **long-term core**: Nikola Jokić, Jamal Murray; **useful piece**: Aaron Gordon, Cameron Johnson, Christian Braun, DeMar DeRozan |
+| DET | on the rise | **long-term core**: Cade Cunningham, Jalen Duren, Ausar Thompson; **useful piece**: Paul Reed, Isaiah Joe, John Collins, Ronald Holland II |
+| GSW | past its peak | **core for now**: Stephen Curry; **useful piece**: Brandin Podziemski, Moses Moody, Jimmy Butler III, Gary Payton II, Kristaps Porziņģis, De'Anthony Melton, Al Horford, Yaxel Lendeborg |
+| HOU | on the rise | **long-term core**: Amen Thompson; **core for now**: Kevin Durant; **useful piece**: Alperen Sengun, Jabari Smith Jr., Reed Sheppard, Tari Eason |
+| IND | on the rise | **long-term core**: Tyrese Haliburton; **core for now**: Pascal Siakam; **useful piece**: Ivica Zubac, Obi Toppin, Kelly Oubre Jr., Aaron Nesmith, T.J. McConnell, Andrew Nembhard |
+| LAC | rebuilding | **rising piece**: Keaton Wagler; **useful piece**: Darius Garland, Isaiah Jackson, Brandon Ingram, Derrick Jones Jr., Max Strus, Blake Wesley |
+| LAL | on the rise | **long-term core**: Luka Dončić, Austin Reaves, Walker Kessler; **useful piece**: Sandro Mamukelashvili, Quentin Grimes, Collin Sexton, Jarred Vanderbilt, Jake LaRavia |
+| MEM | rebuilding | **long-term core**: Cameron Boozer, Zach Edey, Ty Jerome; **useful piece**: Cedric Coward, Cam Spencer, Scotty Pippen Jr., Quinten Post, GG Jackson, Isaiah Stewart |
+| MIA | on the rise | **long-term core**: Giannis Antetokounmpo; **core for now**: Bam Adebayo; **useful piece**: Myron Gardner, Andrew Wiggins |
+| MIL | rebuilding | **useful piece**: Kel'el Ware, Tyler Herro, Ryan Rollins, Kevin Porter Jr., Kasparas Jakučionis, Myles Turner, Brayden Burries |
+| MIN | contending | **long-term core**: Anthony Edwards, LaMelo Ball; **useful piece**: Jaden McDaniels, Jonathan Kuminga, Rudy Gobert, Bones Hyland, Joan Beringer, Donte DiVincenzo, Ayo Dosunmu |
+| NOP | rebuilding | **long-term core**: Zion Williamson; **useful piece**: Trey Murphy III, Derik Queen, Yves Missi, Jeremiah Fears, Karlo Matković, Dejounte Murray |
+| NYK | past its peak | **core for now**: Karl-Anthony Towns, Jalen Brunson; **useful piece**: OG Anunoby, Mikal Bridges, Josh Hart, Miles McBride, Andre Drummond, Jose Alvarado |
+| OKC | contending | **long-term core**: Shai Gilgeous-Alexander, Chet Holmgren, Jalen Williams, Isaiah Hartenstein; **useful piece**: Jaylin Williams, Alex Caruso, Ajay Mitchell, Cason Wallace, Thomas Sorber, Aday Mara |
+| ORL | on the rise | **long-term core**: Jalen Suggs, Franz Wagner; **useful piece**: Goga Bitadze, Jonathan Isaac, Wendell Carter Jr., Desmond Bane, Paolo Banchero, Anthony Black, Noah Penda |
+| PHI | past its peak | **long-term core**: Tyrese Maxey, Joel Embiid, VJ Edgecombe; **core for now**: Jaylen Brown, LeBron James; **useful piece**: Anfernee Simons, Adem Bona, Dean Wade |
+| PHX | rebuilding | **long-term core**: Devin Booker; **useful piece**: Collin Gillespie, Miles Bridges, Mark Williams, Khaman Maluach, Jalen Green, Ryan Dunn, Oso Ighodaro, Jordan Goodwin |
+| POR | on the rise | **long-term core**: Donovan Clingan, Ja Morant; **core for now**: Damian Lillard; **useful piece**: Deni Avdija, Robert Williams III, Toumani Camara, Jrue Holiday, Shaedon Sharpe |
+| SAC | rebuilding | **useful piece**: Keegan Murray, Dylan Cardwell, De'Andre Hunter, Domantas Sabonis, Darius Acuff Jr. |
+| SAS | contending | **long-term core**: Victor Wembanyama, De'Aaron Fox, Dylan Harper, Stephon Castle; **useful piece**: Devin Vassell, Luke Kornet, Julian Champagnie |
+| TOR | contending | **long-term core**: Scottie Barnes, Immanuel Quickley; **core for now**: Kawhi Leonard; **rising piece**: Collin Murray-Boyles, Allen Graves; **useful piece**: Jakob Poeltl, RJ Barrett, Trayce Jackson-Davis, Ja'Kobe Walter |
+| UTA | rebuilding | **long-term core**: Jaren Jackson Jr., Lauri Markkanen; **rising piece**: Darryn Peterson; **useful piece**: Kyle Filipowski, Jaxson Hayes, Ace Bailey, Keyonte George, Jusuf Nurkić |
+| WAS | rebuilding | **core for now**: Anthony Davis; **useful piece**: Alex Sarr, Trae Young, Kyshawn George, AJ Dybantsa, Tristan Vukcevic, Bilal Coulibaly |
 
 ## Step 3b: what the tiers are for, and how they fit the game (after the user's review, 2026-11-30)
 
