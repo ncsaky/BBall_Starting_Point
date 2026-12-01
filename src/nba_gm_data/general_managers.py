@@ -279,9 +279,13 @@ def _known_for(person: dict[str, Any]) -> str:
     return "; ".join(words) if words else "a measured, middle-of-the-road approach"
 
 
-def season_review(canonical: dict[str, Any], save: dict[str, Any], seed: int) -> list[dict[str, Any]]:
+def season_review(canonical: dict[str, Any], save: dict[str, Any], seed: int,
+                  between: Any = None) -> list[dict[str, Any]]:
     """When the playoffs end: record every general manager's season, then fire or retire AI general managers and fill
-    their jobs. Runs once a season. Returns the changes."""
+    their jobs. Runs once a season. Returns the changes.
+
+    ``between``: called after the seasons are recorded and before the AI changes (the user's owner gives his verdict
+    there, owner.season_end), so a user fired today is out of work when this summer's jobs open."""
     value = store(save)
     if value is None:
         return []
@@ -316,8 +320,10 @@ def season_review(canonical: dict[str, Any], save: dict[str, Any], seed: int) ->
         person.setdefault("record", []).append(row)
         if row["champion"]:
             person.setdefault("titles", []).append({"season": season_label, "team_id": team_id})
-        reviews[team_id] = row
+        reviews[team_id] = {**row, "person_id": pid}
     today = str((save.get("state") or {}).get("current_date") or "")
+    if between is not None:
+        between()
     from .reputation import executive_of_the_year
     winner = executive_of_the_year(save, season_label)
     if winner:
@@ -328,8 +334,8 @@ def season_review(canonical: dict[str, Any], save: dict[str, Any], seed: int) ->
     for team_id, row in sorted(reviews.items()):
         pid = value["teams"].get(team_id)
         person = people.get(pid) or {}
-        if team_id in humans or pid == USER_PERSON_ID:
-            continue
+        if team_id in humans or pid == USER_PERSON_ID or pid != row["person_id"]:
+            continue                       # the user's job, or one that changed hands today (the user was fired)
         seasons = seasons_in_job(person, season)
         titles_here = [t for t in person.get("titles") or [] if t.get("team_id") == team_id]
         since_title = (season - max(int(str(t["season"])[:4]) for t in titles_here)) if titles_here else None

@@ -4122,9 +4122,9 @@ def complete_playoff_champion(canonical: dict[str, Any], save: dict[str, Any], s
     generate_league_awards(canonical, save, save.get("meta", {}).get("season") or CANONICAL_SEASON, int(state.get("seed") or 1))
     if save.get("general_managers"):
         from .general_managers import season_review as general_manager_review   # OWNER-JOB-REPUTATION
-        general_manager_review(canonical, save, int(state.get("seed") or 1))
         from .owner import season_end as owner_season_end
-        owner_season_end(canonical, save)
+        general_manager_review(canonical, save, int(state.get("seed") or 1),
+                               between=lambda: owner_season_end(canonical, save))
     user_team_id = save.get("meta", {}).get("user_team_id")
     if user_team_id:
         headline = f"Season complete: {team_by_id(canonical, winner_team_id)['abbrev']} wins the NBA title."

@@ -152,3 +152,31 @@ class JobMarketTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SummerOrderTests(unittest.TestCase):
+    def setUp(self):
+        self._env = mock.patch.dict(os.environ, {"NBA_GM_SAVE_ENGINE": ""})
+        self._env.start()
+
+    def tearDown(self):
+        self._env.stop()
+
+    def test_fired_at_seasons_end_you_hear_about_this_summers_openings(self):
+        save = started(meter=20.0)
+        state = owner.job(save)
+        state["stage"] = "ultimatum"
+        state["ultimatum"] = {"issued": "2026-12-01", "season": "2026-27", "target": "Make the playoffs",
+                              "judged_by": "playoffs", "value": 1}
+        canonical = {"teams": TEAMS}
+        with mock.patch.object(gm, "firing_chance", side_effect=lambda gap, **k: 1.0 if gap < -20 else 0.0), \
+                mock.patch.object(gm, "retire_chance", return_value=0.0), \
+                mock.patch.object(job_market, "team_bar", return_value=10.0):
+            gm.season_review(canonical, save, 7, between=lambda: owner.season_end(canonical, save))
+        offers = save["meta"]["out_of_work"]["offers"]
+        self.assertEqual([o["team_id"] for o in offers], ["team_sac"])
+        self.assertNotIn("team_sac", save[gm.STORE]["teams"])        # waiting for your answer
+        bos = save[gm.STORE]["teams"]["team_bos"]                     # your old job went to someone, who kept it
+        self.assertNotEqual(bos, gm.USER_PERSON_ID)
+        you = save[gm.STORE]["people"][gm.USER_PERSON_ID]
+        self.assertEqual(you["record"][-1]["team_id"], "team_bos")    # your last season counts in your record
