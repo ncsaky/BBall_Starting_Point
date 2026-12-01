@@ -25,8 +25,12 @@ function renderModal() {
         ? " modal-trade-offers"
       : state.modal.kind === "photoCredits"
         ? " modal-settings modal-photo-credits"
+      : state.modal.kind === "injuryStop"
+        ? " modal-settings modal-injury-stop"
       : ["dashboardSettings", "issueReport"].includes(state.modal.kind)
         ? " modal-settings"
+      : state.modal.kind === "playerTalk"
+        ? " modal-player-talk"
       : state.modal.kind === "staffNegotiation"
         ? " modal-staff-negotiation"
       : state.modal.kind === "contractExtension"
@@ -42,7 +46,7 @@ function renderModal() {
       : state.modal.kind === "standings"
         ? " modal-standings"
         : "";
-  const closeLabel = ["standings", "teamWants", "waivers", "playerFinder", "leagueLeaders", "dashboardSettings", "issueReport", "photoCredits"].includes(state.modal.kind) ? state.modal.title : state.modal.kind === "tradeDeadline" ? "Trade Deadline" : state.modal.kind === "tradeRoom"
+  const closeLabel = ["standings", "teamWants", "waivers", "playerFinder", "leagueLeaders", "dashboardSettings", "injuryStop", "issueReport", "photoCredits"].includes(state.modal.kind) ? state.modal.title : state.modal.kind === "tradeDeadline" ? "Trade Deadline" : state.modal.kind === "tradeRoom"
     ? "Trade Room"
     : state.modal.kind === "dashboardStaff"
       ? "Coach Card"
@@ -58,7 +62,7 @@ function renderModal() {
       ? "Box Score"
       : "Trade Offers";
   const isBoxScore = ["boxScore", "playoffBoxScore"].includes(state.modal.kind);
-  const hasClipboardTitlebar = isBoxScore || ["standings", "teamWants", "waivers", "playerFinder", "leagueLeaders", "tradeRoom", "tradeDeadline", "postseason", "champion", "staffNegotiation", "dashboardSettings", "issueReport", "photoCredits", "tradeOffers", "humanTradeOffers"].includes(state.modal.kind);
+  const hasClipboardTitlebar = isBoxScore || ["standings", "teamWants", "waivers", "playerFinder", "leagueLeaders", "tradeRoom", "tradeDeadline", "postseason", "champion", "staffNegotiation", "dashboardSettings", "injuryStop", "issueReport", "photoCredits", "tradeOffers", "humanTradeOffers"].includes(state.modal.kind);
   const closeControl = hasClipboardTitlebar
     ? `<button type="button" class="modal-close-icon card-board-control card-board-close" data-close-modal aria-label="Close ${closeLabel}" title="Close"><img src="/assets/window-icons/x.svg" alt="" aria-hidden="true"></button>`
     : ["tradeRoom", "tradeOffers", "humanTradeOffers", "fantasyPlayer", "dashboardPlayer", "dashboardStaff", "draftProspect", "freeAgentPlayer", "freeAgentNegotiation", "freeAgentComparison", "staffNegotiation", "contractExtension"].includes(state.modal.kind)
@@ -144,6 +148,7 @@ function renderModal() {
         showToast(`Setting not saved. ${error.message || String(error)}`, true);
       }
     }));
+    wireSimWatchSettings(els.modalRoot);
     els.modalRoot.querySelector("[data-report-issue]")?.addEventListener("click", openIssueReport);
     els.modalRoot.querySelector("[data-photo-credits]")?.addEventListener("click", openPhotoCreditsModal);
     els.modalRoot.querySelector("[data-return-save-selection]")?.addEventListener("click", returnToSaveSelection);
@@ -153,6 +158,7 @@ function renderModal() {
       startGameTutorial(true);
     });
   }
+  if (state.modal.kind === "injuryStop") wireInjuryStopPicker(els.modalRoot);
   if (state.modal.kind === "photoCredits") {
     els.modalRoot.querySelectorAll("[data-credit-sort]").forEach(button => button.addEventListener("click", () => sortPhotoCredits(els.modalRoot, button.dataset.creditSort)));
     sortPhotoCredits(els.modalRoot, "use");

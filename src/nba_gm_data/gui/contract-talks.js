@@ -1165,6 +1165,7 @@
     const lines = [];
     if (p?.no_trade_until) lines.push("You promised not to trade him this season");
     if (p?.minutes) lines.push(`You promised him ${p.minutes} minutes a game`);
+    for (const line of p?.lines || []) lines.push(line);   // promises made talking to an unhappy player
     return lines;
   }
   // One small filled diamond after a name, in the warn colour; the hover title says the promise in plain words.

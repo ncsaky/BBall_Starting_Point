@@ -259,6 +259,8 @@ class RecordBookActionTests(unittest.TestCase):
         self.assertEqual((book["seasons"], book["champions"], book["awards"]), ([], [], []))
         self.assertEqual(len(book["franchises"]), 30)
         self.assertEqual(book["resume"]["team"]["abbrev"], "TOR")
+        # HALL-OF-FAME: the Hall of Fame view rides along, empty in a new save.
+        self.assertEqual((book["hall_of_fame"]["classes"], book["hall_of_fame"]["send_offs"]), ([], []))
 
 
 if __name__ == "__main__":
