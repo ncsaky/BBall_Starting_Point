@@ -1,6 +1,6 @@
 # DEV-GRAPH: the Player Development graph shows real growth
 
-Progress: 5/6 - waiting on the one-season check (Azure) and the quick suite
+Progress: 6/6 - done, in review
 
 Owner: Claude side session, branch `claude/happy-perlman-eb4786`. Found by AI-PLAYER-VALUE
 (`docs/agents/tasks/ai-player-value.md`, "Not in scope, noticed").
@@ -21,8 +21,11 @@ young players (and the card's upside meter reads), shown on the card's OVR scale
 
 Checked against the game's own monthly development run for a year on the same save: across the 41 youngest
 rotation players, the graph's first-year number is off by **0.03 points on average** (it was 2-4 points low for the
-best prospects before). Single players still land above or below it in a given year, because real seasons have good
-and bad years; the shaded range comes from the seven role scenarios, as before.
+best prospects before). Then a full simulated season of that save (games, injuries, coaching minutes, playoffs,
+offseason; run on Azure): across 49 young rotation players the forecast was **0.3 points above** where they really
+finished on average (median 0.1). Peterson: forecast 79.0, finished 79.8 (the old graph said 75.3). Flagg: 83.6 vs
+86.3; Dybantsa: 76.6 vs 74.7 (old graph 73.2). Single players still land above or below it in a given year, because
+real seasons have good and bad years; the shaded range comes from the seven role scenarios, as before.
 
 ## Why it was flat (three causes)
 
@@ -74,8 +77,8 @@ About 0.12 s per player (the team graph: about 2 s for a 15-man roster, read-onl
 ## Resume state
 
 - Merged `origin/main` (conflict in `development_outlook.py`: kept main's `step_months` / `rows` options).
-- One-season check: `scripts/s2_multiseason.py run --seasons 1 --seed 7 --team MIA` on Azure (job
-  `dev-graph-season`), fetched to `output/dev-graph/season1`. Compare young players' card OVR at the rollover with the
-  forecast over the same months.
+- One-season check done: `scripts/s2_multiseason.py run --seasons 1 --seed 7 --team MIA` on Azure, fetched to
+  `output/dev-graph/season1`; compared by `output/dev-graph/season_compare.py` (rollover save, 2027-10-01, against
+  the forecast over the same twelve months).
 - Helper scripts: `output/dev-graph/devloop.py` (graph vs a year of real monthly development),
   `output/dev-graph/upside.py` (AI upside, run against `output/dev-graph/main_src` for the before numbers).
