@@ -15,7 +15,7 @@ full detail; this page is the short version to come back to. Update it when a ch
 
 | What | State |
 |---|---|
-| Nothing | Everything from the overnight run is merged; the rest waits on your answers below |
+| Team fit, next steps (re-signing reads the tiers; each AI front office's strategy, wired into trades) | Built on its branch with you in the team fit chat; not merged yet |
 
 ## 2. Waiting on you
 
