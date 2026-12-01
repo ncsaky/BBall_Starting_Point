@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 7/7 - core list from the tiers built and tested; at review
+Progress: 6/6 - merged through step 3d (2026-12-01); the tiers table still waits for the user's judgement
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
