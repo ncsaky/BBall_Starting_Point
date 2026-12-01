@@ -4,7 +4,16 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = (ROOT / "src/nba_gm_data/gui/app.js").read_text(encoding="utf-8")
+
+
+def app_js_source(gui: Path) -> str:
+    """app.js and its page files (app-*.js), joined in the order index.html loads them."""
+    import re
+    names = re.findall(r'<script src="/(app(?:-[a-z0-9-]+)?\.js)\?v=', (gui / "index.html").read_text(encoding="utf-8"))
+    return "".join((gui / name).read_text(encoding="utf-8") for name in names)
+
+
+APP = app_js_source(ROOT / "src/nba_gm_data/gui")
 CSS = (ROOT / "src/nba_gm_data/gui/styles.css").read_text(encoding="utf-8")
 
 

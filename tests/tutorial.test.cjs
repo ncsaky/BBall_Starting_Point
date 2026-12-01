@@ -4,7 +4,7 @@ const path = require('node:path');
 const test = require('node:test');
 
 const gui = path.join(__dirname, '../src/nba_gm_data/gui');
-const app = fs.readFileSync(path.join(gui, 'app.js'), 'utf8');
+const app = require('./app_source.cjs')();
 const board = fs.readFileSync(path.join(gui, 'card-board.js'), 'utf8');
 const html = fs.readFileSync(path.join(gui, 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(gui, 'tutorial.css'), 'utf8');

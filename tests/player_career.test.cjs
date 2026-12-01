@@ -86,7 +86,7 @@ test('projected overall by age: the middle line, its range, ages along the botto
 });
 
 test('the page is wired in: career first on a page, the heat maps on their own tab, the projection from the game', () => {
-  const app = read('app.js');
+  const app = require('./app_source.cjs')();
   assert.match(app, /const careerFirst = !detail\.is_prospect && Boolean\(globalThis\.CardPages\?\.enabled\?\.\(\)\) && Boolean\(globalThis\.PlayerCareer\);/, 'prospects and the floating card keep their page');
   assert.match(app, /data-page-title="Career, Contract & Outlook"[^>]*>\s*\$\{globalThis\.PlayerCareer\.page\(detail\)\}/);
   assert.match(app, /class="player-card-page player-card-page--overview player-card-page--hotspots" data-player-page="\$\{pageOffset \+ 1\}" data-page-title="Hotspots"/);
@@ -101,7 +101,7 @@ test('the page is wired in: career first on a page, the heat maps on their own t
 });
 
 test('the extension page has a close state: a no within a tenth of his price is amber, and still a no', () => {
-  const app = read('app.js');
+  const app = require('./app_source.cjs')();
   assert.match(app, /return preview\?\.verdict\?\.tone === "no" && Number\.isFinite\(preview\.price\) && Number\(preview\.ratio\) >= 0\.9 && Number\(preview\.ratio\) < 1;/);
   assert.match(app, /fa-verdict-\$\{preview\.verdict\.tone\}\$\{extensionVerdictClose\(preview\) \? " is-close" : ""\}/);
   assert.match(app, /extensionVerdictClose\(preview\) \? "Close, but he says no" : verdict\.headline/);
@@ -161,7 +161,7 @@ test('the Storylines page lists every storyline, filters them, and shows the cho
 test('the Storylines page is a League tab, and a storyline on Home opens it there', () => {
   assert.match(read('card-pages.js'), /\{id: "storylines", group: "league", label: "Storylines", layout: \(\) => \(\{full: \{fits: \[1100, 600\], roomy: \[1500, 900\]\}, \.\.\.row\(card\("storylines", \{bare: true, fill: true\}\)\)\}\)\}/);
   assert.match(read('card-board.js'), /\["storylines", "\.season-stories-panel", "Storylines"\]/);
-  assert.match(read('app.js'), /season-stories-panel">\$\{globalThis\.CardPages\?\.enabled\?\.\(\) \? globalThis\.HomeFront\?\.storiesPage\?\.\(\)/);
+  assert.match(require('./app_source.cjs')(), /season-stories-panel">\$\{globalThis\.CardPages\?\.enabled\?\.\(\) \? globalThis\.HomeFront\?\.storiesPage\?\.\(\)/);
   const source = read('home-front.js');
   assert.match(source, /const action = `data-front-story="\$\{esc\(entry\.key\)\}"`;/);
   assert.match(source, /board\.key = story\.dataset\.frontStory; globalThis\.CardPages\?\.go\?\.\("storylines"\); paintStories\(\);/);

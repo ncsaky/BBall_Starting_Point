@@ -73,6 +73,8 @@
     ["league-wire", ".season-league-wire", "League Wire"],
     ["front", ".season-front-panel", "Today"],
     ["storylines", ".season-stories-panel", "Storylines"],
+    ["trade-history", ".trade-history-panel", "Trade History"],
+    ["record-book", ".season-record-panel", "Record Book"],
   ];
   const ASSET_CARDS = [
     ["roster", ".assets-roster", "Roster"],

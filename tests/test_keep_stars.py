@@ -173,7 +173,9 @@ class IncumbentYearsTests(unittest.TestCase):
 
     def test_the_offer_screen_mirrors_the_years_rule(self):
         import pathlib
-        text = pathlib.Path(play.__file__).with_name("gui").joinpath("app.js").read_text()
+        import re
+        gui = pathlib.Path(play.__file__).with_name("gui")  # app.js and its page files, in load order
+        text = "".join((gui / name).read_text() for name in re.findall(r'<script src="/(app(?:-[a-z0-9-]+)?\.js)\?v=', (gui / "index.html").read_text()))
         self.assertIn("function freeAgencyMaxYears(", text)
         self.assertIn("bird_rights", text)
 

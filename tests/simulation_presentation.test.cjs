@@ -85,7 +85,7 @@ test('draft playback reveals selections and prospect availability in chronologic
 });
 
 test('skipping a reveal invalidates its pending timer before entering draft night',async()=>{
-  const app = fs.readFileSync(path.join(__dirname,'../src/nba_gm_data/gui/app.js'),'utf8');
+  const app = require('./app_source.cjs')();
   let wake;
   let renders = 0;
   const scope = {

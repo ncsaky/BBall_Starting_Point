@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-const app = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/app.js'), 'utf8');
+const app = require('./app_source.cjs')();
 const scope = {escapeHtml: String, decimalNumber: String, signedNumber: n => n >= 0 ? `+${n}` : String(n)};
 vm.createContext(scope);
 vm.runInContext(app.slice(app.indexOf('function boxScorePlayerTable('), app.indexOf('async function openBoxScore(')), scope);

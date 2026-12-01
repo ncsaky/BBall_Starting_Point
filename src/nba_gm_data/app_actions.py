@@ -624,6 +624,10 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return trade_team_impact_payload(canonical, save_path, payload)
     if action == "home_storylines":
         return home_storylines_payload(canonical, save_path)
+    if action == "trade_history":  # TRADE-REGRADES: League > Trades
+        from .trade_report_cards import trade_history_payload; return trade_history_payload(canonical, load_save(save_path))
+    if action == "record_book":
+        return record_book_payload(canonical, save_path)
     if action == "player_outlook":
         return player_outlook_payload(canonical, save_path, str(payload.get("player_id") or ""))
     if action == "dashboard_trends":
@@ -1412,6 +1416,7 @@ def league_activity_payload(canonical: dict[str, Any], save_path: Path, prepared
             groups = [{"team": team_label(tid), "team_name": teams.get(str(tid), {}).get("name") or team_label(tid), "subjects": subjects}]
         event["activity_groups"] = groups
         event["activity_headline"], event["activity_comments"] = league_activity_copy(event)
+    from .trade_report_cards import attach_report_cards; attach_report_cards(save, feed.get("events", []), {tid: t.get("name") or tid for tid, t in teams.items()})
     feed["assistant_messages"] = assistant_gm_messages(active, save, feed)
     return feed
 
@@ -2723,6 +2728,30 @@ def player_outlook_payload(canonical: dict[str, Any], save_path: Path, player_id
     if player is None or not player.get("team_id") or player.get("_inactive_player"):
         return {"player_id": player_id, "start_season": start, "projection": []}
     return {"player_id": player_id, "start_season": start, "projection": ability_projection(active, player, start, start + 5)}
+
+
+def record_book_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    """Display only (League > Record Book): champions, award winners, franchise records, league single-season
+    records and the user's résumé, read from the save's finished seasons (record_book.py). Nothing is saved."""
+    from .record_book import build_record_book
+
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    book = build_record_book(save, list(canonical.get("teams") or []), save_path)
+    # Every person in the book with a picture: real players (retired ones too), made-up players and coaches. Read
+    # straight from the universe and the save: building the save's league would take seconds on a long career.
+    from .faces import save_staff_people
+
+    people = [*canonical.get("players", []), *(save.get("generated_players") or []), *save_staff_people(save)]
+    faces = {str(person.get("id")): person.get("headshot_url") for person in people if person.get("id") and person.get("headshot_url")}
+    shown: set[str] = set()
+    for row in book["awards"]:
+        shown.add(str(row.get("id") or ""))
+    for row in book["league"]["player_seasons"]:
+        shown.add(row["player_id"])
+    for franchise in book["franchises"]:
+        shown.update(row["player_id"] for row in franchise["career_leaders"] + franchise["season_leaders"])
+    book["faces"] = {person_id: faces[person_id] for person_id in sorted(shown) if person_id in faces}
+    return book
 
 
 def home_storylines_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
