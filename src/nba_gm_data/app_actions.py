@@ -294,7 +294,21 @@ def dispatch_app_action(
     return dispatch_save_action(action, payload, root_path, data, save_path)
 
 
+# Team-control actions refused while the user is between jobs (job_market.py).
+BETWEEN_JOBS_BLOCKED = {
+    "set_rotation_minutes", "set_starting_five", "set_player_rest", "apply_trade", "apply_trade_candidate",
+    "submit_free_agent_offer", "submit_extension_offer", "contract_talks_act", "waive_player", "buyout_player",
+    "claim_waiver", "decide_option", "qualifying_offer", "offer_sheet_decision", "hire_staff", "fire_staff",
+    "negotiate_staff", "resolve_staff_retention", "set_team_block", "two_way_sign", "two_way_release",
+    "two_way_convert", "two_way_qualifying_offer", "camp_invite", "camp_to_two_way", "submit_roster",
+    "fill_roster_minimum", "respond_user_trade_offer", "draft_apply_current", "renounce_cap_hold", "apply_contract",
+    "sign_and_trade_quote",
+}
+
 MUTATING_ACTIONS = {
+    "owner_choose_plan",
+    "job_offer_answer",
+    "job_mode",
     "advance_save",
     "advance_re_signing",
     "advance_free_agency",
@@ -556,6 +570,13 @@ def _create_save_action_at_path(root: Path, canonical: dict[str, Any], save_path
         ratings_model=str(payload.get("ratings_model") or "inputs_v1"),
     )
     ensure_game_settings(save)
+    # OWNER-JOB-REPUTATION: your name in the table of general managers, and the owner-and-job switch.
+    if str(payload.get("gm_name") or "").strip():
+        save["meta"]["gm_name"] = str(payload["gm_name"]).strip()[:40]
+    if "owner_job" in payload:
+        save["game_settings"]["owner_job"] = bool(payload.get("owner_job"))
+    if save.get("general_managers") and save["meta"].get("gm_name"):
+        save["general_managers"]["people"]["gm_user"]["name"] = save["meta"]["gm_name"]
     if (save.get("fantasy_draft_state") or {}).get("status") == "in_progress":
         save["state"]["phase"] = "fantasy_draft"
         save["state"]["legal_actions"] = ["fantasy_draft_pick"]
@@ -573,6 +594,9 @@ def _create_save_action_at_path(root: Path, canonical: dict[str, Any], save_path
 def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
     if action in MUTATING_ACTIONS:
         gate_save = ensure_league_save_defaults(load_save(save_path), canonical)
+        if action in BETWEEN_JOBS_BLOCKED and (gate_save.get("meta") or {}).get("out_of_work"):
+            # OWNER-JOB-REPUTATION: between jobs there is no team to run (the old one has a new general manager).
+            return {"status": "blocked", "reason": "You are between jobs: your old team has a new general manager."}
         if (gate_save.get("fantasy_draft_state") or {}).get("status") == "in_progress":
             allowed = {
                 "fantasy_draft_pick",
@@ -630,6 +654,16 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         from .trade_report_cards import trade_history_payload; return trade_history_payload(canonical, load_save(save_path))
     if action == "record_book":
         return record_book_payload(canonical, save_path)
+    if action == "general_managers":
+        return general_managers_payload(canonical, save_path)
+    if action == "owner_job":
+        return owner_job_payload(canonical, save_path)
+    if action == "owner_choose_plan":
+        return owner_choose_plan_action(canonical, save_path, payload)
+    if action == "job_offer_answer":
+        return job_offer_answer_action(canonical, save_path, payload)
+    if action == "job_mode":
+        return job_mode_action(canonical, save_path, payload)
     if action == "player_outlook":
         return player_outlook_payload(canonical, save_path, str(payload.get("player_id") or ""))
     if action == "dashboard_trends":
@@ -2737,6 +2771,68 @@ def player_outlook_payload(canonical: dict[str, Any], save_path: Path, player_id
     if player is None or not player.get("team_id") or player.get("_inactive_player"):
         return {"player_id": player_id, "start_season": start, "projection": []}
     return {"player_id": player_id, "start_season": start, "projection": ability_projection(active, player, start, start + 5)}
+
+
+def owner_job_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    """Display only (League > Executives > Your Job): the owner's plan, the job-security meter and its stage, what
+    moved it, and, between jobs, the send-off and the offers (owner.py, job_market.py)."""
+    from .job_market import offers_view
+    from .owner import status_view
+
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    result = status_view(save)
+    result["between_jobs"] = offers_view(save, canonical)
+    result["user_team_id"] = (save.get("meta") or {}).get("user_team_id")
+    result["gm_name"] = (save.get("meta") or {}).get("gm_name") or "You"
+    return result
+
+
+def owner_choose_plan_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    from .owner import choose_plan
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    result = choose_plan(save, str(payload.get("plan_id") or ""))
+    if result.get("status") == "chosen":
+        write_save(save_path, save)
+        invalidate_read_cache(save_path)
+    return result
+
+
+def job_offer_answer_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    from .job_market import answer_offer
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    result = answer_offer(canonical, save, str(payload.get("team_id") or ""), bool(payload.get("accept")))
+    if result.get("status") in {"hired", "declined"}:
+        write_save(save_path, save)
+        invalidate_read_cache(save_path)
+    return result
+
+
+def job_mode_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Between jobs: 'watch' (the normal sim buttons) or 'skip' (the next sim runs until an offer arrives)."""
+    mode = str(payload.get("mode") or "")
+    if mode not in {"watch", "skip"}:
+        raise AppActionError("Choose watch or skip.")
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    state = (save.get("meta") or {}).get("out_of_work")
+    if not state:
+        return {"status": "blocked", "reason": "You have a job."}
+    state["mode"] = mode
+    write_save(save_path, save)
+    invalidate_read_cache(save_path)
+    return {"status": "updated", "mode": mode}
+
+
+def general_managers_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    """Display only (League > Executives): every general manager in a job with his record, reputation and habits,
+    the candidates waiting for a job, recent changes and Executives of the Year (general_managers.py). Stage 2 saves
+    only; other saves get ``enabled: False``. Nothing is saved."""
+    from .general_managers import league_table
+
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    table = league_table(save, {"teams": list(canonical.get("teams") or [])})
+    table["user_team_id"] = (save.get("meta") or {}).get("user_team_id")
+    table["season"] = (save.get("meta") or {}).get("season")
+    return table
 
 
 def record_book_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
@@ -7053,6 +7149,9 @@ def update_game_settings_action(canonical: dict[str, Any], save_path: Path, sett
         game_settings["players_speak_up"] = bool(settings.get("players_speak_up"))
     if "sim_recap" in settings:
         game_settings["sim_recap"] = bool(settings.get("sim_recap"))
+    if "owner_job" in settings:
+        # OWNER-JOB-REPUTATION: off means no plan, no meter and no firing for you; other GMs still come and go.
+        game_settings["owner_job"] = bool(settings.get("owner_job"))
     if "injury_stop" in settings:
         if settings.get("injury_stop") not in INJURY_STOP_CHOICES:
             raise AppActionError("Choose off, your starters or your own list.")

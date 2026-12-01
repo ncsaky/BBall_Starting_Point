@@ -116,6 +116,7 @@
     front: ["season", "newspaper"],
     storylines: ["league", "thread"],
     "record-book": ["league", "book"],
+    executives: ["league", "user_check"],
     "trade-history": ["league", "exchange"],
     "phase-staff_retention-decision": ["required", "user_check"],
     "phase-cutdown-decision": ["required", "scissors"],
