@@ -5,7 +5,9 @@
        the team has more than one photo: assets/arenas/phases.json);
      - it leans a little to a different side for each sidebar page, so changing page moves you through the building.
    Settings > Look > Background movement switches the drift and the lean off; so does the computer's own
-   reduced-motion setting (the cross-fade then becomes a cut). The tables and text never move. */
+   reduced-motion setting (the cross-fade then becomes a cut). The tables and text never move.
+   Your team's championship banners hang in the picture (arena-banners.js: real titles and those won in the save);
+   the picture changes when you win another. */
 (() => {
   "use strict";
   const SEASON = new Set(["fantasy_draft", "preseason", "regular_season"]);
@@ -13,7 +15,7 @@
   // Where the picture leans for each sidebar page: [x, y] in percent of the screen.
   const LEAN = {home: [0, 0], team: [-1.4, .5], office: [1.4, -.5], league: [0, -1.2]};
   const VERSION = "2";   // bump when the pictures in assets/arenas/ are rebuilt: browsers keep the old ones otherwise
-  let phases = null, layer = null, shown = "", front = 0;
+  let phases = null, layer = null, shown = "", front = 0, last = null;
 
   // Which of a team's pictures a phase shows: its playoff or offseason photo when it has one, else the season's.
   function fileFor(team, phase, table = phases) {
@@ -34,9 +36,18 @@
     return layer;
   }
 
+  // Titles your team has won in this save (the save summary), for its banners; other teams' arenas show real ones.
+  function savedTitles(team) {
+    const save = typeof state !== "undefined" ? state?.home?.save : null;
+    return save && save.user_team?.abbrev === team ? save.titles_in_save || [] : [];
+  }
+
   function show(team, phase) {
     if (!ensure() || !team) return;
-    const url = urlFor(team, phase);
+    last = [team, phase];
+    const file = fileFor(team, phase), base = urlFor(team, phase), titles = savedTitles(team);
+    const banners = globalThis.ArenaBanners;
+    const url = banners ? banners.keyFor(team, file, base, titles) : base;   // what is on show, as a key
     place();
     if (url === shown) return;
     shown = url;
@@ -50,7 +61,8 @@
     };
     next.onload = swap;
     next.onerror = () => { if (shown === url) shown = ""; };   // keep what is on show; try again at the next render
-    next.src = url;
+    // The banners are painted into the picture first (once a session); until then what is on show stays.
+    Promise.resolve(banners ? banners.pictureUrl(team, file, base, titles) : base).then((src) => { if (shown === url) next.src = src; });
   }
 
   function hide() {
@@ -72,6 +84,7 @@
     const later = () => requestAnimationFrame(place);
     document.addEventListener("click", (event) => { if (event.target.closest?.("[data-pages-go]")) later(); });
     document.addEventListener("keydown", (event) => { if (event.key === "[" || event.key === "]") later(); });
+    window.addEventListener("arena-banners-ready", () => { if (last) show(...last); });
     fetch("/assets/arenas/phases.json", {cache: "no-cache"}).then((response) => response.ok ? response.json() : {}).then((table) => {
       phases = table || {};
       window.dispatchEvent(new Event("arena-phases-ready"));

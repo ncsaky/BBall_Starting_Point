@@ -129,3 +129,12 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-tile > b { display: flex; align-items: baseline; gap: var(--gm-space-1); color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); white-space: nowrap; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-tile > b > small { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-tile > span { color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); }
+
+/* HALL-OF-FAME: plaques in rows under each class (send-off.css draws the plaque). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-hall { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gm-space-5); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-hall.is-scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-plaques { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--gm-space-4); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-plaques > button.so-plaque { height: auto !important; min-height: 0 !important; margin: 0 !important;
+  padding: var(--gm-space-3) var(--gm-space-2) !important; border: 1px solid var(--gm-line) !important; border-radius: var(--gm-radius-tile) !important;
+  background: var(--gm-glass-tile) !important; box-shadow: none !important; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .rb-plaques > button.so-plaque:hover { background: var(--gm-glass-tile-hover) !important; }

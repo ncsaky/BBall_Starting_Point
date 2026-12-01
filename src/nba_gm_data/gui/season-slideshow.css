@@ -488,3 +488,6 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
 .ss-leader-heading { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 /* Let the depth chart's card edge finish the table without a second bottom rule. */
 .season-slideshow .ss-depth-table tbody tr:last-child td { border-bottom: 0 !important; }
+
+/* HALL-OF-FAME: the class of the summer, plaques side by side filling the slide (send-off.css draws them). */
+.ss-hall { display: grid; grid-template-columns: repeat(min(var(--ss-hall-count), 4), minmax(0, 340px)); justify-content: center; align-items: stretch; gap: var(--gm-space-5); height: 100%; box-sizing: border-box; padding: var(--gm-space-2) 0; }

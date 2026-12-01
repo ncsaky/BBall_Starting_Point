@@ -1,0 +1,607 @@
+{
+ "note": "Championship banners in the arena background (HALL-OF-FAME, 2026-12-01; gui/arena-banners.js). real: each franchise's real titles, season-end years (NBA titles checked 2026-11-24 against Wikipedia's list of NBA champions; the Nets' and Pacers' ABA titles; conference titles are not championships). colours: banner cloth and edge (the arena tools' rule: the team's darker brand colour first). pictures: where each arena picture's scoreboard is (share of the width, left and right); null = no banners on that picture (it already shows real banners or jerseys, or no roof is in view).",
+ "real": {
+  "ATL": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1958"
+   ]
+  },
+  "BKN": {
+   "label": "ABA CHAMPIONS",
+   "years": [
+    "1974",
+    "1976"
+   ]
+  },
+  "BOS": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1957",
+    "1959",
+    "1960",
+    "1961",
+    "1962",
+    "1963",
+    "1964",
+    "1965",
+    "1966",
+    "1968",
+    "1969",
+    "1974",
+    "1976",
+    "1981",
+    "1984",
+    "1986",
+    "2008",
+    "2024"
+   ]
+  },
+  "CHI": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1991",
+    "1992",
+    "1993",
+    "1996",
+    "1997",
+    "1998"
+   ]
+  },
+  "CLE": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "2016"
+   ]
+  },
+  "DAL": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "2011"
+   ]
+  },
+  "DEN": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "2023"
+   ]
+  },
+  "DET": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1989",
+    "1990",
+    "2004"
+   ]
+  },
+  "GSW": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1947",
+    "1956",
+    "1975",
+    "2015",
+    "2017",
+    "2018",
+    "2022"
+   ]
+  },
+  "HOU": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1994",
+    "1995"
+   ]
+  },
+  "IND": {
+   "label": "ABA CHAMPIONS",
+   "years": [
+    "1970",
+    "1972",
+    "1973"
+   ]
+  },
+  "LAL": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1949",
+    "1950",
+    "1952",
+    "1953",
+    "1954",
+    "1972",
+    "1980",
+    "1982",
+    "1985",
+    "1987",
+    "1988",
+    "2000",
+    "2001",
+    "2002",
+    "2009",
+    "2010",
+    "2020"
+   ]
+  },
+  "MIA": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "2006",
+    "2012",
+    "2013"
+   ]
+  },
+  "MIL": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1971",
+    "2021"
+   ]
+  },
+  "NYK": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1970",
+    "1973",
+    "2026"
+   ]
+  },
+  "OKC": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1979",
+    "2025"
+   ]
+  },
+  "PHI": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1955",
+    "1967",
+    "1983"
+   ]
+  },
+  "POR": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1977"
+   ]
+  },
+  "SAC": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1951"
+   ]
+  },
+  "SAS": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1999",
+    "2003",
+    "2005",
+    "2007",
+    "2014"
+   ]
+  },
+  "TOR": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "2019"
+   ]
+  },
+  "WAS": {
+   "label": "WORLD CHAMPIONS",
+   "years": [
+    "1978"
+   ]
+  }
+ },
+ "colours": {
+  "ATL": [
+   "#E03A3E",
+   "#C1D32F"
+  ],
+  "BKN": [
+   "#6B7075",
+   "#c8563a"
+  ],
+  "BOS": [
+   "#007A33",
+   "#BA9653"
+  ],
+  "CHA": [
+   "#1D1160",
+   "#00788C"
+  ],
+  "CHI": [
+   "#CE1141",
+   "#000000"
+  ],
+  "CLE": [
+   "#860038",
+   "#FDBB30"
+  ],
+  "DAL": [
+   "#00538C",
+   "#B8C4CA"
+  ],
+  "DEN": [
+   "#0E2240",
+   "#FEC524"
+  ],
+  "DET": [
+   "#C8102E",
+   "#1D42BA"
+  ],
+  "GSW": [
+   "#1D428A",
+   "#FFC72C"
+  ],
+  "HOU": [
+   "#CE1141",
+   "#c8563a"
+  ],
+  "IND": [
+   "#002D62",
+   "#FDBB30"
+  ],
+  "LAC": [
+   "#C8102E",
+   "#1D428A"
+  ],
+  "LAL": [
+   "#552583",
+   "#FDB927"
+  ],
+  "MEM": [
+   "#5D76A9",
+   "#12173F"
+  ],
+  "MIA": [
+   "#98002E",
+   "#F9A01B"
+  ],
+  "MIL": [
+   "#00471B",
+   "#c8563a"
+  ],
+  "MIN": [
+   "#0C2340",
+   "#78BE20"
+  ],
+  "NOP": [
+   "#0C2340",
+   "#C8102E"
+  ],
+  "NYK": [
+   "#006BB6",
+   "#F58426"
+  ],
+  "OKC": [
+   "#007AC1",
+   "#EF3B24"
+  ],
+  "ORL": [
+   "#0077C0",
+   "#c8563a"
+  ],
+  "PHI": [
+   "#006BB6",
+   "#ED174C"
+  ],
+  "PHX": [
+   "#1D1160",
+   "#E56020"
+  ],
+  "POR": [
+   "#E03A3E",
+   "#A7A9AC"
+  ],
+  "SAC": [
+   "#5A2D81",
+   "#63727A"
+  ],
+  "SAS": [
+   "#8A8D8F",
+   "#c8563a"
+  ],
+  "TOR": [
+   "#CE1141",
+   "#B4975A"
+  ],
+  "UTA": [
+   "#002B5C",
+   "#F9A01B"
+  ],
+  "WAS": [
+   "#002B5C",
+   "#E31837"
+  ]
+ },
+ "pictures": {
+  "ATL.jpg": {
+   "clear": [
+    0.4,
+    0.56
+   ]
+  },
+  "BKN-offseason.jpg": null,
+  "BKN-playoffs.jpg": {
+   "clear": [
+    0.42,
+    0.69
+   ]
+  },
+  "BKN.jpg": {
+   "clear": [
+    0.42,
+    0.58
+   ]
+  },
+  "BOS-offseason.jpg": null,
+  "BOS-playoffs.jpg": {
+   "clear": [
+    0.36,
+    0.63
+   ]
+  },
+  "BOS.jpg": {
+   "clear": [
+    0.4,
+    0.62
+   ]
+  },
+  "CHA.jpg": null,
+  "CHI-offseason.jpg": {
+   "clear": [
+    0.43,
+    0.59
+   ]
+  },
+  "CHI-playoffs.jpg": {
+   "clear": [
+    0.42,
+    0.6
+   ]
+  },
+  "CHI.jpg": null,
+  "CLE-offseason.jpg": null,
+  "CLE.jpg": {
+   "clear": [
+    0.33,
+    0.69
+   ]
+  },
+  "DAL-offseason.jpg": {
+   "clear": [
+    0.36,
+    0.62
+   ]
+  },
+  "DAL.jpg": {
+   "clear": [
+    0.37,
+    0.62
+   ]
+  },
+  "DEN-offseason.jpg": {
+   "clear": [
+    0.4,
+    0.6
+   ]
+  },
+  "DEN-playoffs.jpg": {
+   "clear": [
+    0.45,
+    0.68
+   ]
+  },
+  "DEN.jpg": {
+   "clear": [
+    0.4,
+    0.6
+   ]
+  },
+  "DET.jpg": null,
+  "GSW-offseason.jpg": {
+   "clear": [
+    0.32,
+    0.56
+   ]
+  },
+  "GSW.jpg": {
+   "clear": [
+    0.31,
+    0.53
+   ]
+  },
+  "HOU.jpg": {
+   "clear": [
+    0.32,
+    0.66
+   ]
+  },
+  "IND.jpg": {
+   "clear": [
+    0.44,
+    0.7
+   ]
+  },
+  "LAC-offseason.jpg": {
+   "clear": [
+    0.35,
+    0.63
+   ]
+  },
+  "LAC.jpg": {
+   "clear": [
+    0.31,
+    0.58
+   ]
+  },
+  "LAL-offseason.jpg": null,
+  "LAL-playoffs.jpg": {
+   "clear": [
+    0.37,
+    0.66
+   ]
+  },
+  "LAL.jpg": null,
+  "MEM-offseason.jpg": {
+   "clear": [
+    0.42,
+    0.6
+   ]
+  },
+  "MEM-playoffs.jpg": {
+   "clear": [
+    0.33,
+    0.68
+   ]
+  },
+  "MEM.jpg": {
+   "clear": [
+    0.35,
+    0.58
+   ]
+  },
+  "MIA-offseason.jpg": null,
+  "MIA-playoffs.jpg": {
+   "clear": [
+    0.38,
+    0.6
+   ]
+  },
+  "MIA.jpg": {
+   "clear": [
+    0.36,
+    0.58
+   ]
+  },
+  "MIL-offseason.jpg": {
+   "clear": [
+    0.42,
+    0.6
+   ]
+  },
+  "MIL.jpg": {
+   "clear": [
+    0.43,
+    0.62
+   ]
+  },
+  "MIN.jpg": {
+   "clear": [
+    0.4,
+    0.61
+   ]
+  },
+  "NOP.jpg": {
+   "clear": [
+    0.42,
+    0.58
+   ]
+  },
+  "NYK-offseason.jpg": null,
+  "NYK.jpg": {
+   "clear": [
+    0.32,
+    0.71
+   ]
+  },
+  "OKC.jpg": {
+   "clear": [
+    0.37,
+    0.62
+   ]
+  },
+  "ORL-offseason.jpg": null,
+  "ORL.jpg": {
+   "clear": [
+    0.38,
+    0.58
+   ]
+  },
+  "PHI-offseason.jpg": {
+   "clear": [
+    0.43,
+    0.57
+   ]
+  },
+  "PHI-playoffs.jpg": {
+   "clear": [
+    0.47,
+    0.65
+   ]
+  },
+  "PHI.jpg": {
+   "clear": [
+    0.32,
+    0.58
+   ]
+  },
+  "PHX.jpg": {
+   "clear": [
+    0.4,
+    0.6
+   ]
+  },
+  "POR-offseason.jpg": {
+   "clear": [
+    0.43,
+    0.62
+   ]
+  },
+  "POR.jpg": {
+   "clear": [
+    0.4,
+    0.6
+   ]
+  },
+  "SAC.jpg": {
+   "clear": [
+    0.31,
+    0.71
+   ]
+  },
+  "SAS-offseason.jpg": {
+   "clear": [
+    0.4,
+    0.6
+   ]
+  },
+  "SAS-playoffs.jpg": {
+   "clear": [
+    0.49,
+    0.7
+   ]
+  },
+  "SAS.jpg": {
+   "clear": [
+    0.33,
+    0.52
+   ]
+  },
+  "TOR-offseason.jpg": null,
+  "TOR-playoffs.jpg": null,
+  "TOR.jpg": {
+   "clear": [
+    0.47,
+    0.64
+   ]
+  },
+  "UTA.jpg": {
+   "clear": [
+    0.41,
+    0.6
+   ]
+  },
+  "WAS-offseason.jpg": null,
+  "WAS.jpg": {
+   "clear": [
+    0.43,
+    0.58
+   ]
+  }
+ }
+}
