@@ -21,6 +21,18 @@ them, and how you answer, is new.
 "Not available" is remembered in the trade-market ledger (``save["trade_market"]["not_available"]``): for
 NOT_AVAILABLE_DAYS that team's new offers involving that player are dropped before they reach your inbox, and he is
 never listed in its openers. AI-vs-AI trading never reads it.
+
+Part 2 (TRADE-TALKS-2, docs/agents/tasks/trade-talks-2.md):
+- "Not available" to this team (NOT_AVAILABLE_DAYS) or to anyone (until the summer). A player off the market league-wide
+  reaches you only from a team whose top trade target he fits and whose best package gives you a clear premium
+  (``premium_offer``): a filter on the AI's own acceptable packages, never a loosening.
+- Asking for more within the office's comfort (its patience count, less for poor standing) moves a step or, now and
+  then, holds; after its last offer more asks are pressing: no more value, a cost in standing among GMs
+  (trade_standing.py), and the GM may end the talks.
+- Three-team and salary-for-picks offers are talks too ('multi'): asking for more adds the paying team's cheapest
+  second-round pick, checked under the deal's own acceptance rule.
+- A team shopping a player calls you ('sell' talks with origin 'shopping', ``open_shopping_talks``): its prices are
+  only packages that beat the best rival bid (the market's own rule).
 """
 from __future__ import annotations
 
@@ -29,6 +41,12 @@ from datetime import date
 from typing import Any
 
 NOT_AVAILABLE_DAYS = 60
+LEAGUE_WIDE = "*"             # the "team" of a league-wide "not available"
+PREMIUM_SHARE, PREMIUM_MIN = 0.20, 10.0  # league-wide: your side must come out ahead by this share of his value (or more)
+PREMIUM_TARGETS = 1           # ... from a team whose top trade target(s) he fits
+HOLD_SAVVY = ((30.0, 0.05), (80.0, 0.40))  # chance an ask within comfort holds, by the office's savvy (straight line)
+WALK_OUT = (0.40, 0.75, 1.0)  # chance the GM ends the talks on the first, second, third press past its last offer
+SHOP_CALLS_PER_DAY = 1
 OPTION_COUNT = 3              # players named in an opener (the one the search found, plus up to two alternatives)
 OPTION_VALUE_BAND = 0.25      # an alternative's trade value is within this share of the subject's (at least 8 points)
 OPTION_AGE_BAND = 4.0
@@ -53,10 +71,15 @@ def _after(day: str, days: int) -> str:
 
 
 def talk_kind(offer: dict[str, Any], user_id: str | None) -> str | None:
-    """'buy' when the AI team asks for one of your players, 'sell' when it offers you one of its own, else None
-    (three-team deals and salary-for-picks offers keep the plain offer card)."""
+    """'buy' when the AI team asks for one of your players, 'sell' when it offers you one of its own (or calls you
+    about a player it is shopping), 'multi' for a three-team or salary-for-picks deal, else None (the plain card)."""
     proposal = offer.get("proposal") or {}
-    if not user_id or proposal.get("transfers") or (offer.get("offer_context") or {}).get("kind"):
+    if not user_id:
+        return None
+    if proposal.get("transfers"):
+        teams = {t for leg in proposal["transfers"] for t in (leg.get("from_team_id"), leg.get("to_team_id"))}
+        return "multi" if user_id in teams and subject_id(offer, user_id) else None
+    if (offer.get("offer_context") or {}).get("kind"):
         return None
     if subject_id(offer) is None:
         return None
@@ -67,9 +90,26 @@ def talk_kind(offer: dict[str, Any], user_id: str | None) -> str | None:
     return None
 
 
-def subject_id(offer: dict[str, Any]) -> str | None:
+def _legs(offer: dict[str, Any]) -> list[dict[str, Any]]:
+    return list((offer.get("proposal") or {}).get("transfers") or [])
+
+
+def subject_id(offer: dict[str, Any], user_id: str | None = None) -> str | None:
     """The player the offer is about. The user-offer search always puts the seller first (``from_team``) with the
-    one player it is shopping or being asked for."""
+    one player it is shopping or being asked for. A three-team deal: the player whose salary you would take, else the
+    first player coming to you, else the first you would send."""
+    legs = _legs(offer)
+    if legs:
+        absorbed = (offer.get("offer_context") or {}).get("absorbed_player_id")
+        if absorbed:
+            return str(absorbed)
+        for incoming in (True, False):
+            for leg in legs:
+                if (leg.get("to_team_id") == user_id) == incoming and (leg.get("from_team_id") == user_id) != incoming:
+                    player = next((a for a in leg.get("assets") or [] if a.get("kind") == "player" and a.get("id")), None)
+                    if player:
+                        return str(player["id"])
+        return None
     for asset in (offer.get("proposal") or {}).get("from_assets") or []:
         if asset.get("kind") == "player" and asset.get("id"):
             return str(asset["id"])
@@ -77,17 +117,39 @@ def subject_id(offer: dict[str, Any]) -> str | None:
 
 
 def partner_id(offer: dict[str, Any], user_id: str | None) -> str | None:
+    """The AI team you talk to: in a three-team deal the one paying you (the payer of a salary-for-picks deal, else
+    the team sending you the most)."""
+    legs = _legs(offer)
+    if legs:
+        payer = (offer.get("offer_context") or {}).get("payer_team_id")
+        if payer and payer != user_id:
+            return payer
+        sending = sorted(((len(leg.get("assets") or []), leg.get("from_team_id")) for leg in legs
+                          if leg.get("to_team_id") == user_id and leg.get("from_team_id") != user_id),
+                         key=lambda row: (-row[0], str(row[1])))
+        if sending:
+            return sending[0][1]
+        return next((t for leg in legs for t in (leg.get("to_team_id"), leg.get("from_team_id")) if t and t != user_id),
+                    None)
     proposal = offer.get("proposal") or {}
     sides = [proposal.get("from_team_id"), proposal.get("to_team_id")]
     return next((t for t in sides if t and t != user_id), None)
 
 
 def group_key(offer: dict[str, Any], user_id: str | None) -> str:
-    """One inbox card per talk (an AI team and the player it is about), else per identical deal."""
+    """One inbox card per talk (an AI team and the player it is about), else per identical deal. Three-team deals
+    stay one card per deal."""
     kind = talk_kind(offer, user_id)
-    if kind:
+    if kind in {"buy", "sell"}:
         return f"talk|{partner_id(offer, user_id)}|{subject_id(offer)}"
     return _tx().trade_offer_fingerprint(offer)
+
+
+def is_shopping_call(offer: dict[str, Any]) -> bool:
+    return (offer.get("offer_context") or {}).get("source") == SHOPPING_SOURCE
+
+
+SHOPPING_SOURCE = "ai_shopping_talk"
 
 
 # ------------------------------------------------------------------------------------------------ "not available"
@@ -98,22 +160,74 @@ def _memory(save: dict[str, Any]) -> dict[str, Any]:
     return ledger(save).setdefault("not_available", {})
 
 
-def remember_not_available(save: dict[str, Any], team_id: str, player_ids: list[str], today: str) -> None:
+def _summer_after(day: str) -> str:
+    """The next July 1 (a league-wide "not available" lasts the rest of the season)."""
+    value = date.fromisoformat(_day(day))
+    year = value.year + (1 if value.month >= 7 else 0)
+    return date(year, 7, 1).isoformat()
+
+
+def remember_not_available(save: dict[str, Any], team_id: str, player_ids: list[str], today: str, *,
+                           league_wide: bool = False) -> None:
     book = _memory(save)
-    until = _after(_day(today), NOT_AVAILABLE_DAYS)
+    team = LEAGUE_WIDE if league_wide else team_id
+    until = _summer_after(today) if league_wide else _after(_day(today), NOT_AVAILABLE_DAYS)
     for player_id in player_ids:
         if player_id:
-            book[f"{team_id}|{player_id}"] = {"team_id": team_id, "player_id": player_id, "date": _day(today),
-                                              "until": until}
+            book[f"{team}|{player_id}"] = {"team_id": team, "player_id": player_id, "date": _day(today),
+                                           "until": until}
 
 
-def not_available(save: dict[str, Any], team_id: str | None, player_id: str | None, today: str) -> bool:
-    row = ((save.get("trade_market") or {}).get("not_available") or {}).get(f"{team_id}|{player_id}")
+def _live(book: dict[str, Any], key: str, today: str) -> bool:
+    row = book.get(key)
     return bool(row) and _day(today) <= str(row.get("until") or "")
 
 
+def off_market(save: dict[str, Any], player_id: str | None, today: str) -> bool:
+    """You told the whole league he is not available."""
+    return _live(((save.get("trade_market") or {}).get("not_available") or {}), f"{LEAGUE_WIDE}|{player_id}", today)
+
+
+def not_available(save: dict[str, Any], team_id: str | None, player_id: str | None, today: str) -> bool:
+    book = (save.get("trade_market") or {}).get("not_available") or {}
+    return _live(book, f"{team_id}|{player_id}", today) or _live(book, f"{LEAGUE_WIDE}|{player_id}", today)
+
+
+def put_back(save: dict[str, Any], player_id: str) -> bool:
+    """Back on the market: every team may ask about him again (both kinds of "not available")."""
+    book = (save.get("trade_market") or {}).get("not_available") or {}
+    keys = [k for k in book if k.endswith(f"|{player_id}")]
+    for key in keys:
+        del book[key]
+    return bool(keys)
+
+
+def off_market_list(save: dict[str, Any], active: dict[str, Any], today: str) -> list[dict[str, Any]]:
+    """Your players off the market league-wide, for the trade offers window."""
+    book = (save.get("trade_market") or {}).get("not_available") or {}
+    user_id = (save.get("meta") or {}).get("user_team_id")
+    rows = []
+    for key, row in sorted(book.items()):
+        if not key.startswith(f"{LEAGUE_WIDE}|") or not _live(book, key, today):
+            continue
+        player = _tx().player_by_id(active, row.get("player_id")) or {}
+        if player and player.get("team_id") != user_id:
+            continue
+        rows.append({"player_id": row.get("player_id"), "name": player.get("name") or row.get("player_id"),
+                     "until": row.get("until")})
+    return rows
+
+
+def _user_players(offer: dict[str, Any], user_ids: set[str]) -> list[str]:
+    tx = _tx()
+    return [str(a.get("id")) for leg in tx.trade_transfers(offer.get("proposal") or offer)
+            if leg.get("from_team_id") in user_ids
+            for a in leg.get("assets") or [] if a.get("kind") == "player"]
+
+
 def offer_remembered(save: dict[str, Any], offer: dict[str, Any], today: str) -> bool:
-    """A new offer from a team about a player you told it is not available (either side of the deal)."""
+    """A new offer from a team about a player you told it is not available (either side of the deal), or one asking
+    for a player you took off the market league-wide (unless it is a premium offer, ``premium_offer``)."""
     book = (save.get("trade_market") or {}).get("not_available") or {}
     if not book:
         return False
@@ -123,7 +237,11 @@ def offer_remembered(save: dict[str, Any], offer: dict[str, Any], today: str) ->
     teams = [t for t in tx.trade_team_ids(offer) if t not in humans]
     players = [str(a.get("id")) for leg in tx.trade_transfers(offer.get("proposal") or offer)
                for a in leg.get("assets") or [] if a.get("kind") == "player"]
-    return any(not_available(save, team, player, today) for team in teams for player in players)
+    if any(_live(book, f"{team}|{player}", today) for team in teams for player in players):
+        return True
+    if (offer.get("offer_context") or {}).get("premium_for_off_market"):
+        return False
+    return any(_live(book, f"{LEAGUE_WIDE}|{player}", today) for player in _user_players(offer, humans))
 
 
 def prune_memory(save: dict[str, Any], today: str) -> None:
@@ -194,27 +312,71 @@ def alternatives(active: dict[str, Any], save: dict[str, Any], buyer_id: str, us
     return [player_id for _, player_id in sorted(picks)[:OPTION_COUNT - 1]]
 
 
+SHOP_WANT_WORDS = {"rebuilding": "young players and picks", "retooling": "young players and picks",
+                   "tax": "less salary back", "contending": "players who help now"}
+
+
+def shop_want(active: dict[str, Any], save: dict[str, Any], seller_id: str, player_id: str) -> str:
+    """What a team shopping a player wants back, in a few words: from its reasons to sell and its plan."""
+    entry = (((save.get("trade_market") or {}).get("shopping") or {}).get(player_id) or {})
+    reasons = set(entry.get("reasons") or [])
+    if "over_tax_line" in reasons or "negative_contract_value" in reasons:
+        return SHOP_WANT_WORDS["tax"]
+    state = next((s for s in active.get("team_strategic_states") or [] if s.get("team_id") == seller_id), {})
+    phase = str(state.get("phase") or "")
+    if "rebuild" in phase or "retool" in phase or reasons & {"older_than_team_timeline", "planned_core_retool_not_full_teardown",
+                                                             "expiring_veteran_non_contender"}:
+        return SHOP_WANT_WORDS["rebuilding"]
+    if "contend" in phase or "win" in phase:
+        return SHOP_WANT_WORDS["contending"]
+    return "a fair return"
+
+
+def _blank_talk(kind: str, partner: str, subject: str, today: str) -> dict[str, Any]:
+    return {"kind": kind, "partner_id": partner, "subject_id": subject, "stage": "opener", "options": [subject],
+            "struck": [], "chosen": None, "ladder": [], "step": 0, "asks_left": 0, "final": False, "thread": [],
+            "outcome": None, "opened": _day(today), "asks_used": 0, "presses": 0}
+
+
 def new_talk(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], user_id: str,
              today: str) -> dict[str, Any] | None:
     """The opening of a talk for an offer (not stored until you answer)."""
     from . import trade_targets as tt
     kind = talk_kind(offer, user_id)
-    subject, partner = subject_id(offer), partner_id(offer, user_id)
-    if kind is None or not partner:
+    subject, partner = subject_id(offer, user_id), partner_id(offer, user_id)
+    if kind is None or not partner or not subject:
         return None
+    abbrev = _abbrev(active, partner)
+    talk = _blank_talk(kind, partner, subject, today)
+    context = offer.get("offer_context") or {}
+    if kind == "multi":
+        talk["want"] = None
+        if context.get("kind") == "absorb_salary_for_picks":
+            text = f"{abbrev} needs a team to take on {_name(active, subject)}'s contract and would pay in picks. Interested?"
+        else:
+            others = [t for t in _tx().trade_team_ids(offer) if t not in {partner, user_id}]
+            text = (f"{abbrev} and {_name_list([_abbrev(active, t) for t in others], 'and')} are putting together a "
+                    f"three-team deal that needs you. Interested?")
+        talk["thread"].append(_line("them", text, today))
+        return talk
     row = tt.player_rows(active).get(subject)
     if row is None:
         return None
-    talk = {"kind": kind, "partner_id": partner, "subject_id": subject, "stage": "opener", "options": [subject],
-            "struck": [], "chosen": None, "ladder": [], "step": 0, "asks_left": 0, "final": False, "thread": [],
-            "outcome": None, "opened": _day(today)}
-    abbrev = _abbrev(active, partner)
     if kind == "buy":
         words, target = want(active, partner, row)
         talk["want"] = words
+        if context.get("premium_for_off_market"):
+            talk["thread"].append(_line("them", f"We know {_name(active, subject)} is off the market. We'd pay a premium "
+                                                "to change your mind.", today))
+            return talk
         talk["options"] += alternatives(active, save, partner, user_id, row, target, today)
-        names = _name_list(active, talk["options"])
+        names = _names(active, talk["options"])
         talk["thread"].append(_line("them", f"{abbrev} is looking for {words}. Would you move {names}?", today))
+    elif is_shopping_call(offer):
+        talk["want"] = shop_want(active, save, partner, subject)
+        talk["origin"] = "shopping"
+        talk["thread"].append(_line("them", f"{abbrev} is taking offers on {_name(active, subject)}. "
+                                            f"We want {talk['want']} back.", today))
     else:
         talk["want"] = None
         talk["thread"].append(_line("them", f"{abbrev} would listen on {_name(active, subject)}. Interested?", today))
@@ -234,8 +396,11 @@ def _name(active: dict[str, Any], player_id: str | None) -> str:
     return str(player.get("name") or player_id or "him")
 
 
-def _name_list(active: dict[str, Any], ids: list[str], joiner: str = "or") -> str:
-    names = [_name(active, i) for i in ids]
+def _names(active: dict[str, Any], ids: list[str], joiner: str = "or") -> str:
+    return _name_list([_name(active, i) for i in ids], joiner)
+
+
+def _name_list(names: list[str], joiner: str = "or") -> str:
     if len(names) <= 1:
         return "".join(names)
     return f"{', '.join(names[:-1])} {joiner} {names[-1]}"
@@ -292,7 +457,10 @@ def ladder(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any], 
            steps: int) -> list[dict[str, Any]]:
     """The packages the AI team would show for this player, from the one it likes most to the most it would give:
     every package is one its own unchanged check accepts. At most ``steps`` of them, evenly spread, always keeping
-    its first and its best."""
+    its first and its best.
+
+    Set on the talk by the caller: ``min_price`` (a shopped player: only packages that beat the best rival bid, the
+    market's own rule) and ``tough`` (poor standing: its best package is held back)."""
     tx = _tx()
     partner, kind = talk["partner_id"], talk["kind"]
     user_abbrev, partner_abbrev = _abbrev(active, user_id), _abbrev(active, partner)
@@ -307,7 +475,7 @@ def ladder(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any], 
         found = [c for c in report.get("candidates") or [] if _accepted_by_partner(c, partner)]
     except (ValueError, KeyError):
         found = []
-    if player_id == talk["subject_id"]:
+    if player_id == talk["subject_id"] and not is_shopping_call(offer):
         # The deal the market search found is always one of its offers, priced again on today's rosters.
         original = _package(offer, partner, user_id)
         try:
@@ -324,7 +492,11 @@ def ladder(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any], 
         if key not in seen:
             seen.add(key)
             packages.append(package)
+    if talk.get("min_price") is not None:
+        packages = [p for p in packages if p["price"] >= float(talk["min_price"])]
     packages = frontier(packages)
+    if talk.get("tough") and len(packages) > 1:
+        packages = packages[:-1]  # poor standing: it keeps its best package back
     steps = max(1, steps)
     if len(packages) <= steps:
         return packages
@@ -350,7 +522,8 @@ def frontier(packages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def asks_allowed(active: dict[str, Any], offer: dict[str, Any], partner: str) -> int:
     """How many times you can ask for more before its last offer, which is its best: none for an impatient office or
     in deadline week (its offer is final), else its counter count in the trade window."""
-    if (offer.get("offer_context") or {}).get("final_offer"):
+    context = offer.get("offer_context") or {}
+    if context.get("final_offer") or context.get("premium_for_off_market"):
         return 0
     from .trade_counters import counter_round_limit
     return counter_round_limit(active, partner, 0)
@@ -366,8 +539,25 @@ def package_words(active: dict[str, Any], package: dict[str, Any], side_team: st
     return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
 
 
-def _offer_line(active: dict[str, Any], talk: dict[str, Any], package: dict[str, Any], *, best: bool) -> str:
+def _multi_words(active: dict[str, Any], package: dict[str, Any], user_id: str) -> tuple[str, str]:
+    """What you get and what you send in a three-team package, in short words."""
+    from .trade_counters import _words
+    get = [_words(active, a) for leg in package.get("transfers") or [] if leg.get("to_team_id") == user_id
+           for a in leg.get("assets") or []]
+    give = [_words(active, a) for leg in package.get("transfers") or [] if leg.get("from_team_id") == user_id
+            for a in leg.get("assets") or []]
+    join = lambda words: "nothing" if not words else words[0] if len(words) == 1 else (
+        f"{', '.join(words[:-1])} and {words[-1]}")
+    return join(get), join(give) if give else ""
+
+
+def _offer_line(active: dict[str, Any], talk: dict[str, Any], package: dict[str, Any], *, best: bool,
+                user_id: str | None = None) -> str:
     partner = talk["partner_id"]
+    if talk["kind"] == "multi":
+        get, give = _multi_words(active, package, user_id or "")
+        lead = "Our best: you'd get" if best else "You'd get"
+        return f"{lead} {get}" + (f" and send {give}." if give else ".")
     name = _name(active, talk["chosen"])
     if talk["kind"] == "buy":
         lead = "Our best for" if best else "For"
@@ -394,6 +584,76 @@ def _short_date(day: str) -> str:
     return f"{value.strftime('%b')} {value.day}"
 
 
+# ------------------------------------------------------------------------------------------------ three-team steps
+
+
+def _multi_accepted(active: dict[str, Any], offer: dict[str, Any], candidate: dict[str, Any] | None) -> bool:
+    """The deal's own acceptance rule: the bounded rule it was made under (salary-for-picks and deals with joining
+    teams), else every AI team accepting outright."""
+    if candidate is None or (candidate.get("legality") or {}).get("status") != "legal":
+        return False
+    human = set(active.get("_human_team_ids") or [])
+    joiners = set(offer.get("joiner_team_ids") or [])
+    if offer.get("bounded_ai_acceptance") or joiners:
+        from .multi_team_trades import bounded_multi_team_accept
+        return bounded_multi_team_accept(active, candidate, joiners)
+    return all(e.get("accepted") for e in candidate.get("evaluations") or [] if e.get("perspective_team_id") not in human)
+
+
+def _multi_package(active: dict[str, Any], candidate: dict[str, Any], partner: str, user_id: str,
+                   offer: dict[str, Any]) -> dict[str, Any]:
+    import json
+    proposal = candidate.get("proposal") or {}
+    stored = json.loads(json.dumps(candidate))
+    for key in ("bounded_ai_acceptance", "joiner_team_ids", "trade_reasons", "search_route", "target_source"):
+        if key in offer and key not in stored:
+            stored[key] = offer[key]
+    return {"id": proposal.get("id"), "transfers": [{"from_team_id": leg.get("from_team_id"),
+                                                     "to_team_id": leg.get("to_team_id"),
+                                                     "assets": _specs(leg.get("assets"))}
+                                                    for leg in proposal.get("transfers") or []],
+            "price": round(partner_price(candidate, partner), 2), "user_net": round(_user_net(candidate, user_id), 2),
+            "candidate": stored}
+
+
+def multi_candidate(offer: dict[str, Any], package: dict[str, Any]) -> dict[str, Any]:
+    """The candidate behind a three-team package (the offer itself for its first package)."""
+    if package.get("id") == (offer.get("proposal") or {}).get("id") or not package.get("candidate"):
+        return offer
+    return package["candidate"]
+
+
+def _multi_next(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any], user_id: str,
+                today: str) -> dict[str, Any] | None:
+    """Its next step in a three-team deal: the paying team adds its cheapest second-round pick, if the deal's own
+    rule still accepts it."""
+    tx = _tx()
+    from .multi_team_trades import evaluate_multi_team_trade
+    partner = talk["partner_id"]
+    last = talk["ladder"][-1]
+    legs = [{"from_team_id": leg["from_team_id"], "to_team_id": leg["to_team_id"],
+             "assets": [{"kind": a["kind"], "value": a["id"]} for a in leg["assets"]]} for leg in last["transfers"]]
+    used = {f"{a['kind']}:{a['value']}" for leg in legs for a in leg["assets"]}
+    picks = sorted((p for p in tx.tradeable_picks_for_team(active, partner)
+                    if int(p.get("round") or 0) == 2 and f"pick:{p['id']}" not in used),
+                   key=lambda p: (tx.pick_asset_value(p, "neutral"), p["id"]))
+    if not picks:
+        return None
+    leg = next((leg for leg in legs if leg["from_team_id"] == partner and leg["to_team_id"] == user_id), None)
+    if leg is None:
+        leg = {"from_team_id": partner, "to_team_id": user_id, "assets": []}
+        legs.append(leg)
+    leg["assets"].append({"kind": "pick", "value": picks[0]["id"]})
+    try:
+        result = evaluate_multi_team_trade(active, legs, pick_rules=offer.get("pick_rules"), seed=_seed(offer),
+                                           date=today, include_presentation=False, search_only=True)
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not _multi_accepted(active, offer, result):
+        return None
+    return _multi_package(active, result, partner, user_id, offer)
+
+
 # ------------------------------------------------------------------------------------------------ moves
 
 
@@ -406,22 +666,99 @@ def _open(talk: dict[str, Any]) -> None:
         raise TalkError("These talks are over.")
 
 
-def _start_offer(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any], player_id: str, user_id: str,
-                 today: str, *, best: bool) -> None:
-    asks = asks_allowed(active, offer, talk["partner_id"])
-    packages = ladder(active, offer, talk, player_id, user_id, 1 if best else asks + 1)
+def _roll(offer: dict[str, Any], what: str) -> float:
+    """A fixed number in [0, 1) for this talk and this moment (no game dice: the same answer every time)."""
+    key = f"{what}|{(offer.get('proposal') or {}).get('id') or offer.get('id') or 'talk'}"
+    return (zlib.crc32(key.encode()) % 10000) / 10000.0
+
+
+def _office_trait(active: dict[str, Any], team_id: str, trait: str) -> float:
+    from .front_office import office
+    row = office(active, team_id) or {}
+    return float(row.get(trait) if row.get(trait) is not None else 50.0)
+
+
+def hold_chance(active: dict[str, Any], team_id: str) -> float:
+    """How often an ask within its comfort is met with 'we like where we are': savvy offices hold more."""
+    (low_savvy, low), (high_savvy, high) = HOLD_SAVVY
+    savvy = _office_trait(active, team_id, "savvy")
+    share = (savvy - low_savvy) / (high_savvy - low_savvy)
+    return round(max(low, min(high, low + share * (high - low))), 3)
+
+
+def walk_out_chance(active: dict[str, Any], team_id: str, presses: int) -> float:
+    """The chance the GM ends the talks when you press after its last offer: rises with each press, sooner for an
+    impatient office."""
+    base = WALK_OUT[min(max(presses, 1), len(WALK_OUT)) - 1]
+    patience = _office_trait(active, team_id, "patience")
+    return round(max(0.0, min(1.0, base + (50.0 - patience) / 250.0)), 3)
+
+
+def _holds(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any]) -> bool:
+    return _roll(offer, f"hold|{talk.get('asks_used', 0)}") < hold_chance(active, talk["partner_id"])
+
+
+def _walks_out(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any]) -> bool:
+    presses = int(talk.get("presses") or 0)
+    return _roll(offer, f"walk|{presses}") < walk_out_chance(active, talk["partner_id"], presses)
+
+
+def _standing(save: dict[str, Any], team_id: str, today: str) -> float:
+    from .trade_standing import standing
+    try:
+        return standing(save, team_id, today)
+    except Exception:  # noqa: BLE001 - a save without a ledger or records: neutral
+        return 0.0
+
+
+def shop_min_price(save: dict[str, Any], offer: dict[str, Any], player_id: str) -> float | None:
+    """A shopped player: the price an offer must reach to beat the best rival bid (the market's own rule)."""
+    if not is_shopping_call(offer):
+        return None
+    from .trade_market import BID_RAISE_MIN, _latest_bid_price
+    entry = (((save.get("trade_market") or {}).get("shopping") or {}).get(player_id) or {})
+    best = _latest_bid_price(entry) if entry else None
+    return None if best is None else round(best + BID_RAISE_MIN, 2)
+
+
+def _start_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
+                 player_id: str, user_id: str, today: str, *, best: bool) -> None:
+    from .trade_standing import holds_back_best, patience_cut
+    value = _standing(save, talk["partner_id"], today)
+    asks = max(0, asks_allowed(active, offer, talk["partner_id"]) - patience_cut(value))
+    talk["tough"] = holds_back_best(value)
+    talk["min_price"] = shop_min_price(save, offer, player_id)
+    talk["comfort"] = asks
     name = _name(active, player_id)
+    if talk["kind"] == "multi":
+        first = _multi_package(active, offer, talk["partner_id"], user_id, offer)
+        first["candidate"] = None  # the offer itself
+        talk.update(stage="offer", chosen=player_id, ladder=[first], step=0, asks_left=asks, final=asks == 0)
+        if best:
+            while talk["asks_left"] > 0:
+                step = _multi_next(active, offer, talk, user_id, today)
+                if step is None:
+                    break
+                talk["ladder"].append(step)
+                talk["step"] += 1
+                talk["asks_left"] -= 1
+            talk.update(asks_left=0, final=True)
+        line = _offer_line(active, talk, talk["ladder"][talk["step"]], best=talk["final"], user_id=user_id)
+        talk["thread"].append(_line("them", line + (_final_words(offer) if talk["final"] else ""), today))
+        return
+    packages = ladder(active, offer, talk, player_id, user_id, 1 if best else asks + 1)
     if not packages:
         talk["struck"].append(player_id)
         talk["options"] = [p for p in talk["options"] if p != player_id]
         if talk["options"]:
-            rest = _name_list(active, talk["options"])
+            rest = _names(active, talk["options"])
             talk["thread"].append(_line("them", f"We can't make the numbers work on {name}. Would you move {rest}?",
                                         today))
             talk["stage"] = "opener"
         else:
-            talk["thread"].append(_line("them", f"We can't make the numbers work on {name}. We'll keep looking.",
-                                        today))
+            words = ("Another team has offered more. We'll keep taking offers." if talk.get("min_price") is not None
+                     else "We'll keep looking.")
+            talk["thread"].append(_line("them", f"We can't make the numbers work on {name}. {words}", today))
             _close(talk, "no_deal")
         return
     talk.update(stage="offer", chosen=player_id, ladder=packages, step=0,
@@ -435,11 +772,56 @@ def _close(talk: dict[str, Any], outcome: str) -> None:
     talk.update(stage="over", outcome=outcome)
 
 
+def _ask_more(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
+              user_id: str, today: str) -> None:
+    """One ask for more. Within its comfort: a step toward its best, or now and then a hold. After its last offer:
+    pressing, which never brings more value, costs standing, and may end the talks."""
+    from . import trade_standing as standing
+    partner, abbrev = talk["partner_id"], _abbrev(active, talk["partner_id"])
+    talk["thread"].append(_line("you", "That's too much." if talk["kind"] == "sell" else "You'll have to do better.",
+                                today))
+    at_end = talk["kind"] != "multi" and talk["step"] >= len(talk["ladder"]) - 1
+    if talk["final"] or talk["asks_left"] <= 0 or at_end:
+        talk["final"] = True
+        talk["presses"] = int(talk.get("presses") or 0) + 1
+        standing.change(save, partner, today, gm=standing.PRESS_GM, league=standing.PRESS_LEAGUE,
+                        why="pressed for more after a final offer")
+        if _walks_out(active, offer, talk):
+            standing.change(save, partner, today, gm=standing.WALKED_OUT_GM, why="talks ended over pressing")
+            talk["thread"].append(_line("them", f"We've told you that's our best. {abbrev} is moving on.", today))
+            _close(talk, "they_walked")
+        else:
+            talk["thread"].append(_line("them", "That's our best offer." + _final_words(offer, again=True), today))
+        return
+    talk["asks_used"] = int(talk.get("asks_used") or 0) + 1
+    if _holds(active, offer, talk):
+        talk["asks_left"] -= 1
+        talk["final"] = talk["asks_left"] <= 0
+        tail = " That's our best offer." if talk["final"] else ""
+        talk["thread"].append(_line("them", "We like where we are." + tail, today))
+        return
+    if talk["kind"] == "multi":
+        step = _multi_next(active, offer, talk, user_id, today)
+        if step is None:
+            talk.update(final=True, asks_left=0)
+            talk["thread"].append(_line("them", "That's as far as we go.", today))
+            return
+        talk["ladder"].append(step)
+    talk["step"] += 1
+    talk["asks_left"] -= 1
+    last = talk["asks_left"] <= 0 or (talk["kind"] != "multi" and talk["step"] >= len(talk["ladder"]) - 1)
+    talk["final"] = last
+    package = talk["ladder"][talk["step"]]
+    line = _offer_line(active, talk, package, best=last, user_id=user_id)
+    talk["thread"].append(_line("them", line + (_final_words(offer) if last else ""), today))
+
+
 def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], move: str, payload: dict[str, Any],
         user_id: str, today: str) -> dict[str, Any]:
     """Apply one of your moves to the talk on ``offer`` (stored on the offer as ``talk``) and return the talk. Moves:
-    ask_about (player_id), best_offer (player_id, optional), ask_more, not_available (player_id, or all), walk_away.
-    Accepting is ``accept_package`` (it needs the league to run the trade)."""
+    ask_about (player_id), best_offer (player_id, optional), ask_more, not_available (player_id, or all; scope
+    'team' or 'league'), walk_away. Accepting runs in app_actions (it needs the league to run the trade)."""
+    from . import trade_standing as standing
     talk = offer.get("talk") or new_talk(active, save, offer, user_id, today)
     if talk is None:
         raise TalkError("This offer is not a conversation.")
@@ -456,43 +838,42 @@ def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], mov
         elif talk["kind"] == "buy":
             talk["thread"].append(_line("you", f"What would you give for {_name(active, player_id)}?", today))
         else:
-            talk["thread"].append(_line("you", "What would it take?", today))
-        _start_offer(active, offer, talk, player_id, user_id, today, best=move == "best_offer")
+            talk["thread"].append(_line("you", "What are the terms?" if talk["kind"] == "multi"
+                                        else "What would it take?", today))
+        _start_offer(active, save, offer, talk, player_id, user_id, today, best=move == "best_offer")
     elif move == "ask_more":
         if talk["stage"] != "offer":
             raise TalkError("There is no offer on the table yet.")
-        talk["thread"].append(_line("you", "You'll have to do better." if talk["kind"] == "buy"
-                                    else "That's too much.", today))
-        if talk["final"] or talk["asks_left"] <= 0 or talk["step"] >= len(talk["ladder"]) - 1:
-            talk["final"] = True
-            talk["thread"].append(_line("them", "That's our best offer." + _final_words(offer, again=True), today))
-        else:
-            talk["step"] += 1
-            talk["asks_left"] -= 1
-            last = talk["step"] >= len(talk["ladder"]) - 1 or talk["asks_left"] <= 0
-            talk["final"] = last
-            package = talk["ladder"][talk["step"]]
-            line = _offer_line(active, talk, package, best=last)
-            talk["thread"].append(_line("them", line + (_final_words(offer) if last else ""), today))
+        _ask_more(active, save, offer, talk, user_id, today)
+    elif move == "not_available" and talk["kind"] in {"sell", "multi"}:
+        if talk["kind"] == "sell":
+            remember_not_available(save, partner, [talk["subject_id"]], today)
+        talk["thread"].append(_line("you", "Not interested.", today))
+        talk["thread"].append(_line("them", "Understood. We won't ask again for a while." if talk["kind"] == "sell"
+                                    else "Understood.", today))
+        _close(talk, "not_available")
     elif move == "not_available":
+        league_wide = payload.get("scope") == "league"
         everyone = payload.get("all") or (talk["stage"] == "opener" and not player_id)
         ids = list(talk["options"]) if everyone else [player_id or talk.get("chosen") or talk["subject_id"]]
-        remember_not_available(save, partner, ids, today)
-        names = _name_list(active, ids, "and")
-        if talk["kind"] == "buy":
-            talk["thread"].append(_line("you", f"{names} {'is' if len(ids) == 1 else 'are'} not available.", today))
-        else:
-            talk["thread"].append(_line("you", "Not interested.", today))
+        remember_not_available(save, partner, ids, today, league_wide=league_wide)
+        names = _names(active, ids, "and")
+        verb = "is" if len(ids) == 1 else "are"
+        talk["thread"].append(_line("you", f"{names} {verb} off the market." if league_wide
+                                    else f"{names} {verb} not available.", today))
         talk["options"] = [p for p in talk["options"] if p not in ids]
         talk["struck"] += ids
-        if talk["options"] and talk["kind"] == "buy":
+        if talk["options"]:
             talk.update(stage="opener", chosen=None, ladder=[], step=0, asks_left=0, final=False)
-            talk["thread"].append(_line("them", f"Understood. Would you move {_name_list(active, talk['options'])}?",
+            talk["thread"].append(_line("them", f"Understood. Would you move {_names(active, talk['options'])}?",
                                         today))
         else:
-            talk["thread"].append(_line("them", "Understood. We won't ask again for a while.", today))
+            talk["thread"].append(_line("them", "Understood." if league_wide
+                                        else "Understood. We won't ask again for a while.", today))
             _close(talk, "not_available")
     elif move == "walk_away":
+        if talk["stage"] == "offer" and int(talk.get("asks_used") or 0) + int(talk.get("presses") or 0) > 0:
+            standing.change(save, partner, today, gm=standing.WALK_AFTER_ASKS_GM, why="walked away after asking for more")
         talk["thread"].append(_line("you", "We'll pass.", today))
         talk["thread"].append(_line("them", f"Understood. {abbrev} will keep looking." if talk["kind"] == "buy"
                                     else "Understood. Call us if that changes.", today))
@@ -519,13 +900,136 @@ def fresh_candidate(active: dict[str, Any], package: dict[str, Any], today: str,
 
 
 def moves(talk: dict[str, Any]) -> list[str]:
-    """The moves open to you now (the GUI draws exactly these)."""
+    """The moves open to you now (the GUI draws exactly these). Asking for more stays open after its last offer:
+    that is pressing (trade_standing.py), and the GUI says so."""
     stage = talk.get("stage")
     if stage == "opener":
         return ["ask_about", "not_available", "best_offer"]
     if stage == "offer":
-        out = ["accept"]
-        if not talk.get("final"):
-            out.append("ask_more")
-        return out + ["not_available", "walk_away"]
+        return ["accept", "ask_more", "not_available", "walk_away"]
     return []
+
+
+# ------------------------------------------------------------------------------------------------ league-wide premium
+
+
+def premium_needed(row: dict[str, Any]) -> float:
+    """The premium a league-wide off-the-market player needs: your side ahead by 20% of his trade value, at least 10."""
+    return round(max(PREMIUM_MIN, PREMIUM_SHARE * float(row.get("market") or 0.0)), 2)
+
+
+def really_wants(active: dict[str, Any], buyer_id: str, row: dict[str, Any]) -> bool:
+    """He fits the buyer's top trade target (its most important need)."""
+    from . import trade_targets as tt
+    try:
+        targets = list(tt.team_trade_targets(active, buyer_id))[:PREMIUM_TARGETS]
+    except Exception:  # noqa: BLE001 - a league without plans: no premium offers
+        return False
+    return any(tt.target_match(target, row) is not None for target in targets)
+
+
+def premium_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], user_id: str,
+                  today: str) -> dict[str, Any] | None:
+    """For an AI offer asking for a player you took off the market league-wide: the AI team's best package if it
+    really wants him and that package gives you a clear premium, marked so it reaches your inbox; else None (dropped).
+    Every package is one its own unchanged check accepts."""
+    if talk_kind(offer, user_id) != "buy":
+        return None
+    subject, buyer = subject_id(offer), partner_id(offer, user_id)
+    from . import trade_targets as tt
+    row = tt.player_rows(active).get(subject)
+    if row is None or not really_wants(active, buyer, row):
+        return None
+    stub = _blank_talk("buy", buyer, subject, today)
+    packages = ladder(active, offer, stub, subject, user_id, 1)
+    if not packages or packages[-1]["user_net"] < premium_needed(row):
+        return None
+    best = packages[-1]
+    candidate = fresh_candidate(active, best, today, _seed(offer))
+    if not _accepted_by_partner(candidate, buyer):
+        return None
+    candidate = _tx().mark_ai_trade_accepted(candidate)
+    candidate["offer_context"] = {**(offer.get("offer_context") or {}), "premium_for_off_market": True,
+                                  "premium": {"needed": premium_needed(row), "user_net": best["user_net"],
+                                              "market_value": round(float(row.get("market") or 0.0), 2)}}
+    return candidate
+
+
+def screen_off_market(active_fn, save: dict[str, Any], offers: list[dict[str, Any]], user_id: str | None,
+                      today: str) -> list[dict[str, Any]]:
+    """The day's offers with those asking for a league-wide off-the-market player replaced by a premium offer or
+    dropped. At most one premium check (one trade-finder run) a day. ``active_fn`` builds the league only if needed."""
+    if not user_id or not any(k.startswith(f"{LEAGUE_WIDE}|")
+                              for k in ((save.get("trade_market") or {}).get("not_available") or {})):
+        return offers
+    humans = {user_id}
+    out, checked, active = [], False, None
+    for offer in offers:
+        hit = [p for p in _user_players(offer, humans) if off_market(save, p, today)]
+        if not hit:
+            out.append(offer)
+            continue
+        if checked:
+            continue
+        checked = True
+        if active is None:
+            active = active_fn()
+        try:
+            premium = premium_offer(active, save, offer, user_id, today)
+        except (ValueError, KeyError):
+            premium = None
+        if premium is not None:
+            out.append(premium)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ shopping calls
+
+
+def open_shopping_talks(save: dict[str, Any], today: str, values: dict[str, float] | None = None) -> int:
+    """A team that starts shopping a player calls you about him (at most SHOP_CALLS_PER_DAY a market day, standing
+    permitting); calls about a player no longer on the market end. No league is built: the call opens when you read
+    it."""
+    from .trade_market import TERMINAL_SHOPPING
+    from .trade_standing import call_passes
+    user_id = (save.get("meta") or {}).get("user_team_id")
+    shopping = (save.get("trade_market") or {}).get("shopping") or {}
+    offers = save.setdefault("user_trade_offers", [])
+    ended = 0
+    for item in offers:
+        context = item.get("offer_context") or {}
+        if context.get("source") != SHOPPING_SOURCE or context.get("status") != "pending_user_review":
+            continue
+        entry = shopping.get(subject_id(item) or "") or {}
+        if entry.get("status") in TERMINAL_SHOPPING or entry.get("status") == "agreed" or not entry:
+            context["status"] = "shopping_over"
+            context["responded_date"] = _day(today)
+            ended += 1
+    if not user_id or not shopping:
+        return 0
+    called = {(item.get("offer_context") or {}).get("shopping_key") for item in offers}
+    from .save import human_controlled_team_ids
+    humans = set(human_controlled_team_ids(save))
+    fresh = [e for e in shopping.values() if e.get("status") in {"shopping", "bidding"} and e.get("started") == _day(today)
+             and e.get("seller_id") not in humans and f"{e.get('player_id')}|{e.get('started')}" not in called
+             and not not_available(save, e.get("seller_id"), e.get("player_id"), today)]
+    fresh.sort(key=lambda e: (-(values or {}).get(e.get("player_id"), 0.0), str(e.get("player_id"))))
+    made = 0
+    for entry in fresh:
+        if made >= SHOP_CALLS_PER_DAY:
+            break
+        seller, player = entry["seller_id"], entry["player_id"]
+        call_id = f"shop-{player}-{entry.get('started')}"
+        offer = {"id": call_id,
+                 "proposal": {"id": call_id, "from_team_id": seller, "to_team_id": user_id,
+                              "from_assets": [{"kind": "player", "id": player, "label": entry.get("player_name")}],
+                              "to_assets": []},
+                 "offer_context": {"source": SHOPPING_SOURCE, "status": "pending_user_review", "created_date": _day(today),
+                                   "last_proposed_date": _day(today), "shopping_key": f"{player}|{entry.get('started')}",
+                                   "decide_by": entry.get("decide_by")},
+                 "repeat_count": 1, "repeat_dates": [_day(today)]}
+        if not call_passes(save, offer, seller, today):
+            continue
+        offers.append(offer)
+        made += 1
+    return made

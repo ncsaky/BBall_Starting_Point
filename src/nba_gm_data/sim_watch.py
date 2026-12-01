@@ -115,13 +115,13 @@ def offer_notice(save: dict[str, Any], offer: dict[str, Any]) -> dict[str, Any]:
         partner = others[0] if others else None
     notice = {"id": _offer_id(offer), "team_id": partner, "gets": gets, "gives": gives}
     # TRADE-TALKS: an offer about one player opens as a conversation, so the notice names him, not a full deal.
-    from .trade_talks import subject_id, talk_kind
+    from .trade_talks import is_shopping_call, subject_id, talk_kind
     kind = talk_kind(offer, user)
-    if kind:
+    if kind in {"buy", "sell"}:
         subject = subject_id(offer)
         assets = (proposal.get("from_assets") or [])
         name = next((_asset_name(a) for a in assets if str(a.get("id")) == subject), "a player")
-        notice.update(talk=kind, player=name)
+        notice.update(talk="shopping" if is_shopping_call(offer) else kind, player=name)
     return notice
 
 

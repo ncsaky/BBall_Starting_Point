@@ -995,6 +995,10 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
             competition = user_offer_competition(active, save, candidate, user_team_id, str(market_day_text))
             if competition and competition.get("beaten"):
                 candidate = mark_better_offer_refusal(candidate, competition)
+            # TRADE-TALKS-2: a GM you have pressed too hard wants a little more value from you.
+            standing_ask = standing_price_ask(active, save, candidate, partner_ids, str(market_day_text)[:10])
+            if standing_ask:
+                candidate = mark_standing_refusal(candidate, standing_ask)
             dirty = any([record_dealing(save, tid, str(market_day_text)[:10], "offer") for tid in partner_ids])
             if dirty or competition:
                 write_save(save_path, save)
@@ -1022,7 +1026,10 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
             counter = user_counter(active, candidate, user_team_id, seed=int(payload.get("seed") or 1),
                                    date=payload.get("date") or save.get("state", {}).get("current_date") or CANONICAL_START_DATE,
                                    chain=chain,
-                                   required_margin=(competition or {}).get("required_margin") if (competition or {}).get("beaten") else None)
+                                   required_margin=max(
+                                       [v for v in ((competition or {}).get("required_margin") if (competition or {}).get("beaten") else None,
+                                                    (standing_ask or {}).get("required_price")) if v is not None],
+                                       default=None))
             proposal = candidate.get("proposal") or {}
             result["offer_package"] = package_key(proposal.get("from_assets") or [], proposal.get("to_assets") or [])
             if counter is not None:
@@ -1040,6 +1047,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return respond_user_trade_offer_action(canonical, save_path, payload)
     if action == "trade_talk":
         return trade_talk_action(canonical, save_path, payload)
+    if action == "trade_off_market":
+        return trade_off_market_action(canonical, save_path, payload)
     if action == "set_starting_five":
         return set_starting_five_action(root, canonical, save_path, payload)
     if action == "set_rotation_minutes":
@@ -1280,6 +1289,40 @@ def mark_better_offer_refusal(candidate: dict[str, Any], competition: dict[str, 
             evaluation["decision"] = "reject_better_offer"
             evaluation.setdefault("decision_reasons", []).append(competition.get("text") or "It has a better offer.")
     updated["market_competition"] = competition
+    return updated
+
+
+def standing_price_ask(active: dict[str, Any], save: dict[str, Any], candidate: dict[str, Any], partner_ids: list[str],
+                       day: str) -> dict[str, Any] | None:
+    """A two-team offer the partner would accept, but whose general manager you have pressed too hard: he wants this
+    much more value over his own price (trade_standing.price_premium). None when standing does not matter here."""
+    from .trade_market import evaluation_price
+    from .trade_standing import price_premium, standing
+    if (candidate.get("proposal") or {}).get("transfers") or len(partner_ids) != 1:
+        return None
+    partner = partner_ids[0]
+    premium = price_premium(standing(save, partner, day))
+    evaluation = next((e for e in candidate.get("evaluations") or [] if e.get("perspective_team_id") == partner), None)
+    if premium <= 0 or not evaluation or not evaluation.get("accepted"):
+        return None
+    if evaluation_price(evaluation) >= premium:
+        return None
+    abbrev = (team_by_id(active, partner) or {}).get("abbrev") or "They"
+    return {"team_id": partner, "required_price": premium,
+            "text": f"{abbrev} wants a little more from you after how your recent talks went."}
+
+
+def mark_standing_refusal(candidate: dict[str, Any], ask: dict[str, Any]) -> dict[str, Any]:
+    """The partner turns the user's offer down because of its standing with the user (TRADE-TALKS-2). Its valuation
+    is unchanged; only its answer is."""
+    updated = deepcopy(candidate)
+    updated["accepted_by_all"] = False
+    for evaluation in updated.get("evaluations") or []:
+        if evaluation.get("perspective_team_id") == ask.get("team_id"):
+            evaluation["accepted"] = False
+            evaluation["decision"] = "reject_standing"
+            evaluation.setdefault("decision_reasons", []).append(ask.get("text"))
+    updated["standing_ask"] = ask
     return updated
 
 
@@ -2814,6 +2857,15 @@ def general_managers_payload(canonical: dict[str, Any], save_path: Path) -> dict
     table = league_table(save, {"teams": list(canonical.get("teams") or [])})
     table["user_team_id"] = (save.get("meta") or {}).get("user_team_id")
     table["season"] = (save.get("meta") or {}).get("season")
+    # TRADE-TALKS-2: how each general manager feels about dealing with you, and the league's GMs in general.
+    from .trade_standing import league_standing, view as standing_view, words as standing_words
+    today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)[:10]
+    for row in table.get("rows") or []:
+        if not row.get("user"):
+            row["standing"] = standing_view(save, row.get("team_id"), today)
+    if table.get("enabled"):
+        value = league_standing(save, today)
+        table["your_standing"] = {"points": round(value, 1), "words": standing_words(value)}
     return table
 
 
@@ -6777,6 +6829,9 @@ def apply_trade_candidate_action(canonical: dict[str, Any], save_path: Path, pay
 
     result = apply_trade_to_state(save, proposal_id, date=str(date_value), canonical=canonical, save_label=str(save_path))
     if result.get("status") == "applied":
+        from .trade_standing import trade_done
+        from .transactions import trade_team_ids
+        trade_done(save, [t for t in trade_team_ids(candidate) if t != user_team_id], str(date_value)[:10])
         write_save(save_path, save)
     return {"status": result.get("status"), "result": result, "home": home_payload(Path("."), canonical, save_path)}
 
@@ -6793,8 +6848,14 @@ def user_trade_offers_payload(
         offer for offer in save.get("user_trade_offers", [])
         if (offer.get("offer_context") or {}).get("status") == "pending_user_review"
     ]
+    from .trade_talks import LEAGUE_WIDE, off_market_list
+    off_market: list[dict[str, Any]] = []
+    if any(key.startswith(f"{LEAGUE_WIDE}|") for key in ((save.get("trade_market") or {}).get("not_available") or {})):
+        prepared_active = prepared_active if prepared_active is not None else active_canonical(canonical, save_path)
+        today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)[:10]
+        off_market = off_market_list(save, prepared_active, today)
     if not pending:
-        return {"offer_count": 0, "offers": []}
+        return {"offer_count": 0, "offers": [], "off_market": off_market}
     active = prepared_active if prepared_active is not None else active_canonical(canonical, save_path)
     offers = []
     presentation = trade_presentation_context(active, save)
@@ -6826,7 +6887,7 @@ def user_trade_offers_payload(
             if (row.get("proposal") or {}).get("id") or row.get("id")
         ]
         offers.append(item)
-    return {"offer_count": len(offers), "offers": offers}
+    return {"offer_count": len(offers), "offers": offers, "off_market": off_market}
 
 
 def _trade_offer_repeat_count(offer: dict[str, Any]) -> int:
@@ -6896,6 +6957,9 @@ def respond_user_trade_offer_action(canonical: dict[str, Any], save_path: Path, 
         result = apply_trade_to_state(save, proposal_id, date=save.get("state", {}).get("current_date") or CANONICAL_START_DATE, canonical=canonical, save_label=str(save_path))
         if result.get("status") == "applied":
             mark_user_offer_status(save, proposal_id, "accepted_executed")
+            from .trade_standing import trade_done
+            trade_done(save, [t for t in trade_team_ids(offer) if t != user_id],
+                       str(save.get("state", {}).get("current_date") or "")[:10])
             for duplicate in save.get("user_trade_offers", []):
                 duplicate_id = (duplicate.get("proposal") or {}).get("id") or duplicate.get("id")
                 duplicate_context = duplicate.get("offer_context") or {}
@@ -6951,14 +7015,21 @@ def trade_talk_view(active: dict[str, Any], save: dict[str, Any], offer: dict[st
         return None
     partner = talk["partner_id"]
     view = {key: talk.get(key) for key in ("kind", "stage", "partner_id", "subject_id", "want", "chosen", "final",
-                                            "asks_left", "outcome", "thread", "struck")}
+                                            "asks_left", "outcome", "thread", "struck", "origin", "presses")}
+    if talks.is_shopping_call(offer):
+        view["origin"] = "shopping"
+        view["decide_by"] = (offer.get("offer_context") or {}).get("decide_by")
+    if (offer.get("offer_context") or {}).get("premium_for_off_market"):
+        view["origin"] = "premium"
     view["partner_abbrev"] = (team_by_id(active, partner) or {}).get("abbrev") or partner
     view["options"] = trade_talk_tiles(active, save, list(talk.get("options") or []), context)
     view["moves"] = talks.moves(talk)
     view["respond_by"] = ((offer.get("offer_context") or {}).get("final_offer") or {}).get("respond_by")
     package = talks.current_package(talk)
     if package is not None:
-        if package.get("id") == (offer.get("proposal") or {}).get("id"):
+        if talk.get("kind") == "multi":
+            current = enhance_trade_candidate(active, talks.multi_candidate(offer, package), save=save, context=context)
+        elif package.get("id") == (offer.get("proposal") or {}).get("id"):
             current = enhance_trade_candidate(active, offer, save=save, context=context)
         else:
             try:
@@ -7009,9 +7080,14 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         package = talks.current_package(talk or {})
         if package is None:
             raise AppActionError("There is no offer on the table yet.")
+        if talk.get("kind") == "multi":
+            return _accept_multi_talk(canonical, save_path, save, active, offer, talk, package, user_id, today,
+                                      close_group)
         fresh = talks.fresh_candidate(active, package, today, talks._seed(offer))
         partner_eval = next((e for e in fresh.get("evaluations") or [] if e.get("perspective_team_id") == partner), {})
-        if (fresh.get("legality") or {}).get("status") != "legal" or not partner_eval.get("accepted"):
+        min_price = talks.shop_min_price(save, offer, talk.get("chosen") or talk.get("subject_id"))
+        beaten = min_price is not None and talks.partner_price(fresh, partner) < min_price
+        if (fresh.get("legality") or {}).get("status") != "legal" or not partner_eval.get("accepted") or beaten:
             talk["thread"].append(talks._line("them", "Things have changed on our end. That deal is off the table.",
                                               today))
             talks._close(talk, "changed")
@@ -7029,6 +7105,8 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         if result.get("status") == "applied":
             talks._close(talk, "accepted")
             close_group("accepted_executed")
+            from .trade_standing import trade_done
+            trade_done(save, [partner], today)
             write_save(save_path, save)
         return {"status": result.get("status"), "result": result,
                 "offers": user_trade_offers_payload(canonical, save_path)}
@@ -7045,6 +7123,53 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         close_group("rejected_by_user")
     write_save(save_path, save)
     return {"status": "over" if talk["stage"] == "over" else "open", "talk": talk,
+            "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}
+
+
+def _accept_multi_talk(canonical: dict[str, Any], save_path: Path, save: dict[str, Any], active: dict[str, Any],
+                       offer: dict[str, Any], talk: dict[str, Any], package: dict[str, Any], user_id: str, today: str,
+                       close_group) -> dict[str, Any]:
+    """Accept the three-team package on the table: it runs through the normal multi-team path, which checks it again
+    on today's rosters under the same rule it was made with (TRADE-TALKS-2)."""
+    from . import trade_talks as talks
+    from .transactions import apply_trade_to_state, trade_team_ids
+    candidate = deepcopy(talks.multi_candidate(offer, package))
+    candidate.pop("talk", None)
+    for key in ("bounded_ai_acceptance", "joiner_team_ids", "pick_rules", "evaluation_seed"):
+        if key in offer and key not in candidate:
+            candidate[key] = deepcopy(offer[key])
+    candidate["offer_context"] = {**(offer.get("offer_context") or {}), "status": "user_override_pending_apply",
+                                  "created_by_user": True, "override_team_id": user_id, "source": "trade_talk"}
+    proposal_id = (candidate.get("proposal") or {}).get("id")
+    save["pending_trade_proposals"] = [c for c in save.get("pending_trade_proposals", [])
+                                       if ((c.get("proposal") or {}).get("id") or c.get("id")) != proposal_id] + [candidate]
+    result = apply_trade_to_state(save, proposal_id, date=today, canonical=canonical, save_label=str(save_path))
+    if result.get("status") == "applied":
+        talks._close(talk, "accepted")
+        close_group("accepted_executed")
+        from .trade_standing import trade_done
+        trade_done(save, [t for t in trade_team_ids(candidate) if t != user_id], today)
+        write_save(save_path, save)
+        return {"status": "applied", "result": result, "offers": user_trade_offers_payload(canonical, save_path)}
+    talk["thread"].append(talks._line("them", "Things have changed on our end. That deal is off the table.", today))
+    talks._close(talk, "changed")
+    close_group("rejected_by_user")
+    write_save(save_path, save)
+    return {"status": "changed", "result": result, "talk": talk,
+            "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}
+
+
+def trade_off_market_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Put a player you took off the market league-wide back on it (TRADE-TALKS-2)."""
+    from .trade_talks import put_back
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    player_id = str(payload.get("player_id") or "")
+    if not player_id:
+        raise AppActionError("Action requires player_id.")
+    changed = put_back(save, player_id)
+    if changed:
+        write_save(save_path, save)
+    return {"status": "back_on_market" if changed else "not_found", "player_id": player_id,
             "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}
 
 

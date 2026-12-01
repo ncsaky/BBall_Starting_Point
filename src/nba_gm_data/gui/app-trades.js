@@ -1420,7 +1420,7 @@ function renderOffers() {
 }
 
 function tradeOffersList(offers) {
-  return `<div class="trade-offers-list">${offers.length ? offers.map((offer, index) => offerCard(offer, index)).join("") : `<div class="trade-offers-empty"><strong>Your desk is clear.</strong><span>No active AI offers to your team.</span></div>`}</div>`;
+  return `<div class="trade-offers-list">${globalThis.TradeTalks?.offMarketMarkup?.() || ""}${offers.length ? offers.map((offer, index) => offerCard(offer, index)).join("") : `<div class="trade-offers-empty"><strong>Your desk is clear.</strong><span>No active AI offers to your team.</span></div>`}</div>`;
 }
 
 function tradeOffersModalBody(offers) {
