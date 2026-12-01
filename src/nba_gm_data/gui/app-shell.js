@@ -13,6 +13,8 @@ function returnToSaveSelection() {
   state.view = "dashboard";
   state.dashboardTeam = "";
   clearViewCaches();
+  clearSimNotices();
+  window.SimRecap?.cancel();
   closeAllModals();
   render();
 }

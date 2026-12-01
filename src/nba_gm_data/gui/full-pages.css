@@ -876,7 +876,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cu
   color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; overflow: hidden; text-overflow: ellipsis;
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table tbody tr:not(.cutdown-section-row):hover > :is(th, td) { background: var(--gm-glass-tile) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table tbody th.is-name-col { text-align: left !important; padding: 0 0 0 var(--gm-space-2) !important; vertical-align: bottom; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table tbody tr:not(.cutdown-section-row) > th.is-name-col { text-align: left !important; padding: 0 0 0 var(--gm-space-2) !important; vertical-align: bottom; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-player { display: flex !important; align-items: center; gap: var(--gm-space-2); padding: 0 !important; margin: 0 !important; min-width: 0; height: calc(var(--full-row-px, var(--gm-row-h)) - 1px); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-player .player-headshot-frame { position: static !important; flex: 0 0 auto; align-self: flex-end; width: 28px !important; height: 100% !important; max-height: 40px !important; min-height: 0 !important; margin: 0 !important; background: none !important; border: 0 !important; border-radius: 0 !important; overflow: hidden !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-player .roster-player-headshot { display: block !important; width: 100% !important; height: 100% !important; object-fit: cover !important; object-position: center top !important; }
@@ -897,7 +897,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cu
   position: relative; text-align: center !important; vertical-align: middle; height: 48px !important; padding: 12px var(--gm-space-2) !important; overflow: visible !important;
   font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font) !important;
 }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table .cutdown-section-row > th > span { display: inline !important; color: var(--gm-ink) !important; font: inherit !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table .cutdown-section-head > span { display: inline !important; color: var(--gm-ink) !important; font: inherit !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-details { display: inline-block; position: relative; margin-left: var(--gm-space-3); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-details > summary { display: inline; cursor: pointer; list-style: none; color: var(--gm-accent) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-details > summary::-webkit-details-marker { display: none; }

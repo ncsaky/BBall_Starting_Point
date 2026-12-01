@@ -5,9 +5,9 @@
 (function () {
   "use strict";
 
-  const KIND_LABEL = {recap: "YEAR-END RECAP", outlook: "PRESEASON OUTLOOK"};
-  const SKIP_LABEL = {recap: "Skip recap", outlook: "Skip outlook"};
-  const KIND_TITLE = {recap: "Year-End Recap", outlook: "Preseason Outlook"};
+  const KIND_LABEL = {recap: "YEAR-END RECAP", outlook: "PRESEASON OUTLOOK", farewell: "FAREWELLS"};
+  const SKIP_LABEL = {recap: "Skip recap", outlook: "Skip outlook", farewell: "Close"};
+  const KIND_TITLE = {recap: "Year-End Recap", outlook: "Preseason Outlook", farewell: "Farewells"};
   const show = {open: false, data: null, index: 0, returnFocus: null, root: null, viewAll: null};
 
   const esc = (value) => (typeof escapeHtml === "function" ? escapeHtml(value) : String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])));
@@ -223,6 +223,13 @@
         ${c ? `${playerCell(c, esc(c.team?.name || ""))}<p class="ss-muted">${esc(c.detail)}</p>` : `<p class="ss-muted">No head coach met this award's rules this season.</p>`}
         <p class="ss-criteria">${esc(slide.coach_criteria)}</p></div></section>`;
       return coach + (slide.teams || []).map((group) => awardTeams(group.rows, group.criteria)).join("");
+    },
+    // HALL-OF-FAME: the summer's class (recap) and one retiring great (the Farewells), drawn by send-off.js.
+    hall_of_fame(slide) {
+      return `<div class="ss-hall" style="--ss-hall-count:${Math.max(1, (slide.members || []).length)}">${(slide.members || []).map((row) => window.SendOff?.plaque(row, {button: false, tall: true}) || "").join("")}</div>`;
+    },
+    send_off(slide) {
+      return window.SendOff?.card(slide) || "";
     },
     leaders(slide) {
       return `<div class="ss-grid">${(slide.categories || []).map((cat) => table([
@@ -524,14 +531,14 @@
     root.hidden = false;
     root.innerHTML = `<div class="ss-backdrop" aria-hidden="true"></div>
       <article class="ss-card${reducedMotion() || !direction ? "" : direction > 0 ? " ss-enter-next" : " ss-enter-prev"}" role="dialog" aria-modal="true" aria-labelledby="ssTitle" tabindex="-1" data-slide="${attr(slide.key)}" data-kind="${attr(data.kind)}">
-        <header class="game-tutorial-titlebar ss-titlebar"><span>${esc(KIND_LABEL[data.kind] || "SEASON")} · ${esc(data.season)}</span><span aria-label="Slide ${index + 1} of ${slides.length}">${counter}</span></header>
+        <header class="game-tutorial-titlebar ss-titlebar"><span>${esc(data.label?.toUpperCase() || KIND_LABEL[data.kind] || "SEASON")} · ${esc(data.period || data.season)}</span><span aria-label="Slide ${index + 1} of ${slides.length}">${counter}</span></header>
         <div class="ss-content" aria-live="polite">
           <div class="ss-title-row"><h2 id="ssTitle"${slide.logo ? ` class="ss-title-team" aria-label="${attr(slide.title || "")}"` : ""}>${slide.logo ? titleTeam(slide) : esc(slide.title || "")}</h2>
             ${slide.note ? `<span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(slide.note)}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(slide.note)}</span></span>` : ""}</div>
           <div class="ss-body">${slideBody(slide)}</div>
         </div>
         <footer class="game-tutorial-actions ss-actions">
-          <button type="button" class="game-tutorial-skip" data-ss-action="skip">${esc(SKIP_LABEL[data.kind] || "Skip")}</button>
+          <button type="button" class="game-tutorial-skip" data-ss-action="skip">${esc(data.skip_label || SKIP_LABEL[data.kind] || "Skip")}</button>
           <div class="ss-dots" aria-hidden="true">${slides.map((_, i) => `<i class="${i === index ? "on" : ""}"></i>`).join("")}</div>
           <div class="game-tutorial-arrows">
             <button type="button" class="game-tutorial-arrow" data-ss-action="previous" aria-label="Previous slide" title="Previous slide" ${index === 0 ? "disabled" : ""}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13 8H3M7 4L3 8l4 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -567,7 +574,7 @@
       back.addEventListener("click", resume);
       document.body.appendChild(back);
     }
-    back.textContent = `← Back to ${KIND_TITLE[show.data?.kind] || "slideshow"}`;
+    back.textContent = `← Back to ${show.data?.back_label || KIND_TITLE[show.data?.kind] || "slideshow"}`;
     dashboardPlayerCard(playerId);
   }
 

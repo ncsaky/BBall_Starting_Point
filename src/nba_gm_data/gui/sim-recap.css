@@ -1,0 +1,191 @@
+/* The after-sim recap (sim-recap.js, in the season slideshow's card), the live notices a sim shows, and their
+   settings (app-sim-watch.js). Shared values from tokens.css. The doubled id outweighs the glass sheets' blanket
+   rules for slides (text colour, clear containers). */
+
+#seasonSlideshow#seasonSlideshow .ss-card[data-kind="stretch"] .ss-body { display: flex; flex-direction: column; font-size: var(--gm-size-row); }
+#seasonSlideshow#seasonSlideshow .ss-card[data-kind="stretch"] .ss-body > * { flex: 1 0 auto; }
+#seasonSlideshow#seasonSlideshow :is(.sr-win, .sr-win b) { color: var(--gm-good) !important; }
+#seasonSlideshow#seasonSlideshow .sr-loss { color: var(--gm-bad) !important; }
+#seasonSlideshow#seasonSlideshow :is(.sr-score small, .sr-triple small, .sr-margin-foot small) { color: var(--gm-ink-2) !important; }
+#seasonSlideshow#seasonSlideshow :is(.sr-foot time, .sr-foot .sr-opponent, .sr-figure small, .sr-record small, .sr-place small, .sr-place s, .sr-legend, .sr-count, .sr-progress em, .ss-team) { color: var(--gm-ink-2) !important; }
+
+/* Cards: up to three across, rows sharing the slide's height. */
+#seasonSlideshow .sr-grid { display: grid; grid-template-columns: repeat(var(--sr-columns, 3), minmax(0, 1fr)); grid-auto-rows: minmax(min-content, 1fr); gap: var(--gm-space-4); min-height: 0; }
+#seasonSlideshow#seasonSlideshow .sr-card { display: flex; flex-direction: column; justify-content: space-between; gap: var(--gm-space-3); min-width: 0; padding: var(--gm-space-4); background: var(--gm-glass-tile) !important; border: 1px solid var(--gm-line) !important; border-radius: var(--gm-radius-card, 16px); }
+#seasonSlideshow#seasonSlideshow .sr-card.is-user { border-color: var(--gm-accent) !important; box-shadow: inset 0 0 0 1px var(--gm-accent) !important; }
+#seasonSlideshow .sr-who { display: flex; align-items: flex-end; gap: var(--gm-space-3); border-bottom: 1px solid var(--gm-line-row); }
+#seasonSlideshow .sr-who .ss-headshot { width: 92px; height: 68px; }
+#seasonSlideshow .sr-who > span:last-child { display: grid; gap: var(--gm-space-1); justify-items: start; min-width: 0; padding-bottom: var(--gm-space-2); }
+#seasonSlideshow#seasonSlideshow :is(.sr-card, .sr-team, .sr-streaks) button.ss-player-link { min-height: 0 !important; height: auto !important; padding: 0 !important; background: none !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; color: #fff !important; font-size: var(--gm-size-row); font-weight: var(--gm-weight-semibold) !important; text-align: left; cursor: pointer; }
+#seasonSlideshow#seasonSlideshow .sr-who button.ss-player-link { font-size: var(--gm-size-section); font-weight: var(--gm-weight-bold) !important; }
+#seasonSlideshow#seasonSlideshow button.ss-player-link:hover { text-decoration: underline; }
+
+#seasonSlideshow .sr-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--gm-space-2) var(--gm-space-5); }
+#seasonSlideshow .sr-figure { display: inline-flex; align-items: baseline; gap: var(--gm-space-1); white-space: nowrap; }
+#seasonSlideshow#seasonSlideshow .sr-figure b { font-size: var(--gm-size-lead); font-weight: var(--gm-weight-bold) !important; line-height: 1; font-variant-numeric: tabular-nums; }
+#seasonSlideshow .sr-figure small { font-size: var(--gm-size-small); font-weight: var(--gm-weight-bold); }
+#seasonSlideshow .sr-figure:not(:first-child) b { font-size: var(--gm-size-figure); }
+
+#seasonSlideshow .sr-headline { display: flex; align-items: center; gap: var(--gm-space-3); }
+#seasonSlideshow .sr-headline > b { font-size: var(--gm-size-display); font-weight: var(--gm-weight-bold); line-height: 1; font-variant-numeric: tabular-nums; }
+#seasonSlideshow .sr-headline > span { display: grid; gap: 2px; }
+#seasonSlideshow .sr-headline strong { font-size: var(--gm-size-section); font-weight: var(--gm-weight-semibold); }
+#seasonSlideshow .sr-headline em { font-style: normal; font-size: var(--gm-size-row); font-weight: var(--gm-weight-bold); }
+#seasonSlideshow#seasonSlideshow .sr-kind.is-career { color: var(--gm-warn) !important; }
+#seasonSlideshow#seasonSlideshow .sr-kind.is-season { color: var(--gm-accent) !important; }
+
+#seasonSlideshow .sr-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gm-space-1) var(--gm-space-3); font-variant-numeric: tabular-nums; }
+#seasonSlideshow .sr-foot time { margin-left: auto; }
+#seasonSlideshow .sr-opponent { display: inline-flex; align-items: center; gap: var(--gm-space-1); }
+#seasonSlideshow .sr-count { margin: 0; font-weight: var(--gm-weight-semibold); }
+#seasonSlideshow .sr-score { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--gm-space-3); }
+#seasonSlideshow .sr-score small { font-size: var(--gm-size-small); font-weight: var(--gm-weight-bold); }
+#seasonSlideshow .sr-score b { font-variant-numeric: tabular-nums; }
+
+/* Bars. */
+#seasonSlideshow#seasonSlideshow .sr-track { position: relative; display: block; height: 8px; border-radius: var(--gm-radius-pill, 999px); background: rgba(255, 255, 255, .10) !important; }
+#seasonSlideshow#seasonSlideshow .sr-fill { display: block; height: 100%; border-radius: inherit; background: var(--gm-accent) !important; }
+#seasonSlideshow#seasonSlideshow .sr-marker { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; background: #fff !important; box-shadow: 0 0 0 1px rgba(5, 10, 18, .6); }
+#seasonSlideshow .sr-progress { display: grid; gap: var(--gm-space-1); }
+#seasonSlideshow .sr-progress small { display: flex; justify-content: space-between; font-size: var(--gm-size-small); font-variant-numeric: tabular-nums; }
+#seasonSlideshow .sr-progress em { font-style: normal; }
+
+/* Recent games as columns: the new best in accent, a line at the old one. */
+#seasonSlideshow#seasonSlideshow .sr-card .sr-columns { position: relative; display: flex; flex: 1 1 70px; align-items: flex-end; gap: 4px; min-height: 60px; margin-right: 26px; border-bottom: 1px solid var(--gm-line); }
+#seasonSlideshow#seasonSlideshow .sr-column-bar { position: relative; display: block; flex: 1; min-height: 2px; border-radius: 3px 3px 0 0; background: rgba(255, 255, 255, .26) !important; }
+#seasonSlideshow#seasonSlideshow .sr-column-bar.is-new { background: var(--gm-accent) !important; }
+#seasonSlideshow#seasonSlideshow .sr-marker-line { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed #fff; pointer-events: none; }
+#seasonSlideshow .sr-marker-line span { position: absolute; left: calc(100% + 6px); top: -9px; font-size: var(--gm-size-small); font-style: normal; font-weight: var(--gm-weight-bold); }
+
+/* A triple-double: five columns and the line at ten. */
+#seasonSlideshow .sr-triple { display: flex; flex-direction: column; flex: 1 1 120px; gap: var(--gm-space-1); min-height: 90px; margin-right: 22px; }
+#seasonSlideshow .sr-triple-columns { position: relative; display: flex; flex: 1; gap: var(--gm-space-3); border-bottom: 1px solid var(--gm-line); }
+#seasonSlideshow .sr-triple-columns > span { position: relative; display: flex; flex: 1; align-items: flex-end; min-height: 0; }
+#seasonSlideshow .sr-triple-columns .sr-marker-line { bottom: 0; }
+#seasonSlideshow .sr-triple-labels { display: flex; gap: var(--gm-space-3); }
+#seasonSlideshow .sr-triple-labels small { flex: 1; font-size: var(--gm-size-small); font-weight: var(--gm-weight-bold); text-align: center; white-space: nowrap; }
+#seasonSlideshow#seasonSlideshow .sr-triple-labels b { font-size: var(--gm-size-figure); font-weight: var(--gm-weight-bold) !important; color: #fff !important; }
+
+/* Your games. */
+#seasonSlideshow .sr-team { display: flex; flex-direction: column; gap: var(--gm-space-4); min-height: 0; }
+#seasonSlideshow .sr-team-head { display: flex; align-items: center; gap: var(--gm-space-5); }
+#seasonSlideshow .sr-record { display: grid; gap: var(--gm-space-1); }
+#seasonSlideshow .sr-record b { font-size: var(--gm-size-display); font-weight: var(--gm-weight-bold); line-height: 1; font-variant-numeric: tabular-nums; }
+#seasonSlideshow .sr-place { display: grid; gap: var(--gm-space-1); margin-left: auto; justify-items: end; }
+#seasonSlideshow .sr-place > span { display: flex; align-items: baseline; gap: var(--gm-space-3); }
+#seasonSlideshow .sr-place s { text-decoration: none; font-size: var(--gm-size-figure); }
+#seasonSlideshow .sr-place i { font-style: normal; font-size: var(--gm-size-row); }
+#seasonSlideshow .sr-place b { font-size: var(--gm-size-lead); font-weight: var(--gm-weight-bold); }
+#seasonSlideshow .sr-margins { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); flex: 1 1 150px; gap: var(--gm-space-2); min-height: 150px; max-height: 260px; margin: 0; padding: 0; list-style: none; }
+#seasonSlideshow .sr-margins li { display: grid; grid-template-rows: 1fr 1fr auto; justify-items: center; min-width: 0; }
+#seasonSlideshow .sr-margins :is(.sr-up, .sr-down) { display: flex; flex-direction: column; align-items: center; width: 100%; min-height: 0; padding: 0 !important; }
+#seasonSlideshow .sr-margins .sr-up { justify-content: flex-end; border-bottom: 1px solid var(--gm-line-strong); }
+#seasonSlideshow .sr-margins em { font-style: normal; font-size: var(--gm-size-small); font-weight: var(--gm-weight-bold); line-height: 1.5; font-variant-numeric: tabular-nums; }
+#seasonSlideshow .sr-margins span { position: relative; }
+#seasonSlideshow#seasonSlideshow .sr-margin-bar { display: block; width: min(34px, 80%); max-height: calc(100% - 18px); min-height: 3px; }
+#seasonSlideshow#seasonSlideshow .is-win .sr-margin-bar { background: var(--gm-good) !important; border-radius: 4px 4px 0 0; }
+#seasonSlideshow#seasonSlideshow .is-loss .sr-margin-bar { background: var(--gm-bad) !important; border-radius: 0 0 4px 4px; }
+#seasonSlideshow#seasonSlideshow .sr-margins .is-win em { color: var(--gm-good) !important; }
+#seasonSlideshow#seasonSlideshow .sr-margins .is-loss em { color: var(--gm-bad) !important; }
+#seasonSlideshow .sr-margin-foot { display: grid; justify-items: center; gap: 2px; margin-top: var(--gm-space-1); width: 100%; }
+#seasonSlideshow .sr-margin-foot small { font-size: var(--gm-size-small); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#seasonSlideshow .sr-margins .ss-logo { width: 26px; height: 26px; }
+#seasonSlideshow .sr-margins.is-dense { gap: 3px; }
+#seasonSlideshow .sr-margins.is-dense .ss-logo { width: 100%; max-width: 22px; height: 22px; }
+#seasonSlideshow .sr-players { width: 100%; flex: 0 0 auto; }
+#seasonSlideshow#seasonSlideshow .sr-players td { height: 40px; font-variant-numeric: tabular-nums; }
+#seasonSlideshow#seasonSlideshow .sr-players .sr-scoring { width: 40%; }
+#seasonSlideshow .sr-compare { display: grid; grid-template-columns: minmax(0, 1fr) 44px 48px; align-items: center; gap: var(--gm-space-3); }
+#seasonSlideshow .sr-compare em { font-style: normal; font-size: var(--gm-size-small); font-weight: var(--gm-weight-bold); text-align: right; }
+#seasonSlideshow .sr-legend { display: flex; align-items: center; justify-content: flex-end; gap: var(--gm-space-2); flex: 0 0 auto; margin: calc(-1 * var(--gm-space-2)) 0 0; font-size: var(--gm-size-small); }
+#seasonSlideshow#seasonSlideshow .sr-marker-key { display: inline-block; width: 3px; height: 12px; background: #fff !important; }
+
+/* Streaks. */
+#seasonSlideshow .sr-streaks { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gm-space-6); min-height: 0; }
+#seasonSlideshow .sr-streaks.is-single { grid-template-columns: 1fr; }
+#seasonSlideshow .sr-column { display: flex; flex-direction: column; min-width: 0; }
+#seasonSlideshow .sr-column ol { display: grid; flex: 1; grid-template-rows: repeat(var(--sr-rows, 7), minmax(56px, 1fr)); gap: 0; margin: 0; padding: 0; list-style: none; }
+#seasonSlideshow#seasonSlideshow .sr-run { display: grid; grid-template-columns: 74px 96px minmax(0, 1fr); align-items: center; gap: var(--gm-space-3); min-width: 0; padding: var(--gm-space-2) var(--gm-space-2); border-bottom: 1px solid var(--gm-line-row); }
+#seasonSlideshow#seasonSlideshow .sr-run.is-user { background: rgba(124, 192, 255, .14) !important; box-shadow: inset 3px 0 var(--gm-accent); }
+#seasonSlideshow .sr-run .sr-figure { flex-direction: column; align-items: flex-start; gap: 2px; }
+#seasonSlideshow .sr-run .sr-figure b { font-size: var(--gm-size-lead); }
+#seasonSlideshow .sr-dots { display: flex; flex-wrap: wrap; gap: 4px; }
+#seasonSlideshow#seasonSlideshow .sr-dot { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 6px; }
+#seasonSlideshow#seasonSlideshow .sr-dot.is-win { background: rgba(134, 224, 162, .26) !important; box-shadow: inset 0 -3px var(--gm-good); }
+#seasonSlideshow#seasonSlideshow .sr-dot.is-loss { background: rgba(255, 154, 154, .24) !important; box-shadow: inset 0 -3px var(--gm-bad); }
+#seasonSlideshow .sr-dot .ss-logo { width: 20px; height: 20px; }
+#seasonSlideshow#seasonSlideshow .sr-scorer { grid-template-columns: 64px minmax(90px, 1fr) 84px minmax(0, 1.2fr); }
+#seasonSlideshow .sr-scorer > .ss-headshot { width: 64px; height: 100%; max-height: 62px; align-self: end; }
+#seasonSlideshow .sr-runner { display: grid; gap: 2px; justify-items: start; min-width: 0; }
+#seasonSlideshow .sr-scorer .sr-columns { display: flex; align-items: flex-end; gap: 4px; height: 100%; max-height: 64px; padding-top: 14px; }
+#seasonSlideshow .sr-scorer .sr-column-bar span { position: absolute; left: 0; right: 0; top: -15px; font-size: var(--gm-size-small); text-align: center; }
+#seasonSlideshow .sr-scorer .sr-column-bar { max-width: 34px; }
+
+#seasonSlideshow .sr-both { display: flex; flex-direction: column; gap: var(--gm-space-3); min-height: 0; }
+#seasonSlideshow .sr-both > .sr-grid { flex: 1; }
+#seasonSlideshow .sr-both .ss-panel-title { margin: var(--gm-space-2) 0 0; }
+
+@media (max-width: 1100px) {
+  #seasonSlideshow .sr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #seasonSlideshow .sr-streaks { grid-template-columns: 1fr; }
+}
+@media (max-height: 860px) {
+  #seasonSlideshow .sr-who .ss-headshot { width: 72px; height: 52px; }
+  #seasonSlideshow#seasonSlideshow .sr-card { gap: var(--gm-space-2); padding: var(--gm-space-3); }
+  #seasonSlideshow .sr-headline > b { font-size: var(--gm-size-lead); }
+  #seasonSlideshow#seasonSlideshow .sr-card .sr-columns { flex-basis: 40px; min-height: 36px; }
+  #seasonSlideshow .sr-team { gap: var(--gm-space-2); }
+  #seasonSlideshow .sr-team-head .ss-logo-xl { width: 60px; height: 60px; }
+  #seasonSlideshow .sr-record b { font-size: var(--gm-size-lead); }
+  #seasonSlideshow .sr-margins { min-height: 96px; flex-basis: 96px; }
+  #seasonSlideshow#seasonSlideshow .sr-players td { height: 30px; }
+  #seasonSlideshow .sr-triple { flex-basis: 60px; min-height: 54px; }
+  #seasonSlideshow .sr-both { gap: var(--gm-space-2); }
+  #seasonSlideshow .sr-both .ss-panel-title { margin: 0; }
+  #seasonSlideshow .sr-both .sr-grid { gap: var(--gm-space-3); }
+  #seasonSlideshow .sr-column ol { grid-template-rows: repeat(var(--sr-rows, 7), minmax(46px, 1fr)); }
+}
+
+/* ---------- Live notices: what a sim tells you while it runs. Above the recap and every window. */
+.sim-notices { position: fixed; top: 76px; right: 20px; z-index: 21000; display: grid; gap: var(--gm-space-3); width: min(360px, calc(100vw - 32px)); max-height: calc(100vh - 180px); overflow: auto; }
+.sim-notices[hidden], body.season-slideshow-open .sim-notices { display: none; }   /* the recap holds the screen; they wait */
+html body .sim-notices .sim-notice { position: relative; display: flex; align-items: flex-start; gap: var(--gm-space-3); padding: var(--gm-space-3) var(--gm-space-6) var(--gm-space-3) var(--gm-space-3); background: var(--gm-glass-popup) !important; -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%); border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-card, 16px); box-shadow: 0 14px 34px rgba(0, 0, 0, .4); color: var(--gm-ink); font-size: var(--gm-size-row); animation: sim-notice-in var(--gm-motion-open, .17s) var(--gm-ease, ease) both; }
+html body .sim-notices .sim-notice.is-injury { border-color: var(--gm-must) !important; }
+@keyframes sim-notice-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+.sim-notice-art { flex: none; width: 64px; height: 48px; display: flex; align-items: flex-end; justify-content: center; }
+.sim-notice-art.is-logo { width: 44px; height: 44px; object-fit: contain; }
+.sim-notice-art img { width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
+.sim-notice-body { display: grid; gap: var(--gm-space-2); min-width: 0; flex: 1; justify-items: start; }
+html body .sim-notices .sim-notice-body h4 { margin: 0; color: var(--gm-ink); font-size: var(--gm-size-row); font-weight: var(--gm-weight-bold); }
+.sim-notice-body p { margin: 0; color: var(--gm-ink-2); }
+.sim-notice-body p b { color: var(--gm-bad); }
+.sim-notice-body dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--gm-space-3); margin: 0; }
+.sim-notice-body dt { color: var(--gm-ink-3); }
+.sim-notice-body dd { margin: 0; color: var(--gm-ink); font-weight: var(--gm-weight-semibold); overflow-wrap: anywhere; }
+html body.unified-terminal-ui .sim-notices button.sim-notice-action { height: 28px; min-height: 28px; padding: 0 14px; background: rgba(255, 255, 255, .18) !important; border: 1px solid rgba(255, 255, 255, .40) !important; border-radius: var(--gm-radius-pill, 999px) !important; color: #fff !important; font-size: var(--gm-size-row); font-weight: var(--gm-weight-bold); box-shadow: none !important; cursor: pointer; }
+html body.unified-terminal-ui .sim-notices button.sim-notice-action:hover:not(:disabled) { background: rgba(255, 255, 255, .28) !important; }
+html body.unified-terminal-ui .sim-notices button.sim-notice-action:disabled { opacity: .7; cursor: default; }
+html body.unified-terminal-ui .sim-notices button.sim-notice-close { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; min-height: 24px; padding: 0; background: rgba(255, 255, 255, .08) !important; border: 1px solid rgba(255, 255, 255, .24) !important; border-radius: 50% !important; color: #fff !important; font-size: 15px; line-height: 1; box-shadow: none !important; cursor: pointer; }
+html body.unified-terminal-ui .sim-notices button.sim-notice-close:hover { background: rgba(255, 255, 255, .22) !important; }
+.sim-notices button:focus-visible { outline: 2px solid var(--gm-focus, #7cc0ff); outline-offset: 2px; }
+html body .sim-notices .sim-notice-more { justify-self: end; margin: 0; padding: var(--gm-space-1) var(--gm-space-3); background: var(--gm-glass-popup); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-pill, 999px); color: var(--gm-ink-2); font-size: var(--gm-size-small); }
+@media (prefers-reduced-motion: reduce) { html body .sim-notices .sim-notice { animation: none; } }
+
+/* ---------- Settings > Stop when hurt, and its list. The Game switches sit two across so the window still fits. */
+#modalRoot .modal-settings .settings-group.settings-game { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--gm-space-5); }
+#modalRoot .modal-settings .settings-game > h4 { grid-column: 1 / -1; }
+#modalRoot .modal-settings .settings-game > .settings-row:has(.settings-injury-stop) { grid-column: 1 / -1; }
+.settings-injury-stop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gm-space-3); }
+html body #modalRoot#modalRoot .settings-injury-stop button[hidden] { display: none !important; }
+.injury-pick { display: flex; flex-direction: column; gap: var(--gm-space-4); min-height: 0; padding: var(--gm-space-3) var(--gm-space-4) var(--gm-space-4); }
+.injury-pick-scroll { max-height: min(62vh, 640px); overflow: auto; }
+#modalRoot .injury-pick-table { width: 100%; border-collapse: collapse; }
+html body #modalRoot#modalRoot .injury-pick .injury-pick-table :is(th, td) { height: 38px !important; padding: 0 var(--gm-space-3) !important; text-align: center !important; vertical-align: middle !important; }
+html body #modalRoot#modalRoot .injury-pick .injury-pick-table :is(th:first-child, td.injury-pick-name) { width: 62%; text-align: left !important; }
+#modalRoot .injury-pick-table thead th { position: sticky; top: 0; font-size: var(--gm-size-small); font-weight: var(--gm-weight-bold); }
+#modalRoot .injury-pick-name label { display: flex; align-items: flex-end; gap: var(--gm-space-3); height: 37px; cursor: pointer; }
+#modalRoot .injury-pick-name input { align-self: center; width: 16px; height: 16px; margin: 0; accent-color: var(--gm-pick, #3b82d6); }
+#modalRoot .injury-pick-face { display: block; flex: none; width: 48px; height: 35px; }
+#modalRoot .injury-pick-face img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
+#modalRoot .injury-pick-name b { align-self: center; font-weight: var(--gm-weight-semibold); }
+.injury-pick-actions { display: flex; gap: var(--gm-space-3); justify-content: flex-end; }

@@ -495,7 +495,7 @@ function setBusy(isBusy) {
   state.busy = isBusy;
   document.body.classList.toggle("busy", isBusy);
   for (const control of document.querySelectorAll("button, select, input, textarea")) {
-    if (control.closest("#seasonSlideshow")) continue;  // the slideshow only reads; its controls stay live
+    if (control.closest("#seasonSlideshow, #simNotices")) continue;  // the slideshow and sim notices stay live
     if (control.matches('[data-simulation-stop]')) {
       control.disabled = Boolean(state.simulationStopRequested);
       delete control.dataset.busyDisabled;
