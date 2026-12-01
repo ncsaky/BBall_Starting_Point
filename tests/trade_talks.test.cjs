@@ -1,0 +1,114 @@
+// TRADE-TALKS: an AI team's offer drawn as a short conversation (gui/trade-talks.js), and the moves it sends.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'nba_gm_data', 'gui', 'trade-talks.js'), 'utf8');
+const app = require('./app_source.cjs')();
+
+function load(extra = {}) {
+  const calls = [];
+  const context = {
+    console,
+    calls,
+    state: {currentSave: 's1', data: {}, modal: {kind: 'tradeOffers', offers: []}, home: {save: {pending_counts: {}}}},
+    els: {modalRoot: null},
+    document: {querySelectorAll: () => []},
+    savePayload: () => ({save_name: 's1'}),
+    action: async (name, payload) => { calls.push([name, payload]); return extra.answer || {status: 'open', offers: {offer_count: 1, offers: []}}; },
+    escapeHtml: (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+    teamLogoSrc: () => '',
+    tradeDealTile: (tile) => `<li class="tr-tile" data-id="${tile.id}">${tile.name}</li>`,
+    tradeReceipts: (proposal) => [{team: 'AIT', assets: proposal.to_assets || []}],
+    incomingOfferPackage: (receipts) => `<div class="incoming-offer-package">${receipts.length}</div>`,
+    tradeCandidateInsights: () => '<details class="incoming-offer-evaluation"></details>',
+    tradeOffersModalBody: (offers) => `inbox:${offers.length}`,
+    renderModal: () => { context.rendered = (context.rendered || 0) + 1; },
+    showToast: (text, bad) => { context.toast = [text, !!bad]; },
+    shortDate: (d) => `short(${d})`,
+    ...extra.context,
+  };
+  context.globalThis = context;
+  vm.createContext(context);
+  vm.runInContext(source, context);
+  return context;
+}
+
+const buyOpener = {proposal: {id: 'o1'}, talk: {
+  kind: 'buy', stage: 'opener', partner_abbrev: 'NOP', want: 'a starting-level guard in his late 20s',
+  options: [{id: 'u1', name: 'Jamal Murray'}, {id: 'u2', name: 'Tyus Jones'}],
+  thread: [{who: 'them', text: 'NOP is looking for a starting-level guard in his late 20s. Would you move Jamal Murray or Tyus Jones?'}],
+  moves: ['ask_about', 'not_available', 'best_offer']}};
+
+test('a buying opener names the want, shows the players and one ask per player', () => {
+  const ctx = load();
+  const html = ctx.TradeTalks.cardMarkup(buyOpener, 0);
+  assert.match(html, /class="incoming-offer trade-talk is-opener"/);
+  assert.match(html, /Would you move Jamal Murray or Tyus Jones\?/);
+  assert.match(html, /data-id="u1"/);
+  assert.match(html, /data-talk-move="ask_about" data-talk-player="u1"[^>]*>Ask about Murray</);
+  assert.match(html, /data-talk-move="ask_about" data-talk-player="u2"[^>]*>Ask about Jones</);
+  assert.match(html, />Send your best offer</);
+  assert.match(html, /data-talk-move="not_available" data-talk-all>None are available</);
+  assert.doesNotMatch(html, /incoming-offer-package/);   // no full deal before you answer
+});
+
+test('an offer on the table shows the package and its moves; a final offer shows no ask and says so', () => {
+  const ctx = load();
+  const talk = {...buyOpener.talk, stage: 'offer', final: false, asks_left: 1, moves: ['accept', 'ask_more', 'not_available', 'walk_away'],
+    current: {proposal: {id: 'p', to_assets: [{id: 'a1'}]}, legality: {status: 'legal'}}};
+  let html = ctx.TradeTalks.cardMarkup({proposal: {id: 'o1'}, talk}, 2);
+  assert.match(html, /incoming-offer-package/);
+  assert.match(html, /incoming-offer-evaluation/);
+  assert.match(html, /data-talk-move="ask_more"[^>]*>Ask for more</);
+  assert.match(html, /class="tr-button is-primary" data-talk-move="accept"[^>]*>Accept trade</);
+  assert.match(html, /Near its best/);
+  assert.doesNotMatch(html, /\d+ asks?/);                // no exact count of its patience
+  html = ctx.TradeTalks.cardMarkup({proposal: {id: 'o1'}, talk: {...talk, final: true, asks_left: 0, respond_by: '2027-01-27',
+    moves: ['accept', 'not_available', 'walk_away']}}, 2);
+  assert.doesNotMatch(html, /Ask for more/);
+  assert.match(html, /Final offer · by short\(2027-01-27\)/);
+});
+
+test('selling talks use their own words', () => {
+  const ctx = load();
+  const opener = {proposal: {id: 'o2'}, talk: {kind: 'sell', stage: 'opener', partner_abbrev: 'BOS', options: [{id: 'b1', name: 'Jordan Walsh'}],
+    thread: [{who: 'them', text: 'BOS would listen on Jordan Walsh. Interested?'}], moves: ['ask_about', 'not_available', 'best_offer']}};
+  let html = ctx.TradeTalks.cardMarkup(opener, 0);
+  assert.match(html, /data-talk-player="b1"[^>]*>Hear the price</);
+  assert.match(html, />Not interested</);
+  html = ctx.TradeTalks.cardMarkup({...opener, talk: {...opener.talk, stage: 'offer', moves: ['accept', 'ask_more', 'not_available', 'walk_away'],
+    current: {proposal: {id: 'p'}}}}, 0);
+  assert.match(html, />Ask for a lower price</);
+});
+
+test('older lines fold away behind Earlier', () => {
+  const ctx = load();
+  const thread = Array.from({length: 6}, (_, i) => ({who: i % 2 ? 'you' : 'them', text: `line ${i}`}));
+  const html = ctx.TradeTalks.cardMarkup({proposal: {id: 'o1'}, talk: {...buyOpener.talk, thread}}, 0);
+  assert.match(html, /<summary>Earlier \(2\)<\/summary>/);
+  assert.match(html, /tt-line is-you/);
+});
+
+test('a move sends one trade_talk action and redraws the inbox from the answer', async () => {
+  const ctx = load({answer: {status: 'over', talk: {thread: [{who: 'them', text: "Understood. We won't ask again for a while."}]},
+    offers: {offer_count: 0, offers: []}}});
+  await ctx.TradeTalks.send(buyOpener, 'not_available', {all: true});
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.calls)), [['trade_talk', {save_name: 's1', proposal_id: 'o1', move: 'not_available', all: true}]]);
+  assert.equal(ctx.state.data.dashboardOffers.offer_count, 0);
+  assert.equal(ctx.state.modal.body, 'inbox:0');
+  assert.equal(ctx.rendered, 1);
+  assert.deepEqual(ctx.toast, ["NOP: Understood. We won't ask again for a while.", false]);
+});
+
+test('the offers inbox draws a talk card for an offer that carries a talk', () => {
+  const start = app.indexOf('function offerCard(');
+  const body = app.slice(start, app.indexOf('\nfunction ', start + 1));
+  const context = {TradeTalks: {cardMarkup: () => 'TALK'}};
+  context.globalThis = context;
+  vm.createContext(context);
+  vm.runInContext(`${body}; this.offerCard = offerCard;`, context);
+  assert.equal(context.offerCard({talk: {kind: 'buy'}}, 0), 'TALK');
+});

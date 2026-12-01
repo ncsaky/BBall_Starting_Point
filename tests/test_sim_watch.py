@@ -73,7 +73,9 @@ def offer(offer_id, status="pending_user_review"):
 class OfferNoticeTests(unittest.TestCase):
     def test_a_notice_says_who_what_you_get_and_what_you_give(self):
         notice = offer_notice(saved(), offer("o1"))
-        self.assertEqual(notice, {"id": "o1", "team_id": "team_opp", "gets": ["Their Guard", "2027 2nd"], "gives": ["Your Wing"]})
+        self.assertEqual(notice, {"id": "o1", "team_id": "team_opp", "gets": ["Their Guard", "2027 2nd"], "gives": ["Your Wing"],
+                                  # TRADE-TALKS: an offer about one of its players opens as a talk about him
+                                  "talk": "sell", "player": "Their Guard"})
 
     def test_only_offers_that_arrive_during_the_sim_are_reported_once(self):
         save = {**saved(), "user_trade_offers": [offer("old")]}
