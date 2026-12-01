@@ -74,8 +74,20 @@ def refresh_team_plans(active, save, stamp):
                     float(players[pid].get('display_age', players[pid].get('age')) or 27)
                     + float(values.get(pid, {}).get('health_risk') or 0)*.15
                     - float(values.get(pid, {}).get('on_court_value') or 0)*.12, pid))
+        strategy = reason = middle_since = None   # TEAM-FIT step 4, mirrored
+        if state.get('importance_tiers'):
+            from nba_gm_data.team_strategy import choose_strategy, team_inputs
+            from nba_gm_data.window_projection import STAR_RANK
+            on_team = sorted((float(v.get('on_court_value') or 0.0) for pid, v in values.items()
+                              if owners.get(pid) and not players.get(pid, {}).get('_inactive_player')), reverse=True)
+            star_line = on_team[min(STAR_RANK, len(on_team)) - 1] if on_team else 99.0
+            inputs = team_inputs(active, save, state, values, previous, star_line)
+            strategy, reason, _ = choose_strategy(inputs)
+            if inputs['window'] == 'middle':
+                middle_since = previous.get('middle_since') or inputs['season'] or None
         entry = {'version': VERSION, 'reviewed_on': stamp, 'core_ids': core,
                  'importance_tiers': dict(state.get('importance_tiers') or {}),   # TEAM-FIT, mirrored
+                 'strategy': strategy, 'strategy_reason': reason, 'middle_since': middle_since,
                  'window_phase': phase, 'league_rank': state.get('league_rank'),
                  'contender_index': state.get('contender_index'), 'window_trend': state.get('window_trend'),
                  'commit_until': until, 'major_acquisition_date': acquired,

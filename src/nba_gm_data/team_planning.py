@@ -467,6 +467,10 @@ def refresh_team_plans(active, save, stamp):
     plans = save.setdefault('team_plans', {})
     from .front_office import traits_view
     offices = traits_view(save)
+    from .window_projection import STAR_RANK
+    on_team = sorted((float(v.get('on_court_value') or 0.0) for pid, v in values.items()
+                      if owners.get(pid) and not players.get(pid, {}).get('_inactive_player')), reverse=True)
+    star_line = on_team[min(STAR_RANK, len(on_team)) - 1] if on_team else 99.0
     for state in context.get('team_strategic_states', []):
         tid = state['team_id']
         previous = plans.get(tid, {})
@@ -531,9 +535,19 @@ def refresh_team_plans(active, save, stamp):
                     float(players[pid].get('display_age', players[pid].get('age')) or 27)
                     + float(values.get(pid, {}).get('health_risk') or 0)*.15
                     - float(values.get(pid, {}).get('on_court_value') or 0)*.12, pid))
+        # TEAM-FIT step 4 (read-only): what the front office does about its window (team_strategy.choose_strategy).
+        strategy = reason = None
+        middle_since = None
+        if state.get('importance_tiers'):
+            from .team_strategy import choose_strategy, team_inputs
+            inputs = team_inputs(active, save, state, values, previous, star_line)
+            strategy, reason, _ = choose_strategy(inputs)
+            if inputs['window'] == 'middle':
+                middle_since = previous.get('middle_since') or inputs['season'] or None
         entry = {'version': VERSION, 'reviewed_on': stamp, 'core_ids': core,
                  # TEAM-FIT: each player's importance tier, read by June re-signing and extensions (save.py).
                  'importance_tiers': dict(state.get('importance_tiers') or {}),
+                 'strategy': strategy, 'strategy_reason': reason, 'middle_since': middle_since,
                  'window_phase': phase, 'league_rank': state.get('league_rank'),
                  'contender_index': state.get('contender_index'), 'window_trend': state.get('window_trend'),
                  'commit_until': until, 'major_acquisition_date': acquired,

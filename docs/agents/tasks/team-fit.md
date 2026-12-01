@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 7/7 - re-signing and extensions read the tiers; tested; at review
+Progress: 1/2 - strategy chooser built read-only; waiting for the user to judge the table
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 
@@ -333,6 +333,70 @@ position-blind), so a player can't yet be core because nobody else does his job.
 close to his asking price, how many years), and who it will move. The re-signing and extension price code belongs to
 the contract-pricing session (STAR-FA-PRICES: `contract_ai.py`, AI extensions in `save.py`), so this task supplies
 the tier and that code reads it; the trade side (who a team will move) is in this task's files.
+
+## Step 4a built (read-only): each front office's strategy (user: "Strategy layer next", 2026-12-01)
+
+`team_strategy.py` chooses what a computer front office does about its window; each team plan stores the strategy,
+its reason in plain words and, for a middle team, the season it entered the middle (`team_plans[team]["strategy"]`,
+`"strategy_reason"`, `"middle_since"`). Nothing in the AI reads it yet. `scripts/team_strategy_table.py SAVE`.
+
+- **Contending**: contend. **On the rise**: build toward its window.
+- **Past its peak**, the front office chooses:
+  - push back in now: a contender this season only (a last push), or an aging star with a few good years left and
+    an urgent front office;
+  - push back in patiently: its best player is a star the tiers say lasts through the projection (Jokić at 31);
+  - retool: keeps a younger core (long-term core or rising), or has two or more core-for-now players and a front
+    office that won't tear it down;
+  - rebuild: none of that.
+- **Middle**: pushes up for a while, then leaves the middle. The clock is two seasons, one more for a patient front
+  office (patience 65+), one less for an impatient one (35 or less), one more for a young star (27 or under, long-term
+  core or rising), one less for a star who may walk (unhappy, contract ending), whom it would rather trade than lose.
+  When the clock runs out: keep building around a star in his prime, retool around a younger core, or rebuild.
+- **Rebuilding**: develops its young players and tries to improve each year (the game has no rule that loses on
+  purpose); a rebuilding team with an aging core-for-now player would trade him for young players and picks.
+- Franchise icons stay whatever the strategy. Owners are not in the game yet; the front office's patience and
+  urgency stand in for them.
+
+Planned mapping onto the trade AI's phase once wired (`STRATEGY_PHASE`): contend and push back in now act as a
+contender; build toward its window, push patiently and push up as a team on the rise; retool as retooling; rebuild as
+rebuilding.
+
+Tests: `tests/test_team_strategy.py`; quick suite on Azure, 2,934 tests, all pass (190 slow tests left out; the
+full suite has not been run). The frozen plan-refresh reference copy mirrors the new plan fields.
+
+**New seed-7 save:**
+
+| Team | Window | Strategy | Why | Best player | Urgency/patience | Middle seasons left |
+|---|---|---|---|---|---|---|
+| ATL | on the rise | build toward its window | on the rise: it grows its core and adds selectively | Jalen Johnson (long_term_core) | 52/59 |  |
+| BKN | rebuilding | rebuild | rebuilding: it develops its young players and tries to improve each year | Day'Ron Sharpe (rising) | 21/75 |  |
+| BOS | past its peak | push back in patiently | Jayson Tatum still has years at his best: it upgrades around him without spending the future | Jayson Tatum (long_term_core, star) | 46/49 |  |
+| CHA | rebuilding | rebuild | rebuilding: it develops its young players and tries to improve each year | Brandon Miller (long_term_core) | 64/60 |  |
+| CHI | rebuilding | rebuild | rebuilding: it develops its young players and tries to improve each year | Norman Powell (useful) | 24/43 |  |
+| CLE | contending | contend | a title contender: it adds to the roster to win now | Donovan Mitchell (long_term_core, star) | 76/42 |  |
+| DAL | rebuilding | rebuild | rebuilding: it develops its young players and tries to improve each year | Cooper Flagg (long_term_core) | 47/51 |  |
+| DEN | past its peak | push back in patiently | Nikola Jokić still has years at his best: it upgrades around him without spending the future | Nikola Jokić (long_term_core, star) | 62/62 |  |
+| DET | on the rise | build toward its window | on the rise: it grows its core and adds selectively | Cade Cunningham (long_term_core, star) | 48/78 |  |
+| GSW | past its peak | push back in now | a contender this season only: a last push with Stephen Curry | Stephen Curry (core_for_now, star) | 26/45 |  |
+| HOU | on the rise | build toward its window | on the rise: it grows its core and adds selectively | Amen Thompson (long_term_core, star) | 35/54 |  |
+| IND | middle | push up out of the middle | stuck in the middle: it pushes up for 4 more seasons | Tyrese Haliburton (long_term_core, star) | 27/78 | 4 of 4 |
+| LAC | rebuilding | rebuild | rebuilding: it develops its young players and tries to improve each year | Keaton Wagler (rising) | 73/83 |  |
+| LAL | middle | push up out of the middle | stuck in the middle: it pushes up for 3 more seasons | Luka Dončić (long_term_core, star) | 69/52 | 3 of 3 |
+| MEM | rebuilding | rebuild | rebuilding: it develops its young players and tries to improve each year | Ty Jerome (long_term_core) | 53/30 |  |
+| MIL | rebuilding | rebuild | rebuilding: it develops its young players and tries to improve each year | Tyler Herro (useful) | 72/31 |  |
+| MIN | contending | contend | a title contender: it adds to the roster to win now | Anthony Edwards (long_term_core, star) | 80/52 |  |
+| NOP | rebuilding | rebuild | rebuilding: it develops its young players and tries to improve each year | Zion Williamson (long_term_core) | 34/57 |  |
+| NYK | past its peak | retool | past its peak, but the front office won't tear it down: it swaps aging pieces for younger ones | Karl-Anthony Towns (core_for_now) | 80/83 |  |
+| OKC | contending | contend | a title contender: it adds to the roster to win now | Shai Gilgeous-Alexander (long_term_core, star) | 64/51 |  |
+| ORL | middle | push up out of the middle | stuck in the middle: it pushes up for 2 more seasons | Jalen Suggs (long_term_core, star) | 70/22 | 2 of 2 |
+| PHI | past its peak | push back in patiently | Joel Embiid still has years at his best: it upgrades around him without spending the future | Joel Embiid (long_term_core, star) | 83/25 |  |
+| PHX | rebuilding | rebuild | rebuilding: it develops its young players and tries to improve each year | Devin Booker (long_term_core) | 88/54 |  |
+| POR | middle | push up out of the middle | stuck in the middle: it pushes up for 3 more seasons | Donovan Clingan (long_term_core, star) | 51/46 | 3 of 3 |
+| SAC | rebuilding | rebuild | rebuilding: it develops its young players and tries to improve each year | Keegan Murray (useful) | 18/31 |  |
+| SAS | contending | contend | a title contender: it adds to the roster to win now | Victor Wembanyama (long_term_core, star) | 74/85 |  |
+| TOR | contending | contend | a title contender: it adds to the roster to win now | Kawhi Leonard (core_for_now, star) | 40/55 |  |
+| UTA | rebuilding | rebuild | rebuilding: it develops its young players and tries to improve each year | Jaren Jackson Jr. (long_term_core, star) | 68/85 |  |
+| WAS | rebuilding | rebuild | rebuilding: it develops its young players and would trade Anthony Davis for young players and picks | Anthony Davis (core_for_now, star) | 64/43 |  |
 
 ## Step 3e built: re-signing and extensions read the tiers (user: "Yes, re-signing next", 2026-12-01)
 
