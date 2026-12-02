@@ -880,10 +880,13 @@
     function closeSlideshowFor() {
       if (window.SeasonSlideshow?.isOpen?.()) window.SeasonSlideshow.close();
     }
-    // A finished (or skipped) slideshow leaves you where you were: Home, with its list.
-    const onSlideshowClosed = () => {
+    const onSlideshowClosed = (event) => {
       if (disposed) return;
       renderNav();
+      const outlook = event.detail;
+      if (outlook?.completed && outlook.kind === "outlook" && outlook.season === appState()?.home?.save?.season) {
+        progressEl.querySelector(".progress-todo button.progress-job:not(:disabled, .is-done, .is-shut)")?.click();
+      }
     };
     window.addEventListener("season-slideshow-closed", onSlideshowClosed);
 

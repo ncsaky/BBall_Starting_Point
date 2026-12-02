@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 1 2026 (UI-PLAYTEST-1201)
 
-Progress: 4/4 - nineteenth batch verified, waiting for more notes
+Progress: 4/4 - twentieth batch verified, waiting for more notes
 
 Owner: Codex, branch `codex/ui-playtest-1201` (cut from `main` at 2f5f046b, the same commit as the user's playtest
 branch `playtest/2026-12-01`). The coordinator (Claude Code) reviews and merges.
@@ -147,6 +147,12 @@ All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 All 72 checks in `node --test tests/season_slideshow.test.cjs tests/player_pages.test.cjs tests/seasonal_clipboard.test.cjs` passed.
 
+### Batch 20: Preseason Outlook, open the first To Do on completion
+
+- **Note.** Finishing the current season's Preseason Outlook opens the first actionable item in the sidebar's To Do order. The slideshow reports when the last slide is completed, and the sidebar uses the same action as clicking its first available item. Skip and Escape still dismiss the outlook. Files: `gui/season-slideshow.js`, `gui/card-pages.js`, and their cache labels in `gui/index.html`. Checked on screen on port 8771 with the Orlando copy. Finish opened Set The Roster for Tristan da Silva's rookie option, the first To Do item. Skip and Escape returned to the prior page.
+
+All 30 checks in `node --test tests/season_slideshow.test.cjs tests/sidebar_pages.test.cjs` passed.
+
 ## For the coordinator
 
 (Notes that need engine, AI or design decisions.)
@@ -155,4 +161,4 @@ All 72 checks in `node --test tests/season_slideshow.test.cjs tests/player_pages
 
 - Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1201`; branch `codex/ui-playtest-1201`.
 - Independent server on port 8771, save directory `output/ui-playtest-1201/saves`; an older independent save is copied there. Use a suitable copied save for each screen check.
-- Batches 1–19 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
+- Batches 1–20 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.

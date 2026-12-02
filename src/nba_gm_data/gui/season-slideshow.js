@@ -612,7 +612,7 @@
     if (!show.open) return;
     const next = show.index + step;
     if (next < 0) return;
-    if (next >= (show.data.slides || []).length) return close();
+    if (next >= (show.data.slides || []).length) return close({completed: true});
     show.index = next;
     show.viewAll = null;
     render(step);
@@ -677,7 +677,7 @@
     focus?.focus({preventScroll: true});
   }
 
-  function close() {
+  function close({completed = false} = {}) {
     if (!show.open) return;
     show.open = false;
     powerRowsObserver?.disconnect();
@@ -692,7 +692,8 @@
     const focus = show.returnFocus;
     show.returnFocus = null;
     if (focus?.isConnected && !focus.disabled) focus.focus({preventScroll: true});
-    window.dispatchEvent(new CustomEvent("season-slideshow-closed"));
+    const {kind, season} = show.data;
+    window.dispatchEvent(new CustomEvent("season-slideshow-closed", {detail: {kind, season, completed}}));
   }
 
   function keydown(event) {
