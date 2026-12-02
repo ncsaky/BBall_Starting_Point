@@ -41,7 +41,7 @@ FULL_MONTH = 0.75                # ... and, for minutes and shots, this share of
                                  # or a return on a minutes limit is not a teammate taking his role)
 MINUTES_SWING = 3.0              # minutes a game: one up this much while the other is down this much
 # Tuned 2026-12-01 by replaying a two-season hands-off run's box scores (players-as-people-part5.md): about ten
-# tensions and two public feuds a season league-wide, most involving a difficult player.
+# tensions, one or two public feuds and an occasional "him or me" a season league-wide.
 MINUTES_PER = 3.5                # friction per minute of the smaller swing ...
 MINUTES_CAP = 18.0               # ... up to this
 LINGER_SHORT = 3.0              # a pair already rubbing over minutes: while he stays this far under his minutes from
@@ -53,10 +53,10 @@ SHOT_SWING = 0.025               # one's share up this much while the other's is
 SHOTS_PER = 250.0                # friction per unit of the smaller swing (0.03 -> 7.5) ...
 SHOTS_CAP = 14.0
 FIT_MINUTES = 20.0               # both played at least this much in the game
-FIT_BAD = -8.0                   # a plus-minus this far under his share of the team's margin is a bad night
+FIT_BAD = -6.0                   # a plus-minus this far under his share of the team's margin is a bad night
 FIT_MIN_SHARED = 6               # games in the month both played 20+ minutes
 FIT_MIN_BAD = 3                  # ... and bad nights together in that month
-FIT_BAD_SHARE = 0.30
+FIT_BAD_SHARE = 0.25
 FIT_PER = 4.0                    # friction per bad night together over two ...
 FIT_CAP = 14.0
 BLAME_MARGIN = 6                 # a playoff or play-in loss this close
@@ -70,7 +70,7 @@ WIN_COOL = 4.0                   # ... a winning month (60%+) takes this much mo
 WIN_SHARE = 0.6
 ROLE_COOL = 2.0                  # ... and so do settled roles (both players' minutes within 2 of last month)
 ROLE_STEADY = 2.0
-TENSION, FEUD, SHOWDOWN = 15.0, 30.0, 48.0          # stages: tension, a public feud, "him or me"
+TENSION, FEUD, SHOWDOWN = 15.0, 27.0, 48.0          # stages: tension, a public feud, "him or me"
 SKIP_ADD = 35.0                  # a difficult player hit this hard in one month can go straight to a feud (about a 5-minute swing against an ordinary teammate)
 TENSION_EASES = 10.0             # tension ends under this
 FEUD_LOW, FEUD_LOW_MONTHS = 15.0, 2                 # a feud ends after friction stays under this for two months
