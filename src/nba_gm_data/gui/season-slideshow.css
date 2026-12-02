@@ -271,7 +271,8 @@ body.unified-terminal-ui .ss-return:hover { background: #2b3a48 !important; }
 .ss-table.ss-fixed :is(th, td) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-table.ss-fixed tbody tr { height: 30px; }
 .ss-compact .ss-table.ss-fixed tbody tr { height: 32px; }
-.ss-table.ss-fixed td small.ss-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; line-height: 1.25; }
+.ss-card[data-slide="power"] .ss-table.ss-fixed td:last-child { white-space: normal; overflow-wrap: anywhere; }
+.ss-card[data-slide="power"] .ss-table td small { display: block; line-height: 1.25; }
 
 .ss-injury { color: #b23b3b; font-size: 11px; font-weight: var(--gm-weight-bold); white-space: nowrap; }
 /* Header: logo and the team's league rank. */
@@ -483,6 +484,7 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
    Safe alignment keeps the beginning reachable when a slide needs to scroll. */
 .ss-card[data-kind="outlook"] .ss-title-row { justify-content: center; }
 .ss-card[data-kind="outlook"] .ss-body { display: grid; align-content: safe center; }
+.ss-card[data-slide="power"] .ss-body { align-content: start; }
 .ss-card[data-kind="outlook"] .ss-legend { justify-content: center; }
 
 .ss-leader-heading { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }

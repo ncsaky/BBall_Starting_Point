@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 1 2026 (UI-PLAYTEST-1201)
 
-Progress: 0/4 - waiting for the user's first notes
+Progress: 4/4 - first batch verified, waiting for more notes
 
 Owner: Codex, branch `codex/ui-playtest-1201` (cut from `main` at 2f5f046b, the same commit as the user's playtest
 branch `playtest/2026-12-01`). The coordinator (Claude Code) reviews and merges.
@@ -30,7 +30,12 @@ sends UI/UX notes, often as annotated screenshots. Fix each note in small, verif
 
 ## Notes
 
-(One entry per user note: what the user asked, what changed, files, and whether it was checked on screen.)
+### Batch 1: Preseason Outlook, Power rankings
+
+- **Comment 1.** Reduce the blank space between the Power rankings title and the table. Aligned the table with the top of the slide body. Files: `gui/season-slideshow.css` and its cache label in `gui/index.html`. Checked on screen at 1333 × 808 on port 8771 with the copied `fresh23.json` career. The gap fell from 59 px to 12 px on that save.
+- **Comment 2.** Show the full text in the Note column. Let notes wrap to as many lines as needed and rows grow to fit. Same files. Checked on screen with the same save, including Boston's three-line note. Chrome measured 30 notes with no clipping at 1333 × 808 and 1100 × 700. The final row was reachable by scrolling at the smaller size.
+
+All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 ## For the coordinator
 
@@ -38,4 +43,6 @@ sends UI/UX notes, often as annotated screenshots. Fix each note in small, verif
 
 ## Resume state
 
-- Branch created by the coordinator; no notes yet.
+- Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1201`; branch `codex/ui-playtest-1201`.
+- Independent server on port 8771, save directory `output/ui-playtest-1201/saves`; an older independent save is copied there. Use a suitable copied save for each screen check.
+- Batch 1 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
