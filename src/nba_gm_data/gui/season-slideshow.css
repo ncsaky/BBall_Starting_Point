@@ -328,7 +328,7 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 .ss-tile { background: #fff; min-width: 0; }  /* no border around a player cell (user, 2026-11-24) */
 .ss-tile:hover { background: var(--house-row-hover, #dce8f2); }
 .ss-tile-starter { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 8px 10px; text-align: center; }
-.ss-tile-starter .ss-tile-photo { display: flex; justify-content: center; width: 100%; border-bottom: 1px solid #d5dde3; }
+.ss-tile-starter .ss-tile-photo { display: flex; justify-content: center; width: 100%; }
 .ss-tile-starter .ss-headshot { width: 196px; height: 144px; }
 .ss-tile-pos { position: absolute; top: 6px; left: 8px; font-size: 10px; font-weight: var(--gm-weight-bold); color: #52616e; }
 .ss-tile-name { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-width: 0; font-weight: var(--gm-weight-bold); }

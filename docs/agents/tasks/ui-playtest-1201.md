@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 1 2026 (UI-PLAYTEST-1201)
 
-Progress: 4/4 - eleventh batch verified, waiting for more notes
+Progress: 4/4 - twelfth batch verified, waiting for more notes
 
 Owner: Codex, branch `codex/ui-playtest-1201` (cut from `main` at 2f5f046b, the same commit as the user's playtest
 branch `playtest/2026-12-01`). The coordinator (Claude Code) reviews and merges.
@@ -99,6 +99,12 @@ All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
+### Batch 12: Preseason Outlook, Starting Five headshots
+
+- **Comment 1.** Remove the white line beneath the starting players' headshots. Removed the bottom border on the starter photo wrapper. Files: `gui/season-slideshow.css` and its cache label in `gui/index.html`. Checked all five photos on screen at 1333 × 808 on port 8771 with the Orlando copy. The lines were gone and the slide fit without scrolling.
+
+All four checks in `node --test tests/season_slideshow.test.cjs` passed.
+
 ## For the coordinator
 
 (Notes that need engine, AI or design decisions.)
@@ -107,4 +113,4 @@ All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 - Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1201`; branch `codex/ui-playtest-1201`.
 - Independent server on port 8771, save directory `output/ui-playtest-1201/saves`; an older independent save is copied there. Use a suitable copied save for each screen check.
-- Batches 1–11 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
+- Batches 1–12 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
