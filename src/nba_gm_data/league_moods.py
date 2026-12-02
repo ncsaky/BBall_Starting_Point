@@ -9,7 +9,7 @@ the user; on an AI team nobody talks, and the front office answers by rule, once
   promise him minutes. AI coaches do not change minutes for a complaint (morale never changes how teams play).
 - **He comes off the list** when he is calm again (back to Content or Restless), or traded (player_people's daily
   pruning). LeBron James never goes on it (product rule 11) and never asks out.
-- **Refusing to play.** The most difficult players (difficult and outspoken), once a trade request has been public for two months, and who is still there
+- **Refusing to play.** The most difficult players (difficult, outspoken and overall mood 40 or lower, as on your own team), once a trade request has been public for two months, and who is still there
   refuses to play; his team suspends him (7 games without pay, at most three times a season, as Miami did with Butler
   in 2025) and buyers pay the price player_people sets for a player who turned toxic.
 - **Two new ways to sour on a team** besides failed extension talks, both through his confidence in the team (so they
@@ -31,6 +31,8 @@ from typing import Any, Mapping
 KEY = "league"
 SUSPENSION_GAMES = 7
 SUSPENSIONS_A_SEASON = 3
+EXTREME_MOOD = 40.0               # "the most difficult" as for your own players (player_talks.EXTREME_MOOD): difficult,
+                                  # outspoken, and his overall mood this low or lower
 REFUSE_AFTER_DAYS = 56            # a public request this old, still on the team: the most difficult refuse to play
                                   # (tuned from 28 and any difficult player: three refusals in one season, target 0-1)
 VETERAN_AGE = 30.0
@@ -241,6 +243,7 @@ def ai_month(canonical: Mapping[str, Any], save: dict[str, Any], day: str) -> di
         person = personality(pid)
         if (phase == "regular_season" and stage == "wants_out" and row.get("public") and person["ego"] == "difficult"
                 and person["voice"] == "outspoken"
+                and float(((save.get("player_morale") or {}).get(pid) or {}).get("overall", 56.0)) <= EXTREME_MOOD
                 and _days(row["public_on"], day) >= REFUSE_AFTER_DAYS):
             served = row.setdefault("suspensions", {})
             if int(served.get(season_key) or 0) < SUSPENSIONS_A_SEASON:

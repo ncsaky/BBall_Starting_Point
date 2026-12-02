@@ -1,6 +1,6 @@
 # Players as people, parts 6 and 7 (PEOPLE-6-7)
 
-Progress: 6/7 - tuning round 2 running on Azure
+Progress: 7/7 - done; in review (report in players-as-people-build.md)
 
 Owner: Claude (side session started by the overnight coordinator on 2026-12-01; branch `claude/sleepy-feistel-a19319`).
 Design: `players-as-people-design.md` sections 6, 8, 9. Report goes into `players-as-people-build.md`.
@@ -45,3 +45,5 @@ No rating or play changes from morale; trade AI acceptance rules untouched beyon
   (public complaints 17/32/26 and 11/29/27), public requests 0/3/3 and 0/2/8 all by stars, no suspensions, nobody
   calmed off the list. Fixes committed in 0acc6328 (summer fresh start, softer new routes, starter-level players may
   ask out). Round 2 jobs `people67c`/`people67d` running.
+- 2026-12-02: rounds 2-4 run and tuned (see the build file); full suite on GitHub Actions passed on 3d06da6a; final
+  small tightening (who refuses to play) checked with focused tests. Board row set to review.

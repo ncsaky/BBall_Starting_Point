@@ -65,6 +65,7 @@ class LeagueMoodTests(unittest.TestCase):
         self.assertNotIn("lbj", self.listed())
 
     def test_a_difficult_player_refuses_to_play_and_is_suspended(self):
+        self.save["player_morale"]["hot"]["overall"] = 35.0              # the most difficult: low mood as well
         self.month("2026-11-01")
         self.save["player_morale"]["hot"]["team_confidence"] = 20.0      # a sharp drop: he skips to a public request
         self.month("2026-12-01")
