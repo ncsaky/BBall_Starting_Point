@@ -317,11 +317,20 @@ def execute(active: dict[str, Any], save: dict[str, Any], terms: dict[str, Any],
               "players_back": terms["outgoing_ids"], "picks_back": terms["pick_ids"], "cash": bool(terms.get("cash")),
               "by": by, "reasons": dict(reasons or {})}
     store(save).append(record)
+    # BUG-BATCH: why he is leaving the team that re-signed him. The sending team's deal is the one "offer to stay", so
+    # the reason is about where he goes (a contender, a ring, a bigger role), not about money.
+    from .franchise_ties import departure, departure_clause
+    mover = next((p for p in active.get("players", []) if p.get("id") == pid), None) or {"id": pid, "name": terms["player_name"]}
+    deal = {"aav_millions": terms["salary"] / 1_000_000, "years": len(seasons)}
+    departed = departure(active, save, mover, receiver, aav_millions=deal["aav_millions"], years=deal["years"], own_offer=deal)
+    if departed:
+        headline = f"{headline[:-1]}, {departure_clause(departed)}."
+        record["departure"] = departed
     log = {"id": stable_id("transaction_log", "sign_and_trade", pid, when), "date": when, "transaction_type": "trade",
            "proposal_id": stable_id("sign_and_trade", season, pid, when), "status": "applied_to_save_ledger",
            "teams": [sender, receiver],
            "assets": {"from_assets": [{"kind": "player", "id": pid, "label": terms["player_name"],
-                                       "sign_and_trade": True}],
+                                       "sign_and_trade": True, **({"departure": departed} if departed else {})}],
                       "to_assets": [{"kind": "player", "id": x, "label": names.get(x, x)} for x in terms["outgoing_ids"]]
                       + [{"kind": "pick", "id": x} for x in terms["pick_ids"]]},
            "evaluations": [], "source_ids": ["src_contract_market_config_v1"], "sign_and_trade": True,
