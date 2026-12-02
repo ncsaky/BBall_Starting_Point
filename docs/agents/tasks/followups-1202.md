@@ -1,6 +1,6 @@
 # Follow-ups from the 2026-12-02 morning answers
 
-Progress: 6/7 - full suite on GitHub
+Progress: 7/7 - done, full suite passed, ready for review
 
 Owner: Claude (side session, branch `claude/sharp-blackburn-590945`). Do not merge: the coordinator reviews.
 
@@ -49,7 +49,9 @@ ESPN's dates anyway, add two entries to `data/overrides/birthdates_2026_12_02.js
   Pelicans) went 38-44, 13 wins short..." (owner confidence there sits around 54-56 for every team, so the old story
   could never fire); the lottery window showed the mark and hover text on Indiana. For the lottery check I put the
   copied save on its May lottery date by hand, using last season's records as standings.
-- Full suite on GitHub Actions: running.
+- **Full suite (GitHub Actions, commit ff39f892, run 46929890708): PASSED.** 3,396 Python tests, 0 failures, 0 errors,
+  86 skipped (the usual local-only-file and needs-review skips); 77 browser test files, 0 failed. 16.2 minutes, about 73
+  runner-minutes. Only this report changed after that commit.
 
 ## Notes for the coordinator
 - `gui/index.html` cache labels changed (`followups-1`) on `app.js`, `app-league-modals.js`, `app-draft-offseason.js`,
