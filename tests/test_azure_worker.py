@@ -167,5 +167,50 @@ class CopyTest(unittest.TestCase):
             self.assertEqual((root / "copy" / "same.txt").read_text(), "unchanged contents\n")
 
 
+class PriceAndKindTest(unittest.TestCase):
+    """Each machine's hours are priced at its own size; a plain SSH host has no Azure start, stop or cost."""
+
+    CFG = {**CONFIG, "price_per_hour": 0.20, "monthly_cost_cap": 1.0,
+           "workers": [{"name": "small", "vm": "small-vm", "host": "h2", "price_per_hour": 0.10},
+                       {"name": "lab", "vm": "lab-vm", "host": "h3", "kind": "ssh"}]}
+
+    @staticmethod
+    def this_month(hours, vm=None):
+        """An interval of `hours` starting at the first moment of the current month (UTC)."""
+        start = azure.dt.datetime.now(azure.dt.timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        interval = {"start": start.isoformat(), "stop": (start + azure.dt.timedelta(hours=hours)).isoformat()}
+        return {**interval, "vm": vm} if vm else interval
+
+    def test_cost_uses_each_machines_price(self):
+        data = {"intervals": [self.this_month(1, "small-vm"), self.this_month(1)]}    # no vm: the original machine
+        self.assertAlmostEqual(azure.month_cost(data, self.CFG), 0.10 + 0.20, places=6)
+
+    def test_cost_cap_blocks_starting_another_machine(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        ledger = Path(folder.name) / "ledger.json"
+        with mock.patch.object(azure, "LEDGER", ledger), mock.patch.object(azure, "config", lambda: self.CFG):
+            ledger.write_text(json.dumps({"intervals": [self.this_month(4, "small-vm")]}))      # CA$0.40 of 1.00
+            self.assertIsNone(azure.over_budget(self.CFG))
+            ledger.write_text(json.dumps({"intervals": [self.this_month(6, "small-vm"), self.this_month(3)]}))  # 1.20
+            self.assertIn("budget", azure.over_budget(self.CFG))
+
+    def test_ssh_host_has_no_power_control(self):
+        lab = next(w for w in azure.pool(self.CFG) if w["name"] == "lab")
+        self.assertTrue(azure.is_ssh_host(lab))
+        self.assertEqual(azure.power_state(lab), "VM running")
+        with mock.patch.object(azure, "sh") as shell:
+            azure.start(lab)
+            azure.stop(lab)
+            azure.close_interval(lab)
+        shell.assert_not_called()
+
+    def test_pool_fills_in_size_price_and_cap(self):
+        workers = {w["name"]: w for w in azure.pool(self.CFG)}
+        self.assertEqual(workers["small"]["price_per_hour"], 0.10)
+        self.assertEqual(workers["canada"]["price_per_hour"], 0.20 if "price_per_hour" in self.CFG else azure.DEFAULT_PRICE_CAD)
+        self.assertEqual(workers["small"]["monthly_hour_cap"], 300)       # a pool machine can start (the old bug)
+
+
 if __name__ == "__main__":
     unittest.main()
