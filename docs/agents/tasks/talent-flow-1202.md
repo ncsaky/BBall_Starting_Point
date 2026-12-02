@@ -1,6 +1,6 @@
 # TALENT-FLOW-1202: players in limbo and the league tightening over seasons
 
-Progress: 5/7 - seed B run read; waiting for seed A's run on the Azure pool
+Progress: 7/7 - done, at review
 
 Owner: Claude Code (side session, branch `claude/nostalgic-proskuriakova-25af58`). Started 2026-12-02.
 
@@ -10,7 +10,8 @@ Owner: Claude Code (side session, branch `claude/nostalgic-proskuriakova-25af58`
   know two-way contracts exist. Audit fixed; it now finds 0. But a real problem sat next to it: **10-19 rotation-level
   players a season signed a training-camp deal, were cut at the October deadline (only a team's top-7 camp signee was
   kept) and stayed unsigned all season** (Goga Bitadze, Joan Beringer, Jonathan Isaac...). Fixed: a camp signee who is
-  rotation-level and better than a teammate now competes for a roster spot.
+  rotation-level and better than a teammate now competes for a roster spot. On four-season Azure runs of two seeds, those
+  left unsigned all season fell from 10-19 a season to 1-5, rosters still 14-15.
 - **The league tightening is mostly the league settling to a normal level.** The game starts from 2025-26, the most
   spread-out real season of the last 14 (gap between teams 6.1 points; real 2013-2026 average 4.8). Seasons two to four
   in the game average about 4.8. Talent still turns into wins at the same rate every season; no rule hands talent back
@@ -115,12 +116,14 @@ tuned.**
 
 ### Worth a follow-up (not changed here)
 
-**New players' value is worth about half as much on the court.** Splitting each team's deployed value: real players'
+**New players' value may be worth less on the court (weak evidence).** Splitting each team's deployed value: real players'
 first-day value is worth 1.78 points of margin per point; the value drafted and made-up players have when they enter
 is worth 0.76; later development 1.31 (25 and under) and 2.14 (over 25). New players hold about 19% of minutes by
 seasons two to four, so a growing share of every team's value turns into less difference on the court. Either the
 value formula overrates new players' input mixes or Stage 2 plays them flatter; it's Track B work and touches the
-team-strength and ratings chats (note left for them). Not a market rule, so not changed here.
+team-strength and ratings chats (note left for them). Not a market rule, so not changed here. **Caveat:** on today's
+code with the fixes (section 4) the same split gives 1.41 and 1.20 for new players, so this is noisy; worth a longer
+run before acting.
 
 ## 3. The save bug (development counted again)
 
@@ -147,14 +150,28 @@ Four Stage 2 seasons per seed on today's code with both fixes (`scripts/research
 | 2028-29 | 13 / 2 | 10 / 1 | 4.47 / 4.42 |
 | 2029-30 | 14 / 4 | 13 / 2 | 4.90 / 4.37 |
 
+**Seed A** (job `tf1202-a`), against the same seed before the fix:
+
+| Season | Rotation-level players unsigned all season, before / after | Of those, camp deal cut in October, before / after | Gap between teams in games, before / after |
+|---|---:|---:|---:|
+| 2026-27 | 11 / 10 | 0 / 0 | 5.10 / 5.50 |
+| 2027-28 | 10 / 4 | 10 / 3 | 5.66 / 5.51 |
+| 2028-29 | 13 / 6 | 12 / 5 | 4.39 / 3.95 |
+| 2029-30 | 21 / 5 | 19 / 3 | 4.85 / 4.42 |
+
+Both seeds: rotation-level players left unsigned all season through a camp cut fell from 10-19 a season to 1-5.
 Season one's unsigned are the real free agents from the starting data (no camp cut is involved; unchanged). The few
 camp players still cut are just above the line (ranked about 220-290) and rated by their own team below every
 teammate. Rosters during the season are 14-15 for every team, as before. No one is in limbo at any snapshot.
 Talent keeps paying the same (1.6-1.9 points of margin per point as deployed; correlation 0.78-0.92). The gap between
-teams runs a little lower than the earlier run of this seed (4.4-4.5 against 4.5-4.9 in seasons two to four); that run
-was on Dec 1 code, before several merges, and one seed can't separate the fix from them; still inside the real range
-(3.95-6.11). Summer pull toward the middle -0.128 (free-agent signings -0.084: worse teams add a bit more), in season
--0.012.
+teams in seasons two to four averages 4.6 (seed A) and 4.4 (seed B), against 5.0 and 4.7 in the earlier runs of the same
+seeds. Those earlier runs were on Dec 1 code, before several merges, so these runs can't separate the camp fix from the
+merges (a cleaner test would be the same code with the fix switched off: two more Azure runs). The fix adds about 10-15
+players near the rotation line to random teams' benches, which shouldn't pull teams together, and every season stays
+inside the real range (3.95-6.11). Pull toward the middle: summer -0.11 (A) / -0.13 (B), mostly free-agent signings;
+in season -0.05 / -0.01. Talent keeps paying 1.6-1.9 points of margin per point as deployed in both seeds. New players'
+value pays 1.41 (A) and 1.20 (B) per point here, against 0.76 in the earlier runs: that follow-up finding is noisy and
+needs more seasons before anyone acts on it.
 
 ## Overlaps with other chats today
 
@@ -189,4 +206,4 @@ was on Dec 1 code, before several merges, and one seed can't separate the fix fr
 - Azure jobs `tf1202-a/b` launched from the worktree at b7d8fbc0's code (the save fix doesn't affect season runs);
   they fetch `output/tf/a|b/flow` (report.md, pay.md, snapshot cache, games, soak audit).
 - Full suite passed. Run B's first try (`tf1202-b`) lost its machine to another chat's job ending; relaunched as `tf1202-b2`.
-- Left: read the runs (section 4), board row to review.
+- Both runs read (section 4). Board row at review. Done.
