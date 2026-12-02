@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 2 2026 (UI-PLAYTEST-1202)
 
-Progress: 4/4 - batch 9 verified; waiting for the next notes
+Progress: 4/4 - batch 10 referred to the coordinator; waiting for the next notes
 
 Owner: Codex, branch `codex/ui-playtest-1202` (cut from `main` at 4aba5a7f, the same commit as the user's playtest
 branch `playtest/2026-12-02`). The coordinator (Claude Code) reviews and merges. Round 1 (`codex/ui-playtest-1201`) is
@@ -45,7 +45,9 @@ small, verified batches on this branch.
 
 ## For the coordinator
 
+- Batch 10: The user wants negotiation actions in the bottom-right action area instead of simulation controls, naming the four opening contract choices. Contract actions change across negotiation stages and tabs, while the trade builder is a full-screen dialog that covers the page footer and has its own multi-step controls. This needs a design for the remaining contract states and trade-dialog action area; no UI change made under this round's design boundary.
+
 ## Resume state
 
 - Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1202`; branch `codex/ui-playtest-1202`.
-- Server on port 8771, using the main checkout as root and this worktree's `output/ui-playtest-1202/saves` as its separate save directory. The virtual environment is linked and ignored startup videos are copied. Batch 9 verified; waiting for further notes.
+- Server on port 8771, using the main checkout as root and this worktree's `output/ui-playtest-1202/saves` as its separate save directory. The virtual environment is linked and ignored startup videos are copied. Batch 10 referred to the coordinator; waiting for further notes.
