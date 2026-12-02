@@ -8,6 +8,7 @@
   const KIND_LABEL = {recap: "YEAR-END RECAP", outlook: "PRESEASON OUTLOOK", farewell: "FAREWELLS"};
   const SKIP_LABEL = {recap: "Skip recap", outlook: "Skip outlook", farewell: "Close"};
   const KIND_TITLE = {recap: "Year-End Recap", outlook: "Preseason Outlook", farewell: "Farewells"};
+  let powerRowsObserver;
   const show = {open: false, data: null, index: 0, returnFocus: null, root: null, viewAll: null};
 
   const esc = (value) => (typeof escapeHtml === "function" ? escapeHtml(value) : String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])));
@@ -289,7 +290,7 @@
         {label: "Overall", render: (r) => num(r.overall), cls: "ss-num", width: "72px"},
         {label: "Last finish", render: (r) => r.last_finish ?? "—", cls: "ss-num", width: "84px"},
         {label: "Change", render: change, cls: "ss-num", width: "60px"},
-        {label: "Note", render: (r) => `<small class="ss-clamp" title="${attr(r.note || "")}">${esc(r.note || "")}</small>`, cls: "ss-left"},
+        {label: "Note", render: (r) => `<small class="ss-ranking-note" title="${attr(r.note || "")}">${esc(r.note || "")}</small>`, cls: "ss-left"},
       ];
       const rows = slide.rows || [];
       const half = Math.ceil(rows.length / 2);
@@ -520,7 +521,26 @@
     return render ? render(slide) : `<p class="ss-empty">Nothing to show.</p>`;
   }
 
+  function alignPowerRows(split) {
+    const notes = [...split.querySelectorAll(".ss-ranking-note")];
+    const fit = () => {
+      let height = 32;
+      for (const note of notes) {
+        const cell = getComputedStyle(note.parentElement);
+        const padding = parseFloat(cell.paddingTop) + parseFloat(cell.paddingBottom);
+        const borders = parseFloat(cell.borderTopWidth) + parseFloat(cell.borderBottomWidth);
+        height = Math.max(height, note.getBoundingClientRect().height + padding + borders);
+      }
+      split.style.setProperty("--ss-power-row-height", `${Math.ceil(height)}px`);
+    };
+    fit();
+    // Watch the text itself so wrapping and font changes resize the rows without an observer loop.
+    powerRowsObserver = new ResizeObserver(fit);
+    notes.forEach((note) => powerRowsObserver.observe(note));
+  }
+
   function render(direction = 0) {
+    powerRowsObserver?.disconnect();
     const root = show.root;
     const data = show.data;
     const slides = data.slides || [];
@@ -546,6 +566,8 @@
           </div>
         </footer>
       </article>`;
+    const powerTables = root.querySelector("[data-ss-split]");
+    if (powerTables) alignPowerRows(powerTables);
     requestAnimationFrame(() => root.querySelector('[data-ss-action="next"]')?.focus({preventScroll: true}));
   }
 
@@ -591,6 +613,7 @@
   function close() {
     if (!show.open) return;
     show.open = false;
+    powerRowsObserver?.disconnect();
     show.suspended = false;
     document.getElementById("ssReturn")?.remove();
     show.root.hidden = true;
