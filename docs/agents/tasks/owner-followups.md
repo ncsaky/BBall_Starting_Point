@@ -1,6 +1,6 @@
 # OWNER-FOLLOWUPS: the user's follow-ups to the owner, job and reputation feature
 
-Progress: 7/8 - waiting for the multi-season Stage 2 runs on Azure (all four machines busy with another chat)
+Progress: 8/8 - done, in review: game matches real turnover over 24 Stage 2 league-seasons; full suite passed
 
 Owner: Claude (side session, branch `claude/owner-followups-e90bed`). Started 2026-12-01 from the user's answers to
 item 11 in `overnight-questions-2026-12-01.md`. Stage 2 saves only. Not merged; the coordinator reviews.
@@ -35,8 +35,9 @@ item 11 in `overnight-questions-2026-12-01.md`. Stage 2 saves only. Not merged; 
 
 TL;DR: press conferences are gone, the Owner bar is now **Job security** and starts every job at 66 (a honeymoon,
 adjusted once for the owner's patience and the roster), the three missing start years are real ones, and AI general
-managers can now be fired in mid-season at the real rate. Turnover was recalibrated against every real change of a
-team's top basketball decision-maker since 2006. **The starting values are my proposal: please confirm.**
+managers can now be fired in mid-season. Over 24 simulated Stage 2 seasons the league turns over like the real NBA
+since 2006: 5.0 jobs a season (real 4.8), 1.5 of them in mid-season (real 1.5), median stay 4 seasons (real 4).
+**The starting values are my proposal: please confirm.**
 
 ### 1. Press conferences removed
 
@@ -121,18 +122,47 @@ What the game does now (`general_managers.py`):
 - Fixed in passing: a general manager hired in November or December was dated a season late (his first season
   counted as the next one). Hires now date their first season from the hire date.
 
-Calibration (offline model, 120 runs x 40 seasons, `scripts/probe_gm_turnover.py`):
+Calibration, first offline (`scripts/probe_gm_turnover.py`, a model of the review rules with no games played),
+then in real Stage 2 leagues (below). Offline, final settings, 200 runs x 40 seasons:
 
 | | Real 2006-07 to 2024-25 | Game rules (offline model) |
 |---|---|---|
-| Changes a season | 4.8 | 5.0 |
-| In season | 1.5 (30%) | 1.5 (31%) |
-| Tenure at exit, median / mean | 4 / 5.9 | 4 / 6.2 |
+| Changes a season | 4.8 | 4.8 |
+| In season | 1.5 (30%) | 1.6 (34%) |
+| Tenure at exit, median / mean | 4 / 5.9 | 5 / 6.6 |
 | Middle half | 3-7 | 3-8 |
-| 1 season / 2-3 / 4-6 / 7-9 / 10+ | 7% / 27% / 38% / 11% / 17% | 5% / 29% / 34% / 13% / 18% |
+| 1 season / 2-3 / 4-6 / 7-9 / 10+ | 7% / 27% / 38% / 11% / 17% | 3% / 28% / 34% / 14% / 21% |
 | Before this change | | about 4.1 a season, all in the summer |
 
-STAGE2_RESULTS_PLACEHOLDER
+**Measured in the game** (`scripts/probe_gm_seasons.py`): hands-off Stage 2 leagues from today's save, the coach
+setting minutes, the user's own owner switched off so only the 29 AI general managers are measured (counts scaled to
+30 teams). Three leagues of eight seasons each on the Azure pool (seeds 31-33; a fourth failed to copy its code and
+was not rerun), final settings:
+
+| | Real NBA, 2006-07 to 2024-25 | Game: 24 Stage 2 league-seasons |
+|---|---|---|
+| Jobs changing a season | **4.8** (median 5, range 2-11) | **5.0** (median 5, range 0-8) |
+| In mid-season | **1.5 a season (30%)** | **1.5 a season (30%)** |
+| Mid-season, by month | Nov-Dec 7, Jan 2, Feb 6, Mar 5, Apr 10 | Dec 3, Jan 7, Feb 4, Mar 8, Apr 13 |
+| Tenure at exit, median / mean | **4 / 5.9** | **4 / 6.0** |
+| Middle half of tenures | 3-7 | 2-7 |
+| 1 season | 7% | 5% |
+| 2-3 seasons | 27% | 34% |
+| 4-6 seasons | 38% | 36% |
+| 7-9 seasons | 11% | 11% |
+| 10+ seasons | 17% | 14% |
+| Fired / stepped down or retired | 45% fired, 21% resigned or retired, the rest reassigned or other | 82% fired, 18% stepped down |
+
+Notes:
+- The game has no "reassigned" or "contract not renewed"; those real exits (about a third) show as firings.
+- One league had a season with no changes at all (2029). Real history's quietest years had 2. With 24 seasons and an
+  average of 5, one such year is unremarkable.
+- The game's first check is December 1 (looking back on November), so November firings land in December; the real
+  year's few November-December changes show as December or January.
+- How it got here: the first local league (old settings) fired 0.7 a season in mid-season; replaying the odds on its
+  own results confirmed the code worked and the offline model ran hot. Two more leagues then overshot (2.1); the final
+  odds pool all runs. Those runs also found a dating bug (a hire on the April 1 check counted from the next season),
+  fixed.
 
 ### Checks
 
@@ -156,7 +186,12 @@ STAGE2_RESULTS_PLACEHOLDER
 - Settings > Game has no "Owner and job security" switch in the pop-up (the design mentions one); not touched here.
 - Season slides have a "Coach on the hot seat" story that reads every team's owner-confidence number; for AI teams
   that number never moves, so the story never fires. Harmless; worth removing or pointing at coach reviews later.
-- `.claude/launch.json` gained a local `owner-followups-preview` entry for the check; not committed.
+- `.claude/launch.json` had a local `owner-followups-preview` entry for the check; removed again.
+- Azure: when I stopped my first two Azure leagues (old settings) the remote side kept going, and switching those two
+  machines off was refused by the safety check. They ran to the end on their own (a couple of machine-hours) and
+  were then reused for the final runs; nothing is left running.
+- The soak's audit reports "active players neither rostered, free agents, retired, nor unsigned draft rights" from
+  the first day of every run (before any of this code acts); not from this work.
 
 ## Resume state
 
@@ -164,3 +199,5 @@ STAGE2_RESULTS_PLACEHOLDER
 - 2026-12-01 later: items 1-4 built and committed; GUI checked; browser tests pass. Waiting on Azure runs
   `gm-seasons-s11` and `gm-seasons-s12` (8 Stage 2 seasons each, `scripts/probe_gm_seasons.py`), plus a local
   one-season trial in `output/gm-seasons/local-smoke`. Then: analyze, quick suite, board row to review.
+- 2026-12-02: final settings measured on three Azure leagues (`output/gm-seasons/v3-s31..33`); main merged in; full
+  suite passed on GitHub Actions. In review; not merged.
