@@ -1,0 +1,421 @@
+{
+ "note": "ESPN headshot links for real players the 2026-10-02 ESPN import missed (Ben Simmons and 68 others), found by scripts/fill_missing_espn_headshots.py: exact NBA name, birth date within a day, picture exists. Applied when the game loads the league (ingest.apply_headshot_link_overrides); the reviewed league file and ESPN import are untouched. Reference-only links, nothing downloaded.",
+ "headshot_url_source": "espn_site_search",
+ "headshot_rights_status": "reference_only_not_cleared",
+ "players": {
+  "player_bkn-ben-humrichous": {
+   "name": "Ben Humrichous",
+   "espn_player_id": "5177736",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5177736/ben-humrichous",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5177736.png"
+  },
+  "player_bkn-grant-nelson": {
+   "name": "Grant Nelson",
+   "espn_player_id": "4702670",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4702670/grant-nelson",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4702670.png"
+  },
+  "player_bos-gabe-mcglothan": {
+   "name": "Gabe McGlothan",
+   "espn_player_id": "4398356",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4398356/gabe-mcglothan",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4398356.png"
+  },
+  "player_bos-hayden-gray": {
+   "name": "Hayden Gray",
+   "espn_player_id": "5176420",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5176420/hayden-gray",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5176420.png"
+  },
+  "player_bos-milos-uzan": {
+   "name": "Milos Uzan",
+   "espn_player_id": "5106272",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5106272/milos-uzan",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5106272.png"
+  },
+  "player_bos-tucker-devries": {
+   "name": "Tucker DeVries",
+   "espn_player_id": "4837238",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4837238/tucker-devries",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4837238.png"
+  },
+  "player_cha-jarkel-joiner": {
+   "name": "Jarkel Joiner",
+   "espn_player_id": "4278729",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4278729/jarkel-joiner",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4278729.png"
+  },
+  "player_cha-kylan-boswell": {
+   "name": "Kylan Boswell",
+   "espn_player_id": "4684269",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4684269/kylan-boswell",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4684269.png"
+  },
+  "player_cha-michael-ajayi": {
+   "name": "Michael Ajayi",
+   "espn_player_id": "5176517",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5176517/michael-ajayi",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5176517.png"
+  },
+  "player_chi-jalen-bridges": {
+   "name": "Jalen Bridges",
+   "espn_player_id": "4432946",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4432946/jalen-bridges",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4432946.png"
+  },
+  "player_chi-jaylin-sellers": {
+   "name": "Jaylin Sellers",
+   "espn_player_id": "4898010",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4898010/jaylin-sellers",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4898010.png"
+  },
+  "player_chi-tobe-awaka": {
+   "name": "Tobe Awaka",
+   "espn_player_id": "5105555",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5105555/tobe-awaka",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5105555.png"
+  },
+  "player_cle-ernest-udeh-jr": {
+   "name": "Ernest Udeh, Jr.",
+   "espn_player_id": "5106261",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5106261/ernest-udeh-jr",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5106261.png"
+  },
+  "player_cle-mario-hezonja": {
+   "name": "Mario Hezonja",
+   "espn_player_id": "2995706",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/2995706/mario-hezonja",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/2995706.png"
+  },
+  "player_cle-rashaun-agee": {
+   "name": "Rashaun Agee",
+   "espn_player_id": "4593815",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4593815/rashaun-agee",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4593815.png"
+  },
+  "player_cle-zack-austin": {
+   "name": "Zack Austin",
+   "espn_player_id": "4702099",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4702099/zack-austin",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4702099.png"
+  },
+  "player_dal-john-poulakidas": {
+   "name": "John Poulakidas",
+   "espn_player_id": "4898238",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4898238/john-poulakidas",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4898238.png"
+  },
+  "player_dal-sergio-de-larrea": {
+   "name": "Sergio de Larrea",
+   "espn_player_id": "5279129",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5279129/sergio-de-larrea",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5279129.png"
+  },
+  "player_dal-seth-lundy": {
+   "name": "Seth Lundy",
+   "espn_player_id": "4431775",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4431775/seth-lundy",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4431775.png"
+  },
+  "player_den-alpha-diallo": {
+   "name": "Alpha Diallo",
+   "espn_player_id": "4065813",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4065813/alpha-diallo",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4065813.png"
+  },
+  "player_den-coleman-hawkins": {
+   "name": "Coleman Hawkins",
+   "espn_player_id": "4432976",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4432976/coleman-hawkins",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4432976.png"
+  },
+  "player_den-dane-goodwin": {
+   "name": "Dane Goodwin",
+   "espn_player_id": "4395667",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4395667/dane-goodwin",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4395667.png"
+  },
+  "player_det-brice-williams": {
+   "name": "Brice Williams",
+   "espn_player_id": "4592843",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4592843/brice-williams",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4592843.png"
+  },
+  "player_gsw-alex-toohey": {
+   "name": "Alex Toohey",
+   "espn_player_id": "5170949",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5170949/alex-toohey",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5170949.png"
+  },
+  "player_gsw-graham-ike": {
+   "name": "Graham Ike",
+   "espn_player_id": "4703396",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4703396/graham-ike",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4703396.png"
+  },
+  "player_hou-quadir-copeland": {
+   "name": "Quadir Copeland",
+   "espn_player_id": "4683860",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4683860/quadir-copeland",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4683860.png"
+  },
+  "player_hou-sean-pedulla": {
+   "name": "Sean Pedulla",
+   "espn_player_id": "4709131",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4709131/sean-pedulla",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4709131.png"
+  },
+  "player_ind-james-johnson": {
+   "name": "James Johnson",
+   "espn_player_id": "3999",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/3999/james-johnson",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/3999.png"
+  },
+  "player_lac-jahmyl-telfort": {
+   "name": "Jahmyl Telfort",
+   "espn_player_id": "4702785",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4702785/jahmyl-telfort",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4702785.png"
+  },
+  "player_lal-ak-okereke": {
+   "name": "AK Okereke",
+   "espn_player_id": "5114350",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5114350/ak-okereke",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5114350.png"
+  },
+  "player_lal-arthur-kaluma": {
+   "name": "Arthur Kaluma",
+   "espn_player_id": "4433599",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4433599/arthur-kaluma",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4433599.png"
+  },
+  "player_lal-cole-swider": {
+   "name": "Cole Swider",
+   "espn_player_id": "4397134",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4397134/cole-swider",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4397134.png"
+  },
+  "player_mem-carson-cooper": {
+   "name": "Carson Cooper",
+   "espn_player_id": "5105817",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5105817/carson-cooper",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5105817.png"
+  },
+  "player_mem-karim-lopez": {
+   "name": "Karim Lopez",
+   "espn_player_id": "5231919",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5231919/karim-lopez",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5231919.png"
+  },
+  "player_mia-bez-mbeng": {
+   "name": "Bez Mbeng",
+   "espn_player_id": "4898237",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4898237/bez-mbeng",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4898237.png"
+  },
+  "player_mia-ian-schieffelin": {
+   "name": "Ian Schieffelin",
+   "espn_player_id": "4693954",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4693954/ian-schieffelin",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4693954.png"
+  },
+  "player_mia-kylor-kelley": {
+   "name": "Kylor Kelley",
+   "espn_player_id": "3950760",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/3950760/kylor-kelley",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/3950760.png"
+  },
+  "player_mia-tre-donaldson": {
+   "name": "Tre Donaldson",
+   "espn_player_id": "4837356",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4837356/tre-donaldson",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4837356.png"
+  },
+  "player_mil-bogoljub-markovic": {
+   "name": "Bogoljub Marković",
+   "espn_player_id": "5214989",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5214989/bogoljub-markovi",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5214989.png"
+  },
+  "player_mil-jake-stephens": {
+   "name": "Jake Stephens",
+   "espn_player_id": "4398257",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4398257/jake-stephens",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4398257.png"
+  },
+  "player_min-norchad-omier": {
+   "name": "Norchad Omier",
+   "espn_player_id": "4702134",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4702134/norchad-omier",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4702134.png"
+  },
+  "player_nop-julian-reese": {
+   "name": "Julian Reese",
+   "espn_player_id": "4683742",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4683742/julian-reese",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4683742.png"
+  },
+  "player_nop-malik-dia": {
+   "name": "Malik Dia",
+   "espn_player_id": "4712862",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4712862/malik-dia",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4712862.png"
+  },
+  "player_nyk-jaden-akins": {
+   "name": "Jaden Akins",
+   "espn_player_id": "4683730",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4683730/jaden-akins",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4683730.png"
+  },
+  "player_nyk-james-wiseman": {
+   "name": "James Wiseman",
+   "espn_player_id": "4432808",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4432808/james-wiseman",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4432808.png"
+  },
+  "player_okc-andrew-holifield": {
+   "name": "Andrew Holifield",
+   "espn_player_id": "5116468",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5116468/andrew-holifield",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5116468.png"
+  },
+  "player_okc-christoph-tilly": {
+   "name": "Christoph Tilly",
+   "espn_player_id": "5109790",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5109790/christoph-tilly",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5109790.png"
+  },
+  "player_okc-josh-dix": {
+   "name": "Josh Dix",
+   "espn_player_id": "5105800",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/5105800/josh-dix",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/5105800.png"
+  },
+  "player_okc-zhaire-smith": {
+   "name": "Zhaire Smith",
+   "espn_player_id": "4277923",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4277923/zhaire-smith",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4277923.png"
+  },
+  "player_orl-kevin-knox-ii": {
+   "name": "Kevin Knox II",
+   "espn_player_id": "4278075",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4278075/kevin-knox-ii",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4278075.png"
+  },
+  "player_phi-duke-miles": {
+   "name": "Duke Miles",
+   "espn_player_id": "4702049",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4702049/duke-miles",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4702049.png"
+  },
+  "player_phi-jameer-nelson-jr": {
+   "name": "Jameer Nelson Jr.",
+   "espn_player_id": "4592444",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4592444/jameer-nelson-jr",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4592444.png"
+  },
+  "player_phi-saint-thomas": {
+   "name": "Saint Thomas",
+   "espn_player_id": "4897471",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4897471/saint-thomas",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4897471.png"
+  },
+  "player_phi-tacko-fall": {
+   "name": "Tacko Fall",
+   "espn_player_id": "3904625",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/3904625/tacko-fall",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/3904625.png"
+  },
+  "player_phx-kennedy-chandler": {
+   "name": "Kennedy Chandler",
+   "espn_player_id": "4432646",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4432646/kennedy-chandler",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4432646.png"
+  },
+  "player_por-jayson-kent": {
+   "name": "Jayson Kent",
+   "espn_player_id": "4703889",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4703889/jayson-kent",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4703889.png"
+  },
+  "player_sac-ben-simmons": {
+   "name": "Ben Simmons",
+   "espn_player_id": "3907387",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/3907387/ben-simmons",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/3907387.png"
+  },
+  "player_sac-elfrid-payton": {
+   "name": "Elfrid Payton",
+   "espn_player_id": "2583639",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/2583639/elfrid-payton",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/2583639.png"
+  },
+  "player_sac-leaky-black": {
+   "name": "Leaky Black",
+   "espn_player_id": "4395650",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4395650/leaky-black",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4395650.png"
+  },
+  "player_sas-malik-williams": {
+   "name": "Malik Williams",
+   "espn_player_id": "4277880",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4277880/malik-williams",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4277880.png"
+  },
+  "player_sas-rj-davis": {
+   "name": "R.J. Davis",
+   "espn_player_id": "4433176",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4433176/r-j-davis",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4433176.png"
+  },
+  "player_tor-jamarion-sharp": {
+   "name": "Jamarion Sharp",
+   "espn_player_id": "4897696",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4897696/jamarion-sharp",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4897696.png"
+  },
+  "player_tor-malachi-smith": {
+   "name": "Malachi Smith",
+   "espn_player_id": "4397784",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4397784/malachi-smith",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4397784.png"
+  },
+  "player_tor-nate-bittle": {
+   "name": "Nate Bittle",
+   "espn_player_id": "4432586",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4432586/nate-bittle",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4432586.png"
+  },
+  "player_tor-nimari-burnett": {
+   "name": "Nimari Burnett",
+   "espn_player_id": "4433138",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4433138/nimari-burnett",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4433138.png"
+  },
+  "player_tor-tyreke-key": {
+   "name": "Tyreke Key",
+   "espn_player_id": "4279143",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4279143/tyreke-key",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4279143.png"
+  },
+  "player_uta-jonas-aidoo": {
+   "name": "Jonas Aidoo",
+   "espn_player_id": "4684682",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4684682/jonas-aidoo",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4684682.png"
+  },
+  "player_was-alondes-williams": {
+   "name": "Alondes Williams",
+   "espn_player_id": "4592216",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4592216/alondes-williams",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4592216.png"
+  },
+  "player_was-reece-beekman": {
+   "name": "Reece Beekman",
+   "espn_player_id": "4432187",
+   "espn_profile_url": "https://www.espn.com/nba/player/_/id/4432187/reece-beekman",
+   "headshot_url": "https://a.espncdn.com/i/headshots/nba/players/full/4432187.png"
+  }
+ }
+}
