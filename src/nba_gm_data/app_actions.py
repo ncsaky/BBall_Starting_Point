@@ -86,6 +86,9 @@ from .save import (
     playoff_leaders,
     playoff_picture,
     postseason_exit_required,
+    lottery_event_pending,
+    lottery_pause_date,
+    mark_lottery_event_seen,
     initialize_postseason,
     repair_unplayed_playoff_round,
     press_conferences_enabled,
@@ -911,6 +914,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return cached
     if action == "draft_reveal_lottery":
         return draft_reveal_lottery_action(canonical, save_path, payload)
+    if action == "draft_lottery_event":
+        return draft_lottery_event_action(canonical, save_path, payload)
     if action == "draft_apply_current":
         return draft_apply_current_action(canonical, save_path, payload)
     if action == "draft_sim_current":
@@ -6095,11 +6100,9 @@ def draft_room_payload(
     saved_order = (save.get("draft_orders") or {}).get(str(year)) or {}
     started = draft_started_for_year(existing_state, str(year))
     seen = draft_lottery_seen(save, str(year), team["id"])
-    # The order is drawn in May, but the lottery screen comes first: a manager who never opened it sees it before the
-    # first pick (a saved order alone used to open the room at the reveal, or on draft night straight at the board).
-    picks_made = started and (existing_state.get("status") == "completed" or int(existing_state.get("current_index") or 0) > 0)
-    lottery_first = phase == "draft" and bool(saved_order) and not seen and not picks_made
-    if lottery_first or (phase != "draft" and not started):
+    # LOTTERY-EVENT: the lottery is an event on its May date (the sim stops for it), so draft night opens on the board.
+    # Before draft night the room shows the odds until the draw, then the drawn order to look back at.
+    if phase != "draft" and not started:
         preview_order = saved_order or generate_draft_order(
             active,
             str(year),
@@ -6243,23 +6246,61 @@ def live_draft_board_report(
     )
 
 
+def lottery_event_summary(active: dict[str, Any], save: dict[str, Any], order: dict[str, Any], year: str,
+                          team: dict[str, Any], *, revealed: bool) -> dict[str, Any]:
+    """LOTTERY-EVENT: what the lottery event shows: the odds card (or the drawn order), the date, and where the user's
+    own first-round pick(s) landed once revealed."""
+    from .offseason_calendar import lottery_date
+    event = (save.get("draft_lottery_events") or {}).get(str(year)) or {}
+    view = draft_lottery_view(active, order, str(year), revealed=revealed)
+    yours = [row["pick"] for row in view.get("reveal") or [] if (row.get("owner_team") or {}).get("id") == team["id"]]
+    in_field = any((row.get("team") or {}).get("id") == team["id"] for row in view.get("odds") or [])
+    return {"year": str(year), "date": str(event.get("date") or lottery_date(int(year)).isoformat()),
+            "team": team, "in_lottery": in_field, "your_picks": yours, "lottery": view,
+            "phase": str((save.get("state") or {}).get("phase") or "")}
+
+
+def draft_lottery_event_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """LOTTERY-EVENT: the waiting lottery event, before the choice (odds only). Opening it is draft_reveal_lottery
+    with "event" set, for both buttons: the result is recorded the same way whether the reveal is watched or skipped."""
+    save = normalized_read_save(canonical, save_path)
+    pending = lottery_event_pending(save)
+    if not pending:
+        return {"status": "none"}
+    year = pending["year"]
+    order = (save.get("draft_orders") or {}).get(year) or {}
+    active = canonical_with_save(canonical, save)
+    team = resolve_team(active, str(payload.get("team") or user_team_abbrev(canonical, save_path)))
+    return {"status": "pending", "event": lottery_event_summary(active, save, order, year, team, revealed=False)}
+
+
 def draft_reveal_lottery_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     year = str(payload.get("year") or current_draft_year(save))
     phase = str((save.get("state") or {}).get("phase") or "")
     saved_order = (save.get("draft_orders") or {}).get(year)
     # FA-REAL slice 2: the lottery is drawn in May; its reveal can be watched any time from the playoffs to the draft.
-    if phase not in {"draft_lottery", "draft", "playoffs", "re_signing"} and not saved_order:
-        return {"status": "blocked", "notes": "The draft lottery is not active."}
+    # LOTTERY-EVENT: never drawn early. Before its date (the playoffs, play-in or regular season) there is nothing to
+    # reveal yet; the draw here is only for a save that reached the summer without one.
     if not saved_order:
+        if phase not in {"draft_lottery", "draft", "re_signing"}:
+            from .offseason_calendar import lottery_date
+            when = lottery_date(int(year)).isoformat()
+            return {"status": "blocked", "notes": f"The {year} draft lottery is drawn on {when}."}
         saved_order = run_draft_lottery(canonical, save_path, year=year, seed=None, advance_to_draft=False)
     revealed_save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, revealed_save)
     team = resolve_team(active, str(payload.get("team") or user_team_abbrev(canonical, save_path)))
     first_viewing = not draft_lottery_seen(revealed_save, year, team["id"])
-    if first_viewing:
-        revealed_save.setdefault("draft_lottery_seen", {}).setdefault(year, []).append(team["id"])
+    event_waiting = lottery_event_pending(revealed_save) is not None
+    if (first_viewing or event_waiting) and not revealed_save.get("multiplayer_state"):
+        mark_lottery_event_seen(revealed_save, year, team["id"])
         write_save(save_path, revealed_save)
+        invalidate_read_cache(save_path)
+    if payload.get("event"):
+        # The lottery event (watch or skip): the drawn order and the user's team, without the draft board.
+        return {"status": "revealed", "first_viewing": first_viewing,
+                "event": lottery_event_summary(active, revealed_save, saved_order, year, team, revealed=True)}
     room = {
         "year": year,
         "team": team,
@@ -6581,13 +6622,15 @@ def simulate_playoff_action(canonical: dict[str, Any], save_path: Path, root: Pa
         for _ in range(8):
             result = simulate_playoff_round(canonical, save_path, seed=seed, root=root, advance_to_offseason=not hold_postseason)
             playoff_state = result.get("playoff_state") or {}
-            if simulation_stop_requested() or playoff_state.get("status") == "completed":
+            if simulation_stop_requested() or result.get("lottery_stop") or playoff_state.get("status") == "completed":
                 break
     elif mode == "round":
         result = simulate_playoff_round(canonical, save_path, seed=seed, root=root, advance_to_offseason=not hold_postseason)
     else:
         result = simulate_next_playoff_game(canonical, save_path, seed=seed, root=root, advance_to_offseason=not hold_postseason)
-    return {"status": "stopped" if simulation_stop_requested() else result.get("status") or "simulated", "result": result, "room": playoff_room_payload(canonical, save_path)}
+    lottery_stop = bool(result.get("lottery_stop"))   # LOTTERY-EVENT: stopped on the lottery day
+    status = "stopped" if simulation_stop_requested() else "draft_lottery" if lottery_stop else result.get("status") or "simulated"
+    return {"status": status, "lottery_stop": lottery_stop, "result": result, "room": playoff_room_payload(canonical, save_path)}
 
 
 def trade_presentation_context(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, Any]:
@@ -7166,7 +7209,13 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
     deadline_stop = None
     postseason_stop = None
     option_stop = None
-    if prepared_save is not None:
+    lottery_stop = None
+    # LOTTERY-EVENT: the game's own sim buttons ("interactive") stop on the draft lottery's May date, and nothing is
+    # simulated until the person playing has opened it (watched the reveal or skipped to the result).
+    from .player_people import stopping_for_requests
+    interactive = stopping_for_requests()
+    lottery_hold = lottery_event_pending(prepared_save) if interactive and prepared_save is not None else None
+    if prepared_save is not None and not lottery_hold:
         current = prepared_save.get("state", {}).get("current_date") or CANONICAL_START_DATE
         if payload.get("postseason_exit"):
             if not postseason_exit_required(prepared_save):
@@ -7223,7 +7272,19 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
             postseason_stop = {"date": boundary, "requested_to_date": target}
             payload = {**payload, "to_date": stop_date, "next_event": False}
             payload.pop("days", None)
-    if deadline_stop and current == deadline:
+        # LOTTERY-EVENT: a day, week or month sim that would cross the lottery date ends on it. (The postseason
+        # buttons stop inside the playoff loop, save.simulate_playoff_day.)
+        lottery_day = (lottery_pause_date(prepared_save, current, target)
+                       if target and payload.get("postseason_sim") is None
+                       and not (deadline_stop or option_stop or postseason_stop) else None)
+        if lottery_day:
+            lottery_stop = {"date": lottery_day, "requested_to_date": target}
+            payload = {**payload, "to_date": lottery_day, "next_event": False}
+            payload.pop("days", None)
+    if lottery_hold:
+        current = prepared_save.get("state", {}).get("current_date") or CANONICAL_START_DATE
+        result = {"status": "draft_lottery", "through_date": current, "games_simulated": 0}
+    elif deadline_stop and current == deadline:
         result = {"status": "trade_deadline", "through_date": current, "games_simulated": 0}
     elif postseason_stop:
         result = advance_save(root, canonical, save_path, to_date=payload["to_date"], seed=seed,
@@ -7243,6 +7304,7 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
             simulated = simulate_playoff_action(canonical, save_path, root, seed, mode="round" if mode == "series" else mode, hold_postseason=True)
             after = load_save(save_path)
             result = {**simulated["result"], "status":"stopped" if simulation_stop_requested() else simulated.get("status"),
+                      "lottery_stop":bool(simulated.get("lottery_stop")),
                       "through_date":after["state"]["current_date"],
                       "games_simulated":len(after.get("schedule_state", {}).get("simulated_game_ids", [])) - before_games}
     elif payload.get("days") is not None:
@@ -7301,11 +7363,18 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
         deadline_stop = option_stop = postseason_stop = None
     status = ("stopped" if result.get("status") == "stopped" else "trade_deadline" if deadline_stop
               else "rookie_option_deadline" if option_stop else "postseason" if postseason_stop else "advanced")
+    lottery_checkpoint = None
+    if interactive:
+        pending = lottery_hold or lottery_event_pending(normalized_read_save(canonical, save_path))
+        if pending:
+            status = "draft_lottery"
+            lottery_checkpoint = {**pending, "requested_to_date": (lottery_stop or {}).get("requested_to_date")}
     from .save_recovery import headless_run
     if headless_run():
         # A scripted run never shows the home screen; building it costs seconds per step late in a career.
         return {"status": status, "trade_deadline_checkpoint": deadline_stop, "postseason_checkpoint": postseason_stop,
-                "rookie_option_checkpoint": option_stop, "result": result, "home": {}, "dashboard_snapshot": None}
+                "rookie_option_checkpoint": option_stop, "lottery_checkpoint": lottery_checkpoint, "result": result,
+                "home": {}, "dashboard_snapshot": None}
     snapshot = dashboard_snapshot_payload(
         root,
         canonical,
@@ -7313,8 +7382,8 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
         {"leader_limit": 9, "prospect_limit": 8},
     )
     return {"status": status, "trade_deadline_checkpoint": deadline_stop, "postseason_checkpoint": postseason_stop,
-            "rookie_option_checkpoint": option_stop, "result": result, "home": snapshot["home"], "dashboard_snapshot": snapshot,
-            "injury_stops": injury_stops()}
+            "rookie_option_checkpoint": option_stop, "lottery_checkpoint": lottery_checkpoint, "result": result,
+            "home": snapshot["home"], "dashboard_snapshot": snapshot, "injury_stops": injury_stops()}
 
 
 def rookie_option_stop(canonical: dict[str, Any], save: dict[str, Any], current: str, target: str | None) -> dict[str, Any] | None:
