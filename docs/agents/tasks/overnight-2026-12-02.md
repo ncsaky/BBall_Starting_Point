@@ -15,11 +15,11 @@ for the night was started at once; overnight turns can merge, message and review
 | Owner follow-ups (`local_9ca18d85`) | `claude/owner-followups-e90bed` | waiting on eight-season leagues; suite passed; merge on report |
 | Squeezed league (`local_18b5312f`) | `claude/s2-squeezed-league-cab0a9` | engine part: merge on report; then part 2 (youth minutes on bad teams) |
 | Players as people part 5 (`local_0ec18192`) | its own | merge on report |
-| Players as people 6 and 7 (`local_12f6c761`) | its own | merge on report (part 7 after part 5) |
-| Stage 2 made-up bigs and later minutes (`local_cf7d0a02`) | its own | merge on report |
-| Stage 2 memory and win forecast (`local_9bb92151`) | its own | merge on report |
-| Small bug batch (`local_9fb39fe6`) | its own | merge on report |
-| Beta helpers: difficulty, report a problem, backups (`local_b5c69105`) | its own | merge on report |
+| Players as people 6 and 7 (`local_e8485aa0`) | its own | merge on report (part 7 after part 5) |
+| Stage 2 made-up bigs and later minutes (`local_30cd6873`) | its own | merge on report |
+| Stage 2 memory and win forecast (`local_91e3f7ac`) | its own | merge on report |
+| Small bug batch (`local_fcd170ea`) | its own | merge on report |
+| Beta helpers: difficulty, report a problem, backups (`local_9f75a9a3`) | its own | merge on report |
 | Codex UI notes | `codex/ui-playtest-1201` | user drives; merge when the user says the round is done |
 | Team fit later steps (user-driven chat) | `claude/interesting-leakey-1cc19d` | user drives |
 
@@ -31,6 +31,10 @@ row merged, push `HEAD:main` and `HEAD:codex/immersive-franchise-journey`, remov
 checkout, archive the chat. Engine merges: check both scorecards are in the report.
 
 ## Resume state
+
+- 23:20: five chats failed to start (disk 4.4 GB free, a worktree needs 5.4). Freed 12.8 GB by removing six merged,
+  clean worktrees (appjs-split, missing-awards, trade-talks-3e65be, the trade-talks-2 one, stage2-default's, BBall_pages);
+  restarted all five (ids above). Disk about 15 GB free: watch it; next safe space is `dist/macos` old beta builds (6 GB).
 
 - Started 2026-12-01 ~23:00. Merged today: Stage 2 default, lottery event, trade talks part 2, Azure pool growth,
   GitHub Actions suite.
