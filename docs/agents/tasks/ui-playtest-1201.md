@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 1 2026 (UI-PLAYTEST-1201)
 
-Progress: 4/4 - eighth batch verified, waiting for more notes
+Progress: 4/4 - ninth batch verified, waiting for more notes
 
 Owner: Codex, branch `codex/ui-playtest-1201` (cut from `main` at 2f5f046b, the same commit as the user's playtest
 branch `playtest/2026-12-01`). The coordinator (Claude Code) reviews and merges.
@@ -81,6 +81,12 @@ All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
+### Batch 9: Preseason Outlook, Payroll table bottom edge
+
+- **Comment 1.** Remove the gap under the Payroll table's final row. Removed the bottom padding and used the panel edge in place of the last row's divider. Files: `gui/season-slideshow.css` and its cache label in `gui/index.html`. Checked on screen at 1333 × 808 on port 8771 with the Orlando copy. Tax payout share met the panel edge, the row above kept its divider, and the chart and table fit without scrolling at that size. Also checked the bottom edge and access to the final row in shorter and stacked layouts.
+
+All four checks in `node --test tests/season_slideshow.test.cjs` passed.
+
 ## For the coordinator
 
 (Notes that need engine, AI or design decisions.)
@@ -89,4 +95,4 @@ All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 - Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1201`; branch `codex/ui-playtest-1201`.
 - Independent server on port 8771, save directory `output/ui-playtest-1201/saves`; an older independent save is copied there. Use a suitable copied save for each screen check.
-- Batches 1–8 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
+- Batches 1–9 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
