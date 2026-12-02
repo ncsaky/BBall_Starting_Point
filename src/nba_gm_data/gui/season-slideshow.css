@@ -384,6 +384,9 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 .ss-hbar i.ss-hbar-now, .ss-bar-key i.ss-hbar-now { background-color: #9aa6b1; }
 .ss-hbar i.ss-hbar-next, .ss-bar-key i.ss-hbar-next { background-color: #3d82c5; }
 .ss-bar-key { display: inline-flex; gap: 10px; font-size: 10.5px; color: #3e4d59; font-weight: var(--gm-weight-regular); letter-spacing: 0; text-transform: none; }
+.ss-bar-key > span { display: inline-flex; align-items: center; }
+.ss-bar-key .ss-info { margin-left: 5px; }
+.ss-bar-key .ss-info-tip { left: auto; right: 0; max-width: min(310px, 70vw); }
 .ss-bar-key i { display: inline-block; width: 12px; height: 8px; margin-right: 4px; }
 
 @media (max-width: 1100px) {
