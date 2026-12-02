@@ -219,6 +219,26 @@ def report(pairs: list[str]) -> int:
                   f"{100*cat[('made',True)]/F:.0f}% | {100*cat[('made',False)]/F:.0f}% | {wsum['h_in']/n:.1f} | "
                   f"{wsum['P03']/n:.0f} | {wsum['S29']/n:.1f} | {wsum['T12']/n:.2f} | {wsum['S36']/n:.1f} | {100*bm_made:.0f}% |")
     print()
+    print("Listed-centre minutes a game, per team (real 2025-26 box scores: mean 41.2, 10th/25th/50th/75th/90th "
+          "percentile 20.8 / 37.3 / 44.4 / 48.5 / 57.9)")
+    print("| Season | Run | Mean | p10 | p25 | p50 | p75 | p90 |")
+    print("|---|---|---:|---:|---:|---:|---:|---:|")
+    for s in seasons:
+        for label, r in runs:
+            D = r.get(s)
+            if not D:
+                continue
+            tot, cen = defaultdict(float), defaultdict(float)
+            for p in D["players"].values():
+                tot[p["team"]] += p["min"]
+                if p["group"] == "big":
+                    cen[p["team"]] += p["min"]
+            xs = sorted(240.0 * cen[t] / tot[t] for t in tot if tot[t] > 0)
+            if not xs:
+                continue
+            q = lambda f: xs[min(len(xs) - 1, int(f * len(xs)))]  # noqa: E731
+            print(f"| {s} | {label} | {st.fmean(xs):.1f} | {q(.1):.1f} | {q(.25):.1f} | {q(.5):.1f} | {q(.75):.1f} | {q(.9):.1f} |")
+    print()
     print("Heavy minutes (players with 20+ games): actual and planned (pre-game coach plan) minutes a game")
     print("| Season | Run | 34+ actual | 34+ planned | 32+ actual | Team #1 actual / plan | #1 real | #1 made-up (n) "
           "| #1 P11 real / made-up | Plan minus actual, #1 | #2 actual / plan |")
