@@ -117,6 +117,7 @@ def run_worker(modules: list[str], quick: bool = False) -> int:
         "skipped": len(result.skipped), "import_skips": import_skips, "import_errors": import_errors,
         "failed_tests": [str(t) for t, _ in result.failures + result.errors], "timings": timings,
         "test_timings": test_timings, "left_out": left_out,
+        "skip_reasons": {reason: sum(1 for _, r in result.skipped if r == reason) for reason in sorted({r for _, r in result.skipped})},
     }
     print("PARALLEL_SUMMARY " + json.dumps(summary), file=sys.stderr)
     return 0 if result.wasSuccessful() and not import_errors else 1
