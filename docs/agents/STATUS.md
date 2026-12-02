@@ -31,13 +31,13 @@ Merged Dec 2 (full suite 3,431 tests, 0 failures): months 10-17% faster with ide
 corrected at the base (no fading pull); Porziņģis valued as retired with a contract; AI team strength from what Stage 2
 plays, injuries counted; rotation-level camp signees no longer cut and left unsigned; a save bug that re-added past
 development when the Social tab was opened; lottery 0.0% marker; one difficulty; owner switch only at save creation;
-hot-seat story from coach reviews; two birth dates.
+hot-seat story from coach reviews; two birth dates. Later: starters' shifts follow their planned minutes (more
+34+ minute players) and the AI coach keeps centre minutes in the real range (suite 3,439, 0 failures).
 
 | Working now | State |
 |---|---|
-| Later seasons: who plays centre; fewer 34+ minute players | Season runs finishing |
 | Speed beyond 10-17% (parallel trade market, one live league in memory) | You said "not now" |
-| Your playtest: `playtest/2026-12-02b` on port 8770 (today's main); UI notes to Codex on `codex/ui-playtest-1202` | You |
+| Your playtest: `playtest/2026-12-02c` on port 8770 (today's main); UI notes to Codex on `codex/ui-playtest-1202` | You |
 | Team fit later steps | With you in its chat |
 
 ## 2. Waiting on you
