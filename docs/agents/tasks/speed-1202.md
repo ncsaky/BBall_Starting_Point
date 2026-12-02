@@ -142,4 +142,9 @@ Overlaps with other chats today: `transactions.py` / `team_planning` area (the A
 
 - Done. Probe outputs in `output/speed1202/` (git-ignored; `final/` holds the before/after runs). Old-code worktree
   `../speed1202-base` (detached at 4aba5a7f) can be removed after review (`git worktree remove ../speed1202-base`).
-- Quick test tier: 3,211 tests, 0 failures. Full suite on GitHub Actions: see the board row.
+- Tests: quick tier 3,211 tests, 0 failures. Full suite on GitHub Actions, first run (commit eb54afa3): 2 failures in
+  `tests/test_advance_runtime_reuse.py` (slow tier): the new per-league rating-summary shortcut compared a player's
+  shooting record and development totals by object, so an in-place edit returned the old summary. Fixed (the shortcut
+  keeps a copy of its inputs; same for the trade-search feature cache), new test for it, January/November rechecked
+  identical. Second run (commit d491e6af): **PASSED, 3,402 Python tests and 77 browser test files, 0 failures**.
+- The two earlier commits on the branch lack the co-author line (WIP commits); squash on merge if wanted.
