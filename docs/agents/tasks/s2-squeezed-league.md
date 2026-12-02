@@ -111,5 +111,6 @@ wins or fewer over five seasons.
 ## Tests
 
 - Focused: `tests.test_stage2_squeezed_league` OK.
-- Quick suite and Stage 2 modules: queued on Azure (`sq-quick-tests`), moved off the laptop at the coordinator's
-  request. Full suite not run.
+- **Full suite on GitHub Actions** (branch merged with origin/main at 38c4850f, where Stage 2 is the default engine;
+  run `s2-squeezed`, commit 99b0e638): 3,184 Python tests, 0 failures, 0 errors, 86 skipped (the usual local-only
+  files); 75 browser test files, 0 failed. Result in `output/gh-suite/s2-squeezed.md`.
