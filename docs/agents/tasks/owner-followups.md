@@ -37,7 +37,7 @@ TL;DR: press conferences are gone, the Owner bar is now **Job security** and sta
 adjusted once for the owner's patience and the roster), the three missing start years are real ones, and AI general
 managers can now be fired in mid-season. Over 24 simulated Stage 2 seasons the league turns over like the real NBA
 since 2006: 5.0 jobs a season (real 4.8), 1.5 of them in mid-season (real 1.5), median stay 4 seasons (real 4).
-**The starting values are my proposal: please confirm.**
+**The starting values were confirmed by the user on 2026-12-02 ("Keep 66").**
 
 ### 1. Press conferences removed
 
@@ -47,7 +47,7 @@ since 2006: 5.0 jobs a season (real 4.8), 1.5 of them in mid-season (real 1.5), 
   retired text version. The code stays, dormant behind one line (`PRESS_CONFERENCES_AVAILABLE` in `save.py`), and its
   tests still run with it switched on, so bringing it back costs nothing.
 
-### 2. The meter: name and starting values (flagged for you)
+### 2. The meter: name and starting values (confirmed by the user 2026-12-02)
 
 Name. Three candidates: **Job security**, Owner's trust, Owner's patience. I picked **Job security**: it says what is
 at stake (your job), matches the Your Job page ("Job security: Secure / Under review / Ultimatum"), and reads well next

@@ -32,7 +32,7 @@ from typing import Any
 
 STORE = "owner_job"
 SETTING = "owner_job"
-# Where the meter starts in every new job, a new save included (OWNER-FOLLOWUPS, 2026-12-01; flagged for the user).
+# Where the meter starts in every new job, a new save included (OWNER-FOLLOWUPS; user 2026-12-02: "Keep 66").
 # A honeymoon: the owner just picked you. From here a GM who misses his plan by a little every season is fired after
 # his third, and one who has two bad years and then turns it round survives (scripts/probe_owner_meter.py); real
 # general managers who are fired have usually had three or four seasons.
