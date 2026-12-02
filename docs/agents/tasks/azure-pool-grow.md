@@ -47,12 +47,9 @@ CA$5.26). Six machines: about CA$77 a month, CA$2.55 a day, even with nothing ru
   interval at its own machine's rate. New config key `monthly_cost_cap` (CA$); `run`/`start` refuse to start a machine
   once it is reached (the old `monthly_hour_cap` still applies too). `status` and the end of every `run` print dollars
   (they used US$ at one flat rate).
-- **Plain SSH hosts (design only, none configured):** a worker entry with `"kind": "ssh"` has no start, stop or cost; it
-  counts as always on, is never deallocated, and a finished job only has its folder cleaned. A host that allows two jobs
-  is two entries with the same `host` and different `runs_dir` values (so each entry sees only its own jobs). That is
-  what the UofT teach.cs machines would need (at most two niced background jobs).
+- The planned UofT SSH worker kind was dropped (user could not sign in to teach.cs); no SSH-host support was built.
 
-Tests: `tests.test_azure_worker` (14 tests, 4 new) pass.
+Tests: `tests.test_azure_worker` (13 tests, 3 new) pass.
 
 ## Budget arithmetic
 
@@ -70,7 +67,7 @@ Tests: `tests.test_azure_worker` (14 tests, 4 new) pass.
 ## Proof
 
 Ran through `azure_worker.py run --worker <name>`: each new machine started from off, copied the code, ran
-`uname -m` (aarch64), `nproc` (2), `node -v` (v18.19.1), `tests.test_azure_worker` (14 tests, OK) and a browser-side
+`uname -m` (aarch64), `nproc` (2), `node -v` (v18.19.1), `tests.test_azure_worker` (14 tests, OK, before the SSH test was removed) and a browser-side
 Node test, fetched the log, and deallocated itself (exit code 0 on both, on 2026-12-02 UTC). Status afterwards:
 
 ```

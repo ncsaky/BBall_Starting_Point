@@ -28,11 +28,6 @@ folder stays on the worker's disk. Each machine runs one job at a time; with all
 the machine is on is logged to ``output/azure_ledger.json``; ``run``/``start`` refuse to start the machine once the
 month's cost reaches ``monthly_cost_cap`` (Canadian dollars; each machine's hours are priced at its own size) or
 its hours reach ``monthly_hour_cap``.
-
-Not-Azure machines: an entry with ``"kind": "ssh"`` is a plain SSH host (a university compute server, say) with no
-start or stop and no cost: it is always "running", is never deallocated, and ``run`` only cleans up its job folder. Its
-entry carries ``host``, ``user`` and ``key`` (and no ``vm``). None is configured yet. Entries on one host share its
-``~/runs`` folder, so a host that allows two jobs needs the busy check to count only that entry's jobs (``job_scope``).
 """
 from __future__ import annotations
 
@@ -96,21 +91,9 @@ def pool(cfg: dict) -> list[dict]:
     for worker in out:
         worker.setdefault("user", cfg["user"])
         worker.setdefault("key", cfg["key"])
-        worker.setdefault("kind", "azure")
         worker.setdefault("price_per_hour", DEFAULT_PRICE_CAD)
         worker.setdefault("monthly_hour_cap", cfg["monthly_hour_cap"])
     return out
-
-
-def is_ssh_host(worker: dict) -> bool:
-    """A plain SSH machine with no Azure power control (no cost, never switched off)."""
-    return worker.get("kind") == "ssh"
-
-
-def job_scope(worker: dict) -> str:
-    """The folder under ~ that holds this worker's job folders. Azure machines use ~/runs; entries sharing one SSH host
-    can set ``runs_dir`` so that each sees only its own jobs."""
-    return worker.get("runs_dir", "runs")
 
 
 def pid_alive(pid: int) -> bool:
@@ -241,16 +224,12 @@ def month_hours(data: dict) -> float:
 
 
 def power_state(cfg: dict) -> str:
-    if is_ssh_host(cfg):
-        return "VM running"                                   # a plain SSH host is always on
     return sh(["az", "vm", "get-instance-view", "-g", cfg["resource_group"], "-n", cfg["vm"], "--query",
                "instanceView.statuses[?starts_with(code,'PowerState/')].displayStatus | [0]", "-o", "tsv"])
 
 
 def start(cfg: dict, force_budget: bool = False) -> None:
     data = ledger()
-    if is_ssh_host(cfg):
-        return                                                # nothing to start; run_on's first ssh call is the check
     if power_state(cfg) == "VM running":
         if not open_interval(data, cfg["vm"]):
             data["intervals"].append({"start": now(), "vm": cfg["vm"]})   # running but unlogged (e.g. started in the portal)
@@ -274,16 +253,12 @@ def start(cfg: dict, force_budget: bool = False) -> None:
 
 
 def stop(cfg: dict) -> None:
-    if is_ssh_host(cfg):
-        return
     print(f"deallocating {cfg.get('name', cfg['vm'])} (billing for the machine stops)...", flush=True)
     sh(["az", "vm", "deallocate", "-g", cfg["resource_group"], "-n", cfg["vm"], "-o", "none"])
     close_interval(cfg)
 
 
 def close_interval(cfg: dict) -> None:
-    if is_ssh_host(cfg):
-        return
     data = ledger()
     interval = open_interval(data, cfg["vm"])
     if interval:
@@ -292,18 +267,14 @@ def close_interval(cfg: dict) -> None:
 
 
 # A RUNNING marker older than the machine's last boot belongs to a job that died with the machine; ignore it.
-def running_jobs_command(worker: dict) -> str:
-    return ("boot=$(date -d \"$(uptime -s)\" +%s); for f in ~/" + job_scope(worker) + "/*/RUNNING; do "
-            "[ -e \"$f\" ] && [ $(stat -c %Y \"$f\") -ge $boot ] && basename $(dirname \"$f\"); done; true")
-
-
-RUNNING_JOBS = running_jobs_command({})                  # the Azure machines' version
+RUNNING_JOBS = ("boot=$(date -d \"$(uptime -s)\" +%s); for f in ~/runs/*/RUNNING; do "
+                "[ -e \"$f\" ] && [ $(stat -c %Y \"$f\") -ge $boot ] && basename $(dirname \"$f\"); done; true")
 
 
 def active_jobs(cfg: dict) -> list[str] | None:
     """Names of the jobs running on the machine, or None when it can't be asked."""
     try:
-        out = ssh(cfg, running_jobs_command(cfg))
+        out = ssh(cfg, RUNNING_JOBS)
     except RuntimeError:
         return None
     return [line for line in out.splitlines() if line.strip()]
@@ -323,9 +294,6 @@ def switch_off(worker: dict, job: str, attempts: int = 3, pause: float = 20) -> 
     if state == "VM deallocated":
         close_interval(worker)
         return
-    if is_ssh_host(worker):                       # never switched off: only clear our own marker
-        ssh(worker, f"rm -f {job_scope(worker)}/{shlex.quote(job)}/RUNNING", check=False)
-        return
     if state in ("VM running", "unknown"):
         for attempt in range(attempts):
             jobs = active_jobs(worker)
@@ -339,7 +307,7 @@ def switch_off(worker: dict, job: str, attempts: int = 3, pause: float = 20) -> 
         if jobs is None:
             print(f"'{name}' doesn't answer and no other job has claimed it; switching it off", flush=True)
         elif job in jobs:                           # our job is cut short: don't leave it marked as running
-            ssh(worker, f"rm -f {job_scope(worker)}/{shlex.quote(job)}/RUNNING", check=False)
+            ssh(worker, f"rm -f runs/{shlex.quote(job)}/RUNNING", check=False)
     for attempt in range(attempts):
         try:
             stop(worker)
@@ -423,7 +391,7 @@ def ignore_interrupts() -> None:
 
 def run_on(cfg: dict, args, name: str, local: Path, command: str) -> int:
     """Run one job on the claimed, started worker `cfg` (a pool entry). The caller switches the machine off."""
-    remote = f"{job_scope(cfg)}/{name}"
+    remote = f"runs/{name}"
     ssh(cfg, f"mkdir -p {remote}")
     print(f"copying code from {local} ...", flush=True)
     sh(copy_command(cfg, local, remote))
@@ -481,12 +449,11 @@ def status(cfg: dict) -> None:
     data = ledger()
     hours = month_hours(data)
     workers = pool(cfg)
-    azure = [w for w in workers if not is_ssh_host(w)]
     cost_cap = cfg.get("monthly_cost_cap")
     print(f"{len(workers)} workers; this month {hours:.1f} of {cfg['monthly_hour_cap']} machine-hours, "
           f"CA${month_cost(data, cfg):.2f}" + (f" of the CA${float(cost_cap):.2f} cap" if cost_cap is not None else "")
-          + f" (plus about CA$12.70 a month per Azure machine for its disk and address: CA${12.7 * len(azure):.0f} "
-            f"for {len(azure)})")
+          + f" (plus about CA$12.70 a month per Azure machine for its disk and address: CA${12.7 * len(workers):.0f} "
+            f"for {len(workers)})")
     for worker in workers:
         state = power_state(worker)
         jobs = ""
