@@ -108,7 +108,7 @@ def set_season_expectations(canonical: dict[str, Any], save: dict[str, Any]) -> 
     from .transactions import contention_ceiling
 
     base = {**canonical, "_roster_forecast_snapshot": ForecastSnapshot(canonical)}
-    ceilings = {team["id"]: contention_ceiling(base, team, []) for team in canonical["teams"]}
+    ceilings = {team["id"]: contention_ceiling(base, team, [], healthy=True) for team in canonical["teams"]}
     expected = staff_win_expectations([{"team_id": t, "contention_ceiling": c} for t, c in ceilings.items()])
     if save_game_engine(save) != SAVE_ENGINE_FALLBACK:
         expected.update(stage2_expectations(canonical, save))
@@ -122,7 +122,7 @@ def set_season_expectations(canonical: dict[str, Any], save: dict[str, Any]) -> 
         worth = {}
         for player in best:
             without = {**base, "players": [p for p in roster if p["id"] != player["id"]]}
-            lost = (ceilings[team_id] - contention_ceiling(without, team, [])) * WINS_PER_STRENGTH_POINT
+            lost = (ceilings[team_id] - contention_ceiling(without, team, [], healthy=True)) * WINS_PER_STRENGTH_POINT
             if lost > 0.05:
                 worth[player["id"]] = round(min(KEY_PLAYER_MAX_WINS, lost), 2)
         rows[team_id] = {"phase": (plans.get(team_id) or {}).get("window_phase"), "key_players": worth}
