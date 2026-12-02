@@ -2933,6 +2933,7 @@ def home_storylines_payload(canonical: dict[str, Any], save_path: Path) -> dict[
     (each round of a negotiation with its date and what was on the table); streaks come from this season's game
     logs; injuries from the injury log; a coach's pressure is the same wins-against-expectation number the firing
     review uses. The user's own negotiations are left out: they know those."""
+    from .coach_review import HOT_SEAT_GAP
     from .save import human_controlled_team_ids
     from .staff import current_staff_slot, staff_win_gap
     from .staff_lifecycle import staff_win_expectations
@@ -3084,7 +3085,7 @@ def home_storylines_payload(canonical: dict[str, Any], save_path: Path) -> dict[
         if team_id in humans:
             continue
         games, gap = staff_win_gap((save.get("team_records") or {}).get(team_id, {}), float(expectations.get(team_id, 0.5)))
-        if games < 20 or gap > -8.0 or team_id not in by_team or str(by_team[team_id][-1].get("date") or "") < days_back(6):
+        if games < 20 or gap > HOT_SEAT_GAP or team_id not in by_team or str(by_team[team_id][-1].get("date") or "") < days_back(6):
             continue  # a pace only means something while the season is being played
         head = current_staff_slot(save, team_id, "head_coach") or {}
         if not head.get("name"):

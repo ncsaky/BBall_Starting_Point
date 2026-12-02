@@ -24,6 +24,7 @@ from nba_gm_data.season_slides import (
     build_preseason_outlook,
     coaching_changes,
     continuity_rows,
+    hot_seat_story,
     roster_note,
     last_season_context,
     mark_seen,
@@ -263,6 +264,39 @@ class RankingTests(unittest.TestCase):
         self.assertEqual([(c["team_id"], (c["fire"] or {}).get("details", {}).get("staff_name"), (c["hire"] or {}).get("details", {}).get("staff_name"))
                           for c in changes], [("t1", "Old", "New"), ("t3", "Gone", None), ("t2", None, "Coord")])
         self.assertAlmostEqual(changes[0]["importance"], 1.14)
+
+
+class HotSeatStoryTests(unittest.TestCase):
+    """The story follows last season's coach reviews (not owner confidence, which never moves for computer teams)."""
+
+    def context(self, reviews, coaches=None, **meta):
+        ids = [f"team_{name}" for name in ("aaa", "bbb", "ccc", "ddd")]
+        coaches = coaches or {team_id: f"coach_{team_id}" for team_id in ids}
+        save = {"meta": {"season": "2027-28", "user_team_id": "team_aaa", **meta},
+                "staff_slots": [{"team_id": team_id, "slot": "head_coach", "id": coach, "name": f"Name {team_id[-3:]}"}
+                                for team_id, coach in coaches.items()],
+                "staff_season_review": {"2026-27": {team_id: {"gap": gap, "wins": 30, "losses": 52, "coach_id": f"coach_{team_id}"}
+                                                    for team_id, gap in reviews.items()}}}
+        teams = {team_id: {"id": team_id, "name": team_id[-3:].upper(), "abbrev": team_id[-3:].upper()} for team_id in ids}
+        return {"save": save, "season": "2027-28", "teams": teams}
+
+    def test_the_computer_coach_furthest_short_of_expectations_is_named(self):
+        story = hot_seat_story(self.context({"team_aaa": -20.0, "team_bbb": -9.0, "team_ccc": -13.6, "team_ddd": 4.0}))
+        self.assertEqual(story["title"], "Coach on the hot seat")   # not team_aaa: your own coach is your call
+        self.assertEqual(story["text"], "Name ccc (CCC) went 30-52, 14 wins short of what the roster was expected to do.")
+        self.assertEqual(story["stat"], {"value": "-14", "label": "wins vs expected", "tone": "bad"})
+
+    def test_a_replaced_coach_is_gone_and_a_small_miss_is_not_a_hot_seat(self):
+        replaced = {"team_aaa": "coach_team_aaa", "team_bbb": "coach_team_bbb", "team_ccc": "coach_new", "team_ddd": "coach_team_ddd"}
+        story = hot_seat_story(self.context({"team_bbb": -9.0, "team_ccc": -13.6}, replaced))
+        self.assertEqual(story["team"]["abbrev"], "BBB")
+        self.assertIsNone(hot_seat_story(self.context({"team_bbb": -7.9, "team_ddd": 4.0})))
+
+    def test_no_review_yet_means_no_story(self):
+        self.assertIsNone(hot_seat_story(self.context({})))
+        context = self.context({"team_bbb": -15.0})
+        context["season"] = "2029-30"   # the review is not last season's
+        self.assertIsNone(hot_seat_story(context))
 
 
 class ContinuityTests(unittest.TestCase):

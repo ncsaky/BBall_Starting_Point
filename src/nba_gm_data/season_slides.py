@@ -1420,18 +1420,9 @@ def outlook_storylines_slide(ctx: dict[str, Any]) -> dict[str, Any]:
                       "team": _team_ref(teams, team_id), "players": [_player_ref(active, pid) for _value, pid in best],
                       "stat": {"value": len(young[team_id]), "label": "players 23 and under"}})
     last_rows = _rank_by_record(_record_rows(active, ctx["last"]["records"]), teams)
-    hot = []
-    for row in last_rows[::-1][:10]:
-        confidence = (save.get("owner_confidence") or {}).get(row["team_id"])
-        value = confidence.get("overall") if isinstance(confidence, dict) else confidence
-        if value is not None:
-            hot.append((float(value), row))
-    if hot:
-        value, row = min(hot, key=lambda item: (item[0], item[1]["team_id"]))
-        coach = next((slot for slot in save.get("staff_slots") or [] if slot.get("team_id") == row["team_id"] and slot.get("slot") == "head_coach"), None)
-        if coach and value < 50:
-            items.append({"title": "Coach on the hot seat", "text": f"{coach.get('name')} ({_team_ref(teams, row['team_id'])['name']}) after a {row['wins']}-{row['losses']} season, with owner confidence at {value:.0f}.",
-                          "team": _team_ref(teams, row["team_id"]), "players": [], "stat": {"value": round(value), "label": "owner confidence", "tone": "bad"}})
+    hot_seat = hot_seat_story(ctx)
+    if hot_seat:
+        items.append(hot_seat)
     # Round 14: more stories so the slide fills its card: the title favourite, the biggest climber in the power
     # rankings, the rookie to watch and the veteran still going strong.
     power = ctx.get("power_rows") or []
@@ -1458,6 +1449,35 @@ def outlook_storylines_slide(ctx: dict[str, Any]) -> dict[str, Any]:
                       "team": _team_ref(teams, vet.get("team_id")), "players": [vet], "stat": {"value": int(float(vet.get("age") or 0)), "label": "years old"}})
     items += _more_storylines(ctx, items, stars, last_rows)
     return {"key": "storylines", "title": "Storylines", "kicker": "What to watch", "items": items[:OUTLOOK_STORY_LIMIT]}
+
+
+def hot_seat_story(ctx: dict[str, Any]) -> dict[str, Any] | None:
+    """The computer team's head coach in the most trouble: kept on after last season's review (coach_review) found his
+    team far short of what its roster was expected to do. A coach who cannot be fired for it (a franchise legend, a
+    reigning champion) is not on the hot seat. Nothing in a new career: there is no review yet."""
+    from .coach_review import HOT_SEAT_GAP, coach_standing, head_coach_firing_chance
+    from .save import human_controlled_team_ids
+    from .staff import current_staff_slot
+    from .staff_lifecycle import staff_person_id
+
+    save, teams = ctx["save"], ctx["teams"]
+    humans = human_controlled_team_ids(save)
+    reviews = (save.get("staff_season_review") or {}).get(previous_season_label(ctx["season"])) or {}
+    for team_id, review in sorted(reviews.items(), key=lambda item: (float(item[1]["gap"]), item[0])):
+        gap = float(review["gap"])
+        if gap > HOT_SEAT_GAP:
+            break
+        coach = current_staff_slot(save, team_id, "head_coach")
+        if team_id in humans or team_id not in teams or not coach or staff_person_id(coach) != review.get("coach_id"):
+            continue   # your own coach is your call; a coach already replaced is gone
+        if not head_coach_firing_chance(gap, offseason=False, standing=coach_standing(save, coach)):
+            continue
+        return {"title": "Coach on the hot seat",
+                "text": f"{coach.get('name')} ({_team_ref(teams, team_id)['name']}) went {review['wins']}-{review['losses']}, "
+                        f"{abs(gap):.0f} wins short of what the roster was expected to do.",
+                "team": _team_ref(teams, team_id), "players": [],
+                "stat": {"value": f"{gap:.0f}", "label": "wins vs expected", "tone": "bad"}}
+    return None
 
 
 def _more_storylines(ctx: dict[str, Any], told: list[dict[str, Any]], stars: list[tuple[dict[str, Any], dict[str, Any]]],
