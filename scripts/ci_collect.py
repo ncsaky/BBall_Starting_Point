@@ -50,7 +50,7 @@ def failure_blocks(text: str) -> list[dict]:
 def cmd_shard(args: argparse.Namespace) -> int:
     logs = sorted(Path(args.logs).glob("worker*.log"))
     result = {"name": args.name, "kind": "python", "ran": 0, "failures": 0, "errors": 0, "skipped": 0,
-              "import_skips": [], "import_errors": [], "failed": [], "crashed": [], "tests_seconds": 0.0}
+              "import_skips": [], "import_errors": [], "failed": [], "crashed": [], "timings": {}, "skip_reasons": {}}
     if not logs:
         result["crashed"].append({"worker": 0, "tail": "no worker logs: the shard did not start the tests"})
     for log in logs:
@@ -66,7 +66,10 @@ def cmd_shard(args: argparse.Namespace) -> int:
         result["import_skips"] += summary["import_skips"]
         result["import_errors"] += summary["import_errors"]
         result["failed"] += failure_blocks(text)
-        result["tests_seconds"] += sum(summary["timings"].values())
+        for reason, count in summary.get("skip_reasons", {}).items():
+            result["skip_reasons"][reason] = result["skip_reasons"].get(reason, 0) + count
+        for module, seconds in summary["timings"].items():
+            result["timings"][module] = round(result["timings"].get(module, 0.0) + seconds, 2)
     result["started"] = _started(args.started)
     result["finished"] = int(time.time())
     out = Path(args.out)
@@ -77,13 +80,29 @@ def cmd_shard(args: argparse.Namespace) -> int:
     return 0
 
 
+def tap_failures(text: str) -> str:
+    """The `not ok` entries of node's test output with their detail blocks; the last lines if there are none."""
+    lines = text.rstrip().split("\n")
+    kept: list[str] = []
+    inside = False
+    for line in lines:
+        if line.lstrip().startswith("not ok"):
+            inside = True
+        if inside:
+            kept.append(line)
+            if line.strip() == "...":
+                inside = False
+    chosen = kept if kept else lines
+    return "\n".join(chosen[:MAX_TRACE_LINES] if kept else chosen[-MAX_TRACE_LINES:])
+
+
 def cmd_js(args: argparse.Namespace) -> int:
     files = sorted(Path("tests").glob("*.test.cjs"))
     failed = []
     for path in files:
         proc = subprocess.run(["node", str(path)], capture_output=True, text=True)
         if proc.returncode != 0:
-            tail = "\n".join((proc.stdout + proc.stderr).rstrip().split("\n")[-MAX_TRACE_LINES:])
+            tail = tap_failures(proc.stdout + proc.stderr)
             failed.append({"test": f"FAIL: {path.name}", "traceback": tail})
     result = {"name": args.name, "kind": "js", "ran": len(files), "failures": len(failed), "errors": 0, "skipped": 0,
               "import_skips": [], "import_errors": [], "failed": failed, "crashed": [],
@@ -130,6 +149,10 @@ def cmd_report(args: argparse.Namespace) -> int:
     import_errors = [e for r in results for e in r["import_errors"]]
     import_skips = [e for r in results for e in r["import_skips"]]
     js = next((r for r in results if r["kind"] == "js"), None)
+    skip_reasons: dict[str, int] = {}
+    for r in results:
+        for reason, count in r.get("skip_reasons", {}).items():
+            skip_reasons[reason] = skip_reasons.get(reason, 0) + count
     passed = not (failed or crashed or import_errors or missing) and totals["ran"] > 0 and js is not None
 
     jobs = job_times(args.repo, args.run_id)
@@ -142,15 +165,22 @@ def cmd_report(args: argparse.Namespace) -> int:
         "sha": args.sha, "ref": args.ref, "run_id": args.run_id, "passed": passed, "finished_at": now,
         "python_tests": totals, "browser_files": js["ran"] if js else None, "browser_failed": js["failures"] if js else None,
         "missing_results": missing, "crashed": crashed, "import_errors": import_errors, "import_skips": import_skips,
+        "skip_reasons": dict(sorted(skip_reasons.items(), key=lambda kv: -kv[1])),
         "failed": failed,
         "wall_seconds": (last - first) if first and last else None,
         "billed_minutes": billed or None,
-        "jobs": [{"name": j["name"], "seconds": (j["completed"] - j["started"]) if j["started"] and j["completed"] else None,
+        "jobs": [{"name": j["name"], "starts_at": (j["started"] - first) if j["started"] and first else None,
+                  "seconds": (j["completed"] - j["started"]) if j["started"] and j["completed"] else None,
                   "conclusion": j["conclusion"]} for j in jobs],
     }
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(report, indent=1))
+    module_seconds: dict[str, float] = {}
+    for r in results:
+        for module, seconds in r.get("timings", {}).items():
+            module_seconds[module] = round(module_seconds.get(module, 0.0) + seconds, 2)
+    (out / "module_seconds.json").write_text(json.dumps(dict(sorted(module_seconds.items())), indent=1) + "\n")
 
     lines = [f"# Suite result: {'PASSED' if passed else 'FAILED'}", "",
              f"Commit {args.sha}, branch {args.ref}, run {args.run_id}.",
@@ -160,6 +190,8 @@ def cmd_report(args: argparse.Namespace) -> int:
         lines.append(f"Wall-clock {report['wall_seconds'] / 60:.1f} min; about {billed} billed runner-minutes.")
     if missing:
         lines.append(f"No result from: {', '.join(missing)} (that machine failed before reporting).")
+    if skip_reasons:
+        lines += ["", "Skipped tests, by reason:"] + [f"- {count} x {reason}" for reason, count in report["skip_reasons"].items()]
     for item in crashed:
         lines += ["", f"## Crashed worker ({item['shard']}, {item['worker']})", "```", item["tail"], "```"]
     for item in import_errors:

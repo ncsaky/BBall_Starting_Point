@@ -109,6 +109,6 @@ jobs:
           git checkout --orphan results-tmp
           git rm -rf --quiet . || true
           cp ci-results-out/* .
-          git add results.json results.md
+          git add results.json results.md module_seconds.json
           git commit --quiet -m "Suite results for ${GITHUB_SHA}"
           git push --force origin "HEAD:refs/heads/ci-results/${name}"

@@ -88,6 +88,9 @@ def print_results(name: str, report: dict) -> None:
     out = ROOT / "output" / "gh-suite"
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{name}.md").write_text(text)
+    times = git("show", f"{ref}:module_seconds.json", check=False)
+    if times.returncode == 0:      # this run's time per test file: copy it to tests/module_seconds.json to rebalance the shards
+        (out / f"{name}-module_seconds.json").write_text(times.stdout)
     lines = text.split("\n")
     print("\n".join(lines[:400]))
     if len(lines) > 400:
