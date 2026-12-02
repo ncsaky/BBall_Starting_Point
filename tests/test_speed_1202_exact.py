@@ -55,6 +55,19 @@ class AttributeSummaryMemoTests(unittest.TestCase):
             self.assertEqual(sv.player_attribute_summary(league, pid), sv._uncached_player_attribute_summary(league, pid))
         self.assertEqual(len(sv._ATTRIBUTE_SUMMARY_MEMO), size + len(variants))
 
+    def test_inputs_edited_in_place_are_a_miss(self):
+        base = _league(random.Random(12))
+        pid = base["players"][0]["id"]
+        base["players"][0].update(position="C", height_inches=84)
+        prior = {"playtype_weight": 0.5, "post_ppp": 1.0, "roll_ppp": 1.1, "anchors": {}}
+        from nba_gm_data import offense
+        base["meta"]["offense_model_version"] = offense.MODEL_VERSION
+        base["meta"]["offensive_profiles"] = {pid: prior}
+        sv.player_attribute_summary(base, pid)
+        prior["post_ppp"] += 0.3        # edited in place, as the parity test does
+        prior["roll_ppp"] += 0.3
+        self.assertEqual(sv.player_attribute_summary(base, pid), sv._uncached_player_attribute_summary(base, pid))
+
     def test_returned_summaries_are_private_copies(self):
         base = _league(random.Random(2))
         pid = base["players"][0]["id"]

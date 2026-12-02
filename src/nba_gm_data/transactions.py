@@ -5889,8 +5889,13 @@ def _need_features(canonical: dict[str, Any], player: dict[str, Any]) -> dict[st
     if cache is None or any(a is not b for a, b in zip(cache[0], sources)):
         cache = canonical["_need_feature_cache"] = (sources, {})
     entries = cache[1]
+    pid = player.get("id")
+    model = canonical.get(MODEL_KEY) or {}
+    # The entry keeps a copy of these (a shooting record or development totals can be edited in place).
     stamp = (player.get("minutes_projection"), player.get("_trade_value_minutes_projection"),
-             player.get("rotation_priority"), player.get("team_id"), player.get("age"))
+             player.get("rotation_priority"), player.get("team_id"), player.get("age"),
+             ((canonical.get("meta") or {}).get("offensive_profiles") or {}).get(pid),
+             (model.get("input_deltas") or {}).get(pid), (model.get("generated") or {}).get(pid))
     entry = entries.get(id(player))
     if entry is not None and entry[0] is player and entry[1] == stamp:
         if not _CONTENTION_AUDIT:
@@ -5898,7 +5903,7 @@ def _need_features(canonical: dict[str, Any], player: dict[str, Any]) -> dict[st
         if _valuation_features(canonical, player, False) != entry[2]:
             raise AssertionError(f"need-feature cache disagrees for {player.get('id')}")
     features = _valuation_features(canonical, player, False)
-    entries[id(player)] = (player, stamp, features)
+    entries[id(player)] = (player, copy_plain(stamp), features)
     return features
 
 

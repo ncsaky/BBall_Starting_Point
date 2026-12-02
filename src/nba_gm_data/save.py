@@ -9604,7 +9604,8 @@ def player_attribute_summary(canonical: dict[str, Any], player_id: str) -> dict[
             (model.get("input_deltas") or {}).get(player_id), (model.get("generated") or {}).get(player_id),
         )
         # First a per-league shortcut: the same trait lookup object (the league's index is rebuilt, never edited, when
-        # a rating changes) and equal values of every other input give the same summary, without pickling a key.
+        # a rating changes) and equal values of every other input give the same summary, without pickling a key. The
+        # entry keeps a copy of those inputs (a shooting record or development totals can be edited in place).
         fast = canonical.get("_attribute_summary_fast")
         if fast is None:
             fast = canonical["_attribute_summary_fast"] = {}
@@ -9617,7 +9618,7 @@ def player_attribute_summary(canonical: dict[str, Any], player_id: str) -> dict[
             return _uncached_player_attribute_summary(canonical, player_id)
         cached = _ATTRIBUTE_SUMMARY_MEMO.get(signature)
         if cached is not None and not _RUNTIME_AUDIT:
-            fast[player_id] = (traits, parts, cached)
+            fast[player_id] = (traits, copy_plain(parts), cached)
             return dict(cached)
         result = _uncached_player_attribute_summary(canonical, player_id)
         if cached is not None and cached != result:
@@ -9625,7 +9626,7 @@ def player_attribute_summary(canonical: dict[str, Any], player_id: str) -> dict[
         if len(_ATTRIBUTE_SUMMARY_MEMO) >= _ATTRIBUTE_SUMMARY_MEMO_LIMIT:
             _ATTRIBUTE_SUMMARY_MEMO.pop(next(iter(_ATTRIBUTE_SUMMARY_MEMO)))
         _ATTRIBUTE_SUMMARY_MEMO[signature] = stored = dict(result)
-        fast[player_id] = (traits, parts, stored)
+        fast[player_id] = (traits, copy_plain(parts), stored)
         return result
     result = _uncached_player_attribute_summary(canonical, player_id)
     if memo is not None:
