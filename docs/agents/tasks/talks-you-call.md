@@ -1,6 +1,6 @@
 # Trade talks, part 3: you call them (TALKS-YOU-CALL)
 
-Progress: 6/7 - full suite on GitHub Actions
+Progress: 7/7 - done, in review
 
 Branch `claude/distracted-meninsky-464639` (worktree `.claude/worktrees/gh-actions-suite-633ebd`, despite the folder
 name). Started by the coordinator chat on 2026-12-01 (user approved the slice that day); don't merge, the coordinator
@@ -89,7 +89,11 @@ check accepts, its ladder price, lowballs free once then costing, remembered acr
 countering inside an AI talk, multi and premium talks without countering, and one call end to end on a real new league
 including LeBron); `tests/trade_talks.test.cjs` +4 (12 in all); `tests/test_trade_talks.py` updated for the new
 "Counter" move. Focused suites (`test_trade_talks`, `test_trade_talks_2`, `test_sim_watch`, `test_trade_counters`) pass.
-Full suite: see the resume state.
+Full suite on GitHub Actions (run 46791789726, commit 4f2bb605): Python 3,224 tests, no failures or errors (86
+skipped, the usual local-only fixtures); browser test files 74 of 75 passed. The one failure was this branch's: the new
+check mark used a raw font weight instead of the shared weight value (`sidebar_pages.test.cjs`); fixed in the next
+commit, after which all 566 browser tests pass locally (one skipped as usual). The Python side did not change after the
+Actions run.
 
 **Files.** `trade_talks.py` (calls, your own package, plain-words rules), `app_actions.py` (new `trade_call` action;
 talk view adds `can_counter`, `table`; your calls first in the inbox), `gui/trade-talks.js` + `.css`, one-line call
@@ -102,7 +106,7 @@ calling back (slice 3's second half) not built. The trade offers window is still
 with your calls in it.
 
 ## Resume state
-- 2026-12-01: built, focused tests pass, GUI checked (screenshots above). Test league
+- 2026-12-01: built, focused tests pass, GUI checked (screenshots above), full suite on Actions (see Tests). Done; board row at review. Test league
   `output/talks-you-call/saves/den_talks.json` (copied from part 2); GUI copy `output/talks-you-call/gui_saves/`
   (now has a completed Hield trade and Boston standing -5). Probes `output/talks-you-call/probe/` (`answers.py` counts
   each answer across the league; `flow.py` runs a call on a scratch copy). Local launch entry `talks3-preview` (port

@@ -62,4 +62,4 @@ body.unified-terminal-ui .tt-call-menu > header .tt-logo { width: 20px; height: 
 html body.unified-terminal-ui .tt-call-menu .tt-pick { background: rgba(255, 255, 255, .06) !important; border-color: rgba(255, 255, 255, .16) !important; color: #eef3f8 !important; }
 html body.unified-terminal-ui .tt-call-menu .tt-pick:hover:not(:disabled) { background: rgba(255, 255, 255, .14) !important; }
 body.unified-terminal-ui .tt-call-menu .tt-pick-text small { color: #b8c4d0 !important; }
-body.unified-terminal-ui .tt-pick.is-on::after { content: "✓"; margin-left: auto; padding-left: 4px; font-size: 13px; font-weight: 800; color: var(--gm-accent, #2f6fb3); }
+body.unified-terminal-ui .tt-pick.is-on::after { content: "✓"; margin-left: auto; padding-left: 4px; font-size: 13px; font-weight: var(--gm-weight-bold, 700); color: var(--gm-accent, #2f6fb3); }
