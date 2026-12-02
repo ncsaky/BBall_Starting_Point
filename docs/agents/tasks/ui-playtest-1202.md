@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 2 2026 (UI-PLAYTEST-1202)
 
-Progress: 4/4 - batch 1 verified; waiting for the next notes
+Progress: 4/4 - batch 2 verified; waiting for the next notes
 
 Owner: Codex, branch `codex/ui-playtest-1202` (cut from `main` at 4aba5a7f, the same commit as the user's playtest
 branch `playtest/2026-12-02`). The coordinator (Claude Code) reviews and merges. Round 1 (`codex/ui-playtest-1201`) is
@@ -34,10 +34,11 @@ small, verified batches on this branch.
 ## Notes
 
 - Batch 1: Back now sits immediately left of Next, and the preseason outlook progress dots are centered in the footer. Checked the title and power rankings slides on port 8771 using a copied Denver save. Focused slideshow tests: 7 passed. The dots remain in the footer, visible on every slide.
+- Batch 2: Multi-team career seasons show the team logos side by side in the stored stint order, without abbreviations. Checked Bobby Portis's 2018–19 Chicago and Washington row on port 8771 with a copied Denver save; the first logo lines up with the other seasons. Focused career page tests: 11 passed.
 
 ## For the coordinator
 
 ## Resume state
 
 - Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1202`; branch `codex/ui-playtest-1202`.
-- Server on port 8771, using the main checkout as root and this worktree's `output/ui-playtest-1202/saves` as its separate save directory. The virtual environment is linked and ignored startup videos are copied. Batch 1 verified; waiting for further notes.
+- Server on port 8771, using the main checkout as root and this worktree's `output/ui-playtest-1202/saves` as its separate save directory. The virtual environment is linked and ignored startup videos are copied. Batch 2 verified; waiting for further notes.

@@ -77,7 +77,7 @@
     });
     const one = (value) => (value == null ? "–" : Number(value).toFixed(1));
     const line = (row) => `<tr class="${row.career ? "is-career" : ""}"><th scope="row">${esc(row.career ? "Career" : shortSeason(row.season))}</th>
-      <td class="pp-team">${row.career ? "" : row.teams.length > 1 ? `${row.teams.length} teams` : `${logo(row.teams[0])}<span>${esc(row.teams[0] || "")}</span>`}</td>
+      <td class="pp-team"${!row.career && row.teams.length > 1 ? ` aria-label="${esc(row.teams.join(", "))}"` : ""}>${row.career ? "" : row.teams.length > 1 ? row.teams.map(logo).join("") : `${logo(row.teams[0])}<span>${esc(row.teams[0] || "")}</span>`}</td>
       <td>${row.games}</td><td>${one(row.mpg)}</td>${row.counting.map((value, index) => `<td class="${index === 0 ? "is-lead" : ""}">${one(value)}</td>`).join("")}${row.shooting.map((value) => `<td>${one(value)}</td>`).join("")}</tr>`;
     const body = rows.length
       ? rows.map(line).join("") + (total && rows.length > 1 ? line(total) : "")
