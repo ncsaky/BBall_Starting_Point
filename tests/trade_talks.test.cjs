@@ -207,6 +207,8 @@ test('a call back and a talk it is thinking over carry a chip', () => {
   assert.match(thinking, /<span class="tt-chip">Thinking it over</);
   const agreed = ctx.TradeTalks.cardMarkup({...call, talk: {...call.talk, stage: 'offer', table: 'agreed', called_back: '2027-01-28', moves: ['accept']}}, 0);
   assert.match(agreed, /Deal agreed/);   // its yes after thinking it over reads as a deal
+});
+
 test('updating the offer count also redraws the sidebar to-do list (the "offers waiting" line)', () => {
   const pages = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/card-pages.js'), 'utf8');
   const start = pages.indexOf('updateOfferCount(count) {');
