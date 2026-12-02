@@ -513,7 +513,9 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
         row.update(stage=target, months=0, since=day, concern=move["concern"], voiced=voiced,
                    name=move["player"].get("name"))
         # A complaint is public; a trade request starts private (it goes public on its date), unless he skipped ahead.
-        row["public"] = True if target == "unhappy" else bool(move["skipped"]) if target == "wants_out" else False
+        # On an AI team there is no general manager to tell first: the request is reported at once (slice 7 tuning).
+        row["public"] = (True if target == "unhappy" else (bool(move["skipped"]) or not move["human"])
+                         if target == "wants_out" else False)
         if target == "wants_out":
             row["deadline"] = _deadline_for(day)
         moves.append({"player_id": move["player_id"], "team_id": move["team_id"], "from": move["from"], "to": target,
