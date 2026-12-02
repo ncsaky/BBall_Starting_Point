@@ -6406,9 +6406,9 @@ def draft_action_rejection(canonical: dict[str, Any], save: dict[str, Any], team
         candidate.setdefault("selection", {}).update(pick_id=identity, overall_pick=int(row["overall_pick"]), team_id=owner)
         candidate.setdefault("pick", {}).update(id=identity, current_owner_team_id=owner)
     selection = candidate.get("selection") or candidate
-    is_user_pick = selection.get("team_id") == resolve_team(canonical, team)["id"]
-    if user_pick is not None and user_pick != is_user_pick:
-        return None
+    # BUG-BATCH: a consumed pick or prospect is turned down whoever is on the clock. This used to skip the check when
+    # the request's pick owner did not match the action (a duplicate sent on another team's pick): the live draft
+    # then re-synced pick owners, wrote the save, and only afterwards found the request stale.
     if prospect_id:
         selection["prospect_id"] = prospect_id
         if candidate.get("selection"):

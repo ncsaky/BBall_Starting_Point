@@ -199,6 +199,29 @@ class DraftApplicationDuplicateTests(unittest.TestCase):
                         self.assert_file_unchanged(path, lambda: self.app(path, action, candidate))
                         trades.assert_not_called()
 
+    def test_duplicate_on_another_teams_pick_is_turned_down_before_anything_is_written(self):
+        """BUG-BATCH: an already-drafted prospect sent again on a pick whose owner is not the team the action is for.
+        The early check used to skip it; the live draft then re-synced the pick owners and wrote the save (or let the
+        new owner pick someone else) before turning it down."""
+        owners = {self.first['selection']['team_id'], self.other['selection']['team_id']}
+        self.assertEqual(len(owners), 2)
+        candidate = self.variants()[3]
+        abbrevs = {t['id']: t['abbrev'] for t in self.canonical['teams']}
+        with tempfile.TemporaryDirectory(prefix='draft-other-owner-') as td:
+            # The user owns the other pick for the user action, and the first pick for the AI action: each is the
+            # owner the stale request does not name.
+            for action, owner in [('draft_apply_current', self.other['selection']['team_id']),
+                                  ('draft_sim_current', self.first['selection']['team_id'])]:
+                with self.subTest(action=action):
+                    path = Path(td) / f'{action}.json'
+                    write_save(path, self.live_fixture(self.selected(), candidate))
+                    before = path.read_bytes()
+                    result = dispatch_app_action(action, {'save_path': str(path), 'team': abbrevs[owner], 'year': '2027',
+                                                          'seed': 17, 'prospect_id': candidate['selection']['prospect_id']},
+                                                 root=ROOT, save_dir=path.parent, canonical=self.canonical)
+                    self.assertEqual((result.get('result') or {}).get('status'), 'not_applied', result.get('status'))
+                    self.assertEqual(path.read_bytes(), before)
+
     def test_direct_prospect_swap_and_sim_all_cannot_write_a_consumed_pick(self):
         with tempfile.TemporaryDirectory() as td:
             path = Path(td) / 'save.json'; write_save(path, self.live_fixture(self.selected(), self.variants()[1]))
