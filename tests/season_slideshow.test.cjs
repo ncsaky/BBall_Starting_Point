@@ -59,7 +59,7 @@ test('every recap and outlook slide renders its data', () => {
   const expected = {champion: 'Finals MVP', standings: 'Won the title', awards: 'Off the bench in 60 games', more_awards: 'Rookie Star', leaders: 'Screener', your_season: '13th in the West',
                     trades: 'After the trade: 29 G', coaching: 'Rides his stars', free_agents: '$23.9M', look_ahead: 'belongs to Utah Jazz', power: '▲2',
                     continuity: 'Newcomer (1500)', leaders_revisited: 'aria-label="moved to"', your_team: 'Rim Protector', team_profile: '$9.8M', contracts: 'Extend Me',
-                    prospects: 'No. 4', storylines: 'Youth movement', injuries: 'games out'};
+                    prospects: 'Prospect One', storylines: 'Youth movement', injuries: 'games out'};
   for (const [key, slide] of Object.entries(slides)) {
     const markup = RENDER[key]({key, ...slide});
     assert.ok(markup.includes(expected[key]), `${key} is missing ${expected[key]}`);
@@ -115,7 +115,8 @@ test('preseason outlook taste pass: projected ranks, rows that fall in, your tea
 
   // Power rankings and continuity: bordered, rows fall into place on entry (not under reduced motion).
   const power = RENDER.power({rows: [{rank: 1, team: team('OKC'), overall: 63, last_finish: 3, change: 2, note: 'Added Somebody'}]});
-  assert.match(power, /class="ss-boxed ss-rows-in"><div class="ss-two ss-compact" data-ss-split>/);
+  assert.match(power, /class="ss-boxed ss-power-rankings ss-rows-in">/);
+  assert.match(power, /aria-label="Power rankings pages"/);
   assert.match(power, /<tr class="" style="--i:0">/);
   const continuity = RENDER.continuity({legend: {}, rows: [1, 2, 3].map((n) => ({team: team(`T${n}`), kept_pct: 50, injured_pct: 0, gone_pct: 50, continuity_pct: 50, kept: [], injured: [], gone: [], arrivals: []}))});
   assert.equal((continuity.match(/<ol class="ss-continuity"/g) || []).length, 2);
@@ -163,4 +164,38 @@ test('preseason outlook taste pass: projected ranks, rows that fall in, your tea
   assert.doesNotMatch(contracts, /<table/);
   // An outlook stored before this change (no trade block) falls back to the biggest expiring deals.
   assert.match(RENDER.contracts({extensions: [], expiring: [{...player('Big Deal'), team: team('DEN'), salary_millions: 62.8}]}), /Biggest expiring deals[\s\S]*\$62\.8M/);
+});
+
+test('pop-ups opened from the live sidebar sit above a slideshow and the slide ignores their keys', () => {
+  assert.match(css, /body:is\(\.season-slideshow-open, \.lottery-event-open\) #modalRoot\.modal-root \{ z-index: 20800; \}/);
+  assert.match(css, /\.ask-confirm-root \{ z-index: 20900; \}/);
+  assert.match(css, /#toast\.toast \{ z-index: 21500; \}/);
+  assert.match(source, /function popupOpen\(\)/);
+  assert.match(source, /if \(!show\.open \|\| show\.suspended \|\| popupOpen\(\)\) return;/);
+  assert.match(source, /show\.root\.inert = !modalRoot\.hidden/);
+});
+
+test('a preseason outlook opens on a title slide and uses the welcome\'s Back and Next buttons', () => {
+  assert.match(source, /function withTitleSlide\(data\)/);
+  assert.match(source, /data\.kind !== "outlook"/);
+  assert.match(source, /key: "title"/);
+  assert.match(source, /class="ss-back" data-ss-action="previous"/);
+  assert.match(source, /class="ss-next" data-ss-action="next">\$\{last \? "Finish" : "Next"\}/);
+  assert.doesNotMatch(source, /game-tutorial-arrow/, 'no arrow buttons');
+  assert.match(css, /\.ss-actions \.ss-next \{/);
+  const {RENDER} = load();
+  assert.match(RENDER.title({heading: 'Preseason Outlook', season_label: '2026-27 season', team_name: 'Thunder'}), /Preseason Outlook[\s\S]*2026-27 season · Thunder/);
+});
+
+test('season slideshows live in the sidebar (any time), one button for each kind in each season, not in Settings', () => {
+  const modals = fs.readFileSync(path.join(gui, 'app-league-modals.js'), 'utf8');
+  const settings = modals.slice(modals.indexOf('function openSettingsModal()'), modals.indexOf('const SLIDESHOW_KIND_LABELS'));
+  assert.doesNotMatch(settings, /seasonSlideshowMenuMarkup|Season slideshows/);
+  assert.match(modals, /function openSeasonSlideshowsModal\(\)/);
+  assert.match(modals, /if \(seen\.has\(key\)\) continue;/);
+  const pages = fs.readFileSync(path.join(gui, 'card-pages.js'), 'utf8');
+  assert.match(pages, /data-pages-slideshows|dataset\.pagesSlideshows/);
+  assert.match(pages, /settings\.before\(slideshowsButton\)/);
+  assert.match(pages, /\[data-pages-slideshows\]/);
+  assert.match(app, /window\.SeasonSlideshow\.close\(\);   \/\/ opened from the sidebar over another slideshow/);
 });

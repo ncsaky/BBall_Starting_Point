@@ -10,6 +10,14 @@
    player calls you) and "premium" (an offer for a player you took off the market). "Not available" asks: to this
    team, or to any team. After its last offer, asking for more is pressing ("Press for more"): it can end the talks
    and costs standing among GMs. The inbox's off-the-market list sits above the cards with "Put back" buttons.
+
+   Part 3 (TALKS-YOU-CALL): you call an AI team about one of its players ("Call DEN" on a player card, "Call" on its
+   team page; `trade_call`), and in any two-team talk you can put your own package on the table ("Make an offer" /
+   "Change offer"): small tiles for your players and picks and theirs, the player the talk is about locked in. The
+   AI answers with its own unchanged check (a deal, a counter, or no).
+
+   Part 4 (TALKS-CALLBACK): talks carry across days. Chips: "Called back · Jan 28" (its call since your last move;
+   the card also moves to the top of the inbox) and "Thinking it over" (it said "let us think about it").
 */
 (function () {
   const g = (name) => (typeof globalThis[name] === "function" ? globalThis[name] : null);
@@ -76,6 +84,10 @@
       else out.push(button(multi ? "Hear the terms" : buy ? "Hear the offer" : "Hear the price", "ask_about", {primary: true, player: talk.subject_id || tiles[0]?.id || ""}));
       if (moves.has("best_offer") && talk.origin !== "premium") out.push(button("Send your best offer", "best_offer"));
       if (moves.has("not_available")) out.push(buy ? chooseButton(tiles.length > 1 ? "None are available" : "Not available", {all: true}) : button("Not interested", "not_available", {text: true}));
+    } else if (talk.stage === "build") {
+      if (moves.has("walk_away")) out.push(button("Hang up", "walk_away", {text: true}));
+      if (moves.has("ask_about")) out.push(button("Hear the price", "ask_about", {player: talk.subject_id || ""}));
+      if (moves.has("make_offer")) out.push(builderButton("Make an offer", true));
     } else if (talk.stage === "offer") {
       const legal = (talk.current?.legality?.status || "legal") === "legal";
       if (moves.has("not_available")) out.push(buy ? chooseButton("Not available") : button("Not interested", "not_available", {text: true}));
@@ -84,6 +96,7 @@
         if (talk.final) out.push(button("Press for more", "ask_more", {risky: true, title: "They've called this their best. Pressing can end the talks and costs your standing with GMs."}));
         else out.push(button(buy || multi ? "Ask for more" : "Ask for a lower price", "ask_more"));
       }
+      if (moves.has("make_offer")) out.push(builderButton(talk.table === "agreed" ? "Change offer" : "Counter"));
       if (moves.has("accept")) out.push(button("Accept trade", "accept", {primary: true, disabled: !legal}));
     }
     return out.length ? `<div class="tt-moves tt-main">${out.join("")}</div>${buy ? choiceMarkup(talk) : ""}` : "";
@@ -100,11 +113,16 @@
   }
 
   function chip(talk) {
+    if (talk.stage === "offer" && talk.table === "agreed") return `<span class="tt-chip is-agreed">Deal agreed</span>`;
+    // TALKS-CALLBACK: its call back since your last move, and a talk it is thinking over.
+    if (talk.called_back) return `<span class="tt-chip is-callback">Called back${talk.called_back && g("shortDate") ? ` · ${esc(g("shortDate")(talk.called_back))}` : ""}</span>`;
+    if (talk.thinking) return `<span class="tt-chip">Thinking it over</span>`;
     if (talk.stage === "offer" && talk.final) {
       const when = talk.respond_by && g("shortDate") ? ` · by ${g("shortDate")(talk.respond_by)}` : "";
       return `<span class="tt-chip is-final">Final offer${esc(when)}</span>`;
     }
     if (talk.origin === "premium") return `<span class="tt-chip is-premium">Premium offer</span>`;
+    if (talk.origin === "call") return `<span class="tt-chip is-call">Your call</span>`;
     if (talk.origin === "shopping") {
       const when = talk.decide_by && g("shortDate") ? ` · decides ${g("shortDate")(talk.decide_by)}` : "";
       return `<span class="tt-chip">Taking offers${esc(when)}</span>`;
@@ -114,10 +132,14 @@
     return "";
   }
 
+  function builderButton(label, primary = false) {
+    return `<button type="button" class="tr-button${primary ? " is-primary" : ""}" data-talk-build>${esc(label)}</button>`;
+  }
+
   function cardMarkup(offer, index) {
     const talk = offer.talk || {};
     const team = talk.partner_abbrev || "";
-    return `<article class="incoming-offer trade-talk is-${attr(talk.stage)}" data-talk-index="${index}">
+    return `<article class="incoming-offer trade-talk is-${attr(talk.stage)}${talk.origin === "call" ? " is-call" : ""}" data-talk-index="${index}" data-talk-id="${attr(offer.proposal?.id || offer.id || "")}">
       <header class="incoming-offer-heading"><div>${logo(team)}<strong>${esc(team)}</strong></div>${chip(talk)}</header>
       ${threadMarkup(talk, team)}
       ${talk.stage === "opener" && talk.kind !== "multi" ? optionsMarkup(talk) : ""}
@@ -153,6 +175,12 @@
         const card = btn.closest("[data-talk-index]");
         card?.querySelector(".tt-choice")?.setAttribute("hidden", "");
         card?.querySelector(".tt-main")?.removeAttribute("hidden");
+      });
+    });
+    root.querySelectorAll(".trade-talk [data-talk-build]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const card = btn.closest("[data-talk-index]");
+        openBuilder(card, offers[Number(card?.dataset.talkIndex)]).catch((error) => g("showToast")?.(error.message || "Could not load the rosters.", true));
       });
     });
     root.querySelectorAll("[data-off-market-back]").forEach((btn) => {
@@ -238,5 +266,176 @@
     }
   }
 
-  globalThis.TradeTalks = {cardMarkup, wire, send, offMarketMarkup};
+  // ---------------------------------------------------------------- your own package (TALKS-YOU-CALL)
+  const MAX_SIDE = 5;
+  const assetCache = new Map();
+
+  async function teamAssets(team) {
+    const key = `${state.currentSave}|${state.home?.save?.current_date || ""}|${team}`;
+    if (!assetCache.has(key)) assetCache.set(key, action("team_assets", {...savePayload(), team}).catch((error) => { assetCache.delete(key); throw error; }));
+    return assetCache.get(key);
+  }
+
+  function chipMarkup(asset, {on = false, locked = false} = {}) {
+    const id = asset.id || asset.value || "";
+    const kind = asset.kind || "player";
+    if (kind === "player") {
+      const face = g("playerHeadshotMarkup") ? g("playerHeadshotMarkup")(asset, "tt-chip-face") : "";
+      const salary = String(asset.contract || "").split(",")[0].split(" ×")[0];
+      const sub = [asset.position, asset.age != null ? asset.age : "", salary].filter((v) => v !== "" && v != null).join(" · ");
+      return `<button type="button" class="tt-pick${on ? " is-on" : ""}${locked ? " is-locked" : ""}" data-pick-kind="player" data-pick-id="${attr(id)}" aria-pressed="${on}"${locked ? ' aria-disabled="true" tabindex="-1" title="The player these talks are about"' : ""}><span class="tt-pick-face">${face}</span><span class="tt-pick-text"><strong>${esc(asset.name || asset.label || id)}</strong><small>${esc(sub)}</small></span></button>`;
+    }
+    const text = g("tradePickText") ? g("tradePickText")(asset) : {short: asset.label || id, note: ""};
+    return `<button type="button" class="tt-pick is-draft${on ? " is-on" : ""}" data-pick-kind="${attr(kind)}" data-pick-id="${attr(id)}" aria-pressed="${on}"><span class="tt-pick-text"><strong>${esc(text.short)}</strong>${text.note ? `<small>${esc(text.note)}</small>` : ""}</span></button>`;
+  }
+
+  function sideMarkup(title, team, assets, chosen, lockedId, open) {
+    const players = (assets.players || []).filter((a) => !a._inactive);
+    const picks = assets.picks || [];
+    const locked = players.find((a) => String(a.id) === String(lockedId));
+    const rest = players.filter((a) => a !== locked);
+    const chips = [...rest.map((a) => chipMarkup(a, {on: chosen.has(String(a.id))})), ...picks.map((a) => chipMarkup(a, {on: chosen.has(String(a.id))}))].join("");
+    const lockedChip = locked ? chipMarkup(locked, {on: true, locked: true}) : "";
+    const count = [...chosen].length;
+    const list = `<div class="tt-picks">${chips}</div>`;
+    return `<section class="tt-side" data-side-team="${attr(team)}"><header>${logo(team)}<strong>${esc(title)}</strong></header>
+      ${lockedChip ? `<div class="tt-picks tt-locked">${lockedChip}</div>` : ""}
+      ${open ? list : `<details class="tt-more"${count ? " open" : ""}><summary>Add more</summary>${list}</details>`}</section>`;
+  }
+
+  function splitPackage(talk, proposal, userId) {
+    const send = new Set(), receive = new Set();
+    if (!proposal) return {send, receive};
+    const sides = [[proposal.from_team_id, proposal.from_assets], [proposal.to_team_id, proposal.to_assets]];
+    for (const [team, assets] of sides) for (const asset of assets || []) {
+      const id = String(asset.id || asset.value || "");
+      if (!id || id === String(talk.chosen || talk.subject_id)) continue;
+      (team === userId ? send : receive).add(id);
+    }
+    return {send, receive};
+  }
+
+  async function openBuilder(card, offer) {
+    if (!card || !offer) return;
+    const talk = offer.talk || {};
+    const proposal = offer.proposal || {};
+    const userId = proposal.from_team_id === talk.partner_id ? proposal.to_team_id : proposal.from_team_id;
+    const you = g("userTeam") ? g("userTeam")() : "";
+    const them = talk.partner_abbrev || "";
+    card.classList.add("is-building");
+    const [mine, theirs] = await Promise.all([teamAssets(you), teamAssets(them)]);
+    const draft = splitPackage(talk, talk.current?.proposal, userId);
+    const subject = String(talk.chosen || talk.subject_id || "");
+    const buy = talk.kind === "buy";
+    // The side that pays is open; the side of the player the talk is about shows him locked, with "Add more".
+    const markup = `<div class="tt-builder">
+      ${sideMarkup("You send", you, mine, draft.send, buy ? subject : "", !buy)}
+      ${sideMarkup(`${them} sends`, them, theirs, draft.receive, buy ? "" : subject, buy)}
+      <div class="tt-moves"><button type="button" class="tr-text-button" data-build-cancel>Cancel</button><button type="button" class="tr-button is-primary" data-build-send>Send offer</button></div></div>`;
+    card.querySelector(".tt-builder")?.remove();
+    card.querySelector(".tt-main")?.setAttribute("hidden", "");
+    card.insertAdjacentHTML("beforeend", markup);
+    const builder = card.querySelector(".tt-builder");
+    builder.querySelectorAll(".tt-pick:not(.is-locked)").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const set = chip.closest(".tt-side")?.dataset.sideTeam === you ? draft.send : draft.receive;
+        const id = chip.dataset.pickId;
+        if (set.has(id)) set.delete(id);
+        else if (set.size + (chip.closest(".tt-side")?.querySelector(".is-locked") ? 1 : 0) >= MAX_SIDE) return g("showToast")?.(`At most ${MAX_SIDE} pieces a side.`, true);
+        else set.add(id);
+        chip.classList.toggle("is-on", set.has(id));
+        chip.setAttribute("aria-pressed", String(set.has(id)));
+      });
+    });
+    builder.querySelector("[data-build-cancel]")?.addEventListener("click", () => {
+      builder.remove();
+      card.classList.remove("is-building");
+      card.querySelector(".tt-main")?.removeAttribute("hidden");
+    });
+    builder.querySelector("[data-build-send]")?.addEventListener("click", () => {
+      const pick = (set) => [...set].map((id) => ({kind: builder.querySelector(`.tt-pick[data-pick-id="${CSS.escape(id)}"]`)?.dataset.pickKind || "player", id}));
+      send(offer, "make_offer", {send: pick(draft.send), receive: pick(draft.receive)}).catch((error) => g("showToast")?.(error.message || "Could not reach that team.", true));
+    });
+  }
+
+  // ---------------------------------------------------------------- calls (TALKS-YOU-CALL)
+  function callButton(detail) {
+    const team = detail?.team?.abbrev;
+    const id = detail?.player_id ?? detail?.id;
+    if (!team || !id || detail.is_prospect || !g("userTeam") || team === g("userTeam")()) return "";
+    return `<button type="button" class="ui-command tt-call-open" data-trade-call="${attr(id)}" data-trade-call-team="${attr(team)}" title="Call ${attr(team)} about ${attr(detail.name || "him")}">Call ${esc(team)}</button>`;
+  }
+
+  function teamCallButton(team) {
+    if (!team || !g("userTeam") || team === g("userTeam")()) return "";
+    return `<button type="button" class="team-front-office-button tt-call-team" data-trade-call-menu="${attr(team)}" title="Call ${attr(team)} about a player">Call</button>`;
+  }
+
+  async function placeCall(playerId, team) {
+    if (busy || !playerId) return;
+    busy = true;
+    let result;
+    try {
+      result = await action("trade_call", {...savePayload(), player_id: playerId, team});
+    } finally {
+      busy = false;
+    }
+    const remaining = result.offers || {offer_count: 0, offers: []};
+    state.data.offers = remaining;
+    state.data.dashboardOffers = remaining;
+    globalThis.CardBoard?.updateOfferCount(Number(remaining.offer_count ?? (remaining.offers || []).length));
+    if (result.status === "over") {
+      const last = [...(result.talk?.thread || [])].reverse().find((line) => line.who === "them");
+      g("showToast")?.(`${team || result.talk?.partner_abbrev || "They"}: ${last?.text || "Not available."}`, true);
+      document.querySelectorAll(`.tt-call-menu [data-trade-call="${CSS.escape(playerId)}"]`).forEach((chip) => { chip.disabled = true; });
+      return result;
+    }
+    closeCallMenu();
+    if (state.modal?.kind === "tradeOffers") showInbox(remaining);
+    else await g("openTradeOffersModal")?.();
+    const card = document.querySelector(`.trade-talk[data-talk-id="${CSS.escape(result.proposal_id || "")}"]`);
+    card?.scrollIntoView?.({block: "nearest"});
+    card?.classList.add("is-fresh");
+    return result;
+  }
+
+  function closeCallMenu() {
+    document.querySelectorAll(".tt-call-menu").forEach((menu) => menu.remove());
+  }
+
+  async function openCallMenu(btn) {
+    const team = btn.dataset.tradeCallMenu;
+    if (document.querySelector(`.tt-call-menu[data-team="${CSS.escape(team)}"]`)) return closeCallMenu();
+    closeCallMenu();
+    const assets = await teamAssets(team);
+    const players = (assets.players || []).slice(0, 18);
+    const box = btn.getBoundingClientRect();
+    const menu = document.createElement("div");
+    menu.className = "tt-call-menu";
+    menu.dataset.team = team;
+    menu.setAttribute("role", "menu");
+    menu.innerHTML = `<header>${logo(team)}<strong>Call ${esc(team)} about</strong></header><div class="tt-picks">${players.map((p) => chipMarkup(p).replace('class="tt-pick', `data-trade-call="${attr(p.id)}" data-trade-call-team="${attr(team)}" class="tt-pick`)).join("")}</div>`;
+    menu.style.top = `${Math.round(box.bottom + 6)}px`;
+    menu.style.left = `${Math.round(Math.max(8, Math.min(box.left, window.innerWidth - 440)))}px`;
+    document.body.appendChild(menu);
+  }
+
+  document.addEventListener?.("click", (event) => {
+    const call = event.target.closest?.("[data-trade-call]");
+    if (call) {
+      event.preventDefault();
+      placeCall(call.dataset.tradeCall, call.dataset.tradeCallTeam).catch((error) => g("showToast")?.(error.message || "Could not reach that team.", true));
+      return;
+    }
+    const menuButton = event.target.closest?.("[data-trade-call-menu]");
+    if (menuButton) {
+      event.preventDefault();
+      openCallMenu(menuButton).catch((error) => g("showToast")?.(error.message || "Could not load the roster.", true));
+      return;
+    }
+    if (!event.target.closest?.(".tt-call-menu")) closeCallMenu();
+  });
+  document.addEventListener?.("keydown", (event) => { if (event.key === "Escape") closeCallMenu(); });
+
+  globalThis.TradeTalks = {cardMarkup, wire, send, offMarketMarkup, callButton, teamCallButton, placeCall};
 })();

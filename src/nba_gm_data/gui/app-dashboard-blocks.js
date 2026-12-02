@@ -10,7 +10,7 @@ function rankedBarList(rows) {
     const rankClass = rankValue <= 10 ? "good" : rankValue <= 20 ? "neutral" : "bad";
     return `
       <div class="rank-row rank-${rankClass}">
-        <div class="rank-label"><span>${escapeHtml(label)}</span><strong>${escapeHtml(rankText)}</strong><em>${Number(value || 0).toFixed(1)}</em></div>
+        <div class="rank-label"><span>${escapeHtml(label)}</span><strong>${escapeHtml(rankText)}</strong><em>${TeamRating.format(value)}</em></div>
         <div class="meter"><span style="width:${pctValue}%"></span></div>
       </div>`;
   }).join("")}</div>`;
@@ -36,7 +36,7 @@ function teamIdentityRankBlock(dash) {
         ${logo ? `<img src="${escapeAttr(logo)}" alt="" aria-hidden="true" />` : ""}
         <div>
           <h3><select id="dashboardTeamSelect" aria-label="Dashboard team">${dashboardTeamOptions(selected)}</select> Identity</h3>
-          ${record ? `<small>${escapeHtml(record)}</small>` : ""}
+          ${record || dash.team_place ? `<small>${escapeHtml(record)}${record && dash.team_place ? " · " : ""}${dash.team_place ? `<span class="identity-place is-${escapeAttr(teamPlaceTone(dash.team_place) || "even")}" title="${escapeAttr(teamPlaceTitle(dash.team_place))}">Place to play: ${escapeHtml(dash.team_place.word)}</span>` : ""}</small>` : ""}
         </div>
       </div>
       ${selected !== userTeam() ? `<button type="button" class="identity-reset-button" data-dashboard-team-reset title="Return to ${escapeAttr(userTeam())}" aria-label="Return to ${escapeAttr(userTeam())}">Reset</button>` : ""}

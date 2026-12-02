@@ -32,14 +32,17 @@ OWNER_HABITS = {"tax_averse", "spends_tax"}   # the owner's spending: stays with
 
 # The real decision-maker of each team and the season he took charge (start year). From the research file's
 # "decision_maker" lines; Pat Riley's 1995 from the design's sourced reference (Hoops Rumors longest-tenured list).
+# Koby Altman (Cleveland GM from June 2017, president 2022), Lawrence Frank (Clippers, head of basketball operations
+# from August 2017) and Tim Connelly (Minnesota, May 2022): Basketball-Reference executives pages and Hoops Rumors'
+# longest-tenured list (data/research/front_office_current_tenures_2026.csv, OWNER-FOLLOWUPS).
 # None: the research names him but not the year; treated as an established regime of DEFAULT_TENURE seasons.
 REAL_GMS: dict[str, tuple[str, int | None]] = {
     "ATL": ("Onsi Saleh", 2025), "BOS": ("Brad Stevens", 2021), "BKN": ("Sean Marks", 2016),
-    "CHA": ("Jeff Peterson", 2024), "CHI": ("Bryson Graham", 2026), "CLE": ("Koby Altman", None),
+    "CHA": ("Jeff Peterson", 2024), "CHI": ("Bryson Graham", 2026), "CLE": ("Koby Altman", 2017),
     "DAL": ("Masai Ujiri", 2026), "DEN": ("Ben Tenzer", 2025), "DET": ("Trajan Langdon", 2024),
     "GSW": ("Mike Dunleavy Jr.", 2023), "HOU": ("Rafael Stone", 2020), "IND": ("Chad Buchanan", 2017),
-    "LAC": ("Lawrence Frank", None), "LAL": ("Rob Pelinka", 2017), "MEM": ("Zach Kleiman", 2019),
-    "MIA": ("Pat Riley", 1995), "MIL": ("Jon Horst", 2017), "MIN": ("Tim Connelly", None),
+    "LAC": ("Lawrence Frank", 2017), "LAL": ("Rob Pelinka", 2017), "MEM": ("Zach Kleiman", 2019),
+    "MIA": ("Pat Riley", 1995), "MIL": ("Jon Horst", 2017), "MIN": ("Tim Connelly", 2022),
     "NOP": ("Joe Dumars", 2025), "NYK": ("Leon Rose", 2020), "OKC": ("Sam Presti", 2007),
     "ORL": ("Anthony Parker", 2023), "PHI": ("Mike Gansey", 2026), "PHX": ("Brian Gregory", 2025),
     "POR": ("Joe Cronin", 2021), "SAC": ("Scott Perry", 2025), "SAS": ("Brian Wright", 2019),
@@ -50,9 +53,14 @@ POOL_SIZE = 10                 # available candidates kept in the pool
 SECOND_CHANCE_WAIT = 1         # seasons a fired general manager sits out before teams consider him
 
 # Summer firing chance by the blended win gap (wins per 82 against the adjusted expectation; this season half, the
-# two before a quarter each). Gentler than coaches' (coach_review.SUMMER_CHANCES). Tuned so about four to six jobs
-# change a season across the league (scripts/probe_gm_turnover.py).
-FIRING_CHANCES = ((-12.0, 0.75), (-7.0, 0.58), (-3.0, 0.40), (2.0, 0.17), (999.0, 0.05))
+# two before a quarter each). Gentler than coaches' (coach_review.SUMMER_CHANCES). Scaled by the seasons in the job
+# (TENURE_FACTOR): owners rarely move in a general manager's second or third season, judge hardest in his fourth to
+# sixth, and a ten-year man is no safer than anyone else unless he won a title there. Calibrated, with the in-season
+# firings below, against real changes of the top basketball decision-maker 2006-07 to 2024-25 (OWNER-FOLLOWUPS,
+# data/research/front_office_changes_2006_2026.csv; scripts/probe_gm_turnover.py): about 4.8 jobs change a season,
+# 1.5 of them in season, tenures at exit median 4 (middle half 3 to 7), 7% after one season, 17% after ten or more.
+FIRING_CHANCES = ((-12.0, 0.57), (-7.0, 0.44), (-3.0, 0.30), (2.0, 0.13), (999.0, 0.037))
+TENURE_FACTOR = {1: 0.15, 2: 0.25, 3: 0.5, 4: 1.3, 5: 1.3, 6: 1.3, 7: 1.1, 8: 1.1, 9: 1.1}   # 10+: 1.0
 RETIRE_BASE, RETIRE_PER_YEAR_OVER_12 = 0.02, 0.008
 
 
@@ -131,6 +139,8 @@ def ensure_general_managers(save: dict[str, Any], canonical: dict[str, Any]) -> 
     people[USER_PERSON_ID] = user_person(save, season)
     if user_team:
         teams[user_team] = USER_PERSON_ID
+        from .owner import START_METER
+        save.setdefault("owner_confidence", {})[user_team] = START_METER   # a new save is a new job: the honeymoon
     value = {"version": 1, "teams": teams, "people": people, "changes": [], "reviewed": [], "seed": seed}
     save[STORE] = value
     refill_pool(save, season)
@@ -249,12 +259,7 @@ def firing_chance(gap: float, *, seasons: int, titles_here: int, since_title: in
         return 0.0 if gap > -12 else chance * 0.1     # a long-serving champion: close to unfireable
     if titles_here:
         chance *= 0.25 if (since_title is not None and since_title <= 4) else 0.5
-    if seasons <= 1:
-        chance *= 0.15                                 # a first season is almost always allowed to finish
-    elif seasons == 2:
-        chance *= 0.55
-    elif seasons >= 10:
-        chance *= 0.6
+    chance *= TENURE_FACTOR.get(max(1, seasons), 1.0)
     if second_poor:
         chance *= 1.35
     return min(0.8, chance)
@@ -383,7 +388,7 @@ def _firing_reason(row: dict[str, Any], gap: float, second_poor: bool, seasons: 
         return text
     if gap <= -3:
         return f"{record}, after seasons below what the roster was expected to do"
-    return f"{record}; the owner wanted a new direction after {seasons} seasons"
+    return f"{record}; the owner wanted a new direction after {seasons} season{'s' if seasons != 1 else ''}"
 
 
 def _leave(save: dict[str, Any], team_id: str, person: dict[str, Any], how: str, reason: str, season: int,
@@ -429,11 +434,22 @@ def fill_job(save: dict[str, Any], team_id: str, season: int, today: str, seed: 
     return chosen
 
 
+def first_season(today: str, season: int) -> int:
+    """The start year of a new hire's first season: hired during the regular season (October to mid-April), the season
+    under way (it counts); after it (mid-April to September), the next season. From the date, since the save's
+    season label changes in October."""
+    try:
+        year, month, day = int(today[:4]), int(today[5:7]), int(today[8:10])
+    except (TypeError, ValueError):
+        return season + 1 if str(today)[5:7] >= "04" else season
+    return year - 1 if month <= 3 or (month == 4 and day <= 15) else year
+
+
 def hire(save: dict[str, Any], team_id: str, person: dict[str, Any], season: int, today: str) -> None:
     value = save[STORE]
     person["status"] = "employed"
     person["team_id"] = team_id
-    person["since"] = season + 1 if today[5:7] >= "04" else season   # hired in the summer: next season is his first
+    person["since"] = first_season(today, season)
     person["hired_on"] = today
     person.setdefault("jobs", []).append({"team_id": team_id, "from": person["since"], "to": None, "how": None})
     value["teams"][team_id] = person["id"]
@@ -541,6 +557,90 @@ def update_hot_seats(canonical: dict[str, Any], save: dict[str, Any], today: str
             seats[team_id] = {"since": today, "person_id": pid}
         seats[team_id].update(level=level, style=style, gap=round(gap, 1))
     return seats
+
+
+# In-season firings (OWNER-FOLLOWUPS, user 2026-12-01: "rare in-season firings, at a realistic rate"). Checked with the
+# hot seats, once a month from December to April (never in the playoffs or on deadline day). Two kinds, as in real life:
+# a general manager on the hot seat whose season is collapsing (Dell Demps, Ernie Grunfeld, Nico Harrison), and a rare
+# change that is not about this season's record (a new owner, a clash with ownership: Neil Olshey, Sam Hinkie).
+# Calibrated against real changes of the top basketball decision-maker since 2006 (data/research/front_office_changes_
+# 2006_2026.csv; report in docs/agents/tasks/owner-followups.md).
+# Real in-season changes: about 1.5 a season (30% of all), 7 in November-December, 2 in January, 6 in February, 5 in
+# March and 10 in the last weeks of the regular season (April). A check on the 1st looks back on the month before.
+MIDSEASON_MONTH_WEIGHT = {"12": 0.6, "01": 0.8, "02": 0.6, "03": 1.0, "04": 1.8}
+MIDSEASON_HOT_CHANCE = 0.085      # per monthly check, at full hot-seat pressure (level 1.0); scaled by the level
+MIDSEASON_ANY_CHANCE = 0.0055    # per monthly check, any general manager past his first season whose team is not
+MIDSEASON_ANY_MAX_GAP = 3.0       # beating its forecast by more than this (wins per 82): a new direction from above
+
+
+def midseason_firings(canonical: dict[str, Any], save: dict[str, Any], today: str, seed: int) -> list[dict[str, Any]]:
+    """Monthly, in the regular season, after update_hot_seats: the rare in-season firing of an AI general manager. The
+    job is filled at once (an interim from the pool, as real teams name one) unless the user, between jobs, is
+    offered it."""
+    value = store(save)
+    month = str(today)[5:7]
+    if value is None or month not in MIDSEASON_MONTH_WEIGHT:
+        return []
+    from .owner import _deadline_day
+    if _deadline_day(save, today):
+        return []
+    season_label = str((save.get("meta") or {}).get("season") or "")
+    checked = value.setdefault("midseason_checked", [])
+    key = f"{season_label}:{today[:7]}"
+    if key in checked:
+        return []
+    checked.append(key)
+    value["midseason_checked"] = checked[-12:]
+    from .save import add_news, human_controlled_team_ids
+    season = _season_start(save)
+    humans = human_controlled_team_ids(save)
+    seats = value.get("hot_seats") or {}
+    records = save.get("team_records") or {}
+    weight = MIDSEASON_MONTH_WEIGHT[month]
+    expectations = (save.get("staff_preseason_expectations") or {}).get(season_label) or {}
+    from .coach_review import lost_wins_by_team, team_review
+    lost = lost_wins_by_team(save)
+    changes = []
+    for team_id, pid in sorted(value["teams"].items()):
+        person = value["people"].get(pid) or {}
+        if team_id in humans or pid == USER_PERSON_ID or seasons_in_job(person, season) < 2:
+            continue
+        seat = pressure_for(save, team_id)
+        level = float(seat.get("level") or 0.0) if seat else 0.0
+        review = team_review(canonical, save, team_id, float(expectations[team_id]), lost) \
+            if team_id in expectations else None
+        calm = review is None or float(review.get("gap") or 0.0) <= MIDSEASON_ANY_MAX_GAP
+        chance = weight * ((MIDSEASON_ANY_CHANCE if calm else 0.0) + MIDSEASON_HOT_CHANCE * level)
+        rng = random.Random(f"{value.get('seed')}:{season_label}:{today[:7]}:{team_id}:{pid}:gm-midseason-v1")
+        if rng.random() >= chance:
+            continue
+        record = records.get(team_id) or {}
+        wins, losses = int(record.get("wins") or 0), int(record.get("losses") or 0)
+        if seat:
+            reason = f"{wins}-{losses} in mid-season, {abs(float(seat.get('gap') or 0)):.0f} wins short of expectations"
+        else:
+            reason = f"{wins}-{losses}; the owner wanted a new direction in mid-season"
+        change = _leave(save, team_id, person, "fired", reason, season, today)
+        change["midseason"] = True
+        seats.pop(team_id, None)
+        changes.append(change)
+    if not changes:
+        return []
+    held: set[str] = set()
+    if (save.get("meta") or {}).get("out_of_work"):
+        from .job_market import consider_openings
+        held = set(consider_openings(save, [c["team_id"] for c in changes]))
+    for change in changes:
+        hired = None if change["team_id"] in held else fill_job(save, change["team_id"], season, today, seed)
+        change["hired"] = hired["id"] if hired else None
+        headline = f"{_abbrev(change['team_id'])} fires general manager {change['name']} ({change['reason']})."
+        if hired:
+            headline += f" {hired['name']} takes over ({_known_for(hired)})."
+        add_news(save, "front_office", headline, date_value=today or None)
+        change["headline"] = headline
+    value["changes"].extend(changes)
+    value["changes"] = value["changes"][-120:]
+    return changes
 
 
 def pressure_for(save: dict[str, Any], team_id: str) -> dict[str, Any] | None:

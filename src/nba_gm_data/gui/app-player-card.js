@@ -90,7 +90,7 @@ function playerHeaderFacts(detail) {
   // (same font, size, colours and row spacing), so the header reads as one piece.
   const coach = detail.inputs_profile?.coach || {};
   const seasons = (detail.salary_seasons || []).filter(row => row.salary_millions !== null && Number.isFinite(Number(row.salary_millions)));
-  const row = (label, value, extra = "") => `<div class="player-header-fact"><small>${label}</small><span>${value}${extra}</span></div>`;
+  const row = (label, value, extra = "") => `<div class="player-header-fact is-${label === "Contract" ? "contract" : label === "Offensive role" ? "off" : "def"}"><small>${label}</small><span>${value}${extra}</span></div>`;
   const contract = seasons.length
     ? row("Contract", `${escapeHtml(money(Number(seasons[0].salary_millions)))} × ${seasons.length}`)
     : row("Contract", detail.is_prospect ? "Prospect" : "None");
@@ -298,7 +298,10 @@ function injuryBodyMini(detail) {
 function injuryBodyMapPanel(detail) {
   const map = detail.injury_body_map;
   if (!map?.parts?.length) return `<section class="approved-card-panel injury-body-panel"><header>Injury Outlook</header><p class="player-page-empty">Body map unavailable for this player.</p></section>`;
-  const ranked = [...map.parts].filter(part => part.part !== "illness").sort((a, b) => b.expected_games - a.expected_games).slice(0, 8);
+  // The table lists every body part the figure draws (user, 2026-12-01: quads were on the map but not in the table);
+  // anything the figure cannot draw (illness) goes in the note under it.
+  const drawn = new Set([...Object.keys(INJURY_BODY_SPOTS_REAL.front), ...Object.keys(INJURY_BODY_SPOTS_REAL.back)]);
+  const ranked = [...map.parts].filter(part => drawn.has(part.part)).sort((a, b) => b.expected_games - a.expected_games);
   const scale = Math.max(...ranked.map(part => Math.max(part.expected_games, part.typical_games)), 1);
   const illness = map.parts.find(part => part.part === "illness");
   const rows = ranked.map(part => `<tr class="${part.current ? "is-current" : ""}" title="${escapeAttr(injuryPartTitle(part, map))}"><th scope="row"><i style="background:${part.current ? "rgb(155,16,48)" : injuryRiskColor(Number(part.relative ?? 1))}"></i>${escapeHtml(part.label)}${part.current ? " <b>now</b>" : ""}</th>
@@ -309,12 +312,11 @@ function injuryBodyMapPanel(detail) {
     <div class="injury-body-layout">
       <div class="injury-body-figures">${injuryBodyFigure(map, "front")}${injuryBodyFigure(map, "back")}</div>
       <div class="injury-body-detail">
-        <p class="injury-body-summary">About <b>${map.expected_games_total}</b> games a season expected to be missed to injury, assuming about ${map.minutes_basis} minutes a game. A typical rotation player: ${map.typical_games_total}.</p>
+        <p class="injury-body-summary" title="From the same per-body-part injury model the season simulation uses: age, size, workload, playing style and this player's injury history. Recent injuries to a body part raise its risk; the effect fades over about two years.">About <b>${map.expected_games_total}</b> games a season expected to be missed to injury, assuming about ${map.minutes_basis} minutes a game. A typical rotation player: ${map.typical_games_total}.</p>
         ${current}
         <table class="injury-body-table"><thead><tr><th scope="col">Body part</th><th scope="col">Games a season vs typical</th><th scope="col">Games</th><th scope="col">vs typical</th><th scope="col">Last 3 yrs</th></tr></thead><tbody>${rows}</tbody></table>
         ${illness ? `<p class="injury-body-note">Illness: about ${Number(illness.expected_games).toFixed(1)} games a season.</p>` : ""}
         <div class="injury-body-key" aria-label="Color key"><span><i style="background:${injuryRiskColor(0.6)}"></i>Lower than typical</span><span><i style="background:${injuryRiskColor(1)}"></i>Typical</span><span><i style="background:${injuryRiskColor(1.5)}"></i>Higher</span><span><i style="background:${injuryRiskColor(2.3)}"></i>Much higher</span><span><i style="background:rgb(155,16,48)"></i>Current injury</span><span class="injury-key-size">Bigger spot = more games at stake</span></div>
-        <p class="injury-body-note">From the same per-body-part injury model the season simulation uses: age, size, workload, playing style and this player's injury history. Recent injuries to a body part raise its risk; the effect fades over about two years.</p>
       </div>
     </div></section>`;
 }
@@ -622,30 +624,47 @@ function pc4CoachLayer(profile) {
     </div></section>`;
 }
 
-function inputsProfilePage(profile) {
+// The ratings page is four sub-pages, one tab each, so every bar can be long and readable (user, 2026-12-01):
+// Offense, Defense, Physical (with the coach's usage) and Tendencies. All four are in the page and the chosen one
+// shows; the choice is remembered (state.pc4Page) across players.
+const PC4_PAGES = [["offense", "Offense"], ["defense", "Defense"], ["physical", "Physical"], ["tendencies", "Tendencies"]];
+function inputsProfilePage(profile, chosen = globalThis.state?.pc4Page) {
   const coach = profile.coach || {};
   const [technique, physical, tendencies] = profile.layers;
-  // Round 8: whole groups stay in one column; the passing pairs get their own full-width band so their read and
-  // delivery bars are as long as every other bar.
-  const left = technique.groups.filter(group => group.column === 0 && !group.pairs).map(group => pc4Group(group, coach)).join("");
-  const right = technique.groups.filter(group => group.column === 1 && !group.pairs).map(group => pc4Group(group, coach)).join("");
+  const page = PC4_PAGES.some(([key]) => key === chosen) ? chosen : "offense";
+  const named = name => technique.groups.find(group => group.name === name);
+  const some = names => names.map(named).filter(Boolean).map(group => pc4Group(group, coach)).join("");
+  const known = ["Shooting", "Finishing", "Creation & handle", "Post", "Off-ball & screens", "Passing", "Defense", "Rebounding"];
+  // A group the engine adds later still shows: unknown offense-side groups go with Offense, the rest with Defense.
+  const extra = technique.groups.filter(group => !known.includes(group.name) && !group.pairs);
   const passing = technique.groups.filter(group => group.pairs).map(group => {
-    const per = Math.ceil(group.pairs.length / 3);
-    const chunks = [0, 1, 2].map(index => group.pairs.slice(index * per, index * per + per)).filter(chunk => chunk.length);
+    const per = Math.ceil(group.pairs.length / 2);
+    const chunks = [0, 1].map(index => group.pairs.slice(index * per, index * per + per)).filter(chunk => chunk.length);
     return `<div class="pc4-group is-pairs"><h4>${escapeHtml(group.name)}</h4><div class="pc4-pass-cols">${chunks.map(chunk => `<div>${pc4PassingRows(chunk)}</div>`).join("")}</div></div>`;
   }).join("");
-  return `<div class="pc4" data-inputs-profile>
-    <div class="pc4-legend pc4-legend-range">
-      <span><i class="pc4-key whisker"></i>League range</span>
-      <span><i class="pc4-key box"></i>Middle half</span>
-      <span><i class="pc4-key median"></i>Median</span>
-      <span><i class="pc4-key avg"></i>${escapeHtml(profile.position || "Position")} average</span>
-      <span><i class="pc4-key dot"></i>Him</span>
+  const tip = layer => escapeAttr(layer?.subtitle || "");
+  const tabTip = layer => escapeAttr([layer?.title, layer?.subtitle].filter(Boolean).join(": "));
+  const tabs = PC4_PAGES.map(([key, label]) => {
+    const layer = key === "physical" ? physical : key === "tendencies" ? tendencies : technique;
+    return `<button type="button" role="tab" data-pc4-tab="${key}" aria-selected="${key === page}" title="${tabTip(layer)}"><span class="pages-tab-text" data-text="${label}">${label}</span></button>`;
+  }).join("");
+  const sub = (key, inner) => `<section class="pc4-sub-page pc4-sub-${key}" data-pc4-page="${key}" role="tabpanel"${key === page ? "" : " hidden"}>${inner}</section>`;
+  return `<div class="pc4" data-inputs-profile data-pc4-subpages>
+    <div class="pc4-topbar">
+      <div class="pc4-tabs" role="tablist" aria-label="Ratings pages">${tabs}</div>
+      <div class="pc4-legend pc4-legend-range">
+        <span><i class="pc4-key whisker"></i>League range</span>
+        <span><i class="pc4-key box"></i>Middle half</span>
+        <span><i class="pc4-key median"></i>Median</span>
+        <span><i class="pc4-key avg"></i>${escapeHtml(profile.position || "Position")} average</span>
+        <span><i class="pc4-key dot"></i>Him</span>
+      </div>
     </div>
-    <div class="pc4-layers">
-      <section class="pc4-layer">${pc4LayerHeader(1, technique)}<div class="pc4-body"><div class="pc4-cols"><div>${left}</div><div>${right}</div></div>${passing ? `<div class="pc4-pass-band">${passing}</div>` : ""}</div></section>
-      <div class="pc4-stack"><section class="pc4-layer">${pc4LayerHeader(2, physical)}<div class="pc4-body">${physical.groups.map(group => pc4Group({ ...group, note: "" }, coach).replace(/<h4>.*?<\/h4>/, "")).join("")}</div></section>${pc4CoachLayer(profile)}</div>
-      <section class="pc4-layer">${pc4LayerHeader(3, tendencies)}<div class="pc4-body">${tendencies.groups.map(group => pc4Group(group, coach)).join("")}</div></section>
+    <div class="pc4-pages">
+      ${sub("offense", `<div class="pc4-grid"><div>${some(["Shooting", "Finishing"])}</div><div>${some(["Creation & handle", "Post", "Off-ball & screens"])}${extra.map(group => pc4Group(group, coach)).join("")}</div></div>${passing ? `<div class="pc4-pass-band">${passing}</div>` : ""}`)}
+      ${sub("defense", `<div class="pc4-grid pc4-flow">${some(["Defense", "Rebounding"])}</div>`)}
+      ${sub("physical", `<div class="pc4-grid"><section class="pc4-layer"><header><h2>${escapeHtml(physical.title)}<i class="pc4-info" tabindex="0" title="${tip(physical)}" aria-label="${tip(physical)}">i</i></h2></header><div class="pc4-body">${physical.groups.map(group => pc4Group({ ...group, note: "" }, coach).replace(/<h4>.*?<\/h4>/, "")).join("")}</div></section>${pc4CoachLayer(profile)}</div>`)}
+      ${sub("tendencies", `<div class="pc4-grid pc4-tend">${tendencies.groups.map(group => pc4Group(group, coach)).join("")}</div>`)}
     </div></div>`;
 }
 
@@ -654,7 +673,9 @@ function approvedPlayerCardBody(detail, options = {}) {
   const talksReal = Boolean(globalThis.ContractTalks?.realFor?.(detail, options));
   const extension = talksReal ? null : options.extension || null;
   const signing = options.signing || null;
-  const pageOffset = extension || signing || talksReal ? 1 : 0;
+  // A pending rookie-scale or team option on your own player gets a first tab built like the contract talks (option-page.js).
+  const optionItem = talksReal || extension || signing ? null : globalThis.OptionPage?.itemFor?.(detail) || null;
+  const pageOffset = extension || signing || talksReal || optionItem ? 1 : 0;
   const ratings = detail.ratings || options.ratings || {};
   const season = detail.season || {};
   const offenseAxes = [["Shooting", ratings.shooting], ["Spacing", ratings.spacing], ["Creation", ratings.creation], ["Passing", ratings.passing], ["Rim pressure", ratings.rim_pressure], ["Portability", ratings.portability]].filter(([, value]) => detail.is_prospect || value != null);
@@ -671,10 +692,11 @@ function approvedPlayerCardBody(detail, options = {}) {
   const careerShift = careerFirst || prospectCourt ? 1 : 0;
   const court = `<section class="approved-card-panel approved-player-spatial player-overview-court">${spatialHeatmapMarkup(detail.spatial_profile, { compact: true })}</section>`;
   return `<div class="approved-player-card approved-player-pages${detail.is_prospect ? " approved-prospect-pages" : ""}" data-player-pages>
-    <div class="player-page-bar"><span data-player-page-title>${extension ? "Contract Extension" : signing ? freeAgencySigningTitle(signing.player, signing.room) : detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}</span><div class="player-page-nav"><button type="button" class="ui-command" data-player-page-step="-1" aria-label="Previous player card page" title="Previous page">‹</button><button type="button" class="ui-command" data-player-page-step="1" aria-label="Next player card page" title="Next page">›</button><span data-player-page-count aria-live="polite" aria-atomic="true">1/${(extension || talksReal ? 1 : 0) + 2 + (detail.is_prospect ? 0 : 1) + careerShift}</span></div></div>
-    <section class="approved-player-identity player-page-identity"><div class="approved-player-profile-head"><span class="profile-headshot-wrap">${playerHeadshotMarkup(detail, "approved-profile-headshot")}${detail.team?.abbrev && typeof teamLogoSrc === "function" && teamLogoSrc(detail.team.abbrev) ? `<img class="profile-team-badge" src="${escapeAttr(teamLogoSrc(detail.team.abbrev))}" alt="${escapeAttr(detail.team.name || detail.team.abbrev)}" title="${escapeAttr(detail.team.name || detail.team.abbrev)}" />` : ""}</span><div class="approved-profile-name"><h3>${escapeHtml(detail.name || options.name || "Player")}</h3><p>${escapeHtml([detail.position, detail.age != null ? `${detail.age} years` : "", detail.height].filter(Boolean).join(" · "))}${globalThis.ContractTalks?.promiseMark?.(detail.player_id ?? detail.id) || ""}</p><p class="player-draft-details">${escapeHtml(detail.is_prospect ? [detail.college_profile ? detail.source_team : (detail.scouting_profile?.where || detail.source_team), detail.college_profile?.coach ? `Coach ${detail.college_profile.coach}` : "", `${detail.draft_year} draft class`].filter(Boolean).join(" · ") : detail.draft_position ? `${detail.draft_year || 'Draft'} · Pick #${detail.draft_position}` : detail.draft_status==='undrafted' ? `Undrafted${detail.draft_year?` · ${detail.draft_year}`:''}` : detail.draft_year ? `Draft year ${detail.draft_year}` : 'Draft details unavailable')}</p>${detail.reputation && !detail.is_prospect ? `<p class="player-draft-details player-reputation">${escapeHtml(detail.reputation)}</p>` : ""}${detail.mood?.word ? `<p class="player-draft-details player-mood is-${escapeAttr(detail.mood.stage || "content")}">${escapeHtml(detail.mood.reason ? `${detail.mood.word} · ${detail.mood.reason}` : `Mood: ${detail.mood.word}`)}</p>${detail.mood.stage && detail.mood.stage !== "content" ? `<button type="button" class="ui-command player-talk-open" data-pt-open="${escapeAttr(detail.player_id ?? detail.id)}">Talk to him</button>` : ""}` : ""}</div>${playerSummaryRatings(detail)}</div>${typeof playerHeaderFacts === "function" ? playerHeaderFacts(detail) : playerCardEvidence(detail)}${options.actions || ""}</section>
+    <div class="player-page-bar"><span data-player-page-title>${extension ? "Contract Extension" : signing ? freeAgencySigningTitle(signing.player, signing.room) : detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}</span><div class="player-page-nav"><button type="button" class="ui-command" data-player-page-step="-1" aria-label="Previous player card page" title="Previous page">‹</button><button type="button" class="ui-command" data-player-page-step="1" aria-label="Next player card page" title="Next page">›</button><span data-player-page-count aria-live="polite" aria-atomic="true">1/${(extension || talksReal || optionItem ? 1 : 0) + 2 + (detail.is_prospect ? 0 : 1) + careerShift}</span></div></div>
+    <section class="approved-player-identity player-page-identity"><div class="approved-player-profile-head"><span class="profile-headshot-wrap">${playerHeadshotMarkup(detail, "approved-profile-headshot")}${detail.team?.abbrev && typeof teamLogoSrc === "function" && teamLogoSrc(detail.team.abbrev) ? `<img class="profile-team-badge" src="${escapeAttr(teamLogoSrc(detail.team.abbrev))}" alt="${escapeAttr(detail.team.name || detail.team.abbrev)}" title="${escapeAttr(detail.team.name || detail.team.abbrev)}" />` : ""}</span><div class="approved-profile-name"><h3>${escapeHtml(detail.name || options.name || "Player")}</h3><p>${escapeHtml([detail.position, detail.age != null ? `${detail.age} years` : "", detail.height].filter(Boolean).join(" · "))}${globalThis.ContractTalks?.promiseMark?.(detail.player_id ?? detail.id) || ""}</p><p class="player-draft-details">${escapeHtml(detail.is_prospect ? [detail.college_profile ? detail.source_team : (detail.scouting_profile?.where || detail.source_team), detail.college_profile?.coach ? `Coach ${detail.college_profile.coach}` : "", `${detail.draft_year} draft class`].filter(Boolean).join(" · ") : detail.draft_position ? `${detail.draft_year || 'Draft'} · Pick #${detail.draft_position}` : detail.draft_status==='undrafted' ? `Undrafted${detail.draft_year?` · ${detail.draft_year}`:''}` : detail.draft_year ? `Draft year ${detail.draft_year}` : 'Draft details unavailable')}</p>${detail.reputation && !detail.is_prospect ? `<p class="player-draft-details player-reputation">${escapeHtml(detail.reputation)}</p>` : ""}${detail.mood?.word ? `<p class="player-draft-details player-mood is-${escapeAttr(detail.mood.stage || "content")}">${escapeHtml(detail.mood.reason ? `${detail.mood.word} · ${detail.mood.reason}` : `Mood: ${detail.mood.word}`)}</p>${detail.mood.stage && detail.mood.stage !== "content" ? `<button type="button" class="ui-command player-talk-open" data-pt-open="${escapeAttr(detail.player_id ?? detail.id)}">Talk to him</button>` : ""}` : ""}${detail.is_prospect ? "" : `<button type="button" class="ui-command player-compare-open" data-compare-open="${escapeAttr(detail.player_id ?? detail.id)}" title="Put him next to one or two of your players">Compare</button>`}</div>${playerSummaryRatings(detail)}</div>${typeof playerHeaderFacts === "function" ? playerHeaderFacts(detail) : playerCardEvidence(detail)}${options.actions || ""}</section>
     ${extension ? extensionNegotiationPage(extension.room, extension.selectedPlayerId, extension.response, detail, extension.draft) : ""}
     ${talksReal ? `<section class="player-card-page player-card-page--talks" data-player-page="0" data-page-title="Contract talks" aria-label="Contract talks">${globalThis.ContractTalks.pageMarkup(detail, {real: true, signing: options.signing})}</section>` : ""}
+    ${optionItem ? `<section class="player-card-page player-card-page--talks player-card-page--option" data-player-page="0" data-page-title="${escapeAttr(globalThis.OptionPage.label(optionItem))}" aria-label="${escapeAttr(globalThis.OptionPage.label(optionItem))} decision">${globalThis.OptionPage.pageMarkup(detail, optionItem)}</section>` : ""}
     ${signing && !talksReal ? freeAgencySigningPage(signing.room, signing.player) : ""}
     ${careerFirst ? `<section class="player-card-page player-card-page--overview player-card-page--career" data-player-page="${pageOffset}" data-page-title="Career, Contract & Outlook" aria-label="Career statistics, contract and outlook"${signing ? " hidden" : ""}>
       ${globalThis.PlayerCareer.page(detail)}
@@ -711,7 +733,7 @@ if (typeof document !== "undefined" && !globalThis.__rowCardClickWired) {
   });
 }
 
-function wirePlayerCardPages(card, entry) {
+function wirePlayerCardPages(card, entry, initialPage = null) {
   const root = card.querySelector('[data-player-pages]');
   if (!root) return;
   const pages = [...root.querySelectorAll('[data-player-page]')];
@@ -726,6 +748,7 @@ function wirePlayerCardPages(card, entry) {
   };
   card._showPlayerCardPage = showPage;
   globalThis.ContractTalks?.attach?.(root);
+  globalThis.OptionPage?.attach?.(root);
   card._playerCardPageRoot = root;
   // Round 13: the view pills, keys and captions above and below each heat map are exactly as wide as the court drawn
   // (the court keeps its shape inside a wider box), so nothing overhangs the maps.
@@ -757,7 +780,8 @@ function wirePlayerCardPages(card, entry) {
     root.querySelectorAll('.player-overview-court').forEach(node => observer.observe(node));
   }
   if (typeof setTimeout === 'function') setTimeout(fitCourts, 0);
-  showPage(Number.isInteger(entry.page) ? entry.page : 0);
+  const initialIndex = initialPage ? pages.findIndex(page => page.classList.contains(`player-card-page--${initialPage}`)) : -1;
+  showPage(initialIndex >= 0 ? initialIndex : Number.isInteger(entry.page) ? entry.page : 0);
   const updateSeason = (strip, selected) => {
     const career = JSON.parse(strip.dataset.playerCareerOptions || '[]');
     const season = career.find(row=>row.season===selected);
@@ -765,6 +789,15 @@ function wirePlayerCardPages(card, entry) {
   };
   const strip=root.querySelector('[data-player-career-options]');
   if (strip && entry.careerSeason) updateSeason(strip,entry.careerSeason);
+  root.addEventListener('click',event=>{
+    const tab=event.target.closest('[data-pc4-tab]');
+    if (!tab) return;
+    event.preventDefault();
+    const ratings=tab.closest('[data-inputs-profile]');
+    state.pc4Page=tab.dataset.pc4Tab;
+    ratings?.querySelectorAll('[data-pc4-tab]').forEach(button=>button.setAttribute('aria-selected',String(button===tab)));
+    ratings?.querySelectorAll('[data-pc4-page]').forEach(section=>{ section.hidden=section.dataset.pc4Page!==state.pc4Page; });
+  });
   root.addEventListener('click',event=>{
     const choice=event.target.closest('[data-player-career-season]');
     if (!choice) return;
@@ -799,7 +832,7 @@ document.addEventListener('click',event=>{
   });
 });
 
-function clipboardPlayerCardWindows(cardId = null) {
+function clipboardPlayerCardWindows(cardId = null, initialPage = null) {
   const saveId = String(state.currentSave || "");
   return (state.clipboardPlayerCards || []).filter(entry => entry.saveId === saveId && (!cardId || entry.id === cardId)).map(entry => {
     if (entry.kind === "signing") entry.body = signingCardBody(entry.context);
@@ -807,7 +840,7 @@ function clipboardPlayerCardWindows(cardId = null) {
     card.className = `clipboard-player-card${entry.kind === "fantasy" ? " clipboard-player-card--fantasy" : entry.kind === "extension" ? " clipboard-player-card--extension" : entry.kind === "signing" ? " clipboard-player-card--extension clipboard-player-card--signing" : entry.kind === "coach" ? " clipboard-player-card--coach" : ""}`;
     if(entry.kind==="extension") card.dataset.extensionEntryId=entry.id;
     card.innerHTML = entry.body;
-    wirePlayerCardPages(card, entry);
+    wirePlayerCardPages(card, entry, initialPage);
     if (entry.context?.tradeReturn) {
       card.addEventListener("click", event => {
         if (event.target.closest('[data-player-return-trade]')) returnToPlayerTradeContext(entry.context.tradeReturn);
@@ -876,9 +909,9 @@ async function focusOpenExtensionCard(playerId) {
   return Boolean(window.CardBoard?.open(entry.id));
 }
 
-async function openPlayerCardOnClipboard({key, title, body, kind = "player", context = null}) {
+async function openPlayerCardOnClipboard({key, title, body, kind = "player", context = null, initialPage = null}) {
   const playerId = /^(?:dashboard|free-agent|extension):(.+)$/.exec(key)?.[1];
-  if (playerId && await focusOpenExtensionCard(playerId)) return;
+  if (!initialPage && playerId && await focusOpenExtensionCard(playerId)) return;
   closeAllModals();
   const saveId = String(state.currentSave || "");
   if (!saveId) return;
@@ -904,32 +937,33 @@ async function openPlayerCardOnClipboard({key, title, body, kind = "player", con
     await ensureViewData(true);
     render();
   }
-  let descriptor = clipboardPlayerCardWindows(entry.id)[0];
+  let descriptor = clipboardPlayerCardWindows(entry.id, initialPage)[0];
   let opened = descriptor && window.CardBoard?.addCard(descriptor);
   if (!opened) {
     render();
-    descriptor = clipboardPlayerCardWindows(entry.id)[0];
+    descriptor = clipboardPlayerCardWindows(entry.id, initialPage)[0];
     opened = descriptor && window.CardBoard?.addCard(descriptor);
   }
   if (!opened) showToast("Player cards are available on the season card workspace.", true);
   wirePlayerGameScoreCharts();
 }
 
-async function dashboardPlayerCard(playerId) {
-  if (await focusOpenExtensionCard(playerId)) return;
+async function dashboardPlayerCard(playerId, {initialPage = null} = {}) {
+  if (!initialPage && await focusOpenExtensionCard(playerId)) return;
   const tradeReturn = ["tradeRoom", "tradeOffers"].includes(state.modal?.kind) ? {...state.modal, activeTab:state.tradeTab} : null;
   const player = rosterRows(state.data.dashboard || {}).find((row) => String(row.id) === String(playerId));
   const detail = await loadPlayerCardDetail(playerId);
   if (!detail) return;
   // A free agent you can sign is negotiated with wherever you open him.
-  if (!tradeReturn && state.data.freeagency && freeAgencyCandidate(playerId) && signingsOpen()) return openFreeAgentNegotiation(playerId);
+  if (!initialPage && !tradeReturn && state.data.freeagency && freeAgencyCandidate(playerId) && signingsOpen()) return openFreeAgentNegotiation(playerId);
   const returnLabel = tradeReturn?.kind === "tradeOffers" ? "Back to Offers" : tradeReturn?.activeTab === "finder" ? "Back to Trade Finder" : "Back to Trade Builder";
   await openPlayerCardOnClipboard({
     key:`dashboard:${playerId}`,
     title:`${detail.name || player?.name || "Player"} · Player Card`,
     body:approvedPlayerCardBody(detail, {name:player?.name, ratings:player?.display_ratings || player?.ratings,
-      actions:tradeReturn ? `<button type="button" class="ui-command player-page-return" data-player-return-trade>${returnLabel}</button>` : ""}),
+      actions:tradeReturn ? `<button type="button" class="ui-command player-page-return" data-player-return-trade>${returnLabel}</button>` : (globalThis.TradeTalks?.callButton?.(detail) || "")}),
     context:tradeReturn ? {tradeReturn} : null,
+    initialPage,
   });
 }
 
@@ -949,31 +983,18 @@ async function freeAgentPlayerCard(playerId) {
   });
 }
 
+// Free-agent comparison is the shared one (player-compare.js), with the market's rows added under the player's own.
 function openFreeAgentComparison() {
-  const players = state.freeAgentCompareIds.map(freeAgencyCandidate).filter(Boolean).slice(0, 3);
-  if (players.length < 2) {
+  const ids = state.freeAgentCompareIds.slice(0, 3);
+  if (ids.length < 2) {
     showToast("Select at least two free agents to compare.", true);
     return;
   }
-  const ratingFields = [
-    ["OVR", "overall"], ["Shooting", "shooting"], ["Spacing", "spacing"], ["Creation", "creation"],
-    ["Passing", "passing"], ["Defense", "defense"], ["Rebounding", "rebounding"],
-    ["Rim protection", "rim_deterrence"], ["Athleticism", "athleticism"], ["Basketball IQ", "iq"],
-  ];
-  state.modal = {
-    kind: "freeAgentComparison",
-    title: "Compare Free Agents",
-    subtitle: `${players.length} players · previous-season production and live market context`,
-    body: `<div class="free-agent-comparison" style="--comparison-count:${players.length}">${players.map((player) => `<article class="free-agent-comparison-column">
-      <header><button type="button" data-fa-comparison-card="${escapeAttr(player.id)}">${escapeHtml(player.name)}</button><span>${escapeHtml(player.position || "—")} · age ${escapeHtml(player.age ?? "—")} · ${escapeHtml(player.height || "—")}</span></header>
-      <div class="free-agent-comparison-overview">${playerSummaryRatings(player)}<b>${money(player.ask_millions)} ask</b></div>
-      <div class="free-agent-comparison-market"><span>${escapeHtml(player.offer_count || 0)} active offer${Number(player.offer_count || 0) === 1 ? "" : "s"}</span>${freeAgentOfferSummary(player)}</div>
-      <div class="free-agent-comparison-stats"><span><small>GP</small><b>${escapeHtml(player.games || 0)}</b></span><span><small>MPG</small><b>${draftMetric(player.previous_mpg)}</b></span><span><small>PTS</small><b>${draftMetric(player.ppg)}</b></span><span><small>REB</small><b>${draftMetric(player.rpg)}</b></span><span><small>AST</small><b>${draftMetric(player.apg)}</b></span><span><small>STL</small><b>${draftMetric(player.spg)}</b></span><span><small>BLK</small><b>${draftMetric(player.bpg)}</b></span><span><small>TO</small><b>${draftMetric(player.topg)}</b></span></div>
-      <div class="free-agent-comparison-ratings">${ratingFields.map(([label, key]) => `<div><span>${escapeHtml(label)}</span><i><b style="width:${clampNumber(Number(player.ratings?.[key] || 0), 0, 99)}%"></b></i><strong>${draftMetric(player.ratings?.[key])}</strong></div>`).join("")}</div>
-      ${signingsOpen() ? `<button type="button" class="free-agency-negotiate-button" data-fa-comparison-negotiate="${escapeAttr(player.id)}">Negotiate</button>` : ""}
-    </article>`).join("")}</div>`,
-  };
-  renderModal();
+  const candidate = id => freeAgencyCandidate(id) || {};
+  globalThis.PlayerCompare.open(ids, {extra: [
+    {section: "Market", label: "Asking", tip: "What he is asking for a year.", get: id => (candidate(id).ask_millions != null ? money(candidate(id).ask_millions) : "—")},
+    {section: "Market", label: "Offers so far", get: id => String(candidate(id).offer_count || 0)},
+  ]});
 }
 
 async function submitFreeAgentOffer(playerId = state.selectedFreeAgent) {

@@ -224,6 +224,8 @@ def gather_fa_facts(active: dict[str, Any], save: dict[str, Any], player: dict[s
         "season_minutes": float(stats.get("minutes") or 0.0), "season_games": games, "top_five": projected >= 28.0,
         "morale": dict((save.get("player_morale") or {}).get(player_id) or {}), "agency": agency,
         "relationship": ct.relationship_level(save, team_id, agency["id"]),
+        "place_patience": ct._place_patience(save, team_id),
+        "asked_out": bool(own) and ct._asked_out(save, player_id),   # he asked you for a trade: he won't re-sign
         "relationship_broken": ct.relationship_broken(save, team_id, agency["id"], today),
         "fuse": float(((save.get(ct.BOOK_KEY) or {}).get("fuse") or {}).get(player_id) or 0.0),
         "seed": int((save.get("meta") or {}).get("seed") or 1), "injury_id": None,

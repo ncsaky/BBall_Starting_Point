@@ -1325,7 +1325,7 @@ TRADE_REASON_WORDS = {
     "older_than_team_timeline": "Older than his team's timeline", "negative_contract_value": "Paid above his value",
     "upgradeable_expensive_rotation_slot": "Pricey for his role", "position_surplus": "Crowded position",
     "veteran_surplus_slot": "Veteran at a crowded spot", "health_risk_for_win_now_team": "Injury risk for a contender",
-    "blocked_prospect": "Blocked young player", "gm_listed": "Listed by his GM", "extension_talks_stalled": "Extension talks stalled",
+    "blocked_prospect": "Blocked young player", "gm_listed": "Listed by his GM", "extension_talks_stalled": "Wants out",
     "soft_market_listening": "Team is listening",
 }
 TRADE_CANDIDATE_MIN_OVERALL = 70.0

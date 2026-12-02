@@ -1,0 +1,41 @@
+# Questions for the user (overnight Dec 1-2)
+
+Nothing is blocked on these; each says what was done in the meantime. Answer any you like.
+
+1. **"0.0%" lottery rows.** Some teams show 0.0% at the first pick because of the 3-2-1 lottery's repeat-winner limit.
+   On Nov 26 you said "leave" to showing a reason, so the bug-batch chat changed nothing. Still leave it, or add a small
+   marker with a hover reason ("barred from the top pick by the repeat-winner limit")?
+2. **Difficulty on the start screen** (built). The engine's only difficulty rule hides trade-finder offers that are too
+   lopsided in your favour: Easy allows up to 34 points of value in your favour, Normal 26, Hard 12. That rule only ever
+   ran in the retired text game, so the GUI setting did nothing; it now applies to the GUI's trade finder. Side effect:
+   Normal now hides the most lopsided finder offers, which it didn't before. Keep that, or make Normal exactly as before
+   (then Easy and Normal behave the same in the GUI)?
+3. **Owner feature leftovers** (found by the owner follow-ups chat, not changed):
+   - Settings > Game has no "Owner and job security" on/off switch (the design mentions one; it's only on the new-save
+     screen). Add it?
+   - A season-slideshow story, "Coach on the hot seat", reads every team's owner-confidence number, which never moves for
+     computer teams, so the story never appears. Remove it, or point it at coach reviews?
+4. **Players "in limbo".** Every run's audit reports a few active players who are on no roster, not free agents, not
+   retired and not unsigned draft picks, from the first day of a new save (old data, not from recent work). Want a chat to
+   trace and fix it?
+5. **Four birth dates** in the game's data look like one-digit typos against ESPN (Zach Edey, Nigel Hayes-Davis, Lindy
+   Waters III, Michael Ajayi; the month differs). Fix them from ESPN?
+6. **Analysts' pull on ratings** (built, your "pull both teams towards the analysts"): each analyst-ranked player's value
+   gets the gap to the analysts' order added in full this season and half as much each season after, so his own skills
+   take over again. Keep the halving, hold it longer, or keep it for good?
+7. **Porziņģis:** nobody under 35 can retire in the game, so he returns next season (he misses all of 2026-27 with an
+   illness, as in the real opening-night report). Should a player out a whole season with no return timeline be able to
+   retire early?
+8. **Next task? The computer teams' sense of team strength.** They judge teams with an older hand-weighted player blend,
+   which counts injured players as healthy (Golden State reads 6th with Porziņģis at 37 minutes) and puts the Knicks
+   14th, so they're labelled "exiting" although they play like a top-10 team in Stage 2 games. Proposed: a team-strength
+   estimate built from what Stage 2 actually plays, with injuries counted. Start it?
+9. **Next task? Too few truly bad teams.** Blowouts and margins now match the real league, and contenders give rookies
+   real minutes, but there are still too few 25-win teams: the league's talent evens out over the seasons (the gap between
+   teams shrinks from 5.5 to 4.4 points in four seasons). Proposed: measure where each team's talent comes and goes
+   (draft, growth, aging, trades, free agency) against the real league's spread. Start it?
+10. **Next task? Two Stage 2 drifts still open after tonight.** (a) Offensive rebounds slide after season one (25.4% to
+    25.3%, real league higher): made-up big men now enter the league shaped like real big men (merged), but that isn't
+    what drives the slide; next suspects are drafted players' development and who ends up playing centre. (b) Fewer
+    players reach 34+ minutes in later seasons; a "conditioning follows workload" change was tried and made it worse, so
+    it's in the code but switched off. Start a chat on these?

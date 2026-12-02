@@ -1,6 +1,5 @@
 {
  "BKN": {
-  "offseason": "BKN-offseason.jpg",
   "playoffs": "BKN-playoffs.jpg"
  },
  "BOS": {
@@ -28,7 +27,6 @@
   "offseason": "LAC-offseason.jpg"
  },
  "LAL": {
-  "offseason": "LAL-offseason.jpg",
   "playoffs": "LAL-playoffs.jpg"
  },
  "MEM": {
@@ -36,7 +34,6 @@
   "playoffs": "MEM-playoffs.jpg"
  },
  "MIA": {
-  "offseason": "MIA-offseason.jpg",
   "playoffs": "MIA-playoffs.jpg"
  },
  "MIL": {
@@ -44,9 +41,6 @@
  },
  "NYK": {
   "offseason": "NYK-offseason.jpg"
- },
- "ORL": {
-  "offseason": "ORL-offseason.jpg"
  },
  "PHI": {
   "offseason": "PHI-offseason.jpg",

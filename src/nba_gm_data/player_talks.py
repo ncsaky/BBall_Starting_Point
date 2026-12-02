@@ -69,6 +69,7 @@ CONCERN_ANSWERS = {
     "coach": ("back_coach", "coach_review", "promise_minutes"),
     "contract": ("open_talks", "promise_talks", "not_now"),
     "direction": ("promise_help", "rebuilding"),
+    "teammate": ("promise_minutes", "promise_start"),   # slice 5: talking down a player who asked out over a teammate
 }
 PROMISE_LINES = {
     "starter": "You promised him a starting spot",
@@ -150,6 +151,10 @@ def _opening_line(canonical: Mapping[str, Any], save: Mapping[str, Any], player:
                   row: Mapping[str, Any], today: str) -> str:
     voiced = row.get("voiced") or row.get("concern") or "role"
     if row.get("stage") == "wants_out":
+        if voiced == "teammate" and row.get("teammate"):
+            from .player_people import _teammate_name
+            return (f"I can't play with {_teammate_name(save, row)}. "
+                    f"Trade me by {_long_date(str(row.get('deadline') or today))}.")
         return f"I want to be traded by {_long_date(str(row.get('deadline') or today))}."
     minutes, played = _minutes_now(canonical, save, player["id"])
     expected = expected_minutes(save, player["id"])
@@ -189,6 +194,15 @@ def talk_room(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str
     player_id = str(player_id)
     player = next((p for p in canonical.get("players", []) or [] if str(p.get("id")) == player_id), None)
     row = _row(save, player_id)
+    # Slice 5: a tension or feud with a teammate has its own conversation when his own concerns are quiet or
+    # already answered (his own complaint comes first when both wait).
+    from .teammates import room as feud_room
+    feud = feud_room(canonical, save, player_id)
+    if feud is not None:
+        stage_now = (row or {}).get("stage") or "content"
+        own_waiting = stage_now != "content" and (row or {}).get("answered_stage") != stage_now
+        if stage_now == "content" or (not own_waiting and not feud.get("answered") and stage_now != "wants_out"):
+            return feud
     mood = mood_summary(save, player_id)
     today = str((save.get("state") or {}).get("current_date") or "")[:10]
     if not player or not row or not mood:
@@ -302,6 +316,9 @@ def answer(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str, k
            minutes: int | None = None) -> dict[str, Any]:
     """Apply the user's answer; returns the room afterwards. Raises ValueError for an answer that is not on offer."""
     from .save import human_controlled_team_ids
+    if str(key).startswith("feud_"):              # slice 5: a tension or feud with a teammate
+        from .teammates import answer as feud_answer
+        return feud_answer(canonical, save, player_id, key, minutes)
     room = talk_room(canonical, save, player_id)
     if room.get("status") != "ok" or (room.get("answered") and key not in ("suspend", "dock", "agree")):
         raise ValueError("He has nothing waiting for an answer.")
@@ -382,6 +399,9 @@ def _answer_request(canonical: Mapping[str, Any], save: dict[str, Any], player: 
         _lift(save, pid, row, PROMISE_LIFT)
         row.update(stage="unhappy", months=0, since=today, waiting=promise["id"], answered_stage="unhappy")
         row.pop("deadline", None)
+        if row.get("concern") == "teammate":        # slice 5: the promise also settles the feud a little
+            from .teammates import settle_from_request
+            settle_from_request(save, pid, promise["id"])
         return spec["says"].format(minutes=promise.get("minutes"), date=_long_date(str(promise.get("until"))))
     if key == "refuse":
         row.update(refused=today, answered_stage="wants_out")

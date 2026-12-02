@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from import_espn_player_metadata import build_import, search_player_athlete, search_player_headshot
-from nba_gm_data.ingest import build_players, enrich_player_external_metadata
+from nba_gm_data.ingest import apply_headshot_link_overrides, build_players, enrich_player_external_metadata
 
 
 class EspnPlayerMetadataTests(unittest.TestCase):
@@ -125,6 +125,20 @@ class EspnPlayerMetadataTests(unittest.TestCase):
         self.assertEqual(legacy_row["draft_year"], 2003)
         self.assertEqual(legacy_row["headshot_url_source"], "espn_core_athlete_profile")
         self.assertIn("src_espn_nba_player_profiles", legacy_row["source_ids"])
+
+
+    def test_headshot_link_overrides_fill_missing_real_players_only(self):
+        # Ben Simmons had no ESPN link and so got a made-up face; his link lives in data/overrides/headshot_links_*.json.
+        rows = [
+            {"id": "player_sac-ben-simmons", "headshot_url": None},
+            {"id": "player_chi-buddy-hield", "headshot_url": "https://example.test/own.png"},
+            {"id": "player_not-in-the-file", "headshot_url": None},
+        ]
+        apply_headshot_link_overrides(rows, ROOT)
+        self.assertEqual(rows[0]["headshot_url"], "https://a.espncdn.com/i/headshots/nba/players/full/3907387.png")
+        self.assertEqual(rows[0]["espn_player_id"], "3907387")
+        self.assertEqual(rows[1]["headshot_url"], "https://example.test/own.png")
+        self.assertIsNone(rows[2]["headshot_url"])
 
 
 if __name__ == "__main__":

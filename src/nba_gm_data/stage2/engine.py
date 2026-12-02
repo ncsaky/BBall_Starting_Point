@@ -20,6 +20,7 @@ from typing import Any
 
 from .cards import EMPTY_ID, card_for, empty_card, flat_for_player, generic_flat, means_for
 from .coach import Coach, roles_for
+from .playoffs import playoff_loop
 from .game import LOOP, Game, TeamState, box_lines, team_line
 from .schemes import scheme_for
 
@@ -281,6 +282,8 @@ def play_stage2_game(context: dict[str, Any], game: dict[str, Any], home_team: d
             reserves[side] = [item for item in available_reserves(context, team, game_id, game_date)
                               if item["player"]["id"] not in used]
     edge = playoff_coach_edge(game, coach_by_team.get(home_team["id"]), coach_by_team.get(away_team["id"]))
+    if str(game.get("phase") or "") in PLAYOFF_PHASES:
+        loop = playoff_loop(loop)   # the play-in and playoffs' own game (stage2.playoffs)
     home, hp, hi = _team_state(context, home_team, home_players, starters, coach_by_team.get(home_team["id"]), home_ctx, True,
                                league, away_ctx, loop, reserves["home"],
                                random.Random(f"{seed}:{game_id}:{mode}:stage2-coach:{home_team['id']}"), edge)

@@ -12,19 +12,25 @@ full detail; this page is the short version to come back to. Update it when a ch
   earlier stay on the first engine, so start a new save to play it. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
-## 1. Working right now (overnight Dec 1-2; plan `tasks/overnight-2026-12-02.md`)
+## 1. Working right now (overnight Dec 1-2; plan `tasks/overnight-2026-12-02.md`, questions `tasks/overnight-questions-2026-12-02.md`)
 
-| What | State |
+Merged overnight, in three combined merges (each with the full suite on GitHub, 0 failures at the end: 3,392 tests):
+- Stage 2: MVP vote (injuries were already right); fewer close games (blowouts and margins now match the real league);
+  contenders give rookies real minutes; made-up big men shaped like real big men (the minutes change ships off);
+  playoff games play like playoffs (slower, fewer assists, more fouls) for everyone.
+- Ratings: pulled toward the analysts (Brunson, Towns, Anunoby, Banchero, Wagner up; Suggs down); champion rule removed.
+- Trade talks parts 3-4: you call teams, counter inside a talk, teams call back.
+- Players as people parts 5-7: teammate feuds, each team's name as a place to play, AI teams' players asking out.
+- Owner follow-ups: press conferences out, meter renamed Job Security (starts at 66), GM start years, in-season firings.
+- Beta helpers: difficulty on the start screen, "report a problem", save backups with restore.
+- Small bug batch; Codex UI round 1; both UI passes on your playtest notes; arena photos without banners; 69 real
+  headshots (Ben Simmons included).
+
+| Still going | State |
 |---|---|
-| Stage 2: MVP vote; injuries (already right) | Done, suite passed; merging overnight |
-| Trade talks part 3: you call AI teams, counter inside a talk | Done; merging overnight. Then: AI teams call back across days |
-| Owner follow-ups: press conferences out, meter relabelled, GM start years, in-season firings | Suite passed; eight-season checks running |
-| Stage 2: squeezed league (blowouts fixed) | Season checks running; then young players' minutes on bad teams |
-| Players as people part 5 (teammates), parts 6-7 (name as a place to play; AI teams' players) | Building |
-| Stage 2: made-up big men and later-season minutes; memory growth and Stage 2's own win forecast | Building |
-| Small bug batch (second-apron extension check, draft duplicate gap, 0.0% lottery reason, offer count, departure reasons, missing tests) | Building |
-| Beta helpers: difficulty on the start screen, "report a problem", save backups | Building |
-| Codex UI notes (your playtest on port 8770) | Waiting on your notes |
+| Stage 2 memory growth and its own win forecast | Code done, suite passes; waiting on the last season run before merging |
+| Made-up big men: one more comparison run | Merged; the chat adds a second seed's numbers to its report |
+| Codex UI round 2 | Waiting on your notes |
 | Team fit later steps | With you in its chat |
 
 ## 2. Waiting on you

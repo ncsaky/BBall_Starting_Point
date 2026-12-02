@@ -781,7 +781,7 @@ function updateTeamSignalsDuringSimulation(identity) {
       bar.style.setProperty("background-color", color, "important");
     }
     if (rankLabel) rankLabel.textContent = `#${rank}/${count}`;
-    row.title = `${Number(metrics[key] || 0).toFixed(1)} team rating · ranked ${rank} of ${count}`;
+    row.title = `${TeamRating.format(metrics[key])} team rating · ranked ${rank} of ${count}`;
   }
   state.data.dashboard ||= {};
   state.data.dashboard.team_identity = identity;

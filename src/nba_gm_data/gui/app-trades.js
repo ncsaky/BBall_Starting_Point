@@ -89,7 +89,7 @@ function tradeSalaryGauge(flow, {bars = true} = {}) {
   const mark = flow.tone === "good" ? "✓" : flow.tone === "bad" ? "✕" : "";
   return `<div class="tr-salary" title="${escapeAttr(detail)}">
     <div class="tr-salary-line"><span>Payroll</span><strong>${money(flow.payroll)}${flow.after !== null && (flow.out || flow.incoming) ? ` <em>→</em> ${money(flow.after)}` : ""}</strong>
-      ${flow.out ? `<span class="tr-salary-out" title="This season's salary going out in this deal">Sends <b>${money(flow.out)}</b></span>` : ""}<span class="tr-salary-status${flow.tone ? ` is-${flow.tone}` : ""}">${mark ? `<b aria-hidden="true">${mark}</b>` : ""}${escapeHtml(flow.status || room)}</span></div>
+      ${flow.out ? `<span class="tr-salary-out" title="This season's salary going out in this deal">Sends <b>${money(flow.out)}</b></span>` : ""}<span class="tr-salary-status${flow.tone ? ` is-${flow.tone}` : ""}" title="${escapeAttr(globalThis.ExceptionHelp?.salaryMatch(flow) || "")}">${mark ? `<b aria-hidden="true">${mark}</b>` : ""}${escapeHtml(flow.status || room)}</span></div>
     ${bars ? `<div class="tr-salary-bars" role="img" aria-label="${escapeAttr(detail)}">
       <div class="tr-salary-bar is-before"><i class="tr-kept" style="width:${pct(kept)}"></i>${flow.out ? `<i class="tr-out" style="width:${pct(flow.out)}" title="${escapeAttr(`Sends ${money(flow.out)}`)}"></i>` : ""}</div>
       <div class="tr-salary-bar is-after"><i class="tr-kept" style="width:${pct(kept)}"></i>${flow.incoming ? `<i class="tr-in" style="width:${pct(flow.incoming)}" title="${escapeAttr(`Takes back ${money(flow.incoming)}`)}"></i>` : ""}</div>
@@ -117,12 +117,15 @@ function tradeDealSide(row, participants, fresh = "", options = {}) {
   const remove = side.startsWith("extra:") ? `<button type="button" class="tr-text-button tr-side-remove" data-trade-remove-team="${escapeAttr(team)}" aria-label="Remove ${escapeAttr(team)} from trade" title="Remove ${escapeAttr(team)}">×</button>` : "";
   const total = selectedTradeValue(selected);
   const colorOf = (index) => TRADE_ASSET_COLORS[index % TRADE_ASSET_COLORS.length];
+  // The shared comparison (player-compare.js): the players in this deal side by side, shown once, on the partner's side.
+  const dealPlayers = participants.flatMap(item => item.selected || []).filter(asset => asset.kind === "player").map(asset => asset.id).slice(0, 3);
+  const compare = side === "to" && dealPlayers.length >= 2 ? `<button type="button" class="tr-text-button tr-side-compare" data-compare-open="${escapeAttr(dealPlayers.join(","))}" title="Put the players in this deal side by side">Compare</button>` : "";
   const tiles = selected.length
     ? selected.map((asset, index) => tradeDealTile(asset, {removeSide: side, routeFrom: multi ? team : "", fresh: fresh === `${side}:${asset.kind}:${asset.id}`, color: colorOf(index)})).join("")
     : options.plain ? `<li class="tr-tiles-empty"><span>Nothing yet. Tick players or picks in ${escapeHtml(team)}'s list.</span></li>`
     : `<li class="tr-tiles-empty"><button type="button" class="tr-text-button" data-trade-roster-side="${escapeAttr(side)}" data-trade-view="pick">Choose from ${escapeHtml(team)}'s list</button></li>`;
   return `<section class="tr-side${state.tradeRosterSide === side ? " is-picking" : ""}" data-tr-side="${escapeAttr(side)}" ${teamBrandStyle(team)}>
-    <header class="tr-side-head">${sideHead}<span class="tr-side-verb">gives</span>${selected.length ? tradeSideTotalBar(selected, total, participants, colorOf, team) : ""}${remove}</header>
+    <header class="tr-side-head">${sideHead}<span class="tr-side-verb">gives</span>${selected.length ? tradeSideTotalBar(selected, total, participants, colorOf, team) : ""}${compare}${remove}</header>
     <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}" aria-label="${escapeAttr(team)} gives">${selected.length ? `<li class="tr-tiles-head" aria-hidden="true"><span></span><span>Player</span>${participants.length > 2 ? "<span>To</span>" : ""}<span>Roles</span><span>Value</span><span>OVR</span><span>Contract</span>${remove || side ? "<span></span>" : ""}</li>` : ""}${tiles}</ul>
     ${tradeSalaryGauge(flow, {bars: false})}
     ${globalThis.ContractTalks?.promiseWarningMarkup?.(selected, participants.map(item => item.selected)) || ""}
@@ -678,7 +681,9 @@ function tradeEffectData(team) {
   const row = (impact.data?.teams || []).find(item => item.abbrev === team);
   if (!row) return {wait: `<p class="tr-effect-wait">No ratings for ${escapeHtml(team)}.</p>`};
   const ratings = TRADE_EFFECT_RATINGS.map(([id, label, main]) => {
-    const before = Number(row.before.metrics?.[id]), after = Number(row.after.metrics?.[id]);
+    // The four headline ratings are shown on the shared 25-99 team scale (team-rating.js); the rest stay as the engine has them.
+    const shown = (value) => main ? TeamRating.display(value) : Number(value);
+    const before = shown(row.before.metrics?.[id]), after = shown(row.after.metrics?.[id]);
     if (!Number.isFinite(before) || !Number.isFinite(after)) return null;
     const rankBefore = Number(row.before.ranks?.[id]) || 0, rankAfter = Number(row.after.ranks?.[id]) || 0;
     return {id, label, main: Boolean(main), before, after, change: Math.round((after - before) * 10) / 10, rankBefore, rankAfter, moved: rankAfter && rankBefore ? rankBefore - rankAfter : 0};

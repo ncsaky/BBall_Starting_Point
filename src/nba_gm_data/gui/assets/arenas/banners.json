@@ -325,7 +325,6 @@
     0.56
    ]
   },
-  "BKN-offseason.jpg": null,
   "BKN-playoffs.jpg": {
    "clear": [
     0.42,
@@ -351,7 +350,12 @@
     0.62
    ]
   },
-  "CHA.jpg": null,
+  "CHA.jpg": {
+   "clear": [
+    0.42,
+    0.58
+   ]
+  },
   "CHI-offseason.jpg": {
    "clear": [
     0.43,
@@ -364,7 +368,12 @@
     0.6
    ]
   },
-  "CHI.jpg": null,
+  "CHI.jpg": {
+   "clear": [
+    0.43,
+    0.6
+   ]
+  },
   "CLE-offseason.jpg": null,
   "CLE.jpg": {
    "clear": [
@@ -439,14 +448,18 @@
     0.58
    ]
   },
-  "LAL-offseason.jpg": null,
   "LAL-playoffs.jpg": {
    "clear": [
     0.37,
     0.66
    ]
   },
-  "LAL.jpg": null,
+  "LAL.jpg": {
+   "clear": [
+    0.37,
+    0.67
+   ]
+  },
   "MEM-offseason.jpg": {
    "clear": [
     0.42,
@@ -465,7 +478,6 @@
     0.58
    ]
   },
-  "MIA-offseason.jpg": null,
   "MIA-playoffs.jpg": {
    "clear": [
     0.38,
@@ -474,7 +486,7 @@
   },
   "MIA.jpg": {
    "clear": [
-    0.36,
+    0.38,
     0.58
    ]
   },
@@ -515,7 +527,6 @@
     0.62
    ]
   },
-  "ORL-offseason.jpg": null,
   "ORL.jpg": {
    "clear": [
     0.38,
@@ -572,18 +583,23 @@
   },
   "SAS-playoffs.jpg": {
    "clear": [
-    0.49,
-    0.7
+    0.51,
+    0.73
    ]
   },
   "SAS.jpg": {
    "clear": [
-    0.33,
-    0.52
+    0.29,
+    0.53
    ]
   },
   "TOR-offseason.jpg": null,
-  "TOR-playoffs.jpg": null,
+  "TOR-playoffs.jpg": {
+   "clear": [
+    0.47,
+    0.63
+   ]
+  },
   "TOR.jpg": {
    "clear": [
     0.47,
@@ -599,8 +615,8 @@
   "WAS-offseason.jpg": null,
   "WAS.jpg": {
    "clear": [
-    0.43,
-    0.58
+    0.52,
+    0.66
    ]
   }
  }

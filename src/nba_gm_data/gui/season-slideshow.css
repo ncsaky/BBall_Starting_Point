@@ -130,11 +130,12 @@
 }
 .ss-table td { border-bottom: 1px solid var(--house-rule, #d5dde3); padding: 3px 6px; vertical-align: middle; text-align: center; }
 .ss-table tbody tr:nth-child(even) td { background: var(--house-row-alt, #eef1f3); }
-.ss-table tbody tr:hover td { background: var(--house-row-hover, #dce8f2); }
+.ss-table:not(:where(.ss-power-rankings .ss-table)) tbody tr:hover td { background: var(--house-row-hover, #dce8f2); }
 .ss-table .ss-num { text-align: center; font-variant-numeric: tabular-nums; }
 .ss-table :is(th, td):is(.ss-left, .ss-player-col) { text-align: left; }
 .ss-table td.ss-player-col { padding-top: 0; padding-bottom: 0; vertical-align: bottom; }
 .ss-table tr.ss-user td { background: var(--house-row-active, #cfe1f1); font-weight: var(--gm-weight-bold); }
+.ss-prospects tr:has([data-ss-prospect]) { cursor: pointer; }
 .ss-table tr.ss-user td:first-child { box-shadow: inset 3px 0 0 var(--house-active-mark, #3d82c5); }
 .ss-table small { display: block; }
 
@@ -196,8 +197,8 @@
 .ss-continuity li { break-inside: avoid; display: grid; grid-template-columns: 62px minmax(100px, 1fr); gap: 8px; align-items: center; min-height: 32px; padding: 1px 6px; background: var(--house-row, #fff); }
 .ss-continuity .ss-logo { width: 16px; height: 16px; }
 .ss-pct small { display: block; color: #52616e; font-size: 10.5px; }
-.ss-compact .ss-table td { padding-top: 2px; padding-bottom: 2px; }
-.ss-compact .ss-logo { width: 16px; height: 16px; }
+.ss-power-rankings .ss-table td { padding-top: 2px; padding-bottom: 2px; }
+.ss-power-rankings .ss-logo { width: 16px; height: 16px; }
 .ss-continuity li:nth-child(even) { background: var(--house-row-alt, #eef1f3); }
 .ss-continuity li:hover { background: var(--house-row-hover, #dce8f2); }
 .ss-continuity li.ss-user { background: var(--house-row-active, #cfe1f1); box-shadow: inset 3px 0 0 var(--house-active-mark, #3d82c5); font-weight: var(--gm-weight-bold); }
@@ -218,7 +219,6 @@
   .ss-allnba ul { grid-template-columns: repeat(3, 1fr); }
   .ss-continuity-cols { grid-template-columns: 1fr; }
   .ss-continuity li { min-height: 26px; grid-template-columns: 64px minmax(140px, 1fr); }
-  .ss-compact { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 760px) {
@@ -236,7 +236,10 @@
 
 /* Last season's leaders: 3 x 3 grid with room between the mini tables; each has a titled header (small capitals,
    a rule under it) and a View all button; View all is one scrolling table. */
-.ss-leader-grid { gap: 22px 30px; }
+.ss-leader-grid { gap: 12px 30px; }
+.ss-leader-cat { display: grid; grid-template-rows: auto 1fr; }
+.ss-leader-cat .ss-table.ss-fixed :is(.ss-left, th:last-child) { white-space: normal; overflow-wrap: anywhere; }
+.ss-leader-cat .ss-table .ss-player-link { max-width: 100%; white-space: normal; }
 .ss-leader-cat .ss-panel-head { margin-bottom: 0; }
 .ss-winners { margin-top: 18px; }
 /* View all: plain grey text, no box. */
@@ -270,8 +273,10 @@ body.unified-terminal-ui .ss-return:hover { background: #2b3a48 !important; }
 .ss-table.ss-fixed { table-layout: fixed; }
 .ss-table.ss-fixed :is(th, td) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-table.ss-fixed tbody tr { height: 30px; }
-.ss-compact .ss-table.ss-fixed tbody tr { height: 32px; }
-.ss-table.ss-fixed td small.ss-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; line-height: 1.25; }
+.ss-power-rankings .ss-table.ss-fixed tbody tr { height: var(--ss-power-row-height, 32px); }
+.ss-power-rankings tr[hidden] { display: none; }
+.ss-card[data-slide="power"] .ss-table.ss-fixed td:last-child { white-space: normal; overflow-wrap: anywhere; }
+.ss-card[data-slide="power"] .ss-table td small { display: block; line-height: 1.25; }
 
 .ss-injury { color: #b23b3b; font-size: 11px; font-weight: var(--gm-weight-bold); white-space: nowrap; }
 /* Header: logo and the team's league rank. */
@@ -324,7 +329,7 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 .ss-tile { background: #fff; min-width: 0; }  /* no border around a player cell (user, 2026-11-24) */
 .ss-tile:hover { background: var(--house-row-hover, #dce8f2); }
 .ss-tile-starter { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 8px 10px; text-align: center; }
-.ss-tile-starter .ss-tile-photo { display: flex; justify-content: center; width: 100%; border-bottom: 1px solid #d5dde3; }
+.ss-tile-starter .ss-tile-photo { display: flex; justify-content: center; width: 100%; }
 .ss-tile-starter .ss-headshot { width: 196px; height: 144px; }
 .ss-tile-pos { position: absolute; top: 6px; left: 8px; font-size: 10px; font-weight: var(--gm-weight-bold); color: #52616e; }
 .ss-tile-name { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; min-width: 0; font-weight: var(--gm-weight-bold); }
@@ -347,7 +352,7 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 .ss-fact-sub { font-size: 12px; color: #3e4d59; }
 
 /* Team profile: two titled panels, the radar and the payroll chart with its numbers underneath. */
-.ss-profile { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: stretch; height: 100%; min-height: 470px; }
+.ss-profile { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; }
 .ss-panel-radar, .ss-panel-payroll { display: flex; flex-direction: column; }
 .ss-panel-radar .ss-radar { flex: 1; justify-content: center; }
 .ss-profile .ss-radar svg { max-height: 450px; }
@@ -362,9 +367,10 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 .ss-contracts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
 .ss-contracts-left { display: grid; gap: 16px; min-width: 0; }
 .ss-bar-list, .ss-bar-groups { list-style: none; margin: 0; padding: 0; }
+.ss-contracts :is(.ss-panel > .ss-bar-list, .ss-bar-group:last-child > .ss-bar-list) > .ss-bar-row:last-child { border-bottom: 0; }
 .ss-bar-group h5 { margin: 10px 0 2px; font-size: 11px; font-weight: var(--gm-weight-bold); color: #3e4d59; }
 .ss-bar-group:first-child h5 { margin-top: 0; }
-.ss-bar-row { display: grid; align-items: center; gap: 8px; min-height: 40px; background: #fff; border-bottom: 1px solid #d5dde3; }
+.ss-bar-row { display: grid; align-items: center; gap: 8px; min-height: 40px; background: #fff; border-bottom: 1px solid var(--g-row-line, #d5dde3); }
 .ss-bar-row:nth-child(even) { background: var(--house-row-alt, #eef1f3); }
 .ss-bar-row:hover { background: var(--house-row-hover, #dce8f2); }
 .ss-ext-row { grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1.25fr); padding: 3px 6px 3px 0; }
@@ -380,11 +386,15 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 .ss-hbar i.ss-hbar-now, .ss-bar-key i.ss-hbar-now { background-color: #9aa6b1; }
 .ss-hbar i.ss-hbar-next, .ss-bar-key i.ss-hbar-next { background-color: #3d82c5; }
 .ss-bar-key { display: inline-flex; gap: 10px; font-size: 10.5px; color: #3e4d59; font-weight: var(--gm-weight-regular); letter-spacing: 0; text-transform: none; }
+.ss-bar-key > span { display: inline-flex; align-items: center; }
+.ss-bar-key .ss-info { margin-left: 5px; }
+.ss-bar-key .ss-info-tip { left: auto; right: 0; max-width: min(310px, 70vw); }
 .ss-bar-key i { display: inline-block; width: 12px; height: 8px; margin-right: 4px; }
 
 @media (max-width: 1100px) {
   .ss-starter-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .ss-contracts, .ss-profile { grid-template-columns: 1fr; }
+  .ss-contracts { grid-template-columns: 1fr; }
+  .ss-profile { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, 470px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .ss-rows-in :is(tbody tr, .ss-continuity li, .ss-tile, .ss-bar-row, .ss-fact) { animation: none !important; }
@@ -432,7 +442,7 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 /* Team profile: the two radars stacked (the panel is tall, not wide), each much larger; the payroll chart fills the
    same width as the table under it. */
 .ss-radar-pair { grid-template-columns: 1fr !important; grid-template-rows: 1fr 1fr; align-items: stretch !important; }
-.ss-radar-pair .ss-radar svg { max-height: 280px !important; height: 100%; width: 100%; }
+.ss-radar-pair .ss-radar svg { max-height: 280px !important; flex: 1; min-height: 0; width: 100%; }
 .ss-payroll-block { display: grid !important; grid-template-columns: max-content; justify-content: center; }
 .ss-payroll-block > .ss-payroll { width: auto !important; height: 300px; }
 .ss-payroll-block > .ss-cap-table { width: 100% !important; min-width: 0; }
@@ -474,16 +484,85 @@ html[data-glass="clear"] .ss-depth-table.is-fields thead tr.ss-depth-fields th {
 .season-slideshow .ss-panel-payroll > .ss-payroll-block { flex: 1 1 auto; min-height: 0; display: flex !important; flex-direction: column; align-items: center; }
 .season-slideshow .ss-panel-payroll .ss-payroll-block > .ss-payroll { flex: 1 1 auto; min-height: 0; height: auto !important; max-height: none !important; display: flex; justify-content: center; }
 .season-slideshow .ss-panel-payroll .ss-payroll-block > .ss-cap-table { flex: none; width: 100% !important; max-width: 420px; }
-.season-slideshow .ss-body:has(.ss-panel-payroll) { overflow: hidden !important; }
 
 /* Final sweep: nothing on a slide under 11px. */
-html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slideshow :is(.ss-view-all, .ss-tile-pos, .ss-depth-name, .sort-label, .ss-clamp, th, .rating-drop) { font-size: var(--gm-size-small) !important; }
+html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slideshow :is(.ss-view-all, .ss-tile-pos, .ss-depth-name, .sort-label, .ss-ranking-note, th, .rating-drop) { font-size: var(--gm-size-small) !important; }
 
 /* Playtest: center outlook headings and their content when space permits.
    Safe alignment keeps the beginning reachable when a slide needs to scroll. */
 .ss-card[data-kind="outlook"] .ss-title-row { justify-content: center; }
 .ss-card[data-kind="outlook"] .ss-body { display: grid; align-content: safe center; }
+.ss-card:is([data-slide="continuity"], [data-slide="contracts"]) .ss-body { align-content: start; }
+.ss-card[data-slide="power"] .ss-body { display: flex; flex-direction: column; gap: 12px; overflow: clip; }
+.ss-power-rankings { flex: none; }
+#seasonSlideshow :is(.ss-power-rankings, .ss-leader-cat, .ss-panel-payroll),
+#seasonSlideshow .ss-contracts .ss-panel:has(.ss-bar-row) { padding-bottom: 0 !important; }
+/* Hidden rows belong to other pages. Let the panel frame finish the visible table. */
+#seasonSlideshow .ss-power-rankings tbody > tr:nth-last-child(1 of :not([hidden])) > td,
+#seasonSlideshow .ss-leader-cat .ss-table tbody > tr:last-child > td,
+#seasonSlideshow .ss-panel-payroll .ss-cap-table tbody > tr:last-child > td { border-bottom: 0 !important; }
+.ss-power-rankings tbody {
+  --g-hover: transparent;
+  --table-row-hover: transparent;
+}
+.ss-power-rankings .ss-table.ss-fixed th { white-space: normal; overflow-wrap: anywhere; }
+.ss-power-pager { display: flex; flex: none; justify-content: center; align-items: center; gap: 12px; margin-top: auto; }
+.ss-power-pager button:disabled { opacity: .45; cursor: default; }
+/* Give the panels a definite height so the charts can shrink around their captions and table. */
+.ss-card[data-slide="team_profile"] .ss-body { grid-template-rows: minmax(470px, 1fr); align-content: start; }
+@media (max-width: 1100px) {
+  .ss-card[data-slide="team_profile"] .ss-body { grid-template-rows: auto; }
+}
 .ss-card[data-kind="outlook"] .ss-legend { justify-content: center; }
+
+.ss-card[data-kind="outlook"] .ss-body:has(.ss-outlook-card-grid) { container: outlook-cards / size; grid-template-rows: minmax(0, 1fr); overflow: clip; }
+#seasonSlideshow .ss-injury-card:has([data-ss-health-player]) { cursor: pointer; }
+#seasonSlideshow .ss-injuries .ss-injury-card:has([data-ss-health-player]):is(:hover, :focus-within) {
+  background-color: var(--g-hover, #dce8f2) !important;
+}
+#seasonSlideshow .ss-outlook-card-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-auto-rows: minmax(0, 1fr);
+}
+/* Keep complete rows of cards when the available space gets smaller. */
+@container outlook-cards (height < 600px) {
+  #seasonSlideshow .ss-outlook-card-grid > .ss-story:nth-child(n+7) { display: none !important; }
+}
+@container outlook-cards (width < 900px) {
+  #seasonSlideshow .ss-outlook-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  #seasonSlideshow .ss-outlook-card-grid > .ss-story:nth-child(n+5) { display: none !important; }
+}
+@container outlook-cards (width < 560px) {
+  #seasonSlideshow .ss-outlook-card-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  #seasonSlideshow .ss-outlook-card-grid > .ss-story:nth-child(n+3) { display: none !important; }
+}
+@container outlook-cards (width < 330px) {
+  #seasonSlideshow .ss-outlook-card-grid .ss-story-rich {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    grid-template-rows: auto auto;
+    align-content: center;
+    gap: 8px !important;
+    padding-inline: 8px !important;
+  }
+  #seasonSlideshow .ss-outlook-card-grid .ss-story-logo { grid-area: 1 / 1; width: 24px; height: 24px; }
+  #seasonSlideshow .ss-outlook-card-grid .ss-story-stat { grid-area: 1 / 2; min-width: 0; }
+  #seasonSlideshow .ss-outlook-card-grid .ss-story-stat b { font-size: 20px; }
+  #seasonSlideshow .ss-outlook-card-grid .ss-story-stat small { max-width: 52px; }
+  #seasonSlideshow .ss-outlook-card-grid .ss-story-body { grid-area: 2 / 1 / 3 / -1; }
+  #seasonSlideshow .ss-outlook-card-grid :is(.ss-story-faces, .ss-injury-card .ss-player) { flex-wrap: wrap; overflow-wrap: anywhere; }
+}
+@container outlook-cards (width < 260px) {
+  #seasonSlideshow .ss-outlook-card-grid > .ss-story:nth-child(n+2) { display: none !important; }
+}
+@container outlook-cards (height < 400px) {
+  #seasonSlideshow .ss-outlook-card-grid > .ss-story:nth-child(n+4) { display: none !important; }
+}
+@container outlook-cards (height < 400px) and (width < 900px) {
+  #seasonSlideshow .ss-outlook-card-grid > .ss-story:nth-child(n+3) { display: none !important; }
+}
+@container outlook-cards (height < 400px) and (width < 560px) {
+  #seasonSlideshow .ss-outlook-card-grid > .ss-story:nth-child(n+2) { display: none !important; }
+}
 
 .ss-leader-heading { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 /* Let the depth chart's card edge finish the table without a second bottom rule. */
@@ -491,3 +570,41 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
 
 /* HALL-OF-FAME: the class of the summer, plaques side by side filling the slide (send-off.css draws them). */
 .ss-hall { display: grid; grid-template-columns: repeat(min(var(--ss-hall-count), 4), minmax(0, 340px)); justify-content: center; align-items: stretch; gap: var(--gm-space-5); height: 100%; box-sizing: border-box; padding: var(--gm-space-2) 0; }
+
+/* Layering (user, 2026-12-01: Settings opened behind the preseason outlook). The sidebar stays live under a slideshow, so
+   anything it opens (Settings, Find a player, a confirm, the command palette, a message) must sit above the slide, not
+   under it. The lottery event makes the whole app inert, but its own pop-ups still need to be on top. */
+body:is(.season-slideshow-open, .lottery-event-open) #modalRoot.modal-root { z-index: 20800; }
+body:is(.season-slideshow-open, .lottery-event-open) .ask-confirm-root { z-index: 20900; }
+body:is(.season-slideshow-open, .lottery-event-open) .command-overlay { z-index: 20850; }
+body:is(.season-slideshow-open, .lottery-event-open) #keySequence { z-index: 20851; }
+body #toast.toast { z-index: 21500; }
+
+/* The title slide that opens a preseason outlook: centred on the slide, your team's mark over the heading. */
+.ss-title-slide { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; }
+.ss-title-slide .ss-title-slide-logo { width: 150px; height: 150px; object-fit: contain; filter: drop-shadow(0 4px 14px rgba(0, 0, 0, .35)); }
+.ss-title-slide h2 { margin: 0; font-size: 56px; line-height: 1.05; letter-spacing: -.02em; font-weight: var(--gm-weight-bold); }
+.ss-title-slide p { margin: 0; font-size: 20px; color: var(--gm-ink-2, #a9b6c2); }
+
+/* Back and Next: the same buttons as the welcome slideshow's footer (progress.css), in place of the two arrows. */
+html body.unified-terminal-ui #seasonSlideshow .ss-actions :is(.ss-skip, .ss-back) {
+  height: 38px !important; padding: 0 var(--gm-space-4) !important; border-radius: var(--gm-radius-pill) !important;
+  background: var(--gm-glass-tile) !important; border: 1px solid rgba(255, 255, 255, .22) !important; box-shadow: none !important;
+  color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font) !important; cursor: pointer;
+}
+html body.unified-terminal-ui #seasonSlideshow .ss-actions :is(.ss-skip, .ss-back):hover:not(:disabled) { background: var(--gm-glass-tile-hover) !important; }
+html body.unified-terminal-ui #seasonSlideshow .ss-actions .ss-back:disabled { opacity: .4; cursor: default; }
+html body.unified-terminal-ui #seasonSlideshow .ss-actions .ss-next {
+  display: inline-flex !important; align-items: center; justify-content: center; min-width: 190px; height: 48px !important; padding: 0 26px !important;
+  border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-button) !important; border: 1px solid rgba(255, 255, 255, .36) !important; box-shadow: none !important;
+  color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-button)/1.15 var(--gm-font) !important; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--gm-motion-quick) var(--gm-ease);
+}
+html body.unified-terminal-ui #seasonSlideshow .ss-actions .ss-next:hover { background: var(--gm-glass-button-hover) !important; }
+html body.unified-terminal-ui #seasonSlideshow .ss-actions :is(.ss-skip, .ss-back, .ss-next):focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 2px; }
+
+/* The Slideshows list: a row for each season, a button for each kind of slideshow in it. */
+.slideshow-menu { display: grid; gap: var(--gm-space-3, 12px); min-width: 0; padding: var(--gm-space-4, 16px) var(--gm-space-5, 20px); }
+.slideshow-menu .slideshow-season { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: var(--gm-space-3, 12px); padding: 0 0 var(--gm-space-3, 12px); border-bottom: 1px solid var(--gm-line-row, rgba(255, 255, 255, .12)); }
+.slideshow-menu .slideshow-season:last-child { border-bottom: 0; padding-bottom: 0; }
+.slideshow-menu .slideshow-season > b { font: var(--gm-weight-bold) var(--gm-size-row, 13px)/1.2 var(--gm-font); color: var(--gm-ink, #fff); }

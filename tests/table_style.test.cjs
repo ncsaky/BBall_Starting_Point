@@ -36,12 +36,13 @@ test('header line is one thick dark bar, headers are bold, the sorted field gets
   assert.match(read('jfresh.css'), /th\[aria-sort="descending"\] > \.sort-label::after/);
 });
 
-test('every slideshow table header sorts on click, and split halves sort as one list', () => {
+test('every slideshow table header sorts on click, and paged power rankings sort as one list', () => {
   const js = read('season-slideshow.js');
   assert.match(js, /<th scope="col"[^`]*data-ss-sort tabindex="0"/);
   assert.match(js, /closest\("\.ss-table th\[data-ss-sort\]"\)/);
-  assert.match(js, /class="ss-two ss-compact" data-ss-split/);
-  assert.match(js, /closest\("\[data-ss-split\]"\)/);
+  // Power rankings are one table paged in place (UI-PLAYTEST-1201), so a sort orders all 30 teams, not one half.
+  assert.match(js, /ss-power-rankings\$\{rowsIn\(\)\}">\$\{table\(columns, slide\.rows \|\| \[\], options\)\}/);
+  assert.match(js, /const rows = \[\.\.\.table\.tBodies\[0\]\.rows\];/);
 });
 
 test('tables without their own sorting get click-to-sort; year-by-year ledgers do not', () => {

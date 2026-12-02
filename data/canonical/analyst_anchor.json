@@ -1,0 +1,632 @@
+{
+ "version": "analyst_anchor_v1_2026_12_02",
+ "fit_version": "impact_value_fit_v6_analyst_blend_defense_groups_2026_11_19",
+ "season": "2025-26",
+ "first_season": "2026-27",
+ "method": "scripts/fit_analyst_anchor.py docstring",
+ "players": {
+  "player_atl-cj-mccollum": {
+   "name": "CJ McCollum",
+   "analyst_rank": 98.5,
+   "target_note": "analyst rank 87",
+   "offense": -0.008,
+   "defense": 0.0674
+  },
+  "player_atl-dyson-daniels": {
+   "name": "Dyson Daniels",
+   "analyst_rank": 99.5,
+   "target_note": "analyst rank 88",
+   "offense": 0.293,
+   "defense": 0.2546
+  },
+  "player_atl-jalen-johnson": {
+   "name": "Jalen Johnson",
+   "analyst_rank": 22.0,
+   "target_note": "analyst rank 21",
+   "offense": 0.2756,
+   "defense": 0.394
+  },
+  "player_atl-nickeil-alexander-walker": {
+   "name": "Nickeil Alexander-Walker",
+   "analyst_rank": 56.5,
+   "target_note": "analyst rank 52",
+   "offense": 0.2543,
+   "defense": 0.3827
+  },
+  "player_atl-onyeka-okongwu": {
+   "name": "Onyeka Okongwu",
+   "analyst_rank": 103.0,
+   "target_note": "analyst rank 93",
+   "offense": -0.3981,
+   "defense": 0.1179
+  },
+  "player_bkn-michael-porter-jr": {
+   "name": "Michael Porter Jr.",
+   "analyst_rank": 61.0,
+   "target_note": "analyst rank 59",
+   "offense": 0.6639,
+   "defense": -0.3218
+  },
+  "player_bos-derrick-white": {
+   "name": "Derrick White",
+   "analyst_rank": 36.0,
+   "target_note": "analyst rank 35",
+   "offense": -0.5586,
+   "defense": 0.0268
+  },
+  "player_phi-jaylen-brown": {
+   "name": "Jaylen Brown",
+   "analyst_rank": 20.7,
+   "target_note": "analyst rank 18",
+   "offense": 0.5136,
+   "defense": 0.1849
+  },
+  "player_bos-jayson-tatum": {
+   "name": "Jayson Tatum",
+   "analyst_rank": 9.7,
+   "target_note": "analyst rank 8",
+   "offense": -0.3169,
+   "defense": 0.6286
+  },
+  "player_bos-payton-pritchard": {
+   "name": "Payton Pritchard",
+   "analyst_rank": 70.5,
+   "target_note": "analyst rank 65",
+   "offense": -0.0022,
+   "defense": -0.0404
+  },
+  "player_cha-brandon-miller": {
+   "name": "Brandon Miller",
+   "analyst_rank": 48.5,
+   "target_note": "analyst rank 46",
+   "offense": 0.3452,
+   "defense": -0.5429
+  },
+  "player_cha-coby-white": {
+   "name": "Coby White",
+   "analyst_rank": 102.0,
+   "target_note": "analyst rank 92",
+   "offense": 0.3772,
+   "defense": 0.1714
+  },
+  "player_min-lamelo-ball": {
+   "name": "LaMelo Ball",
+   "analyst_rank": 28.3,
+   "target_note": "analyst rank 28",
+   "offense": 0.5118,
+   "defense": -0.2481
+  },
+  "player_chi-josh-giddey": {
+   "name": "Josh Giddey",
+   "analyst_rank": 81.5,
+   "target_note": "analyst rank 73",
+   "offense": 0.4621,
+   "defense": 0.059
+  },
+  "player_chi-matas-buzelis": {
+   "name": "Matas Buzelis",
+   "analyst_rank": 93.5,
+   "target_note": "analyst rank 83",
+   "offense": 0.53,
+   "defense": 0.5028
+  },
+  "player_cle-donovan-mitchell": {
+   "name": "Donovan Mitchell",
+   "analyst_rank": 20.7,
+   "target_note": "analyst rank 17",
+   "offense": -0.4675,
+   "defense": -0.542
+  },
+  "player_cle-evan-mobley": {
+   "name": "Evan Mobley",
+   "analyst_rank": 23.0,
+   "target_note": "analyst rank 24",
+   "offense": 0.3556,
+   "defense": -0.41
+  },
+  "player_cle-jarrett-allen": {
+   "name": "Jarrett Allen",
+   "analyst_rank": 66.5,
+   "target_note": "analyst rank 62",
+   "offense": 0.5341,
+   "defense": -1.0834
+  },
+  "player_den-aaron-gordon": {
+   "name": "Aaron Gordon",
+   "analyst_rank": 46.3,
+   "target_note": "analyst rank 44",
+   "offense": 0.4896,
+   "defense": -0.4139
+  },
+  "player_den-jamal-murray": {
+   "name": "Jamal Murray",
+   "analyst_rank": 22.0,
+   "target_note": "analyst rank 20",
+   "offense": 0.7459,
+   "defense": -0.4291
+  },
+  "player_den-nikola-jokic": {
+   "name": "Nikola Jokić",
+   "analyst_rank": 1.7,
+   "target_note": "analyst rank 2",
+   "offense": -0.3711,
+   "defense": 0.0269
+  },
+  "player_cle-peyton-watson": {
+   "name": "Peyton Watson",
+   "analyst_rank": 92.0,
+   "target_note": "analyst rank 81",
+   "offense": 0.5421,
+   "defense": -0.1503
+  },
+  "player_det-ausar-thompson": {
+   "name": "Ausar Thompson",
+   "analyst_rank": 60.0,
+   "target_note": "analyst rank 56",
+   "offense": 0.4532,
+   "defense": -0.5473
+  },
+  "player_det-cade-cunningham": {
+   "name": "Cade Cunningham",
+   "analyst_rank": 8.3,
+   "target_note": "analyst rank 6",
+   "offense": 0.4982,
+   "defense": 0.1246
+  },
+  "player_det-jalen-duren": {
+   "name": "Jalen Duren",
+   "analyst_rank": 36.3,
+   "target_note": "analyst rank 36",
+   "offense": 0.8558,
+   "defense": -0.0342
+  },
+  "player_sas-tobias-harris": {
+   "name": "Tobias Harris",
+   "analyst_rank": 102.0,
+   "target_note": "analyst rank 91",
+   "offense": 0.8118,
+   "defense": 0.2585
+  },
+  "player_gsw-draymond-green": {
+   "name": "Draymond Green",
+   "analyst_rank": 81.7,
+   "target_note": "analyst rank 74",
+   "offense": -0.1992,
+   "defense": 0.4101
+  },
+  "player_gsw-stephen-curry": {
+   "name": "Stephen Curry",
+   "analyst_rank": 9.7,
+   "target_note": "analyst rank 9",
+   "offense": 0.5049,
+   "defense": -0.6038
+  },
+  "player_hou-alperen-sengun": {
+   "name": "Alperen Sengun",
+   "analyst_rank": 32.5,
+   "target_note": "analyst rank 30",
+   "offense": 0.2753,
+   "defense": 0.7145
+  },
+  "player_hou-amen-thompson": {
+   "name": "Amen Thompson",
+   "analyst_rank": 35.5,
+   "target_note": "analyst rank 34",
+   "offense": 0.0964,
+   "defense": -0.5119
+  },
+  "player_hou-kevin-durant": {
+   "name": "Kevin Durant",
+   "analyst_rank": 13.0,
+   "target_note": "analyst rank 12",
+   "offense": 0.1271,
+   "defense": -0.4609
+  },
+  "player_ind-andrew-nembhard": {
+   "name": "Andrew Nembhard",
+   "analyst_rank": 95.5,
+   "target_note": "analyst rank 84",
+   "offense": 0.8086,
+   "defense": 0.0517
+  },
+  "player_ind-ivica-zubac": {
+   "name": "Ivica Zubac",
+   "analyst_rank": 60.5,
+   "target_note": "analyst rank 58",
+   "offense": 0.5204,
+   "defense": -0.4546
+  },
+  "player_ind-pascal-siakam": {
+   "name": "Pascal Siakam",
+   "analyst_rank": 29.0,
+   "target_note": "analyst rank 29",
+   "offense": 0.1594,
+   "defense": 0.032
+  },
+  "player_lac-darius-garland": {
+   "name": "Darius Garland",
+   "analyst_rank": 60.5,
+   "target_note": "analyst rank 57",
+   "offense": 0.5321,
+   "defense": -0.0764
+  },
+  "player_lal-austin-reaves": {
+   "name": "Austin Reaves",
+   "analyst_rank": 36.5,
+   "target_note": "analyst rank 37",
+   "offense": -0.3015,
+   "defense": -0.1814
+  },
+  "player_phi-lebron-james": {
+   "name": "LeBron James",
+   "analyst_rank": 21.7,
+   "target_note": "analyst rank 19",
+   "offense": -0.2206,
+   "defense": -0.3577
+  },
+  "player_lal-luka-doncic": {
+   "name": "Luka Dončić",
+   "analyst_rank": 4.3,
+   "target_note": "analyst rank 4",
+   "offense": -0.3851,
+   "defense": 0.079
+  },
+  "player_por-ja-morant": {
+   "name": "Ja Morant",
+   "analyst_rank": 87.0,
+   "target_note": "analyst rank 76",
+   "offense": -0.446,
+   "defense": -0.1177
+  },
+  "player_mia-bam-adebayo": {
+   "name": "Bam Adebayo",
+   "analyst_rank": 26.3,
+   "target_note": "analyst rank 26",
+   "offense": 0.574,
+   "defense": 0.4736
+  },
+  "player_chi-norman-powell": {
+   "name": "Norman Powell",
+   "analyst_rank": 81.5,
+   "target_note": "analyst rank 72",
+   "offense": -0.0572,
+   "defense": -0.0775
+  },
+  "player_mil-tyler-herro": {
+   "name": "Tyler Herro",
+   "analyst_rank": 71.5,
+   "target_note": "analyst rank 66",
+   "offense": -0.3249,
+   "defense": 0.23
+  },
+  "player_mia-giannis-antetokounmpo": {
+   "name": "Giannis Antetokounmpo",
+   "analyst_rank": 4.7,
+   "target_note": "analyst rank 5",
+   "offense": 1.058,
+   "defense": -0.943
+  },
+  "player_mil-ryan-rollins": {
+   "name": "Ryan Rollins",
+   "analyst_rank": 88.3,
+   "target_note": "analyst rank 79",
+   "offense": -0.4156,
+   "defense": 0.1422
+  },
+  "player_min-anthony-edwards": {
+   "name": "Anthony Edwards",
+   "analyst_rank": 9.3,
+   "target_note": "analyst rank 7",
+   "offense": 0.764,
+   "defense": -0.4901
+  },
+  "player_min-ayo-dosunmu": {
+   "name": "Ayo Dosunmu",
+   "analyst_rank": 88.0,
+   "target_note": "analyst rank 78",
+   "offense": 0.4162,
+   "defense": 0.1965
+  },
+  "player_min-jaden-mcdaniels": {
+   "name": "Jaden McDaniels",
+   "analyst_rank": 50.0,
+   "target_note": "analyst rank 48",
+   "offense": 0.067,
+   "defense": -0.4632
+  },
+  "player_bkn-julius-randle": {
+   "name": "Julius Randle",
+   "analyst_rank": 58.5,
+   "target_note": "analyst rank 54",
+   "offense": 0.1973,
+   "defense": 0.2228
+  },
+  "player_cha-naz-reid": {
+   "name": "Naz Reid",
+   "analyst_rank": 81.5,
+   "target_note": "analyst rank 71",
+   "offense": 0.1042,
+   "defense": 0.247
+  },
+  "player_min-rudy-gobert": {
+   "name": "Rudy Gobert",
+   "analyst_rank": 39.3,
+   "target_note": "analyst rank 40",
+   "offense": 0.1046,
+   "defense": 0.3221
+  },
+  "player_nop-trey-murphy-iii": {
+   "name": "Trey Murphy III",
+   "analyst_rank": 55.0,
+   "target_note": "analyst rank 51",
+   "offense": 0.4161,
+   "defense": -0.4284
+  },
+  "player_nop-zion-williamson": {
+   "name": "Zion Williamson",
+   "analyst_rank": 52.5,
+   "target_note": "analyst rank 49",
+   "offense": 0.6075,
+   "defense": -0.8554
+  },
+  "player_nyk-jalen-brunson": {
+   "name": "Jalen Brunson",
+   "analyst_rank": 11.3,
+   "target_note": "analyst rank 11",
+   "offense": 0.8071,
+   "defense": 0.1067
+  },
+  "player_nyk-josh-hart": {
+   "name": "Josh Hart",
+   "analyst_rank": 82.5,
+   "target_note": "analyst rank 75",
+   "offense": -0.1044,
+   "defense": 0.3086
+  },
+  "player_nyk-karl-anthony-towns": {
+   "name": "Karl-Anthony Towns",
+   "analyst_rank": 13.7,
+   "target_note": "analyst rank 13",
+   "offense": 0.6647,
+   "defense": 0.0996
+  },
+  "player_nyk-mikal-bridges": {
+   "name": "Mikal Bridges",
+   "analyst_rank": 64.0,
+   "target_note": "analyst rank 61",
+   "offense": 0.5393,
+   "defense": -0.2496
+  },
+  "player_nyk-og-anunoby": {
+   "name": "OG Anunoby",
+   "analyst_rank": 22.3,
+   "target_note": "analyst rank 22",
+   "offense": 0.7945,
+   "defense": 0.2193
+  },
+  "player_okc-ajay-mitchell": {
+   "name": "Ajay Mitchell",
+   "analyst_rank": 76.5,
+   "target_note": "analyst rank 70",
+   "offense": -0.0021,
+   "defense": 0.6391
+  },
+  "player_okc-alex-caruso": {
+   "name": "Alex Caruso",
+   "analyst_rank": 66.7,
+   "target_note": "analyst rank 63",
+   "offense": -0.0228,
+   "defense": -0.5476
+  },
+  "player_okc-cason-wallace": {
+   "name": "Cason Wallace",
+   "analyst_rank": 74.0,
+   "target_note": "analyst rank 68",
+   "offense": 0.2564,
+   "defense": 0.7395
+  },
+  "player_okc-chet-holmgren": {
+   "name": "Chet Holmgren",
+   "analyst_rank": 22.7,
+   "target_note": "analyst rank 23",
+   "offense": -0.5205,
+   "defense": 0.5093
+  },
+  "player_okc-isaiah-hartenstein": {
+   "name": "Isaiah Hartenstein",
+   "analyst_rank": 74.5,
+   "target_note": "analyst rank 69",
+   "offense": -0.4033,
+   "defense": -0.2563
+  },
+  "player_okc-jalen-williams": {
+   "name": "Jalen Williams",
+   "analyst_rank": 25.7,
+   "target_note": "analyst rank 25",
+   "offense": 0.0912,
+   "defense": -0.346
+  },
+  "player_atl-luguentz-dort": {
+   "name": "Luguentz Dort",
+   "analyst_rank": 105.0,
+   "target_note": "analyst rank 95",
+   "offense": 0.511,
+   "defense": 0.0842
+  },
+  "player_okc-shai-gilgeous-alexander": {
+   "name": "Shai Gilgeous-Alexander",
+   "analyst_rank": 3.0,
+   "target_note": "analyst rank 3",
+   "offense": -0.5815,
+   "defense": 0.1034
+  },
+  "player_orl-desmond-bane": {
+   "name": "Desmond Bane",
+   "analyst_rank": 47.3,
+   "target_note": "analyst rank 45",
+   "offense": 0.2064,
+   "defense": 0.2385
+  },
+  "player_orl-franz-wagner": {
+   "name": "Franz Wagner",
+   "analyst_rank": 40.7,
+   "target_note": "analyst rank 41",
+   "offense": 0.3692,
+   "defense": -0.0584
+  },
+  "player_orl-jalen-suggs": {
+   "name": "Jalen Suggs",
+   "analyst_rank": 92.5,
+   "target_note": "analyst rank 82",
+   "offense": -1.1154,
+   "defense": -0.0621
+  },
+  "player_orl-paolo-banchero": {
+   "name": "Paolo Banchero",
+   "analyst_rank": 34.0,
+   "target_note": "analyst rank 32",
+   "offense": 0.8179,
+   "defense": 0.632
+  },
+  "player_phi-joel-embiid": {
+   "name": "Joel Embiid",
+   "analyst_rank": 33.3,
+   "target_note": "analyst rank 31",
+   "offense": 0.1755,
+   "defense": -0.8203
+  },
+  "player_bos-paul-george": {
+   "name": "Paul George",
+   "analyst_rank": 56.7,
+   "target_note": "analyst rank 53",
+   "offense": -0.2154,
+   "defense": -0.7256
+  },
+  "player_phi-tyrese-maxey": {
+   "name": "Tyrese Maxey",
+   "analyst_rank": 16.3,
+   "target_note": "analyst rank 15",
+   "offense": 0.732,
+   "defense": -0.5834
+  },
+  "player_phx-devin-booker": {
+   "name": "Devin Booker",
+   "analyst_rank": 18.0,
+   "target_note": "analyst rank 16",
+   "offense": 0.3646,
+   "defense": 0.0893
+  },
+  "player_phx-dillon-brooks": {
+   "name": "Dillon Brooks",
+   "analyst_rank": 72.5,
+   "target_note": "analyst rank 67",
+   "offense": 0.3035,
+   "defense": 0.5613
+  },
+  "player_por-deni-avdija": {
+   "name": "Deni Avdija",
+   "analyst_rank": 27.0,
+   "target_note": "analyst rank 27",
+   "offense": 0.7268,
+   "defense": 0.5966
+  },
+  "player_por-donovan-clingan": {
+   "name": "Donovan Clingan",
+   "analyst_rank": 90.0,
+   "target_note": "analyst rank 80",
+   "offense": -0.6439,
+   "defense": -0.0767
+  },
+  "player_por-jrue-holiday": {
+   "name": "Jrue Holiday",
+   "analyst_rank": 69.3,
+   "target_note": "analyst rank 64",
+   "offense": -0.3903,
+   "defense": 0.2761
+  },
+  "player_por-toumani-camara": {
+   "name": "Toumani Camara",
+   "analyst_rank": 101.5,
+   "target_note": "analyst rank 90",
+   "offense": -0.0092,
+   "defense": 0.4207
+  },
+  "player_sas-deaaron-fox": {
+   "name": "De'Aaron Fox",
+   "analyst_rank": 49.5,
+   "target_note": "analyst rank 47",
+   "offense": -0.7724,
+   "defense": 0.1155
+  },
+  "player_sas-devin-vassell": {
+   "name": "Devin Vassell",
+   "analyst_rank": 97.0,
+   "target_note": "analyst rank 86",
+   "offense": 0.4927,
+   "defense": -0.6955
+  },
+  "player_sas-stephon-castle": {
+   "name": "Stephon Castle",
+   "analyst_rank": 36.7,
+   "target_note": "analyst rank 38",
+   "offense": -0.3963,
+   "defense": 0.2346
+  },
+  "player_sas-victor-wembanyama": {
+   "name": "Victor Wembanyama",
+   "analyst_rank": 1.3,
+   "target_note": "analyst rank 1",
+   "offense": -0.0813,
+   "defense": 0.7038
+  },
+  "player_lac-brandon-ingram": {
+   "name": "Brandon Ingram",
+   "analyst_rank": 87.5,
+   "target_note": "analyst rank 77",
+   "offense": -0.1798,
+   "defense": -0.0799
+  },
+  "player_tor-rj-barrett": {
+   "name": "RJ Barrett",
+   "analyst_rank": 97.0,
+   "target_note": "analyst rank 85",
+   "offense": 0.2494,
+   "defense": 0.199
+  },
+  "player_tor-scottie-barnes": {
+   "name": "Scottie Barnes",
+   "analyst_rank": 14.7,
+   "target_note": "analyst rank 14",
+   "offense": -0.215,
+   "defense": -0.1343
+  },
+  "player_uta-jaren-jackson-jr": {
+   "name": "Jaren Jackson Jr.",
+   "analyst_rank": 43.3,
+   "target_note": "analyst rank 43",
+   "offense": -0.5763,
+   "defense": -0.2951
+  },
+  "player_uta-keyonte-george": {
+   "name": "Keyonte George",
+   "analyst_rank": 62.5,
+   "target_note": "analyst rank 60",
+   "offense": 0.9046,
+   "defense": -0.2859
+  },
+  "player_uta-lauri-markkanen": {
+   "name": "Lauri Markkanen",
+   "analyst_rank": 43.0,
+   "target_note": "analyst rank 42",
+   "offense": -0.2009,
+   "defense": -0.5972
+  },
+  "player_was-trae-young": {
+   "name": "Trae Young",
+   "analyst_rank": 54.0,
+   "target_note": "analyst rank 50",
+   "offense": 0.7897,
+   "defense": 0.2452
+  }
+ }
+}

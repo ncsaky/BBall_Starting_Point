@@ -178,3 +178,14 @@ body.unified-terminal-ui #modalRoot .settings-skip {
 body.unified-terminal-ui #modalRoot .settings-skip:hover { background: var(--gm-glass-tile-hover) !important; }
 /* Hover must not brighten the divider below a sidebar task. */
 html[data-layout="pages"][data-glass] body.unified-terminal-ui #app .pages-progress .progress-todo button.progress-job:hover { border-bottom-color: var(--gm-line-row) !important; box-shadow: none !important; }
+
+/* The welcome's team screen: the team's name over the Your team board (starting five and depth chart). */
+.first-run-team { display: flex; flex-direction: column; gap: var(--gm-space-4); width: min(1180px, 94%); max-height: 100%; min-height: 0; text-align: left; }
+.first-run-team-head { display: flex; align-items: center; gap: var(--gm-space-4); }
+.first-run-team-head .first-run-logo { width: 64px; height: 64px; flex: 0 0 auto; }
+body.unified-terminal-ui #gameTutorial .first-run-team-head h2 { font: var(--gm-weight-bold) var(--gm-size-page)/1.1 var(--gm-font) !important; letter-spacing: -.01em; }
+.first-run-team-head p { margin-top: 2px; }
+/* The board is the slideshow's own markup, so it wears the slideshow's glass rules (they are scoped to .season-slideshow .ss-body);
+   embedded, the slideshow's full-screen frame is switched off. */
+html body .first-run-team-board.season-slideshow.is-embedded { position: static; inset: auto; z-index: auto; display: block; padding: 0; min-height: 0; overflow: auto; background: transparent !important; }
+.first-run-team-board .ss-body { overflow: visible; padding: 0; }

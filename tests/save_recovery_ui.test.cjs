@@ -18,7 +18,10 @@ function harness(saves = []) {
   const elements = Object.fromEntries([
     'startupSaveSelect', 'startupLoadSave', 'startupExportSave', 'startupRecoverSave',
     'startupSaveHealth', 'startupSaveMessage', 'startupRestoreFile', 'startupRestoreName',
+    'startupVersions', 'startupVersionSelect', 'startupRestoreVersion', 'difficultySelect', 'difficultyHint',
   ].map(id => [id, element()]));
+  elements.startupVersionSelect.replaceChildren = function (...options) {this.options = options; this.value = options[0]?.value || '';};
+  elements.difficultySelect.value = 'normal';
   Object.defineProperty(elements.startupSaveSelect, 'innerHTML', {
     set(markup) {this.markup = markup; this.value = markup.match(/value="([^"]*)"/)?.[1] || '';},
     get() {return this.markup;},
@@ -193,4 +196,47 @@ test('remembered-save automatic resume also exposes recovery when loading fails 
   assert.match(elements.startupSaveHealth.textContent, /Use Refresh/);
   assert.match(elements.startupSaveMessage.textContent, /History became unreadable/);
   assert.equal(renders, 1);
+});
+
+test('earlier versions of the selected save are listed and restoring one asks first, then rolls back', async () => {
+  const versions = [
+    {id: 'a.json.backup-20261201T101500-2026-12-14.nbagm.zip', saved_at: '2026-12-01T10:15:00', game_date: '2026-12-14', size: 10},
+    {id: 'a.json.backup-20261201T091500-2026-12-01.nbagm.zip', saved_at: '2026-12-01T09:15:00', game_date: '2026-12-01', size: 10},
+  ];
+  const saves = [{path: '/temporary/a.json', name: 'A', status: 'ok', recovery_available: true, versions}];
+  const {context, elements, calls} = harness(saves);
+  await context.loadSaves();
+  assert.equal(elements.startupVersions.hidden, false);
+  assert.equal(elements.startupVersionSelect.options.length, 2);
+  assert.match(elements.startupVersionSelect.options[0].textContent, /Game date 2026-12-14/);
+  assert.equal(elements.startupRestoreVersion.disabled, false);
+  elements.startupVersionSelect.value = versions[1].id;
+  let asked = '';
+  context.askConfirm = async message => {asked = message; return false;};
+  await context.restoreStartupVersion();
+  assert.match(asked, /2026-12-01/);
+  assert.equal(calls.some(call => call.name === 'recover_save'), false);
+  context.askConfirm = async () => true;
+  await context.restoreStartupVersion();
+  const restore = calls.find(call => call.name === 'recover_save');
+  assert.equal(JSON.stringify(restore.payload), JSON.stringify({save_path: '/temporary/a.json', version: versions[1].id}));
+  assert.match(elements.startupSaveMessage.textContent, /Earlier version restored/);
+});
+
+test('a save without versions hides the picker', async () => {
+  const {context, elements} = harness([{path: '/temporary/b.json', name: 'B', status: 'ok', recovery_available: false, versions: []}]);
+  await context.loadSaves();
+  assert.equal(elements.startupVersions.hidden, true);
+  assert.equal(elements.startupRestoreVersion.disabled, true);
+});
+
+test('each difficulty has one short line, shown when chosen', async () => {
+  const {context, elements} = harness([]);
+  for (const level of ['easy', 'normal', 'hard']) {
+    elements.difficultySelect.value = level;
+    context.showDifficultyHint();
+    assert.ok(elements.difficultyHint.textContent.length > 10 && elements.difficultyHint.textContent.length < 70, level);
+  }
+  const lines = vm.runInContext('DIFFICULTY_LINES', context);
+  assert.notEqual(lines.easy, lines.hard);
 });

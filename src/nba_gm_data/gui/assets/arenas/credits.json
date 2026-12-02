@@ -12,16 +12,6 @@
    "edited": "cropped, blurred and recoloured"
   },
   {
-   "file": "assets/arenas/BKN-offseason.jpg",
-   "team": "BKN",
-   "title": "Brooklyn Nets vs NY Knicks 2018-10-03 td 17 - Nets Retired Numbers.jpg",
-   "author": "Tdorante10",
-   "licence": "CC BY-SA 4.0",
-   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
-   "source_url": "https://commons.wikimedia.org/wiki/File:Brooklyn_Nets_vs_NY_Knicks_2018-10-03_td_17_-_Nets_Retired_Numbers.jpg",
-   "edited": "cropped, blurred and recoloured"
-  },
-  {
    "file": "assets/arenas/BKN-playoffs.jpg",
    "team": "BKN",
    "title": "Brooklyn Nets debut game against the Raptors on 3 November 2012.jpeg",
@@ -94,12 +84,12 @@
   {
    "file": "assets/arenas/CHI.jpg",
    "team": "CHI",
-   "title": "Chicago Bulls and Chicago Blackhawks Championship Banners, United Center.jpg",
-   "author": "Marit & Toomas Hinnosaar",
-   "licence": "CC BY 2.0",
-   "licence_url": "https://creativecommons.org/licenses/by/2.0",
-   "source_url": "https://commons.wikimedia.org/wiki/File:Chicago_Bulls_and_Chicago_Blackhawks_Championship_Banners,_United_Center.jpg",
-   "edited": "cropped, blurred and recoloured"
+   "title": "United Center pano.jpg",
+   "author": "Jordano53",
+   "licence": "CC BY-SA 4.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
+   "source_url": "https://commons.wikimedia.org/wiki/File:United_Center_pano.jpg",
+   "edited": "cropped (banners trimmed off), blurred and recoloured"
   },
   {
    "file": "assets/arenas/CLE-offseason.jpg",
@@ -242,16 +232,6 @@
    "edited": "cropped, blurred and recoloured"
   },
   {
-   "file": "assets/arenas/LAL-offseason.jpg",
-   "team": "LAL",
-   "title": "Lakers vs Nuggets 2013-01-06 (15).jpg",
-   "author": "Holly Cheng",
-   "licence": "CC BY-SA 3.0",
-   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
-   "source_url": "https://commons.wikimedia.org/wiki/File:Lakers_vs_Nuggets_2013-01-06_(15).jpg",
-   "edited": "cropped, blurred and recoloured"
-  },
-  {
    "file": "assets/arenas/LAL-playoffs.jpg",
    "team": "LAL",
    "title": "Crypto.com Arena interior - Lakers 2022.jpg",
@@ -264,12 +244,12 @@
   {
    "file": "assets/arenas/LAL.jpg",
    "team": "LAL",
-   "title": "Lakers banners & retired jerseys 2022.jpg",
+   "title": "Crypto.com Arena interior - Lakers 2022.jpg",
    "author": "Troutfarm27",
    "licence": "CC BY-SA 4.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
-   "source_url": "https://commons.wikimedia.org/wiki/File:Lakers_banners_%26_retired_jerseys_2022.jpg",
-   "edited": "cropped, blurred and recoloured"
+   "source_url": "https://commons.wikimedia.org/wiki/File:Crypto.com_Arena_interior_-_Lakers_2022.jpg",
+   "edited": "cropped (banners trimmed off), blurred and recoloured"
   },
   {
    "file": "assets/arenas/MEM-offseason.jpg",
@@ -302,16 +282,6 @@
    "edited": "cropped, blurred and recoloured"
   },
   {
-   "file": "assets/arenas/MIA-offseason.jpg",
-   "team": "MIA",
-   "title": "Heat championship banners.jpg",
-   "author": "Achim Hepp",
-   "licence": "CC BY-SA 2.0",
-   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
-   "source_url": "https://commons.wikimedia.org/wiki/File:Heat_championship_banners.jpg",
-   "edited": "cropped, blurred and recoloured"
-  },
-  {
    "file": "assets/arenas/MIA-playoffs.jpg",
    "team": "MIA",
    "title": "Game 3 of the 2006 NBA Finals.jpg",
@@ -329,7 +299,7 @@
    "licence": "CC BY-SA 4.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
    "source_url": "https://commons.wikimedia.org/wiki/File:Ftxarena.jpg",
-   "edited": "cropped, blurred and recoloured"
+   "edited": "cropped (banners trimmed off), blurred and recoloured"
   },
   {
    "file": "assets/arenas/MIL-offseason.jpg",
@@ -399,16 +369,6 @@
    "licence": "CC BY-SA 3.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
    "source_url": "https://commons.wikimedia.org/wiki/File:OKC_Thunder_Pregame.jpg",
-   "edited": "cropped, blurred and recoloured"
-  },
-  {
-   "file": "assets/arenas/ORL-offseason.jpg",
-   "team": "ORL",
-   "title": "Amway CENTER banners.jpg",
-   "author": "inazakira",
-   "licence": "CC BY-SA 2.0",
-   "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
-   "source_url": "https://commons.wikimedia.org/wiki/File:Amway_CENTER_banners.jpg",
    "edited": "cropped, blurred and recoloured"
   },
   {
@@ -509,7 +469,7 @@
    "licence": "CC BY 2.0",
    "licence_url": "https://creativecommons.org/licenses/by/2.0",
    "source_url": "https://commons.wikimedia.org/wiki/File:2014_NBA_Playoffs_Dallas_Mavericks_vs._San_Antonio_Spurs.jpg",
-   "edited": "cropped, blurred and recoloured"
+   "edited": "cropped (banners trimmed off), blurred and recoloured"
   },
   {
    "file": "assets/arenas/SAS.jpg",
@@ -519,7 +479,7 @@
    "licence": "CC BY 2.0",
    "licence_url": "https://creativecommons.org/licenses/by/2.0",
    "source_url": "https://commons.wikimedia.org/wiki/File:Los_Angeles_Lakers_vs_San_Antonio_Spurs_2012.jpg",
-   "edited": "cropped, blurred and recoloured"
+   "edited": "cropped (banners trimmed off), blurred and recoloured"
   },
   {
    "file": "assets/arenas/TOR-offseason.jpg",
@@ -539,7 +499,7 @@
    "licence": "CC BY-SA 2.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
    "source_url": "https://commons.wikimedia.org/wiki/File:ACC_(4503558956).jpg",
-   "edited": "cropped, blurred and recoloured"
+   "edited": "cropped (banners trimmed off), blurred and recoloured"
   },
   {
    "file": "assets/arenas/TOR.jpg",
@@ -579,7 +539,7 @@
    "licence": "CC0",
    "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
    "source_url": "https://commons.wikimedia.org/wiki/File:Capital_One_Arena_interior_2017-04-19.jpg",
-   "edited": "cropped, blurred and recoloured"
+   "edited": "cropped (banners trimmed off), blurred and recoloured"
   }
  ]
 }

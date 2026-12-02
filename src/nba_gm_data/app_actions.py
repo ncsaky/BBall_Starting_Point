@@ -40,17 +40,18 @@ from .fantasy_draft import (
     simulate_fantasy_draft_until_human,
     toggle_fantasy_draft_watchlist,
 )
-from .ingest import build_universe, enrich_player_external_metadata, load_player_external_metadata
-from .history_store import active_season_floor, load_history_records, validate_save_components
+from .ingest import apply_headshot_link_overrides, build_universe, enrich_player_external_metadata, load_player_external_metadata
+from .history_store import SaveValidationError, active_season_floor, load_history_records, validate_save_components
 from .save_locking import save_lock
 from .simulation_progress import simulation_stop_requested
 from .sim_watch import INJURY_STOP_CHOICES, injury_stops
 from .save_recovery import (
     MAX_ARCHIVE_BYTES, create_export, ensure_new_save_path, previous_backup_path,
-    recover_previous_save, restore_export,
+    recover_previous_save, restore_export, list_checkpoints, restore_checkpoint, CHECKPOINT_NAME,
 )
 from .save import (
     ROSTER_SEASON_MAXIMUM,
+    team_place_summary,
     decline_watch_value,
     advance_save,
     add_news,
@@ -92,6 +93,7 @@ from .save import (
     initialize_postseason,
     repair_unplayed_playoff_round,
     press_conferences_enabled,
+    PRESS_CONFERENCES_AVAILABLE,
     process_ai_actions,
     recent_rookie_protected_player_ids,
     refresh_roster_cutdowns,
@@ -251,6 +253,9 @@ def dispatch_app_action(
         return runtime_status(root_path, saves)
     if action == "teams":
         return teams_payload(data)
+    if action == "team_previews":
+        from .team_previews import team_previews
+        return team_previews(root_path, data)
     if action == "list_saves":
         return list_saves(saves)
     if action == "create_save":
@@ -269,6 +274,11 @@ def dispatch_app_action(
         invalidate_read_cache(save_path)
         return result
 
+    if action == "problem_report":
+        from .problem_report import create_problem_report
+        chosen = resolve_app_save_path(saves, payload) if (payload.get("save_path") or payload.get("save_name")) else None
+        return create_problem_report(root_path, saves, payload, chosen)
+
     save_path = resolve_app_save_path(saves, payload)
     if save_path.exists() and action not in {"export_save", "recover_save"}:
         from .baselines import baseline_for_save
@@ -278,7 +288,8 @@ def dispatch_app_action(
         return {"filename": f"{safe_filename(save_path.stem)}.nbagm.zip", "archive_base64": base64.b64encode(create_export(save_path)).decode("ascii")}
     if action == "recover_save":
         with save_lock(save_path):
-            result = recover_previous_save(save_path)
+            version = payload.get("version")
+            result = restore_checkpoint(save_path, str(version)) if version else recover_previous_save(save_path)
             invalidate_read_cache(save_path)
             return result
     if action in MUTATING_ACTIONS:
@@ -510,6 +521,7 @@ def load_app_canonical(root: Path) -> dict[str, Any]:
         from .contract_history import apply_contract_history
         apply_contract_history(canonical, root)
     enrich_player_external_metadata(canonical.get("players") or [], load_player_external_metadata(root))
+    apply_headshot_link_overrides(canonical.get("players") or [], root)
     canonical["_allow_internal_caches"] = True
     canonical["_baseline_directory"] = str(root / "data/canonical/baselines")
     return canonical
@@ -520,6 +532,10 @@ def list_saves(save_dir: Path) -> dict[str, Any]:
     paths = set(save_dir.glob("*.json"))
     # A lost manifest must remain discoverable through its previous snapshot.
     paths.update(path.with_name(path.name.removesuffix(".previous.nbagm.zip")) for path in save_dir.glob("*.json.previous.nbagm.zip"))
+    for archive in save_dir.glob("*.json.backup-*.nbagm.zip"):
+        kept = CHECKPOINT_NAME.match(archive.name)
+        if kept:
+            paths.add(archive.with_name(kept.group("save")))
     for path in sorted(paths):
         try:
             path = resolve_app_save_path(save_dir, {"save_path": str(path.absolute())})
@@ -527,11 +543,12 @@ def list_saves(save_dir: Path) -> dict[str, Any]:
             # Never inspect a manifest or recovery archive outside this directory.
             continue
         recovery_available = previous_backup_path(path).is_file()
+        versions = list_checkpoints(path)
         try:
             save = load_save(path)
             save = ensure_league_save_defaults(save)
         except Exception as exc:
-            saves.append({"path": str(path), "name": path.stem, "status": "unreadable", "error": str(exc), "recovery_available": recovery_available})
+            saves.append({"path": str(path), "name": path.stem, "status": "unreadable", "error": str(exc), "recovery_available": recovery_available, "versions": versions})
             continue
         saves.append(
             {
@@ -539,6 +556,7 @@ def list_saves(save_dir: Path) -> dict[str, Any]:
                 "name": path.stem,
                 "status": "ok",
                 "recovery_available": recovery_available,
+                "versions": versions,
                 "save_id": save.get("meta", {}).get("id"),
                 "team": save.get("meta", {}).get("user_team_abbrev"),
                 "season": save.get("meta", {}).get("season"),
@@ -548,6 +566,22 @@ def list_saves(save_dir: Path) -> dict[str, Any]:
             }
         )
     return {"save_count": len(saves), "saves": saves}
+
+
+def apply_difficulty_to_finder(report: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    """BETA-HELPERS: the game's AI difficulty (chosen on the new-save screen, shown in Settings) limits how lopsided an
+    offer the trade finder may hand the user: it drops offers whose value to the user (the AI's own evaluation) is above
+    the level's limit (easy 34, normal 26, hard 12; ``play.difficulty_filter_trade_candidates``)."""
+    from .play import difficulty_filter_trade_candidates
+
+    try:
+        meta = load_save(save_path).get("meta", {})
+    except SaveValidationError:
+        return report  # no readable save to take the level from: leave the offers as they are
+    kept = difficulty_filter_trade_candidates(report.get("candidates", []), meta.get("ai_difficulty", "normal"), meta.get("user_team_id"))
+    if len(kept) != len(report.get("candidates", [])):
+        report = {**report, "candidates": kept, "candidate_count": len(kept)}
+    return report
 
 
 def create_save_action(root: Path, canonical: dict[str, Any], save_dir: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -945,7 +979,7 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
             limit=int(payload.get("limit") or 10),
             seed=int(payload.get("seed") or 1),
         )
-        return enhance_trade_finder_report(active, report, save_path)
+        return enhance_trade_finder_report(active, apply_difficulty_to_finder(report, save_path), save_path)
     if action == "find_trade_for_assets":
         active = active_canonical(canonical, save_path)
         from .trade_pick_terms import compile_pick_rules, attach_compiled_rules
@@ -963,7 +997,7 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         )
         if terms:
             report['candidates'] = [attach_compiled_rules(c,terms,rules,int(payload.get('seed') or 1)) for c in report.get('candidates',[])]
-        return enhance_trade_finder_report(active, report, save_path)
+        return enhance_trade_finder_report(active, apply_difficulty_to_finder(report, save_path), save_path)
     if action == "evaluate_trade":
         active = active_canonical(canonical, save_path)
         save = ensure_league_save_defaults(load_save(save_path), canonical)
@@ -1054,6 +1088,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return trade_talk_action(canonical, save_path, payload)
     if action == "trade_off_market":
         return trade_off_market_action(canonical, save_path, payload)
+    if action == "trade_call":
+        return trade_call_action(canonical, save_path, payload)
     if action == "set_starting_five":
         return set_starting_five_action(root, canonical, save_path, payload)
     if action == "set_rotation_minutes":
@@ -5298,6 +5334,7 @@ def free_agency_room_payload(
         "cap_by_year": cap_by_year,
         # FA-REAL: the money calculator's view of your books (holds, exceptions, hard cap, renounce previews).
         "cap_ledger": free_agency_ledger_view(active, save, team["id"], ledger_payroll),
+        "team_place": team_place_summary(save, team["id"]),   # PLAYERS-AS-PEOPLE slice 6
         "rating_tertiles": display_rating_tertiles(active),
         "candidates": shown_candidates,
         "re_signing": {
@@ -6405,10 +6442,14 @@ def draft_action_rejection(canonical: dict[str, Any], save: dict[str, Any], team
         identity = draft_pick_identity(row)
         candidate.setdefault("selection", {}).update(pick_id=identity, overall_pick=int(row["overall_pick"]), team_id=owner)
         candidate.setdefault("pick", {}).update(id=identity, current_owner_team_id=owner)
+    # BUG-BATCH: a consumed pick or prospect is turned down whoever is on the clock. This used to skip the check when
+    # the request's pick owner did not match the action (a duplicate sent on another team's pick): the live draft
+    # then re-synced pick owners, wrote the save, and only afterwards found the request stale. (The prospect the
+    # user chose only counts when the action is theirs to make; otherwise the "not your pick" answer follows.)
     selection = candidate.get("selection") or candidate
     is_user_pick = selection.get("team_id") == resolve_team(canonical, team)["id"]
     if user_pick is not None and user_pick != is_user_pick:
-        return None
+        prospect_id = None
     if prospect_id:
         selection["prospect_id"] = prospect_id
         if candidate.get("selection"):
@@ -6907,7 +6948,10 @@ def user_trade_offers_payload(
     grouped: dict[str, list[dict[str, Any]]] = {}
     for offer in pending:
         grouped.setdefault(group_key(offer, user_id), []).append(offer)
-    for group in grouped.values():
+    # TALKS-YOU-CALL: your own calls sit at the top of the inbox, after a team's call back (TALKS-CALLBACK).
+    from .trade_talks import is_user_call
+    for group in sorted(grouped.values(), key=lambda rows: (not (rows[0].get("talk") or {}).get("called_back"),
+                                                             not is_user_call(rows[0]))):
         offer = group[0]
         item = enhance_trade_candidate(active, offer, save=save, context=presentation)
         # TRADE-TALKS: an offer about one player opens as a conversation (trade_talks.py).
@@ -7059,6 +7103,11 @@ def trade_talk_view(active: dict[str, Any], save: dict[str, Any], offer: dict[st
     partner = talk["partner_id"]
     view = {key: talk.get(key) for key in ("kind", "stage", "partner_id", "subject_id", "want", "chosen", "final",
                                             "asks_left", "outcome", "thread", "struck", "origin", "presses")}
+    view["can_counter"] = talks.can_counter(talk) and talk.get("stage") in {"build", "offer"}
+    view["called_back"] = talk.get("called_back")  # TALKS-CALLBACK: its call, not yet answered
+    view["thinking"] = bool(talk.get("thinking"))
+    table = talk.get("table") or {}
+    view["table"] = "agreed" if table.get("agreed") else "counter" if table.get("counter") else None
     if talks.is_shopping_call(offer):
         view["origin"] = "shopping"
         view["decide_by"] = (offer.get("offer_context") or {}).get("decide_by")
@@ -7211,6 +7260,33 @@ def _accept_multi_talk(canonical: dict[str, Any], save_path: Path, save: dict[st
     close_group("rejected_by_user")
     write_save(save_path, save)
     return {"status": "changed", "result": result, "talk": talk,
+            "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}
+
+
+def trade_call_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """You call an AI team about one of its players (TALKS-YOU-CALL): its answer opens a talk in your inbox, or ends
+    the call at once ("not available"). A talk already waiting with that team about him is reopened."""
+    from . import trade_talks as talks
+    from .transactions import player_by_id
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    user_id = (save.get("meta") or {}).get("user_team_id")
+    player_id = str(payload.get("player_id") or "")
+    if not player_id or not user_id:
+        raise AppActionError("Action requires player_id.")
+    today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)[:10]
+    active = with_transaction_context(canonical_with_save(canonical, save))
+    player = player_by_id(active, player_id) or {}
+    team = resolve_team(active, str(payload["team"])) if payload.get("team") else team_by_id(active, player.get("team_id"))
+    if not team:
+        raise AppActionError("He is not on a team you can call.")
+    try:
+        offer, talk = talks.place_call(active, save, team["id"], player_id, user_id, today)
+    except talks.TalkError as exc:
+        raise AppActionError(str(exc)) from exc
+    write_save(save_path, save)
+    proposal_id = ((offer or {}).get("proposal") or {}).get("id")
+    return {"status": "over" if talk.get("stage") == "over" else "open", "proposal_id": proposal_id,
+            "talk": {**talk, "partner_abbrev": team.get("abbrev")},
             "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}
 
 
@@ -7578,7 +7654,7 @@ def job_offer_answer_action(canonical: dict[str, Any], save_path: Path, payload:
 def update_game_settings_action(canonical: dict[str, Any], save_path: Path, settings: dict[str, Any]) -> dict[str, Any]:
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     game_settings = ensure_game_settings(save)
-    if "press_conferences_enabled" in settings:
+    if "press_conferences_enabled" in settings and PRESS_CONFERENCES_AVAILABLE:   # removed for now (save.py)
         game_settings["press_conferences_enabled"] = bool(settings.get("press_conferences_enabled"))
     if "coach_rests_players" in settings:
         # Let the head coach rest the GM's players by the AI coaches' rule (back-to-backs, fatigue, age, late season).

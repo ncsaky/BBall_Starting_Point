@@ -224,3 +224,59 @@ class PlanAndOfferFixTests(unittest.TestCase):
         job_market.answer_offer({"teams": TEAMS}, save, "team_sac", True)
         self.assertIn("team_mia", save[gm.STORE]["teams"])
         self.assertNotEqual(save[gm.STORE]["teams"]["team_mia"], gm.USER_PERSON_ID)
+
+
+class OwnerFollowupTests(unittest.TestCase):
+    """The user's follow-ups of 2026-12-01 (OWNER-FOLLOWUPS): press conferences removed, the meter's start."""
+
+    def setUp(self):
+        self._env = mock.patch.dict(os.environ, {"NBA_GM_SAVE_ENGINE": ""})
+        self._env.start()
+
+    def tearDown(self):
+        self._env.stop()
+
+    def test_press_conferences_are_removed_and_never_queue(self):
+        from nba_gm_data.save import press_conferences_enabled, queue_aggregated_press_event
+        save = league_save()
+        save["game_settings"] = {"press_conferences_enabled": True}     # an old setting cannot bring them back
+        self.assertFalse(press_conferences_enabled(save))
+        self.assertIsNone(queue_aggregated_press_event(save, "trade", "BOS trades a guard", ["team_bos"]))
+        self.assertEqual(save.get("pending_press_events") or [], [])
+
+    def test_a_new_save_starts_the_meter_at_the_honeymoon(self):
+        save = league_save()
+        save["owner_confidence"] = {"team_bos": 56.0, "team_sac": 55.0}
+        gm.ensure_general_managers(save, {"teams": TEAMS})
+        self.assertEqual(save["owner_confidence"]["team_bos"], owner.START_METER)
+        self.assertEqual(save["owner_confidence"]["team_sac"], 55.0)       # AI teams untouched
+
+    def test_first_meeting_moves_the_start_once_by_owner_and_roster(self):
+        self.assertEqual(owner.first_meeting_steps({"patience": 50.0}, 45.0), [])
+        steps = owner.first_meeting_steps({"patience": 70.0}, 28.0)
+        self.assertEqual(sum(d for d, _ in steps), owner.FIRST_MEETING_PATIENT + owner.FIRST_MEETING_WEAK_ROSTER)
+        steps = owner.first_meeting_steps({"patience": 30.0}, 58.0)
+        self.assertEqual(sum(d for d, _ in steps), -owner.FIRST_MEETING_PATIENT + owner.FIRST_MEETING_CONTENDER)
+        save = started(meter=owner.START_METER)
+        state = owner.job(save)
+        state["job_started"] = "2026-27"
+        owner.first_meeting(save, state, "2026-27", {"patience": 70.0}, 28.0, "2026-10-21")
+        self.assertEqual(owner.meter(save), owner.START_METER + 8.0)
+        self.assertEqual(state["events"][-1]["kind"], "first_meeting")
+        owner.first_meeting(save, state, "2026-27", {"patience": 70.0}, 28.0, "2026-10-22")
+        self.assertEqual(owner.meter(save), owner.START_METER + 8.0)       # once per job
+        state.pop("first_meeting_done")
+        owner.first_meeting(save, state, "2027-28", {"patience": 70.0}, 28.0, "2027-10-21")
+        self.assertEqual(owner.meter(save), owner.START_METER + 8.0)       # only in the job's first season
+
+    def test_job_security_summary_only_when_the_meter_moves(self):
+        from nba_gm_data.save import job_security_summary
+        save = started(meter=40.0)
+        owner.job(save)["stage"] = "review"
+        self.assertEqual(job_security_summary(save, "team_bos"), {"value": 40.0, "stage": "review"})
+        self.assertIsNone(job_security_summary(save, "team_sac"))
+        save["game_settings"] = {"owner_job": False}
+        self.assertIsNone(job_security_summary(save, "team_bos"))
+        save = started()
+        save["meta"]["game_engine"] = "current"
+        self.assertIsNone(job_security_summary(save, "team_bos"))

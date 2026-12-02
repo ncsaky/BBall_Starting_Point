@@ -27,8 +27,8 @@ function renderModal() {
         ? " modal-settings modal-photo-credits"
       : state.modal.kind === "injuryStop"
         ? " modal-settings modal-injury-stop"
-      : ["dashboardSettings", "issueReport"].includes(state.modal.kind)
-        ? " modal-settings"
+      : ["dashboardSettings", "issueReport", "seasonSlideshows"].includes(state.modal.kind)
+        ? " modal-settings modal-slideshows"
       : state.modal.kind === "playerTalk"
         ? " modal-player-talk"
       : state.modal.kind === "staffNegotiation"
@@ -46,7 +46,7 @@ function renderModal() {
       : state.modal.kind === "standings"
         ? " modal-standings"
         : "";
-  const closeLabel = ["standings", "teamWants", "waivers", "playerFinder", "leagueLeaders", "dashboardSettings", "injuryStop", "issueReport", "photoCredits"].includes(state.modal.kind) ? state.modal.title : state.modal.kind === "tradeDeadline" ? "Trade Deadline" : state.modal.kind === "tradeRoom"
+  const closeLabel = ["standings", "teamWants", "waivers", "playerFinder", "leagueLeaders", "dashboardSettings", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows"].includes(state.modal.kind) ? state.modal.title : state.modal.kind === "tradeDeadline" ? "Trade Deadline" : state.modal.kind === "tradeRoom"
     ? "Trade Room"
     : state.modal.kind === "dashboardStaff"
       ? "Coach Card"
@@ -62,7 +62,7 @@ function renderModal() {
       ? "Box Score"
       : "Trade Offers";
   const isBoxScore = ["boxScore", "playoffBoxScore"].includes(state.modal.kind);
-  const hasClipboardTitlebar = isBoxScore || ["standings", "teamWants", "waivers", "playerFinder", "leagueLeaders", "tradeRoom", "tradeDeadline", "postseason", "champion", "staffNegotiation", "dashboardSettings", "injuryStop", "issueReport", "photoCredits", "tradeOffers", "humanTradeOffers"].includes(state.modal.kind);
+  const hasClipboardTitlebar = isBoxScore || ["standings", "teamWants", "waivers", "playerFinder", "leagueLeaders", "tradeRoom", "tradeDeadline", "postseason", "champion", "staffNegotiation", "dashboardSettings", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows", "tradeOffers", "humanTradeOffers"].includes(state.modal.kind);
   const closeControl = hasClipboardTitlebar
     ? `<button type="button" class="modal-close-icon card-board-control card-board-close" data-close-modal aria-label="Close ${closeLabel}" title="Close"><img src="/assets/window-icons/x.svg" alt="" aria-hidden="true"></button>`
     : ["tradeRoom", "tradeOffers", "humanTradeOffers", "fantasyPlayer", "dashboardPlayer", "dashboardStaff", "draftProspect", "freeAgentPlayer", "freeAgentNegotiation", "freeAgentComparison", "staffNegotiation", "contractExtension"].includes(state.modal.kind)
@@ -126,17 +126,6 @@ function renderModal() {
       button.parentElement.querySelectorAll("[data-coach-rest-choice]").forEach(other => other.setAttribute("aria-pressed", String(other === button)));
       setCoachRestsPlayers(on);
     }));
-    els.modalRoot.querySelectorAll("[data-press-choice]").forEach(button => button.addEventListener("click", async () => {
-      const on = button.dataset.pressChoice === "on";
-      button.parentElement.querySelectorAll("[data-press-choice]").forEach(other => other.setAttribute("aria-pressed", String(other === button)));
-      try {
-        const result = await action("update_game_settings", { ...savePayload(), settings: { press_conferences_enabled: on } });
-        if (state.home) state.home.game_settings = result.game_settings || { ...(state.home.game_settings || {}), press_conferences_enabled: on };
-        showToast(on ? "Press conferences on" : "Press conferences off");
-      } catch (error) {
-        showToast(`Setting not saved. ${error.message || String(error)}`, true);
-      }
-    }));
     els.modalRoot.querySelectorAll("[data-speak-choice]").forEach(button => button.addEventListener("click", async () => {
       const on = button.dataset.speakChoice === "on";
       button.parentElement.querySelectorAll("[data-speak-choice]").forEach(other => other.setAttribute("aria-pressed", String(other === button)));
@@ -164,7 +153,7 @@ function renderModal() {
     sortPhotoCredits(els.modalRoot, "use");
   }
   if (state.modal.kind === "issueReport") {
-    els.modalRoot.querySelector("[data-issue-report-form]")?.addEventListener("submit", downloadIssueReport);
+    els.modalRoot.querySelector("[data-issue-report-form]")?.addEventListener("submit", saveIssueReport);
   }
   if (state.modal.kind === "staffNegotiation") {
     els.modalRoot.querySelector("[data-staff-negotiation-form]")?.addEventListener("submit", async (event) => {
