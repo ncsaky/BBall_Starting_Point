@@ -172,7 +172,7 @@ def load_fit(root: Path | None = None) -> dict[str, Any] | None:
     return _FIT_CACHE[key]
 
 
-_ANCHORS: dict[str, Any] = {}
+_ANCHORS: dict[Any, Any] = {}
 
 
 def anchor_table(root: Path | None = None) -> dict[str, tuple[float, float]]:
@@ -180,11 +180,22 @@ def anchor_table(root: Path | None = None) -> dict[str, tuple[float, float]]:
     import os
     if os.environ.get("NBA_GM_ANALYST_ANCHOR", "1") == "0":
         return {}
-    path = Path(root or Path(__file__).resolve().parents[2]) / ANCHOR_FILE
+    if root is None:
+        # SPEED-1202: resolving the package folder and the file path took most of each call (about 25,000 calls a
+        # month); the default table is kept once found.
+        default = _ANCHORS.get(None)
+        if default is not None:
+            return default
+        global _DEFAULT_ROOT
+        if _DEFAULT_ROOT is None:
+            _DEFAULT_ROOT = Path(__file__).resolve().parents[2]
+    path = Path(root if root is not None else _DEFAULT_ROOT) / ANCHOR_FILE
     key = str(path)
     if key not in _ANCHORS:
         rows = (json.loads(path.read_text()).get("players") or {}) if path.exists() else {}
         _ANCHORS[key] = {pid: (float(e.get("offense", 0.0)), float(e.get("defense", 0.0))) for pid, e in rows.items()}
+    if root is None:
+        _ANCHORS[None] = _ANCHORS[key]
     return _ANCHORS[key]
 
 
@@ -381,6 +392,7 @@ def install_summary_tables(canonical: dict[str, Any], root: Path | None = None) 
         _TABLE_CACHE[key] = build_tables(predictions, {k: v for k, v in scales.items() if v})
     model["impact_tables_key"] = list(key[0]) + [key[1]]
     canonical.pop("_trait_values_by_player", None)
+    canonical.pop("_need_feature_cache", None)   # SPEED-1202 (transactions._need_features)
 
 
 def summary_override(canonical: Mapping[str, Any], player: Mapping[str, Any], traits: Mapping[str, float],
@@ -427,14 +439,51 @@ def sim_impact(canonical: Mapping[str, Any], player: Mapping[str, Any], traits: 
     return mapped(tables, prediction, "sim_impact")
 
 
+_PREDICTIONS: dict[bytes, dict[str, float]] = {}
+_PREDICTIONS_LIMIT = 20_000
+
+
+def _remembered_prediction(canonical: Mapping[str, Any], fit: Mapping[str, Any], player: Mapping[str, Any],
+                           traits: Mapping[str, float]) -> dict[str, float]:
+    """predict(...) for one player, remembered by every input it reads (SPEED-1202): the hidden ratings, the body
+    fields predictor_row and the offensive profile read, the frozen shooting record, the season (the analysts' pull),
+    the model switches and the player's inputs (base key, development, generated key). Every trade-market build
+    re-predicted all ~700 players although almost none had changed."""
+    from .ratings_model import MODEL_KEY
+    import pickle
+    meta = canonical.get("meta") or {}
+    model = canonical.get(MODEL_KEY) or {}
+    pid = player.get("id")
+    try:
+        key = pickle.dumps((
+            "impact_prediction_v1", fit.get("version"), pid, dict(traits),
+            tuple(player.get(field) for field in ("position", "height_inches", "weight_lbs", "wingspan_inches")),
+            meta.get("offense_model_version"), (meta.get("offensive_profiles") or {}).get(pid),
+            meta.get("active_season") or meta.get("season"),
+            tuple(model.get(field) for field in ("mode", "inputs_key", "fitted_key")),
+            (model.get("input_deltas") or {}).get(pid), (model.get("generated") or {}).get(pid),
+        ), protocol=pickle.HIGHEST_PROTOCOL)
+    except (pickle.PicklingError, TypeError, AttributeError):
+        key = None
+    cached = _PREDICTIONS.get(key) if key is not None else None
+    if cached is not None:
+        return cached
+    prediction = predict(fit, traits, player, _profile(canonical, player, traits), _inputs(canonical, player),
+                         anchor_for(canonical, player))
+    if key is not None:
+        if len(_PREDICTIONS) >= _PREDICTIONS_LIMIT:
+            _PREDICTIONS.pop(next(iter(_PREDICTIONS)))
+        _PREDICTIONS[key] = prediction
+    return prediction
+
+
 def remap_on_court(canonical: Mapping[str, Any], players: list[Mapping[str, Any]], traits_by_id: Mapping[str, Mapping[str, float]],
                    legacy_on_court: Mapping[str, float]) -> dict[str, float]:
     """Trade-market on-court values re-ordered by fitted impact on the market's own current scale."""
     fit = load_fit()
     if _model(canonical) is None or fit is None or len(legacy_on_court) < 30:
         return dict(legacy_on_court)
-    predictions = {p["id"]: predict(fit, traits_by_id.get(p["id"], {}), p, _profile(canonical, p, traits_by_id.get(p["id"], {})),
-                                    _inputs(canonical, p), anchor_for(canonical, p))
+    predictions = {p["id"]: _remembered_prediction(canonical, fit, p, traits_by_id.get(p["id"], {}))
                    for p in players if p["id"] in legacy_on_court}
     tables = build_tables(predictions, {"on_court": list(legacy_on_court.values())})
     return {pid: round(mapped(tables, prediction, "on_court"), 4) for pid, prediction in predictions.items()}

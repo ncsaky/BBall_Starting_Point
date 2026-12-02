@@ -398,12 +398,15 @@ def build_player_asset_valuations(canonical: dict[str, Any] | Any, config: dict[
     fitted_on_court: dict[str, float] = {}
     from .impact_value import remap_on_court
     from .ratings_model import uses_inputs_model
+    # SPEED-1202: each player's features are looked up once per build (the lookup pickles a key of every input; nothing
+    # between the two loops below changes a player).
+    features_by_player: dict[int, dict[str, float]] = {}
     if uses_inputs_model(canonical):
         # New ratings: the market's on-court values are re-ordered by impact fitted from the hidden ratings
         # (impact_value), keeping the market's own scale so every value cutoff still means the same thing.
         legacy = {}
         for player in canonical.get("players", []):
-            features = _valuation_features(canonical, player, _full_features)
+            features = features_by_player[id(player)] = _valuation_features(canonical, player, _full_features)
             portability = float(traits.get(player["id"], {}).get("portability", {}).get("value", features.get("impact", 50)))
             legacy[player["id"]] = player_on_court_value(features, portability)
         plain_traits = {pid: {k: float(v.get("value", 50)) for k, v in rows.items()} for pid, rows in traits.items()}
@@ -418,7 +421,7 @@ def build_player_asset_valuations(canonical: dict[str, Any] | Any, config: dict[
     for player in canonical.get("players", []):
         # Valuation consumes scalar basketball/offensive-role features only.
         # Keep minutes and role calculations fresh; zone grids are unused here.
-        features = _valuation_features(canonical, player, _full_features)
+        features = features_by_player.get(id(player)) or _valuation_features(canonical, player, _full_features)
         contract = contracts.get(player["id"], {})
         salary = current_salary(contract)
         contract_status = "salary_known" if salary is not None else "manual_review_required"
@@ -5871,12 +5874,40 @@ NEED_SKILL_WEIGHT = 2.5
 NEED_SKILL_CAP = 6.0
 
 
+def _need_features(canonical: dict[str, Any], player: dict[str, Any]) -> dict[str, float]:
+    """_valuation_features(canonical, player, False), kept on the league view for the same player record (SPEED-1202).
+
+    A trade search scores every package for each buyer's needs, about 200,000 times in a January, and each call
+    pickled a key of the player's whole record and ratings. Within one league view the record object is reused; the
+    fields a view's own updates move (minutes, rotation priority) are compared too, as the game's per-view feature
+    cache does (sim.player_feature_vector)."""
+    if not canonical.get("_allow_internal_caches"):
+        return _valuation_features(canonical, player, False)
+    from .ratings_model import MODEL_KEY
+    sources = (canonical.get("players"), canonical.get("traits"), canonical.get("meta"), canonical.get(MODEL_KEY))
+    cache = canonical.get("_need_feature_cache")
+    if cache is None or any(a is not b for a, b in zip(cache[0], sources)):
+        cache = canonical["_need_feature_cache"] = (sources, {})
+    entries = cache[1]
+    stamp = (player.get("minutes_projection"), player.get("_trade_value_minutes_projection"),
+             player.get("rotation_priority"), player.get("team_id"), player.get("age"))
+    entry = entries.get(id(player))
+    if entry is not None and entry[0] is player and entry[1] == stamp:
+        if not _CONTENTION_AUDIT:
+            return entry[2]
+        if _valuation_features(canonical, player, False) != entry[2]:
+            raise AssertionError(f"need-feature cache disagrees for {player.get('id')}")
+    features = _valuation_features(canonical, player, False)
+    entries[id(player)] = (player, stamp, features)
+    return features
+
+
 def need_skill_fit(canonical: dict[str, Any], player: dict[str, Any], needs: list[str]) -> float:
     """Credit for the team's listed skill needs that this player supplies (see NEED_SKILL_FEATURES)."""
     wanted = [NEED_SKILL_FEATURES[need] for need in needs if need in NEED_SKILL_FEATURES]
     if not wanted or not player.get("id"):
         return 0.0
-    features = _valuation_features(canonical, player, False)
+    features = _need_features(canonical, player)
     credit = sum(NEED_SKILL_WEIGHT * clamp((float(features.get(key, 50.0)) - NEED_SKILL_FLOOR) / NEED_SKILL_SPAN, 0.0, 1.0)
                  for key in wanted)
     return round(min(NEED_SKILL_CAP, credit), 3)
