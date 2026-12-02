@@ -28,6 +28,7 @@ function seasonCommandDashboardMarkup(rows, dash, editable, viewedTeam) {
         </div>
         ${viewedTeam !== userTeam() ? `<button type="button" data-dashboard-team-reset>My Team</button>` : ""}
         ${viewedTeam !== userTeam() && dash.front_office_read ? teamFrontOfficeButton(dash.front_office_read) : ""}
+        ${viewedTeam !== userTeam() ? globalThis.TradeTalks?.teamCallButton?.(viewedTeam) || "" : ""}
       </div>
       <div class="season-command-actions">
         ${save.current_date === tradeDeadlineDate() ? '<button type="button" class="trade-deadline-today ui-command" data-trade-deadline-open>Trade deadline · Today</button>' : ""}
