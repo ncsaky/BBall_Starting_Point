@@ -399,20 +399,18 @@ def _cum(weights: list[float]) -> list[float]:
 
 
 def build_card(pid: str, name: str, flat: Mapping[str, float], means: Mapping[str, float], group: str = "wing",
-               penalty: float = 0.0, playoff: tuple[float, float] = (1.0, 0.0)) -> Card:
-    """``playoff``: the player's own playoff change (stage2.playoff_change), (usage multiplier, make-logit shift);
-    (1.0, 0.0) outside the play-in and playoffs."""
+               penalty: float = 0.0) -> Card:
     c = Card()
     c.pid, c.name, c.group, c.flat = pid, name, group, flat
     c.height = float(flat.get("P01", 200.0))
     c.penalty = penalty
-    c.usage = math.exp(log_linear(USAGE, flat)) * (1.0 - .01 * penalty) * playoff[0]
+    c.usage = math.exp(log_linear(USAGE, flat)) * (1.0 - .01 * penalty)
     c.to_logit = log_linear(TURNOVER, flat) + .01 * penalty
     c.menu = shot_menu(flat, means)
     c.menu_cum = _cum(c.menu)
     c.trans_cum = _cum(transition_menu(flat))
     # Tonight's tired legs or rust (health penalty points, as today's engine computes them) cost a little touch.
-    c.make_logit = [_logit(p) - .03 * penalty + playoff[1] for p in make_table(pid, flat)]
+    c.make_logit = [_logit(p) - .03 * penalty for p in make_table(pid, flat)]
     c.ft = min(.98, max(.2, float(flat["S07"]) / 100.0))
     c.ast_w = math.exp(log_linear(ASSISTS, flat))
     prof = F.profile_from_flat(pid, flat)
@@ -492,13 +490,13 @@ def empty_card(flat: Mapping[str, float], means: Mapping[str, float], n: int = 0
 
 
 def card_for(pid: str, name: str, flat: Mapping[str, float], means: Mapping[str, float], group: str = "wing",
-             penalty: float = 0.0, playoff: tuple[float, float] = (1.0, 0.0)) -> Card:
-    key = (pid, id(flat), round(penalty, 2), _settings_key()) + ((tuple(playoff),) if playoff != (1.0, 0.0) else ())
+             penalty: float = 0.0) -> Card:
+    key = (pid, id(flat), round(penalty, 2), _settings_key())
     card = _CARD_CACHE.get(key)
     if card is None:
         if len(_CARD_CACHE) > 20000:
             _CARD_CACHE.clear()
-        card = build_card(pid, name, flat, means, group, penalty, playoff)
+        card = build_card(pid, name, flat, means, group, penalty)
         _CARD_CACHE[key] = card
     return card
 
