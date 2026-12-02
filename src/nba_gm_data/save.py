@@ -6895,12 +6895,14 @@ def late_deadline_user_offers(canonical: dict[str, Any], save: dict[str, Any], t
     into the normal incoming offers (pending the user's review, never executed). Each carries its reason."""
     from .transactions import simulate_ai_trades, trade_team_ids
     from .trade_review import MarketReview
+    from .trade_user_offers import recent_calls as recent_user_calls
     active = canonical_with_save(canonical, save)
     review = MarketReview()
     try:
         inbound = simulate_ai_trades(active, target, target, seed=seed + 1, review=review,
                                      limit=max(8, LATE_USER_OFFERS * 4), search_depth=2,
-                                     involving_team_ids=set(user_teams))
+                                     involving_team_ids=set(user_teams), offers_wanted=LATE_USER_OFFERS,
+                                     rested_calls=recent_user_calls(save, target))
     finally:
         review.close()
     abbrev = {team["id"]: team["abbrev"] for team in active.get("teams", [])}
@@ -7028,6 +7030,7 @@ def queue_ai_recommendations(
             from .transactions import simulate_ai_trades, proposal_asset_identity_keys, trade_team_ids
 
             from .trade_review import MarketReview
+            from .trade_user_offers import recent_calls as recent_user_calls
             review = MarketReview()
             # With no AI-AI trade slot today nothing from this search can be chosen below, so only the
             # inbound (user offer) search runs. That search then starts from a fresh review context
@@ -7045,7 +7048,9 @@ def queue_ai_recommendations(
             # AI buyer for each target must not starve the user's inbox.
             inbound = simulate_ai_trades(canonical, through_date, through_date, seed=seed,
                 limit=max(12, market['offer_slots']*4), search_depth=2,
-                involving_team_ids=human_team_ids, review=review) if human_team_ids and market['offer_slots'] else {'proposals': []}
+                involving_team_ids=human_team_ids, review=review,
+                offers_wanted=market['offer_slots'],
+                rested_calls=recent_user_calls(save, through_date)) if human_team_ids and market['offer_slots'] else {'proposals': []}
             review.close()
             # TRADE-MARKET: today's negotiations, shopping, bidding wars and final offers go into the save's ledger.
             from .trade_market import apply_market_updates, chosen_market_keys, refresh_ledger, season_rollover

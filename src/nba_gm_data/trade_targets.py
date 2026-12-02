@@ -33,7 +33,7 @@ bought what, by the buyer's situation:
   position, a player wanting out (Trae Young, Jaylen Brown), an expiring player the team would lose anyway.
 
 Everything here reads the league and never writes it, and the human team is never a buyer or seller in this search
-(its offers come from the separate user-offer search, unchanged).
+(its offers come from trade_user_offers.py, which pairs the same targets with the human team's roster and needs).
 """
 from __future__ import annotations
 
@@ -781,11 +781,16 @@ def buyer_minutes(canonical: dict[str, Any], buyer_id: str, row: dict[str, Any])
     return tx.expected_minutes_for_destination_rank(better + 1)
 
 
-def package_fits_rules(canonical: dict[str, Any], pairing: dict[str, Any], assets: list[dict[str, Any]]) -> bool:
+def package_fits_rules(canonical: dict[str, Any], pairing: dict[str, Any], assets: list[dict[str, Any]], *,
+                       plan_exempt=frozenset()) -> bool:
     """Cheap versions of the acceptance check's hard rules, so packages that must fail are never sent to it:
     a premium player needs a comparable return; a team competing now does not give up a rotation player without a
     like-for-like player back (unless he is a costly contract it is exiting); and a buyer does not spend more than a
-    couple of seconds' worth of picks on a player who would not play starter minutes for it."""
+    couple of seconds' worth of picks on a player who would not play starter minutes for it.
+
+    ``plan_exempt`` (OFFERS-TARGET-SEARCH): teams whose own roster plan the acceptance check does not judge, which is
+    the human team (it decides for itself). The last two rules are a front office's own plan, so they are skipped
+    for those teams; the premium-return rule applies to everyone, as in the check."""
     tx = _tx()
     row = pairing["row"]
     seller_id, buyer_id = row["team_id"], pairing["buyer_id"]
@@ -797,11 +802,13 @@ def package_fits_rules(canonical: dict[str, Any], pairing: dict[str, Any], asset
     seller_state = _state(canonical, seller_id)
     competitive = (seller_state.get("window_phase") in {"peak", "entering"}
                    or seller_state.get("phase") in {"contending", "contending_with_future_upside"})
-    if (competitive and row["minutes"] >= 20.0 and row["surplus"] > -16.0
+    if (seller_id not in plan_exempt and competitive and row["minutes"] >= 20.0 and row["surplus"] > -16.0
             and not any(p["on_court"] >= row["on_court"] - 6.0 for p in incoming)):
         return False
     picks = [a for a in assets if a.get("kind") in {"pick", "pick_swap"}]
     minutes = pairing.get("buyer_minutes", 0.0)
+    if buyer_id in plan_exempt:
+        return True
     if picks and minutes < 24.0:
         spend = tx.package_value_for_team(canonical, picks, buyer_id)
         if spend > quick_capital_limit(canonical, buyer_id, row, minutes, assets, target):
@@ -856,7 +863,8 @@ def backup_gain(canonical: dict[str, Any], buyer_id: str, row: dict[str, Any]) -
 
 
 def ranked_packages(canonical: dict[str, Any], pairing: dict[str, Any], options: list[dict[str, Any]],
-                    config: dict[str, Any], keep: int, near: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+                    config: dict[str, Any], keep: int, near: list[dict[str, Any]] | None = None, *,
+                    plan_exempt=frozenset()) -> list[dict[str, Any]]:
     """Price each built package quickly from both sides; keep the few that clear both prices, fairest first.
 
     ``near`` (trade step 4) collects packages that miss only on price, by at most NEAR_MISS_GAP for the short side,
@@ -875,7 +883,7 @@ def ranked_packages(canonical: dict[str, Any], pairing: dict[str, Any], options:
                 assets.extend(tx.normalize_assets(canonical, buyer_team, [asset]))
             except ValueError:
                 continue
-        if not assets or not package_fits_rules(canonical, pairing, assets):
+        if not assets or not package_fits_rules(canonical, pairing, assets, plan_exempt=plan_exempt):
             continue
         seller_raw = quick_net(canonical, seller_id, assets, target, config)
         buyer_raw = quick_net(canonical, buyer_id, target, assets, config)

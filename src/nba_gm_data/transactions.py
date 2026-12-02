@@ -912,11 +912,24 @@ def _search_team_rows(canonical: dict[str, Any], team_id: str | None) -> list[di
     return [player for _, player in forecast.teams.get(team_id, ())]
 
 
-def simulate_ai_trades(canonical: dict[str, Any] | Any, from_date: str, through_date: str, seed: int = 1, limit: int = 10, config: dict[str, Any] | None = None, *, search_depth: int = 1, reserve_assets: bool = False, include_private_targets: bool = True, involving_team_ids: set[str] | None = None, review=None, target_search: bool | None = None, focus_team_ids: set[str] | None = None) -> dict[str, Any]:
+def user_offer_search_mode() -> str:
+    """'targets' (the default: offers to the human team start from front-office targets) or 'listed' (the old search
+    over every listed player, for before/after runs: NBA_GM_USER_OFFER_SEARCH=listed)."""
+    import os
+    return 'listed' if os.environ.get('NBA_GM_USER_OFFER_SEARCH', '').strip().lower() == 'listed' else 'targets'
+
+
+def simulate_ai_trades(canonical: dict[str, Any] | Any, from_date: str, through_date: str, seed: int = 1, limit: int = 10, config: dict[str, Any] | None = None, *, search_depth: int = 1, reserve_assets: bool = False, include_private_targets: bool = True, involving_team_ids: set[str] | None = None, review=None, target_search: bool | None = None, focus_team_ids: set[str] | None = None, offers_wanted: int | None = None, rested_calls: set[tuple[str, str]] | None = None) -> dict[str, Any]:
     canonical = (review.prepare(canonical, config) if review is not None else
                  trade_search_context(with_spatial_fit_context(with_transaction_context(canonical, config))))
-    # AI-to-AI markets start from each front office's targets (trade step 2, trade_targets.py). The search for
-    # offers to the human team (involving_team_ids) keeps the listed-player search.
+    # AI-to-AI markets start from each front office's targets (trade step 2, trade_targets.py). So does the search
+    # for offers to the human team (involving_team_ids; OFFERS-TARGET-SEARCH, trade_user_offers.py). The old
+    # listed-player search below is kept for comparison runs (NBA_GM_USER_OFFER_SEARCH=listed, or target_search=False).
+    if target_search is None and involving_team_ids and user_offer_search_mode() == 'targets':
+        from .trade_user_offers import target_driven_user_offers
+        return target_driven_user_offers(canonical, from_date, through_date, seed=seed, limit=limit, config=config,
+                                         search_depth=search_depth, user_ids=set(involving_team_ids),
+                                         offers_wanted=offers_wanted, rested_calls=rested_calls)
     if target_search is None:
         target_search = involving_team_ids is None
     if target_search:

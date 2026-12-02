@@ -6533,6 +6533,7 @@ def maybe_run_free_agency_ai_trades_state(
 
 def queue_summer_trade_offers(active, save, seed):
     from .trade_calendar import summer_offer_slots
+    from .trade_user_offers import recent_calls
     from .transactions import simulate_ai_trades, user_facing_trade_candidate_ok
     from .save import queue_user_trade_offers
     stamp = save.get('state', {}).get('current_date') or CANONICAL_START_DATE
@@ -6540,8 +6541,10 @@ def queue_summer_trade_offers(active, save, seed):
     slots = summer_offer_slots(stamp, seed)
     if not slots or not human:
         return 0
+    # A couple of spares: the user-facing check below can drop an offer.
     payload = simulate_ai_trades(active, stamp, stamp, seed=seed, limit=20,
-                                 search_depth=2, involving_team_ids=human)
+                                 search_depth=2, involving_team_ids=human, offers_wanted=slots + 2,
+                                 rested_calls=recent_calls(save, stamp))
     offers = []
     for candidate in payload.get('proposals', []):
         proposal = candidate.get('proposal') or {}
