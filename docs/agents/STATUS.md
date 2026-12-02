@@ -27,10 +27,15 @@ Merged overnight, in three combined merges (each with the full suite on GitHub, 
 - Small bug batch; Codex UI round 1; both UI passes on your playtest notes; arena photos without banners; 69 real
   headshots (Ben Simmons included).
 
-| Still open | State |
+| Working now (Dec 2, from your morning answers) | State |
 |---|---|
-| Speed: a Stage 2 month is about 33 s (season 1) to 60 s (season 3) on the laptop, over the 10-20 s budget | Question 11 in the morning list |
-| Codex UI round 2 | Waiting on your notes |
+| Speed: a Stage 2 month back to 10-20 s (most important) | Measuring |
+| Follow-ups: lottery 0.0% marker, difficulty back to one setting, owner switch only at save creation, hot-seat story from coach reviews, four birth dates | Building |
+| Starting ratings fixed at the base (no fading pull); Porziņģis valued as retired with a contract | Building |
+| AI team strength from what Stage 2 plays, injuries counted | Building |
+| League talent flow (understand, don't force spread) and unsigned good players | Investigating |
+| Later seasons: who plays centre; fewer 34+ minute players | Investigating |
+| Your playtest: `playtest/2026-12-02` on port 8770 (today's main); UI notes to Codex on `codex/ui-playtest-1202` | You |
 | Team fit later steps | With you in its chat |
 
 ## 2. Waiting on you
