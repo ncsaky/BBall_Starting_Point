@@ -8,7 +8,7 @@ full detail; this page is the short version to come back to. Update it when a ch
   arena banners, four small fixes, the owner/job/reputation build (Stage 2 only), and trade talks as a conversation.
 - Also merged: the Player Development graph (young players' real growth). Also merged: Stage 2 later-season star lines, and team fit (AI teams judge fit by basketball,
   keep franchise icons, take their window labels from projected strength, and build their core from importance tiers).
-- Players as people part 4 merged in the morning. **Stage 2 is now the default for new saves** and the **draft lottery is a mid-May event** (afternoon); saves made
+- Players as people part 4 merged in the morning. **Stage 2 is now the default for new saves** the **draft lottery is a mid-May event** and **trade talks part 2** is in (afternoon/evening); saves made
   earlier stay on the first engine, so start a new save to play it. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
@@ -16,7 +16,6 @@ full detail; this page is the short version to come back to. Update it when a ch
 
 | What | State |
 |---|---|
-| Trade talks part 2: "not available" to one team or everyone, a cost for spamming "ask for more", every offer type as a conversation, AI teams shopping players by conversation | Building (trade-talks-2) |
 | Owner follow-ups: press conferences removed, meter relabelled, three GM start years, rare in-season firings with real tenures | Building (owner-followups) |
 | Stage 2: MVP vote (less team record and old reputation) and the injury count (about 40% too many) | Building (s2-mvp-injuries) |
 | Stage 2: the squeezed league (too few bad teams, too few blowouts) | Tracing the cause (s2-squeezed-league) |
