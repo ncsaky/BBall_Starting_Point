@@ -1,0 +1,3 @@
+/* exception-help.css: the one-line "what this exception allows" under a route, wherever one is shown. */
+html body.unified-terminal-ui .xh-what { display: block !important; margin: var(--gm-space-1) 0 0 !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.35 var(--gm-font) !important; }
+html body.unified-terminal-ui .xh-what b { color: var(--gm-ink) !important; font-weight: var(--gm-weight-semibold) !important; }

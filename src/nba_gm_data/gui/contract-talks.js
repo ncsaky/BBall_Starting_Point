@@ -574,10 +574,17 @@
     const k = Math.max(0, items.findIndex(([v]) => String(v) === String(value)));
     return `<div class="ct-long ct-inline-pill ${extra}" style="--n:${items.length};--k:${k}" role="radiogroup"><i class="ct-thumb"></i>${items.map(([v, label]) => `<button type="button" role="radio" ${attr}="${esc(v)}" aria-checked="${String(v) === String(value)}" ${off ? "disabled" : ""}>${esc(label)}</button>`).join("")}</div>`;
   }
+  // One line under "How you pay": what the way chosen (or the best legal one) allows (exception-help.js).
+  function routeHelp(ui) {
+    const help = globalThis.ExceptionHelp;
+    const route = ui.draft.route || (ui.quote?.ok ? ui.quote.route : "");
+    const row = help?.get(route);
+    return row ? `<span class="xh-what" data-ct-routehelp><b>${esc(row.name)}:</b> ${esc(row.what)}</span>` : "";
+  }
   function routeField(ui, off) {
     const routes = ui.quote?.routes || ui.routes || [];
-    const opts = routes.map((r) => `<option value="${esc(r.route)}"${r.ok ? "" : " disabled"}${ui.draft.route === r.route ? " selected" : ""}>${esc(r.ok ? r.short : `${r.short}: ${r.reason}`)}</option>`).join("");
-    return `<div class="ct-field ct-inline" data-ct-routefield><label class="ct-label" for="ctRoute">How you pay</label><select id="ctRoute" data-ct-route ${off ? "disabled" : ""}><option value="">Best legal way</option>${opts}</select></div>`;
+    const opts = routes.map((r) => `<option value="${esc(r.route)}" title="${esc(globalThis.ExceptionHelp?.title(r.route) || "")}"${r.ok ? "" : " disabled"}${ui.draft.route === r.route ? " selected" : ""}>${esc(r.ok ? r.short : `${r.short}: ${r.reason}`)}</option>`).join("");
+    return `<div class="ct-field ct-inline" data-ct-routefield><label class="ct-label" for="ctRoute">How you pay</label><select id="ctRoute" data-ct-route ${off ? "disabled" : ""}><option value="">Best legal way</option>${opts}</select>${routeHelp(ui)}</div>`;
   }
   function faRows(t, ui, off) {
     const d = ui.draft;

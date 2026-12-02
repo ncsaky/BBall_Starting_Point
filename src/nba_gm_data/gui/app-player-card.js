@@ -673,7 +673,9 @@ function approvedPlayerCardBody(detail, options = {}) {
   const talksReal = Boolean(globalThis.ContractTalks?.realFor?.(detail, options));
   const extension = talksReal ? null : options.extension || null;
   const signing = options.signing || null;
-  const pageOffset = extension || signing || talksReal ? 1 : 0;
+  // A pending rookie-scale or team option on your own player gets a first tab built like the contract talks (option-page.js).
+  const optionItem = talksReal || extension || signing ? null : globalThis.OptionPage?.itemFor?.(detail) || null;
+  const pageOffset = extension || signing || talksReal || optionItem ? 1 : 0;
   const ratings = detail.ratings || options.ratings || {};
   const season = detail.season || {};
   const offenseAxes = [["Shooting", ratings.shooting], ["Spacing", ratings.spacing], ["Creation", ratings.creation], ["Passing", ratings.passing], ["Rim pressure", ratings.rim_pressure], ["Portability", ratings.portability]].filter(([, value]) => detail.is_prospect || value != null);
@@ -690,10 +692,11 @@ function approvedPlayerCardBody(detail, options = {}) {
   const careerShift = careerFirst || prospectCourt ? 1 : 0;
   const court = `<section class="approved-card-panel approved-player-spatial player-overview-court">${spatialHeatmapMarkup(detail.spatial_profile, { compact: true })}</section>`;
   return `<div class="approved-player-card approved-player-pages${detail.is_prospect ? " approved-prospect-pages" : ""}" data-player-pages>
-    <div class="player-page-bar"><span data-player-page-title>${extension ? "Contract Extension" : signing ? freeAgencySigningTitle(signing.player, signing.room) : detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}</span><div class="player-page-nav"><button type="button" class="ui-command" data-player-page-step="-1" aria-label="Previous player card page" title="Previous page">‹</button><button type="button" class="ui-command" data-player-page-step="1" aria-label="Next player card page" title="Next page">›</button><span data-player-page-count aria-live="polite" aria-atomic="true">1/${(extension || talksReal ? 1 : 0) + 2 + (detail.is_prospect ? 0 : 1) + careerShift}</span></div></div>
-    <section class="approved-player-identity player-page-identity"><div class="approved-player-profile-head"><span class="profile-headshot-wrap">${playerHeadshotMarkup(detail, "approved-profile-headshot")}${detail.team?.abbrev && typeof teamLogoSrc === "function" && teamLogoSrc(detail.team.abbrev) ? `<img class="profile-team-badge" src="${escapeAttr(teamLogoSrc(detail.team.abbrev))}" alt="${escapeAttr(detail.team.name || detail.team.abbrev)}" title="${escapeAttr(detail.team.name || detail.team.abbrev)}" />` : ""}</span><div class="approved-profile-name"><h3>${escapeHtml(detail.name || options.name || "Player")}</h3><p>${escapeHtml([detail.position, detail.age != null ? `${detail.age} years` : "", detail.height].filter(Boolean).join(" · "))}${globalThis.ContractTalks?.promiseMark?.(detail.player_id ?? detail.id) || ""}</p><p class="player-draft-details">${escapeHtml(detail.is_prospect ? [detail.college_profile ? detail.source_team : (detail.scouting_profile?.where || detail.source_team), detail.college_profile?.coach ? `Coach ${detail.college_profile.coach}` : "", `${detail.draft_year} draft class`].filter(Boolean).join(" · ") : detail.draft_position ? `${detail.draft_year || 'Draft'} · Pick #${detail.draft_position}` : detail.draft_status==='undrafted' ? `Undrafted${detail.draft_year?` · ${detail.draft_year}`:''}` : detail.draft_year ? `Draft year ${detail.draft_year}` : 'Draft details unavailable')}</p>${detail.reputation && !detail.is_prospect ? `<p class="player-draft-details player-reputation">${escapeHtml(detail.reputation)}</p>` : ""}${detail.mood?.word ? `<p class="player-draft-details player-mood is-${escapeAttr(detail.mood.stage || "content")}">${escapeHtml(detail.mood.reason ? `${detail.mood.word} · ${detail.mood.reason}` : `Mood: ${detail.mood.word}`)}</p>${detail.mood.stage && detail.mood.stage !== "content" ? `<button type="button" class="ui-command player-talk-open" data-pt-open="${escapeAttr(detail.player_id ?? detail.id)}">Talk to him</button>` : ""}` : ""}</div>${playerSummaryRatings(detail)}</div>${typeof playerHeaderFacts === "function" ? playerHeaderFacts(detail) : playerCardEvidence(detail)}${options.actions || ""}</section>
+    <div class="player-page-bar"><span data-player-page-title>${extension ? "Contract Extension" : signing ? freeAgencySigningTitle(signing.player, signing.room) : detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}</span><div class="player-page-nav"><button type="button" class="ui-command" data-player-page-step="-1" aria-label="Previous player card page" title="Previous page">‹</button><button type="button" class="ui-command" data-player-page-step="1" aria-label="Next player card page" title="Next page">›</button><span data-player-page-count aria-live="polite" aria-atomic="true">1/${(extension || talksReal || optionItem ? 1 : 0) + 2 + (detail.is_prospect ? 0 : 1) + careerShift}</span></div></div>
+    <section class="approved-player-identity player-page-identity"><div class="approved-player-profile-head"><span class="profile-headshot-wrap">${playerHeadshotMarkup(detail, "approved-profile-headshot")}${detail.team?.abbrev && typeof teamLogoSrc === "function" && teamLogoSrc(detail.team.abbrev) ? `<img class="profile-team-badge" src="${escapeAttr(teamLogoSrc(detail.team.abbrev))}" alt="${escapeAttr(detail.team.name || detail.team.abbrev)}" title="${escapeAttr(detail.team.name || detail.team.abbrev)}" />` : ""}</span><div class="approved-profile-name"><h3>${escapeHtml(detail.name || options.name || "Player")}</h3><p>${escapeHtml([detail.position, detail.age != null ? `${detail.age} years` : "", detail.height].filter(Boolean).join(" · "))}${globalThis.ContractTalks?.promiseMark?.(detail.player_id ?? detail.id) || ""}</p><p class="player-draft-details">${escapeHtml(detail.is_prospect ? [detail.college_profile ? detail.source_team : (detail.scouting_profile?.where || detail.source_team), detail.college_profile?.coach ? `Coach ${detail.college_profile.coach}` : "", `${detail.draft_year} draft class`].filter(Boolean).join(" · ") : detail.draft_position ? `${detail.draft_year || 'Draft'} · Pick #${detail.draft_position}` : detail.draft_status==='undrafted' ? `Undrafted${detail.draft_year?` · ${detail.draft_year}`:''}` : detail.draft_year ? `Draft year ${detail.draft_year}` : 'Draft details unavailable')}</p>${detail.reputation && !detail.is_prospect ? `<p class="player-draft-details player-reputation">${escapeHtml(detail.reputation)}</p>` : ""}${detail.mood?.word ? `<p class="player-draft-details player-mood is-${escapeAttr(detail.mood.stage || "content")}">${escapeHtml(detail.mood.reason ? `${detail.mood.word} · ${detail.mood.reason}` : `Mood: ${detail.mood.word}`)}</p>${detail.mood.stage && detail.mood.stage !== "content" ? `<button type="button" class="ui-command player-talk-open" data-pt-open="${escapeAttr(detail.player_id ?? detail.id)}">Talk to him</button>` : ""}` : ""}${detail.is_prospect ? "" : `<button type="button" class="ui-command player-compare-open" data-compare-open="${escapeAttr(detail.player_id ?? detail.id)}" title="Put him next to one or two of your players">Compare</button>`}</div>${playerSummaryRatings(detail)}</div>${typeof playerHeaderFacts === "function" ? playerHeaderFacts(detail) : playerCardEvidence(detail)}${options.actions || ""}</section>
     ${extension ? extensionNegotiationPage(extension.room, extension.selectedPlayerId, extension.response, detail, extension.draft) : ""}
     ${talksReal ? `<section class="player-card-page player-card-page--talks" data-player-page="0" data-page-title="Contract talks" aria-label="Contract talks">${globalThis.ContractTalks.pageMarkup(detail, {real: true, signing: options.signing})}</section>` : ""}
+    ${optionItem ? `<section class="player-card-page player-card-page--talks player-card-page--option" data-player-page="0" data-page-title="${escapeAttr(globalThis.OptionPage.label(optionItem))}" aria-label="${escapeAttr(globalThis.OptionPage.label(optionItem))} decision">${globalThis.OptionPage.pageMarkup(detail, optionItem)}</section>` : ""}
     ${signing && !talksReal ? freeAgencySigningPage(signing.room, signing.player) : ""}
     ${careerFirst ? `<section class="player-card-page player-card-page--overview player-card-page--career" data-player-page="${pageOffset}" data-page-title="Career, Contract & Outlook" aria-label="Career statistics, contract and outlook"${signing ? " hidden" : ""}>
       ${globalThis.PlayerCareer.page(detail)}
@@ -745,6 +748,7 @@ function wirePlayerCardPages(card, entry, initialPage = null) {
   };
   card._showPlayerCardPage = showPage;
   globalThis.ContractTalks?.attach?.(root);
+  globalThis.OptionPage?.attach?.(root);
   card._playerCardPageRoot = root;
   // Round 13: the view pills, keys and captions above and below each heat map are exactly as wide as the court drawn
   // (the court keeps its shape inside a wider box), so nothing overhangs the maps.
@@ -979,31 +983,18 @@ async function freeAgentPlayerCard(playerId) {
   });
 }
 
+// Free-agent comparison is the shared one (player-compare.js), with the market's rows added under the player's own.
 function openFreeAgentComparison() {
-  const players = state.freeAgentCompareIds.map(freeAgencyCandidate).filter(Boolean).slice(0, 3);
-  if (players.length < 2) {
+  const ids = state.freeAgentCompareIds.slice(0, 3);
+  if (ids.length < 2) {
     showToast("Select at least two free agents to compare.", true);
     return;
   }
-  const ratingFields = [
-    ["OVR", "overall"], ["Shooting", "shooting"], ["Spacing", "spacing"], ["Creation", "creation"],
-    ["Passing", "passing"], ["Defense", "defense"], ["Rebounding", "rebounding"],
-    ["Rim protection", "rim_deterrence"], ["Athleticism", "athleticism"], ["Basketball IQ", "iq"],
-  ];
-  state.modal = {
-    kind: "freeAgentComparison",
-    title: "Compare Free Agents",
-    subtitle: `${players.length} players · previous-season production and live market context`,
-    body: `<div class="free-agent-comparison" style="--comparison-count:${players.length}">${players.map((player) => `<article class="free-agent-comparison-column">
-      <header><button type="button" data-fa-comparison-card="${escapeAttr(player.id)}">${escapeHtml(player.name)}</button><span>${escapeHtml(player.position || "—")} · age ${escapeHtml(player.age ?? "—")} · ${escapeHtml(player.height || "—")}</span></header>
-      <div class="free-agent-comparison-overview">${playerSummaryRatings(player)}<b>${money(player.ask_millions)} ask</b></div>
-      <div class="free-agent-comparison-market"><span>${escapeHtml(player.offer_count || 0)} active offer${Number(player.offer_count || 0) === 1 ? "" : "s"}</span>${freeAgentOfferSummary(player)}</div>
-      <div class="free-agent-comparison-stats"><span><small>GP</small><b>${escapeHtml(player.games || 0)}</b></span><span><small>MPG</small><b>${draftMetric(player.previous_mpg)}</b></span><span><small>PTS</small><b>${draftMetric(player.ppg)}</b></span><span><small>REB</small><b>${draftMetric(player.rpg)}</b></span><span><small>AST</small><b>${draftMetric(player.apg)}</b></span><span><small>STL</small><b>${draftMetric(player.spg)}</b></span><span><small>BLK</small><b>${draftMetric(player.bpg)}</b></span><span><small>TO</small><b>${draftMetric(player.topg)}</b></span></div>
-      <div class="free-agent-comparison-ratings">${ratingFields.map(([label, key]) => `<div><span>${escapeHtml(label)}</span><i><b style="width:${clampNumber(Number(player.ratings?.[key] || 0), 0, 99)}%"></b></i><strong>${draftMetric(player.ratings?.[key])}</strong></div>`).join("")}</div>
-      ${signingsOpen() ? `<button type="button" class="free-agency-negotiate-button" data-fa-comparison-negotiate="${escapeAttr(player.id)}">Negotiate</button>` : ""}
-    </article>`).join("")}</div>`,
-  };
-  renderModal();
+  const candidate = id => freeAgencyCandidate(id) || {};
+  globalThis.PlayerCompare.open(ids, {extra: [
+    {section: "Market", label: "Asking", tip: "What he is asking for a year.", get: id => (candidate(id).ask_millions != null ? money(candidate(id).ask_millions) : "—")},
+    {section: "Market", label: "Offers so far", get: id => String(candidate(id).offer_count || 0)},
+  ]});
 }
 
 async function submitFreeAgentOffer(playerId = state.selectedFreeAgent) {
