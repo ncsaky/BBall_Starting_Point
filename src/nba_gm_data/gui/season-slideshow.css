@@ -236,7 +236,9 @@
 
 /* Last season's leaders: 3 x 3 grid with room between the mini tables; each has a titled header (small capitals,
    a rule under it) and a View all button; View all is one scrolling table. */
-.ss-leader-grid { gap: 22px 30px; }
+.ss-leader-grid { gap: 12px 30px; }
+.ss-leader-cat .ss-table.ss-fixed :is(.ss-left, th:last-child) { white-space: normal; overflow-wrap: anywhere; }
+.ss-leader-cat .ss-table .ss-player-link { max-width: 100%; white-space: normal; }
 .ss-leader-cat .ss-panel-head { margin-bottom: 0; }
 .ss-winners { margin-top: 18px; }
 /* View all: plain grey text, no box. */

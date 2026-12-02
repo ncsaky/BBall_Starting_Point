@@ -318,7 +318,7 @@
       const where = (then, now) => {
         if (!now?.team) return `<span class="ss-muted">${esc(now?.status || "")}</span>`;
         if (!then || then === now.team.abbrev) return teamCell(now.team);
-        return `<span class="ss-team ss-move">${logo(then)}<svg class="ss-arrow" role="img" aria-label="moved to" viewBox="0 0 14 10" width="14" height="10"><path d="M1 5h11M8 1.5 12 5 8 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${logo(now.team.abbrev)}<b>${esc(now.team.abbrev)}</b></span>`;
+        return `<span class="ss-team ss-move">${logo(then)}<svg class="ss-arrow" role="img" aria-label="moved to" viewBox="0 0 14 10" width="14" height="10"><path d="M1 5h11M8 1.5 12 5 8 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${logo(now.team.abbrev)}<span class="sr-only">${esc(now.team.abbrev)}</span></span>`;
       };
       const value = (v) => (v === null || v === undefined ? "—" : num(v));
       if (show.viewAll && (slide.players || []).length) {
@@ -341,9 +341,9 @@
       const eligibility = (stat) => "At least 30 games played" + (stat === "fg3_pct" ? "; at least 3 three-point attempts per game" : stat === "ft_pct" ? "; at least 2 free-throw attempts per game" : "") + ".";
       const cats = (slide.categories || []).map((cat) => `<section class="ss-leader-cat"><header class="ss-panel-head"><div class="ss-leader-heading"><h4 class="ss-panel-title">${esc(cat.label)}</h4><span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(eligibility(cat.stat))}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(eligibility(cat.stat))}</span></span></div>${(slide.players || []).length ? `<button type="button" class="ss-view-all" data-ss-view-all="${attr(cat.stat)}">View all</button>` : ""}</header>${table([
         {label: "Player", render: name, cls: "ss-left"},
-        {label: "Team", render: (r) => where(r.team_abbrev, r.now), width: "120px"},
-        {label: /_pct$/.test(cat.stat) ? "Pct" : "Per game", render: (r) => value(r.per_game), cls: "ss-num", width: "76px"},
-      ], cat.rows.slice(0, bySize(5, 6, 7)), {sorted: 2})}</section>`).join("");
+        {label: "Team", render: (r) => where(r.team_abbrev, r.now), width: "84px"},
+        {label: /_pct$/.test(cat.stat) ? "Pct" : "Per game", render: (r) => value(r.per_game), cls: "ss-num", width: "84px"},
+      ], cat.rows.slice(0, bySize(4, 5, 6)), {sorted: 2})}</section>`).join("");
       const winners = (slide.award_winners || []).map((w) => `<li><b>${esc(w.label)}</b>: ${esc(w.name)} ${where(w.then, w.now)}</li>`).join("");
       return `<div class="ss-grid ss-grid-3 ss-leader-grid">${cats}</div>${winners ? `<section class="ss-feature ss-winners">${panelTitle("Award winners")}<ul class="ss-list">${winners}</ul></section>` : ""}`;
     },

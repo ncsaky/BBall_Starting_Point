@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 1 2026 (UI-PLAYTEST-1201)
 
-Progress: 4/4 - third batch verified, waiting for more notes
+Progress: 4/4 - fourth batch verified, waiting for more notes
 
 Owner: Codex, branch `codex/ui-playtest-1201` (cut from `main` at 2f5f046b, the same commit as the user's playtest
 branch `playtest/2026-12-01`). The coordinator (Claude Code) reviews and merges.
@@ -50,6 +50,13 @@ All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
+### Batch 4: Preseason Outlook, Last season's leaders
+
+- **Comment 1.** Fit the nine preview tables without scrolling and show full player names and headings. Reduced each preview by one row, tightened the space between rows of tables, and let names and the stat heading wrap. Files: `gui/season-slideshow.js`, `gui/season-slideshow.css`, and their cache labels in `gui/index.html`. Checked on screen on port 8771 with the Orlando copy at 1333 × 808. All nine tables fit with four rows each and no clipped names or headings. Opened View all and returned to the previews. The copied season had no award-winners panel.
+- **Comment 2.** Hide the destination abbreviation on team changes. Moved it into screen-reader text so the cell shows two logos and an arrow and still sorts by the destination abbreviation. Unchanged teams still show their logo and abbreviation. Files: `gui/season-slideshow.js` and its cache label in `gui/index.html`. Checked on screen on the same copy, including Jaylen Brown's move from Boston to Philadelphia.
+
+All four checks in `node --test tests/season_slideshow.test.cjs` passed.
+
 ## For the coordinator
 
 (Notes that need engine, AI or design decisions.)
@@ -58,4 +65,4 @@ All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 - Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1201`; branch `codex/ui-playtest-1201`.
 - Independent server on port 8771, save directory `output/ui-playtest-1201/saves`; an older independent save is copied there. Use a suitable copied save for each screen check.
-- Batches 1–3 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
+- Batches 1–4 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
