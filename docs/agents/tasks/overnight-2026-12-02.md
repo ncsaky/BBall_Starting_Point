@@ -20,7 +20,11 @@ for the night was started at once; overnight turns can merge, message and review
 | Stage 2 memory and win forecast (`local_91e3f7ac`) | its own | merge on report |
 | Small bug batch (`local_fcd170ea`) | its own | merge on report |
 | Beta helpers: difficulty, report a problem, backups (`local_9f75a9a3`) | its own | merge on report |
-| Codex UI notes | `codex/ui-playtest-1201` | user drives; merge when the user says the round is done |
+| Codex UI round 1 (user: looks good) | `codex/ui-playtest-1201` at 561c560e via `claude/merge-codex-ui` | GitHub suite running; merge; Codex's uncommitted `contract-talks.css` edit stays in its worktree |
+| Ratings: Knicks, Harden, Magic, Porziņģis (`local_33de4d70`) | its own, from main | merge on report (engine/ratings: check scorecards) |
+| UI: screens, slideshows, start screen (`local_833ec084`) | from `claude/merge-codex-ui` | merge on report |
+| UI: player card and contracts (`local_386627c6`) | from `claude/merge-codex-ui` | merge on report; combine with Codex's leverage-meter edit |
+| Assets: arena photos without banners, Ben Simmons headshot (`local_6769fa15`) | from `claude/merge-codex-ui` | merge on report |
 | Team fit later steps (user-driven chat) | `claude/interesting-leakey-1cc19d` | user drives |
 
 ## Merge recipe
@@ -31,6 +35,9 @@ row merged, push `HEAD:main` and `HEAD:codex/immersive-franchise-journey`, remov
 checkout, archive the chat. Engine merges: check both scorecards are in the report.
 
 ## Resume state
+
+- 23:50: user's bedtime playtest notes (`tasks/playtest-notes-1202.md`) split into four chats (ratings, two UI, assets);
+  Codex round 1 merging. Free disk about 12 GB.
 
 - 23:20: five chats failed to start (disk 4.4 GB free, a worktree needs 5.4). Freed 12.8 GB by removing six merged,
   clean worktrees (appjs-split, missing-awards, trade-talks-3e65be, the trade-talks-2 one, stage2-default's, BBall_pages);
