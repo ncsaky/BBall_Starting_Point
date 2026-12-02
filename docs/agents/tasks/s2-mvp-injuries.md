@@ -1,6 +1,6 @@
 # S2-MVP-INJURIES: injury count check and the MVP vote (TEN-SEASON-S2 fix order items 3 and 4)
 
-Progress: 5/6 - waiting for the one-season injury check and the quick suite on Azure
+Progress: 6/6 - done, at review
 
 Branch `claude/s2-mvp-injuries-025e27` (own worktree). Coordinator reviews and merges.
 
@@ -62,7 +62,25 @@ The shipped beta is not affected: the build packages `data/` from the main check
 - Game results: unchanged when run from the main checkout (the game, the beta, scorecards run there). Runs from worktrees
   now match them. So neither scorecard moves.
 
-**One-season check (same engine, same opening day, Stage 2, with and without the history file):** RESULT PENDING
+**Same-engine check.** Stage 2, the old run's own opening-day save (2026-10-20), same seed, run once with the history
+file and once without, to the trade deadline (51 games a team; the sim stops there). Azure job `inj-hist-season3`,
+results `output/inj/` in this worktree.
+
+| | With real history (the fix) | Without (worktree runs before the fix) | Real |
+|---|---:|---:|---:|
+| Injuries costing a game, a team per 82 games | **41.4** | 28.5 | 40.5-45.6 |
+| All injury draws to the deadline | 878 | 607 | |
+| Games lost a team (injuries to the deadline, counted to their end) | 158 | 124 | |
+| 30+ minute players: median / mean games of 51 | 44 / 42.0 | 47 / 44.6 | |
+| 30+ minute players: minutes a game | 32.5 | 32.7 | |
+| Players drawn for injury per game (the exposure) | 16,135 draws, 22.1 planned minutes | 16,432, 21.7 | |
+
+- Without the history the count lands on the old run's 28.7; with it, on the real range. Exposure (who plays, planned
+  minutes, tiredness) is the same in both, so the history alone makes the difference: 45% more injuries, the review's
+  "about 40% more".
+- Star games and minutes: heavy-minute players miss about three more games of 51 with the history (median 44 against
+  47); their minutes a game do not change. Over the ten-season runs the Stage 2 heavy-minute median is 65-72 games
+  (real 68), the old run's first season 72.
 
 ### Not fixed here: games lost run about a quarter high (all runs)
 
@@ -162,13 +180,13 @@ How to read it:
 ## 3. Tests and checks
 
 - New: `tests/test_mvp_vote.py` (7), one test in `tests/test_season_slides.py`, two in `tests/test_star_injuries.py`.
-- Quick suite: PENDING. Full suite not run.
+- Quick suite (laptop, two workers): 2,990 tests, 0 failures, 80 skipped; the full suite has not been run. (An Azure
+  run of it lost one of two workers to memory on the 16 GB machine; its other half passed.)
 - Scorecards: no game result changes from the main checkout (the vote runs after the season; the injury fix only changes
   runs from worktrees), so neither the betting-odds test nor the calibration report needs a rerun.
 
 ## Resume state
-- 2026-12-01: MVP vote and injury-history fix built and tested on the branch. Waiting for Azure jobs `inj-hist-season`
-  (one Stage 2 season from the old run's 2026-10-20 snapshot, with and without the history file; results to
-  `output/inj/`) and `mvp-inj-quick` (quick suite). Then fill the two PENDING lines, set the board row to review, commit.
-- Scratch scripts (session scratchpad): mvp_agg.py, mvp_rescore.py, inj_target.py, inj_rate.py, inj_bands.py.
-- `probe_inj/` in the worktree is a throwaway probe harness (not committed).
+- 2026-12-01: done, at review. Commits on `claude/s2-mvp-injuries-025e27`. Not merged.
+- Follow-up suggested: games lost run about a quarter high in all runs (21+ game absences 6% against a real 4%).
+- `probe_inj/` and `output/inj/` in the worktree are the throwaway probe and its results (not committed). Scratch
+  scripts (session scratchpad): mvp_agg.py, mvp_rescore.py, inj_target.py, inj_rate.py, inj_bands.py.
