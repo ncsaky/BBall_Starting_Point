@@ -33,7 +33,7 @@
       const row = (data.lottery?.odds || []).find((item) => item.team?.id === you.id);
       if (!row) return "You are not in the lottery.";
       const odds = Number(row.odds || 0) * (Number(row.odds || 0) <= 1 ? 100 : 1);
-      return `You go in at No. ${esc(row.seed)}, with a ${odds.toFixed(1)}% chance at the first pick.`;
+      return `You go in at No. ${esc(row.seed)}, with a ${odds.toFixed(1)}% chance at the first pick.${lotteryBarredMark(row)}`;
     }
     if (!complete()) return `Pick ${esc(nextPick())} is next.`;
     const picks = (data.your_picks || []).map((pick) => `No. ${esc(pick)}`);
