@@ -565,7 +565,8 @@ function optionDecisionsMarkup(view, editable) {
   const chipTone = (row) => row.status === "pending" ? "pending" : row.status === "exercised" ? "exercised" : "declined";
   const actions = (row) => editable && row.status === "pending" && ["team_option", "rookie_option"].includes(row.kind)
     ? `<button type="button" class="ui-command" data-offseason-option="exercise" data-player-id="${escapeAttr(row.player_id || "")}">Keep him</button>
-       <button type="button" class="ui-command" data-offseason-option="decline" data-player-id="${escapeAttr(row.player_id || "")}">Decline</button>` : "";
+       <button type="button" class="ui-command" data-offseason-option="decline" data-player-id="${escapeAttr(row.player_id || "")}">Decline</button>
+       <button type="button" class="ui-command" data-compare-open="${escapeAttr(row.player_id || "")}" title="Compare him with your players">Compare</button>` : "";
   // The option's terms drop down from a Details toggle (game content, not a rule; taste deck 2026-11-23).
   const option = (row) => {
     const name = escapeHtml(row.kind_words.replace(/^./, (c) => c.toUpperCase()));
@@ -626,7 +627,7 @@ function offseasonChecklistTable(items, editable) {
       <td class="offseason-money">${offseasonItemMoney(item)}</td>
       <td class="offseason-due">${escapeHtml(shortDate(item.deadline))}</td>
       <td class="offseason-status">${statusMarkMarkup(item.status || "", offseasonItemStatus(item))}</td>
-      <td class="offseason-actions">${offseasonItemActions(item, editable)}</td>
+      <td class="offseason-actions">${offseasonItemActions(item, editable)}${editable && item.player_id && ["team_option", "rookie_option", "rookie_extension", "own_free_agent", "qualifying_offer"].includes(item.kind) ? `<button type="button" class="ui-command" data-compare-open="${escapeAttr(item.player_id)}" title="Compare him with your players (the shared comparison)">Compare</button>` : ""}</td>
     </tr>`;
   }).join("");
   return `<section class="offseason-deadlines"><h4>Deadlines</h4><table class="offseason-table" aria-label="Offseason decisions">

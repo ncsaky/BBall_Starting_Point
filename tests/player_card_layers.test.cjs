@@ -64,3 +64,31 @@ test('every rating with a league spread draws as a range bar (taste deck round 4
   for (const part of ['pc4-rg-whisker', 'pc4-rg-box', 'pc4-rg-median', 'pc4-rg-avg', 'pc4-rg-dot', 'pc4-rg-band']) assert.ok(html.includes(part), part);
   assert.equal(runtime().pc4RangeTrack({...row, league: undefined}), null, 'no spread, no range bar');
 });
+
+test('the ratings page is four sub-pages: Offense, Defense, Physical, Tendencies; one shows at a time (user, 2026-12-01)', () => {
+  const c = runtime();
+  const html = c.inputsProfilePage(profile);
+  for (const key of ['offense', 'defense', 'physical', 'tendencies']) {
+    assert.ok(html.includes(`data-pc4-tab="${key}"`), `${key} tab`);
+    assert.ok(html.includes(`data-pc4-page="${key}"`), `${key} page`);
+  }
+  assert.equal((html.match(/data-pc4-page="[a-z]+" role="tabpanel" hidden/g) || []).length, 3, 'only the chosen page shows');
+  assert.ok(!/data-pc4-page="offense" role="tabpanel" hidden/.test(html), 'Offense is the first page');
+  const tendencies = c.inputsProfilePage(profile, 'tendencies');
+  assert.ok(!/data-pc4-page="tendencies" role="tabpanel" hidden/.test(tendencies), 'the remembered page shows');
+  assert.ok(/data-pc4-page="offense" role="tabpanel" hidden/.test(tendencies));
+  assert.ok(/aria-selected="true"[^>]*><span class="pages-tab-text" data-text="Tendencies"/.test(tendencies));
+});
+
+test('every tab bar reserves the bold width so the bar never changes width when the chosen tab changes (user, 2026-12-01)', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/full-pages.css'), 'utf8');
+  assert.match(css, /\.pages-tab-text::after \{[^}]*content: attr\(data-text\)[^}]*visibility: hidden[^}]*font-weight: var\(--gm-weight-bold\)/);
+  const pages = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/card-pages.js'), 'utf8');
+  assert.equal((pages.match(/class="pages-tab-text" data-text=/g) || []).length, 2, 'page tabs and player-page tabs both carry the twin');
+});
+
+test('the Health table lists every body part the figure draws, so quads are in both (user, 2026-12-01)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/app-player-card.js'), 'utf8');
+  assert.match(src, /const drawn = new Set\(\[\.\.\.Object\.keys\(INJURY_BODY_SPOTS_REAL\.front\), \.\.\.Object\.keys\(INJURY_BODY_SPOTS_REAL\.back\)\]\)/);
+  assert.ok(!/\.slice\(0, 8\);\n\s*const scale/.test(src), 'no top-eight cut');
+});
