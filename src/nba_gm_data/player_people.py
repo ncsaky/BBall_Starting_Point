@@ -300,7 +300,7 @@ PUBLIC_LINES = {
 REQUEST_PRIVATE = "{name} has asked to be traded by {date}."
 REQUEST_PUBLIC = "{name} has asked {place} for a trade."
 REASON_WORDS = {"role": "wants a bigger role", "contract": "wants a new deal", "direction": "unhappy with the direction",
-                "coach": "losing faith in the coach"}
+                "coach": "losing faith in the coach", "teammate": "can't play with {teammate}"}
 
 
 def players_speak_up(save: Mapping[str, Any]) -> bool:
@@ -374,17 +374,32 @@ def mood_summary(save: Mapping[str, Any], player_id: str) -> dict[str, Any] | No
     from .save import human_controlled_team_ids
     if not players_speak_up(save):
         return None
+    from .teammates import mood_for    # slice 5: a tension or feud with a teammate, when nothing else is wrong
     row = ((save.get(STORE_KEY) or {}).get("ladder") or {}).get(str(player_id))
     if not row or row.get("team_id") not in set(human_controlled_team_ids(dict(save))):
-        return None   # other teams' players keep their moods to themselves
+        return mood_for(save, player_id)   # other teams' players keep their moods to themselves (mood_for checks)
     stage = row.get("stage") or "content"
+    if stage == "content":
+        feud = mood_for(save, player_id)
+        if feud:
+            return feud
     summary = {"word": mood_word(save, player_id), "stage": stage}
     if stage != "content":
-        summary["reason"] = REASON_WORDS.get(row.get("voiced") or row.get("concern") or "", "")
+        voiced = row.get("voiced") or row.get("concern") or ""
+        summary["reason"] = REASON_WORDS.get(voiced, "").format(teammate=_teammate_name(save, row))
         summary["public"] = bool(row.get("public"))
         if stage == "wants_out":
             summary["by"] = row.get("deadline")
     return summary
+
+
+def _teammate_name(save: Mapping[str, Any], row: Mapping[str, Any]) -> str:
+    if row.get("teammate_name"):
+        return str(row["teammate_name"])
+    other = str(row.get("teammate") or "")
+    ladder = ((save.get(STORE_KEY) or {}).get("ladder") or {}).get(other) or {}
+    stats = (save.get("player_season_stats") or {}).get(other) or {}
+    return str(ladder.get("name") or stats.get("player_name") or "a teammate")
 
 
 def _place(canonical: Mapping[str, Any], team_id: str) -> str:
@@ -460,7 +475,13 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
                           "public": True, "human": human, "date": day, "kind": "request_public"})
         # Coming down.
         calm_needed = WANTS_OUT_CALM if stage == "wants_out" else CALM
-        if index > 0 and -gaps.get(row.get("concern") or concern, -99.0) >= calm_needed:
+        held = row.get("concern") or concern
+        if held == "teammate":           # slice 5: he asked out over a teammate; he calms once the feud is over
+            from .teammates import feud_live
+            over_line = -calm_needed if feud_live(save, player_id) else 99.0
+        else:
+            over_line = -gaps.get(held, -99.0)
+        if index > 0 and over_line >= calm_needed:
             new = STAGES[index - 1]
             row.update(stage=new, months=0, since=day)
             if new == "content":
@@ -552,7 +573,9 @@ def waiting_answers(save: Mapping[str, Any]) -> list[str]:
     rows = [(STAGES.index(row.get("stage") or "content"), pid) for pid, row in ladder.items()
             if row.get("team_id") in humans and (row.get("stage") or "content") != "content"
             and row.get("answered_stage") != row.get("stage")]
-    return [pid for _stage, pid in sorted(rows, key=lambda item: (-item[0], item[1]))]
+    out = [pid for _stage, pid in sorted(rows, key=lambda item: (-item[0], item[1]))]
+    from .teammates import waiting as feuds_waiting   # slice 5: a tension or feud with a teammate
+    return out + [pid for pid in feuds_waiting(save) if pid not in out]
 
 
 def open_concerns(save: Mapping[str, Any]) -> int:
@@ -562,7 +585,10 @@ def open_concerns(save: Mapping[str, Any]) -> int:
         return 0
     humans = set(human_controlled_team_ids(save))
     ladder = (save.get(STORE_KEY) or {}).get("ladder") or {}
-    return sum(1 for row in ladder.values() if row.get("team_id") in humans and (row.get("stage") or "content") != "content")
+    upset = {pid for pid, row in ladder.items() if row.get("team_id") in humans and (row.get("stage") or "content") != "content"}
+    from .teammates import live_feuds   # slice 5: both players in a tension or feud count
+    upset |= {pid for row in live_feuds(save, humans) for pid in (row["a"], row["b"])}
+    return len(upset)
 
 
 # ------------------------------------------------------------------------------------ the price of asking out (slice 4)

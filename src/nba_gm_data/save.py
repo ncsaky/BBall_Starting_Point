@@ -2741,6 +2741,8 @@ def advance_save_day(
     people_league = runtime_canonical if runtime_canonical is not None else canonical
     refresh_expectations(people_league, save, target)
     prune_trade_pressure(people_league, save, target)
+    from .teammates import monthly_friction
+    monthly_friction(people_league, save, target)   # teammates: friction, tension and feuds (before the moods read them)
     monthly_moods(people_league, save, target)   # the month's mood check: complaints and trade requests
     from .player_talks import promise_day as people_promise_day, request_month as people_request_month
     people_promise_day(people_league, save, target)   # promises made in a conversation: kept or broken
@@ -4974,6 +4976,8 @@ def record_playoff_game_result(save: dict[str, Any], game: dict[str, Any], resul
         key=lambda item: (item.get("gameDate", ""), item.get("externalGameId", "")),
     )
     update_playoff_player_stats(save, result, game.get("gameDate"))
+    from .teammates import game_friction   # PLAYERS-AS-PEOPLE slice 5: blame after a close playoff loss
+    game_friction(save, result, game.get("gameDate"), playoff=True)
 
 
 def update_playoff_player_stats(save: dict[str, Any], result: dict[str, Any], game_date: str | None) -> None:
@@ -5988,6 +5992,9 @@ def record_game_result(save: dict[str, Any], canonical: dict[str, Any], game: di
         team_points = home_points if line.get("team_id") == home_id else away_points
         opp_points = away_points if line.get("team_id") == home_id else home_points
         update_player_game_morale(save, line, team_points > opp_points, abs(team_points - opp_points))
+    # PLAYERS-AS-PEOPLE slice 5: the month's minutes, shots and poor-fit nights for teammate friction.
+    from .teammates import game_friction
+    game_friction(save, result, game.get("gameDate"))
     for team_id, line in team_lines.items():
         opponent_id = away_id if team_id == home_id else home_id
         points = home_points if team_id == home_id else away_points

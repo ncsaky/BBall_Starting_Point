@@ -1,4 +1,5 @@
-/* Players as people, slice 3: talking to one of your players who has spoken up.
+/* Players as people, slice 3: talking to one of your players who has spoken up (slice 5: or who is at odds with a
+   teammate; the teammate's face sits at the right of the header and "Trade ..." buttons open the trade room).
 
    He says what is wrong in one line; you answer with a stance or a promise (player_talks.py on the server). Opened
    from his page ("Talk to him") and from the Locker room row of the to-do list (the first player still waiting for
@@ -12,6 +13,7 @@
     const mood = room.mood || {};
     const word = [mood.word, mood.reason].filter(Boolean).join(" · ");
     const face = room.headshot_url ? `<img class="pt-face" src="${esc(room.headshot_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : "";
+    const mate = room.teammate ? `<span class="pt-mate">${room.teammate.headshot_url ? `<img class="pt-face is-small" src="${esc(room.teammate.headshot_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}<small>${esc(room.teammate.name)}</small></span>` : "";
     const thread = (room.thread || []).map((entry) => `<div class="pt-msg is-${entry.who === "you" ? "you" : "him"}"><p>${esc(entry.text)}</p></div>`).join("");
     const fair = (room.fair?.text ? `<p class="pt-fair">${esc(room.fair.text)}</p>` : "")
       + (room.note ? `<p class="pt-fair pt-note">${esc(room.note)}</p>` : "");   // refusing to play, suspended
@@ -21,13 +23,15 @@
       const off = option.disabled ? ` disabled title="${esc(option.disabled)}"` : "";
       return `${slider}<button type="button" class="ui-command pt-answer${option.kind === "promise" ? " is-promise" : ""}" data-pt-answer="${esc(option.key)}"${off}>${esc(option.label)}</button>`;
     }).join("");
+    // Slice 5: a tension or feud with a teammate. Trading either one ends it (the trade room, that player picked).
+    const trades = (room.trade_targets || []).map((t) => `<button type="button" class="ui-command pt-trade" data-pt-trade="${esc(t.id)}">${esc(t.label)}</button>`).join("");
     let foot = "";
     if (room.status === "content") foot = `<p class="pt-quiet">${(room.promises || []).length ? "He'll wait and see." : "He's fine for now."}</p>`;
     else if (room.answered) foot = `<p class="pt-quiet">${(room.promises || []).length ? "He'll wait and see." : "He's heard you."}</p>`;
     return `<div class="pt-room" data-pt-player="${esc(room.player_id)}">
-      <header class="pt-head">${face}<div><b>${esc(room.name)}</b><span class="pt-mood is-${esc(room.stage || "content")}">${esc(word)}</span></div></header>
+      <header class="pt-head">${face}<div><b>${esc(room.name)}</b><span class="pt-mood is-${esc(room.stage || "content")}">${esc(word)}</span></div>${mate}</header>
       <div class="pt-thread">${thread}</div>${fair}${promises}
-      ${answers ? `<div class="pt-answers">${answers}</div>` : ""}${foot}
+      ${answers ? `<div class="pt-answers">${answers}</div>` : ""}${trades ? `<div class="pt-trades">${trades}</div>` : ""}${foot}
     </div>`;
   }
 
@@ -66,7 +70,7 @@
     if (!current || typeof action !== "function") return;
     const minutesInput = document.querySelector("[data-pt-minutes]");
     const payload = {...savePayload(), player_id: current.player_id, answer: key};
-    if (key === "promise_minutes" && minutesInput) payload.minutes = Number(minutesInput.value);
+    if (key.endsWith("minutes") && minutesInput) payload.minutes = Number(minutesInput.value);
     try {
       const room = await action("player_talk_answer", payload);
       if (key === "open_talks" && typeof dashboardPlayerCard === "function") {
@@ -83,6 +87,8 @@
   document.addEventListener("click", (event) => {
     const answer = event.target.closest?.("[data-pt-answer]");
     if (answer && !answer.disabled) { send(answer.dataset.ptAnswer); return; }
+    const trade = event.target.closest?.("[data-pt-trade]");
+    if (trade && typeof openTradeRoomModal === "function") { openTradeRoomModal("builder", {targetPlayerId: trade.dataset.ptTrade}); return; }
     const opener = event.target.closest?.("[data-pt-open]");
     if (opener) { event.preventDefault(); open(opener.dataset.ptOpen); }
   });

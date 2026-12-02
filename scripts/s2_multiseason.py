@@ -42,11 +42,12 @@ def compact_line(line: dict[str, Any]) -> list[Any]:
     return [line.get("player_id"), line.get("player_name"), line.get("team_abbrev"), round(float(line.get("minutes") or 0), 2),
             *(int(line.get(k) or 0) for k in ("points", "rebounds", "assists", "steals", "blocks", "turnovers", "fga", "fgm",
                                                "fg3a", "fg3m", "fta", "ftm", "personal_fouls", "offensive_rebounds")),
-            bool(line.get("starter")), line.get("in_game_injury") or ""]
+            bool(line.get("starter")), line.get("in_game_injury") or "", line.get("plus_minus")]
 
 
 LINE_KEYS = ("player_id", "name", "team", "minutes", "points", "rebounds", "assists", "steals", "blocks", "turnovers",
-             "fga", "fgm", "fg3a", "fg3m", "fta", "ftm", "personal_fouls", "offensive_rebounds", "starter", "injury")
+             "fga", "fgm", "fg3a", "fg3m", "fta", "ftm", "personal_fouls", "offensive_rebounds", "starter", "injury",
+             "plus_minus")
 
 
 def compact_game(kind: str, game: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
