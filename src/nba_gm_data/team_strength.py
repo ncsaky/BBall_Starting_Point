@@ -69,6 +69,15 @@ def enabled_for(canonical: dict[str, Any]) -> bool:
     return impact_value._model(canonical) is not None and impact_value.load_fit() is not None
 
 
+# A player's value reads only his ratings, his inputs (one shared record per base and development, see
+# ratings_model._effective), his age and body and his frozen offensive evidence, which change a few times a season,
+# while the AI rebuilds its league view many times a month. So values are kept per those inputs; the inputs record
+# is compared by identity and the evidence by equality.
+_VALUES: dict[tuple, tuple[Any, Any, float]] = {}
+_VALUES_LIMIT = 20_000
+_BODY = ("age", "display_age", "height_inches", "weight_lbs", "wingspan_inches", "position")
+
+
 def player_value(canonical: dict[str, Any], player: dict[str, Any], traits: dict[str, float] | None) -> float | None:
     """His Stage 2 margin per 48 minutes (see the module notes); None when the ratings model can't value him."""
     from . import impact_value
@@ -77,11 +86,21 @@ def player_value(canonical: dict[str, Any], player: dict[str, Any], traits: dict
     fit = impact_value.load_fit()
     if fit is None:
         return None
+    inputs = impact_value._inputs(canonical, player)
+    prior = ((canonical.get("meta") or {}).get("offensive_profiles") or {}).get(player["id"])
+    key = (player["id"], tuple(sorted(traits.items())), tuple(player.get(k) for k in _BODY), id(fit))
+    entry = _VALUES.get(key)
+    if entry is not None and entry[0] is inputs and entry[1] == prior:
+        return entry[2]
     prediction = impact_value.predict(fit, traits, player, impact_value._profile(canonical, player, traits),
-                                      impact_value._inputs(canonical, player), impact_value.NO_ANCHOR)
+                                      inputs, impact_value.NO_ANCHOR)
     age = float(player.get("display_age", player.get("age")) or 27.0)
-    return (OFFENSE_WEIGHT * float(prediction["offense"]) + DEFENSE_WEIGHT * float(prediction["defense"])
-            - AGE_WEIGHT * max(0.0, age - AGE_LINE))
+    value = (OFFENSE_WEIGHT * float(prediction["offense"]) + DEFENSE_WEIGHT * float(prediction["defense"])
+             - AGE_WEIGHT * max(0.0, age - AGE_LINE))
+    if len(_VALUES) >= _VALUES_LIMIT:
+        _VALUES.pop(next(iter(_VALUES)))
+    _VALUES[key] = (inputs, prior, value)
+    return value
 
 
 def strength_from_rating(rating: float, level: float = LEVEL_PLANNED) -> float:
