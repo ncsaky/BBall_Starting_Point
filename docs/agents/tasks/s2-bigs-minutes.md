@@ -1,6 +1,6 @@
 # S2-BIGS-MINUTES: made-up big men's profiles and later-season heavy minutes (Stage 2)
 
-Progress: 7/7 - done; full suite passed; one "before" season run (seed A) still running on Azure
+Progress: 7/7 - done; full suite passed; both seeds' before runs in
 
 Owner: Claude (side session, branch `claude/wizardly-mclean-ebfb3d`). Do not merge; the coordinator reviews.
 
@@ -77,8 +77,8 @@ made-up bigs' crash habit was .44 (real .58), rim protection 56 (real 71), help 
 ## 4. Before and after, by season (Stage 2, ten-season runs)
 
 Seed B before (`s2bm-base-b`, main at 670cbc44 plus the injury evidence file), after (`s2bm-fix5-b`, both fixes on;
-the conditioning change on in this run), and seed A after (`s2bm-fix5-a`; its before run `s2bm-base-a` is still
-running). The after runs ran out of memory in season eight on 8 GB machines (the known memory growth: the before run
+the conditioning change on in this run), and seed A after (`s2bm-fix5-a`); seed A before (`s2bm-base-a`) is in the
+second table below. The after runs ran out of memory in season eight on 8 GB machines (the known memory growth: the before run
 peaked at 9.1 GB in season ten on a 16 GB machine), so seasons one to seven. Star columns: players with 50+ games;
 minutes columns: 20+ games. Data: `output/s2-bigs-minutes/`.
 
@@ -107,6 +107,30 @@ minutes columns: 20+ games. Data: `output/s2-bigs-minutes/`.
 | 2032-33 | after-B | 6 | 24 | 26.5 | 1 | 16 | 0 | 33.6 / 32.3 / 31.2 | 34.6 / 33.2 (21) | 0.277 | 19.9 | 25.2% | 26.5 | 115.0 |
 | 2032-33 | after-A | 4 | 20 | 33.2 | 2 | 10 | 0 | 33.4 / 32.0 / 30.9 | 33.6 / 33.3 (21) | 0.270 | 19.7 | 24.8% | 26.6 | 114.0 |
 
+Seed A, before and after (seasons one and two are identical: the 2027 class is mostly real college prospects, which
+the correction leaves alone, and the conditioning change needs a finished season):
+
+| Season | Run | 25+ pts | 20+ pts | Leader | 10+ reb | 34+ min | 36+ min | Team #1 / #2 / #3 min | Team #1 min: real / made-up (n) | FT per shot | Fouls /100 | Off. reb. share | Assists /100 | Pts |
+|---|---|---:|---:|---:|---:|---:|---:|---|---|---:|---:|---:|---:|---:|
+| 2026-27 | before-A | 10 | 33 | 32.8 | 9 | 16 | 3 | 34.0 / 32.1 / 30.6 | 34.0 / - (0) | 0.273 | 20.1 | 26.1% | 26.2 | 114.6 |
+| 2026-27 | after-A | 10 | 33 | 32.8 | 9 | 16 | 3 | 34.0 / 32.1 / 30.6 | 34.0 / - (0) | 0.273 | 20.1 | 26.1% | 26.2 | 114.6 |
+| 2027-28 | before-A | 7 | 33 | 30.4 | 7 | 14 | 0 | 33.7 / 31.9 / 30.8 | 33.7 / 34.8 (1) | 0.279 | 20.2 | 25.5% | 26.3 | 115.3 |
+| 2027-28 | after-A | 7 | 33 | 30.4 | 7 | 14 | 0 | 33.7 / 31.9 / 30.8 | 33.7 / 34.8 (1) | 0.279 | 20.2 | 25.5% | 26.3 | 115.3 |
+| 2028-29 | before-A | 7 | 26 | 34.2 | 5 | 18 | 1 | 34.1 / 32.0 / 30.7 | 34.1 / 34.0 (6) | 0.272 | 19.8 | 25.5% | 26.2 | 114.1 |
+| 2028-29 | after-A | 8 | 25 | 35.0 | 6 | 17 | 2 | 33.8 / 31.6 / 30.5 | 33.9 / 33.5 (7) | 0.274 | 19.9 | 25.3% | 26.2 | 114.3 |
+| 2029-30 | before-A | 4 | 26 | 27.9 | 2 | 15 | 1 | 33.6 / 31.7 / 30.9 | 33.7 / 33.4 (9) | 0.279 | 20.1 | 25.6% | 26.2 | 113.8 |
+| 2029-30 | after-A | 7 | 27 | 29.1 | 3 | 15 | 4 | 33.8 / 31.8 / 30.8 | 33.9 / 33.3 (7) | 0.275 | 20.0 | 25.7% | 26.4 | 114.3 |
+| 2030-31 | before-A | 7 | 30 | 27.3 | 2 | 12 | 1 | 33.4 / 32.0 / 30.8 | 33.9 / 32.8 (13) | 0.277 | 20.0 | 25.2% | 26.5 | 114.5 |
+| 2030-31 | after-A | 4 | 26 | 27.3 | 3 | 15 | 1 | 33.8 / 32.2 / 30.9 | 34.0 / 33.5 (13) | 0.276 | 20.1 | 25.2% | 26.6 | 114.9 |
+| 2031-32 | before-A | 2 | 21 | 29.2 | 2 | 17 | 0 | 33.7 / 32.0 / 30.6 | 34.0 / 33.4 (15) | 0.265 | 19.4 | 24.8% | 26.6 | 113.9 |
+| 2031-32 | after-A | 3 | 17 | 28.1 | 1 | 11 | 0 | 33.4 / 32.0 / 30.9 | 33.7 / 33.1 (17) | 0.276 | 20.0 | 25.5% | 26.4 | 114.4 |
+| 2032-33 | before-A | 3 | 23 | 32.0 | 3 | 12 | 2 | 33.6 / 32.0 / 30.9 | 33.9 / 33.4 (16) | 0.265 | 19.5 | 24.8% | 26.7 | 114.1 |
+| 2032-33 | after-A | 4 | 20 | 33.2 | 2 | 10 | 0 | 33.4 / 32.0 / 30.9 | 33.6 / 33.3 (21) | 0.270 | 19.7 | 24.8% | 26.6 | 114.0 |
+
+Seasons two to seven, seed A before -> after: offensive-rebound share 25.2% -> 25.3%; free throws per shot .273 ->
+.275; assists per 100 26.4 -> 26.4; players at 34+ minutes 14.7 -> 13.7 a season; 25+ scorers 30 -> 33, 20+ scorers
+159 -> 148, 10-rebound seasons 21 -> 22 over the six seasons. Season seven: offensive-rebound share 24.8% in both.
+
 Seasons two to seven, seed B before -> after: offensive-rebound share 25.4% -> 25.3%; free throws per shot .272 ->
 .279; assists per 100 26.5 -> 26.4; fouls per 100 19.9 -> 20.2; players at 34+ minutes 17.7 -> 14.3 a season; 25+
 scorers 34 -> 31 and 20+ scorers 156 -> 156 over the six seasons; 10-rebound seasons 25 -> 21. Season one is the same
@@ -132,8 +156,10 @@ injury evidence file). **Full suite on GitHub Actions (commit eb02045c): 3,217 t
 
 ## Left for the coordinator
 
-- Seed A before run (`s2bm-base-a`) still running; when it lands, add seed A before to the table
-  (`output/s2-bigs-minutes/runstats.py label=dir ...`).
+- Both seeds agree: the league's offensive-rebound slide (26.1-26.3% in season one to about 24.8-25.2% by season seven)
+  is the same before and after, so the made-up bigs' profile is not what drives it. Next suspects: drafted players'
+  development (made-up bigs' crash habit and technique after a few seasons, not at entry) and who gets the minutes at
+  centre. Not traced here.
 - Decide whether to keep the profile correction (inputs now match real players by position; league numbers move
   little in seven seasons) and whether to try the conditioning change again with a longer check.
 
