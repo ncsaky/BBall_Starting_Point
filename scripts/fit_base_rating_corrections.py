@@ -15,11 +15,10 @@ him. An even shift says "his offensive (defensive) skills as a whole are better 
 one showed", without picking which skill carries it.
 
 Which skills move:
-- offense: every technique skill except the directly measured shooting ones (catch-and-shoot, pull-up and movement
-  threes, free throws: thousands of tracked attempts; layups: tracked rim attempts) and rebounding (measured by
-  rebounds, its own layer): midrange, release and range technique, floaters, dunks, catching, contact finishing,
-  handling, separation, driving, attack reads, foul drawing, post play, cutting, relocation, screening, and every
-  passing read and delivery.
+- offense: every technique skill except the directly measured ones (catch-and-shoot, pull-up and movement threes, free
+  throws, layups: tracked attempts; foul drawing: free-throw rate) and rebounding (rebounds, its own layer): midrange,
+  release and range technique, floaters, dunks, catching, contact finishing, handling, separation, driving, attack
+  reads, post play, cutting, relocation, screening, and every passing read and delivery.
 - defense: all fourteen defensive technique skills.
 Physical tools, tendencies (shot choices, involvement) and body measures never move: those are separate layers
 (AGENTS.md rule 7), and involvement and the observed shooting profile are measured directly.
@@ -51,8 +50,14 @@ from nba_gm_data.save import trait_values_by_player  # noqa: E402
 from nba_gm_data.trait_adapter import derive_traits  # noqa: E402
 
 VERSION = "base_rating_corrections_v1_2026_12_02"
-DIRECT_SHOOTING = ("S01", "S02", "S03", "S07", "S10")
-OFFENSE_INPUTS = ([f"S{n:02d}" for n in range(1, 29) if f"S{n:02d}" not in DIRECT_SHOOTING]
+# Skills left as measured: those whose own evidence is a direct measurement (catch-and-shoot, pull-up and movement threes
+# and free throws from thousands of tracked attempts, layups from tracked rim attempts) and foul drawing, whose outcome
+# (free-throw rate) is counted directly. A first version also moved foul drawing: raising it for poor free-throw shooters
+# (Antetokounmpo, Williamson, Duren, Allen) took the league's free-throw percentage out of its real band (.773 -> .770).
+# Leaving every shooting and finishing skill out as well was tried: eleven players then needed more than MAX_SHIFT on
+# offense (Suggs reached two thirds of his target), so only the directly measured ones stay out.
+DIRECTLY_MEASURED = ("S01", "S02", "S03", "S07", "S10", "S24")
+OFFENSE_INPUTS = ([f"S{n:02d}" for n in range(1, 29) if f"S{n:02d}" not in DIRECTLY_MEASURED]
                   + [f"F{n:02d}.{part}" for n in range(1, 10) for part in ("recognition", "execution")])
 DEFENSE_INPUTS = [f"S{n:02d}" for n in range(33, 47)]
 MAX_SHIFT = 10.0

@@ -55,6 +55,9 @@ def first_row_index(*lists):
     return out
 
 
+from .contract_only import is_contract_only  # noqa: E402
+
+
 class ForecastSnapshot:
     """Read-only source indexes; create anew whenever authoritative inputs change."""
     def __init__(self, canonical):
@@ -115,8 +118,10 @@ class ForecastSnapshot:
             if row is not None:
                 rows[row[0]] = row[1]
         # Keep the original league collection order, even for incoming players.
+        # A contract-only player (contract_only) holds a roster spot but never plays: no part of the forecast rotation.
         return [dict(copy_plain(p), team_id=team_id, minutes_projection=24)
-                for _, p in sorted(rows.items()) if p['id'] not in outgoing_ids and not p.get('_inactive_player')]
+                for _, p in sorted(rows.items()) if p['id'] not in outgoing_ids and not p.get('_inactive_player')
+                and not is_contract_only(p)]
 
     def selected_rows(self, index, player_ids):
         return [row for _, row in sorted(item for pid in player_ids for item in index.get(pid, ()))]

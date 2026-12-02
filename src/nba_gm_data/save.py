@@ -8603,6 +8603,7 @@ def reassess_ai_roles(active: dict[str, Any], save: dict[str, Any], stamp: str, 
 
 
 def apply_save_rotation_projection(canonical: dict[str, Any], save: dict[str, Any]) -> None:
+    from .contract_only import is_contract_only
     teams = {team["id"] for team in canonical.get("teams", [])}
     snapshots = save.setdefault("rotation_snapshots", {})
     health_by_player = {state.get("player_id"): state for state in save.get("health_states", [])}
@@ -8645,7 +8646,9 @@ def apply_save_rotation_projection(canonical: dict[str, Any], save: dict[str, An
             player.pop("_trade_value_minutes_projection", None)
             if unavailable:
                 player["_trade_value_unavailable"] = True
-                player["_trade_value_minutes_projection"] = round(clamp(baseline, 0.0, 42.0), 2)
+                # Injured players are valued at their healthy minutes; a contract-only player has none.
+                healthy = 0.0 if is_contract_only(player) else clamp(baseline, 0.0, 42.0)
+                player["_trade_value_minutes_projection"] = round(healthy, 2)
             minutes = float(projection.get(player["id"], 0.0))
             player["minutes_projection"] = round(minutes, 2)
             rec = (save.get("rotation_recommendations") or {}).get(player["id"])
@@ -9043,6 +9046,9 @@ def user_override_coach_fill(
 def player_unavailable_for_rotation(state: dict[str, Any] | None) -> bool:
     if not state:
         return False
+    from .contract_only import is_contract_only
+    if is_contract_only(state.get("player_id")):
+        return True   # a contract and a roster spot only: never in the rotation (contract_only)
     if state.get("rest_shutdown") or state.get("rest_game_id") or state.get("user_rest"):
         return True   # the coach rests him tonight or has shut him down (the day's health pass), or the GM rests him
     status = str(state.get("availability_status") or "active").lower()
@@ -9724,6 +9730,12 @@ def player_health_label(state: dict[str, Any] | None, current_date: str | None,
                         team_days: list[str] | None = None) -> dict[str, Any]:
     if not state:
         return {"status": "ok", "label": "", "games_missed": 0, "fatigue": 0.0}
+    from .contract_only import is_contract_only
+    if is_contract_only(state.get("player_id")):
+        # Out for good with a contract (contract_only): never "back in N games".
+        return {"status": "out", "label": "Out indefinitely (illness)", "days_left": None,
+                "games_missed": int(state.get("games_missed") or 0), "fatigue": 0.0, "severity": "out indefinitely",
+                "body_part": "illness", "diagnosis": "Illness, no timeline for a return", "return_penalty": 0.0}
     status = state.get("availability_status") or "active"
     fatigue = round(float(state.get("fatigue") or 0.0), 2)
     if status == "active":
@@ -10688,9 +10700,15 @@ def apply_offseason_roster_transitions(canonical: dict[str, Any], save: dict[str
     retired_this_offseason: list[str] = []
     expired: list[str] = []
     re_signing_commitments: dict[tuple[str, str], float] = {}
+    from .contract_only import is_contract_only
     for player in re_signing_order(active.get("players", [])):
         player_id = player["id"]
         if not player.get("team_id"):
+            if is_contract_only(player) and player_id not in retired:
+                # Released: nobody holds his contract any more, so he retires (contract_only).
+                save.setdefault("roster_overrides", {})[player_id] = None
+                retired.append(player_id)
+                retired_this_offseason.append(player_id)
             continue
         age = float(player.get("display_age", player.get("age")) or 27.0)
         contract = contracts.get(player_id)
@@ -11959,6 +11977,9 @@ def upsert_by_id(save: dict[str, Any], collection: str, record: dict[str, Any]) 
 
 
 def should_retire(player: dict[str, Any], age: float, seed: int, next_season: str) -> bool:
+    from .contract_only import is_contract_only
+    if is_contract_only(player):
+        return True   # retired in all but name; the callers keep him while a team still holds his contract
     if age < 35:
         return False
     minutes = display_minutes_projection(player)
