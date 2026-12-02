@@ -30,6 +30,7 @@ Merged overnight, in three combined merges (each with the full suite on GitHub, 
 | Working now (Dec 2, from your morning answers) | State |
 |---|---|
 | Speed: a Stage 2 month back to 10-20 s (most important) | Measuring |
+| Speed, next step: offers to your team from front-office targets (a January 88 -> 68 s; offers carry a reason; about half as many reach the inbox) | At review (`tasks/offers-target-search.md`); your call on inbox volume after playtesting |
 | Follow-ups: lottery 0.0% marker, difficulty back to one setting, owner switch only at save creation, hot-seat story from coach reviews, four birth dates | Building |
 | Starting ratings fixed at the base (no fading pull); Porziņģis valued as retired with a contract | Building |
 | AI team strength from what Stage 2 plays, injuries counted | Building |
