@@ -159,8 +159,8 @@ the next season's record spoke; `team_planning.window_assessments`).
 - Kept: the title promise (a champion keeps its core through the next June 30; your choice of 2026-11-27) and the
   price floor on selling a top-three player after a playoff run (TRADE-CORE). Both protect cores without relabelling
   the team.
-- A same-seed run with the rule (for a direct comparison) ran out of memory on a small machine after four seasons;
-  the rerun on a larger machine is noted below if it finishes before review.
+- No same-seed run with the rule: the attempt ran out of memory on a small machine, and the rerun was cancelled while
+  queued. The comparison above is against the Dec 1 ten-season run.
 
 ## 3. Harden and the playoffs
 
@@ -256,8 +256,9 @@ Tests: `tests/test_stage2_playoffs.py`; Stage 2 test modules (102 tests) pass.
 - Commits on `claude/nifty-gates-6337cb`: fef4788e (per-player playoff change, reverted by 0ecdea4a), 0ecdea4a (league-wide
   playoff game), 725e5977 (analysts' pull), 8a167151 (champion label rule removed), plus report/board commits.
 - Local only (git-ignored): `output/champ-guard-off` (1.4 GB, five Stage 2 seasons without the rule; delete after
-  review), `output/rp-cards-0/1` (scorecards), `output/gh-suite/ratings-playtest.md`; the same-seed run with the rule
-  (`champ-guard-on2`, Azure sweden) was still running at hand-over and lands in `output/champ-guard-on` if it finishes.
+  review), `output/rp-cards-0/1` (scorecards), `output/gh-suite/ratings-playtest.md`. The same-seed run with the rule was
+  cancelled while still queued (the decision did not depend on it); the earlier attempt ran out of memory, and its
+  folder was deleted by mistake while freeing disk (it had run older code, so it was not a clean comparison).
   Analysis scripts are scratch (method above).
 - Not changed, proposed as follow-ups: a team-strength estimate built on what Stage 2 plays (and passing the ratings
   model into the computer teams' roster views at the same time); counting players out for the whole season as
