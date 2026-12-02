@@ -27,15 +27,17 @@ Merged overnight, in three combined merges (each with the full suite on GitHub, 
 - Small bug batch; Codex UI round 1; both UI passes on your playtest notes; arena photos without banners; 69 real
   headshots (Ben Simmons included).
 
-| Working now (Dec 2, from your morning answers) | State |
+Merged Dec 2 (full suite 3,431 tests, 0 failures): months 10-17% faster with identical results; starting ratings
+corrected at the base (no fading pull); Porziņģis valued as retired with a contract; AI team strength from what Stage 2
+plays, injuries counted; rotation-level camp signees no longer cut and left unsigned; a save bug that re-added past
+development when the Social tab was opened; lottery 0.0% marker; one difficulty; owner switch only at save creation;
+hot-seat story from coach reviews; two birth dates.
+
+| Working now | State |
 |---|---|
-| Speed: a Stage 2 month back to 10-20 s (most important) | Measuring |
-| Follow-ups: lottery 0.0% marker, difficulty back to one setting, owner switch only at save creation, hot-seat story from coach reviews, four birth dates | Building |
-| Starting ratings fixed at the base (no fading pull); Porziņģis valued as retired with a contract | Building |
-| AI team strength from what Stage 2 plays, injuries counted | Building |
-| League talent flow (understand, don't force spread) and unsigned good players | Investigating |
-| Later seasons: who plays centre; fewer 34+ minute players | Investigating |
-| Your playtest: `playtest/2026-12-02` on port 8770 (today's main); UI notes to Codex on `codex/ui-playtest-1202` | You |
+| Later seasons: who plays centre; fewer 34+ minute players | Season runs finishing |
+| Speed beyond 10-17% (parallel trade market, one live league in memory) | You said "not now" |
+| Your playtest: `playtest/2026-12-02b` on port 8770 (today's main); UI notes to Codex on `codex/ui-playtest-1202` | You |
 | Team fit later steps | With you in its chat |
 
 ## 2. Waiting on you
