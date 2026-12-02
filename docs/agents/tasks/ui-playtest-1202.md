@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 2 2026 (UI-PLAYTEST-1202)
 
-Progress: 0/4 - waiting for the user's first notes
+Progress: 4/4 - batch 1 verified; waiting for the next notes
 
 Owner: Codex, branch `codex/ui-playtest-1202` (cut from `main` at 4aba5a7f, the same commit as the user's playtest
 branch `playtest/2026-12-02`). The coordinator (Claude Code) reviews and merges. Round 1 (`codex/ui-playtest-1201`) is
@@ -33,8 +33,11 @@ small, verified batches on this branch.
 
 ## Notes
 
+- Batch 1: Back now sits immediately left of Next, and the preseason outlook progress dots are centered in the footer. Checked the title and power rankings slides on port 8771 using a copied Denver save. Focused slideshow tests: 7 passed. The dots remain in the footer, visible on every slide.
+
 ## For the coordinator
 
 ## Resume state
 
-- Branch created by the coordinator; no notes yet.
+- Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1202`; branch `codex/ui-playtest-1202`.
+- Server on port 8771, using the main checkout as root and this worktree's `output/ui-playtest-1202/saves` as its separate save directory. The virtual environment is linked and ignored startup videos are copied. Batch 1 verified; waiting for further notes.
