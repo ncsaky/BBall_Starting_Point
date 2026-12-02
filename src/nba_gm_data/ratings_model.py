@@ -111,6 +111,10 @@ def _shift_three_share(record: Mapping[str, Any], shift: float) -> dict[str, Any
 # Large, immutable tables live here, not inside the canonical dict, because parts of the game deep-copy
 # the active universe; the canonical only carries small cache keys plus developed players' inputs.
 _INPUT_CACHE: dict[str, dict[str, dict[str, Any]]] = {}
+# The whole players section of each inputs file, read once (S2-MEMORY-FORECAST): Stage 2's bridge
+# (stage2.league_inputs.load_league_documents) reads the same documents; it used to parse its own copy (about 300 MB).
+# _INPUT_CACHE holds the same "inputs" objects. Both readers only read them.
+_DOCUMENT_CACHE: dict[str, dict[str, dict[str, Any]]] = {}
 _FITTED_CACHE: dict[tuple[str, str], FittedAdapter] = {}
 
 
@@ -222,8 +226,18 @@ def _load_inputs_keyed(root: Path | None = None) -> tuple[str, dict[str, dict[st
                 section = json.load(handle)
         else:
             section = json.loads(path.read_text())
+        _DOCUMENT_CACHE[key] = section["players"]
         _INPUT_CACHE[key] = {pid: doc["inputs"] for pid, doc in section["players"].items()}
     return key, _INPUT_CACHE[key]
+
+
+def load_input_documents(root: Path | None = None) -> dict[str, dict[str, Any]]:
+    """player_id -> the inputs file's whole player document, read once per file and shared (read only)."""
+    key, _ = _load_inputs_keyed(root)
+    if key not in _DOCUMENT_CACHE:   # the inputs were cached before this function existed in the process
+        _INPUT_CACHE.pop(key, None)
+        key, _ = _load_inputs_keyed(root)
+    return _DOCUMENT_CACHE[key]
 
 
 # Tools that replay the real 2025-26 season (the betting-odds test, the real-stat scorecard, fit scripts) judge the

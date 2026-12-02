@@ -81,6 +81,31 @@ class CardCacheTests(unittest.TestCase):
             self.assertEqual(cards.card_for("p1", "P", flat, {}), ("card", 1.0))
             self.assertEqual(len(built), 2)
 
+    def test_card_cache_bounded_least_recently_used_first(self):
+        cards._CARD_CACHE.clear()
+        self.addCleanup(cards._CARD_CACHE.clear)
+        flats = [{"S01": float(n)} for n in range(6)]
+        with mock.patch.object(cards, "build_card", lambda pid, name, flat, means, group, penalty: flat["S01"]), \
+                mock.patch.object(cards, "_CARD_CACHE_LIMIT", 3):
+            for n in range(3):
+                cards.card_for(f"p{n}", "P", flats[n], {})
+            cards.card_for("p0", "P", flats[0], {})          # p0 used again: p1 is now the oldest
+            cards.card_for("p3", "P", flats[3], {})
+            kept = {key[0] for key in cards._CARD_CACHE}
+        self.assertEqual(kept, {"p0", "p2", "p3"})
+
+
+class SharedInputDocumentsTests(unittest.TestCase):
+    def test_stage2_reads_the_ratings_models_copy(self):
+        from pathlib import Path
+        from nba_gm_data.stage2 import league_inputs
+        root = Path(__file__).resolve().parents[1]
+        documents = league_inputs.load_league_documents(root)
+        inputs = ratings_model.load_league_inputs(root)
+        pid = next(iter(documents))
+        self.assertIs(documents[pid]["inputs"], inputs[pid])
+        self.assertIs(league_inputs.load_league_documents(root), documents)
+
 
 if __name__ == "__main__":
     unittest.main()

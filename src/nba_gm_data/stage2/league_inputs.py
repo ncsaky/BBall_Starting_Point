@@ -78,10 +78,10 @@ def _inputs_path(root: str | Path) -> Path:
 
 
 def load_league_documents(root: str | Path) -> dict[str, dict]:
-    key = f"docs:{Path(root).resolve()}"
-    if key not in _MEMORY:
-        _MEMORY[key] = _load_json(_inputs_path(root))["players"]
-    return _MEMORY[key]
+    """The inputs file's player documents: the ratings model's own parsed copy (same file, same newer-file rule), shared
+    read-only instead of a second copy of about 300 MB (S2-MEMORY-FORECAST)."""
+    from ..ratings_model import load_input_documents
+    return load_input_documents(Path(root))
 
 
 def player_directory(root: str | Path) -> dict[str, dict]:

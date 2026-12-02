@@ -176,7 +176,8 @@ NAVIGATION = ("S35", "P07", "S41", "S44")
 
 # Cards per (player, flattened-inputs object, health penalty, settings). The entry keeps its flat object, so the id in
 # the key is checked against the object it was made from (S2-MEMORY-FORECAST: flats are no longer kept forever).
-_CARD_CACHE: dict[tuple, tuple[Mapping[str, float], "Card"]] = {}
+_CARD_CACHE: "OrderedDict[tuple, tuple[Mapping[str, float], Card]]" = OrderedDict()
+_CARD_CACHE_LIMIT = 6_000   # least recently used first; a day's games use a few hundred cards
 _LEAGUE: dict[Any, Any] = {}
 # S2-MEMORY-FORECAST: each player's flattened inputs, kept per effective-inputs record (ratings_model hands out shared,
 # never-edited records: one per player and development state). This used to be keyed on the id of the league copy
@@ -505,11 +506,14 @@ def card_for(pid: str, name: str, flat: Mapping[str, float], means: Mapping[str,
              penalty: float = 0.0) -> Card:
     key = (pid, id(flat), round(penalty, 2), _settings_key())
     entry = _CARD_CACHE.get(key)
-    if entry is None or entry[0] is not flat:
-        if len(_CARD_CACHE) > 20000:
-            _CARD_CACHE.clear()
-        entry = (flat, build_card(pid, name, flat, means, group, penalty))
-        _CARD_CACHE[key] = entry
+    if entry is not None and entry[0] is flat:
+        _CARD_CACHE.move_to_end(key)
+        return entry[1]
+    entry = (flat, build_card(pid, name, flat, means, group, penalty))
+    _CARD_CACHE[key] = entry
+    _CARD_CACHE.move_to_end(key)
+    while len(_CARD_CACHE) > _CARD_CACHE_LIMIT:
+        _CARD_CACHE.popitem(last=False)
     return entry[1]
 
 
