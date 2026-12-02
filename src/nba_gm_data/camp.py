@@ -237,12 +237,18 @@ def invite(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any],
     row = {"player_id": pid, "name": player.get("name"), "team_id": team_id, "date": when, "season": season,
            "by": by, "salary": int(payment["salary"]), "bonus": quote["bonus"]}
     store(save)["signings"].append(row)
+    # BUG-BATCH: why he left the team he was a free agent from, as for every other signing (franchise_ties).
+    from .franchise_ties import departure, departure_clause
+    departed = departure(active, save, player, team_id, aav_millions=int(payment["salary"]) / 1_000_000, years=1)
+    note = "Exhibit 10 camp deal: one season at the minimum, not guaranteed."
+    if departed:
+        note = f"{player.get('name')} signed a camp deal, {departure_clause(departed)}. {note}"
     save.setdefault("transaction_logs", []).append({
         "id": stable_id("transaction_log", "camp_signing", when, team_id, pid), "date": when,
         "transaction_type": "camp_signing", "proposal_id": stable_id("camp_signing", when, team_id, pid),
-        "status": "applied_to_save_ledger", "teams": [team_id], "assets": {"player_id": pid, "name": player.get("name")},
-        "evaluations": [], "source_ids": ["src_contract_market_config_v1"],
-        "notes": "Exhibit 10 camp deal: one season at the minimum, not guaranteed."})
+        "status": "applied_to_save_ledger", "teams": [team_id],
+        "assets": {"player_id": pid, "name": player.get("name"), **({"departure": departed} if departed else {})},
+        "evaluations": [], "source_ids": ["src_contract_market_config_v1"], "notes": note})
     return row
 
 

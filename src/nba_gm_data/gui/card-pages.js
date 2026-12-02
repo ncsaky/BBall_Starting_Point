@@ -1042,6 +1042,7 @@
       fitContent: (id) => { if (currentPage && slotOn(currentPage, id)) layoutPage(); },
       updateOfferCount(count) {
         offerCount = count;
+        renderProgress();   // the to-do list's "N waiting" line (it lagged after a trade talk was answered)
         renderNav();
         const page = PAGES.find(item => item.id === currentPage);
         if (page) { renderTabs(page); renderControls(page); }

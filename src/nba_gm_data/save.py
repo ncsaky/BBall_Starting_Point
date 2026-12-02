@@ -7635,12 +7635,18 @@ def process_ai_extensions(
 
 
 def extension_offer_fits_hard_cap(canonical: dict[str, Any], save: dict[str, Any], player_id: str, offer: dict[str, Any]) -> bool:
-    """Check every new extension season against the game's hard cap.
+    """Check every new extension season against the hard cap the team has actually triggered for that cap year.
+
+    An extension is a Bird-rights re-signing, which never triggers a hard cap and may go over both aprons; it only
+    cannot go past a ceiling the team already put on itself (the mid-level, a sign-and-trade) in that season. A
+    season with no triggered ceiling (every future season, unless something already hard-capped it) is not
+    checked here (this used to treat the second apron as a hard cap in every season: Dylan Harper's rookie
+    extension was blocked that way; BUG-BATCH).
 
     The team's books with the offer written in, season by season: the same sum, in the same order, as
     ``team_cap_summary`` on a league rebuilt with the offer (which is how this used to answer, copying the whole
     save and rebuilding the league for every offer: 39 seconds of a tenth summer; LATE-SEASON-SPEED)."""
-    from .cap_ledger import cap_charge, season_row
+    from .cap_ledger import cap_charge, hard_cap as triggered_hard_cap, season_row
     from .contract_protection import waived_total
     team_id = offer.get("team_id") or offer.get("accepted_team_id")
     start_season = str(offer.get("start_season") or offer.get("signed_season") or "")
@@ -7656,14 +7662,17 @@ def extension_offer_fits_hard_cap(canonical: dict[str, Any], save: dict[str, Any
         extension_seasons = {str(row.get("season")) for row in projected if row.get("season")}
     trial = {**save, "contract_overrides": {**(save.get("contract_overrides") or {}), player_id: deepcopy(offer)}}
     books = team_books_with(canonical, trial, str(team_id))
-    for season in extension_seasons:
+    for season in sorted(extension_seasons):
+        ceiling = triggered_hard_cap(save, str(team_id), season)
+        if not ceiling:
+            continue
         signed = 0.0
         for _, seasons in books:
             row = season_row(seasons, season)
             if row is not None:
                 signed += cap_charge(row)
         total = signed + float(waived_total(trial, str(team_id), season))
-        if round((float(cap_lines_for_season(season)["hard_cap"]) - total) / 1_000_000, 2) < -0.01:
+        if round((float(ceiling["amount"]) - total) / 1_000_000, 2) < -0.01:
             return False
     return True
 

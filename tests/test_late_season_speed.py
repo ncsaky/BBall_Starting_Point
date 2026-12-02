@@ -208,6 +208,12 @@ class TeamBooksTests(unittest.TestCase):
             "signed_season": "2026-27"}
         cls.save["roster_overrides"][retired["id"]] = None
         cls.save["retired_player_ids"] = [retired["id"]]
+        # Every team has put itself under the second apron for the three seasons the offers below cover (BUG-BATCH:
+        # the extension check only looks at a ceiling a team has actually triggered).
+        from nba_gm_data.cap_ledger import trigger_hard_cap
+        for team_id in cls.teams:
+            for season in ("2027-28", "2028-29", "2029-30"):
+                trigger_hard_cap(cls.save, team_id, season, "second_apron", "test")
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -223,8 +229,15 @@ class TeamBooksTests(unittest.TestCase):
         if not seasons:
             projected = save_module.offer_to_contract_seasons({**offer, "season": offer["start_season"]})
             seasons = {str(row["season"]) for row in projected}
-        return all(float(save_module.team_cap_summary(active, trial, offer["team_id"], season)["hard_cap_space_millions"]) >= -0.01
-                   for season in seasons)
+        from nba_gm_data.cap_ledger import hard_cap as triggered_hard_cap
+        spaces = []
+        for season in seasons:
+            ceiling = triggered_hard_cap(trial, offer["team_id"], season)
+            if ceiling is None:
+                continue
+            summary = save_module.team_cap_summary(active, trial, offer["team_id"], season)
+            spaces.append(float(ceiling["amount"]) / 1_000_000 - float(summary["salary_total_millions"]))
+        return all(space >= -0.01 for space in spaces)
 
     def test_books_match_a_rebuilt_league_for_every_team(self) -> None:
         from nba_gm_data.cap_ledger import team_contracts
@@ -246,6 +259,24 @@ class TeamBooksTests(unittest.TestCase):
         self.assertIn(True, answers)
         self.assertIn(False, answers)
         self.assertFalse(save_module.extension_offer_fits_hard_cap(self.canonical, self.save, "p", {"years": 2}))
+
+    def test_no_triggered_hard_cap_means_no_limit(self) -> None:
+        """A Bird-rights extension may go past the second apron in a season the team has not hard-capped."""
+        from copy import deepcopy
+        free = deepcopy(self.save)
+        free["cap_ledger"] = {"version": 1, "seasons": {}}
+        player = self.rostered[5]
+        offer = {"team_id": player["team_id"], "years": 3, "annual_salary": 260_000_000, "start_season": "2027-28",
+                 "signed_season": "2026-27"}
+        self.assertFalse(save_module.extension_offer_fits_hard_cap(self.canonical, self.save, player["id"], offer))
+        self.assertTrue(save_module.extension_offer_fits_hard_cap(self.canonical, free, player["id"], offer))
+        # A ceiling in only one of the seasons limits only that season.
+        free["cap_ledger"]["seasons"] = {}
+        from nba_gm_data.cap_ledger import trigger_hard_cap
+        trigger_hard_cap(free, player["team_id"], "2026-27", "first_apron", "test")
+        self.assertTrue(save_module.extension_offer_fits_hard_cap(self.canonical, free, player["id"], offer))
+        trigger_hard_cap(free, player["team_id"], "2028-29", "first_apron", "test")
+        self.assertFalse(save_module.extension_offer_fits_hard_cap(self.canonical, free, player["id"], offer))
 
 
 class QuickTestRunTests(unittest.TestCase):
