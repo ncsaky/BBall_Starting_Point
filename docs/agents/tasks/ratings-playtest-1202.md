@@ -118,6 +118,12 @@ Top 15 after: Wembanyama 95.4, Jokić 94.2, Gilgeous-Alexander 93.4, Dončić 90
 Cunningham 88.8, Haliburton 86.7, Tatum 86.5, Holmgren 86.4, Edwards 86.0, Porziņģis 85.7, Mitchell 84.8, Mobley
 84.7, Davis 84.6.
 Computer teams' player values (trade/contract worth, league rank): Banchero 153rd -> 45th, Suggs 20th -> 73rd.
+
+Scorecards (Azure, the branch's code with the pull off and on; outputs `output/rp-cards-0`, `output/rp-cards-1`):
+byte-identical. Betting-odds test (`validate-season-probabilities --runs 40 --limit 300`, Stage 2): win-probability
+Brier 0.1943 (market 0.2077), log loss 0.5734, spread miss 4.17, total miss 5.71 (the same as the S2-DEFAULT run, so
+the playoff settings did not move it either). Real-stat report (`calibration_report.py --games 1230`): 21 of 21
+league numbers in band, both ways. Stage 2 replays play the skills, and these replays' minutes do not read the value.
 Roster value by minutes, team rank: Knicks 17th -> 15th, Magic 9th -> 6th (the Knicks' bench is weak by every measure).
 
 ### The AI's team strength (why "exiting")
