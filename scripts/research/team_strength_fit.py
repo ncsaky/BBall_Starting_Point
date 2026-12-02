@@ -63,12 +63,12 @@ def player_features(canonical) -> dict[str, dict[str, float]]:
                         "overall": float(summary.get("overall") or 0.0),
                         "age": float(p.get("display_age", p.get("age")) or 27.0)}
     os.environ["NBA_GM_ANALYST_ANCHOR"] = "0"
-    impact_value._ANCHORS.clear()
+    getattr(impact_value, "_ANCHORS", {}).clear()  # the fading pull was removed (RATINGS-BASE-1202)
     for p in canonical["players"]:
         imp = impact_value.player_impact(canonical, p) or {}
         out[p["id"]].update(off0=float(imp.get("offense") or 0.0), def0=float(imp.get("defense") or 0.0))
     os.environ.pop("NBA_GM_ANALYST_ANCHOR")
-    impact_value._ANCHORS.clear()
+    getattr(impact_value, "_ANCHORS", {}).clear()  # the fading pull was removed (RATINGS-BASE-1202)
     try:
         from nba_gm_data.transactions import build_player_asset_valuations
         for v in build_player_asset_valuations(canonical):

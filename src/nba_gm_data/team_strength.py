@@ -93,7 +93,7 @@ def player_value(canonical: dict[str, Any], player: dict[str, Any], traits: dict
     if entry is not None and entry[0] is inputs and entry[1] == prior:
         return entry[2]
     prediction = impact_value.predict(fit, traits, player, impact_value._profile(canonical, player, traits),
-                                      inputs, impact_value.NO_ANCHOR)
+                                      inputs)
     age = float(player.get("display_age", player.get("age")) or 27.0)
     value = (OFFENSE_WEIGHT * float(prediction["offense"]) + DEFENSE_WEIGHT * float(prediction["defense"])
              - AGE_WEIGHT * max(0.0, age - AGE_LINE))
