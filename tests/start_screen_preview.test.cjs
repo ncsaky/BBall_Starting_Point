@@ -57,3 +57,11 @@ test('panels open in one move: width and height together, contents at final widt
   assert.match(css, /\.startup-new-pane \.startup-pane-content \{ width: min\(940px/);
   assert.match(read('startup-cards.js'), /pane\.style\.height = `\$\{to\}px`/);
 });
+
+test('the first screen of a career draws the starting five and depth chart with the outlook\'s Your team board', () => {
+  const tutorial = read('app-tutorial.js');
+  assert.match(tutorial, /globalThis\.SeasonSlideshow\?\.RENDER\?\.your_team/);
+  assert.match(tutorial, /starting_slot/);
+  assert.match(tutorial, /first-run-team-board season-slideshow is-embedded/);
+  assert.match(read('progress.css'), /\.first-run-team-board\.season-slideshow\.is-embedded \{ position: static;/);
+});

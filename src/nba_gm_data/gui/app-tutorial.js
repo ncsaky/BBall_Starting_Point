@@ -88,6 +88,23 @@ const PAGE_SECTION_TIPS = {
   "league-block": "The Trades page holds the league's trading block, your own block and what teams want; its buttons open the trade finder, builder, incoming offers and the market. The finder suggests packages to evaluate; it does not execute them.",
 };
 
+// The starting five and the rotation from the dashboard rows, drawn by the outlook's own Your team renderer
+// (season-slideshow.js), so the welcome and the Preseason Outlook show the same board.
+function firstRunTeamBoard(dash) {
+  const render = globalThis.SeasonSlideshow?.RENDER?.your_team;
+  if (typeof render !== "function") return "";
+  const healthy = (row) => Number(playerOverallToday(row)?.healthy ?? NaN);
+  const minutes = (row) => Number(row.minutes_projection ?? row.coach_minutes_projection ?? 0) || 0;
+  const rows = rosterRows(dash).filter((row) => Number.isFinite(healthy(row)));
+  const starters = rows.filter((row) => Number(row.starting_slot) > 0).sort((a, b) => Number(a.starting_slot) - Number(b.starting_slot));
+  if (starters.length < 5) return "";
+  const rotation = rows.filter((row) => starters.includes(row) || minutes(row) > 0).sort((a, b) => minutes(b) - minutes(a)).slice(0, 10);
+  const hurt = (row) => (typeof isPlayerInjured === "function" && isPlayerInjured(row.health) ? {label: row.health?.label || "Injured", games: Number(row.health?.expected_games_missed || row.health?.games_out || 0)} : null);
+  const asRow = (row) => ({id: row.id, name: row.name, position: row.position, headshot_url: row.headshot_url, age: row.age, overall: healthy(row),
+    minutes: Math.round(minutes(row)), off_role: row.primary_off_role, def_role: row.primary_def_role, injury: hurt(row)});
+  return render({rotation: rotation.map(asRow), starters: starters.map((row) => row.id)});
+}
+
 function firstRunTeamSlide() {
   const team = userTeam();
   const dash = state.data.statusDashboard || state.data.dashboard || {};
@@ -102,9 +119,18 @@ function firstRunTeamSlide() {
   if (String(state.home?.save?.phase || "") === "fantasy_draft") return `${logo ? `<img class="first-run-logo" src="${escapeAttr(logo)}" alt="" />` : ""}
     <h2 id="gameTutorialTitle">${escapeHtml(String(dashboardTeamName(team) || team))}</h2>
     <p id="gameTutorialCopy">You build this roster in the fantasy draft.</p>`;
+  const projected = rank ? `Projected ${rank}${["th", "st", "nd", "rd"][rank % 100 > 10 && rank % 100 < 14 ? 0 : rank % 10] || "th"} of ${count}` : "";
+  // The first screen of a career shows the team as the Preseason Outlook's Your team slide draws it: the starting five
+  // as tiles and the rest of the rotation as a depth chart (UI-SCREENS-1202; it was the top three players).
+  const board = firstRunTeamBoard(dash);
+  if (board) return `<div class="first-run-team">
+      <div class="first-run-team-head">${logo ? `<img class="first-run-logo" src="${escapeAttr(logo)}" alt="" />` : ""}<div>
+        <h2 id="gameTutorialTitle">${escapeHtml(String(dashboardTeamName(team) || team))}</h2>
+        <p id="gameTutorialCopy">${escapeHtml(projected)}</p></div></div>
+      <div class="first-run-team-board season-slideshow is-embedded"><div class="ss-body">${board}</div></div></div>`;
   return `${logo ? `<img class="first-run-logo" src="${escapeAttr(logo)}" alt="" />` : ""}
     <h2 id="gameTutorialTitle">${escapeHtml(String(dashboardTeamName(team) || team))}</h2>
-    ${rank ? `<p id="gameTutorialCopy">Projected ${rank}${["th", "st", "nd", "rd"][rank % 100 > 10 && rank % 100 < 14 ? 0 : rank % 10] || "th"} of ${count}</p>` : `<p id="gameTutorialCopy"></p>`}
+    ${rank ? `<p id="gameTutorialCopy">${projected}</p>` : `<p id="gameTutorialCopy"></p>`}
     <div class="first-run-stars">${stars.map((row) => `<div>${playerHeadshotMarkup(row, "first-run-face")}<b>${escapeHtml(overall(row).toFixed(0))}</b><span>${escapeHtml(row.name || "")}</span></div>`).join("")}</div>`;
 }
 
