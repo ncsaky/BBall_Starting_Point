@@ -93,6 +93,26 @@ class CoachRulesTest(unittest.TestCase):
         return CO.Coach(team, roles=roles, plan_s=list(plans), flats=[{}] * n, fatigue=[0.0] * n, rust=[False] * n,
                         injury_exit=[None] * n, rng=random.Random(5), replay=replay)
 
+    def test_starter_stints_follow_tonights_plan(self):
+        # MINUTES-CENTRE-1202: real starters averaging 32+ minutes stay out longer (first stint 482 s vs 438 s); a
+        # starter's (and star's) typical stint scales with his plan around the role's real average, not his scoring.
+        coach = self._coach()
+        c = CO.COACH
+        for i, role in enumerate(coach.roles):
+            if role in ("star", "starter"):
+                expect = c[f"stint_{role}"] * (coach.base_plan[i] / 60.0 / c[f"load_ref_{role}"]) ** c["k_load"]
+            else:
+                expect = c[f"stint_{role}"]
+            self.assertAlmostEqual(coach.stint_mean[i], expect, places=6)
+        # At the role's average plan the fitted stint is unchanged; a 35-minute starter's is about 11% longer.
+        self.assertAlmostEqual((c["load_ref_starter"] / c["load_ref_starter"]) ** c["k_load"], 1.0)
+        self.assertGreater((35.0 / c["load_ref_starter"]) ** c["k_load"], 1.10)
+        off = self._coach()
+        flat = CO.Coach(off.team, roles=off.roles, plan_s=off.base_plan, flats=[{}] * off.n, fatigue=[0.0] * off.n,
+                        rust=[False] * off.n, injury_exit=[None] * off.n, rng=random.Random(5),
+                        params={"k_load": 0.0})
+        self.assertEqual(flat.stint_mean[1], c["stint_starter"])
+
     def test_foul_trouble_pull_rate(self):
         # A starter's second foul in the first quarter: pulled with the excess of the real rate over his normal
         # rotation ((.6772 - .184) / (1 - .184) = .604), and back before halftime's end almost always.
