@@ -18,17 +18,21 @@ CHAMPION_TLDR
    **Harden:** no personal playoff penalty. You found the playoff-record sample too small (first version dropped), and
    the larger sample you suggested (every game against playoff teams all season) shows no repeatable personal effect:
    a player's own drop against good teams in odd games does not predict it in even games (correlation -0.03).
-2. **Knicks: you are right that the game rates them low, but no single rating is wrong by the evidence I can use.**
-   Each of their five starters sits 15 to 45 places lower in the game than in Basketball Index's impact numbers, and far
-   below where analysts rank Brunson (11th) and Towns (14th). The cause is how the game turns skills into an overall
-   value: it systematically under-credits players on winning teams (the Knicks most of all) and over-credits players on
-   losing teams. I tested whether the extra impact the Knicks' players show is a lasting player trait: in the data it
-   mostly does not carry from one season to the next, so raising their ratings would break the ratings-first rule.
-   In actual Stage 2 games the Knicks play well (55-27 and about 40-42 in two test seasons). Decision for you below.
-3. **Magic: the evidence backs you.** Suggs is 29th in the game, 56th by impact numbers, about 90th with analysts.
-   Banchero is 119th in the game, 62nd by impact, 34th with analysts. Four general formula changes I tested moved them
-   by 0.1 at most, so the gap is between Basketball Index's skill grades and the outcome evidence. Same decision as
-   the Knicks.
+2. **Knicks and Magic: pulled toward the analysts (user, 2026-12-02: "pull both of those teams towards the
+   analysts").** The value formula aims at a target that is 60% the analysts' order and 40% Basketball Index's impact
+   numbers, but can only get there through skill inputs. For each of the 89 analyst-ranked players the gap is now
+   added to his value (offense and defense separately), in full this season and half as much each season after, so
+   his skills keep driving his rating over time. Brunson 81.8 -> 84.5 (38th -> 18th), Towns 82.3 -> 84.6 (16th),
+   Anunoby 79.6 -> 82.7 (32nd); Banchero 77.8 -> 82.1 (119th -> 37th), Wagner 81.1 -> 82.1, Suggs 83.0 -> 79.5
+   (29th -> 81st). The rule applies to every analyst-ranked player (one rule, not a Knicks/Magic patch); the biggest
+   other moves: Avdija, Adebayo, Sengun, Trae Young, Duren up; Donovan Mitchell, Paul George, Jaren Jackson Jr.,
+   Markkanen, Clingan down. Stage 2 games are unchanged by this (they play the skills); the card and the computer
+   teams' player values (trades, contracts) follow it.
+3. **The Knicks are still "exiting".** The computer teams judge team strength with an older hand-weighted player
+   blend, not the card's value (a hidden detail: their roster views drop the ratings model). Feeding them the card's
+   value made their team-strength estimate predict real 2025-26 results worse (correlation 0.79 -> 0.73), so I left
+   it. By that estimate the Knicks are 14th; with an aging core (29-31) that reads as "exiting". In Stage 2 games
+   they play like a top-10 team. Follow-up proposed: a team-strength estimate built on what Stage 2 actually plays.
 4. **Porziņģis:** the game cannot retire anyone under 35, so he returns next season. He is out for all of 2026-27 with
    an illness (real opening-night report). His rating (85.7, 11th) is a little above his per-minute evidence (19th to
    28th) and shows ability when healthy, as designed. The bigger issue: the AI's team-strength estimate counts him as
@@ -84,12 +88,50 @@ Analysts = the mean of ESPN's NBA Rank, The Ringer's top 100 and the Nerd Sesh r
   about 40-42 (-0.6); Brunson scored 29.1 per 36 at 63% true shooting (real 26.7). So the low number is the AI's and
   the card's estimate, not the games.
 
+### The fix: the analysts' pull (user, 2026-12-02)
+`scripts/fit_analyst_anchor.py` stores, for each analyst-ranked player (89: an analyst rank, 200+ minutes of 2025-26
+impact data, not a 2025 draftee, not ranked below his impact for age or availability), the gap between the value
+formula's own target (60% analysts, 40% multi-year LEBRON) and the formula's value at his 2025-26 inputs, as offense
+and defense (`data/canonical/analyst_anchor.json`). `impact_value.anchor_for` adds it to his value: in full for
+2026-27, half as much each later season. Every reader of the value follows (card OVR/OFF/DEF, the computer teams'
+player values for trades and contracts, today's first engine's team strength); Stage 2 games do not (they play the
+skills). `NBA_GM_ANALYST_ANCHOR=0` switches it off for research.
+
+| Player | Before OVR (rank) | After OVR (rank) | Analysts |
+|---|---|---|---|
+| Karl-Anthony Towns | 82.3 (#34) | 84.6 (#16) | 14 |
+| Jalen Brunson | 81.8 (#38) | 84.5 (#18) | 11 |
+| OG Anunoby | 79.6 (#70) | 82.7 (#32) | 22 |
+| Mikal Bridges | 78.3 (#105) | 79.1 (#94) | 64 |
+| Josh Hart | 78.0 (#110) | 78.6 (#106) | 82 |
+| Paolo Banchero | 77.8 (#119) | 82.1 (#37) | 34 |
+| Franz Wagner | 81.1 (#49) | 82.1 (#38) | 41 |
+| Desmond Bane | 78.9 (#93) | 80.3 (#63) | 47 |
+| Jalen Suggs | 83.0 (#29) | 79.5 (#81) | 92 |
+
+Who else moved most (89 players change; nobody else does): up: Avdija 79.1 -> 83.1, Adebayo 80.7 -> 83.9, Sengun
+79.5 -> 82.5, Trae Young 76.8 -> 79.9, Duren 81.7 -> 84.2, Jaylen Brown 80.8 -> 82.9, Jalen Johnson 81.6 -> 83.6,
+Cason Wallace 77.6 -> 80.6, Tobias Harris, Buzelis, Nembhard, Dillon Brooks; Wembanyama 93.5 -> 95.4 (now 1st).
+Down: Donovan Mitchell 87.9 -> 84.8, Paul George 82.0 -> 79.2, Jaren Jackson Jr. 82.9 -> 80.3, Markkanen 82.5 ->
+80.2, Clingan 84.1 -> 81.9, Hartenstein 83.1 -> 81.2, Fox 83.4 -> 81.4, Embiid 84.7 -> 82.8.
+Top 15 after: Wembanyama 95.4, Jokić 94.2, Gilgeous-Alexander 93.4, Dončić 90.7, Antetokounmpo 89.9, Leonard 89.0,
+Cunningham 88.8, Haliburton 86.7, Tatum 86.5, Holmgren 86.4, Edwards 86.0, Porziņģis 85.7, Mitchell 84.8, Mobley
+84.7, Davis 84.6.
+Computer teams' player values (trade/contract worth, league rank): Banchero 153rd -> 45th, Suggs 20th -> 73rd.
+Roster value by minutes, team rank: Knicks 17th -> 15th, Magic 9th -> 6th (the Knicks' bench is weak by every measure).
+
 ### The AI's team strength (why "exiting")
-The label comes from the AI's projected strength (`transactions.contention_from_features`: a weighted mix of the
+Unchanged by the pull. The label comes from the AI's projected strength (`transactions.contention_from_features`: a weighted mix of the
 rotation's average value, its top three by usage, defense and a primary creator) and an aging core (all five starters
 29-31). That strength matches Stage 2's actual results at a correlation of 0.87; refitting its weights to Stage 2's
 margins gave 0.873, so the weights are not the problem; the player values are. Golden State is the largest miss the
 other way (6th by the AI, about 23rd in Stage 2 play), largely because Porziņģis and Butler count as healthy.
+
+A hidden detail found here: the computer teams' roster views (`roster_forecast.ForecastSnapshot.view`) drop private
+keys, including the ratings model, so their team strength uses the old hand-weighted player blend, not the card's
+value. Passing the model through was tested and reverted: team strength then predicted real 2025-26 margins worse
+(correlation 0.79 -> 0.73; with the analysts' pull 0.75) and Stage 2's own margins slightly worse (0.87 -> 0.86),
+and the Knicks fell to 17th (12th with the pull). Whoever builds a Stage 2 team forecast should fix both at once.
 
 ## 2. The champion rule
 
@@ -180,7 +222,9 @@ Tests: `tests/test_stage2_playoffs.py`; Stage 2 test modules (102 tests) pass.
 
 ## Questions for the user
 
-QUESTIONS
+1. The analysts' pull fades by half each season. Keep that, or hold it for longer (or for good)?
+2. Porziņģis: should a player out for a whole season with an illness and no return timeline be able to retire before
+   35? Today nobody under 35 retires.
 
 ## Resume state
 
