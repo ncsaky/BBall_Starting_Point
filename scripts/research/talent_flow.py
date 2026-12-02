@@ -408,7 +408,7 @@ def run(args: argparse.Namespace) -> int:
                           "--cache", str(flow / "cache"), "--skip", args.team], capture_output=True, text=True,
                          env={**os.environ, "PYTHONPATH": str(ROOT / "src")})
     (flow / "pay.md").write_text(pay.stdout + pay.stderr)
-    for name in ("soak_audit.md", "run_meta.json"):
+    for name in ("soak_audit.md", "soak_audit.json", "run_meta.json"):
         if (run_dir / name).exists():
             shutil.copy(run_dir / name, flow / name)
     shutil.copy(run_dir / "games.jsonl.gz", flow / "games.jsonl.gz")
