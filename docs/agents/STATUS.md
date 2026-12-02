@@ -36,9 +36,9 @@ hot-seat story from coach reviews; two birth dates. Later: starters' shifts foll
 
 | Working now | State |
 |---|---|
-| Offers to your team now come from front-office targets (a January 88 -> 68 s; each offer says why; about half as many reach the inbox) | **Merged** Dec 2 (suite 3,460, 0 failures). In your next playtest build: is the inbox too quiet near the deadline? (`tasks/offers-target-search.md`) |
+| Offers to your team now come from front-office targets (a January 88 -> 68 s; each offer says why; about half as many reach the inbox) | **Merged** Dec 2 (suite 3,460, 0 failures). In your playtest build now: is the inbox too quiet near the deadline? (`tasks/offers-target-search.md`) |
 | Speed beyond 10-17% (parallel trade market, one live league in memory) | You said "not now" |
-| Your playtest: `playtest/2026-12-02c` on port 8770 (today's main); UI notes to Codex on `codex/ui-playtest-1202` | You |
+| Your playtest: `playtest/2026-12-02d` on port 8770 (today's main, with the new offers search; server restarted the evening of Dec 2); UI notes to Codex on `codex/ui-playtest-1202` | You |
 | Team fit later steps | With you in its chat |
 
 ## 2. Waiting on you
