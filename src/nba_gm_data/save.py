@@ -8263,23 +8263,37 @@ ROTATION_TALENT_PENALTY = 2.0
 # a draft-slot placeholder).
 DEVELOPMENT_PRIORITY_REBUILDING = {1: 6.0, 2: 4.0, 3: 2.0}
 DEVELOPMENT_PRIORITY_LATE_FIRST = 0.5
+# The other side of the same measurement (S2-SQUEEZED-LEAGUE): teams that are not rebuilding trust veterans over young
+# players of the same rank and impact. Real 2015-16 to 2025-26, first-round picks in their first season, extra minutes
+# over such a veteran on middle and contending teams: picks 1-10 about +1, 11-20 -3.5, 21-30 -4.8 (rebuilding teams
+# +7.6 / +2.1 / +1.7). Simulated seasons gave first-year picks on those teams about 4 / 8 / 3 minutes a game more than
+# that (scripts/research/rookie_dev_minutes_sim.py on the S2-SQUEEZED-LEAGUE runs), so contenders started rookies the
+# real ones bring along slowly. Coach priority taken off a first-round pick on a team that is not rebuilding, by his
+# season in the league: 5 workload minutes moves first-year picks' plans by about -5.5 / -7 / -2 minutes (two saved
+# leagues, every AI team's rotation rebuilt with and without it); the second season keeps a little of it.
+VETERAN_TRUST_ROOKIES = {1: 5.0, 2: 1.5}
+VETERAN_TRUST_PHASES = frozenset({"peak", "entering", "exiting", "middle"})
 
 
 def development_minutes_priority(player: dict[str, Any], phase: str | None, season_year: int,
                                  canonical_year: int) -> float:
-    """The coach's extra rotation priority (workload minutes) for a young first-round pick on a rebuilding team."""
-    if phase != "rebuilding":
+    """The coach's extra rotation priority (workload minutes) for a young first-round pick on a rebuilding team; on a
+    team that is not rebuilding, the priority he loses to veterans (negative)."""
+    if phase != "rebuilding" and phase not in VETERAN_TRUST_PHASES:
         return 0.0
     try:
         pick = int(player.get("draft_pick") or player.get("draft_position") or 0)
         year = season_year - int(player.get("draft_year")) + 1
     except (TypeError, ValueError):
         return 0.0
-    bonus = DEVELOPMENT_PRIORITY_REBUILDING.get(year, 0.0)
+    if phase == "rebuilding":
+        bonus = DEVELOPMENT_PRIORITY_REBUILDING.get(year, 0.0)
+        if pick > 20:
+            bonus *= DEVELOPMENT_PRIORITY_LATE_FIRST
+    else:
+        bonus = -VETERAN_TRUST_ROOKIES.get(year, 0.0)
     if not bonus or not 0 < pick <= 30:
         return 0.0
-    if pick > 20:
-        bonus *= DEVELOPMENT_PRIORITY_LATE_FIRST
     # Share of his opening workload that is his own real NBA minutes (real players drafted before the save's first
     # season), fading as the workload itself fades (reassess_ai_roles).
     drafted = int(player.get("draft_year"))
@@ -8312,7 +8326,8 @@ def ai_coach_workloads(
     The head coach's star workload (minutes, staff.coach_star_workload) moves his two best players' plan up or down
     and his third player's by half as much; the next three rotation players give or take the difference.
     His rotation depth (players a night, staff.coach_rotation_depth) moves minutes between ranks 3-8 and 9-12.
-    development: extra priority for young high picks (development_minutes_priority), in workload minutes."""
+    development: extra priority for young high picks (development_minutes_priority), in workload minutes (negative on
+    teams that are not rebuilding: veterans first)."""
     development = development or {}
     # Workload history supplies role context alongside current quality, creation
     # and stamina. The depth chart supplies positional coverage without setting

@@ -102,8 +102,19 @@ class DevelopmentMinutes(unittest.TestCase):
 
     def test_only_rebuilding_teams_lean_on_young_first_rounders(self):
         self.assertGreater(self.priority(), 0.0)
-        for phase in ("peak", "entering", "exiting", None):
-            self.assertEqual(self.priority(phase=phase), 0.0)
+        self.assertEqual(self.priority(phase=None), 0.0)
+
+    def test_other_teams_trust_veterans_over_rookies(self):
+        # S2-SQUEEZED-LEAGUE: middle and contending teams bring first-round picks along slowly (real 2015-26).
+        from nba_gm_data.save import VETERAN_TRUST_ROOKIES as trust
+        generated = {"source_kind": "generated_rookie"}
+        for phase in ("peak", "entering", "exiting", "middle"):
+            years = [self.priority(phase=phase, draft_year=2027, season=2027 + k, **generated) for k in range(3)]
+            self.assertEqual(years, [-trust[1], -trust[2], 0.0])
+            self.assertEqual(self.priority(phase=phase, pick=25, draft_year=2027, season=2027, **generated), -trust[1])
+            self.assertEqual(self.priority(phase=phase, pick=40, draft_year=2027, season=2027, **generated), 0.0)
+        # A real player's own minutes already carry his coach's choice.
+        self.assertEqual(self.priority(phase="peak", draft_year=2025, season=2026), 0.0)
 
     def test_fades_with_seasons_and_draft_slot(self):
         from nba_gm_data.save import DEVELOPMENT_PRIORITY_REBUILDING as table
