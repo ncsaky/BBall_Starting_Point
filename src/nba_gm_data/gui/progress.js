@@ -132,16 +132,26 @@
     if (c.phase === "fantasy_draft") add("open", "Fantasy draft", "", {page: "fantasy-draft"});
 
     if (c.phase === "preseason") {
-      for (const item of c.data.setRoster?.items || []) {
+      const rosterItems = c.data.setRoster?.items || [];
+      for (const item of rosterItems) {
         const count = item.count != null && item.target != null ? `${item.count} of ${item.target}` : "";
-        const due = item.deadline ? (item.deadline === c.today ? "closes today" : `by ${day(item.deadline)}`) : "";
         if (item.kind === "roster") {
           if (Number(pending.cutdowns || 0) > 0 || Number(pending.roster_minimum || 0) > 0) continue;   // already the red row
           add(item.status === "pending" ? "must" : item.status === "done" || item.count === item.target ? "done" : "open", "Opening roster", count, {page: "roster-moves"});
         } else if (item.kind === "two_way_places") add(item.status === "done" ? "done" : "open", "Two-way places", count, {page: "roster-moves"});
-        else if (item.kind === "rookie_extension") add("open", `Extend ${item.name || "a rookie"}`, due, {page: "set-roster"});
-        // An undecided option holds the season's start (as it always has): a red row, and the button names it.
-        else if (item.kind === "rookie_option") add(item.status === "pending" ? "must" : "done", `Rookie option: ${item.name || ""}`.trim(), item.status === "pending" ? due : "", {page: "set-roster"});
+        else if (item.kind === "rookie_option" || item.kind === "rookie_extension") {
+          const group = rosterItems.filter(row => row.kind === item.kind);
+          if (item !== group[0]) continue;
+          const option = item.kind === "rookie_option";
+          const open = group.filter(row => row.status === "pending" || (!option && row.status === "open"));
+          const deadlines = [...new Set(open.map(row => row.deadline).filter(Boolean))].sort();
+          const [deadline] = deadlines;
+          const due = !deadline ? "" : deadline === c.today ? "due today" : `${deadlines.length > 1 ? "next due" : "by"} ${day(deadline)}`;
+          const total = open.length || group.length;
+          const label = option ? "Rookie option" : "Rookie extension";
+          // Open options still block the start of the season. Extensions are optional.
+          add(open.length ? (option ? "must" : "open") : "done", `${label}${total === 1 ? "" : "s"}: ${total}`, due, {page: "set-roster"});
+        }
       }
     }
 

@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 1 2026 (UI-PLAYTEST-1201)
 
-Progress: 4/4 - twentieth batch verified, waiting for more notes
+Progress: 4/4 - twenty-first batch verified, waiting for more notes
 
 Owner: Codex, branch `codex/ui-playtest-1201` (cut from `main` at 2f5f046b, the same commit as the user's playtest
 branch `playtest/2026-12-01`). The coordinator (Claude Code) reviews and merges.
@@ -153,6 +153,14 @@ All 72 checks in `node --test tests/season_slideshow.test.cjs tests/player_pages
 
 All 30 checks in `node --test tests/season_slideshow.test.cjs tests/sidebar_pages.test.cjs` passed.
 
+### Batch 21: Preseason To Do, group rookie decisions
+
+- **Comment 1.** Combine individual rookie option rows into one row with the number still pending and the earliest deadline. In Orlando it shows Rookie options: 2, by Nov 2. The group still blocks the start of the season while options are pending.
+- **Comment 2.** Give rookie extensions their own grouped row. In Orlando it shows Rookie extension: 1, due today. The two groups both open Set The Roster, which still lists each player.
+- Files: `gui/progress.js`, its cache label in `gui/index.html`, and `tests/sidebar_pages.test.cjs`. Checked both rows on screen in Chrome on port 8771 with the Orlando copy. Both opened Set The Roster, and finishing Outlook still followed the first To Do. The focused test also covered different deadlines and a completed option.
+
+All 39 checks in `node --test tests/sidebar_pages.test.cjs tests/playthrough_fixes.test.cjs tests/season_slideshow.test.cjs` passed.
+
 ## For the coordinator
 
 (Notes that need engine, AI or design decisions.)
@@ -161,4 +169,4 @@ All 30 checks in `node --test tests/season_slideshow.test.cjs tests/sidebar_page
 
 - Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1201`; branch `codex/ui-playtest-1201`.
 - Independent server on port 8771, save directory `output/ui-playtest-1201/saves`; an older independent save is copied there. Use a suitable copied save for each screen check.
-- Batches 1–20 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
+- Batches 1–21 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
