@@ -139,7 +139,7 @@ STAGE2_RESULTS_PLACEHOLDER
 - Focused tests: `tests.test_general_managers`, `tests.test_owner_job` (30 pass), the press-conference tests in
   `tests.test_foundation`, `tests/home_front.test.cjs`.
 - Browser tests: 556, 555 pass, 1 skipped, 0 fail.
-- QUICK_SUITE_PLACEHOLDER
+- Quick suite (`--quick --workers 2`): 2,989 tests, 0 failures, 81 skipped. The full suite has not been run.
 - In the game (fresh Stage 2 save as Atlanta, my own preview server): Home shows "Job security 66" in green; Settings
   has no press conferences row; opening night set the owner's plan (patience 55, 42 expected wins: no first-meeting
   move, so still 66); League > Executives > Your Job reads "Job security: Secure (first season, protected)". With the
