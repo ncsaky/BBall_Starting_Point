@@ -19,6 +19,7 @@ import random
 from typing import Any
 
 from .cards import EMPTY_ID, card_for, empty_card, flat_for_player, generic_flat, means_for
+from . import playoff_change
 from .coach import Coach, roles_for
 from .game import LOOP, Game, TeamState, box_lines, team_line
 from .schemes import scheme_for
@@ -118,7 +119,8 @@ def _prepare_pools(context, game, home_team, away_team, home_players, away_playe
 
 def _team_state(context, team, pool, starters, coach, rest_context, is_home, league, opp_context=None,
                 loop: dict | None = None, reserves: list | None = None,
-                coach_rng: random.Random | None = None, playoff_edge: float = 0.0) -> tuple[TeamState, list, list]:
+                coach_rng: random.Random | None = None, playoff_edge: float = 0.0,
+                playoff: bool = False) -> tuple[TeamState, list, list]:
     from ..sim import AWAY_COURT_RATING, HOME_COURT_RATING, coach_effect, game_environment_effect, rest_effect
     from ..utils import clamp
     root = context["root"]
@@ -139,8 +141,10 @@ def _team_state(context, team, pool, starters, coach, rest_context, is_home, lea
         player = item["player"]
         flat = flat_for_player(canonical, player) or generic
         penalty = _health_penalty(item)
+        # The play-in and playoffs: the player's own playoff change from his real record (stage2.playoff_change).
+        change = playoff_change.for_player(root, player) if playoff else playoff_change.NO_CHANGE
         cards.append(card_for(player.get("id") or player.get("name"), player.get("name", ""), flat, means,
-                              _group(player), penalty))
+                              _group(player), penalty, change))
         players.append(player)
         groups.append(_group(player))
         targets.append(max(0.5, float(item.get("minutes") or 0.0)) if idx < n_plan else 0.0)
@@ -281,12 +285,13 @@ def play_stage2_game(context: dict[str, Any], game: dict[str, Any], home_team: d
             reserves[side] = [item for item in available_reserves(context, team, game_id, game_date)
                               if item["player"]["id"] not in used]
     edge = playoff_coach_edge(game, coach_by_team.get(home_team["id"]), coach_by_team.get(away_team["id"]))
+    postseason = str(game.get("phase") or "") in PLAYOFF_PHASES
     home, hp, hi = _team_state(context, home_team, home_players, starters, coach_by_team.get(home_team["id"]), home_ctx, True,
                                league, away_ctx, loop, reserves["home"],
-                               random.Random(f"{seed}:{game_id}:{mode}:stage2-coach:{home_team['id']}"), edge)
+                               random.Random(f"{seed}:{game_id}:{mode}:stage2-coach:{home_team['id']}"), edge, postseason)
     away, ap, ai = _team_state(context, away_team, away_players, starters, coach_by_team.get(away_team["id"]), away_ctx, False,
                                league, home_ctx, loop, reserves["away"],
-                               random.Random(f"{seed}:{game_id}:{mode}:stage2-coach:{away_team['id']}"), -edge)
+                               random.Random(f"{seed}:{game_id}:{mode}:stage2-coach:{away_team['id']}"), -edge, postseason)
     rng = random.Random(f"{seed}:{game_id}:{mode}:stage2")
     g = Game(home, away, rng, loop=loop)
     g.play()
