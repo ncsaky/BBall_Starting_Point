@@ -23,7 +23,8 @@ from functools import lru_cache
 from typing import Any
 
 from .resource_paths import game_resource_root
-from .staff_lifecycle import WINS_PER_STRENGTH_POINT, staff_person_id, staff_win_expectations
+from .sim import SAVE_ENGINE_FALLBACK, save_game_engine
+from .staff_lifecycle import WINS_PER_STRENGTH_POINT, net_rating_win_expectations, staff_person_id, staff_win_expectations
 from .utils import clamp, normalize_name
 
 KEY_PLAYERS = 6               # whose missed games lower the expectation
@@ -109,6 +110,8 @@ def set_season_expectations(canonical: dict[str, Any], save: dict[str, Any]) -> 
     base = {**canonical, "_roster_forecast_snapshot": ForecastSnapshot(canonical)}
     ceilings = {team["id"]: contention_ceiling(base, team, []) for team in canonical["teams"]}
     expected = staff_win_expectations([{"team_id": t, "contention_ceiling": c} for t, c in ceilings.items()])
+    if save_game_engine(save) != SAVE_ENGINE_FALLBACK:
+        expected.update(stage2_expectations(canonical, save))
     plans = save.get("team_plans") or {}
     rows = {}
     for team in canonical["teams"]:
@@ -126,6 +129,18 @@ def set_season_expectations(canonical: dict[str, Any], save: dict[str, Any]) -> 
     # Older seasons' rows are not read again.
     save["staff_season_expectations"] = {season: rows}
     save.setdefault("staff_preseason_expectations", {})[season] = expected
+
+
+def stage2_expectations(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, float]:
+    """Stage 2's own season forecast (staff_lifecycle.STAGE2_WINS_PER_NET_POINT): every team's projected net rating
+    with its whole roster healthy (injuries are allowed for separately, lost_wins_by_team). Empty when the league has no
+    projection (an older rating set), so the strength forecast stands."""
+    from .four_factor_projection import project_league_four_factors
+    projections = project_league_four_factors(canonical, {**save, "health_states": []})
+    nets = {team_id: float(row["net_rating"]) for team_id, row in projections.items()}
+    if len(nets) != len(canonical.get("teams") or []):
+        return {}
+    return net_rating_win_expectations(nets)
 
 
 def note_departures(canonical: dict[str, Any], save: dict[str, Any], today: str) -> None:
