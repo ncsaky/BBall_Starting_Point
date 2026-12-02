@@ -489,6 +489,9 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
 .ss-card[data-slide="continuity"] .ss-body { align-content: start; }
 .ss-card[data-slide="power"] .ss-body { display: flex; flex-direction: column; gap: 12px; overflow: clip; }
 .ss-power-rankings { flex: none; }
+#seasonSlideshow .ss-power-rankings { padding-bottom: 0 !important; }
+/* Hidden rows belong to other pages. Let the panel frame finish the visible table. */
+#seasonSlideshow .ss-power-rankings tbody > tr:nth-last-child(1 of :not([hidden])) > td { border-bottom: 0 !important; }
 .ss-power-rankings tbody {
   --g-hover: transparent;
   --table-row-hover: transparent;
