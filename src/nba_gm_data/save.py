@@ -9599,8 +9599,7 @@ def player_attribute_summary(canonical: dict[str, Any], player_id: str) -> dict[
         # summary. Key every input read by the summary/offense/impact formulas;
         # workload and development changes must never reuse an old grade.
         # SPEED-1202: one memo for the whole process (it was one per advance, so every click, every dashboard and
-        # every page started cold). The key now also holds the season (the analysts' pull fades by season,
-        # the analysts' base corrections) and the wingspan the impact fit reads.
+        # every page started cold). The key now also holds the season and the wingspan the impact fit reads.
         player = players_by_id_index(canonical).get(player_id, {})
         meta = canonical.get("meta") or {}
         model = canonical.get("_ratings_model") or {}
