@@ -186,7 +186,7 @@ const MULTIPLAYER_MUTATIONS = new Set([
   "waive_player",
 ]);
 const DEVELOPMENT_LINE_LIMIT = 9;
-const MULTIPLAYER_LOCAL_ACTIONS = new Set(["teams", "list_saves", "create_save", "runtime_status", "diagnostic_runtime", "export_save", "restore_save", "recover_save"]);
+const MULTIPLAYER_LOCAL_ACTIONS = new Set(["teams", "list_saves", "create_save", "runtime_status", "diagnostic_runtime", "export_save", "restore_save", "recover_save", "problem_report"]);
 const TEAM_BRAND_COLORS = {
   ATL: ["#E03A3E", "#C1D32F"], BKN: ["#FFFFFF", "#6B7075"], BOS: ["#007A33", "#BA9653"],
   CHA: ["#1D1160", "#00788C"], CHI: ["#CE1141", "#000000"], CLE: ["#860038", "#FDBB30"],
@@ -211,6 +211,11 @@ document.addEventListener("DOMContentLoaded", () => {
     "startupSaveMessage",
     "startupExportSave",
     "startupRecoverSave",
+    "startupVersions",
+    "startupVersionSelect",
+    "startupRestoreVersion",
+    "difficultySelect",
+    "difficultyHint",
     "startupRestoreSave",
     "startupRestoreName",
     "startupRestoreFile",
@@ -418,6 +423,10 @@ function wireEvents() {
   els.startupExportSave.addEventListener("click", exportStartupSave);
   document.getElementById("startupReportIssue")?.addEventListener("click", openIssueReport);
   els.startupRecoverSave.addEventListener("click", recoverStartupSave);
+  els.startupRestoreVersion.addEventListener("click", restoreStartupVersion);
+  els.startupVersionSelect.addEventListener("change", updateStartupSaveControls);
+  els.difficultySelect.addEventListener("change", showDifficultyHint);
+  showDifficultyHint();
   els.startupRestoreSave.addEventListener("click", () => {
     if (!els.startupRestoreName.value.trim()) {
       setStartupSaveMessage("Enter a new save name for the restored backup.", true);
@@ -796,6 +805,7 @@ function updateStartupSaveControls() {
   els.startupLoadSave.disabled = busy || !healthy;
   els.startupExportSave.disabled = busy || !healthy;
   els.startupRecoverSave.disabled = busy || !save?.recovery_available;
+  renderStartupVersions(save, busy);
   els.startupSaveHealth.textContent = save && !healthy
     ? `${save.error || "This save could not be read."} ${save.recovery_available ? "Use Recover Previous to restore its last complete backup, or restore an exported backup below." : "Restore an exported backup below. Keep the existing save files for troubleshooting."}`
     : save?.recovery_available ? "Previous complete backup available." : "";
@@ -894,6 +904,58 @@ async function restoreStartupSave() {
   }
 }
 
+// What each difficulty really does: it limits how lopsided an offer the trade finder may hand you (play.py
+// difficulty_filter_trade_candidates). One short line per level, shown under the choice.
+const DIFFICULTY_LINES = {
+  easy: "The trade finder shows you lopsided deals.",
+  normal: "The trade finder hides the most one-sided deals.",
+  hard: "The trade finder shows only close-to-fair deals.",
+};
+
+function showDifficultyHint() {
+  if (els.difficultyHint) els.difficultyHint.textContent = DIFFICULTY_LINES[els.difficultySelect.value] || "";
+}
+
+function versionLabel(version) {
+  const when = new Date(version.saved_at);
+  const stamp = Number.isNaN(when.getTime()) ? version.saved_at : when.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return `${version.game_date ? `Game date ${version.game_date}` : "Earlier version"} · kept ${stamp}`;
+}
+
+// "Restore an earlier version": the last few automatic backups of the selected save, newest first.
+function renderStartupVersions(save, busy) {
+  const versions = save?.versions || [];
+  const select = els.startupVersionSelect;
+  const keepValue = select.value;
+  els.startupVersions.hidden = !versions.length;
+  select.replaceChildren(...versions.map(version => {
+    const option = document.createElement("option");
+    option.value = version.id;
+    option.textContent = versionLabel(version);
+    return option;
+  }));
+  if (versions.some(version => version.id === keepValue)) select.value = keepValue;
+  els.startupRestoreVersion.disabled = busy || !versions.length;
+}
+
+async function restoreStartupVersion() {
+  const save = selectedStartupSave();
+  const versionId = els.startupVersionSelect.value;
+  const version = save?.versions?.find(item => item.id === versionId);
+  if (!version) return;
+  if (!await askConfirm(`Go back to ${versionLabel(version)}? Progress after that point is rolled back. Your current progress is kept as the "previous" backup, so you can undo this with Recover Previous.`)) return;
+  try {
+    setStartupSaveMessage("Restoring that version…");
+    const result = await action("recover_save", { save_path: save.path, version: versionId });
+    await loadSaves();
+    els.startupSaveSelect.value = result.save_path;
+    updateStartupSaveControls();
+    setStartupSaveMessage("Earlier version restored. Select Enter Save to continue.");
+  } catch (error) {
+    showStartupSaveError(error);
+  }
+}
+
 async function recoverStartupSave() {
   const save = selectedStartupSave();
   if (!save?.recovery_available) return;
@@ -927,6 +989,7 @@ async function createSave() {
       save_name: saveName || undefined,
       gm_name: els.gmName?.value.trim() || undefined,
       owner_job: (els.ownerJobSelect?.value || "on") !== "off",
+      ai_difficulty: els.difficultySelect?.value || "normal",
     });
   } finally {
     button.textContent = idleLabel;

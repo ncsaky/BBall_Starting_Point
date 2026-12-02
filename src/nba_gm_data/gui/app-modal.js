@@ -164,7 +164,7 @@ function renderModal() {
     sortPhotoCredits(els.modalRoot, "use");
   }
   if (state.modal.kind === "issueReport") {
-    els.modalRoot.querySelector("[data-issue-report-form]")?.addEventListener("submit", downloadIssueReport);
+    els.modalRoot.querySelector("[data-issue-report-form]")?.addEventListener("submit", saveIssueReport);
   }
   if (state.modal.kind === "staffNegotiation") {
     els.modalRoot.querySelector("[data-staff-negotiation-form]")?.addEventListener("submit", async (event) => {

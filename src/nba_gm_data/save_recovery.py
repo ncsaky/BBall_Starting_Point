@@ -63,6 +63,78 @@ def previous_backup_path(path: str | Path) -> Path:
     return target.with_name(target.name + ".previous.nbagm.zip")
 
 
+# Automatic checkpoints (BETA-HELPERS): besides the one "previous" archive that is rewritten on every write, the last few
+# versions of a career are kept, so a bad save or a crash never costs more than a short stretch of play. A checkpoint is
+# a plain copy of the previous archive (no second compression), taken at most every CHECKPOINT_MIN_SECONDS of real time
+# and only when the game date has moved on since the last one. Their names carry the time and the game date:
+# "<save>.json.backup-20261201T101500-2026-12-14.nbagm.zip".
+CHECKPOINT_KEEP = 5
+CHECKPOINT_MIN_SECONDS = 600
+CHECKPOINT_NAME = re.compile(r"^(?P<save>.+)\.backup-(?P<stamp>\d{8}T\d{6})-(?P<date>\d{4}-\d{2}-\d{2}|unknown)\.nbagm\.zip$")
+
+
+def checkpoint_paths(path: str | Path) -> list[Path]:
+    """This save's checkpoint archives, newest first."""
+    target = Path(path)
+    found = []
+    for candidate in target.parent.glob(glob_escape(target.name) + ".backup-*.nbagm.zip"):
+        match = CHECKPOINT_NAME.match(candidate.name)
+        if match and match.group("save") == target.name and candidate.is_file() and not candidate.is_symlink():
+            found.append(candidate)
+    return sorted(found, key=lambda item: item.name, reverse=True)
+
+
+def glob_escape(value: str) -> str:
+    return re.sub(r"([\[\]*?])", r"[\1]", value)
+
+
+def list_checkpoints(path: str | Path) -> list[dict[str, Any]]:
+    """Plain rows for the load screen: id (the file name), when it was kept, the game date it holds, and its size."""
+    rows = []
+    for archive in checkpoint_paths(path):
+        match = CHECKPOINT_NAME.match(archive.name)
+        stamp = match.group("stamp")
+        rows.append({
+            "id": archive.name,
+            "saved_at": f"{stamp[0:4]}-{stamp[4:6]}-{stamp[6:8]}T{stamp[9:11]}:{stamp[11:13]}:{stamp[13:15]}",
+            "game_date": None if match.group("date") == "unknown" else match.group("date"),
+            "size": archive.stat().st_size,
+        })
+    return rows
+
+
+def _checkpoint_due(target: Path, game_date: str, now: float) -> bool:
+    newest = checkpoint_paths(target)
+    if not newest:
+        return True
+    match = CHECKPOINT_NAME.match(newest[0].name)
+    if match.group("date") == game_date:
+        return False
+    return now - newest[0].stat().st_mtime >= CHECKPOINT_MIN_SECONDS
+
+
+def keep_checkpoint(target: Path, loaded: dict | None, *, now: float | None = None) -> Path | None:
+    """Copy the just-written previous archive into the rotation when one is due; drop all but the newest few."""
+    import time as _time
+
+    previous = previous_backup_path(target)
+    if not previous.is_file():
+        return None
+    moment = _time.time() if now is None else now
+    game_date = str(((loaded or {}).get("state") or {}).get("current_date") or "unknown")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", game_date):
+        game_date = "unknown"
+    if not _checkpoint_due(target, game_date, moment):
+        return None
+    stamp = _time.strftime("%Y%m%dT%H%M%S", _time.localtime(moment))
+    checkpoint = target.with_name(f"{target.name}.backup-{stamp}-{game_date}.nbagm.zip")
+    atomic_copy_file(checkpoint, previous)
+    os.utime(checkpoint, (moment, moment))
+    for old in checkpoint_paths(target)[CHECKPOINT_KEEP:]:
+        old.unlink(missing_ok=True)
+    return checkpoint
+
+
 def pending_restore_path(path: str | Path) -> Path:
     target = Path(path)
     return target.with_name(target.name + ".restore-pending.nbagm.zip")
@@ -205,6 +277,11 @@ def preserve_previous_save(path: str | Path, loaded: dict | None = None) -> None
         return
     if target.exists():
         _publish_local_archive(target, previous_backup_path(target), loaded=loaded)
+        try:
+            keep_checkpoint(target, loaded)
+        except OSError:
+            # A full disk or a locked file must never stop the save itself; the previous archive is already in place.
+            pass
 
 
 def _extract_archive(source: Path | BinaryIO, directory: Path, *, local: bool = False) -> dict[str, Any]:
@@ -392,8 +469,22 @@ def recover_previous_save(path: str | Path) -> dict[str, Any]:
             return _restore_staged(target, directory, replace=True)
 
 
+def restore_checkpoint(path: str | Path, version: str) -> dict[str, Any]:
+    """Roll a career back to one of its kept versions (an id from ``list_checkpoints``). The state it replaces becomes
+    the "previous" archive, so the choice can be undone."""
+    target = Path(path)
+    with save_lock(target):
+        archive = next((item for item in checkpoint_paths(target) if item.name == version), None)
+        if archive is None:
+            raise SaveRecoveryError("That earlier version is no longer available. Refresh the list and choose again.")
+        if finish_pending_restore(target):
+            return {"status": "restored", "save_path": str(target)}
+        with _stage_archive(archive, local=True) as (directory, _):
+            return _restore_staged(target, directory, replace=True)
+
+
 def ensure_new_save_path(path: str | Path) -> None:
     target = Path(path)
     # A manifest lost in an interruption must not cause old history to be adopted.
-    if target.exists() or target.is_symlink() or target.with_suffix(".history.sqlite3").exists() or previous_backup_path(target).exists() or pending_restore_path(target).exists() or any(target.parent.glob(f"{target.stem}.*.history.sqlite3")) or any(target.parent.glob(f"{target.stem}.season-*.json.gz")):
+    if target.exists() or target.is_symlink() or target.with_suffix(".history.sqlite3").exists() or previous_backup_path(target).exists() or bool(checkpoint_paths(target)) or pending_restore_path(target).exists() or any(target.parent.glob(f"{target.stem}.*.history.sqlite3")) or any(target.parent.glob(f"{target.stem}.season-*.json.gz")):
         raise SaveRecoveryError(f"A save or recovery data named '{target.stem}' already exists. Choose a different save name or recover the existing save.")

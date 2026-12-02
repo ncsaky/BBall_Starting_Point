@@ -10,6 +10,7 @@ import socket
 import sys
 import webbrowser
 import threading
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
@@ -20,6 +21,7 @@ from .app_actions import (
     AppActionError, dispatch_app_action, load_app_canonical,
     resolve_app_save_path, safe_filename, validate_app_save_paths,
 )
+from .problem_report import record_server_event
 from .save_recovery import MAX_ARCHIVE_BYTES
 from .simulation_progress import progress_listener
 from .multiplayer import (
@@ -405,7 +407,7 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                 self.validate_save_paths(action, action_payload)
             elif action == "game_action":
                 game_action = str(action_payload.get("game_action") or "").replace("-", "_")
-                if game_action in {"runtime_status", "diagnostic_runtime", "list_saves", "create_save", "export_save", "restore_save", "recover_save"}:
+                if game_action in {"runtime_status", "diagnostic_runtime", "list_saves", "create_save", "export_save", "restore_save", "recover_save", "problem_report"}:
                     raise MultiplayerAuthorizationError("Local save management is unavailable through multiplayer.")
                 nested_payload = action_payload.get("action_payload", {})
                 if not isinstance(nested_payload, dict):
@@ -464,6 +466,10 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
             else:
                 status = 400 if isinstance(exc, (AppActionError, MultiplayerError, ValueError, KeyError, TypeError, RecursionError)) else 500
             error = {"ok": False, "error": str(exc), "error_type": type(exc).__name__}
+            if status >= 500:
+                record_server_event("Error in an action: " + "".join(traceback.format_exception(exc))[-1800:])
+            elif status >= 400:
+                record_server_event(f"Action refused ({status}, {type(exc).__name__}): {str(exc)[:300]}")
             if isinstance(exc, MultiplayerConflictError):
                 error["current_revision"] = exc.current_revision
             self.write_json(error, status=status)
@@ -562,7 +568,9 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def log_message(self, format: str, *args: Any) -> None:
-        sys.stderr.write("%s - %s\n" % (self.address_string(), format % args))
+        line = "%s - %s" % (self.address_string(), format % args)
+        record_server_event(line)
+        sys.stderr.write(line + "\n")
 
 
 def main(argv: list[str] | None = None) -> int:
