@@ -6890,8 +6890,18 @@ def cap_lines_for_season(season: str | None) -> dict[str, float]:
 
     Until TRADE-VOLUME this counted cap growth from 2025-26, so the trade AI's 2026-27 tax line was $207.4M
     against the real $200.4M everything else used."""
-    from .cap_rules import cap_lines_for_season as shared_lines
-    return shared_lines(season)
+    return _cap_rules().cap_lines_for_season(season)
+
+
+_CAP_RULES = None
+
+
+def _cap_rules():
+    global _CAP_RULES
+    if _CAP_RULES is None:
+        from . import cap_rules
+        _CAP_RULES = cap_rules
+    return _CAP_RULES
 
 
 def best_tradeable_pick(canonical: dict[str, Any], team_id: str) -> dict[str, Any] | None:

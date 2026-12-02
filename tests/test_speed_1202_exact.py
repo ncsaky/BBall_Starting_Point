@@ -106,5 +106,53 @@ class PredictionMemoTests(unittest.TestCase):
                 self.assertEqual(impact_value._remembered_prediction(league, fit, player, traits), fresh)
 
 
+class NeedFeatureCacheTests(unittest.TestCase):
+    def test_need_features_equal_valuation_features_and_follow_changes(self):
+        from nba_gm_data import transactions as tx
+        league = _league(random.Random(4), size=5)
+        player = league["players"][2]
+        first = tx._need_features(league, player)
+        self.assertEqual(first, tx._valuation_features(league, player, False))
+        self.assertIs(tx._need_features(league, player), first)            # same view, same record: kept
+        player["minutes_projection"] = 31.0                               # a view's own minutes update
+        self.assertEqual(tx._need_features(league, player), tx._valuation_features(league, player, False))
+        copy = dict(player)                                                # another record object
+        self.assertEqual(tx._need_features(league, copy), tx._valuation_features(league, copy, False))
+        sim.invalidate_sim_cache(league)
+        self.assertNotIn("_need_feature_cache", league)
+
+    def test_need_skill_fit_matches_the_uncached_value(self):
+        from nba_gm_data import transactions as tx
+        league = _league(random.Random(6), size=5)
+        needs = list(tx.NEED_SKILL_FEATURES)
+        for player in league["players"]:
+            features = tx._valuation_features(league, player, False)
+            expected = round(min(tx.NEED_SKILL_CAP, sum(
+                tx.NEED_SKILL_WEIGHT * min(1.0, max(0.0, (float(features.get(key, 50.0)) - tx.NEED_SKILL_FLOOR)
+                                                    / tx.NEED_SKILL_SPAN))
+                for key in tx.NEED_SKILL_FEATURES.values())), 3)
+            self.assertEqual(tx.need_skill_fit(league, player, needs), expected)
+
+
+class HypotheticalLeagueTests(unittest.TestCase):
+    def test_trade_morale_league_shares_only_the_trait_index(self):
+        from nba_gm_data.trade_morale import hypothetical_league
+        league = _league(random.Random(7), size=4)
+        league["_ratings_model"] = {"mode": "x"}
+        league["_players_by_id"] = {}
+        moved = league["players"][0]["id"]
+        after = hypothetical_league(league, {moved: "t2"})
+        self.assertIs(after["_trait_values_by_player"], sv.trait_values_by_player(league))
+        self.assertNotIn("_ratings_model", after)
+        self.assertNotIn("_players_by_id", after)
+        self.assertEqual(next(p for p in after["players"] if p["id"] == moved)["team_id"], "t2")
+        for player in league["players"]:
+            fresh = dict(after)
+            fresh.pop("_trait_values_by_player")
+            fresh.pop("_allow_internal_caches")
+            self.assertEqual(sv.player_attribute_summary(after, player["id"]),
+                             sv._uncached_player_attribute_summary(fresh, player["id"]))
+
+
 if __name__ == "__main__":
     unittest.main()
