@@ -276,6 +276,7 @@ PRIORITY_KEYS = {"role": "role", "contract": "money", "direction": "winning"}
 # Standing, from the minutes his level earns: lesser players usually know their place (user, 2026-11-30).
 STAR_MINUTES, ROTATION_MINUTES = 28.0, 16.0
 STANDING_LINE = {"star": 0.0, "rotation": -3.0, "bench": -8.0}
+STARTER_LEVEL_MINUTES = 24.0     # a rotation player whose level earns this many minutes counts as a starter
 STANDING_TOP = {"star": 3, "rotation": 2, "bench": 1}                # the highest stage each standing reaches ...
 DIFFICULT_TOP = {"star": 3, "rotation": 3, "bench": 2}               # ... and for a difficult player
 YOUNG_AGE, YOUNG_DIRECTION_LINE = 23.0, -6.0                         # young players are patient about losing
@@ -451,6 +452,8 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
         person = personality(player_id)
         difficult = person["ego"] == "difficult"
         top = (DIFFICULT_TOP if difficult else STANDING_TOP)[rank]
+        if rank == "rotation" and float(expected or 0.0) >= STARTER_LEVEL_MINUTES:
+            top = 3          # a starter-level player may ask out too, not only a star (slice 7 tuning, 2026-12-01)
         stage = row.get("stage") or "content"
         index = STAGES.index(stage)
         # His request date has come and he is still here: it goes public.

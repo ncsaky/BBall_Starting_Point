@@ -99,8 +99,17 @@ class LeagueMoodTests(unittest.TestCase):
         self.assertEqual(self.lm.selling_teams(self.save, "2026-11-01"), {"t_ai"})
         self.assertEqual(self.lm.selling_teams(self.save, "2027-06-01"), set())      # five months on
         self.month("2026-11-01")
-        self.assertAlmostEqual(self.save["player_morale"]["star"]["team_confidence"], 58.0 - 2.0 - 3.0)
+        self.assertAlmostEqual(self.save["player_morale"]["star"]["team_confidence"], 58.0 - 1.0 - 2.0)
         self.assertAlmostEqual(self.save["player_morale"]["bench"]["team_confidence"], 58.0)
+
+    def test_a_new_season_is_a_fresh_start(self):
+        self.save["meta"]["season"] = "2026-27"
+        self.lm.ai_month(self.canonical, self.save, "2026-11-01")
+        self.save["player_morale"]["star"]["team_confidence"] = 25.0
+        self.save["meta"]["season"] = "2027-28"
+        counts = self.lm.ai_month(self.canonical, self.save, "2027-10-01")
+        self.assertEqual(counts.get("summer_reset"), 1)
+        self.assertAlmostEqual(self.save["player_morale"]["star"]["team_confidence"], 25.0 + 0.4 * 30.0)
 
     def test_nothing_new_in_the_playoffs_and_once_a_month(self):
         self.assertEqual(self.lm.ai_month(self.canonical, self.save, "2027-05-01"), {})

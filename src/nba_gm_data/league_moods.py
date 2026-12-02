@@ -35,10 +35,12 @@ REFUSE_AFTER_DAYS = 28            # a public request this old, still on the team
 VETERAN_AGE = 30.0
 PRIME_AGES = (25.0, 31.0)
 LOSING_PCT, LOSING_GAMES = 0.40, 20
-PRIME_LOSER_CONFIDENCE = -2.0     # each month, a prime star's confidence in a losing team
+PRIME_LOSER_CONFIDENCE = -1.0     # each month, a prime star's confidence in a losing team (tuned from -2, 2026-12-01)
 SELLING_DAYS = 150
 SELLING_COUNT = 2                 # starter-level players traded away, net of those brought in
-SELLING_CONFIDENCE = -3.0         # each month the team is selling, its starter-level players 25 and older
+SELLING_CONFIDENCE = -2.0         # each month the team is selling, its starter-level players 25 and older (from -3)
+SUMMER_RESET = 0.4                # each new season, confidence in the team moves this share of the way back to ...
+SUMMER_LEVEL = 55.0               # ... the save's middle: a new season is a fresh start (tuning, 2026-12-01)
 STARTER_MINUTES = 24.0
 ICON_MOTIVE_PCT = 0.35            # an icon asks out only when his team is this bad in his prime (and he is unhappy)
 NEWS_A_MONTH = 3
@@ -166,6 +168,18 @@ def ai_month(canonical: Mapping[str, Any], save: dict[str, Any], day: str) -> di
     counts = {"listed": 0, "unlisted": 0, "suspended": 0, "news": 0}
     news: list[tuple[float, str]] = []
     season_key = day[:4] if day[5:7] >= "07" else str(int(day[:4]) - 1)
+
+    # 0. A new season is a fresh start: confidence in the team moves part of the way back to the middle (every team).
+    #    Without it, losing teams' players stayed sour from one season into the next and complaints about the team's
+    #    direction doubled in the second season of the tuning runs.
+    season = str((save.get("meta") or {}).get("season") or "")
+    if book.get("season") != season:
+        if book.get("season"):
+            for morale in (save.get("player_morale") or {}).values():
+                value = float(morale.get("team_confidence", SUMMER_LEVEL))
+                morale["team_confidence"] = round(value + SUMMER_RESET * (SUMMER_LEVEL - value), 2)
+            counts["summer_reset"] = 1
+        book["season"] = season
 
     # 1. Two new ways to sour on a team (every team: one set of rules), through confidence in the team.
     for pid, row in ladder.items():

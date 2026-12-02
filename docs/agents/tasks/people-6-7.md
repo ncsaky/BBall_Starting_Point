@@ -36,3 +36,8 @@ No rating or play changes from morale; trade AI acceptance rules untouched beyon
 ## Resume state
 
 - 2026-12-01 night: part 6 built (`team_place.py`), focused tests in `tests/test_team_place.py`.
+- 2026-12-01 late: parts 6 and 7 committed (5d273812, f621dfc4, e00fea40). Focused tests: 220 related tests pass
+  (one slice-4 test updated on purpose), 34 browser tests. Local check of six simulated weeks on a new Cleveland save:
+  no crash, 52.9 processor seconds with the new checks against 50.8 without. Azure jobs `people67a` (seed 20261201,
+  MIA) and `people67b` (seed 77, DEN), 3 seasons each, queued; they fetch only `people_counts.json` and `run_meta.json`
+  into `output/people67a|b/`. Next: read the counts against the reference table, tune, then the full suite.
