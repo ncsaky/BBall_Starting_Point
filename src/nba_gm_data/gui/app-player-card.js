@@ -306,7 +306,7 @@ function injuryBodyMapPanel(detail) {
   const illness = map.parts.find(part => part.part === "illness");
   const rows = ranked.map(part => `<tr class="${part.current ? "is-current" : ""}" title="${escapeAttr(injuryPartTitle(part, map))}"><th scope="row"><i style="background:${part.current ? "rgb(155,16,48)" : injuryRiskColor(Number(part.relative ?? 1))}"></i>${escapeHtml(part.label)}${part.current ? " <b>now</b>" : ""}</th>
     <td><span class="injury-bar"><span style="width:${(part.expected_games / scale * 100).toFixed(1)}%;background:${injuryRiskColor(Number(part.relative ?? 1))}"></span><em style="left:${(part.typical_games / scale * 100).toFixed(1)}%" title="Typical rotation player"></em></span></td>
-    <td>${Number(part.expected_games).toFixed(1)}</td><td>${part.relative == null ? "—" : `${Math.round(part.relative * 100)}%`}</td><td>${part.recent_injuries || "—"}</td></tr>`).join("");
+    <td>${Number(part.expected_games).toFixed(1)}</td></tr>`).join("");
   const current = map.current_part ? `<p class="injury-body-current">Currently injured: <b>${escapeHtml(map.current_label || map.current_part)}</b></p>` : "";
   return `<section class="approved-card-panel injury-body-panel"><header>Injury Outlook · Body Map</header>
     <div class="injury-body-layout">
@@ -314,7 +314,7 @@ function injuryBodyMapPanel(detail) {
       <div class="injury-body-detail">
         <p class="injury-body-summary" title="From the same per-body-part injury model the season simulation uses: age, size, workload, playing style and this player's injury history. Recent injuries to a body part raise its risk; the effect fades over about two years.">About <b>${map.expected_games_total}</b> games a season expected to be missed to injury, assuming about ${map.minutes_basis} minutes a game. A typical rotation player: ${map.typical_games_total}.</p>
         ${current}
-        <table class="injury-body-table"><thead><tr><th scope="col">Body part</th><th scope="col">Games a season vs typical</th><th scope="col">Games</th><th scope="col">vs typical</th><th scope="col">Last 3 yrs</th></tr></thead><tbody>${rows}</tbody></table>
+        <table class="injury-body-table"><thead><tr><th scope="col">Body part</th><th scope="col">Games a season vs typical</th><th scope="col">Games</th></tr></thead><tbody>${rows}</tbody></table>
         ${illness ? `<p class="injury-body-note">Illness: about ${Number(illness.expected_games).toFixed(1)} games a season.</p>` : ""}
         <div class="injury-body-key" aria-label="Color key"><span><i style="background:${injuryRiskColor(0.6)}"></i>Lower than typical</span><span><i style="background:${injuryRiskColor(1)}"></i>Typical</span><span><i style="background:${injuryRiskColor(1.5)}"></i>Higher</span><span><i style="background:${injuryRiskColor(2.3)}"></i>Much higher</span><span><i style="background:rgb(155,16,48)"></i>Current injury</span><span class="injury-key-size">Bigger spot = more games at stake</span></div>
       </div>

@@ -156,6 +156,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .injury-body-table tbody tr:nth-child(even) { background: transparent !important; }   /* hairlines only on glass, no stripes */
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .injury-body-table tbody tr:hover { background: var(--gm-glass-tile-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .injury-body-table tbody td:nth-child(2) { vertical-align: middle !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .injury-body-table tbody th b { color: var(--gm-bad) !important; font-size: var(--gm-size-small) !important; }
 
 /* ---------- Page 2 layout: the legend rides on the Technique heading line; the layers spread over the page height. */
