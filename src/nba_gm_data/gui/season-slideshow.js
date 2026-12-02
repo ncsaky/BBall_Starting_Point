@@ -174,7 +174,7 @@
   const name = (r) => (r.player_id && !String(r.player_id).startsWith("real:") && r.now?.status !== "No longer in the league"
     ? `<button type="button" class="ss-player-link" data-ss-player="${attr(r.player_id)}">${esc(r.name)}</button>` : `<b>${esc(r.name)}</b>`);
   const teamCell = (team) => team?.abbrev ? `<span class="ss-team">${logo(team.abbrev)}<b>${esc(team.abbrev)}</b></span>` : "—";
-  const playerCell = (player, extra = "") => `<span class="ss-player">${headshot(player)}<span><b>${esc(player?.name || "—")}</b>${extra ? `<small>${extra}</small>` : ""}</span></span>`;
+  const playerCell = (player, extra = "", label = `<b>${esc(player?.name || "—")}</b>`) => `<span class="ss-player">${headshot(player)}<span>${label}${extra ? `<small>${extra}</small>` : ""}</span></span>`;
   const note = (text) => text ? `<p class="ss-note">${esc(text)}</p>` : "";
   // An award's teams of five (All-NBA, All-Defensive, All-Rookie): one row per team, players in vote order.
   const awardTeams = (teams, criteria) => `<section class="ss-allnba" title="${attr(criteria)}">${(teams || []).map((team) => `<div class="ss-allnba-row"><h5>${esc(team.label)}</h5><ul>${(team.players || []).map((p) => `<li>${headshot(p)}<span><b>${esc(p.name)}</b><small>${esc(p.team_abbrev)}</small></span></li>`).join("")}</ul></div>`).join("")}</section>`;
@@ -478,9 +478,14 @@
         const pct = Math.max(0, Math.min(100, Number(p.scouted_pct)));
         return `<span class="ss-scouted"><i><b style="width:${pct.toFixed(0)}%"></b></i><strong>${num(pct, 0)}%</strong></span>`;
       };
+      const prospectCell = (p) => {
+        const details = esc([p.position, p.age ? num(p.age, 0) : ""].filter(Boolean).join(" · "));
+        const button = p.id ? `<button type="button" class="ss-player-link" data-ss-prospect="${attr(p.id)}">${esc(p.name)}</button>` : undefined;
+        return playerCell(p, details, button);
+      };
       return `<div class="ss-prospects">${table([
         {label: "#", render: (p) => p.consensus_rank, cls: "ss-num"},
-        {label: "Prospect", render: (p) => playerCell(p, esc([p.position, p.age ? `${num(p.age, 0)}` : ""].filter(Boolean).join(" · "))), cls: "ss-left"},
+        {label: "Prospect", render: prospectCell, cls: "ss-left"},
         {label: "From", render: school, cls: "ss-left"},
         {label: "League boards", render: range, cls: "ss-left ss-range-col"},
         {label: "Your scouts", render: yours, cls: "ss-num"},
@@ -611,10 +616,9 @@
     render(step);
   }
 
-  // Player cards live on the board behind the slideshow: step the slideshow aside, open the card, and offer a way
-  // back to the same slide (playtest 2026-11-22).
-  function openPlayer(playerId) {
-    if (!playerId || typeof dashboardPlayerCard !== "function") return;
+  // Keep the rendered slide (including its sort order) while a card is open.
+  function suspendForCard(returnFocus = null) {
+    show.cardReturnFocus = returnFocus;
     show.suspended = true;
     show.root.hidden = true;
     setAppInert(false);
@@ -627,7 +631,31 @@
       document.body.appendChild(back);
     }
     back.textContent = `← Back to ${show.data?.back_label || KIND_TITLE[show.data?.kind] || "slideshow"}`;
+  }
+
+  function openPlayer(playerId) {
+    if (!playerId || typeof dashboardPlayerCard !== "function") return;
+    suspendForCard();
     dashboardPlayerCard(playerId);
+  }
+
+  async function openProspect(button) {
+    const prospectId = button.dataset.ssProspect;
+    const prospect = show.data.slides[show.index]?.prospects?.find((p) => p.id === prospectId);
+    if (!prospect || typeof draftProspectCard !== "function") return;
+    const seasonStart = Number.parseInt(show.data.season, 10);
+    const draftYear = Number.isFinite(seasonStart) ? String(seasonStart + 1) : undefined;
+    suspendForCard(button);
+    try {
+      await draftProspectCard(prospectId, {
+        name: prospect.name,
+        consensusRank: prospect.consensus_rank,
+        prospect: {draft_year: draftYear},
+      });
+    } catch (error) {
+      resume();
+      showToast(error.message || "Could not open the prospect card.", true);
+    }
   }
 
   function resume() {
@@ -637,7 +665,9 @@
     show.root.hidden = false;
     setAppInert(true);
     document.body.classList.add("season-slideshow-open");
-    show.root.querySelector(".ss-card")?.focus({preventScroll: true});
+    const focus = show.cardReturnFocus || show.root.querySelector(".ss-card");
+    show.cardReturnFocus = null;
+    focus?.focus({preventScroll: true});
   }
 
   function close() {
@@ -645,6 +675,7 @@
     show.open = false;
     powerRowsObserver?.disconnect();
     resetPowerPage = null;
+    show.cardReturnFocus = null;
     show.suspended = false;
     document.getElementById("ssReturn")?.remove();
     show.root.hidden = true;
@@ -668,7 +699,7 @@
       event.preventDefault(); event.stopImmediatePropagation(); return sortTable(header);
     }
     if (event.key === "Enter") {
-      const button = event.target?.closest?.("[data-ss-action], [data-ss-power-page]");
+      const button = event.target?.closest?.("[data-ss-action], [data-ss-power-page], [data-ss-prospect]");
       if (button && root.contains(button)) return; // the focused button handles Enter itself
       event.preventDefault(); event.stopImmediatePropagation(); return move(1);
     }
@@ -703,6 +734,8 @@
     show.root.addEventListener("click", (event) => {
       const header = event.target.closest(".ss-table th[data-ss-sort]");
       if (header) return sortTable(header);
+      const prospectButton = event.target.closest(".ss-prospects tbody tr")?.querySelector("[data-ss-prospect]");
+      if (prospectButton) return openProspect(prospectButton);
       const playerLink = event.target.closest("[data-ss-player]") || event.target.closest("[data-ss-tile-player]");
       if (playerLink) return openPlayer(playerLink.dataset.ssPlayer || playerLink.dataset.ssTilePlayer);
       const viewAll = event.target.closest("[data-ss-view-all]");

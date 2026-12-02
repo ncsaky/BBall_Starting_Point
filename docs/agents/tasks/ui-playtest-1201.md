@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 1 2026 (UI-PLAYTEST-1201)
 
-Progress: 4/4 - fifteenth batch verified, waiting for more notes
+Progress: 4/4 - sixteenth batch verified, waiting for more notes
 
 Owner: Codex, branch `codex/ui-playtest-1201` (cut from `main` at 2f5f046b, the same commit as the user's playtest
 branch `playtest/2026-12-01`). The coordinator (Claude Code) reviews and merges.
@@ -123,6 +123,12 @@ All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
+### Batch 16: Preseason Outlook, Prospect watch row links
+
+- **Comment 1.** Let the user open a prospect card from Prospect watch. The style guide says a highlighted row opens its player from anywhere, so the whole row opens the existing prospect card and the name is a keyboard button. Back to Preseason Outlook keeps the sorted board and returns focus to that prospect's name. Files: `gui/season-slideshow.js`, `gui/season-slideshow.css`, `gui/app-phase-pages.js`, and their cache labels in `gui/index.html`. Checked on screen at 1333 × 808 on port 8771 with the Orlando copy. Clicking the Kansas cell opened Tyran Stokes, pressing Enter on Caleb Holt opened his card, and returning preserved the sort order.
+
+All 72 checks in `node --test tests/season_slideshow.test.cjs tests/player_pages.test.cjs tests/seasonal_clipboard.test.cjs` passed.
+
 ## For the coordinator
 
 (Notes that need engine, AI or design decisions.)
@@ -131,4 +137,4 @@ All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 - Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1201`; branch `codex/ui-playtest-1201`.
 - Independent server on port 8771, save directory `output/ui-playtest-1201/saves`; an older independent save is copied there. Use a suitable copied save for each screen check.
-- Batches 1–15 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
+- Batches 1–16 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.

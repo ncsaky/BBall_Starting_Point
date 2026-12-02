@@ -490,9 +490,9 @@ async function fantasyPlayerCard(playerId) {
   });
 }
 
-async function draftProspectCard(prospectId) {
-  const rows = [...draftBoardRows(state.data.draft?.draft_board || {}), ...draftBoardRows(state.data.dashboardProspects || {})];
-  const row = rows.find(item => String(item.id) === String(prospectId));
+async function draftProspectCard(prospectId, outlookRow = null) {
+  const row = outlookRow || [...draftBoardRows(state.data.draft?.draft_board || {}), ...draftBoardRows(state.data.dashboardProspects || {})]
+    .find(item => String(item.id) === String(prospectId));
   if (!row) return;
   const detail = await action("prospect_card", {...savePayload(), prospect_id:prospectId, year:row.prospect?.draft_year});
   if (!detail) return;
