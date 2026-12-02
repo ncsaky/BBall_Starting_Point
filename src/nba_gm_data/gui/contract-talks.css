@@ -175,11 +175,11 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 
 /* ---- Revision 2 ---- */
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read { gap: 0; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read .ct-h:not(:first-child) { margin-top: var(--gm-space-6); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read .ct-h:not(:first-child) { margin-top: var(--gm-space-3); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-also { display: flex; align-items: center; gap: var(--gm-space-2); margin-top: var(--gm-space-3); color: var(--gm-ink-3); font-size: var(--gm-size-small); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-face { width: 30px; height: 30px; border-radius: var(--gm-radius-tile); object-fit: cover; object-position: top; background: var(--gm-glass-tile); flex: none; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-face-blank { display: inline-grid; place-items: center; color: var(--gm-ink); font-weight: var(--gm-weight-bold); }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-prios { display: flex; flex-direction: column; gap: var(--gm-space-2); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-prios { display: flex; flex-direction: column; gap: var(--gm-space-1); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-prio { display: grid; grid-template-columns: 64px minmax(0, 1fr) 14px; align-items: center; gap: var(--gm-space-2); height: 24px; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-prio-bar { height: 10px; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-tug { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--gm-space-2); font-weight: var(--gm-weight-bold); font-size: var(--gm-size-small); }
@@ -188,7 +188,7 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-tug-track { position: relative; height: 12px; border-radius: var(--gm-radius-pill); background: var(--gm-warn); overflow: visible; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-tug-you { position: absolute; inset: 0 auto 0 0; border-radius: var(--gm-radius-pill) 0 0 var(--gm-radius-pill); background: var(--gm-pick); transition: width var(--gm-motion-data) var(--gm-ease); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-tug-dot { position: absolute; top: -4px; width: 4px; height: 20px; margin-left: -2px; border-radius: var(--gm-radius-pill); background: var(--gm-ink); transition: left var(--gm-motion-data) var(--gm-ease); }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-tug-under { display: flex; align-items: center; justify-content: space-between; gap: var(--gm-space-2); min-height: 34px; margin-top: var(--gm-space-3); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-tug-under { display: flex; align-items: center; justify-content: space-between; gap: var(--gm-space-2); min-height: 34px; margin-top: var(--gm-space-2); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-teams { display: flex; gap: var(--gm-space-2); justify-content: flex-end; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-logo { width: 26px; height: 26px; object-fit: contain; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-logo.is-new { animation: ct-fall var(--gm-motion-move) var(--gm-ease) both; animation-delay: var(--gm-motion-data); }
@@ -225,7 +225,8 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-mood-dot { position: absolute; top: 2px; width: 0; height: 0; margin-left: -6px; border: 6px solid transparent; border-top: 8px solid var(--gm-ink); border-bottom: 0; transition: left var(--gm-motion-data) var(--gm-ease); }
 
 /* Before: the brief */
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-brief { display: flex; flex-direction: column; gap: var(--gm-space-3); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-brief { display: flex; flex-direction: column; gap: var(--gm-space-1); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-brief > .ct-subrow { margin-top: 0; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-lead { display: flex; align-items: baseline; gap: var(--gm-space-3); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-lead strong { font: var(--gm-weight-bold) var(--gm-size-lead)/1.1 var(--gm-font); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-lead span { font: var(--gm-weight-semibold) var(--gm-size-figure)/1 var(--gm-font); color: var(--gm-ink-2); }
@@ -265,9 +266,9 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks :is(.ct-h, .ct-sub) { font-weight: var(--gm-weight-bold) !important; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-tick em { padding: 0 3px; border-radius: 4px; background: var(--gm-glass-popup); }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read .ct-prios { margin-bottom: var(--gm-space-6); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read .ct-prios { margin-bottom: var(--gm-space-1); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read .ct-h:nth-of-type(3) { margin-top: auto; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-prio { height: 28px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-prio { height: 20px; }
 
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-tick.is-lean-left em { transform: translateX(calc(-100% + 3px)); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-tick.is-lean-right em { transform: translateX(-3px); }
@@ -313,7 +314,7 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cal-dot.is-first u { transform: none; left: -6px; }
 
 /* What he'd sign for */
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-chart { display: flex; flex-direction: column; gap: var(--gm-space-2); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-chart { display: flex; flex-direction: column; gap: var(--gm-space-1); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-subrow { display: flex; justify-content: space-between; align-items: baseline; margin-top: var(--gm-space-2); border-bottom: 1px solid var(--gm-line); padding-bottom: var(--gm-space-1); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-subrow .ct-sub { margin: 0; padding: 0; border: 0; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-chart .ct-subrow { margin-top: 0; }
@@ -337,9 +338,9 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-caxis span { position: absolute; top: 8px; transform: translateX(-50%); color: var(--gm-ink-2); font-size: var(--gm-size-small); white-space: nowrap; }
 
 /* Who else wants him */
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitors { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gm-space-3); margin-top: var(--gm-space-1); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitors { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gm-space-3); margin-top: 0; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor { display: flex; align-items: center; gap: var(--gm-space-2); min-width: 0; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor img { width: 30px; height: 30px; object-fit: contain; flex: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor img { width: 26px; height: 26px; object-fit: contain; flex: none; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor-text { display: flex; flex-direction: column; gap: 2px; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor-text b { font-weight: var(--gm-weight-bold); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-interest { display: inline-flex; align-items: center; gap: 3px; color: var(--gm-ink-2); font-size: var(--gm-size-small); }
@@ -449,10 +450,10 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-back-row.is-met .ct-back-text span { color: var(--gm-good); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks :is(.ct-main, .ct-pill):disabled { opacity: .5; cursor: default; }
 
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-crow { height: 30px; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cband { top: 5px; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cdot { top: 10px; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cno { inset: 5px 0; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-crow { height: 20px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cband { top: 0; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cdot { top: 5px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-cno { inset: 0; }
 
 /* ---- Promises: the mark beside a name and the trade warning (not scoped to the talks tab) ---- */
 .ct-promise-mark { display: inline-block; margin-left: var(--gm-space-1); color: var(--gm-warn); font-size: var(--gm-size-small); line-height: 1; vertical-align: middle; cursor: help; }
