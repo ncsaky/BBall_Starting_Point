@@ -1,6 +1,6 @@
 # TALENT-FLOW-1202: players in limbo and the league tightening over seasons
 
-Progress: 5/7 - four-season Stage 2 runs with the fixes on the Azure pool
+Progress: 5/7 - seed B run read; waiting for seed A's run on the Azure pool
 
 Owner: Claude Code (side session, branch `claude/nostalgic-proskuriakova-25af58`). Started 2026-12-02.
 
@@ -134,7 +134,27 @@ saves with history); all numbers above use the game's own loading.
 
 ## 4. Azure runs with the fixes
 
-(pending: `tf1202-a`, `tf1202-b`, four Stage 2 seasons each, seeds 20261126 and 20261201, Brooklyn the empty chair)
+Four Stage 2 seasons per seed on today's code with both fixes (`scripts/research/talent_flow.py run`; seeds
+20261201 = B and 20261126 = A; Brooklyn the empty chair). Summaries in the worktree's `output/tf/<seed>/flow`
+(report.md, pay.md, snapshot cache).
+
+**Seed B** (job `tf1202-b2`), against the same seed before the fix:
+
+| Season | Rotation-level players unsigned all season, before / after | Of those, camp deal cut in October, before / after | Gap between teams in games, before / after |
+|---|---:|---:|---:|
+| 2026-27 | 12 / 15 | 0 / 0 | 5.44 / 5.13 |
+| 2027-28 | 14 / 9 | 12 / 5 | 4.84 / 4.50 |
+| 2028-29 | 13 / 2 | 10 / 1 | 4.47 / 4.42 |
+| 2029-30 | 14 / 4 | 13 / 2 | 4.90 / 4.37 |
+
+Season one's unsigned are the real free agents from the starting data (no camp cut is involved; unchanged). The few
+camp players still cut are just above the line (ranked about 220-290) and rated by their own team below every
+teammate. Rosters during the season are 14-15 for every team, as before. No one is in limbo at any snapshot.
+Talent keeps paying the same (1.6-1.9 points of margin per point as deployed; correlation 0.78-0.92). The gap between
+teams runs a little lower than the earlier run of this seed (4.4-4.5 against 4.5-4.9 in seasons two to four); that run
+was on Dec 1 code, before several merges, and one seed can't separate the fix from them; still inside the real range
+(3.95-6.11). Summer pull toward the middle -0.128 (free-agent signings -0.084: worse teams add a bit more), in season
+-0.012.
 
 ## Overlaps with other chats today
 
