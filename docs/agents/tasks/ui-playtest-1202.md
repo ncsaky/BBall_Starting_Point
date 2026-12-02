@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 2 2026 (UI-PLAYTEST-1202)
 
-Progress: 4/4 - batch 4 verified; waiting for the next notes
+Progress: 4/4 - batch 5 verified; waiting for the next notes
 
 Owner: Codex, branch `codex/ui-playtest-1202` (cut from `main` at 4aba5a7f, the same commit as the user's playtest
 branch `playtest/2026-12-02`). The coordinator (Claude Code) reviews and merges. Round 1 (`codex/ui-playtest-1201`) is
@@ -37,10 +37,11 @@ small, verified batches on this branch.
 - Batch 2: Multi-team career seasons show the team logos side by side in the stored stint order, without abbreviations. Checked Bobby Portis's 2018–19 Chicago and Washington row on port 8771 with a copied Denver save; the first logo lines up with the other seasons. Focused career page tests: 11 passed.
 - Batch 3: The Ratings > Defense page keeps all defense rows in the left column and Rebounding in the right. Checked Bobby Portis on port 8771 using a copied Denver save; all rows fit on screen. Focused player-card tests: 7 passed.
 - Batch 4: The Health body-part table now has only Body part, Games a season vs typical, and Games; comparison bars are centered vertically in their rows. Checked Bobby Portis on port 8771 with a copied Denver save. Focused player-page and player-card tests: 12 passed.
+- Batch 5: Sorting Opening Roster keeps standard and two-way players in separate sorted groups, with the two-way heading immediately above the latter. Checked the overall sort on port 8771 with a copied Denver save; focused table and roster tests: 10 passed.
 
 ## For the coordinator
 
 ## Resume state
 
 - Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1202`; branch `codex/ui-playtest-1202`.
-- Server on port 8771, using the main checkout as root and this worktree's `output/ui-playtest-1202/saves` as its separate save directory. The virtual environment is linked and ignored startup videos are copied. Batch 4 verified; waiting for further notes.
+- Server on port 8771, using the main checkout as root and this worktree's `output/ui-playtest-1202/saves` as its separate save directory. The virtual environment is linked and ignored startup videos are copied. Batch 5 verified; waiting for further notes.
