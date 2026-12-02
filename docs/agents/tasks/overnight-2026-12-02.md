@@ -36,6 +36,10 @@ checkout, archive the chat. Engine merges: check both scorecards are in the repo
 
 ## Resume state
 
+- 01:40: combined merge `4f195164` on main: MVP+injury lengths, trade talks 3-4, bug batch, beta helpers, owner
+  follow-ups, UI screens, UI card (GitHub suite 3,314: only 4 failures, all from the assets branch editing the canonical
+  file; held back and sent back to its chat). Archived those eight chats. Questions file started.
+
 - 00:20: Codex round 1 merged (6c8edd54; one stale table-style test updated). Disk fell to 7 GB (swap and new worktrees):
   removed five merged worktrees whose only change was a local launch.json (reverent-poitras, zealous-sammet,
   dreamy-goldwasser, owner-proof-script, coach-minutes-job-design): 14 GB free. Check disk on every wake-up; keep
