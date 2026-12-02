@@ -6911,6 +6911,11 @@ def queue_ai_recommendations(
             save.setdefault('processed_hidden_ai_actions', []).append({
                 'id': action_id, 'date': through_date, 'action_type': 'trade_market_review',
                 'status': 'reviewed', 'market_slots': market['slots'], 'user_offers_generated': 0})
+            # TALKS-CALLBACK: a quiet market day still answers talks it was thinking over (no league is built
+            # unless a talk is due).
+            from .trade_talks import talk_callbacks
+            from .transactions import with_transaction_context
+            talk_callbacks(lambda: with_transaction_context(canonical), save, through_date)
             return
         if action_id not in queued_keys:
             from .transactions import simulate_ai_trades, proposal_asset_identity_keys, trade_team_ids
@@ -6976,6 +6981,9 @@ def queue_ai_recommendations(
                                     (save.get("meta") or {}).get("user_team_id"), through_date)
             if premium:
                 queue_user_trade_offers(save, premium, through_date)
+            # TALKS-CALLBACK: a talk left waiting, or one it is thinking over, may get a call back today.
+            from .trade_talks import talk_callbacks
+            talk_callbacks(lambda: with_transaction_context(canonical), save, through_date)
             if not payload["proposals"]:
                 save.setdefault('processed_hidden_ai_actions', []).append({
                     'id': action_id, 'date': through_date, 'action_type': 'trade_market_review',
@@ -7113,6 +7121,8 @@ def expire_user_trade_offers_after_deadline(save: dict[str, Any], current_date: 
         return 0
     from .trade_market import expire_final_offers
     expire_final_offers(save, str(current_date)[:10])  # TRADE-MARKET: unanswered final offers lapse
+    from .trade_talks import lapse_idle_talks
+    lapse_idle_talks(save, str(current_date)[:10])  # TALKS-CALLBACK: talks left alone two weeks lapse
     try:
         deadline = trade_deadline_date(season_start_year_from_date(str(current_date)))
     except Exception:

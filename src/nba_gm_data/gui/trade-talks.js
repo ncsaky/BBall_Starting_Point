@@ -15,6 +15,9 @@
    team page; `trade_call`), and in any two-team talk you can put your own package on the table ("Make an offer" /
    "Change offer"): small tiles for your players and picks and theirs, the player the talk is about locked in. The
    AI answers with its own unchanged check (a deal, a counter, or no).
+
+   Part 4 (TALKS-CALLBACK): talks carry across days. Chips: "Called back · Jan 28" (its call since your last move;
+   the card also moves to the top of the inbox) and "Thinking it over" (it said "let us think about it").
 */
 (function () {
   const g = (name) => (typeof globalThis[name] === "function" ? globalThis[name] : null);
@@ -111,6 +114,9 @@
 
   function chip(talk) {
     if (talk.stage === "offer" && talk.table === "agreed") return `<span class="tt-chip is-agreed">Deal agreed</span>`;
+    // TALKS-CALLBACK: its call back since your last move, and a talk it is thinking over.
+    if (talk.called_back) return `<span class="tt-chip is-callback">Called back${talk.called_back && g("shortDate") ? ` · ${esc(g("shortDate")(talk.called_back))}` : ""}</span>`;
+    if (talk.thinking) return `<span class="tt-chip">Thinking it over</span>`;
     if (talk.stage === "offer" && talk.final) {
       const when = talk.respond_by && g("shortDate") ? ` · by ${g("shortDate")(talk.respond_by)}` : "";
       return `<span class="tt-chip is-final">Final offer${esc(when)}</span>`;

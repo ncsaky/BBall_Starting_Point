@@ -35,6 +35,11 @@ Part 2 (TRADE-TALKS-2, docs/agents/tasks/trade-talks-2.md):
 - A team shopping a player calls you ('sell' talks with origin 'shopping', ``open_shopping_talks``): its prices are
   only packages that beat the best rival bid (the market's own rule).
 
+Part 4 (TALKS-CALLBACK, docs/agents/tasks/talks-you-call.md): talks carry across days. A near miss with no counter
+gets "let us think about it"; a talk left alone for a few days is looked at again on market days, and the team calls
+back when its position changed (its needs, its payroll, deadline week): a yes if its own check now accepts your last
+package, else its new price. A deal whose pieces moved falls through; quiet talks lapse after TALK_IDLE_DAYS.
+
 Part 3 (TALKS-YOU-CALL, docs/agents/tasks/talks-you-call.md):
 - You call an AI team about one of its players (``place_call``): a 'sell' talk with origin 'call'. It answers from its
   real position (``call_answer``): not available (its franchise icon, its core from the importance tiers unless it is
@@ -861,6 +866,8 @@ def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], mov
     if talk is None:
         raise TalkError("This offer is not a conversation.")
     _open(talk)
+    talk.pop("called_back", None)  # TALKS-CALLBACK: you answered its call ...
+    talk.pop("thinking", None)     # ... and a new move replaces what it was thinking over
     partner = talk["partner_id"]
     abbrev = _abbrev(active, partner)
     player_id = str(payload.get("player_id") or "") or None
@@ -921,6 +928,8 @@ def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], mov
         _close(talk, "walked_away")
     else:
         raise TalkError(f"Unknown move: {move}")
+    if talk.get("stage") != "over":
+        remember_position(active, talk, today)  # TALKS-CALLBACK: what a callback compares against
     offer["talk"] = talk
     return talk
 
@@ -1332,6 +1341,7 @@ def place_call(active: dict[str, Any], save: dict[str, Any], partner: str, playe
     talk["want"] = detail or None
     talk["thread"].append(_line("them", "We're listening. What are you offering?" if answer == "listening"
                                 else f"We'd want {detail} in return. What are you offering?", today))
+    remember_position(active, talk, today)
     offer["talk"] = talk
     save.setdefault("user_trade_offers", []).append(offer)
     return offer, talk
@@ -1344,6 +1354,8 @@ def expire_calls(save: dict[str, Any], today: str) -> int:
         context = item.get("offer_context") or {}
         if context.get("source") != CALL_SOURCE or context.get("status") != "pending_user_review":
             continue
+        if (item.get("talk") or {}).get("thinking"):
+            continue  # it owes you an answer
         thread = (item.get("talk") or {}).get("thread") or []
         last = max([str(line.get("date") or "") for line in thread] + [str(context.get("created_date") or "")])
         if last and _days_between(last, today) >= CALL_DAYS:
@@ -1512,6 +1524,14 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
         lead = "Close. We'd do it as" if not final else "Our final word:"
         talk["thread"].append(_line("them", f"{lead} {_table_words(active, talk, mine, user_id)}.", today))
         return
+    # TALKS-CALLBACK: a near miss it has no counter for: it takes a few days to think it over and calls you back
+    # (``talk_callbacks``), with a yes only if its own check accepts your package then.
+    if (not lowball and gap >= -THINK_GAP and not talk.get("thinking") and not _deadline_day(today)
+            and int(talk.get("thoughts") or 0) < MAX_THOUGHTS):
+        talk["thinking"] = {"date": _day(today), "package": package}
+        talk["thoughts"] = int(talk.get("thoughts") or 0) + 1
+        talk["thread"].append(_line("them", "Let us think about it. We'll get back to you.", today))
+        return
     # No deal and no near-miss counter: it points you to its price on its own ladder (which only moves when you ask
     # for more, within its patience), or says no when it has nothing that works.
     if not talk.get("ladder"):
@@ -1558,3 +1578,289 @@ def rule_words(issue: str) -> str:
     if "signed recently" in low or "acquired by trade" in low or "traded within" in low:
         return text
     return ""
+
+
+# ------------------------------------------------------------------------------------------------ talks across days
+# TALKS-CALLBACK (docs/agents/tasks/talks-you-call.md, part 4). A talk you engaged in remembers the team's position at
+# your last move (``remember_position``: its top trade want, its payroll, deadline week). On market days, a talk left
+# alone for CALLBACK_AFTER_DAYS, or one it is thinking over for THINK_DAYS, is looked at again (``talk_callbacks``).
+# The team calls back only with something new: a yes when its own unchanged check now accepts the package you left
+# (or the one it was thinking over), or a new price from its ladder when its position changed. A deal whose pieces
+# have moved falls through. Standing applies as in part 2 (patience, its best held back, fewer calls). No game dice;
+# AI-vs-AI trading reads none of it.
+
+CALLBACK_AFTER_DAYS = 3       # a talk left alone this long may get a callback
+THINK_DAYS = 3                # "let us think about it": it calls back about this many days later
+THINK_GAP = 10.0              # a refusal at most this far below its price can be thought over (no counter fitted)
+MAX_THOUGHTS = 2              # times one talk can end up "thinking it over"
+MAX_CALLBACKS = 3             # callbacks one talk can get
+CALLBACKS_PER_DAY = 2         # talks looked at again on one market day (each may run the one-team trade finder)
+TALK_IDLE_DAYS = 14           # a talk (or an offer you never answered) left alone this long lapses
+CAP_CHANGE = 2_000_000        # a payroll move this large is a changed cap picture
+CHANGE_WORDS = {"deadline": "The deadline is close.", "cap": "Our cap picture has changed.",
+                "needs": "Our needs have shifted.", "dropped": "Here's where we are now."}
+
+
+def _deadline_day(today: str) -> bool:
+    from .trade_market import is_deadline_day
+    try:
+        return is_deadline_day(date.fromisoformat(_day(today)))
+    except ValueError:
+        return False
+
+
+def deadline_week(today: str) -> bool:
+    from .trade_market import _deadline, in_season
+    try:
+        day = date.fromisoformat(_day(today))
+    except ValueError:
+        return False
+    return in_season(day) and 0 <= (_deadline(day) - day).days <= 6
+
+
+def position(active: dict[str, Any], team_id: str, today: str) -> dict[str, Any]:
+    """What a callback compares: the team's top trade want, its payroll, and whether it is deadline week."""
+    from . import trade_targets as tt
+    try:
+        targets = [t for t in tt.team_trade_targets(active, team_id) if t.get("key") != "seller_veteran"]
+    except Exception:  # noqa: BLE001 - a league without plans: no wants to compare
+        targets = []
+    try:
+        payroll = round(float(_tx().team_current_salary_total(active, team_id)))
+    except Exception:  # noqa: BLE001
+        payroll = None
+    return {"want": str(targets[0]["key"]) if targets else "", "payroll": payroll, "deadline_week": deadline_week(today)}
+
+
+def remember_position(active: dict[str, Any], talk: dict[str, Any], today: str) -> None:
+    try:
+        talk["seen"] = {**position(active, talk["partner_id"], today), "date": _day(today)}
+    except Exception:  # noqa: BLE001 - never let the memory stop a move
+        talk.pop("seen", None)
+
+
+def position_change(active: dict[str, Any], talk: dict[str, Any], today: str) -> str | None:
+    """'deadline', 'cap' or 'needs' when the team's position moved since your last move, else None."""
+    seen = talk.get("seen")
+    if not seen:
+        return None
+    now = position(active, talk["partner_id"], today)
+    if now["deadline_week"] and not seen.get("deadline_week"):
+        return "deadline"
+    if now["payroll"] is not None and seen.get("payroll") is not None and abs(now["payroll"] - seen["payroll"]) >= CAP_CHANGE:
+        return "cap"
+    if now["want"] != seen.get("want"):
+        return "needs"
+    return None
+
+
+def last_active(offer: dict[str, Any]) -> str:
+    context = offer.get("offer_context") or {}
+    dates = [str(line.get("date") or "") for line in (offer.get("talk") or {}).get("thread") or []]
+    dates += [str(context.get("created_date") or ""), str(context.get("last_proposed_date") or "")]
+    return max(d for d in dates + [""] if d is not None)[:10]
+
+
+def callback_due(offer: dict[str, Any], today: str) -> bool:
+    """Cheap check, no league: a talk you engaged in that it may call back about today."""
+    context = offer.get("offer_context") or {}
+    talk = offer.get("talk") or {}
+    if context.get("status") != "pending_user_review" or talk.get("kind") not in {"buy", "sell"}:
+        return False
+    if talk.get("stage") not in {"build", "offer"} or talk.get("origin") == "premium":
+        return False
+    if int(talk.get("callbacks") or 0) >= MAX_CALLBACKS or talk.get("checked") == _day(today):
+        return False
+    thinking = talk.get("thinking")
+    if thinking:
+        return _days_between(thinking["date"], today) >= THINK_DAYS
+    if not talk.get("seen"):
+        return False
+    quiet = _days_between(last_active(offer), today)
+    since_check = _days_between(talk.get("checked") or last_active(offer), today)
+    return quiet >= CALLBACK_AFTER_DAYS and since_check >= CALLBACK_AFTER_DAYS
+
+
+def _pieces_in_place(active: dict[str, Any], package: dict[str, Any]) -> bool:
+    """Every piece of a package is still with the team that would send it (players, picks)."""
+    tx = _tx()
+    for team, side in ((package.get("from_team_id"), "from_assets"), (package.get("to_team_id"), "to_assets")):
+        picks = None
+        for asset in package.get(side) or []:
+            if asset.get("kind") == "player":
+                if (tx.player_by_id(active, asset.get("id")) or {}).get("team_id") != team:
+                    return False
+            elif asset.get("kind") == "pick":
+                picks = picks if picks is not None else {p["id"] for p in tx.tradeable_picks_for_team(active, team)}
+                if asset.get("id") not in picks:
+                    return False
+    return True
+
+
+def _off_the_table(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
+                   user_id: str, today: str) -> bool:
+    """The talk can't go on: the player it is about, or a piece of the deal on the table, has moved."""
+    tx = _tx()
+    subject = talk.get("chosen") or talk["subject_id"]
+    owner = (tx.player_by_id(active, subject) or {}).get("team_id")
+    if owner != (user_id if talk["kind"] == "buy" else talk["partner_id"]):
+        return True
+    package = current_package(talk)
+    return package is not None and not _pieces_in_place(active, package)
+
+
+def callback(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], user_id: str,
+             today: str) -> str:
+    """Look at one waiting talk again. Returns what happened: 'off' (its pieces moved: over), 'agreed' (its own
+    check now accepts your package), 'still_no' (it thought it over: no), 'new_position' (a new price), 'moved_on'
+    (nothing on its ladder any more: over), or 'quiet' (nothing new: no call)."""
+    talk = offer["talk"]
+    partner, abbrev = talk["partner_id"], _abbrev(active, talk["partner_id"])
+    talk["checked"] = _day(today)
+    name = _name(active, talk.get("chosen") or talk["subject_id"])
+    if _off_the_table(active, save, offer, talk, user_id, today):
+        talk["thread"].append(_line("them", "Things have changed on our end. That deal is off the table.", today))
+        _close(talk, "changed")
+        return "off"
+    needed = _needed_price(save, offer, talk, today)
+    seed = _seed(offer)
+    thinking = talk.get("thinking")
+    change = position_change(active, talk, today)
+
+    def passes(package: dict[str, Any] | None) -> dict[str, Any] | None:
+        """Its own check of a package on today's rosters: the checked deal when it says yes."""
+        if not package or not _pieces_in_place(active, package):
+            return None
+        try:
+            candidate = fresh_candidate(active, package, today, seed)
+        except (ValueError, KeyError):
+            return None
+        ok = (candidate.get("legality") or {}).get("status") == "legal" and _partner_says_yes(candidate, partner, needed)
+        return candidate if ok else None
+
+    if thinking:
+        candidate = passes(thinking.get("package"))
+        if candidate is not None:
+            mine = _package(candidate, partner, user_id)
+            talk.update(stage="offer", table={**mine, "agreed": True}, final=True, asks_left=0)
+            talk.pop("thinking", None)
+            return _called(talk, offer, today,
+                           f"We've thought it over. We'll do it: {_table_words(active, talk, mine, user_id)}.", "agreed")
+    dropped = False
+    if talk.get("table"):
+        if passes(talk["table"]) is not None:
+            if change != "deadline":
+                return "quiet"  # the deal on the table still stands
+            respond_by = min(_after(_day(today), 2), _deadline_iso(today))
+            offer.setdefault("offer_context", {})["final_offer"] = {"respond_by": respond_by, "maker_id": partner,
+                                                                    "text": f"Final offer from {abbrev}."}
+            talk.update(final=True, asks_left=0)
+            return _called(talk, offer, today, f"The deadline is close. The deal on the table stands until "
+                                               f"{_short_date(respond_by)}.", "nudge")
+        talk["table"] = None  # the deal you left no longer passes its check
+        talk["thread"].append(_line("them", "We can't do that deal anymore.", today))
+        dropped = True
+    if change is None and dropped:
+        change = "dropped"
+    if change is None:
+        if thinking:
+            talk.pop("thinking", None)
+            return _called(talk, offer, today, "We've thought it over. It's still a no.", "still_no")
+        return "quiet"
+    from .trade_standing import holds_back_best
+    value = _standing(save, partner, today)
+    talk["tough"] = holds_back_best(value)
+    talk["min_price"] = shop_min_price(save, offer, talk.get("chosen") or talk["subject_id"])
+    final = change == "deadline" or deadline_week(today)
+    comfort = 0 if final else _comfort(active, save, offer, talk, today)
+    packages = ladder(active, offer, talk, talk.get("chosen") or talk["subject_id"], user_id, 1 if final else comfort + 1)
+    talk.pop("thinking", None)
+    lead = CHANGE_WORDS[change]
+    if not packages:
+        if talk.get("stage") == "build":
+            # Your call, still waiting on your offer: it has no price of its own to name.
+            if thinking:
+                return _called(talk, offer, today, "We've thought it over. It's still a no.", "still_no")
+            return "quiet"
+        talk["thread"].append(_line("them", f"{lead} We can't make it work on {name} anymore.", today))
+        _close(talk, "they_moved_on")
+        return "moved_on"
+    talk.update(stage="offer", table=None, ladder=packages, step=0, final=final or comfort == 0,
+                asks_left=0 if final else min(comfort, len(packages) - 1), comfort=comfort)
+    talk["final"] = talk["final"] or talk["asks_left"] <= 0
+    if final:
+        respond_by = min(_after(_day(today), 2), _deadline_iso(today))
+        offer.setdefault("offer_context", {})["final_offer"] = {"respond_by": respond_by, "maker_id": partner,
+                                                                "text": f"Final offer from {abbrev}."}
+    line = _offer_line(active, talk, packages[0], best=talk["final"])
+    tail = f" It's final: answer by {_short_date(respond_by)}." if final else ""
+    return _called(talk, offer, today, f"{lead} {line}{tail}", "new_position")
+
+
+def _deadline_iso(today: str) -> str:
+    from .trade_market import _deadline
+    return _deadline(date.fromisoformat(_day(today))).isoformat()
+
+
+def _called(talk: dict[str, Any], offer: dict[str, Any], today: str, text: str, outcome: str) -> str:
+    talk["thread"].append(_line("them", text, today))
+    talk["callbacks"] = int(talk.get("callbacks") or 0) + 1
+    talk["called_back"] = _day(today)
+    offer.setdefault("offer_context", {})["callback_date"] = _day(today)
+    return outcome
+
+
+def talk_callbacks(active_fn, save: dict[str, Any], today: str) -> list[str]:
+    """Market day: waiting talks it may call back about (at most CALLBACKS_PER_DAY looked at, oldest first). A GM
+    whose standing with you is poor calls back less (trade_standing.call_passes, seeded on the talk and the day).
+    ``active_fn`` builds the league only if a talk is due. Returns each look's outcome."""
+    from .trade_standing import call_passes
+    user_id = (save.get("meta") or {}).get("user_team_id")
+    if not user_id:
+        return []
+    due = sorted((o for o in save.get("user_trade_offers") or [] if callback_due(o, today)),
+                 key=lambda o: (last_active(o), str((o.get("proposal") or {}).get("id"))))[:CALLBACKS_PER_DAY]
+    if not due:
+        return []
+    active = active_fn()
+    outcomes = []
+    for offer in due:
+        talk = offer["talk"]
+        key = {"id": f"callback|{(offer.get('proposal') or {}).get('id')}|{_day(today)}"}
+        if not talk.get("thinking") and not call_passes(save, key, talk["partner_id"], today):
+            talk["checked"] = _day(today)
+            outcomes.append("skipped")
+            continue
+        try:
+            outcome = callback(active, save, offer, user_id, today)
+        except (ValueError, KeyError, TypeError):
+            talk["checked"] = _day(today)
+            outcome = "error"
+        if talk.get("stage") == "over":
+            key = group_key(offer, user_id)
+            for item in save.get("user_trade_offers") or []:  # the whole card (folded repeats too)
+                context = item.setdefault("offer_context", {})
+                if item is offer or (context.get("status") == "pending_user_review" and group_key(item, user_id) == key):
+                    context["status"] = "talk_lapsed"
+                    context["responded_date"] = _day(today)
+        elif outcome not in {"quiet", "error"}:
+            remember_position(active, talk, today)
+        outcomes.append(outcome)
+    return outcomes
+
+
+def lapse_idle_talks(save: dict[str, Any], today: str) -> int:
+    """Talks and offers left alone for TALK_IDLE_DAYS lapse (your calls sooner: CALL_DAYS); one it is thinking over
+    waits for its answer. Before this, an unanswered AI offer waited until the trade deadline (or all summer)."""
+    lapsed = expire_calls(save, today)
+    for offer in save.get("user_trade_offers") or []:
+        context = offer.get("offer_context") or {}
+        if context.get("status") != "pending_user_review" or is_user_call(offer) or is_shopping_call(offer):
+            continue  # your calls lapse sooner (expire_calls); a shopping call ends with the shopping
+        if (offer.get("talk") or {}).get("thinking"):
+            continue
+        if _days_between(last_active(offer) or _day(today), today) >= TALK_IDLE_DAYS:
+            context["status"] = "talk_lapsed"
+            context["responded_date"] = _day(today)
+            lapsed += 1
+    return lapsed

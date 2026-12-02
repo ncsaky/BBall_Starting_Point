@@ -6909,9 +6909,10 @@ def user_trade_offers_payload(
     grouped: dict[str, list[dict[str, Any]]] = {}
     for offer in pending:
         grouped.setdefault(group_key(offer, user_id), []).append(offer)
-    # TALKS-YOU-CALL: your own calls sit at the top of the inbox.
+    # TALKS-YOU-CALL: your own calls sit at the top of the inbox, after a team's call back (TALKS-CALLBACK).
     from .trade_talks import is_user_call
-    for group in sorted(grouped.values(), key=lambda rows: not is_user_call(rows[0])):
+    for group in sorted(grouped.values(), key=lambda rows: (not (rows[0].get("talk") or {}).get("called_back"),
+                                                             not is_user_call(rows[0]))):
         offer = group[0]
         item = enhance_trade_candidate(active, offer, save=save, context=presentation)
         # TRADE-TALKS: an offer about one player opens as a conversation (trade_talks.py).
@@ -7064,6 +7065,8 @@ def trade_talk_view(active: dict[str, Any], save: dict[str, Any], offer: dict[st
     view = {key: talk.get(key) for key in ("kind", "stage", "partner_id", "subject_id", "want", "chosen", "final",
                                             "asks_left", "outcome", "thread", "struck", "origin", "presses")}
     view["can_counter"] = talks.can_counter(talk) and talk.get("stage") in {"build", "offer"}
+    view["called_back"] = talk.get("called_back")  # TALKS-CALLBACK: its call, not yet answered
+    view["thinking"] = bool(talk.get("thinking"))
     table = talk.get("table") or {}
     view["table"] = "agreed" if table.get("agreed") else "counter" if table.get("counter") else None
     if talks.is_shopping_call(offer):

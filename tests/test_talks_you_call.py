@@ -202,7 +202,7 @@ class YourOfferTests(Patched):
     def test_a_counter_its_check_refuses_is_never_shown(self):
         counter = candidate(-1.0, send=("u2", "u3"), pid="counter")
         counter["counter"] = {"package": "k", "asking_net": -1.0}
-        self.talk_with(verdicts=[candidate(-6.0)], counter=counter)
+        self.talk_with(verdicts=[candidate(-15.0)], counter=counter)  # past "let us think about it" (TALKS-CALLBACK)
         talk = self.make()
         self.assertIsNone(talk.get("table"))
         self.assertEqual(talk["stage"], "build")
@@ -211,7 +211,7 @@ class YourOfferTests(Patched):
     def test_otherwise_it_points_to_its_price(self):
         ladder = [{**package(5.0, 1.0, "first"), "from_team_id": AI, "to_team_id": USER,
                    "from_assets": [{"kind": "player", "id": "a1"}], "to_assets": [{"kind": "player", "id": "u3"}]}]
-        self.talk_with(verdicts=[candidate(-6.0)], ladder_packages=ladder)
+        self.talk_with(verdicts=[candidate(-15.0)], ladder_packages=ladder)
         talk = self.make()
         self.assertEqual(talk["stage"], "offer")
         self.assertIsNone(talk.get("table"))

@@ -197,3 +197,14 @@ test('placing a call sends trade_call; "not available" only shows a note', async
   assert.equal(JSON.stringify(ctx.calls[0]), JSON.stringify(['trade_call', {save_name: 's1', player_id: 'a1', team: 'AIT'}]));
   assert.equal(JSON.stringify(ctx.toast), JSON.stringify(["AIT: Dee Wing is part of what we're building. He's not available.", true]));
 });
+
+// TALKS-CALLBACK: talks that carry across days.
+test('a call back and a talk it is thinking over carry a chip', () => {
+  const ctx = load();
+  const called = ctx.TradeTalks.cardMarkup({...call, talk: {...call.talk, stage: 'offer', called_back: '2027-01-28', final: true, moves: ['accept', 'walk_away', 'make_offer']}}, 0);
+  assert.match(called, /<span class="tt-chip is-callback">Called back · short\(2027-01-28\)</);
+  const thinking = ctx.TradeTalks.cardMarkup({...call, talk: {...call.talk, thinking: true}}, 0);
+  assert.match(thinking, /<span class="tt-chip">Thinking it over</);
+  const agreed = ctx.TradeTalks.cardMarkup({...call, talk: {...call.talk, stage: 'offer', table: 'agreed', called_back: '2027-01-28', moves: ['accept']}}, 0);
+  assert.match(agreed, /Deal agreed/);   // its yes after thinking it over reads as a deal
+});
