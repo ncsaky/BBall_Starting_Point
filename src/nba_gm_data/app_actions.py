@@ -40,8 +40,8 @@ from .fantasy_draft import (
     simulate_fantasy_draft_until_human,
     toggle_fantasy_draft_watchlist,
 )
-from .ingest import apply_headshot_link_overrides, build_universe, enrich_player_external_metadata, load_player_external_metadata
-from .history_store import SaveValidationError, active_season_floor, load_history_records, validate_save_components
+from .ingest import apply_birthdate_overrides, apply_headshot_link_overrides, build_universe, enrich_player_external_metadata, load_player_external_metadata
+from .history_store import active_season_floor, load_history_records, validate_save_components
 from .save_locking import save_lock
 from .simulation_progress import simulation_stop_requested
 from .sim_watch import INJURY_STOP_CHOICES, injury_stops
@@ -522,6 +522,7 @@ def load_app_canonical(root: Path) -> dict[str, Any]:
         apply_contract_history(canonical, root)
     enrich_player_external_metadata(canonical.get("players") or [], load_player_external_metadata(root))
     apply_headshot_link_overrides(canonical.get("players") or [], root)
+    apply_birthdate_overrides(canonical.get("players") or [], root)
     canonical["_allow_internal_caches"] = True
     canonical["_baseline_directory"] = str(root / "data/canonical/baselines")
     return canonical
@@ -568,22 +569,6 @@ def list_saves(save_dir: Path) -> dict[str, Any]:
     return {"save_count": len(saves), "saves": saves}
 
 
-def apply_difficulty_to_finder(report: dict[str, Any], save_path: Path) -> dict[str, Any]:
-    """BETA-HELPERS: the game's AI difficulty (chosen on the new-save screen, shown in Settings) limits how lopsided an
-    offer the trade finder may hand the user: it drops offers whose value to the user (the AI's own evaluation) is above
-    the level's limit (easy 34, normal 26, hard 12; ``play.difficulty_filter_trade_candidates``)."""
-    from .play import difficulty_filter_trade_candidates
-
-    try:
-        meta = load_save(save_path).get("meta", {})
-    except SaveValidationError:
-        return report  # no readable save to take the level from: leave the offers as they are
-    kept = difficulty_filter_trade_candidates(report.get("candidates", []), meta.get("ai_difficulty", "normal"), meta.get("user_team_id"))
-    if len(kept) != len(report.get("candidates", [])):
-        report = {**report, "candidates": kept, "candidate_count": len(kept)}
-    return report
-
-
 def create_save_action(root: Path, canonical: dict[str, Any], save_dir: Path, payload: dict[str, Any]) -> dict[str, Any]:
     team_query = str(payload.get("team") or "GSW")
     seed = payload.get("seed")
@@ -610,7 +595,8 @@ def _create_save_action_at_path(root: Path, canonical: dict[str, Any], save_path
         ratings_model=str(payload.get("ratings_model") or "inputs_v1"),
     )
     ensure_game_settings(save)
-    # OWNER-JOB-REPUTATION: your name in the table of general managers, and the owner-and-job switch.
+    # OWNER-JOB-REPUTATION: your name in the table of general managers, and the owner-and-job switch. The switch is
+    # chosen here only: update_game_settings ignores it, so owners cannot be turned off (or on) mid-save.
     if str(payload.get("gm_name") or "").strip():
         save["meta"]["gm_name"] = str(payload["gm_name"]).strip()[:40]
     if "owner_job" in payload:
@@ -979,7 +965,7 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
             limit=int(payload.get("limit") or 10),
             seed=int(payload.get("seed") or 1),
         )
-        return enhance_trade_finder_report(active, apply_difficulty_to_finder(report, save_path), save_path)
+        return enhance_trade_finder_report(active, report, save_path)
     if action == "find_trade_for_assets":
         active = active_canonical(canonical, save_path)
         from .trade_pick_terms import compile_pick_rules, attach_compiled_rules
@@ -997,7 +983,7 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         )
         if terms:
             report['candidates'] = [attach_compiled_rules(c,terms,rules,int(payload.get('seed') or 1)) for c in report.get('candidates',[])]
-        return enhance_trade_finder_report(active, apply_difficulty_to_finder(report, save_path), save_path)
+        return enhance_trade_finder_report(active, report, save_path)
     if action == "evaluate_trade":
         active = active_canonical(canonical, save_path)
         save = ensure_league_save_defaults(load_save(save_path), canonical)
@@ -2415,7 +2401,11 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
                 if str(event.get("player_id")) == player_id
                 and str(event.get("start_date") or "")[:10] <= today < str(event.get("return_date") or "9999")[:10]
             ), None)
-            if active_injury:
+            from .contract_only import card_note
+            contract_only_note = card_note(player_id)
+            if contract_only_note:
+                inputs_profile["coach"]["availability_note"] = contract_only_note
+            elif active_injury:
                 returns = str(active_injury.get("return_date") or "")[:10]
                 inputs_profile["coach"]["availability_note"] = f"Out (injured){f' · expected back {returns}' if returns else ''}"
             else:
@@ -2948,6 +2938,7 @@ def home_storylines_payload(canonical: dict[str, Any], save_path: Path) -> dict[
     (each round of a negotiation with its date and what was on the table); streaks come from this season's game
     logs; injuries from the injury log; a coach's pressure is the same wins-against-expectation number the firing
     review uses. The user's own negotiations are left out: they know those."""
+    from .coach_review import HOT_SEAT_GAP
     from .save import human_controlled_team_ids
     from .staff import current_staff_slot, staff_win_gap
     from .staff_lifecycle import staff_win_expectations
@@ -3099,7 +3090,7 @@ def home_storylines_payload(canonical: dict[str, Any], save_path: Path) -> dict[
         if team_id in humans:
             continue
         games, gap = staff_win_gap((save.get("team_records") or {}).get(team_id, {}), float(expectations.get(team_id, 0.5)))
-        if games < 20 or gap > -8.0 or team_id not in by_team or str(by_team[team_id][-1].get("date") or "") < days_back(6):
+        if games < 20 or gap > HOT_SEAT_GAP or team_id not in by_team or str(by_team[team_id][-1].get("date") or "") < days_back(6):
             continue  # a pace only means something while the season is being played
         head = current_staff_slot(save, team_id, "head_coach") or {}
         if not head.get("name"):
@@ -7664,9 +7655,6 @@ def update_game_settings_action(canonical: dict[str, Any], save_path: Path, sett
         game_settings["players_speak_up"] = bool(settings.get("players_speak_up"))
     if "sim_recap" in settings:
         game_settings["sim_recap"] = bool(settings.get("sim_recap"))
-    if "owner_job" in settings:
-        # OWNER-JOB-REPUTATION: off means no plan, no meter and no firing for you; other GMs still come and go.
-        game_settings["owner_job"] = bool(settings.get("owner_job"))
     if "injury_stop" in settings:
         if settings.get("injury_stop") not in INJURY_STOP_CHOICES:
             raise AppActionError("Choose off, your starters or your own list.")

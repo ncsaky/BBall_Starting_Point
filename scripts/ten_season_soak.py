@@ -224,6 +224,22 @@ def rookie_snapshot(canonical: dict[str, Any], save: dict[str, Any], draft_year:
     }
 
 
+def unplaced_player_ids(players: list[dict[str, Any]], save: dict[str, Any]) -> list[str]:
+    """Active players on no roster and in no pool. Two-way players (and expired two-ways whose team still decides on a
+    qualifying offer) are signed but off the standard roster, and players on waivers are in the two-day claim window:
+    the game counts them as placed (save.repair_unpooled_unrostered_players), so the audit does too. Overseas exits
+    sit in the retired list."""
+    from nba_gm_data.waivers import pending_ids
+    free_agents = set(save.get("free_agent_player_ids") or [])
+    retired = set(save.get("retired_player_ids") or [])
+    unsigned_rights = {row.get("player_id") for row in save.get("incoming_rookies", [])
+                       if row.get("player_id") and row.get("rights_status") == "exclusive_unsigned_rights"}
+    two_way = save.get("two_way") or {}
+    placed = free_agents | retired | unsigned_rights | set(two_way.get("contracts") or {}) | set(pending_ids(save)) | {
+        pid for pid, row in (two_way.get("qualifying_offers") or {}).items() if row.get("status") in {"pending", "tendered"}}
+    return sorted(str(p.get("id")) for p in players if p.get("id") and not p.get("team_id") and p.get("id") not in placed)
+
+
 def audit_snapshot(canonical: dict[str, Any], save: dict[str, Any], label: str) -> dict[str, Any]:
     active = canonical_with_save(canonical, save)
     errors: list[str] = []
@@ -273,20 +289,7 @@ def audit_snapshot(canonical: dict[str, Any], save: dict[str, Any], label: str) 
         player = next((row for row in players if row.get("id") == player_id), None)
         if player and player.get("team_id"):
             errors.append(f"free agent {player_id} still has team {player.get('team_id')}")
-    unsigned_rights = {
-        row.get("player_id")
-        for row in save.get("incoming_rookies", [])
-        if row.get("player_id") and row.get("rights_status") == "exclusive_unsigned_rights"
-    }
-    orphaned_players = sorted(
-        str(player.get("id"))
-        for player in players
-        if player.get("id")
-        and not player.get("team_id")
-        and player.get("id") not in free_agents
-        and player.get("id") not in retired
-        and player.get("id") not in unsigned_rights
-    )
+    orphaned_players = unplaced_player_ids(players, save)
     if orphaned_players:
         errors.append(f"{len(orphaned_players)} active players are neither rostered, free agents, retired, nor unsigned draft rights")
 

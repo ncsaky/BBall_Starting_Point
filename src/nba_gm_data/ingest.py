@@ -1461,6 +1461,19 @@ def apply_headshot_link_overrides(player_rows: list[dict[str, Any]], root: Path)
         player["headshot_rights_status"] = table.get("headshot_rights_status")
 
 
+BIRTHDATE_OVERRIDES_FILE = Path("data/overrides/birthdates_2026_12_02.json")
+
+
+def apply_birthdate_overrides(player_rows: list[dict[str, Any]], root: Path) -> None:
+    """Birth dates the reviewed league file has wrong (checked against ESPN and the other sources named in the file).
+    Only the known wrong date is replaced, so a refreshed league file is never overwritten."""
+    fixes = (load_optional_json(root, BIRTHDATE_OVERRIDES_FILE) or {}).get("players") or {}
+    for player in player_rows:
+        fix = fixes.get(str(player.get("id")))
+        if fix and player.get("birthdate") == fix.get("was"):
+            player["birthdate"] = fix.get("birthdate")
+
+
 def player_override_for(normalized_name: str, player_overrides: dict[str, Any]) -> dict[str, Any]:
     loose_name = loose_override_name_key(normalized_name)
     for override in player_overrides.get("players", []):

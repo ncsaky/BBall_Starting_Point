@@ -51,6 +51,19 @@ class OwnerTests(unittest.TestCase):
         save["meta"]["game_engine"] = "current"
         self.assertFalse(owner.enabled(save))
 
+    def test_the_switch_is_chosen_at_save_creation_and_settings_cannot_change_it(self):
+        from nba_gm_data import app_actions
+        for chosen in (True, False):
+            save = started()
+            save["game_settings"] = {"owner_job": chosen}
+            with mock.patch.object(app_actions, "load_save", return_value=save), \
+                 mock.patch.object(app_actions, "ensure_league_save_defaults", side_effect=lambda loaded, _canonical: loaded), \
+                 mock.patch.object(app_actions, "write_save"):
+                result = app_actions.update_game_settings_action({}, "unused.json", {"owner_job": not chosen, "sim_recap": False})
+            self.assertEqual(result["game_settings"]["owner_job"], chosen)
+            self.assertFalse(result["game_settings"]["sim_recap"])   # other settings still change
+            self.assertEqual(owner.enabled(save), chosen)
+
     def test_meter_stages_are_announced_and_an_ultimatum_names_its_condition(self):
         save = started(meter=50.0)
         owner.move_meter(save, -10, "bad month", "month")

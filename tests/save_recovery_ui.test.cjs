@@ -18,10 +18,9 @@ function harness(saves = []) {
   const elements = Object.fromEntries([
     'startupSaveSelect', 'startupLoadSave', 'startupExportSave', 'startupRecoverSave',
     'startupSaveHealth', 'startupSaveMessage', 'startupRestoreFile', 'startupRestoreName',
-    'startupVersions', 'startupVersionSelect', 'startupRestoreVersion', 'difficultySelect', 'difficultyHint',
+    'startupVersions', 'startupVersionSelect', 'startupRestoreVersion',
   ].map(id => [id, element()]));
   elements.startupVersionSelect.replaceChildren = function (...options) {this.options = options; this.value = options[0]?.value || '';};
-  elements.difficultySelect.value = 'normal';
   Object.defineProperty(elements.startupSaveSelect, 'innerHTML', {
     set(markup) {this.markup = markup; this.value = markup.match(/value="([^"]*)"/)?.[1] || '';},
     get() {return this.markup;},
@@ -228,15 +227,4 @@ test('a save without versions hides the picker', async () => {
   await context.loadSaves();
   assert.equal(elements.startupVersions.hidden, true);
   assert.equal(elements.startupRestoreVersion.disabled, true);
-});
-
-test('each difficulty has one short line, shown when chosen', async () => {
-  const {context, elements} = harness([]);
-  for (const level of ['easy', 'normal', 'hard']) {
-    elements.difficultySelect.value = level;
-    context.showDifficultyHint();
-    assert.ok(elements.difficultyHint.textContent.length > 10 && elements.difficultyHint.textContent.length < 70, level);
-  }
-  const lines = vm.runInContext('DIFFICULTY_LINES', context);
-  assert.notEqual(lines.easy, lines.hard);
 });

@@ -1615,7 +1615,9 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
     attach_trade_market(canonical, save)
     from .team_planning import franchise_icon_source
     canonical['_trade_planning_save'] = {
-        'meta': {'season': active_season}, 'state': dict(save.get('state') or {}),
+        # game_engine: Stage 2 saves rate team strength by what Stage 2 plays (team_strength.py, TEAM-STRENGTH-1202).
+        'meta': {'season': active_season, 'game_engine': (save.get('meta') or {}).get('game_engine')},
+        'state': dict(save.get('state') or {}),
         'season_schedules': save.get('season_schedules') or {},
         'team_plans': canonical['team_plans'], 'health_states': save.get('health_states') or [],
         'franchise_icons': franchise_icon_source(save),  # TEAM-FIT: icons an AI team won't trade
@@ -1811,6 +1813,7 @@ def _set_retired_players_aside(active: dict[str, Any], departed_ids: set[str]) -
     # Indexes built while the departed were still listed.
     active.pop("_players_by_id", None)
     active.pop("_trait_values_by_player", None)
+    active.pop("_need_feature_cache", None)   # SPEED-1202 (transactions._need_features)
 
 
 def retired_players_by_id(active: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -2480,7 +2483,8 @@ def advance_lifecycle_to(
     def planning_view(league: dict[str, Any]) -> dict[str, Any]:
         from .team_planning import franchise_icon_source
         return {
-            "meta": {"season": save_active_contract_season(save)},
+            "meta": {"season": save_active_contract_season(save),
+                     "game_engine": (save.get("meta") or {}).get("game_engine")},   # TEAM-STRENGTH-1202
             "state": dict(save.get("state") or {}),
             "season_schedules": save.get("season_schedules") or {},
             "team_plans": league["team_plans"],
@@ -2605,13 +2609,32 @@ def simulation_rotation_progress(active: dict[str, Any], save: dict[str, Any], *
     ]
 
 
+_LIVE_IDENTITY: dict[str, Any] = {"key": None, "report": None}
+
+
+def _live_identity_report(active: dict[str, Any], save: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The live cards' team identities (display only, never saved), worked out once a week of the sim and again after
+    any roster move, instead of for all 30 teams every simulated day (SPEED-1202)."""
+    stamp = str((save.get("state") or {}).get("current_date") or "")
+    try:
+        week = date.fromisoformat(stamp).isocalendar()[:2]
+    except ValueError:
+        week = stamp
+    key = (id(_ADVANCE_RUNTIME_STATE.get()), (save.get("meta") or {}).get("id"), week,
+           tuple((player.get("id"), player.get("team_id")) for player in active.get("players", [])))
+    if _LIVE_IDENTITY["key"] != key:
+        _LIVE_IDENTITY["report"] = team_identity_report(active, save)
+        _LIVE_IDENTITY["key"] = key
+    return _LIVE_IDENTITY["report"]
+
+
 def simulation_live_card_progress(root: str | Path, active: dict[str, Any], save: dict[str, Any]) -> dict[str, Any]:
     """Compact, transient identity and opponent-card data for regular-season animation."""
     user_team_id = str((save.get("meta") or {}).get("user_team_id") or "")
     if not user_team_id:
         return {}
 
-    identities = team_identity_report(active, save)
+    identities = _live_identity_report(active, save)
     next_game = (next_team_games(root, active, save, user_team_id, limit=1, include_current=True) or [None])[0]
     opponent_id = str((next_game or {}).get("opponent_team_id") or "")
     opponent_team = next((team for team in active.get("teams", []) if str(team.get("id")) == opponent_id), None)
@@ -8248,6 +8271,7 @@ def apply_development_events_to_traits(canonical: dict[str, Any], events: list[d
             trait["value"] = round(clamp(float(current_value if current_value is not None else 50.0) + deltas[key], 0, 100), 3)
             trait["notes"] = f"{trait.get('notes', '')} Save-state development deltas applied.".strip()
     canonical.pop("_trait_values_by_player", None)
+    canonical.pop("_need_feature_cache", None)   # SPEED-1202 (transactions._need_features)
 
 
 def apply_development_trait_totals_to_traits(canonical: dict[str, Any], totals: dict[str, dict[str, float]]) -> None:
@@ -8262,6 +8286,7 @@ def apply_development_trait_totals_to_traits(canonical: dict[str, Any], totals: 
         trait["value"] = round(clamp(float(current_value if current_value is not None else 50.0) + float(delta), 0, 100), 3)
         trait["notes"] = f"{trait.get('notes', '')} Materialized save development applied.".strip()
     canonical.pop("_trait_values_by_player", None)
+    canonical.pop("_need_feature_cache", None)   # SPEED-1202 (transactions._need_features)
 
 
 def apply_materialized_development_to_traits(
@@ -8674,6 +8699,7 @@ def reassess_ai_roles(active: dict[str, Any], save: dict[str, Any], stamp: str, 
 
 
 def apply_save_rotation_projection(canonical: dict[str, Any], save: dict[str, Any]) -> None:
+    from .contract_only import is_contract_only
     teams = {team["id"] for team in canonical.get("teams", [])}
     snapshots = save.setdefault("rotation_snapshots", {})
     health_by_player = {state.get("player_id"): state for state in save.get("health_states", [])}
@@ -8716,7 +8742,9 @@ def apply_save_rotation_projection(canonical: dict[str, Any], save: dict[str, An
             player.pop("_trade_value_minutes_projection", None)
             if unavailable:
                 player["_trade_value_unavailable"] = True
-                player["_trade_value_minutes_projection"] = round(clamp(baseline, 0.0, 42.0), 2)
+                # Injured players are valued at their healthy minutes; a contract-only player has none.
+                healthy = 0.0 if is_contract_only(player) else clamp(baseline, 0.0, 42.0)
+                player["_trade_value_minutes_projection"] = round(healthy, 2)
             minutes = float(projection.get(player["id"], 0.0))
             player["minutes_projection"] = round(minutes, 2)
             rec = (save.get("rotation_recommendations") or {}).get(player["id"])
@@ -9114,6 +9142,9 @@ def user_override_coach_fill(
 def player_unavailable_for_rotation(state: dict[str, Any] | None) -> bool:
     if not state:
         return False
+    from .contract_only import is_contract_only
+    if is_contract_only(state.get("player_id")):
+        return True   # a contract and a roster spot only: never in the rotation (contract_only)
     if state.get("rest_shutdown") or state.get("rest_game_id") or state.get("user_rest"):
         return True   # the coach rests him tonight or has shut him down (the day's health pass), or the GM rests him
     status = str(state.get("availability_status") or "active").lower()
@@ -9417,7 +9448,10 @@ def presentation_rating_value(value: float | int | None) -> float:
     # Rescale, don't clip (2026-11-18): a few engine values now exceed 99 (elite rim protection, the uncensored top of
     # clipped legacy scales). Above 99 the display approaches 100 smoothly and strictly increases, so elite players
     # stay distinguishable on the card; everything at or below 99 is shown unchanged (idempotent there).
-    return round(DISPLAY_KNEE + (100.0 - DISPLAY_KNEE) * (1.0 - math.exp(-(value - DISPLAY_KNEE) / DISPLAY_SCALE)), 1)
+    # Truncated, not rounded, to one decimal: the curve never reaches 100, but rounding showed 100.0 once a value passed
+    # about 108 (Wembanyama's rim deterrence after the starting-skill corrections, RATINGS-BASE-1202).
+    shown = DISPLAY_KNEE + (100.0 - DISPLAY_KNEE) * (1.0 - math.exp(-(value - DISPLAY_KNEE) / DISPLAY_SCALE))
+    return math.floor(shown * 10.0 + 1e-9) / 10.0
 
 
 def player_engine_attribute_summary(canonical: dict[str, Any], player_id: str) -> dict[str, float]:
@@ -9619,6 +9653,10 @@ def positional_rating_reference(canonical: dict[str, Any], position: Any) -> tup
     return averages, f"{'/'.join(usable)} average"
 
 
+_ATTRIBUTE_SUMMARY_MEMO: dict[bytes, dict[str, float]] = {}
+_ATTRIBUTE_SUMMARY_MEMO_LIMIT = 30_000
+
+
 def player_attribute_summary(canonical: dict[str, Any], player_id: str) -> dict[str, float]:
     # This memo is attached only to immutable hypothetical forecast views.
     # Actual/user rotations keep the existing fresh calculation path.
@@ -9630,29 +9668,47 @@ def player_attribute_summary(canonical: dict[str, Any], player_id: str) -> dict[
         cached = memo.get(key)
         if cached is not None:
             return dict(cached)
-    runtime = _ADVANCE_RUNTIME_STATE.get()
-    if memo is None and runtime is not None and canonical.get("_allow_internal_caches"):
+    if memo is None and canonical.get("_allow_internal_caches"):
         # Repeated health/minutes refreshes often request exactly the same
         # summary. Key every input read by the summary/offense/impact formulas;
         # workload and development changes must never reuse an old grade.
+        # SPEED-1202: one memo for the whole process (it was one per advance, so every click, every dashboard and
+        # every page started cold). The key now also holds the season and the wingspan the impact fit reads.
         player = players_by_id_index(canonical).get(player_id, {})
         meta = canonical.get("meta") or {}
         model = canonical.get("_ratings_model") or {}
-        signature = pickle.dumps((
-            player_id, trait_values_by_player(canonical).get(player_id, {}),
-            tuple(player.get(field) for field in ("position", "height_inches", "weight_lbs")),
+        traits = trait_values_by_player(canonical).get(player_id, {})
+        parts = (
+            tuple(player.get(field) for field in ("position", "height_inches", "weight_lbs", "wingspan_inches")),
             display_minutes_projection(player), meta.get("talent_model_version"), meta.get("offense_model_version"),
-            (meta.get("offensive_profiles") or {}).get(player_id),
+            (meta.get("offensive_profiles") or {}).get(player_id), meta.get("active_season") or meta.get("season"),
             tuple(model.get(field) for field in ("mode", "inputs_key", "fitted_key", "impact_tables_key")),
             (model.get("input_deltas") or {}).get(player_id), (model.get("generated") or {}).get(player_id),
-        ), protocol=pickle.HIGHEST_PROTOCOL)
-        cached = runtime.attribute_summaries.get(signature)
-        if cached is not None:
+        )
+        # First a per-league shortcut: the same trait lookup object (the league's index is rebuilt, never edited, when
+        # a rating changes) and equal values of every other input give the same summary, without pickling a key. The
+        # entry keeps a copy of those inputs (a shooting record or development totals can be edited in place).
+        fast = canonical.get("_attribute_summary_fast")
+        if fast is None:
+            fast = canonical["_attribute_summary_fast"] = {}
+        entry = fast.get(player_id)
+        if entry is not None and entry[0] is traits and entry[1] == parts and not _RUNTIME_AUDIT:
+            return dict(entry[2])
+        try:
+            signature = pickle.dumps((player_id, traits, *parts), protocol=pickle.HIGHEST_PROTOCOL)
+        except (pickle.PicklingError, TypeError, AttributeError):
+            return _uncached_player_attribute_summary(canonical, player_id)
+        cached = _ATTRIBUTE_SUMMARY_MEMO.get(signature)
+        if cached is not None and not _RUNTIME_AUDIT:
+            fast[player_id] = (traits, copy_plain(parts), cached)
             return dict(cached)
         result = _uncached_player_attribute_summary(canonical, player_id)
-        if len(runtime.attribute_summaries) >= 8192:
-            runtime.attribute_summaries.clear()
-        runtime.attribute_summaries[signature] = dict(result)
+        if cached is not None and cached != result:
+            raise AssertionError(f"attribute summary memo disagrees for {player_id}")
+        if len(_ATTRIBUTE_SUMMARY_MEMO) >= _ATTRIBUTE_SUMMARY_MEMO_LIMIT:
+            _ATTRIBUTE_SUMMARY_MEMO.pop(next(iter(_ATTRIBUTE_SUMMARY_MEMO)))
+        _ATTRIBUTE_SUMMARY_MEMO[signature] = stored = dict(result)
+        fast[player_id] = (traits, copy_plain(parts), stored)
         return result
     result = _uncached_player_attribute_summary(canonical, player_id)
     if memo is not None:
@@ -9795,6 +9851,12 @@ def player_health_label(state: dict[str, Any] | None, current_date: str | None,
                         team_days: list[str] | None = None) -> dict[str, Any]:
     if not state:
         return {"status": "ok", "label": "", "games_missed": 0, "fatigue": 0.0}
+    from .contract_only import is_contract_only
+    if is_contract_only(state.get("player_id")):
+        # Out for good with a contract (contract_only): never "back in N games".
+        return {"status": "out", "label": "Out indefinitely (illness)", "days_left": None,
+                "games_missed": int(state.get("games_missed") or 0), "fatigue": 0.0, "severity": "out indefinitely",
+                "body_part": "illness", "diagnosis": "Illness, no timeline for a return", "return_penalty": 0.0}
     status = state.get("availability_status") or "active"
     fatigue = round(float(state.get("fatigue") or 0.0), 2)
     if status == "active":
@@ -10759,9 +10821,15 @@ def apply_offseason_roster_transitions(canonical: dict[str, Any], save: dict[str
     retired_this_offseason: list[str] = []
     expired: list[str] = []
     re_signing_commitments: dict[tuple[str, str], float] = {}
+    from .contract_only import is_contract_only
     for player in re_signing_order(active.get("players", [])):
         player_id = player["id"]
         if not player.get("team_id"):
+            if is_contract_only(player) and player_id not in retired:
+                # Released: nobody holds his contract any more, so he retires (contract_only).
+                save.setdefault("roster_overrides", {})[player_id] = None
+                retired.append(player_id)
+                retired_this_offseason.append(player_id)
             continue
         age = float(player.get("display_age", player.get("age")) or 27.0)
         contract = contracts.get(player_id)
@@ -12030,6 +12098,9 @@ def upsert_by_id(save: dict[str, Any], collection: str, record: dict[str, Any]) 
 
 
 def should_retire(player: dict[str, Any], age: float, seed: int, next_season: str) -> bool:
+    from .contract_only import is_contract_only
+    if is_contract_only(player):
+        return True   # retired in all but name; the callers keep him while a team still holds his contract
     if age < 35:
         return False
     minutes = display_minutes_projection(player)

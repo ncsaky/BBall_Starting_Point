@@ -170,7 +170,7 @@
   }
   function jobView() {
     if (!job) return `<p class="rb-none">${asking ? "Asking the owner…" : ""}</p>`;
-    if (!job.enabled) return `<p class="rb-none">Owner and job security is off (Settings › Game).</p>`;
+    if (!job.enabled) return `<p class="rb-none">Owner and job security is off for this save.</p>`;
     if (job.between_jobs) return `<div class="rb-cols">${betweenJobs(job)}</div>`;
     const events = (job.events || []).map((row) => `<li><span><b>${esc(row.date)}</b> ${row.delta > 0 ? "+" : ""}${Number(row.delta ?? 0).toFixed(1)} · ${esc(row.reason)}</span></li>`).join("");
     const ultimatum = job.ultimatum ? `<p class="ex-ultimatum">Ultimatum: ${esc(job.ultimatum.target)} in ${esc(job.ultimatum.season)}, or the owner makes a change.</p>` : "";

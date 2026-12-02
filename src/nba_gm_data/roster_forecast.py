@@ -87,9 +87,38 @@ class ForecastSnapshot:
         self.features = ForecastMemo(8192, self.stats, 'features')
         self.attributes = ForecastMemo(4096, self.stats, 'attributes')
         self.season_windows = ForecastMemo(32, self.stats, 'season_windows')
+        # TEAM-STRENGTH-1202: Stage 2 saves rate rotations by what Stage 2 plays (team_strength.py). Its player values
+        # read the ratings model, which hypothetical views drop, so they come from this snapshot's own league, lazily.
+        # Only the parts they read are kept (the ratings model, the league meta, the save's engine): a league often
+        # holds its snapshot, and keeping the whole league here would stop both being freed when a forecast is done.
+        from .ratings_model import MODEL_KEY
+        self._source = {MODEL_KEY: canonical.get(MODEL_KEY), 'meta': canonical.get('meta') or {},
+                        '_trade_planning_save': {'meta': dict((canonical.get('_trade_planning_save') or {}).get('meta')
+                                                              or {})} if canonical.get('_trade_planning_save') else None}
+        self._stage2_strength = None
+        self._player_values = {}
         self.stats.update(players_indexed=len(self.players_source),
                           traits_indexed=len(canonical.get('traits', [])),
                           contracts_indexed=len(canonical.get('contracts', [])))
+
+    def stage2_strength(self):
+        """Whether rotations are rated by team_strength (Stage 2 saves on the 94-input ratings)."""
+        if self._stage2_strength is None:
+            from .team_strength import enabled_for
+            self._stage2_strength = bool(enabled_for(self._source))
+        return self._stage2_strength
+
+    def player_value(self, player_id):
+        """team_strength.player_value for a player in this snapshot's league (None when he can't be valued)."""
+        if player_id in self._player_values:
+            return self._player_values[player_id]
+        entry = self.players.get(player_id)
+        value = None
+        if entry is not None:
+            from .team_strength import player_value
+            value = player_value(self._source, entry[1], self.trait_values.get(player_id))
+        self._player_values[player_id] = value
+        return value
 
     def first_row(self, rows, player_id):
         """next((r for r in rows if r.get('player_id') == player_id), None) for this snapshot's own contract or

@@ -34,6 +34,7 @@ function page() {
   const context = {
     console, setTimeout,
     escapeHtml: (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])),
+    escapeAttr: (value) => String(value ?? '').replace(/"/g, '&quot;'),
     teamLabel: (t) => t?.abbrev || String(t || ''),
     draftTeamLogo: () => '',
     state: {currentSave: 'test', home: {save: {lottery_event: {year: '2027', date: '2027-05-09'}}}},
@@ -100,6 +101,20 @@ test('the event opens on the odds with both choices and your chance at the first
   assert.equal((element.innerHTML.match(/class="draft-odds-row"/g) || []).length, 16);
   assert.deepEqual(calls.map(([name]) => name), ['draft_lottery_event']);
   assert.equal(context.LotteryEvent.isOpen(), true);
+});
+
+test('a team the repeat-winner limit bars from the first pick says why, on its row and on your line', () => {
+  const {context} = page();
+  const rows = [{seed: 1, team: team('t1'), odds: 0.08, highest_pick: 1},
+    {seed: 2, team: team('t2'), odds: 0, highest_pick: 2},
+    {seed: 3, team: team('t3'), odds: 0, highest_pick: 6}];
+  const html = context.draftLotteryOddsWorkspace({year: '2028', lottery: {format: '3-2-1', odds: rows}});
+  const marks = [...html.matchAll(/data-draft-asset-tooltip="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(marks, ['Barred from the top pick by the repeat-winner limit: picked first last year.',
+    'Barred from the top pick by the repeat-winner limit: top five two years running, so No. 6 at best.']);
+  assert.equal(context.lotteryBarredMark(rows[0]), '');
+  assert.equal(context.lotteryBarredMark({odds: 0.04}), '');   // the weighted lottery before 2027 has no limits
+  assert.match(read('lottery-event.js'), /chance at the first pick\.\$\{lotteryBarredMark\(row\)\}/);
 });
 
 test('skipping records the lottery, shows the whole order and carries on with the sim', async () => {

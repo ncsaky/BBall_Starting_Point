@@ -31,6 +31,9 @@ KEY_PLAYERS = 6               # whose missed games lower the expectation
 KEY_PLAYER_MAX_WINS = 18.0    # one player's worth, wins per 82
 LOST_WINS_CAP = 22.0          # all of them together
 IN_SEASON_MIN_GAMES = 20
+# Wins per 82 games short of the adjusted expectation that puts a head coach on the hot seat (Home storylines and the
+# preseason outlook).
+HOT_SEAT_GAP = -8.0
 
 # Firing chance by wins per 82 games against the adjusted expectation: (gap at or below, chance). The summer chance is
 # per season, the in-season one per monthly review.
@@ -108,7 +111,7 @@ def set_season_expectations(canonical: dict[str, Any], save: dict[str, Any]) -> 
     from .transactions import contention_ceiling
 
     base = {**canonical, "_roster_forecast_snapshot": ForecastSnapshot(canonical)}
-    ceilings = {team["id"]: contention_ceiling(base, team, []) for team in canonical["teams"]}
+    ceilings = {team["id"]: contention_ceiling(base, team, [], healthy=True) for team in canonical["teams"]}
     expected = staff_win_expectations([{"team_id": t, "contention_ceiling": c} for t, c in ceilings.items()])
     if save_game_engine(save) != SAVE_ENGINE_FALLBACK:
         expected.update(stage2_expectations(canonical, save))
@@ -122,7 +125,7 @@ def set_season_expectations(canonical: dict[str, Any], save: dict[str, Any]) -> 
         worth = {}
         for player in best:
             without = {**base, "players": [p for p in roster if p["id"] != player["id"]]}
-            lost = (ceilings[team_id] - contention_ceiling(without, team, [])) * WINS_PER_STRENGTH_POINT
+            lost = (ceilings[team_id] - contention_ceiling(without, team, [], healthy=True)) * WINS_PER_STRENGTH_POINT
             if lost > 0.05:
                 worth[player["id"]] = round(min(KEY_PLAYER_MAX_WINS, lost), 2)
         rows[team_id] = {"phase": (plans.get(team_id) or {}).get("window_phase"), "key_players": worth}

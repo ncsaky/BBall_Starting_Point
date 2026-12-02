@@ -55,6 +55,16 @@ class SoakRunnerTests(unittest.TestCase):
             runner.snapshot_save("playoffs.json")
             self.assertEqual(len(engine.load_save(runner.phase_save_dir/"playoffs.json",include_history=True)["game_results"]),12)
 
+    def test_audit_counts_two_way_and_waiver_players_as_placed(self):
+        # TALENT-FLOW-1202: the audit flagged every two-way player as "in limbo" from a save's first day.
+        players = [{"id": "p_roster", "team_id": "team_a"}, {"id": "p_two_way"}, {"id": "p_waivers"}, {"id": "p_qo"},
+                   {"id": "p_fa"}, {"id": "p_rights"}, {"id": "p_lost"}]
+        save = {"free_agent_player_ids": ["p_fa"], "retired_player_ids": [],
+                "incoming_rookies": [{"player_id": "p_rights", "rights_status": "exclusive_unsigned_rights"}],
+                "two_way": {"contracts": {"p_two_way": {"team_id": "team_a"}},
+                            "qualifying_offers": {"p_qo": {"status": "pending"}}},
+                "waiver_wire": [{"player_id": "p_waivers", "status": "pending"}]}
+        self.assertEqual(soak.unplaced_player_ids(players, save), ["p_lost"])
 
 if __name__ == "__main__":
     unittest.main()

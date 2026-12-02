@@ -84,12 +84,12 @@ def wants_for_team(canonical, team_id):
 
 
 def player_facts(canonical, player):
-    from .save import player_engine_attribute_summary
-    from .transactions import current_salary, player_asset_values_by_id
     pid = player['id']
     cache = canonical.setdefault('_wants_player_facts', {}) if canonical.get('_allow_internal_caches') else {}
     if pid in cache:
         return cache[pid]
+    from .save import player_engine_attribute_summary
+    from .transactions import current_salary, player_asset_values_by_id
     # The AI's own scale: every want threshold (AI-written and user-entered) is stored and matched on it. The app
     # converts OVR/OFF/DEF thresholds to and from the display scale at the screen (OVERALL-SCALE, 2026-11-21).
     attrs = player_engine_attribute_summary(canonical, pid)

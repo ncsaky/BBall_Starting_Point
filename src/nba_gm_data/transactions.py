@@ -398,12 +398,15 @@ def build_player_asset_valuations(canonical: dict[str, Any] | Any, config: dict[
     fitted_on_court: dict[str, float] = {}
     from .impact_value import remap_on_court
     from .ratings_model import uses_inputs_model
+    # SPEED-1202: each player's features are looked up once per build (the lookup pickles a key of every input; nothing
+    # between the two loops below changes a player).
+    features_by_player: dict[int, dict[str, float]] = {}
     if uses_inputs_model(canonical):
         # New ratings: the market's on-court values are re-ordered by impact fitted from the hidden ratings
         # (impact_value), keeping the market's own scale so every value cutoff still means the same thing.
         legacy = {}
         for player in canonical.get("players", []):
-            features = _valuation_features(canonical, player, _full_features)
+            features = features_by_player[id(player)] = _valuation_features(canonical, player, _full_features)
             portability = float(traits.get(player["id"], {}).get("portability", {}).get("value", features.get("impact", 50)))
             legacy[player["id"]] = player_on_court_value(features, portability)
         plain_traits = {pid: {k: float(v.get("value", 50)) for k, v in rows.items()} for pid, rows in traits.items()}
@@ -418,7 +421,7 @@ def build_player_asset_valuations(canonical: dict[str, Any] | Any, config: dict[
     for player in canonical.get("players", []):
         # Valuation consumes scalar basketball/offensive-role features only.
         # Keep minutes and role calculations fresh; zone grids are unused here.
-        features = _valuation_features(canonical, player, _full_features)
+        features = features_by_player.get(id(player)) or _valuation_features(canonical, player, _full_features)
         contract = contracts.get(player["id"], {})
         salary = current_salary(contract)
         contract_status = "salary_known" if salary is not None else "manual_review_required"
@@ -453,6 +456,13 @@ def build_player_asset_valuations(canonical: dict[str, Any] | Any, config: dict[
         if goat_exception_player(player):
             value = 99.0
             surplus = max(surplus, 0.0)
+        if is_contract_only(player):
+            # A contract and a roster spot, nothing else (contract_only; user, 2026-12-02): no on-court value, no
+            # upside, no playoff or role value, so his worth is his contract's cost alone.
+            on_court = development = scarcity = 0.0
+            playoff = 0.0
+            surplus = contract_surplus_value(0.0, 0.0, 0.0, salary, contract)
+            value = min(0.0, surplus * float(weights.get("contract_surplus", 0.42)))
         output.append(
             PlayerAssetValuation(
                 id=stable_id("player_asset_value", player["id"]),
@@ -3548,6 +3558,9 @@ def _fallback_asset_valuation_cached(key: tuple[Any, ...]) -> tuple[tuple[str, f
     player_value = max(player_value, drafted_rookie_value_floor(player, ability=ability, potential=potential))
     if goat_exception_player(player):
         player_value = 99.0
+    if is_contract_only(player):
+        player_value = 0.0
+        ability = minutes = 0.0
     portability = clamp(ability * 0.72 + minutes * 0.6, 1, 99)
     payload = {
         "player_value": round(player_value, 2),
@@ -3726,6 +3739,8 @@ def market_trade_target_value(player: dict[str, Any], valuation: dict[str, Any])
     raw = float(valuation.get("player_value") or 0.0)
     if goat_exception_player(player):
         return 112.0
+    if is_contract_only(player):
+        return 0.0   # a contract and a roster spot: salary in a trade, no player value (contract_only)
     minutes = trade_value_role_minutes(player, valuation)
     ability = maybe_float(player.get("current_ability")) or maybe_float(player.get("overall")) or (38.0 + minutes * 1.15)
     potential = maybe_float(player.get("potential")) or ability
@@ -3875,6 +3890,9 @@ def drafted_rookie_value_floor(player: dict[str, Any] | None, ability: float | N
     base = 27.0 - (overall - 31) * 0.32
     talent = max(0.0, potential - 64.0) * 0.18 + max(0.0, ability - 50.0) * 0.12
     return round(clamp(base + talent, 7.0, 32.0) * floor_factor, 2)
+
+
+from .contract_only import is_contract_only  # noqa: E402  (players who are a contract and a roster spot only)
 
 
 def goat_exception_player(player: dict[str, Any] | None) -> bool:
@@ -5535,24 +5553,64 @@ def contract_expired_without_rights(contract: dict[str, Any] | None) -> bool:
     return not any(marker in status for marker in ["rfa", "restricted", "rights", "qualifying_offer"])
 
 
-def contention_ceiling(canonical: dict[str, Any], team: dict[str, Any], team_values: list[PlayerAssetValuation]) -> float:
-    from .sim import team_feature_vector
-
+def contention_ceiling(canonical: dict[str, Any], team: dict[str, Any], team_values: list[PlayerAssetValuation],
+                       healthy: bool = False) -> float:
+    """The team's strength as the AI plans with it: its strategic rotation (strategic_rotation_view) rated by
+    view_strength. In Stage 2 saves (team_strength.py) each player counts by the share of the season he is expected to
+    play, unless ``healthy`` (the whole roster fit, as a key player's worth to the season forecast is measured)."""
     key = _contention_memo_key(canonical, team)
-    if key is not None and key in _CONTENTION_MEMO and not _CONTENTION_AUDIT:
-        return _CONTENTION_MEMO[key]
-    view = strategic_rotation_view(canonical, team['id'])
-    # The view carries the strength it was chosen by (non-spatial team features read only the team id).
-    value = view.get('_strategic_contention')
-    if value is None:
-        value = contention_from_features(team_feature_vector(view, team, include_spatial=False).features)
-    if key is not None:
-        if _CONTENTION_AUDIT and key in _CONTENTION_MEMO and _CONTENTION_MEMO[key] != value:
-            raise AssertionError(f"contention memo disagrees for {team['id']}: {_CONTENTION_MEMO[key]} != {value}")
-        if len(_CONTENTION_MEMO) >= 4096:
-            _CONTENTION_MEMO.pop(next(iter(_CONTENTION_MEMO)))
-        _CONTENTION_MEMO[key] = value
-    return value
+    entry = _CONTENTION_MEMO.get(key) if key is not None and not _CONTENTION_AUDIT else None
+    if entry is None:
+        view = strategic_rotation_view(canonical, team['id'])
+        # The view carries the strength it was chosen by (non-spatial team features read only the team id).
+        value = view.get('_strategic_contention')
+        if value is None:
+            value = view_strength(view, team)
+        entry = (value, {p['id']: float(p.get('minutes_projection') or 0.0) for p in view.get('players') or []})
+        if key is not None:
+            if _CONTENTION_AUDIT and key in _CONTENTION_MEMO and _CONTENTION_MEMO[key][0] != value:
+                raise AssertionError(f"contention memo disagrees for {team['id']}: {_CONTENTION_MEMO[key][0]} != {value}")
+            if len(_CONTENTION_MEMO) >= 4096:
+                _CONTENTION_MEMO.pop(next(iter(_CONTENTION_MEMO)))
+            _CONTENTION_MEMO[key] = entry
+    value, minutes = entry
+    forecast = canonical.get('_roster_forecast_snapshot')
+    if healthy or forecast is None or not forecast.stage2_strength():
+        return value
+    return _available_strength(canonical, forecast, team['id'], minutes, value)
+
+
+def _available_strength(canonical: dict[str, Any], forecast: Any, team_id: str, planned: dict[str, float],
+                        healthy_value: float) -> float:
+    """TEAM-STRENGTH-1202: the rest of the season's strength in a Stage 2 save (team_strength.season_rating): the
+    coach's minutes now, with players out now back for their expected share of the season."""
+    from .team_strength import LEVEL_NOW, season_rating, season_share, strength_from_rating
+    roster = [p for _, p in forecast.teams.get(team_id, ()) if not p.get('_inactive_player')]
+    coach = {p['id']: float(p.get('minutes_projection') or 0.0) for p in roster}
+    if sum(coach.values()) < 200.0:
+        return healthy_value    # no coach's rotation yet (a hand-built league): the healthy planned rotation
+    today = parse_iso_date((canonical.get('meta') or {}).get('current_date'))
+    health = {pid: rows[0][1] for pid, rows in forecast.health.items() if rows}
+    shares = {p['id']: season_share(health.get(p['id']), today) for p in roster}
+    values = {pid: value for pid in coach if (value := forecast.player_value(pid)) is not None}
+    return strength_from_rating(season_rating(coach, planned, values, shares), LEVEL_NOW)
+
+
+def view_strength(view: dict[str, Any], team: dict[str, Any]) -> float:
+    """A rotation view's healthy strength: in Stage 2 saves what Stage 2 plays (team_strength.py), otherwise the
+    hand-weighted blend of the team's features (contention_from_features)."""
+    forecast = view.get('_roster_forecast_snapshot')
+    if forecast is not None and forecast.stage2_strength():
+        return _stage2_view_strength(forecast, view)
+    from .sim import team_feature_vector
+    return contention_from_features(team_feature_vector(view, team, include_spatial=False).features)
+
+
+def _stage2_view_strength(forecast: Any, view: dict[str, Any]) -> float:
+    from .team_strength import rating, strength_from_rating
+    minutes = {p['id']: float(p.get('minutes_projection') or 0.0) for p in view.get('players') or []}
+    values = {pid: value for pid in minutes if (value := forecast.player_value(pid)) is not None}
+    return strength_from_rating(rating(minutes, values))
 
 
 # A team's healthy two-deep contention strength (strategic_rotation_view + non-spatial team features) depends only on
@@ -5580,8 +5638,11 @@ def _contention_memo_key(canonical: dict[str, Any], team: dict[str, Any]) -> byt
     meta = [full_meta.get(k) for k in ('talent_model_version', 'offense_model_version', 'season', 'active_season')]
     meta.append([(p['id'], profiles.get(p['id'])) for p in roster] if 'offensive_profiles' in full_meta else None)
     try:
+        stage2 = forecast.stage2_strength()
         return pickle.dumps((
-            "contention_v1", team,
+            "contention_v2", team, stage2,
+            # TEAM-STRENGTH-1202: a Stage 2 save rates the rotation by these values (they read the ratings inputs).
+            [forecast.player_value(p['id']) for p in roster] if stage2 else None,
             [{k: v for k, v in p.items() if k not in _CONTENTION_IGNORED_FIELDS} for p in roster],
             # The path reads only each trait row's value (sim features) and the derived float values.
             [[(k, row.get('value')) for k, row in (forecast.trait_rows.get(p['id']) or {}).items()] for p in roster],
@@ -5611,7 +5672,12 @@ def _rotation_strength(forecast: Any, view: dict[str, Any], team: dict[str, Any]
     (about half of all calls at the deadline). Within one forecast snapshot the non-spatial team features depend
     only on the rotation's player records (which carry their minutes), the team id and the league meta; the
     snapshot's own trait and feature tables are fixed. So the strength is kept per (team id, pickled player
-    records) and league meta object. Equal pickles mean equal records."""
+    records) and league meta object. Equal pickles mean equal records.
+
+    Stage 2 saves (TEAM-STRENGTH-1202) rate the view by team_strength instead: a sum over ten players, cheaper than
+    the memo's own key."""
+    if forecast.stage2_strength():
+        return _stage2_view_strength(forecast, view)
     from .sim import team_feature_vector
     memo = forecast.__dict__.setdefault('_rotation_strengths', {})
     try:
@@ -5642,6 +5708,9 @@ def strategic_rotation_view(canonical: dict[str, Any], team_id: str) -> dict[str
         # A previous cut or hypothetical transfer has changed membership.
         roster = [dict(copy_plain(p), minutes_projection=24) for p in canonical.get("players", [])
                   if p.get('team_id') == team_id and not p.get('_inactive_player')]
+    # A contract-only player (contract_only) keeps his roster spot (cuts and roster counts include him) but is never
+    # part of the forecast rotation that team strength is read from.
+    roster = [p for p in roster if not is_contract_only(p)]
     trial = forecast.view(canonical, roster)
     if not roster:
         return trial
@@ -5871,12 +5940,45 @@ NEED_SKILL_WEIGHT = 2.5
 NEED_SKILL_CAP = 6.0
 
 
+def _need_features(canonical: dict[str, Any], player: dict[str, Any]) -> dict[str, float]:
+    """_valuation_features(canonical, player, False), kept on the league view for the same player record (SPEED-1202).
+
+    A trade search scores every package for each buyer's needs, about 200,000 times in a January, and each call
+    pickled a key of the player's whole record and ratings. Within one league view the record object is reused; the
+    fields a view's own updates move (minutes, rotation priority) are compared too, as the game's per-view feature
+    cache does (sim.player_feature_vector)."""
+    if not canonical.get("_allow_internal_caches"):
+        return _valuation_features(canonical, player, False)
+    from .ratings_model import MODEL_KEY
+    sources = (canonical.get("players"), canonical.get("traits"), canonical.get("meta"), canonical.get(MODEL_KEY))
+    cache = canonical.get("_need_feature_cache")
+    if cache is None or any(a is not b for a, b in zip(cache[0], sources)):
+        cache = canonical["_need_feature_cache"] = (sources, {})
+    entries = cache[1]
+    pid = player.get("id")
+    model = canonical.get(MODEL_KEY) or {}
+    # The entry keeps a copy of these (a shooting record or development totals can be edited in place).
+    stamp = (player.get("minutes_projection"), player.get("_trade_value_minutes_projection"),
+             player.get("rotation_priority"), player.get("team_id"), player.get("age"),
+             ((canonical.get("meta") or {}).get("offensive_profiles") or {}).get(pid),
+             (model.get("input_deltas") or {}).get(pid), (model.get("generated") or {}).get(pid))
+    entry = entries.get(id(player))
+    if entry is not None and entry[0] is player and entry[1] == stamp:
+        if not _CONTENTION_AUDIT:
+            return entry[2]
+        if _valuation_features(canonical, player, False) != entry[2]:
+            raise AssertionError(f"need-feature cache disagrees for {player.get('id')}")
+    features = _valuation_features(canonical, player, False)
+    entries[id(player)] = (player, copy_plain(stamp), features)
+    return features
+
+
 def need_skill_fit(canonical: dict[str, Any], player: dict[str, Any], needs: list[str]) -> float:
     """Credit for the team's listed skill needs that this player supplies (see NEED_SKILL_FEATURES)."""
     wanted = [NEED_SKILL_FEATURES[need] for need in needs if need in NEED_SKILL_FEATURES]
     if not wanted or not player.get("id"):
         return 0.0
-    features = _valuation_features(canonical, player, False)
+    features = _need_features(canonical, player)
     credit = sum(NEED_SKILL_WEIGHT * clamp((float(features.get(key, 50.0)) - NEED_SKILL_FLOOR) / NEED_SKILL_SPAN, 0.0, 1.0)
                  for key in wanted)
     return round(min(NEED_SKILL_CAP, credit), 3)
@@ -6237,7 +6339,7 @@ def display_minutes_projection(player: dict[str, Any] | None) -> float:
 
 
 def trade_value_role_minutes(player: dict[str, Any] | None, valuation: dict[str, Any] | None = None) -> float:
-    if not player:
+    if not player or is_contract_only(player):
         return 0.0
     current_minutes = display_minutes_projection(player)
     if current_minutes >= 2.0 or not player.get("_trade_value_unavailable"):
@@ -6859,8 +6961,18 @@ def cap_lines_for_season(season: str | None) -> dict[str, float]:
 
     Until TRADE-VOLUME this counted cap growth from 2025-26, so the trade AI's 2026-27 tax line was $207.4M
     against the real $200.4M everything else used."""
-    from .cap_rules import cap_lines_for_season as shared_lines
-    return shared_lines(season)
+    return _cap_rules().cap_lines_for_season(season)
+
+
+_CAP_RULES = None
+
+
+def _cap_rules():
+    global _CAP_RULES
+    if _CAP_RULES is None:
+        from . import cap_rules
+        _CAP_RULES = cap_rules
+    return _CAP_RULES
 
 
 def best_tradeable_pick(canonical: dict[str, Any], team_id: str) -> dict[str, Any] | None:

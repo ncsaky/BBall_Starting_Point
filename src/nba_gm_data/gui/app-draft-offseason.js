@@ -138,9 +138,17 @@ function draftLotteryOddsWorkspace(draft) {
   const lottery = draft.lottery || {};
   return `<div class="draft-lottery-card" style="--lottery-rows:${Math.ceil((lottery.odds || []).length / 2) || 7}">
     <header class="draft-lottery-summary"><strong>${escapeHtml(draft.year || "")} Draft Lottery</strong><span>No. 1 Odds</span></header>
-    <div class="draft-odds-grid">${(lottery.odds || []).map((row) => `<article class="draft-odds-row"><span class="draft-seed">${escapeHtml(row.seed)}</span>${draftTeamLogo(row.team)}<strong>${escapeHtml(teamLabel(row.team))}</strong><em>${(Number(row.odds || 0) * (Number(row.odds || 0) <= 1 ? 100 : 1)).toFixed(1)}%</em>${row.context ? `<small>${escapeHtml(row.context)}</small>` : ""}</article>`).join("") || `<div class="empty">Lottery odds are not available for this fixed draft order.</div>`}</div>
+    <div class="draft-odds-grid">${(lottery.odds || []).map((row) => `<article class="draft-odds-row"><span class="draft-seed">${escapeHtml(row.seed)}</span>${draftTeamLogo(row.team)}<strong>${escapeHtml(teamLabel(row.team))}${lotteryBarredMark(row)}</strong><em>${(Number(row.odds || 0) * (Number(row.odds || 0) <= 1 ? 100 : 1)).toFixed(1)}%</em>${row.context ? `<small>${escapeHtml(row.context)}</small>` : ""}</article>`).join("") || `<div class="empty">Lottery odds are not available for this fixed draft order.</div>`}</div>
     <footer class="draft-lottery-note">${lotteryDrawsEveryPick(lottery) ? `All ${(lottery.odds || []).length} picks drawn` : "Four picks drawn · Remaining teams follow record order."}</footer>
   </div>`;
+}
+
+// A 3-2-1 lottery team the repeat-winner limit keeps from the first pick (the 0.0% rows) says why on hover.
+function lotteryBarredMark(row) {
+  const highest = Number(row?.highest_pick || 1);
+  if (highest <= 1) return "";
+  const why = `Barred from the top pick by the repeat-winner limit: ${highest > 2 ? `top five two years running, so No. ${highest} at best` : "picked first last year"}.`;
+  return ` <i class="g-info lottery-barred" tabindex="0" data-draft-asset-tooltip="${escapeAttr(why)}" aria-label="${escapeAttr(why)}">i</i>`;
 }
 
 // Grid placement only: pick 1 sits top-left and the last pick bottom-right.

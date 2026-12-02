@@ -97,6 +97,12 @@ def hypothetical_league(canonical: dict[str, Any], moves: dict[str, str]) -> dic
     league = {key: value for key, value in canonical.items() if not str(key).startswith("_")}
     league["players"] = [{**player, "team_id": moves[player["id"]]} if player.get("id") in moves else player
                          for player in canonical.get("players", [])]
+    # SPEED-1202: the trait rows are the same list, so the hypothetical league shares their value index (as
+    # contract_protection's trial league does); without it every rating summary rescanned the whole league's traits.
+    # Only the trait index is shared: the ratings model and the player indexes stay behind as before.
+    from .save import trait_values_by_player
+    league["_allow_internal_caches"] = True
+    league["_trait_values_by_player"] = trait_values_by_player(canonical)
     return league
 
 
