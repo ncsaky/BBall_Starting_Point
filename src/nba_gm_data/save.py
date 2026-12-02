@@ -1740,6 +1740,8 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
         install_inputs_model(canonical, starting_universe=starting_universe)
     # Stage 2 saves: shot-location shifts go in before development so one pass derives the traits for both.
     habit_shifted = apply_stage2_habit_aging(canonical, save) if inputs_model else []
+    if inputs_model:
+        habit_shifted = [*habit_shifted, *apply_stage2_workload_conditioning(canonical, save)]
     developed: set[str] = set()
     if save.get("development_trait_totals") or save.get("development_events"):
         canonical["development_events"] = _history_rows(save["development_events"])
@@ -1977,6 +1979,47 @@ def apply_stage2_habit_aging(canonical: dict[str, Any], save: dict[str, Any]) ->
         if shift:
             shifts[str(player["id"])] = shift
     return apply_habit_aging(canonical, shifts, rederive=False) if shifts else []
+
+
+def apply_stage2_workload_conditioning(canonical: dict[str, Any], save: dict[str, Any]) -> list[str]:
+    """Stage 2 saves: a drafted player's conditioning and recovery follow the minutes he played last season
+    (ratings_model.workload_shift; S2-BIGS-MINUTES). Players drafted from 2027 on (made-up players and real college
+    prospects) only: they had no NBA minutes to measure, so they started with the conditioning of real players at their
+    draft-day ability. Sets the shifts and returns the players it changed; their traits are derived by the caller."""
+    from .ratings_model import WORKLOAD_CONDITIONING
+    if not WORKLOAD_CONDITIONING or save_game_engine(save) == SAVE_ENGINE_FALLBACK:
+        return []
+    records = save.get("made_up_workload") or {}
+    if not records:
+        return []
+    from .ratings_model import MODEL_KEY, apply_workload_conditioning, workload_shift
+    generated = (canonical.get(MODEL_KEY) or {}).get("generated") or {}
+    shifts: dict[str, float] = {}
+    for player in canonical.get("players", []):
+        pid = str(player.get("id") or "")
+        record = records.get(pid)
+        if not record or pid not in generated or player.get("current_ability") is None:
+            continue
+        try:
+            shift = workload_shift(float(player["current_ability"]), record.get("games") or 0, record.get("minutes") or 0)
+        except (TypeError, ValueError):
+            continue
+        if shift:
+            shifts[pid] = shift
+    return apply_workload_conditioning(canonical, shifts) if shifts else []
+
+
+def record_made_up_workload(save: dict[str, Any], season: str) -> None:
+    """At the season's end, keep each drafted (2027 on) player's games and minutes from a season with
+    WORKLOAD_MIN_GAMES+ games for apply_stage2_workload_conditioning; a shorter season keeps the earlier record."""
+    from .ratings_model import WORKLOAD_MIN_GAMES
+    stats = save.get("player_season_stats") or {}
+    drafted = {str(player.get("id")) for player in save.get("generated_players") or []}
+    records = save.setdefault("made_up_workload", {})
+    for pid in drafted:
+        line = stats.get(pid) or {}
+        if float(line.get("games") or 0) >= WORKLOAD_MIN_GAMES:
+            records[pid] = {"season": season, "games": int(line["games"]), "minutes": round(float(line.get("minutes") or 0), 1)}
 
 
 def refresh_active_runtime_state(
@@ -5161,6 +5204,7 @@ def complete_offseason_and_rollover(
         "development_months": sorted(save.get("applied_development_months", [])),
     }
     save.setdefault("season_history", []).append(history_entry)
+    record_made_up_workload(save, current_season)
     from .trade_report_cards import season_review; season_review(canonical, save, save_path, current_season)  # TRADE-REGRADES
     # Review the completed season before its records and staff change limits reset.
     staff_recommendations = offseason_coaching_recommendations(canonical, save)

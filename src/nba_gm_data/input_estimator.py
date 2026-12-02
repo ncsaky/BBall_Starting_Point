@@ -1905,14 +1905,15 @@ def _generated_definition_inputs(player_json: str, traits_json: str) -> PlayerIn
     potential = _get(player, 'potential')
     potential = ability if potential is None else potential
     if 'shooting_range' not in values:
-        from .draft import infer_trait_values, nba_trait_values_from_prospect
+        from .draft import infer_trait_values, nba_trait_values_from_prospect, prospect_origin
 
         broad = infer_trait_values(str(player.get('position') or ''), archetype, {},
                                    _get(player, 'height_inches'))
         broad = {k: values.get(k, v + 4 * _generated_detail(player, k)) for k, v in broad.items()}
         values = nba_trait_values_from_prospect(broad, ability, potential,
                     str(player.get('position') or ''), archetype,
-                    talent_model='src_talent_balance_v2' in player.get('source_ids', []))
+                    talent_model='src_talent_balance_v2' in player.get('source_ids', []),
+                    origin=prospect_origin(player))
     reference = _generated_reference(str(game_resource_root()))
     # Real college prospects (draft classes 2027-2029): fitted college -> NBA estimates for the inputs college
     # production speaks to, {input_id: [entry value, weight]} (see real_prospects.input_targets).

@@ -77,7 +77,11 @@ class TalentBalanceTests(unittest.TestCase):
         _, old = converted(new=False)
         _, new = converted()
         profiles = [[t["value"] for t in new["traits"] if t["player_id"] == p["id"]] for p in new["players"]]
-        self.assertGreater(sum(min(profile) < 25 for profile in profiles), 10)
+        # Holes at about the real rate: among real players of the same ability (38-65) 19% have a trait below 30 and
+        # 10% below 25. Before the position correction (S2-BIGS-MINUTES) 36% of made-up players had one below 25,
+        # mostly guards' rim deterrence and bigs' shooting set far under real players of their position.
+        self.assertGreater(sum(min(profile) < 30 for profile in profiles), 10)
+        self.assertGreater(sum(min(profile) < 25 for profile in profiles), 1)
         self.assertGreater(sum(max(profile) - min(profile) > 25 for profile in profiles), 35)
         before = {(t["player_id"], t["trait_key"]): t["value"] for t in old["traits"]}
         self.assertTrue(any(t["value"] > before[t["player_id"], t["trait_key"]] for t in new["traits"]))
