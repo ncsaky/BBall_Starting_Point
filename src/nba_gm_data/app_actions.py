@@ -594,7 +594,8 @@ def _create_save_action_at_path(root: Path, canonical: dict[str, Any], save_path
         ratings_model=str(payload.get("ratings_model") or "inputs_v1"),
     )
     ensure_game_settings(save)
-    # OWNER-JOB-REPUTATION: your name in the table of general managers, and the owner-and-job switch.
+    # OWNER-JOB-REPUTATION: your name in the table of general managers, and the owner-and-job switch. The switch is
+    # chosen here only: update_game_settings ignores it, so owners cannot be turned off (or on) mid-save.
     if str(payload.get("gm_name") or "").strip():
         save["meta"]["gm_name"] = str(payload["gm_name"]).strip()[:40]
     if "owner_job" in payload:
@@ -7648,9 +7649,6 @@ def update_game_settings_action(canonical: dict[str, Any], save_path: Path, sett
         game_settings["players_speak_up"] = bool(settings.get("players_speak_up"))
     if "sim_recap" in settings:
         game_settings["sim_recap"] = bool(settings.get("sim_recap"))
-    if "owner_job" in settings:
-        # OWNER-JOB-REPUTATION: off means no plan, no meter and no firing for you; other GMs still come and go.
-        game_settings["owner_job"] = bool(settings.get("owner_job"))
     if "injury_stop" in settings:
         if settings.get("injury_stop") not in INJURY_STOP_CHOICES:
             raise AppActionError("Choose off, your starters or your own list.")
