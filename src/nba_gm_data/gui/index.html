@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="/production-skin.css?v=polish-d28" />
     <link rel="stylesheet" href="/paper-fidelity.css?v=polish-d28" />
     <link rel="stylesheet" href="/card-board.css?v=polish-d28" />
-    <link rel="stylesheet" href="/startup.css?v=polish-d28" />
+    <link rel="stylesheet" href="/startup.css?v=ui1202-13" />
     <link rel="stylesheet" href="/tutorial.css?v=polish-d28" />
     <link rel="stylesheet" href="/season-slideshow.css?v=ui1202-2" />
     <link rel="stylesheet" href="/sim-recap.css?v=recap-1" />
@@ -55,58 +55,6 @@
         <div id="multiplayerBar" class="multiplayer-bar" hidden></div>
 
         <section id="startupScreen" class="startup-screen" hidden>
-          <div class="startup-video-backdrop" aria-hidden="true">
-            <video class="startup-video-player" data-startup-video muted loop playsinline
-              preload="none" tabindex="-1" poster="/assets/startup/video/poster.jpg"></video>
-            <video class="startup-channel-static" data-startup-static muted playsinline preload="none" tabindex="-1"></video>
-            <div class="startup-video-tint"></div>
-            <div class="startup-video-dots"></div>
-            <div class="startup-video-vignette"></div>
-          </div>
-          <div class="startup-photo-rail" aria-hidden="true">
-            <div class="startup-photo-track">
-              <figure class="startup-photo"><img src="/assets/startup/press/iguodala.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/carmelo-anthony.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/james-worthy.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/kobe-bryant.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/kobe-bryant-layup.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/larry-sanders.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/lebron-james.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/pau-gasol.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/giannis-antetokounmpo.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/bradley-beal.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/curry-thunder-wide.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/thunder-team-celebration.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/shai-vs-rockets.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/thunder-bucks-action.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/thunder-paint-action.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/curry-team-moment.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/lebron-edwards-postgame.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/lebron-edwards-drive.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/lebron-edwards-matchup.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/lebron-wade-team-usa.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/iguodala.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/carmelo-anthony.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/james-worthy.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/kobe-bryant.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/kobe-bryant-layup.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/larry-sanders.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/lebron-james.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/pau-gasol.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/giannis-antetokounmpo.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/bradley-beal.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/curry-thunder-wide.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/thunder-team-celebration.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/shai-vs-rockets.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/thunder-bucks-action.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/thunder-paint-action.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/curry-team-moment.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/lebron-edwards-postgame.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/lebron-edwards-drive.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/lebron-edwards-matchup.png" alt="" /></figure>
-              <figure class="startup-photo"><img src="/assets/startup/press/lebron-wade-team-usa.png" alt="" /></figure>
-            </div>
-          </div>
           <div class="startup-content">
             <div class="startup-grid">
               <section class="startup-pane startup-load-pane" data-startup-pane="load">
@@ -169,6 +117,7 @@
                   </select></label>
                 </div>
                 <button id="createSave" class="ui-command startup-primary-action">Create New Save</button>
+                <aside id="startupTeamPreview" class="startup-team-preview" aria-label="Team details" aria-live="polite"></aside>
               
                 </div>
               </section>
@@ -194,8 +143,7 @@
               </section>
             </div>
             <footer class="startup-photo-credits">
-              <a href="/assets/startup/ATTRIBUTION.md" target="_blank" rel="noreferrer">Photo credits and licenses</a>
-              <a href="/assets/startup/VIDEO_SOURCES.md" target="_blank" rel="noreferrer">Video sources</a>
+              <button type="button" class="startup-credits-link" id="startupPhotoCredits">Photo and music credits</button>
             </footer>
             <section id="multiplayerLobby" class="multiplayer-lobby" hidden></section>
           </div>
@@ -236,8 +184,9 @@
     <script src="/home-front.js?v=people-4" defer></script>
     <script src="/player-career.js?v=career-sort-1" defer></script>
     <script src="/trade-market.js?v=polish-d28" defer></script>
-    <script src="/startup-cards.js?v=polish-d28" defer></script>
-    <script src="/startup-video.js?v=polish-d28" defer></script>
+    <script src="/startup-team-preview.js?v=ui1202-4" defer></script>
+    <script src="/startup-cards.js?v=ui1202-12" defer></script>
+    <script src="/startup-backdrop.js?v=ui1202-5" defer></script>
     <script src="/feedback.js?v=polish-d28" defer></script>
     <!-- The Assistant GM phone is switched off for now (user, 2026-11-24: it glitched with the game). To bring it back,
          load /assistant-phone.js here again; the app skips the phone when it is not loaded. -->
@@ -251,11 +200,11 @@
     <script src="/arena.js?v=hall-1" defer></script>
     <script src="/contract-talks.js?v=talks-5" defer></script>
     <script src="/player-talk.js?v=people4-1" defer></script>
-    <script src="/app.js?v=lottery-event-1" defer></script>
+    <script src="/app.js?v=ui1202-5" defer></script>
     <script src="/app-tutorial.js?v=people-3" defer></script>
     <script src="/app-sim.js?v=ui1202-3" defer></script>
     <script src="/app-sim-watch.js?v=talks2-1" defer></script>
-    <script src="/app-shell.js?v=recap-1" defer></script>
+    <script src="/app-shell.js?v=ui1202-5" defer></script>
     <script src="/app-season-cards.js?v=ui1202-3" defer></script>
     <script src="/app-phase-pages.js?v=ui1202-3" defer></script>
     <script src="/app-draft-offseason.js?v=lottery-event-1" defer></script>

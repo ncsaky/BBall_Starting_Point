@@ -33,100 +33,10 @@ body[data-view="startup"] .startup-screen[hidden] {
   display: none !important;
 }
 
-.startup-photo-rail {
-  background: transparent;
-  inset: 0;
-  overflow: hidden;
-  position: absolute;
-  z-index: -1;
-  transition: opacity var(--gm-motion-data) var(--gm-ease);
-}
-
-.startup-photo-track {
-  animation: startup-photo-pan 148s linear infinite;
-  display: flex;
-  height: 100%;
-  width: max-content;
-  will-change: transform;
-}
-
-.startup-photo {
-  align-items: center;
-  display: flex;
-  flex: 0 0 auto;
-  height: 100%;
-  justify-content: center;
-  margin: 0;
-  position: relative;
-  width: auto;
-}
-
-.startup-photo img {
-  display: block;
-  height: min(96vh, 96vw);
-  object-fit: contain;
-  width: auto;
-}
-
-.startup-video-backdrop {
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  position: absolute;
-  z-index: -2;
-}
-
-.startup-video-player {
-  filter: none;
-  height: 100%;
-  left: 0;
-  opacity: 0;
-  position: absolute;
-  top: 0;
-  transform: none;
-  transition: opacity var(--gm-motion-data) var(--gm-ease);
-  width: 100%;
-  object-fit: contain;
-}
-
-.startup-screen[data-startup-video="playing"] .startup-video-player.is-active { opacity: 1; }
-.startup-screen[data-startup-video="playing"]:has(.startup-video-player.is-active) .startup-photo-rail { opacity: 0; }
-.startup-screen[data-startup-video="playing"] .startup-photo-track { animation-play-state: paused; }
-
-.startup-video-tint,
-.startup-video-dots,
-.startup-video-vignette {
-  inset: 0;
-  pointer-events: none;
-  position: absolute;
-}
-
-.startup-video-tint {
-  background: linear-gradient(90deg, rgba(13, 27, 38, .48), rgba(30, 52, 69, .18) 52%, rgba(13, 27, 38, .5));
-}
-
-.startup-video-dots {
-  /* Ink dots and TV interference are already baked into the local movie. */
-  display: none;
-}
-
-.startup-video-vignette {
-  background: linear-gradient(0deg, rgba(6, 14, 21, .44), transparent 38%, transparent 68%, rgba(6, 14, 21, .2));
-}
-
-.startup-photo-rail::after {
-  background-color: rgba(12, 24, 33, .18);
-  background-image: radial-gradient(rgba(12, 24, 33, .34) .65px, transparent .8px);
-  background-size: auto, 4px 4px;
-  content: "";
-  inset: 0;
-  pointer-events: none;
-  position: absolute;
-}
-
-@keyframes startup-photo-pan {
-  to { transform: translate3d(-50%, 0, 0); }
-}
+/* The picture behind the start screen (startup-backdrop.js): one arena photo from the game's own set (arena.js), held
+   still, softened and darkened. Nothing on this screen moves except the panels opening. */
+body[data-view="startup"] #arenaBackdrop > .arena-layer { animation: none !important; filter: saturate(1.05) brightness(1.15); scale: 1; transition: opacity 700ms ease !important; translate: 0 0 !important; }
+body[data-view="startup"] .startup-screen::before { background: radial-gradient(ellipse at 50% 38%, rgba(10, 22, 36, 0) 0%, rgba(6, 14, 22, .42) 100%); content: ""; inset: 0; pointer-events: none; position: absolute; z-index: -1; }
 
 /* ---- The start screen in the game's own glass (UI polish pass, 2026-11-26): dark see-through panels, white text,
    hairlines, frosted pill buttons. Sizes, colours, corners and timings come from tokens.css. ---- */
@@ -354,8 +264,9 @@ body[data-view="startup"] .startup-screen .startup-photo-credits {
   padding: 0 var(--gm-space-1);
   text-shadow: 0 1px 3px #071018, 0 0 5px #071018;
 }
-body[data-view="startup"] .startup-screen .startup-photo-credits a { color: var(--gm-ink); text-decoration: underline; text-underline-offset: 2px; }
-body[data-view="startup"] .startup-screen .startup-photo-credits a:hover { color: var(--gm-accent); }
+body[data-view="startup"] .startup-screen .startup-credits-link { background: transparent; border: 0; box-shadow: none; color: var(--gm-ink); cursor: pointer; font: inherit; padding: 2px var(--gm-space-2); text-decoration: underline; text-underline-offset: 2px; }
+body[data-view="startup"] .startup-screen .startup-credits-link:hover { color: var(--gm-accent); }
+body[data-view="startup"] .startup-screen .startup-credits-link:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 2px; }
 .startup-content:has(.multiplayer-lobby:not([hidden])) .startup-photo-credits { display: none; }
 .startup-content:has(.multiplayer-lobby:not([hidden])) { align-self: center; margin-bottom: 0; }
 
@@ -422,19 +333,7 @@ body.unified-terminal-ui .app-loading-overlay .app-loading-window > p { color: v
 body.unified-terminal-ui .app-loading-overlay .lb-track { background: var(--gm-glass-tile) !important; border: 0 !important; border-radius: var(--gm-radius-pill); height: 8px; }
 body.unified-terminal-ui .app-loading-overlay .lb-fill { background: var(--gm-accent) !important; border-radius: var(--gm-radius-pill); }
 
-.startup-channel-static {
-  height: 100%;
-  inset: 0;
-  object-fit: contain;
-  opacity: 0;
-  position: absolute;
-  width: 100%;
-  z-index: 2;
-}
-.startup-channel-static.is-active { animation: startup-channel-change 650ms linear both; }
-.startup-screen[data-startup-video="playing"] .startup-video-player.is-active { transition: none; }
 @keyframes startup-preview-reveal { from { opacity: .2; } to { opacity: 1; } }
-@keyframes startup-channel-change { 0%, 100% { opacity: 0; } 22%, 72% { opacity: .94; } 42%, 58% { opacity: 1; } }
 
 @media (max-height: 800px) {
   body[data-view="startup"] .startup-screen .multiplayer-lobby { padding: var(--gm-space-4); }
@@ -455,9 +354,66 @@ body.unified-terminal-ui .app-loading-overlay .lb-fill { background: var(--gm-ac
   .startup-new-fields { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .startup-photo-track { animation: none; }
-  .startup-photo-rail, .startup-video-player { transition: none; }
-  .startup-pane-content, .startup-channel-static.is-active { animation: none; }
+  .startup-pane-content { animation: none; }
   .startup-screen .startup-grid > .startup-pane { transition: none; }
   .startup-grid > .startup-pane :is(button, .ui-command), .startup-team-option { transition: none !important; scroll-behavior: auto; }
+}
+
+/* ---- New Save: what the chosen team looks like (startup-team-preview.js). The panel widens to two columns, the form on
+   the left, the starting five, payroll bar and front office on the right. ---- */
+.startup-screen .startup-grid > .startup-new-pane.is-expanded { width: min(940px, calc(100vw - 48px)); }
+.startup-new-pane .startup-pane-content:not([hidden]) { align-items: start; column-gap: var(--gm-space-5); grid-template-columns: minmax(0, 460px) minmax(0, 1fr); }
+.startup-new-pane .startup-pane-content > * { grid-column: 1; }
+.startup-new-pane .startup-pane-content > .startup-team-preview { border-left: 1px solid var(--gm-line); grid-column: 2; grid-row: 1 / span 4; padding-left: var(--gm-space-5); }
+.startup-team-preview { align-content: start; display: grid; gap: var(--gm-space-4); min-width: 0; }
+body[data-view="startup"] .startup-screen .stp-empty { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-row)/1.4 var(--gm-font); margin: 0; }
+.stp-five { display: grid; gap: 0; list-style: none; margin: 0; padding: 0; }
+.stp-five li { align-items: end; border-bottom: 1px solid var(--gm-line-row); display: grid; gap: var(--gm-space-3); grid-template-columns: 40px minmax(0, 1fr) 36px; height: 44px; }
+.stp-five li:last-child { border-bottom: 0; }
+.stp-face { align-self: end; display: block; height: 100%; overflow: hidden; }
+.stp-face img { display: block; height: 100%; object-fit: cover; object-position: top center; width: 100%; }
+.stp-who { align-self: center; display: grid; gap: 1px; min-width: 0; }
+body[data-view="startup"] .startup-screen .stp-who b { color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-view="startup"] .startup-screen .stp-who small { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); }
+body[data-view="startup"] .startup-screen .stp-ovr { align-self: center; font: var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); text-align: right; }
+.stp-pay { display: grid; gap: var(--gm-space-2); }
+.stp-pay-head, .stp-pay-foot { align-items: baseline; display: flex; justify-content: space-between; }
+body[data-view="startup"] .startup-screen .stp-pay-head b { color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font); }
+body[data-view="startup"] .startup-screen .stp-pay-head strong { color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font); }
+.stp-bar { height: 22px; position: relative; }
+.stp-segs { background: var(--gm-glass-tile); border-radius: var(--gm-radius-tile); display: flex; gap: 1px; height: 14px; overflow: hidden; position: absolute; top: 4px; width: 100%; }
+.stp-seg { background: rgba(150, 208, 255, .62); display: block; min-width: 0; }
+.stp-seg:nth-child(even) { background: rgba(150, 208, 255, .38); }
+.stp-seg.is-dead { background: rgba(255, 128, 128, .55); }
+.stp-tick { background: var(--gm-ink); border: 0; height: 22px; position: absolute; top: 0; width: 2px; }
+.stp-tick.is-tax { background: #f4d876; }
+.stp-tick.is-apron { background: #ff8c8c; }
+body[data-view="startup"] .startup-screen .stp-pay-foot { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font); }
+.stp-key { align-items: center; display: inline-flex; gap: 4px; }
+.stp-key s { background: var(--gm-ink); display: inline-block; height: 10px; margin-left: 6px; width: 2px; }
+.stp-key s:first-child { margin-left: 0; }
+.stp-key s.is-tax { background: #f4d876; }
+.stp-key s.is-apron { background: #ff8c8c; }
+.stp-office { display: grid; gap: 0; margin: 0; }
+.stp-office > div { align-items: center; border-bottom: 1px solid var(--gm-line-row); display: flex; gap: var(--gm-space-3); height: 30px; justify-content: space-between; }
+.stp-office > div:last-child { border-bottom: 0; }
+body[data-view="startup"] .startup-screen .stp-office dt { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); }
+body[data-view="startup"] .startup-screen .stp-office dd { color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font); margin: 0; text-align: right; }
+@media (max-width: 980px) {
+  .startup-new-pane .startup-pane-content:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+  .startup-new-pane .startup-pane-content > .startup-team-preview { border-left: 0; border-top: 1px solid var(--gm-line); grid-column: 1; grid-row: auto; padding: var(--gm-space-4) 0 0; }
+}
+/* The wide New Save panel covers its neighbours' tiles: they step aside while it is open (Escape or its header closes it). */
+.startup-screen .startup-grid > .startup-pane { transition: width var(--gm-motion-open) var(--gm-ease), box-shadow var(--gm-motion-open) var(--gm-ease), opacity var(--gm-motion-quick) var(--gm-ease); }
+.startup-screen .startup-grid:has(.startup-new-pane.is-expanded) > .startup-pane:not(.is-expanded) { opacity: 0; pointer-events: none; }
+/* With the arena on show, the body stops painting its own glow over it (as in the game: jfresh.css). */
+html[data-startup-arena][data-arena-live] body[data-view="startup"].unified-terminal-ui { background-color: transparent !important; background-image: none !important; }
+
+/* Opening a panel: one smooth move. Width and height grow together over the same time and curve; the contents keep their
+   final width the whole way (the panel clips them) so nothing re-wraps (startup-cards.js sets the height in pixels). */
+.startup-screen .startup-grid > .startup-pane { --startup-open: calc(var(--gm-motion-open) * 2); transition: width var(--startup-open) var(--gm-ease), height var(--startup-open) var(--gm-ease), box-shadow var(--startup-open) var(--gm-ease), opacity var(--gm-motion-quick) var(--gm-ease); }
+.startup-screen .startup-grid > .startup-pane .startup-pane-content { animation-duration: calc(var(--gm-motion-open) * 2); box-sizing: border-box; width: min(380px, calc(100vw - 48px)); }
+.startup-screen .startup-grid > .startup-new-pane .startup-pane-content { width: min(940px, calc(100vw - 48px)); }
+@media (max-width: 680px) {
+  .startup-screen .startup-grid > .startup-pane .startup-pane-content, .startup-screen .startup-grid > .startup-new-pane .startup-pane-content { width: 100%; }
 }

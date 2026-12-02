@@ -417,6 +417,7 @@ function wireEvents() {
   els.startupRefreshSaves.addEventListener("click", () => loadSaves().catch(showStartupSaveError));
   els.startupExportSave.addEventListener("click", exportStartupSave);
   document.getElementById("startupReportIssue")?.addEventListener("click", openIssueReport);
+  document.getElementById("startupPhotoCredits")?.addEventListener("click", () => openPhotoCreditsModal());
   els.startupRecoverSave.addEventListener("click", recoverStartupSave);
   els.startupRestoreSave.addEventListener("click", () => {
     if (!els.startupRestoreName.value.trim()) {
@@ -722,7 +723,8 @@ function selectStartupTeam(value, { behavior = "smooth", focus = false } = {}) {
   const valid = value === "random" || state.teams.some((team) => team.abbrev === value);
   const selected = valid ? value : "random";
   els.teamSelect.value = selected;
-  window.StartupVideoBackdrop?.selectTeam(selected);
+  window.StartupBackdrop?.selectTeam(selected);
+  window.TeamPreview?.show(selected);
   const team = state.teams.find((row) => row.abbrev === selected);
   const label = team ? `${team.abbrev} · ${team.name || team.abbrev}` : "Random team";
   els.startupTeamSelectedName.textContent = label;

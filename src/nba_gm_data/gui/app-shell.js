@@ -28,11 +28,11 @@ function render() {
   if (!state.currentSave) {
     window.AssistantGMPhone?.hide();
     renderStartup();
-    window.StartupVideoBackdrop?.sync();
+    window.StartupBackdrop?.sync();
     return;
   }
   els.startupScreen.hidden = true;
-  window.StartupVideoBackdrop?.sync();
+  window.StartupBackdrop?.sync();
   document.getElementById("roomNavigation")?.remove();
   if (state.view !== "dashboard") {
     const navigation = document.createElement("nav");
