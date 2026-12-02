@@ -169,7 +169,9 @@ def build_player_contract_market_profiles(canonical: dict[str, Any] | Any, confi
     output: list[PlayerContractMarketProfile] = []
     for player in canonical.get("players", []):
         valuation = valuations.get(player["id"]) or fallback_player_valuation(player)
-        features = player_feature_vector(canonical, player).features
+        # SPEED-1202: contract pricing reads only scalar features (usage); the court-zone part of the vector, the slow
+        # part, is the same either way and was thrown away.
+        features = player_feature_vector(canonical, player, include_spatial=False).features
         contract = contract_for_player(canonical, player["id"]) or {}
         role_tier = contract_role_tier(player, valuation, features)
         comp_player_ids, comp_summary = contract_comps(canonical, player, valuation, role_tier, prepared_pool=comp_pool)
@@ -1384,7 +1386,7 @@ def _contract_model_ask_millions(canonical: dict[str, Any], player: dict[str, An
     config = config or default_contract_market_config()
     valuation = valuation_for_player(canonical, player)
     player = market_pricing_player(player, valuation)
-    features = player_feature_vector(canonical, player).features
+    features = player_feature_vector(canonical, player, include_spatial=False).features   # scalar features only
     role_tier = market_price_tier(player, valuation, contract_role_tier(player, valuation, features))
     if role_tier not in tiers:
         return None
@@ -1530,7 +1532,7 @@ def fitted_free_agent_ask_millions(canonical: dict[str, Any], player: dict[str, 
     if value is None:
         return None
     player = market_pricing_player(player, valuation)
-    tier = contract_role_tier(player, valuation, player_feature_vector(canonical, player).features)
+    tier = contract_role_tier(player, valuation, player_feature_vector(canonical, player, include_spatial=False).features)
     if tier not in FITTED_FREE_AGENT_TIERS:
         return None
     age = maybe_float(player.get("age")) or 27.0

@@ -251,6 +251,7 @@ def invalidate_sim_cache(canonical: dict[str, Any]) -> None:
     """Discard derived feature vectors after active traits or roles change."""
     _SIM_FEATURE_CACHE.pop(id(canonical), None)
     canonical.pop("_sim_feature_cache", None)
+    canonical.pop("_need_feature_cache", None)   # SPEED-1202 (transactions._need_features)
 
 
 # MONTH-SPEED-2: player feature vectors remembered across league views. Every rebuilt league (one or more a day, plus

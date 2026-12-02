@@ -775,7 +775,27 @@ def _rederive(canonical: dict[str, Any], player_ids: Iterable[str]) -> dict[str,
         if values and trait.get("trait_key") in values:
             trait["value"] = values[trait["trait_key"]]
     canonical.pop("_trait_values_by_player", None)
+    canonical.pop("_need_feature_cache", None)   # SPEED-1202 (transactions._need_features)
     return derived
+
+
+def derived_traits_for(model: Mapping[str, Any], player_id: str) -> dict[str, float] | None:
+    """derive_traits(_effective(model, player_id), fitted tables), from the same per-(base, deltas) memo _rederive
+    uses (SPEED-1202: the AI's development forecasts derived every young player's current ratings again on each
+    forecast). A private copy; None for a player without inputs."""
+    base = _player_base_inputs(model, player_id)
+    if base is None:
+        return None
+    fitted_key = tuple(model["fitted_key"])
+    deltas = (model.get("input_deltas") or {}).get(player_id)
+    key = (fitted_key, player_id, id(base), tuple(sorted(deltas.items())) if deltas else None)
+    cached = _DERIVED_CACHE.get(key)
+    if cached is None or cached[0] is not base:
+        cached = (base, derive_traits(apply_input_deltas(base, deltas) if deltas else base, _FITTED_CACHE[fitted_key]))
+        if len(_DERIVED_CACHE) >= _DERIVED_CACHE_LIMIT:
+            _DERIVED_CACHE.pop(next(iter(_DERIVED_CACHE)))
+        _DERIVED_CACHE[key] = cached
+    return dict(cached[1])
 
 
 _ROUTED_CACHE: dict[tuple[Any, ...], tuple[Mapping[str, Any], dict[str, float]]] = {}

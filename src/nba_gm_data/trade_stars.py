@@ -39,9 +39,16 @@ HIGH_HEALTH_RISK = 30.0
 COUNTED_FIRST_VALUE = 20.0
 
 
+_TX = None
+
+
 def _tx():
-    from . import transactions
-    return transactions
+    # The module once loaded (SPEED-1202: an import statement here ran several hundred thousand times a month).
+    global _TX
+    if _TX is None:
+        from . import transactions
+        _TX = transactions
+    return _TX
 
 
 def _age(player: dict[str, Any]) -> float:

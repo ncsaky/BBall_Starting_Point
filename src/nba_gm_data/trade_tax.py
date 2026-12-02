@@ -72,9 +72,16 @@ YOUNG_PIECE_AGE = 25.5
 YOUNG_STARTER_MINUTES = 24.0
 
 
+_TX = None
+
+
 def _tx():
-    from . import transactions
-    return transactions
+    # The module once loaded (SPEED-1202: an import statement here ran several hundred thousand times a month).
+    global _TX
+    if _TX is None:
+        from . import transactions
+        _TX = transactions
+    return _TX
 
 
 def season_label(start_year: int) -> str:
