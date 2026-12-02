@@ -182,7 +182,7 @@ How to read it:
 ## 3. Tests and checks
 
 - New: `tests/test_mvp_vote.py` (7), one test in `tests/test_season_slides.py`, two in `tests/test_star_injuries.py`.
-- Quick suite (laptop, two workers): 2,990 tests, 0 failures, 80 skipped; the full suite has not been run. (An Azure
+- Quick suite (laptop, two workers): 2,990 tests, 0 failures, 80 skipped; full suite on GitHub Actions after merging main (commit `f6907805`, run 46786225566): 3,192 tests and 75 browser test files, 0 failures. (An Azure
   run of it lost one of two workers to memory on the 16 GB machine; its other half passed.)
 - Scorecards: no game result changes from the main checkout (the vote runs after the season; the injury fix only changes
   runs from worktrees), so neither the betting-odds test nor the calibration report needs a rerun.
