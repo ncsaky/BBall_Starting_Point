@@ -579,3 +579,26 @@ body:is(.season-slideshow-open, .lottery-event-open) .ask-confirm-root { z-index
 body:is(.season-slideshow-open, .lottery-event-open) .command-overlay { z-index: 20850; }
 body:is(.season-slideshow-open, .lottery-event-open) #keySequence { z-index: 20851; }
 body #toast.toast { z-index: 21500; }
+
+/* The title slide that opens a preseason outlook: centred on the slide, your team's mark over the heading. */
+.ss-title-slide { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; }
+.ss-title-slide .ss-title-slide-logo { width: 150px; height: 150px; object-fit: contain; filter: drop-shadow(0 4px 14px rgba(0, 0, 0, .35)); }
+.ss-title-slide h2 { margin: 0; font-size: 56px; line-height: 1.05; letter-spacing: -.02em; font-weight: var(--gm-weight-bold); }
+.ss-title-slide p { margin: 0; font-size: 20px; color: var(--gm-ink-2, #a9b6c2); }
+
+/* Back and Next: the same buttons as the welcome slideshow's footer (progress.css), in place of the two arrows. */
+html body.unified-terminal-ui #seasonSlideshow .ss-actions :is(.ss-skip, .ss-back) {
+  height: 38px !important; padding: 0 var(--gm-space-4) !important; border-radius: var(--gm-radius-pill) !important;
+  background: var(--gm-glass-tile) !important; border: 1px solid rgba(255, 255, 255, .22) !important; box-shadow: none !important;
+  color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font) !important; cursor: pointer;
+}
+html body.unified-terminal-ui #seasonSlideshow .ss-actions :is(.ss-skip, .ss-back):hover:not(:disabled) { background: var(--gm-glass-tile-hover) !important; }
+html body.unified-terminal-ui #seasonSlideshow .ss-actions .ss-back:disabled { opacity: .4; cursor: default; }
+html body.unified-terminal-ui #seasonSlideshow .ss-actions .ss-next {
+  display: inline-flex !important; align-items: center; justify-content: center; min-width: 190px; height: 48px !important; padding: 0 26px !important;
+  border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-button) !important; border: 1px solid rgba(255, 255, 255, .36) !important; box-shadow: none !important;
+  color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-button)/1.15 var(--gm-font) !important; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--gm-motion-quick) var(--gm-ease);
+}
+html body.unified-terminal-ui #seasonSlideshow .ss-actions .ss-next:hover { background: var(--gm-glass-button-hover) !important; }
+html body.unified-terminal-ui #seasonSlideshow .ss-actions :is(.ss-skip, .ss-back, .ss-next):focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 2px; }

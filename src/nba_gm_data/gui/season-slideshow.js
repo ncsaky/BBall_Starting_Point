@@ -276,6 +276,13 @@
         <section class="ss-feature"><h4>Your cap for ${esc(cap.season)}</h4><dl class="ss-dl"><dt>Committed payroll</dt><dd>${money(cap.payroll_millions)}</dd><dt>Tax line</dt><dd>${money(cap.tax_line_millions)}</dd><dt>${Number(cap.tax_space_millions) < 0 ? "Over the tax by" : "Room under the tax"}</dt><dd>${money(Number(cap.tax_space_millions) < 0 ? -cap.tax_space_millions : cap.tax_space_millions)}</dd><dt>${Number(cap.hard_cap_space_millions) < 0 ? "Over the hard cap by" : "Hard cap room"}</dt><dd>${money(Number(cap.hard_cap_space_millions) < 0 ? -cap.hard_cap_space_millions : cap.hard_cap_space_millions)}</dd></dl></section></div>`;
     },
 
+    // The title slide that opens a preseason outlook: the season, your team, how many slides follow.
+    title(slide) {
+      return `<div class="ss-title-slide">${slide.logo ? logo(slide.logo, "ss-title-slide-logo") : ""}
+        <h2 id="ssTitle">${esc(slide.heading)}</h2>
+        <p>${esc(slide.season_label)}${slide.team_name ? ` · ${esc(slide.team_name)}` : ""}</p></div>`;
+    },
+
     // ---------------------------------------------------------------- outlook slides
     power(slide) {
       const change = (r) => r.change === null || r.change === undefined ? "—" : r.change > 0 ? `<span class="ss-up">▲${r.change}</span>` : r.change < 0 ? `<span class="ss-down">▼${-r.change}</span>` : "=";
@@ -592,17 +599,15 @@
       <article class="ss-card${reducedMotion() || !direction ? "" : direction > 0 ? " ss-enter-next" : " ss-enter-prev"}" role="dialog" aria-modal="true" aria-labelledby="ssTitle" tabindex="-1" data-slide="${attr(slide.key)}" data-kind="${attr(data.kind)}">
         <header class="game-tutorial-titlebar ss-titlebar"><span>${esc(data.label?.toUpperCase() || KIND_LABEL[data.kind] || "SEASON")} · ${esc(data.period || data.season)}</span><span aria-label="Slide ${index + 1} of ${slides.length}">${counter}</span></header>
         <div class="ss-content" aria-live="polite">
-          <div class="ss-title-row"><h2 id="ssTitle"${slide.logo ? ` class="ss-title-team" aria-label="${attr(slide.title || "")}"` : ""}>${slide.logo ? titleTeam(slide) : esc(slide.title || "")}</h2>
-            ${slide.note ? `<span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(slide.note)}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(slide.note)}</span></span>` : ""}</div>
+          ${slide.key === "title" ? "" : `<div class="ss-title-row"><h2 id="ssTitle"${slide.logo ? ` class="ss-title-team" aria-label="${attr(slide.title || "")}"` : ""}>${slide.logo ? titleTeam(slide) : esc(slide.title || "")}</h2>
+            ${slide.note ? `<span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(slide.note)}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(slide.note)}</span></span>` : ""}</div>`}
           <div class="ss-body">${slideBody(slide)}</div>
         </div>
         <footer class="game-tutorial-actions ss-actions">
-          <button type="button" class="game-tutorial-skip" data-ss-action="skip">${esc(data.skip_label || SKIP_LABEL[data.kind] || "Skip")}</button>
+          <button type="button" class="game-tutorial-skip ss-skip" data-ss-action="skip">${esc(data.skip_label || SKIP_LABEL[data.kind] || "Skip")}</button>
           <div class="ss-dots" aria-hidden="true">${slides.map((_, i) => `<i class="${i === index ? "on" : ""}"></i>`).join("")}</div>
-          <div class="game-tutorial-arrows">
-            <button type="button" class="game-tutorial-arrow" data-ss-action="previous" aria-label="Previous slide" title="Previous slide" ${index === 0 ? "disabled" : ""}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13 8H3M7 4L3 8l4 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <button type="button" class="game-tutorial-arrow" data-ss-action="next" aria-label="${last ? "Finish" : "Next slide"}" title="${last ? "Finish" : "Next slide"}">${last ? '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>'}</button>
-          </div>
+          <button type="button" class="ss-back" data-ss-action="previous" ${index === 0 ? "disabled" : ""}>Back</button>
+          <button type="button" class="ss-next" data-ss-action="next">${last ? "Finish" : "Next"}</button>
         </footer>
       </article>`;
     const powerTable = root.querySelector(".ss-power-rankings");
@@ -732,10 +737,20 @@
     if (!root.contains(event.target)) { event.preventDefault(); event.stopImmediatePropagation(); }
   }
 
+  // A preseason outlook opens on a title slide (the season, your team's mark and name); the game's own slides follow.
+  function withTitleSlide(data) {
+    if (data.kind !== "outlook" || data.slides?.[0]?.key === "title") return data;
+    const team = typeof userTeam === "function" ? userTeam() : "";
+    const name = team && typeof dashboardTeamName === "function" ? dashboardTeamName(team) : "";
+    const heading = KIND_TITLE.outlook;
+    return {...data, slides: [{key: "title", title: heading, heading, season_label: `${data.period || data.season} season`, logo: team || "", team_name: name && name !== team ? name : ""}, ...data.slides]};
+  }
+
   function present(data, {startAt = 0} = {}) {
     show.root ||= document.getElementById("seasonSlideshow");
     if (!show.root || !data || !(data.slides || []).length) return false;
-    show.data = data;
+    show.data = withTitleSlide(data);
+    data = show.data;
     show.index = Math.max(0, Math.min(startAt, data.slides.length - 1));
     show.returnFocus = document.activeElement;
     show.root.inert = false;

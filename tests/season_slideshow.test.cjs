@@ -174,3 +174,15 @@ test('pop-ups opened from the live sidebar sit above a slideshow and the slide i
   assert.match(source, /if \(!show\.open \|\| show\.suspended \|\| popupOpen\(\)\) return;/);
   assert.match(source, /show\.root\.inert = !modalRoot\.hidden/);
 });
+
+test('a preseason outlook opens on a title slide and uses the welcome\'s Back and Next buttons', () => {
+  assert.match(source, /function withTitleSlide\(data\)/);
+  assert.match(source, /data\.kind !== "outlook"/);
+  assert.match(source, /key: "title"/);
+  assert.match(source, /class="ss-back" data-ss-action="previous"/);
+  assert.match(source, /class="ss-next" data-ss-action="next">\$\{last \? "Finish" : "Next"\}/);
+  assert.doesNotMatch(source, /game-tutorial-arrow/, 'no arrow buttons');
+  assert.match(css, /\.ss-actions \.ss-next \{/);
+  const {RENDER} = load();
+  assert.match(RENDER.title({heading: 'Preseason Outlook', season_label: '2026-27 season', team_name: 'Thunder'}), /Preseason Outlook[\s\S]*2026-27 season · Thunder/);
+});
