@@ -27,7 +27,7 @@ Browser tests and focused tests pass; the lottery mark, hot-seat story and diffi
    Done with a small override file applied when the league loads, so the reviewed league file and its lock tests are
    untouched. New saves get the fix.
 
-## Question for the user: two birth dates not changed
+## Two birth dates kept (user, 2026-12-02: "Yes, keep them")
 
 | Player | Game | ESPN | Other sources |
 |---|---|---|---|
@@ -36,8 +36,8 @@ Browser tests and focused tests pass; the lottery mark, hot-seat story and diffi
 | Lindy Waters III (changed) | June 28, 1997 | July 28, 1997 | NBA official roster and Basketball-Reference say July 28 |
 | Michael Ajayi (changed) | June 23, 2003 | May 23, 2003 | NBA official roster says May 23 (July copy) and June 23 (October copy) |
 
-The earlier assets report called all four typos in the game's data; for the first two that does not hold. If you want
-ESPN's dates anyway, add two entries to `data/overrides/birthdates_2026_12_02.json`.
+The earlier assets report called all four typos in the game's data; for the first two that does not hold. The user
+chose to keep the game's dates for Edey and Hayes-Davis: nothing left to change.
 
 ## Checks
 - New or updated tests: `tests/lottery_event.test.cjs`, `tests/test_one_difficulty.py` (replaces
