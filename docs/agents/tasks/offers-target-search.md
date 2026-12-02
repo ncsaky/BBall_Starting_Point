@@ -1,9 +1,11 @@
 # OFFERS-TARGET-SEARCH: offers to the user's team from front-office targets
 
-Progress: 6/6 - done, at review
+Progress: 6/6 - merged into main 2026-12-02
 
 Owner: Claude (coordinator session, branch `claude/offers-target-search`, worktree `offers-search`, cut from
-`claude/merge-1202` at 80b652fa). Requested by the user 2026-12-02 ("Yes, start on 1") after the speed talk. Not merged.
+`claude/merge-1202` at 80b652fa). Requested by the user 2026-12-02 ("Yes, start on 1") after the speed talk. **Merged
+into main 2026-12-02** on the user's word ("Yes, merge it"); full suite on GitHub on the merged commit (20f34e76):
+3,460 Python tests and 77 browser files, 0 failures.
 
 **TL;DR**
 - **A trade-season month is about 20 seconds faster.** A January went from 88 s to 68 s on the laptop (23%), the
@@ -134,8 +136,7 @@ Ways to add realistic calls if wanted (not built):
 
 ## Resume state
 
-- Done; waiting for review and the merge decision. The branch sits on top of `claude/merge-1202`, which is not in
-  main yet, so it merges after that one.
+- Merged. Open question for the user's playtest: whether the inbox is too quiet near the deadline.
 - The old search can be removed once the new one has been played with (`NBA_GM_USER_OFFER_SEARCH=listed` and the
   listed-player loop in `simulate_ai_trades`).
 - Measurement helpers were kept out of the repo (session scratchpad). To repeat a comparison:
