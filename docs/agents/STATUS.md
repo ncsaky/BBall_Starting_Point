@@ -12,14 +12,20 @@ full detail; this page is the short version to come back to. Update it when a ch
   earlier stay on the first engine, so start a new save to play it. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
-## 1. Working right now
+## 1. Working right now (overnight Dec 1-2; plan `tasks/overnight-2026-12-02.md`)
 
 | What | State |
 |---|---|
-| Owner follow-ups: press conferences removed, meter relabelled, three GM start years, rare in-season firings with real tenures | Building (owner-followups) |
-| Stage 2: MVP vote (less team record and old reputation) and the injury count (about 40% too many) | Building (s2-mvp-injuries) |
-| Stage 2: the squeezed league (too few bad teams, too few blowouts) | Tracing the cause (s2-squeezed-league) |
-| Team fit, next steps (re-signing reads the tiers; each AI front office's strategy, wired into trades) | Built on its branch with you in the team fit chat; not merged yet |
+| Stage 2: MVP vote; injuries (already right) | Done, suite passed; merging overnight |
+| Trade talks part 3: you call AI teams, counter inside a talk | Done; merging overnight. Then: AI teams call back across days |
+| Owner follow-ups: press conferences out, meter relabelled, GM start years, in-season firings | Suite passed; eight-season checks running |
+| Stage 2: squeezed league (blowouts fixed) | Season checks running; then young players' minutes on bad teams |
+| Players as people part 5 (teammates), parts 6-7 (name as a place to play; AI teams' players) | Building |
+| Stage 2: made-up big men and later-season minutes; memory growth and Stage 2's own win forecast | Building |
+| Small bug batch (second-apron extension check, draft duplicate gap, 0.0% lottery reason, offer count, departure reasons, missing tests) | Building |
+| Beta helpers: difficulty on the start screen, "report a problem", save backups | Building |
+| Codex UI notes (your playtest on port 8770) | Waiting on your notes |
+| Team fit later steps | With you in its chat |
 
 ## 2. Waiting on you
 
