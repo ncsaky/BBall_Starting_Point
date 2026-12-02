@@ -94,10 +94,12 @@ function seasonTeamSignalsCard(dash) {
     ["Owner", morale.owner_confidence?.overall ?? morale.owner_confidence ?? 50],
     ["Fans", morale.fan_confidence?.overall ?? morale.fan_confidence ?? 50],
   ];
+  // PLAYERS-AS-PEOPLE slice 6: the team's name as a place to play (team_place), its word on hover.
+  if (dash.team_place) moraleRows.push(["Place to play", dash.team_place.value, `${dash.team_place.word}. ${teamPlaceTitle(dash.team_place)}`]);
   const factors = state.data.dashboardTrends?.four_factors || [];
   return [
     ["Team Signals", broad.map(([label, key, value, rank]) => seasonIdentityBar(label, key, value, rank, count)).join("")],
-    ["Morale", moraleRows.map(([label, value]) => seasonMoraleBar(label, value)).join("")],
+    ["Morale", moraleRows.map(([label, value, title]) => seasonMoraleBar(label, value, title)).join("")],
     ["Four Factors", factors.map((factor) => seasonFactorBar(factor)).join("") + (factors.length ? seasonFactorLegend() : "")],
   ].map(([title, body]) => `<section class="season-command-panel season-signal-card">${seasonPanelHeader(title)}<div class="season-identity-signals">${body}</div></section>`).join("");
 }
@@ -136,9 +138,9 @@ function seasonIdentityBar(label, key, value, rank, count) {
   </div>`;
 }
 
-function seasonMoraleBar(label, value) {
+function seasonMoraleBar(label, value, title = "") {
   const score = clampNumber(Number(value || 0), 0, 100);
-  return `<div class="season-signal-row"><span>${escapeHtml(label)}</span><i><b style="${performanceBarStyle(score)}"></b></i><strong>${score.toFixed(0)}</strong></div>`;
+  return `<div class="season-signal-row"${title ? ` title="${escapeAttr(title)}"` : ""}><span>${escapeHtml(label)}</span><i><b style="${performanceBarStyle(score)}"></b></i><strong>${score.toFixed(0)}</strong></div>`;
 }
 
 // Plain-language meaning of each of the four factors, shown on hover (the labels are the standard short names).

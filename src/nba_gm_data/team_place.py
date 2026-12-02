@@ -56,6 +56,7 @@ RE_SIGNED = {"star": 1.2, "rotation": 0.5}                   # a new deal with t
 HAPPY_SIGNING = 0.8                                          # contract talks ended happy (times his level)
 QUICK_TRADE = {"star": 3.0, "rotation": 1.5}                 # traded within QUICK_TRADE_DAYS of a new deal
 QUICK_TRADE_DAYS = 200
+TRADES_KEPT = 300
 
 FA_POINTS_AT_EXTREME = 6.5        # free-agent team score at 5 or 95 (about 5% of his asking salary)
 PATIENCE_PER_POINT = 0.15         # contract talks' starting patience per point from neutral
@@ -140,6 +141,11 @@ def note(book: dict[str, Any], team_id: str | None, delta: float, why: str, day:
 def _standing(save: Mapping[str, Any], player_id: str) -> str:
     from .player_people import expected_minutes, standing
     return standing(expected_minutes(save, player_id))
+
+
+def _expected(save: Mapping[str, Any], player_id: str) -> float:
+    from .player_people import expected_minutes
+    return float(expected_minutes(save, player_id) or 0.0)
 
 
 def _days(a: str, b: str) -> int:
@@ -230,6 +236,12 @@ def _deals(book: dict[str, Any], canonical: Mapping[str, Any], save: dict[str, A
                 deals[pid] = {"team": team_id, "mark": mark, "deal_on": day}
             continue
         # A new team. The same contract means he was traded (or claimed); a new one means he signed elsewhere.
+        if mark == before.get("mark") and before.get("team"):
+            # A trade: the record league_moods reads for a team that keeps selling.
+            trades = book.setdefault("trades", [])
+            trades.append({"date": day, "player_id": pid, "from": before.get("team"), "to": team_id,
+                           "expected": _expected(save, pid)})
+            del trades[:-TRADES_KEPT]
         if mark == before.get("mark") and before.get("deal_on") and _days(before["deal_on"], day) <= QUICK_TRADE_DAYS \
                 and rank in QUICK_TRADE:
             note(book, before.get("team"), -QUICK_TRADE[rank], f"traded {names.get(pid, 'a player')} soon after a new deal", day)

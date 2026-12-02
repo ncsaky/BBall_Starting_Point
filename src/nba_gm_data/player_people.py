@@ -457,7 +457,7 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
         if stage == "wants_out" and not row.get("public") and day >= str(row.get("deadline") or "9999"):
             row["public"] = True
             moves.append({"player_id": player_id, "team_id": team_id, "from": stage, "to": stage, "concern": row.get("voiced"),
-                          "public": True, "human": human, "date": day, "kind": "request_public"})
+                          "public": True, "human": human, "date": day, "kind": "request_public", "level": rank})
         # Coming down.
         calm_needed = WANTS_OUT_CALM if stage == "wants_out" else CALM
         if index > 0 and -gaps.get(row.get("concern") or concern, -99.0) >= calm_needed:
@@ -486,10 +486,17 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
         elif row["months"] >= VOICE_MONTHS[person["voice"]] and index < top:
             if index == 0 or gap >= DEEP:
                 target = index + 1
+        if target >= 3 and target > index:
+            # Franchise icons and LeBron James stop at a public complaint (league_moods.stage_cap; PLAYERS-AS-PEOPLE 7).
+            from .league_moods import stage_cap
+            cap = stage_cap(canonical, save, player, team_id, concern)
+            if cap is not None:
+                target = min(target, cap)
+                skipped = skipped and target > index + 1
         if target > index:
             candidates.append((gap + (100.0 if human and target == 3 else 0.0), {
                 "row": row, "player": player, "player_id": player_id, "team_id": team_id, "from": stage,
-                "to": STAGES[target], "concern": concern, "human": human, "skipped": skipped,
+                "to": STAGES[target], "concern": concern, "human": human, "skipped": skipped, "level": rank,
                 "coach": concern == "role" and rank == "star" and buy_in.get(team_id, 3.0) <= COACH_BUY_IN}))
     # The user's team: at most a couple of new words a month, the most pressing first; the rest wait a month.
     budget = NEW_WORDS_A_MONTH
@@ -508,7 +515,7 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
             row["deadline"] = _deadline_for(day)
         moves.append({"player_id": move["player_id"], "team_id": move["team_id"], "from": move["from"], "to": target,
                       "concern": voiced, "public": row["public"], "human": move["human"], "date": day,
-                      "kind": "skipped" if move["skipped"] else "up"})
+                      "kind": "skipped" if move["skipped"] else "up", "level": move["level"]})
     # What the user sees: an inbox line for every private word, news for every public one.
     names = {str(p.get("id")): p.get("name") or "A player" for p in canonical.get("players", []) or []}
     for move in moves:
@@ -619,15 +626,14 @@ TOXIC_DISCOUNT = 0.25
 
 
 def asked_out_marks(save: Mapping[str, Any]) -> dict[str, str]:
-    """{player_id: "public" | "toxic"} for the user's players who have asked out in public (copied into the league
-    view the trade AI reads, as canonical["people_asked_out"])."""
+    """{player_id: "public" | "toxic"} for players who have asked out in public, on every team (copied into the league
+    view the trade AI reads, as canonical["people_asked_out"]). The off switch quiets only the user's players."""
     from .save import human_controlled_team_ids
-    if not players_speak_up(save):
-        return {}
+    speak = players_speak_up(save)
     humans = set(human_controlled_team_ids(dict(save)))
     out = {}
     for pid, row in ((save.get(STORE_KEY) or {}).get("ladder") or {}).items():
-        if row.get("team_id") not in humans:
+        if row.get("team_id") in humans and not speak:
             continue
         if row.get("toxic") and row.get("stage") == "wants_out":
             out[pid] = "toxic"

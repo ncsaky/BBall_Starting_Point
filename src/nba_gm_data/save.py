@@ -2745,6 +2745,8 @@ def advance_save_day(
     refresh_expectations(people_league, save, target)
     prune_trade_pressure(people_league, save, target)
     monthly_moods(people_league, save, target)   # the month's mood check: complaints and trade requests
+    from .league_moods import ai_month
+    ai_month(people_league, save, target)   # AI front offices answer their players: the trade-pressure list, suspensions
     from .player_talks import promise_day as people_promise_day, request_month as people_request_month
     people_promise_day(people_league, save, target)   # promises made in a conversation: kept or broken
     people_request_month(people_league, save, target)   # trade requests: sit-outs and sulks, once a month
