@@ -39,3 +39,7 @@ Nothing is blocked on these; each says what was done in the meantime. Answer any
     what drives the slide; next suspects are drafted players' development and who ends up playing centre. (b) Fewer
     players reach 34+ minutes in later seasons; a "conditioning follows workload" change was tried and made it worse, so
     it's in the code but switched off. Start a chat on these?
+11. **Speed is over budget again (important).** The memory chat measured a simulated November on Stage 2 at about 50 s
+    in season one and about 95 s by season three on an Azure machine; the laptop is roughly a third faster (about 33 s
+    and 60 s), against your 10-20 s a month. Tonight's memory fix didn't change it. Start a speed chat (profile a
+    Stage 2 month in seasons one and three, cut the biggest costs without changing results, report before/after)?

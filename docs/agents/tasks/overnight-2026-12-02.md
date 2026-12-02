@@ -1,6 +1,6 @@
 # Overnight plan, Dec 1-2 (coordinator)
 
-Progress: 3/4 - nearly all merged; waiting on memory/forecast
+Progress: 4/4 - everything merged; morning questions written
 
 User, 2026-12-01 night: "continue working ... complete everything we discussed today to its fullest extent."
 Laptop: caffeinate 11 h, on AC power. Starting new chats is only possible on the user's own message, so everything
@@ -35,6 +35,9 @@ row merged, push `HEAD:main` and `HEAD:codex/immersive-franchise-journey`, remov
 checkout, archive the chat. Engine merges: check both scorecards are in the report.
 
 ## Resume state
+
+- ~05:00: memory/forecast merged (suite 3,392 pass). Every overnight chat merged; all archived except the memory chat
+  (archive next) and the stage2-default chat the user keeps open. 11 morning questions.
 
 - ~03:30: second merge df23b907 (ratings, people part 5, squeezed league, assets; suite 3,350 pass) and third merge
   cefca462/c0715e49 (people 6-7, big men; suite 3,392 pass). Memory/forecast (`claude/quirky-gates-160c4e`) held back:

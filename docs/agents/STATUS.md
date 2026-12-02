@@ -23,13 +23,13 @@ Merged overnight, in three combined merges (each with the full suite on GitHub, 
 - Players as people parts 5-7: teammate feuds, each team's name as a place to play, AI teams' players asking out.
 - Owner follow-ups: press conferences out, meter renamed Job Security (starts at 66), GM start years, in-season firings.
 - Beta helpers: difficulty on the start screen, "report a problem", save backups with restore.
+- Stage 2 memory: 3.5 GB at season four instead of 5.0; Stage 2's own win forecast (miss 6.9 -> 6.3 wins).
 - Small bug batch; Codex UI round 1; both UI passes on your playtest notes; arena photos without banners; 69 real
   headshots (Ben Simmons included).
 
-| Still going | State |
+| Still open | State |
 |---|---|
-| Stage 2 memory growth and its own win forecast | Code done, suite passes; waiting on the last season run before merging |
-| Made-up big men: one more comparison run | Merged; the chat adds a second seed's numbers to its report |
+| Speed: a Stage 2 month is about 33 s (season 1) to 60 s (season 3) on the laptop, over the 10-20 s budget | Question 11 in the morning list |
 | Codex UI round 2 | Waiting on your notes |
 | Team fit later steps | With you in its chat |
 
