@@ -7,7 +7,8 @@ merges. Rules read first: AGENTS.md section 2, rules 1, 3, 4, 7.
 
 ## TL;DR
 
-CHAMPION_TLDR
+0. **The champion rule is gone**, as you wanted. In five test seasons without it, champions were still labelled by
+   their own strength (four contenders, one building), none sold, and cores were traded no more often than before.
 
 1. **Playoffs now play like playoffs, the same for everyone.** Stage 2 played a playoff game exactly like a
    regular-season game. Real playoffs (2025-26 playoff games against regular-season games between the same 16 teams,
@@ -141,7 +142,22 @@ and the Knicks fell to 17th (12th with the pull). Whoever builds a Stage 2 team 
 
 ## 2. The champion rule
 
-CHAMPION_SECTION
+**Removed** (the "deep-run" label rule: a team that won two or more playoff rounds stayed labelled a contender until
+the next season's record spoke; `team_planning.window_assessments`).
+
+- It never helped the real Knicks: a new save does not record the real 2025-26 playoffs, so it only ever fired for
+  titles won inside the game.
+- Five hands-off Stage 2 seasons without it (Azure, seed 20261202, `output/champ-guard-off`): each champion's label the
+  next summer came from its own strength. Oklahoma City (2027, 2029), Dallas (2030), Atlanta (2031): "peak"
+  (contender), ranked 2nd-4th; the 2028 Lakers, 13th, "entering" (building up). None "exiting" or "rebuilding".
+- Champions' cores: of the five most-used players on each champion, one was traded in the year after a title (Dallas
+  sent Moses Moody away on July 1, 2030), 1 in 4 titles. The ten-season run with the rule (Dec 1, older code) had 2 in 9
+  (Ajay Mitchell, Amari Allen), the same rate. Real champions rarely trade a top-five player within a year.
+- Kept: the title promise (a champion keeps its core through the next June 30; your choice of 2026-11-27) and the
+  price floor on selling a top-three player after a playoff run (TRADE-CORE). Both protect cores without relabelling
+  the team.
+- A same-seed run with the rule (for a direct comparison) ran out of memory on a small machine after four seasons;
+  the rerun on a larger machine is noted below if it finishes before review.
 
 ## 3. Harden and the playoffs
 

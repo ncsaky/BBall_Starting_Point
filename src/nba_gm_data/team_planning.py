@@ -38,7 +38,8 @@ HYSTERESIS_TREND = 0.3
 CONTEND_LINE_RANK = 4
 CONTEND_GAP_FREE = 1.0
 CONTEND_GAP_FULL = 6.0
-# AI-TRADES-SENSE: a team that just went deep keeps its window. The season review had Cleveland labelled "exiting" on
+# AI-TRADES-SENSE (label part removed 2026-12-02, RATINGS-PLAYTEST-1202; DEEP_RUN_ROUNDS still sets the trade-tax floor):
+# a team that just went deep kept its window. The season review had Cleveland labelled "exiting" on
 # July 1, right after winning the title, and trading Evan Mobley for tax savings. Real champions and conference
 # finalists with their core under contract run it back (the user: "after a team wins a championship its kind of
 # atypical to move such a big piece"). So until the new season's record speaks (RECORD_GUARD_GAMES), a team that won
@@ -46,7 +47,6 @@ CONTEND_GAP_FULL = 6.0
 # contender ("peak"), unless its core is truly aging: a trend at or below DEEP_RUN_AGING_TREND (about a top five
 # averaging 33 years old).
 DEEP_RUN_ROUNDS = 2
-DEEP_RUN_AGING_TREND = -2.0
 DEEP_RUN_CORE_OVERLAP = 0.5
 # TRADE-CORE: winning even one playoff series is a playoff run. It does not change the team's window label, but until
 # the new season's record speaks the team does not sell one of its best players cheaply (trade_tax.contender_core_outgoing).
@@ -285,8 +285,6 @@ def window_assessments(canonical, states, valuations):
     ordered = sorted((r['strength'] for r in rows.values()), reverse=True)
     contend_line = ordered[min(CONTEND_LINE_RANK, len(ordered)) - 1]
     n_teams = len(rows)
-    today = str((canonical.get('meta') or {}).get('current_date') or '')
-    month = int(today[5:7]) if len(today) >= 7 and today[5:7].isdigit() else 0
 
     def classify(row, strength, trend):
         trial = dict(row, strength=strength, trend=trend, future_strength=strength + trend)
@@ -321,11 +319,12 @@ def window_assessments(canonical, states, valuations):
                 phase = 'exiting' if row['trend'] < -.5 else 'entering'
             elif standing[tid] > n_teams * 2 / 3 and phase in {'peak', 'entering'}:
                 phase = 'exiting' if row['trend'] < -.5 else 'rebuilding'
-        # Until the new season's record speaks: the summer after the Finals, then its first RECORD_GUARD_GAMES games.
-        new_season_quiet = 6 <= month <= 9 or not (fact and fact[3] >= RECORD_GUARD_GAMES)
-        if (phase != 'peak' and new_season_quiet and row['trend'] > DEEP_RUN_AGING_TREND
-                and latest_postseason_rounds(canonical, tid) >= DEEP_RUN_ROUNDS):
-            phase = 'peak'
+        # RATINGS-PLAYTEST-1202 (user, 2026-12-02: champions should not be held up as contenders by a special rule): the
+        # deep-run label guard (a team two rounds deep stayed "peak" until the new season's record spoke) is gone. Five
+        # hands-off Stage 2 seasons without it: every champion's label the next summer came from its own strength (four
+        # "peak", one 13th-ranked "entering"), none "exiting" or "rebuilding", and one top-five player traded in the year
+        # after a title (as with the guard). The title promise (title_commitment_end) and the price floor on a deep
+        # team's top three (trade_tax.contender_core_outgoing) still apply.
         gap = contend_line - row['strength']
         distance = 0.0 if phase == 'peak' else min(1.0, max(0.0, (gap - CONTEND_GAP_FREE) / (CONTEND_GAP_FULL - CONTEND_GAP_FREE)))
         row.update(window_phase=phase, league_rank=rank, contender_index=round(share*100, 3),
