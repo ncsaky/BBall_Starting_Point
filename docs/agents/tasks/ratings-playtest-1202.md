@@ -1,6 +1,6 @@
 # RATINGS-PLAYTEST-1202: the user's ratings notes from the Dec 1 playtest (Knicks, Harden, Magic, Porziņģis)
 
-Progress: 6/8 - playoff game done; waiting for the champion-rule runs on Azure
+Progress: 8/8 - done, ready for the coordinator's review
 
 Owner: Claude (side session, branch `claude/nifty-gates-6337cb`, worktree `nifty-gates-6337cb`). Coordinator reviews and
 merges. Rules read first: AGENTS.md section 2, rules 1, 3, 4, 7.
@@ -34,7 +34,10 @@ merges. Rules read first: AGENTS.md section 2, rules 1, 3, 4, 7.
    value made their team-strength estimate predict real 2025-26 results worse (correlation 0.79 -> 0.73), so I left
    it. By that estimate the Knicks are 14th; with an aging core (29-31) that reads as "exiting". In Stage 2 games
    they play like a top-10 team. Follow-up proposed: a team-strength estimate built on what Stage 2 actually plays.
-4. **Porziņģis:** the game cannot retire anyone under 35, so he returns next season. He is out for all of 2026-27 with
+4. **Checks:** full suite on GitHub Actions on commit 8a167151: 3,214 tests and 75 browser test files, 0 failures.
+   Both scorecards identical with the analysts' pull on and off; regular-season games identical with the playoff
+   settings (test).
+5. **Porziņģis:** the game cannot retire anyone under 35, so he returns next season. He is out for all of 2026-27 with
    an illness (real opening-night report). His rating (85.7, 11th) is a little above his per-minute evidence (19th to
    28th) and shows ability when healthy, as designed. The bigger issue: the AI's team-strength estimate counts him as
    healthy at 37 minutes, so Golden State reads as the league's 6th-best team. Proposed follow-up, not changed here.
@@ -248,13 +251,14 @@ Tests: `tests/test_stage2_playoffs.py`; Stage 2 test modules (102 tests) pass.
 2. Porziņģis: should a player out for a whole season with an illness and no return timeline be able to retire before
    35? Today nobody under 35 retires.
 
-## Resume state
+## Resume state (done)
 
-- [x] Worktree set up (.venv link; Basketball Index store and analyst lists linked from the main checkout, git-ignored;
-      injury history file copied, git-ignored).
-- [x] Facts from the game's data; probes of every player's rating against the evidence (scratch scripts in the session
-      scratchpad, not committed).
-- [x] Per-player playoff change (fef4788e) dropped at the user's request; league-wide playoff game instead (0ecdea4a).
-- [ ] Champion label rule: guard on / off runs on Azure (`output/champ-guard-on`, `output/champ-guard-off`, 5 seasons,
-      seed 20261202, Stage 2; started 2026-12-02 ~00:00, queued behind other chats' jobs).
-- [ ] Report, board row, full suite on GitHub Actions.
+- Commits on `claude/nifty-gates-6337cb`: fef4788e (per-player playoff change, reverted by 0ecdea4a), 0ecdea4a (league-wide
+  playoff game), 725e5977 (analysts' pull), 8a167151 (champion label rule removed), plus report/board commits.
+- Local only (git-ignored): `output/champ-guard-off` (1.4 GB, five Stage 2 seasons without the rule; delete after
+  review), `output/rp-cards-0/1` (scorecards), `output/gh-suite/ratings-playtest.md`; the same-seed run with the rule
+  (`champ-guard-on2`, Azure sweden) was still running at hand-over and lands in `output/champ-guard-on` if it finishes.
+  Analysis scripts are scratch (method above).
+- Not changed, proposed as follow-ups: a team-strength estimate built on what Stage 2 plays (and passing the ratings
+  model into the computer teams' roster views at the same time); counting players out for the whole season as
+  unavailable in that estimate (Golden State with Porziņģis).
