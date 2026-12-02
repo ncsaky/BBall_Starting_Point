@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the full test suite on GitHub Actions, split across 12 machines at once (standard library only).
+"""Run the full test suite on GitHub Actions, split across 8 machines at once (standard library only).
 
 Needs only `git push` to work (no GitHub login or API). It pushes your last COMMIT (uncommitted changes are not
 tested: commit first) to the branch ci/<name>; the workflow in .github/workflows/suite.yml runs every shard and pushes a
