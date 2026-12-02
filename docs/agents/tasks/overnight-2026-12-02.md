@@ -36,6 +36,11 @@ checkout, archive the chat. Engine merges: check both scorecards are in the repo
 
 ## Resume state
 
+- 00:20: Codex round 1 merged (6c8edd54; one stale table-style test updated). Disk fell to 7 GB (swap and new worktrees):
+  removed five merged worktrees whose only change was a local launch.json (reverent-poitras, zealous-sammet,
+  dreamy-goldwasser, owner-proof-script, coach-minutes-job-design): 14 GB free. Check disk on every wake-up; keep
+  `playtest-1201` (the user's game), `great-kalam` and `dreamy-yonath` (uncommitted code).
+
 - 23:50: user's bedtime playtest notes (`tasks/playtest-notes-1202.md`) split into four chats (ratings, two UI, assets);
   Codex round 1 merging. Free disk about 12 GB.
 
