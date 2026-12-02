@@ -165,3 +165,12 @@ test('preseason outlook taste pass: projected ranks, rows that fall in, your tea
   // An outlook stored before this change (no trade block) falls back to the biggest expiring deals.
   assert.match(RENDER.contracts({extensions: [], expiring: [{...player('Big Deal'), team: team('DEN'), salary_millions: 62.8}]}), /Biggest expiring deals[\s\S]*\$62\.8M/);
 });
+
+test('pop-ups opened from the live sidebar sit above a slideshow and the slide ignores their keys', () => {
+  assert.match(css, /body:is\(\.season-slideshow-open, \.lottery-event-open\) #modalRoot\.modal-root \{ z-index: 20800; \}/);
+  assert.match(css, /\.ask-confirm-root \{ z-index: 20900; \}/);
+  assert.match(css, /#toast\.toast \{ z-index: 21500; \}/);
+  assert.match(source, /function popupOpen\(\)/);
+  assert.match(source, /if \(!show\.open \|\| show\.suspended \|\| popupOpen\(\)\) return;/);
+  assert.match(source, /show\.root\.inert = !modalRoot\.hidden/);
+});

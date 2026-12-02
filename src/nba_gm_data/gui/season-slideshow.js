@@ -696,8 +696,15 @@
     window.dispatchEvent(new CustomEvent("season-slideshow-closed", {detail: {kind, season, completed}}));
   }
 
+  // A pop-up (Settings, Find a player, a confirm, the command palette) opened from the live sidebar sits above the slide
+  // (season-slideshow.css), so the slide must not take its keys or its focus while one is open.
+  function popupOpen() {
+    const modal = document.getElementById("modalRoot");
+    return Boolean((modal && !modal.hidden) || document.querySelector(".ask-confirm-root, .command-overlay"));
+  }
+
   function keydown(event) {
-    if (!show.open || show.suspended) return;
+    if (!show.open || show.suspended || popupOpen()) return;
     const root = show.root;
     if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); if (show.viewAll) { show.viewAll = null; return render(0); } return close(); }
     if (event.key === "ArrowRight") { event.preventDefault(); event.stopImmediatePropagation(); return move(1); }
@@ -729,6 +736,7 @@
     show.data = data;
     show.index = Math.max(0, Math.min(startAt, data.slides.length - 1));
     show.returnFocus = document.activeElement;
+    show.root.inert = false;
     show.open = true;
     setAppInert(true);
     document.body.classList.add("season-slideshow-open");
@@ -758,6 +766,8 @@
       if (name === "skip") close();
     });
     document.addEventListener("keydown", keydown, true);
+    const modalRoot = document.getElementById("modalRoot");
+    if (modalRoot) new MutationObserver(() => { show.root.inert = !modalRoot.hidden; }).observe(modalRoot, {attributes: true, attributeFilter: ["hidden"]});
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire); else wire();

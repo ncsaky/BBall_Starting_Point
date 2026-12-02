@@ -570,3 +570,12 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
 
 /* HALL-OF-FAME: the class of the summer, plaques side by side filling the slide (send-off.css draws them). */
 .ss-hall { display: grid; grid-template-columns: repeat(min(var(--ss-hall-count), 4), minmax(0, 340px)); justify-content: center; align-items: stretch; gap: var(--gm-space-5); height: 100%; box-sizing: border-box; padding: var(--gm-space-2) 0; }
+
+/* Layering (user, 2026-12-01: Settings opened behind the preseason outlook). The sidebar stays live under a slideshow, so
+   anything it opens (Settings, Find a player, a confirm, the command palette, a message) must sit above the slide, not
+   under it. The lottery event makes the whole app inert, but its own pop-ups still need to be on top. */
+body:is(.season-slideshow-open, .lottery-event-open) #modalRoot.modal-root { z-index: 20800; }
+body:is(.season-slideshow-open, .lottery-event-open) .ask-confirm-root { z-index: 20900; }
+body:is(.season-slideshow-open, .lottery-event-open) .command-overlay { z-index: 20850; }
+body:is(.season-slideshow-open, .lottery-event-open) #keySequence { z-index: 20851; }
+body #toast.toast { z-index: 21500; }
