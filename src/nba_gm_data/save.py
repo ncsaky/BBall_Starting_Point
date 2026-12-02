@@ -1615,7 +1615,9 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
     attach_trade_market(canonical, save)
     from .team_planning import franchise_icon_source
     canonical['_trade_planning_save'] = {
-        'meta': {'season': active_season}, 'state': dict(save.get('state') or {}),
+        # game_engine: Stage 2 saves rate team strength by what Stage 2 plays (team_strength.py, TEAM-STRENGTH-1202).
+        'meta': {'season': active_season, 'game_engine': (save.get('meta') or {}).get('game_engine')},
+        'state': dict(save.get('state') or {}),
         'season_schedules': save.get('season_schedules') or {},
         'team_plans': canonical['team_plans'], 'health_states': save.get('health_states') or [],
         'franchise_icons': franchise_icon_source(save),  # TEAM-FIT: icons an AI team won't trade
@@ -2481,7 +2483,8 @@ def advance_lifecycle_to(
     def planning_view(league: dict[str, Any]) -> dict[str, Any]:
         from .team_planning import franchise_icon_source
         return {
-            "meta": {"season": save_active_contract_season(save)},
+            "meta": {"season": save_active_contract_season(save),
+                     "game_engine": (save.get("meta") or {}).get("game_engine")},   # TEAM-STRENGTH-1202
             "state": dict(save.get("state") or {}),
             "season_schedules": save.get("season_schedules") or {},
             "team_plans": league["team_plans"],

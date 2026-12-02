@@ -67,11 +67,10 @@ def roster_projection(canonical, team_id, outgoing_ids=(), incoming_ids=()):
     trial['_players_by_id'] = {p['id']: p for p in kept}
     rotation = tx.strategic_rotation_view(trial, team_id)
     rotation = constrain_center_opportunity(canonical, rotation)
-    from .sim import team_feature_vector
     # When the center constraint left the chosen view untouched, its strength was just computed (same view, same team).
     strength = rotation.get('_strategic_contention')
     if strength is None:
-        strength = tx.contention_from_features(team_feature_vector(rotation, tx.team_by_id(canonical, team_id), include_spatial=False).features)
+        strength = tx.view_strength(rotation, tx.team_by_id(canonical, team_id) or {'id': team_id})
     result = {'strength': round(strength, 4), 'cuts': cuts,
               'rotation': {p['id']: p['minutes_projection'] for p in rotation['players']},
               'retained_ids': [p['id'] for p in kept]}
