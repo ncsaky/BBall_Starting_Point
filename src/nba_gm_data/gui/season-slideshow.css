@@ -366,6 +366,7 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 .ss-contracts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
 .ss-contracts-left { display: grid; gap: 16px; min-width: 0; }
 .ss-bar-list, .ss-bar-groups { list-style: none; margin: 0; padding: 0; }
+.ss-contracts :is(.ss-panel > .ss-bar-list, .ss-bar-group:last-child > .ss-bar-list) > .ss-bar-row:last-child { border-bottom: 0; }
 .ss-bar-group h5 { margin: 10px 0 2px; font-size: 11px; font-weight: var(--gm-weight-bold); color: #3e4d59; }
 .ss-bar-group:first-child h5 { margin-top: 0; }
 .ss-bar-row { display: grid; align-items: center; gap: 8px; min-height: 40px; background: #fff; border-bottom: 1px solid var(--g-row-line, #d5dde3); }
@@ -493,7 +494,8 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
 .ss-card:is([data-slide="continuity"], [data-slide="contracts"]) .ss-body { align-content: start; }
 .ss-card[data-slide="power"] .ss-body { display: flex; flex-direction: column; gap: 12px; overflow: clip; }
 .ss-power-rankings { flex: none; }
-#seasonSlideshow :is(.ss-power-rankings, .ss-leader-cat, .ss-panel-payroll) { padding-bottom: 0 !important; }
+#seasonSlideshow :is(.ss-power-rankings, .ss-leader-cat, .ss-panel-payroll),
+#seasonSlideshow .ss-contracts .ss-panel:has(.ss-bar-row) { padding-bottom: 0 !important; }
 /* Hidden rows belong to other pages. Let the panel frame finish the visible table. */
 #seasonSlideshow .ss-power-rankings tbody > tr:nth-last-child(1 of :not([hidden])) > td,
 #seasonSlideshow .ss-leader-cat .ss-table tbody > tr:last-child > td,
