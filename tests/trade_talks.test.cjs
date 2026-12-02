@@ -51,11 +51,15 @@ test('a buying opener names the want, shows the players and one ask per player',
   assert.match(html, /data-talk-move="ask_about" data-talk-player="u1"[^>]*>Ask about Murray</);
   assert.match(html, /data-talk-move="ask_about" data-talk-player="u2"[^>]*>Ask about Jones</);
   assert.match(html, />Send your best offer</);
-  assert.match(html, /data-talk-move="not_available" data-talk-all>None are available</);
+  // TRADE-TALKS-2: "not available" first asks to whom: this team only, or any team.
+  assert.match(html, /data-talk-choose data-talk-all>None are available</);
+  assert.match(html, /class="tt-moves tt-choice" hidden>/);
+  assert.match(html, /data-talk-move="not_available" data-talk-scope="team">NOP only</);
+  assert.match(html, /data-talk-move="not_available" data-talk-scope="league"[^>]*>Any team</);
   assert.doesNotMatch(html, /incoming-offer-package/);   // no full deal before you answer
 });
 
-test('an offer on the table shows the package and its moves; a final offer shows no ask and says so', () => {
+test('an offer on the table shows the package and its moves; after a final offer asking more is pressing', () => {
   const ctx = load();
   const talk = {...buyOpener.talk, stage: 'offer', final: false, asks_left: 1, moves: ['accept', 'ask_more', 'not_available', 'walk_away'],
     current: {proposal: {id: 'p', to_assets: [{id: 'a1'}]}, legality: {status: 'legal'}}};
@@ -67,9 +71,40 @@ test('an offer on the table shows the package and its moves; a final offer shows
   assert.match(html, /Near its best/);
   assert.doesNotMatch(html, /\d+ asks?/);                // no exact count of its patience
   html = ctx.TradeTalks.cardMarkup({proposal: {id: 'o1'}, talk: {...talk, final: true, asks_left: 0, respond_by: '2027-01-27',
-    moves: ['accept', 'not_available', 'walk_away']}}, 2);
+    moves: ['accept', 'ask_more', 'not_available', 'walk_away']}}, 2);
   assert.doesNotMatch(html, /Ask for more/);
+  assert.match(html, /class="tr-button is-risky" data-talk-move="ask_more"[^>]*>Press for more</);
   assert.match(html, /Final offer · by short\(2027-01-27\)/);
+});
+
+test('three-team, shopping and premium talks', () => {
+  const ctx = load();
+  const multi = {proposal: {id: 'm1'}, talk: {kind: 'multi', stage: 'opener', partner_abbrev: 'IND', subject_id: 'x1', options: [{id: 'x1', name: 'Bones Hyland'}],
+    thread: [{who: 'them', text: 'IND and MIN are putting together a three-team deal that needs you. Interested?'}], moves: ['ask_about', 'not_available', 'best_offer']}};
+  let html = ctx.TradeTalks.cardMarkup(multi, 0);
+  assert.match(html, /data-talk-player="x1"[^>]*>Hear the terms</);
+  assert.match(html, /data-talk-move="not_available"[^>]*>Not interested</);
+  assert.doesNotMatch(html, /tt-options/);               // no player tiles: the deal is three teams' legs
+  assert.doesNotMatch(html, /tt-choice/);
+  const shop = {proposal: {id: 's1'}, talk: {kind: 'sell', origin: 'shopping', decide_by: '2027-02-03', stage: 'opener', partner_abbrev: 'IND',
+    options: [{id: 'p1', name: 'Pascal Siakam'}], thread: [{who: 'them', text: 'IND is taking offers on Pascal Siakam.'}], moves: ['ask_about', 'not_available', 'best_offer']}};
+  html = ctx.TradeTalks.cardMarkup(shop, 1);
+  assert.match(html, /Taking offers · decides short\(2027-02-03\)/);
+  assert.match(html, />Hear the price</);
+  const premium = {proposal: {id: 'p'}, talk: {kind: 'buy', origin: 'premium', stage: 'opener', partner_abbrev: 'NOP', subject_id: 'u1',
+    options: [{id: 'u1', name: 'Jamal Murray'}], thread: [{who: 'them', text: "We know Jamal Murray is off the market."}], moves: ['ask_about', 'not_available', 'best_offer']}};
+  html = ctx.TradeTalks.cardMarkup(premium, 2);
+  assert.match(html, /Premium offer/);
+  assert.match(html, /data-talk-player="u1"[^>]*>Hear the offer</);
+  assert.doesNotMatch(html, /Send your best offer/);      // a premium offer is already its best
+});
+
+test('the off-the-market list sits above the cards with a Put back button', async () => {
+  const ctx = load({answer: {status: 'back_on_market', offers: {offer_count: 0, offers: [], off_market: []}}});
+  assert.equal(ctx.TradeTalks.offMarketMarkup([]), '');
+  const html = ctx.TradeTalks.offMarketMarkup([{player_id: 'u1', name: 'Jamal Murray', until: '2027-07-01'}]);
+  assert.match(html, /Off the market/);
+  assert.match(html, /Jamal Murray<button type="button" class="tr-text-button" data-off-market-back="u1">Put back</);
 });
 
 test('selling talks use their own words', () => {
@@ -95,8 +130,8 @@ test('older lines fold away behind Earlier', () => {
 test('a move sends one trade_talk action and redraws the inbox from the answer', async () => {
   const ctx = load({answer: {status: 'over', talk: {thread: [{who: 'them', text: "Understood. We won't ask again for a while."}]},
     offers: {offer_count: 0, offers: []}}});
-  await ctx.TradeTalks.send(buyOpener, 'not_available', {all: true});
-  assert.deepEqual(JSON.parse(JSON.stringify(ctx.calls)), [['trade_talk', {save_name: 's1', proposal_id: 'o1', move: 'not_available', all: true}]]);
+  await ctx.TradeTalks.send(buyOpener, 'not_available', {all: true, scope: 'league'});
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.calls)), [['trade_talk', {save_name: 's1', proposal_id: 'o1', move: 'not_available', all: true, scope: 'league'}]]);
   assert.equal(ctx.state.data.dashboardOffers.offer_count, 0);
   assert.equal(ctx.state.modal.body, 'inbox:0');
   assert.equal(ctx.rendered, 1);

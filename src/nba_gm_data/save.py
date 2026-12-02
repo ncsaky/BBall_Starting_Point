@@ -6815,7 +6815,8 @@ def late_deadline_user_offers(canonical: dict[str, Any], save: dict[str, Any], t
         if len(offers) >= LATE_USER_OFFERS:
             break
     if offers:
-        queue_user_trade_offers(save, offers, target)
+        from .transactions import with_transaction_context
+        queue_user_trade_offers(save, offers, target, active_fn=lambda: with_transaction_context(active))
     save.setdefault("processed_hidden_ai_actions", []).append({
         "id": stable_id("ai_action", "trades_late_user", target, seed), "date": target,
         "action_type": "trade_market_review", "status": "reviewed", "late_pass": True,
@@ -6946,7 +6947,9 @@ def queue_ai_recommendations(
             # Trade step 4: AI teams may offer the user's team picks to take salary in a deal they almost made.
             user_offers += (payload.get('user_absorber_offers') or [])[:max(0, market['offer_slots'] - len(user_offers))]
             if user_offers:
-                queue_user_trade_offers(save, user_offers, through_date)
+                from .transactions import with_transaction_context
+                queue_user_trade_offers(save, user_offers, through_date,
+                                        active_fn=lambda: with_transaction_context(canonical))
             eligible = [
                 proposal for proposal in legal_accepted
                 if not human_team_ids.intersection(trade_team_ids(proposal))
@@ -6963,6 +6966,16 @@ def queue_ai_recommendations(
             payload["proposal_count"] = len(payload["proposals"])
             # TRADE-FOLLOWUPS: only the deals the review executes today are recorded as agreed.
             apply_market_updates(save, payload.get('market_updates'), canonical, chosen=chosen_market_keys(chosen))
+            # TRADE-TALKS-2: a team that starts shopping a player calls the user about him; a team that really
+            # wants a player the user took off the market may call with a premium (checked every two weeks).
+            from .trade_talks import open_shopping_talks, premium_calls
+            from .transactions import with_transaction_context
+            open_shopping_talks(save, through_date, {v.get('player_id'): float(v.get('player_value') or 0.0)
+                                                     for v in canonical.get('player_asset_valuations') or []})
+            premium = premium_calls(lambda: with_transaction_context(canonical), save,
+                                    (save.get("meta") or {}).get("user_team_id"), through_date)
+            if premium:
+                queue_user_trade_offers(save, premium, through_date)
             if not payload["proposals"]:
                 save.setdefault('processed_hidden_ai_actions', []).append({
                     'id': action_id, 'date': through_date, 'action_type': 'trade_market_review',
@@ -7012,7 +7025,10 @@ def queue_ai_recommendations(
                 }
             )
 
-def queue_user_trade_offers(save: dict[str, Any], offers: list[dict[str, Any]], date_value: str) -> None:
+def queue_user_trade_offers(save: dict[str, Any], offers: list[dict[str, Any]], date_value: str, *,
+                            active_fn=None) -> None:
+    """``active_fn``: builds the league, only when an offer asks for a player the user took off the market league-wide
+    (TRADE-TALKS-2: it may come back as a premium offer). Without it such offers are dropped."""
     from .transactions import trade_offer_fingerprint
     from .trade_market import user_offer_terms
 
@@ -7030,14 +7046,20 @@ def queue_user_trade_offers(save: dict[str, Any], offers: list[dict[str, Any]], 
     from .contract_talks import promise_warnings
     promises_live = bool(save.get("contract_talks"))
     # TRADE-TALKS: a team you told a player is not available stops asking about him for a while.
-    from .trade_talks import offer_remembered, prune_memory
+    from .trade_talks import offer_remembered, prune_memory, screen_off_market, partner_id
+    from .trade_standing import call_passes
     prune_memory(save, date_value)
     user_id = (save.get("meta") or {}).get("user_team_id")
+    if active_fn is not None:
+        offers = screen_off_market(active_fn, save, offers, user_id, date_value)
     for offer in offers:
         proposal_id = (offer.get("proposal") or {}).get("id") or offer.get("id")
         if not proposal_id or proposal_id in existing:
             continue
         if offer_remembered(save, offer, date_value):
+            continue
+        # TRADE-TALKS-2: a GM you have pressed too hard calls less often.
+        if not call_passes(save, offer, partner_id(offer, user_id), date_value):
             continue
         fingerprint = trade_offer_fingerprint(offer)
         previous = pending_by_fingerprint.get(fingerprint)

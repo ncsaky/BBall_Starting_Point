@@ -1,0 +1,114 @@
+name: Full test suite (push a ci/ branch)
+
+# Trigger: push any branch named ci/<name> (scripts/gh_suite.py does it). Results: a small file pushed to the branch
+# ci-results/<name> (read it with git fetch; no GitHub API needed). See docs/agents/tasks/gh-actions-suite.md.
+on:
+  push:
+    branches: ['ci/**']
+
+permissions:
+  contents: write      # the last job pushes ci-results/<name>
+  actions: read        # and reads this run's job times to count minutes
+
+concurrency:
+  group: suite-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SHARDS: '8'       # keep equal to the number of entries in the matrix below
+  PYTHON_VERSION: '3.14'
+
+jobs:
+  shard:
+    name: shard ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Run this machine's share of the tests
+        id: run
+        continue-on-error: true
+        run: |
+          date +%s > shard-started.txt
+          if [[ "$GITHUB_REF_NAME" == ci/smoke* ]]; then
+            # A cheap wiring check (branch ci/smoke...): two tiny modules instead of the whole suite.
+            python scripts/run_tests_parallel.py tests.test_absence_fill tests.test_app_icon --workers 2 --out output/shard
+          else
+            python scripts/run_tests_parallel.py --all --shard ${{ matrix.shard }}/${{ env.SHARDS }} --workers 2 --out output/shard
+          fi
+      - name: Collect the result
+        if: always()
+        run: python scripts/ci_collect.py shard --logs output/shard --name shard-${{ matrix.shard }} --out ci-out --started shard-started.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-shard-${{ matrix.shard }}
+          path: ci-out/
+          retention-days: 2
+
+  browser:
+    name: browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run the .test.cjs files
+        run: |
+          date +%s > shard-started.txt
+          python scripts/ci_collect.py js --out ci-out --name browser --started shard-started.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-browser
+          path: ci-out/
+          retention-days: 2
+
+  report:
+    name: results
+    needs: [shard, browser]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          path: ci-in
+      - name: Write and push ci-results/<name>
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/ci_collect.py report --in ci-in --out ci-results-out --expected-shards "$SHARDS" \
+            --sha "$GITHUB_SHA" --ref "$GITHUB_REF_NAME" --run-id "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+          name="${GITHUB_REF_NAME#ci/}"
+          git config user.name "suite-bot"
+          git config user.email "suite-bot@users.noreply.github.com"
+          git checkout --orphan results-tmp
+          git rm -rf --quiet . || true
+          cp ci-results-out/* .
+          git add results.json results.md module_seconds.json
+          git commit --quiet -m "Suite results for ${GITHUB_SHA}"
+          git push --force origin "HEAD:refs/heads/ci-results/${name}"
