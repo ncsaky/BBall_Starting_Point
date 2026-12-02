@@ -11,12 +11,13 @@ Owner: Claude (side session, branch `claude/wizardly-mclean-ebfb3d`). Do not mer
   crashed the glass on .44 of chances against .58 for real bigs of the same ability. A per-position correction moves
   what made-up players are good at to real players' shape (overall level unchanged): crashing .44 -> .49, rim
   protection 56 -> 65 (real 71), guards' shooting and rim protection within a point or two of real.
-- **But the league numbers barely move in seven seasons:** offensive-rebound share 25.4% before, 25.3% after (seed B,
-  seasons 2-7; real 26.0%). Free throws per shot .272 -> .279 (real .264). Within the noise of one seed.
+- **But the league numbers do not move in seven seasons, on either seed:** offensive-rebound share 25.4% -> 25.3%
+  (seed B) and 25.2% -> 25.3% (seed A), seasons 2-7 (real 26.0%); the slide from season one is the same before and
+  after, so the made-up bigs' entry profile is not what drives it. Free throws per shot .272 -> .279 and .273 -> .275.
 - **Cause 2 (fewer 34+ minute players) found, fix built but switched off:** it is not second options losing roles;
   made-up team leaders have about 2 points less conditioning than real leaders (real players' conditioning is
   estimated from their real minutes) and play a minute less. "Conditioning follows workload" (user-approved) is built
-  and tested, but in the season check it did not help (34+ players 17.7 -> 14.3 a season, seed B), so it ships off
+  and tested, but in the season check it did not help (34+ players 17.7 -> 14.3 and 14.7 -> 13.7 a season), so it ships off
   (`ratings_model.WORKLOAD_CONDITIONING = False`).
 - Both scorecards byte-identical (they replay last season with real rosters). No real player's rating changed.
 
