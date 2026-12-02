@@ -130,7 +130,7 @@
 }
 .ss-table td { border-bottom: 1px solid var(--house-rule, #d5dde3); padding: 3px 6px; vertical-align: middle; text-align: center; }
 .ss-table tbody tr:nth-child(even) td { background: var(--house-row-alt, #eef1f3); }
-.ss-table tbody tr:hover td { background: var(--house-row-hover, #dce8f2); }
+.ss-table:not(:where(.ss-power-rankings .ss-table)) tbody tr:hover td { background: var(--house-row-hover, #dce8f2); }
 .ss-table .ss-num { text-align: center; font-variant-numeric: tabular-nums; }
 .ss-table :is(th, td):is(.ss-left, .ss-player-col) { text-align: left; }
 .ss-table td.ss-player-col { padding-top: 0; padding-bottom: 0; vertical-align: bottom; }
@@ -489,6 +489,10 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
 .ss-card[data-slide="continuity"] .ss-body { align-content: start; }
 .ss-card[data-slide="power"] .ss-body { display: flex; flex-direction: column; gap: 12px; overflow: clip; }
 .ss-power-rankings { flex: none; }
+.ss-power-rankings tbody {
+  --g-hover: transparent;
+  --table-row-hover: transparent;
+}
 .ss-power-rankings .ss-table.ss-fixed th { white-space: normal; overflow-wrap: anywhere; }
 .ss-power-pager { display: flex; flex: none; justify-content: center; align-items: center; gap: 12px; margin-top: auto; }
 .ss-power-pager button:disabled { opacity: .45; cursor: default; }
