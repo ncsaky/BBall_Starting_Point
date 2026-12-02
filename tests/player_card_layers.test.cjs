@@ -80,6 +80,15 @@ test('the ratings page is four sub-pages: Offense, Defense, Physical, Tendencies
   assert.ok(/aria-selected="true"[^>]*><span class="pages-tab-text" data-text="Tendencies"/.test(tendencies));
 });
 
+test('defense and rebounding each have their own column', () => {
+  const groups = [...profile.layers[0].groups,
+    {name: 'Defense', entries: [grade('D1', 'Containment', 50), grade('D2', 'Interception', 55)]},
+    {name: 'Rebounding', entries: [grade('R1', 'Box out', 60)]}];
+  const layers = [{...profile.layers[0], groups}, ...profile.layers.slice(1)];
+  const html = runtime().inputsProfilePage({...profile, layers}, 'defense');
+  assert.match(html, /pc4-sub-defense[\s\S]*?<div class="pc4-grid"><div><div class="pc4-group[\s\S]*?Containment[\s\S]*?Interception[\s\S]*?<\/div><\/div><div><div class="pc4-group[\s\S]*?Box out/);
+});
+
 test('every tab bar reserves the bold width so the bar never changes width when the chosen tab changes (user, 2026-12-01)', () => {
   const css = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/full-pages.css'), 'utf8');
   assert.match(css, /\.pages-tab-text::after \{[^}]*content: attr\(data-text\)[^}]*visibility: hidden[^}]*font-weight: var\(--gm-weight-bold\)/);

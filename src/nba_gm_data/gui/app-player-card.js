@@ -662,7 +662,7 @@ function inputsProfilePage(profile, chosen = globalThis.state?.pc4Page) {
     </div>
     <div class="pc4-pages">
       ${sub("offense", `<div class="pc4-grid"><div>${some(["Shooting", "Finishing"])}</div><div>${some(["Creation & handle", "Post", "Off-ball & screens"])}${extra.map(group => pc4Group(group, coach)).join("")}</div></div>${passing ? `<div class="pc4-pass-band">${passing}</div>` : ""}`)}
-      ${sub("defense", `<div class="pc4-grid pc4-flow">${some(["Defense", "Rebounding"])}</div>`)}
+      ${sub("defense", `<div class="pc4-grid"><div>${some(["Defense"])}</div><div>${some(["Rebounding"])}</div></div>`)}
       ${sub("physical", `<div class="pc4-grid"><section class="pc4-layer"><header><h2>${escapeHtml(physical.title)}<i class="pc4-info" tabindex="0" title="${tip(physical)}" aria-label="${tip(physical)}">i</i></h2></header><div class="pc4-body">${physical.groups.map(group => pc4Group({ ...group, note: "" }, coach).replace(/<h4>.*?<\/h4>/, "")).join("")}</div></section>${pc4CoachLayer(profile)}</div>`)}
       ${sub("tendencies", `<div class="pc4-grid pc4-tend">${tendencies.groups.map(group => pc4Group(group, coach)).join("")}</div>`)}
     </div></div>`;
