@@ -108,6 +108,72 @@ def _shift_three_share(record: Mapping[str, Any], shift: float) -> dict[str, Any
     new = {k: round((moved * total) if k == "three" else float(v) * scale, 8) for k, v in probs.items()}
     return {**record, "value": {**value, "rows": [{**rows[0], "probabilities": new}, *rows[1:]]}}
 
+
+# Conditioning follows workload (S2-BIGS-MINUTES, 2026-12-01; Stage 2 saves, players drafted from 2027 on: made-up
+# players and real college prospects; see save.apply_stage2_workload_conditioning). Real players' conditioning (P11) and
+# recovery (P12) were estimated with their real minutes per game as evidence (input_estimator's 'workload' signal), so
+# real heavy-minute players keep long stints in the game. A drafted player takes the conditioning of real players at his
+# draft-day ability (who average
+# MADE_UP_TYPICAL_MPG) and kept it when he became his team's leader: in two ten-season runs made-up team leaders had
+# conditioning 58.3 against 60.4 for real team leaders and played 33.2 minutes against 34.2, so fewer players reached
+# 34+ minutes as the league turned over. Measured on the 138 real players with 30+ games in 2025-26 (inputs file and
+# data/calibration/nba_2025_26_targets.json), holding ability equal:
+#   P11 = 45.2 + .133 x ability + 8.36 x tanh((mpg - 24) / 14),  P12 = 47.7 + .079 x ability + 4.59 x tanh(...),
+#   mpg = -3.8 + .541 x ability.
+# So after each season a made-up player's conditioning and recovery move by those amounts times the change in the
+# workload signal between his own minutes (last season with 20+ games) and the typical minutes at his ability. No NBA
+# veteran's ratings change (their conditioning already carries their real minutes). Feedback (more minutes, more conditioning, longer stints) is damped: about .4 of a conditioning point
+# per minute, and a conditioning point is worth about half a minute.
+# Off until a season check shows it helps: in the first ten-season comparison (seed B, seasons 2-7, together with the
+# made-up profile correction) players at 34+ minutes went 17.7 -> 14.3 a season and made-up team leaders did not gain
+# minutes (S2-BIGS-MINUTES report). save.apply_stage2_workload_conditioning reads it; the season-end record is kept.
+WORKLOAD_CONDITIONING = False
+WORKLOAD_KEY = "P11.workload"          # input_deltas key: change in the workload signal (dimensionless)
+CONDITIONING_PER_WORKLOAD = 8.36       # P11 grade points per unit of the workload signal
+RECOVERY_PER_WORKLOAD = 4.59           # P12 grade points per unit
+MADE_UP_TYPICAL_MPG = (-3.8, 0.541)    # typical minutes per game of real players at an ability: a + b x ability
+WORKLOAD_MIN_GAMES = 20
+
+
+def workload_signal(minutes_per_game: float) -> float:
+    """The estimator's workload evidence for conditioning (input_estimator: tanh((mpg - 24) / 14))."""
+    return math.tanh((float(minutes_per_game) - 24.0) / 14.0)
+
+
+def workload_shift(ability: float, games: float, minutes: float) -> float:
+    """Change in the workload signal for a made-up player at `ability` who played `minutes` in `games` games."""
+    if float(games or 0) < WORKLOAD_MIN_GAMES or float(minutes or 0) <= 0:
+        return 0.0
+    a, b = MADE_UP_TYPICAL_MPG
+    return round(workload_signal(float(minutes) / float(games)) - workload_signal(a + b * float(ability)), 6)
+
+
+def _shift_grade(input_id: str, record: Mapping[str, Any] | None, delta: float) -> dict[str, Any] | None:
+    field = _grade_field(input_id, record)
+    if not field or not delta:
+        return None
+    if field == "grade":
+        return {**record, "value": {**record["value"], "grade": round(max(0.0, float(record["value"]["grade"]) + delta), 3)}}
+    display = record["value"]["display_grade"]
+    moved = {**display, "grade": round(max(0.0, float(display["grade"]) + delta), 3)}
+    return {**record, "value": {**record["value"], "display_grade": moved}}
+
+
+def apply_workload_conditioning(canonical: dict[str, Any], shifts: Mapping[str, float]) -> list[str]:
+    """Set each made-up player's workload shift (workload_shift) and return the players it changed. Like the three-share
+    aging, it is set, not added, each time the league is rebuilt from the save; the caller derives the traits."""
+    model = canonical.get(MODEL_KEY)
+    if not model:
+        return []
+    touched = []
+    for pid, shift in shifts.items():
+        current = (model["input_deltas"].get(pid) or {}).get(WORKLOAD_KEY, 0.0)
+        if shift == current or _player_base_inputs(model, pid) is None:
+            continue
+        model["input_deltas"].setdefault(pid, {})[WORKLOAD_KEY] = shift
+        touched.append(pid)
+    return touched
+
 # Large, immutable tables live here, not inside the canonical dict, because parts of the game deep-copy
 # the active universe; the canonical only carries small cache keys plus developed players' inputs.
 _INPUT_CACHE: dict[str, dict[str, dict[str, Any]]] = {}
@@ -461,6 +527,12 @@ def apply_input_deltas(inputs: Mapping[str, Any], deltas: Mapping[str, float]) -
             moved_record = _shift_three_share(out.get("T02"), float(delta)) if delta else None
             if moved_record is not None:
                 out["T02"] = moved_record
+            continue
+        if input_id == WORKLOAD_KEY:
+            for target, per_unit in (("P11", CONDITIONING_PER_WORKLOAD), ("P12", RECOVERY_PER_WORKLOAD)):
+                moved_record = _shift_grade(target, out.get(target), per_unit * float(delta or 0.0))
+                if moved_record is not None:
+                    out[target] = moved_record
             continue
         record = out.get(input_id)
         if input_id == "T08" and delta and isinstance((record or {}).get("value"), dict) and "probability" in record["value"]:

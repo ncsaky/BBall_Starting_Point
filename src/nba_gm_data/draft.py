@@ -1566,7 +1566,17 @@ def rookie_trait_records(player: dict[str, Any], prospect: dict[str, Any], draft
     potential = maybe_float(prospect.get("potential")) or current
     archetype = str(prospect.get("archetype") or player.get("primary_off_role") or "")
     new_model = talent_modeled(player) or talent_modeled(prospect)
-    values = nba_trait_values_from_prospect(prospect_values, current, potential, str(player.get("position") or ""), archetype, talent_model=new_model)
+    origin = prospect_origin(prospect, player)
+    values = nba_trait_values_from_prospect(prospect_values, current, potential, str(player.get("position") or ""), archetype,
+                                            talent_model=new_model, origin=origin)
+    # Growth room (career capacity) keeps the profile before the position correction: the correction decides which
+    # real players a made-up player resembles, not how far each trait can grow (with it, made-up picks 11-30 left the
+    # league by year four half as often as real picks do).
+    shape = position_shape(origin, str(player.get("position") or "")) if new_model else {}
+
+    def growth_base(trait_key: str, value: float) -> float:
+        return value - shape.get(trait_key, 0.0)
+
     return [
         {
             "id": stable_id("generated_trait", player["id"], trait_key),
@@ -1584,8 +1594,8 @@ def rookie_trait_records(player: dict[str, Any], prospect: dict[str, Any], draft
                 "prospect_potential": round(potential, 2),
                 "prospect_archetype": archetype,
                 **({"career_capacity": career_trait_profile(
-                    clamp(value, 5, 95), current, potential,
-                    .55 + (value - (current + 5)) / 35
+                    clamp(growth_base(trait_key, value), 5, 95), current, potential,
+                    .55 + (growth_base(trait_key, value) - (current + 5)) / 35
                     + (prospect_values.get("motor", 50) + prospect_values.get("feel", 50) - 100) / 200,
                 )} if new_model else {}),
             },
@@ -1594,7 +1604,8 @@ def rookie_trait_records(player: dict[str, Any], prospect: dict[str, Any], draft
     ]
 
 
-def nba_trait_values_from_prospect(values: dict[str, float], current: float, potential: float, position: str, archetype: str, *, talent_model: bool = False) -> dict[str, float]:
+def nba_trait_values_from_prospect(values: dict[str, float], current: float, potential: float, position: str, archetype: str, *, talent_model: bool = False,
+                                   origin: str = "generated") -> dict[str, float]:
     def v(key: str, default: float = 50.0) -> float:
         return float(values.get(key, default))
 
@@ -1672,7 +1683,75 @@ def nba_trait_values_from_prospect(values: dict[str, float], current: float, pot
             ready_skills = set(output) - {"rim_deterrence", "offensive_rebounding"}
         output = {key: value + (readiness_gain if key in ready_skills and value >= 35 else 0)
                   for key, value in output.items()}
+        shape = position_shape(origin, position)
+        output = {key: value + shape.get(key, 0.0) for key, value in output.items()}
     return output
+
+
+REAL_PROSPECT_SOURCE_IDS = frozenset({real_prospect_data.SOURCE_ID, real_prospect_data.SCOUTING_SOURCE_ID})
+
+
+def prospect_origin(*records: dict[str, Any] | None) -> str:
+    """'real_prospect' for a real college or international prospect (2027-2029 classes), else 'generated'."""
+    for record in records:
+        if record and REAL_PROSPECT_SOURCE_IDS & set(record.get("source_ids") or ()):
+            return "real_prospect"
+    return "generated"
+
+
+def position_shape(origin: str, position: str) -> dict[str, float]:
+    return (PROSPECT_POSITION_SHAPE.get(origin) or {}).get(generated_position_family(position)) or {}
+
+
+def generated_position_family(position: str) -> str:
+    """Guard, wing or big, as input_estimator._position groups real players (PF is a wing; PF/C and C are bigs)."""
+    pos = str(position or "")
+    if pos in ("C", "PF/C", "C/PF"):
+        return "big"
+    if pos in ("PG", "SG", "PG/SG", "SG/PG", "G"):
+        return "guard"
+    return "wing"
+
+
+# S2-BIGS-MINUTES (2026-12-01): the converted profile above had the wrong shape by position. Made-up big men's offensive
+# rebounding sat 14 points above their ability against 30 for real bigs and rim deterrence 14 against 33, with their
+# handle 16 below; guards' rim deterrence sat 24 below against about level for real guards, and guards' and wings'
+# shooting range 2 to 6 above against 10 to 11. A made-up player's inputs come from the real players nearest him in
+# ability, position and this profile, so made-up bigs took the crashing, rebounding and rim protection of real players
+# who do far less of it (crash habit .39-.46 against real bigs' .53-.58 at the same ability), and the league's
+# offensive-rebound share slid as they took over. Per origin, position family and trait: real NBA players' offset from
+# their own mean profile minus made-up prospects' (scripts/fit_generated_position_shape.py: the top 60 of twenty
+# generated classes, 2030-34 x four seeds; real prospects are left out, see below). Each row sums to zero, so a
+# prospect's overall level is unchanged: only what he is good at moves, toward real players of his position. Stamina
+# is left as generated: it sets conditioning, which for real players is measured from their own minutes, and lowering
+# it to real players' shape would shorten made-up players' stints (see the fit script and the S2-BIGS-MINUTES report).
+# Severe
+# holes then come at the real rate (a trait below 25 in 10% of made-up players, as among real players of the same
+# ability; 36% before). Lifting bigs' whole profile as well (it sits about 4 points under made-up guards' and wings')
+# matched their skill grades to real bigs' but pushed made-up picks 11-30 past the real draft-outcome bands, so it is
+# left out. The prospect values (the scouting card) do not change, and growth room keeps the uncorrected profile
+# (rookie_trait_records).
+PROSPECT_POSITION_SHAPE: dict[str, dict[str, dict[str, float]]] = {
+    "generated": {
+        "guard": {"defensive_effort": 0.9, "foot_speed_lateral_agility": -1.1, "handle_pressure": -3.2,
+                  "offensive_rebounding": -4.4, "passing_reads": -1.9, "playoff_translation": -6.1, "portability": -1.3,
+                  "release_speed": 5.4, "rim_deterrence": 19.8, "rim_pressure": -1.9, "scheme_iq": -6.0,
+                  "screen_navigation": 0.6, "shooting_range": 7.7, "shot_versatility": -8.6},
+        "wing": {"defensive_effort": 0.5, "foot_speed_lateral_agility": 2.5, "handle_pressure": -1.4,
+                 "offensive_rebounding": 5.8, "passing_reads": -2.0, "playoff_translation": -3.2, "portability": -1.0,
+                 "release_speed": -2.0, "rim_deterrence": 12.8, "rim_pressure": -2.1, "scheme_iq": -3.2,
+                 "screen_navigation": 0.0, "shooting_range": 0.0, "shot_versatility": -6.7},
+        "big": {"defensive_effort": -4.1, "foot_speed_lateral_agility": -3.4, "handle_pressure": 8.2,
+                "offensive_rebounding": 7.2, "passing_reads": -6.7, "playoff_translation": -1.2, "portability": -1.7,
+                "release_speed": 0.3, "rim_deterrence": 11.1, "rim_pressure": -7.6, "scheme_iq": -4.3,
+                "screen_navigation": -4.0, "shooting_range": 5.0, "shot_versatility": 1.3},
+    },
+    # Real college and international prospects (2027-29 classes) keep their converted profile. Theirs sit off real
+    # players too, by different amounts, but they come from college evidence (which also feeds their inputs directly):
+    # correcting them weakened every check of college numbers against their inputs (three-point percentage against
+    # shooting grades .44 to .30, free-throw percentage .83 to .78, offensive-rebound rate .67 to .63).
+    "real_prospect": {},
+}
 
 
 def append_unique_news(save: dict[str, Any], kind: str, headline: str, date_value: str) -> None:
