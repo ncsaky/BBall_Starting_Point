@@ -14,18 +14,22 @@ full detail; this page is the short version to come back to. Update it when a ch
 
 ## 1. Working right now (overnight Dec 1-2; plan `tasks/overnight-2026-12-02.md`, questions `tasks/overnight-questions-2026-12-02.md`)
 
-Merged overnight: Stage 2 MVP vote (injuries were already right), trade talks parts 3-4 (you call teams, counter in a
-talk, teams call back), small bug batch, beta helpers (difficulty, report a problem, save backups), owner follow-ups
-(press conferences out, meter relabelled, GM start years, in-season firings), Codex UI round 1, and both UI passes
-on your playtest notes (screens, slideshows, start screen; player card and contracts).
+Merged overnight, in three combined merges (each with the full suite on GitHub, 0 failures at the end: 3,392 tests):
+- Stage 2: MVP vote (injuries were already right); fewer close games (blowouts and margins now match the real league);
+  contenders give rookies real minutes; made-up big men shaped like real big men (the minutes change ships off);
+  playoff games play like playoffs (slower, fewer assists, more fouls) for everyone.
+- Ratings: pulled toward the analysts (Brunson, Towns, Anunoby, Banchero, Wagner up; Suggs down); champion rule removed.
+- Trade talks parts 3-4: you call teams, counter inside a talk, teams call back.
+- Players as people parts 5-7: teammate feuds, each team's name as a place to play, AI teams' players asking out.
+- Owner follow-ups: press conferences out, meter renamed Job Security (starts at 66), GM start years, in-season firings.
+- Beta helpers: difficulty on the start screen, "report a problem", save backups with restore.
+- Small bug batch; Codex UI round 1; both UI passes on your playtest notes; arena photos without banners; 69 real
+  headshots (Ben Simmons included).
 
-| What | State |
+| Still going | State |
 |---|---|
-| Arena photos without banners; Ben Simmons and 68 other headshots | Built; fixing 4 data-check tests, then merge |
-| Ratings: Knicks, Harden playoffs, Magic, Porziņģis | Playoff fix built; champion-rule runs on Azure |
-| Stage 2: squeezed league (blowouts fixed); young players' minutes on bad teams | Season checks running |
-| Players as people part 5 (teammates), parts 6-7 (name as a place to play; AI teams' players) | Building |
-| Stage 2: made-up big men and later-season minutes; memory growth and Stage 2's own win forecast | Building / runs queued |
+| Stage 2 memory growth and its own win forecast | Code done, suite passes; waiting on the last season run before merging |
+| Made-up big men: one more comparison run | Merged; the chat adds a second seed's numbers to its report |
 | Codex UI round 2 | Waiting on your notes |
 | Team fit later steps | With you in its chat |
 

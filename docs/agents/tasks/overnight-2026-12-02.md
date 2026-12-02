@@ -1,6 +1,6 @@
 # Overnight plan, Dec 1-2 (coordinator)
 
-Progress: 1/4 - chats started; merging finished work as it passes
+Progress: 3/4 - nearly all merged; waiting on memory/forecast
 
 User, 2026-12-01 night: "continue working ... complete everything we discussed today to its fullest extent."
 Laptop: caffeinate 11 h, on AC power. Starting new chats is only possible on the user's own message, so everything
@@ -35,6 +35,10 @@ row merged, push `HEAD:main` and `HEAD:codex/immersive-franchise-journey`, remov
 checkout, archive the chat. Engine merges: check both scorecards are in the report.
 
 ## Resume state
+
+- ~03:30: second merge df23b907 (ratings, people part 5, squeezed league, assets; suite 3,350 pass) and third merge
+  cefca462/c0715e49 (people 6-7, big men; suite 3,392 pass). Memory/forecast (`claude/quirky-gates-160c4e`) held back:
+  board row still in progress (forecast multiplier waits on a second seed). Archived the merged chats. Disk 26 GB free.
 
 - 01:40: combined merge `4f195164` on main: MVP+injury lengths, trade talks 3-4, bug batch, beta helpers, owner
   follow-ups, UI screens, UI card (GitHub suite 3,314: only 4 failures, all from the assets branch editing the canonical
