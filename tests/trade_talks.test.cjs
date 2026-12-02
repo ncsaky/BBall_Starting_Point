@@ -147,3 +147,12 @@ test('the offers inbox draws a talk card for an offer that carries a talk', () =
   vm.runInContext(`${body}; this.offerCard = offerCard;`, context);
   assert.equal(context.offerCard({talk: {kind: 'buy'}}, 0), 'TALK');
 });
+
+test('updating the offer count also redraws the sidebar to-do list (the "offers waiting" line)', () => {
+  const pages = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/card-pages.js'), 'utf8');
+  const start = pages.indexOf('updateOfferCount(count) {');
+  assert.ok(start > 0);
+  const body = pages.slice(start, pages.indexOf('},', start));
+  assert.match(body, /renderProgress\(\)/);
+  assert.match(body, /renderNav\(\)/);
+});
