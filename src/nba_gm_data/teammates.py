@@ -40,8 +40,8 @@ MIN_GAMES = 4                    # a month counts for a player only with this ma
 FULL_MONTH = 0.75                # ... and, for minutes and shots, this share of his team's games (an injury, an absence
                                  # or a return on a minutes limit is not a teammate taking his role)
 MINUTES_SWING = 3.0              # minutes a game: one up this much while the other is down this much
-# Tuned 2026-12-01 by replaying a two-season hands-off run's box scores (players-as-people-part5.md): about ten
-# tensions, one or two public feuds and an occasional "him or me" a season league-wide.
+# Tuned 2026-12-01 on replayed box scores, then measured on six hands-off seasons (players-as-people-part5.md): about
+# 17 tensions, 1.8 public feuds and one "him or me" every three seasons, league-wide.
 MINUTES_PER = 3.5                # friction per minute of the smaller swing ...
 MINUTES_CAP = 18.0               # ... up to this
 LINGER_SHORT = 3.0              # a pair already rubbing over minutes: while he stays this far under his minutes from
