@@ -43,3 +43,25 @@ Nothing is blocked on these; each says what was done in the meantime. Answer any
     in season one and about 95 s by season three on an Azure machine; the laptop is roughly a third faster (about 33 s
     and 60 s), against your 10-20 s a month. Tonight's memory fix didn't change it. Start a speed chat (profile a
     Stage 2 month in seasons one and three, cut the biggest costs without changing results, report before/after)?
+
+## Your answers (2026-12-02 morning)
+
+1. Lottery 0.0% rows: add the small marker with a hover reason.
+2. Difficulty: leave it; one difficulty for now. Don't let it change anything we just built (undo the GUI trade-finder
+   filter and the start-screen choice from the beta helpers).
+3. Owner: (a) the on/off switch exists only when creating a save; owners can't be turned off mid-save. (b) Point the
+   "Coach on the hot seat" story at coach reviews (a number that moves).
+4. Players in limbo: find out what's happening. Some real players go unsigned every year (Europe, China), so just make
+   sure it isn't good players.
+5. Birth dates: fix them.
+6. Ratings: you wanted the **starting** ratings fixed (the base at the start of a save), not a pull that fades. How players
+   evolve after that is the game's development logic.
+7. Porziņģis: a special case. Treat him as retired already, just with a contract: his value is extremely low, a contract
+   and a roster spot, nothing else.
+8. Team-strength estimate from what Stage 2 plays, injuries counted: start it.
+9. Too few bad teams: start it, but the league tightening over time can be natural. Real rule changes (harsher luxury
+   tax, tanking penalties) reduce separation, so the game shouldn't assume the league keeps acting like past seasons. You
+   like that the bottom tanks less and the top can't separate as much. Understand it; don't force historical spread.
+10. (a) A 0.1-point slide in offensive rebounds is fine; still look at who ends up playing centre. (b) Investigate fewer
+    34+ minute players in later seasons; probably worth fixing.
+11. Speed: yes, the most important UX item.
