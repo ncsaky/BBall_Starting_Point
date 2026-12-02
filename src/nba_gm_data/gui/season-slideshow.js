@@ -499,7 +499,8 @@
         const stat = item.stat && item.stat.value !== null && item.stat.value !== undefined ? `<div class="ss-story-stat${item.stat.tone === "bad" ? " is-bad" : ""}"><b>${esc(item.stat.value)}</b><small>${esc(item.stat.label || "")}</small></div>` : "";
         return `<section class="ss-story ss-story-rich">${item.team?.abbrev ? logo(item.team.abbrev, "ss-story-logo") : ""}<div class="ss-story-body"><h4>${esc(item.title)}</h4><p>${esc(item.text)}</p>${faces ? `<div class="ss-story-faces">${faces}</div>` : ""}</div>${stat}</section>`;
       };
-      return `<div class="ss-stories ss-stories-rich">${(slide.items || []).slice(0, bySize(12, 15, 15)).map(story).join("") || `<p class="ss-empty">A quiet summer.</p>`}</div>`;
+      const stories = (slide.items || []).slice(0, 9).map(story).join("");
+      return stories ? `<div class="ss-stories ss-stories-rich ss-storylines-grid">${stories}</div>` : `<p class="ss-empty">A quiet summer.</p>`;
     },
     injuries(slide) {
       if (!(slide.players || []).length) return `<p class="ss-empty">No rated player starts the season with an absence of more than 20 games.</p>`;

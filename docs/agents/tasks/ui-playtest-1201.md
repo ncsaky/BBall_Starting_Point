@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 1 2026 (UI-PLAYTEST-1201)
 
-Progress: 4/4 - sixteenth batch verified, waiting for more notes
+Progress: 4/4 - seventeenth batch verified, waiting for more notes
 
 Owner: Codex, branch `codex/ui-playtest-1201` (cut from `main` at 2f5f046b, the same commit as the user's playtest
 branch `playtest/2026-12-01`). The coordinator (Claude Code) reviews and merges.
@@ -129,6 +129,12 @@ All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 All 72 checks in `node --test tests/season_slideshow.test.cjs tests/player_pages.test.cjs tests/seasonal_clipboard.test.cjs` passed.
 
+### Batch 17: Preseason Outlook, Storylines grid
+
+- **Comment 1.** Fit Storylines without scrolling and make the cards uniform down to the bottom. Show the first nine stories in three equal rows at the playtest size. Smaller layouts show fewer cards and stack the contents when narrow. Files: `gui/season-slideshow.js`, `gui/season-slideshow.css`, and their cache labels in `gui/index.html`. Checked on screen at 1333 × 808 on port 8771 with the Orlando copy. All nine cards were the same height and reached the bottom with no scrolling or clipped content. Also checked five smaller viewport sizes, including short and narrow windows.
+
+All four checks in `node --test tests/season_slideshow.test.cjs` passed.
+
 ## For the coordinator
 
 (Notes that need engine, AI or design decisions.)
@@ -137,4 +143,4 @@ All 72 checks in `node --test tests/season_slideshow.test.cjs tests/player_pages
 
 - Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1201`; branch `codex/ui-playtest-1201`.
 - Independent server on port 8771, save directory `output/ui-playtest-1201/saves`; an older independent save is copied there. Use a suitable copied save for each screen check.
-- Batches 1–16 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
+- Batches 1–17 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
