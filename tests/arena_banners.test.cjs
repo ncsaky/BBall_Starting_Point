@@ -41,7 +41,7 @@ test('your banners are the real titles plus those won in the save, oldest first,
 
 test('a picture with no roof in view or real banners already keeps the plain file', () => {
   const banners = load();
-  assert.equal(banners.keyFor('CHI', 'CHI.jpg', '/a/CHI.jpg', []), '/a/CHI.jpg');
+  assert.equal(banners.keyFor('DET', 'DET.jpg', '/a/DET.jpg', []), '/a/DET.jpg');
   assert.equal(banners.keyFor('MEM', 'MEM.jpg', '/a/MEM.jpg', []), '/a/MEM.jpg', 'no titles: nothing painted');
   assert.equal(banners.keyFor('MEM', 'MEM.jpg', '/a/MEM.jpg', ['2029']), '/a/MEM.jpg|2029');
   assert.equal(banners.keyFor('BOS', 'BOS.jpg', '/a/BOS.jpg', ['2031']).split('|')[1].split(',').length, 19, 'a new title changes the picture');
