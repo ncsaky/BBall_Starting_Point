@@ -135,11 +135,11 @@
         rowOf({fill: true}, card("factors", {fill: true, natural: "fit", size: [360, 158]}))),
       colOf({basis: 520}, card("efficiency", {fill: true, natural: "fit", size: [279, 312]})))})},
 
-    // Front office. Contracts: the table at full size with the draft assets under it; the payroll chart, enlarged in
+    // Front office. Contracts: the table at full size (the draft assets live on the Draft tab; user, 2026-12-01); the payroll chart, enlarged in
     // its own proportions, down the right. Trades: the league's targets the height of the page, your block and what
     // teams want beside them.
     {id: "contracts", group: "office", label: "Contracts", layout: () => ({full: {fits: [1200, 640], roomy: [1500, 900]}, ...row(
-      colOf({fill: true}, card("contracts", {fill: true}), card("picks", {natural: "width"})),
+      colOf({fill: true}, card("contracts", {fill: true})),
       colOf({basis: 430}, card("payroll", {fill: true, natural: "fit"})))})},
     {id: "trades", group: "office", label: "Trades", controls: "trades", when: () => typeof tradingOpen !== "function" || tradingOpen(), layout: () => ({full: {fits: [1200, 620], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("league-block", {fill: true})),
@@ -670,7 +670,7 @@
       tabsEl.hidden = pages.length < 2;
       tabsEl.setAttribute("aria-label", "Player pages");
       const short = (title) => String(title || "").split(/[,&]/)[0].trim();
-      const markup = pages.length < 2 ? "" : pages.map((page, index) => `<button type="button" role="tab" data-pages-card-page="${index}" aria-selected="${!page.hidden}">${esc(short(page.dataset.pageTitle))}</button>`).join("");
+      const markup = pages.length < 2 ? "" : pages.map((page, index) => `<button type="button" role="tab" data-pages-card-page="${index}" aria-selected="${!page.hidden}"><span class="pages-tab-text" data-text="${esc(short(page.dataset.pageTitle))}">${esc(short(page.dataset.pageTitle))}</span></button>`).join("");
       if (tabsEl.innerHTML !== markup) tabsEl.innerHTML = markup;
     }
     // The card fills in after it opens (its details are fetched) and changes page: keep the header in step.
@@ -778,7 +778,7 @@
       const items = group ? groupPages(group) : [];
       tabsEl.hidden = items.length < 2;
       tabsEl.setAttribute("aria-label", `${groupLabel(group)} tabs`);
-      tabsEl.innerHTML = items.length < 2 ? "" : items.map(item => `<button type="button" role="tab" data-pages-go="${item.id}" aria-selected="${item.id === page.id}">${esc(pageLabel(item))}${item.id === "trades" && offerCount ? ` <em class="pages-nav-badge">${offerCount}</em>` : ""}</button>`).join("");
+      tabsEl.innerHTML = items.length < 2 ? "" : items.map(item => `<button type="button" role="tab" data-pages-go="${item.id}" aria-selected="${item.id === page.id}"><span class="pages-tab-text" data-text="${esc(pageLabel(item))}">${esc(pageLabel(item))}</span>${item.id === "trades" && offerCount ? ` <em class="pages-nav-badge">${offerCount}</em>` : ""}</button>`).join("");
     }
 
     // The page the sidebar marks: an open slideshow counts as its page (it can open by itself at the start of a season).

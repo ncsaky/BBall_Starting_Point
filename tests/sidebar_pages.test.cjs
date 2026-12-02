@@ -290,7 +290,7 @@ test('Home in season: Today is the front page; the rotation and the next opponen
   assert.match(require('./app_source.cjs')(), /season-front-panel">\$\{globalThis\.CardPages\?\.enabled\?\.\(\) \? globalThis\.HomeFront\?\.markup/);
 });
 
-test('Roster and Stats are full-size tabs; Contracts keeps the payroll chart and the draft assets in proportion; Trades is a full-size tab', () => {
+test('Roster and Stats are full-size tabs; Contracts keeps the payroll chart in proportion (the draft assets are on the Draft tab only); Trades is a full-size tab', () => {
   const {pages} = load();
   for (const id of ['roster', 'stats', 'trades']) assert.ok(pages.PAGES.find((page) => page.id === id).layout({available: () => true}).full, id);
   assert.deepEqual(cardsOf(pages.PAGES.find((page) => page.id === 'roster').layout({available: () => true})).map((card) => card.id), ['roster']);
@@ -298,7 +298,8 @@ test('Roster and Stats are full-size tabs; Contracts keeps the payroll chart and
   assert.ok(contracts.full);
   const byId = Object.fromEntries(cardsOf(contracts).map((card) => [card.id, card]));
   assert.equal(byId.payroll.natural, 'fit', 'the payroll chart is enlarged as one piece, never stretched');
-  assert.equal(byId.picks.natural, 'width');
+  assert.equal(byId.picks, undefined, 'the draft assets table is not on the contracts page (user, 2026-12-01)');
+  assert.ok(cardsOf(pages.PAGES.find((page) => page.id === 'scouting').layout({available: () => true})).some((card) => card.id === 'picks'), 'the Draft tab keeps it');
   assert.equal(byId.contracts.natural, undefined, 'the table is laid out at real sizes');
   assert.deepEqual(cardsOf(pages.PAGES.find((page) => page.id === 'trades').layout({available: () => true})).map((card) => card.id), ['league-block', 'team-block', 'team-wants']);
   assert.match(read('assets-desktop.js'), /function leagueBlockGroupSize\(\) \{ return globalThis\.CardPages\?\.enabled\?\.\(\) \? 16 : 6; \}/, 'a page shows sixteen targets a group');

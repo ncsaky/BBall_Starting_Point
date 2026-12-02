@@ -284,6 +284,12 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-head .pages-tabs 
   color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font) !important; cursor: pointer;
   transition: background-color var(--gm-motion-quick) var(--gm-ease), color var(--gm-motion-quick) var(--gm-ease);
 }
+/* A tab's width never depends on which one is chosen: its hidden bold twin reserves the bold width (user, 2026-12-01:
+   the player page's tab bar changed width when the chosen tab changed). */
+html[data-layout="pages"] .pages-head .pages-tabs .pages-tab-text { display: inline-block; text-align: center; }
+html[data-layout="pages"] .pages-head .pages-tabs .pages-tab-text::after {
+  content: attr(data-text); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: var(--gm-weight-bold); pointer-events: none;
+}
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-head .pages-tabs > button:hover { color: var(--gm-ink) !important; background: var(--gm-glass-tile) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-head .pages-tabs > button[aria-selected="true"] {
   color: var(--gm-ink) !important; font-weight: var(--gm-weight-bold) !important; background: var(--gm-glass-button) !important;

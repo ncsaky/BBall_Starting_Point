@@ -622,30 +622,47 @@ function pc4CoachLayer(profile) {
     </div></section>`;
 }
 
-function inputsProfilePage(profile) {
+// The ratings page is four sub-pages, one tab each, so every bar can be long and readable (user, 2026-12-01):
+// Offense, Defense, Physical (with the coach's usage) and Tendencies. All four are in the page and the chosen one
+// shows; the choice is remembered (state.pc4Page) across players.
+const PC4_PAGES = [["offense", "Offense"], ["defense", "Defense"], ["physical", "Physical"], ["tendencies", "Tendencies"]];
+function inputsProfilePage(profile, chosen = globalThis.state?.pc4Page) {
   const coach = profile.coach || {};
   const [technique, physical, tendencies] = profile.layers;
-  // Round 8: whole groups stay in one column; the passing pairs get their own full-width band so their read and
-  // delivery bars are as long as every other bar.
-  const left = technique.groups.filter(group => group.column === 0 && !group.pairs).map(group => pc4Group(group, coach)).join("");
-  const right = technique.groups.filter(group => group.column === 1 && !group.pairs).map(group => pc4Group(group, coach)).join("");
+  const page = PC4_PAGES.some(([key]) => key === chosen) ? chosen : "offense";
+  const named = name => technique.groups.find(group => group.name === name);
+  const some = names => names.map(named).filter(Boolean).map(group => pc4Group(group, coach)).join("");
+  const known = ["Shooting", "Finishing", "Creation & handle", "Post", "Off-ball & screens", "Passing", "Defense", "Rebounding"];
+  // A group the engine adds later still shows: unknown offense-side groups go with Offense, the rest with Defense.
+  const extra = technique.groups.filter(group => !known.includes(group.name) && !group.pairs);
   const passing = technique.groups.filter(group => group.pairs).map(group => {
-    const per = Math.ceil(group.pairs.length / 3);
-    const chunks = [0, 1, 2].map(index => group.pairs.slice(index * per, index * per + per)).filter(chunk => chunk.length);
+    const per = Math.ceil(group.pairs.length / 2);
+    const chunks = [0, 1].map(index => group.pairs.slice(index * per, index * per + per)).filter(chunk => chunk.length);
     return `<div class="pc4-group is-pairs"><h4>${escapeHtml(group.name)}</h4><div class="pc4-pass-cols">${chunks.map(chunk => `<div>${pc4PassingRows(chunk)}</div>`).join("")}</div></div>`;
   }).join("");
-  return `<div class="pc4" data-inputs-profile>
-    <div class="pc4-legend pc4-legend-range">
-      <span><i class="pc4-key whisker"></i>League range</span>
-      <span><i class="pc4-key box"></i>Middle half</span>
-      <span><i class="pc4-key median"></i>Median</span>
-      <span><i class="pc4-key avg"></i>${escapeHtml(profile.position || "Position")} average</span>
-      <span><i class="pc4-key dot"></i>Him</span>
+  const tip = layer => escapeAttr(layer?.subtitle || "");
+  const tabTip = layer => escapeAttr([layer?.title, layer?.subtitle].filter(Boolean).join(": "));
+  const tabs = PC4_PAGES.map(([key, label]) => {
+    const layer = key === "physical" ? physical : key === "tendencies" ? tendencies : technique;
+    return `<button type="button" role="tab" data-pc4-tab="${key}" aria-selected="${key === page}" title="${tabTip(layer)}"><span class="pages-tab-text" data-text="${label}">${label}</span></button>`;
+  }).join("");
+  const sub = (key, inner) => `<section class="pc4-sub-page pc4-sub-${key}" data-pc4-page="${key}" role="tabpanel"${key === page ? "" : " hidden"}>${inner}</section>`;
+  return `<div class="pc4" data-inputs-profile data-pc4-subpages>
+    <div class="pc4-topbar">
+      <div class="pc4-tabs" role="tablist" aria-label="Ratings pages">${tabs}</div>
+      <div class="pc4-legend pc4-legend-range">
+        <span><i class="pc4-key whisker"></i>League range</span>
+        <span><i class="pc4-key box"></i>Middle half</span>
+        <span><i class="pc4-key median"></i>Median</span>
+        <span><i class="pc4-key avg"></i>${escapeHtml(profile.position || "Position")} average</span>
+        <span><i class="pc4-key dot"></i>Him</span>
+      </div>
     </div>
-    <div class="pc4-layers">
-      <section class="pc4-layer">${pc4LayerHeader(1, technique)}<div class="pc4-body"><div class="pc4-cols"><div>${left}</div><div>${right}</div></div>${passing ? `<div class="pc4-pass-band">${passing}</div>` : ""}</div></section>
-      <div class="pc4-stack"><section class="pc4-layer">${pc4LayerHeader(2, physical)}<div class="pc4-body">${physical.groups.map(group => pc4Group({ ...group, note: "" }, coach).replace(/<h4>.*?<\/h4>/, "")).join("")}</div></section>${pc4CoachLayer(profile)}</div>
-      <section class="pc4-layer">${pc4LayerHeader(3, tendencies)}<div class="pc4-body">${tendencies.groups.map(group => pc4Group(group, coach)).join("")}</div></section>
+    <div class="pc4-pages">
+      ${sub("offense", `<div class="pc4-grid"><div>${some(["Shooting", "Finishing"])}</div><div>${some(["Creation & handle", "Post", "Off-ball & screens"])}${extra.map(group => pc4Group(group, coach)).join("")}</div></div>${passing ? `<div class="pc4-pass-band">${passing}</div>` : ""}`)}
+      ${sub("defense", `<div class="pc4-grid pc4-flow">${some(["Defense", "Rebounding"])}</div>`)}
+      ${sub("physical", `<div class="pc4-grid"><section class="pc4-layer"><header><h2>${escapeHtml(physical.title)}<i class="pc4-info" tabindex="0" title="${tip(physical)}" aria-label="${tip(physical)}">i</i></h2></header><div class="pc4-body">${physical.groups.map(group => pc4Group({ ...group, note: "" }, coach).replace(/<h4>.*?<\/h4>/, "")).join("")}</div></section>${pc4CoachLayer(profile)}</div>`)}
+      ${sub("tendencies", `<div class="pc4-grid pc4-tend">${tendencies.groups.map(group => pc4Group(group, coach)).join("")}</div>`)}
     </div></div>`;
 }
 
@@ -766,6 +783,15 @@ function wirePlayerCardPages(card, entry, initialPage = null) {
   };
   const strip=root.querySelector('[data-player-career-options]');
   if (strip && entry.careerSeason) updateSeason(strip,entry.careerSeason);
+  root.addEventListener('click',event=>{
+    const tab=event.target.closest('[data-pc4-tab]');
+    if (!tab) return;
+    event.preventDefault();
+    const ratings=tab.closest('[data-inputs-profile]');
+    state.pc4Page=tab.dataset.pc4Tab;
+    ratings?.querySelectorAll('[data-pc4-tab]').forEach(button=>button.setAttribute('aria-selected',String(button===tab)));
+    ratings?.querySelectorAll('[data-pc4-page]').forEach(section=>{ section.hidden=section.dataset.pc4Page!==state.pc4Page; });
+  });
   root.addEventListener('click',event=>{
     const choice=event.target.closest('[data-player-career-season]');
     if (!choice) return;
