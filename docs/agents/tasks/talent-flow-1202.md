@@ -160,11 +160,13 @@ saves with history); all numbers above use the game's own loading.
 - Focused: the three new test files, `tests.test_roster_edge`, `tests.test_roster_edge_league`,
   `tests.test_departure_reasons_camp_sign_and_trade`, `tests.test_offseason_calendar`, `tests.test_save_persistence`,
   `tests.test_save_recovery`, `tests.test_development_coverage`: all pass.
-- Full suite on GitHub Actions: pending.
+- **Full suite on GitHub Actions** (run `talent-flow-1202`, commit 07e10740): 3,397 Python tests, 0 failures, 0 errors,
+  86 skipped (the usual local-only files); 77 browser test files, 0 failed. Result in `output/gh-suite/talent-flow-1202.md`.
 
 ## Resume state
 
 - Commits on the branch: b7d8fbc0 (audit, cut-down, scripts), b2885bf5 (save bug).
 - Azure jobs `tf1202-a/b` launched from the worktree at b7d8fbc0's code (the save fix doesn't affect season runs);
   they fetch `output/tf/a|b/flow` (report.md, pay.md, snapshot cache, games, soak audit).
-- Left: read the runs (section 4), full suite on GitHub (`gh_suite.py run --name talent-flow-1202`), board row to review.
+- Full suite passed. Run B's first try (`tf1202-b`) lost its machine to another chat's job ending; relaunched as `tf1202-b2`.
+- Left: read the runs (section 4), board row to review.
