@@ -32,7 +32,7 @@ function simOfferNoticeMarkup(offer, index) {
   const label = !state.simulationRunning ? "View offer" : simNotices.lookAfter ? "Stopping…" : "Stop and look";
   return `<article class="sim-notice is-offer">
     ${logo ? `<img class="sim-notice-art is-logo" src="${escapeAttr(logo)}" alt="" />` : ""}
-    <div class="sim-notice-body">${offer.talk ? `<h4>${escapeHtml(abbrev)} ${offer.talk === "buy" ? "asked about" : "would move"} ${escapeHtml(offer.player || "a player")}</h4>` : `<h4>${escapeHtml(abbrev)} sent an offer</h4>
+    <div class="sim-notice-body">${offer.talk ? `<h4>${escapeHtml(abbrev)} ${offer.talk === "buy" ? "asked about" : offer.talk === "shopping" ? "is taking offers on" : offer.talk === "callback" ? "called back about" : "would move"} ${escapeHtml(offer.player || "a player")}</h4>` : `<h4>${escapeHtml(abbrev)} sent an offer</h4>
       <dl><dt>You get</dt><dd>${escapeHtml(simNoticeNames(offer.gets))}</dd><dt>You give</dt><dd>${escapeHtml(simNoticeNames(offer.gives))}</dd></dl>`}
       <button type="button" class="sim-notice-action" data-sim-offer-look${simNotices.lookAfter && state.simulationRunning ? " disabled" : ""}>${label}</button></div>
     <button type="button" class="sim-notice-close" data-sim-notice-close="offer" data-index="${index}" aria-label="Dismiss the ${escapeAttr(abbrev)} offer notice">×</button>

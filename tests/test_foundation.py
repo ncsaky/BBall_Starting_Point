@@ -1722,6 +1722,7 @@ class DataFoundationTests(unittest.TestCase):
             self.assertEqual(reloaded["state"]["current_date"], "2026-07-29")
             self.assertFalse(press_conferences_enabled(reloaded))
 
+            # Press conferences are removed for now (user 2026-12-01): the setting cannot turn them on.
             updated = dispatch_app_action(
                 "update_game_settings",
                 {"save_path": save_path, "settings": {"press_conferences_enabled": True}},
@@ -1729,8 +1730,20 @@ class DataFoundationTests(unittest.TestCase):
                 save_dir=save_dir,
                 canonical=self.plain,
             )
-            self.assertTrue(updated["press_conferences_enabled"])
-            self.assertIn("press_conferences", load_save(save_path)["state"]["legal_actions"])
+            self.assertFalse(updated["press_conferences_enabled"])
+            self.assertNotIn("press_conferences", load_save(save_path)["state"]["legal_actions"])
+            # The dormant code still works when brought back.
+            with patch("nba_gm_data.save.PRESS_CONFERENCES_AVAILABLE", True), \
+                    patch("nba_gm_data.app_actions.PRESS_CONFERENCES_AVAILABLE", True):
+                updated = dispatch_app_action(
+                    "update_game_settings",
+                    {"save_path": save_path, "settings": {"press_conferences_enabled": True}},
+                    root=ROOT,
+                    save_dir=save_dir,
+                    canonical=self.plain,
+                )
+                self.assertTrue(updated["press_conferences_enabled"])
+                self.assertIn("press_conferences", load_save(save_path)["state"]["legal_actions"])
 
     def test_local_gui_server_serves_static_assets_and_json_actions(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -5960,6 +5973,13 @@ class DataFoundationTests(unittest.TestCase):
             with patch("nba_gm_data.save.random.Random.random", return_value=0.0):
                 maybe_queue_rare_drama(save, self.plain, "2026-11-01", "2027-02-05", seed=1)
             self.assertTrue(save.get("rare_drama_triggered"))
+            # Press conferences are removed for now: no press question is queued.
+            self.assertFalse(save.get("pending_press_events"))
+            save["rare_drama_triggered"] = False
+            with patch("nba_gm_data.save.random.Random.random", return_value=0.0), \
+                    patch("nba_gm_data.save.PRESS_CONFERENCES_AVAILABLE", True):
+                save.setdefault("game_settings", {})["press_conferences_enabled"] = True
+                maybe_queue_rare_drama(save, self.plain, "2026-11-01", "2027-02-05", seed=1)
             self.assertTrue(any(item.get("kind") == "rare_drama" for item in save.get("pending_press_events", [])))
 
     def test_effective_age_is_idempotent_for_save_aware_canonical(self):
@@ -6540,6 +6560,12 @@ class DataFoundationTests(unittest.TestCase):
 
     def test_mandatory_press_events_aggregate_by_day_and_topic(self):
         save = {"state": {"user_team_id": "team_gsw"}, "pending_press_events": []}
+        self.assertIsNone(queue_aggregated_press_event(save, "trade", "GSW trades Player A.", ["team_gsw"], "2026-01-10"))
+        # The dormant code (press conferences are removed for now) still aggregates when brought back.
+        save["game_settings"] = {"press_conferences_enabled": True}
+        patcher = patch("nba_gm_data.save.PRESS_CONFERENCES_AVAILABLE", True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         first = queue_aggregated_press_event(save, "trade", "GSW trades Player A for Player B.", ["team_gsw"], "2026-01-10")
         second = queue_aggregated_press_event(save, "trade", "GSW adds a second-round pick in a follow-up move.", ["team_gsw"], "2026-01-10")
         third = queue_aggregated_press_event(save, "staff_hire", "GSW hires a new scouting lead.", ["team_gsw"], "2026-01-10")

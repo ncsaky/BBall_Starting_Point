@@ -86,6 +86,18 @@ test('the page: your team now, then the league, the table and the market; text i
   assert.match(html, /data-front-cols="3"/);
 });
 
+test('the owner meter reads as Job security, toned by its stage, and only when it moves (OWNER-FOLLOWUPS)', () => {
+  let html = load(season()).markup();
+  assert.doesNotMatch(html, /<small>Owner<\/small>/, 'no plain Owner bar');
+  assert.doesNotMatch(html, /Job security/, 'nothing moves it here (today\'s engine or the feature off): hidden');
+  const state = season();
+  state.data.dashboardMorale.job_security = {value: 52, stage: 'review'};
+  html = load(state).markup();
+  assert.match(html, /class="front-meter is-mid"><small>Job security<\/small><b>52<\/b>/, 'under review reads amber');
+  state.data.dashboardMorale.job_security = {value: 52, stage: 'secure'};
+  assert.match(load(state).markup(), /class="front-meter is-good"><small>Job security<\/small>/);
+});
+
 test('with no table yet (before the season) the middle column lists the games ahead; with nothing it is left out', () => {
   const state = season();
   state.data.dashboardStandings = null;

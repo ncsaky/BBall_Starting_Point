@@ -4140,7 +4140,7 @@ def complete_playoff_champion(canonical: dict[str, Any], save: dict[str, Any], s
         general_manager_review(canonical, save, int(state.get("seed") or 1),
                                between=lambda: owner_season_end(canonical, save))
     user_team_id = None if save.get("meta", {}).get("out_of_work") else save.get("meta", {}).get("user_team_id")
-    if user_team_id:
+    if user_team_id and press_conferences_enabled(save):
         headline = f"Season complete: {team_by_id(canonical, winner_team_id)['abbrev']} wins the NBA title."
         save.setdefault("pending_press_events", []).append(
             {
@@ -5751,8 +5751,13 @@ def coach_rest_team_ids(save: dict[str, Any]) -> list[str]:
     return sorted(human_controlled_team_ids(save))
 
 
+# Press conferences are removed for now (user 2026-12-01): no setting, nothing queued, the owner meter untouched. The
+# code stays dormant; set this to True to bring them back (the setting, the queue and the text-version room return).
+PRESS_CONFERENCES_AVAILABLE = False
+
+
 def press_conferences_enabled(save: dict[str, Any]) -> bool:
-    return bool(ensure_game_settings(save).get("press_conferences_enabled"))
+    return PRESS_CONFERENCES_AVAILABLE and bool(ensure_game_settings(save).get("press_conferences_enabled"))
 
 
 def save_legal_actions_for_date(save: dict[str, Any], value: str) -> list[str]:
@@ -6233,6 +6238,7 @@ def morale_report(
             "team_morale": save.get("team_morale", {}).get(team["id"]),
             "fan_confidence": save.get("fan_confidence", {}).get(team["id"]),
             "owner_confidence": save.get("owner_confidence", {}).get(team["id"]),
+            "job_security": job_security_summary(save, team["id"]),
             "players": sorted(
                 [
                     {
@@ -6259,6 +6265,18 @@ def morale_report(
             key=lambda item: item["team"]["abbrev"],
         )
     }
+
+
+def job_security_summary(save: dict[str, Any], team_id: str) -> dict[str, Any] | None:
+    """The user's job-security meter for the dashboard (owner.py), or None when nothing moves it: the owner feature is
+    off, the save is on today's engine, the team is not the user's, or the user is between jobs."""
+    from .owner import enabled, meter, stage_for, user_team
+
+    if not enabled(save) or user_team(save) != team_id:
+        return None
+    value = meter(save)
+    stage = (save.get("owner_job") or {}).get("stage") or stage_for(value)
+    return {"value": round(value, 1), "stage": stage}
 
 
 def social_feed_view(
@@ -6689,7 +6707,8 @@ def maybe_queue_rare_drama(save: dict[str, Any], canonical: dict[str, Any], curr
         "question": f"{headline} Are you backing the player publicly or making an example internally?",
         "status": "pending",
     }
-    save.setdefault("pending_press_events", []).append(event)
+    if press_conferences_enabled(save):
+        save.setdefault("pending_press_events", []).append(event)
     save["rare_drama_triggered"] = True
     add_social(save, "press_conference", headline, team_ids=[user_team_id], date_value=target)
 
@@ -6815,7 +6834,8 @@ def late_deadline_user_offers(canonical: dict[str, Any], save: dict[str, Any], t
         if len(offers) >= LATE_USER_OFFERS:
             break
     if offers:
-        queue_user_trade_offers(save, offers, target)
+        from .transactions import with_transaction_context
+        queue_user_trade_offers(save, offers, target, active_fn=lambda: with_transaction_context(active))
     save.setdefault("processed_hidden_ai_actions", []).append({
         "id": stable_id("ai_action", "trades_late_user", target, seed), "date": target,
         "action_type": "trade_market_review", "status": "reviewed", "late_pass": True,
@@ -6867,8 +6887,9 @@ def queue_ai_recommendations(
             owner_start_season(canonical, save, active=canonical)
             if from_date[:7] != through_date[:7]:
                 owner_monthly_review(canonical, save, through_date)
-                from .general_managers import update_hot_seats
+                from .general_managers import midseason_firings, update_hot_seats
                 update_hot_seats(canonical, save, through_date)
+                midseason_firings(canonical, save, through_date, seed)   # OWNER-FOLLOWUPS: the rare in-season firing
         if (save.get("meta") or {}).get("out_of_work"):
             from .job_market import daily_check
             daily_check(canonical, save)
@@ -6910,6 +6931,11 @@ def queue_ai_recommendations(
             save.setdefault('processed_hidden_ai_actions', []).append({
                 'id': action_id, 'date': through_date, 'action_type': 'trade_market_review',
                 'status': 'reviewed', 'market_slots': market['slots'], 'user_offers_generated': 0})
+            # TALKS-CALLBACK: a quiet market day still answers talks it was thinking over (no league is built
+            # unless a talk is due).
+            from .trade_talks import talk_callbacks
+            from .transactions import with_transaction_context
+            talk_callbacks(lambda: with_transaction_context(canonical), save, through_date)
             return
         if action_id not in queued_keys:
             from .transactions import simulate_ai_trades, proposal_asset_identity_keys, trade_team_ids
@@ -6946,7 +6972,9 @@ def queue_ai_recommendations(
             # Trade step 4: AI teams may offer the user's team picks to take salary in a deal they almost made.
             user_offers += (payload.get('user_absorber_offers') or [])[:max(0, market['offer_slots'] - len(user_offers))]
             if user_offers:
-                queue_user_trade_offers(save, user_offers, through_date)
+                from .transactions import with_transaction_context
+                queue_user_trade_offers(save, user_offers, through_date,
+                                        active_fn=lambda: with_transaction_context(canonical))
             eligible = [
                 proposal for proposal in legal_accepted
                 if not human_team_ids.intersection(trade_team_ids(proposal))
@@ -6963,6 +6991,19 @@ def queue_ai_recommendations(
             payload["proposal_count"] = len(payload["proposals"])
             # TRADE-FOLLOWUPS: only the deals the review executes today are recorded as agreed.
             apply_market_updates(save, payload.get('market_updates'), canonical, chosen=chosen_market_keys(chosen))
+            # TRADE-TALKS-2: a team that starts shopping a player calls the user about him; a team that really
+            # wants a player the user took off the market may call with a premium (checked every two weeks).
+            from .trade_talks import open_shopping_talks, premium_calls
+            from .transactions import with_transaction_context
+            open_shopping_talks(save, through_date, {v.get('player_id'): float(v.get('player_value') or 0.0)
+                                                     for v in canonical.get('player_asset_valuations') or []})
+            premium = premium_calls(lambda: with_transaction_context(canonical), save,
+                                    (save.get("meta") or {}).get("user_team_id"), through_date)
+            if premium:
+                queue_user_trade_offers(save, premium, through_date)
+            # TALKS-CALLBACK: a talk left waiting, or one it is thinking over, may get a call back today.
+            from .trade_talks import talk_callbacks
+            talk_callbacks(lambda: with_transaction_context(canonical), save, through_date)
             if not payload["proposals"]:
                 save.setdefault('processed_hidden_ai_actions', []).append({
                     'id': action_id, 'date': through_date, 'action_type': 'trade_market_review',
@@ -7012,7 +7053,10 @@ def queue_ai_recommendations(
                 }
             )
 
-def queue_user_trade_offers(save: dict[str, Any], offers: list[dict[str, Any]], date_value: str) -> None:
+def queue_user_trade_offers(save: dict[str, Any], offers: list[dict[str, Any]], date_value: str, *,
+                            active_fn=None) -> None:
+    """``active_fn``: builds the league, only when an offer asks for a player the user took off the market league-wide
+    (TRADE-TALKS-2: it may come back as a premium offer). Without it such offers are dropped."""
     from .transactions import trade_offer_fingerprint
     from .trade_market import user_offer_terms
 
@@ -7030,14 +7074,20 @@ def queue_user_trade_offers(save: dict[str, Any], offers: list[dict[str, Any]], 
     from .contract_talks import promise_warnings
     promises_live = bool(save.get("contract_talks"))
     # TRADE-TALKS: a team you told a player is not available stops asking about him for a while.
-    from .trade_talks import offer_remembered, prune_memory
+    from .trade_talks import offer_remembered, prune_memory, screen_off_market, partner_id
+    from .trade_standing import call_passes
     prune_memory(save, date_value)
     user_id = (save.get("meta") or {}).get("user_team_id")
+    if active_fn is not None:
+        offers = screen_off_market(active_fn, save, offers, user_id, date_value)
     for offer in offers:
         proposal_id = (offer.get("proposal") or {}).get("id") or offer.get("id")
         if not proposal_id or proposal_id in existing:
             continue
         if offer_remembered(save, offer, date_value):
+            continue
+        # TRADE-TALKS-2: a GM you have pressed too hard calls less often.
+        if not call_passes(save, offer, partner_id(offer, user_id), date_value):
             continue
         fingerprint = trade_offer_fingerprint(offer)
         previous = pending_by_fingerprint.get(fingerprint)
@@ -7091,6 +7141,8 @@ def expire_user_trade_offers_after_deadline(save: dict[str, Any], current_date: 
         return 0
     from .trade_market import expire_final_offers
     expire_final_offers(save, str(current_date)[:10])  # TRADE-MARKET: unanswered final offers lapse
+    from .trade_talks import lapse_idle_talks
+    lapse_idle_talks(save, str(current_date)[:10])  # TALKS-CALLBACK: talks left alone two weeks lapse
     try:
         deadline = trade_deadline_date(season_start_year_from_date(str(current_date)))
     except Exception:
@@ -7603,12 +7655,18 @@ def process_ai_extensions(
 
 
 def extension_offer_fits_hard_cap(canonical: dict[str, Any], save: dict[str, Any], player_id: str, offer: dict[str, Any]) -> bool:
-    """Check every new extension season against the game's hard cap.
+    """Check every new extension season against the hard cap the team has actually triggered for that cap year.
+
+    An extension is a Bird-rights re-signing, which never triggers a hard cap and may go over both aprons; it only
+    cannot go past a ceiling the team already put on itself (the mid-level, a sign-and-trade) in that season. A
+    season with no triggered ceiling (every future season, unless something already hard-capped it) is not
+    checked here (this used to treat the second apron as a hard cap in every season: Dylan Harper's rookie
+    extension was blocked that way; BUG-BATCH).
 
     The team's books with the offer written in, season by season: the same sum, in the same order, as
     ``team_cap_summary`` on a league rebuilt with the offer (which is how this used to answer, copying the whole
     save and rebuilding the league for every offer: 39 seconds of a tenth summer; LATE-SEASON-SPEED)."""
-    from .cap_ledger import cap_charge, season_row
+    from .cap_ledger import cap_charge, hard_cap as triggered_hard_cap, season_row
     from .contract_protection import waived_total
     team_id = offer.get("team_id") or offer.get("accepted_team_id")
     start_season = str(offer.get("start_season") or offer.get("signed_season") or "")
@@ -7624,14 +7682,17 @@ def extension_offer_fits_hard_cap(canonical: dict[str, Any], save: dict[str, Any
         extension_seasons = {str(row.get("season")) for row in projected if row.get("season")}
     trial = {**save, "contract_overrides": {**(save.get("contract_overrides") or {}), player_id: deepcopy(offer)}}
     books = team_books_with(canonical, trial, str(team_id))
-    for season in extension_seasons:
+    for season in sorted(extension_seasons):
+        ceiling = triggered_hard_cap(save, str(team_id), season)
+        if not ceiling:
+            continue
         signed = 0.0
         for _, seasons in books:
             row = season_row(seasons, season)
             if row is not None:
                 signed += cap_charge(row)
         total = signed + float(waived_total(trial, str(team_id), season))
-        if round((float(cap_lines_for_season(season)["hard_cap"]) - total) / 1_000_000, 2) < -0.01:
+        if round((float(ceiling["amount"]) - total) / 1_000_000, 2) < -0.01:
             return False
     return True
 
@@ -9929,6 +9990,8 @@ def queue_aggregated_press_event(
     team_ids: list[str | None],
     date_value: str | None = None,
 ) -> dict[str, Any] | None:
+    if not press_conferences_enabled(save):
+        return None
     if kind in {"staff_hire", "staff_fire", "staff_change"} and "head coach" not in str(headline or "").lower():
         return None
     user_team_id = save.get("meta", {}).get("user_team_id") or save.get("state", {}).get("user_team_id")
@@ -10692,13 +10755,13 @@ AWARD_LABELS = {
 # Awards given to a group of players, by code prefix: each member is a separate record with its vote rank.
 TEAM_AWARD_PREFIXES = ("ALL_NBA", "ALL_DEF", "ALL_ROOKIE")
 AWARD_CRITERIA = {
-    "MVP": "Scoring, playmaking and rebounding per game, the player's on-court value, his team's winning percentage and games played. 65-game rule.",
+    "MVP": "This season's production with efficiency (Game Score per game: points and made shots, minus misses and turnovers, plus rebounds, assists, steals and blocks), on a winning team (a star on a losing team rarely wins; among good teams the better player does) and games played. Voters tire of a repeat: a defending MVP whose production fell, or one going for a third straight, loses ground. 65-game rule.",
     "DPOY": "Defensive and rim-protection ratings, defensive effort and screen navigation, blocks and steals per game, team winning. 65-game rule.",
     "ROTY": "First-season players only: points, assists and rebounds per game, on-court value and minutes. The league's 65-game rule does not apply to this award; 35 games and 650 minutes are needed.",
     "SMOY": "Came off the bench in more games than he started (box scores record the starting five): bench scoring first, then playmaking, rebounding, on-court value and team winning. 65-game rule.",
     "MIP": "The largest rise in production per game (points + 0.4 x rebounds + 0.7 x assists + steals + 0.7 x blocks) over last season, which needs 25+ games last season and 10+ production per game now. 65-game rule.",
     "FMVP": "The champion's player with the highest total Game Score across the NBA Finals (points, shooting efficiency, rebounds, assists, steals, blocks and turnovers; fouls are not recorded).",
-    "ALL_NBA": "Fifteen players, no positions (as in the real vote since 2024), ranked by the same score as MVP: First Team 1-5, Second 6-10, Third 11-15. 65-game rule.",
+    "ALL_NBA": "Fifteen players, no positions (as in the real vote since 2024), ranked by the same score as MVP without the repeat-winner fatigue: First Team 1-5, Second 6-10, Third 11-15. 65-game rule.",
     "COY": "The head coach whose team most beat the wins expected of its healthy roster before the season (allowing for injuries to its best players), with credit for a winning record and for improving on last season. He must have run the team from the start of the season.",
     "ALL_DEF": "Ten players, no positions (as in the real vote since 2024): defensive ratings, with a big man judged on rim protection and a guard or wing on containing his man and getting through screens, plus effort, blocks and steals per game, minutes and team winning. First Team 1-5, Second 6-10. 65-game rule.",
     "ALL_ROOKIE": "Ten first-season players, no positions, ranked by the Rookie of the Year score: First Team 1-5, Second 6-10. 35 games and 650 minutes are needed.",
@@ -10836,9 +10899,25 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
             + small_noise(row["player_id"], "DPOY")
         )
 
+    from .dashboard_metrics import game_score_per_game, mvp_base_score, mvp_fatigue, mvp_streaks
+
+    # S2-MVP-INJURIES: the season's production with efficiency (Game Score), an S-shaped team credit and games played;
+    # voter fatigue for the MVP alone (dashboard_metrics, which the award watch shares).
+    streaks = mvp_streaks(save, season)
+    for row in candidates:
+        totals = stats.get(row["player_id"]) or {}
+        row["game_score"] = round(game_score_per_game(totals), 2)
+        row["mvp_base"] = mvp_base_score(totals, row["win_pct"]) + small_noise(row["player_id"], "MVP") * 0.5
+        count, last = streaks.get(row["player_id"], (0, None))
+        if count and last is None:   # an MVP record from before Game Score was stored: his season totals then
+            last = game_score_per_game(previous.get(row["player_id"]) or {}) or None
+        row["mvp_fatigue"] = mvp_fatigue(totals, count, last)
+
+    def all_nba_score(row: dict[str, Any]) -> float:
+        return row["mvp_base"]
+
     def mvp_score(row: dict[str, Any]) -> float:
-        return (row["points_per_game"] * 1.25 + row["assists_per_game"] * 1.08 + row["rebounds_per_game"] * 0.66 + row["overall"] * 0.42
-                + row["win_pct"] * 17.0 + min(5.0, row["games"] / 14.0) + small_noise(row["player_id"], "MVP"))
+        return row["mvp_base"] - row["mvp_fatigue"]
 
     def all_defense_score(row: dict[str, Any]) -> float:
         # MISSING-AWARDS: positionless, like the real vote since 2024, yet not ten centres. Each player is judged on
@@ -10911,11 +10990,13 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
                      "bench_basis": winner.get("bench_basis", "top_minutes")}
         if award_name == "MIP":
             extra = {"production": winner["production"], "previous_production": winner["previous_production"]}
+        if award_name == "MVP":
+            extra = {"game_score": winner["game_score"], "voter_fatigue": round(winner["mvp_fatigue"], 2)}
         awards.append(record(award_name, winner, score_fn(winner), extra=extra))
         add_news(save, "award", f"{winner['player_name']} wins {AWARD_LABELS[award_name]} for {season} ({winner['team_abbrev']}).", date_value=end_date)
     # Award teams of five, no positions: All-NBA (three teams), All-Defensive and All-Rookie (two each).
     for prefix, pool, score_fn, team_count in (
-        ("ALL_NBA", eligible, mvp_score, 3),
+        ("ALL_NBA", eligible, all_nba_score, 3),
         ("ALL_DEF", eligible, all_defense_score, 2),
         ("ALL_ROOKIE", [row for row in candidates if row["rookie"]], rookie_score, 2),
     ):

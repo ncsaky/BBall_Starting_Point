@@ -21,17 +21,17 @@ const career = [
   {season: '2024-25', team_abbrevs: ['LAC', 'OKC'], games: 20, mpg: 18, ppg: 9, rpg: 2, apg: 2, spg: 0.5, bpg: 0.1, topg: 1, fg_pct: 40, fg3_pct: 30, ft_pct: 80},
 ];
 
-test('career rows: oldest season first, a career line weighted by games; per 36 scales the counting numbers only', () => {
+test('career rows: newest season first, a career line weighted by games; per 36 scales the counting numbers only', () => {
   const page = load();
   const game = page.careerRows(career, 'regular', 'game');
-  assert.deepEqual(Array.from(game.rows, (row) => row.season), ['2024-25', '2025-26']);
+  assert.deepEqual(Array.from(game.rows, (row) => row.season), ['2025-26', '2024-25']);
   assert.equal(game.total.games, 80);
   assert.equal(game.total.counting[0].toFixed(2), ((9 * 20 + 30 * 60) / 80).toFixed(2), 'points a game, by games');
   assert.equal(game.total.shooting[0].toFixed(1), ((40 * 20 + 50 * 60) / 80).toFixed(1));
   const per36 = page.careerRows(career, 'regular', 'per36');
-  assert.equal(per36.rows[0].counting[0].toFixed(1), '18.0', '9 points in 18 minutes is 18 per 36');
-  assert.equal(per36.rows[1].counting[0].toFixed(1), '36.0');
-  assert.equal(per36.rows[1].shooting[0], 50, 'a percentage is not scaled');
+  assert.equal(per36.rows[1].counting[0].toFixed(1), '18.0', '9 points in 18 minutes is 18 per 36');
+  assert.equal(per36.rows[0].counting[0].toFixed(1), '36.0');
+  assert.equal(per36.rows[0].shooting[0], 50, 'a percentage is not scaled');
   assert.equal(per36.total.counting[0].toFixed(2), ((18 * 20 * 18 + 36 * 60 * 30) / (20 * 18 + 60 * 30)).toFixed(2), 'by minutes');
 });
 
@@ -45,6 +45,16 @@ test('playoffs show only the seasons he played in them; none says so', () => {
   const html = page.careerTable(career);
   assert.match(html, /<th scope="row">24-25<\/th>\s*<td class="pp-team">2 teams<\/td>/, 'a season with two teams says so');
   assert.match(html, /<tr class="is-career"><th scope="row">Career<\/th>/);
+});
+
+test('Career headers expose every field and a sort leaves Career totals at the bottom', () => {
+  const page = load();
+  const html = page.careerTable(career);
+  assert.equal((html.match(/data-pp-sort=/g) || []).length, 13);
+  assert.match(html, /aria-sort="descending"[^>]*><button[^>]+title="Sort by Season"/);
+  const sorted = page.careerTable(career, {column: 4, direction: 'ascending'});
+  assert.match(sorted, /aria-sort="ascending"[^>]*><button[^>]+title="Sort by PTS"/);
+  assert.deepEqual(Array.from(sorted.matchAll(/<th scope="row">([^<]+)/g), match => match[1]), ['24-25', '25-26', 'Career']);
 });
 
 test('the contract is one row, a season a column, then the first year he is a free agent and the total', () => {

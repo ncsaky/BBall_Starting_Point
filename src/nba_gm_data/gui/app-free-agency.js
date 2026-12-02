@@ -368,6 +368,15 @@ function freeAgencyRaisePct(player, draft = {}) {
   return (draft.path || "rising") === "flat" ? 0 : null;
 }
 
+// What the way you chose to pay (or the best legal one the game picked) allows, in one line.
+function freeAgencyRouteHelp(route, quote) {
+  const help = globalThis.ExceptionHelp;
+  if (!help) return "";
+  if (route && help.get(route)) return help.title(route);
+  if (quote?.ok && help.get(quote.route)) return `Best legal way: ${help.title(quote.route)}`;
+  return "";
+}
+
 function freeAgencyCapVerdict(quote, rules = {}) {
   if (rules.blocked_reason) return { ok: false, pending: false, limit: "review", message: rules.blocked_reason };
   if (!quote) return { ok: true, pending: true, limit: "", message: "" };
@@ -595,7 +604,7 @@ function freeAgencySigningLayout(room, playerId) {
                 <p class="fa-offer-note ext-hint">${escapeHtml(guaranteeWords)}</p></div></div>
             <div class="fa-offer-pair"><div class="fa-offer-field"><small id="faOfferPathLabel">Salary path</small><div class="fa-segmented" role="radiogroup" aria-labelledby="faOfferPathLabel" data-fa-path-group>${pathButtons}</div></div>
               <div class="fa-offer-field"><small id="faOfferOptionLabel">Option on the last season</small><div class="fa-segmented" role="radiogroup" aria-labelledby="faOfferOptionLabel" data-fa-option-group>${optionButtons}</div></div></div>
-            <div class="fa-offer-field signing-route" title="${escapeAttr(routeWords)}"><label for="faOfferRoute"><small>How you pay ${info}</small></label><select id="faOfferRoute" data-fa-offer-route aria-describedby="faOfferRouteHelp"><option value="">Best legal way</option>${routes.map((row) => `<option value="${escapeAttr(row.route)}" ${draft.route === row.route ? "selected" : ""}>${escapeHtml(row.short)}</option>`).join("")}</select><p id="faOfferRouteHelp" class="fa-offer-note ext-hint">${routeWords}</p></div>
+            <div class="fa-offer-field signing-route" title="${escapeAttr(routeWords)}"><label for="faOfferRoute"><small>How you pay ${info}</small></label><select id="faOfferRoute" data-fa-offer-route aria-describedby="faOfferRouteHelp"><option value="">Best legal way</option>${routes.map((row) => `<option value="${escapeAttr(row.route)}" title="${escapeAttr(globalThis.ExceptionHelp?.title(row.route) || "")}" ${draft.route === row.route ? "selected" : ""}>${escapeHtml(row.short)}</option>`).join("")}</select><p id="faOfferRouteHelp" class="fa-offer-note ext-hint">${escapeHtml(freeAgencyRouteHelp(draft.route, preview.quote) || routeWords)}</p></div>
             <p class="fa-offer-note fa-offer-options ext-hint" data-fa-offer-shape>${escapeHtml(freeAgencyShapeNote(preview, draft))}</p>
           </section>
         </div>
@@ -777,7 +786,7 @@ function freeAgencyPayMarkup(preview, said = "") {
   const quote = preview.quote;
   const paidWith = !quote ? `<p class="fa-muted fa-pay-pending">Checking how you can pay…</p>` : quote.ok
     ? `<dl class="fa-pay-terms">
-        <div><dt>Paid with</dt><dd><strong>${escapeHtml(quote.label || "")}</strong></dd></div>
+        <div><dt>Paid with</dt><dd><strong>${escapeHtml(quote.label || "")}</strong>${globalThis.ExceptionHelp?.get(quote.route) ? `<span class="xh-what">${escapeHtml(globalThis.ExceptionHelp.get(quote.route).what)}</span>` : ""}</dd></div>
         <div><dt>Salary by year</dt><dd>${quote.schedule.map((row) => `<span title="${escapeAttr(row.cap_charge_millions !== row.salary_millions ? `Counts ${money(row.cap_charge_millions)} on the cap: the league pays the rest of a veteran's one-year minimum` : "")}">${escapeHtml(shortSeasonLabel(row.season))} ${money(row.salary_millions)}</span>`).join(" · ")}<small>${escapeHtml(money(quote.total_millions))} total${Number(quote.raise_pct) > 0 ? `, ${quote.raise_pct}% raises` : Number(quote.raise_pct) < 0 ? `, ${-quote.raise_pct}% decreases` : ", flat"}${preview.terms?.option && preview.terms.option !== "none" ? `, ${CONTRACT_OPTION_LABELS[preview.terms.option].toLowerCase()} on ${escapeHtml(shortSeasonLabel(quote.schedule[quote.schedule.length - 1]?.season || ""))}` : ""}</small></dd></div>
         ${quote.locks ? `<div><dt>Locks in</dt><dd class="${quote.hard_cap ? "fa-pay-lock" : ""}">${escapeHtml(quote.locks)}</dd></div>` : ""}
         <div><dt>Tradable from</dt><dd>${escapeHtml(formatWrittenDate(quote.trade_eligible_date) || quote.trade_eligible_date || "—")}</dd></div>
@@ -793,7 +802,7 @@ function freeAgencyBlockedMarkup(quote, said = "") {
   const full = String(quote.message || "No legal way to pay this.");
   const repeats = rows.some((row) => row.reason && full.includes(`${row.short}: ${row.reason}`));
   const message = repeats ? full.split(/(?<=\.)\s/)[0] : full;
-  return `${said && message === said ? "" : `<p class="fa-pay-blocked">${escapeHtml(message)}</p>`}<ul class="fa-pay-routes">${rows.map((row) => `<li class="${row.ok ? "is-ok" : ""}"><b>${escapeHtml(row.short)}</b> ${escapeHtml(row.ok ? "would work" : row.reason)}</li>`).join("")}</ul>`;
+  return `${said && message === said ? "" : `<p class="fa-pay-blocked">${escapeHtml(message)}</p>`}<ul class="fa-pay-routes">${rows.map((row) => `<li class="${row.ok ? "is-ok" : ""}"><b title="${escapeAttr(globalThis.ExceptionHelp?.title(row.route) || "")}">${escapeHtml(row.short)}</b> ${escapeHtml(row.ok ? "would work" : row.reason)}</li>`).join("")}</ul>`;
 }
 
 // FA-REAL: your books as the cap ledger sees them, with the holds you can renounce (before/after room shown).
@@ -804,7 +813,7 @@ function freeAgencyCapSheetMarkup(room = state.data.freeagency || {}) {
   const line = (label, value, title = "") => `<div${title ? ` title="${escapeAttr(title)}"` : ""}><dt>${escapeHtml(label)}</dt><dd>${value}</dd></div>`;
   const order = ["non_taxpayer_mle", "taxpayer_mle", "room_mle", "bi_annual"];
   const exceptions = Object.entries(now.exceptions || {}).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b)).map(([key, row]) => `<tr class="${row.available ? "" : "is-off"}">
-      <th scope="row">${escapeHtml(row.short)}</th><td>${money(row.amount_millions)}</td><td><strong>${money(row.balance_millions)}</strong></td><td>${escapeHtml(row.max_years)} yr</td>
+      <th scope="row" title="${escapeAttr(globalThis.ExceptionHelp?.title(key) || "")}">${escapeHtml(row.short)}</th><td>${money(row.amount_millions)}</td><td><strong>${money(row.balance_millions)}</strong></td><td>${escapeHtml(row.max_years)} yr</td>
       <td title="${escapeAttr(row.reason || (row.hard_cap ? `Using it hard-caps you at the ${row.hard_cap === "first_apron" ? "first" : "second"} apron for the season` : "No hard cap"))}">${escapeHtml(row.available ? (row.hard_cap ? `Hard-caps at ${row.hard_cap === "first_apron" ? "1st" : "2nd"} apron` : "Available") : (row.reason || "Not available"))}</td></tr>`).join("");
   const holds = (now.holds || []).map((hold) => `<tr>
       <th scope="row">${escapeHtml(hold.name || hold.player_id)}</th><td>${escapeHtml(String(hold.kind || "").replace("_bird", " Bird").replace(/^./, (c) => c.toUpperCase()))}</td>

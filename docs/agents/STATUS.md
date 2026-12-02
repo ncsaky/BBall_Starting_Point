@@ -8,19 +8,26 @@ full detail; this page is the short version to come back to. Update it when a ch
   arena banners, four small fixes, the owner/job/reputation build (Stage 2 only), and trade talks as a conversation.
 - Also merged: the Player Development graph (young players' real growth). Also merged: Stage 2 later-season star lines, and team fit (AI teams judge fit by basketball,
   keep franchise icons, take their window labels from projected strength, and build their core from importance tiers).
-- Players as people part 4 merged in the morning. **Stage 2 is now the default for new saves** and the **draft lottery is a mid-May event** (afternoon); saves made
+- Players as people part 4 merged in the morning. **Stage 2 is now the default for new saves** the **draft lottery is a mid-May event** and **trade talks part 2** is in (afternoon/evening); saves made
   earlier stay on the first engine, so start a new save to play it. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
-## 1. Working right now
+## 1. Working right now (overnight Dec 1-2; plan `tasks/overnight-2026-12-02.md`, questions `tasks/overnight-questions-2026-12-02.md`)
+
+Merged overnight: Stage 2 MVP vote (injuries were already right), trade talks parts 3-4 (you call teams, counter in a
+talk, teams call back), small bug batch, beta helpers (difficulty, report a problem, save backups), owner follow-ups
+(press conferences out, meter relabelled, GM start years, in-season firings), Codex UI round 1, and both UI passes
+on your playtest notes (screens, slideshows, start screen; player card and contracts).
 
 | What | State |
 |---|---|
-| Trade talks part 2: "not available" to one team or everyone, a cost for spamming "ask for more", every offer type as a conversation, AI teams shopping players by conversation | Building (trade-talks-2) |
-| Owner follow-ups: press conferences removed, meter relabelled, three GM start years, rare in-season firings with real tenures | Building (owner-followups) |
-| Stage 2: MVP vote (less team record and old reputation) and the injury count (about 40% too many) | Building (s2-mvp-injuries) |
-| Stage 2: the squeezed league (too few bad teams, too few blowouts) | Tracing the cause (s2-squeezed-league) |
-| Team fit, next steps (re-signing reads the tiers; each AI front office's strategy, wired into trades) | Built on its branch with you in the team fit chat; not merged yet |
+| Arena photos without banners; Ben Simmons and 68 other headshots | Built; fixing 4 data-check tests, then merge |
+| Ratings: Knicks, Harden playoffs, Magic, Porziņģis | Playoff fix built; champion-rule runs on Azure |
+| Stage 2: squeezed league (blowouts fixed); young players' minutes on bad teams | Season checks running |
+| Players as people part 5 (teammates), parts 6-7 (name as a place to play; AI teams' players) | Building |
+| Stage 2: made-up big men and later-season minutes; memory growth and Stage 2's own win forecast | Building / runs queued |
+| Codex UI round 2 | Waiting on your notes |
+| Team fit later steps | With you in its chat |
 
 ## 2. Waiting on you
 

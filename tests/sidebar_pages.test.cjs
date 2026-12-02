@@ -164,6 +164,29 @@ test('a job that blocks the clock is first in the list and named by the button',
   assert.equal(progress.blockingKey(), 'Sign 1 more player');
 });
 
+test('preseason groups rookie jobs by kind and uses the earliest open deadline', () => {
+  const save = baseSave({phase: 'preseason', current_date: '2026-10-20'});
+  const items = [
+    {kind: 'rookie_extension', name: 'Anthony Black', status: 'open', deadline: '2026-10-20'},
+    {kind: 'rookie_extension', name: 'Another player', status: 'open', deadline: '2026-10-21'},
+    {kind: 'rookie_option', name: 'Tristan da Silva', status: 'pending', deadline: '2026-11-02'},
+    {kind: 'rookie_option', name: 'Jase Richardson', status: 'pending', deadline: '2026-11-03'},
+    {kind: 'rookie_option', name: 'Already decided', status: 'done', deadline: '2026-10-19'},
+  ];
+  const progress = loadProgress(save, {data: {setRoster: {items}}});
+  const context = progress.context();
+  const jobs = progress.jobs(context).filter(job => job.go?.page === 'set-roster');
+  assert.equal(jobs.length, 2);
+  assert.equal(jobs[0].label, 'Rookie options: 2');
+  assert.equal(jobs[0].kind, 'must');
+  assert.equal(jobs[0].detail, 'next due Nov 2');
+  assert.equal(jobs[1].label, 'Rookie extensions: 2');
+  assert.equal(jobs[1].kind, 'open');
+  assert.equal(jobs[1].detail, 'due today');
+  assert.equal(progress.dock(context).main.blocked, true);
+  assert.doesNotMatch(progress.listMarkup(), /Tristan|Richardson|Anthony Black/);
+});
+
 test('deadline day: the list warns and the button says what it closes', () => {
   const progress = loadProgress(baseSave({current_date: '2027-02-05'}));
   const context = progress.context();
@@ -267,7 +290,7 @@ test('Home in season: Today is the front page; the rotation and the next opponen
   assert.match(require('./app_source.cjs')(), /season-front-panel">\$\{globalThis\.CardPages\?\.enabled\?\.\(\) \? globalThis\.HomeFront\?\.markup/);
 });
 
-test('Roster and Stats are full-size tabs; Contracts keeps the payroll chart and the draft assets in proportion; Trades is a full-size tab', () => {
+test('Roster and Stats are full-size tabs; Contracts keeps the payroll chart in proportion (the draft assets are on the Draft tab only); Trades is a full-size tab', () => {
   const {pages} = load();
   for (const id of ['roster', 'stats', 'trades']) assert.ok(pages.PAGES.find((page) => page.id === id).layout({available: () => true}).full, id);
   assert.deepEqual(cardsOf(pages.PAGES.find((page) => page.id === 'roster').layout({available: () => true})).map((card) => card.id), ['roster']);
@@ -275,7 +298,8 @@ test('Roster and Stats are full-size tabs; Contracts keeps the payroll chart and
   assert.ok(contracts.full);
   const byId = Object.fromEntries(cardsOf(contracts).map((card) => [card.id, card]));
   assert.equal(byId.payroll.natural, 'fit', 'the payroll chart is enlarged as one piece, never stretched');
-  assert.equal(byId.picks.natural, 'width');
+  assert.equal(byId.picks, undefined, 'the draft assets table is not on the contracts page (user, 2026-12-01)');
+  assert.ok(cardsOf(pages.PAGES.find((page) => page.id === 'scouting').layout({available: () => true})).some((card) => card.id === 'picks'), 'the Draft tab keeps it');
   assert.equal(byId.contracts.natural, undefined, 'the table is laid out at real sizes');
   assert.deepEqual(cardsOf(pages.PAGES.find((page) => page.id === 'trades').layout({available: () => true})).map((card) => card.id), ['league-block', 'team-block', 'team-wants']);
   assert.match(read('assets-desktop.js'), /function leagueBlockGroupSize\(\) \{ return globalThis\.CardPages\?\.enabled\?\.\(\) \? 16 : 6; \}/, 'a page shows sixteen targets a group');

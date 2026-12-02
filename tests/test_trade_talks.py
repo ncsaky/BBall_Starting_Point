@@ -66,13 +66,13 @@ class ShapeTests(unittest.TestCase):
         self.assertEqual(talks.group_key(first, USER), talks.group_key(second, USER))
         self.assertNotEqual(talks.group_key(first, USER), talks.group_key(offer("o3", subject="u2"), USER))
 
-    def test_three_team_and_salary_offers_keep_the_plain_card(self):
+    def test_offers_without_a_player_or_user_keep_the_plain_card(self):
         multi = offer()
         multi["proposal"]["transfers"] = [{"from_team_id": USER, "to_team_id": AI, "assets": []}]
         salary = offer()
         salary["offer_context"]["kind"] = "absorb_salary_for_picks"
-        self.assertIsNone(talks.talk_kind(multi, USER))
-        self.assertIsNone(talks.talk_kind(salary, USER))
+        self.assertIsNone(talks.talk_kind(multi, USER))  # no player in it (three-team talks: test_trade_talks_2)
+        self.assertIsNone(talks.talk_kind(salary, USER))  # a two-team offer of another kind
         self.assertIsNone(talks.talk_kind(offer(), None))
 
     def test_profile_words(self):
@@ -102,6 +102,7 @@ class MoveTests(unittest.TestCase):
         row = offer_row or offer()
         row["talk"] = talk
         with patch.object(talks, "asks_allowed", return_value=asks), \
+             patch.object(talks, "_holds", return_value=False), patch.object(talks, "_walks_out", return_value=False), \
              patch.object(talks, "ladder", side_effect=lambda a, o, t, p, u, steps: deepcopy(
                  packages if steps >= len(packages) else ([packages[-1]] if steps == 1 else packages[:steps]))):
             for move, extra in moves:
@@ -116,8 +117,10 @@ class MoveTests(unittest.TestCase):
         self.assertEqual(talk["chosen"], "u2")
         self.assertEqual(talks.current_package(talk)["to_assets"][0]["id"], "best")
         self.assertTrue(talk["final"])
-        self.assertEqual(talks.moves(talk), ["accept", "not_available", "walk_away"])
+        # Asking again after its last offer is pressing (TRADE-TALKS-2): still offered, never more value.
+        self.assertEqual(talks.moves(talk), ["accept", "ask_more", "not_available", "walk_away", "make_offer"])
         self.assertEqual(talk["thread"][-1]["text"], "That's our best offer.")
+        self.assertEqual(talk["presses"], 1)
         self.assertIn("What would you give for Bo Guard?", [line["text"] for line in talk["thread"]])
 
     def test_best_offer_skips_ahead_and_is_final(self):
@@ -125,7 +128,6 @@ class MoveTests(unittest.TestCase):
         _, talk = self.run_moves(opener(), [("best_offer", {})], ladder)
         self.assertEqual(talks.current_package(talk)["to_assets"][0]["id"], "best")
         self.assertTrue(talk["final"])
-        self.assertNotIn("ask_more", talks.moves(talk))
         self.assertEqual(talk["thread"][-2]["text"], "Just send your best offer.")
 
     def test_an_impatient_office_sends_its_best_at_once_with_a_date(self):

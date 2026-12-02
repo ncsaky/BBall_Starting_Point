@@ -8,11 +8,15 @@
   const KIND_LABEL = {recap: "YEAR-END RECAP", outlook: "PRESEASON OUTLOOK", farewell: "FAREWELLS"};
   const SKIP_LABEL = {recap: "Skip recap", outlook: "Skip outlook", farewell: "Close"};
   const KIND_TITLE = {recap: "Year-End Recap", outlook: "Preseason Outlook", farewell: "Farewells"};
+  let powerRowsObserver;
+  let resetPowerPage;
   const show = {open: false, data: null, index: 0, returnFocus: null, root: null, viewAll: null};
 
   const esc = (value) => (typeof escapeHtml === "function" ? escapeHtml(value) : String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])));
   const attr = (value) => (typeof escapeAttr === "function" ? escapeAttr(value) : esc(value));
   const num = (value, digits = 1) => (value === null || value === undefined || value === "" || Number.isNaN(Number(value)) ? "—" : Number(value).toFixed(digits));
+  // A team's overall on the shared 25-99 scale (team-rating.js); the rank column still comes from the engine's own rating.
+  const teamOverall = (value) => globalThis.TeamRating ? globalThis.TeamRating.format(value) : num(value);
   const reducedMotion = () => Boolean(window.GameSimulation?.reducedMotion?.() || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
   const logo = (abbrev, size = "") => {
     const src = typeof teamLogoSrc === "function" ? teamLogoSrc(abbrev) : "";
@@ -69,16 +73,8 @@
     row.querySelectorAll("th").forEach((cell) => { cell.removeAttribute("aria-sort"); cell.classList.remove("ss-sorted"); });
     th.setAttribute("aria-sort", ascending ? "ascending" : "descending");
     th.classList.add("ss-sorted");
-    // A long list split into side-by-side halves (power rankings) sorts as one list across both halves.
-    const split = table.closest("[data-ss-split]");
-    const tables = split ? [...split.querySelectorAll(".ss-table")] : [table];
-    const bodies = tables.map((t) => t.tBodies[0]);
-    const sizes = bodies.map((b) => b.rows.length);
-    tables.forEach((t) => t.tHead.rows[0].querySelectorAll("th").forEach((cell, i) => {
-      cell.classList.toggle("ss-sorted", i === index);
-      if (i === index) cell.setAttribute("aria-sort", ascending ? "ascending" : "descending"); else cell.removeAttribute("aria-sort");
-    }));
-    const rows = bodies.flatMap((b) => [...b.rows]);
+    const body = table.tBodies[0];
+    const rows = [...body.rows];
     rows.forEach((tr) => [...tr.cells].forEach((cell, i) => cell.classList.toggle("ss-sorted", i === index)));
     rows.sort((a, b) => {
       const av = sortValue(a.cells[index]);
@@ -87,8 +83,8 @@
       const order = typeof av === "number" && typeof bv === "number" ? av - bv : String(av).localeCompare(String(bv), undefined, {numeric: true});
       return ascending ? order : -order;
     });
-    let start = 0;
-    bodies.forEach((b, i) => { b.append(...rows.slice(start, start + sizes[i])); start += sizes[i]; });
+    body.append(...rows);
+    if (table.closest(".ss-power-rankings")) resetPowerPage?.();
   }
 
   const ordinalRank = (n) => { const v = Number(n); if (!Number.isFinite(v) || !v) return "—"; const s = ["th", "st", "nd", "rd"], m = v % 100; return v + (s[(m - 20) % 10] || s[m] || s[0]); };
@@ -180,7 +176,7 @@
   const name = (r) => (r.player_id && !String(r.player_id).startsWith("real:") && r.now?.status !== "No longer in the league"
     ? `<button type="button" class="ss-player-link" data-ss-player="${attr(r.player_id)}">${esc(r.name)}</button>` : `<b>${esc(r.name)}</b>`);
   const teamCell = (team) => team?.abbrev ? `<span class="ss-team">${logo(team.abbrev)}<b>${esc(team.abbrev)}</b></span>` : "—";
-  const playerCell = (player, extra = "") => `<span class="ss-player">${headshot(player)}<span><b>${esc(player?.name || "—")}</b>${extra ? `<small>${extra}</small>` : ""}</span></span>`;
+  const playerCell = (player, extra = "", label = `<b>${esc(player?.name || "—")}</b>`) => `<span class="ss-player">${headshot(player)}<span>${label}${extra ? `<small>${extra}</small>` : ""}</span></span>`;
   const note = (text) => text ? `<p class="ss-note">${esc(text)}</p>` : "";
   // An award's teams of five (All-NBA, All-Defensive, All-Rookie): one row per team, players in vote order.
   const awardTeams = (teams, criteria) => `<section class="ss-allnba" title="${attr(criteria)}">${(teams || []).map((team) => `<div class="ss-allnba-row"><h5>${esc(team.label)}</h5><ul>${(team.players || []).map((p) => `<li>${headshot(p)}<span><b>${esc(p.name)}</b><small>${esc(p.team_abbrev)}</small></span></li>`).join("")}</ul></div>`).join("")}</section>`;
@@ -280,21 +276,31 @@
         <section class="ss-feature"><h4>Your cap for ${esc(cap.season)}</h4><dl class="ss-dl"><dt>Committed payroll</dt><dd>${money(cap.payroll_millions)}</dd><dt>Tax line</dt><dd>${money(cap.tax_line_millions)}</dd><dt>${Number(cap.tax_space_millions) < 0 ? "Over the tax by" : "Room under the tax"}</dt><dd>${money(Number(cap.tax_space_millions) < 0 ? -cap.tax_space_millions : cap.tax_space_millions)}</dd><dt>${Number(cap.hard_cap_space_millions) < 0 ? "Over the hard cap by" : "Hard cap room"}</dt><dd>${money(Number(cap.hard_cap_space_millions) < 0 ? -cap.hard_cap_space_millions : cap.hard_cap_space_millions)}</dd></dl></section></div>`;
     },
 
+    // The title slide that opens a preseason outlook: the season, your team, how many slides follow.
+    title(slide) {
+      return `<div class="ss-title-slide">${slide.logo ? logo(slide.logo, "ss-title-slide-logo") : ""}
+        <h2 id="ssTitle">${esc(slide.heading)}</h2>
+        <p>${esc(slide.season_label)}${slide.team_name ? ` · ${esc(slide.team_name)}` : ""}</p></div>`;
+    },
+
     // ---------------------------------------------------------------- outlook slides
     power(slide) {
       const change = (r) => r.change === null || r.change === undefined ? "—" : r.change > 0 ? `<span class="ss-up">▲${r.change}</span>` : r.change < 0 ? `<span class="ss-down">▼${-r.change}</span>` : "=";
       const columns = [
-        {label: "#", render: (r) => r.rank, cls: "ss-num", width: "42px"},
-        {label: "Team", render: (r) => teamCell(r.team), cls: "ss-left", width: "72px"},
-        {label: "Overall", render: (r) => num(r.overall), cls: "ss-num", width: "72px"},
-        {label: "Last finish", render: (r) => r.last_finish ?? "—", cls: "ss-num", width: "84px"},
-        {label: "Change", render: change, cls: "ss-num", width: "60px"},
-        {label: "Note", render: (r) => `<small class="ss-clamp" title="${attr(r.note || "")}">${esc(r.note || "")}</small>`, cls: "ss-left"},
+        {label: "#", render: (r) => r.rank, cls: "ss-num", width: "6%"},
+        {label: "Team", render: (r) => teamCell(r.team), cls: "ss-left", width: "12%"},
+        {label: "Overall", render: (r) => teamOverall(r.overall), cls: "ss-num", width: "11%"},
+        {label: "Last finish", render: (r) => r.last_finish ?? "—", cls: "ss-num", width: "13%"},
+        {label: "Change", render: change, cls: "ss-num", width: "11%"},
+        {label: "Note", render: (r) => `<small class="ss-ranking-note" title="${attr(r.note || "")}">${esc(r.note || "")}</small>`, cls: "ss-left"},
       ];
-      const rows = slide.rows || [];
-      const half = Math.ceil(rows.length / 2);
       const options = {sorted: 2, rowClass: (r) => (r.is_user ? "ss-user" : "")};
-      return `<div class="ss-boxed${rowsIn()}"><div class="ss-two ss-compact" data-ss-split>${table(columns, rows.slice(0, half), options)}${table(columns, rows.slice(half), options)}</div></div>`;
+      return `<div class="ss-boxed ss-power-rankings${rowsIn()}">${table(columns, slide.rows || [], options)}</div>
+        <nav class="ss-power-pager" aria-label="Power rankings pages">
+          <button type="button" class="game-tutorial-skip" data-ss-power-page="-1">Previous teams</button>
+          <span aria-live="polite"></span>
+          <button type="button" class="game-tutorial-skip" data-ss-power-page="1">Next teams</button>
+        </nav>`;
     },
     continuity(slide) {
       const names = (list, unit = "minutes") => list.map((item) => `${item.name} (${item[unit] ?? 0})`).join(", ");
@@ -317,7 +323,7 @@
       const where = (then, now) => {
         if (!now?.team) return `<span class="ss-muted">${esc(now?.status || "")}</span>`;
         if (!then || then === now.team.abbrev) return teamCell(now.team);
-        return `<span class="ss-team ss-move">${logo(then)}<svg class="ss-arrow" role="img" aria-label="moved to" viewBox="0 0 14 10" width="14" height="10"><path d="M1 5h11M8 1.5 12 5 8 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${logo(now.team.abbrev)}<b>${esc(now.team.abbrev)}</b></span>`;
+        return `<span class="ss-team ss-move">${logo(then)}<svg class="ss-arrow" role="img" aria-label="moved to" viewBox="0 0 14 10" width="14" height="10"><path d="M1 5h11M8 1.5 12 5 8 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${logo(now.team.abbrev)}<span class="sr-only">${esc(now.team.abbrev)}</span></span>`;
       };
       const value = (v) => (v === null || v === undefined ? "—" : num(v));
       if (show.viewAll && (slide.players || []).length) {
@@ -340,9 +346,9 @@
       const eligibility = (stat) => "At least 30 games played" + (stat === "fg3_pct" ? "; at least 3 three-point attempts per game" : stat === "ft_pct" ? "; at least 2 free-throw attempts per game" : "") + ".";
       const cats = (slide.categories || []).map((cat) => `<section class="ss-leader-cat"><header class="ss-panel-head"><div class="ss-leader-heading"><h4 class="ss-panel-title">${esc(cat.label)}</h4><span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(eligibility(cat.stat))}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(eligibility(cat.stat))}</span></span></div>${(slide.players || []).length ? `<button type="button" class="ss-view-all" data-ss-view-all="${attr(cat.stat)}">View all</button>` : ""}</header>${table([
         {label: "Player", render: name, cls: "ss-left"},
-        {label: "Team", render: (r) => where(r.team_abbrev, r.now), width: "120px"},
-        {label: /_pct$/.test(cat.stat) ? "Pct" : "Per game", render: (r) => value(r.per_game), cls: "ss-num", width: "76px"},
-      ], cat.rows.slice(0, bySize(5, 6, 7)), {sorted: 2})}</section>`).join("");
+        {label: "Team", render: (r) => where(r.team_abbrev, r.now), width: "84px"},
+        {label: /_pct$/.test(cat.stat) ? "Pct" : "Per game", render: (r) => value(r.per_game), cls: "ss-num", width: "84px"},
+      ], cat.rows.slice(0, bySize(4, 5, 6)), {sorted: 2})}</section>`).join("");
       const winners = (slide.award_winners || []).map((w) => `<li><b>${esc(w.label)}</b>: ${esc(w.name)} ${where(w.then, w.now)}</li>`).join("");
       return `<div class="ss-grid ss-grid-3 ss-leader-grid">${cats}</div>${winners ? `<section class="ss-feature ss-winners">${panelTitle("Award winners")}<ul class="ss-list">${winners}</ul></section>` : ""}`;
     },
@@ -433,7 +439,9 @@
       const extRows = extensions.map((p, i) => `<li class="ss-bar-row ss-ext-row" style="--i:${i}">${who(p)}${ratingNumber(p.overall)}
           <span class="ss-pair-bars"><span class="ss-hbar"><i class="ss-hbar-now" style="--share:${share(p.salary_millions, extMax)}"></i><em>${contract(p.salary_millions, p.years_left)}</em></span>
           <span class="ss-hbar"><i class="ss-hbar-next" style="--share:${share(p.projected_millions, extMax)}"></i><em>${p.projected_millions ? contract(p.projected_millions, p.projected_years) : "—"}</em></span></span></li>`).join("");
-      const left = `<section class="ss-panel ss-panel-ext">${panelTitle("Your extension candidates", extensions.length ? `<span class="ss-bar-key"><span><i class="ss-hbar-now"></i>Now</span><span><i class="ss-hbar-next"></i>Projected extension</span></span>` : "")}
+      const projectionHelp = "Estimated yearly salary uses the player’s role, age, health, current deal and, when available, similar contracts. The model estimates years from age, health and role. Actual offers may differ.";
+      const projectionInfo = `<span class="ss-info"><span class="g-info" tabindex="0" aria-label="${attr(projectionHelp)}">i</span><span class="ss-info-tip" aria-hidden="true">${esc(projectionHelp)}</span></span>`;
+      const left = `<section class="ss-panel ss-panel-ext">${panelTitle("Your extension candidates", extensions.length ? `<span class="ss-bar-key"><span><i class="ss-hbar-now"></i>Now</span><span><i class="ss-hbar-next"></i>Projected extension${projectionInfo}</span></span>` : "")}
           ${extensions.length ? `<ol class="ss-bar-list">${extRows}</ol>` : `<p class="ss-panel-empty">No one on your team is eligible for an extension.</p>`}</section>`;
       // Players who could be on the move (the front offices' trade block), grouped by the main reason; each bar is
       // his salary, coloured by his rating, so a long red bar is an expensive, lower-rated player.
@@ -479,14 +487,19 @@
         const pct = Math.max(0, Math.min(100, Number(p.scouted_pct)));
         return `<span class="ss-scouted"><i><b style="width:${pct.toFixed(0)}%"></b></i><strong>${num(pct, 0)}%</strong></span>`;
       };
+      const prospectCell = (p) => {
+        const details = esc([p.position, p.age ? num(p.age, 0) : ""].filter(Boolean).join(" · "));
+        const button = p.id ? `<button type="button" class="ss-player-link" data-ss-prospect="${attr(p.id)}">${esc(p.name)}</button>` : undefined;
+        return playerCell(p, details, button);
+      };
       return `<div class="ss-prospects">${table([
         {label: "#", render: (p) => p.consensus_rank, cls: "ss-num"},
-        {label: "Prospect", render: (p) => playerCell(p, esc([p.position, p.age ? `${num(p.age, 0)}` : ""].filter(Boolean).join(" · "))), cls: "ss-left"},
+        {label: "Prospect", render: prospectCell, cls: "ss-left"},
         {label: "From", render: school, cls: "ss-left"},
         {label: "League boards", render: range, cls: "ss-left ss-range-col"},
         {label: "Your scouts", render: yours, cls: "ss-num"},
         {label: "Scouted", render: scouted, cls: "ss-left"},
-      ], rows, {sorted: 0})}<div class="season-prospect-legend ss-range-legend"><span><i class="is-box"></i>Middle half of teams</span><span><i class="is-whisker"></i>Every team</span><span><i class="is-median"></i>League consensus</span><span><i class="season-prospect-ours-key"></i>Your scouts</span></div></div>` + (slide.projected_pick ? `<p class="ss-lead">Your pick projects around No. ${esc(slide.projected_pick)} on current strength.</p>` : "");
+      ], rows, {sorted: 0})}<div class="season-prospect-legend ss-range-legend"><span><i class="is-box"></i>Middle half of teams</span><span><i class="is-whisker"></i>Every team</span><span><i class="is-median"></i>League consensus</span><span><i class="season-prospect-ours-key"></i>Your scouts</span></div></div>`;
     },
     storylines(slide) {
       // Round 13: each story with its team's logo, the players in it and one headline number.
@@ -495,13 +508,15 @@
         const stat = item.stat && item.stat.value !== null && item.stat.value !== undefined ? `<div class="ss-story-stat${item.stat.tone === "bad" ? " is-bad" : ""}"><b>${esc(item.stat.value)}</b><small>${esc(item.stat.label || "")}</small></div>` : "";
         return `<section class="ss-story ss-story-rich">${item.team?.abbrev ? logo(item.team.abbrev, "ss-story-logo") : ""}<div class="ss-story-body"><h4>${esc(item.title)}</h4><p>${esc(item.text)}</p>${faces ? `<div class="ss-story-faces">${faces}</div>` : ""}</div>${stat}</section>`;
       };
-      return `<div class="ss-stories ss-stories-rich">${(slide.items || []).slice(0, bySize(12, 15, 15)).map(story).join("") || `<p class="ss-empty">A quiet summer.</p>`}</div>`;
+      const stories = (slide.items || []).slice(0, 9).map(story).join("");
+      return stories ? `<div class="ss-stories ss-stories-rich ss-outlook-card-grid">${stories}</div>` : `<p class="ss-empty">A quiet summer.</p>`;
     },
     injuries(slide) {
       if (!(slide.players || []).length) return `<p class="ss-empty">No rated player starts the season with an absence of more than 20 games.</p>`;
       // Round 13: a team logo, the injury in the team-coloured accent and the games missed as the headline number; text
       // wraps inside its card.
-      return `<div class="ss-stories ss-stories-rich ss-injuries">${slide.players.slice(0, 15).map((p) => `<section class="ss-story ss-story-rich ss-injury-card">${p.team?.abbrev ? logo(p.team.abbrev, "ss-story-logo") : ""}<div class="ss-story-body">${playerCell(p, esc(`${p.team?.abbrev || ""} · ${num(p.overall)} rating`))}
+      const nameButton = (p) => p.id ? `<button type="button" class="ss-player-link" data-ss-health-player="${attr(p.id)}">${esc(p.name)}</button>` : undefined;
+      return `<div class="ss-stories ss-stories-rich ss-outlook-card-grid ss-injuries">${slide.players.slice(0, 9).map((p) => `<section class="ss-story ss-story-rich ss-injury-card">${p.team?.abbrev ? logo(p.team.abbrev, "ss-story-logo") : ""}<div class="ss-story-body">${playerCell(p, esc(`${p.team?.abbrev || ""} · ${num(p.overall)} rating`), nameButton(p))}
         <p><b class="ss-injury-name">${esc(capitalize(p.injury || "injury"))}</b>${p.part ? ` (${esc(p.part)})` : ""}</p><p>${p.return_date ? `Back around ${esc(shortDate(p.return_date))}.` : ""}</p></div><div class="ss-story-stat is-bad"><b>${p.whole_season ? "Season" : esc(p.games)}</b><small>${p.whole_season ? "out" : "games out"}</small></div></section>`).join("")}</div>`;
     },
   };
@@ -520,7 +535,58 @@
     return render ? render(slide) : `<p class="ss-empty">Nothing to show.</p>`;
   }
 
+  function paginatePowerRows(box) {
+    const table = box.querySelector("table");
+    const body = box.parentElement;
+    const pager = body.querySelector(".ss-power-pager");
+    const [previous, next] = pager.querySelectorAll("button");
+    const range = pager.querySelector("span");
+    let start = 0;
+    let pageSize = 1;
+
+    const showPage = () => {
+      const rows = [...table.tBodies[0].rows];
+      const end = Math.min(start + pageSize, rows.length);
+      rows.forEach((row, index) => {
+        row.hidden = index < start || index >= end;
+        if (!row.hidden) row.style.setProperty("--i", index - start);
+      });
+      previous.disabled = start === 0;
+      next.disabled = end === rows.length;
+      range.textContent = rows.length ? `Teams ${start + 1}–${end} of ${rows.length}` : "No teams";
+    };
+
+    const fit = () => {
+      const rows = [...table.tBodies[0].rows];
+      box.style.removeProperty("--ss-power-row-height");
+      rows.forEach((row) => { row.hidden = false; });
+      const rowHeight = Math.ceil(Math.max(32, ...rows.map((row) => row.getBoundingClientRect().height)));
+      box.style.setProperty("--ss-power-row-height", `${rowHeight}px`);
+      const chrome = box.offsetHeight - table.offsetHeight + table.tHead.offsetHeight + pager.offsetHeight;
+      const gap = parseFloat(getComputedStyle(body).rowGap);
+      const capacity = Math.max(1, Math.floor((body.clientHeight - chrome - gap) / rowHeight));
+      // Balance the pages so the final one does not hold just a few teams.
+      pageSize = rows.length ? Math.ceil(rows.length / Math.ceil(rows.length / capacity)) : 1;
+      start = Math.floor(start / pageSize) * pageSize;
+      showPage();
+    };
+
+    for (const button of [previous, next]) {
+      button.addEventListener("click", () => {
+        start += Number(button.dataset.ssPowerPage) * pageSize;
+        showPage();
+      });
+    }
+    resetPowerPage = () => { start = 0; showPage(); };
+    fit();
+    powerRowsObserver = new ResizeObserver(fit);
+    powerRowsObserver.observe(body);
+    document.fonts?.ready.then(() => { if (box.isConnected) fit(); });
+  }
+
   function render(direction = 0) {
+    powerRowsObserver?.disconnect();
+    resetPowerPage = null;
     const root = show.root;
     const data = show.data;
     const slides = data.slides || [];
@@ -533,19 +599,19 @@
       <article class="ss-card${reducedMotion() || !direction ? "" : direction > 0 ? " ss-enter-next" : " ss-enter-prev"}" role="dialog" aria-modal="true" aria-labelledby="ssTitle" tabindex="-1" data-slide="${attr(slide.key)}" data-kind="${attr(data.kind)}">
         <header class="game-tutorial-titlebar ss-titlebar"><span>${esc(data.label?.toUpperCase() || KIND_LABEL[data.kind] || "SEASON")} · ${esc(data.period || data.season)}</span><span aria-label="Slide ${index + 1} of ${slides.length}">${counter}</span></header>
         <div class="ss-content" aria-live="polite">
-          <div class="ss-title-row"><h2 id="ssTitle"${slide.logo ? ` class="ss-title-team" aria-label="${attr(slide.title || "")}"` : ""}>${slide.logo ? titleTeam(slide) : esc(slide.title || "")}</h2>
-            ${slide.note ? `<span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(slide.note)}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(slide.note)}</span></span>` : ""}</div>
+          ${slide.key === "title" ? "" : `<div class="ss-title-row"><h2 id="ssTitle"${slide.logo ? ` class="ss-title-team" aria-label="${attr(slide.title || "")}"` : ""}>${slide.logo ? titleTeam(slide) : esc(slide.title || "")}</h2>
+            ${slide.note ? `<span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(slide.note)}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(slide.note)}</span></span>` : ""}</div>`}
           <div class="ss-body">${slideBody(slide)}</div>
         </div>
         <footer class="game-tutorial-actions ss-actions">
-          <button type="button" class="game-tutorial-skip" data-ss-action="skip">${esc(data.skip_label || SKIP_LABEL[data.kind] || "Skip")}</button>
+          <button type="button" class="game-tutorial-skip ss-skip" data-ss-action="skip">${esc(data.skip_label || SKIP_LABEL[data.kind] || "Skip")}</button>
           <div class="ss-dots" aria-hidden="true">${slides.map((_, i) => `<i class="${i === index ? "on" : ""}"></i>`).join("")}</div>
-          <div class="game-tutorial-arrows">
-            <button type="button" class="game-tutorial-arrow" data-ss-action="previous" aria-label="Previous slide" title="Previous slide" ${index === 0 ? "disabled" : ""}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13 8H3M7 4L3 8l4 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <button type="button" class="game-tutorial-arrow" data-ss-action="next" aria-label="${last ? "Finish" : "Next slide"}" title="${last ? "Finish" : "Next slide"}">${last ? '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>'}</button>
-          </div>
+          <button type="button" class="ss-back" data-ss-action="previous" ${index === 0 ? "disabled" : ""}>Back</button>
+          <button type="button" class="ss-next" data-ss-action="next">${last ? "Finish" : "Next"}</button>
         </footer>
       </article>`;
+    const powerTable = root.querySelector(".ss-power-rankings");
+    if (powerTable) paginatePowerRows(powerTable);
     requestAnimationFrame(() => root.querySelector('[data-ss-action="next"]')?.focus({preventScroll: true}));
   }
 
@@ -553,16 +619,15 @@
     if (!show.open) return;
     const next = show.index + step;
     if (next < 0) return;
-    if (next >= (show.data.slides || []).length) return close();
+    if (next >= (show.data.slides || []).length) return close({completed: true});
     show.index = next;
     show.viewAll = null;
     render(step);
   }
 
-  // Player cards live on the board behind the slideshow: step the slideshow aside, open the card, and offer a way
-  // back to the same slide (playtest 2026-11-22).
-  function openPlayer(playerId) {
-    if (!playerId || typeof dashboardPlayerCard !== "function") return;
+  // Keep the rendered slide (including its sort order) while a card is open.
+  function suspendForCard(returnFocus = null) {
+    show.cardReturnFocus = returnFocus;
     show.suspended = true;
     show.root.hidden = true;
     setAppInert(false);
@@ -575,7 +640,36 @@
       document.body.appendChild(back);
     }
     back.textContent = `← Back to ${show.data?.back_label || KIND_TITLE[show.data?.kind] || "slideshow"}`;
-    dashboardPlayerCard(playerId);
+  }
+
+  async function openPlayer(playerId, {initialPage = null, returnFocus = null} = {}) {
+    if (!playerId || typeof dashboardPlayerCard !== "function") return;
+    suspendForCard(returnFocus);
+    try {
+      await dashboardPlayerCard(playerId, {initialPage});
+    } catch (error) {
+      resume();
+      showToast(error.message || "Could not open the player card.", true);
+    }
+  }
+
+  async function openProspect(button) {
+    const prospectId = button.dataset.ssProspect;
+    const prospect = show.data.slides[show.index]?.prospects?.find((p) => p.id === prospectId);
+    if (!prospect || typeof draftProspectCard !== "function") return;
+    const seasonStart = Number.parseInt(show.data.season, 10);
+    const draftYear = Number.isFinite(seasonStart) ? String(seasonStart + 1) : undefined;
+    suspendForCard(button);
+    try {
+      await draftProspectCard(prospectId, {
+        name: prospect.name,
+        consensusRank: prospect.consensus_rank,
+        prospect: {draft_year: draftYear},
+      });
+    } catch (error) {
+      resume();
+      showToast(error.message || "Could not open the prospect card.", true);
+    }
   }
 
   function resume() {
@@ -585,12 +679,17 @@
     show.root.hidden = false;
     setAppInert(true);
     document.body.classList.add("season-slideshow-open");
-    show.root.querySelector(".ss-card")?.focus({preventScroll: true});
+    const focus = show.cardReturnFocus || show.root.querySelector(".ss-card");
+    show.cardReturnFocus = null;
+    focus?.focus({preventScroll: true});
   }
 
-  function close() {
+  function close({completed = false} = {}) {
     if (!show.open) return;
     show.open = false;
+    powerRowsObserver?.disconnect();
+    resetPowerPage = null;
+    show.cardReturnFocus = null;
     show.suspended = false;
     document.getElementById("ssReturn")?.remove();
     show.root.hidden = true;
@@ -600,11 +699,19 @@
     const focus = show.returnFocus;
     show.returnFocus = null;
     if (focus?.isConnected && !focus.disabled) focus.focus({preventScroll: true});
-    window.dispatchEvent(new CustomEvent("season-slideshow-closed"));
+    const {kind, season} = show.data;
+    window.dispatchEvent(new CustomEvent("season-slideshow-closed", {detail: {kind, season, completed}}));
+  }
+
+  // A pop-up (Settings, Find a player, a confirm, the command palette) opened from the live sidebar sits above the slide
+  // (season-slideshow.css), so the slide must not take its keys or its focus while one is open.
+  function popupOpen() {
+    const modal = document.getElementById("modalRoot");
+    return Boolean((modal && !modal.hidden) || document.querySelector(".ask-confirm-root, .command-overlay"));
   }
 
   function keydown(event) {
-    if (!show.open || show.suspended) return;
+    if (!show.open || show.suspended || popupOpen()) return;
     const root = show.root;
     if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); if (show.viewAll) { show.viewAll = null; return render(0); } return close(); }
     if (event.key === "ArrowRight") { event.preventDefault(); event.stopImmediatePropagation(); return move(1); }
@@ -614,7 +721,7 @@
       event.preventDefault(); event.stopImmediatePropagation(); return sortTable(header);
     }
     if (event.key === "Enter") {
-      const button = event.target?.closest?.("[data-ss-action]");
+      const button = event.target?.closest?.("[data-ss-action], [data-ss-power-page], [data-ss-prospect], [data-ss-health-player]");
       if (button && root.contains(button)) return; // the focused button handles Enter itself
       event.preventDefault(); event.stopImmediatePropagation(); return move(1);
     }
@@ -630,12 +737,23 @@
     if (!root.contains(event.target)) { event.preventDefault(); event.stopImmediatePropagation(); }
   }
 
+  // A preseason outlook opens on a title slide (the season, your team's mark and name); the game's own slides follow.
+  function withTitleSlide(data) {
+    if (data.kind !== "outlook" || data.slides?.[0]?.key === "title") return data;
+    const team = typeof userTeam === "function" ? userTeam() : "";
+    const name = team && typeof dashboardTeamName === "function" ? dashboardTeamName(team) : "";
+    const heading = KIND_TITLE.outlook;
+    return {...data, slides: [{key: "title", title: heading, heading, season_label: `${data.period || data.season} season`, logo: team || "", team_name: name && name !== team ? name : ""}, ...data.slides]};
+  }
+
   function present(data, {startAt = 0} = {}) {
     show.root ||= document.getElementById("seasonSlideshow");
     if (!show.root || !data || !(data.slides || []).length) return false;
-    show.data = data;
+    show.data = withTitleSlide(data);
+    data = show.data;
     show.index = Math.max(0, Math.min(startAt, data.slides.length - 1));
     show.returnFocus = document.activeElement;
+    show.root.inert = false;
     show.open = true;
     setAppInert(true);
     document.body.classList.add("season-slideshow-open");
@@ -649,6 +767,10 @@
     show.root.addEventListener("click", (event) => {
       const header = event.target.closest(".ss-table th[data-ss-sort]");
       if (header) return sortTable(header);
+      const prospectButton = event.target.closest(".ss-prospects tbody tr")?.querySelector("[data-ss-prospect]");
+      if (prospectButton) return openProspect(prospectButton);
+      const healthButton = event.target.closest(".ss-injury-card")?.querySelector("[data-ss-health-player]");
+      if (healthButton) return openPlayer(healthButton.dataset.ssHealthPlayer, {initialPage: "health", returnFocus: healthButton});
       const playerLink = event.target.closest("[data-ss-player]") || event.target.closest("[data-ss-tile-player]");
       if (playerLink) return openPlayer(playerLink.dataset.ssPlayer || playerLink.dataset.ssTilePlayer);
       const viewAll = event.target.closest("[data-ss-view-all]");
@@ -661,6 +783,8 @@
       if (name === "skip") close();
     });
     document.addEventListener("keydown", keydown, true);
+    const modalRoot = document.getElementById("modalRoot");
+    if (modalRoot) new MutationObserver(() => { show.root.inert = !modalRoot.hidden; }).observe(modalRoot, {attributes: true, attributeFilter: ["hidden"]});
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire); else wire();
