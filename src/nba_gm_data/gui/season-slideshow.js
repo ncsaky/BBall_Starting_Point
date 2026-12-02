@@ -9,6 +9,7 @@
   const SKIP_LABEL = {recap: "Skip recap", outlook: "Skip outlook", farewell: "Close"};
   const KIND_TITLE = {recap: "Year-End Recap", outlook: "Preseason Outlook", farewell: "Farewells"};
   let powerRowsObserver;
+  let resetPowerPage;
   const show = {open: false, data: null, index: 0, returnFocus: null, root: null, viewAll: null};
 
   const esc = (value) => (typeof escapeHtml === "function" ? escapeHtml(value) : String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])));
@@ -70,16 +71,8 @@
     row.querySelectorAll("th").forEach((cell) => { cell.removeAttribute("aria-sort"); cell.classList.remove("ss-sorted"); });
     th.setAttribute("aria-sort", ascending ? "ascending" : "descending");
     th.classList.add("ss-sorted");
-    // A long list split into side-by-side halves (power rankings) sorts as one list across both halves.
-    const split = table.closest("[data-ss-split]");
-    const tables = split ? [...split.querySelectorAll(".ss-table")] : [table];
-    const bodies = tables.map((t) => t.tBodies[0]);
-    const sizes = bodies.map((b) => b.rows.length);
-    tables.forEach((t) => t.tHead.rows[0].querySelectorAll("th").forEach((cell, i) => {
-      cell.classList.toggle("ss-sorted", i === index);
-      if (i === index) cell.setAttribute("aria-sort", ascending ? "ascending" : "descending"); else cell.removeAttribute("aria-sort");
-    }));
-    const rows = bodies.flatMap((b) => [...b.rows]);
+    const body = table.tBodies[0];
+    const rows = [...body.rows];
     rows.forEach((tr) => [...tr.cells].forEach((cell, i) => cell.classList.toggle("ss-sorted", i === index)));
     rows.sort((a, b) => {
       const av = sortValue(a.cells[index]);
@@ -88,8 +81,8 @@
       const order = typeof av === "number" && typeof bv === "number" ? av - bv : String(av).localeCompare(String(bv), undefined, {numeric: true});
       return ascending ? order : -order;
     });
-    let start = 0;
-    bodies.forEach((b, i) => { b.append(...rows.slice(start, start + sizes[i])); start += sizes[i]; });
+    body.append(...rows);
+    if (table.closest(".ss-power-rankings")) resetPowerPage?.();
   }
 
   const ordinalRank = (n) => { const v = Number(n); if (!Number.isFinite(v) || !v) return "—"; const s = ["th", "st", "nd", "rd"], m = v % 100; return v + (s[(m - 20) % 10] || s[m] || s[0]); };
@@ -285,17 +278,20 @@
     power(slide) {
       const change = (r) => r.change === null || r.change === undefined ? "—" : r.change > 0 ? `<span class="ss-up">▲${r.change}</span>` : r.change < 0 ? `<span class="ss-down">▼${-r.change}</span>` : "=";
       const columns = [
-        {label: "#", render: (r) => r.rank, cls: "ss-num", width: "42px"},
-        {label: "Team", render: (r) => teamCell(r.team), cls: "ss-left", width: "72px"},
-        {label: "Overall", render: (r) => num(r.overall), cls: "ss-num", width: "72px"},
-        {label: "Last finish", render: (r) => r.last_finish ?? "—", cls: "ss-num", width: "84px"},
-        {label: "Change", render: change, cls: "ss-num", width: "60px"},
+        {label: "#", render: (r) => r.rank, cls: "ss-num", width: "6%"},
+        {label: "Team", render: (r) => teamCell(r.team), cls: "ss-left", width: "12%"},
+        {label: "Overall", render: (r) => num(r.overall), cls: "ss-num", width: "11%"},
+        {label: "Last finish", render: (r) => r.last_finish ?? "—", cls: "ss-num", width: "13%"},
+        {label: "Change", render: change, cls: "ss-num", width: "11%"},
         {label: "Note", render: (r) => `<small class="ss-ranking-note" title="${attr(r.note || "")}">${esc(r.note || "")}</small>`, cls: "ss-left"},
       ];
-      const rows = slide.rows || [];
-      const half = Math.ceil(rows.length / 2);
       const options = {sorted: 2, rowClass: (r) => (r.is_user ? "ss-user" : "")};
-      return `<div class="ss-boxed${rowsIn()}"><div class="ss-two ss-compact" data-ss-split>${table(columns, rows.slice(0, half), options)}${table(columns, rows.slice(half), options)}</div></div>`;
+      return `<div class="ss-boxed ss-power-rankings${rowsIn()}">${table(columns, slide.rows || [], options)}</div>
+        <nav class="ss-power-pager" aria-label="Power rankings pages">
+          <button type="button" class="game-tutorial-skip" data-ss-power-page="-1">Previous teams</button>
+          <span aria-live="polite"></span>
+          <button type="button" class="game-tutorial-skip" data-ss-power-page="1">Next teams</button>
+        </nav>`;
     },
     continuity(slide) {
       const names = (list, unit = "minutes") => list.map((item) => `${item.name} (${item[unit] ?? 0})`).join(", ");
@@ -521,26 +517,58 @@
     return render ? render(slide) : `<p class="ss-empty">Nothing to show.</p>`;
   }
 
-  function alignPowerRows(split) {
-    const notes = [...split.querySelectorAll(".ss-ranking-note")];
-    const fit = () => {
-      let height = 32;
-      for (const note of notes) {
-        const cell = getComputedStyle(note.parentElement);
-        const padding = parseFloat(cell.paddingTop) + parseFloat(cell.paddingBottom);
-        const borders = parseFloat(cell.borderTopWidth) + parseFloat(cell.borderBottomWidth);
-        height = Math.max(height, note.getBoundingClientRect().height + padding + borders);
-      }
-      split.style.setProperty("--ss-power-row-height", `${Math.ceil(height)}px`);
+  function paginatePowerRows(box) {
+    const table = box.querySelector("table");
+    const body = box.parentElement;
+    const pager = body.querySelector(".ss-power-pager");
+    const [previous, next] = pager.querySelectorAll("button");
+    const range = pager.querySelector("span");
+    let start = 0;
+    let pageSize = 1;
+
+    const showPage = () => {
+      const rows = [...table.tBodies[0].rows];
+      const end = Math.min(start + pageSize, rows.length);
+      rows.forEach((row, index) => {
+        row.hidden = index < start || index >= end;
+        if (!row.hidden) row.style.setProperty("--i", index - start);
+      });
+      previous.disabled = start === 0;
+      next.disabled = end === rows.length;
+      range.textContent = rows.length ? `Teams ${start + 1}–${end} of ${rows.length}` : "No teams";
     };
+
+    const fit = () => {
+      const rows = [...table.tBodies[0].rows];
+      box.style.removeProperty("--ss-power-row-height");
+      rows.forEach((row) => { row.hidden = false; });
+      const rowHeight = Math.ceil(Math.max(32, ...rows.map((row) => row.getBoundingClientRect().height)));
+      box.style.setProperty("--ss-power-row-height", `${rowHeight}px`);
+      const chrome = box.offsetHeight - table.offsetHeight + table.tHead.offsetHeight + pager.offsetHeight;
+      const gap = parseFloat(getComputedStyle(body).rowGap);
+      const capacity = Math.max(1, Math.floor((body.clientHeight - chrome - gap) / rowHeight));
+      // Balance the pages so the final one does not hold just a few teams.
+      pageSize = rows.length ? Math.ceil(rows.length / Math.ceil(rows.length / capacity)) : 1;
+      start = Math.floor(start / pageSize) * pageSize;
+      showPage();
+    };
+
+    for (const button of [previous, next]) {
+      button.addEventListener("click", () => {
+        start += Number(button.dataset.ssPowerPage) * pageSize;
+        showPage();
+      });
+    }
+    resetPowerPage = () => { start = 0; showPage(); };
     fit();
-    // Watch the text itself so wrapping and font changes resize the rows without an observer loop.
     powerRowsObserver = new ResizeObserver(fit);
-    notes.forEach((note) => powerRowsObserver.observe(note));
+    powerRowsObserver.observe(body);
+    document.fonts?.ready.then(() => { if (box.isConnected) fit(); });
   }
 
   function render(direction = 0) {
     powerRowsObserver?.disconnect();
+    resetPowerPage = null;
     const root = show.root;
     const data = show.data;
     const slides = data.slides || [];
@@ -566,8 +594,8 @@
           </div>
         </footer>
       </article>`;
-    const powerTables = root.querySelector("[data-ss-split]");
-    if (powerTables) alignPowerRows(powerTables);
+    const powerTable = root.querySelector(".ss-power-rankings");
+    if (powerTable) paginatePowerRows(powerTable);
     requestAnimationFrame(() => root.querySelector('[data-ss-action="next"]')?.focus({preventScroll: true}));
   }
 
@@ -614,6 +642,7 @@
     if (!show.open) return;
     show.open = false;
     powerRowsObserver?.disconnect();
+    resetPowerPage = null;
     show.suspended = false;
     document.getElementById("ssReturn")?.remove();
     show.root.hidden = true;
@@ -637,7 +666,7 @@
       event.preventDefault(); event.stopImmediatePropagation(); return sortTable(header);
     }
     if (event.key === "Enter") {
-      const button = event.target?.closest?.("[data-ss-action]");
+      const button = event.target?.closest?.("[data-ss-action], [data-ss-power-page]");
       if (button && root.contains(button)) return; // the focused button handles Enter itself
       event.preventDefault(); event.stopImmediatePropagation(); return move(1);
     }

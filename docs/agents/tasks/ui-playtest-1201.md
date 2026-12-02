@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 1 2026 (UI-PLAYTEST-1201)
 
-Progress: 4/4 - fourth batch verified, waiting for more notes
+Progress: 4/4 - fifth batch verified, waiting for more notes
 
 Owner: Codex, branch `codex/ui-playtest-1201` (cut from `main` at 2f5f046b, the same commit as the user's playtest
 branch `playtest/2026-12-01`). The coordinator (Claude Code) reviews and merges.
@@ -57,6 +57,12 @@ All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
+### Batch 5: Preseason Outlook, Power rankings without scrolling
+
+- **Comment 1.** Remove scrolling from Power rankings while keeping uniform rows and the full notes. Put the full league in a single wider table with Previous teams and Next teams controls. The number of rows per page follows the available height. Column headings still sort all 30 teams. Files: `gui/season-slideshow.js`, `gui/season-slideshow.css`, their cache labels in `gui/index.html`, and `tests/season_slideshow.test.cjs`. Checked both pages on screen at 1333 × 808 on port 8771 with the Orlando copy. All 30 teams appeared across two pages of 15 with uniform rows and no clipped notes or scrolling. Also checked all three pages at 1050 × 620, keyboard paging, and sorting across pages.
+
+All four checks in `node --test tests/season_slideshow.test.cjs` passed.
+
 ## For the coordinator
 
 (Notes that need engine, AI or design decisions.)
@@ -65,4 +71,4 @@ All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 - Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1201`; branch `codex/ui-playtest-1201`.
 - Independent server on port 8771, save directory `output/ui-playtest-1201/saves`; an older independent save is copied there. Use a suitable copied save for each screen check.
-- Batches 1–4 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
+- Batches 1–5 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.

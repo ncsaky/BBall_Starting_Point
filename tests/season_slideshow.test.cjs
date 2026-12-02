@@ -115,7 +115,8 @@ test('preseason outlook taste pass: projected ranks, rows that fall in, your tea
 
   // Power rankings and continuity: bordered, rows fall into place on entry (not under reduced motion).
   const power = RENDER.power({rows: [{rank: 1, team: team('OKC'), overall: 63, last_finish: 3, change: 2, note: 'Added Somebody'}]});
-  assert.match(power, /class="ss-boxed ss-rows-in"><div class="ss-two ss-compact" data-ss-split>/);
+  assert.match(power, /class="ss-boxed ss-power-rankings ss-rows-in">/);
+  assert.match(power, /aria-label="Power rankings pages"/);
   assert.match(power, /<tr class="" style="--i:0">/);
   const continuity = RENDER.continuity({legend: {}, rows: [1, 2, 3].map((n) => ({team: team(`T${n}`), kept_pct: 50, injured_pct: 0, gone_pct: 50, continuity_pct: 50, kept: [], injured: [], gone: [], arrivals: []}))});
   assert.equal((continuity.match(/<ol class="ss-continuity"/g) || []).length, 2);

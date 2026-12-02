@@ -196,8 +196,8 @@
 .ss-continuity li { break-inside: avoid; display: grid; grid-template-columns: 62px minmax(100px, 1fr); gap: 8px; align-items: center; min-height: 32px; padding: 1px 6px; background: var(--house-row, #fff); }
 .ss-continuity .ss-logo { width: 16px; height: 16px; }
 .ss-pct small { display: block; color: #52616e; font-size: 10.5px; }
-.ss-compact .ss-table td { padding-top: 2px; padding-bottom: 2px; }
-.ss-compact .ss-logo { width: 16px; height: 16px; }
+.ss-power-rankings .ss-table td { padding-top: 2px; padding-bottom: 2px; }
+.ss-power-rankings .ss-logo { width: 16px; height: 16px; }
 .ss-continuity li:nth-child(even) { background: var(--house-row-alt, #eef1f3); }
 .ss-continuity li:hover { background: var(--house-row-hover, #dce8f2); }
 .ss-continuity li.ss-user { background: var(--house-row-active, #cfe1f1); box-shadow: inset 3px 0 0 var(--house-active-mark, #3d82c5); font-weight: var(--gm-weight-bold); }
@@ -218,7 +218,6 @@
   .ss-allnba ul { grid-template-columns: repeat(3, 1fr); }
   .ss-continuity-cols { grid-template-columns: 1fr; }
   .ss-continuity li { min-height: 26px; grid-template-columns: 64px minmax(140px, 1fr); }
-  .ss-compact { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 760px) {
@@ -272,7 +271,8 @@ body.unified-terminal-ui .ss-return:hover { background: #2b3a48 !important; }
 .ss-table.ss-fixed { table-layout: fixed; }
 .ss-table.ss-fixed :is(th, td) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ss-table.ss-fixed tbody tr { height: 30px; }
-.ss-compact .ss-table.ss-fixed tbody tr { height: var(--ss-power-row-height, 32px); }
+.ss-power-rankings .ss-table.ss-fixed tbody tr { height: var(--ss-power-row-height, 32px); }
+.ss-power-rankings tr[hidden] { display: none; }
 .ss-card[data-slide="power"] .ss-table.ss-fixed td:last-child { white-space: normal; overflow-wrap: anywhere; }
 .ss-card[data-slide="power"] .ss-table td small { display: block; line-height: 1.25; }
 
@@ -486,7 +486,12 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
    Safe alignment keeps the beginning reachable when a slide needs to scroll. */
 .ss-card[data-kind="outlook"] .ss-title-row { justify-content: center; }
 .ss-card[data-kind="outlook"] .ss-body { display: grid; align-content: safe center; }
-.ss-card:is([data-slide="power"], [data-slide="continuity"]) .ss-body { align-content: start; }
+.ss-card[data-slide="continuity"] .ss-body { align-content: start; }
+.ss-card[data-slide="power"] .ss-body { display: flex; flex-direction: column; gap: 12px; overflow: clip; }
+.ss-power-rankings { flex: none; }
+.ss-power-rankings .ss-table.ss-fixed th { white-space: normal; overflow-wrap: anywhere; }
+.ss-power-pager { display: flex; flex: none; justify-content: center; align-items: center; gap: 12px; margin-top: auto; }
+.ss-power-pager button:disabled { opacity: .45; cursor: default; }
 /* Give the panels a definite height so the charts can shrink around their captions and table. */
 .ss-card[data-slide="team_profile"] .ss-body { grid-template-rows: minmax(470px, 1fr); align-content: start; }
 @media (max-width: 1100px) {
