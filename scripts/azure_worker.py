@@ -173,6 +173,23 @@ def copy_command(cfg: dict, local: Path, remote: str) -> list[str]:
             f"{local}/", f"{cfg['user']}@{cfg['host']}:{remote}/"]
 
 
+# Local-only data the game reads (git-ignored: Basketball Index evidence stays on this machine). A git worktree has no
+# copy, so a job copied from one played without real injury history unless it is sent from the main checkout
+# (S2-MVP-INJURIES, 2026-12-01: the 2026-11-29 ten-season run drew a quarter fewer injuries in its first season).
+LOCAL_ONLY_DATA = ("data/canonical/injury_player_evidence_v4.json",)
+
+
+def local_only_sources(local: Path) -> list[tuple[str, Path]]:
+    """(path in the job, file to send) for local-only data the folder lacks and its main checkout has."""
+    try:
+        common = subprocess.run(["git", "-C", str(local), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return []
+    main = Path(common).parent
+    return [(rel, main / rel) for rel in LOCAL_ONLY_DATA if not (local / rel).exists() and (main / rel).is_file()]
+
+
 # ---- the ledger: every interval the machine was on -------------------------------------------------------------------
 def ledger() -> dict:
     try:
@@ -395,6 +412,9 @@ def run_on(cfg: dict, args, name: str, local: Path, command: str) -> int:
     ssh(cfg, f"mkdir -p {remote}")
     print(f"copying code from {local} ...", flush=True)
     sh(copy_command(cfg, local, remote))
+    for rel, source in local_only_sources(local):
+        print(f"copying local-only {rel} from the main checkout", flush=True)
+        sh(["rsync", "-a", "-e", rsync_shell(cfg), str(source), f"{cfg['user']}@{cfg['host']}:{remote}/{rel}"])
     ssh(cfg, f"cd {remote} && ln -sfn ~/venv .venv && mkdir -p output && "
              f"ln -sfn ~/base/output/settlement-materialization-pass output/settlement-materialization-pass && "
              f"rm -f EXIT_CODE run.log && touch RUNNING && "

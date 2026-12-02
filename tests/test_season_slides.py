@@ -168,6 +168,23 @@ class LeagueAwardTests(unittest.TestCase):
         self.assertEqual(min(all_nba, key=lambda row: row["vote_rank"])["player_id"], jokic["id"])
         self.assertTrue(all(row.get("criteria") for row in awards.values()))
 
+    def test_mvp_voters_tire_of_a_third_straight_but_all_nba_does_not(self):
+        jokic, sga = self.player("nikola jokic"), self.player("shai gilgeous alexander")
+        save = deepcopy(self.base)
+        save["player_season_stats"] = {
+            jokic["id"]: season_line(games=72, points=2000, rebounds=800, assists=650, team_id=jokic["team_id"]),
+            sga["id"]: season_line(games=72, points=2250, rebounds=350, assists=450, team_id=sga["team_id"]),
+        }
+        save["team_records"] = {team: {"wins": 55, "losses": 27} for team in (jokic["team_id"], sga["team_id"])}
+        save["league_awards"] = [{"id": f"mvp-{label}", "season": label, "award": "MVP", "player_id": jokic["id"]}
+                                for label in ("2024-25", "2025-26")]
+        rows = generate_league_awards(self.canonical, save, "2026-27", seed=7)
+        mvp = next(row for row in rows if row["award"] == "MVP")
+        self.assertEqual(mvp["player_id"], sga["id"])
+        self.assertIn("game_score", mvp)
+        first = min((row for row in rows if row["award"].startswith("ALL_NBA")), key=lambda row: row["vote_rank"])
+        self.assertEqual(first["player_id"], jokic["id"])   # still the season's best production
+
     def test_rookie_of_the_year_is_exempt_from_the_65_game_rule(self):
         rookie = self.player("cooper flagg")
         stats = {rookie["id"]: season_line(games=50, g20=48, minutes=1600, points=1000, team_id=rookie["team_id"])}

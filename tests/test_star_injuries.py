@@ -1,5 +1,7 @@
 """STAR-INJURIES: the public 2025-26 stretches fold into real players' injury history, and the history weights."""
 from datetime import date
+import contextlib
+import io
 import json
 import math
 from pathlib import Path
@@ -133,6 +135,37 @@ class HistoryWeightTests(unittest.TestCase):
             loaded = im.load_model(root)
             self.assertEqual(loaded["player_history"], {"c": []})
             self.assertNotIn("public_history", loaded)
+
+    def test_a_git_worktree_reads_the_main_checkouts_local_evidence(self):
+        """S2-MVP-INJURIES: the evidence is git-ignored, so a worktree has none; without this lookup a run from a
+        worktree played with no real injury history (a quarter fewer injuries in its first season)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            main, tree = Path(tmp) / "main", Path(tmp) / "main/.claude/worktrees/w1"
+            for base in (main, tree):
+                (base / "data/canonical").mkdir(parents=True)
+                (base / im.MODEL_FILE).write_text(json.dumps({"parts": {}}))
+            (main / ".git/worktrees/w1").mkdir(parents=True)
+            (tree / ".git").write_text(f"gitdir: {main / '.git/worktrees/w1'}\n")
+            (main / im.EVIDENCE_FILE).write_text(json.dumps({"version": "v4", "player_history": {"m": []}}))
+            self.assertEqual(im.main_checkout(tree), main)
+            self.assertIsNone(im.main_checkout(main))     # .git is a folder: the main checkout itself
+            self.assertEqual(im.evidence_file(tree), main / im.EVIDENCE_FILE)
+            self.assertEqual(im.load_model(tree)["player_history"], {"m": []})
+            # The worktree's own copy wins when it has one.
+            (tree / im.EVIDENCE_FILE).write_text(json.dumps({"version": "v4", "player_history": {"t": []}}))
+            self.assertEqual(im.evidence_file(tree), tree / im.EVIDENCE_FILE)
+
+    def test_missing_evidence_warns_once_and_loads_the_bare_model(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "data/canonical").mkdir(parents=True)
+            (root / im.MODEL_FILE).write_text(json.dumps({"parts": {}}))
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                first = im.load_model(root)
+                im.load_model(root)
+            self.assertEqual(first, {"parts": {}})
+            self.assertEqual(err.getvalue().count("no real injury history"), 1)
 
 
 if __name__ == "__main__":
