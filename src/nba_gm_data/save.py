@@ -9352,7 +9352,10 @@ def presentation_rating_value(value: float | int | None) -> float:
     # Rescale, don't clip (2026-11-18): a few engine values now exceed 99 (elite rim protection, the uncensored top of
     # clipped legacy scales). Above 99 the display approaches 100 smoothly and strictly increases, so elite players
     # stay distinguishable on the card; everything at or below 99 is shown unchanged (idempotent there).
-    return round(DISPLAY_KNEE + (100.0 - DISPLAY_KNEE) * (1.0 - math.exp(-(value - DISPLAY_KNEE) / DISPLAY_SCALE)), 1)
+    # Truncated, not rounded, to one decimal: the curve never reaches 100, but rounding showed 100.0 once a value passed
+    # about 108 (Wembanyama's rim deterrence after the starting-skill corrections, RATINGS-BASE-1202).
+    shown = DISPLAY_KNEE + (100.0 - DISPLAY_KNEE) * (1.0 - math.exp(-(value - DISPLAY_KNEE) / DISPLAY_SCALE))
+    return math.floor(shown * 10.0 + 1e-9) / 10.0
 
 
 def player_engine_attribute_summary(canonical: dict[str, Any], player_id: str) -> dict[str, float]:

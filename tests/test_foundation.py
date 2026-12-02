@@ -3668,9 +3668,7 @@ class DataFoundationTests(unittest.TestCase):
             players = {player["id"]: player for player in active["players"]}
             okc = starting_lineup_slots(active, save, "team_okc", persist=False)
             okc_names = [players[player_id]["name"] for _, player_id in sorted(okc.items())]
-            # A guard slot (RATINGS-BASE-1202): with the starting-skill corrections Jalen Williams's passing grades
-            # edge Gilgeous-Alexander's, so the optimizer may put either at the 1.
-            self.assertIn("Shai Gilgeous-Alexander", okc_names[0:2])
+            self.assertEqual(okc_names[0], "Shai Gilgeous-Alexander")
             self.assertIn("Chet Holmgren", okc_names[3:5])
             self.assertIn("Isaiah Hartenstein", okc_names[3:5])
             self.assertEqual(len(set(okc_names)), 5)
@@ -5851,7 +5849,7 @@ class DataFoundationTests(unittest.TestCase):
                     ordered = sorted(row[key] for row in league_ratings)
                     # Shown ratings stay on the 1-100 card scale. (This used to be "<= 99"; since 2026-11-18 values the
                     # engine carries above 99 (elite rim deterrence, range, offensive rebounding) are rescaled into
-                    # 99-100 instead of clipped, e.g. 100 -> 99.3, so the top players stay distinguishable.)
+                    # 99-100 instead of clipped, e.g. 100 -> 99.2 (truncated to one decimal), so the top players stay distinguishable.)
                     self.assertTrue(all(1 <= value < 100 for value in ordered))
                     for tier, percentile in (("lower", .25), ("middle", .50), ("upper", .75)):
                         self.assertEqual(cutoffs[tier], round(ordered[round((len(ordered) - 1) * percentile)], 1))
