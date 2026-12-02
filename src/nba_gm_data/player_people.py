@@ -565,6 +565,50 @@ def open_concerns(save: Mapping[str, Any]) -> int:
     return sum(1 for row in ladder.values() if row.get("team_id") in humans and (row.get("stage") or "content") != "content")
 
 
+def reset_for_new_manager(save: dict[str, Any], team_id: str) -> int:
+    """The user has left the team (design section 9): every player who had spoken up comes down a stage, and answers
+    and promises he was waiting on are gone with the old general manager. Returns how many came down."""
+    from .player_talks import _end_holdout
+    ladder = (save.get(STORE_KEY) or {}).get("ladder") or {}
+    calmer = 0
+    for pid, row in ladder.items():
+        if row.get("team_id") != team_id:
+            continue
+        if row.get("toxic") or row.get("holdout"):
+            _end_holdout(save, pid)
+            row.pop("holdout", None)
+        row.pop("waiting", None)
+        row.pop("answered_stage", None)
+        stage = row.get("stage") or "content"
+        if stage == "content":
+            continue
+        new = STAGES[STAGES.index(stage) - 1]
+        row.update(stage=new, months=0)
+        row.pop("deadline", None)
+        row.pop("toxic", None)
+        if new == "content":
+            row["public"] = False
+            row.pop("voiced", None)
+        calmer += 1
+    return calmer
+
+
+def asked_to_leave(save: Mapping[str, Any], player_id: str) -> bool:
+    """True when the player has asked to be traded (any team)."""
+    row = ((save.get(STORE_KEY) or {}).get("ladder") or {}).get(str(player_id)) or {}
+    return row.get("stage") == "wants_out"
+
+
+def own_team_loyalty_share(save: Mapping[str, Any], player_id: Any, team_id: str) -> float:
+    """How much of his loyalty to his own team a free agent still feels (design section 7): none after asking out, half
+    while unhappy there, all of it otherwise. Read from the last ladder row he had with that team."""
+    row = ((save.get(STORE_KEY) or {}).get("ladder") or {}).get(str(player_id)) or {}
+    if row.get("team_id") != team_id:
+        return 1.0
+    stage = row.get("stage") or "content"
+    return 0.0 if stage == "wants_out" else 0.5 if stage == "unhappy" else 1.0
+
+
 # ------------------------------------------------------------------------------------ the price of asking out (slice 4)
 # A buyer pays less for one of your players who has asked out in public (the seller has less leverage) and less again
 # for one refusing to play. Started at 8% and 18%; worked examples on a new save (players-as-people-build.md) put the

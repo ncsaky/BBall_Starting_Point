@@ -86,6 +86,12 @@ def clear_human_settings(save: dict[str, Any], team_id: str) -> dict[str, int]:
         if promise.get("team_id") == team_id and promise.get("status") == "live":
             promise["status"] = "left_behind"
             removed["promises_left_behind"] = removed.get("promises_left_behind", 0) + 1
+    # PLAYERS-AS-PEOPLE (design section 9): the players start again with the next general manager, a step calmer,
+    # and nothing they were waiting on is owed any more.
+    from .player_people import reset_for_new_manager
+    calmer = reset_for_new_manager(save, team_id)
+    if calmer:
+        removed["players_calmer"] = calmer
     # Undecided options of the user's: the team's new general manager decides them (offseason_decisions treats the
     # team as an AI team from now on; a pending record would otherwise wait for a user who has left).
     options = ((save.get("offseason_decisions") or {}).get("options") or {})
@@ -126,7 +132,12 @@ def take_over_team(canonical: dict[str, Any], save: dict[str, Any], team_id: str
     team = next((t for t in canonical.get("teams") or [] if t.get("id") == team_id), None)
     if team is None:
         raise ValueError(f"unknown team {team_id}")
-    previous = meta.get("user_team_id")
+    previous = meta.get("user_team_id") or (meta.get("out_of_work") or {}).get("from_team_id")
+    # PLAYERS-AS-PEOPLE (design section 9): agencies remember the general manager, not the team. His standing with each
+    # agency moves with him; the team he left starts fresh with them (its name as a place to play stays with it).
+    agencies = ((save.get("contract_talks") or {}).get("agencies") or {})
+    if previous and previous != team_id and previous in agencies:
+        agencies[team_id] = agencies.pop(previous)
     meta["user_team_id"] = team_id
     meta["user_team_abbrev"] = team["abbrev"]
     meta.pop("out_of_work", None)

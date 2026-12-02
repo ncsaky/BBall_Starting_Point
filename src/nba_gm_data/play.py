@@ -5898,7 +5898,11 @@ def free_agency_offer_context_score(
         18.0,
         96.0,
     )
-    market_score = clamp(48.0 + deterministic_ratio(team.get("id"), player.get("id"), "fa_market") * 22.0, 42.0, 74.0)
+    # PLAYERS-AS-PEOPLE slice 6: the team's name as a place to play replaces most of the old random market number
+    # (its spread is a quarter of what it was, same average), worth up to about 6.5 points at the extremes.
+    market_score = clamp(56.0 + deterministic_ratio(team.get("id"), player.get("id"), "fa_market") * 6.0, 42.0, 74.0)
+    from .team_place import fa_points as place_fa_points
+    place_points = place_fa_points(save, team.get("id"))
     security_score = clamp(34.0 + max(1, years) * 15.0, 30.0, 92.0)
     own_team = (player.get("previous_team_id") == team.get("id") or player.get("team_id") == team.get("id")
                 or origin_team(save, player.get("id")) == team.get("id")
@@ -5911,6 +5915,9 @@ def free_agency_offer_context_score(
         loyalty += 3.0 if games and win_pct >= 0.6 else 0.0
         # COACHES-FREE-AGENTS: years with the team and franchise-icon standing weigh on top (franchise_ties).
         loyalty = loyalty_points(canonical, save, player, str(team.get("id")), loyalty)
+        # PLAYERS-AS-PEOPLE: a player who asked out feels no pull back; an unhappy one only half of it.
+        from .player_people import own_team_loyalty_share
+        loyalty *= own_team_loyalty_share(save, player.get("id"), str(team.get("id")))
     # COACHES-FREE-AGENTS: a veteran chasing a title leans to a team with a better shot at one.
     chase = 0.0 if own_team else chase_points(canonical, save, player, str(team.get("id")))
     user_bonus = 2.5 if source == "user" and team.get("id") == save.get("meta", {}).get("user_team_id") else 0.0
@@ -5924,6 +5931,7 @@ def free_agency_offer_context_score(
         + loyalty
         + chase
         + user_bonus
+        + place_points
     )
     return {
         "context_score": round(clamp(context, 0.0, 100.0), 1),
@@ -5937,6 +5945,7 @@ def free_agency_offer_context_score(
         "position_need": round(position_need, 1),
         "loyalty_bonus": round(loyalty, 1),
         "title_chase_bonus": round(chase, 1),
+        "place": round(place_points, 1),
     }
 
 

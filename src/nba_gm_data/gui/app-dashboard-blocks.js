@@ -36,7 +36,7 @@ function teamIdentityRankBlock(dash) {
         ${logo ? `<img src="${escapeAttr(logo)}" alt="" aria-hidden="true" />` : ""}
         <div>
           <h3><select id="dashboardTeamSelect" aria-label="Dashboard team">${dashboardTeamOptions(selected)}</select> Identity</h3>
-          ${record ? `<small>${escapeHtml(record)}</small>` : ""}
+          ${record || dash.team_place ? `<small>${escapeHtml(record)}${record && dash.team_place ? " · " : ""}${dash.team_place ? `<span class="identity-place is-${escapeAttr(teamPlaceTone(dash.team_place) || "even")}" title="${escapeAttr(teamPlaceTitle(dash.team_place))}">Place to play: ${escapeHtml(dash.team_place.word)}</span>` : ""}</small>` : ""}
         </div>
       </div>
       ${selected !== userTeam() ? `<button type="button" class="identity-reset-button" data-dashboard-team-reset title="Return to ${escapeAttr(userTeam())}" aria-label="Return to ${escapeAttr(userTeam())}">Reset</button>` : ""}

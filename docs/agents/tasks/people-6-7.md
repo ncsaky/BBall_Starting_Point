@@ -1,0 +1,38 @@
+# Players as people, parts 6 and 7 (PEOPLE-6-7)
+
+Progress: 3/7 - part 6 built and tested; part 7 next
+
+Owner: Claude (side session started by the overnight coordinator on 2026-12-01; branch `claude/sleepy-feistel-a19319`).
+Design: `players-as-people-design.md` sections 6, 8, 9. Report goes into `players-as-people-build.md`.
+
+## Objective
+
+1. Part 6: each team's name as a place to play (all 30), into free agents' interest, re-signing and agencies;
+   separate from the general manager's own reputation.
+2. Part 7: AI teams' players act on the mood ladder silently; the AI front office answers by rule (trade-pressure
+   list, suspensions); new routes onto the list; league news at public stages for known players at the reference rate.
+   Feuds only if part 5 has merged into main by then.
+3. Tune frequencies with a multi-season hands-off run on the Azure pool.
+
+## Boundaries
+
+No rating or play changes from morale; trade AI acceptance rules untouched beyond the trade-pressure list; avoid
+`trade_talks.py`; no heavy jobs on the laptop; one full suite on GitHub Actions at the end.
+
+## Steps
+
+1. Read design, build notes, code (done)
+2. Part 6 code (done)
+3. Part 6 tests and commit
+4. Part 7 code
+5. Part 7 tests and commit
+6. Azure hands-off seasons, tune, report counts
+7. Full suite on GitHub Actions, report, board to review
+
+## Questions for the user
+
+(none yet)
+
+## Resume state
+
+- 2026-12-01 night: part 6 built (`team_place.py`), focused tests in `tests/test_team_place.py`.

@@ -314,6 +314,9 @@ def _create_league_save(
         initialize_fantasy_draft(canonical, save, seed)
     else:
         initialize_new_career_runtime(canonical, save, start_date, seed)
+    # PLAYERS-AS-PEOPLE slice 6: every team's name as a place to play, from last season's records.
+    from .team_place import monthly_place
+    monthly_place(canonical, save, start_date)
     from .trade_ownership import LEDGER_KEY, seed_player_tenure
     save[LEDGER_KEY] = seed_player_tenure(canonical, game_mode=normalized_game_mode, root=root)
     write_save(save_path, save)
@@ -2745,6 +2748,8 @@ def advance_save_day(
     from .player_talks import promise_day as people_promise_day, request_month as people_request_month
     people_promise_day(people_league, save, target)   # promises made in a conversation: kept or broken
     people_request_month(people_league, save, target)   # trade requests: sit-outs and sulks, once a month
+    from .team_place import monthly_place
+    monthly_place(people_league, save, target)   # each team's name as a place to play, once a month
     if save["state"]["phase"] in {"regular_season", "preseason"} and target[5:] in ROOKIE_OPTION_WINDOW:
         # FA-REAL slice 2: AI teams decide rookie-scale options on their deadline (October 31 or the next weekday);
         # the user's undecided ones lapse the day after it.
@@ -5540,6 +5545,7 @@ def team_dashboard(
         "cap_summary": team_cap_summary(active, save, team["id"], season=save_active_contract_season(save)),
         "cap_by_year": cap_by_year,
         "team_identity": identity_metrics.get(team["id"], {}),
+        "team_place": team_place_summary(save, team["id"]),   # PLAYERS-AS-PEOPLE slice 6
         "spatial_profile": team_spatial_profile(
             active,
             team["id"],
@@ -5550,6 +5556,11 @@ def team_dashboard(
         "rating_tertiles": display_rating_tertiles(active),
         "pending_counts": pending_counts(save),
     }
+
+
+def team_place_summary(save: dict[str, Any], team_id: str) -> dict[str, Any] | None:
+    from .team_place import summary
+    return summary(save, team_id)
 
 
 def team_identity_report(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -7477,6 +7488,11 @@ def process_ai_extensions(
             # Fringe or bad-fit cases stay live for later checkpoints instead of being
             # burned for the full season before their role/team context has settled.
             note(candidate, "low priority")
+            continue
+        from .player_people import asked_to_leave
+        if asked_to_leave(save, player_id):
+            # PLAYERS-AS-PEOPLE: a player who has asked to be traded does not extend (he may calm down by a later check).
+            note(candidate, "asked out")
             continue
         result = negotiate_extension(active, player_id, team_id, seed=seed, max_rounds=3, date=through_date)
         negotiation = result.get("negotiation") or {}
@@ -11504,6 +11520,9 @@ def should_ai_retain_expiring_player(save: dict[str, Any], player: dict[str, Any
     team_id = player.get("team_id")
     if not team_id or team_id in human_controlled_team_ids(save):
         return False
+    from .player_people import asked_to_leave
+    if asked_to_leave(save, player.get("id")):
+        return False   # PLAYERS-AS-PEOPLE: he asked to be traded and will not re-sign; he tests the market
     age = float(player.get("display_age", player.get("age")) or 27.0)
     # COACHES-FREE-AGENTS: a team keeps its franchise icon while he still plays, unless he is a ringless veteran on a
     # non-contender who wants to look for a title first (he then reaches the open market, where his team can still win
@@ -11536,6 +11555,9 @@ def should_ai_retain_expiring_player(save: dict[str, Any], player: dict[str, Any
     if minutes < 10:
         threshold -= 0.08
     roll = int(hashlib.sha256(f"{seed}:{season}:{player['id']}:ai_retain_expiring".encode("utf-8")).hexdigest()[:8], 16) / 0xFFFFFFFF
+    # PLAYERS-AS-PEOPLE slice 6: a team players think well of keeps its own a little more often (team_place).
+    from .team_place import retain_share
+    threshold += retain_share(save, team_id)
     if tie["loyal"]:   # COACHES-FREE-AGENTS: a player with roots here usually stays
         return roll < clamp(threshold + LOYAL_KEEP_BONUS, 0.02, 0.84)
     return roll < clamp(threshold, 0.02, 0.72)
