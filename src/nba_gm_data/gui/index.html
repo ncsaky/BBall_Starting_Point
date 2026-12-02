@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="/production-skin.css?v=polish-d28" />
     <link rel="stylesheet" href="/paper-fidelity.css?v=polish-d28" />
     <link rel="stylesheet" href="/card-board.css?v=polish-d28" />
-    <link rel="stylesheet" href="/startup.css?v=polish-d28" />
+    <link rel="stylesheet" href="/startup.css?v=beta-helpers-1" />
     <link rel="stylesheet" href="/tutorial.css?v=polish-d28" />
     <link rel="stylesheet" href="/season-slideshow.css?v=outlook-health-1" />
     <link rel="stylesheet" href="/sim-recap.css?v=recap-1" />
@@ -34,6 +34,7 @@
     <link rel="stylesheet" href="/record-book.css?v=hall-1" />
     <link rel="stylesheet" href="/send-off.css?v=hall-4" />
     <link rel="stylesheet" href="/executives.css?v=talks2-1" />
+    <link rel="stylesheet" href="/beta-helpers.css?v=beta-helpers-1" />
   </head>
   <body class="unified-terminal-ui">
     <div id="app">
@@ -124,6 +125,11 @@
                   <button id="startupExportSave" class="ui-command" disabled>Export Backup</button>
                   <button id="startupRecoverSave" class="ui-command" disabled>Recover Previous</button>
                 </div>
+                <div class="startup-save-versions" id="startupVersions" hidden>
+                  <label for="startupVersionSelect">Restore an earlier version</label>
+                  <select id="startupVersionSelect" aria-label="Earlier versions of this save"></select>
+                  <button id="startupRestoreVersion" class="ui-command" disabled>Restore This Version</button>
+                </div>
                 <div class="startup-save-restore">
                   <label for="startupRestoreName">Restore backup into a new save</label>
                   <input id="startupRestoreName" placeholder="New save name" autocomplete="off" />
@@ -131,7 +137,7 @@
                   <button id="startupRestoreSave" class="ui-command">Restore Backup…</button>
                 </div>
                 <p id="startupSaveMessage" class="startup-save-status" role="status" aria-live="polite" hidden></p>
-                <button type="button" id="startupReportIssue" class="ui-command">Report an Issue</button>
+                <button type="button" id="startupReportIssue" class="ui-command">Report a Problem</button>
               
                 </div>
               </section>
@@ -167,6 +173,11 @@
                     <option value="on">On</option>
                     <option value="off">Off</option>
                   </select></label>
+                  <label class="startup-difficulty"><span>AI difficulty</span><select id="difficultySelect" title="How tough the AI front offices are to deal with">
+                    <option value="easy">Easy</option>
+                    <option value="normal" selected>Normal</option>
+                    <option value="hard">Hard</option>
+                  </select><small id="difficultyHint" aria-live="polite"></small></label>
                 </div>
                 <button id="createSave" class="ui-command startup-primary-action">Create New Save</button>
               
@@ -220,7 +231,7 @@
     </div>
     <script src="/interface.js?v=polish-d28" defer></script>
     <script src="/house-table.js?v=polish-d28" defer></script>
-    <script src="/window-icons.js?v=exec-2" defer></script>
+    <script src="/window-icons.js?v=beta-helpers-1" defer></script>
     <script src="/card-visuals.js?v=polish-d28" defer></script>
     <script src="/card-board.js?v=people4-1" defer></script>
     <script src="/card-pages.js?v=night-2" defer></script>
@@ -250,7 +261,7 @@
     <script src="/arena.js?v=hall-1" defer></script>
     <script src="/contract-talks.js?v=talks-5" defer></script>
     <script src="/player-talk.js?v=people4-1" defer></script>
-    <script src="/app.js?v=lottery-event-1" defer></script>
+    <script src="/app.js?v=beta-helpers-1" defer></script>
     <script src="/app-tutorial.js?v=people-3" defer></script>
     <script src="/app-sim.js?v=lottery-event-1" defer></script>
     <script src="/app-sim-watch.js?v=talks4-1" defer></script>
@@ -267,9 +278,9 @@
     <script src="/app-clipboard.js?v=people4-1" defer></script>
     <script src="/app-player-card.js?v=night-1" defer></script>
     <script src="/app-staff.js?v=split-1" defer></script>
-    <script src="/app-league-modals.js?v=people-recap-1" defer></script>
+    <script src="/app-league-modals.js?v=beta-helpers-2" defer></script>
     <script src="/app-extensions.js?v=split-1" defer></script>
-    <script src="/app-modal.js?v=people-hof-1" defer></script>
+    <script src="/app-modal.js?v=beta-helpers-1" defer></script>
     <script src="/app-dashboard-blocks.js?v=people-3" defer></script>
     <script src="/app-format.js?v=split-1" defer></script>
     <script src="/app-trade-tiles.js?v=talks-1" defer></script>

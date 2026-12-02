@@ -41,13 +41,13 @@ from .fantasy_draft import (
     toggle_fantasy_draft_watchlist,
 )
 from .ingest import build_universe, enrich_player_external_metadata, load_player_external_metadata
-from .history_store import active_season_floor, load_history_records, validate_save_components
+from .history_store import SaveValidationError, active_season_floor, load_history_records, validate_save_components
 from .save_locking import save_lock
 from .simulation_progress import simulation_stop_requested
 from .sim_watch import INJURY_STOP_CHOICES, injury_stops
 from .save_recovery import (
     MAX_ARCHIVE_BYTES, create_export, ensure_new_save_path, previous_backup_path,
-    recover_previous_save, restore_export,
+    recover_previous_save, restore_export, list_checkpoints, restore_checkpoint, CHECKPOINT_NAME,
 )
 from .save import (
     ROSTER_SEASON_MAXIMUM,
@@ -269,6 +269,11 @@ def dispatch_app_action(
         invalidate_read_cache(save_path)
         return result
 
+    if action == "problem_report":
+        from .problem_report import create_problem_report
+        chosen = resolve_app_save_path(saves, payload) if (payload.get("save_path") or payload.get("save_name")) else None
+        return create_problem_report(root_path, saves, payload, chosen)
+
     save_path = resolve_app_save_path(saves, payload)
     if save_path.exists() and action not in {"export_save", "recover_save"}:
         from .baselines import baseline_for_save
@@ -278,7 +283,8 @@ def dispatch_app_action(
         return {"filename": f"{safe_filename(save_path.stem)}.nbagm.zip", "archive_base64": base64.b64encode(create_export(save_path)).decode("ascii")}
     if action == "recover_save":
         with save_lock(save_path):
-            result = recover_previous_save(save_path)
+            version = payload.get("version")
+            result = restore_checkpoint(save_path, str(version)) if version else recover_previous_save(save_path)
             invalidate_read_cache(save_path)
             return result
     if action in MUTATING_ACTIONS:
@@ -520,6 +526,10 @@ def list_saves(save_dir: Path) -> dict[str, Any]:
     paths = set(save_dir.glob("*.json"))
     # A lost manifest must remain discoverable through its previous snapshot.
     paths.update(path.with_name(path.name.removesuffix(".previous.nbagm.zip")) for path in save_dir.glob("*.json.previous.nbagm.zip"))
+    for archive in save_dir.glob("*.json.backup-*.nbagm.zip"):
+        kept = CHECKPOINT_NAME.match(archive.name)
+        if kept:
+            paths.add(archive.with_name(kept.group("save")))
     for path in sorted(paths):
         try:
             path = resolve_app_save_path(save_dir, {"save_path": str(path.absolute())})
@@ -527,11 +537,12 @@ def list_saves(save_dir: Path) -> dict[str, Any]:
             # Never inspect a manifest or recovery archive outside this directory.
             continue
         recovery_available = previous_backup_path(path).is_file()
+        versions = list_checkpoints(path)
         try:
             save = load_save(path)
             save = ensure_league_save_defaults(save)
         except Exception as exc:
-            saves.append({"path": str(path), "name": path.stem, "status": "unreadable", "error": str(exc), "recovery_available": recovery_available})
+            saves.append({"path": str(path), "name": path.stem, "status": "unreadable", "error": str(exc), "recovery_available": recovery_available, "versions": versions})
             continue
         saves.append(
             {
@@ -539,6 +550,7 @@ def list_saves(save_dir: Path) -> dict[str, Any]:
                 "name": path.stem,
                 "status": "ok",
                 "recovery_available": recovery_available,
+                "versions": versions,
                 "save_id": save.get("meta", {}).get("id"),
                 "team": save.get("meta", {}).get("user_team_abbrev"),
                 "season": save.get("meta", {}).get("season"),
@@ -548,6 +560,22 @@ def list_saves(save_dir: Path) -> dict[str, Any]:
             }
         )
     return {"save_count": len(saves), "saves": saves}
+
+
+def apply_difficulty_to_finder(report: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    """BETA-HELPERS: the game's AI difficulty (chosen on the new-save screen, shown in Settings) limits how lopsided an
+    offer the trade finder may hand the user: it drops offers whose value to the user (the AI's own evaluation) is above
+    the level's limit (easy 34, normal 26, hard 12; ``play.difficulty_filter_trade_candidates``)."""
+    from .play import difficulty_filter_trade_candidates
+
+    try:
+        meta = load_save(save_path).get("meta", {})
+    except SaveValidationError:
+        return report  # no readable save to take the level from: leave the offers as they are
+    kept = difficulty_filter_trade_candidates(report.get("candidates", []), meta.get("ai_difficulty", "normal"), meta.get("user_team_id"))
+    if len(kept) != len(report.get("candidates", [])):
+        report = {**report, "candidates": kept, "candidate_count": len(kept)}
+    return report
 
 
 def create_save_action(root: Path, canonical: dict[str, Any], save_dir: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -945,7 +973,7 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
             limit=int(payload.get("limit") or 10),
             seed=int(payload.get("seed") or 1),
         )
-        return enhance_trade_finder_report(active, report, save_path)
+        return enhance_trade_finder_report(active, apply_difficulty_to_finder(report, save_path), save_path)
     if action == "find_trade_for_assets":
         active = active_canonical(canonical, save_path)
         from .trade_pick_terms import compile_pick_rules, attach_compiled_rules
@@ -963,7 +991,7 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         )
         if terms:
             report['candidates'] = [attach_compiled_rules(c,terms,rules,int(payload.get('seed') or 1)) for c in report.get('candidates',[])]
-        return enhance_trade_finder_report(active, report, save_path)
+        return enhance_trade_finder_report(active, apply_difficulty_to_finder(report, save_path), save_path)
     if action == "evaluate_trade":
         active = active_canonical(canonical, save_path)
         save = ensure_league_save_defaults(load_save(save_path), canonical)

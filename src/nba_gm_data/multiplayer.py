@@ -995,7 +995,7 @@ class MultiplayerService:
         action = str(action or "").replace("-", "_")
         if not action:
             raise MultiplayerError("Missing game action.")
-        if action in {"runtime_status", "diagnostic_runtime", "list_saves", "create_save", "export_save", "restore_save", "recover_save"}:
+        if action in {"runtime_status", "diagnostic_runtime", "list_saves", "create_save", "export_save", "restore_save", "recover_save", "problem_report"}:
             raise MultiplayerAuthorizationError("Local save management is unavailable through multiplayer.")
         mutation = action in MUTATING_ACTIONS
         if action in GLOBAL_CLOCK_ACTIONS:

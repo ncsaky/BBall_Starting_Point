@@ -61,20 +61,43 @@ test('offline report and malformed context remain bounded with notes included as
   assert.equal(report.notes.actual, 'User-written personal note');
 });
 
-test('report metadata request carries no save or user notes and download is local JSON', async () => {
-  const scope = {state:{tutorial:false,busy:false,modal:null}, apiHeaders(){}, GameFeedback:{runtime:async()=>({version:'beta.8'}), snapshot:()=>({schema:'nba_gm_issue_v1',created_at:'2026-10-04T01:02:03.000Z'})}, renderModal(){}, escapeHtml:String, els:{modalRoot:{querySelector:()=>({focus(){}})}}};
+test('report dialog saves one ZIP on this computer through the game, with the save only when ticked', async () => {
+  const calls=[];
+  const scope = {state:{tutorial:false,busy:false,modal:null,currentSave:'/saves/mine.json'}, apiHeaders(){}, GameFeedback:{runtime:async()=>({version:'beta.8'}), snapshot:()=>({schema:'nba_gm_issue_v1',created_at:'2026-10-04T01:02:03.000Z'})}, renderModal(){}, escapeHtml:String, els:{modalRoot:{querySelector:()=>({focus(){}})}},
+    action:async(name,payload)=>{calls.push([name,payload]);return {status:'saved',filename:'nba-gm-problem-1.zip',folder:'/data/reports',included_save:Boolean(payload.include_save)};}};
   vm.createContext(scope);
-  vm.runInContext(app.slice(app.indexOf('async function openIssueReport()'), app.indexOf('async function openExtensionNegotiation(')),scope);
+  vm.runInContext(app.slice(app.indexOf('function reportSavePath()'), app.indexOf('async function openExtensionNegotiation(')),scope);
   await scope.openIssueReport();
   assert.equal(scope.state.modal.kind,'issueReport');
-  assert.match(scope.state.modal.body,/Nothing is uploaded/);
-  const downloads=[];
-  Object.assign(scope,{Blob,URL:{createObjectURL:blob=>{scope.blob=blob;return 'blob:issue';},revokeObjectURL(){}},document:{body:{append(){}},createElement:()=>({click(){downloads.push(this.download);},remove(){}})},setTimeout:fn=>fn()});
-  scope.downloadIssueReport({preventDefault(){},currentTarget:{elements:{namedItem:key=>({value:key})},querySelector:()=>({textContent:''})}});
-  assert.equal(downloads.length,1);
-  assert.match(downloads[0],/^nba-gm-issue-.*\.json$/);
-  const report=JSON.parse(await scope.blob.text());
-  assert.equal(report.notes.steps,'steps');
+  assert.match(scope.state.modal.body,/Nothing is sent anywhere/);
+  assert.match(scope.state.modal.body,/Include my save/);
+  const submit=(checked)=>{
+    const status={textContent:'',classList:{add(){},remove(){}}}, button={disabled:false,textContent:''};
+    const form={elements:{namedItem:key=>key==='include_save'?{checked}:{value:key}},querySelector:sel=>sel.includes('status')?status:button};
+    return scope.saveIssueReport({preventDefault(){},currentTarget:form}).then(()=>({status,button}));
+  };
+  let done=await submit(true);
+  assert.deepEqual(calls[0][0],'problem_report');
+  assert.equal(calls[0][1].save_path,'/saves/mine.json');
+  assert.equal(calls[0][1].include_save,true);
+  assert.equal(calls[0][1].notes.steps,'steps');
+  assert.match(done.status.textContent,/nba-gm-problem-1\.zip in \/data\/reports/);
+  done=await submit(false);
+  assert.equal(calls[1][1].include_save,false);
+});
+
+test('without a save the dialog offers no save checkbox and sends no save path', async () => {
+  const calls=[];
+  const scope = {state:{tutorial:false,busy:false,modal:null,currentSave:''}, apiHeaders(){}, GameFeedback:{runtime:async()=>null, snapshot:()=>({created_at:'x'})}, renderModal(){}, escapeHtml:String, els:{modalRoot:{querySelector:()=>({focus(){}})}}, selectedStartupSave:()=>null,
+    action:async(name,payload)=>{calls.push(payload);return {filename:'f.zip',folder:'/r',included_save:false};}};
+  vm.createContext(scope);
+  vm.runInContext(app.slice(app.indexOf('function reportSavePath()'), app.indexOf('async function openExtensionNegotiation(')),scope);
+  await scope.openIssueReport();
+  assert.doesNotMatch(scope.state.modal.body,/include_save/);
+  const status={textContent:'',classList:{add(){},remove(){}}};
+  await scope.saveIssueReport({preventDefault(){},currentTarget:{elements:{namedItem:key=>({value:key})},querySelector:sel=>sel.includes('status')?status:{}}});
+  assert.equal(calls[0].save_path,undefined);
+  assert.equal(calls[0].include_save,false);
 });
 
 test('late metadata response cannot reopen a closed dialog', async () => {
@@ -82,7 +105,7 @@ test('late metadata response cannot reopen a closed dialog', async () => {
   const origin={kind:'dashboardSettings'};
   const scope={state:{modal:origin},apiHeaders(){},renderModal(){},escapeHtml:String,els:{modalRoot:{querySelector:()=>({focus(){}})}},GameFeedback:{runtime:()=>new Promise(r=>{resolve=r;}),snapshot:()=>({})}};
   vm.createContext(scope);
-  vm.runInContext(app.slice(app.indexOf('async function openIssueReport()'),app.indexOf('function downloadIssueReport(')),scope);
+  vm.runInContext(app.slice(app.indexOf('function reportSavePath()'),app.indexOf('async function saveIssueReport(')),scope);
   const pending=scope.openIssueReport();
   scope.state.modal=null;
   resolve({});

@@ -502,6 +502,7 @@ function openSettingsModal() {
     body: `
       ${state.currentSave ? `<section class="settings-group settings-game">
         <h4>Game</h4>
+        ${settingsRow("AI difficulty", `<span class="settings-static" data-ai-difficulty>${escapeHtml(aiDifficultyLabel(state.home?.save?.ai_difficulty))}</span>`, aiDifficultyLine(state.home?.save?.ai_difficulty) + " Chosen when the save was made.")}
         ${settingsRow("Coach rests my players", onOff("data-coach-rest-choice", typeof coachRestsPlayers === "function" && coachRestsPlayers()), "Off (default): you set the minutes and nobody is rested automatically; the blue zZ shows when your coach would rest a player. On: your coach rests players by the same rules as the AI coaches.")}
         ${settingsRow("Press conferences", onOff("data-press-choice", game.press_conferences_enabled), "Whether press conferences can interrupt the season.")}
         ${settingsRow("Players speak up", onOff("data-speak-choice", game.players_speak_up !== false), "On (default): your players complain about their role, contract or the team's direction, and can ask to be traded. Off: they keep it to themselves.")}
@@ -518,7 +519,7 @@ function openSettingsModal() {
       ${slideshows ? `<section class="settings-group"><h4>Season slideshows</h4>${slideshows}</section>` : ""}
       <section class="settings-group">
         <h4>Help</h4>
-        <div class="settings-actions"><button type="button" data-replay-tutorial>Replay Tutorial</button><button type="button" data-interface-shortcuts>Keyboard shortcuts</button><button type="button" class="ui-command" data-report-issue>Report an Issue</button></div>
+        <div class="settings-actions"><button type="button" data-replay-tutorial>Replay Tutorial</button><button type="button" data-interface-shortcuts>Keyboard shortcuts</button><button type="button" class="ui-command" data-report-issue>Report a Problem</button></div>
       </section>
       <section class="settings-group">
         <h4>Credits</h4>
@@ -682,21 +683,41 @@ function seasonSlideshowMenuMarkup() {
   return `<div class="settings-actions" role="group" aria-label="Season slideshows">${buttons.join("")}</div>`;
 }
 
+// BETA-HELPERS: the difficulty's one-line effect (the start screen shows the same lines).
+function aiDifficultyLabel(level) {
+  return {easy: "Easy", hard: "Hard"}[level] || "Normal";
+}
+
+function aiDifficultyLine(level) {
+  const lines = typeof DIFFICULTY_LINES === "undefined" ? {} : DIFFICULTY_LINES;
+  return lines[level] || lines.normal || "";
+}
+
+// "Report a problem" packs a note, the recent game log and (if ticked) the open save into one ZIP the game saves on
+// this computer; the tester sends that file to the developer by hand. Nothing is uploaded.
+function reportSavePath() {
+  if (state.currentSave) return state.currentSave;
+  const picked = typeof selectedStartupSave === "function" ? selectedStartupSave() : null;
+  return picked?.status === "ok" ? picked.path : "";
+}
+
 async function openIssueReport() {
   if (state.tutorial || state.busy) return;
   const report = GameFeedback.snapshot(state);
+  const savePath = reportSavePath();
   state.modal = {
-    kind: "issueReport", title: "Report an Issue", subtitle: "",
-    report,
+    kind: "issueReport", title: "Report a Problem", subtitle: "",
+    report, savePath,
     body: `<form class="issue-report-form" data-issue-report-form>
-      <label>Summary<input name="summary" maxlength="200" required /></label>
-      <label>Steps to reproduce<textarea name="steps" maxlength="3000" rows="3"></textarea></label>
-      <label>Expected result<textarea name="expected" maxlength="3000" rows="2"></textarea></label>
-      <label>Actual result<textarea name="actual" maxlength="3000" rows="2"></textarea></label>
-      <p class="issue-report-privacy">Nothing is uploaded. The download includes your notes, build and screen information, video status and recent action names. No saves, file paths, tokens or raw logs. Notes are included as written; avoid personal information.</p>
-      <details><summary>Included diagnostics</summary><pre data-issue-diagnostics>${escapeHtml(JSON.stringify(report, null, 2))}</pre></details>
+      <label><span>What went wrong?</span><input name="summary" maxlength="200" required /></label>
+      <label><span>What were you doing? <small>Optional</small></span><textarea name="steps" maxlength="3000" rows="3"></textarea></label>
+      <label><span>What did you expect? <small>Optional</small></span><textarea name="expected" maxlength="3000" rows="2"></textarea></label>
+      <label><span>What happened instead? <small>Optional</small></span><textarea name="actual" maxlength="3000" rows="2"></textarea></label>
+      ${savePath ? `<label class="issue-report-check"><input type="checkbox" name="include_save" checked /> Include my save, so the problem can be reproduced</label>` : ""}
+      <p class="issue-report-privacy">Nothing is sent anywhere. The game saves one file on this computer; you send it to the developer yourself.</p>
+      <details><summary>Screen details included</summary><pre data-issue-diagnostics>${escapeHtml(JSON.stringify(report, null, 2))}</pre></details>
       <p data-issue-report-status role="status" aria-live="polite"></p>
-      <button type="submit" class="ui-command">Download Issue Report</button>
+      <button type="submit" class="ui-command">Save Problem Report</button>
     </form>`,
   };
   renderModal();
@@ -711,19 +732,25 @@ async function openIssueReport() {
   els.modalRoot.querySelector("[data-issue-diagnostics]").textContent = JSON.stringify(modal.report, null, 2);
 }
 
-function downloadIssueReport(event) {
+async function saveIssueReport(event) {
   event.preventDefault();
   const form = event.currentTarget;
-  const report = {...state.modal.report, notes: Object.fromEntries(["summary", "steps", "expected", "actual"].map(key => [key, form.elements.namedItem(key).value.slice(0, 3000)]))};
-  const blob = new Blob([JSON.stringify(report, null, 2) + "\n"], {type: "application/json"});
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `nba-gm-issue-${report.created_at.replace(/[:.]/g, "-")}.json`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  form.querySelector("[data-issue-report-status]").textContent = "Report download requested. Share the JSON file with the game's creator. A save backup is separate and optional.";
+  const modal = state.modal;
+  const status = form.querySelector("[data-issue-report-status]");
+  const button = form.querySelector('button[type="submit"]');
+  const notes = Object.fromEntries(["summary", "steps", "expected", "actual"].map(key => [key, form.elements.namedItem(key).value.slice(0, 3000)]));
+  const includeSave = Boolean(modal.savePath) && form.elements.namedItem("include_save")?.checked !== false;
+  status.textContent = "Packing your report…";
+  status.classList.remove("is-error");
+  button.disabled = true;
+  try {
+    const result = await action("problem_report", {save_path: modal.savePath || undefined, include_save: includeSave, notes, client_report: {...modal.report, notes}});
+    status.textContent = `Saved ${result.filename} in ${result.folder}. Send that file to the developer.${result.included_save || !includeSave ? "" : " Your save could not be included."}`;
+    button.textContent = "Saved";
+  } catch (error) {
+    status.textContent = error.message || String(error);
+    status.classList.add("is-error");
+    button.disabled = false;
+  }
 }
 
