@@ -1054,6 +1054,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return trade_talk_action(canonical, save_path, payload)
     if action == "trade_off_market":
         return trade_off_market_action(canonical, save_path, payload)
+    if action == "trade_call":
+        return trade_call_action(canonical, save_path, payload)
     if action == "set_starting_five":
         return set_starting_five_action(root, canonical, save_path, payload)
     if action == "set_rotation_minutes":
@@ -6907,7 +6909,10 @@ def user_trade_offers_payload(
     grouped: dict[str, list[dict[str, Any]]] = {}
     for offer in pending:
         grouped.setdefault(group_key(offer, user_id), []).append(offer)
-    for group in grouped.values():
+    # TALKS-YOU-CALL: your own calls sit at the top of the inbox, after a team's call back (TALKS-CALLBACK).
+    from .trade_talks import is_user_call
+    for group in sorted(grouped.values(), key=lambda rows: (not (rows[0].get("talk") or {}).get("called_back"),
+                                                             not is_user_call(rows[0]))):
         offer = group[0]
         item = enhance_trade_candidate(active, offer, save=save, context=presentation)
         # TRADE-TALKS: an offer about one player opens as a conversation (trade_talks.py).
@@ -7059,6 +7064,11 @@ def trade_talk_view(active: dict[str, Any], save: dict[str, Any], offer: dict[st
     partner = talk["partner_id"]
     view = {key: talk.get(key) for key in ("kind", "stage", "partner_id", "subject_id", "want", "chosen", "final",
                                             "asks_left", "outcome", "thread", "struck", "origin", "presses")}
+    view["can_counter"] = talks.can_counter(talk) and talk.get("stage") in {"build", "offer"}
+    view["called_back"] = talk.get("called_back")  # TALKS-CALLBACK: its call, not yet answered
+    view["thinking"] = bool(talk.get("thinking"))
+    table = talk.get("table") or {}
+    view["table"] = "agreed" if table.get("agreed") else "counter" if table.get("counter") else None
     if talks.is_shopping_call(offer):
         view["origin"] = "shopping"
         view["decide_by"] = (offer.get("offer_context") or {}).get("decide_by")
@@ -7211,6 +7221,33 @@ def _accept_multi_talk(canonical: dict[str, Any], save_path: Path, save: dict[st
     close_group("rejected_by_user")
     write_save(save_path, save)
     return {"status": "changed", "result": result, "talk": talk,
+            "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}
+
+
+def trade_call_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """You call an AI team about one of its players (TALKS-YOU-CALL): its answer opens a talk in your inbox, or ends
+    the call at once ("not available"). A talk already waiting with that team about him is reopened."""
+    from . import trade_talks as talks
+    from .transactions import player_by_id
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    user_id = (save.get("meta") or {}).get("user_team_id")
+    player_id = str(payload.get("player_id") or "")
+    if not player_id or not user_id:
+        raise AppActionError("Action requires player_id.")
+    today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)[:10]
+    active = with_transaction_context(canonical_with_save(canonical, save))
+    player = player_by_id(active, player_id) or {}
+    team = resolve_team(active, str(payload["team"])) if payload.get("team") else team_by_id(active, player.get("team_id"))
+    if not team:
+        raise AppActionError("He is not on a team you can call.")
+    try:
+        offer, talk = talks.place_call(active, save, team["id"], player_id, user_id, today)
+    except talks.TalkError as exc:
+        raise AppActionError(str(exc)) from exc
+    write_save(save_path, save)
+    proposal_id = ((offer or {}).get("proposal") or {}).get("id")
+    return {"status": "over" if talk.get("stage") == "over" else "open", "proposal_id": proposal_id,
+            "talk": {**talk, "partner_abbrev": team.get("abbrev")},
             "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}
 
 

@@ -929,7 +929,7 @@ async function dashboardPlayerCard(playerId, {initialPage = null} = {}) {
     key:`dashboard:${playerId}`,
     title:`${detail.name || player?.name || "Player"} · Player Card`,
     body:approvedPlayerCardBody(detail, {name:player?.name, ratings:player?.display_ratings || player?.ratings,
-      actions:tradeReturn ? `<button type="button" class="ui-command player-page-return" data-player-return-trade>${returnLabel}</button>` : ""}),
+      actions:tradeReturn ? `<button type="button" class="ui-command player-page-return" data-player-return-trade>${returnLabel}</button>` : (globalThis.TradeTalks?.callButton?.(detail) || "")}),
     context:tradeReturn ? {tradeReturn} : null,
     initialPage,
   });

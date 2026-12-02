@@ -31,3 +31,36 @@ html[data-glass] body.unified-terminal-ui #modalRoot .trade-talk .tr-button.is-r
 body.unified-terminal-ui .tt-off-market { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 10px; margin-bottom: 8px; border-radius: 10px; border: 1px solid var(--gm-line, #dfe5ea); font-size: 12px; color: var(--gm-ink, #1d2a33); }
 body.unified-terminal-ui .tt-off-market .tt-off-label { font-weight: var(--gm-weight-bold, 700); }
 body.unified-terminal-ui .tt-off-market .tt-off-player { display: inline-flex; align-items: center; gap: 4px; }
+
+/* TALKS-YOU-CALL: your calls, your own package (small toggle tiles, the player being discussed locked in), the call
+   menu on an AI team's page. */
+body.unified-terminal-ui .trade-talk .tt-chip.is-call { background: color-mix(in srgb, var(--gm-accent, #2f6fb3) 22%, transparent); }
+body.unified-terminal-ui .trade-talk .tt-chip.is-agreed { background: color-mix(in srgb, #3f9b62 26%, transparent); }
+body.unified-terminal-ui .trade-talk.is-fresh { animation: tt-fresh 1.2s ease-out 1; }
+@keyframes tt-fresh { from { box-shadow: 0 0 0 2px var(--gm-accent, #2f6fb3); } to { box-shadow: 0 0 0 2px transparent; } }
+body.unified-terminal-ui .trade-talk .tt-builder { border-top: 1px solid var(--gm-line-row, #dfe5ea); }
+body.unified-terminal-ui .trade-talk .tt-side { padding: 6px 10px; }
+body.unified-terminal-ui .trade-talk .tt-side > header { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 12px; color: var(--gm-ink, #1d2a33); }
+body.unified-terminal-ui .trade-talk .tt-side > header .tt-logo { width: 18px; height: 18px; object-fit: contain; }
+body.unified-terminal-ui .trade-talk .tt-more > summary { cursor: pointer; font-size: 11.5px; font-weight: var(--gm-weight-bold, 700); color: var(--gm-ink, #1d2a33); margin: 2px 0 4px; }
+body.unified-terminal-ui .tt-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
+body.unified-terminal-ui .tt-picks.tt-locked { margin-bottom: 4px; }
+html body.unified-terminal-ui .tt-pick, html body.unified-terminal-ui #modalRoot .modal-shell .trade-talk .tt-builder button.tt-pick { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 3px 7px 3px 3px; border-radius: 8px; border: 1px solid var(--gm-line, #dfe5ea) !important; background: var(--gm-glass-tile, #ffffff) !important; color: var(--gm-ink, #1d2a33) !important; text-align: left; cursor: pointer; font: inherit; box-shadow: none; }
+html body.unified-terminal-ui .tt-pick:hover:not(:disabled), html body.unified-terminal-ui #modalRoot .modal-shell .trade-talk .tt-builder button.tt-pick:hover:not(:disabled) { background: var(--gm-glass-tile-hover, #eef3f7) !important; }
+html body.unified-terminal-ui .tt-pick.is-on, html body.unified-terminal-ui #modalRoot .modal-shell .trade-talk .tt-builder button.tt-pick.is-on { border-color: var(--gm-accent, #2f6fb3) !important; background: color-mix(in srgb, var(--gm-accent, #2f6fb3) 24%, transparent) !important; box-shadow: inset 3px 0 0 var(--gm-accent, #2f6fb3) !important; }
+html body.unified-terminal-ui .tt-pick.is-locked, html body.unified-terminal-ui #modalRoot .modal-shell .trade-talk .tt-builder button.tt-pick.is-locked { cursor: default; opacity: 1; }
+html body.unified-terminal-ui .tt-pick:disabled:not(.is-locked), html body.unified-terminal-ui #modalRoot .modal-shell .trade-talk .tt-builder button.tt-pick:disabled:not(.is-locked) { opacity: .45; cursor: default; }
+body.unified-terminal-ui .tt-pick.is-draft { padding-left: 8px; }
+body.unified-terminal-ui .tt-pick-face { flex: none; width: 28px; height: 28px; overflow: hidden; border-radius: 6px; display: flex; align-items: flex-end; justify-content: center; }
+body.unified-terminal-ui .tt-pick-face img, body.unified-terminal-ui .tt-pick-face .player-headshot-frame { width: 28px; height: 28px; object-fit: cover; object-position: bottom; display: block; }
+body.unified-terminal-ui .tt-pick-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+body.unified-terminal-ui .tt-pick-text strong { font-size: 12px; font-weight: var(--gm-weight-bold, 700); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.unified-terminal-ui .tt-pick-text small { font-size: 10.5px; color: var(--gm-ink-2, #5b6874) !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.unified-terminal-ui .tt-call-menu { position: fixed; z-index: 4000; width: min(430px, calc(100vw - 16px)); max-height: 60vh; overflow: auto; padding: 8px; border-radius: 12px; border: 1px solid var(--gm-line, #dfe5ea); background: rgb(12, 22, 36); color: #eef3f8; box-shadow: 0 12px 32px rgba(0, 0, 0, .45); }
+body.unified-terminal-ui .tt-call-menu > header { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 12.5px; }
+body.unified-terminal-ui .tt-call-menu > header .tt-logo { width: 20px; height: 20px; object-fit: contain; }
+html body.unified-terminal-ui .tt-call-menu .tt-pick { background: rgba(255, 255, 255, .06) !important; border-color: rgba(255, 255, 255, .16) !important; color: #eef3f8 !important; }
+html body.unified-terminal-ui .tt-call-menu .tt-pick:hover:not(:disabled) { background: rgba(255, 255, 255, .14) !important; }
+body.unified-terminal-ui .tt-call-menu .tt-pick-text small { color: #b8c4d0 !important; }
+body.unified-terminal-ui .tt-pick.is-on::after { content: "✓"; margin-left: auto; padding-left: 4px; font-size: 13px; font-weight: var(--gm-weight-bold, 700); color: var(--gm-accent, #2f6fb3); }
+body.unified-terminal-ui .trade-talk .tt-chip.is-callback { background: color-mix(in srgb, var(--gm-warn, #f2c46d) 30%, transparent); }

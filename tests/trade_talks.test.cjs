@@ -147,3 +147,64 @@ test('the offers inbox draws a talk card for an offer that carries a talk', () =
   vm.runInContext(`${body}; this.offerCard = offerCard;`, context);
   assert.equal(context.offerCard({talk: {kind: 'buy'}}, 0), 'TALK');
 });
+
+// TALKS-YOU-CALL: your calls, your own package, the call buttons.
+const call = {proposal: {id: 'call-a1', from_team_id: 'team_ait', to_team_id: 'team_usr'}, talk: {
+  kind: 'sell', origin: 'call', stage: 'build', partner_id: 'team_ait', partner_abbrev: 'AIT', subject_id: 'a1', chosen: null,
+  thread: [{who: 'you', text: 'Would you move Dee Wing?'}, {who: 'them', text: "We'd want a wing for our top six in return. What are you offering?"}],
+  moves: ['make_offer', 'ask_about', 'walk_away'], can_counter: true}};
+
+test('a call you made: chip, hear the price, make an offer, hang up', () => {
+  const ctx = load();
+  const html = ctx.TradeTalks.cardMarkup(call, 0);
+  assert.match(html, /trade-talk is-build is-call" data-talk-index="0" data-talk-id="call-a1"/);
+  assert.match(html, /<span class="tt-chip is-call">Your call</);
+  assert.match(html, /data-talk-move="ask_about" data-talk-player="a1">Hear the price</);
+  assert.match(html, /class="tr-button is-primary" data-talk-build>Make an offer</);
+  assert.match(html, /data-talk-move="walk_away">Hang up</);
+  // Once it has said nothing stands out, no second "Hear the price" (the engine stops offering the move).
+  const heard = ctx.TradeTalks.cardMarkup({...call, talk: {...call.talk, chosen: 'a1', moves: ['make_offer', 'walk_away']}}, 0);
+  assert.doesNotMatch(heard, /Hear the price/);
+});
+
+test('countering inside a talk, and a deal you made waiting for your yes', () => {
+  const ctx = load();
+  const offerTalk = {...call, talk: {...call.talk, stage: 'offer', chosen: 'a1', moves: ['accept', 'ask_more', 'not_available', 'walk_away', 'make_offer'],
+    current: {proposal: {id: 'p', from_team_id: 'team_ait', to_team_id: 'team_usr', from_assets: [{id: 'a1'}], to_assets: [{id: 'u2'}]}}}};
+  assert.match(ctx.TradeTalks.cardMarkup(offerTalk, 0), /data-talk-build>Counter</);
+  const agreed = {...offerTalk, talk: {...offerTalk.talk, table: 'agreed', final: true, moves: ['accept', 'not_available', 'walk_away', 'make_offer']}};
+  const html = ctx.TradeTalks.cardMarkup(agreed, 0);
+  assert.match(html, /<span class="tt-chip is-agreed">Deal agreed</);
+  assert.match(html, /data-talk-build>Change offer</);
+  assert.match(html, /data-talk-move="accept"[^>]*>Accept trade</);
+  assert.doesNotMatch(html, /Ask for/);
+});
+
+test('call buttons only for computer teams', () => {
+  const ctx = load({context: {userTeam: () => 'USR'}});
+  assert.match(ctx.TradeTalks.callButton({id: 'a1', name: 'Dee Wing', team: {abbrev: 'AIT'}}), /data-trade-call="a1" data-trade-call-team="AIT"[^>]*>Call AIT</);
+  assert.equal(ctx.TradeTalks.callButton({id: 'u1', team: {abbrev: 'USR'}}), '');
+  assert.equal(ctx.TradeTalks.callButton({id: 'p1', team: {abbrev: 'AIT'}, is_prospect: true}), '');
+  assert.equal(ctx.TradeTalks.callButton({id: 'f1', team: null}), '');
+  assert.match(ctx.TradeTalks.teamCallButton('AIT'), /data-trade-call-menu="AIT"[^>]*>Call</);
+  assert.equal(ctx.TradeTalks.teamCallButton('USR'), '');
+});
+
+test('placing a call sends trade_call; "not available" only shows a note', async () => {
+  const ctx = load({answer: {status: 'over', talk: {partner_abbrev: 'AIT', thread: [{who: 'them', text: "Dee Wing is part of what we're building. He's not available."}]}, offers: {offer_count: 0, offers: []}}});
+  ctx.CSS = {escape: (v) => v};
+  await ctx.TradeTalks.placeCall('a1', 'AIT');
+  assert.equal(JSON.stringify(ctx.calls[0]), JSON.stringify(['trade_call', {save_name: 's1', player_id: 'a1', team: 'AIT'}]));
+  assert.equal(JSON.stringify(ctx.toast), JSON.stringify(["AIT: Dee Wing is part of what we're building. He's not available.", true]));
+});
+
+// TALKS-CALLBACK: talks that carry across days.
+test('a call back and a talk it is thinking over carry a chip', () => {
+  const ctx = load();
+  const called = ctx.TradeTalks.cardMarkup({...call, talk: {...call.talk, stage: 'offer', called_back: '2027-01-28', final: true, moves: ['accept', 'walk_away', 'make_offer']}}, 0);
+  assert.match(called, /<span class="tt-chip is-callback">Called back · short\(2027-01-28\)</);
+  const thinking = ctx.TradeTalks.cardMarkup({...call, talk: {...call.talk, thinking: true}}, 0);
+  assert.match(thinking, /<span class="tt-chip">Thinking it over</);
+  const agreed = ctx.TradeTalks.cardMarkup({...call, talk: {...call.talk, stage: 'offer', table: 'agreed', called_back: '2027-01-28', moves: ['accept']}}, 0);
+  assert.match(agreed, /Deal agreed/);   // its yes after thinking it over reads as a deal
+});
