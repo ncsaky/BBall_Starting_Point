@@ -20,3 +20,17 @@ Nothing is blocked on these; each says what was done in the meantime. Answer any
    trace and fix it?
 5. **Four birth dates** in the game's data look like one-digit typos against ESPN (Zach Edey, Nigel Hayes-Davis, Lindy
    Waters III, Michael Ajayi; the month differs). Fix them from ESPN?
+6. **Analysts' pull on ratings** (built, your "pull both teams towards the analysts"): each analyst-ranked player's value
+   gets the gap to the analysts' order added in full this season and half as much each season after, so his own skills
+   take over again. Keep the halving, hold it longer, or keep it for good?
+7. **Porziņģis:** nobody under 35 can retire in the game, so he returns next season (he misses all of 2026-27 with an
+   illness, as in the real opening-night report). Should a player out a whole season with no return timeline be able to
+   retire early?
+8. **Next task? The computer teams' sense of team strength.** They judge teams with an older hand-weighted player blend,
+   which counts injured players as healthy (Golden State reads 6th with Porziņģis at 37 minutes) and puts the Knicks
+   14th, so they're labelled "exiting" although they play like a top-10 team in Stage 2 games. Proposed: a team-strength
+   estimate built from what Stage 2 actually plays, with injuries counted. Start it?
+9. **Next task? Too few truly bad teams.** Blowouts and margins now match the real league, and contenders give rookies
+   real minutes, but there are still too few 25-win teams: the league's talent evens out over the seasons (the gap between
+   teams shrinks from 5.5 to 4.4 points in four seasons). Proposed: measure where each team's talent comes and goes
+   (draft, growth, aging, trades, free agency) against the real league's spread. Start it?
