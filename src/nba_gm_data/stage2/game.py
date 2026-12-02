@@ -88,6 +88,8 @@ LOOP = {
     "to_shift": .17,
     # Non-shooting fouls per possession (league level, then the defenders' own multipliers); technicals etc.
     "ns_per_poss": .064, "other_ft_per_poss": .005, "loose_ball_per_chance": .025,
+    # League free-throw make chance shift (0 in the regular season; the playoffs' pressure, stage2.playoffs).
+    "ft_level": 0.0,
     # Shooting fouls: action terms on top of the foul kernel's zone base (log-odds). FITTED (S2-TOTALS-MATCHUPS,
     # scripts/research/s2_foul_fit.py: expected free throws per field-goal attempt from every shot try in replayed games,
     # fit half of the players vs real 2025-26, league free throws per 100 held at the real level; held-out half: error
@@ -869,7 +871,7 @@ class Game:
         made = False
         for _ in range(n):
             st[S_FTA] += 1
-            made = self.rng.random() < card.ft
+            made = self.rng.random() < card.ft + self.L["ft_level"]
             if made:
                 st[S_FTM] += 1
                 self._score(off, de, slot, 1)
