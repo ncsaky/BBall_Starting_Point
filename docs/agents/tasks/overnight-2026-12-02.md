@@ -35,6 +35,9 @@ checkout, archive the chat. Engine merges: check both scorecards are in the repo
 - 23:20: five chats failed to start (disk 4.4 GB free, a worktree needs 5.4). Freed 12.8 GB by removing six merged,
   clean worktrees (appjs-split, missing-awards, trade-talks-3e65be, the trade-talks-2 one, stage2-default's, BBall_pages);
   restarted all five (ids above). Disk about 15 GB free: watch it; next safe space is `dist/macos` old beta builds (6 GB).
+- 23:35 (user: "Yes, delete them"): deleted old beta builds (kept beta.8) and `output/rookie-season`,
+  `output/s2-later-star-lines`; 14 GB free with the five new worktrees made. If it drops under ~5 GB, ask chats to pause
+  fetching big outputs; next candidates are merged chats' worktrees as they are archived.
 
 - Started 2026-12-01 ~23:00. Merged today: Stage 2 default, lottery event, trade talks part 2, Azure pool growth,
   GitHub Actions suite.
