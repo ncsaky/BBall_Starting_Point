@@ -1,6 +1,6 @@
 # TEAM-STRENGTH-1202: the computer teams' sense of team strength from what Stage 2 plays, injuries counted
 
-Progress: 6/7 - month speed with the value cache and the new-code season check on Azure
+Progress: 7/7 - full suite on GitHub, then board row to review
 
 Owner: Claude (side session, branch `claude/jovial-moser-a8f35c`). Coordinator reviews and merges.
 User approval: answer 8 in `docs/agents/tasks/overnight-questions-2026-12-02.md`.
@@ -96,7 +96,33 @@ does not catch). In the two hands-off runs they finished well below both.
 
 ### Speed
 
-(filled in below)
+A month of play (Nov 1-30, fresh save, 213 games, Azure 4-core machine, `scripts/season_month_probe.py`), old blend
+against the new estimate, twice each: 46.2 / 46.9 s against 50.4 / 50.4 s (with the value cache; 51.6 / 51.7 s
+before it). The difference is not the strength code: profiled, building the AI's league picture costs the same per
+build (0.62 s against 0.65 s), and on the laptop it is faster (0.26 s against 0.34-0.40 s: the new rating is a sum over
+ten players instead of the old feature blend). The extra seconds are different AI decisions that month on this seed:
+one AI trade that forced a roster cut and a waiver claim, about 40% more buyer package searches (189 -> 265) and one
+more trade offer to the user team. So no added cost per team-strength read; whether the market is busier in general is
+checked in the multi-season run below.
+
+### Multi-season Stage 2 check with the new code
+
+Three hands-off seasons on the branch (`output/tsc-new-a`, seed 20261202, the same seed as the old-code run
+`tsc-a`): no crashes; the same audit messages as the old-code run (award audit, unsigned active players: existing).
+
+| | old code (tsc-a) | new code (tsc-new-a) |
+|---|---|---|
+| Trades per season | 13, 16, 13 | 12, 14, 13 |
+| Champions | OKC, OKC, DET | SAS, OKC, DET |
+| Labels at opening night (peak / entering / exiting / rebuilding) | 5/10/5/9, 6/11/3/9, 5/11/5/8 | 5/10/5/9, 5/12/3/9, 6/14/4/5 |
+| Regular-season seconds per sim step | 94.4 | 93.8 |
+
+Champions the next summer: San Antonio (2027) peak, 1st, then 56 wins; Oklahoma City (2028) peak, 7th, then 56
+wins. On this run's own league copies the new estimate again predicts the rest of the season better (opening 0.856
+against 0.805, December 0.791 against 0.764, February 0.726 against 0.676). Worth watching: in the third season five
+low-ranked teams (Orlando 20th, Clippers 21st, Atlanta 22nd, Denver 23rd, Indiana 26th) read "entering" and only five
+"rebuilding" (eight in the old-code run); those labels come from the window projection (young cores, picks), which
+this task did not change.
 
 ### Tests
 
