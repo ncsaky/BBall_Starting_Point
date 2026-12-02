@@ -1,21 +1,24 @@
 # S2-SQUEEZED-LEAGUE: too few bad teams and too few blowouts in Stage 2
 
-Progress: 5/6 - engine fix done and scored; waiting for the Azure season runs (queued behind other chats' jobs)
+Progress: 7/7 - done, at review
 
 Owner: Claude Code (side session, branch `claude/s2-squeezed-league-cab0a9`). Started 2026-12-01.
 
 ## TL;DR
 
-- **Engine (fixed):** one Stage 2 number, the "score effect" (a leading team's shots get a little harder as the lead
-  grows), was counting garbage time twice in the save's games. It was set before Stage 2 had an in-game coach, to stand
-  in for bench lineups in blowouts; the coach now plays those bench lineups for real. Lowering it in generated games
-  only (.007 to .004) puts blowouts, average margins and the spread of team strength back near the real season.
-- **Both scorecards:** the betting-odds test is byte-identical (replayed games keep the old number); the real-stat
-  report stays 21 of 21 in range, with per-player errors slightly smaller.
-- **Front offices (diagnosed, not changed):** AI trades already move the right way (rebuilding teams sell, contenders
-  buy). What is missing is deployment: real bad teams give 37% of their minutes to players 22 or younger, AI
-  rotations have no youth term, and young players' minutes are spread evenly across the league in later seasons.
-  Proposed as its own task (below).
+- **Blowouts and margins fixed (engine).** One Stage 2 number, the "score effect" (a leading team's shots get a little
+  harder as the lead grows), counted garbage time twice in the save's games: it was set before Stage 2 had an in-game
+  coach, as a stand-in for bench lineups in blowouts, and the coach now plays those lineups for real. Lowered in
+  generated games only (.007 to .004). Over four seasons and two seeds: games won by 20+ 18.1% -> 23.2% (real 22.8%),
+  average margin 11.9 -> 13.3 (real 13.3), gap between teams 4.5 -> 5.0 points (real 5.9).
+- **Rookies on good teams (front offices).** AI coaches on middle and contending teams now bring first-round rookies
+  along slowly, as real ones do (top-10 picks on contenders: about +5 minutes over an equal veteran before, +1.7 now,
+  real +1.4). Bad teams already played their young players at the real rate.
+- **Not fixed: the count of truly bad teams** (still about 2 a season at 25 wins or fewer; real about 5-6). Neither
+  change can move it: wins depend on how far apart teams are compared with single-game luck, and both grew together.
+  The league's talent also flattens over the seasons (gap 5.5 -> 4.4 in four seasons). Next task proposed in section 5.
+- **Both scorecards level:** betting-odds test byte-identical (Brier 0.1943, log loss 0.5734); real-stat report 21/21
+  with slightly smaller per-player errors. Full suite on GitHub Actions: see Tests.
 
 ## 1. Is it the engine? Season one, real rosters
 
@@ -70,41 +73,113 @@ follow-up; left alone here so the betting test cannot get worse.
   rebounds 0.70 -> 0.66, assists 0.58 -> 0.57. Box-score texture 2/6 both (judged on seasons, not this mode). Outputs
   `output/s2-squeezed/scorecards/`.
 - **Speed:** unchanged (12 ms a game either way).
+- **Part 2 (rookie minutes)** does not touch either scorecard: the betting test replays real minutes and the real-stat
+  report plays fixed minute plans. Both re-run on the final branch: byte-identical to the engine-fix numbers above.
 - **Determinism:** generated Stage 2 games change on purpose (new scores from the same seeds). Replays, today's engine
   and normal play on today's engine are unchanged.
 
-## 3. Multi-season runs (Azure)
+## 3. Multi-season runs (Azure), engine fix only
 
-_Pending: jobs `sq-before-a/b` (old number via `scripts/research/s2_loop_override.py k_lead_generated=.007`) and
-`sq-after-a/b`, four seasons, Stage 2, seeds 20261126 / 20261201, Brooklyn as the empty chair._
+Four seasons each, Stage 2, Brooklyn as the empty chair (left out of the team numbers), seeds 20261126 (A) and 20261201
+(B). Before = the same code with the old number (`scripts/research/s2_loop_override.py k_lead_generated=.007`). Jobs
+`sq-before-a/b`, `sq-after-a`, `sq-after-b2`; outputs copied to the main checkout's `output/s2-squeezed/runs/sq-*`. Read with `s2_margin_shape.py seasons`.
 
-## 4. Front offices: do bad teams strip down? (diagnosis)
+| Season | Seed | Strength spread before / after | Game swing | Won by 20+ | Average margin | Wins spread | At 25 wins or fewer |
+|---|---|---|---|---|---|---|---|
+| 2026-27 | A | 4.60 / 5.56 | 13.5 / 14.7 | 16.7% / 22.4% | 12.0 / 13.4 | 11.6 / 12.8 | 4 / 3 |
+| 2027-28 | A | 5.04 / 5.35 | 13.1 / 14.6 | 18.7% / 22.8% | 12.3 / 13.4 | 12.4 / 12.0 | 3 / 3 |
+| 2028-29 | A | 4.57 / 4.86 | 13.3 / 15.1 | 19.0% / 24.6% | 12.1 / 13.6 | 10.5 / 11.1 | 2 / 1 |
+| 2029-30 | A | 4.88 / 4.56 | 13.4 / 14.9 | 19.1% / 22.6% | 12.1 / 13.1 | 11.8 / 9.1 | 2 / 0 |
+| 2026-27 | B | 4.67 / 5.40 | 12.9 / 14.8 | 17.6% / 23.0% | 11.6 / 13.3 | 12.3 / 12.2 | 2 / 4 |
+| 2027-28 | B | 4.86 / 4.85 | 12.6 / 14.9 | 17.9% / 21.3% | 11.8 / 13.1 | 11.6 / 10.1 | 3 / 3 |
+| 2028-29 | B | 3.79 / 4.94 | 13.0 / 15.1 | 16.9% / 25.9% | 11.6 / 13.7 | 9.7 / 10.3 | 1 / 2 |
+| 2029-30 | B | 3.92 / 4.35 | 13.3 / 14.5 | 18.6% / 22.6% | 12.1 / 12.9 | 9.1 / 10.1 | 0 / 1 |
+| **Average** | | **4.54 / 4.98** | **13.1 / 14.8** | **18.1% / 23.2%** | **11.9 / 13.3** | **11.1 / 11.0** | **2.1 / 2.1** |
+| Real 2025-26 | | 5.90 | 14.2 | 22.8% | 13.3 | 13.6 | 6 |
 
-From the ten-season Stage 2 runs (`output/s2-ten-1201a/`, `...b/`; Brooklyn left out):
+Reading it: blowouts and the average margin land on the real season in every season of both seeds; the gap between
+teams widens by about half a point. The swing of single games is now 0.6 above real in seasons (injuries and rest
+nights add variety the season-one test did not have); the blowout share and average margin, which the user sees, are
+on target, so the number stays at .004. As predicted in section 1, the spread of wins and the count of truly bad teams
+do not move: that is the front-office and deployment side (section 4). The strength spread still drifts down over the
+four seasons in both seeds (5.56 to 4.56 and 5.40 to 4.35).
 
-- **The squeeze is mostly there from season one.** Team strength spread by season: seed A 4.84, 4.99, 4.60, then
-  3.9-4.1 from season four; seed B 4.17, 3.88, 4.45, then 3.6-4.3. So front offices narrow the league a little in one
-  seed (about 0.8 points) and not in the other; the engine part above is larger.
-- **Trades go the right way.** Over ten seasons (about 490 trades a seed), a rebuilding team's side of a trade lowers
-  its roster strength (-0.20 and -0.17 on the AI's own scale), brings in 0.7 picks and sends out 0.4, and sends out
-  more rotation minutes than it gets (8.1 vs 4.8; 6.5 vs 4.7). Contenders ("peak") do the opposite.
-- **Deployment does not.** Real 2025-26: the six worst teams gave 37% of their minutes to players 22 or younger
-  (middle teams 17%, the best six 13%). Simulated: season one's six worst AI teams 25-28%; later seasons 25-39%, but
-  middle teams 20-34% and the best six 15-38%, so youth is spread across the whole league instead of concentrated on
-  bad teams. AI rotations (`save._team_rotation_projection`) rank players by baseline minutes and overall with an
-  age-32+ penalty; nothing gives a rebuilding team's young players minutes over its veterans.
-- **Free agency** was not traced here.
+## 4. Front offices and deployment
 
-**Proposed next task (not built):** (a) rebuilding AI teams play their young players: a youth term in the AI rotation
-for teams whose window label is rebuilding, sized from the real 37% / 17% / 13% split; this is shared save code, so
-it also changes today's engine. (b) Check why the best AI teams play so many 22-and-unders in later seasons (made-up
-draftees good too early, or contenders collecting young talent). Judge both on the spread of team wins and teams at 25
-wins or fewer over five seasons.
+### What the AI already does right (ten-season runs and the runs above; Brooklyn left out)
+
+- **Trades go the right way.** About 490 trades a seed over ten seasons; a rebuilding team's side lowers its roster
+  strength (-0.20 and -0.17 on the AI's own scale), brings in 0.7 picks and sends out 0.4, and sends out more rotation
+  minutes than it gets (8.1 vs 4.8; 6.5 vs 4.7). Contenders do the opposite.
+- **Labels are right.** At each season's end the worst seven or eight AI teams are labelled rebuilding.
+- **Bad teams play their young players** at about the real rate, from season two: young (22 and under) players' share
+  of minutes over their share of rotation spots on the six worst teams 1.2-1.4x (real 1.23x). Season one has no such
+  lean because real players' carried-over minutes already hold their real coach's choices, and the six worst AI teams
+  of 2026-27 simply have few young rotation players (16-28%, against 31% on the real 2025-26 bottom six).
+- **Free agency:** rebuilding teams add $11-15M of new salary a summer, about half of it on players 28 and over, about
+  what other teams add. No real comparison was built; nothing stands out.
+
+### What was wrong: good teams started rookies
+
+Real 2015-16 to 2025-26 (`data/research/rookie_dev_minutes.json`; minutes a game over a veteran of the same team rank
+and impact): first-round picks in their first two seasons get +6.8 on bad teams, +2.2 on middle teams, +1.4 on
+contenders. Simulated (`scripts/research/rookie_dev_minutes_sim.py` on these runs' saves at each season's end):
+
+| Top-10 picks, years 1-2 | Bad teams | Middle | Contending |
+|---|---:|---:|---:|
+| Real | +6.8 | +2.2 | +1.4 |
+| Before (three seasons, seed A) | +7.0 | +5.0 | +4.2 |
+| Engine fix only (three seasons, seeds A and B) | +6.7 | +4.0 | +5.8 |
+| **With the change (three seasons, seeds A and B)** | **+6.8** | **+3.4** | **+1.7** |
+
+By draft band, first-year picks on teams that are not rebuilding (real / before / now): picks 1-10 +1.1 / +5.4 / +2.4;
+picks 11-20 -3.5 / +4.9 / +0.7; picks 21-30 -4.8 / -2.2 / -4.0.
+
+**Change** (`save.py`, `VETERAN_TRUST_ROOKIES`, inside `development_minutes_priority`, the same place as the existing
+rebuilding-team bonus): a first-round pick on a team labelled peak, entering, exiting or middle loses 5 workload minutes
+of coach priority in his first season and 1.5 in his second. Calibrated without simulating: every AI team's rotation
+rebuilt on two saved leagues with and without it (about -5.5 / -7 / -2 planned minutes for picks 1-10 / 11-20 / 21-30;
+real gaps -4 / -8 / -3). Real players drafted before the save began are untouched (their own minutes already carry
+their coach's choice). This is shared save code, so it applies to today's engine as well.
+
+**Effect on the standings: none measurable**, as expected (giving minutes to a veteran of the same impact does not
+change a team's strength much):
+
+| Four seasons x two seeds, average | Engine fix only | Engine fix + rookie change | Real |
+|---|---:|---:|---:|
+| Gap between teams (strength spread) | 4.98 | 4.96 | 5.90 |
+| Game swing | 14.8 | 14.8 | 14.2 |
+| Won by 20+ | 23.2% | 23.2% | 22.8% |
+| Spread of wins | 11.0 | 11.1 | 13.6 |
+| Teams at 25 wins or fewer (total over 8 seasons) | 17 | 17 | about 45 (5-6 a season) |
+
+Per season with the change (seed A, then B): strength 5.10 5.66 4.39 4.85 / 5.44 4.84 4.47 4.90; teams at 25 or
+fewer 3 2 2 3 / 2 2 2 1. Jobs `sq-part2-a/b` on the engine-fix base plus this change; outputs in
+the main checkout's `output/s2-squeezed/runs/sq-part2-*`.
+
+## 5. Why there are still too few bad teams, and what to do next
+
+1. **Wins follow the gap between teams relative to single-game luck.** Real: 5.9 / 14.2 = 0.415. Generated season one
+   on the 2026 rosters: 0.377; seasons after the fix: about 0.34 (5.0 / 14.8). Replaying 2025-26 with the real
+   minutes gives the real ratio (0.414), so the engine turns rosters into results correctly; the save has less
+   difference between rosters than the real league did.
+2. **Part of that is the real league's 2025-26 tanking**: real bad teams were bad partly by choice and by injury
+   (stars out for the season), which the replay contains and a fresh season on the 2026 rosters does not.
+3. **The rest is that the save's talent flattens over the seasons**: the gap between teams falls from 5.4-5.6 in
+   season one to 4.4-4.6 by season four on both seeds, with the engine fixed. Trades, labels and deployment look right,
+   so the next place to look is where talent is made and spread: draft-lottery prospects' development on bad teams,
+   aging of contenders' stars, and how evenly free agents spread.
+
+**Proposed next task:** "Why does the save's talent even out over seasons?" Measure, per season, each team's summed
+player value (the AI's own scale) and where its gains and losses come from (draft, development, aging, trades, free
+agency), against the real league's year-to-year spread of team quality. No tuning of deployment or ratings to hit a
+win count.
 
 ## Files
 
 - `src/nba_gm_data/stage2/game.py`: `LOOP["k_lead_generated"]`, `Game.k_lead` (generated vs replayed games).
-- `tests/test_stage2_squeezed_league.py` (2 tests).
+- `src/nba_gm_data/save.py`: `VETERAN_TRUST_ROOKIES`, `VETERAN_TRUST_PHASES`, `development_minutes_priority`.
+- `tests/test_stage2_squeezed_league.py` (2 tests); `tests/test_rookie_season.py` (one test changed, one added).
 - `scripts/research/s2_margin_shape.py` (collect / report / seasons), `scripts/research/s2_loop_override.py` (run any
   script with Stage 2 numbers overridden; used for the before runs).
 
