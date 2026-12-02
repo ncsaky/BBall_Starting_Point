@@ -32,9 +32,14 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import os
 import statistics
 import sys
 from pathlib import Path
+
+# The formula is fitted on the evidence-built inputs: the starting-skill corrections (ratings_model.base_corrections)
+# are derived from this fit's misses, so fitting on them would be circular.
+os.environ["NBA_GM_BASE_CORRECTIONS"] = "0"
 
 from nba_gm_data import bbi_evidence as be
 from nba_gm_data.app_actions import load_app_canonical

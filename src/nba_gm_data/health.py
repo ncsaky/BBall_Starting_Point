@@ -771,8 +771,11 @@ def sandbox_health_adjusted_pool(canonical: dict[str, Any], game_date: str | Non
     states = {state["player_id"]: state for state in canonical.get("player_health_states", [])}
     events_by_player = injury_events_by_player(canonical)
     adjusted: list[dict[str, Any]] = []
+    from .contract_only import is_contract_only
     for item in pool:
         player_id = item["player"]["id"]
+        if is_contract_only(player_id):
+            continue   # a contract and a roster spot only: never plays (contract_only)
         state = states.get(player_id)
         player_events = events_by_player.get(player_id, [])
         active_event = active_injury_event_on_date(player_events, game_day)

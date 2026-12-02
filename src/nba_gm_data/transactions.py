@@ -456,6 +456,13 @@ def build_player_asset_valuations(canonical: dict[str, Any] | Any, config: dict[
         if goat_exception_player(player):
             value = 99.0
             surplus = max(surplus, 0.0)
+        if is_contract_only(player):
+            # A contract and a roster spot, nothing else (contract_only; user, 2026-12-02): no on-court value, no
+            # upside, no playoff or role value, so his worth is his contract's cost alone.
+            on_court = development = scarcity = 0.0
+            playoff = 0.0
+            surplus = contract_surplus_value(0.0, 0.0, 0.0, salary, contract)
+            value = min(0.0, surplus * float(weights.get("contract_surplus", 0.42)))
         output.append(
             PlayerAssetValuation(
                 id=stable_id("player_asset_value", player["id"]),
@@ -3551,6 +3558,9 @@ def _fallback_asset_valuation_cached(key: tuple[Any, ...]) -> tuple[tuple[str, f
     player_value = max(player_value, drafted_rookie_value_floor(player, ability=ability, potential=potential))
     if goat_exception_player(player):
         player_value = 99.0
+    if is_contract_only(player):
+        player_value = 0.0
+        ability = minutes = 0.0
     portability = clamp(ability * 0.72 + minutes * 0.6, 1, 99)
     payload = {
         "player_value": round(player_value, 2),
@@ -3729,6 +3739,8 @@ def market_trade_target_value(player: dict[str, Any], valuation: dict[str, Any])
     raw = float(valuation.get("player_value") or 0.0)
     if goat_exception_player(player):
         return 112.0
+    if is_contract_only(player):
+        return 0.0   # a contract and a roster spot: salary in a trade, no player value (contract_only)
     minutes = trade_value_role_minutes(player, valuation)
     ability = maybe_float(player.get("current_ability")) or maybe_float(player.get("overall")) or (38.0 + minutes * 1.15)
     potential = maybe_float(player.get("potential")) or ability
@@ -3878,6 +3890,9 @@ def drafted_rookie_value_floor(player: dict[str, Any] | None, ability: float | N
     base = 27.0 - (overall - 31) * 0.32
     talent = max(0.0, potential - 64.0) * 0.18 + max(0.0, ability - 50.0) * 0.12
     return round(clamp(base + talent, 7.0, 32.0) * floor_factor, 2)
+
+
+from .contract_only import is_contract_only  # noqa: E402  (players who are a contract and a roster spot only)
 
 
 def goat_exception_player(player: dict[str, Any] | None) -> bool:
@@ -5645,6 +5660,9 @@ def strategic_rotation_view(canonical: dict[str, Any], team_id: str) -> dict[str
         # A previous cut or hypothetical transfer has changed membership.
         roster = [dict(copy_plain(p), minutes_projection=24) for p in canonical.get("players", [])
                   if p.get('team_id') == team_id and not p.get('_inactive_player')]
+    # A contract-only player (contract_only) keeps his roster spot (cuts and roster counts include him) but is never
+    # part of the forecast rotation that team strength is read from.
+    roster = [p for p in roster if not is_contract_only(p)]
     trial = forecast.view(canonical, roster)
     if not roster:
         return trial
@@ -6273,7 +6291,7 @@ def display_minutes_projection(player: dict[str, Any] | None) -> float:
 
 
 def trade_value_role_minutes(player: dict[str, Any] | None, valuation: dict[str, Any] | None = None) -> float:
-    if not player:
+    if not player or is_contract_only(player):
         return 0.0
     current_minutes = display_minutes_projection(player)
     if current_minutes >= 2.0 or not player.get("_trade_value_unavailable"):

@@ -5849,7 +5849,7 @@ class DataFoundationTests(unittest.TestCase):
                     ordered = sorted(row[key] for row in league_ratings)
                     # Shown ratings stay on the 1-100 card scale. (This used to be "<= 99"; since 2026-11-18 values the
                     # engine carries above 99 (elite rim deterrence, range, offensive rebounding) are rescaled into
-                    # 99-100 instead of clipped, e.g. 100 -> 99.3, so the top players stay distinguishable.)
+                    # 99-100 instead of clipped, e.g. 100 -> 99.2 (truncated to one decimal), so the top players stay distinguishable.)
                     self.assertTrue(all(1 <= value < 100 for value in ordered))
                     for tier, percentile in (("lower", .25), ("middle", .50), ("upper", .75)):
                         self.assertEqual(cutoffs[tier], round(ordered[round((len(ordered) - 1) * percentile)], 1))

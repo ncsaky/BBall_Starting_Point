@@ -76,15 +76,6 @@ class AttributeSummaryMemoTests(unittest.TestCase):
         self.assertNotEqual(sv.player_attribute_summary(base, pid)["overall"], -1.0)
 
 
-class AnchorTableTests(unittest.TestCase):
-    def test_default_table_matches_explicit_root(self):
-        impact_value._ANCHORS.clear()
-        default = impact_value.anchor_table()
-        root = impact_value._DEFAULT_ROOT
-        self.assertIs(impact_value.anchor_table(), default)
-        self.assertEqual(impact_value.anchor_table(root), default)
-
-
 class ScalarFeatureTests(unittest.TestCase):
     def test_scalar_features_equal_the_full_vector(self):
         """Contract pricing now reads the vector without court zones: every scalar value is the same as the full one."""
@@ -104,17 +95,13 @@ class PredictionMemoTests(unittest.TestCase):
             self.skipTest("no impact fit in this checkout")
         impact_value._PREDICTIONS.clear()
         rng = random.Random(21)
-        anchored = next(iter(impact_value.anchor_table()), "p00")
         for season in ("2026-27", "2029-30"):
             league = _league(rng, size=5, season=season)
-            league["players"][0]["id"] = anchored
-            for row in league["traits"][:len(TRAITS)]:
-                row["player_id"] = anchored
             values = sv.trait_values_by_player(league)
             for player in league["players"]:
                 traits = values.get(player["id"], {})
                 fresh = impact_value.predict(fit, traits, player, impact_value._profile(league, player, traits),
-                                             impact_value._inputs(league, player), impact_value.anchor_for(league, player))
+                                             impact_value._inputs(league, player))
                 self.assertEqual(impact_value._remembered_prediction(league, fit, player, traits), fresh)
                 self.assertEqual(impact_value._remembered_prediction(league, fit, player, traits), fresh)
 

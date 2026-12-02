@@ -2401,7 +2401,11 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
                 if str(event.get("player_id")) == player_id
                 and str(event.get("start_date") or "")[:10] <= today < str(event.get("return_date") or "9999")[:10]
             ), None)
-            if active_injury:
+            from .contract_only import card_note
+            contract_only_note = card_note(player_id)
+            if contract_only_note:
+                inputs_profile["coach"]["availability_note"] = contract_only_note
+            elif active_injury:
                 returns = str(active_injury.get("return_date") or "")[:10]
                 inputs_profile["coach"]["availability_note"] = f"Out (injured){f' · expected back {returns}' if returns else ''}"
             else:

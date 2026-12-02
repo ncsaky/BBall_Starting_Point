@@ -186,7 +186,9 @@ class InputsModelIntegrationTests(unittest.TestCase):
             return table[low] * (1 - (position - low)) + table[high] * (position - low)
 
         fitted = rm._FITTED_CACHE[tuple(self.canonical[rm.MODEL_KEY]["fitted_key"])]
-        for pid, inputs in rm.load_league_inputs(ROOT).items():
+        # The tables are built from the file's inputs (before the starting-skill corrections, RATINGS-BASE-1202), so
+        # those are the inputs that sit exactly on the table points.
+        for pid, inputs in rm._load_raw_keyed(ROOT)[1].items():
             scalars = ta._scalars_for_player(inputs, ta._definitions())
             new = derive_traits(inputs, fitted)
             for trait in ta.LEGACY_TRAITS:
