@@ -82,12 +82,14 @@ results `output/inj/` in this worktree.
   47); their minutes a game do not change. Over the ten-season runs the Stage 2 heavy-minute median is 65-72 games
   (real 68), the old run's first season 72.
 
-### Not fixed here: games lost run about a quarter high (all runs)
+### Games lost: on target once counted like the real records (corrected by INJURY-LENGTHS)
 
-Games lost a team run 204-268 on Stage 2 and 178-249 in the old run, against a real 180-195. The cause is absences of 21+
-games: 5.8-6.0% of injuries in both runs against a real 3.7-4.0% (the anchor's own check had 4.5%). Same in both
-engines, so it is not Stage 2 either. Staff and personal recovery multipliers are small (0.86-1.08). Suggested follow-up:
-trace why long absences are half again as common in full careers as in the anchor's fixed-roster check.
+This report first said games lost ran about a quarter high (204-268 a team against a real 180-195, from too many 21+
+game absences). That compared two different counts: the "games lost" columns above sum `expected_games_missed`, the
+whole absence including next season's games when a late injury runs over the summer, while the real figures count only
+games missed before that season ends. Counted the real way (INJURY-LENGTHS, branch `claude/musing-boyd-988328`,
+`docs/agents/tasks/injury-lengths.md`), the Stage 2 runs have 187 and 192 games lost a team (real 187) and 4.2-4.5% of
+absences at 21+ games (real 3.8%). No change needed. Read the games-lost columns above as whole absences.
 
 ## 2. MVP vote
 
@@ -187,6 +189,6 @@ How to read it:
 
 ## Resume state
 - 2026-12-01: done, at review. Commits on `claude/s2-mvp-injuries-025e27`. Not merged.
-- Follow-up suggested: games lost run about a quarter high in all runs (21+ game absences 6% against a real 4%).
+- The games-lost follow-up was a counting mismatch (INJURY-LENGTHS); nothing to fix.
 - `probe_inj/` and `output/inj/` in the worktree are the throwaway probe and its results (not committed). Scratch
   scripts (session scratchpad): mvp_agg.py, mvp_rescore.py, inj_target.py, inj_rate.py, inj_bands.py.
