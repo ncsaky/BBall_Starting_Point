@@ -8,7 +8,8 @@ full detail; this page is the short version to come back to. Update it when a ch
   arena banners, four small fixes, the owner/job/reputation build (Stage 2 only), and trade talks as a conversation.
 - Also merged: the Player Development graph (young players' real growth). Also merged: Stage 2 later-season star lines, and team fit (AI teams judge fit by basketball,
   keep franchise icons, take their window labels from projected strength, and build their core from importance tiers).
-- Players as people part 4 merged in the morning. Waiting on you: the Stage 2 playtest, and the overnight question list
+- Players as people part 4 merged in the morning. **Stage 2 is now the default for new saves** and the **draft lottery is a mid-May event** (afternoon); saves made
+  earlier stay on the first engine, so start a new save to play it. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
 ## 1. Working right now
@@ -17,16 +18,16 @@ full detail; this page is the short version to come back to. Update it when a ch
 |---|---|
 | Trade talks part 2: "not available" to one team or everyone, a cost for spamming "ask for more", every offer type as a conversation, AI teams shopping players by conversation | Building (trade-talks-2) |
 | Owner follow-ups: press conferences removed, meter relabelled, three GM start years, rare in-season firings with real tenures | Building (owner-followups) |
-| Stage 2 as the default engine, with the name and owner fields on the new-save screen | Building (stage2-default) |
-| Draft lottery as a mandatory mid-May event (watch or skip) | Built and reviewed; full suite running before the merge |
+| Stage 2: MVP vote (less team record and old reputation) and the injury count (about 40% too many) | Building (s2-mvp-injuries) |
+| Stage 2: the squeezed league (too few bad teams, too few blowouts) | Tracing the cause (s2-squeezed-league) |
 | Team fit, next steps (re-signing reads the tiers; each AI front office's strategy, wired into trades) | Built on its branch with you in the team fit chat; not merged yet |
 
 ## 2. Waiting on you
 
 1. ~~The overnight question list~~ **answered 2026-12-01**; four chats are building the answers.
 2. ~~Players as people, part 4~~ **merged** 2026-12-01 on your word. Parts 5-7 next, on your go-ahead.
-3. **Stage 2 playtest.** Stage 2 is merged but off (`game-stage2` launch entry, port 8768); one line makes it the
-   default. The owner build only runs on Stage 2 saves, so this is also how you try it.
+3. **Stage 2 playtest.** Stage 2 is the default for new saves (2026-12-01). Start a new save in the normal game to
+   play it; the owner build only runs on Stage 2 saves, so this is also how you try it.
 4. **Basketball Index: optional last pass before Dec 16.** Everything that still works is captured (350 MB, plus a copy
    on the laptop). This season's full query tool needs a new account on the rebuilt site, which only you can create.
    Off-laptop backup of the captures is your call (pushing paid data to GitHub was refused by Claude's safety check).
@@ -38,6 +39,9 @@ full detail; this page is the short version to come back to. Update it when a ch
    replaceable; `scripts/importance_tiers_table.py`). The AI's core list now uses it; re-signing decisions are next.
 
 ## 3. Up next (agreed 2026-11-29)
+
+**Queued (user 2026-12-01):** start trade talks "you call AI teams" and players as people part 5 (teammates) as soon as
+the lottery and trade talks part 2 merge.
 
 1. ~~Money bugs~~ merged (free-agent and extension prices, cap-room planning).
 2. ~~Later-season slowdown~~ done.

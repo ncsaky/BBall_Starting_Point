@@ -1,7 +1,8 @@
-"""The lottery screen is offered once per draft year, before the first pick (LOTTERY-SCREEN-SKIP, 2026-12-01).
+"""The lottery screen is offered once per draft year (LOTTERY-SCREEN-SKIP, 2026-12-01; LOTTERY-EVENT, 2026-12-01).
 
-The order is drawn in May and saved. A saved order alone must not count as watched: the draft room starts at the odds
-card in every phase that can show it until this team has opened the lottery."""
+The order is drawn in May and saved. A saved order alone must not count as watched: before draft night the draft room
+starts at the odds card until this team has opened the lottery. Since LOTTERY-EVENT the lottery is an event on its May
+date (the sim stops for it), so draft night itself always opens on the board."""
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,7 +15,7 @@ from nba_gm_data.save import create_league_save, load_save, run_draft_lottery, w
 ROOT = Path(__file__).resolve().parents[1]
 YEAR = "2027"
 DRAFT_DAY = draft_dates(2027)[0].isoformat()
-PHASES = [("playoffs", "2027-05-20"), ("re_signing", "2027-06-20"), ("draft", DRAFT_DAY)]
+PHASES = [("playoffs", "2027-05-20"), ("re_signing", "2027-06-20")]   # before draft night
 
 
 class DraftLotteryScreenTests(unittest.TestCase):
@@ -79,14 +80,22 @@ class DraftLotteryScreenTests(unittest.TestCase):
         self.assertEqual(night["state"]["current_index"], 0)
         self.assertFalse(self.call("draft_reveal_lottery")["first_viewing"])
 
-    def test_draft_night_shows_it_first_then_opens_the_board_with_no_pick_made(self):
+    def test_draft_night_opens_on_the_board_with_the_lottery_to_look_back_at(self):
         self.at("draft", DRAFT_DAY)
-        self.assert_offered(self.call("draft_room"))
-        self.call("draft_reveal_lottery")
-        self.call("advance_save", draft_enter=True)
         room = self.call("draft_room")
         self.assertEqual((room["presentation_stage"], room["state"]["current_index"]), ("draft", 0))
         self.assertEqual(room["current_selection"]["selection"]["overall_pick"], 1)
+        self.assertEqual(len(room["lottery"]["reveal"]), 16)   # the drawn order is still there to look back at
+
+    def test_no_reveal_before_the_lottery_date(self):
+        save = load_save(self.path)
+        save["draft_orders"].pop(YEAR)
+        save["state"] = {"current_date": "2027-04-30", "phase": "playoffs", "legal_actions": ["advance"]}
+        write_save(self.path, save)
+        blocked = self.call("draft_reveal_lottery")
+        self.assertEqual(blocked["status"], "blocked")
+        self.assertIn("2027-05-09", blocked["notes"])
+        self.assertNotIn(YEAR, load_save(self.path).get("draft_orders") or {})
 
     def test_a_draft_already_under_way_stays_on_the_board(self):
         self.at("draft", DRAFT_DAY)
@@ -96,11 +105,36 @@ class DraftLotteryScreenTests(unittest.TestCase):
         self.assertEqual(self.call("draft_room")["presentation_stage"], "draft")
 
     def test_each_team_gets_its_own_first_viewing_and_shared_leagues_are_not_held(self):
-        self.at("draft", DRAFT_DAY)
+        self.at("re_signing", "2027-06-20")
         self.call("draft_reveal_lottery")
         self.assert_offered(self.call("draft_room", team="MIA"))
-        self.at("draft", DRAFT_DAY, multiplayer_state={"revision": 1})
-        self.assertEqual(self.call("draft_room", team="MIA")["presentation_stage"], "draft")
+        self.at("re_signing", "2027-06-20", multiplayer_state={"revision": 1})
+        self.assertEqual(self.call("draft_room", team="MIA")["presentation_stage"], "reveal")
+
+    def test_the_may_event_holds_the_sim_until_opened_and_records_it_once(self):
+        # LOTTERY-EVENT: the order was drawn on its date during the playoffs; the person playing has not opened it.
+        self.at("playoffs", "2027-05-09", draft_lottery_events={YEAR: {"date": "2027-05-09"}})
+        waiting = self.call("draft_lottery_event")
+        self.assertEqual(waiting["status"], "pending")
+        event = waiting["event"]
+        self.assertEqual((event["year"], event["date"]), (YEAR, "2027-05-09"))
+        self.assertEqual(len(event["lottery"]["odds"]), 16)
+        self.assertFalse(event["lottery"]["reveal"])                       # nothing given away before the choice
+        held = self.call("advance_save", days=3, interactive=True)
+        self.assertEqual(held["status"], "draft_lottery")
+        self.assertEqual(held["lottery_checkpoint"]["year"], YEAR)
+        self.assertEqual(load_save(self.path)["state"]["current_date"], "2027-05-09")
+        self.assertEqual(held["home"]["save"]["lottery_event"]["year"], YEAR)
+        order = load_save(self.path)["draft_orders"][YEAR]
+        opened = self.call("draft_reveal_lottery", event=True)
+        self.assertEqual((opened["status"], opened["first_viewing"]), ("revealed", True))
+        self.assertEqual(len(opened["event"]["lottery"]["reveal"]), 16)
+        self.assertEqual(opened["event"]["in_lottery"],
+                         any(row["team"]["id"] == opened["event"]["team"]["id"] for row in event["lottery"]["odds"]))
+        self.assertEqual(load_save(self.path)["draft_orders"][YEAR], order)   # watching or skipping changes nothing
+        self.assertEqual(self.call("draft_lottery_event")["status"], "none")
+        self.assertTrue(load_save(self.path)["draft_lottery_events"][YEAR]["seen"])
+        self.assertFalse(self.call("draft_reveal_lottery", event=True)["first_viewing"])
 
 
 if __name__ == "__main__":

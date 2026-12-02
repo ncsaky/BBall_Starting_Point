@@ -193,7 +193,7 @@ def _create_league_save(
             "ai_difficulty": normalize_ai_difficulty(ai_difficulty),
             "game_mode": normalized_game_mode,
             "ratings_model": ratings_model,
-            # Recorded only when it is not today's engine (sim.save_game_engine): saves on today's engine are unchanged.
+            # Recorded only when it is not the first engine (sim.save_game_engine): saves on the first engine are unchanged.
             **({"game_engine": game_engine} if game_engine != SAVE_ENGINE_FALLBACK else {}),
             "created_at": start_date,
             "gameplay_start_date": start_date,
@@ -2317,9 +2317,9 @@ def advance_save(
     start_watching_offers(save)
     if save.get("state", {}).get("phase") in {"play_in", "playoffs"}:
         initialize_postseason(canonical, save, save_path, effective_seed)
-        if not stop_before_postseason_games:
-            advance_postseason_through(canonical, save, current, effective_seed, root)
-        if simulation_stop_requested() and current < target:
+        lottery_stop = (not stop_before_postseason_games
+                        and advance_postseason_through(canonical, save, current, effective_seed, root))
+        if (simulation_stop_requested() or lottery_stop) and current < target:
             current = str(save.get("state", {}).get("current_date") or current)
             target = current
             stopped = True
@@ -2345,9 +2345,9 @@ def advance_save(
             break
         if phase_for_date(through_date) in {"play_in", "playoffs"}:
             initialize_postseason(canonical, save, save_path, effective_seed)
-            if not stop_before_postseason_games:
-                advance_postseason_through(canonical, save, through_date, effective_seed, root)
-            if simulation_stop_requested():
+            lottery_stop = (not stop_before_postseason_games
+                            and advance_postseason_through(canonical, save, through_date, effective_seed, root))
+            if simulation_stop_requested() or lottery_stop:
                 current = str(save.get("state", {}).get("current_date") or current)
                 target = current
                 stopped = True
@@ -2891,6 +2891,7 @@ def save_status(
         "playoff_round": playoff_state.get("round"),
         "playoff_champion_team_id": playoff_state.get("champion_team_id"),
         "postseason_exit_required": postseason_exit_required(save),
+        "lottery_event": lottery_event_pending(save),   # LOTTERY-EVENT: the draft lottery waiting to be opened
         "season_slideshow": season_slideshow_status(save),
         "titles_in_save": titles_in_save(save, user_team.get("id")),   # HALL-OF-FAME: banners in the arena
         "legal_actions": save.get("state", {}).get("legal_actions", []),
@@ -4108,16 +4109,19 @@ def simulate_playoff_round(canonical: dict[str, Any] | Any, save_path: str | Pat
         write_save(save_path, save)
         return {"completed_play_in": completed_play_in, "playoff_state": state}
     completed: list[dict[str, Any]] = []
+    lottery_stop = False
     for _ in range(7):
         day = simulate_playoff_day(canonical, save, state, seed, root, advance_to_offseason=advance_to_offseason)
         completed.extend(day["completed_series"])
-        if not day["games"] or simulation_stop_requested() or state.get("round") != current_round or state.get("status") == "completed":
+        lottery_stop = lottery_stop or bool(day.get("lottery_stop"))
+        if (not day["games"] or lottery_stop or simulation_stop_requested() or state.get("round") != current_round
+                or state.get("status") == "completed"):
             break
     save["playoff_state"] = state
     update_save_date_to_latest_playoff_game(save)
     ensure_year_end_recap_safely(canonical, save, save_path)
     write_save(save_path, save)
-    return {"completed_series": completed, "playoff_state": state}
+    return {"completed_series": completed, "playoff_state": state, "lottery_stop": lottery_stop}
 
 
 def complete_playoff_champion(canonical: dict[str, Any], save: dict[str, Any], state: dict[str, Any], winner_team_id: str, root: str | Path | None = None, *, advance_to_offseason: bool = True) -> None:
@@ -4213,6 +4217,15 @@ def simulate_playoff_day(canonical: dict[str, Any], save: dict[str, Any], state:
         for series in open_series:
             series["calendar_shift_days"] = int(series.get("calendar_shift_days") or 0) + shift
         earliest = floor
+    # LOTTERY-EVENT: a sim from the game's buttons stops on the lottery day. With no games that day the calendar
+    # moves to it (the daily pass draws the lottery) and nothing is played; with games that day they are played
+    # first (the real lottery is in the afternoon) and the caller stops after them.
+    lottery_day = lottery_pause_date(save, current, earliest)
+    if lottery_day and lottery_day < earliest:
+        advance_lifecycle_to(canonical, save, lottery_day, seed, root, reuse_view=True)
+        if lottery_event_pending(save):
+            return {"status": "draft_lottery", "lottery_stop": True, "playoff_state": state, "games": [],
+                    "completed_series": []}
     open_series = [s for s in open_series if playoff_next_game_date(state, s) == earliest]
     games = []
     for series in open_series:
@@ -4246,7 +4259,8 @@ def simulate_playoff_day(canonical: dict[str, Any], save: dict[str, Any], state:
             state["round"] = next_round
             state["series"].extend(next_round_series(canonical, state, winners, next_round))
     emit_progress(save, "postseason")
-    return {"status": "simulated_game", "game": results[0] if results else None, "games": results, "completed_series": completed, "playoff_state": state}
+    return {"status": "simulated_game", "game": results[0] if results else None, "games": results, "completed_series": completed,
+            "playoff_state": state, "lottery_stop": bool(lottery_day) and lottery_event_pending(save) is not None}
 
 
 def simulate_one_series_game(
@@ -4323,12 +4337,70 @@ def maybe_run_spring_lottery(canonical: dict[str, Any], save: dict[str, Any], da
         return None
     seed = int(hashlib.sha256(f"{(save.get('meta') or {}).get('seed') or 1}:{year}:spring-lottery".encode()).hexdigest()[:8], 16)
     order = run_draft_lottery_state(canonical, save, str(year), seed, date_value=str(day))
+    # LOTTERY-EVENT: the person playing sees this draw as an event (watch the reveal or skip to the result) before
+    # the game's own sim buttons go on; lottery_event_pending says when it is still waiting.
+    save.setdefault("draft_lottery_events", {})[str(year)] = {"date": str(day)}
     winner = next((row for row in order.get("draft_order") or [] if int(row.get("overall_pick") or row.get("pick") or 0) == 1), None)
     owner = (winner or {}).get("current_owner_team_id") or (winner or {}).get("owner_team_id")
     if owner:
         add_news(save, "draft_lottery", f"Draft lottery: {team_id_to_abbrev(owner)} wins the No. 1 pick in the {year} draft.",
                  date_value=str(day))
     return order
+
+
+def lottery_event_pending(save: dict[str, Any]) -> dict[str, str] | None:
+    """LOTTERY-EVENT: this season's draft lottery, drawn on its May date in this save, that the person playing has not
+    opened yet ({"year", "date"}), else None. Shared leagues, a manager out of work and a draft already under way
+    never wait for it; a save that starts after the lottery date has no event at all."""
+    if save.get("multiplayer_state"):
+        return None
+    meta = save.get("meta") or {}
+    team_id = meta.get("user_team_id")
+    if not team_id or meta.get("out_of_work"):
+        return None
+    year = str(season_end_year(meta.get("season") or CANONICAL_SEASON))
+    event = (save.get("draft_lottery_events") or {}).get(year)
+    if not event or event.get("seen") or year not in (save.get("draft_orders") or {}):
+        return None
+    if team_id in ((save.get("draft_lottery_seen") or {}).get(year) or []):
+        return None
+    draft = save.get("draft_state") or {}
+    if draft_completed_for_year(save, year) or (str(draft.get("year") or "") == year
+                                                 and draft.get("status") in {"in_progress", "completed"}):
+        return None
+    return {"year": year, "date": str(event.get("date") or "")}
+
+
+def mark_lottery_event_seen(save: dict[str, Any], year: str, team_id: str | None) -> bool:
+    """Record that the person playing opened the year's lottery (watched or skipped). True the first time."""
+    pending = lottery_event_pending(save)
+    first = pending is not None and pending["year"] == str(year)
+    if team_id:
+        seen = save.setdefault("draft_lottery_seen", {}).setdefault(str(year), [])
+        if team_id not in seen:
+            seen.append(team_id)
+    event = (save.get("draft_lottery_events") or {}).get(str(year))
+    if event is not None:
+        event["seen"] = True
+    return first
+
+
+def lottery_pause_date(save: dict[str, Any], current: str, upto: str) -> str | None:
+    """LOTTERY-EVENT: the lottery date, when a sim the person started from the game's own buttons (the "interactive"
+    flag, player_people.stopping_for_requests) is about to cross it and the draw has not happened yet. Scripted runs
+    and scorecards never stop for it."""
+    from .player_people import stopping_for_requests
+    from .offseason_calendar import lottery_date
+    if not stopping_for_requests() or save.get("multiplayer_state"):
+        return None
+    meta = save.get("meta") or {}
+    if not meta.get("user_team_id") or meta.get("out_of_work"):
+        return None
+    year = season_end_year(meta.get("season") or CANONICAL_SEASON)
+    if str(year) in (save.get("draft_orders") or {}):
+        return None
+    day = lottery_date(year).isoformat()
+    return day if str(current) < day <= str(upto) else None
 
 
 def annotate_lottery_odds_context(canonical: dict[str, Any], save: dict[str, Any], order: dict[str, Any]) -> None:
@@ -4688,8 +4760,8 @@ def next_postseason_date(save: dict[str, Any]) -> str | None:
     return max(floor, earliest)
 
 
-def advance_postseason_through(canonical: dict[str, Any], save: dict[str, Any], target: str, seed: int, root: str | Path | None) -> None:
-    # Process each scheduled batch before advancing the lifecycle beyond it.
+def advance_postseason_through(canonical: dict[str, Any], save: dict[str, Any], target: str, seed: int, root: str | Path | None) -> bool:
+    """Process each scheduled batch before advancing the lifecycle beyond it. True when it stopped on the lottery day."""
     while (day := next_postseason_date(save)) is not None and day <= target:
         if simulation_stop_requested():
             break
@@ -4698,12 +4770,15 @@ def advance_postseason_through(canonical: dict[str, Any], save: dict[str, Any], 
             simulate_play_in_day(canonical, save, seed, root)
         else:
             result = simulate_playoff_day(canonical, save, state, seed, root, advance_to_offseason=False)
+            if result.get("lottery_stop"):
+                return True   # LOTTERY-EVENT: the sim stops on the lottery day
             if not result["games"]:
                 if simulation_stop_requested():
                     break
                 raise ValueError("No postseason game could be scheduled.")
         if simulation_stop_requested():
             break
+    return False
 
 
 def simulate_play_in_day(canonical: dict[str, Any], save: dict[str, Any], seed: int, root: str | Path | None) -> list[str]:

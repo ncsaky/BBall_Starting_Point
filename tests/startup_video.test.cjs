@@ -43,12 +43,13 @@ function fixture({hidden = false, reduced = false} = {}) {
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 // The film is git-ignored. The main checkout (the only folder with a .git directory) must have it; a worktree or a
-// copy without it skips the byte check and still runs every other check.
+// copy without it skips the byte check and still runs every other check. A GitHub Actions run (CI=true) is a fresh
+// clone without git-ignored files, so it skips too.
 const assets = path.join(gui, 'assets/startup/video');
 const moviePath = path.join(assets, 'front-office.mp4');
 const gitDir = path.join(__dirname, '../.git');
 const mainCheckout = fs.existsSync(gitDir) && fs.statSync(gitDir).isDirectory();
-const noMovie = !mainCheckout && !fs.existsSync(moviePath)
+const noMovie = (!mainCheckout || process.env.GITHUB_ACTIONS === 'true') && !fs.existsSync(moviePath)
   && 'local-only file not in this checkout: src/nba_gm_data/gui/assets/startup/video/front-office.mp4';
 
 test('startup movie file matches its manifest', {skip: noMovie}, () => {

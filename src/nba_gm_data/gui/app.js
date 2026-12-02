@@ -1132,6 +1132,7 @@ async function refreshHome() {
     maybeCelebrateChampion();
     maybeOpenSeasonSlideshow();
     queueFirstRunTutorial();
+    globalThis.LotteryEvent?.maybeOpen();   // LOTTERY-EVENT: a lottery still waiting opens when the save loads
     if(typeof maybeShowWantReminder==='function')maybeShowWantReminder();
   }
 }

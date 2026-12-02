@@ -24,8 +24,10 @@ class EngineChoiceTest(unittest.TestCase):
                        key=lambda g: str(g["externalGameId"]))
         cls.game_ids = [str(games[0]["externalGameId"]), str(games[len(games) // 2]["externalGameId"])]
 
-    def test_default_engine_is_today_and_unchanged(self):
-        self.assertEqual(sim.DEFAULT_ENGINE, "current")
+    def test_single_game_default_is_the_first_engine_and_unchanged(self):
+        # Since 2026-12-01 new saves and the scorecards default to Stage 2; a bare single-game call stays on the first
+        # engine for research scripts and the tests that measure it.
+        self.assertEqual(sim.DEFAULT_ENGINE, "stage2")
         for game_id in self.game_ids:
             for mode in ("sandbox-sim", "replay-real-minutes"):
                 default = to_plain(sim.sim_game_with_context(self.context, game_id, mode=mode, seed=11))
@@ -56,10 +58,13 @@ class EngineChoiceTest(unittest.TestCase):
         game_id = next(g for g in sim.validation_game_ids(self.context, None, False) if g in self.context["odds"])
         report = sim.validate_game_probabilities_with_context(self.context, game_id, runs=3, seed=2, engine="stage2",
                                                               include_player_stats=False)
-        baseline = sim.validate_game_probabilities_with_context(self.context, game_id, runs=3, seed=2,
+        baseline = sim.validate_game_probabilities_with_context(self.context, game_id, runs=3, seed=2, engine="current",
                                                                 include_player_stats=False)
+        default = sim.validate_game_probabilities_with_context(self.context, game_id, runs=3, seed=2,
+                                                               include_player_stats=False)
         self.assertEqual(report["engine"], "stage2")
         self.assertEqual(baseline["engine"], "current")
+        self.assertEqual(default, report)   # the scorecards' default is the engine new saves play
         self.assertIn("brier_score", report["calibration"])
 
 
@@ -83,7 +88,7 @@ class SeamFlagsTest(unittest.TestCase):
 
     def test_only_the_saves_recorded_engine_selects_stage2(self):
         # The app never picks an engine itself. A save plays with the engine it recorded (S2-READINESS:
-        # sim.save_game_engine, through save.play_save_game only), and new saves record today's engine.
+        # sim.save_game_engine, through save.play_save_game only), and new saves record Stage 2 (since 2026-12-01).
         for name in ("play.py", "app_actions.py", "app_server.py"):
             path = ROOT / "src/nba_gm_data" / name
             if not path.exists():
@@ -95,7 +100,7 @@ class SeamFlagsTest(unittest.TestCase):
         save_text = (ROOT / "src/nba_gm_data/save.py").read_text()
         self.assertEqual(save_text.count("engine=engine"), 1)          # play_save_game's one call
         self.assertNotIn('"stage2"', save_text)                         # no hard-coded engine name
-        self.assertEqual(sim.NEW_SAVE_ENGINE, "current")
+        self.assertEqual(sim.NEW_SAVE_ENGINE, "stage2")
 
 
 if __name__ == "__main__":
