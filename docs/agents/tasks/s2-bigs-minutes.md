@@ -1,6 +1,6 @@
 # S2-BIGS-MINUTES: made-up big men's profiles and later-season heavy minutes (Stage 2)
 
-Progress: 6/7 - committed on the branch; full suite on GitHub Actions; one "before" season run (seed A) still running
+Progress: 7/7 - done; full suite passed; one "before" season run (seed A) still running on Azure
 
 Owner: Claude (side session, branch `claude/wizardly-mclean-ebfb3d`). Do not merge; the coordinator reviews.
 
@@ -125,8 +125,10 @@ loss .5734 (market .2077 / .5977). Both replay 2025-26 with real rosters, which 
 New: `tests/test_prospect_position_shape.py` (shape against real on held-out classes, level unchanged, bigs crash
 more, real prospects untouched, growth room uncorrected, stamina untouched), `tests/test_workload_conditioning.py`.
 Changed: `tests/test_talent_balance.py` (hole count now judged against real players of the same ability). Focused
-modules (13, 399 tests): one failure, the Curry trade-finder test in `test_foundation`, which fails the same way on
-the starting commit without these changes (pre-existing).
+modules (13, 399 tests): one local failure, the Curry trade-finder test in `test_foundation`, which fails the same way
+on the starting commit without these changes and passes on GitHub Actions (local environment, likely the git-ignored
+injury evidence file). **Full suite on GitHub Actions (commit eb02045c): 3,217 tests, 0 failures, 0 errors, 86 skipped;
+75 browser test files, 0 failed.**
 
 ## Left for the coordinator
 
