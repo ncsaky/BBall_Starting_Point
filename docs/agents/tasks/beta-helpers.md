@@ -1,6 +1,6 @@
 # Beta helpers (difficulty choice, problem report, save backups)
 
-Progress: 6/7 - built, checked in the game, report written; full suite on GitHub Actions running
+Progress: 7/7 - done, full suite passed, ready for review
 
 Owner: Claude (side chat "beta-helpers", branch `claude/confident-blackwell-125f5f`). Do not merge: the coordinator reviews.
 
@@ -65,7 +65,7 @@ did nothing in the GUI, so I gave it its one real effect (below). Not merged.
   focused Python tests around saves, recovery, API security, multiplayer, packaging and trades pass.
 - Checked in the real game on its own port (8793, copied saves only): the new-save screen, the hint changing, creating a Hard
   save and seeing "Hard" in Settings, saving a report (ZIP contents checked), the version list and a real rollback.
-- **Full suite:** see the last line of this file.
+- **Full suite (GitHub Actions, commit 7f097ee6, run 46801067132): PASSED.** 3,219 Python tests, 0 failures, 0 errors, 86 skipped (the usual local-only-file skips); 75 browser test files, 0 failed. 12.3 minutes, about 73 runner-minutes.
 
 ### Overlap and notes for the coordinator
 - Files touched in the GUI: `index.html` (new fields and a new stylesheet link, cache labels `beta-helpers-1/2` on
@@ -79,4 +79,4 @@ did nothing in the GUI, so I gave it its one real effect (below). Not merged.
 - Follow-up idea (not done): the packaged macOS "START HERE.txt" could mention the new Report a Problem button.
 
 ## Resume state
-Done; waiting for the full suite and the coordinator's review.
+Done; full suite passed. Waiting for the coordinator's review.
