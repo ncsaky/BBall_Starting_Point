@@ -338,15 +338,18 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-caxis span { position: absolute; top: 8px; transform: translateX(-50%); color: var(--gm-ink-2); font-size: var(--gm-size-small); white-space: nowrap; }
 
 /* Who else wants him */
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitors { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gm-space-3); margin-top: 0; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor { display: flex; align-items: center; gap: var(--gm-space-2); min-width: 0; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor img { width: 26px; height: 26px; object-fit: contain; flex: none; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor-text { display: flex; flex-direction: column; gap: 2px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gm-space-1); margin-top: 0; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; column-gap: 3px; min-width: 0; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor img { width: 18px; height: 18px; object-fit: contain; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor-text { display: contents; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor-text b { font-weight: var(--gm-weight-bold); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-interest { display: inline-flex; align-items: center; gap: 3px; color: var(--gm-ink-2); font-size: var(--gm-size-small); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-interest i { width: 7px; height: 7px; border-radius: var(--gm-radius-pill); background: var(--gm-line-strong); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-interest i.is-on { background: var(--gm-accent); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-interest em { margin-left: 4px; font-style: normal; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor .ct-interest { grid-column: 1 / -1; gap: 2px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor .ct-interest i { width: 5px; height: 5px; flex: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-suitor .ct-interest em { margin-left: 1px; }
 
 /* Opening choices: real pills with their meaning beside them */
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-open { display: flex; flex-direction: column; }
