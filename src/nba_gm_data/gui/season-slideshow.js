@@ -500,13 +500,13 @@
         return `<section class="ss-story ss-story-rich">${item.team?.abbrev ? logo(item.team.abbrev, "ss-story-logo") : ""}<div class="ss-story-body"><h4>${esc(item.title)}</h4><p>${esc(item.text)}</p>${faces ? `<div class="ss-story-faces">${faces}</div>` : ""}</div>${stat}</section>`;
       };
       const stories = (slide.items || []).slice(0, 9).map(story).join("");
-      return stories ? `<div class="ss-stories ss-stories-rich ss-storylines-grid">${stories}</div>` : `<p class="ss-empty">A quiet summer.</p>`;
+      return stories ? `<div class="ss-stories ss-stories-rich ss-outlook-card-grid">${stories}</div>` : `<p class="ss-empty">A quiet summer.</p>`;
     },
     injuries(slide) {
       if (!(slide.players || []).length) return `<p class="ss-empty">No rated player starts the season with an absence of more than 20 games.</p>`;
       // Round 13: a team logo, the injury in the team-coloured accent and the games missed as the headline number; text
       // wraps inside its card.
-      return `<div class="ss-stories ss-stories-rich ss-injuries">${slide.players.slice(0, 15).map((p) => `<section class="ss-story ss-story-rich ss-injury-card">${p.team?.abbrev ? logo(p.team.abbrev, "ss-story-logo") : ""}<div class="ss-story-body">${playerCell(p, esc(`${p.team?.abbrev || ""} · ${num(p.overall)} rating`))}
+      return `<div class="ss-stories ss-stories-rich ss-outlook-card-grid ss-injuries">${slide.players.slice(0, 9).map((p) => `<section class="ss-story ss-story-rich ss-injury-card">${p.team?.abbrev ? logo(p.team.abbrev, "ss-story-logo") : ""}<div class="ss-story-body">${playerCell(p, esc(`${p.team?.abbrev || ""} · ${num(p.overall)} rating`))}
         <p><b class="ss-injury-name">${esc(capitalize(p.injury || "injury"))}</b>${p.part ? ` (${esc(p.part)})` : ""}</p><p>${p.return_date ? `Back around ${esc(shortDate(p.return_date))}.` : ""}</p></div><div class="ss-story-stat is-bad"><b>${p.whole_season ? "Season" : esc(p.games)}</b><small>${p.whole_season ? "out" : "games out"}</small></div></section>`).join("")}</div>`;
     },
   };
