@@ -64,11 +64,12 @@ class SaveTest(unittest.TestCase):
         self.assertEqual(tx.market_trade_target_value(self.player, {"player_value": 80.0}), 0.0)
         self.assertEqual(self.player["team_id"], "team_gsw")   # still on the roster, contract kept
 
-    def test_team_strength_leaves_him_out(self):
+    def test_team_strength_leaves_him_out_but_he_keeps_his_roster_spot(self):
         from nba_gm_data.roster_forecast import ForecastSnapshot
-        roster = ForecastSnapshot(self.active).roster("team_gsw")
-        self.assertNotIn(PZ, {p["id"] for p in roster})
-        self.assertGreater(len(roster), 10)
+        self.assertIn(PZ, {p["id"] for p in ForecastSnapshot(self.active).roster("team_gsw")})   # counts for cuts
+        rotation = tx.strategic_rotation_view(self.active, "team_gsw")
+        self.assertNotIn(PZ, {p["id"] for p in rotation["players"]})
+        self.assertGreaterEqual(len(rotation["players"]), 8)
 
     def test_card_and_health_label_say_why(self):
         from nba_gm_data.app_actions import player_card_payload

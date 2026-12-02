@@ -151,7 +151,9 @@ minutes 2.12 -> 2.10.
 - **AI value = a contract only:** on-court value 0, no upside, role or playoff value; his worth is his contract's cost
   (surplus -17.5, value 1.0: last of 691; was 76.1, 58th). Trade minutes 0, market trade value 0 (he can still move
   as salary in a trade). Team strength and planning leave him out of the forecast rotation: Golden State's AI team
-  strength 70.4 (8th) -> 68.8 (13th). Golden State's window label is unchanged ("exiting" both ways).
+  strength 70.4 (8th) -> 68.8 (13th). Golden State's window label is unchanged ("exiting" both ways). He still counts
+  as one of the team's roster spots (roster limits and cut decisions include him; a first version dropped him from the
+  roster count too, which the full suite caught).
 - **Card:** "Out indefinitely with an illness (no timeline for a return). Not expected to play again; his team
   carries his contract." Health label "Out indefinitely (illness)", never "back in N games".
 - **Retirement:** he retires at the first offseason in which no team holds his contract (his runs through 2027-28;
@@ -163,8 +165,15 @@ minutes 2.12 -> 2.10.
 ## Checks
 - Focused tests: `tests/test_base_rating_corrections.py` (7), `tests/test_contract_only.py` (6); the old
   `tests/test_analyst_anchor.py` is removed with the pull.
-- One existing test updated on purpose: `test_ratings_model` "today's players map exactly as the step map" now reads
-  the evidence-built inputs the league tables are built from.
+- Two existing tests updated on purpose:
+  - `test_ratings_model` "today's players map exactly as the step map" now reads the evidence-built inputs the league
+    tables are built from.
+  - `test_foundation` starting-five test for Oklahoma City: Gilgeous-Alexander must be in a guard slot (1 or 2), no
+    longer exactly the 1. **Visible change, worth a look:** the even offensive shift lowers his passing grades along
+    with his creation (his offense is above the analysts' target), so Jalen Williams's passing now edges his and the
+    lineup picker starts Williams at point guard, Gilgeous-Alexander at shooting guard, and Ajay Mitchell (defense
+    raised) instead of Cason Wallace. Both stars still start. If you want him listed at the 1, that is the lineup
+    picker's call (a small weight on ball-handling volume), not a rating change.
 - Quick suite on the laptop: 3,210 tests, the only failure that test (fixed). SUITE_LINE
 - Scorecards on Azure (frozen copies of the commits; correction off vs on, same code): see the TL;DR. Outputs in the
   session scratchpad (`rb-odds-0/1/2`, `rb-cal-0/1/2`).

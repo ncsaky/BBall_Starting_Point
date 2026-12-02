@@ -5656,7 +5656,10 @@ def strategic_rotation_view(canonical: dict[str, Any], team_id: str) -> dict[str
     else:
         # A previous cut or hypothetical transfer has changed membership.
         roster = [dict(copy_plain(p), minutes_projection=24) for p in canonical.get("players", [])
-                  if p.get('team_id') == team_id and not p.get('_inactive_player') and not is_contract_only(p)]
+                  if p.get('team_id') == team_id and not p.get('_inactive_player')]
+    # A contract-only player (contract_only) keeps his roster spot (cuts and roster counts include him) but is never
+    # part of the forecast rotation that team strength is read from.
+    roster = [p for p in roster if not is_contract_only(p)]
     trial = forecast.view(canonical, roster)
     if not roster:
         return trial
