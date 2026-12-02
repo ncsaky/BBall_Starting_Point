@@ -500,8 +500,12 @@ def favourite_traded(save: dict[str, Any], player_ids: list[str], outgoing_value
         return
     plan = job(save)["plans"].get(_season(save)) or {}
     favs = {f["player_id"]: f for f in (plan.get("owner") or {}).get("favourites") or []}
+    from .player_people import asked_to_leave
     for pid in player_ids:
         if pid not in favs:
+            continue
+        if asked_to_leave(save, pid):   # he asked out (PLAYERS-AS-PEOPLE design section 9): the owner does not blame you
+            move_meter(save, 0.0, f"traded {favs[pid]['name']}, who had asked to leave", "favourite")
             continue
         if outgoing_value > 0 and incoming_value >= STRONG_RETURN * outgoing_value:
             move_meter(save, 0.0, f"traded {favs[pid]['name']}, but the return was strong", "favourite")

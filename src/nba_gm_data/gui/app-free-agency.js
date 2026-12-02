@@ -86,6 +86,7 @@ function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
         <div><p>${escapeHtml(day)} · ${escapeHtml(rows.length)} of ${escapeHtml(total)} players</p><h3>${escapeHtml(title)}${pageInfoMark(note)}</h3></div>
       </div>
       <div class="fa-cap-chips" aria-label="${escapeAttr(`${room.signing_season || "Next season"} cap position`)}" title="${escapeAttr(`Your ${room.signing_season || "next-season"} books, the season a new contract starts. Cap room counts cap holds and empty roster spots; the tax and the aprons count signed salaries only.`)}">
+        ${room.team_place ? `<span class="fa-cap-chip${teamPlaceTone(room.team_place) ? ` is-${teamPlaceTone(room.team_place)}` : ""}" title="${escapeAttr(teamPlaceTitle(room.team_place))}"><small>Place to play</small><strong>${escapeHtml(room.team_place.word)}</strong></span>` : ""}
         ${chip("Roster", room.roster_count == null ? "—" : `${room.roster_count} / ${freeAgencyRosterMaximum(room)}`, Number(room.roster_count) >= freeAgencyRosterMaximum(room) ? "over" : "")}
         ${chip("Payroll", money(cap.salary_total_millions) || "—")}
         ${chip("Cap room", signedMoney(ledger.cap_room_millions ?? cap.cap_room_millions) || "—", Number(ledger.cap_room_millions) < 0 ? "over" : "")}

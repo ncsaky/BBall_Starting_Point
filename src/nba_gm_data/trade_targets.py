@@ -55,7 +55,7 @@ SKILL_NEEDS = (
 )
 SELL_REASON_WORDS = {
     "older_than_team_timeline": "a veteran older than its timeline",
-    "extension_talks_stalled": "contract talks had stalled",
+    "extension_talks_stalled": "he wanted out",   # the trade-pressure list (stalled extension talks, a trade request)
     "gm_listed": "he was on the trade block",
     "negative_contract_value": "his contract pays more than he gives",
     "upgradeable_expensive_rotation_slot": "an expensive role player it wanted to upgrade",

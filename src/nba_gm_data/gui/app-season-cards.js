@@ -96,10 +96,12 @@ function seasonTeamSignalsCard(dash) {
     ...(morale.job_security ? [["Job Security", morale.job_security.value, {secure: 75, review: 55, ultimatum: 20}[morale.job_security.stage]]] : []),
     ["Fans", morale.fan_confidence?.overall ?? morale.fan_confidence ?? 50],
   ];
+  // PLAYERS-AS-PEOPLE slice 6: the team's name as a place to play (team_place), its word on hover.
+  if (dash.team_place) moraleRows.push(["Place to play", dash.team_place.value, null, `${dash.team_place.word}. ${teamPlaceTitle(dash.team_place)}`]);
   const factors = state.data.dashboardTrends?.four_factors || [];
   return [
     ["Team Signals", broad.map(([label, key, value, rank]) => seasonIdentityBar(label, key, value, rank, count)).join("")],
-    ["Morale", moraleRows.map(([label, value, tone]) => seasonMoraleBar(label, value, tone)).join("")],
+    ["Morale", moraleRows.map(([label, value, tone, title]) => seasonMoraleBar(label, value, tone, title)).join("")],
     ["Four Factors", factors.map((factor) => seasonFactorBar(factor)).join("") + (factors.length ? seasonFactorLegend() : "")],
   ].map(([title, body]) => `<section class="season-command-panel season-signal-card">${seasonPanelHeader(title)}<div class="season-identity-signals">${body}</div></section>`).join("");
 }
@@ -138,11 +140,12 @@ function seasonIdentityBar(label, key, value, rank, count) {
   </div>`;
 }
 
-function seasonMoraleBar(label, value, toneScore = null) {
+function seasonMoraleBar(label, value, toneScore = null, title = "") {
   // toneScore: the colour's own score when the number's colour would mislead (job security is coloured by its stage).
+  // title: a hover line (the team's name as a place to play gives its word).
   const score = clampNumber(Number(value || 0), 0, 100);
   const style = toneScore == null ? performanceBarStyle(score) : `--fill:${score}%;--bar-color:${performanceBarColor(clampNumber(Number(toneScore), 0, 100))}`;
-  return `<div class="season-signal-row"><span>${escapeHtml(label)}</span><i><b style="${style}"></b></i><strong>${score.toFixed(0)}</strong></div>`;
+  return `<div class="season-signal-row"${title ? ` title="${escapeAttr(title)}"` : ""}><span>${escapeHtml(label)}</span><i><b style="${style}"></b></i><strong>${score.toFixed(0)}</strong></div>`;
 }
 
 // Plain-language meaning of each of the four factors, shown on hover (the labels are the standard short names).

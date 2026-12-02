@@ -42,6 +42,7 @@ body.unified-terminal-ui .fa-market-title h3 { margin:1px 0 2px; font:var(--gm-w
 .fa-cap-chip small { font:var(--gm-weight-bold) 8px Tahoma,Arial,sans-serif; text-transform:uppercase; color:var(--season-muted, #5d6b77); white-space:nowrap; }
 .fa-cap-chip strong { font:var(--gm-weight-bold) 12px Tahoma,Arial,sans-serif; white-space:nowrap; }
 .fa-cap-chip.is-over strong { color:#a8434b; }
+.fa-cap-chip.is-good strong { color:#2f7a4c; }
 
 .fa-market-tools {
   display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; flex:0 0 auto; padding:6px 12px;

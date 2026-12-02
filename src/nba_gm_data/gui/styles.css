@@ -14417,3 +14417,8 @@ body.unified-terminal-ui .draft-lottery-card .is-unrevealed strong { color:#5261
 .draft-reveal-row.is-latest { animation:lotteryRowReveal .6s ease-out; }
 @keyframes lotteryRowReveal { from { opacity:.2; transform:translateY(6px); background:#b9d8eb; } to { opacity:1; transform:none; } }
 @media(prefers-reduced-motion:reduce) { .champion-trophy,.simulation-score-update .series-card,.draft-reveal-row.is-latest { animation:none; } }
+
+/* PLAYERS-AS-PEOPLE slice 6: the team's name as a place to play, after its record on the identity card. */
+.identity-club-mark small .identity-place { cursor: help; }
+.identity-club-mark small .identity-place.is-good { color: #8fd6a6; }
+.identity-club-mark small .identity-place.is-over { color: #f0a3a9; }

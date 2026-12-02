@@ -1,6 +1,6 @@
 # Players as people: build
 
-Progress: 4/7 - slice 4 (trade requests) built and tested; in review, not approved by the user, not merged
+Progress: 7/7 - slices 6 and 7 built overnight (branch `claude/sleepy-feistel-a19319`), in review; slice 5 in review on its own branch
 
 Owner: Claude (side session, branch `claude/practical-bouman-1acf7e`). Design: `players-as-people-design.md` (all ten choices answered 2026-11-30). User go-ahead for slice 1: 2026-11-30 ("Yes, build slice 1"); for slice 2: 2026-11-30 ("Go"); for slice 3: 2026-12-01 ("Yes, start slice 3"; "Start player as people part 3"). The laptop crashed during slice 2; work was recovered from disk and main (with the app.js split) merged in.
 
@@ -177,7 +177,90 @@ At the first rates (8% and 18%) a star asking out cost the seller only about a s
 - a holdout's docking is charged for each stretch (or a month at a time while open-ended);
 - the cap figure stays while the tax payroll drops.
 
+## Slice 6: a name as a place to play (built 2026-12-01 overnight, in review)
+
+Built on the overnight coordinator's request (branch `claude/sleepy-feistel-a19319`), not yet approved by the user.
+
+**What changed for the game**
+
+- **Every team has a name as a place to play**, one number from 5 to 95 shown as a word: Players' choice, Good, Neutral, Wary, Avoided. It belongs to the team, not to you: if you are fired, the team keeps it.
+- **What builds it:**
+  - winning: the last three seasons' wins, a little for each win above or below an average team (a new save reads the real 2025-26 records, so every team starts Neutral, between 43 and 57);
+  - young players' growth: whether the team's players aged 24 or younger grew more than the league's did over the year (up to 3 points either way);
+  - how it treats players, which fades by a quarter each summer:
+    - a promise kept or broken (from contract talks and from player conversations), bigger for a star and for a bigger promise (a broken no-trade promise to a star costs 6 points, a kept minutes promise to a bench player under half a point);
+    - a player asking out in public (a star 3 points, a rotation player 1.5);
+    - a player re-signing or extending (a star 1.2 points), or signing happy in contract talks;
+    - trading a player within about six months of giving him a new deal (a star 3 points).
+- **What reads it:**
+  - **free agents:** it replaces most of the old random "market" number in a free agent's team score (the random part is now a quarter as wide, same average), worth up to about 6.5 points at the extremes, about 5% of his asking salary;
+  - **contract talks:** a player starts with more patience with a team players like (up to about 7 points either way);
+  - **AI teams keeping their own free agents:** a few points more or less chance;
+  - **agencies:** a Wary or Avoided team starts every agency relationship it has not built yet a step lower.
+- **Re-signing reads moods:** a player who has asked to be traded will not extend or re-sign with that team ("He has asked to be traded. He will not sign a new deal with you." in contract talks), and an AI team lets him test the market; in free agency his loyalty pull to that team is gone (halved while he is Unhappy there).
+- **With the owner design (section 9):**
+  - agencies remember you, not the team: your standing with each agency moves with you to a new job, and the team you left starts fresh;
+  - when you are fired, every player who had spoken up comes down a step and nothing he was waiting on is owed any more;
+  - an owner's favourite who asked out can be traded without costing your job meter.
+- **What you see:** the Team page's Identity tab has a "Place to play" bar under Morale (the word and what built it on hover); the free-agent room shows "Place to play" next to the cap figures; your team's word changing makes the news. Nothing here changes a rating or how anyone plays.
+
+**Where it lives:** `team_place.py` (new); `play.py` (the free-agent score); `contract_talks.py` and `contract_talks_fa.py` (patience, the agency start, the asked-out refusal); `save.py` (the monthly call, the new-save start, AI re-signing and extensions); `job_market.py`, `owner.py`, `player_people.py` (fired, favourites, loyalty); `app_actions.py` (the room field); `gui/app-season-cards.js`, `gui/app-free-agency.js`, `gui/app-format.js`, `gui/app-dashboard-blocks.js`, CSS. Tests: `tests/test_team_place.py` (9).
+
+**Checked in the game** (a new Cleveland save on its own preview port): Team › Identity shows "Place to play 53", hover "Neutral. ... Winning +3.3 · Young players' growth +0.0 · How it treats players +0.0." The free-agent room's chip was not seen on screen (the test save was past free agency).
+
+## Slice 7: AI teams' players (built 2026-12-01 overnight, in review)
+
+**What changed for the game**
+
+- **Every AI front office answers its players once a month**, by rule, with no conversations:
+  - a trade request (on an AI team it is reported at once: there is no general manager to tell first) puts the player on the trade-pressure list, which makes his team shop him (the list the trade AI already reads; no change to how trades are accepted);
+  - a benched veteran (30 or older, a rotation player or better, unhappy in public about his role) goes on it too: the team shops him rather than play him more (AI coaches never change minutes because of a complaint);
+  - he comes off the list when he calms down (back to Content or Restless) or is traded.
+- **Refusing to play:** the most difficult players (difficult and outspoken), still there two months after a public trade request, refuse to play, in the regular season only. His team suspends him for 7 games without pay (at most three times a season, as Miami did with Butler in 2025), the news says so, and buyers pay 25% less for him. He plays at full strength when he plays.
+- **Buyers pay a little less** for any player who has asked out in public (12%), on every team now, not only yours.
+- **A starter-level player** can now ask out, not only a star (the design's "a starter's level").
+- **Two new ways to sour on a team**, through his confidence in it, so they climb the same ladder: a star in his prime (25 to 31) on a losing team, and a team that keeps selling (two or more starter-level players traded away in five months without one coming back). These apply to every team, yours included, and so does a fresh start each summer: confidence in the team moves halfway back to the middle.
+- **Franchise icons and LeBron James** stop at a public complaint. An icon can still ask out when his team is losing badly in his prime, and the news gives his motive ("..., with Denver for 9 seasons, has asked for a trade. He wants to win now."). LeBron never goes on the list (product rule 11).
+- **League news** only at public steps, only for players fans know (a star, or one of the hand-set personalities), at most three a month, the biggest first: complaints ("X wants a bigger role in Y."), trade requests with a motive, refusals to play and suspensions.
+- The trade screens' reason for such a player now reads "Wants out" (it used to say "Extension talks stalled", which was the list's only route before).
+- **Not built: feuds between teammates.** Slice 5 (teammates) had not merged into main when this was built, so AI teams' feuds are left for after it.
+
+**Where it lives:** `league_moods.py` (new); `player_people.py` (the icon and LeBron cap, the asked-out marks for every team, each event's level); `save.py` (the monthly call); `team_place.py` (a record of trades for "a team that keeps selling"); `trade_targets.py`, `season_slides.py` (reason words); `scripts/people_counts.py` (new: counts per season against the reference table). Tests: `tests/test_league_moods.py` (7); one slice-4 test updated (other teams' players now carry the asked-out price).
+
+**Tuned on hands-off seasons** (Azure pool, `scripts/s2_multiseason.py` with the default engine, three seasons a run, two seeds: Miami 20261201 and Denver 77; counts by `scripts/people_counts.py`). Each cell is three seasons, 2026-27 / 2027-28 / 2028-29:
+
+| League-wide, per season | Round 1 (as first built) | Round 2 | Round 3 | Target |
+|---|---|---|---|---|
+| Public complaints | 17/32/26 and 11/29/27 | 13/12/7 and 8/11/19 | 11/14/15 and 8/10/22 | 8 to 15 |
+| Public trade requests | 0/3/3 and 0/2/8 | 1/0/4 and 0/2/4 | 3/6/5 and 2/5/8 | 3 to 6 |
+| ... by stars (about the top 60 players by level) | 0/3/2 and 0/2/8 | 1/0/2 and 0/1/2 | 2/4/2 and 1/4/3 | 0 to 2 (top 20); 2 to 3 for All-Star level |
+| Refusals to play (each followed by suspensions) | none | none and 0/0/1 | none and 0/0/3 | 0 to 1 |
+| Your team (hands-off): private words, public | 2/5/7, 1/1/1 and 0/6/5, 0/2/5 | 1/3/2, 0/1/0 and 0/6/5, 0/2/4 | 1/3/3, 0/1/0 and 0/7/3, 0/1/4 | 2 to 5, 0 to 2 |
+
+What changed between rounds:
+- **After round 1:** complaints about the team's direction doubled from the second season, because confidence in a team never recovered over a summer; and every request came from a star. Fixed by a fresh start each summer (confidence in the team moves 40% of the way back to the middle, every team), halving the two new nudges (a prime star on a loser, a team that keeps selling), and letting starter-level players (not only stars) ask out, as the design says.
+- **After round 2:** complaints and star requests on target, but public requests low: AI teams' players asked privately and were traded before their request date. With no general manager to tell first, an AI team's request is now reported at once.
+- **After round 3:** one run on target everywhere; the other's third season ran hot (22 complaints, 8 requests, 3 players refusing to play). Now only the most difficult players (difficult and outspoken) refuse to play, and only after a public request two months old; the summer fresh start is 50%.
+- **Round 4** (the hot Denver seed again, after round 3's change): public complaints 8/11/20, public trade requests 2/4/5 (by stars 1/3/2), your hands-off team 0/6/4 private and 0/1/4 public, and still three players refusing to play in the third season. So, last, refusing to play now needs the same "most difficult" as on your own team (slice 4): difficult, outspoken and overall mood 40 or lower. Checked by the focused tests only, not by another season run.
+- **Where it stands:** complaints run at the target in one seed and a little over it in the other's third season (19 to 22); requests and star requests are on target; refusals to play should now be rarer than the 0 to 3 seen before the last change (not measured).
+
+The hands-off user team never answers anyone, so its public complaints run higher than for a user who talks to his players.
+
+**Your team's name, after three seasons:** 2 to 4 teams Good (Oklahoma City, San Antonio, a winner or two), the rest Neutral; nobody Wary or Avoided in a hands-off league, because AI teams make no promises and every team re-signs players. Re-signings (about 130 over three seasons) and public trade requests (5 to 15) were the things that moved it. A user who breaks promises moves his team's name far more.
+
+**Speed:** the monthly checks cost 0.07 s (the ladder), 0.03 s (AI front offices) and under 0.01 s (the name; about 0.8 s once a year for young players' growth) of processor time on a third-season save. Six simulated weeks on a new Cleveland save took 52.9 processor seconds with the new checks against 50.8 without, within the noise of the 10-20 s a month budget.
+
+**Tests:** 9 new name tests, 8 new AI front-office tests; the full suite on GitHub Actions on commit 3d06da6a (before round 3's small change): 3,222 Python tests, 0 failures (86 skipped for local-only files, as usual), 75 browser test files pass. The changes after it (who refuses to play, the summer share) were checked with the 59 focused tests only.
+
+**Choices I made that the user may want to change:**
+- AI coaches never give a complainer more minutes (the design allowed it; the overnight brief said morale never changes how teams play). AI teams answer by shopping the player instead.
+- The summer fresh start and the two new nudges apply to every team, yours included (one set of rules).
+- Every team starts Neutral: the name is earned in the save, not hand-set from real-world reputations (none were researched).
+- "Wants out" is now the trade screens' word for any player on the trade-pressure list, the old stalled-extension route included.
+
 ## Resume state
+
+- 2026-12-02 (overnight): slices 6 and 7 built on branch `claude/sleepy-feistel-a19319`, tuned over four rounds of hands-off seasons on the Azure pool (summaries in `output/round1` to `output/round4` of that worktree), full suite on GitHub Actions passed. In review; not merged. Feuds (slice 5) not included: slice 5 had not merged.
 
 - 2026-12-01 (overnight): slice 4 built, then reworked on the user's answers (required answer, holdouts by difficulty, suspension reactions, docked pay, discounts 12%/25%). Full suite on Azure on the final code: 3,074 tests, 0 failures. Main merged again afterwards (four small fixes: overtime box lines, lottery screen, opening roster, AI contract options); browser tests 550 pass and the player-people engine tests pass on that merge (the full suite was not rerun after it). Not approved, not merged.
 

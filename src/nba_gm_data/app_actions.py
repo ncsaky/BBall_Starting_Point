@@ -51,6 +51,7 @@ from .save_recovery import (
 )
 from .save import (
     ROSTER_SEASON_MAXIMUM,
+    team_place_summary,
     decline_watch_value,
     advance_save,
     add_news,
@@ -5333,6 +5334,7 @@ def free_agency_room_payload(
         "cap_by_year": cap_by_year,
         # FA-REAL: the money calculator's view of your books (holds, exceptions, hard cap, renounce previews).
         "cap_ledger": free_agency_ledger_view(active, save, team["id"], ledger_payroll),
+        "team_place": team_place_summary(save, team["id"]),   # PLAYERS-AS-PEOPLE slice 6
         "rating_tertiles": display_rating_tertiles(active),
         "candidates": shown_candidates,
         "re_signing": {
