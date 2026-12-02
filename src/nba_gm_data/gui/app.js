@@ -214,8 +214,6 @@ document.addEventListener("DOMContentLoaded", () => {
     "startupVersions",
     "startupVersionSelect",
     "startupRestoreVersion",
-    "difficultySelect",
-    "difficultyHint",
     "startupRestoreSave",
     "startupRestoreName",
     "startupRestoreFile",
@@ -427,8 +425,6 @@ function wireEvents() {
   els.startupRecoverSave.addEventListener("click", recoverStartupSave);
   els.startupRestoreVersion.addEventListener("click", restoreStartupVersion);
   els.startupVersionSelect.addEventListener("change", updateStartupSaveControls);
-  els.difficultySelect.addEventListener("change", showDifficultyHint);
-  showDifficultyHint();
   els.startupRestoreSave.addEventListener("click", () => {
     if (!els.startupRestoreName.value.trim()) {
       setStartupSaveMessage("Enter a new save name for the restored backup.", true);
@@ -907,18 +903,6 @@ async function restoreStartupSave() {
   }
 }
 
-// What each difficulty really does: it limits how lopsided an offer the trade finder may hand you (play.py
-// difficulty_filter_trade_candidates). One short line per level, shown under the choice.
-const DIFFICULTY_LINES = {
-  easy: "The trade finder shows you lopsided deals.",
-  normal: "The trade finder hides the most one-sided deals.",
-  hard: "The trade finder shows only close-to-fair deals.",
-};
-
-function showDifficultyHint() {
-  if (els.difficultyHint) els.difficultyHint.textContent = DIFFICULTY_LINES[els.difficultySelect.value] || "";
-}
-
 function versionLabel(version) {
   const when = new Date(version.saved_at);
   const stamp = Number.isNaN(when.getTime()) ? version.saved_at : when.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -992,7 +976,6 @@ async function createSave() {
       save_name: saveName || undefined,
       gm_name: els.gmName?.value.trim() || undefined,
       owner_job: (els.ownerJobSelect?.value || "on") !== "off",
-      ai_difficulty: els.difficultySelect?.value || "normal",
     });
   } finally {
     button.textContent = idleLabel;

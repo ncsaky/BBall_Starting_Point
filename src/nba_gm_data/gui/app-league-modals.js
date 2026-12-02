@@ -496,7 +496,6 @@ function openSettingsModal() {
     body: `
       ${state.currentSave ? `<section class="settings-group settings-game">
         <h4>Game</h4>
-        ${settingsRow("AI difficulty", `<span class="settings-static" data-ai-difficulty>${escapeHtml(aiDifficultyLabel(state.home?.save?.ai_difficulty))}</span>`, aiDifficultyLine(state.home?.save?.ai_difficulty) + " Chosen when the save was made.")}
         ${settingsRow("Coach rests my players", onOff("data-coach-rest-choice", typeof coachRestsPlayers === "function" && coachRestsPlayers()), "Off (default): you set the minutes and nobody is rested automatically; the blue zZ shows when your coach would rest a player. On: your coach rests players by the same rules as the AI coaches.")}
         ${settingsRow("Players speak up", onOff("data-speak-choice", game.players_speak_up !== false), "On (default): your players complain about their role, contract or the team's direction, and can ask to be traded. Off: they keep it to themselves.")}
         ${typeof simWatchSettingsRows === "function" ? simWatchSettingsRows(onOff) : ""}
@@ -696,16 +695,6 @@ function openSeasonSlideshowsModal() {
   if (!body || state.tutorial) return;
   state.modal = {kind: "seasonSlideshows", title: "Season slideshows", subtitle: "", body: `<div class="slideshow-menu">${body}</div>`};
   renderModal();
-}
-
-// BETA-HELPERS: the difficulty's one-line effect (the start screen shows the same lines).
-function aiDifficultyLabel(level) {
-  return {easy: "Easy", hard: "Hard"}[level] || "Normal";
-}
-
-function aiDifficultyLine(level) {
-  const lines = typeof DIFFICULTY_LINES === "undefined" ? {} : DIFFICULTY_LINES;
-  return lines[level] || lines.normal || "";
 }
 
 // "Report a problem" packs a note, the recent game log and (if ticked) the open save into one ZIP the game saves on

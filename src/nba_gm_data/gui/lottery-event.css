@@ -57,6 +57,9 @@ body.unified-terminal-ui .lottery-event .draft-lottery-card .draft-reveal-row.is
 body.unified-terminal-ui .lottery-event .draft-lottery-card .draft-lottery-note { color: var(--gm-ink-2, #d5e1ea); font-size: 11px; border: 0; }
 body.unified-terminal-ui .lottery-event .draft-lottery-card .lottery-envelope { width: 20px; height: 14px; }
 
+/* The repeat-winner mark takes the row's own text colour (dark glass here, light rows on the old layout). */
+body.unified-terminal-ui .g-info.lottery-barred { display: inline-grid; vertical-align: middle; color: inherit; border-color: currentColor; }
+
 @media (max-width: 720px) {
   body.unified-terminal-ui .lottery-event .draft-lottery-card :is(.draft-odds-grid, .draft-reveal-grid) { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-flow: row; }
 }

@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -7,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from import_espn_player_metadata import build_import, search_player_athlete, search_player_headshot
-from nba_gm_data.ingest import apply_headshot_link_overrides, build_players, enrich_player_external_metadata
+from nba_gm_data.ingest import apply_birthdate_overrides, apply_headshot_link_overrides, build_players, enrich_player_external_metadata
 
 
 class EspnPlayerMetadataTests(unittest.TestCase):
@@ -126,6 +127,18 @@ class EspnPlayerMetadataTests(unittest.TestCase):
         self.assertEqual(legacy_row["headshot_url_source"], "espn_core_athlete_profile")
         self.assertIn("src_espn_nba_player_profiles", legacy_row["source_ids"])
 
+
+    def test_birthdate_overrides_replace_only_the_known_wrong_date(self):
+        rows = [{"id": "player_sas-lindy-waters-iii", "birthdate": "1997-06-28"},
+                {"id": "player_cha-michael-ajayi", "birthdate": "2003-05-01"},      # a refreshed date is left alone
+                {"id": "player_mem-zach-edey", "birthdate": "2002-05-14"}]
+        apply_birthdate_overrides(rows, ROOT)
+        self.assertEqual([row["birthdate"] for row in rows], ["1997-07-28", "2003-05-01", "2002-05-14"])
+        league = {row["id"]: row for row in json.loads(
+            (ROOT / "data/canonical/universe_2026_27_offseason.json").read_text(encoding="utf-8"))["players"]}
+        apply_birthdate_overrides(list(league.values()), ROOT)
+        self.assertEqual(league["player_sas-lindy-waters-iii"]["birthdate"], "1997-07-28")
+        self.assertEqual(league["player_cha-michael-ajayi"]["birthdate"], "2003-05-23")
 
     def test_headshot_link_overrides_fill_missing_real_players_only(self):
         # Ben Simmons had no ESPN link and so got a made-up face; his link lives in data/overrides/headshot_links_*.json.

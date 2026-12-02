@@ -31,6 +31,9 @@ KEY_PLAYERS = 6               # whose missed games lower the expectation
 KEY_PLAYER_MAX_WINS = 18.0    # one player's worth, wins per 82
 LOST_WINS_CAP = 22.0          # all of them together
 IN_SEASON_MIN_GAMES = 20
+# Wins per 82 games short of the adjusted expectation that puts a head coach on the hot seat (Home storylines and the
+# preseason outlook).
+HOT_SEAT_GAP = -8.0
 
 # Firing chance by wins per 82 games against the adjusted expectation: (gap at or below, chance). The summer chance is
 # per season, the in-season one per monthly review.
