@@ -8358,8 +8358,10 @@ def ai_role_targets(
         remaining = [p for p in remaining if p["id"] not in chosen]
     selected = [pid for group in groups for pid in group if pid]
     if opening_workloads is not None:
+        from .input_estimator import _position
+        centres = frozenset(p["id"] for p in roster if _position(p) == "big")
         return ai_coach_workloads(attrs, groups[0], opening_workloads, newcomers, star_workload, development,
-                                  rotation_depth), selected
+                                  rotation_depth, centres=centres), selected
     desired = {p["id"]: 0.0 for p in roster}
     for first, second in zip(*groups):
         if first and second:
@@ -8450,6 +8452,7 @@ def ai_coach_workloads(
     attrs: dict[str, dict[str, float]], starters: tuple[str, ...], opening_workloads: dict[str, float],
     newcomers: frozenset[str] | set[str] = frozenset(), star_workload: float = 0.0,
     development: dict[str, float] | None = None, rotation_depth: float = 0.0,
+    centres: frozenset[str] | set[str] = frozenset(),
 ) -> dict[str, float]:
     """Plan a team's minutes across positions, with short stints for the tail.
 
@@ -8457,7 +8460,9 @@ def ai_coach_workloads(
     and his third player's by half as much; the next three rotation players give or take the difference.
     His rotation depth (players a night, staff.coach_rotation_depth) moves minutes between ranks 3-8 and 9-12.
     development: extra priority for young high picks (development_minutes_priority), in workload minutes (negative on
-    teams that are not rebuilding: veterans first)."""
+    teams that are not rebuilding: veterans first).
+    centres: the roster's listed centres (C, PF/C). The coach keeps about one centre on the floor
+    (balance_centre_minutes, MINUTES-CENTRE-1202)."""
     development = development or {}
     # Workload history supplies role context alongside current quality, creation
     # and stamina. The depth chart supplies positional coverage without setting
@@ -8481,14 +8486,80 @@ def ai_coach_workloads(
         shortfall = max(0.0, line - attrs[pid]["overall"])
         return priority(pid) - min(opening_workloads[pid], ROTATION_TALENT_PENALTY * shortfall) + development.get(pid, 0.0)
 
-    order = sorted(attrs, key=lambda pid: (-guarded(pid), pid))
     curve = star_workload_curve(star_workload, rotation_depth)
+    order = balance_centre_minutes(sorted(attrs, key=lambda pid: (-guarded(pid), pid)), attrs, centres, curve)
     desired = dict.fromkeys(order, 0.0)
     desired.update(zip(order, curve))
     for pid in starters:
         if pid:
             desired[pid] = max(4, desired[pid])
     return desired
+
+
+# Minutes a game the coach's healthy plan gives the team's listed centres (MINUTES-CENTRE-1202). Real 2025-26
+# box scores (data/research/game_boxscores_2025_26.json, listed positions): teams averaged 41.2 centre minutes a game,
+# middle half of teams 37-49 (10th-90th percentile 21-58, absences included). Without this step, later seasons (once
+# players' real minutes history has faded from the order, four seasons in) spread far wider: a quarter of teams under
+# 20-25 centre minutes and some over 70 (two centres together), because the order's shot creation and stamina terms
+# put most centres behind guards of the same overall. The band is set a few minutes outside the real middle half so
+# small-ball and two-big teams keep their styles.
+CENTRE_MINUTES_BAND = (30.0, 52.0)
+# A centre moves past a non-centre in the coach's order only if that player is at most this many overall points better
+# (and, to cut a centre's minutes, a non-centre moves past a centre at most this many points worse). Stand-in (no direct
+# evidence): real teams nearly always play a centre (10th percentile 21 minutes, absences included).
+CENTRE_OVERALL_MARGIN = 8.0
+
+
+def balance_centre_minutes(order: list[str], attrs: dict[str, dict[str, float]], centres,
+                           curve: tuple[float, ...]) -> list[str]:
+    """The coach's order with his listed centres moved up (or down) one place at a time until the plan gives them
+    CENTRE_MINUTES_BAND minutes: the best centre first (when cutting, the others from the worst up; the best centre
+    keeps his place), each move past the neighbouring non-centre, only within CENTRE_OVERALL_MARGIN overall points.
+    Unchanged when already inside the band."""
+    centres = {pid for pid in centres if pid in attrs}
+    if not centres or len(centres) == len(order):
+        return order
+    low, high = CENTRE_MINUTES_BAND
+    order = list(order)
+
+    def minutes() -> float:
+        return sum(curve[i] for i, pid in enumerate(order[:len(curve)]) if pid in centres)
+
+    def overall(pid: str) -> float:
+        return float(attrs[pid].get("overall") or 0.0)
+
+    best = max(sorted(centres), key=overall)   # never cut: the team keeps its best centre's role
+
+    for _ in range(len(order) * len(order)):
+        now = minutes()
+        if low <= now <= high:
+            break
+        moved = None
+        # The better centre goes first: a centre right behind a weaker centre swaps with him (minutes unchanged).
+        for i in range(1, len(order)):
+            if order[i] in centres and order[i - 1] in centres and overall(order[i]) > overall(order[i - 1]):
+                moved = i
+                break
+        if moved is None and now < low:
+            for i in range(1, len(order)):
+                pid, above = order[i], order[i - 1]
+                if pid in centres and above not in centres and overall(above) - overall(pid) <= CENTRE_OVERALL_MARGIN:
+                    moved = i
+                    break
+        elif moved is None:
+            for i in range(len(order) - 1, 0, -1):
+                pid, above = order[i], order[i - 1]
+                if (above in centres and above != best and pid not in centres
+                        and overall(above) - overall(pid) <= CENTRE_OVERALL_MARGIN):
+                    moved = i
+                    break
+        if moved is None:
+            break
+        order[moved - 1], order[moved] = order[moved], order[moved - 1]
+        if (now < low and minutes() > high) or (now > high and minutes() < low):
+            order[moved - 1], order[moved] = order[moved], order[moved - 1]   # carried across the whole band: undo
+            break
+    return order
 
 
 # An average coach's healthy plan by rotation rank. SMART-MINUTES (2026-11-19) moved 2.3 minutes from the top three to
