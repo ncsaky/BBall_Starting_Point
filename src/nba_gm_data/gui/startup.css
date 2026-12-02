@@ -240,7 +240,6 @@ body[data-view="startup"] .startup-screen .startup-grid > .startup-pane button.u
 .startup-wheel-sr-label { clip: rect(0,0,0,0); clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
 
 .startup-new-fields { display: grid; gap: var(--gm-space-3); grid-template-columns: 1fr 1fr; }
-.startup-new-fields .startup-difficulty { grid-column: 1 / -1; }
 .startup-new-fields label { align-content: start; display: grid; gap: var(--gm-space-1); min-width: 0; }
 body[data-view="startup"] .startup-screen .startup-new-fields label > span { color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.3 var(--gm-font); }
 body[data-view="startup"] .startup-screen .startup-new-fields label small { color: var(--gm-ink-3); font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font); }

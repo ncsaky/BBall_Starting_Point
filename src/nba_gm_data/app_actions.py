@@ -41,7 +41,7 @@ from .fantasy_draft import (
     toggle_fantasy_draft_watchlist,
 )
 from .ingest import apply_headshot_link_overrides, build_universe, enrich_player_external_metadata, load_player_external_metadata
-from .history_store import SaveValidationError, active_season_floor, load_history_records, validate_save_components
+from .history_store import active_season_floor, load_history_records, validate_save_components
 from .save_locking import save_lock
 from .simulation_progress import simulation_stop_requested
 from .sim_watch import INJURY_STOP_CHOICES, injury_stops
@@ -568,22 +568,6 @@ def list_saves(save_dir: Path) -> dict[str, Any]:
     return {"save_count": len(saves), "saves": saves}
 
 
-def apply_difficulty_to_finder(report: dict[str, Any], save_path: Path) -> dict[str, Any]:
-    """BETA-HELPERS: the game's AI difficulty (chosen on the new-save screen, shown in Settings) limits how lopsided an
-    offer the trade finder may hand the user: it drops offers whose value to the user (the AI's own evaluation) is above
-    the level's limit (easy 34, normal 26, hard 12; ``play.difficulty_filter_trade_candidates``)."""
-    from .play import difficulty_filter_trade_candidates
-
-    try:
-        meta = load_save(save_path).get("meta", {})
-    except SaveValidationError:
-        return report  # no readable save to take the level from: leave the offers as they are
-    kept = difficulty_filter_trade_candidates(report.get("candidates", []), meta.get("ai_difficulty", "normal"), meta.get("user_team_id"))
-    if len(kept) != len(report.get("candidates", [])):
-        report = {**report, "candidates": kept, "candidate_count": len(kept)}
-    return report
-
-
 def create_save_action(root: Path, canonical: dict[str, Any], save_dir: Path, payload: dict[str, Any]) -> dict[str, Any]:
     team_query = str(payload.get("team") or "GSW")
     seed = payload.get("seed")
@@ -979,7 +963,7 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
             limit=int(payload.get("limit") or 10),
             seed=int(payload.get("seed") or 1),
         )
-        return enhance_trade_finder_report(active, apply_difficulty_to_finder(report, save_path), save_path)
+        return enhance_trade_finder_report(active, report, save_path)
     if action == "find_trade_for_assets":
         active = active_canonical(canonical, save_path)
         from .trade_pick_terms import compile_pick_rules, attach_compiled_rules
@@ -997,7 +981,7 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         )
         if terms:
             report['candidates'] = [attach_compiled_rules(c,terms,rules,int(payload.get('seed') or 1)) for c in report.get('candidates',[])]
-        return enhance_trade_finder_report(active, apply_difficulty_to_finder(report, save_path), save_path)
+        return enhance_trade_finder_report(active, report, save_path)
     if action == "evaluate_trade":
         active = active_canonical(canonical, save_path)
         save = ensure_league_save_defaults(load_save(save_path), canonical)
