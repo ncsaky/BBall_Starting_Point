@@ -1,0 +1,17 @@
+{
+ "note": "Birth dates the reviewed league file has with the wrong month (user, 2026-12-02: fix them from ESPN). Applied when the game loads the league (ingest.apply_birthdate_overrides); the league file is untouched. Only a player whose date is still the wrong one ('was') is changed. Zach Edey and Nigel Hayes-Davis are deliberately not here: for them ESPN is the source that disagrees (docs/agents/tasks/followups-1202.md).",
+ "players": {
+  "player_sas-lindy-waters-iii": {
+   "name": "Lindy Waters III",
+   "was": "1997-06-28",
+   "birthdate": "1997-07-28",
+   "sources": "ESPN profile, NBA official roster 2026-07-28, Basketball-Reference"
+  },
+  "player_cha-michael-ajayi": {
+   "name": "Michael Ajayi",
+   "was": "2003-06-23",
+   "birthdate": "2003-05-23",
+   "sources": "ESPN profile, NBA official roster 2026-07-28 (the 2026-10-13 roster says June)"
+  }
+ }
+}

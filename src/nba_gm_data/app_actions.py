@@ -40,7 +40,7 @@ from .fantasy_draft import (
     simulate_fantasy_draft_until_human,
     toggle_fantasy_draft_watchlist,
 )
-from .ingest import apply_headshot_link_overrides, build_universe, enrich_player_external_metadata, load_player_external_metadata
+from .ingest import apply_birthdate_overrides, apply_headshot_link_overrides, build_universe, enrich_player_external_metadata, load_player_external_metadata
 from .history_store import active_season_floor, load_history_records, validate_save_components
 from .save_locking import save_lock
 from .simulation_progress import simulation_stop_requested
@@ -522,6 +522,7 @@ def load_app_canonical(root: Path) -> dict[str, Any]:
         apply_contract_history(canonical, root)
     enrich_player_external_metadata(canonical.get("players") or [], load_player_external_metadata(root))
     apply_headshot_link_overrides(canonical.get("players") or [], root)
+    apply_birthdate_overrides(canonical.get("players") or [], root)
     canonical["_allow_internal_caches"] = True
     canonical["_baseline_directory"] = str(root / "data/canonical/baselines")
     return canonical
