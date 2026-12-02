@@ -34,3 +34,8 @@ Nothing is blocked on these; each says what was done in the meantime. Answer any
    real minutes, but there are still too few 25-win teams: the league's talent evens out over the seasons (the gap between
    teams shrinks from 5.5 to 4.4 points in four seasons). Proposed: measure where each team's talent comes and goes
    (draft, growth, aging, trades, free agency) against the real league's spread. Start it?
+10. **Next task? Two Stage 2 drifts still open after tonight.** (a) Offensive rebounds slide after season one (25.4% to
+    25.3%, real league higher): made-up big men now enter the league shaped like real big men (merged), but that isn't
+    what drives the slide; next suspects are drafted players' development and who ends up playing centre. (b) Fewer
+    players reach 34+ minutes in later seasons; a "conditioning follows workload" change was tried and made it worse, so
+    it's in the code but switched off. Start a chat on these?
