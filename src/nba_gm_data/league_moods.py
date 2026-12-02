@@ -153,7 +153,8 @@ def ai_month(canonical: Mapping[str, Any], save: dict[str, Any], day: str) -> di
     if book.get("month") == day[:7]:
         return {}
     book["month"] = day[:7]
-    if phase_for_date(day) in {"playoffs", "play_in"}:
+    phase = phase_for_date(day)
+    if phase in {"playoffs", "play_in"}:
         return {}
     people = save.get(STORE_KEY) or {}
     ladder = people.get("ladder") or {}
@@ -183,6 +184,8 @@ def ai_month(canonical: Mapping[str, Any], save: dict[str, Any], day: str) -> di
         if team_id in selling and expected >= STARTER_MINUTES and _age(player) >= PRIME_AGES[0]:
             hit += SELLING_CONFIDENCE
             row["selling"] = day
+        elif team_id not in selling:
+            row.pop("selling", None)
         if hit:
             morale["team_confidence"] = round(max(0.0, float(morale.get("team_confidence", 55.0)) + hit), 2)
 
@@ -220,7 +223,7 @@ def ai_month(canonical: Mapping[str, Any], save: dict[str, Any], day: str) -> di
             row.pop("public_on", None)
             if stage != "wants_out":
                 row.pop("toxic", None)
-        if (stage == "wants_out" and row.get("public") and personality(pid)["ego"] == "difficult"
+        if (phase == "regular_season" and stage == "wants_out" and row.get("public") and personality(pid)["ego"] == "difficult"
                 and _days(row["public_on"], day) >= REFUSE_AFTER_DAYS):
             served = row.setdefault("suspensions", {})
             if int(served.get(season_key) or 0) < SUSPENSIONS_A_SEASON:

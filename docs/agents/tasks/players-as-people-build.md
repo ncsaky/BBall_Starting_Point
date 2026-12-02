@@ -177,6 +177,55 @@ At the first rates (8% and 18%) a star asking out cost the seller only about a s
 - a holdout's docking is charged for each stretch (or a month at a time while open-ended);
 - the cap figure stays while the tax payroll drops.
 
+## Slice 6: a name as a place to play (built 2026-12-01 overnight, in review)
+
+Built on the overnight coordinator's request (branch `claude/sleepy-feistel-a19319`), not yet approved by the user.
+
+**What changed for the game**
+
+- **Every team has a name as a place to play**, one number from 5 to 95 shown as a word: Players' choice, Good, Neutral, Wary, Avoided. It belongs to the team, not to you: if you are fired, the team keeps it.
+- **What builds it:**
+  - winning: the last three seasons' wins, a little for each win above or below an average team (a new save reads the real 2025-26 records, so every team starts Neutral, between 43 and 57);
+  - young players' growth: whether the team's players aged 24 or younger grew more than the league's did over the year (up to 3 points either way);
+  - how it treats players, which fades by a quarter each summer:
+    - a promise kept or broken (from contract talks and from player conversations), bigger for a star and for a bigger promise (a broken no-trade promise to a star costs 6 points, a kept minutes promise to a bench player under half a point);
+    - a player asking out in public (a star 3 points, a rotation player 1.5);
+    - a player re-signing or extending (a star 1.2 points), or signing happy in contract talks;
+    - trading a player within about six months of giving him a new deal (a star 3 points).
+- **What reads it:**
+  - **free agents:** it replaces most of the old random "market" number in a free agent's team score (the random part is now a quarter as wide, same average), worth up to about 6.5 points at the extremes, about 5% of his asking salary;
+  - **contract talks:** a player starts with more patience with a team players like (up to about 7 points either way);
+  - **AI teams keeping their own free agents:** a few points more or less chance;
+  - **agencies:** a Wary or Avoided team starts every agency relationship it has not built yet a step lower.
+- **Re-signing reads moods:** a player who has asked to be traded will not extend or re-sign with that team ("He has asked to be traded. He will not sign a new deal with you." in contract talks), and an AI team lets him test the market; in free agency his loyalty pull to that team is gone (halved while he is Unhappy there).
+- **With the owner design (section 9):**
+  - agencies remember you, not the team: your standing with each agency moves with you to a new job, and the team you left starts fresh;
+  - when you are fired, every player who had spoken up comes down a step and nothing he was waiting on is owed any more;
+  - an owner's favourite who asked out can be traded without costing your job meter.
+- **What you see:** the Team page's Identity tab has a "Place to play" bar under Morale (the word and what built it on hover); the free-agent room shows "Place to play" next to the cap figures; your team's word changing makes the news. Nothing here changes a rating or how anyone plays.
+
+**Where it lives:** `team_place.py` (new); `play.py` (the free-agent score); `contract_talks.py` and `contract_talks_fa.py` (patience, the agency start, the asked-out refusal); `save.py` (the monthly call, the new-save start, AI re-signing and extensions); `job_market.py`, `owner.py`, `player_people.py` (fired, favourites, loyalty); `app_actions.py` (the room field); `gui/app-season-cards.js`, `gui/app-free-agency.js`, `gui/app-format.js`, `gui/app-dashboard-blocks.js`, CSS. Tests: `tests/test_team_place.py` (9).
+
+**Checked in the game** (a new Cleveland save on its own preview port): Team › Identity shows "Place to play 53", hover "Neutral. ... Winning +3.3 · Young players' growth +0.0 · How it treats players +0.0." The free-agent room's chip was not seen on screen (the test save was past free agency).
+
+## Slice 7: AI teams' players (built 2026-12-01 overnight, in review)
+
+**What changed for the game**
+
+- **Every AI front office answers its players once a month**, by rule, with no conversations:
+  - a trade request (private or public) puts the player on the trade-pressure list, which makes his team shop him (the list the trade AI already reads; no change to how trades are accepted);
+  - a benched veteran (30 or older, a rotation player or better, unhappy in public about his role) goes on it too: the team shops him rather than play him more (AI coaches never change minutes because of a complaint);
+  - he comes off the list when he calms down (back to Content or Restless) or is traded.
+- **Refusing to play:** a difficult player whose trade request has been public for a month and who is still there refuses to play. His team suspends him for 7 games without pay (at most three times a season, as Miami did with Butler in 2025), the news says so, and buyers pay 25% less for him. He plays at full strength when he plays.
+- **Buyers pay a little less** for any player who has asked out in public (12%), on every team now, not only yours.
+- **Two new ways to sour on a team**, through his confidence in it, so they climb the same ladder: a star in his prime (25 to 31) on a losing team, and a team that keeps selling (two or more starter-level players traded away in five months without one coming back). These apply to every team, yours included.
+- **Franchise icons and LeBron James** stop at a public complaint. An icon can still ask out when his team is losing badly in his prime, and the news gives his motive ("..., with Denver for 9 seasons, has asked for a trade. He wants to win now."). LeBron never goes on the list (product rule 11).
+- **League news** only at public steps, only for players fans know (a star, or one of the hand-set personalities), at most three a month, the biggest first: complaints ("X wants a bigger role in Y."), trade requests with a motive, refusals to play and suspensions.
+- The trade screens' reason for such a player now reads "Wants out" (it used to say "Extension talks stalled", which was the list's only route before).
+- **Not built: feuds between teammates.** Slice 5 (teammates) had not merged into main when this was built, so AI teams' feuds are left for after it.
+
+**Where it lives:** `league_moods.py` (new); `player_people.py` (the icon and LeBron cap, the asked-out marks for every team, each event's level); `save.py` (the monthly call); `team_place.py` (a record of trades for "a team that keeps selling"); `trade_targets.py`, `season_slides.py` (reason words); `scripts/people_counts.py` (new: counts per season against the reference table). Tests: `tests/test_league_moods.py` (7); one slice-4 test updated (other teams' players now carry the asked-out price).
+
 ## Resume state
 
 - 2026-12-01 (overnight): slice 4 built, then reworked on the user's answers (required answer, holdouts by difficulty, suspension reactions, docked pay, discounts 12%/25%). Full suite on Azure on the final code: 3,074 tests, 0 failures. Main merged again afterwards (four small fixes: overtime box lines, lottery screen, opening roster, AI contract options); browser tests 550 pass and the player-people engine tests pass on that merge (the full suite was not rerun after it). Not approved, not merged.

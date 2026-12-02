@@ -1,6 +1,6 @@
 # Players as people, parts 6 and 7 (PEOPLE-6-7)
 
-Progress: 3/7 - part 6 built and tested; part 7 next
+Progress: 6/7 - parts 6 and 7 committed; waiting for the Azure hands-off seasons to tune frequencies
 
 Owner: Claude (side session started by the overnight coordinator on 2026-12-01; branch `claude/sleepy-feistel-a19319`).
 Design: `players-as-people-design.md` sections 6, 8, 9. Report goes into `players-as-people-build.md`.
