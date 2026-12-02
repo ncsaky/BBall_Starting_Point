@@ -1,6 +1,6 @@
 # TEAM-STRENGTH-1202: the computer teams' sense of team strength from what Stage 2 plays, injuries counted
 
-Progress: 7/7 - full suite on GitHub, then board row to review
+Progress: 7/7 - done, ready for the coordinator's review
 
 Owner: Claude (side session, branch `claude/jovial-moser-a8f35c`). Coordinator reviews and merges.
 User approval: answer 8 in `docs/agents/tasks/overnight-questions-2026-12-02.md`.
@@ -126,9 +126,16 @@ this task did not change.
 
 ### Tests
 
-`tests/test_team_strength.py` (13). Related modules (about 1,470 tests, trades, team planning, windows, coach reviews,
-staff): all pass except `test_foundation ... test_trade_finder_preserves_untouchables_and_bounded_multi_asset_packages`
-(Curry gets 2 trade candidates), which fails the same way on the code before this task (4aba5a7f): not caused here.
+- Full suite on GitHub Actions, commit 41d5212f: 3,405 Python tests and 77 browser test files, 0 failures. (The first
+  run, on 8b27fb9e, failed one test: forecast snapshots kept the whole league, so a private forecast was not freed when
+  done (`test_released_fa_opportunity`); they now keep only the ratings model, the league meta and the save's engine.
+  Team strengths identical before and after.)
+- `tests/test_team_strength.py` (13): season shares (out for the season = 0, summer plans for the coming season),
+  the season rating (out-for-season keeps the coach's minutes, a returning player takes his minutes back evenly), scale,
+  first-engine saves keep the old blend, a player ruled out lowers his team, the planned rotation stays healthy,
+  determinism.
+- Locally, `test_foundation ... test_trade_finder_preserves_untouchables_and_bounded_multi_asset_packages` (Curry gets
+  2 trade candidates) fails the same way on the code before this task (4aba5a7f); it passes on GitHub. Not caused here.
 
 ## Overlaps with other chats
 
@@ -138,5 +145,5 @@ staff): all pass except `test_foundation ... test_trade_finder_preserves_untouch
   fit changes the values, and the three weights should be refitted (`team_strength_fit.py`, ~5 min of games).
 
 ## Resume state
-- Code commit e35a7be3 (+ value cache). Data: `output/ts/` (games, fit, checks), `output/tsc-a`, `output/tsc-b`
+- Commits e35a7be3, 40f499d7 (value cache), 8b27fb9e (report), 41d5212f (snapshot fix). Data: `output/ts/` (games, fit, checks), `output/tsc-a`, `output/tsc-b`
   (old-code runs with league copies), `output/tsm*` (month timings), `output/tsc-new-a` (new-code 3 seasons).
