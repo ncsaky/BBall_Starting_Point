@@ -32,6 +32,7 @@
   const FULL_MAX_SCALE = 1.25;   // a full-size page on a large screen grows this much, no further
   const lastTab = new Map();         // per save and sidebar page: the tab last open on it
   const lastPage = new Map();        // per save, this session only: a save always opens on Home
+  const rosterReturn = new Map();    // preserve the opening roster's source through dashboard redraws
   const lastBlocking = new Map();    // per save: the jobs that were blocking the clock at the last render
   let homeCalled = false;            // the game stopped by itself (deadline day, season end): the next render lands on Home
   let attached = null;
@@ -823,8 +824,9 @@
         controlsEl.innerHTML = `<button type="button" class="pages-control" data-pages-leaders>League Leaders</button>`;
       }
       if (lockNote && page?.controls !== "trades") controlsEl.insertAdjacentHTML("afterbegin", lockNote);
-      // A step screen opened from Home's list leads back to it.
-      if (page && isStep(page) && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="home"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</button>`);
+      // Opening Roster returns to Set The Roster when opened from that checklist; other steps return Home.
+      const back = page?.id === "roster-moves" && rosterReturn.get(saveKey) === "set-roster" && pageEls.has("set-roster") ? "set-roster" : "home";
+      if (page && isStep(page) && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="${back}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${back === "set-roster" ? "Set The Roster" : "Home"}</button>`);
       if (page?.controls === "trades") {
         // Closed: the buttons that open the trade room are not shown at all (user, 2026-11-27).
         const disabled = "";
@@ -842,6 +844,7 @@
       if (!keepSlideshow) closeSlideshowFor();
       if (currentPage === DETAIL) leaveDetails();
       const previous = currentPage;
+      if (pageId === "roster-moves" && previous && previous !== pageId) rosterReturn.set(saveKey, previous === "set-roster" ? "set-roster" : "home");
       currentPage = pageId;
       if (previous !== pageId) announcePage(pageId);
       // While a save is still loading only Home exists: don't let that overwrite the page you were on.

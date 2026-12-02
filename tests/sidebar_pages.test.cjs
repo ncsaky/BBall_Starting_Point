@@ -222,7 +222,8 @@ test('the sidebar carries the phase and the to-do list; Home lands first, and st
   assert.match(source, /progressEl\.querySelector\("\.progress-rail"\)\.innerHTML = progress\(\)\.listMarkup\(/, 'the to-do list is in the sidebar, on every page');
   assert.match(source, /class="pages-tabs" role="tablist"/);
   assert.match(source, /if \(!stays \|\| newlyBlocked \|\| called\) return homeId\(\);/);
-  assert.match(source, /class="pages-control pages-step-home" data-pages-go="home"/);
+  assert.match(source, /class="pages-control pages-step-home" data-pages-go="\$\{back\}"/);
+  assert.match(source, /previous === "set-roster" \? "set-roster" : "home"/);
   assert.doesNotMatch(source, /pages-step-back|Continue: |nbaGmPage:v1|is-progress|progress-area/, 'no step-to-step buttons, no remembered page across loads, no list on the page');
   assert.match(read('assets-desktop.js'), /phaseCommands:\(window\.CardPages\?\.enabled\?\.\(\) && window\.GameProgress\?\.dockMarkup\(\)\) \|\| clipboardPhaseCommands\(\)/);
 });
