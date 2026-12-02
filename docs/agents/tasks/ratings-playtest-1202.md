@@ -1,6 +1,6 @@
 # RATINGS-PLAYTEST-1202: the user's ratings notes from the Dec 1 playtest (Knicks, Harden, Magic, Porziņģis)
 
-Progress: 6/8 - waiting for the champion-rule runs on Azure
+Progress: 6/8 - playoff game done; waiting for the champion-rule runs on Azure
 
 Owner: Claude (side session, branch `claude/nifty-gates-6337cb`, worktree `nifty-gates-6337cb`). Coordinator reviews and
 merges. Rules read first: AGENTS.md section 2, rules 1, 3, 4, 7.
@@ -9,10 +9,15 @@ merges. Rules read first: AGENTS.md section 2, rules 1, 3, 4, 7.
 
 CHAMPION_TLDR
 
-1. **Harden in the playoffs: fixed, as a rule for everyone.** The default engine (Stage 2) played every player exactly
-   the same in the playoffs as in the regular season. It now uses each real player's own playoff record (2013-14 to
-   2025-26): Harden takes about 4% fewer shots and shoots slightly worse in the playoffs; Kawhi Leonard shoots better.
-   Only the part that is really his (not luck) is kept. Regular-season games are unchanged to the last digit.
+1. **Playoffs now play like playoffs, the same for everyone.** Stage 2 played a playoff game exactly like a
+   regular-season game. Real playoffs (2025-26 playoff games against regular-season games between the same 16 teams,
+   checked against 13 seasons of the same players) are slower (-2.5 possessions), shoot worse (-1.3 true-shooting
+   points, free throws -1.5%), call more fouls (+2.5 per 100, mostly away from the shot) and move the ball less (-1.7
+   to -2.6 assists per 100). Stage 2's playoffs now match those. Your instinct that refs let more go is half right:
+   free throws per shot barely rise, but more fouls get called overall, not fewer. Regular-season games unchanged.
+   **Harden:** no personal playoff penalty. You found the playoff-record sample too small (first version dropped), and
+   the larger sample you suggested (every game against playoff teams all season) shows no repeatable personal effect:
+   a player's own drop against good teams in odd games does not predict it in even games (correlation -0.03).
 2. **Knicks: you are right that the game rates them low, but no single rating is wrong by the evidence I can use.**
    Each of their five starters sits 15 to 45 places lower in the game than in Basketball Index's impact numbers, and far
    below where analysts rank Brunson (11th) and Towns (14th). The cause is how the game turns skills into an overall
@@ -94,35 +99,51 @@ CHAMPION_SECTION
 
 ### What the game did
 - The card shows a "playoff" rating (`playoff_translation`, fitted 2026-11-19 to playoff game score and Basketball
-  Index's playoff talent grades). Harden's is 68.1, 66th in the league, in line with his overall rank (63rd): no boost.
-- Stage 2 (the default engine) never read it: a playoff game used the same player cards as a regular-season game,
-  apart from the coaches' playoff edge. So a documented decline could not show. (Today's first engine reads the
-  playoff rating in its team features; it is no longer used for new saves.)
+  Index's playoff talent grades). Harden's is 68.1, 66th, in line with his overall rank (63rd): no boost.
+- Stage 2 (the default engine) never read it, and played a playoff game exactly like a regular-season game: in two
+  ten-season runs, 1,793 playoff games against 10,720 regular-season games between playoff teams differed by under 0.4
+  on every measure (pace, scoring, fouls, assists). Only the coaches' playoff edge differed.
 
-### Evidence (all players, 2013-14 to 2025-26 playoffs vs the same seasons' regular season)
-- League: true shooting falls 1.7 points in the playoffs, shot load (shots + free throws + turnovers per 36) 2.6%.
-- Harden over 5,410 playoff minutes: shot load 25.7 to 23.8 per 36 (-7%, league -2.6%), true shooting .609 to .581
-  (-2.8 points, league -1.7), points per 36 26.3 to 23.2.
-- How much of a player's own change is real: splitting each career into even and odd years, the two halves agree at
-  0.33 for shot load and 0.11 for shooting. From that, a player keeps tau^2 / (tau^2 + noise / volume) of his own
-  change: about 0.43 of his shot-load change at 1,000 playoff minutes, 0.80 at Harden's 5,400; for shooting 0.18 at
-  500 attempts, 0.57 for Harden.
+### First version, dropped (user, 2026-12-02: "small sample size")
+Commit fef4788e gave each real player his own playoff change from his playoff record (2013-14 to 2025-26), shrunk for
+luck (even and odd seasons agreed at 0.33 for shot load, 0.11 for shooting). Reverted in 0ecdea4a.
 
-### What changed
-- `scripts/fit_playoff_change.py` builds `data/canonical/playoff_change.json` (393 players). `stage2/playoff_change.py`
-  reads it; in play-in and playoff games each card takes the player's shot-load multiplier on how often he ends
-  possessions and his shooting change on every make chance. Made-up players and players with no playoff record:
-  no change. The league-wide drop is not added: tougher opponents already bring it.
-- Results (shrunk): Harden x0.960 shot load and -0.6 true-shooting points; Klay Thompson x0.928; Joel Embiid x0.934 and
-  -0.8; Kawhi Leonard x1.005 and +1.6; Jalen Brunson x1.098 (he takes on more) and -0.5; LeBron x1.017 and +0.6;
-  Jimmy Butler x1.063; Nikola Jokić x1.024 and -1.2.
-- In-engine check: 120 playoff-phase Cleveland games, Harden's shot load fell 2.8% (target 4%, within the noise);
-  a deliberate +5 true-shooting test moved high-volume guards +5.4 to +5.9 points and centres +2.2 to +2.4 (free
-  throws are not shifted), so the conversion is about right for guards and a little light for bigs.
-- **Honest size:** the evidence says Harden's personal playoff drop is real but modest; most of the "playoff dropper"
-  reputation is the drop everyone has. The rule gives him exactly what his record supports.
-- Scorecards: both are regular-season measures and regular-season games are byte-identical (test), so both are
-  unchanged by construction; not re-run.
+### Players against playoff-level teams all season (the user's larger sample)
+2025-26 game logs, each player's points and free throws per 36 against the 16 playoff teams against the rest
+(player field-goal attempts are missing from the game file, so points, free throws, turnovers, assists only). League:
+16.8 points per 36 against playoff teams, 17.8 against the rest. A player's own gap does not repeat: odd games against
+even games, correlation -0.03 for points and 0.00 for free throws (197 players with 250+ minutes each way in both
+halves). So there is no personal "big-game drop" to give anyone from this data; Harden in fact scored more against
+playoff teams in 2025-26 (24.8 per 36 against 23.9).
+
+### The playoff game (new, `stage2/playoffs.py`)
+Real differences, playoffs minus regular-season games between playoff teams (2025-26 team box scores, 73 playoff
+games, 338 regular-season games; bootstrap standard error in brackets), and the same players' playoffs against their
+own regular seasons over 13 seasons as a check:
+
+| | Real 2025-26 | 13 seasons, same players | Stage 2 before | Stage 2 now |
+|---|---|---|---|---|
+| Possessions a game | -2.5 (0.7) | slower every season | +0.1 | -2.5 |
+| Points per 100 | -2.9 (1.1) | - | +0.1 | -2.0 |
+| True shooting | -1.3 pts (0.6) | -2.2 (tougher opponents included) | 0.0 | -1.2 |
+| Fouls called per 100 | +2.5 (0.4) | +2.8, up in all 13 seasons | 0.0 | +2.6 |
+| Free throws per shot | +.024 (.008) | +.005 | +.001 | +.012 |
+| Free-throw % | -1.5 (0.9) | -1.2 | -0.1 | -1.5 |
+| Assists per 100 | -1.7 (0.4) | -2.6 | -0.0 | -2.0 |
+| Fast-break points per 100 | -2.2 (0.5) | - | (not in box) | fewer transition chances |
+| Turnovers, steals, offensive rebounds, three-point share | no clear change | | 0 | 0 |
+
+Knobs (same for both teams, so who is better still decides who wins): half-court possessions 0.35 s longer,
+transition chances x0.85, shot-making -0.035 log-odds on every shot, free-throw chance -1.5 points, non-shooting
+fouls x1.45, assisted share x0.93. Fit and check: `scripts/research/s2_playoff_fit.py` (600 Stage 2 games each way,
+the same 2025-26 matchups played as regular-season and as playoff games, same seeds).
+
+On the "refs swallow the whistle" idea: in the totals they do not. More fouls are called in the playoffs, every
+season; free throws per shot rise only a little, so the extra fouls are mostly away from the shot (more physical
+off-ball play, fouls before the bonus, late-game fouling in closer games). Flopping calls are not in any data here.
+
+Scorecards: both are regular-season measures, and regular-season games are byte-identical (test), so neither moves.
+Tests: `tests/test_stage2_playoffs.py`; Stage 2 test modules (102 tests) pass.
 
 ## 4. Magic
 
@@ -167,7 +188,7 @@ QUESTIONS
       injury history file copied, git-ignored).
 - [x] Facts from the game's data; probes of every player's rating against the evidence (scratch scripts in the session
       scratchpad, not committed).
-- [x] Playoff change: evidence script, Stage 2 hook, tests (commit fef4788e).
+- [x] Per-player playoff change (fef4788e) dropped at the user's request; league-wide playoff game instead (0ecdea4a).
 - [ ] Champion label rule: guard on / off runs on Azure (`output/champ-guard-on`, `output/champ-guard-off`, 5 seasons,
       seed 20261202, Stage 2; started 2026-12-02 ~00:00, queued behind other chats' jobs).
 - [ ] Report, board row, full suite on GitHub Actions.
