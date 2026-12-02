@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 1 2026 (UI-PLAYTEST-1201)
 
-Progress: 4/4 - twenty-first batch verified, waiting for more notes
+Progress: 4/4 - twenty-second batch verified, waiting for more notes
 
 Owner: Codex, branch `codex/ui-playtest-1201` (cut from `main` at 2f5f046b, the same commit as the user's playtest
 branch `playtest/2026-12-01`). The coordinator (Claude Code) reviews and merges.
@@ -161,6 +161,14 @@ All 30 checks in `node --test tests/season_slideshow.test.cjs tests/sidebar_page
 
 All 39 checks in `node --test tests/sidebar_pages.test.cjs tests/playthrough_fixes.test.cjs tests/season_slideshow.test.cjs` passed.
 
+### Batch 22: Player Career stats sorting
+
+- **Comment 1.** Start the Career stats table with the newest season first. Checked on screen on port 8771 with the Orlando copy. Tristan da Silva's 25–26 row appeared above 24–25.
+- **Comment 2.** Let every column sort from its heading. All 13 headings are keyboard and pointer controls. The white triangle shows direction, the selected sort survives the scope and rate switches, and Career totals stay at the bottom. Checked all headings in Chrome, including reversing Season with Enter and keeping the Points sort when switching to Per 36.
+- Files: `gui/player-career.js`, `gui/player-page.css`, their cache labels in `gui/index.html`, and `tests/player_career.test.cjs`.
+
+All 19 checks in `node --test tests/player_career.test.cjs tests/player_pages.test.cjs tests/player_page_style.test.cjs` passed.
+
 ## For the coordinator
 
 (Notes that need engine, AI or design decisions.)
@@ -169,4 +177,4 @@ All 39 checks in `node --test tests/sidebar_pages.test.cjs tests/playthrough_fix
 
 - Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1201`; branch `codex/ui-playtest-1201`.
 - Independent server on port 8771, save directory `output/ui-playtest-1201/saves`; an older independent save is copied there. Use a suitable copied save for each screen check.
-- Batches 1–21 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
+- Batches 1–22 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
