@@ -61,7 +61,8 @@ class ScopedTradeSearchTests(unittest.TestCase):
              patch.object(tx, 'team_by_id', side_effect=lambda c, tid: {'id': tid, 'abbrev': tid}), \
              patch.object(tx, 'buyer_teams_for_player', return_value=[{'id': str(i)} for i in range(25)]+[{'id': 'human'}]), \
              patch.object(tx, 'buyer_offer_package_options', return_value=[]) as packages:
-            tx.simulate_ai_trades(data, '2027-07-01', '2027-07-01', involving_team_ids={'human'})
+            # The listed-player search (kept for comparison runs; OFFERS-TARGET-SEARCH replaced it for user offers).
+            tx.simulate_ai_trades(data, '2027-07-01', '2027-07-01', involving_team_ids={'human'}, target_search=False)
         self.assertEqual(packages.call_count, 1)
         self.assertEqual(packages.call_args.args[1]['id'], 'human')
 

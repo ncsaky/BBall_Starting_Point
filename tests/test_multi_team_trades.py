@@ -170,8 +170,10 @@ class MultiTeamTradeTests(unittest.TestCase):
         data['trade_block_entries'] = [{'player_id': 'b0', 'block_score': 100, 'team_id': 'b'}]
         with patch.object(tx, 'with_transaction_context', side_effect=lambda value, config=None: value), \
              patch.object(tx, 'ai_trade_candidate_accepted', return_value=True):
+            # The listed-player search (kept for comparison runs; user offers now start from front-office targets,
+            # tests/test_trade_user_offers.py). Both end in the same prepare_retained_offers checked here.
             result = tx.simulate_ai_trades(data, '2027-01-31', '2027-01-31', seed=9, limit=1,
-                                           involving_team_ids={'a'})
+                                           involving_team_ids={'a'}, target_search=False)
         self.assertEqual(result['proposal_count'], 1)
         candidate = result['proposals'][0]
         self.assertEqual(candidate['proposal']['to_team_id'], 'a')
