@@ -1,6 +1,6 @@
 # Players as people, parts 6 and 7 (PEOPLE-6-7)
 
-Progress: 6/7 - parts 6 and 7 committed; waiting for the Azure hands-off seasons to tune frequencies
+Progress: 6/7 - tuning round 2 running on Azure
 
 Owner: Claude (side session started by the overnight coordinator on 2026-12-01; branch `claude/sleepy-feistel-a19319`).
 Design: `players-as-people-design.md` sections 6, 8, 9. Report goes into `players-as-people-build.md`.
@@ -41,3 +41,7 @@ No rating or play changes from morale; trade AI acceptance rules untouched beyon
   no crash, 52.9 processor seconds with the new checks against 50.8 without. Azure jobs `people67a` (seed 20261201,
   MIA) and `people67b` (seed 77, DEN), 3 seasons each, queued; they fetch only `people_counts.json` and `run_meta.json`
   into `output/people67a|b/`. Next: read the counts against the reference table, tune, then the full suite.
+- Round 1 (Azure, two 3-season runs, results in `output/round1/`): direction complaints doubled from season two
+  (public complaints 17/32/26 and 11/29/27), public requests 0/3/3 and 0/2/8 all by stars, no suspensions, nobody
+  calmed off the list. Fixes committed in 0acc6328 (summer fresh start, softer new routes, starter-level players may
+  ask out). Round 2 jobs `people67c`/`people67d` running.
