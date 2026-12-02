@@ -17,9 +17,9 @@ merges. From the user's answers of 2026-12-02 (items 6 and 7 in `overnight-quest
    timeline) and your decision: he never plays, the computer teams give him no on-court value (last of 691 in trade
    value, out of Golden State's team strength: 8th -> 13th), the card says why, and he retires when no team holds his
    contract any more. He is the only player flagged.
-4. **Scorecards (Stage 2, correction off -> on):** betting-odds test better on who wins (Brier .1943 -> .1913, log loss
-   .5734 -> .5642; market .2077) and on spreads (miss 4.17 -> 3.86 points), **worse on game totals (miss 5.71 ->
-   6.36)** (version 2; the final version's run is queued, see section 1): the corrected players are raised more than lowered on offense, so games score about 0.6 points more.
+4. **Scorecards (Stage 2, correction off -> on):** betting-odds test better on who wins (Brier .1943 -> .1914, log loss
+   .5734 -> .5629; market .2077) and on spreads (miss 4.17 -> 3.94 points), **worse on game totals (miss 5.71 ->
+   6.41)**: the corrected players are raised more than lowered on offense, so games score about 0.6 points more.
    Real-stat report 21 of 21 league numbers in band both ways. Not hidden: a follow-up could re-centre the league's
    scoring level (not done here; it would be an engine change, not a rating change).
 
@@ -132,18 +132,15 @@ Maxey 84.6. (Porziņģis's card rating still shows his ability; the flag below h
 ### What Stage 2 does with it
 Betting-odds test (`validate-season-probabilities --runs 40 --limit 300`, 300 games, 89 with market odds):
 
-| | Correction off | On (version 2) | Market |
+| | Correction off | On (final) | Market |
 |---|---|---|---|
-| Win probability, Brier (lower is better) | .1943 | .1913 | .2077 |
-| Log loss | .5734 | .5642 | .5977 |
-| Spread miss vs market (points) | 4.17 | 3.86 | |
-| Total miss vs market (points) | 5.71 | 6.36 | |
+| Win probability, Brier (lower is better) | .1943 | .1914 | .2077 |
+| Log loss | .5734 | .5629 | .5977 |
+| Spread miss vs market (points) | 4.17 | 3.94 | |
+| Total miss vs market (points) | 5.71 | 6.41 | |
 
-Version 1 (foul drawing and passing moved too) gave .1935 / .5684 / 3.90 / 6.15. Version 2 is the final skill list
-except that passing still moved. **The final version's run (job `rb-odds-3`) was still queued behind other chats'
-jobs when this report was written**; its numbers replace this column when it finishes. Version 2 and the final
-version differ only in passing skills, and the real-stat report moved little between them (points a game 116.4 ->
-116.2).
+Earlier versions: version 1 (foul drawing and passing moved too) .1935 / .5684 / 3.90 / 6.15; version 2 (passing still
+moved) .1913 / .5642 / 3.86 / 6.36.
 
 Stage 2 plays the skills, so unlike the overnight pull this changes games: the corrected players now play to their
 corrected skills. Real-stat report (1,230 games, Stage 2): 21 of 21 league numbers in band both ways; free throws
@@ -194,4 +191,4 @@ corrected skills. Real-stat report (1,230 games, Stage 2): 21 of 21 league numbe
 - Commits on `claude/friendly-spence-59b4a8`: 8746ead9 (starting-skill correction, pull removed), 267258b7 (Porziņģis
   flag; foul drawing left as measured), f9c0349a (report, board), a16ead4f (roster spot kept), 68b3fb0b (passing left
   as measured; card top band), then this report update.
-- Pending: the final version's betting-odds run (`rb-odds-3`, Azure queue).
+- Final betting-odds run done (`rb-odds-3`, first attempt lost when its Azure machine was switched off, rerun).
