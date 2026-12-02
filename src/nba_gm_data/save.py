@@ -4140,7 +4140,7 @@ def complete_playoff_champion(canonical: dict[str, Any], save: dict[str, Any], s
         general_manager_review(canonical, save, int(state.get("seed") or 1),
                                between=lambda: owner_season_end(canonical, save))
     user_team_id = None if save.get("meta", {}).get("out_of_work") else save.get("meta", {}).get("user_team_id")
-    if user_team_id:
+    if user_team_id and press_conferences_enabled(save):
         headline = f"Season complete: {team_by_id(canonical, winner_team_id)['abbrev']} wins the NBA title."
         save.setdefault("pending_press_events", []).append(
             {
@@ -5751,8 +5751,13 @@ def coach_rest_team_ids(save: dict[str, Any]) -> list[str]:
     return sorted(human_controlled_team_ids(save))
 
 
+# Press conferences are removed for now (user 2026-12-01): no setting, nothing queued, the owner meter untouched. The
+# code stays dormant; set this to True to bring them back (the setting, the queue and the text-version room return).
+PRESS_CONFERENCES_AVAILABLE = False
+
+
 def press_conferences_enabled(save: dict[str, Any]) -> bool:
-    return bool(ensure_game_settings(save).get("press_conferences_enabled"))
+    return PRESS_CONFERENCES_AVAILABLE and bool(ensure_game_settings(save).get("press_conferences_enabled"))
 
 
 def save_legal_actions_for_date(save: dict[str, Any], value: str) -> list[str]:
@@ -6233,6 +6238,7 @@ def morale_report(
             "team_morale": save.get("team_morale", {}).get(team["id"]),
             "fan_confidence": save.get("fan_confidence", {}).get(team["id"]),
             "owner_confidence": save.get("owner_confidence", {}).get(team["id"]),
+            "job_security": job_security_summary(save, team["id"]),
             "players": sorted(
                 [
                     {
@@ -6259,6 +6265,18 @@ def morale_report(
             key=lambda item: item["team"]["abbrev"],
         )
     }
+
+
+def job_security_summary(save: dict[str, Any], team_id: str) -> dict[str, Any] | None:
+    """The user's job-security meter for the dashboard (owner.py), or None when nothing moves it: the owner feature is
+    off, the save is on today's engine, the team is not the user's, or the user is between jobs."""
+    from .owner import enabled, meter, stage_for, user_team
+
+    if not enabled(save) or user_team(save) != team_id:
+        return None
+    value = meter(save)
+    stage = (save.get("owner_job") or {}).get("stage") or stage_for(value)
+    return {"value": round(value, 1), "stage": stage}
 
 
 def social_feed_view(
@@ -6689,7 +6707,8 @@ def maybe_queue_rare_drama(save: dict[str, Any], canonical: dict[str, Any], curr
         "question": f"{headline} Are you backing the player publicly or making an example internally?",
         "status": "pending",
     }
-    save.setdefault("pending_press_events", []).append(event)
+    if press_conferences_enabled(save):
+        save.setdefault("pending_press_events", []).append(event)
     save["rare_drama_triggered"] = True
     add_social(save, "press_conference", headline, team_ids=[user_team_id], date_value=target)
 
@@ -6868,8 +6887,9 @@ def queue_ai_recommendations(
             owner_start_season(canonical, save, active=canonical)
             if from_date[:7] != through_date[:7]:
                 owner_monthly_review(canonical, save, through_date)
-                from .general_managers import update_hot_seats
+                from .general_managers import midseason_firings, update_hot_seats
                 update_hot_seats(canonical, save, through_date)
+                midseason_firings(canonical, save, through_date, seed)   # OWNER-FOLLOWUPS: the rare in-season firing
         if (save.get("meta") or {}).get("out_of_work"):
             from .job_market import daily_check
             daily_check(canonical, save)
@@ -9955,6 +9975,8 @@ def queue_aggregated_press_event(
     team_ids: list[str | None],
     date_value: str | None = None,
 ) -> dict[str, Any] | None:
+    if not press_conferences_enabled(save):
+        return None
     if kind in {"staff_hire", "staff_fire", "staff_change"} and "head coach" not in str(headline or "").lower():
         return None
     user_team_id = save.get("meta", {}).get("user_team_id") or save.get("state", {}).get("user_team_id")

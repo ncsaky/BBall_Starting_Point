@@ -92,13 +92,14 @@ function seasonTeamSignalsCard(dash) {
   const moraleRows = [
     ["Locker Room", averageNumber((morale.players || []).map((item) => item.morale?.overall ?? item.morale), 50)],
     ["Coach Trust", morale.team_morale?.overall ?? morale.team_morale ?? 50],
-    ["Owner", morale.owner_confidence?.overall ?? morale.owner_confidence ?? 50],
+    // The owner's meter is your job security (owner.py); shown only when it moves (Stage 2, owner feature on).
+    ...(morale.job_security ? [["Job Security", morale.job_security.value, {secure: 75, review: 55, ultimatum: 20}[morale.job_security.stage]]] : []),
     ["Fans", morale.fan_confidence?.overall ?? morale.fan_confidence ?? 50],
   ];
   const factors = state.data.dashboardTrends?.four_factors || [];
   return [
     ["Team Signals", broad.map(([label, key, value, rank]) => seasonIdentityBar(label, key, value, rank, count)).join("")],
-    ["Morale", moraleRows.map(([label, value]) => seasonMoraleBar(label, value)).join("")],
+    ["Morale", moraleRows.map(([label, value, tone]) => seasonMoraleBar(label, value, tone)).join("")],
     ["Four Factors", factors.map((factor) => seasonFactorBar(factor)).join("") + (factors.length ? seasonFactorLegend() : "")],
   ].map(([title, body]) => `<section class="season-command-panel season-signal-card">${seasonPanelHeader(title)}<div class="season-identity-signals">${body}</div></section>`).join("");
 }
@@ -137,9 +138,11 @@ function seasonIdentityBar(label, key, value, rank, count) {
   </div>`;
 }
 
-function seasonMoraleBar(label, value) {
+function seasonMoraleBar(label, value, toneScore = null) {
+  // toneScore: the colour's own score when the number's colour would mislead (job security is coloured by its stage).
   const score = clampNumber(Number(value || 0), 0, 100);
-  return `<div class="season-signal-row"><span>${escapeHtml(label)}</span><i><b style="${performanceBarStyle(score)}"></b></i><strong>${score.toFixed(0)}</strong></div>`;
+  const style = toneScore == null ? performanceBarStyle(score) : `--fill:${score}%;--bar-color:${performanceBarColor(clampNumber(Number(toneScore), 0, 100))}`;
+  return `<div class="season-signal-row"><span>${escapeHtml(label)}</span><i><b style="${style}"></b></i><strong>${score.toFixed(0)}</strong></div>`;
 }
 
 // Plain-language meaning of each of the four factors, shown on hover (the labels are the standard short names).

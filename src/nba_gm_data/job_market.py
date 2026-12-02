@@ -143,15 +143,19 @@ def take_over_team(canonical: dict[str, Any], save: dict[str, Any], team_id: str
                     job.update(to=season, how="replaced", reason="replaced by the owner's new hire")
         person = value["people"].get(USER_PERSON_ID)
         if person:
-            start = season + 1 if today[5:7] >= "04" else season
+            from .general_managers import first_season
+            start = first_season(today, season)
             person.update(status="employed", team_id=team_id, since=start, hired_on=today)
             person.setdefault("jobs", []).append({"team_id": team_id, "from": start, "to": None, "how": None})
         value["teams"][team_id] = USER_PERSON_ID
     from .owner import START_METER, job
     state = job(save)
     label = str(meta.get("season") or "")
-    first = label if today[5:7] in {"10", "11", "12", "01", "02", "03"} else _next_label(label)
+    from .general_managers import first_season
+    start_year = first_season(today, int(label[:4]) if label[:4].isdigit() else 2026)
+    first = f"{start_year}-{str(start_year + 1)[-2:]}"
     state.update(stage="secure", ultimatum=None, job_started=first, protected_until=first)
+    state.pop("first_meeting_done", None)
     state["plans"] = {}
     save.setdefault("owner_confidence", {})[team_id] = START_METER
     return {"team_id": team_id, "previous_team_id": previous}
