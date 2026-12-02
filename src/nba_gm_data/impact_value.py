@@ -20,16 +20,11 @@ from typing import Any, Mapping
 from .trait_adapter import LEGACY_TRAITS
 
 FIT_FILE = "data/canonical/impact_value_fit.json"
-# The analysts' pull (RATINGS-PLAYTEST-1202, user 2026-12-02: "pull both of those teams towards the analysts ... their
-# players individually"). The fit aims at a target led by the analysts' order but can reach it only through the skill
-# inputs; for each analyst-ranked player the remaining gap at his 2025-26 inputs (offense, defense) is stored by
-# scripts/fit_analyst_anchor.py and added to his value: in full in 2026-27, half as much each later season as the
-# evidence ages, while his skills move his value the normal way. Made-up players and draftees have none.
-# NBA_GM_ANALYST_ANCHOR=0 switches it off (research and before/after scorecards).
+# The analysts' gap (RATINGS-PLAYTEST-1202): for each analyst-ranked player, how far the fit's value at his 2025-26
+# inputs falls short of its own target (scripts/fit_analyst_anchor.py). Since RATINGS-BASE-1202 (user, 2026-12-02: fix
+# the starting ratings, not a pull that fades) the gap is no longer added to the value: it is turned into a shift of
+# the player's starting skills (ratings_model.base_corrections), so the value follows from his skills alone.
 ANCHOR_FILE = "data/canonical/analyst_anchor.json"
-ANCHOR_FIRST_SEASON = 2026
-ANCHOR_HALF_LIFE_SEASONS = 1.0
-NO_ANCHOR = (0.0, 0.0)
 PROFILE_PREDICTORS = ("three_per36", "three_pct", "two_pct", "ft_pct")
 # Grouped technique grades and involvement from the 94 inputs: the 15 hidden ratings saturate for star guards
 # (several sit at the 96th-100th percentile), so the inputs' finer detail is what separates them.
@@ -172,50 +167,14 @@ def load_fit(root: Path | None = None) -> dict[str, Any] | None:
     return _FIT_CACHE[key]
 
 
-_ANCHORS: dict[str, Any] = {}
-
-
-def anchor_table(root: Path | None = None) -> dict[str, tuple[float, float]]:
-    """Player id -> (offense, defense) analysts' pull; empty when switched off or the file is missing."""
-    import os
-    if os.environ.get("NBA_GM_ANALYST_ANCHOR", "1") == "0":
-        return {}
-    path = Path(root or Path(__file__).resolve().parents[2]) / ANCHOR_FILE
-    key = str(path)
-    if key not in _ANCHORS:
-        rows = (json.loads(path.read_text()).get("players") or {}) if path.exists() else {}
-        _ANCHORS[key] = {pid: (float(e.get("offense", 0.0)), float(e.get("defense", 0.0))) for pid, e in rows.items()}
-    return _ANCHORS[key]
-
-
-def _season_start(canonical: Mapping[str, Any] | None) -> int:
-    meta = (canonical or {}).get("meta") or {}
-    label = str(meta.get("active_season") or meta.get("season") or "")
-    try:
-        return int(label[:4])
-    except ValueError:
-        return ANCHOR_FIRST_SEASON
-
-
-def anchor_for(canonical: Mapping[str, Any] | None, player: Mapping[str, Any]) -> tuple[float, float]:
-    """This player's analysts' pull (offense, defense) in the canonical's season: full in 2026-27 (and the 2025-26
-    replays the evidence comes from), halved each season after."""
-    pull = anchor_table().get(str(player.get("id") or ""))
-    if pull is None:
-        return NO_ANCHOR
-    factor = 0.5 ** (max(0, _season_start(canonical) - ANCHOR_FIRST_SEASON) / ANCHOR_HALF_LIFE_SEASONS)
-    return (pull[0] * factor, pull[1] * factor)
-
-
 def predict(fit: Mapping[str, Any], traits: Mapping[str, float], player: Mapping[str, Any],
-            profile: Mapping[str, float] | None = None, inputs: Mapping[str, Any] | None = None,
-            anchor: tuple[float, float] = NO_ANCHOR) -> dict[str, float]:
-    """Fitted offense / defense / overall impact; ``anchor`` is the player's analysts' pull (anchor_for)."""
+            profile: Mapping[str, float] | None = None, inputs: Mapping[str, Any] | None = None) -> dict[str, float]:
+    """Fitted offense / defense / overall impact."""
     row = predictor_row(traits, player, profile, inputs)
     out = {}
-    for side, pull in zip(("offense", "defense"), anchor):
+    for side in ("offense", "defense"):
         c = fit["coefficients"][side]
-        out[side] = c["intercept"] + sum(w * (v - m) / s for w, v, m, s in zip(c["weights"], row, c["mean"], c["sd"])) + pull
+        out[side] = c["intercept"] + sum(w * (v - m) / s for w, v, m, s in zip(c["weights"], row, c["mean"], c["sd"]))
     out["overall"] = out["offense"] + out["defense"]
     return out
 
@@ -337,8 +296,8 @@ def _model(canonical: Mapping[str, Any]) -> Mapping[str, Any] | None:
 
 
 def _tables_version(fit: Mapping[str, Any]) -> str:
-    """The summary tables depend on the fit and on whether the analysts' pull is on."""
-    return f"{fit.get('version')}|anchor:{len(anchor_table())}"
+    """The summary tables depend on the fit (and on the league's inputs, which the fitted key already names)."""
+    return str(fit.get("version"))
 
 
 def tables_built(fitted_key: tuple, root: Path | None = None) -> bool:
@@ -367,8 +326,7 @@ def install_summary_tables(canonical: dict[str, Any], root: Path | None = None) 
             summaries = {p["id"]: _uncached_player_attribute_summary(canonical, p["id"]) for p in players}
         finally:
             _BUILDING = False
-        predictions = {p["id"]: predict(fit, traits[p["id"]], p, _profile(canonical, p, traits[p["id"]]), _inputs(canonical, p),
-                                        anchor_for(canonical, p))
+        predictions = {p["id"]: predict(fit, traits[p["id"]], p, _profile(canonical, p, traits[p["id"]]), _inputs(canonical, p))
                        for p in players}
         scales = {k: unround([s[k] for s in summaries.values() if k in s]) for k in ("overall", "offense", "defense")}
         # The game sim's own player impact feature (sim.player_impact_score), same baseline players: its league
@@ -397,7 +355,7 @@ def summary_override(canonical: Mapping[str, Any], player: Mapping[str, Any], tr
     if tables is None or fit is None:
         return None
     prediction = predict(fit, traits, player, profile if profile is not None else _profile(canonical, player, traits),
-                         _inputs(canonical, player), anchor_for(canonical, player))
+                         _inputs(canonical, player))
     return {key: round(mapped(tables, prediction, key), 1) for key in tables}
 
 
@@ -423,7 +381,7 @@ def sim_impact(canonical: Mapping[str, Any], player: Mapping[str, Any], traits: 
     if not tables or "sim_impact" not in tables or fit is None:
         return None
     prediction = predict(fit, traits, player, profile if profile is not None else _profile(canonical, player, traits),
-                         _inputs(canonical, player), anchor_for(canonical, player))
+                         _inputs(canonical, player))
     return mapped(tables, prediction, "sim_impact")
 
 
@@ -434,7 +392,7 @@ def remap_on_court(canonical: Mapping[str, Any], players: list[Mapping[str, Any]
     if _model(canonical) is None or fit is None or len(legacy_on_court) < 30:
         return dict(legacy_on_court)
     predictions = {p["id"]: predict(fit, traits_by_id.get(p["id"], {}), p, _profile(canonical, p, traits_by_id.get(p["id"], {})),
-                                    _inputs(canonical, p), anchor_for(canonical, p))
+                                    _inputs(canonical, p))
                    for p in players if p["id"] in legacy_on_court}
     tables = build_tables(predictions, {"on_court": list(legacy_on_court.values())})
     return {pid: round(mapped(tables, prediction, "on_court"), 4) for pid, prediction in predictions.items()}
@@ -494,7 +452,7 @@ def player_impact(canonical: Mapping[str, Any], player: Mapping[str, Any], trait
     if not traits:
         return None
     return predict(fit, traits, player, profile if profile is not None else _profile(canonical, player, traits),
-                   _inputs(canonical, player), anchor_for(canonical, player))
+                   _inputs(canonical, player))
 
 
 def _fractional_index(values: list[float], x: float) -> float:
