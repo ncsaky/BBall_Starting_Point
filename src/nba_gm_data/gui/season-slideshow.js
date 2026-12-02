@@ -485,7 +485,7 @@
         {label: "League boards", render: range, cls: "ss-left ss-range-col"},
         {label: "Your scouts", render: yours, cls: "ss-num"},
         {label: "Scouted", render: scouted, cls: "ss-left"},
-      ], rows, {sorted: 0})}<div class="season-prospect-legend ss-range-legend"><span><i class="is-box"></i>Middle half of teams</span><span><i class="is-whisker"></i>Every team</span><span><i class="is-median"></i>League consensus</span><span><i class="season-prospect-ours-key"></i>Your scouts</span></div></div>` + (slide.projected_pick ? `<p class="ss-lead">Your pick projects around No. ${esc(slide.projected_pick)} on current strength.</p>` : "");
+      ], rows, {sorted: 0})}<div class="season-prospect-legend ss-range-legend"><span><i class="is-box"></i>Middle half of teams</span><span><i class="is-whisker"></i>Every team</span><span><i class="is-median"></i>League consensus</span><span><i class="season-prospect-ours-key"></i>Your scouts</span></div></div>`;
     },
     storylines(slide) {
       // Round 13: each story with its team's logo, the players in it and one headline number.
