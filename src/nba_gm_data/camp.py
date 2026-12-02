@@ -53,6 +53,12 @@ RULES = {
     # At the cutdown a camp deal stays on the standard roster only if he is among the team's best N players (the same
     # deal made an opening standard roster 0-1 times a year: Horton-Tucker 2024, Diawara 2025).
     "keep_camp_deal_rank": 7,
+    # ...unless he is a rotation-level player by the game's own value (among the league's best 30 x 10) whom the team's
+    # keep-or-cut score rates above a teammate on a standard deal: then he competes for a place like anyone else and the
+    # weakest players go (TALENT-FLOW-1202). Real camp deals go to fringe players, so the rule above is the evidence's;
+    # in the game a rotation-level player sometimes reaches camp unsigned, and was cut and left unsigned all season
+    # (9-26 a season by the fourth season of two four-season Stage 2 runs).
+    "rotation_line_players": 300,
     # The AI cutdown happens this many days before the deadline, so the cuts clear waivers before opening night.
     "cut_days_before_deadline": 2,
     # Overseas: an unsigned veteran with limited NBA minutes (under 14 a game) aged 24-33 leaves with this chance at
@@ -468,17 +474,43 @@ def waive(active: dict[str, Any], save: dict[str, Any], player_id: str, team_id:
     return entry
 
 
+def rotation_line(active: dict[str, Any], save: dict[str, Any]) -> float:
+    """The game's own line for a rotation-level player: the value of the league's RULES["rotation_line_players"]-th
+    best player among those on a team or in the free-agent pool."""
+    pool = set(save.get("free_agent_player_ids") or [])
+    values = sorted((_value(active, p["id"]) for p in active.get("players", [])
+                     if p.get("id") and not p.get("_inactive_player") and (p.get("team_id") or p["id"] in pool)),
+                    reverse=True)
+    if not values:
+        return float("inf")
+    return values[min(int(RULES["rotation_line_players"]), len(values)) - 1]
+
+
+def camp_deals_worth_a_place(camp: list[str], standard: list[str], scores: dict[str, float], values: dict[str, float],
+                             line: float) -> set[str]:
+    """Camp deals who compete for a standard place at the cutdown instead of being waived first: rotation-level by
+    value (at or above `line`) and rated by the team's keep-or-cut score above at least one teammate who is not on a
+    camp deal (the score already counts guaranteed money)."""
+    others = [scores.get(pid, 0.0) for pid in standard if pid not in camp]
+    if not others:
+        return set()
+    floor = min(others)
+    return {pid for pid in camp if values.get(pid, float("-inf")) >= line and scores.get(pid, 0.0) > floor}
+
+
 def ai_cutdown(canonical: dict[str, Any], save: dict[str, Any], day: str, active: dict[str, Any] | None = None) -> dict[str, int]:
     """Each AI team gets to at most 15 standard players: first it converts its best eligible camp deal to a two-way if a
-    two-way place is open, then waives its camp deals (keeping one only if he is among its 13 best players), then, if
-    still over 15, the players its roster-retention score values least (which already counts guaranteed money)."""
+    two-way place is open, then waives its camp deals (keeping one only if he is among its RULES["keep_camp_deal_rank"]
+    best players, or a rotation-level player who outscores a teammate: camp_deals_worth_a_place), then, if still over 15,
+    the players its roster-retention score values least (which already counts guaranteed money)."""
     from .save import (ai_roster_retention_score, canonical_with_save, human_controlled_team_ids,
                        roster_retention_context)
     from . import two_way
     humans = human_controlled_team_ids(save)
     active = active if active is not None else canonical_with_save(canonical, save)
-    counts = {"converted": 0, "waived_camp": 0, "waived_other": 0}
+    counts = {"converted": 0, "waived_camp": 0, "waived_other": 0, "camp_kept_rotation": 0}
     context = None
+    line = None
     for team in sorted(active.get("teams", []), key=lambda t: t["id"]):
         tid = team["id"]
         if tid in humans:
@@ -508,7 +540,13 @@ def ai_cutdown(canonical: dict[str, Any], save: dict[str, Any], day: str, active
                   for pid in standard}
         ranked = sorted(standard, key=lambda pid: (-scores[pid], pid))
         keep_line = set(ranked[:int(RULES["keep_camp_deal_rank"])])
+        if line is None:
+            line = rotation_line(active, save)
+        strong = camp_deals_worth_a_place(camp, standard, scores, {pid: _value(active, pid) for pid in camp}, line)
+        counts["camp_kept_rotation"] += len(strong)
         for pid in camp:
+            if pid in strong:
+                continue   # competes below with everyone else for the 15 places
             if pid in keep_line and len(standard) <= two_way.STANDARD_ROSTER_MAXIMUM:
                 continue
             if waive(active, save, pid, tid, day, reason="camp cut"):
