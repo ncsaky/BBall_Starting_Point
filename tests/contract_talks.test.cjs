@@ -330,3 +330,10 @@ test("the signing page is the fallback when the room says use_signing_page; the 
   assert.equal(payload.guaranteed, false);
   assert.equal(payload.route, "cap_room");
 });
+
+test('no agency logos: the agency is a plain text row, and the leverage meter carries no stray headshot (user, 2026-12-01)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/contract-talks.js'), 'utf8');
+  assert.ok(!src.includes('ct-mono'), 'no monogram badge');
+  assert.match(src, /<div class="ct-relrow ct-agencyrow"><span>Agency<\/span>/);
+  assert.ok(!src.includes('ct-mine'), 'no unexplained headshot under the leverage meter');
+});

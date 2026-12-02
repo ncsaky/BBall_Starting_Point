@@ -358,9 +358,8 @@
   // Positions on a track whose rail is inset 8px each side (so they line up with a native slider's thumb).
   const at = (p) => `calc(8px + (100% - 16px) * ${(p / 100).toFixed(4)})`;
   const span = (w) => `calc((100% - 16px) * ${(w / 100).toFixed(4)})`;
-  function monogram(agency, size = "") {
-    return `<span class="ct-mono ${size}" style="--ct-accent:${esc(agency.accent)}" aria-hidden="true">${esc(agency.mono)}</span>`;
-  }
+  // No agency logos (user, 2026-12-01: the letter badges looked bad): the agency is plain text on the Relationship row's
+  // pattern, and an agent's message is just a left-hand bubble.
   function marksMarkup(marks) { return (marks || []).map((m) => `<span class="ct-mark"><i aria-hidden="true"></i>${esc(m)}</span>`).join(""); }
   function offerLine(o) { return `<span class="ct-offer"><b>${esc(contract(o.aav, o.years))}</b>${marksMarkup(promiseMarks(o))}</span>`; }
   const face = (who, cls = "") => (who.headshot ? `<img class="ct-face ${cls}" src="${esc(who.headshot)}" alt="${esc(who.name)}" title="${esc(who.name)}">` : `<span class="ct-face ct-face-blank ${cls}" title="${esc(who.name)}" aria-hidden="true">${esc(String(who.name || "?")[0])}</span>`);
@@ -376,10 +375,9 @@
     const live = t.kind === "free_agent" && t.rivals?.length ? t.rivals : null;
     const names = live ? live.map((r) => r.team) : t.interested;
     const teams = names.map((a, i) => logo(a) ? `<img class="ct-logo${prev && !(prev.rivals?.length ? prev.rivals.map((r) => r.team) : prev.interested).includes(a) ? " is-new" : ""}" style="--i:${i}" src="${esc(logo(a))}" alt="${esc(a)}" title="${esc(a)}${live ? `: ${INTEREST[live[i].interest] || ""}` : " is interested"}">` : "").join("");
-    const mine = t.replacement ? face(t.replacement, "is-rep") : "";
     return `<section class="ct-col ct-read" aria-label="The read">
       <h4 class="ct-h">The read</h4>
-      <div class="ct-agency">${monogram(t.agency)}<div class="ct-agency-text"><strong>${esc(t.agency.name)}</strong><span>${esc(t.agency.style)}</span></div></div>
+      <div class="ct-relrow ct-agencyrow"><span>Agency</span><b class="ct-status" title="${esc(`${t.agency.name}: ${String(t.agency.style || "").toLowerCase()} first`)}">${esc(t.agency.name)}</b></div>
       <div class="ct-relrow"><span>Relationship</span><b class="ct-status is-${REL_TONE[t.relationship] || "accent"}"><i aria-hidden="true"></i>${esc(t.relationship)}</b></div>
       ${also}
       <h4 class="ct-h">What matters to him</h4>
@@ -388,7 +386,7 @@
       <div class="ct-tug" role="img" aria-label="Leverage"><span class="ct-tug-l">You</span>
         <span class="ct-tug-track"><i class="ct-tug-you" data-ct-to="width:${g.leverage.toFixed(2)}%" style="width:${p.leverage.toFixed(2)}%"></i><b class="ct-tug-dot" data-ct-to="left:${g.leverage.toFixed(2)}%" style="left:${p.leverage.toFixed(2)}%"></b></span>
         <span class="ct-tug-r">Him</span></div>
-      <div class="ct-tug-under"><div class="ct-mine">${mine}</div><div class="ct-teams">${teams}</div></div>
+      ${teams ? `<div class="ct-tug-under"><div class="ct-teams">${teams}</div></div>` : ""}
     </section>`;
   }
 
@@ -433,9 +431,9 @@
     const mc = e.moodChange ? `<span class="ct-moodmark" style="color:${MOOD_TEXT[e.moodChange.mood]}"><b aria-hidden="true">${e.moodChange.dir === "down" ? "▼" : "▲"}</b>${MOODS[e.moodChange.mood]}</span>` : "";
     const body = `${e.text ? `<p>${esc(e.text)}</p>` : ""}${e.offer ? offerLine(e.offer) : ""}${mc}`;
     if (e.kind === "you") return `<div class="${cls} ct-msg is-you" ${st}><div class="ct-bubble">${body}</div>${logo(t.player.team) ? `<img class="ct-me" src="${esc(logo(t.player.team))}" alt="">` : ""}</div>`;
-    return `<div class="${cls} ct-msg is-agent" ${st}>${monogram(t.agency, "is-small")}<div class="ct-bubble">${body}</div></div>`;
+    return `<div class="${cls} ct-msg is-agent" ${st}><div class="ct-bubble">${body}</div></div>`;
   }
-  function typingMarkup(t) { return `<div class="ct-e is-new ct-msg is-agent ct-typing" style="--i:0">${monogram(t.agency, "is-small")}<div class="ct-bubble"><span class="ct-dots" aria-label="Typing"><i></i><i></i><i></i></span></div></div>`; }
+  function typingMarkup(t) { return `<div class="ct-e is-new ct-msg is-agent ct-typing" style="--i:0"><div class="ct-bubble"><span class="ct-dots" aria-label="Typing"><i></i><i></i><i></i></span></div></div>`; }
 
   function initialDraft(t) {
     const o = t.lastOffer || t.counter;

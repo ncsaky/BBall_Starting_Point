@@ -86,3 +86,9 @@ test('every tab bar reserves the bold width so the bar never changes width when 
   const pages = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/card-pages.js'), 'utf8');
   assert.equal((pages.match(/class="pages-tab-text" data-text=/g) || []).length, 2, 'page tabs and player-page tabs both carry the twin');
 });
+
+test('the Health table lists every body part the figure draws, so quads are in both (user, 2026-12-01)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/app-player-card.js'), 'utf8');
+  assert.match(src, /const drawn = new Set\(\[\.\.\.Object\.keys\(INJURY_BODY_SPOTS_REAL\.front\), \.\.\.Object\.keys\(INJURY_BODY_SPOTS_REAL\.back\)\]\)/);
+  assert.ok(!/\.slice\(0, 8\);\n\s*const scale/.test(src), 'no top-eight cut');
+});
