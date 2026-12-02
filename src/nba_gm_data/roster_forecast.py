@@ -89,7 +89,12 @@ class ForecastSnapshot:
         self.season_windows = ForecastMemo(32, self.stats, 'season_windows')
         # TEAM-STRENGTH-1202: Stage 2 saves rate rotations by what Stage 2 plays (team_strength.py). Its player values
         # read the ratings model, which hypothetical views drop, so they come from this snapshot's own league, lazily.
-        self._source = canonical
+        # Only the parts they read are kept (the ratings model, the league meta, the save's engine): a league often
+        # holds its snapshot, and keeping the whole league here would stop both being freed when a forecast is done.
+        from .ratings_model import MODEL_KEY
+        self._source = {MODEL_KEY: canonical.get(MODEL_KEY), 'meta': canonical.get('meta') or {},
+                        '_trade_planning_save': {'meta': dict((canonical.get('_trade_planning_save') or {}).get('meta')
+                                                              or {})} if canonical.get('_trade_planning_save') else None}
         self._stage2_strength = None
         self._player_values = {}
         self.stats.update(players_indexed=len(self.players_source),
