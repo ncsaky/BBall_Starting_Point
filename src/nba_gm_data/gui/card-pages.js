@@ -287,6 +287,16 @@
     club.after(progressEl);
     progressEl.after(nav);
     if (finder) nav.after(finder);
+    // Season slideshows are reachable at any time from the sidebar, above Settings (they were in Settings).
+    const slideshowsButton = document.createElement("button");
+    slideshowsButton.type = "button";
+    slideshowsButton.className = "pages-slideshows";
+    slideshowsButton.dataset.pagesSlideshows = "";
+    slideshowsButton.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8.4" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 14h6M8 11.4V14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>Slideshows</span>`;
+    slideshowsButton.hidden = true;
+    if (settings) settings.before(slideshowsButton); else actions?.append(slideshowsButton);
+    const syncSlideshowsButton = () => { slideshowsButton.hidden = !(typeof seasonSlideshowsAvailable === "function" && seasonSlideshowsAvailable().length); };
+    syncSlideshowsButton();
     if (settings) {
       settings.classList.add("pages-settings");
       settings.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 5.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Zm5.6 3.3-.1-1.8 1.3-1-1.3-2.3-1.6.5-1.5-.9L10 1.8H7.4L6.9 3.4l-1.5.9-1.6-.5L2.5 6.1l1.3 1-.1 1.8-1.2 1 1.3 2.3 1.6-.5 1.5.9.5 1.6H10l.4-1.6 1.5-.9 1.6.5 1.3-2.3Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg><span>Settings</span>`;
@@ -763,6 +773,7 @@
     // The sidebar lists the few pages; each opens on the tab last used there. The tabs sit at the page's title.
     const tabKey = (group) => `${saveKey}:${group}`;
     function renderNav() {
+      syncSlideshowsButton();
       const shown = groupOf(PAGES.find(page => page.id === shownPageId()));
       nav.innerHTML = GROUPS.map(([group, label]) => {
         const items = groupPages(group);
@@ -945,6 +956,11 @@
       if (go && dashboard.contains(go)) {
         event.preventDefault();
         showPage(go.dataset.pagesGo, {fromNav: true});
+        return;
+      }
+      if (event.target.closest("[data-pages-slideshows]")) {
+        event.preventDefault();
+        if (typeof openSeasonSlideshowsModal === "function") openSeasonSlideshowsModal();
         return;
       }
       if (event.target.closest("[data-pages-leaders]") && typeof openLeagueLeadersModal === "function") {

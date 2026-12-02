@@ -426,3 +426,7 @@ body.unified-terminal-ui .approved-profile-name p.player-mood.is-wants_out { col
 .player-mood-mark { display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: 50%; vertical-align: middle; cursor: help; background: var(--gm-warn); }
 .player-mood-mark.is-unhappy { background: var(--gm-bad); }
 .player-mood-mark.is-wants_out { background: var(--gm-bad); box-shadow: 0 0 0 2px rgba(255, 154, 154, 0.35); }
+
+/* Slideshows: a sidebar action above Settings, drawn like it (the actions rule above); hidden until a slideshow exists. */
+html[data-layout="pages"] .pages-sidebar .pages-slideshows[hidden] { display: none !important; }
+html[data-layout="pages"] .pages-sidebar .pages-slideshows svg { width: 16px; height: 16px; flex: 0 0 auto; }

@@ -10,7 +10,7 @@ function rankedBarList(rows) {
     const rankClass = rankValue <= 10 ? "good" : rankValue <= 20 ? "neutral" : "bad";
     return `
       <div class="rank-row rank-${rankClass}">
-        <div class="rank-label"><span>${escapeHtml(label)}</span><strong>${escapeHtml(rankText)}</strong><em>${Number(value || 0).toFixed(1)}</em></div>
+        <div class="rank-label"><span>${escapeHtml(label)}</span><strong>${escapeHtml(rankText)}</strong><em>${TeamRating.format(value)}</em></div>
         <div class="meter"><span style="width:${pctValue}%"></span></div>
       </div>`;
   }).join("")}</div>`;

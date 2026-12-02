@@ -165,3 +165,37 @@ test('preseason outlook taste pass: projected ranks, rows that fall in, your tea
   // An outlook stored before this change (no trade block) falls back to the biggest expiring deals.
   assert.match(RENDER.contracts({extensions: [], expiring: [{...player('Big Deal'), team: team('DEN'), salary_millions: 62.8}]}), /Biggest expiring deals[\s\S]*\$62\.8M/);
 });
+
+test('pop-ups opened from the live sidebar sit above a slideshow and the slide ignores their keys', () => {
+  assert.match(css, /body:is\(\.season-slideshow-open, \.lottery-event-open\) #modalRoot\.modal-root \{ z-index: 20800; \}/);
+  assert.match(css, /\.ask-confirm-root \{ z-index: 20900; \}/);
+  assert.match(css, /#toast\.toast \{ z-index: 21500; \}/);
+  assert.match(source, /function popupOpen\(\)/);
+  assert.match(source, /if \(!show\.open \|\| show\.suspended \|\| popupOpen\(\)\) return;/);
+  assert.match(source, /show\.root\.inert = !modalRoot\.hidden/);
+});
+
+test('a preseason outlook opens on a title slide and uses the welcome\'s Back and Next buttons', () => {
+  assert.match(source, /function withTitleSlide\(data\)/);
+  assert.match(source, /data\.kind !== "outlook"/);
+  assert.match(source, /key: "title"/);
+  assert.match(source, /class="ss-back" data-ss-action="previous"/);
+  assert.match(source, /class="ss-next" data-ss-action="next">\$\{last \? "Finish" : "Next"\}/);
+  assert.doesNotMatch(source, /game-tutorial-arrow/, 'no arrow buttons');
+  assert.match(css, /\.ss-actions \.ss-next \{/);
+  const {RENDER} = load();
+  assert.match(RENDER.title({heading: 'Preseason Outlook', season_label: '2026-27 season', team_name: 'Thunder'}), /Preseason Outlook[\s\S]*2026-27 season · Thunder/);
+});
+
+test('season slideshows live in the sidebar (any time), one button for each kind in each season, not in Settings', () => {
+  const modals = fs.readFileSync(path.join(gui, 'app-league-modals.js'), 'utf8');
+  const settings = modals.slice(modals.indexOf('function openSettingsModal()'), modals.indexOf('const SLIDESHOW_KIND_LABELS'));
+  assert.doesNotMatch(settings, /seasonSlideshowMenuMarkup|Season slideshows/);
+  assert.match(modals, /function openSeasonSlideshowsModal\(\)/);
+  assert.match(modals, /if \(seen\.has\(key\)\) continue;/);
+  const pages = fs.readFileSync(path.join(gui, 'card-pages.js'), 'utf8');
+  assert.match(pages, /data-pages-slideshows|dataset\.pagesSlideshows/);
+  assert.match(pages, /settings\.before\(slideshowsButton\)/);
+  assert.match(pages, /\[data-pages-slideshows\]/);
+  assert.match(app, /window\.SeasonSlideshow\.close\(\);   \/\/ opened from the sidebar over another slideshow/);
+});

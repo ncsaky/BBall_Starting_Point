@@ -678,7 +678,9 @@ function tradeEffectData(team) {
   const row = (impact.data?.teams || []).find(item => item.abbrev === team);
   if (!row) return {wait: `<p class="tr-effect-wait">No ratings for ${escapeHtml(team)}.</p>`};
   const ratings = TRADE_EFFECT_RATINGS.map(([id, label, main]) => {
-    const before = Number(row.before.metrics?.[id]), after = Number(row.after.metrics?.[id]);
+    // The four headline ratings are shown on the shared 25-99 team scale (team-rating.js); the rest stay as the engine has them.
+    const shown = (value) => main ? TeamRating.display(value) : Number(value);
+    const before = shown(row.before.metrics?.[id]), after = shown(row.after.metrics?.[id]);
     if (!Number.isFinite(before) || !Number.isFinite(after)) return null;
     const rankBefore = Number(row.before.ranks?.[id]) || 0, rankAfter = Number(row.after.ranks?.[id]) || 0;
     return {id, label, main: Boolean(main), before, after, change: Math.round((after - before) * 10) / 10, rankBefore, rankAfter, moved: rankAfter && rankBefore ? rankBefore - rankAfter : 0};

@@ -483,11 +483,12 @@ function closeModal() {
 }
 
 function openSettingsModal() {
-  // Organised in sections (user, 2026-11-24: "completely disorganized"): Game, Look, Slideshows, Help, Credits, each a
+  // The welcome holds the screen: Settings waits until it ends (it opened behind it from the keyboard, UI-SCREENS-1202).
+  if (state.tutorial) return;
+  // Organised in sections (user, 2026-11-24: "completely disorganized"): Game, Look, Sound, Help, Credits, each a
   // row with its label on the left and its control on the right; every choice is the standard long pill.
   const game = state.home?.game_settings || {};
   const onOff = (attr, on) => settingsPill("", [["off", "Off"], ["on", "On"]].map(([key, label]) => `<button type="button" ${attr}="${key}" aria-pressed="${(key === "on") === Boolean(on)}">${label}</button>`).join(""));
-  const slideshows = seasonSlideshowMenuMarkup();
   state.modal = {
     kind: "dashboardSettings",
     title: "Settings",
@@ -508,7 +509,6 @@ function openSettingsModal() {
         ${typeof uiLookMenuMarkup === "function" ? uiLookMenuMarkup("font") + uiLookMenuMarkup("buttons") + uiLookMenuMarkup("motion") : ""}
       </section>
       ${soundMenuMarkup(onOff)}
-      ${slideshows ? `<section class="settings-group"><h4>Season slideshows</h4>${slideshows}</section>` : ""}
       <section class="settings-group">
         <h4>Help</h4>
         <div class="settings-actions"><button type="button" data-replay-tutorial>Replay Tutorial</button><button type="button" data-interface-shortcuts>Keyboard shortcuts</button><button type="button" class="ui-command" data-report-issue>Report a Problem</button></div>
@@ -667,12 +667,35 @@ function uiLookMenuMarkup(name) {
   return settingsRow(setting.label, settingsPill(setting.label, buttons.join("")));
 }
 
+// The season slideshows, reachable at any time from the sidebar (they used to sit in Settings): one button for each kind
+// of slideshow in each season, newest season first (season_slides.available_slideshows lists each kind once a season).
+const SLIDESHOW_KIND_LABELS = {outlook: "Preseason Outlook", recap: "Year-End Recap", farewell: "Farewells"};
 function seasonSlideshowMenuMarkup() {
   if (!state.currentSave) return "";
   const rows = seasonSlideshowsAvailable();
   if (!rows.length) return "";
-  const buttons = rows.map(row => `<button type="button" data-season-slideshow="${escapeAttr(row.kind)}" data-season="${escapeAttr(row.season)}">${escapeHtml(row.label)}</button>`);
-  return `<div class="settings-actions" role="group" aria-label="Season slideshows">${buttons.join("")}</div>`;
+  const seen = new Set();
+  const seasons = new Map();
+  for (const row of rows) {
+    const key = `${row.season}|${row.kind}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!seasons.has(row.season)) seasons.set(row.season, []);
+    seasons.get(row.season).push(row);
+  }
+  const order = ["outlook", "recap", "farewell"];
+  return [...seasons.entries()].sort((a, b) => String(b[0]).localeCompare(String(a[0]))).map(([season, items]) => {
+    const buttons = items.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+      .map(row => `<button type="button" data-season-slideshow="${escapeAttr(row.kind)}" data-season="${escapeAttr(row.season)}">${escapeHtml(SLIDESHOW_KIND_LABELS[row.kind] || row.label)}</button>`);
+    return `<div class="slideshow-season"><b>${escapeHtml(season)}</b><div class="settings-actions" role="group" aria-label="${escapeAttr(`${season} slideshows`)}">${buttons.join("")}</div></div>`;
+  }).join("");
+}
+
+function openSeasonSlideshowsModal() {
+  const body = seasonSlideshowMenuMarkup();
+  if (!body || state.tutorial) return;
+  state.modal = {kind: "seasonSlideshows", title: "Season slideshows", subtitle: "", body: `<div class="slideshow-menu">${body}</div>`};
+  renderModal();
 }
 
 // BETA-HELPERS: the difficulty's one-line effect (the start screen shows the same lines).

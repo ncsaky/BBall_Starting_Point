@@ -405,12 +405,13 @@ function wireEvents() {
       document.querySelectorAll(`[data-ui-look="glass"]`).forEach(other => other.setAttribute("aria-pressed", String(other.dataset.uiLookChoice === uiLook("glass"))));
     }
   });
-  // Settings > Season slideshows (delegated, so a re-rendered Settings window keeps working).
+  // Season slideshows list (sidebar > Slideshows; delegated, so a re-rendered window keeps working).
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.("[data-season-slideshow]");
     if (!button) return;
     state.modal = null;
     renderModal();
+    if (window.SeasonSlideshow?.isOpen()) window.SeasonSlideshow.close();   // opened from the sidebar over another slideshow
     openSeasonSlideshow(button.dataset.seasonSlideshow, button.dataset.season).catch((error) => showToast(error.message || "Could not open the slideshow.", true));
   });
   document.addEventListener("click", blockGameTutorialBackgroundEvent, true);
@@ -422,6 +423,7 @@ function wireEvents() {
   els.startupRefreshSaves.addEventListener("click", () => loadSaves().catch(showStartupSaveError));
   els.startupExportSave.addEventListener("click", exportStartupSave);
   document.getElementById("startupReportIssue")?.addEventListener("click", openIssueReport);
+  document.getElementById("startupPhotoCredits")?.addEventListener("click", () => openPhotoCreditsModal());
   els.startupRecoverSave.addEventListener("click", recoverStartupSave);
   els.startupRestoreVersion.addEventListener("click", restoreStartupVersion);
   els.startupVersionSelect.addEventListener("change", updateStartupSaveControls);
@@ -731,7 +733,8 @@ function selectStartupTeam(value, { behavior = "smooth", focus = false } = {}) {
   const valid = value === "random" || state.teams.some((team) => team.abbrev === value);
   const selected = valid ? value : "random";
   els.teamSelect.value = selected;
-  window.StartupVideoBackdrop?.selectTeam(selected);
+  window.StartupBackdrop?.selectTeam(selected);
+  window.TeamPreview?.show(selected);
   const team = state.teams.find((row) => row.abbrev === selected);
   const label = team ? `${team.abbrev} · ${team.name || team.abbrev}` : "Random team";
   els.startupTeamSelectedName.textContent = label;

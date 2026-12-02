@@ -252,6 +252,9 @@ def dispatch_app_action(
         return runtime_status(root_path, saves)
     if action == "teams":
         return teams_payload(data)
+    if action == "team_previews":
+        from .team_previews import team_previews
+        return team_previews(root_path, data)
     if action == "list_saves":
         return list_saves(saves)
     if action == "create_save":
