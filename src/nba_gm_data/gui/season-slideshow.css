@@ -516,6 +516,10 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
 .ss-card[data-kind="outlook"] .ss-legend { justify-content: center; }
 
 .ss-card[data-kind="outlook"] .ss-body:has(.ss-outlook-card-grid) { container: outlook-cards / size; grid-template-rows: minmax(0, 1fr); overflow: clip; }
+#seasonSlideshow .ss-injury-card:has([data-ss-health-player]) { cursor: pointer; }
+#seasonSlideshow .ss-injuries .ss-injury-card:has([data-ss-health-player]):is(:hover, :focus-within) {
+  background-color: var(--g-hover, #dce8f2) !important;
+}
 #seasonSlideshow .ss-outlook-card-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   grid-auto-rows: minmax(0, 1fr);

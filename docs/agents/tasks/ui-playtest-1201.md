@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 1 2026 (UI-PLAYTEST-1201)
 
-Progress: 4/4 - eighteenth batch verified, waiting for more notes
+Progress: 4/4 - nineteenth batch verified, waiting for more notes
 
 Owner: Codex, branch `codex/ui-playtest-1201` (cut from `main` at 2f5f046b, the same commit as the user's playtest
 branch `playtest/2026-12-01`). The coordinator (Claude Code) reviews and merges.
@@ -141,6 +141,12 @@ All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
+### Batch 19: Preseason Outlook, injury card links
+
+- **Comment 1.** Make each injury tile open the player's card on Health. The full tile highlights on hover or keyboard focus. Clicking it or activating the name button opens Health & Injury Outlook. Back to Preseason Outlook returns to the injury slide and focuses the same player. Files: `gui/season-slideshow.js`, `gui/season-slideshow.css`, `gui/app-player-card.js`, and their cache labels in `gui/index.html`. Checked on screen at 1333 × 808 on port 8771 with the Orlando copy. Clicked the games-out figure for Jimmy Butler III, reopened with Enter, and opened Mark Williams with Space. The correct Health tab and return path worked, and the injury slide still fit without scrolling.
+
+All 72 checks in `node --test tests/season_slideshow.test.cjs tests/player_pages.test.cjs tests/seasonal_clipboard.test.cjs` passed.
+
 ## For the coordinator
 
 (Notes that need engine, AI or design decisions.)
@@ -149,4 +155,4 @@ All four checks in `node --test tests/season_slideshow.test.cjs` passed.
 
 - Worktree: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1201`; branch `codex/ui-playtest-1201`.
 - Independent server on port 8771, save directory `output/ui-playtest-1201/saves`; an older independent save is copied there. Use a suitable copied save for each screen check.
-- Batches 1–18 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.
+- Batches 1–19 ready for coordinator review. Screen captures are under `output/ui-playtest-1201/`. Waiting for the next batch.

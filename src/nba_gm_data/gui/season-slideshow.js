@@ -506,7 +506,8 @@
       if (!(slide.players || []).length) return `<p class="ss-empty">No rated player starts the season with an absence of more than 20 games.</p>`;
       // Round 13: a team logo, the injury in the team-coloured accent and the games missed as the headline number; text
       // wraps inside its card.
-      return `<div class="ss-stories ss-stories-rich ss-outlook-card-grid ss-injuries">${slide.players.slice(0, 9).map((p) => `<section class="ss-story ss-story-rich ss-injury-card">${p.team?.abbrev ? logo(p.team.abbrev, "ss-story-logo") : ""}<div class="ss-story-body">${playerCell(p, esc(`${p.team?.abbrev || ""} · ${num(p.overall)} rating`))}
+      const nameButton = (p) => p.id ? `<button type="button" class="ss-player-link" data-ss-health-player="${attr(p.id)}">${esc(p.name)}</button>` : undefined;
+      return `<div class="ss-stories ss-stories-rich ss-outlook-card-grid ss-injuries">${slide.players.slice(0, 9).map((p) => `<section class="ss-story ss-story-rich ss-injury-card">${p.team?.abbrev ? logo(p.team.abbrev, "ss-story-logo") : ""}<div class="ss-story-body">${playerCell(p, esc(`${p.team?.abbrev || ""} · ${num(p.overall)} rating`), nameButton(p))}
         <p><b class="ss-injury-name">${esc(capitalize(p.injury || "injury"))}</b>${p.part ? ` (${esc(p.part)})` : ""}</p><p>${p.return_date ? `Back around ${esc(shortDate(p.return_date))}.` : ""}</p></div><div class="ss-story-stat is-bad"><b>${p.whole_season ? "Season" : esc(p.games)}</b><small>${p.whole_season ? "out" : "games out"}</small></div></section>`).join("")}</div>`;
     },
   };
@@ -634,10 +635,15 @@
     back.textContent = `← Back to ${show.data?.back_label || KIND_TITLE[show.data?.kind] || "slideshow"}`;
   }
 
-  function openPlayer(playerId) {
+  async function openPlayer(playerId, {initialPage = null, returnFocus = null} = {}) {
     if (!playerId || typeof dashboardPlayerCard !== "function") return;
-    suspendForCard();
-    dashboardPlayerCard(playerId);
+    suspendForCard(returnFocus);
+    try {
+      await dashboardPlayerCard(playerId, {initialPage});
+    } catch (error) {
+      resume();
+      showToast(error.message || "Could not open the player card.", true);
+    }
   }
 
   async function openProspect(button) {
@@ -700,7 +706,7 @@
       event.preventDefault(); event.stopImmediatePropagation(); return sortTable(header);
     }
     if (event.key === "Enter") {
-      const button = event.target?.closest?.("[data-ss-action], [data-ss-power-page], [data-ss-prospect]");
+      const button = event.target?.closest?.("[data-ss-action], [data-ss-power-page], [data-ss-prospect], [data-ss-health-player]");
       if (button && root.contains(button)) return; // the focused button handles Enter itself
       event.preventDefault(); event.stopImmediatePropagation(); return move(1);
     }
@@ -737,6 +743,8 @@
       if (header) return sortTable(header);
       const prospectButton = event.target.closest(".ss-prospects tbody tr")?.querySelector("[data-ss-prospect]");
       if (prospectButton) return openProspect(prospectButton);
+      const healthButton = event.target.closest(".ss-injury-card")?.querySelector("[data-ss-health-player]");
+      if (healthButton) return openPlayer(healthButton.dataset.ssHealthPlayer, {initialPage: "health", returnFocus: healthButton});
       const playerLink = event.target.closest("[data-ss-player]") || event.target.closest("[data-ss-tile-player]");
       if (playerLink) return openPlayer(playerLink.dataset.ssPlayer || playerLink.dataset.ssTilePlayer);
       const viewAll = event.target.closest("[data-ss-view-all]");

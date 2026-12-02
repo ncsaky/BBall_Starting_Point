@@ -711,7 +711,7 @@ if (typeof document !== "undefined" && !globalThis.__rowCardClickWired) {
   });
 }
 
-function wirePlayerCardPages(card, entry) {
+function wirePlayerCardPages(card, entry, initialPage = null) {
   const root = card.querySelector('[data-player-pages]');
   if (!root) return;
   const pages = [...root.querySelectorAll('[data-player-page]')];
@@ -757,7 +757,8 @@ function wirePlayerCardPages(card, entry) {
     root.querySelectorAll('.player-overview-court').forEach(node => observer.observe(node));
   }
   if (typeof setTimeout === 'function') setTimeout(fitCourts, 0);
-  showPage(Number.isInteger(entry.page) ? entry.page : 0);
+  const initialIndex = initialPage ? pages.findIndex(page => page.classList.contains(`player-card-page--${initialPage}`)) : -1;
+  showPage(initialIndex >= 0 ? initialIndex : Number.isInteger(entry.page) ? entry.page : 0);
   const updateSeason = (strip, selected) => {
     const career = JSON.parse(strip.dataset.playerCareerOptions || '[]');
     const season = career.find(row=>row.season===selected);
@@ -799,7 +800,7 @@ document.addEventListener('click',event=>{
   });
 });
 
-function clipboardPlayerCardWindows(cardId = null) {
+function clipboardPlayerCardWindows(cardId = null, initialPage = null) {
   const saveId = String(state.currentSave || "");
   return (state.clipboardPlayerCards || []).filter(entry => entry.saveId === saveId && (!cardId || entry.id === cardId)).map(entry => {
     if (entry.kind === "signing") entry.body = signingCardBody(entry.context);
@@ -807,7 +808,7 @@ function clipboardPlayerCardWindows(cardId = null) {
     card.className = `clipboard-player-card${entry.kind === "fantasy" ? " clipboard-player-card--fantasy" : entry.kind === "extension" ? " clipboard-player-card--extension" : entry.kind === "signing" ? " clipboard-player-card--extension clipboard-player-card--signing" : entry.kind === "coach" ? " clipboard-player-card--coach" : ""}`;
     if(entry.kind==="extension") card.dataset.extensionEntryId=entry.id;
     card.innerHTML = entry.body;
-    wirePlayerCardPages(card, entry);
+    wirePlayerCardPages(card, entry, initialPage);
     if (entry.context?.tradeReturn) {
       card.addEventListener("click", event => {
         if (event.target.closest('[data-player-return-trade]')) returnToPlayerTradeContext(entry.context.tradeReturn);
@@ -876,9 +877,9 @@ async function focusOpenExtensionCard(playerId) {
   return Boolean(window.CardBoard?.open(entry.id));
 }
 
-async function openPlayerCardOnClipboard({key, title, body, kind = "player", context = null}) {
+async function openPlayerCardOnClipboard({key, title, body, kind = "player", context = null, initialPage = null}) {
   const playerId = /^(?:dashboard|free-agent|extension):(.+)$/.exec(key)?.[1];
-  if (playerId && await focusOpenExtensionCard(playerId)) return;
+  if (!initialPage && playerId && await focusOpenExtensionCard(playerId)) return;
   closeAllModals();
   const saveId = String(state.currentSave || "");
   if (!saveId) return;
@@ -904,25 +905,25 @@ async function openPlayerCardOnClipboard({key, title, body, kind = "player", con
     await ensureViewData(true);
     render();
   }
-  let descriptor = clipboardPlayerCardWindows(entry.id)[0];
+  let descriptor = clipboardPlayerCardWindows(entry.id, initialPage)[0];
   let opened = descriptor && window.CardBoard?.addCard(descriptor);
   if (!opened) {
     render();
-    descriptor = clipboardPlayerCardWindows(entry.id)[0];
+    descriptor = clipboardPlayerCardWindows(entry.id, initialPage)[0];
     opened = descriptor && window.CardBoard?.addCard(descriptor);
   }
   if (!opened) showToast("Player cards are available on the season card workspace.", true);
   wirePlayerGameScoreCharts();
 }
 
-async function dashboardPlayerCard(playerId) {
-  if (await focusOpenExtensionCard(playerId)) return;
+async function dashboardPlayerCard(playerId, {initialPage = null} = {}) {
+  if (!initialPage && await focusOpenExtensionCard(playerId)) return;
   const tradeReturn = ["tradeRoom", "tradeOffers"].includes(state.modal?.kind) ? {...state.modal, activeTab:state.tradeTab} : null;
   const player = rosterRows(state.data.dashboard || {}).find((row) => String(row.id) === String(playerId));
   const detail = await loadPlayerCardDetail(playerId);
   if (!detail) return;
   // A free agent you can sign is negotiated with wherever you open him.
-  if (!tradeReturn && state.data.freeagency && freeAgencyCandidate(playerId) && signingsOpen()) return openFreeAgentNegotiation(playerId);
+  if (!initialPage && !tradeReturn && state.data.freeagency && freeAgencyCandidate(playerId) && signingsOpen()) return openFreeAgentNegotiation(playerId);
   const returnLabel = tradeReturn?.kind === "tradeOffers" ? "Back to Offers" : tradeReturn?.activeTab === "finder" ? "Back to Trade Finder" : "Back to Trade Builder";
   await openPlayerCardOnClipboard({
     key:`dashboard:${playerId}`,
@@ -930,6 +931,7 @@ async function dashboardPlayerCard(playerId) {
     body:approvedPlayerCardBody(detail, {name:player?.name, ratings:player?.display_ratings || player?.ratings,
       actions:tradeReturn ? `<button type="button" class="ui-command player-page-return" data-player-return-trade>${returnLabel}</button>` : ""}),
     context:tradeReturn ? {tradeReturn} : null,
+    initialPage,
   });
 }
 
