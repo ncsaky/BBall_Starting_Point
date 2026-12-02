@@ -490,7 +490,9 @@ function closeModal() {
 }
 
 function openSettingsModal() {
-  // Organised in sections (user, 2026-11-24: "completely disorganized"): Game, Look, Slideshows, Help, Credits, each a
+  // The welcome holds the screen: Settings waits until it ends (it opened behind it from the keyboard, UI-SCREENS-1202).
+  if (state.tutorial) return;
+  // Organised in sections (user, 2026-11-24: "completely disorganized"): Game, Look, Sound, Help, Credits, each a
   // row with its label on the left and its control on the right; every choice is the standard long pill.
   const game = state.home?.game_settings || {};
   const onOff = (attr, on) => settingsPill("", [["off", "Off"], ["on", "On"]].map(([key, label]) => `<button type="button" ${attr}="${key}" aria-pressed="${(key === "on") === Boolean(on)}">${label}</button>`).join(""));
