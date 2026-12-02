@@ -36,12 +36,20 @@ from .player_people import (STAGES, STORE_KEY, _current_team, _deadline_for, _lo
                             personality, players_speak_up, standing, store)
 
 # --------------------------------------------------------------------------------------------------- the numbers
-MIN_GAMES = 4                    # a month counts for a player only with this many games played
-MINUTES_SWING = 4.0              # minutes a game: one up this much while the other is down this much
-MINUTES_PER = 2.0                # friction per minute of the smaller swing ...
-MINUTES_CAP = 16.0               # ... up to this
-SHOT_SHARE = 0.15                # "high usage": this share of his team's shots (last month and this)
-SHOT_SWING = 0.03                # one's share up this much while the other's is down this much
+MIN_GAMES = 4                    # a month counts for a player only with this many games played ...
+FULL_MONTH = 0.75                # ... and, for minutes and shots, this share of his team's games (an injury, an absence
+                                 # or a return on a minutes limit is not a teammate taking his role)
+MINUTES_SWING = 3.0              # minutes a game: one up this much while the other is down this much
+# Tuned 2026-12-01 by replaying a two-season hands-off run's box scores (players-as-people-part5.md): about ten
+# tensions and two public feuds a season league-wide, most involving a difficult player.
+MINUTES_PER = 3.5                # friction per minute of the smaller swing ...
+MINUTES_CAP = 18.0               # ... up to this
+LINGER_SHORT = 3.0              # a pair already rubbing over minutes: while he stays this far under his minutes from
+LINGER_GAIN = 2.0                # before the slight and the other keeps this much of his gain, it builds this much a
+LINGER_PER = 2.5                 # minute short ...
+LINGER_CAP = 8.0                 # ... up to this a month (a lasting demotion, not one swing, is what makes a feud)
+SHOT_SHARE = 0.14                # "high usage": this share of his team's shots (last month and this)
+SHOT_SWING = 0.025               # one's share up this much while the other's is down this much
 SHOTS_PER = 250.0                # friction per unit of the smaller swing (0.03 -> 7.5) ...
 SHOTS_CAP = 14.0
 FIT_MINUTES = 20.0               # both played at least this much in the game
@@ -57,14 +65,14 @@ BLAME = 8.0
 EGO_RATE = {"professional": 0.4, "ordinary": 1.0, "difficult": 2.0}   # the two players' factors multiply
 BENCH_RATE = 0.5                 # the one who feels wronged is a bench player: he usually knows his place
 SETTLED_RATE = 0.5               # while a promise settling their roles is live, friction builds at half the rate
-COOL = 0.8                       # each month keeps this share (time) ...
+COOL = 0.85                      # each month keeps this share (time) ...
 WIN_COOL = 4.0                   # ... a winning month (60%+) takes this much more ...
 WIN_SHARE = 0.6
 ROLE_COOL = 2.0                  # ... and so do settled roles (both players' minutes within 2 of last month)
 ROLE_STEADY = 2.0
-TENSION, FEUD, SHOWDOWN = 20.0, 34.0, 48.0          # stages: tension, a public feud, "him or me"
-SKIP_ADD = 24.0                  # a difficult player hit this hard in one month can go straight to a feud (a 6-minute swing for difficult with ordinary)
-TENSION_EASES = 12.0             # tension ends under this
+TENSION, FEUD, SHOWDOWN = 15.0, 30.0, 48.0          # stages: tension, a public feud, "him or me"
+SKIP_ADD = 35.0                  # a difficult player hit this hard in one month can go straight to a feud (about a 5-minute swing against an ordinary teammate)
+TENSION_EASES = 10.0             # tension ends under this
 FEUD_LOW, FEUD_LOW_MONTHS = 15.0, 2                 # a feud ends after friction stays under this for two months
 FEUD_CHEMISTRY = -6.0            # the team's chemistry when a feud goes public ...
 FEUD_MONTH_CHEMISTRY = -2.0      # ... and each month it lasts
@@ -231,7 +239,8 @@ def _month_lines(month: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
         team = teams.get(team_id) or [0, 0.0, 0]
         if games < MIN_GAMES or not team[0] or not team[1]:
             continue
-        out[pid] = {"team": team_id, "mpg": minutes / games, "share": (shots / games) / (team[1] / team[0])}
+        out[pid] = {"team": team_id, "mpg": minutes / games, "share": (shots / games) / (team[1] / team[0]),
+                    "full": games >= FULL_MONTH * team[0]}
     return out
 
 
@@ -243,23 +252,47 @@ def _from_month(canonical: Mapping[str, Any], save: dict[str, Any], label: str, 
     by_team: dict[str, list[str]] = {}
     for pid, row in now.items():
         last = previous.get(pid)
-        if last and last.get("team") == row["team"] and pid in players:
+        if last and last.get("team") == row["team"] and pid in players and row["full"] and last.get("full", True):
             by_team.setdefault(row["team"], []).append(pid)
     for team_id, ids in by_team.items():
+        # A player who lost minutes (or shots) blames the one teammate who gained the most: one in his position group
+        # for minutes, any high-usage teammate for shots.
+        minutes_blame: dict[str, tuple[float, str]] = {}
+        shots_blame: dict[str, tuple[float, str]] = {}
         for a, b in combinations(sorted(ids), 2):
             da = now[a]["mpg"] - previous[a]["mpg"]
             db = now[b]["mpg"] - previous[b]["mpg"]
             if _same_group(players[a], players[b]) and min(abs(da), abs(db)) >= MINUTES_SWING and da * db < 0:
                 wronged, other = (a, b) if da < 0 else (b, a)
-                amount = min(MINUTES_CAP, MINUTES_PER * min(abs(da), abs(db)))
-                _add(save, team_id, wronged, other, "minutes", amount * _rate(save, wronged, other), day)
+                swing = min(abs(da), abs(db))
+                if swing > minutes_blame.get(wronged, (0.0, ""))[0]:
+                    minutes_blame[wronged] = (swing, other)
             sa = now[a]["share"] - previous[a]["share"]
             sb = now[b]["share"] - previous[b]["share"]
             if (min(now[a]["share"], now[b]["share"], previous[a]["share"], previous[b]["share"]) >= SHOT_SHARE
                     and min(abs(sa), abs(sb)) >= SHOT_SWING and sa * sb < 0):
                 wronged, other = (a, b) if sa < 0 else (b, a)
-                amount = min(SHOTS_CAP, SHOTS_PER * min(abs(sa), abs(sb)))
-                _add(save, team_id, wronged, other, "shots", amount * _rate(save, wronged, other), day)
+                swing = min(abs(sa), abs(sb))
+                if swing > shots_blame.get(wronged, (0.0, ""))[0]:
+                    shots_blame[wronged] = (swing, other)
+        for wronged, (swing, other) in sorted(minutes_blame.items()):
+            row = _add(save, team_id, wronged, other, "minutes",
+                       min(MINUTES_CAP, MINUTES_PER * swing) * _rate(save, wronged, other), day)
+            if row["a"] == wronged:
+                row.setdefault("base", [round(previous[wronged]["mpg"], 1), round(previous[other]["mpg"], 1)])
+        for wronged, (swing, other) in sorted(shots_blame.items()):
+            _add(save, team_id, wronged, other, "shots", min(SHOTS_CAP, SHOTS_PER * swing) * _rate(save, wronged, other), day)
+    # A demotion that lasts: pairs already rubbing over minutes keep building while it stays that way.
+    for row in list(_book(save).values()):
+        a, b = row["a"], row["b"]
+        base = row.get("base")
+        if not base or row.get("added") or a not in now or b not in now:
+            continue
+        if not (now[a]["full"] and now[b]["full"] and now[a]["team"] == now[b]["team"] == row["team_id"]):
+            continue
+        short = base[0] - now[a]["mpg"]
+        if short >= LINGER_SHORT and now[b]["mpg"] - base[1] >= LINGER_GAIN:
+            _add(save, row["team_id"], a, b, "minutes", min(LINGER_CAP, LINGER_PER * short) * _rate(save, a, b), day)
     for key, (shared, bad) in (month.get("pairs") or {}).items():
         if shared < FIT_MIN_SHARED or bad < FIT_MIN_BAD or bad < FIT_BAD_SHARE * shared:
             continue

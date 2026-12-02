@@ -21,6 +21,12 @@ class TeammateTests(unittest.TestCase):
             patcher = mock.patch.object(module, "personality", fake)
             patcher.start()
             self.addCleanup(patcher.stop)
+        # The mechanics at fixed numbers (the tuned values live in teammates.py and move with tuning).
+        pinned = mock.patch.multiple(tm, MINUTES_SWING=4.0, MINUTES_PER=2.0, MINUTES_CAP=16.0, LINGER_PER=1.5,
+                                     SHOT_SHARE=0.15, SHOT_SWING=0.03, COOL=0.8, TENSION=20.0, FEUD=34.0,
+                                     SHOWDOWN=48.0, TENSION_EASES=12.0, SKIP_ADD=15.0)
+        pinned.start()
+        self.addCleanup(pinned.stop)
         teams = {"a": "t_me", "b": "t_me", "c": "t_me", "d": "t_me", "e": "t_me", "x": "t_ai", "y": "t_ai", "z": "t_ai"}
         positions = {"a": "SG", "b": "SF", "c": "C", "d": "PF", "e": "PG", "x": "SG", "y": "SG", "z": "C"}
         names = {"a": "Ann Ames", "b": "Bob Reid", "c": "Cal Cole", "d": "Dee Dunn", "e": "Eve East",
@@ -71,6 +77,16 @@ class TeammateTests(unittest.TestCase):
         self.assertEqual((row["a"], row["b"], row["source"]), ("a", "b", "minutes"))
         self.assertAlmostEqual(row["value"], 16.0)       # two per minute of the smaller swing (8), capped at 16
         self.assertEqual(row["stage"], "none")           # under the tension line for two ordinary players
+
+    def test_a_month_he_missed_games_does_not_count(self):
+        mates = [line("c", "t_me", 28), line("d", "t_me", 24)]
+        self.games("2026-10", {"t_me": [line("a", "t_me", 30), line("b", "t_me", 20), *mates]})
+        self.games("2026-11", {"t_me": [line("a", "t_me", 22), line("b", "t_me", 30), *mates]}, count=2)
+        self.games("2026-11", {"t_me": [line("b", "t_me", 30), *mates]}, count=6)   # Ann is hurt for six games
+        self.games("2026-11", {"t_me": [line("a", "t_me", 22), line("b", "t_me", 30), *mates]}, count=3)
+        self.check("2026-11-01")
+        self.check("2026-12-01")
+        self.assertIsNone(self.pair("a", "b"))
 
     def test_different_position_groups_do_not_fight_over_minutes(self):
         self.games("2026-10", {"t_me": [line("e", "t_me", 30), line("c", "t_me", 20)]})
@@ -140,15 +156,33 @@ class TeammateTests(unittest.TestCase):
         self.assertEqual(self.pair("a", "c")["value"], 8.0)
 
     # -- how it cools and ends
-    def test_winning_and_settled_roles_cool_it(self):
+    def test_a_lasting_demotion_keeps_building_while_winning_and_steady_roles_cool_it(self):
         self.egos.update(a="difficult")
         self.swap_minutes()
         self.check("2026-11-01")
         self.check("2026-12-01")
+        self.assertEqual(self.pair("a", "b")["base"], [30.0, 20.0])     # their minutes before the slight
         self.games("2026-12", {"t_me": [line("a", "t_me", 22), line("b", "t_me", 30), line("c", "t_me", 28)]})
         self.check("2027-01-01")
-        # 32 x 0.8 - 4 (a winning month) - 2 (both roles steady)
-        self.assertAlmostEqual(self.pair("a", "b")["value"], 19.6)
+        # 32 x 0.8 - 4 (a winning month) - 2 (both roles steady) + 16 (still 8 short of his old minutes: 8, times 2)
+        self.assertAlmostEqual(self.pair("a", "b")["value"], 35.6)
+
+    def test_getting_his_minutes_back_lets_it_cool(self):
+        self.egos.update(a="difficult")
+        self.swap_minutes()
+        self.check("2026-11-01")
+        self.check("2026-12-01")
+        self.games("2026-12", {"t_me": [line("a", "t_me", 29), line("b", "t_me", 27), line("c", "t_me", 28)]})
+        self.check("2027-01-01")
+        self.assertAlmostEqual(self.pair("a", "b")["value"], 21.6)     # 32 x 0.8 - 4 (a winning month)
+
+    def test_he_blames_the_one_who_gained_most(self):
+        self.games("2026-10", {"t_me": [line("a", "t_me", 30), line("b", "t_me", 20), line("e", "t_me", 20)]})
+        self.games("2026-11", {"t_me": [line("a", "t_me", 20), line("b", "t_me", 26), line("e", "t_me", 28)]})
+        self.check("2026-11-01")
+        self.check("2026-12-01")
+        self.assertIsNotNone(self.pair("a", "e"))
+        self.assertIsNone(self.pair("a", "b"))
 
     def test_a_trade_ends_a_feud_and_the_news_says_so(self):
         self.egos.update(a="difficult", b="difficult")
@@ -286,8 +320,8 @@ class TeammateTests(unittest.TestCase):
         promise["status"] = "broken"
         self.games("2026-12", {"t_me": [line("a", "t_me", 22), line("b", "t_me", 30)]})
         self.check("2027-01-01")
-        # (32 - 10) x 0.8 - 4 (winning) - 2 (steady) + 15 (broken)
-        self.assertAlmostEqual(self.pair("a", "b")["value"], 26.6)
+        # (32 - 10) x 0.8 - 4 (winning) - 2 (steady) + 15 (broken) + 16 (still demoted)
+        self.assertAlmostEqual(self.pair("a", "b")["value"], 42.6)
         self.assertNotIn("settled", self.pair("a", "b"))
 
 
