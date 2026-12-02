@@ -602,3 +602,9 @@ html body.unified-terminal-ui #seasonSlideshow .ss-actions .ss-next {
 }
 html body.unified-terminal-ui #seasonSlideshow .ss-actions .ss-next:hover { background: var(--gm-glass-button-hover) !important; }
 html body.unified-terminal-ui #seasonSlideshow .ss-actions :is(.ss-skip, .ss-back, .ss-next):focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 2px; }
+
+/* The Slideshows list: a row for each season, a button for each kind of slideshow in it. */
+.slideshow-menu { display: grid; gap: var(--gm-space-3, 12px); min-width: 0; padding: var(--gm-space-4, 16px) var(--gm-space-5, 20px); }
+.slideshow-menu .slideshow-season { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: var(--gm-space-3, 12px); padding: 0 0 var(--gm-space-3, 12px); border-bottom: 1px solid var(--gm-line-row, rgba(255, 255, 255, .12)); }
+.slideshow-menu .slideshow-season:last-child { border-bottom: 0; padding-bottom: 0; }
+.slideshow-menu .slideshow-season > b { font: var(--gm-weight-bold) var(--gm-size-row, 13px)/1.2 var(--gm-font); color: var(--gm-ink, #fff); }

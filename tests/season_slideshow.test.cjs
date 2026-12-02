@@ -186,3 +186,16 @@ test('a preseason outlook opens on a title slide and uses the welcome\'s Back an
   const {RENDER} = load();
   assert.match(RENDER.title({heading: 'Preseason Outlook', season_label: '2026-27 season', team_name: 'Thunder'}), /Preseason Outlook[\s\S]*2026-27 season · Thunder/);
 });
+
+test('season slideshows live in the sidebar (any time), one button for each kind in each season, not in Settings', () => {
+  const modals = fs.readFileSync(path.join(gui, 'app-league-modals.js'), 'utf8');
+  const settings = modals.slice(modals.indexOf('function openSettingsModal()'), modals.indexOf('const SLIDESHOW_KIND_LABELS'));
+  assert.doesNotMatch(settings, /seasonSlideshowMenuMarkup|Season slideshows/);
+  assert.match(modals, /function openSeasonSlideshowsModal\(\)/);
+  assert.match(modals, /if \(seen\.has\(key\)\) continue;/);
+  const pages = fs.readFileSync(path.join(gui, 'card-pages.js'), 'utf8');
+  assert.match(pages, /data-pages-slideshows|dataset\.pagesSlideshows/);
+  assert.match(pages, /settings\.before\(slideshowsButton\)/);
+  assert.match(pages, /\[data-pages-slideshows\]/);
+  assert.match(app, /window\.SeasonSlideshow\.close\(\);   \/\/ opened from the sidebar over another slideshow/);
+});

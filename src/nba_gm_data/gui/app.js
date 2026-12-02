@@ -400,12 +400,13 @@ function wireEvents() {
       document.querySelectorAll(`[data-ui-look="glass"]`).forEach(other => other.setAttribute("aria-pressed", String(other.dataset.uiLookChoice === uiLook("glass"))));
     }
   });
-  // Settings > Season slideshows (delegated, so a re-rendered Settings window keeps working).
+  // Season slideshows list (sidebar > Slideshows; delegated, so a re-rendered window keeps working).
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.("[data-season-slideshow]");
     if (!button) return;
     state.modal = null;
     renderModal();
+    if (window.SeasonSlideshow?.isOpen()) window.SeasonSlideshow.close();   // opened from the sidebar over another slideshow
     openSeasonSlideshow(button.dataset.seasonSlideshow, button.dataset.season).catch((error) => showToast(error.message || "Could not open the slideshow.", true));
   });
   document.addEventListener("click", blockGameTutorialBackgroundEvent, true);
