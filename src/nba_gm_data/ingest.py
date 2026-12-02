@@ -1441,6 +1441,26 @@ def enrich_player_external_metadata(
                 source_ids.append("src_espn_nba_player_profiles")
 
 
+HEADSHOT_LINK_OVERRIDES_FILE = Path("data/overrides/headshot_links_2026_12_02.json")
+
+
+def apply_headshot_link_overrides(player_rows: list[dict[str, Any]], root: Path) -> None:
+    """ESPN headshot links for real players the 2026-10-02 ESPN import missed (Ben Simmons was one): otherwise
+    the game gives them a made-up face. Only players that have no headshot yet are filled; the reviewed league file
+    and the ESPN import stay as they are."""
+    table = load_optional_json(root, HEADSHOT_LINK_OVERRIDES_FILE) or {}
+    links = table.get("players") or {}
+    for player in player_rows:
+        link = links.get(str(player.get("id")))
+        if not link or player.get("headshot_url"):
+            continue
+        player["espn_player_id"] = link.get("espn_player_id")
+        player["espn_profile_url"] = link.get("espn_profile_url")
+        player["headshot_url"] = link.get("headshot_url")
+        player["headshot_url_source"] = table.get("headshot_url_source")
+        player["headshot_rights_status"] = table.get("headshot_rights_status")
+
+
 def player_override_for(normalized_name: str, player_overrides: dict[str, Any]) -> dict[str, Any]:
     loose_name = loose_override_name_key(normalized_name)
     for override in player_overrides.get("players", []):
