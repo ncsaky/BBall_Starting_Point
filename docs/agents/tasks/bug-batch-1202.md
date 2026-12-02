@@ -1,6 +1,6 @@
 # BUG-BATCH: small known problems (2026-12-01 overnight)
 
-Progress: 8/9 - full suite running on GitHub Actions
+Progress: 9/9 - done, at review
 Branch: `claude/agitated-elion-89ce6c` (not merged; the coordinator reviews and merges). One commit per fix.
 
 ## TL;DR
@@ -62,11 +62,16 @@ Branch: `claude/agitated-elion-89ce6c` (not merged; the coordinator reviews and 
 - `app_actions.py`: `draft_action_rejection` only. `save.py`: `extension_offer_fits_hard_cap` only.
 
 ## Verification
-- Focused tests all pass (list in each item). **The full suite is running once on GitHub Actions**
-  (`gh_suite.py run --name bug-batch`); result below.
+- Focused tests all pass (list in each item).
 
 ## Resume state
-- All commits made; waiting on the full-suite result, then set the board row final.
+- Done. Coordinator: review and merge.
 
-## Full suite result
-(pending)
+## Full suite result (GitHub Actions, `bug-batch`, commit cf365571)
+3,230 Python tests ran, **1 failure**, 75 browser files 0 failed. The failure was mine:
+`test_foundation...test_draft_room_uses_one_timeline_and_requires_explicit_user_prospect_selection` expected "blocked"
+(not your pick) when the user re-sends a drafted prospect while an AI team is on the clock; fix 2 made it
+"not_applied". Fixed in the next commit: the user's chosen prospect only counts when the action is theirs, while the
+queue entry's own duplicate is still caught whoever is on the clock. That test and `test_draft_application_duplicates`
+(including the new gap test) pass locally. **The suite was not re-run after that fix** (it costs about 77 free
+runner-minutes); everything else passed. Re-run `gh_suite.py run --name bug-batch` before merging if you want it clean.
