@@ -71,9 +71,9 @@ class LeagueMoodTests(unittest.TestCase):
         row = self.row("hot")
         self.assertEqual((row["stage"], bool(row.get("public"))), ("wants_out", True))
         suspended = 0
-        for month in ("2027-01-01", "2027-02-01", "2027-03-01", "2027-04-01"):
+        for month in ("2027-01-01", "2027-02-01", "2027-03-01", "2027-04-01"):    # two months on, then monthly
             suspended += self.month(month)[1].get("suspended", 0)
-        self.assertEqual(suspended, 3)                                       # at most three a season
+        self.assertEqual(suspended, 3)                                       # February, March, April
         self.assertTrue(row.get("toxic"))
         rest = next(s for s in self.save["health_states"] if s["player_id"] == "hot")["user_rest"]
         self.assertEqual((rest["kind"], rest["games_left"], rest["team_id"]), ("suspension", 7, "t_ai"))
@@ -109,7 +109,7 @@ class LeagueMoodTests(unittest.TestCase):
         self.save["meta"]["season"] = "2027-28"
         counts = self.lm.ai_month(self.canonical, self.save, "2027-10-01")
         self.assertEqual(counts.get("summer_reset"), 1)
-        self.assertAlmostEqual(self.save["player_morale"]["star"]["team_confidence"], 25.0 + 0.4 * 30.0)
+        self.assertAlmostEqual(self.save["player_morale"]["star"]["team_confidence"], 25.0 + 0.5 * 30.0)
 
     def test_nothing_new_in_the_playoffs_and_once_a_month(self):
         self.assertEqual(self.lm.ai_month(self.canonical, self.save, "2027-05-01"), {})
