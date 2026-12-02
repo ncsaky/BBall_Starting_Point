@@ -1,6 +1,6 @@
-# Trade talks, part 3: you call them (TALKS-YOU-CALL)
+# Trade talks, parts 3 and 4: you call them; talks across days (TALKS-YOU-CALL, TALKS-CALLBACK)
 
-Progress: 7/7 - done, in review
+Progress: 7/7 - done, in review (parts 3 and 4)
 
 Branch `claude/distracted-meninsky-464639` (worktree `.claude/worktrees/gh-actions-suite-633ebd`, despite the folder
 name). Started by the coordinator chat on 2026-12-01 (user approved the slice that day); don't merge, the coordinator
@@ -105,9 +105,85 @@ would need them added. "Call around" (ask several teams at once) not built. Talk
 calling back (slice 3's second half) not built. The trade offers window is still titled "AI Trade Offers To You" even
 with your calls in it.
 
+## Part 4: talks across days, the AI calling back (TALKS-CALLBACK, 2026-12-01)
+
+Asked by the coordinator the same night (the user wants everything discussed finished overnight): slice 3's second
+half. A team that left a talk open, or said "let us think about it", calls back days later with a new position when
+its needs, cap or the deadline change; open talks expire sensibly; part 2's standing rules apply; no loosening of
+acceptance. Commits on the same branch after part 3 (aa989d8a and later).
+
+**TL;DR.** Talks now carry across days. A near miss you made gets "Let us think about it", and the team calls back
+about three days later with a yes (only if its own check accepts your package by then) or "still a no". A talk you
+left alone gets a call back on a market day when the team's position moved (deadline week, its payroll, its needs),
+with its new price. Deals whose players moved fall through, and talks nobody touches for two weeks lapse.
+
+**What changed for the player.**
+- **"Let us think about it. We'll get back to you."** when your own package is close (within 10 points of its price)
+  and its counter rule has nothing to offer. A "Thinking it over" chip. About three days later it calls back: "We've
+  thought it over. We'll do it: Emanuel Miller for Drew Peterson." when its own unchanged check accepts that package on
+  that day's rosters (a "Deal agreed" card, you still press Accept trade), else "We've thought it over. It's still a
+  no." At most twice in one talk.
+- **Call backs on talks you left open.** A talk you took part in remembers the team's position at your last move: its
+  top trade want, its payroll, and whether it is deadline week. On a market day at least three days later it looks
+  again, and calls back only if something moved:
+  - deadline week started: its price again, now final, with an answer-by date ("The deadline is close. For Jordan
+    Walsh we'd want ... It's final: answer by Feb 3."); a deal it already agreed to or countered with, which still passes
+    its check, is not changed, only dated ("The deadline is close. The deal on the table stands until Feb 2.");
+  - its payroll moved by $2M or more: "Our cap picture has changed." and its new price from its own ladder;
+  - its top need changed: "Our needs have shifted." and its new price, or "We can't make it work on him anymore."
+    (talks over) when nothing on your roster fits now;
+  - a deal on the table that its check no longer accepts: "We can't do that deal anymore. Here's where we are now: ..."
+  Nothing moved: no call. A new position starts a fresh round of asks within its patience (less with poor standing).
+  At most three call backs per talk, two talks looked at per market day.
+- **Live sim notice:** "BOS called back about Jordan Walsh", with a "View offer" button. In the inbox a "Called back ·
+  Jan 28" chip, and called-back talks sit at the top until you answer.
+- **Expiry.** A talk whose player (or a piece of the deal on the table) changed teams ends: "Things have changed on our
+  end. That deal is off the table." Talks and offers nobody touched for 14 days lapse; before this an unanswered AI offer
+  waited until the trade deadline, and one made in summer waited until the next February. Your own calls lapse after
+  7 quiet days as before. A talk it is thinking over waits for its answer. Final offers still lapse at their answer-by
+  date, and everything still ends at the deadline.
+- **Standing (part 2) applies:** a GM whose standing with you is poor calls back less (the same seeded chance as his
+  offers reaching you; a talk he promised to think over is always answered), and his new price has the same shorter
+  patience and held-back best package.
+
+**What did not change.** Every yes in a call back is the AI's own unchanged acceptance check on that day's rosters
+(plus the standing and rival-bid floors, which only make it tougher). Every new price is its part 1 ladder (packages
+its check accepts). No game dice: the only chance is part 2's seeded "fewer calls" roll. AI-vs-AI trading reads none of
+it. LeBron untouched.
+
+**Speed.** The check runs on market days and builds nothing unless a talk is due; on the Denver league a day with call
+backs took about 0.2 processor seconds (one with a fresh price search included), other days nothing.
+
+**Checked in the game** (copied Denver league, preview server port 8784, screenshots
+`output/talks-you-call/shots-callback/`): 01 "Let us think about it" on a call to Chicago (Emanuel Miller for Drew
+Peterson); a week's sim from Jan 25: 02 the live notice "BOS called back about Jordan Walsh" (with Chicago's call back
+the same week); 03 the inbox: Chicago "We've thought it over. It's still a no." (Called back · Jan 28) and Boston "The
+deadline is close. The deal on the table stands until Feb 2." (Called back · Jan 31), both at the top. Two bugs found
+and fixed during the check: a call back that found nothing to price dropped the "still a no" answer silently, and
+quiet market days (no trade slots) skipped the look; and the page drops live notices for offers it already had when
+the sim started, so a call back now carries its own notice key.
+
+**Tests.** New `tests/test_talks_callback.py` (21: thinking it over and its answers, a refusing check is always a no,
+when a talk is due, no call without a change, a new price per kind of change, deadline-week finality and the nudge, poor
+standing in the new ladder, a deal that no longer passes, moved pieces, two looks a day and no league built when
+nothing is due, fewer call backs for a strained GM, a closed card, lapsing, the notice key, and one call back on a real
+new league); `tests/test_talks_you_call.py` (two refusals moved past the think-it-over range);
+`tests/trade_talks.test.cjs` +1 (13). Full suite on GitHub Actions (run 46800459354, commit aa989d8a): Python 3,245 tests, no failures or errors (86 skipped, the usual local-only fixtures); all 75 browser test files pass.
+
+**Files.** `trade_talks.py` (new section "talks across days"), `save.py` (the call-back look on market days, also on
+quiet ones; lapsing in the daily expiry), `sim_watch.py` (call-back notices), `app_actions.py` (view fields, called-back
+talks first), `gui/trade-talks.js`/`.css` (chips), `gui/app-sim-watch.js` (one word: "called back about"),
+`gui/index.html` (cache labels).
+
+**Follow-ups.** The team never starts a brand-new talk to follow up on one that ended (a walk-away stays ended). Three-
+team and premium talks don't get call backs. The trade offers window title still says "AI Trade Offers To You".
+
 ## Resume state
 - 2026-12-01: built, focused tests pass, GUI checked (screenshots above), full suite on Actions (see Tests). Done; board row at review. Test league
   `output/talks-you-call/saves/den_talks.json` (copied from part 2); GUI copy `output/talks-you-call/gui_saves/`
   (now has a completed Hield trade and Boston standing -5). Probes `output/talks-you-call/probe/` (`answers.py` counts
   each answer across the league; `flow.py` runs a call on a scratch copy). Local launch entry `talks3-preview` (port
   8784) in `.claude/launch.json`, marked assume-unchanged, not committed.
+- 2026-12-01 (part 4): built, focused tests and all browser tests pass, GUI checked (shots-callback). Setup script
+  `output/talks-you-call/probe/setup_callback.py` (Chicago thinking it over, Boston's counter left open);
+  `sim_notices.py` sims a few days with a listener and prints offer notices. Full suite on Actions run `talks-callback`: passed. Done; board row at review.
