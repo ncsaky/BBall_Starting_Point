@@ -185,7 +185,8 @@ win count.
 
 ## Tests
 
-- Focused: `tests.test_stage2_squeezed_league` OK.
-- **Full suite on GitHub Actions** (branch merged with origin/main at 38c4850f, where Stage 2 is the default engine;
-  run `s2-squeezed`, commit 99b0e638): 3,184 Python tests, 0 failures, 0 errors, 86 skipped (the usual local-only
-  files); 75 browser test files, 0 failed. Result in `output/gh-suite/s2-squeezed.md`.
+- Focused: `tests.test_stage2_squeezed_league`, `tests.test_rookie_season` OK.
+- **Full suite on GitHub Actions, final** (branch merged with origin/main at 0ddf21dc; run `s2-squeezed-final`, commit
+  beb758e5): 3,317 Python tests, 0 failures, 0 errors, 86 skipped (the usual local-only files); 77 browser test
+  files, 0 failed. Result in `output/gh-suite/s2-squeezed-final.md`. (An earlier run after the engine fix alone,
+  `s2-squeezed`, also passed: 3,184 tests.)
