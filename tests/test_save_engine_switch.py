@@ -1,6 +1,7 @@
 """S2-MULTISEASON: the research switch that lets a save's season loop play its games with Stage 2.
 
-Normal play (switch unset) must call the game sim exactly as before; the bridge only touches other engines' results."""
+A save that recorded no engine (made before Stage 2 became the default on 2026-12-01) must call the game sim exactly as
+before; the bridge only touches other engines' results."""
 from __future__ import annotations
 
 import os
@@ -8,7 +9,7 @@ import unittest
 from unittest import mock
 
 from nba_gm_data import save as save_module
-from nba_gm_data.sim import DEFAULT_ENGINE, SAVE_ENGINE_ENV, save_game_engine
+from nba_gm_data.sim import SAVE_ENGINE_ENV, SAVE_ENGINE_FALLBACK, save_game_engine
 
 
 def _line(pid: str, team: str, minutes: float) -> dict:
@@ -16,12 +17,14 @@ def _line(pid: str, team: str, minutes: float) -> dict:
 
 
 class SaveEngineSwitchTest(unittest.TestCase):
-    def test_default_is_todays_engine(self) -> None:
+    def test_a_save_with_no_record_plays_the_first_engine(self) -> None:
+        # Saves made before Stage 2 became the default recorded nothing and keep the engine they were made on.
+        self.assertEqual(SAVE_ENGINE_FALLBACK, "current")
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop(SAVE_ENGINE_ENV, None)
-            self.assertEqual(save_game_engine(), DEFAULT_ENGINE)
+            self.assertEqual(save_game_engine(), SAVE_ENGINE_FALLBACK)
         with mock.patch.dict(os.environ, {SAVE_ENGINE_ENV: "  "}):
-            self.assertEqual(save_game_engine(), DEFAULT_ENGINE)
+            self.assertEqual(save_game_engine(), SAVE_ENGINE_FALLBACK)
 
     def test_switch_selects_stage2_and_rejects_unknown(self) -> None:
         with mock.patch.dict(os.environ, {SAVE_ENGINE_ENV: "stage2"}):
@@ -67,17 +70,19 @@ class SaveEngineSwitchTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {SAVE_ENGINE_ENV: "current"}):
             self.assertEqual(save_game_engine(stage2_save), "current")
 
-    def test_new_saves_record_todays_engine_until_the_default_changes(self) -> None:
+    def test_new_saves_record_stage2(self) -> None:
+        # User, 2026-12-01: "Stage 2 is the default." The scorecards follow, so they judge what new saves play.
         from nba_gm_data import sim
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop(SAVE_ENGINE_ENV, None)
-            self.assertEqual(sim.NEW_SAVE_ENGINE, "current")
-            self.assertEqual(sim.new_save_game_engine(), "current")
-            self.assertEqual(sim.new_save_game_engine("stage2"), "stage2")
-            with mock.patch.object(sim, "NEW_SAVE_ENGINE", "stage2"):
-                self.assertEqual(sim.new_save_game_engine(), "stage2")
-        with mock.patch.dict(os.environ, {SAVE_ENGINE_ENV: "stage2"}):
+            self.assertEqual(sim.NEW_SAVE_ENGINE, "stage2")
+            self.assertEqual(sim.DEFAULT_ENGINE, sim.NEW_SAVE_ENGINE)
             self.assertEqual(sim.new_save_game_engine(), "stage2")
+            self.assertEqual(sim.new_save_game_engine("current"), "current")
+            with mock.patch.object(sim, "NEW_SAVE_ENGINE", "current"):
+                self.assertEqual(sim.new_save_game_engine(), "current")
+        with mock.patch.dict(os.environ, {SAVE_ENGINE_ENV: "current"}):
+            self.assertEqual(sim.new_save_game_engine(), "current")
 
     def test_stage2_playoff_coaching_edge(self) -> None:
         # Today's engine counts the coaches' playoff modifiers in the play-in and playoffs only; Stage 2 now does too.

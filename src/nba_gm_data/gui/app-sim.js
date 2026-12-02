@@ -243,6 +243,7 @@ async function advance(payload) {
     simWatchEnded().catch(error => showToast(error.message || "Could not open the offer.", true));
     window.SimRecap?.maybeOpen();
     maybeOpenSeasonSlideshow();
+    globalThis.LotteryEvent?.maybeOpen();
     if(typeof maybeShowWantReminder==='function')maybeShowWantReminder();
   }
 }
@@ -334,7 +335,11 @@ async function advanceSave(payload, simulationId) {
   window.SimRecap?.afterStep(result, payload);
   const hurt = result.injury_stops || [];
   showSimInjuryNotices(hurt);
-  if (result.trade_deadline_checkpoint) {
+  if (result.lottery_checkpoint || result.status === "draft_lottery") {
+    // LOTTERY-EVENT: the sim stopped on the draft lottery's date (or was refused until it is opened). The event opens
+    // over everything; its last button carries on with this sim.
+    globalThis.LotteryEvent?.open(result.lottery_checkpoint, payload, result);
+  } else if (result.trade_deadline_checkpoint) {
     showTradeDeadlinePrompt(result.trade_deadline_checkpoint, payload);
   } else if (result.postseason_checkpoint) {
     showPostseasonPrompt(result.postseason_checkpoint, payload);

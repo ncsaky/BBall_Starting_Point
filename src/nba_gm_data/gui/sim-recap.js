@@ -154,7 +154,7 @@
     pending = null;
     const step = response?.result || {};
     const from = step.from_date, through = step.through_date;
-    if (response?.status === "stopped" || response?.injury_stops?.length) return false;
+    if (response?.status === "stopped" || response?.status === "draft_lottery" || response?.injury_stops?.length) return false;
     if (!enabled() || state.multiplayer?.session || payload.next_event || payload.postseason_sim || !from || !through) return false;
     if (!(days(from, through) >= MIN_DAYS) || !(Number(step.games_simulated) > 0)) return false;
     pending = {save: state.currentSave, from, through};
@@ -162,7 +162,8 @@
   }
 
   const cancel = () => { pending = null; };
-  const clear = () => !state.modal && !state.tutorial && !state.simulationRunning && !window.SeasonSlideshow?.isOpen();
+  const clear = () => !state.modal && !state.tutorial && !state.simulationRunning && !window.SeasonSlideshow?.isOpen()
+    && !globalThis.LotteryEvent?.isOpen();
 
   // Opens the waiting recap once nothing else holds the screen (it is tried again when a window closes).
   async function maybeOpen() {
