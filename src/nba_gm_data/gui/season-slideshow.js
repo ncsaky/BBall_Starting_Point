@@ -15,6 +15,8 @@
   const esc = (value) => (typeof escapeHtml === "function" ? escapeHtml(value) : String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])));
   const attr = (value) => (typeof escapeAttr === "function" ? escapeAttr(value) : esc(value));
   const num = (value, digits = 1) => (value === null || value === undefined || value === "" || Number.isNaN(Number(value)) ? "—" : Number(value).toFixed(digits));
+  // A team's overall on the shared 25-99 scale (team-rating.js); the rank column still comes from the engine's own rating.
+  const teamOverall = (value) => globalThis.TeamRating ? globalThis.TeamRating.format(value) : num(value);
   const reducedMotion = () => Boolean(window.GameSimulation?.reducedMotion?.() || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
   const logo = (abbrev, size = "") => {
     const src = typeof teamLogoSrc === "function" ? teamLogoSrc(abbrev) : "";
@@ -280,7 +282,7 @@
       const columns = [
         {label: "#", render: (r) => r.rank, cls: "ss-num", width: "6%"},
         {label: "Team", render: (r) => teamCell(r.team), cls: "ss-left", width: "12%"},
-        {label: "Overall", render: (r) => num(r.overall), cls: "ss-num", width: "11%"},
+        {label: "Overall", render: (r) => teamOverall(r.overall), cls: "ss-num", width: "11%"},
         {label: "Last finish", render: (r) => r.last_finish ?? "—", cls: "ss-num", width: "13%"},
         {label: "Change", render: change, cls: "ss-num", width: "11%"},
         {label: "Note", render: (r) => `<small class="ss-ranking-note" title="${attr(r.note || "")}">${esc(r.note || "")}</small>`, cls: "ss-left"},

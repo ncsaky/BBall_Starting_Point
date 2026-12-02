@@ -53,7 +53,7 @@ function unifiedTeamProfile(dash) {
   const cap = state.data.dashboardAssets?.cap || state.data.dashboardAssets?.cap_summary || {};
   const primary = [["OVR", metrics.overall, ranks.overall], ["OFF", metrics.offense, ranks.offense], ["DEF", metrics.defense, ranks.defense], ["DEPTH", metrics.depth, ranks.depth]];
   return `<section class="unified-profile-panel">
-    <div class="unified-profile-metrics">${primary.map(([label, value, rank]) => `<div><span>${label}</span><strong>${Number(value || 0).toFixed(1)}</strong><small>#${escapeHtml(rank || count)}/${escapeHtml(count)}</small></div>`).join("")}</div>
+    <div class="unified-profile-metrics">${primary.map(([label, value, rank]) => `<div><span>${label}</span><strong>${TeamRating.format(value)}</strong><small>#${escapeHtml(rank || count)}/${escapeHtml(count)}</small></div>`).join("")}</div>
     ${teamIdentityRadarChart(metrics, ranks, count)}
     ${cap && Object.keys(cap).length ? tradeCapStrip(cap) : ""}
   </section>`;
@@ -154,10 +154,10 @@ function franchiseJourneyMarkup(rows, dash, editable, readonlyClass, phaseKind, 
             ${logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(`${teamName} logo`)}" />` : `<strong>${escapeHtml(viewedTeam)}</strong>`}
           </div>
           <div class="journey-scoreboard">
-            <div><small>OVR</small><strong>${Number(metrics.overall || 0).toFixed(1)}</strong></div>
-            <div><small>OFF</small><strong>${Number(metrics.offense || 0).toFixed(1)}</strong></div>
-            <div><small>DEF</small><strong>${Number(metrics.defense || 0).toFixed(1)}</strong></div>
-            <div><small>DEPTH</small><strong>${Number(metrics.depth || 0).toFixed(1)}</strong></div>
+            <div><small>OVR</small><strong>${TeamRating.format(metrics.overall)}</strong></div>
+            <div><small>OFF</small><strong>${TeamRating.format(metrics.offense)}</strong></div>
+            <div><small>DEF</small><strong>${TeamRating.format(metrics.defense)}</strong></div>
+            <div><small>DEPTH</small><strong>${TeamRating.format(metrics.depth)}</strong></div>
           </div>
           <article class="journey-next-card">
             <p>${nextGame ? "Next on the schedule" : "Franchise focus"}</p>

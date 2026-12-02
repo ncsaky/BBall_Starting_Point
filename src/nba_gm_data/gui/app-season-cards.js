@@ -131,7 +131,7 @@ function seasonTeamRadarsCard(dash) {
 function seasonIdentityBar(label, key, value, rank, count) {
   const numericRank = Number(rank || count);
   const width = clampNumber(((count - numericRank + 1) / Math.max(1, count)) * 100, 3, 100);
-  return `<div class="season-signal-row" data-team-signal-key="${escapeAttr(key)}" title="${Number(value || 0).toFixed(1)} team rating · ranked ${numericRank} of ${count}">
+  return `<div class="season-signal-row" data-team-signal-key="${escapeAttr(key)}" title="${TeamRating.format(value)} team rating · ranked ${numericRank} of ${count}">
     <span>${escapeHtml(label)}</span><i><b style="${performanceBarStyle(width)};background-color:${performanceBarColor(width)} !important"></b></i><strong data-team-signal-rank>#${numericRank}/${count}</strong>
   </div>`;
 }
