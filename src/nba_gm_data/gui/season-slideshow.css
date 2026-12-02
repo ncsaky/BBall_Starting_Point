@@ -348,7 +348,7 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 .ss-fact-sub { font-size: 12px; color: #3e4d59; }
 
 /* Team profile: two titled panels, the radar and the payroll chart with its numbers underneath. */
-.ss-profile { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: stretch; height: 100%; min-height: 470px; }
+.ss-profile { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; }
 .ss-panel-radar, .ss-panel-payroll { display: flex; flex-direction: column; }
 .ss-panel-radar .ss-radar { flex: 1; justify-content: center; }
 .ss-profile .ss-radar svg { max-height: 450px; }
@@ -385,7 +385,8 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 
 @media (max-width: 1100px) {
   .ss-starter-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .ss-contracts, .ss-profile { grid-template-columns: 1fr; }
+  .ss-contracts { grid-template-columns: 1fr; }
+  .ss-profile { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, 470px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .ss-rows-in :is(tbody tr, .ss-continuity li, .ss-tile, .ss-bar-row, .ss-fact) { animation: none !important; }
@@ -433,7 +434,7 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 /* Team profile: the two radars stacked (the panel is tall, not wide), each much larger; the payroll chart fills the
    same width as the table under it. */
 .ss-radar-pair { grid-template-columns: 1fr !important; grid-template-rows: 1fr 1fr; align-items: stretch !important; }
-.ss-radar-pair .ss-radar svg { max-height: 280px !important; height: 100%; width: 100%; }
+.ss-radar-pair .ss-radar svg { max-height: 280px !important; flex: 1; min-height: 0; width: 100%; }
 .ss-payroll-block { display: grid !important; grid-template-columns: max-content; justify-content: center; }
 .ss-payroll-block > .ss-payroll { width: auto !important; height: 300px; }
 .ss-payroll-block > .ss-cap-table { width: 100% !important; min-width: 0; }
@@ -475,7 +476,6 @@ html[data-glass="clear"] .ss-depth-table.is-fields thead tr.ss-depth-fields th {
 .season-slideshow .ss-panel-payroll > .ss-payroll-block { flex: 1 1 auto; min-height: 0; display: flex !important; flex-direction: column; align-items: center; }
 .season-slideshow .ss-panel-payroll .ss-payroll-block > .ss-payroll { flex: 1 1 auto; min-height: 0; height: auto !important; max-height: none !important; display: flex; justify-content: center; }
 .season-slideshow .ss-panel-payroll .ss-payroll-block > .ss-cap-table { flex: none; width: 100% !important; max-width: 420px; }
-.season-slideshow .ss-body:has(.ss-panel-payroll) { overflow: hidden !important; }
 
 /* Final sweep: nothing on a slide under 11px. */
 html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slideshow :is(.ss-view-all, .ss-tile-pos, .ss-depth-name, .sort-label, .ss-clamp, th, .rating-drop) { font-size: var(--gm-size-small) !important; }
@@ -485,6 +485,11 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
 .ss-card[data-kind="outlook"] .ss-title-row { justify-content: center; }
 .ss-card[data-kind="outlook"] .ss-body { display: grid; align-content: safe center; }
 .ss-card[data-slide="power"] .ss-body { align-content: start; }
+/* Give the panels a definite height so the charts can shrink around their captions and table. */
+.ss-card[data-slide="team_profile"] .ss-body { grid-template-rows: minmax(470px, 1fr); align-content: start; }
+@media (max-width: 1100px) {
+  .ss-card[data-slide="team_profile"] .ss-body { grid-template-rows: auto; }
+}
 .ss-card[data-kind="outlook"] .ss-legend { justify-content: center; }
 
 .ss-leader-heading { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
