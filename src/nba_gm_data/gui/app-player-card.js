@@ -90,7 +90,7 @@ function playerHeaderFacts(detail) {
   // (same font, size, colours and row spacing), so the header reads as one piece.
   const coach = detail.inputs_profile?.coach || {};
   const seasons = (detail.salary_seasons || []).filter(row => row.salary_millions !== null && Number.isFinite(Number(row.salary_millions)));
-  const row = (label, value, extra = "") => `<div class="player-header-fact"><small>${label}</small><span>${value}${extra}</span></div>`;
+  const row = (label, value, extra = "") => `<div class="player-header-fact is-${label === "Contract" ? "contract" : label === "Offensive role" ? "off" : "def"}"><small>${label}</small><span>${value}${extra}</span></div>`;
   const contract = seasons.length
     ? row("Contract", `${escapeHtml(money(Number(seasons[0].salary_millions)))} × ${seasons.length}`)
     : row("Contract", detail.is_prospect ? "Prospect" : "None");
