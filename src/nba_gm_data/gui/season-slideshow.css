@@ -236,6 +236,7 @@
 /* Last season's leaders: 3 x 3 grid with room between the mini tables; each has a titled header (small capitals,
    a rule under it) and a View all button; View all is one scrolling table. */
 .ss-leader-grid { gap: 12px 30px; }
+.ss-leader-cat { display: grid; grid-template-rows: auto 1fr; }
 .ss-leader-cat .ss-table.ss-fixed :is(.ss-left, th:last-child) { white-space: normal; overflow-wrap: anywhere; }
 .ss-leader-cat .ss-table .ss-player-link { max-width: 100%; white-space: normal; }
 .ss-leader-cat .ss-panel-head { margin-bottom: 0; }
@@ -489,9 +490,10 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
 .ss-card[data-slide="continuity"] .ss-body { align-content: start; }
 .ss-card[data-slide="power"] .ss-body { display: flex; flex-direction: column; gap: 12px; overflow: clip; }
 .ss-power-rankings { flex: none; }
-#seasonSlideshow .ss-power-rankings { padding-bottom: 0 !important; }
+#seasonSlideshow :is(.ss-power-rankings, .ss-leader-cat) { padding-bottom: 0 !important; }
 /* Hidden rows belong to other pages. Let the panel frame finish the visible table. */
-#seasonSlideshow .ss-power-rankings tbody > tr:nth-last-child(1 of :not([hidden])) > td { border-bottom: 0 !important; }
+#seasonSlideshow .ss-power-rankings tbody > tr:nth-last-child(1 of :not([hidden])) > td,
+#seasonSlideshow .ss-leader-cat .ss-table tbody > tr:last-child > td { border-bottom: 0 !important; }
 .ss-power-rankings tbody {
   --g-hover: transparent;
   --table-row-hover: transparent;
