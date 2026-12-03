@@ -3650,13 +3650,18 @@ def starting_slot_score(player: dict[str, Any], slot: str, minutes: float, attrs
         score += spacing * 0.11 + defense * 0.12 + max(0.0, min(height, 82.0) - 76.0) * 1.3
         score -= max(0.0, 75.5 - height) * 4.0
     elif slot == "4":
-        score += rebound * 0.12 + rim * 0.08 + spacing * 0.08 + max(0.0, height - 79.0) * 2.0
+        # Height helps a power forward up to about 6'10"; past that a big man is a centre, and the extra inches and
+        # the rim number belong to the centre slot. Uncapped, a 7'1" centre out-scored a clearly better forward
+        # for the 4 slot (Indiana playtest 2026-12-02: Siakam benched for Huff).
+        score += rebound * 0.12 + rim * 0.08 + spacing * 0.08 + min(3.0, max(0.0, height - 79.0)) * 2.0
         score -= max(0.0, 78.5 - height) * 8.0
+        if tokens and all(token == "C" for token in tokens):
+            score -= 3.0
     else:
         score += rebound * 0.18 + rim * 0.18 + max(0.0, height - 80.0) * 2.8
         score -= spacing * 0.03
         score -= max(0.0, 80.0 - height) * 9.0
-    if height >= 84.0 and slot in {"4", "5"}:
+    if height >= 84.0 and slot == "5":
         score += 12.0
     if height >= 84.0 and slot in {"1", "2", "3"} and "SF" not in tokens:
         score -= 35.0
@@ -3721,11 +3726,44 @@ def auto_starting_five(canonical: dict[str, Any], save: dict[str, Any], team_id:
             best_assignment = assignment
     if not best_assignment:
         return {}
-    return {
-        slot: candidate_rows[player_index][3]["id"]
-        for slot, player_index in zip(slots, best_assignment, strict=False)
-        if candidate_rows[player_index][3].get("id")
-    }
+    chosen = [candidate_rows[player_index] for player_index in best_assignment]
+    chosen = put_playmaker_at_point(slots, chosen)
+    return {slot: row[3]["id"] for slot, row in zip(slots, chosen, strict=False) if row[3].get("id")}
+
+
+def playmaking_score(attrs: dict[str, float]) -> float:
+    return (float(attrs.get("creation") or 50.0) * 0.4 + float(attrs.get("passing") or 50.0) * 0.3
+            + float(attrs.get("handle") or 50.0) * 0.3)
+
+
+def put_playmaker_at_point(slots: list[str], chosen: list[tuple]) -> list[tuple]:
+    """The best ball-handling point guard among the five takes the 1 slot.
+
+    The slot search adds up per-slot scores, and the 2 slot rewards shooting and defence, so a team's best passer who
+    also shoots was pushed to shooting guard to let a lesser playmaker start at the point (Haliburton at the 2 behind
+    Nembhard, user playtest 2026-12-02). The five players stay the same; only the slots they fill are swapped, and
+    only when the swap puts nobody where the position rules forbid.
+    """
+    if len(chosen) < 5 or "1" not in slots:
+        return chosen
+    point_index = slots.index("1")
+    best_index, best_value = None, playmaking_score(chosen[point_index][4])
+    for index, row in enumerate(chosen):
+        if index == point_index or "PG" not in player_position_tokens(row[3]):
+            continue
+        value = playmaking_score(row[4])
+        if value >= best_value + 3.0:
+            best_index, best_value = index, value
+    if best_index is None:
+        return chosen
+    star, displaced = chosen[best_index], chosen[point_index]
+    if starting_slot_hard_violation(slots[best_index], player_height_inches(displaced[3]), player_position_tokens(displaced[3])):
+        return chosen
+    if starting_slot_hard_violation("1", player_height_inches(star[3]), player_position_tokens(star[3])):
+        return chosen
+    swapped = list(chosen)
+    swapped[point_index], swapped[best_index] = star, displaced
+    return swapped
 
 
 def unavailable_player_ids_for_starting_five(save: dict[str, Any]) -> set[str]:

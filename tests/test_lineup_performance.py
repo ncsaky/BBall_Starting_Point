@@ -28,6 +28,8 @@ def reference_auto_starting_five(canonical, save, team_id):
             total += engine.starting_slot_score(row[3], slot, row[1], row[4])
         if total > best_score:
             best_score, best = total, assignment
+    if best:
+        best = engine.put_playmaker_at_point(slots, list(best))
     return {} if not best else {slot: row[3]["id"] for slot, row in zip(slots, best, strict=False) if row[3].get("id")}
 
 

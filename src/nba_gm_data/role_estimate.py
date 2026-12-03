@@ -50,9 +50,16 @@ def assign_estimated_roles(canonical: dict[str, Any], traits: Mapping[str, Mappi
     veterans = [p for p in players
                 if p.get("primary_off_role") and p.get("primary_def_role") and p.get("id") in traits
                 and (_draft_year(p) or 0) < ESTIMATED_FROM_DRAFT_YEAR and p.get("role_source") != ROLE_SOURCE]
+    # The imported defensive label is an unverified source label. A few are plainly wrong against the player's own
+    # ratings (a point guard with a 45 rim rating labelled Rim Protector). Those keep their offensive role and take
+    # the defensive role of the veterans their ratings resemble; no rating changes.
+    flagged = [p for p in veterans if implausible_rim_protector(p, traits[p["id"]])]
+    flagged_ids = {p["id"] for p in flagged}
+    veterans = [p for p in veterans if p["id"] not in flagged_ids]
     targets = [p for p in players if (_draft_year(p) or 0) >= ESTIMATED_FROM_DRAFT_YEAR and p.get("id") in traits]
-    if len(veterans) < NEIGHBOURS or not targets:
+    if len(veterans) < NEIGHBOURS or not (targets or flagged):
         return 0
+    targets = targets + flagged
     keys = sorted({key for p in veterans for key in traits[p["id"]]})
 
     def raw(player: Mapping[str, Any]) -> list[float]:
@@ -77,7 +84,8 @@ def assign_estimated_roles(canonical: dict[str, Any], traits: Mapping[str, Mappi
     token, mean, spread, reference = prepared
     for player in targets:
         vector = tuple(raw(player))
-        roles = _ROLE_CACHE.get((token, vector))
+        fixing = player["id"] in flagged_ids
+        roles = _ROLE_CACHE.get((token, vector, fixing))
         if roles is None:
             point = _scaled(list(vector), mean, spread)
             nearest = sorted(((sum((a - b) ** 2 for a, b in zip(point, ref_vector)), vet["id"], vet)
@@ -87,15 +95,31 @@ def assign_estimated_roles(canonical: dict[str, Any], traits: Mapping[str, Mappi
             for field in ("primary_off_role", "primary_def_role"):
                 votes: Counter[str] = Counter()
                 for distance, _vid, vet in nearest:
+                    if fixing and vet[field] == "Hidden":
+                        continue  # "Hidden" means not yet revealed; a corrected label should name a job
                     votes[vet[field]] += 1.0 / (1.0 + distance)
-                picked.append(max(votes, key=lambda role: (votes[role], role)))
+                picked.append(max(votes, key=lambda role: (votes[role], role)) if votes else player.get(field))
             roles = (picked[0], picked[1])
             if len(_ROLE_CACHE) >= _ROLE_CACHE_LIMIT:
                 _ROLE_CACHE.clear()
-            _ROLE_CACHE[(token, vector)] = roles
+            _ROLE_CACHE[(token, vector, fixing)] = roles
+        if player["id"] in flagged_ids:
+            player["primary_def_role"] = roles[1]
+            player["def_role_source"] = ROLE_SOURCE
+            continue
         player["primary_off_role"], player["primary_def_role"] = roles
         player["role_source"] = ROLE_SOURCE
     return len(targets)
+
+
+RIM_PROTECTOR_MIN_RIM_RATING = 60.0
+
+
+def implausible_rim_protector(player: Mapping[str, Any], values: Mapping[str, float]) -> bool:
+    """A non-centre labelled Rim Protector whose own rim-protection rating is below 60 (real centres run 50 to 98)."""
+    rim = values.get("rim_deterrence")
+    return (player.get("primary_def_role") == "Rim Protector" and rim is not None
+            and str(player.get("position") or "").upper() != "C" and float(rim) < RIM_PROTECTOR_MIN_RIM_RATING)
 
 
 def _scaled(values: list[float], mean: list[float], spread: list[float]) -> list[float]:
