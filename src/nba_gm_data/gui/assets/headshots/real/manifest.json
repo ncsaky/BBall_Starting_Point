@@ -2,6 +2,7 @@
  "coaches": {
   "brian keefe": {
    "author": "All-Pro Reels",
+   "background_removed": true,
    "crop": [
     227,
     0,
@@ -9,12 +10,13 @@
     671
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/brian-keefe.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/brian-keefe.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:2025_Washington_Wizards_Media_Day_10.jpg",
    "gender": "male",
    "licence": "CC BY-SA 4.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
    "name": "Brian Keefe",
+   "original_file": "/assets/headshots/real/coaches/brian-keefe.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Brian_Keefe",
@@ -23,6 +25,7 @@
    "team_id": "team_was"
   },
   "charles lee": {
+   "background_removed": true,
    "crop": [
     59,
     0,
@@ -30,9 +33,10 @@
     500
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/charles-lee.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/charles-lee.avif",
    "gender": "male",
    "name": "Charles Lee",
+   "original_file": "/assets/headshots/real/coaches/charles-lee.jpg",
    "rights": "reference_only_not_cleared",
    "source": "nbca_coach_page",
    "source_page": "https://nbacoaches.com/charles-lee-head-coach-bio/",
@@ -42,6 +46,7 @@
   },
   "chris finch": {
    "author": "Houston Roundball Review Media Group",
+   "background_removed": true,
    "crop": [
     0,
     0,
@@ -49,12 +54,13 @@
     1245
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/chris-finch.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/chris-finch.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:Chris_Finch_interview,_Dec_28_2024_(01).png",
    "gender": "male",
    "licence": "CC BY 3.0",
    "licence_url": "https://creativecommons.org/licenses/by/3.0",
    "name": "Chris Finch",
+   "original_file": "/assets/headshots/real/coaches/chris-finch.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Chris_Finch",
@@ -64,6 +70,7 @@
   },
   "darko rajakovic": {
    "author": "CLNS Media Press Room",
+   "background_removed": true,
    "crop": [
     195,
     0,
@@ -71,12 +78,13 @@
     1020
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/darko-rajakovic.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/darko-rajakovic.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:Darko_Rajakovi%C4%87_pregame_interview.png",
    "gender": "male",
    "licence": "CC BY 4.0",
    "licence_url": "https://creativecommons.org/licenses/by/4.0",
    "name": "Darko Rajakovic",
+   "original_file": "/assets/headshots/real/coaches/darko-rajakovic.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Darko_Rajakovi%C4%87",
@@ -85,6 +93,7 @@
    "team_id": "team_tor"
   },
   "david adelman": {
+   "background_removed": true,
    "crop": [
     98,
     0,
@@ -92,9 +101,10 @@
     500
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/david-adelman.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/david-adelman.avif",
    "gender": "male",
    "name": "David Adelman",
+   "original_file": "/assets/headshots/real/coaches/david-adelman.jpg",
    "rights": "reference_only_not_cleared",
    "source": "nbca_coach_page",
    "source_page": "https://nbacoaches.com/david-adelman/",
@@ -104,6 +114,7 @@
   },
   "doug christie": {
    "author": "MavsFan28",
+   "background_removed": true,
    "crop": [
     0,
     0,
@@ -111,12 +122,13 @@
     300
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/doug-christie.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/doug-christie.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:Doug_Christie_cropped.jpg",
    "gender": "male",
    "licence": "CC BY-SA 4.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
    "name": "Doug Christie",
+   "original_file": "/assets/headshots/real/coaches/doug-christie.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Doug_Christie",
@@ -126,6 +138,7 @@
   },
   "dusty may": {
    "author": "TonyTheTiger",
+   "background_removed": true,
    "crop": [
     169,
     13,
@@ -133,12 +146,13 @@
     762
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/dusty-may.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/dusty-may.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:20260211_Dusty_May_crop_01.jpg",
    "gender": "male",
    "licence": "CC0",
    "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
    "name": "Dusty May",
+   "original_file": "/assets/headshots/real/coaches/dusty-may.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Dusty_May",
@@ -148,6 +162,7 @@
   },
   "erik spoelstra": {
    "author": "Erik Drost",
+   "background_removed": true,
    "crop": [
     0,
     116,
@@ -155,12 +170,13 @@
     1280
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/erik-spoelstra.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/erik-spoelstra.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:Erik_Spoelstra_2022_(cropped).jpg",
    "gender": "male",
    "licence": "CC BY 2.0",
    "licence_url": "https://creativecommons.org/licenses/by/2.0",
    "name": "Erik Spoelstra",
+   "original_file": "/assets/headshots/real/coaches/erik-spoelstra.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Erik_Spoelstra",
@@ -170,6 +186,7 @@
   },
   "ime udoka": {
    "author": "All-Pro Reels",
+   "background_removed": true,
    "crop": [
     137,
     0,
@@ -177,12 +194,13 @@
     941
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/ime-udoka.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/ime-udoka.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:ImeUdoka2022.jpg",
    "gender": "male",
    "licence": "CC BY-SA 2.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
    "name": "Ime Udoka",
+   "original_file": "/assets/headshots/real/coaches/ime-udoka.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Ime_Udoka",
@@ -191,6 +209,7 @@
    "team_id": "team_hou"
   },
   "jamahl mosley": {
+   "background_removed": true,
    "crop": [
     59,
     0,
@@ -198,9 +217,10 @@
     500
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/jamahl-mosley.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/jamahl-mosley.avif",
    "gender": "male",
    "name": "Jamahl Mosley",
+   "original_file": "/assets/headshots/real/coaches/jamahl-mosley.jpg",
    "rights": "reference_only_not_cleared",
    "source": "nbca_coach_page",
    "source_page": "https://nbacoaches.com/jamahl-mosley/",
@@ -210,6 +230,7 @@
   },
   "jb bickerstaff": {
    "author": "Erik Drost",
+   "background_removed": true,
    "crop": [
     76,
     0,
@@ -217,12 +238,13 @@
     1025
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/jb-bickerstaff.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/jb-bickerstaff.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:J.B._Bickerstaff_(cropped).jpg",
    "gender": "male",
    "licence": "CC BY 2.0",
    "licence_url": "https://creativecommons.org/licenses/by/2.0",
    "name": "J.B. Bickerstaff",
+   "original_file": "/assets/headshots/real/coaches/jb-bickerstaff.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/J._B._Bickerstaff",
@@ -232,6 +254,7 @@
   },
   "jj redick": {
    "author": "Keith Allison",
+   "background_removed": true,
    "crop": [
     157,
     30,
@@ -239,12 +262,13 @@
     462
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/jj-redick.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/jj-redick.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:Tomas_Satoransky,_JJ_Redick_(cropped).jpg",
    "gender": "male",
    "licence": "CC BY-SA 2.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
    "name": "JJ Redick",
+   "original_file": "/assets/headshots/real/coaches/jj-redick.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/JJ_Redick",
@@ -254,6 +278,7 @@
   },
   "joe mazzulla": {
    "author": "Hameltion",
+   "background_removed": true,
    "crop": [
     0,
     0,
@@ -261,12 +286,13 @@
     1222
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/joe-mazzulla.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/joe-mazzulla.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:Celtics_at_Wizards_2024-12-046_(cropped)_(cropped).jpg",
    "gender": "male",
    "licence": "CC BY-SA 4.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
    "name": "Joe Mazzulla",
+   "original_file": "/assets/headshots/real/coaches/joe-mazzulla.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Joe_Mazzulla",
@@ -275,6 +301,7 @@
    "team_id": "team_bos"
   },
   "jordan ott": {
+   "background_removed": true,
    "crop": [
     566,
     0,
@@ -282,9 +309,10 @@
     1916
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/jordan-ott.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/jordan-ott.avif",
    "gender": "male",
    "name": "Jordan Ott",
+   "original_file": "/assets/headshots/real/coaches/jordan-ott.jpg",
    "rights": "reference_only_not_cleared",
    "source": "nbca_coach_page",
    "source_page": "https://nbacoaches.com/jordan-ott/",
@@ -294,6 +322,7 @@
   },
   "jordi fernandez": {
    "author": "Sandro Halank, Wikimedia Commons",
+   "background_removed": true,
    "crop": [
     0,
     0,
@@ -301,12 +330,13 @@
     1280
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/jordi-fernandez.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/jordi-fernandez.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:2023-08-09_Deutschland_gegen_Kanada_(Basketball-L%C3%A4nderspiel)_by_Sandro_Halank%E2%80%93161.jpg",
    "gender": "male",
    "licence": "CC BY-SA 4.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
    "name": "Jordi Fernandez",
+   "original_file": "/assets/headshots/real/coaches/jordi-fernandez.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Jordi_Fern%C3%A1ndez",
@@ -315,6 +345,7 @@
    "team_id": "team_bkn"
   },
   "kenny atkinson": {
+   "background_removed": true,
    "crop": [
     60,
     0,
@@ -322,9 +353,10 @@
     500
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/kenny-atkinson.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/kenny-atkinson.avif",
    "gender": "male",
    "name": "Kenny Atkinson",
+   "original_file": "/assets/headshots/real/coaches/kenny-atkinson.jpg",
    "rights": "reference_only_not_cleared",
    "source": "nbca_coach_page",
    "source_page": "https://nbacoaches.com/kenny-atkinson/",
@@ -334,6 +366,7 @@
   },
   "mark daigneault": {
    "author": "Thunder Heads",
+   "background_removed": true,
    "crop": [
     0,
     0,
@@ -341,12 +374,13 @@
     1280
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/mark-daigneault.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/mark-daigneault.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:Mark_Daigneault.png",
    "gender": "male",
    "licence": "CC BY 3.0",
    "licence_url": "https://creativecommons.org/licenses/by/3.0",
    "name": "Mark Daigneault",
+   "original_file": "/assets/headshots/real/coaches/mark-daigneault.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Mark_Daigneault",
@@ -356,6 +390,7 @@
   },
   "micah nori": {
    "author": "All-Pro Reels",
+   "background_removed": true,
    "crop": [
     0,
     30,
@@ -363,12 +398,13 @@
     429
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/micah-nori.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/micah-nori.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:Micah_Nori_(51733687822)_(cropped).jpg",
    "gender": "male",
    "licence": "CC BY-SA 2.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
    "name": "Micah Nori",
+   "original_file": "/assets/headshots/real/coaches/micah-nori.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Micah_Nori",
@@ -378,6 +414,7 @@
   },
   "mike brown": {
    "author": "Mike Brown NBA.jpg: Keith Allison from Baltimore, USA\nderivative work: Chris! my talk",
+   "background_removed": true,
    "crop": [
     212,
     0,
@@ -385,12 +422,13 @@
     794
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/mike-brown.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/mike-brown.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:Mike_Brown_NBA_cropped.jpg",
    "gender": "male",
    "licence": "CC BY-SA 2.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
    "name": "Mike Brown",
+   "original_file": "/assets/headshots/real/coaches/mike-brown.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Mike_Brown_(basketball%2C_born_1970)",
@@ -400,6 +438,7 @@
   },
   "mitch johnson": {
    "author": "CLNS Media Press Room",
+   "background_removed": true,
    "crop": [
     17,
     0,
@@ -407,12 +446,13 @@
     1258
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/mitch-johnson.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/mitch-johnson.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:Mitch_Johnson_(cropped).png",
    "gender": "male",
    "licence": "CC BY 4.0",
    "licence_url": "https://creativecommons.org/licenses/by/4.0",
    "name": "Mitch Johnson",
+   "original_file": "/assets/headshots/real/coaches/mitch-johnson.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Mitch_Johnson",
@@ -421,6 +461,7 @@
    "team_id": "team_sas"
   },
   "nick nurse": {
+   "background_removed": true,
    "crop": [
     55,
     0,
@@ -428,9 +469,10 @@
     500
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/nick-nurse.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/nick-nurse.avif",
    "gender": "male",
    "name": "Nick Nurse",
+   "original_file": "/assets/headshots/real/coaches/nick-nurse.jpg",
    "rights": "reference_only_not_cleared",
    "source": "nbca_coach_page",
    "source_page": "https://nbacoaches.com/nick-nurse/",
@@ -440,6 +482,7 @@
   },
   "quin snyder": {
    "author": "Floridagal17",
+   "background_removed": true,
    "crop": [
     131,
     93,
@@ -447,12 +490,13 @@
     795
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/quin-snyder.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/quin-snyder.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:Head_Coach_Quin_Snyder.jpg",
    "gender": "male",
    "licence": "CC0",
    "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
    "name": "Quin Snyder",
+   "original_file": "/assets/headshots/real/coaches/quin-snyder.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Quin_Snyder",
@@ -462,6 +506,7 @@
   },
   "rick carlisle": {
    "author": "City of Indianapolis | Mayor's Office",
+   "background_removed": true,
    "crop": [
     0,
     0,
@@ -469,12 +514,13 @@
     1280
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/rick-carlisle.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/rick-carlisle.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:Rick_Carlisle_OPHS_Drive_and_Dish_Presser_2023-11-15_(cropped2).jpg",
    "gender": "male",
    "licence": "Public domain",
    "licence_url": null,
    "name": "Rick Carlisle",
+   "original_file": "/assets/headshots/real/coaches/rick-carlisle.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Rick_Carlisle",
@@ -483,6 +529,7 @@
    "team_id": "team_ind"
   },
   "sean sweeney": {
+   "background_removed": true,
    "crop": [
     112,
     0,
@@ -490,9 +537,10 @@
     500
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/sean-sweeney.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/sean-sweeney.avif",
    "gender": "male",
    "name": "Sean Sweeney",
+   "original_file": "/assets/headshots/real/coaches/sean-sweeney.jpg",
    "rights": "reference_only_not_cleared",
    "source": "nbca_coach_page",
    "source_page": "https://nbacoaches.com/sean-sweeney/",
@@ -502,6 +550,7 @@
   },
   "steve kerr": {
    "author": "The White House",
+   "background_removed": true,
    "crop": [
     0,
     0,
@@ -509,12 +558,13 @@
     1280
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/steve-kerr.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/steve-kerr.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:Joe_Biden_Steph_Curry_Steve_Kerr_P20230117AS-1347_(cropped)_(cropped).jpg",
    "gender": "male",
    "licence": "Public domain",
    "licence_url": null,
    "name": "Steve Kerr",
+   "original_file": "/assets/headshots/real/coaches/steve-kerr.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Steve_Kerr",
@@ -523,6 +573,7 @@
    "team_id": "team_gsw"
   },
   "taylor jenkins": {
+   "background_removed": true,
    "crop": [
     95,
     0,
@@ -530,9 +581,10 @@
     600
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/taylor-jenkins.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/taylor-jenkins.avif",
    "gender": "male",
    "name": "Taylor Jenkins",
+   "original_file": "/assets/headshots/real/coaches/taylor-jenkins.jpg",
    "rights": "reference_only_not_cleared",
    "source": "nbca_coach_page",
    "source_page": "https://nbacoaches.com/taylor-jenkins/",
@@ -542,6 +594,7 @@
   },
   "tiago splitter": {
    "author": "Sandro Halank, Wikimedia Commons",
+   "background_removed": true,
    "crop": [
     0,
     0,
@@ -549,12 +602,13 @@
     1280
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/tiago-splitter.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/tiago-splitter.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:2024-10-29_ALBA_Berlin_gegen_Paris_Basketball_(EuroLeague_2024-25)_by_Sandro_Halank%E2%80%93132.jpg",
    "gender": "male",
    "licence": "CC BY-SA 4.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
    "name": "Tiago Splitter",
+   "original_file": "/assets/headshots/real/coaches/tiago-splitter.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Tiago_Splitter",
@@ -564,6 +618,7 @@
   },
   "tuomas iisalo": {
    "author": "Steffen Prößdorf",
+   "background_removed": true,
    "crop": [
     149,
     8,
@@ -571,12 +626,13 @@
     1002
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/tuomas-iisalo.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/tuomas-iisalo.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:2019-10-26_Basketball,_easyCredit_Basketball-Bundesliga,_Syntainics_MBC_(Mitteldeutscher_BC)_-_Hakro_Merlins_Crailsheim_1DX_2926_by_Stepro.jpg",
    "gender": "male",
    "licence": "CC BY-SA 4.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
    "name": "Tuomas Iisalo",
+   "original_file": "/assets/headshots/real/coaches/tuomas-iisalo.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Tuomas_Iisalo",
@@ -586,6 +642,7 @@
   },
   "tyronn lue": {
    "author": "All-Pro Reels",
+   "background_removed": true,
    "crop": [
     166,
     0,
@@ -593,12 +650,13 @@
     823
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/tyronn-lue.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/tyronn-lue.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:Ty_Lue_Sideline_2022_(cropped).jpg",
    "gender": "male",
    "licence": "CC BY-SA 2.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/2.0",
    "name": "Tyronn Lue",
+   "original_file": "/assets/headshots/real/coaches/tyronn-lue.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Tyronn_Lue",
@@ -608,6 +666,7 @@
   },
   "will hardy": {
    "author": "Gabbystockard",
+   "background_removed": true,
    "crop": [
     13,
     0,
@@ -615,12 +674,13 @@
     942
    ],
    "fetched": "2026-11-21",
-   "file": "/assets/headshots/real/coaches/will-hardy.jpg",
+   "file": "/assets/headshots/real/coaches/cutout/will-hardy.avif",
    "file_page": "https://commons.wikimedia.org/wiki/File:WillHardy_2023_(cropped).jpg",
    "gender": "male",
    "licence": "CC BY-SA 4.0",
    "licence_url": "https://creativecommons.org/licenses/by-sa/4.0",
    "name": "Will Hardy",
+   "original_file": "/assets/headshots/real/coaches/will-hardy.jpg",
    "rights": "free_licence_wikimedia_commons",
    "source": "wikipedia_lead_image",
    "source_page": "https://en.wikipedia.org/wiki/Will_Hardy",
