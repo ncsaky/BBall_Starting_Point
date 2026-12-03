@@ -15,6 +15,6 @@ worktree, cut from `9b5cca34`. The coordinator reviews, runs tests and merges.
 | Low: arena banners aligned mostly right so the left control pane does not cover them | NEW-SAVE-1202 |
 | Mid: no career playoff stats on player cards | CARD-LEVERAGE-1202 |
 | Mid: the leverage bar in contract talks still is not clear | CARD-LEVERAGE-1202 |
-| Mid: compare feature "needs to be done right" | **asked the user what is wrong with it** |
+| Mid: compare feature "needs to be done right" | COMPARE-PICK-1203 (user: "you don't get to choose who to compare with") |
 | Mid: bug: sim popup "GSW willing to move Gui Santos", Stop opens an empty trade-offers window | CARD-LEVERAGE-1202 (bug) |
 | Low: award races replace preseason leaders after the first games; preseason ranking should fade out slower | MISSED-GAMES-1202 (award races) |
