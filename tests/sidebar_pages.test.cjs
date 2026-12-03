@@ -228,16 +228,17 @@ test('the sidebar carries the phase and the to-do list; Home lands first, and st
   assert.match(read('assets-desktop.js'), /phaseCommands:\(window\.CardPages\?\.enabled\?\.\(\) && window\.GameProgress\?\.dockMarkup\(\)\) \|\| clipboardPhaseCommands\(\)/);
 });
 
-test('the welcome is four screens, skippable, remembered, and goes before the Preseason Outlook', () => {
+test('the Welcome is a slideshow opened by itself on a new save, the outlook follows it, then the Quick tour', () => {
   const app = require('./app_source.cjs')();
-  const steps = app.slice(app.indexOf('const FIRST_RUN_STEPS = ['), app.indexOf('];', app.indexOf('const FIRST_RUN_STEPS = [')));
-  assert.equal((steps.match(/\{title:/g) || []).length, 4);
-  assert.match(app, /const tutorialSteps = \(\) => \(firstRunLayout\(\) \? FIRST_RUN_STEPS : GAME_TUTORIAL_STEPS\);/);
-  assert.match(app, /class="first-run-skip" data-tutorial-action="skip">Skip</);
-  assert.match(app, /if \(firstRunDue\(\)\) return;/);
-  assert.match(app, /els\.gameTutorial\.classList\.remove\("is-first-run"\);[\s\S]*?maybeOpenSeasonSlideshow\(\);/);
-  assert.doesNotMatch(app, /PAGES_TUTORIAL_STEPS/);
-  for (const id of ['minutes', 'signals', 'development', 'staff', 'week', 'efficiency']) assert.match(app.slice(app.indexOf('const PAGE_SECTION_TIPS'), app.indexOf('function firstRunTeamSlide')), new RegExp(`\\b${id}: "`), `the ${id} tip is kept behind its i mark`);
+  const onboarding = read('app-onboarding.js');
+  assert.match(onboarding, /const TOUR_STEPS = \[/);
+  assert.equal((onboarding.slice(onboarding.indexOf('const TOUR_STEPS'), onboarding.indexOf('];', onboarding.indexOf('const TOUR_STEPS'))).match(/\{title:/g) || []).length, 6);
+  assert.match(app, /const tutorialSteps = \(\) => \(firstRunLayout\(\) \? TOUR_STEPS : GAME_TUTORIAL_STEPS\);/);
+  assert.match(app, /if \(welcomeDue\(\)\) return;/, 'the outlook waits for the Welcome');
+  assert.match(app, /guideMarkNewSave\(state\.currentSave\)/, 'a new save asks for its Welcome');
+  assert.match(onboarding, /if \(welcomeDue\(\)\) \{ openWelcome\(\{auto: true\}\)/);
+  assert.doesNotMatch(app, /FIRST_RUN_STEPS|renderFirstRun|TUTORIAL_COMPLETED_KEY|queueFirstRunTutorial|PAGES_TUTORIAL_STEPS/);
+  for (const id of ['minutes', 'signals', 'development', 'staff', 'week', 'efficiency']) assert.match(app.slice(app.indexOf('const PAGE_SECTION_TIPS'), app.indexOf('function firstRunLayout')), new RegExp(`\\b${id}: "`), `the ${id} tip is kept behind its i mark`);
   assert.match(read('card-pages.js'), /PAGE_SECTION_TIPS\[item\.id\]/);
 });
 

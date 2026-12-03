@@ -110,7 +110,6 @@ const state = {
 
 const els = {};
 const LAST_SAVE_KEY = "nbaGmLastSave";
-const TUTORIAL_COMPLETED_KEY = "nbaGmFirstRunTutorialCompleted";
 const DASHBOARD_EXPERIENCE_KEY = "nbaGmDashboardExperience";
 const MULTIPLAYER_SESSION_KEY = "nbaGmMultiplayerSession";
 const BOARD_THEME_KEY = "nbaGmBoardTheme";
@@ -278,6 +277,8 @@ function gameCommands() {
     {label:"Free agents", keys:"g a", run:navigate("freeagents"), available:() => ready() && dashboardPhaseKind() !== "fantasy_draft"},
     {label:"Standings", keys:"g l", run:openStandingsModal, available:() => ready() && Boolean(state.data.dashboardStandings)},
     {label:"Settings", keys:"g ,", run:openSettingsModal, available:ready},
+    {label:"Welcome slideshow", run:() => openWelcome().catch(error => showToast(error.message || "Could not open the Welcome.", true)), available:ready},
+    {label:"Quick tour", run:() => { closeAllModals(); startGameTutorial(true); }, available:ready},
     {label:"Year-end recap", run:() => openLatestSeasonSlideshow("recap"), available:() => ready() && seasonSlideshowsAvailable().some(row => row.kind === "recap")},
     {label:"Preseason outlook", run:() => openLatestSeasonSlideshow("outlook"), available:() => ready() && seasonSlideshowsAvailable().some(row => row.kind === "outlook")},
     {label:dashboardPhaseKind() === "playoffs" ? "One game per series" : "Next event / one pick", keys:"s e", run:click('[data-advance="next-event"], [data-advance="next-game"], #fantasySimOne, #draftSimCurrent, #faAdvanceDay, #reSignAdvanceDay'), available:available('[data-advance="next-event"], [data-advance="next-game"], #fantasySimOne, #draftSimCurrent, #faAdvanceDay, #reSignAdvanceDay')},
@@ -411,6 +412,7 @@ function wireEvents() {
     state.modal = null;
     renderModal();
     if (window.SeasonSlideshow?.isOpen()) window.SeasonSlideshow.close();   // opened from the sidebar over another slideshow
+    if (button.dataset.seasonSlideshow === "welcome") { openWelcome().catch((error) => showToast(error.message || "Could not open the Welcome.", true)); return; }
     openSeasonSlideshow(button.dataset.seasonSlideshow, button.dataset.season).catch((error) => showToast(error.message || "Could not open the slideshow.", true));
   });
   document.addEventListener("click", blockGameTutorialBackgroundEvent, true);
@@ -984,6 +986,7 @@ async function createSave() {
   }
   state.currentSave = result.save_path;
   localStorage.setItem(LAST_SAVE_KEY, state.currentSave);
+  guideMarkNewSave(state.currentSave);   // its Welcome opens by itself, once
   state.view = "dashboard";
   state.dashboardTeam = "";
   els.saveName.value = "";
@@ -1181,7 +1184,7 @@ async function refreshHome() {
     render();
     maybeCelebrateChampion();
     maybeOpenSeasonSlideshow();
-    queueFirstRunTutorial();
+    queueOnboarding();
     globalThis.LotteryEvent?.maybeOpen();   // LOTTERY-EVENT: a lottery still waiting opens when the save loads
     if(typeof maybeShowWantReminder==='function')maybeShowWantReminder();
   }

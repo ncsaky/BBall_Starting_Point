@@ -100,9 +100,9 @@ test('a due slideshow opens once: it is marked seen as it opens, after the champ
   assert.match(app, /if \(shown && auto\) \{[\s\S]*?action\("season_slideshow_seen"/);
   assert.match(app, /if \(auto\) \{ state\.seasonSlideshowAutoKeys\?\.delete/);
   assert.match(app, /if \(state\.modal \|\| state\.tutorial \|\| state\.simulationRunning \|\| state\.hydrating \|\| state\.multiplayer\?\.session\) return;/);
-  assert.match(app, /maybeCelebrateChampion\(\);\s*maybeOpenSeasonSlideshow\(\);\s*queueFirstRunTutorial\(\);/);
+  assert.match(app, /maybeCelebrateChampion\(\);\s*maybeOpenSeasonSlideshow\(\);\s*queueOnboarding\(\);/);
   assert.match(app, /if \(!state\.modal\) maybeOpenSeasonSlideshow\(\);/);
-  assert.match(app, /if \(state\.slideshowOpening \|\| window\.SeasonSlideshow\?\.isOpen\(\)\) return;/);
+  assert.match(app, /state\.slideshowOpening \|\| state\.hydrating[\s\S]*?globalThis\.SeasonSlideshow\?\.isOpen\(\)/, 'the tour and the Welcome wait for an open slideshow');
   assert.match(app, /data-season-slideshow=/);
   assert.match(app, /label:"Year-end recap"/);
 });

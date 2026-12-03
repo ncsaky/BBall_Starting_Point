@@ -42,7 +42,7 @@ test('the dashboard Settings dialog exposes a working replay control', () => {
   vm.createContext(scope);
   vm.runInContext(functionSource('openSettingsModal', 'openExtensionNegotiation'), scope);
   scope.openSettingsModal();
-  assert.match(scope.state.modal.body, /data-replay-tutorial>Replay Tutorial/);
+  assert.match(scope.state.modal.body, /data-replay-tutorial>Quick tour/);
   assert.match(scope.state.modal.body, /type="range" min="10" max="100" step="5" value="60" data-card-transparency/);
   assert.match(app, /querySelector\("\[data-replay-tutorial\]"\)[\s\S]*?state\.modal = null;[\s\S]*?renderModal\(\);[\s\S]*?startGameTutorial\(true\)/);
 });
