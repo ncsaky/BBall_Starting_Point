@@ -121,6 +121,7 @@
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.("button, [role=button]");
     if (!button || button.disabled) return;
+    if (button.closest(".is-docked") && button.dataset.dock != null) return;   // a talk's hidden copy, pressed from the action area (talk-dock.js), which already clicked
     if (button.matches(".progress-go:not(.is-blocked), .pages-next:not(.pages-step), .progress-more[data-advance]")) play("continue");
     else play("click");
   }, true);
