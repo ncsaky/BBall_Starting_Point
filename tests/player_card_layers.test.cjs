@@ -101,3 +101,42 @@ test('the Health table lists every body part the figure draws, so quads are in b
   assert.match(src, /const drawn = new Set\(\[\.\.\.Object\.keys\(INJURY_BODY_SPOTS_REAL\.front\), \.\.\.Object\.keys\(INJURY_BODY_SPOTS_REAL\.back\)\]\)/);
   assert.ok(!/\.slice\(0, 8\);\n\s*const scale/.test(src), 'no top-eight cut');
 });
+
+// CARD-SMALL-1203: categories are dropdowns; the header shows the game's own rating of that name only.
+test('rating categories fold: header button, game rating only where one exists, every rating still in the page', () => {
+  const c = runtime();
+  const ratings = { shooting: 49.6, passing: 82.5, defense: 82.1, rebounding: 71.2, creation: 67.7, rim_pressure: 76.7 };
+  const html = c.inputsProfilePage(profile, undefined, ratings);
+  assert.ok(/<h4 class="pc4-gh" role="button" tabindex="0" data-pc4-group="Shooting" aria-expanded="true">/.test(html));
+  assert.ok(/data-pc4-group="Shooting"[^>]*>[\s\S]*?<strong class="pc4-gv"[^>]*>50<\/strong>/.test(html), 'Shooting shows the game rating, rounded');
+  assert.ok(/data-pc4-group="Passing"[\s\S]*?<strong class="pc4-gv"[^>]*>83<\/strong>/.test(html));
+  assert.ok(!/data-pc4-group="Choices and style"[^>]*>[^<]*<span class="pc4-gn">[^<]*<\/span><strong/.test(html), 'no number where the game has none');
+  const noRating = c.inputsProfilePage(profile);
+  assert.ok(!noRating.includes('pc4-gv'), 'no rating, no number: never an invented average');
+  for (const text of ['Catch-and-shoot', 'Pull-up', 'Shot hunting', 'Shot mix']) assert.ok(html.includes(text), `${text} still reachable`);
+});
+
+test('folded categories keep their rows in the page, marked closed, and the choice is remembered', () => {
+  const c = runtime();
+  c.state = { pc4Closed: ['Shooting'] };
+  const html = c.inputsProfilePage(profile);
+  assert.ok(/class="pc4-group is-closed"><h4 class="pc4-gh"[^>]*data-pc4-group="Shooting" aria-expanded="false"/.test(html));
+  assert.ok(html.includes('Catch-and-shoot'), 'rows stay in the markup');
+  assert.ok(!/is-closed"><h4[^>]*data-pc4-group="Passing"/.test(html), 'other categories stay open');
+  const css = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/player-card-layers.css'), 'utf8');
+  assert.match(css, /\.pc4-group\.is-closed > :not\(h4\.pc4-gh\) \{ display: none !important; \}/);
+  const card = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/app-player-card.js'), 'utf8');
+  assert.match(card, /state\.pc4Closed=\[\.\.\.closed\]/);
+});
+
+test('header buttons (Back to Trade Builder, Call team) get their own line under the ratings, not row 1', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/player-page.css'), 'utf8');
+  assert.match(css, /\.player-page-identity > \.player-page-return,\n[^{]*\.player-page-identity > \.tt-call-open \{ grid-column: 1 \/ -1 !important; grid-row: 3 !important;/);
+});
+
+test('the To do list has no Minutes row; Minutes is a Home tab only', () => {
+  const progress = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/progress.js'), 'utf8');
+  assert.ok(!/add\([^)]*"Minutes"/.test(progress));
+  const pages = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/card-pages.js'), 'utf8');
+  assert.match(pages, /\{id: "minutes", group: "home", label: "Minutes"/);
+});

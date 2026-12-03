@@ -140,6 +140,15 @@ class RealPhotoManifestTests(unittest.TestCase):
         cls.manifest = json.loads((REAL / "manifest.json").read_text())
         cls.prospects = json.loads((ROOT / "data" / "canonical" / "real_prospects.json").read_text())["prospects"]
 
+    def test_every_head_coach_photo_is_a_cutout_with_the_original_and_credits_kept(self):
+        # CARD-SMALL-1203: background removed (transparent AVIF, scripts/cutout_headshots.swift) like the player headshots.
+        for row in self.manifest["coaches"].values():
+            with self.subTest(name=row["name"]):
+                self.assertTrue(row["file"].endswith(".avif") and "/coaches/cutout/" in row["file"])
+                self.assertTrue(row.get("background_removed"))
+                self.assertTrue((GUI / row["original_file"].lstrip("/")).exists())
+                self.assertTrue(row.get("source_page"))
+
     def test_every_real_photo_has_a_source_a_date_and_a_file(self):
         rows = [*self.manifest["coaches"].values(), *self.manifest["prospects"].values()]
         photos = [row for row in rows if row["status"] == "real_photo"]

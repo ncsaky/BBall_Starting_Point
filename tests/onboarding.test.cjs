@@ -1,0 +1,122 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+const gui = path.join(__dirname, '../src/nba_gm_data/gui');
+const source = fs.readFileSync(path.join(gui, 'app-onboarding.js'), 'utf8');
+
+// Runs app-onboarding.js in a bare context with a fake page, storage and state.
+function load({save = '/saves/a.json', tipsOff = false, modal = null} = {}) {
+  const store = new Map(tipsOff ? [['nbaGmTipsOff', '1']] : []);
+  const listeners = {};
+  const body = [];
+  const toasts = [];
+  const fakeDocument = {
+    addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); },
+    getElementById: (id) => body.find((el) => el.id === id) || null,
+    createElement: () => ({
+      id: '', className: '', innerHTML: '', attrs: {},
+      setAttribute(name, value) { this.attrs[name] = value; },
+      remove() { const i = body.indexOf(this); if (i >= 0) body.splice(i, 1); },
+    }),
+    body: {append: (el) => body.push(el)},
+    querySelector: () => null,
+  };
+  const context = {
+    state: {currentSave: save, view: 'dashboard', modal, home: {save: {phase: 'preseason', season: '2026-27'}}, data: {}},
+    localStorage: {getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k)},
+    document: fakeDocument, window: {setTimeout: (fn) => { fn(); return 1; }}, setTimeout, clearTimeout, JSON,
+    escapeHtml: (value) => String(value), showToast: (text) => toasts.push(text), globalThis: {}, userTeam: () => 'MIL',
+  };
+  vm.createContext(context);
+  vm.runInContext(`${source}\nglobalThis.__api = {guideRead, guideWrite, guideMarkNewSave, welcomeDue, outlookSlidesFor, maybeShowPageTip, hidePageTip, tipsOn, setTipsOn, resetPageTips, PAGE_TIPS, TOUR_STEPS};`, context);
+  return {api: context.globalThis.__api || vm.runInContext('globalThis.__api', context), context, body, store, listeners, toasts};
+}
+
+test('the Welcome is due once on a new save and never on an older one', () => {
+  const {api, context} = load();
+  assert.equal(api.welcomeDue(), false, 'a save that was not just created has no Welcome waiting');
+  api.guideMarkNewSave('/saves/new.json');
+  context.state.currentSave = '/saves/new.json';
+  assert.equal(api.welcomeDue(), true);
+  api.guideWrite({welcome: true, due: false});
+  assert.equal(api.welcomeDue(), false, 'seen once, it does not come back');
+  context.state.currentSave = '/saves/second-new.json';
+  assert.equal(api.welcomeDue(), false, 'seen state is per save: another save is its own');
+  api.guideMarkNewSave('/saves/second-new.json');
+  assert.equal(api.welcomeDue(), true, 'every new save gets its own Welcome');
+});
+
+test('the outlook drops the team slides only once this save had a Welcome that showed them', () => {
+  const {api, context} = load();
+  const slides = ['power', 'your_team', 'team_profile', 'contracts', 'storylines'].map((key) => ({key}));
+  assert.equal(api.outlookSlidesFor(slides).length, 5, 'an older save keeps its outlook as it was');
+  api.guideWrite({welcomeTeam: true});
+  assert.deepEqual(api.outlookSlidesFor(slides).map((s) => s.key), ['power', 'storylines']);
+  context.state.currentSave = '/saves/other.json';
+  assert.equal(api.outlookSlidesFor(slides).length, 5);
+});
+
+test('a page tip shows once per save, can be dismissed for good, and can be reset', () => {
+  const {api, body, context} = load();
+  api.maybeShowPageTip('trades');
+  assert.equal(body.length, 1);
+  assert.match(body[0].innerHTML, /Trade Finder suggests deals/);
+  assert.match(body[0].innerHTML, /data-page-tip="ok"/);
+  assert.match(body[0].innerHTML, /data-page-tip="off"/);
+  api.maybeShowPageTip('home');
+  assert.equal(body.length, 0, 'leaving the page removes the note; Home has none');
+  api.maybeShowPageTip('trades');
+  assert.equal(body.length, 0, 'already shown in this save');
+  context.state.currentSave = '/saves/other.json';
+  api.maybeShowPageTip('trades');
+  assert.equal(body.length, 1, 'another save shows it again');
+  api.setTipsOn(false);
+  assert.equal(body.length, 0, 'turning tips off removes the open note');
+  api.maybeShowPageTip('minutes');
+  assert.equal(body.length, 0, 'no tips while off');
+  api.resetPageTips();
+  assert.equal(api.tipsOn(), true, 'reset turns tips back on');
+  api.maybeShowPageTip('minutes');
+  assert.equal(body.length, 1);
+  api.guideWrite({tips: {}});
+  api.maybeShowPageTip('trades');
+  assert.equal(body.length, 1);
+});
+
+test('a tip waits for the Welcome and for open windows', () => {
+  const blocked = load({modal: {kind: 'dashboardSettings'}});
+  blocked.api.maybeShowPageTip('trades');
+  assert.equal(blocked.body.length, 0);
+  const fresh = load();
+  fresh.api.guideMarkNewSave('/saves/a.json');
+  fresh.api.maybeShowPageTip('trades');
+  assert.equal(fresh.body.length, 0, 'the Welcome comes first');
+  assert.equal(fresh.api.guideRead().tips, undefined, 'a tip that did not show is not marked seen');
+});
+
+test('tips cover Trades, Minutes, Free agency, Contracts and Draft; the tour has six short steps', () => {
+  const {api} = load();
+  for (const id of ['trades', 'minutes', 'free-agency', 'contracts', 'draft-room']) assert.ok(api.PAGE_TIPS[id], id);
+  assert.equal(api.TOUR_STEPS.length, 6);
+  for (const step of api.TOUR_STEPS) assert.ok(step.body.length < 130, `${step.title} stays short`);
+  for (const tip of Object.values(api.PAGE_TIPS)) assert.ok(tip.length < 130);
+});
+
+test('the Welcome, tour and tips can be reached again, and tips have a switch', () => {
+  const league = fs.readFileSync(path.join(gui, 'app-league-modals.js'), 'utf8');
+  assert.match(league, /data-welcome-open>Welcome/);
+  assert.match(league, /data-replay-tutorial>Quick tour/);
+  assert.match(league, /data-tips-choice/);
+  assert.match(league, /data-tips-reset>Show page tips again/);
+  assert.match(league, /data-season-slideshow="welcome"/, 'the Welcome is always the first entry in Slideshows');
+  const app = fs.readFileSync(path.join(gui, 'app.js'), 'utf8');
+  assert.match(app, /label:"Welcome slideshow"/);
+  assert.match(app, /label:"Quick tour"/);
+  const pages = fs.readFileSync(path.join(gui, 'card-pages.js'), 'utf8');
+  assert.match(pages, /slideshowsButton\.hidden = false/, 'the Slideshows button is always there');
+  const slideshow = fs.readFileSync(path.join(gui, 'season-slideshow.js'), 'utf8');
+  assert.match(slideshow, /welcome: "WELCOME"/);
+});

@@ -141,6 +141,21 @@ function renderModal() {
     els.modalRoot.querySelector("[data-report-issue]")?.addEventListener("click", openIssueReport);
     els.modalRoot.querySelector("[data-photo-credits]")?.addEventListener("click", openPhotoCreditsModal);
     els.modalRoot.querySelector("[data-return-save-selection]")?.addEventListener("click", returnToSaveSelection);
+    els.modalRoot.querySelector("[data-welcome-open]")?.addEventListener("click", () => {
+      state.modal = null;
+      renderModal();
+      openWelcome().catch(error => showToast(error.message || "Could not open the Welcome.", true));
+    });
+    els.modalRoot.querySelectorAll("[data-tips-choice]").forEach(button => button.addEventListener("click", () => {
+      const on = button.dataset.tipsChoice === "on";
+      button.parentElement.querySelectorAll("[data-tips-choice]").forEach(other => other.setAttribute("aria-pressed", String(other === button)));
+      setTipsOn(on);
+    }));
+    els.modalRoot.querySelector("[data-tips-reset]")?.addEventListener("click", () => {
+      resetPageTips();
+      els.modalRoot.querySelectorAll("[data-tips-choice]").forEach(other => other.setAttribute("aria-pressed", String(other.dataset.tipsChoice === "on")));
+      showToast("Page tips will show again the first time you open each page.");
+    });
     els.modalRoot.querySelector("[data-replay-tutorial]")?.addEventListener("click", () => {
       state.modal = null;
       renderModal();

@@ -130,11 +130,8 @@
     {id: "identity", group: "team", label: "Identity", layout: () => ({full: {fits: [1120, 640], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("identity", {title: "Heat Maps", fill: true, natural: "fit", size: [529, 370]})),
       colOf({basis: 340}, "signals", "morale"))})},
-    {id: "profile", group: "team", label: "Profile", layout: () => ({full: {fits: [1120, 640], roomy: [1500, 900]}, ...row(
-      colOf({fill: true},
-        rowOf({fill: true}, card("offense", {fill: true, natural: "fit", size: [291, 239]}), card("defense", {fill: true, natural: "fit", size: [291, 239]})),
-        rowOf({fill: true}, card("factors", {fill: true, natural: "fit", size: [360, 158]}))),
-      colOf({basis: 520}, card("efficiency", {fill: true, natural: "fit", size: [279, 312]})))})},
+    // Profile: one page read top to bottom (team-profile.js): who the team is, how it plays, its best and worst, its core, its weekly form.
+    {id: "profile", group: "team", label: "Profile", layout: () => ({full: {fits: [1180, 700], roomy: [1500, 900]}, ...row(card("team-profile", {bare: true, fill: true}))})},
 
     // Front office. Contracts: the table at full size (the draft assets live on the Draft tab; user, 2026-12-01); the payroll chart, enlarged in
     // its own proportions, down the right. Trades: the league's targets the height of the page, your block and what
@@ -294,9 +291,9 @@
     slideshowsButton.className = "pages-slideshows";
     slideshowsButton.dataset.pagesSlideshows = "";
     slideshowsButton.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8.4" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 14h6M8 11.4V14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>Slideshows</span>`;
-    slideshowsButton.hidden = true;
+    slideshowsButton.hidden = false;
     if (settings) settings.before(slideshowsButton); else actions?.append(slideshowsButton);
-    const syncSlideshowsButton = () => { slideshowsButton.hidden = !(typeof seasonSlideshowsAvailable === "function" && seasonSlideshowsAvailable().length); };
+    const syncSlideshowsButton = () => { slideshowsButton.hidden = false; };   // the Welcome is always in the list
     syncSlideshowsButton();
     if (settings) {
       settings.classList.add("pages-settings");

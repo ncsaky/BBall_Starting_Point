@@ -28,13 +28,13 @@ test('first-run tour explains the dashboard model and anchors to real windows', 
 });
 
 test('tour supports skip, arrow navigation, Escape, focus trapping, and blocks app actions', () => {
-  assert.match(app, /data-tutorial-action="skip">Skip tutorial/);
+  assert.match(app, /data-tutorial-action="skip">\$\{firstRunLayout\(\) \? "Skip" : "Skip tutorial"\}/);
   assert.match(app, /data-tutorial-action="previous"/);
   assert.match(app, /data-tutorial-action="next"/);
   assert.match(app, /event\.key === "Escape"[\s\S]*?finishGameTutorial\(\)/);
   assert.match(app, /document\.getElementById\("app"\)\.inert = true/);
   assert.match(app, /if \(state\.tutorial\) throw new Error\("Finish the tutorial before using game actions\."\)/);
-  assert.match(app, /localStorage\.setItem\(TUTORIAL_COMPLETED_KEY, "1"\)/);
+  assert.match(app, /guideWrite\(\{tour: true\}\)/);
 });
 
 test('tour has a replay entry, an accessible dialog, and the 2000s modal-card styling', () => {

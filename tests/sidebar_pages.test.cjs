@@ -27,7 +27,9 @@ test('every card the board can float has a page', () => {
   const ids = [...`${block('CARDS')}${block('ASSET_CARDS')}`.matchAll(/\["([a-z-]+)", "/g)].map((match) => match[1]);
   assert.ok(ids.length >= 26, 'the board card lists were found');
   const {pages} = load();
-  for (const id of ids) assert.ok(pages.PAGE_CARD_IDS.has(id), `${id} is on a page`);
+  // The four profile cards (radars, factors, weekly efficiency) are drawn inside the Profile page (team-profile.js).
+  const folded = new Set(['offense', 'defense', 'factors', 'efficiency']);
+  for (const id of ids) assert.ok(folded.has(id) || pages.PAGE_CARD_IDS.has(id), `${id} is on a page`);
   for (const id of ['phase-cutdown-decision', 'phase-set_roster-checklist', 'phase-playoffs-bracket', 'phase-draft-board', 'phase-free_agency-market', 'phase-fantasy_draft-board']) {
     assert.ok(pages.PAGE_CARD_IDS.has(id), `${id} is on a page`);
   }
@@ -228,16 +230,17 @@ test('the sidebar carries the phase and the to-do list; Home lands first, and st
   assert.match(read('assets-desktop.js'), /phaseCommands:\(window\.CardPages\?\.enabled\?\.\(\) && window\.GameProgress\?\.dockMarkup\(\)\) \|\| clipboardPhaseCommands\(\)/);
 });
 
-test('the welcome is four screens, skippable, remembered, and goes before the Preseason Outlook', () => {
+test('the Welcome is a slideshow opened by itself on a new save, the outlook follows it, then the Quick tour', () => {
   const app = require('./app_source.cjs')();
-  const steps = app.slice(app.indexOf('const FIRST_RUN_STEPS = ['), app.indexOf('];', app.indexOf('const FIRST_RUN_STEPS = [')));
-  assert.equal((steps.match(/\{title:/g) || []).length, 4);
-  assert.match(app, /const tutorialSteps = \(\) => \(firstRunLayout\(\) \? FIRST_RUN_STEPS : GAME_TUTORIAL_STEPS\);/);
-  assert.match(app, /class="first-run-skip" data-tutorial-action="skip">Skip</);
-  assert.match(app, /if \(firstRunDue\(\)\) return;/);
-  assert.match(app, /els\.gameTutorial\.classList\.remove\("is-first-run"\);[\s\S]*?maybeOpenSeasonSlideshow\(\);/);
-  assert.doesNotMatch(app, /PAGES_TUTORIAL_STEPS/);
-  for (const id of ['minutes', 'signals', 'development', 'staff', 'week', 'efficiency']) assert.match(app.slice(app.indexOf('const PAGE_SECTION_TIPS'), app.indexOf('function firstRunTeamSlide')), new RegExp(`\\b${id}: "`), `the ${id} tip is kept behind its i mark`);
+  const onboarding = read('app-onboarding.js');
+  assert.match(onboarding, /const TOUR_STEPS = \[/);
+  assert.equal((onboarding.slice(onboarding.indexOf('const TOUR_STEPS'), onboarding.indexOf('];', onboarding.indexOf('const TOUR_STEPS'))).match(/\{title:/g) || []).length, 6);
+  assert.match(app, /const tutorialSteps = \(\) => \(firstRunLayout\(\) \? TOUR_STEPS : GAME_TUTORIAL_STEPS\);/);
+  assert.match(app, /if \(welcomeDue\(\)\) return;/, 'the outlook waits for the Welcome');
+  assert.match(app, /guideMarkNewSave\(state\.currentSave\)/, 'a new save asks for its Welcome');
+  assert.match(onboarding, /if \(welcomeDue\(\)\) \{ openWelcome\(\{auto: true\}\)/);
+  assert.doesNotMatch(app, /FIRST_RUN_STEPS|renderFirstRun|TUTORIAL_COMPLETED_KEY|queueFirstRunTutorial|PAGES_TUTORIAL_STEPS/);
+  for (const id of ['minutes', 'signals', 'development', 'staff', 'week', 'efficiency']) assert.match(app.slice(app.indexOf('const PAGE_SECTION_TIPS'), app.indexOf('function firstRunLayout')), new RegExp(`\\b${id}: "`), `the ${id} tip is kept behind its i mark`);
   assert.match(read('card-pages.js'), /PAGE_SECTION_TIPS\[item\.id\]/);
 });
 
@@ -348,14 +351,15 @@ test('Standings, Schedule and Development are full-size tabs, each holding its o
 
 test('Staff, Identity and Profile are full-size tabs; the heat maps and charts keep their proportions', () => {
   const {pages} = load();
-  for (const [id, cards] of [['staff', ['staff']], ['identity', ['identity', 'signals', 'morale']], ['profile', ['offense', 'defense', 'factors', 'efficiency']]]) {
+  for (const [id, cards] of [['staff', ['staff']], ['identity', ['identity', 'signals', 'morale']], ['profile', ['team-profile']]]) {
     const layout = pages.PAGES.find((page) => page.id === id).layout({available: () => true});
     assert.ok(layout.full, `${id} is laid out at real sizes`);
     assert.deepEqual(Array.from(cardsOf(layout), (node) => node.id), cards);
   }
   const picture = (id, card) => cardsOf(pages.PAGES.find((page) => page.id === id).layout({available: () => true})).find((node) => node.id === card);
   assert.equal(picture('identity', 'identity').natural, 'fit');
-  for (const card of ['offense', 'defense', 'factors', 'efficiency']) assert.equal(picture('profile', card).natural, 'fit');
+  // The profile is one page of its own drawing (team-profile.js), not a set of picture cards.
+  assert.equal(picture('profile', 'team-profile').natural, undefined);
 });
 
 test('Draft, News and Awards are full-size tabs; the pictures keep their proportions', () => {
