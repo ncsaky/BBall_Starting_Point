@@ -177,3 +177,51 @@ test('sim notices and the recap stay clickable while a sim holds the other contr
   assert.match(css, /body\.season-slideshow-open \.sim-notices \{ display: none/);
   assert.doesNotMatch(css, /font-style:\s*italic/);
 });
+
+// CARD-LEVERAGE-1202: "Stop and look" on a "would move" talk notice used to open the inbox from its pre-sim copy, which
+// was empty. It now reads the inbox fresh, opens on the talk's own card, and never opens an empty window.
+function lookSetup(inbox) {
+  const calls = {opened: 0, toasts: [], fetched: 0, closed: 0};
+  const extra = {
+    action: async () => { calls.fetched += 1; return inbox; }, savePayload: () => ({}),
+    openTradeOffersModal: async () => { calls.opened += 1; }, closeAllModals: () => { calls.closed += 1; },
+    showToast: (text) => calls.toasts.push(text),
+  };
+  const w = watch(extra);
+  w.state.simulationRunning = false;
+  w.state.data.dashboardOffers = {offers: [], offer_count: 0};   // the stale copy from before the sim
+  return {...w, calls};
+}
+const talkNotice = {id: 'talk1', team_id: 'team_bos', talk: 'sell', player: 'Gui Santos'};
+
+test('a "would move" talk opens the inbox, read fresh, even though the pre-sim copy was empty', async () => {
+  const {context, state, calls} = lookSetup({offer_count: 1, offers: [{proposal: {id: 'talk1'}, talk: {stage: 'opener'}}]});
+  context.showSimOfferNotices([talkNotice]);
+  await context.openSimOffers(talkNotice);
+  assert.equal(calls.fetched, 1);
+  assert.equal(calls.opened, 1);
+  assert.deepEqual(calls.toasts, []);
+  assert.equal(state.data.dashboardOffers.offers.length, 1);
+});
+
+test('a talk or offer that is gone says so and opens no empty window', async () => {
+  const {context, calls} = lookSetup({offer_count: 0, offers: []});
+  context.showSimOfferNotices([talkNotice, {id: 'o9', team_id: 'team_bos', gets: [], gives: []}]);
+  await context.openSimOffers(talkNotice);
+  assert.equal(calls.opened, 0);
+  assert.match(calls.toasts[0], /BOS has closed that conversation/);
+  await context.openSimOffers({id: 'o9', team_id: 'team_bos'});
+  assert.equal(calls.opened, 0);
+  assert.match(calls.toasts[1], /BOS withdrew that offer/);
+});
+
+test('stopping the sim from a talk notice opens that talk once the sim ends', async () => {
+  const {context, state, calls} = lookSetup({offer_count: 2, offers: [{proposal: {id: 'o1'}}, {proposal: {id: 'talk1'}, talk: {}}]});
+  state.simulationRunning = true;
+  context.showSimOfferNotices([talkNotice]);
+  context.onSimNoticeClick({target: {closest: (s) => (s === '[data-sim-offer-look]' ? {dataset: {index: '0'}} : null)}});
+  state.simulationRunning = false;
+  await context.simWatchEnded();
+  assert.equal(calls.opened, 1);
+  assert.deepEqual(calls.toasts, []);
+});

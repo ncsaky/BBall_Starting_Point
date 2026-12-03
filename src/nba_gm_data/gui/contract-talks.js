@@ -334,7 +334,7 @@
   function geometry(talks) {
     const d = domain(talks), g = {};
     g.bandL = d.at(talks.range.low) * 100; g.bandW = (d.at(talks.range.high) - d.at(talks.range.low)) * 100;
-    g.leverage = talks.leverage * 100; g.mood = talks.mood;
+    g.leverage = talks.leverage * 100; g.levFrom = Math.min(50, g.leverage); g.levW = Math.abs(g.leverage - 50); g.mood = talks.mood;
     g.prio = Object.fromEntries(talks.priorities.map((p) => [p.key, p.value]));
     const c = (o) => (o ? Math.max(0, Math.min(100, d.at(o.aav) * 100)) : null);
     g.marks = {ask: c(talks.ask), counter: c(talks.counter), last: c(talks.lastOffer)};
@@ -364,6 +364,21 @@
   function offerLine(o) { return `<span class="ct-offer"><b>${esc(contract(o.aav, o.years))}</b>${marksMarkup(promiseMarks(o))}</span>`; }
   const face = (who, cls = "") => (who.headshot ? `<img class="ct-face ${cls}" src="${esc(who.headshot)}" alt="${esc(who.name)}" title="${esc(who.name)}">` : `<span class="ct-face ct-face-blank ${cls}" title="${esc(who.name)}" aria-hidden="true">${esc(String(who.name || "?")[0])}</span>`);
 
+  // Leverage: the dot sits left when you hold the upper hand and right when he does; the colour fills from the middle
+  // toward whoever has it. The hover list is only what the game really weighs (talks.leverageNotes).
+  function leverageSay(lev) { return lev < 0.4 ? "You have the upper hand" : lev > 0.6 ? "He has the upper hand" : "Even"; }
+  function leverageMarkup(t, g, p) {
+    const side = t.leverage < 0.4 ? "you" : t.leverage > 0.6 ? "him" : "even";
+    const notes = (t.leverageNotes || []).map(([text, dir]) => `<li class="${dir > 0 ? "is-him" : "is-you"}"><i aria-hidden="true"></i>${esc(text)}</li>`).join("");
+    const why = notes ? `<div class="ct-tug-why" role="tooltip"><b>What moves it</b><ul>${notes}</ul></div>` : "";
+    return `<div class="ct-tug-wrap" tabindex="0" aria-label="Leverage: ${esc(leverageSay(t.leverage))}">
+      <div class="ct-tug-head"><h4 class="ct-h">Leverage</h4><span class="ct-tug-say">${esc(leverageSay(t.leverage))}</span></div>
+      <div class="ct-tug is-${side}" role="img" aria-hidden="true"><span class="ct-tug-l">You</span>
+        <span class="ct-tug-track"><i class="ct-tug-mid"></i><i class="ct-tug-you" data-ct-to="left:${g.levFrom.toFixed(2)}%;width:${g.levW.toFixed(2)}%" style="left:${p.levFrom.toFixed(2)}%;width:${p.levW.toFixed(2)}%"></i><b class="ct-tug-dot" data-ct-to="left:${g.leverage.toFixed(2)}%" style="left:${p.leverage.toFixed(2)}%"></b></span>
+        <span class="ct-tug-r">Him</span></div>
+      ${why}</div>`;
+  }
+
   function readMarkup(t, prev, logo) {
     const g = geometry(t), p = prev ? geometry(prev) : g, animate = Boolean(prev);
     const fills = t.priorities.map((pr) => {
@@ -382,10 +397,7 @@
       ${also}
       <h4 class="ct-h">What matters to him</h4>
       <div class="ct-prios">${fills}</div>
-      <h4 class="ct-h">Leverage</h4>
-      <div class="ct-tug" role="img" aria-label="Leverage"><span class="ct-tug-l">You</span>
-        <span class="ct-tug-track"><i class="ct-tug-you" data-ct-to="width:${g.leverage.toFixed(2)}%" style="width:${p.leverage.toFixed(2)}%"></i><b class="ct-tug-dot" data-ct-to="left:${g.leverage.toFixed(2)}%" style="left:${p.leverage.toFixed(2)}%"></b></span>
-        <span class="ct-tug-r">Him</span></div>
+      ${leverageMarkup(t, g, p)}
       ${teams ? `<div class="ct-tug-under"><div class="ct-teams">${teams}</div></div>` : ""}
     </section>`;
   }
