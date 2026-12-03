@@ -163,8 +163,8 @@
    },
    "effective_minutes": 1172.2,
    "involvement_games": [
-    0.239936,
-    0.205087
+    0.23409,
+    0.265246
    ],
    "name": "Kingston Flemings",
    "pick": 8,
@@ -198,9 +198,9 @@
    },
    "projection": {
     "bpm": -1.948,
-    "d": -0.597,
-    "lebron": -1.501,
-    "o": -0.904
+    "d": -0.476,
+    "lebron": -1.593,
+    "o": -1.117
    },
    "projection_parts": {
     "college_fit": {
@@ -216,21 +216,21 @@
      "worst": 9
     },
     "early_games": {
-     "bpm": -3.9,
-     "d": 0.033,
-     "dbpm": -0.5,
-     "games": 12.0,
-     "minutes": 258.0,
-     "o": -0.21,
-     "obpm": -3.4,
-     "pts_per36": 13.0,
-     "seen_d": -0.405,
-     "seen_o": -2.122,
+     "bpm": -4.6,
+     "d": 0.154,
+     "dbpm": 0.1,
+     "games": 16.0,
+     "minutes": 361.0,
+     "o": -0.423,
+     "obpm": -4.7,
+     "pts_per36": 11.1,
+     "seen_d": 0.162,
+     "seen_o": -2.872,
      "team": "ATL",
-     "team_net": 2.7,
-     "ts": 0.59,
-     "usage": 16.4,
-     "weight": 0.147
+     "team_net": 3.6,
+     "ts": 0.512,
+     "usage": 16.0,
+     "weight": 0.194
     },
     "readiness": {
      "d": 0.0,
@@ -283,8 +283,8 @@
    },
    "effective_minutes": 1681.3,
    "involvement_games": [
-    0.210706,
-    0.103943
+    0.21509,
+    0.155405
    ],
    "name": "Zuby Ejiofor",
    "pick": 23,
@@ -318,9 +318,9 @@
    },
    "projection": {
     "bpm": -1.004,
-    "d": 0.786,
-    "lebron": -0.203,
-    "o": -0.989
+    "d": 0.824,
+    "lebron": -0.15,
+    "o": -0.974
    },
    "projection_parts": {
     "college_fit": {
@@ -336,21 +336,21 @@
      "worst": 31
     },
     "early_games": {
-     "bpm": -0.1,
-     "d": -0.026,
-     "dbpm": 0.4,
-     "games": 10.0,
-     "minutes": 116.0,
-     "o": 0.042,
-     "obpm": -0.5,
-     "pts_per36": 14.3,
-     "seen_d": 0.446,
-     "seen_o": -0.45,
+     "bpm": 0.4,
+     "d": 0.012,
+     "dbpm": 0.9,
+     "games": 14.0,
+     "minutes": 184.0,
+     "o": 0.057,
+     "obpm": -0.6,
+     "pts_per36": 13.5,
+     "seen_d": 0.918,
+     "seen_o": -0.508,
      "team": "ATL",
-     "team_net": 2.7,
-     "ts": 0.648,
-     "usage": 14.4,
-     "weight": 0.072
+     "team_net": 3.6,
+     "ts": 0.588,
+     "usage": 14.7,
+     "weight": 0.109
     },
     "readiness": {
      "d": 0.05,
@@ -509,8 +509,8 @@
    },
    "effective_minutes": 612.8,
    "involvement_games": [
-    0.381701,
-    0.201278
+    0.364163,
+    0.278499
    ],
    "name": "Mikel Brown Jr.",
    "pick": 6,
@@ -544,9 +544,9 @@
    },
    "projection": {
     "bpm": -3.078,
-    "d": -1.528,
-    "lebron": -2.45,
-    "o": -0.922
+    "d": -1.701,
+    "lebron": -2.644,
+    "o": -0.943
    },
    "projection_parts": {
     "college_fit": {
@@ -563,20 +563,20 @@
     },
     "early_games": {
      "bpm": -6.1,
-     "d": -0.32,
-     "dbpm": -3.7,
-     "games": 11.0,
-     "minutes": 252.0,
-     "o": -0.105,
-     "obpm": -2.4,
-     "pts_per36": 18.9,
-     "seen_d": -3.43,
-     "seen_o": -1.546,
+     "d": -0.493,
+     "dbpm": -3.9,
+     "games": 16.0,
+     "minutes": 386.0,
+     "o": -0.126,
+     "obpm": -2.2,
+     "pts_per36": 18.1,
+     "seen_d": -3.619,
+     "seen_o": -1.43,
      "team": "BRK",
-     "team_net": -8.0,
-     "ts": 0.5,
-     "usage": 26.1,
-     "weight": 0.144
+     "team_net": -8.6,
+     "ts": 0.507,
+     "usage": 24.9,
+     "weight": 0.205
     },
     "readiness": {
      "d": 0.0,
@@ -786,7 +786,7 @@
     },
     "early_games": {
      "d": 0.0,
-     "minutes": 58.0,
+     "minutes": 81.0,
      "o": 0.0,
      "weight": 0.0
     },
@@ -947,8 +947,8 @@
    },
    "effective_minutes": 1800.9,
    "involvement_games": [
-    0.314472,
-    0.162479
+    0.29255,
+    0.222999
    ],
    "name": "Christian Anderson",
    "pick": 18,
@@ -982,9 +982,9 @@
    },
    "projection": {
     "bpm": -2.459,
-    "d": -1.24,
-    "lebron": -2.092,
-    "o": -0.852
+    "d": -1.2,
+    "lebron": -1.723,
+    "o": -0.523
    },
    "projection_parts": {
     "college_fit": {
@@ -1000,21 +1000,21 @@
      "worst": 23
     },
     "early_games": {
-     "bpm": -5.3,
-     "d": 0.022,
-     "dbpm": -1.2,
-     "games": 14.0,
-     "minutes": 194.0,
-     "o": -0.216,
-     "obpm": -4.1,
-     "pts_per36": 13.4,
-     "seen_d": -1.067,
-     "seen_o": -2.526,
+     "bpm": -0.6,
+     "d": 0.062,
+     "dbpm": -1.0,
+     "games": 18.0,
+     "minutes": 287.0,
+     "o": 0.113,
+     "obpm": 0.4,
+     "pts_per36": 15.6,
+     "seen_d": -0.878,
+     "seen_o": 0.069,
      "team": "CHO",
-     "team_net": -11.0,
-     "ts": 0.473,
-     "usage": 21.5,
-     "weight": 0.115
+     "team_net": -8.6,
+     "ts": 0.577,
+     "usage": 20.0,
+     "weight": 0.161
     },
     "readiness": {
      "d": 0.05,
@@ -1118,7 +1118,7 @@
     },
     "early_games": {
      "d": 0.0,
-     "minutes": 63.0,
+     "minutes": 93.0,
      "o": 0.0,
      "weight": 0.0
     },
@@ -1173,7 +1173,7 @@
    },
    "effective_minutes": 751.3,
    "involvement_games": [
-    0.399239,
+    0.406547,
     0.235474
    ],
    "name": "Caleb Wilson",
@@ -1209,8 +1209,8 @@
    "projection": {
     "bpm": -0.365,
     "d": 0.092,
-    "lebron": -0.321,
-    "o": -0.413
+    "lebron": -0.311,
+    "o": -0.403
    },
    "projection_parts": {
     "college_fit": {
@@ -1226,20 +1226,20 @@
      "worst": 4
     },
     "early_games": {
-     "bpm": -1.8,
+     "bpm": -1.6,
      "d": -0.277,
      "dbpm": -1.4,
      "games": 10.0,
      "minutes": 308.0,
-     "o": 0.016,
-     "obpm": -0.3,
+     "o": 0.026,
+     "obpm": -0.2,
      "pts_per36": 22.1,
      "seen_d": -1.256,
-     "seen_o": -0.335,
+     "seen_o": -0.277,
      "team": "CHI",
-     "team_net": -7.8,
+     "team_net": -5.1,
      "ts": 0.525,
-     "usage": 27.3,
+     "usage": 27.8,
      "weight": 0.17
     },
     "readiness": {
@@ -1344,7 +1344,7 @@
     },
     "early_games": {
      "d": 0.0,
-     "minutes": 27.0,
+     "minutes": 39.0,
      "o": 0.0,
      "weight": 0.0
     },
@@ -1399,8 +1399,8 @@
    },
    "effective_minutes": 1128.6,
    "involvement_games": [
-    0.317395,
-    0.248685
+    0.311549,
+    0.294781
    ],
    "name": "Meleek Thomas",
    "pick": 34,
@@ -1434,9 +1434,9 @@
    },
    "projection": {
     "bpm": -3.536,
-    "d": -1.011,
-    "lebron": -1.975,
-    "o": -0.964
+    "d": -1.02,
+    "lebron": -1.86,
+    "o": -0.84
    },
    "projection_parts": {
     "college_fit": {
@@ -1452,21 +1452,21 @@
      "worst": 30
     },
     "early_games": {
-     "bpm": -0.4,
-     "d": 0.154,
-     "dbpm": -0.4,
-     "games": 14.0,
-     "minutes": 331.0,
-     "o": 0.177,
-     "obpm": 0.0,
-     "pts_per36": 19.4,
-     "seen_d": -0.311,
-     "seen_o": -0.162,
+     "bpm": 0.1,
+     "d": 0.145,
+     "dbpm": -0.6,
+     "games": 18.0,
+     "minutes": 418.0,
+     "o": 0.301,
+     "obpm": 0.7,
+     "pts_per36": 19.6,
+     "seen_d": -0.5,
+     "seen_o": 0.242,
      "team": "CLE",
-     "team_net": 2.4,
-     "ts": 0.584,
-     "usage": 21.7,
-     "weight": 0.181
+     "team_net": -0.7,
+     "ts": 0.602,
+     "usage": 21.3,
+     "weight": 0.218
     },
     "readiness": {
      "d": 0.0,
@@ -1519,8 +1519,8 @@
    },
    "effective_minutes": 1268.6,
    "involvement_games": [
-    0.280858,
-    0.203822
+    0.264782,
+    0.255952
    ],
    "name": "Morez Johnson Jr.",
    "pick": 9,
@@ -1554,9 +1554,9 @@
    },
    "projection": {
     "bpm": -1.174,
-    "d": 0.086,
-    "lebron": -1.152,
-    "o": -1.238
+    "d": 0.093,
+    "lebron": -1.204,
+    "o": -1.297
    },
    "projection_parts": {
     "college_fit": {
@@ -1572,21 +1572,21 @@
      "worst": 15
     },
     "early_games": {
-     "bpm": -5.4,
-     "d": -0.164,
-     "dbpm": -1.0,
-     "games": 15.0,
-     "minutes": 256.0,
-     "o": -0.249,
-     "obpm": -4.4,
-     "pts_per36": 13.2,
-     "seen_d": -0.878,
-     "seen_o": -2.699,
+     "bpm": -5.0,
+     "d": -0.157,
+     "dbpm": -0.7,
+     "games": 19.0,
+     "minutes": 344.0,
+     "o": -0.308,
+     "obpm": -4.3,
+     "pts_per36": 12.8,
+     "seen_d": -0.594,
+     "seen_o": -2.641,
      "team": "DAL",
-     "team_net": -0.2,
-     "ts": 0.476,
-     "usage": 19.2,
-     "weight": 0.146
+     "team_net": -0.1,
+     "ts": 0.501,
+     "usage": 18.1,
+     "weight": 0.187
     },
     "readiness": {
      "d": 0.05,
@@ -1746,7 +1746,7 @@
    "effective_minutes": 1111.5,
    "involvement_games": [
     0.210706,
-    0.093382
+    0.107143
    ],
    "name": "Bryce Hopkins",
    "pick": 49,
@@ -1780,9 +1780,9 @@
    },
    "projection": {
     "bpm": -3.851,
-    "d": -0.253,
-    "lebron": -2.15,
-    "o": -1.897
+    "d": -0.286,
+    "lebron": -2.244,
+    "o": -1.958
    },
    "projection_parts": {
     "college_fit": {
@@ -1798,21 +1798,21 @@
      "worst": 71
     },
     "early_games": {
-     "bpm": -6.1,
-     "d": -0.166,
-     "dbpm": -2.9,
-     "games": 8.0,
-     "minutes": 103.0,
-     "o": -0.008,
-     "obpm": -3.2,
-     "pts_per36": 13.3,
-     "seen_d": -2.674,
-     "seen_o": -2.007,
+     "bpm": -7.7,
+     "d": -0.199,
+     "dbpm": -3.0,
+     "games": 9.0,
+     "minutes": 120.0,
+     "o": -0.069,
+     "obpm": -4.6,
+     "pts_per36": 12.0,
+     "seen_d": -2.768,
+     "seen_o": -2.814,
      "team": "DEN",
-     "team_net": 1.5,
-     "ts": 0.659,
+     "team_net": -0.2,
+     "ts": 0.591,
      "usage": 14.4,
-     "weight": 0.064
+     "weight": 0.074
     },
     "readiness": {
      "d": -0.05,
@@ -1865,8 +1865,8 @@
    },
    "effective_minutes": 1489.1,
    "involvement_games": [
-    0.199014,
-    0.204455
+    0.188783,
+    0.244142
    ],
    "name": "Trevon Brazile",
    "pick": 35,
@@ -1900,9 +1900,9 @@
    },
    "projection": {
     "bpm": -2.396,
-    "d": 0.368,
-    "lebron": -1.172,
-    "o": -1.54
+    "d": 0.279,
+    "lebron": -1.226,
+    "o": -1.505
    },
    "projection_parts": {
     "college_fit": {
@@ -1918,21 +1918,21 @@
      "worst": 44
     },
     "early_games": {
-     "bpm": -2.0,
-     "d": -0.181,
-     "dbpm": -0.8,
-     "games": 14.0,
-     "minutes": 257.0,
-     "o": 0.118,
-     "obpm": -1.2,
-     "pts_per36": 12.5,
-     "seen_d": -0.689,
-     "seen_o": -0.854,
+     "bpm": -2.2,
+     "d": -0.27,
+     "dbpm": -1.1,
+     "games": 19.0,
+     "minutes": 323.0,
+     "o": 0.153,
+     "obpm": -1.1,
+     "pts_per36": 11.8,
+     "seen_d": -0.972,
+     "seen_o": -0.796,
      "team": "DEN",
-     "team_net": 1.5,
-     "ts": 0.639,
-     "usage": 13.6,
-     "weight": 0.146
+     "team_net": -0.2,
+     "ts": 0.626,
+     "usage": 12.9,
+     "weight": 0.177
     },
     "readiness": {
      "d": 0.0,
@@ -2197,8 +2197,8 @@
    },
    "effective_minutes": 1810.9,
    "involvement_games": [
-    0.396316,
-    0.335989
+    0.389009,
+    0.402628
    ],
    "name": "Yaxel Lendeborg",
    "pick": 11,
@@ -2232,9 +2232,9 @@
    },
    "projection": {
     "bpm": -0.99,
-    "d": 0.096,
-    "lebron": -0.388,
-    "o": -0.484
+    "d": 0.021,
+    "lebron": -0.438,
+    "o": -0.459
    },
    "projection_parts": {
     "college_fit": {
@@ -2250,21 +2250,21 @@
      "worst": 12
     },
     "early_games": {
-     "bpm": 0.6,
-     "d": -0.201,
-     "dbpm": -0.6,
-     "games": 16.0,
-     "minutes": 506.0,
-     "o": 0.342,
-     "obpm": 1.2,
-     "pts_per36": 22.4,
-     "seen_d": -0.5,
-     "seen_o": 0.53,
+     "bpm": 0.3,
+     "d": -0.276,
+     "dbpm": -0.7,
+     "games": 21.0,
+     "minutes": 674.0,
+     "o": 0.367,
+     "obpm": 0.9,
+     "pts_per36": 21.8,
+     "seen_d": -0.594,
+     "seen_o": 0.357,
      "team": "GSW",
      "team_net": -0.9,
-     "ts": 0.574,
-     "usage": 27.1,
-     "weight": 0.252
+     "ts": 0.571,
+     "usage": 26.6,
+     "weight": 0.31
     },
     "readiness": {
      "d": 0.05,
@@ -2368,7 +2368,7 @@
     },
     "early_games": {
      "d": 0.0,
-     "minutes": 41.0,
+     "minutes": 47.0,
      "o": 0.0,
      "weight": 0.0
     },
@@ -2423,8 +2423,8 @@
    },
    "effective_minutes": 2011.5,
    "involvement_games": [
-    0.226782,
-    0.118943
+    0.222398,
+    0.165275
    ],
    "name": "Braden Smith",
    "pick": 38,
@@ -2458,9 +2458,9 @@
    },
    "projection": {
     "bpm": -3.294,
-    "d": -0.615,
-    "lebron": -1.918,
-    "o": -1.303
+    "d": -0.667,
+    "lebron": -2.037,
+    "o": -1.37
    },
    "projection_parts": {
     "college_fit": {
@@ -2476,21 +2476,21 @@
      "worst": 45
     },
     "early_games": {
-     "bpm": -0.8,
-     "d": 0.274,
-     "dbpm": 2.5,
-     "games": 10.0,
-     "minutes": 135.0,
-     "o": -0.063,
-     "obpm": -3.2,
-     "pts_per36": 11.5,
-     "seen_d": 2.431,
-     "seen_o": -2.007,
+     "bpm": -2.9,
+     "d": 0.222,
+     "dbpm": 1.0,
+     "games": 13.0,
+     "minutes": 198.0,
+     "o": -0.13,
+     "obpm": -3.8,
+     "pts_per36": 10.4,
+     "seen_d": 1.013,
+     "seen_o": -2.353,
      "team": "IND",
-     "team_net": -3.6,
-     "ts": 0.541,
-     "usage": 15.5,
-     "weight": 0.083
+     "team_net": -3.2,
+     "ts": 0.487,
+     "usage": 15.2,
+     "weight": 0.117
     },
     "readiness": {
      "d": 0.0,
@@ -2544,7 +2544,7 @@
    "effective_minutes": 1483.3,
    "involvement_games": [
     0.270627,
-    0.096658
+    0.111111
    ],
    "name": "Baba Miller",
    "pick": 36,
@@ -2578,9 +2578,9 @@
    },
    "projection": {
     "bpm": -2.464,
-    "d": 1.08,
-    "lebron": -0.892,
-    "o": -1.972
+    "d": 1.123,
+    "lebron": -0.818,
+    "o": -1.941
    },
    "projection_parts": {
     "college_fit": {
@@ -2596,21 +2596,21 @@
      "worst": 37
     },
     "early_games": {
-     "bpm": -0.8,
-     "d": 0.042,
-     "dbpm": 1.7,
-     "games": 13.0,
-     "minutes": 107.0,
-     "o": 0.026,
-     "obpm": -2.5,
-     "pts_per36": 15.8,
-     "seen_d": 1.675,
-     "seen_o": -1.603,
+     "bpm": 0.3,
+     "d": 0.085,
+     "dbpm": 2.2,
+     "games": 16.0,
+     "minutes": 125.0,
+     "o": 0.057,
+     "obpm": -1.9,
+     "pts_per36": 16.1,
+     "seen_d": 2.147,
+     "seen_o": -1.257,
      "team": "LAC",
-     "team_net": -6.5,
-     "ts": 0.673,
+     "team_net": -6.1,
+     "ts": 0.66,
      "usage": 18.5,
-     "weight": 0.067
+     "weight": 0.077
     },
     "readiness": {
      "d": 0.0,
@@ -2663,8 +2663,8 @@
    },
    "effective_minutes": 1255.3,
    "involvement_games": [
-    0.356856,
-    0.249249
+    0.349548,
+    0.294781
    ],
    "name": "Keaton Wagler",
    "pick": 5,
@@ -2698,9 +2698,9 @@
    },
    "projection": {
     "bpm": -1.109,
-    "d": -0.865,
-    "lebron": -0.964,
-    "o": -0.099
+    "d": -0.878,
+    "lebron": -1.191,
+    "o": -0.313
    },
    "projection_parts": {
     "college_fit": {
@@ -2716,21 +2716,21 @@
      "worst": 8
     },
     "early_games": {
-     "bpm": -1.7,
-     "d": -0.066,
+     "bpm": -3.3,
+     "d": -0.079,
      "dbpm": -1.3,
-     "games": 15.0,
-     "minutes": 332.0,
-     "o": -0.065,
-     "obpm": -0.4,
-     "pts_per36": 19.2,
+     "games": 20.0,
+     "minutes": 418.0,
+     "o": -0.279,
+     "obpm": -2.0,
+     "pts_per36": 18.0,
      "seen_d": -1.161,
-     "seen_o": -0.392,
+     "seen_o": -1.315,
      "team": "LAC",
-     "team_net": -6.5,
-     "ts": 0.557,
-     "usage": 24.4,
-     "weight": 0.181
+     "team_net": -6.1,
+     "ts": 0.531,
+     "usage": 23.9,
+     "weight": 0.218
     },
     "readiness": {
      "d": 0.05,
@@ -2940,7 +2940,7 @@
     },
     "early_games": {
      "d": 0.0,
-     "minutes": 37.0,
+     "minutes": 48.0,
      "o": 0.0,
      "weight": 0.0
     },
@@ -2995,7 +2995,7 @@
    },
    "effective_minutes": 1271.3,
    "involvement_games": [
-    0.358317,
+    0.362702,
     0.330656
    ],
    "name": "Cameron Boozer",
@@ -3030,8 +3030,8 @@
    },
    "projection": {
     "bpm": 1.157,
-    "d": 0.297,
-    "lebron": 0.851,
+    "d": 0.273,
+    "lebron": 0.827,
     "o": 0.554
    },
    "projection_parts": {
@@ -3049,19 +3049,19 @@
     },
     "early_games": {
      "bpm": 2.2,
-     "d": 0.174,
-     "dbpm": 0.8,
+     "d": 0.15,
+     "dbpm": 0.7,
      "games": 16.0,
      "minutes": 494.0,
      "o": 0.03,
      "obpm": 1.4,
      "pts_per36": 19.3,
-     "seen_d": 0.824,
+     "seen_d": 0.729,
      "seen_o": 0.646,
      "team": "MEM",
-     "team_net": 9.1,
+     "team_net": 7.8,
      "ts": 0.551,
-     "usage": 24.5,
+     "usage": 24.8,
      "weight": 0.248
     },
     "readiness": {
@@ -3115,8 +3115,8 @@
    },
    "effective_minutes": 1610.4,
    "involvement_games": [
-    0.251628,
-    0.184339
+    0.241397,
+    0.253731
    ],
    "name": "Ryan Conwell",
    "pick": 37,
@@ -3150,9 +3150,9 @@
    },
    "projection": {
     "bpm": -3.908,
-    "d": -1.231,
-    "lebron": -2.504,
-    "o": -1.273
+    "d": -1.139,
+    "lebron": -2.453,
+    "o": -1.314
    },
    "projection_parts": {
     "college_fit": {
@@ -3168,21 +3168,21 @@
      "worst": 43
     },
     "early_games": {
-     "bpm": -3.2,
-     "d": 0.01,
-     "dbpm": -1.3,
-     "games": 13.0,
-     "minutes": 226.0,
-     "o": 0.002,
-     "obpm": -1.9,
-     "pts_per36": 15.0,
-     "seen_d": -1.161,
-     "seen_o": -1.257,
+     "bpm": -3.1,
+     "d": 0.102,
+     "dbpm": -0.8,
+     "games": 18.0,
+     "minutes": 340.0,
+     "o": -0.039,
+     "obpm": -2.3,
+     "pts_per36": 13.7,
+     "seen_d": -0.689,
+     "seen_o": -1.488,
      "team": "MIA",
-     "team_net": 0.6,
-     "ts": 0.555,
-     "usage": 17.2,
-     "weight": 0.131
+     "team_net": 1.3,
+     "ts": 0.531,
+     "usage": 16.5,
+     "weight": 0.185
     },
     "readiness": {
      "d": 0.0,
@@ -3235,8 +3235,8 @@
    },
    "effective_minutes": 1162.3,
    "involvement_games": [
-    0.304242,
-    0.279019
+    0.313011,
+    0.340804
    ],
    "name": "Brayden Burries",
    "pick": 10,
@@ -3270,9 +3270,9 @@
    },
    "projection": {
     "bpm": -2.229,
-    "d": -0.784,
-    "lebron": -1.32,
-    "o": -0.536
+    "d": -0.748,
+    "lebron": -1.249,
+    "o": -0.501
    },
    "projection_parts": {
     "college_fit": {
@@ -3288,21 +3288,21 @@
      "worst": 11
     },
     "early_games": {
-     "bpm": -1.2,
-     "d": -0.244,
-     "dbpm": -1.9,
-     "games": 17.0,
-     "minutes": 387.0,
-     "o": 0.201,
-     "obpm": 0.7,
-     "pts_per36": 17.9,
-     "seen_d": -1.729,
-     "seen_o": 0.242,
+     "bpm": -0.8,
+     "d": -0.208,
+     "dbpm": -1.5,
+     "games": 22.0,
+     "minutes": 517.0,
+     "o": 0.236,
+     "obpm": 0.6,
+     "pts_per36": 18.0,
+     "seen_d": -1.35,
+     "seen_o": 0.184,
      "team": "MIL",
-     "team_net": -12.4,
+     "team_net": -9.8,
      "ts": 0.559,
-     "usage": 20.8,
-     "weight": 0.205
+     "usage": 21.4,
+     "weight": 0.256
     },
     "readiness": {
      "d": 0.05,
@@ -3355,8 +3355,8 @@
    },
    "effective_minutes": 1038.6,
    "involvement_games": [
-    0.248705,
-    0.216915
+    0.239936,
+    0.270605
    ],
    "name": "Nate Ament",
    "pick": 13,
@@ -3390,9 +3390,9 @@
    },
    "projection": {
     "bpm": -3.23,
-    "d": -0.639,
-    "lebron": -2.376,
-    "o": -1.737
+    "d": -0.694,
+    "lebron": -2.584,
+    "o": -1.89
    },
    "projection_parts": {
     "college_fit": {
@@ -3408,21 +3408,21 @@
      "worst": 20
     },
     "early_games": {
-     "bpm": -5.3,
-     "d": -0.271,
-     "dbpm": -2.3,
-     "games": 15.0,
-     "minutes": 277.0,
-     "o": -0.018,
-     "obpm": -2.9,
-     "pts_per36": 14.9,
-     "seen_d": -2.107,
-     "seen_o": -1.834,
+     "bpm": -6.4,
+     "d": -0.326,
+     "dbpm": -2.2,
+     "games": 20.0,
+     "minutes": 371.0,
+     "o": -0.171,
+     "obpm": -4.2,
+     "pts_per36": 12.8,
+     "seen_d": -2.012,
+     "seen_o": -2.584,
      "team": "MIL",
-     "team_net": -12.4,
-     "ts": 0.572,
-     "usage": 17.0,
-     "weight": 0.156
+     "team_net": -9.8,
+     "ts": 0.523,
+     "usage": 16.4,
+     "weight": 0.198
     },
     "readiness": {
      "d": -0.05,
@@ -3526,7 +3526,7 @@
     },
     "early_games": {
      "d": 0.0,
-     "minutes": 23.0,
+     "minutes": 25.0,
      "o": 0.0,
      "weight": 0.0
     },
@@ -3738,7 +3738,7 @@
     },
     "early_games": {
      "d": 0.0,
-     "minutes": 0.0,
+     "minutes": 10.0,
      "o": 0.0,
      "weight": 0.0
     },
@@ -3828,9 +3828,9 @@
    },
    "projection": {
     "bpm": -0.705,
-    "d": 1.296,
-    "lebron": -0.288,
-    "o": -1.584
+    "d": 1.223,
+    "lebron": -0.35,
+    "o": -1.573
    },
    "projection_parts": {
     "college_fit": {
@@ -3846,18 +3846,18 @@
      "worst": 15
     },
     "early_games": {
-     "bpm": 0.9,
-     "d": -0.045,
-     "dbpm": 1.1,
+     "bpm": 0.6,
+     "d": -0.118,
+     "dbpm": 0.7,
      "games": 16.0,
      "minutes": 358.0,
-     "o": 0.312,
-     "obpm": -0.2,
+     "o": 0.323,
+     "obpm": -0.1,
      "pts_per36": 16.1,
-     "seen_d": 1.107,
-     "seen_o": -0.277,
+     "seen_d": 0.729,
+     "seen_o": -0.219,
      "team": "OKC",
-     "team_net": 4.6,
+     "team_net": 2.4,
      "ts": 0.653,
      "usage": 17.7,
      "weight": 0.193
@@ -3913,8 +3913,8 @@
    },
    "effective_minutes": 2045.5,
    "involvement_games": [
-    0.21509,
-    0.227799
+    0.209244,
+    0.292786
    ],
    "name": "Bennett Stirtz",
    "pick": 16,
@@ -3948,9 +3948,9 @@
    },
    "projection": {
     "bpm": -2.867,
-    "d": -0.676,
-    "lebron": -1.297,
-    "o": -0.621
+    "d": -0.612,
+    "lebron": -1.143,
+    "o": -0.531
    },
    "projection_parts": {
     "college_fit": {
@@ -3966,21 +3966,21 @@
      "worst": 22
     },
     "early_games": {
-     "bpm": 1.3,
-     "d": 0.332,
-     "dbpm": 1.0,
-     "games": 16.0,
-     "minutes": 295.0,
-     "o": 0.124,
-     "obpm": 0.3,
-     "pts_per36": 15.1,
-     "seen_d": 1.013,
-     "seen_o": 0.011,
+     "bpm": 1.4,
+     "d": 0.396,
+     "dbpm": 0.8,
+     "games": 21.0,
+     "minutes": 414.0,
+     "o": 0.214,
+     "obpm": 0.7,
+     "pts_per36": 14.9,
+     "seen_d": 0.824,
+     "seen_o": 0.242,
      "team": "OKC",
-     "team_net": 4.6,
-     "ts": 0.651,
-     "usage": 14.7,
-     "weight": 0.164
+     "team_net": 2.4,
+     "ts": 0.648,
+     "usage": 14.3,
+     "weight": 0.216
     },
     "readiness": {
      "d": 0.05,
@@ -4244,7 +4244,10 @@
     "usg": 29.9
    },
    "effective_minutes": 1476.4,
-   "involvement_games": null,
+   "involvement_games": [
+    0.298396,
+    0.102334
+   ],
    "name": "Labaron Philon",
    "pick": 22,
    "profile": {
@@ -4277,9 +4280,9 @@
    },
    "projection": {
     "bpm": -2.296,
-    "d": -1.247,
-    "lebron": -1.713,
-    "o": -0.466
+    "d": -1.348,
+    "lebron": -1.955,
+    "o": -0.607
    },
    "projection_parts": {
     "college_fit": {
@@ -4295,10 +4298,21 @@
      "worst": 20
     },
     "early_games": {
-     "d": 0.0,
-     "minutes": 75.0,
-     "o": 0.0,
-     "weight": 0.0
+     "bpm": -6.8,
+     "d": -0.101,
+     "dbpm": -2.9,
+     "games": 16.0,
+     "minutes": 114.0,
+     "o": -0.141,
+     "obpm": -4.0,
+     "pts_per36": 14.2,
+     "seen_d": -2.674,
+     "seen_o": -2.468,
+     "team": "PHI",
+     "team_net": 1.5,
+     "ts": 0.472,
+     "usage": 20.4,
+     "weight": 0.071
     },
     "readiness": {
      "d": 0.0,
@@ -4508,7 +4522,7 @@
     },
     "early_games": {
      "d": 0.0,
-     "minutes": 82.0,
+     "minutes": 86.0,
      "o": 0.0,
      "weight": 0.0
     },
@@ -4563,8 +4577,8 @@
    },
    "effective_minutes": 1264.6,
    "involvement_games": [
-    0.482545,
-    0.371069
+    0.473776,
+    0.424295
    ],
    "name": "Darius Acuff Jr.",
    "pick": 7,
@@ -4598,9 +4612,9 @@
    },
    "projection": {
     "bpm": -2.581,
-    "d": -1.978,
-    "lebron": -2.022,
-    "o": -0.044
+    "d": -2.148,
+    "lebron": -2.117,
+    "o": 0.031
    },
    "projection_parts": {
     "college_fit": {
@@ -4617,20 +4631,20 @@
     },
     "early_games": {
      "bpm": -2.3,
-     "d": -0.274,
-     "dbpm": -2.9,
-     "games": 16.0,
-     "minutes": 590.0,
-     "o": 0.113,
-     "obpm": 0.7,
-     "pts_per36": 24.8,
-     "seen_d": -2.674,
-     "seen_o": 0.242,
+     "d": -0.444,
+     "dbpm": -3.3,
+     "games": 20.0,
+     "minutes": 737.0,
+     "o": 0.188,
+     "obpm": 1.0,
+     "pts_per36": 24.6,
+     "seen_d": -3.052,
+     "seen_o": 0.415,
      "team": "SAC",
-     "team_net": -12.4,
-     "ts": 0.513,
-     "usage": 33.0,
-     "weight": 0.282
+     "team_net": -13.0,
+     "ts": 0.514,
+     "usage": 32.4,
+     "weight": 0.329
     },
     "readiness": {
      "d": 0.05,
@@ -4683,8 +4697,8 @@
    },
    "effective_minutes": 1593.2,
    "involvement_games": [
-    0.200475,
-    0.211356
+    0.203399,
+    0.256506
    ],
    "name": "Emanuel Sharp",
    "pick": 45,
@@ -4718,9 +4732,9 @@
    },
    "projection": {
     "bpm": -3.377,
-    "d": -0.859,
-    "lebron": -2.4,
-    "o": -1.541
+    "d": -0.858,
+    "lebron": -2.438,
+    "o": -1.58
    },
    "projection_parts": {
     "college_fit": {
@@ -4736,21 +4750,21 @@
      "worst": 41
     },
     "early_games": {
-     "bpm": -6.3,
-     "d": 0.233,
-     "dbpm": 0.4,
-     "games": 16.0,
-     "minutes": 268.0,
-     "o": -0.444,
-     "obpm": -6.7,
-     "pts_per36": 10.2,
-     "seen_d": 0.446,
-     "seen_o": -4.025,
+     "bpm": -6.0,
+     "d": 0.234,
+     "dbpm": 0.1,
+     "games": 20.0,
+     "minutes": 345.0,
+     "o": -0.483,
+     "obpm": -6.1,
+     "pts_per36": 10.4,
+     "seen_d": 0.162,
+     "seen_o": -3.679,
      "team": "SAC",
-     "team_net": -12.4,
-     "ts": 0.48,
-     "usage": 13.7,
-     "weight": 0.152
+     "team_net": -13.0,
+     "ts": 0.5,
+     "usage": 13.9,
+     "weight": 0.187
     },
     "readiness": {
      "d": 0.0,
@@ -4854,7 +4868,7 @@
     },
     "early_games": {
      "d": 0.0,
-     "minutes": 4.0,
+     "minutes": 29.0,
      "o": 0.0,
      "weight": 0.0
     },
@@ -4960,7 +4974,7 @@
     },
     "early_games": {
      "d": 0.0,
-     "minutes": 1.0,
+     "minutes": 2.0,
      "o": 0.0,
      "weight": 0.0
     },
@@ -5066,7 +5080,7 @@
     },
     "early_games": {
      "d": 0.0,
-     "minutes": 60.0,
+     "minutes": 90.0,
      "o": 0.0,
      "weight": 0.0
     },
@@ -5121,8 +5135,8 @@
    },
    "effective_minutes": 768.1,
    "involvement_games": [
-    0.197552,
-    0.204455
+    0.188783,
+    0.271668
    ],
    "name": "Allen Graves",
    "pick": 19,
@@ -5156,9 +5170,9 @@
    },
    "projection": {
     "bpm": 0.212,
-    "d": 0.353,
-    "lebron": 0.26,
-    "o": -0.093
+    "d": 0.299,
+    "lebron": 0.158,
+    "o": -0.141
    },
    "projection_parts": {
     "college_fit": {
@@ -5174,21 +5188,21 @@
      "worst": 31
     },
     "early_games": {
-     "bpm": 0.4,
-     "d": -0.097,
-     "dbpm": -0.3,
-     "games": 16.0,
-     "minutes": 257.0,
-     "o": 0.057,
-     "obpm": 0.7,
-     "pts_per36": 12.5,
-     "seen_d": -0.216,
-     "seen_o": 0.242,
+     "bpm": -0.3,
+     "d": -0.151,
+     "dbpm": -0.4,
+     "games": 20.0,
+     "minutes": 373.0,
+     "o": 0.009,
+     "obpm": 0.1,
+     "pts_per36": 12.0,
+     "seen_d": -0.311,
+     "seen_o": -0.104,
      "team": "TOR",
-     "team_net": 0.2,
-     "ts": 0.564,
-     "usage": 13.5,
-     "weight": 0.146
+     "team_net": 1.6,
+     "ts": 0.579,
+     "usage": 12.9,
+     "weight": 0.199
     },
     "readiness": {
      "d": 0.0,
@@ -5347,8 +5361,8 @@
    },
    "effective_minutes": 696.6,
    "involvement_games": [
-    0.364163,
-    0.342538
+    0.356856,
+    0.404762
    ],
    "name": "Darryn Peterson",
    "pick": 2,
@@ -5382,9 +5396,9 @@
    },
    "projection": {
     "bpm": -1.956,
-    "d": -0.877,
-    "lebron": -0.919,
-    "o": -0.042
+    "d": -0.883,
+    "lebron": -0.983,
+    "o": -0.1
    },
    "projection_parts": {
     "college_fit": {
@@ -5400,21 +5414,21 @@
      "worst": 3
     },
     "early_games": {
-     "bpm": 0.4,
-     "d": 0.394,
-     "dbpm": 0.2,
-     "games": 17.0,
-     "minutes": 521.0,
-     "o": -0.022,
-     "obpm": 0.1,
-     "pts_per36": 19.6,
-     "seen_d": 0.257,
-     "seen_o": -0.104,
+     "bpm": -0.3,
+     "d": 0.388,
+     "dbpm": -0.1,
+     "games": 22.0,
+     "minutes": 680.0,
+     "o": -0.08,
+     "obpm": -0.2,
+     "pts_per36": 19.1,
+     "seen_d": -0.027,
+     "seen_o": -0.277,
      "team": "UTA",
-     "team_net": -7.4,
-     "ts": 0.52,
-     "usage": 24.9,
-     "weight": 0.258
+     "team_net": -6.6,
+     "ts": 0.525,
+     "usage": 24.4,
+     "weight": 0.312
     },
     "readiness": {
      "d": 0.05,
@@ -5467,8 +5481,8 @@
    },
    "effective_minutes": 1216.9,
    "involvement_games": [
-    0.349548,
-    0.306999
+    0.352471,
+    0.369085
    ],
    "name": "AJ Dybantsa",
    "pick": 1,
@@ -5502,9 +5516,9 @@
    },
    "projection": {
     "bpm": -1.616,
-    "d": -1.139,
-    "lebron": -1.712,
-    "o": -0.573
+    "d": -1.233,
+    "lebron": -1.832,
+    "o": -0.599
    },
    "projection_parts": {
     "college_fit": {
@@ -5520,21 +5534,21 @@
      "worst": 3
     },
     "early_games": {
-     "bpm": -4.1,
-     "d": -0.062,
-     "dbpm": -1.5,
-     "games": 13.0,
-     "minutes": 443.0,
-     "o": -0.321,
-     "obpm": -2.6,
+     "bpm": -4.0,
+     "d": -0.156,
+     "dbpm": -1.8,
+     "games": 17.0,
+     "minutes": 585.0,
+     "o": -0.347,
+     "obpm": -2.3,
      "pts_per36": 17.5,
-     "seen_d": -1.35,
-     "seen_o": -1.661,
+     "seen_d": -1.634,
+     "seen_o": -1.488,
      "team": "WAS",
-     "team_net": -6.6,
-     "ts": 0.498,
-     "usage": 23.9,
-     "weight": 0.228
+     "team_net": -6.9,
+     "ts": 0.497,
+     "usage": 24.1,
+     "weight": 0.281
     },
     "readiness": {
      "d": 0.0,
@@ -6482,7 +6496,7 @@
    2025
   ],
   "early_games": {
-   "as_of": "2026-11-22",
+   "as_of": "2026-12-03",
    "conversion": {
     "d": [
      0.0675,

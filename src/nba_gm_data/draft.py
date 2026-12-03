@@ -2080,10 +2080,13 @@ def generated_position(archetype: str, rng: random.Random) -> str:
 
 
 # Prospect profile by draft slot, on the game's own prospect scale (current ability and potential). Anchored to the
-# real 2026 class as the game rates it (53 drafted players): pick 1-3 current ~58 / potential ~88, picks 6-10 ~54 / 80,
-# 11-20 ~52.5 / 73, 21-30 ~51 / 69, second round ~46 / 50. Ages follow real rookie-season ages of the 2015-2022
+# real 2026 class as the game rates it (53 drafted players): pick 1-3 potential ~88, picks 6-10 ~80, 11-20 ~73,
+# 21-30 ~69, second round ~50. Ages follow real rookie-season ages of the 2015-2022
 # classes (Basketball Index): 19 for picks 1-3, 20 for 4-20, 21 for 21-30, 22 in the second round.
-PROFILE_CURRENT = ((1, 62.0), (3, 60.0), (5, 56.5), (10, 54.0), (20, 52.0), (30, 50.8), (40, 47.5), (50, 45.5), (60, 43.5))
+# Current ability re-anchored 2026-12-03 (ROOKIE-EVIDENCE-1203): the 2026 class was re-rated on 2026-11-22 and this table
+# had not followed, so made-up first-rounders entered 0.3-0.6 impact points per 100 possessions above real ones. It now
+# gives the offense real 2009-2025 draftees (518) brought at each pick range; see scripts/research/rookie_class_levels.py.
+PROFILE_CURRENT = ((1, 58.0), (3, 56.0), (5, 52.5), (10, 50.0), (20, 47.0), (30, 45.3), (40, 44.0), (50, 43.2), (60, 42.5))
 PROFILE_POTENTIAL = ((1, 88.0), (4, 85.0), (8, 80.5), (12, 77.0), (18, 72.0), (24, 69.5), (30, 65.0), (36, 56.5),
                      (45, 51.0), (60, 46.5))
 PROFILE_AGE = ((1, 19.2), (3, 19.35), (10, 19.9), (20, 20.3), (30, 20.9), (40, 21.8), (60, 22.4))

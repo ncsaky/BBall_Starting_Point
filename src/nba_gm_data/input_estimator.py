@@ -1706,12 +1706,13 @@ def _real_reference_players(root: str) -> tuple:
     (player id, player, current ability, legacy traits, inputs)."""
     root = Path(root)
     universe = json.loads((root / UNIVERSE_PATH).read_text())
-    path = root / GENERATED_INPUTS_PATH
-    if path.exists():
-        with path.open() as stream:
+    from .ratings_model import _inputs_path  # the same copy the league plays on, never a stale unpacked one
+    path = _inputs_path(root)
+    if path.suffix == '.gz':
+        with gzip.open(path, 'rt') as stream:
             documents = json.load(stream)['players']
     else:
-        with gzip.open(str(path) + '.gz', 'rt') as stream:
+        with path.open() as stream:
             documents = json.load(stream)['players']
     traits = _trait_index(universe['traits'])
     rows = []
