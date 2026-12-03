@@ -430,3 +430,16 @@ body.unified-terminal-ui .approved-profile-name p.player-mood.is-wants_out { col
 /* Slideshows: a sidebar action above Settings, drawn like it (the actions rule above); hidden until a slideshow exists. */
 html[data-layout="pages"] .pages-sidebar .pages-slideshows[hidden] { display: none !important; }
 html[data-layout="pages"] .pages-sidebar .pages-slideshows svg { width: 16px; height: 16px; flex: 0 0 auto; }
+
+/* The bottom bar carries the latest day's final scores (a game opens its box score). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score { appearance: none; margin: 0; padding: 0 var(--gm-space-2); height: 26px; background: transparent; border: 0; border-radius: var(--gm-radius-tile); color: var(--gm-ink); font: inherit; cursor: pointer; gap: var(--gm-space-3); white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score:hover { background: var(--gm-glass-tile-hover); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: -2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score-side { display: inline-flex; align-items: center; gap: var(--gm-space-1); color: var(--gm-ink-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score-side img { width: 20px; height: 20px; object-fit: contain; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score-side :is(em, b) { color: inherit; font-style: normal; font-size: var(--gm-size-row) !important; font-weight: var(--gm-weight-regular); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score-side.is-winner { color: var(--gm-ink); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score-side.is-winner :is(em, b) { font-weight: var(--gm-weight-bold); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score-side.is-mine em { color: var(--gm-accent); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score > small { color: var(--gm-ink-2); font-size: var(--gm-size-small); font-weight: var(--gm-weight-bold); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score-day strong { color: var(--gm-ink); font-weight: var(--gm-weight-bold); }
