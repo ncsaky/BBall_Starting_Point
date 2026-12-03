@@ -48,5 +48,19 @@ class DayClockTests(unittest.TestCase):
             self.assertEqual(sum(r["wins"] + r["losses"] for r in record.values()), 2 * len(clock["games"]))
 
 
+class RookieOptionStopTests(unittest.TestCase):
+    """An undecided rookie option stops the calendar on its deadline, also when days pass one at a time."""
+
+    def test_one_day_step_onto_the_deadline_stops(self):
+        from unittest import mock
+        from nba_gm_data.app_actions import rookie_option_stop
+        row = {"player_id": "p", "name": "P", "salary": 1_000_000, "season": "2027-28"}
+        with mock.patch("nba_gm_data.save.rookie_option_deadline_for", return_value="2026-10-30"), \
+                mock.patch("nba_gm_data.offseason_decisions.user_pending_options", return_value=[row]):
+            self.assertEqual(rookie_option_stop({}, {}, "2026-10-29", "2026-10-30")["date"], "2026-10-30")
+            self.assertIsNone(rookie_option_stop({}, {}, "2026-10-30", "2026-10-31"))
+            self.assertIsNone(rookie_option_stop({}, {}, "2026-10-28", "2026-10-29"))
+
+
 if __name__ == "__main__":
     unittest.main()

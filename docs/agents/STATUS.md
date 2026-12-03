@@ -37,6 +37,8 @@ hot-seat story from coach reviews; two birth dates. Later: starters' shifts foll
 | Working now | State |
 |---|---|
 | Offers to your team now come from front-office targets (a January 88 -> 68 s; each offer says why; about half as many reach the inbox) | **Merged** Dec 2 (suite 3,460, 0 failures). In your playtest build now: is the inbox too quiet near the deadline? (`tasks/offers-target-search.md`) |
+| Round 3 playtest notes and the rookie fix (made-up draft classes enter at the level real ones do) | **Merged** Dec 3 |
+| Real-time clock: days pass by themselves (on for new saves; Settings > Game turns it on in an older save) | **Merged** Dec 3, in your playtest build |
 | Speed beyond 10-17% (parallel trade market, one live league in memory) | You said "not now" |
 | Your playtest: `playtest/2026-12-02d` on port 8770 (today's main with your round-2 playtest fixes; server restarted late Dec 2); UI notes to Codex on `codex/ui-playtest-1202` | You |
 | Team fit later steps | With you in its chat |

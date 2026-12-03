@@ -74,6 +74,7 @@ test("it holds for talks, intros, a hidden page, multiplayer, a game stop, a pau
   assert.equal(DC.holdReason(base), "");
   assert.equal(DC.holdReason({...base, enabled: false}), "off");
   assert.equal(DC.holdReason({...base, talk: true}), "talk");
+  assert.equal(DC.holdReason({...base, decision: true}), "decision");
   assert.equal(DC.holdReason({...base, tutorial: true}), "intro");
   assert.equal(DC.holdReason({...base, slideshow: true}), "intro");
   assert.equal(DC.holdReason({...base, welcome: true}), "intro");

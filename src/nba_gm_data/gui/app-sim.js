@@ -214,7 +214,10 @@ async function waitForSimulationIdle(timeoutMs = 60000) {
 async function advance(payload, opts = {}) {
   if (opts.quiet) {
     if (state.simulationRunning || state.busy || state.lotteryRevealRunning) return {held: "busy"};
-    return await advanceSave(payload, globalThis.crypto?.randomUUID?.() || `clock-${Date.now()}`, opts);
+    const outcome = await advanceSave(payload, globalThis.crypto?.randomUUID?.() || `clock-${Date.now()}`, opts);
+    maybeCelebrateChampion();
+    maybeOpenSeasonSlideshow();
+    return outcome;
   }
   if (globalThis.DayClock?.busy()) await globalThis.DayClock.whenIdle();
   if (state.simulationRunning || state.busy || state.lotteryRevealRunning) return;
@@ -357,7 +360,7 @@ async function advanceSave(payload, simulationId, opts = {}) {
   if (result.lottery_checkpoint || result.status === "draft_lottery") {
     // LOTTERY-EVENT: the sim stopped on the draft lottery's date (or was refused until it is opened). The event opens
     // over everything; its last button carries on with this sim.
-    globalThis.LotteryEvent?.open(result.lottery_checkpoint, payload, result);
+    globalThis.LotteryEvent?.open(result.lottery_checkpoint, quiet ? null : payload, result);   // the clock carries on by itself
   } else if (result.trade_deadline_checkpoint) {
     showTradeDeadlinePrompt(result.trade_deadline_checkpoint, payload);
   } else if (result.postseason_checkpoint) {
@@ -385,7 +388,7 @@ async function advanceSave(payload, simulationId, opts = {}) {
   if (quiet) {
     // An injury shows its notice but doesn't stop the clock: it pauses only for talks and decisions (user 2026-12-03).
     const held = result.lottery_checkpoint || result.status === "draft_lottery" ? "lottery" : result.trade_deadline_checkpoint ? "deadline"
-      : result.postseason_checkpoint ? "postseason" : result.rookie_option_checkpoint ? "options" : requiredClipboardDecision() ? "decision"
+      : result.rookie_option_checkpoint ? "options" : requiredClipboardDecision() ? "decision"
       : state.home?.save?.postseason_exit_required ? "postseason" : "";
     return {held, result};
   }

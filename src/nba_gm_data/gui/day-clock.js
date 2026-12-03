@@ -58,6 +58,7 @@
     if (c.hidden) return "hidden";
     if (c.tutorial || c.slideshow || c.welcome) return "intro";
     if (c.talk) return "talk";
+    if (c.decision) return "decision";   // the same list that takes over the main sim button
     if (c.callActive || c.busy || c.simRunning) return "busy";
     return "";
   }
@@ -80,7 +81,14 @@
               pendingRender: false, results: {}, timer: null, el: null, shown: ""};
   const S = () => (typeof state !== "undefined" ? state : null);
   const settings = () => S()?.home?.game_settings || {};
-  const clockData = () => S()?.home?.day_clock || null;
+  // In the postseason the running day is the next one with games (the save's date doesn't move one day at a time there).
+  const clockData = () => {
+    const home = S()?.home, data = home?.day_clock;
+    if (!data) return null;
+    return isPostseason(home.save?.phase) && home.save.next_event_date ? {...data, date: home.save.next_event_date, games: []} : data;
+  };
+  // After the Finals nothing is left to play: the clock shows only the date, as in the offseason.
+  const clockPhase = () => { const s = S()?.home?.save; return isPostseason(s?.phase) && s.playoff_status === "completed" ? "season_over" : s?.phase; };
   const isOn = () => Boolean(settings().real_time_clock);
 
   const readStore = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } };
@@ -105,11 +113,11 @@
   function facts() {
     const st = S();
     return {
-      enabled: isOn(), save: st?.currentSave, dayClock: clockData(), multiplayer: Boolean(st?.multiplayer?.session), phase: st?.home?.save?.phase,
+      enabled: isOn(), save: st?.currentSave, dayClock: clockData(), multiplayer: Boolean(st?.multiplayer?.session), phase: clockPhase(),
       userPaused: dc.userPaused, heldByGame: Boolean(dc.held), hidden: document.hidden,
-      tutorial: Boolean(st?.tutorial), slideshow: Boolean(globalThis.SeasonSlideshow?.isOpen?.() || st?.slideshowOpening),
+      tutorial: Boolean(st?.tutorial), slideshow: Boolean(globalThis.SeasonSlideshow?.isOpen?.() || globalThis.LotteryEvent?.isOpen?.() || st?.slideshowOpening),
       welcome: Boolean(document.querySelector("#welcome:not([hidden]), .welcome-open")),
-      talk: talkOpen(), callActive: Boolean(dc.call),
+      talk: talkOpen(), decision: Boolean(globalThis.GameProgress?.blockingKey?.()), callActive: Boolean(dc.call),
       busy: Boolean(st?.busy || st?.hydrating || st?.draftPlaybackRunning || st?.lotteryRevealRunning),
       simRunning: Boolean(st?.simulationRunning),
     };
@@ -120,6 +128,10 @@
     const st = S(), data = clockData();
     if (!st?.currentSave || !data) return;
     const date = String(data.date || "").slice(0, 10);
+    const post = isPostseason(st.home.save?.phase);
+    // The last day of the season and the first play-in day can carry the same date: that is a new day too.
+    if (dc.save === st.currentSave && dc.date === date && post && !dc.post) dc.date = "";
+    dc.post = post;
     if (dc.save !== st.currentSave) {
       const saved = readStore()[st.currentSave] || null;
       Object.assign(dc, {save: st.currentSave, date: "", fired: -1, held: "", userPaused: Boolean(saved?.paused), results: saved?.results || {}, pendingRender: false});
@@ -177,25 +189,28 @@
   function paint() {
     const st = S();
     if (!st?.currentSave || !isOn() || !clockData() || document.body.dataset.view === "startup") { dc.el?.remove(); dc.el = null; dc.shown = ""; return; }
-    const running = runsClock(st.home?.save?.phase);
+    const running = runsClock(clockPhase());
     const reason = holdReason(facts());
-    const date = formatDay(clockData().date);
-    const stopped = running && reason !== "";
+    // Stopped for a deadline, the day being decided is still the deadline's own.
+    const lastMinute = running && ["deadline", "options"].includes(dc.held);
+    const date = formatDay(lastMinute ? st.home.save.current_date : clockData().date);
+    const minute = lastMinute ? DAY_END - 1 : dc.minute;
     const state = running ? (reason === "" || reason === "busy" ? "running" : reason === "paused" || reason === "stop" ? "paused" : "held") : "static";
-    const key = [date, running ? formatTime(dc.minute) : "", state, running ? gameMarkup() : "", reason].join("|");
+    const key = [date, running ? formatTime(minute) : "", state, running && !lastMinute ? gameMarkup() : "", reason].join("|");
     if (key === dc.shown && dc.el?.isConnected) return;
     dc.shown = key;
     const el = ensureEl();
     el.dataset.state = state;
     const label = state === "paused" ? "Play" : state === "held" ? "Paused" : "Pause";
     const button = running ? `<button type="button" class="dc-toggle" data-dc-toggle aria-label="${label === "Paused" ? "The clock is paused for now" : `${label} the clock`}" title="${label}"${state === "held" ? " data-auto" : ""}>${state === "running" ? pauseIcon : playIcon}</button>` : "";
-    const progress = running ? `<i class="dc-bar"><u style="width:${Math.round(((dc.minute - DAY_START) / (DAY_END - DAY_START)) * 100)}%"></u></i>` : "";
-    el.innerHTML = `<span class="dc-day">${date}</span>${running ? `<span class="dc-time">${formatTime(dc.minute)}</span>` : ""}${button}${running ? gameMarkup() : ""}${progress}`;
-    void stopped;
+    const progress = running ? `<i class="dc-bar"><u style="width:${Math.round(((minute - DAY_START) / (DAY_END - DAY_START)) * 100)}%"></u></i>` : "";
+    el.innerHTML = `<span class="dc-day">${date}</span>${running ? `<span class="dc-time">${formatTime(minute)}</span>` : ""}${button}${running && !lastMinute ? gameMarkup() : ""}${progress}`;
   }
 
   function toggle() {
-    if (["talk", "intro", "hidden"].includes(holdReason(facts()))) return;   // these end by themselves
+    if (["talk", "intro", "hidden", "decision"].includes(holdReason(facts()))) return;   // these end by themselves
+    // Play on deadline day says the same as "Sim past the deadline": without it the game stops again at midnight.
+    if (dc.held === "deadline") globalThis.acknowledgeTradeDeadline?.(globalThis.tradeDeadlineDate());
     if (dc.held || dc.userPaused) { dc.held = ""; dc.userPaused = false; } else dc.userPaused = true;
     dc.lastTs = performance.now();
     writeStore();
@@ -204,23 +219,23 @@
 
   // ---- Calls.
   async function fire(due) {
-    const st = S();
     const payload = due.type === "round" ? {next_event: true, postseason_sim: "game"} : due.type === "tipoff" ? {days: 1, tipoff_through: due.through} : {days: 1};
     const dateBefore = dc.date;
+    const mark = () => { const s = S()?.home?.save || {}; return [s.current_date, s.next_event_date, s.phase, s.playoff_round, s.playoff_status].join("|"); };
+    const before = mark();
     if (due.type === "tipoff") dc.fired = Math.max(dc.fired, due.through);
     if (due.type === "round") dc.fired = PLAYOFF_TIP;
     dc.call = (async () => {
       let outcome;
       try { outcome = await globalThis.advance(payload, {quiet: true}); } catch { outcome = {held: "error"}; }
-      if (outcome?.held) { dc.held = outcome.held; dc.heldDate = dateBefore; }
-      else if (due.type === "midnight" || due.type === "round") {
-        if (String(clockData()?.date || "").slice(0, 10) === dateBefore) { dc.held = "stop"; dc.heldDate = dateBefore; }
-      }
-      syncDay();
+      syncDay();   // first: a new day clears the old hold, and this call's own hold belongs to the day it ended on
+      // The lottery window holds the clock while it is open (facts); a round it got in the way of is asked for again.
+      if (outcome?.held === "lottery") { if (dc.date === dateBefore) dc.fired = -1; }
+      else if (outcome?.held) { dc.held = outcome.held; dc.heldDate = dc.date; }
+      else if (due.type !== "tipoff" && mark() === before) { dc.held = "stop"; dc.heldDate = dc.date; }
       writeStore();
     })();
     try { await dc.call; } finally { dc.call = null; dc.lastTs = performance.now(); paint(); }
-    void st;
   }
 
   function tick() {
@@ -232,10 +247,13 @@
     syncDay();
     if (dc.held) {
       const dateMoved = dc.heldDate && dc.heldDate !== dc.date;
-      const cleared = typeof globalThis.requiredClipboardDecision === "function" && dc.held === "decision" && !globalThis.requiredClipboardDecision();
+      const deadline = dc.held === "deadline" && globalThis.hasAcknowledgedTradeDeadline?.(globalThis.tradeDeadlineDate());
+      const cleared = deadline || typeof globalThis.requiredClipboardDecision === "function" && dc.held === "decision" && !globalThis.requiredClipboardDecision();
       if (dateMoved || cleared) dc.held = "";
     }
     if (dc.pendingRender && safeToRedraw()) redraw();
+    // The title is decided while a window is open: the celebration waits for it to close (it shows once).
+    if (isOn() && clockPhase() === "season_over" && safeToRedraw() && !globalThis.SeasonSlideshow?.isOpen?.()) globalThis.maybeCelebrateChampion?.();
     const reason = holdReason(facts());
     if (reason === "") {
       const result = step(dc.minute, dt, settings().day_seconds, upcomingEvents(clockData(), st.home?.save?.phase, dc.fired));

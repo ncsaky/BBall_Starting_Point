@@ -7652,7 +7652,7 @@ def rookie_option_stop(canonical: dict[str, Any], save: dict[str, Any], current:
     if not target:
         return None
     deadline = rookie_option_deadline_for(save)
-    if not (current < deadline < target):
+    if not (current < deadline <= target):   # a one-day step onto the date stops too (the real-time clock moves this way)
         return None
     pending = user_pending_options(canonical, save, kinds={"rookie_option"})
     if not pending:

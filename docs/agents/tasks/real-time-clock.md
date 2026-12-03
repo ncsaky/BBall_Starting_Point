@@ -23,3 +23,8 @@ tip-off like everyone else's, with no pause before them. The clock pauses by its
 - Pauses: contract and trade talks, a required decision, Welcome/tour/slideshows, a hidden page, multiplayer, the pause button.
   An injured starter shows its notice but does not stop the clock.
 - Runs in preseason, regular season and playoffs (one round of games at 8 PM). Time of day is kept per save in the browser.
+- It follows the main button's own list of required decisions (`GameProgress.blockingKey`) and resumes when they are answered. It also
+  stops on the trade deadline and on the rookie-option deadline; play goes past them. After the Finals it shows only the date.
+
+Seen live on review copies: regular-season days, deadline stop and play, season end into the play-in, the lottery, the Finals and the
+celebration, a new save (clock on, waits for the Welcome), rookie options holding it.
