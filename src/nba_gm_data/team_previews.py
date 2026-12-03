@@ -85,7 +85,7 @@ def _build(root: Path, canonical: dict[str, Any]) -> dict[str, Any]:
             "front_office": {"general_manager": gm, "head_coach": (head or {}).get("name"),
                              "coach_style": (style.get(tid) or {}).get("archetype"), "owner": owner,
                              "gm_traits": _gm_traits(offices.get(tid) or {}, GM_TRAITS),
-                             "coach_traits": _coach_traits(with_star_workload(style[tid])) if tid in style else {"main": [], "more": []},
+                             "coach_traits": _coach_traits(with_star_workload(_as_new_save_coach(style[tid], (head or {}).get("name")))) if tid in style else {"main": [], "more": []},
                              "owner_traits": _owner_traits(offices.get(tid) or {})},
         }
     return {"teams": teams, "season": CANONICAL_SEASON}
@@ -108,6 +108,18 @@ SPENDING = {"frugal": (22, "Frugal", "Minds every luxury-tax dollar"), "normal":
 def _gm_traits(row: dict[str, Any], names: tuple[str, ...]) -> dict[str, Any]:
     known = [t for t in names if t in (row.get("from_reputation") or [])]
     return {"main": [{"label": GM_LABELS[t][0], "value": round(float(row[t])), "help": GM_LABELS[t][1]} for t in known], "more": []}
+
+
+def _as_new_save_coach(slot: dict[str, Any], name: str | None) -> dict[str, Any]:
+    """The head coach as a new save starts him: the starting slot calibrated to his reputation grade (the values the
+    engine reads), not the raw starting scaffold."""
+    from copy import deepcopy
+    from .staff import apply_head_coach_reputation
+    coach = deepcopy(slot)
+    if name:
+        coach["name"] = name
+        apply_head_coach_reputation(coach, name)
+    return coach
 
 
 def _coach_traits(staff: dict[str, Any]) -> dict[str, Any]:

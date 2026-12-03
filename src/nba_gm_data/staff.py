@@ -1264,7 +1264,10 @@ def apply_head_coach_reputation(slot: dict[str, Any], coach_name: str, grade: fl
     # call or day by day drifted apart once development started reading the save's head coach (2026-11-19).
     if slot.get("coach_reputation_source") == "bleacher_report_2026_soft_rank":
         return
-    skill_target = clamp(60.0 + (target - 60.0) / 1.75, 25.0, 92.0)
+    # Spread fix (RATINGS-SPREAD-1203): the old target squeezed the grade's distance from 60 by 1.75 and then blended
+    # in 25% of the made-up starting values, so the best coach (grade 93) landed at 79 and nobody reached the 80s.
+    # The reputation grade is now the trait level itself (93 shows as about 90), with a small seeded wobble kept.
+    skill_target = clamp(target, 25.0, 99.0)
     traits = slot.setdefault("skill_traits", {})
     weights = {
         "rotation_management": 0.98,
@@ -1273,10 +1276,10 @@ def apply_head_coach_reputation(slot: dict[str, Any], coach_name: str, grade: fl
     }
     for key, weight in weights.items():
         old = float(traits.get(key) or skill_target)
-        traits[key] = round(clamp(old * 0.25 + skill_target * weight * 0.75, 20.0, 96.0), 2)
+        traits[key] = round(clamp(old * 0.1 + skill_target * weight * 0.9, 20.0, 99.0), 2)
     personality = slot.setdefault("personality_traits", {})
-    personality["communication"] = round(clamp(float(personality.get("communication") or skill_target) * 0.35 + skill_target * 0.65, 20, 96), 2)
-    personality["adaptability"] = round(clamp(float(personality.get("adaptability") or skill_target) * 0.45 + skill_target * 0.55, 20, 96), 2)
+    personality["communication"] = round(clamp(float(personality.get("communication") or skill_target) * 0.1 + skill_target * 0.9, 20, 99), 2)
+    personality["adaptability"] = round(clamp(float(personality.get("adaptability") or skill_target) * 0.1 + skill_target * 0.9, 20, 99), 2)
     slot["reputation"] = round(staff_grade(slot), 2)
     slot["reputation_grade_target"] = target
     slot["coach_reputation_source"] = "bleacher_report_2026_soft_rank"

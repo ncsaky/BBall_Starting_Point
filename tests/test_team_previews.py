@@ -59,5 +59,17 @@ class TeamPreviewTests(unittest.TestCase):
         self.assertEqual(self.result["teams"]["BOS"]["front_office"]["owner_traits"]["main"][0]["word"], "Frugal")
 
 
+class CoachSpreadTests(unittest.TestCase):
+    def test_coach_traits_spread_into_the_90s_and_follow_reputation_order(self) -> None:
+        result = team_previews(ROOT, load_app_canonical(ROOT))
+        main = {abbrev: row["front_office"]["coach_traits"]["main"][1]["value"] for abbrev, row in result["teams"].items()}
+        self.assertGreaterEqual(max(main.values()), 90)
+        self.assertLessEqual(min(main.values()), 58)
+        # The two top reputation grades (Golden State, Miami) lead; the two lowest (Orlando, Dallas) trail.
+        order = sorted(main, key=main.get)
+        self.assertEqual(set(order[-2:]), {"GSW", "MIA"})
+        self.assertTrue({"ORL", "DAL"} <= set(order[:3]))
+
+
 if __name__ == "__main__":
     unittest.main()
