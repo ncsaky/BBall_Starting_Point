@@ -177,6 +177,7 @@ def gather_fa_facts(active: dict[str, Any], save: dict[str, Any], player: dict[s
     # market it reads the rival bids themselves (his number there is the market's own price; this is the bar's
     # summary).
     suitors = []
+    notes: list[list[Any]] = []   # what pushed his leverage: [text, +1 helps him, -1 helps you]
     if kind == "re_signing":
         valuation = valuation_for_player(active, player)
         try:
@@ -185,14 +186,23 @@ def gather_fa_facts(active: dict[str, Any], save: dict[str, Any], player: dict[s
         except Exception:
             fits = []
         suitors = [{"team": a, "interest": 3 if f >= 75 else 2 if f >= 62 else 1, "fit": f} for f, a in fits[:3]]
-        lev = 0.5 + (0.2 * ct._clamp((suitors[0]["fit"] - 55.0) / 30.0, 0.0, 1.0) - 0.1 if suitors else 0.0)
+        step = 0.2 * ct._clamp((suitors[0]["fit"] - 55.0) / 30.0, 0.0, 1.0) - 0.1 if suitors else 0.0
+        lev = 0.5 + step
+        if suitors:
+            notes.append([f"{suitors[0]['team']} would be a strong landing spot" if step > 0 else "No team is a great fit for him", 1 if step > 0 else -1])
     else:
         lev = 0.4 + 0.1 * min(4, len(rivals)) + (0.05 if any(r["interest"] == 3 for r in rivals) else 0.0)
+        if rivals:
+            notes.append([f"{len(rivals)} {'team is' if len(rivals) == 1 else 'teams are'} bidding for him", 1])
+        if any(r["interest"] == 3 for r in rivals):
+            notes.append(["A rival is very interested", 1])
     age = float(player.get("display_age", player.get("age")) or 27.0)
     if age >= 31:
         lev -= min(0.15, 0.04 * (age - 30))
+        notes.append([f"Age {int(age)}: fewer teams will pay him", -1])
     elif age <= 25:
         lev += 0.05
+        notes.append([f"Age {int(age)}: teams want him long term", 1])
     lev = round(ct._clamp(lev, 0.05, 0.95), 3)
     mates = [p for p in active.get("players", []) if str(p.get("team_id")) == team_id and str(p.get("id")) != player_id]
     valuations = {str(v.get("player_id")): v for v in active.get("player_asset_valuations", [])}
@@ -220,7 +230,7 @@ def gather_fa_facts(active: dict[str, Any], save: dict[str, Any], player: dict[s
         "calendar_end": dates["market_opens"] if kind == "re_signing" else dates.get("market_wave_ends"),
         "start_season": season, "eligible": True, "eligibility_reason": None, "extension_kind": None,
         "security_pct": float(security_penalty(player, False)), "pull_score": float(context.get("context_score") or 70.0),
-        "leverage": lev, "coach_minutes": projected, "played_mpg": round(float(stats.get("minutes") or 0.0) / games, 1) if games else None,
+        "leverage": lev, "leverage_notes": notes, "coach_minutes": projected, "played_mpg": round(float(stats.get("minutes") or 0.0) / games, 1) if games else None,
         "season_minutes": float(stats.get("minutes") or 0.0), "season_games": games, "top_five": projected >= 28.0,
         "morale": dict((save.get("player_morale") or {}).get(player_id) or {}), "agency": agency,
         "relationship": ct.relationship_level(save, team_id, agency["id"]),

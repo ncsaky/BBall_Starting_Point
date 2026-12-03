@@ -416,22 +416,34 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
     injury_days = float((health or {}).get("days_left") or (health or {}).get("expected_days_remaining") or 0.0) if injured else 0.0
     deadline = str(candidate.get("extension_deadline") or season_end_date(today))
     lev = 0.5
+    notes: list[list[Any]] = []   # what pushed it: [text, +1 when it helps him, -1 when it helps you]
     if suitors:
-        lev += 0.2 * _clamp((suitors[0]["fit"] - 55.0) / 30.0, 0.0, 1.0) - 0.1
-    lev += min(0.15, 0.05 * len(asked))
+        step = 0.2 * _clamp((suitors[0]["fit"] - 55.0) / 30.0, 0.0, 1.0) - 0.1
+        lev += step
+        notes.append([f"{suitors[0]['team']} would be a strong landing spot" if step > 0 else "No team is a great fit for him", 1 if step > 0 else -1])
+    if asked:
+        lev += min(0.15, 0.05 * len(asked))
+        notes.append([f"{len(asked)} {'team has' if len(asked) == 1 else 'teams have'} asked about him in trades", 1])
     if replacement is not None:
         diff = float((valuations.get(str(replacement.get("id"))) or {}).get("on_court_value") or 0.0) - mine
-        lev += -0.10 if diff >= -3 else -0.05 if diff >= -8 else 0.05
+        step = -0.10 if diff >= -3 else -0.05 if diff >= -8 else 0.05
+        notes.append([f"{replacement.get('name')} can fill his spot" if step < 0 else "Nobody on your roster replaces him", 1 if step > 0 else -1])
     else:
-        lev += 0.05
+        step = 0.05
+        notes.append(["Nobody on your roster replaces him", 1])
+    lev += step
     if age >= 31:
         lev -= min(0.15, 0.04 * (age - 30))
+        notes.append([f"Age {int(age)}: fewer teams will pay him", -1])
     elif age <= 25:
         lev += 0.05
+        notes.append([f"Age {int(age)}: teams want him long term", 1])
     if injured:
         lev -= 0.15 if injury_days > 30 else 0.10
+        notes.append(["He is injured", -1])
     if (_day(deadline) - _day(today)).days <= 7:
         lev -= 0.05
+        notes.append(["His deadline is close", -1])
     lev = round(_clamp(lev, 0.05, 0.95), 3)
 
     def face(p: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -468,7 +480,7 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
         "factors": candidate.get("terms_factors") or {}, "deadline": deadline, "start_season": candidate.get("start_season"),
         "eligible": bool(candidate.get("eligible")), "eligibility_reason": candidate.get("eligibility_reason"),
         "extension_kind": candidate.get("extension_kind") or "veteran",
-        "security_pct": float(security_penalty(candidate, False)), "pull_score": pull, "leverage": lev,
+        "security_pct": float(security_penalty(candidate, False)), "pull_score": pull, "leverage": lev, "leverage_notes": notes,
         "coach_minutes": coach, "played_mpg": played_mpg, "season_minutes": float(stats.get("minutes") or 0.0),
         "season_games": games, "top_five": top_five, "morale": morale, "agency": agency,
         "relationship": relationship_level(save, team_id, agency["id"]),
@@ -1849,6 +1861,7 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
         "minutes": {"now": played if played is not None else coach, "coach": coach, **MINUTES_LIMITS},
         "priorities": priorities,
         "leverage": round(float(record.get("leverage") or 0.5), 2),
+        "leverageNotes": [list(n) for n in facts.get("leverage_notes") or []],
         "interested": list(record.get("interested") or []),
         "mood": mood,
         "headline": headline,
