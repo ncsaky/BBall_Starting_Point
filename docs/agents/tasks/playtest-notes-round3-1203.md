@@ -15,3 +15,10 @@ Routed by the coordinator to Sonnet workers (own worktrees); the coordinator rev
 | Low: some coach headshots (Mark Daigneault) have backgrounds not cut out or styled | CARD-SMALL-1203 |
 | Mid: Team > Profile page reorganised; radar charts in the preseason-card style | TEAM-PROFILE-1203 |
 | New feature: real-time days (rate in Settings, can be disabled), offers arrive while idle, games at scheduled times, auto-sim to the next day when the clock runs out, prominent clock at the top | REAL-TIME-CLOCK (queued: design questions to the user; waits for TALK-ACTIONS-1203, which owns the bottom-right action area) |
+
+## Real-time clock: the user's answers (2026-12-03)
+
+- One in-game day lasts about 2 minutes at the default speed; Settings offers slower and faster.
+- The user's own games play at their scheduled tip-off like everyone else's (no pause before them).
+- The clock pauses by itself only during contract or trade talks.
+- On by default for new saves; can be turned off in Settings.
