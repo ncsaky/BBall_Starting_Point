@@ -21,6 +21,13 @@
   let opener = null;
   let paintToken = 0;
   let extra = [];
+  let pinned = null;
+  let finderRows = null;
+  const details = new Map();
+  const recent = [];
+  const known = new Map();
+  let hits = [];
+  let active = 0;
 
   // What a column needs from a player's card detail. Pure, so it can be tested without a page.
   function facts(detail) {
@@ -98,17 +105,17 @@
         section = row.section;
         body.push(`<tr class="pcmp-section"><th scope="colgroup" colspan="${list.length + 1}">${esc(section)}</th></tr>`);
       }
-      const best = bestIndexes(row);
-      body.push(`<tr><th scope="row"${row.tip ? ` title="${esc(row.tip)}"` : ""}>${esc(row.label)}</th>${row.cells.map((cell, i) => `<td${best.includes(i) ? ' class="is-best"' : ""}>${cell.html}</td>`).join("")}</tr>`);
+      const best = bestIndexes({...row, cells: row.cells.map((cell, i) => (list[i].loading ? {raw: null} : cell))});
+      body.push(`<tr><th scope="row"${row.tip ? ` title="${esc(row.tip)}"` : ""}>${esc(row.label)}</th>${row.cells.map((cell, i) => (list[i].loading ? `<td class="pcmp-wait"><i></i></td>` : `<td${best.includes(i) ? ' class="is-best"' : ""}>${cell.html}</td>`)).join("")}</tr>`);
     }
     return body.join("");
   }
 
   function headMarkup(list) {
     return list.map((p, i) => {
-      const detail = p.detail;
-      const photo = typeof g().playerHeadshotMarkup === "function" ? g().playerHeadshotMarkup(detail, "pcmp-photo") : "";
-      return `<th scope="col" class="pcmp-who"><div class="pcmp-who-in"><span class="pcmp-face">${photo}</span><span class="pcmp-id"><button type="button" class="pcmp-name" data-pcmp-card="${esc(p.id)}" title="Open ${esc(p.name)}'s card">${esc(p.name)}</button><small>${esc(p.line)}</small></span>${list.length > 2 ? `<button type="button" class="pcmp-x" data-pcmp-remove="${i}" aria-label="Remove ${esc(p.name)} from the comparison" title="Remove">×</button>` : ""}</div></th>`;
+      const photo = p.detail && typeof g().playerHeadshotMarkup === "function" ? g().playerHeadshotMarkup(p.detail, "pcmp-photo") : "";
+      const canRemove = list.length > 1 && String(p.id) !== pinned;
+      return `<th scope="col" class="pcmp-who"><div class="pcmp-who-in"><span class="pcmp-face">${photo}</span><span class="pcmp-id"><button type="button" class="pcmp-name" data-pcmp-card="${esc(p.id)}" title="Open ${esc(p.name)}'s card">${esc(p.name)}</button><small>${esc(p.loading ? "Loading…" : p.line)}</small></span>${canRemove ? `<button type="button" class="pcmp-x" data-pcmp-remove="${i}" aria-label="Remove ${esc(p.name)} from the comparison" title="Remove">×</button>` : ""}</div></th>`;
     }).join("");
   }
 
@@ -125,34 +132,121 @@
     return [...out.values()];
   }
 
-  function pickerMarkup() {
-    if (ids.length >= MAX) return "";
-    const options = pool().filter((p) => !ids.includes(p.id)).sort((a, b) => (b.ovr ?? 0) - (a.ovr ?? 0));
-    if (!options.length) return "";
-    return `<label class="pcmp-add"><span>Add a player</span><select data-pcmp-add><option value="">Your roster</option>${options.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}${p.position ? ` · ${esc(p.position)}` : ""}${p.ovr != null ? ` · ${one(p.ovr)}` : ""}</option>`).join("")}</select></label>`;
+  // Search: every player in the league (the Player Finder's list, free agents included); your roster if that is not available.
+  async function loadFinderRows() {
+    if (finderRows) return finderRows;
+    let rowsIn = null;
+    try {
+      const app = typeof state !== "undefined" ? state : null;
+      if (app?.playerFinder?.payload?.rows && app.playerFinder.saveId === app.currentSave) rowsIn = app.playerFinder.payload.rows;
+      else if (typeof g().action === "function" && typeof g().savePayload === "function") rowsIn = (await g().action("player_finder", g().savePayload()))?.rows;
+    } catch { /* fall back to the roster */ }
+    finderRows = (rowsIn || pool()).map((row) => ({id: String(row.id), name: row.name || String(row.id), position: row.position || "", team: row.team_abbrev || "", ovr: num(row.ratings?.overall ?? row.ovr)}));
+    for (const row of finderRows) known.set(row.id, row);
+    return finderRows;
+  }
+  const fold = (v) => String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  // Pure: the best matches for what was typed, best first, skipping players already in the comparison.
+  function search(query, list, skip = [], limit = 8) {
+    const words = fold(query).split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const out = [];
+    for (const row of list) {
+      if (skip.includes(String(row.id))) continue;
+      const name = fold(row.name);
+      if (!words.every((w) => name.includes(w))) continue;
+      const start = name.startsWith(words[0]) || name.split(/\s+/).some((part) => part.startsWith(words[0]));
+      out.push({row, rank: start ? 0 : 1});
+    }
+    out.sort((a, b) => a.rank - b.rank || (b.row.ovr ?? 0) - (a.row.ovr ?? 0) || String(a.row.name).localeCompare(String(b.row.name)));
+    return out.slice(0, limit).map((item) => item.row);
+  }
+
+  function pickMarkup() {
+    const full = ids.length >= MAX;
+    const quick = recent.filter((id) => !ids.includes(id)).map((id) => known.get(id)).filter(Boolean);
+    return `<div class="pcmp-search"><input type="search" class="pcmp-input" data-pcmp-search placeholder="${full ? "Remove a player to add another" : "Add a player"}" aria-label="Add a player to the comparison" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="pcmpHits"${full ? " disabled" : ""}><ul class="pcmp-hits" id="pcmpHits" role="listbox" hidden></ul></div>${full || !quick.length ? "" : `<div class="pcmp-recent">${quick.map((row) => `<button type="button" class="ui-command" data-pcmp-add="${esc(row.id)}">${esc(row.name)}</button>`).join("")}</div>`}`;
+  }
+  function paintPick() {
+    const holder = root?.querySelector(".pcmp-pick");
+    if (!holder) return;
+    holder.innerHTML = pickMarkup();
+    hits = [];
+  }
+  function hitsOpen() { return Boolean(root?.querySelector(".pcmp-hits:not([hidden])")); }
+  function closeHits() {
+    const list = root?.querySelector(".pcmp-hits");
+    if (list) { list.hidden = true; list.innerHTML = ""; }
+    root?.querySelector("[data-pcmp-search]")?.setAttribute("aria-expanded", "false");
+    hits = [];
+  }
+  async function showHits() {
+    const input = root?.querySelector("[data-pcmp-search]");
+    if (!input) return;
+    const rowsIn = await loadFinderRows();
+    if (!root || root.querySelector("[data-pcmp-search]") !== input) return;
+    hits = search(input.value, rowsIn, ids);
+    active = 0;
+    const list = root.querySelector(".pcmp-hits");
+    if (!hits.length) {
+      list.hidden = !input.value.trim();
+      list.innerHTML = input.value.trim() ? `<li class="pcmp-none">No player found</li>` : "";
+      input.setAttribute("aria-expanded", String(!list.hidden));
+      return;
+    }
+    list.innerHTML = hits.map((row, i) => `<li role="option" data-pcmp-hit="${esc(row.id)}" class="${i === active ? "is-active" : ""}" aria-selected="${i === active}"><span>${esc(row.name)}</span><small>${esc([row.position, row.team].filter(Boolean).join(" · "))}${row.ovr != null ? ` · ${one(row.ovr)}` : ""}</small></li>`).join("");
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  }
+  function markActive() {
+    root?.querySelectorAll(".pcmp-hits li[data-pcmp-hit]").forEach((li, i) => { li.classList.toggle("is-active", i === active); li.setAttribute("aria-selected", String(i === active)); });
+  }
+  function addPlayer(id) {
+    id = String(id);
+    if (!id || ids.includes(id) || ids.length >= MAX) return false;
+    ids.push(id);
+    const at = recent.indexOf(id);
+    if (at >= 0) recent.splice(at, 1);
+    recent.unshift(id);
+    recent.length = Math.min(recent.length, 4);
+    paintPick();
+    paint();
+    root?.querySelector("[data-pcmp-search]")?.focus();
+    return true;
+  }
+  function removeAt(index) {
+    if (ids[index] == null || ids[index] === pinned) return false;
+    ids.splice(index, 1);
+    paintPick();
+    paint();
+    return true;
   }
 
   async function paint() {
     if (!root) return;
     const token = ++paintToken;
     const panel = root.querySelector(".pcmp-body");
-    panel.setAttribute("aria-busy", "true");
-    const loaded = [];
-    for (const id of ids) {
+    const view = () => ids.map((id) => (details.has(id) ? {...facts(details.get(id)), id, detail: details.get(id)} : {...facts(null), id, name: known.get(id)?.name || "Player", loading: true}));
+    const draw = (list) => {
+      if (list.length < 2 && !list.some((p) => p.loading)) { panel.innerHTML = `<p class="pcmp-empty">Add a second player to compare.</p>`; return; }
+      panel.innerHTML = `<div class="pcmp-scroll"><table class="pcmp-table" style="--pcmp-count:${list.length}"><thead><tr><td class="pcmp-corner"></td>${headMarkup(list)}</tr></thead><tbody>${tableMarkup(list)}</tbody></table></div>`;
+    };
+    if (!ids.length) { panel.innerHTML = `<p class="pcmp-empty">Add a player to compare.</p>`; return; }
+    const missing = ids.filter((id) => !details.has(id));
+    draw(view());
+    if (!missing.length) return;
+    await Promise.all(missing.map(async (id) => {
       try {
         const detail = await g().loadPlayerCardDetail(id);
-        if (detail) loaded.push({...facts(detail), id, detail});
+        if (detail) details.set(id, detail);
       } catch { /* a player that will not load is left out */ }
-    }
+    }));
     if (token !== paintToken || !root) return;
-    panel.removeAttribute("aria-busy");
-    if (loaded.length < 1) { panel.innerHTML = `<p class="pcmp-empty">These players could not be loaded.</p>`; return; }
-    ids = loaded.map((p) => p.id);
-    if (loaded.length === 1) {
-      panel.innerHTML = `<p class="pcmp-empty">Add a second player to compare.</p>${pickerMarkup()}`;
-      return;
-    }
-    panel.innerHTML = `<div class="pcmp-scroll"><table class="pcmp-table" style="--pcmp-count:${loaded.length}"><thead><tr><td class="pcmp-corner">${pickerMarkup()}</td>${headMarkup(loaded)}</tr></thead><tbody>${tableMarkup(loaded)}</tbody></table></div>`;
+    for (const id of ids) if (details.has(id)) known.set(id, {...(known.get(id) || {}), id, name: details.get(id).name || id});
+    ids = ids.filter((id) => details.has(id));
+    paintPick();
+    if (!ids.length) { panel.innerHTML = `<p class="pcmp-empty">These players could not be loaded.</p>`; return; }
+    draw(view());
   }
 
   function close() {
@@ -165,7 +259,11 @@
     opener = null;
   }
   function onKey(event) {
-    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); }
+    if (event.key === "Escape") {
+      event.preventDefault(); event.stopPropagation();
+      if (hitsOpen()) { closeHits(); return; }
+      close();
+    }
   }
 
   // Opened with one player, the table already has a second: the closest teammate at his position by overall.
@@ -184,19 +282,24 @@
   function open(list, options = {}) {
     let next = [...new Set((Array.isArray(list) ? list : [list]).filter(Boolean).map(String))].slice(0, MAX);
     if (!next.length) return;
-    if (next.length === 1 && !options.alone) next = withNeighbour(next[0]);
     if (root) close();
+    const alone = next.length === 1 && !options.alone;
+    if (alone) next = withNeighbour(next[0]);
     ids = next;
+    pinned = alone ? next[0] : null;
+    details.clear();
     extra = Array.isArray(options.extra) ? options.extra : [];
     opener = document.activeElement;
     root = document.createElement("div");
     root.className = "pcmp-root";
-    root.innerHTML = `<div class="pcmp" role="dialog" aria-modal="true" aria-labelledby="pcmpTitle"><header><h3 id="pcmpTitle">Compare players</h3><button type="button" class="pcmp-close" data-pcmp-close aria-label="Close the comparison" title="Close">×</button></header><div class="pcmp-body" aria-live="polite"><p class="pcmp-empty">Loading…</p></div></div>`;
+    root.innerHTML = `<div class="pcmp" role="dialog" aria-modal="true" aria-labelledby="pcmpTitle"><header><h3 id="pcmpTitle">Compare players</h3><button type="button" class="pcmp-close" data-pcmp-close aria-label="Close the comparison" title="Close">×</button></header><div class="pcmp-pick">${pickMarkup()}</div><div class="pcmp-body" aria-live="polite"><p class="pcmp-empty">Loading…</p></div></div>`;
     document.body.append(root);
     root.addEventListener("click", (event) => {
       if (event.target === root || event.target.closest("[data-pcmp-close]")) { close(); return; }
       const remove = event.target.closest("[data-pcmp-remove]");
-      if (remove) { ids.splice(Number(remove.dataset.pcmpRemove), 1); paint(); return; }
+      if (remove) { removeAt(Number(remove.dataset.pcmpRemove)); return; }
+      const hit = event.target.closest("[data-pcmp-hit], [data-pcmp-add]");
+      if (hit) { addPlayer(hit.dataset.pcmpHit || hit.dataset.pcmpAdd); return; }
       const card = event.target.closest("[data-pcmp-card]");
       if (card) {
         const id = card.dataset.pcmpCard;
@@ -204,12 +307,21 @@
         try { g().dashboardPlayerCard?.(id); } catch { /* the card is not available here */ }
       }
     });
-    root.addEventListener("change", (event) => {
-      const select = event.target.closest("[data-pcmp-add]");
-      if (!select || !select.value) return;
-      if (!ids.includes(select.value)) ids.push(select.value);
-      paint();
+    root.addEventListener("input", (event) => { if (event.target.closest("[data-pcmp-search]")) showHits(); });
+    root.addEventListener("focusin", (event) => { if (event.target.closest("[data-pcmp-search]")) loadFinderRows(); });
+    root.addEventListener("keydown", (event) => {
+      if (!event.target.closest("[data-pcmp-search]")) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (!hits.length) return;
+        event.preventDefault();
+        active = (active + (event.key === "ArrowDown" ? 1 : hits.length - 1)) % hits.length;
+        markActive();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (hits[active]) addPlayer(hits[active].id);
+      }
     });
+    root.addEventListener("mousedown", (event) => { if (event.target.closest(".pcmp-hits")) event.preventDefault(); });
     document.addEventListener("keydown", onKey, true);
     root.querySelector("[data-pcmp-close]").focus();
     paint();
@@ -223,5 +335,5 @@
     open(String(button.dataset.compareOpen || "").split(",").map((v) => v.trim()).filter(Boolean));
   }, true);
 
-  globalThis.PlayerCompare = Object.freeze({open, close, facts, rows, bestIndexes, tableMarkup, MAX, isOpen: () => Boolean(root)});
+  globalThis.PlayerCompare = Object.freeze({open, close, facts, rows, bestIndexes, tableMarkup, MAX, search, addPlayer, removeAt, ids: () => [...ids], isOpen: () => Boolean(root)});
 })();
