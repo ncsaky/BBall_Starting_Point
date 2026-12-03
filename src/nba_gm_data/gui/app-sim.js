@@ -1066,7 +1066,7 @@ async function openSeasonSlideshow(kind, season, {auto = false} = {}) {
       if (auto) { state.seasonSlideshowAutoKeys?.delete(`${state.currentSave}:${kind}:${season}`); return false; }
       closeAllModals();
     }
-    const shown = window.SeasonSlideshow.present(response.slideshow);
+    const shown = window.SeasonSlideshow.present(kind === "outlook" ? {...response.slideshow, slides: outlookSlidesFor(response.slideshow?.slides)} : response.slideshow);
     if (shown && auto) {
       // Opens once: recorded as soon as it is on screen, so a reload or a later sim does not bring it back.
       const seen = await action("season_slideshow_seen", {...savePayload(), kind, season: response.slideshow?.season || season});
@@ -1089,7 +1089,7 @@ function maybeOpenSeasonSlideshow() {
   // During a fantasy draft the game refuses the slideshow (a red message after the welcome); it opens afterwards.
   if (String(state.home?.save?.phase || "") === "fantasy_draft") return;
   if (state.modal || state.tutorial || state.simulationRunning || state.hydrating || state.multiplayer?.session) return;
-  if (firstRunDue()) return;   // the welcome first; it opens this when it ends
+  if (welcomeDue()) return;   // the Welcome first; the outlook opens when it ends
   state.seasonSlideshowAutoKeys ||= new Set();
   const key = `${state.currentSave}:${pending.kind}:${pending.season}`;
   if (state.seasonSlideshowAutoKeys.has(key)) return;
@@ -1098,7 +1098,7 @@ function maybeOpenSeasonSlideshow() {
 }
 
 window.addEventListener("season-slideshow-closed", () => {
-  queueFirstRunTutorial();
+  queueOnboarding();
 });
 
 function maybeCelebrateChampion() {

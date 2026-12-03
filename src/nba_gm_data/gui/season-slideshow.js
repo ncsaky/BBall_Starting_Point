@@ -5,9 +5,9 @@
 (function () {
   "use strict";
 
-  const KIND_LABEL = {recap: "YEAR-END RECAP", outlook: "PRESEASON OUTLOOK", farewell: "FAREWELLS"};
-  const SKIP_LABEL = {recap: "Skip recap", outlook: "Skip outlook", farewell: "Close"};
-  const KIND_TITLE = {recap: "Year-End Recap", outlook: "Preseason Outlook", farewell: "Farewells"};
+  const KIND_LABEL = {welcome: "WELCOME", recap: "YEAR-END RECAP", outlook: "PRESEASON OUTLOOK", farewell: "FAREWELLS"};
+  const SKIP_LABEL = {welcome: "Skip", recap: "Skip recap", outlook: "Skip outlook", farewell: "Close"};
+  const KIND_TITLE = {welcome: "Welcome", recap: "Year-End Recap", outlook: "Preseason Outlook", farewell: "Farewells"};
   let powerRowsObserver;
   let resetPowerPage;
   const show = {open: false, data: null, index: 0, returnFocus: null, root: null, viewAll: null};
@@ -274,6 +274,11 @@
       return `<div class="ss-split"><section><h4>The draft</h4><p class="ss-lead">${draftText}</p>
         ${table([{label: "Cons.", render: (p) => p.consensus_rank, cls: "ss-num"}, {label: "Prospect", render: (p) => `<b>${esc(p.name)}</b>`, cls: "ss-left"}, {label: "Pos", render: (p) => esc(p.position)}, {label: "From", render: (p) => esc(p.school || "—")}, {label: "Your scouts", render: (p) => (p.your_rank ? `#${p.your_rank}` : "—"), cls: "ss-num"}], slide.prospects || [], {sorted: 0, caption: "Consensus top 5"})}</section>
         <section class="ss-feature"><h4>Your cap for ${esc(cap.season)}</h4><dl class="ss-dl"><dt>Committed payroll</dt><dd>${money(cap.payroll_millions)}</dd><dt>Tax line</dt><dd>${money(cap.tax_line_millions)}</dd><dt>${Number(cap.tax_space_millions) < 0 ? "Over the tax by" : "Room under the tax"}</dt><dd>${money(Number(cap.tax_space_millions) < 0 ? -cap.tax_space_millions : cap.tax_space_millions)}</dd><dt>${Number(cap.hard_cap_space_millions) < 0 ? "Over the hard cap by" : "Hard cap room"}</dt><dd>${money(Number(cap.hard_cap_space_millions) < 0 ? -cap.hard_cap_space_millions : cap.hard_cap_space_millions)}</dd></dl></section></div>`;
+    },
+
+    // A plain line (the Welcome of a fantasy league, where the roster is still to be drafted).
+    text(slide) {
+      return `<p class="ss-plain-text">${esc(slide.text)}</p>`;
     },
 
     // The title slide that opens a preseason outlook: the season, your team, how many slides follow.

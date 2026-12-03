@@ -510,7 +510,9 @@ function openSettingsModal() {
       ${soundMenuMarkup(onOff)}
       <section class="settings-group">
         <h4>Help</h4>
-        <div class="settings-actions"><button type="button" data-replay-tutorial>Replay Tutorial</button><button type="button" data-interface-shortcuts>Keyboard shortcuts</button><button type="button" class="ui-command" data-report-issue>Report a Problem</button></div>
+        <div class="settings-actions"><button type="button" data-welcome-open>Welcome</button><button type="button" data-replay-tutorial>Quick tour</button><button type="button" data-interface-shortcuts>Keyboard shortcuts</button><button type="button" class="ui-command" data-report-issue>Report a Problem</button></div>
+        ${settingsRow("Page tips", onOff("data-tips-choice", typeof tipsOn === "function" ? tipsOn() : true), "A short note the first time you open Trades, Minutes, Free agency, Contracts or Draft in a save.")}
+        <div class="settings-actions"><button type="button" data-tips-reset>Show page tips again</button></div>
       </section>
       <section class="settings-group">
         <h4>Credits</h4>
@@ -668,11 +670,13 @@ function uiLookMenuMarkup(name) {
 
 // The season slideshows, reachable at any time from the sidebar (they used to sit in Settings): one button for each kind
 // of slideshow in each season, newest season first (season_slides.available_slideshows lists each kind once a season).
-const SLIDESHOW_KIND_LABELS = {outlook: "Preseason Outlook", recap: "Year-End Recap", farewell: "Farewells"};
+const SLIDESHOW_KIND_LABELS = {welcome: "Welcome", outlook: "Preseason Outlook", recap: "Year-End Recap", farewell: "Farewells"};
 function seasonSlideshowMenuMarkup() {
   if (!state.currentSave) return "";
   const rows = seasonSlideshowsAvailable();
-  if (!rows.length) return "";
+  // The Welcome is always there: your team and situation, drawn from today's save.
+  const welcome = `<div class="slideshow-season"><b>Your team</b><div class="settings-actions" role="group" aria-label="Welcome"><button type="button" data-season-slideshow="welcome">Welcome</button></div></div>`;
+  if (!rows.length) return welcome;
   const seen = new Set();
   const seasons = new Map();
   for (const row of rows) {
@@ -683,7 +687,7 @@ function seasonSlideshowMenuMarkup() {
     seasons.get(row.season).push(row);
   }
   const order = ["outlook", "recap", "farewell"];
-  return [...seasons.entries()].sort((a, b) => String(b[0]).localeCompare(String(a[0]))).map(([season, items]) => {
+  return welcome + [...seasons.entries()].sort((a, b) => String(b[0]).localeCompare(String(a[0]))).map(([season, items]) => {
     const buttons = items.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
       .map(row => `<button type="button" data-season-slideshow="${escapeAttr(row.kind)}" data-season="${escapeAttr(row.season)}">${escapeHtml(SLIDESHOW_KIND_LABELS[row.kind] || row.label)}</button>`);
     return `<div class="slideshow-season"><b>${escapeHtml(season)}</b><div class="settings-actions" role="group" aria-label="${escapeAttr(`${season} slideshows`)}">${buttons.join("")}</div></div>`;
@@ -693,7 +697,7 @@ function seasonSlideshowMenuMarkup() {
 function openSeasonSlideshowsModal() {
   const body = seasonSlideshowMenuMarkup();
   if (!body || state.tutorial) return;
-  state.modal = {kind: "seasonSlideshows", title: "Season slideshows", subtitle: "", body: `<div class="slideshow-menu">${body}</div>`};
+  state.modal = {kind: "seasonSlideshows", title: "Slideshows", subtitle: "", body: `<div class="slideshow-menu">${body}</div>`};
   renderModal();
 }
 

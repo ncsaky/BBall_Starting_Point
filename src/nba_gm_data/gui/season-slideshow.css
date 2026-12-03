@@ -493,8 +493,8 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
 
 /* Playtest: center outlook headings and their content when space permits.
    Safe alignment keeps the beginning reachable when a slide needs to scroll. */
-.ss-card[data-kind="outlook"] .ss-title-row { justify-content: center; }
-.ss-card[data-kind="outlook"] .ss-body { display: grid; align-content: safe center; }
+.ss-card:is([data-kind="outlook"], [data-kind="welcome"]) .ss-title-row { justify-content: center; }
+.ss-card:is([data-kind="outlook"], [data-kind="welcome"]) .ss-body { display: grid; align-content: safe center; }
 .ss-card:is([data-slide="continuity"], [data-slide="contracts"]) .ss-body { align-content: start; }
 .ss-card[data-slide="power"] .ss-body { display: flex; flex-direction: column; gap: 12px; overflow: clip; }
 .ss-power-rankings { flex: none; }
@@ -516,9 +516,9 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
 @media (max-width: 1100px) {
   .ss-card[data-slide="team_profile"] .ss-body { grid-template-rows: auto; }
 }
-.ss-card[data-kind="outlook"] .ss-legend { justify-content: center; }
+.ss-card:is([data-kind="outlook"], [data-kind="welcome"]) .ss-legend { justify-content: center; }
 
-.ss-card[data-kind="outlook"] .ss-body:has(.ss-outlook-card-grid) { container: outlook-cards / size; grid-template-rows: minmax(0, 1fr); overflow: clip; }
+.ss-card:is([data-kind="outlook"], [data-kind="welcome"]) .ss-body:has(.ss-outlook-card-grid) { container: outlook-cards / size; grid-template-rows: minmax(0, 1fr); overflow: clip; }
 #seasonSlideshow .ss-injury-card:has([data-ss-health-player]) { cursor: pointer; }
 #seasonSlideshow .ss-injuries .ss-injury-card:has([data-ss-health-player]):is(:hover, :focus-within) {
   background-color: var(--g-hover, #dce8f2) !important;
@@ -611,3 +611,6 @@ html body.unified-terminal-ui #seasonSlideshow .ss-actions :is(.ss-skip, .ss-bac
 .slideshow-menu .slideshow-season { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: var(--gm-space-3, 12px); padding: 0 0 var(--gm-space-3, 12px); border-bottom: 1px solid var(--gm-line-row, rgba(255, 255, 255, .12)); }
 .slideshow-menu .slideshow-season:last-child { border-bottom: 0; padding-bottom: 0; }
 .slideshow-menu .slideshow-season > b { font: var(--gm-weight-bold) var(--gm-size-row, 13px)/1.2 var(--gm-font); color: var(--gm-ink, #fff); }
+
+/* Welcome: a plain line on its own (a fantasy league has no roster to show yet). */
+.ss-plain-text { margin: 0; text-align: center; color: var(--gm-ink-2, #d3dde6); font-size: 22px; }
