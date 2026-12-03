@@ -43,5 +43,21 @@ class TeamPreviewTests(unittest.TestCase):
         self.assertIs(team_previews(ROOT, self.canonical), self.result)
 
 
+    def test_front_office_traits_are_the_ones_the_engine_uses(self) -> None:
+        for abbrev, row in self.result["teams"].items():
+            office = row["front_office"]
+            coach = office["coach_traits"]
+            self.assertEqual([t["label"] for t in coach["main"]], ["Rotation management", "Player relations", "Game management"], abbrev)
+            self.assertTrue(coach["more"], abbrev)
+            self.assertEqual(len(office["owner_traits"]["main"]), 1, abbrev)
+            for group in (office["gm_traits"], coach, office["owner_traits"]):
+                for trait in group["main"] + group["more"]:
+                    self.assertTrue(0 <= trait["value"] <= 100, abbrev)
+        # Only documented general-manager traits are shown (the rest are drawn per save): Miami's three, none for Chicago.
+        self.assertEqual([t["label"] for t in self.result["teams"]["MIA"]["front_office"]["gm_traits"]["main"]], ["Savvy", "Urgency", "Patience"])
+        self.assertEqual(self.result["teams"]["CHI"]["front_office"]["gm_traits"]["main"], [])
+        self.assertEqual(self.result["teams"]["BOS"]["front_office"]["owner_traits"]["main"][0]["word"], "Frugal")
+
+
 if __name__ == "__main__":
     unittest.main()

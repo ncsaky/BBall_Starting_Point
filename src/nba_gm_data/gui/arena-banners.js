@@ -9,6 +9,7 @@
      - the front row lower and larger, the back row higher, smaller and darker between them; oldest titles at the
        outer ends; each banner on two thin wires with a slight swing;
      - lit like the room (darker at the roof), then softened to the photo's own blur.
+   They hang to the right of the scoreboard (the left is behind the sidebar), spilling left only when there are too many.
    The picture drifts about 6% larger than the screen and the page glass covers most of it, so the banners hang lower
    than real rafters, from about 8% of the picture's height, or nothing would show.
 
@@ -60,18 +61,23 @@
 
   const seeded = (text) => { let v = 0; for (const c of String(text)) v = (v * 31 + c.charCodeAt(0)) % 9973; return v / 9973; };
 
-  // Where each banner hangs (x in pixels): the front row starts beside the scoreboard and runs outwards, carrying on the
-  // other side when one side is full; the back row sits between the front banners. Ordered from the outside in.
+  // Where each banner hangs (x in pixels). The left of the picture sits behind the sidebar and the control pane, so the
+  // banners hang on the right of the scoreboard: the front row starts beside it and runs to the right edge, packed a
+  // little tighter when the titles are many; only what still does not fit carries on to the left of the scoreboard.
+  // The back row sits between the front banners. Ordered from the outside in.
   function layout(count, w, clear) {
     const frontCount = Math.ceil(count / 2), backCount = count - frontCount;
     const size = w * (count > 12 ? 0.05 : 0.06);
-    const step = size * 1.32;
-    const sides = [{from: clear[0] * w - w * 0.012 - step / 2, dir: -1, room: clear[0] * w - w * 0.02},
-                   {from: clear[1] * w + w * 0.012 + step / 2, dir: 1, room: w * 0.98 - clear[1] * w}];
-    const fit = sides.map((side) => Math.max(0, Math.floor(side.room / step)));
+    const normal = size * 1.32, tight = size * 1.12;
+    const rightRoom = w * 0.98 - clear[1] * w;
+    // Tighten the right side (never below `tight`) before spilling over to the left.
+    const rightStep = Math.max(tight, Math.min(normal, rightRoom / Math.max(1, frontCount)));
+    const sides = [{from: clear[1] * w + w * 0.012 + rightStep / 2, dir: 1, room: rightRoom, step: rightStep},
+                   {from: clear[0] * w - w * 0.012 - normal / 2, dir: -1, room: clear[0] * w - w * 0.02, step: normal}];
+    const fit = sides.map((side) => Math.max(0, Math.floor(side.room / side.step)));
     const front = [];
-    sides.forEach((side, k) => { for (let i = 0; i < fit[k] && front.length < frontCount; i += 1) front.push({x: side.from + side.dir * i * step, side: k}); });
-    const back = front.slice(0, backCount).map((spot) => ({x: spot.x + sides[spot.side].dir * step / 2, side: spot.side}));
+    sides.forEach((side, k) => { for (let i = 0; i < fit[k] && front.length < frontCount; i += 1) front.push({x: side.from + side.dir * i * side.step, side: k}); });
+    const back = front.slice(0, backCount).map((spot) => ({x: spot.x + sides[spot.side].dir * sides[spot.side].step / 2, side: spot.side}));
     const outsideIn = (list) => [...list].sort((p, q) => Math.abs(q.x - w / 2) - Math.abs(p.x - w / 2));
     return {size, front: outsideIn(front), back: outsideIn(back)};
   }

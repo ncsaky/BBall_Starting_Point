@@ -23,26 +23,42 @@
     </li>`).join("")}</ol>`;
   }
 
+  // One scale for every team: the bar's full width is the league's highest payroll, so a longer bar is a bigger payroll.
+  function leagueMax() {
+    return Math.max(1, ...Object.values(teams || {}).map((team) => Number(team?.payroll?.total_millions) || 0));
+  }
+
   function payroll(row) {
     const pay = row.payroll || {};
     const total = Number(pay.total_millions) || 0;
-    const marks = [["Salary cap", pay.cap_millions, "cap"], ["Tax line", pay.tax_millions, "tax"], ["Second apron", pay.second_apron_millions, "apron"]].filter(([, value]) => Number(value) > 0);
-    const scale = Math.max(total, ...marks.map(([, value]) => Number(value))) * 1.04 || 1;
-    const segments = (pay.segments || []).map((seg) => `<i class="stp-seg${seg.dead ? " is-dead" : ""}" style="flex:${Number(seg.millions) / scale * 100} 0 0" title="${attr(`${seg.name} · ${millions(seg.millions)}`)}"></i>`).join("");
+    const scale = leagueMax();
+    const marks = [["Salary cap", pay.cap_millions, "cap"], ["Tax line", pay.tax_millions, "tax"], ["Second apron", pay.second_apron_millions, "apron"]]
+      .filter(([, value]) => Number(value) > 0 && Number(value) <= scale);
+    const segments = (pay.segments || []).map((seg) => `<i class="stp-seg${seg.dead ? " is-dead" : ""}" style="flex:${Number(seg.millions)} 0 0" title="${attr(`${seg.name} · ${millions(seg.millions)}`)}"></i>`).join("");
     const ticks = marks.map(([label, value, kind]) => `<s class="stp-tick is-${kind}" style="left:${clamp(Number(value) / scale * 100, 0, 100)}%" title="${attr(`${label} · ${millions(value)}`)}"></s>`).join("");
     const tax = Number(pay.tax_millions) || 0, cap = Number(pay.cap_millions) || 0;
     const status = tax && total > tax ? `${millions(total - tax)} over the tax line` : cap && total > cap ? `${millions(tax - total)} under the tax line` : cap ? `${millions(cap - total)} of cap room` : "";
     return `<div class="stp-pay" aria-label="Payroll">
       <div class="stp-pay-head"><b>Payroll</b><strong>${total ? millions(total) : "—"}</strong></div>
-      <div class="stp-bar" role="img" aria-label="${attr(`Payroll ${millions(total)}${status ? `, ${status}` : ""}`)}"><span class="stp-segs">${segments}</span>${ticks}</div>
+      <div class="stp-bar" role="img" aria-label="${attr(`Payroll ${millions(total)}, scaled to the league's highest at ${millions(scale)}${status ? `, ${status}` : ""}`)}"><span class="stp-segs" style="width:${clamp(total / scale * 100, 0, 100)}%">${segments}</span>${ticks}</div>
       <div class="stp-pay-foot"><span>${esc(status)}</span><span class="stp-key"><s class="is-cap"></s>Cap <s class="is-tax"></s>Tax <s class="is-apron"></s>Apron</span></div>
     </div>`;
   }
 
+  // A person's traits: the telling ones as labelled bars, the rest in a drop-down. Only traits the engine uses.
+  function bars(list) {
+    return (list || []).map((t) => `<div class="stp-trait" title="${attr(t.help || "")}"><span class="stp-trait-label">${esc(t.label)}</span><span class="stp-trait-bar" role="meter" aria-label="${attr(t.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Number(t.value)}"><i style="width:${clamp(Number(t.value), 0, 100)}%"></i></span><b>${esc(t.word || Math.round(t.value))}</b></div>`).join("");
+  }
+
+  function person(label, name, traits) {
+    const main = traits?.main || [], more = traits?.more || [];
+    return `<div class="stp-person"><div class="stp-person-head"><dt>${label}</dt><dd>${esc(name)}</dd></div>${main.length ? `<div class="stp-traits">${bars(main)}</div>` : ""}${more.length ? `<details class="stp-more"><summary>More</summary><div class="stp-traits">${bars(more)}</div></details>` : ""}</div>`;
+  }
+
   function office(row) {
     const info = row.front_office || {};
-    const rows = [["General manager", info.general_manager], ["Head coach", info.head_coach], ["Owner", info.owner]].filter(([, name]) => name);
-    return rows.length ? `<dl class="stp-office">${rows.map(([label, name]) => `<div><dt>${label}</dt><dd>${esc(name)}</dd></div>`).join("")}</dl>` : "";
+    const rows = [["General manager", info.general_manager, info.gm_traits], ["Head coach", info.head_coach, info.coach_traits], ["Owner", info.owner, info.owner_traits]].filter(([, name]) => name);
+    return rows.length ? `<dl class="stp-office">${rows.map(([label, name, traits]) => person(label, name, traits)).join("")}</dl>` : "";
   }
 
   function render() {
