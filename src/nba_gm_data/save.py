@@ -280,6 +280,7 @@ def _create_league_save(
         "game_settings": {
             "press_conferences_enabled": False,
             "coach_rests_players": False,
+            "real_time_clock": True,
         },
         "narrative_settings": default_narrative_settings(),
         "narrative_cache": {"version": NARRATIVE_PROMPT_VERSION, "social": {}, "press": {}},
@@ -2742,6 +2743,49 @@ def bridge_engine_result(result: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def play_day_games(root: Path, canonical: dict[str, Any], save: dict[str, Any], current: str, target: str,
+                   effective_seed: int, games: list[dict[str, Any]]) -> dict[str, Any]:
+    """The day's health and these of its games (all of them, or the ones tipping off now: day_clock.play_tipoffs).
+    Returns the league as the games left it."""
+    runtime_state = _ADVANCE_RUNTIME_STATE.get()
+    if str((save.get("lifecycle_state") or {}).get("through_date") or "") >= target:
+        set_save_date_phase(save, target)   # the day's first games are already played: finish it on its own date
+    runtime_canonical = advance_lifecycle_to(
+        canonical, save, target, effective_seed, root,
+        games=games, from_date=current, development=False,
+        active=runtime_state.take(save, target) if runtime_state is not None else None,
+    )["active"]
+    if runtime_state is not None:
+        # The reference tables are only read by the simulation, so one copy serves every day of this advance.
+        context = load_sim_context(root, runtime_canonical, reference=runtime_state.reference_tables(root), indices=False)
+    else:
+        context = load_sim_context(root, runtime_canonical, indices=False)
+    context["schedule"] = schedule_for_save(root, save)
+    context["indices"] = build_sim_indices(context)
+    context["indices"]["coach_by_team"] = save_coach_ratings(runtime_canonical, save)
+    context["indices"]["rotation_depth_by_team"] = save_rotation_depths(runtime_canonical, save)
+    context["starting_lineups"] = saved_starting_lineups(save)
+    simulated_game_ids = set(save.get("schedule_state", {}).get("simulated_game_ids", []))
+    todays = [game for game in games
+              if str(game.get("externalGameId")) not in simulated_game_ids]
+    # FA-REAL slice 4: the two-way players the coach calls up tonight join their teams for the games.
+    from .two_way import dress_for_games, undress
+    dressed = dress_for_games(save, runtime_canonical, todays, target)
+    for game in todays:
+        game_id = str(game.get("externalGameId"))
+        if game_id in simulated_game_ids:
+            continue
+        result = play_save_game(context, game_id, effective_seed, save)
+        record_game_result(save, canonical, game, result)
+        add_box_score_fatigue(runtime_canonical, save.setdefault("health_states", []), result, game["gameDate"], root)
+        simulated_game_ids.add(game_id)
+    undress(save, runtime_canonical, dressed, target)
+    show_injuries_from_todays_games(save, target)
+    # Tonight's minutes are in: the user's next-game fatigue and rest note follow them.
+    attach_rest_suggestions(root, runtime_canonical, save, target, effective_seed)
+    return runtime_canonical
+
+
 def advance_save_day(
     root: Path,
     canonical: dict[str, Any],
@@ -2757,39 +2801,8 @@ def advance_save_day(
     runtime_canonical: dict[str, Any] | None = None
     new_development_events: list[dict[str, Any]] = []
     if target > current:
-        runtime_canonical = advance_lifecycle_to(
-            canonical, save, target, effective_seed, root,
-            games=scheduled_games_between(root, save, current, target), from_date=current, development=False,
-            active=runtime_state.take(save, target) if runtime_state is not None else None,
-        )["active"]
-        if runtime_state is not None:
-            # The reference tables are only read by the simulation, so one copy serves every day of this advance.
-            context = load_sim_context(root, runtime_canonical, reference=runtime_state.reference_tables(root), indices=False)
-        else:
-            context = load_sim_context(root, runtime_canonical, indices=False)
-        context["schedule"] = schedule_for_save(root, save)
-        context["indices"] = build_sim_indices(context)
-        context["indices"]["coach_by_team"] = save_coach_ratings(runtime_canonical, save)
-        context["indices"]["rotation_depth_by_team"] = save_rotation_depths(runtime_canonical, save)
-        context["starting_lineups"] = saved_starting_lineups(save)
-        simulated_game_ids = set(save.get("schedule_state", {}).get("simulated_game_ids", []))
-        todays = [game for game in scheduled_games_between(root, save, current, target)
-                  if str(game.get("externalGameId")) not in simulated_game_ids]
-        # FA-REAL slice 4: the two-way players the coach calls up tonight join their teams for the games.
-        from .two_way import dress_for_games, undress
-        dressed = dress_for_games(save, runtime_canonical, todays, target)
-        for game in todays:
-            game_id = str(game.get("externalGameId"))
-            if game_id in simulated_game_ids:
-                continue
-            result = play_save_game(context, game_id, effective_seed, save)
-            record_game_result(save, canonical, game, result)
-            add_box_score_fatigue(runtime_canonical, save.setdefault("health_states", []), result, game["gameDate"], root)
-            simulated_game_ids.add(game_id)
-        undress(save, runtime_canonical, dressed, target)
-        show_injuries_from_todays_games(save, target)
-        # Tonight's minutes are in: the user's next-game fatigue and rest note follow them.
-        attach_rest_suggestions(root, runtime_canonical, save, target, effective_seed)
+        runtime_canonical = play_day_games(root, canonical, save, current, target, effective_seed,
+                                           scheduled_games_between(root, save, current, target))
         new_development_events = process_development_months(runtime_canonical, save, current, target, effective_seed)
         if reassess_ai_roles(runtime_canonical, save, target):
             apply_save_rotation_projection(runtime_canonical, save)
@@ -5863,6 +5876,9 @@ def ensure_game_settings(save: dict[str, Any]) -> dict[str, Any]:
     settings.setdefault("injury_stop_player_ids", [])
     # OWNER-JOB-REPUTATION: your owner's plan, the job-security meter and firing (Stage 2 saves; owner.py). On by default.
     settings.setdefault("owner_job", True)
+    # REAL-TIME-CLOCK: days pass by themselves (day_clock.py). On for new saves (default_save), off in older ones.
+    settings.setdefault("real_time_clock", False)
+    settings.setdefault("day_seconds", 120)
     return settings
 
 

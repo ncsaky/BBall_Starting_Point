@@ -1572,7 +1572,14 @@ def home_payload(
         },
         "league_events": league_activity_payload(canonical, save_path, prepared_save, prepared_active=prepared_active),
         "game_settings": current_game_settings(canonical, save_path, prepared_save=prepared_save),
+        "day_clock": day_clock_payload(root, canonical, save_path, prepared_save),
     }
+
+
+def day_clock_payload(root: Path, canonical: dict[str, Any], save_path: Path, prepared_save: dict[str, Any] | None) -> dict[str, Any]:
+    from .day_clock import day_clock
+    save = prepared_save if prepared_save is not None else ensure_league_save_defaults(load_save(save_path), canonical)
+    return day_clock(root, canonical, save)
 
 
 def dashboard_snapshot_payload(
@@ -7532,6 +7539,15 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
     elif postseason_stop:
         result = advance_save(root, canonical, save_path, to_date=payload["to_date"], seed=seed,
                               prepared_save=prepared_save, stop_before_postseason_games=True)
+    elif payload.get("tipoff_through") is not None and prepared_save is not None:
+        # REAL-TIME-CLOCK: the games tipping off now, on the day the clock is running. Anything that must be answered
+        # before that day starts has already stopped it above, as for a one-day sim.
+        if option_stop and option_stop["date"] == current:
+            result = {"status": "advanced", "through_date": current, "games_simulated": 0}
+        else:
+            from .day_clock import play_tipoffs
+            result = play_tipoffs(root, canonical, save_path, prepared_save, int(payload["tipoff_through"]), seed)
+            deadline_stop = option_stop = postseason_stop = lottery_stop = None   # they belong to the day's end
     elif payload.get("postseason_sim") is not None:
         mode = payload["postseason_sim"]
         if mode not in {"game", "series", "all"}:
@@ -7681,6 +7697,9 @@ def job_offer_answer_action(canonical: dict[str, Any], save_path: Path, payload:
     return result
 
 
+DAY_SECONDS_CHOICES = (60, 120, 240, 480)   # REAL-TIME-CLOCK: how long one day lasts
+
+
 def update_game_settings_action(canonical: dict[str, Any], save_path: Path, settings: dict[str, Any]) -> dict[str, Any]:
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     game_settings = ensure_game_settings(save)
@@ -7694,6 +7713,12 @@ def update_game_settings_action(canonical: dict[str, Any], save_path: Path, sett
         game_settings["players_speak_up"] = bool(settings.get("players_speak_up"))
     if "sim_recap" in settings:
         game_settings["sim_recap"] = bool(settings.get("sim_recap"))
+    if "real_time_clock" in settings:
+        game_settings["real_time_clock"] = bool(settings.get("real_time_clock"))
+    if "day_seconds" in settings:
+        if settings.get("day_seconds") not in DAY_SECONDS_CHOICES:
+            raise AppActionError("Choose how long a day lasts from the list.")
+        game_settings["day_seconds"] = settings["day_seconds"]
     if "injury_stop" in settings:
         if settings.get("injury_stop") not in INJURY_STOP_CHOICES:
             raise AppActionError("Choose off, your starters or your own list.")
