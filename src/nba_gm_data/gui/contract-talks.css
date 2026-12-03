@@ -578,3 +578,36 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-paidgrid .signing-view { display: block !important; height: auto !important; min-height: 96px; overflow: visible !important; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-paidgrid .extension-analysis { display: block !important; }
 html[data-glass="clear"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-tug-wrap .ct-tug-why { background-color: #101a24 !important; box-shadow: 0 6px 18px rgba(0,0,0,.45) !important; }
+
+/* ---- The moves in the bottom-right action area (talk-dock.js): while a talk is the open page its buttons stand where
+   the sim buttons were, in the same two sizes (main = the big one on the right, the rest = the smaller ones). The
+   page's own copies of those buttons are hidden then; they stay (and show) only if there is no action area. ---- */
+/* (#app three times: the glass skin's button rules are !important and carry an id of their own) */
+html body.unified-terminal-ui #app#app#app :is(.is-docked, .is-docked.ct) :is([data-dock], .ct-open, .ct-secondary) { display: none !important; }
+/* With no offer form left in "Your move" (the opening choices, an option decision: the column is marked is-formless) it keeps
+   only its tabs and the GM's note: a little narrower, the note straight under the heading, not stranded at the bottom.
+   Talks on hold (is-empty: no tabs, no note either): the column goes and the talk takes its width. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks :is(.is-docked .ct, .ct.is-docked):not(.is-wide):has(> .ct-move.is-formless) { grid-template-columns: 300px minmax(0, 1fr) 320px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks :is(.is-docked .ct, .ct.is-docked):not(.is-wide):has(> .ct-move.is-empty) { grid-template-columns: 300px minmax(0, 1fr); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks :is(.is-docked .ct, .ct.is-docked) > .ct-move.is-empty { display: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks :is(.is-docked, .is-docked.ct) .ct-move.is-formless .ct-pane:not([hidden]) { flex: 0 0 auto; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks :is(.is-docked, .is-docked.ct) .ct-move.is-formless .ct-gm { margin-top: 0; border-top: 0; padding-top: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock .talk-dock > button.talk-main {
+  display: inline-flex !important; flex-direction: column; align-items: center; justify-content: center !important; gap: 0 !important;
+  min-width: 200px; height: 48px !important; min-height: 48px !important; padding: 0 26px !important;
+  border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-button) !important; border: 1px solid rgba(255, 255, 255, .36) !important;
+  color: var(--gm-ink) !important; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--gm-motion-quick) var(--gm-ease);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock .talk-dock > button.talk-main:hover:not(:disabled) { background: var(--gm-glass-button-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .talk-dock .talk-main > b { font: var(--gm-weight-bold) var(--gm-size-button)/1.15 var(--gm-font) !important; letter-spacing: -.005em; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .talk-dock .talk-main > small { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.15 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock .talk-dock > button.talk-more {
+  height: 38px !important; min-height: 38px !important; padding: 0 var(--gm-space-4) !important;
+  border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; border: 1px solid rgba(255, 255, 255, .22) !important;
+  color: var(--gm-ink) !important; cursor: pointer;
+  transition: background-color var(--gm-motion-quick) var(--gm-ease);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .talk-dock .talk-more > b { font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock .talk-dock > button.talk-more:hover:not(:disabled) { background: var(--gm-glass-tile-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .talk-dock > button:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 2px; }

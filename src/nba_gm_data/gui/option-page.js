@@ -8,6 +8,8 @@
   const esc = (v) => (typeof escapeHtml === "function" ? escapeHtml(v) : String(v ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])));
   const money = (v) => `$${Number(v).toFixed(1)}M`;
   const num = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+  // The page's moves are drawn again in the bottom-right action area (talk-dock.js), in place of the sim buttons.
+  const dock = (kind, items) => `data-dock="${kind}" data-dock-hint="${esc(items.map((x) => x[1]).join(". "))}" data-dock-sub="${esc(items[0]?.[1] || "")}"`;
   const fx = (items) => items.map(([tone, text]) => `<span class="ct-fx"><i class="is-${tone}" aria-hidden="true"></i>${esc(text)}</span>`).join("");
 
   // Every option decision on the user's team: set-the-roster items (preseason) and the offseason checklist (June).
@@ -83,12 +85,12 @@
     const declineFx = rookie
       ? [["bad", `His deal ends after ${priorSeason(item.season)}`], ["warn", "He becomes a free agent"]]
       : [["bad", "He leaves now"], ["good", "You keep his Bird rights"]];
-    return `<section class="ct-col ct-move">
+    return `<section class="ct-col ct-move is-formless">
       <div class="ct-head"><h4 class="ct-h">Your move</h4></div>
       <div class="ct-pane"><div class="ct-open">
-        <div class="ct-open-row"><button type="button" class="ct-main" data-op-act="keep">Keep him</button><span class="ct-fxs">${fx(keepFx)}</span></div>
-        <div class="ct-open-row"><button type="button" class="ct-pill" data-op-act="decline">Decline</button><span class="ct-fxs">${fx(declineFx)}</span></div>
-        <div class="ct-open-row"><button type="button" class="ct-pill" data-compare-open="${esc(item.player_id)}">Compare</button><span class="ct-fxs">${fx([["accent", "Side by side with your players"]])}</span></div>
+        <div class="ct-open-row"><button type="button" class="ct-main" data-op-act="keep" ${dock("main", keepFx)}>Keep him</button><span class="ct-fxs">${fx(keepFx)}</span></div>
+        <div class="ct-open-row"><button type="button" class="ct-pill" data-op-act="decline" ${dock("more", declineFx)}>Decline</button><span class="ct-fxs">${fx(declineFx)}</span></div>
+        <div class="ct-open-row"><button type="button" class="ct-pill" data-compare-open="${esc(item.player_id)}" ${dock("more", [["accent", "Side by side with your players"]])}>Compare</button><span class="ct-fxs">${fx([["accent", "Side by side with your players"]])}</span></div>
       </div></div>
       <p class="ct-gm"><b aria-hidden="true">GM</b><span>${esc(item.text || "Keep him for the option year, or let his deal end.")}</span></p>
     </section>`;

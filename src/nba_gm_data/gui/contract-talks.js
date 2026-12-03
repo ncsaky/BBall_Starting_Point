@@ -430,7 +430,7 @@
     const until = t.counter && tb.him === t.counter && t.counter.until ? (t.counter.untilDate && t.counter.untilDate === t.date ? "Today only" : `Good until ${t.counter.until}`) : "";
     const since = t.standingBid && tb.you === t.standingBid ? `since ${t.standingBid.since}` : "";
     const side = (who, o, extra = "") => `<div class="ct-side is-${who === "You" ? "you" : "him"}"><span class="ct-who">${who}</span>${o ? `<b class="ct-fig">${esc(contract(o.aav, o.years))}</b><span class="ct-sidemarks">${marksMarkup(promiseMarks(o))}${extra ? `<span class="ct-until">${esc(extra)}</span>` : ""}</span>` : `<b class="ct-fig is-none">—</b>`}</div>`;
-    const withdraw = t.standingBid && can(t, "withdraw") ? `<button type="button" class="ct-text ct-withdraw" data-ct-act="withdraw">Withdraw</button>` : "";
+    const withdraw = t.standingBid && can(t, "withdraw") ? `<button type="button" class="ct-text ct-withdraw" data-ct-act="withdraw" ${dock("more", ["Takes your offer back"])}>Withdraw</button>` : "";
     return `<div class="ct-status-block"><div class="ct-headrow"><h3 class="ct-state-head is-${esc(head.tone)}"><i aria-hidden="true"></i>${esc(head.text)}</h3>${withdraw}</div>
       ${head.sub ? `<p class="ct-state-sub">${esc(head.sub)}</p>` : ""}
       ${tb.you || tb.him ? `<div class="ct-table">${side("You", tb.you, since)}<div class="ct-gap">${esc(tb.gap)}</div>${side("Him", tb.him, until)}</div>` : ""}</div>`;
@@ -571,6 +571,9 @@
     return `<table class="ct-cap"><thead><tr><th>Season</th><th>Payroll</th><th>His salary</th><th>Tax room</th></tr></thead><tbody>${t.capRows.map((r) => `<tr><td>${esc(r.season)}</td><td>${cell(r.payroll)}</td><td>${cell(r.salary)}</td><td class="${r.taxRoom < 0 ? "is-neg" : ""}">${r.taxRoom == null ? "—" : `${r.taxRoom < 0 ? "−" : "+"}$${Math.abs(r.taxRoom).toFixed(1)}M`}</td></tr>`).join("")}</tbody></table>`;
   }
 
+  // A move the page keeps a copy of for the bottom-right action area (talk-dock.js): where it sits there, what it
+  // costs or gains (the hover title), and one tiny line under the main one.
+  const dock = (kind, hints) => `data-dock="${kind}" data-dock-hint="${esc(hints.join(". "))}" data-dock-sub="${esc(hints[0] || "")}"`;
   function dots(items) {
     return items.map(([tone, text]) => `<span class="ct-fx"><i class="is-${tone}" aria-hidden="true"></i>${esc(text)}</span>`).join("");
   }
@@ -622,7 +625,7 @@
     const gm = `<p class="ct-gm"><b aria-hidden="true">GM</b><span>${esc(t.assistant)}</span></p>`;
     const cap = ended || wideTabs ? "" : `<div class="ct-pane" data-ct-pane="cap"${ui.tab === "cap" ? "" : " hidden"}>${capMarkup(t)}</div>`;
     const wide = wideTabs && !ended ? `<div class="ct-wide" data-ct-wide hidden></div>` : "";
-    let offer = "";
+    let offer = "", formless = true;
     if (t.status === "signed") {
       const b = bannerMarkup(t);
       return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer">${b.deal}<div class="ct-signed-lower">${payrollMarkup(t)}${b.morale}</div></div>${gm}</section>`;
@@ -634,18 +637,19 @@
       offer = t.comeBack?.length ? `<h4 class="ct-sub">What would bring him back</h4><div class="ct-back">${t.comeBack.map((c, i) => `<div class="ct-back-row${c.met ? " is-met" : ""}" data-ct-back-row="${i}"><span class="ct-back-text"><strong>${esc(c.label)}</strong><span>${esc(c.now)}</span></span>${c.action ? `<button type="button" class="ct-small" data-ct-back="${i}">${esc(c.action.label)}</button>` : ""}</div>`).join("")}</div>` : "";
     } else if (t.status === "on-hold") {
       const ready = can(t, "reopen");
-      offer = ui.real ? `<button type="button" class="ct-main" data-ct-act="reopen"${ready ? "" : " disabled"}>${ready ? "Reopen talks" : `Reopen on ${esc(t.hold.until)}`}</button>`
-        : `<button type="button" class="ct-main" data-ct-act="nextDay">Reopen on ${esc(t.hold.until)}</button>`;
+      offer = ui.real ? `<button type="button" class="ct-main" data-ct-act="reopen" ${dock("main", ["Talks start again"])}${ready ? "" : " disabled"}>${ready ? "Reopen talks" : `Reopen on ${esc(t.hold.until)}`}</button>`
+        : `<button type="button" class="ct-main" data-ct-act="nextDay" ${dock("main", [])}>Reopen on ${esc(t.hold.until)}</button>`;
     } else if (t.status === "before" && ui.stance === "none") {
-      offer = `<p class="ct-blocked" data-ct-blocked hidden></p><div class="ct-open">${OPENINGS.map((o, i) => `<div class="ct-open-row"><button type="button" class="${i === 0 ? "ct-main" : "ct-pill"}" data-ct-open="${o.key}"${can(t, "open") && !allOver(t) ? "" : " disabled"}>${o.title}</button><span class="ct-fxs">${dots(o.fx)}</span></div>`).join("")}</div>`;
+      offer = `<p class="ct-blocked" data-ct-blocked hidden></p><div class="ct-open">${OPENINGS.map((o, i) => `<div class="ct-open-row"><button type="button" class="${i === 0 ? "ct-main" : "ct-pill"}" ${dock(i === 0 ? "main" : "more", o.fx.map((x) => x[1]))} data-ct-open="${o.key}"${can(t, "open") && !allOver(t) ? "" : " disabled"}>${o.title}</button><span class="ct-fxs">${dots(o.fx)}</span></div>`).join("")}</div>`;
     } else {
+      formless = false;
       const d = domain(t), draft = ui.draft, land = landing(t, draft), waiting = t.status === "waiting";
       const standing = Boolean(t.standingBid), off = waiting || standing;
       const sec = [];
-      if (t.counter && !off && can(t, "accept_counter")) sec.push(`<button type="button" class="ct-text" data-ct-act="accept">Take his ${esc(contract(t.counter.aav, t.counter.years))}</button>${fa && t.counter.untilDate === t.date ? `<span class="ct-today">today only</span>` : ""}`);
-      if (!off && can(t, "leave_on_table")) sec.push(`<button type="button" class="ct-text" data-ct-act="leave">Leave it on the table</button>`);
-      if (!off && can(t, "final_offer")) sec.push(`<button type="button" class="ct-text" data-ct-act="final">Make it final</button>`);
-      if (can(t, "step_away")) sec.push(`<button type="button" class="ct-text" data-ct-act="away">Step away</button>`);
+      if (t.counter && !off && can(t, "accept_counter")) sec.push(`<button type="button" class="ct-text" data-ct-act="accept" ${dock("more", ["Signs him at his price", ...(fa && t.counter.untilDate === t.date ? ["Today only"] : [])])}>Take his ${esc(contract(t.counter.aav, t.counter.years))}</button>${fa && t.counter.untilDate === t.date ? `<span class="ct-today">today only</span>` : ""}`);
+      if (!off && can(t, "leave_on_table")) sec.push(`<button type="button" class="ct-text" data-ct-act="leave" ${dock("more", ["Your offer stays open"])}>Leave it on the table</button>`);
+      if (!off && can(t, "final_offer")) sec.push(`<button type="button" class="ct-text" data-ct-act="final" ${dock("more", ["No counter", "May end talks"])}>Make it final</button>`);
+      if (can(t, "step_away")) sec.push(`<button type="button" class="ct-text" data-ct-act="away" ${dock("more", ["Puts the talks on hold"])}>Step away</button>`);
       const maxNow = maxFor(t, draft.years, draft.path);
       const quoteBad = fa && ui.quote && ui.quote.ok === false;
       const blockedSend = allOver(t) || quoteBad || (maxNow != null && draft.aav > maxNow + 1e-9) || !can(t, ui.stance === "final" ? "final_offer" : "offer");
@@ -670,11 +674,13 @@
           <div class="ct-mins"${minutesOn ? "" : " hidden"}><span class="ct-mins-row"><span>At least <b data-ct-mins-val>${draft.minutes}</b> min a game</span>${Number.isFinite(Number(mn.coach)) && mn.coach > 0 ? `<em class="ct-coach">Coach projects ${esc(Math.round(mn.coach))}</em>` : ""}</span><input type="range" min="${mn.min}" max="${mn.max}" step="${mn.step}" value="${draft.minutes}" data-ct-mins aria-label="Minutes a game" ${off ? "disabled" : ""}></div></div></div>
         <div class="ct-lands" data-ct-lands><span class="ct-label">How it lands</span><span class="ct-land is-${land.tone}"><i aria-hidden="true"></i><b>${land.label}</b></span></div>
         <div class="ct-overline" data-ct-over${(maxNow != null && (overLimit(t, draft.years, draft.path) || draft.aav > maxNow + 1e-9)) ? "" : " hidden"}><span class="ct-land is-bad"><i aria-hidden="true"></i><b>Over what you can pay</b></span></div>
-        ${standing ? "" : waiting ? (ui.real ? "" : `<button type="button" class="ct-main" data-ct-act="nextDay">Wait until ${esc(t.waiting.until)}</button>`) : `<button type="button" class="ct-main" data-ct-act="send"${blockedSend ? " disabled" : ""}>${ui.stance === "final" ? "Send final offer" : "Send offer"}</button>`}
+        ${standing ? "" : waiting ? (ui.real ? "" : `<button type="button" class="ct-main" data-ct-act="nextDay" ${dock("main", [])}>Wait until ${esc(t.waiting.until)}</button>`) : `<button type="button" class="ct-main" data-ct-act="send" ${dock("main", ui.stance === "final" ? ["No counter", "May end talks"] : ["He may counter"])}${blockedSend ? " disabled" : ""}>${ui.stance === "final" ? "Send final offer" : "Send offer"}</button>`}
         <p class="ct-blocked" data-ct-blocked hidden></p>
         <div class="ct-secondary">${sec.join("")}</div></div>`;
     }
-    return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer"${ui.tab !== "offer" ? " hidden" : ""}>${offer}</div>${cap}${wide}${(t.status === "over" && (t.comeBack?.length || t.ending === "tests_market" || t.ending === "signed_elsewhere")) || t.status === "on-hold" ? "" : gm}</section>`;
+    // Marks for the action-area layout (contract-talks.css): no offer form on the page, or nothing at all.
+    const mark = `${formless ? " is-formless" : ""}${t.status === "on-hold" ? " is-empty" : ""}`;
+    return `<section class="ct-col ct-move${mark}">${head}<div class="ct-pane" data-ct-pane="offer"${ui.tab !== "offer" ? " hidden" : ""}>${offer}</div>${cap}${wide}${(t.status === "over" && (t.comeBack?.length || t.ending === "tests_market" || t.ending === "signed_elsewhere")) || t.status === "on-hold" ? "" : gm}</section>`;
   }
 
   function shell(t, prev, ui, logo, typing) {
@@ -938,6 +944,13 @@
         if (hi) { hi.style.left = at(b.l + b.w); hi.textContent = money(b.high); }
       }
     }
+    // Enter in the salary box sends the offer, as the Send button does (which may be in the action area below).
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" || ev.isComposing || !ev.target.matches?.("[data-ct-aav]")) return;
+      ev.preventDefault();
+      const send = el.querySelector('[data-ct-act="send"]');
+      if (send && !send.disabled) send.click();
+    });
     el.addEventListener("change", (ev) => {
       const n = ev.target;
       if (n.matches?.("[data-ct-route]")) { inst.ui.touched = true; inst.ui.draft.route = n.value || ""; update(); }
