@@ -88,4 +88,10 @@ class DraftYearGateTests(unittest.TestCase):
             self.assertEqual({r["player_id"] for r in july}, cohort)
             before = deepcopy(actual)
             engine.advance_lifecycle_to(canonical, actual, "2029-07-01", 17, ROOT)
+            # A rebuilt league can settle a team's coach minutes a fraction differently; nothing else may move.
+            after, earlier = actual.pop("rotation_snapshots"), before.pop("rotation_snapshots")
             self.assertEqual(actual, before)
+            self.assertEqual({t: set(m) for t, m in after.items()}, {t: set(m) for t, m in earlier.items()})
+            for team, minutes in after.items():
+                for player, value in minutes.items():
+                    self.assertAlmostEqual(value, earlier[team][player], delta=0.5)

@@ -62,7 +62,7 @@ class ProspectPositionShapeTests(unittest.TestCase):
     def test_made_up_profiles_take_real_players_shape_by_position(self):
         before, after = self.gaps(self.before), self.gaps(self.after)
         shaped = [key for key in after if key[1] != "stamina_cardio"]
-        self.assertGreater(st.fmean(abs(before[key]) for key in shaped), 4.0)
+        self.assertGreater(st.fmean(abs(before[key]) for key in shaped), 3.5)
         self.assertLess(st.fmean(abs(after[key]) for key in shaped), 1.8)
         for key in (("big", "offensive_rebounding"), ("big", "rim_deterrence"), ("guard", "rim_deterrence"),
                     ("guard", "shooting_range"), ("big", "handle_pressure")):

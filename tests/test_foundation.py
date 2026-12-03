@@ -869,23 +869,18 @@ class DataFoundationTests(unittest.TestCase):
         self.assertGreater(max(athleticism_values) - min(athleticism_values), 12)
 
     def test_generated_future_classes_keep_nba_ready_top_tiers_without_talent_inflation(self):
-        # Since the prospect-realism generator (2026-11-18) levels follow a slot profile anchored to the real 2026
-        # class (about 62 at pick 1, 60 at 3, 56.5 at 5, 54 at 10) with real spread (2.4) and strong/weak draft shifts,
-        # instead of the old hard floors (55 / 53 / 51 / 44, which these thresholds used to be exactly). Measured over
-        # 102 generated classes (2030-2046, six seeds): first prospect 56.2-70.0, top-3 minimum >= 54.0, top-5 minimum
-        # >= 49.5, top-14 minimum >= 45.2, class average 48.1-53.1 (real 2026 class: 50.1), and at most 3 prospects at
-        # 65+ in a class (none in 80 of the 102). The top-5 floor moves 51 -> 49 (a weak, young class can place a
-        # 5th prospect three spreads below the slot profile); the average and maximum bounds move to the real-anchored
-        # profile, while "at most 3 at 65+" keeps the no-inflation check.
+        # Levels follow the slot profile with real spread (2.4) and strong/weak draft shifts. Re-anchored 2026-12-03
+        # (ROOKIE-EVIDENCE-1203). Measured over 120 classes (2027-2046, six seeds): first prospect 52.1-66.1, top-3
+        # minimum >= 48.2, top-5 >= 45.3, top-14 >= 40.8, class average 44.2-49.7, at most 2 prospects at 65+.
         for year in range(2027, 2047):
             prospects = to_plain(generate_draft_class_records(str(year), seed=20260710))["draft_prospects"]
             abilities = [float(prospect["current_ability"]) for prospect in prospects]
-            self.assertGreaterEqual(abilities[0], 55.0)
-            self.assertGreaterEqual(min(abilities[:3]), 53.0)
-            self.assertGreaterEqual(min(abilities[:5]), 49.0)
-            self.assertGreaterEqual(min(abilities[:14]), 44.0)
+            self.assertGreaterEqual(abilities[0], 51.0)
+            self.assertGreaterEqual(min(abilities[:3]), 47.0)
+            self.assertGreaterEqual(min(abilities[:5]), 44.5)
+            self.assertGreaterEqual(min(abilities[:14]), 40.0)
             self.assertGreaterEqual(sum(abilities) / len(abilities), 40.0)
-            self.assertLessEqual(sum(abilities) / len(abilities), 54.0)
+            self.assertLessEqual(sum(abilities) / len(abilities), 51.0)
             self.assertLessEqual(sum(value >= 65.0 for value in abilities), 3)
             self.assertLessEqual(max(abilities), 70.0)
 

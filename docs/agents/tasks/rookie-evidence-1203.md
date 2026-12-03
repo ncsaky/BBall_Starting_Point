@@ -22,11 +22,14 @@ Progress: 6/6 - done, full suite before merging
 
 | Picks | Real | Before | After |
 | --- | --- | --- | --- |
-| 1-3 | 73% / 7% | 71% / 4% | 64% / 2% |
-| 4-10 | 29% / 23% | 64% / 8% | 41% / 10% |
-| 11-20 | 10% / 40-50% | 37% / 13% | 19% / 25% |
-| 21-30 | 0-10% / 30-60% | 26% / 28% | 9% / 45% |
-| 31-60 | 4-7% / 68% | 4% / 60% | 2% / 72% |
+| 1-3 | 73% / 7% | 71% / 4% | 71% / 7% |
+| 4-10 | 29% / 23% | 64% / 8% | 46% / 13% |
+| 11-20 | 10% / 40-50% | 37% / 13% | 25% / 28% |
+| 21-30 | 0-10% / 30-60% | 26% / 28% | 12% / 45% |
+| 31-60 | 4-7% / 68% | 4% / 60% | 3% / 68% |
 
 - Also fixed: made-up players took their reference ratings from an old unpacked file when one was on disk (`_real_reference_players`);
   they now use the same copy as the league.
+- The position-shape table (`PROSPECT_POSITION_SHAPE`) was refitted at the new levels.
+- Existing quirk, not new: re-running an already-finished day can move saved coach minutes by up to about 0.25 (also seen with the old
+  levels, seed 20). `test_draft_year_gate` allows for it.

@@ -1732,19 +1732,19 @@ def generated_position_family(position: str) -> str:
 # left out. The prospect values (the scouting card) do not change, and growth room keeps the uncorrected profile
 # (rookie_trait_records).
 PROSPECT_POSITION_SHAPE: dict[str, dict[str, dict[str, float]]] = {
-    "generated": {
-        "guard": {"defensive_effort": 0.9, "foot_speed_lateral_agility": -1.1, "handle_pressure": -3.2,
-                  "offensive_rebounding": -4.4, "passing_reads": -1.9, "playoff_translation": -6.1, "portability": -1.3,
-                  "release_speed": 5.4, "rim_deterrence": 19.8, "rim_pressure": -1.9, "scheme_iq": -6.0,
-                  "screen_navigation": 0.6, "shooting_range": 7.7, "shot_versatility": -8.6},
-        "wing": {"defensive_effort": 0.5, "foot_speed_lateral_agility": 2.5, "handle_pressure": -1.4,
-                 "offensive_rebounding": 5.8, "passing_reads": -2.0, "playoff_translation": -3.2, "portability": -1.0,
-                 "release_speed": -2.0, "rim_deterrence": 12.8, "rim_pressure": -2.1, "scheme_iq": -3.2,
-                 "screen_navigation": 0.0, "shooting_range": 0.0, "shot_versatility": -6.7},
-        "big": {"defensive_effort": -4.1, "foot_speed_lateral_agility": -3.4, "handle_pressure": 8.2,
-                "offensive_rebounding": 7.2, "passing_reads": -6.7, "playoff_translation": -1.2, "portability": -1.7,
-                "release_speed": 0.3, "rim_deterrence": 11.1, "rim_pressure": -7.6, "scheme_iq": -4.3,
-                "screen_navigation": -4.0, "shooting_range": 5.0, "shot_versatility": 1.3},
+    "generated": {    # refitted 2026-12-03 at the re-anchored class levels (ROOKIE-EVIDENCE-1203)
+        "guard": {"defensive_effort": 1.3, "foot_speed_lateral_agility": -0.6, "handle_pressure": -2.8,
+                  "offensive_rebounding": -6.1, "passing_reads": -1.6, "playoff_translation": -4.9, "portability": -0.9,
+                  "release_speed": 5.5, "rim_deterrence": 16.6, "rim_pressure": -1.6, "scheme_iq": -5.6,
+                  "screen_navigation": 1.0, "shooting_range": 7.7, "shot_versatility": -8.1},
+        "wing": {"defensive_effort": 0.8, "foot_speed_lateral_agility": 2.8, "handle_pressure": -1.3,
+                 "offensive_rebounding": 4.0, "passing_reads": -1.7, "playoff_translation": -2.1, "portability": -0.6,
+                 "release_speed": -1.8, "rim_deterrence": 10.4, "rim_pressure": -1.8, "scheme_iq": -2.8,
+                 "screen_navigation": 0.3, "shooting_range": 0.2, "shot_versatility": -6.2},
+        "big": {"defensive_effort": -2.9, "foot_speed_lateral_agility": -4.3, "handle_pressure": 7.2,
+                "offensive_rebounding": 8.4, "passing_reads": -5.5, "playoff_translation": -1.3, "portability": -0.8,
+                "release_speed": -1.6, "rim_deterrence": 12.2, "rim_pressure": -6.4, "scheme_iq": -3.1,
+                "screen_navigation": -5.0, "shooting_range": 3.0, "shot_versatility": 0.2},
     },
     # Real college and international prospects (2027-29 classes) keep their converted profile. Theirs sit off real
     # players too, by different amounts, but they come from college evidence (which also feeds their inputs directly):
