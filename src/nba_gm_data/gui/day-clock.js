@@ -220,7 +220,7 @@
   // ---- Calls.
   async function fire(due) {
     const payload = due.type === "round" ? {next_event: true, postseason_sim: "game"} : due.type === "tipoff" ? {days: 1, tipoff_through: due.through} : {days: 1};
-    const dateBefore = dc.date;
+    const dateBefore = dc.date, firedBefore = dc.fired;
     const mark = () => { const s = S()?.home?.save || {}; return [s.current_date, s.next_event_date, s.phase, s.playoff_round, s.playoff_status].join("|"); };
     const before = mark();
     if (due.type === "tipoff") dc.fired = Math.max(dc.fired, due.through);
@@ -231,6 +231,7 @@
       syncDay();   // first: a new day clears the old hold, and this call's own hold belongs to the day it ended on
       // The lottery window holds the clock while it is open (facts); a round it got in the way of is asked for again.
       if (outcome?.held === "lottery") { if (dc.date === dateBefore) dc.fired = -1; }
+      else if (outcome?.held === "busy") dc.fired = firedBefore;   // the page was loading: ask again in a moment
       else if (outcome?.held) { dc.held = outcome.held; dc.heldDate = dc.date; }
       else if (due.type !== "tipoff" && mark() === before) { dc.held = "stop"; dc.heldDate = dc.date; }
       writeStore();
