@@ -15,7 +15,7 @@ tip-off like everyone else's, with no pause before them. The clock pauses by its
 - Both can come back with the usual stops (trade deadline, rookie options, lottery, postseason) or raise for a required decision.
 - Settings: `home.game_settings.real_time_clock` and `day_seconds` (60, 120, 240 or 480), saved with `update_game_settings`.
 - Ten days in parts against ten whole days on a copy of the playtest save: same games, almost identical records.
-- Known gap: a player traded between two tip-offs could play twice that day.
+- A player traded between two tip-offs sits out his new team's game that day (`sit_players_who_played`).
 
 ## On screen (done, `gui/day-clock.js`, `day-clock.css`)
 - Calls go through `advance(payload, {quiet: true})`: no simulation mode, toast, recap or page change. A redraw waits while a window is

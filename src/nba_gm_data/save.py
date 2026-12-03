@@ -2743,6 +2743,27 @@ def bridge_engine_result(result: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def sit_players_who_played(save: dict[str, Any], runtime: dict[str, Any], schedule: list[dict[str, Any]],
+                           day: str) -> list[tuple[dict[str, Any], str]]:
+    """REAL-TIME-CLOCK: a player traded between two of the day's tip-offs doesn't play again for his new team. Takes him
+    off it in the day's league view and returns (player, team_id) pairs to put back after the games."""
+    simulated = set(save.get("schedule_state", {}).get("simulated_game_ids", []))
+    over = [game for game in schedule if game.get("gameDate") == day and str(game.get("externalGameId")) in simulated]
+    if not over:
+        return []
+    ids = {str(game["externalGameId"]) for game in over}
+    teams = espn_team_id_map(runtime)
+    done = {(teams.get(str(game.get(side))) or {}).get("id") for game in over for side in ("homeTeamId", "awayTeamId")}
+    # Season totals, not the game logs: those are kept outside the save between calls.
+    stats = save.get("player_season_stats") or {}
+    sitting = [(player, player["team_id"]) for player in runtime.get("players", [])
+               if player.get("team_id") and player["team_id"] not in done
+               and not ids.isdisjoint((stats.get(player.get("id")) or {}).get("game_ids") or ())]
+    for player, _ in sitting:
+        player["team_id"] = None
+    return sitting
+
+
 def play_day_games(root: Path, canonical: dict[str, Any], save: dict[str, Any], current: str, target: str,
                    effective_seed: int, games: list[dict[str, Any]]) -> dict[str, Any]:
     """The day's health and these of its games (all of them, or the ones tipping off now: day_clock.play_tipoffs).
@@ -2768,6 +2789,7 @@ def play_day_games(root: Path, canonical: dict[str, Any], save: dict[str, Any], 
     simulated_game_ids = set(save.get("schedule_state", {}).get("simulated_game_ids", []))
     todays = [game for game in games
               if str(game.get("externalGameId")) not in simulated_game_ids]
+    sitting = sit_players_who_played(save, runtime_canonical, context["schedule"], target)
     # FA-REAL slice 4: the two-way players the coach calls up tonight join their teams for the games.
     from .two_way import dress_for_games, undress
     dressed = dress_for_games(save, runtime_canonical, todays, target)
@@ -2780,6 +2802,8 @@ def play_day_games(root: Path, canonical: dict[str, Any], save: dict[str, Any], 
         add_box_score_fatigue(runtime_canonical, save.setdefault("health_states", []), result, game["gameDate"], root)
         simulated_game_ids.add(game_id)
     undress(save, runtime_canonical, dressed, target)
+    for player, team_id in sitting:
+        player["team_id"] = team_id
     show_injuries_from_todays_games(save, target)
     # Tonight's minutes are in: the user's next-game fatigue and rest note follow them.
     attach_rest_suggestions(root, runtime_canonical, save, target, effective_seed)
@@ -9402,9 +9426,13 @@ def next_team_games(
     team_by_espn = espn_team_id_map(canonical)
     espn_by_team = {team["id"]: espn_id for espn_id, team in team_by_espn.items()}
     team_espn = espn_by_team.get(team_id)
+    played = set(save.get("schedule_state", {}).get("simulated_game_ids", []))
     games = []
     for game in schedule_for_save(root, save):
         if game.get("gameDate", "") < current or (game.get("gameDate", "") == current and not include_current):
+            continue
+        # REAL-TIME-CLOCK: tonight's game can be over before the day is.
+        if game.get("gameDate", "") > current and str(game.get("externalGameId")) in played:
             continue
         if str(game.get("homeTeamId")) != team_espn and str(game.get("awayTeamId")) != team_espn:
             continue

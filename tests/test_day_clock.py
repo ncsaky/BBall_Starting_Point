@@ -41,10 +41,25 @@ class DayClockTests(unittest.TestCase):
             self.assertEqual(sum(game["played"] for game in first["home"]["day_clock"]["games"]), due)
             again = act("advance_save", days=1, tipoff_through=times[0], seed=7)
             self.assertEqual(again["result"]["games_simulated"], 0)
+            # A star who has played is traded to a team that plays later tonight: he sits that one out.
+            early = next(game for game in clock["games"] if game["tip_off"] == times[0])
+            late = next(game for game in clock["games"] if game["tip_off"] == times[-1])
+            new_team = next(late[side] for side in ("home_team_id", "away_team_id") if late[side] != "team_gsw")
+            saved = engine.load_save(path)
+            star = max((row for row in saved["player_season_stats"].values() if row["team_id"] == early["home_team_id"]),
+                       key=lambda row: row["minutes"])["player_id"]
+            saved["roster_overrides"][star] = new_team
+            engine.write_save(path, saved)
+            # A game already played tonight is no longer the team's next one.
+            upcoming = engine.next_team_games(ROOT, canonical, saved, early["home_team_id"])
+            self.assertGreater(upcoming[0]["date"], clock["date"])
             rest = act("advance_save", days=1, seed=7)   # any ordinary sim button finishes the day
             self.assertEqual(rest["home"]["save"]["current_date"], "2026-11-04")
             self.assertEqual(rest["result"]["games_simulated"], len(clock["games"]) - due)
-            record = engine.load_save(path)["team_records"]
+            saved = engine.load_save(path)
+            self.assertEqual(saved["player_season_stats"][star]["games"], 1)
+            self.assertEqual(saved["roster_overrides"][star], new_team)
+            record = saved["team_records"]
             self.assertEqual(sum(r["wins"] + r["losses"] for r in record.values()), 2 * len(clock["games"]))
 
 
