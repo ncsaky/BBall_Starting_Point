@@ -176,6 +176,7 @@ const MULTIPLAYER_MUTATIONS = new Set([
   "resolve_staff_retention",
   "set_rotation_minutes",
   "set_player_rest",
+  "set_rest_override",
   "set_starting_five",
   "set_team_wants",
   "acknowledge_team_wants",

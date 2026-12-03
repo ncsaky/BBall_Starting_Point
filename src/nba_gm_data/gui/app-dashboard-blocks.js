@@ -676,10 +676,13 @@ function playerRestMarkup(row) {
   const when = suggestion.date ? ` on ${suggestion.date}` : "";
   const what = suggestion.kind === "shutdown" ? "shutting him down for the rest of the season" : `resting him${when}`;
   const plan = suggestion.kind === "shutdown" ? "to shut him down for the rest of the season" : `to rest him${when}`;
-  const description = coachRestsPlayers()
-    ? `Coach plans ${plan}: ${suggestion.reason}.`
-    : `Coach suggests ${what}: ${suggestion.reason}. Use the zZ button next to his minutes to rest him.`;
-  return `<span class="season-injury-status player-rest-status" role="img" aria-label="${escapeAttr(description)}" title="${escapeAttr(description)}"><span aria-hidden="true">zZ</span></span>`;
+  const kept = Boolean(suggestion.overridden) && coachRestsPlayers();
+  const description = kept
+    ? `You are keeping him in${when}: the coach wanted ${plan}, but he plays. Use the zZ button next to his minutes to let the coach decide again.`
+    : coachRestsPlayers()
+      ? `Coach plans ${plan}: ${suggestion.reason}. Use the zZ button next to his minutes to keep him playing instead.`
+      : `Coach suggests ${what}: ${suggestion.reason}. Use the zZ button next to his minutes to rest him.`;
+  return `<span class="season-injury-status player-rest-status${kept ? " player-rest-kept" : ""}" role="img" aria-label="${escapeAttr(description)}" title="${escapeAttr(description)}"><span aria-hidden="true">${kept ? "zZ off" : "zZ"}</span></span>`;
 }
 
 // "Coach rests my players automatically" (game setting). Off by default: the GM sets the minutes and the coach only

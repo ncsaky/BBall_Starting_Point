@@ -1807,7 +1807,12 @@ function openRestMenu(button) {
   const menu = document.createElement("div");
   menu.className = "season-rest-menu";
   menu.setAttribute("role", "menu");
-  menu.innerHTML = `<strong>${escapeHtml(rest ? `Resting: back in ${restGamesLabel(restingLeft)}` : `Rest ${row.name || "player"} for his team's next`)}</strong>
+  const plan = !rest && coachRestsPlayers() ? row.health?.rest_suggestion : null;
+  const planWhen = plan?.date ? ` on ${plan.date}` : "";
+  const planned = !plan ? "" : plan.overridden
+    ? `<button type="button" role="menuitem" data-rest-undo="1" title="The coach decides again whether to rest him${escapeAttr(planWhen)}.">Let the coach decide</button>`
+    : `<button type="button" role="menuitem" data-rest-keep="1" title="${escapeAttr(`The coach planned to rest him${planWhen} (${plan.reason}). He plays his normal role instead; his fatigue and injury risk are what they are.`)}">Keep playing${escapeHtml(planWhen)}</button>`;
+  menu.innerHTML = `${plan ? `<strong>${escapeHtml(plan.overridden ? "You are keeping him in" : `Coach plans to rest him${planWhen}`)}</strong>${planned}<hr />` : ""}<strong>${escapeHtml(rest ? `Resting: back in ${restGamesLabel(restingLeft)}` : `Rest ${row.name || "player"} for his team's next`)}</strong>
     ${[1, 2, 3, 4, 5].map(option).join("")}
     ${rest ? `<button type="button" role="menuitem" data-rest-games="0" class="cancel">Cancel rest</button>` : ""}
     <small>${escapeHtml(`His minutes target is kept; while he sits, the coach spreads his minutes.${awardNote ? ` ${awardNote}` : ""}`)}</small>`;
@@ -1819,6 +1824,12 @@ function openRestMenu(button) {
     item.addEventListener("click", async () => {
       closeRestMenu();
       await setPlayerRest(playerId, Number(item.dataset.restGames));
+    });
+  });
+  menu.querySelectorAll("[data-rest-keep], [data-rest-undo]").forEach((item) => {
+    item.addEventListener("click", async () => {
+      closeRestMenu();
+      await setRestOverride(playerId, Boolean(item.dataset.restKeep));
     });
   });
   setTimeout(() => document.addEventListener("click", function outside(event) {
@@ -1844,6 +1855,20 @@ async function setPlayerRest(playerId, games) {
     else showToast(games ? `Resting for ${restGamesLabel(games)}` : "Rest cancelled");
   } catch (error) {
     showToast(`Rest not set. ${error.message || String(error)}`, true);
+  }
+}
+
+async function setRestOverride(playerId, keepPlaying) {
+  if (state.simulationRunning || state.busy) return;
+  try {
+    const result = await action("set_rest_override", { ...savePayload(), player_id: playerId, keep_playing: keepPlaying });
+    if (result.status === "blocked") return showToast(result.reason || "Not changed.", true);
+    state.data.dashboard = result.dashboard;
+    state.data.statusDashboard = result.dashboard;
+    if (state.view === "dashboard") renderDashboard();
+    showToast(keepPlaying ? "He will play: the coach's rest is cancelled for that game" : "The coach decides again");
+  } catch (error) {
+    showToast(`Not changed. ${error.message || String(error)}`, true);
   }
 }
 

@@ -5124,6 +5124,10 @@ body.unified-terminal-ui .player-rest-status.player-resting > span { color:#fff 
 .season-rest-menu button:hover, .season-rest-menu button:focus-visible { background:#dce7f3; border-color:#5b86b8; outline:none; }
 .season-rest-menu button.award-warning { color:#a8434b; }
 .season-rest-menu button.cancel { color:#a8434b; font-weight:var(--gm-weight-bold); }
+.season-rest-menu hr { border:0; border-top:1px solid #c9d3dd; margin:3px 0; width:100%; }
+.season-rest-menu button[data-rest-keep] { background:#5b86b8; border-color:#3f6894; color:#fff; font-weight:var(--gm-weight-bold); }
+.season-rest-menu button[data-rest-keep]:hover, .season-rest-menu button[data-rest-keep]:focus-visible { background:#3f6894; border-color:#2f5580; }
+body.unified-terminal-ui .player-rest-status.player-rest-kept, body.unified-terminal-ui .player-rest-status.player-rest-kept > span { color:#6a7580 !important; }
 .season-rest-menu small { color:#5d6872; font-size:10px; padding:3px 2px 0; }
 
 /* Decline watch (veterans): red down arrow with expected overall change per year. */

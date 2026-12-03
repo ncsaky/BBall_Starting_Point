@@ -310,7 +310,7 @@ def dispatch_app_action(
 
 # Team-control actions refused while the user is between jobs (job_market.py).
 BETWEEN_JOBS_BLOCKED = {
-    "set_rotation_minutes", "set_starting_five", "set_player_rest", "apply_trade", "apply_trade_candidate",
+    "set_rotation_minutes", "set_starting_five", "set_player_rest", "set_rest_override", "apply_trade", "apply_trade_candidate",
     "submit_free_agent_offer", "submit_extension_offer", "contract_talks_act", "waive_player", "buyout_player",
     "claim_waiver", "decide_option", "qualifying_offer", "offer_sheet_decision", "hire_staff", "fire_staff",
     "negotiate_staff", "resolve_staff_retention", "set_team_block", "two_way_sign", "two_way_release",
@@ -352,6 +352,7 @@ MUTATING_ACTIONS = {
     "claim_waiver",
     "set_rotation_minutes",
     "set_player_rest",
+    "set_rest_override",
     "set_team_block",
     "set_team_wants",
     "acknowledge_team_wants",
@@ -473,6 +474,7 @@ def runtime_status(root: Path, save_dir: Path) -> dict[str, Any]:
                 "waiver_room",
                 "set_rotation_minutes",
                 "set_player_rest",
+                "set_rest_override",
                 "set_team_block",
                 "set_team_wants",
                 "acknowledge_team_wants",
@@ -1082,6 +1084,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return set_rotation_minutes_action(root, canonical, save_path, payload)
     if action == "set_player_rest":
         return set_player_rest_action(root, canonical, save_path, payload)
+    if action == "set_rest_override":
+        return set_rest_override_action(root, canonical, save_path, payload)
     if action == "roster_cutdown":
         return roster_cutdown_payload(canonical, save_path)
     if action == "waive_player":
@@ -3701,6 +3705,41 @@ def set_player_rest_action(root: Path, canonical: dict[str, Any], save_path: Pat
         "player_id": player_id,
         "games": games,
         "warning": warning,
+        "dashboard": team_dashboard(root, canonical, save_path, team_abbrev_for_id(active, team_id)),
+    }
+
+
+def set_rest_override_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Cancel the coach's planned rest for one of the GM's players in the game the coach planned it for
+    (payload keep_playing true), or hand the decision back to the coach (false). Only coach rest: an injured player
+    or one the GM rested himself is not touched. The note lives on the health state and ends after that game."""
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    team_id = str(save.get("meta", {}).get("user_team_id") or "")
+    player_id = str(payload.get("player_id") or "")
+    active = canonical_with_save(canonical, save)
+    player = next((p for p in active.get("players", []) if p.get("id") == player_id), None)
+    if not player or player.get("team_id") != team_id:
+        raise AppActionError("Only players on your team can be kept in.")
+    state = next((row for row in save.get("health_states", []) if row.get("player_id") == player_id), None)
+    keep = bool(payload.get("keep_playing"))
+    if keep:
+        suggestion = (state or {}).get("rest_suggestion")
+        if not suggestion or not suggestion.get("game_id"):
+            return {"status": "blocked", "reason": f"The coach has no rest planned for {player.get('name')}."}
+        if not suggestion.get("coach_decides"):
+            return {"status": "blocked", "reason": "Your coach is only suggesting rest, so nothing needs cancelling."}
+        if player_unavailable_for_rotation({k: v for k, v in state.items() if k != "rest_suggestion"}):
+            return {"status": "blocked", "reason": f"{player.get('name')} is already out (injured or resting)."}
+        state["rest_override"] = {"game_id": str(suggestion["game_id"]), "date": str(suggestion.get("date") or "")}
+        suggestion["overridden"] = True
+    elif state:
+        state.pop("rest_override", None)
+        (state.get("rest_suggestion") or {}).pop("overridden", None)
+    write_save(save_path, save)
+    return {
+        "status": "updated",
+        "player_id": player_id,
+        "keep_playing": keep,
         "dashboard": team_dashboard(root, canonical, save_path, team_abbrev_for_id(active, team_id)),
     }
 
