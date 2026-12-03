@@ -2067,6 +2067,19 @@ function leagueActivityComment(event) {
   return `<details class="wire-comments"><summary>Details <span>1 comment</span></summary><div class="wire-comment"><div class="wire-comment-author">League Insider <span>@leagueinsider</span></div>${paragraphs.map(text => `<p>${escapeHtml(text)}</p>`).join("") || `<p>${escapeHtml(event.headline || "No additional details available.")}</p>`}${(event.activity_groups || []).some(group => (group.subjects || []).some(subject => subject.kind === "player")) ? `<small class="wire-profile-note">Player profiles reflect the current season.</small>` : ""}</div></details>`;
 }
 
+// Final scores for the sliding bar: every game of the latest day played, the winner in bold, your team marked.
+function leagueScoreTickerItems() {
+  const today = String(state.home?.save?.current_date || "");
+  const mine = String(state.home?.save?.user_team?.abbrev || "");
+  const played = (state.data?.dashboardCalendar?.games || []).filter((game) => game.status === "simulated" && game.home_score != null && game.away_score != null && (!today || game.date <= today));
+  const day = played.map((game) => game.date).sort().at(-1);
+  const games = played.filter((game) => game.date === day);
+  if (!games.length) return "";
+  const side = (team, points, won) => `<span class="wire-score-side${won ? " is-winner" : ""}${team === mine ? " is-mine" : ""}">${teamLogoSrc(team) ? `<img src="${escapeAttr(teamLogoSrc(team))}" alt="" />` : ""}<em>${escapeHtml(team)}</em><b>${Number(points)}</b></span>`;
+  const label = `<span class="season-wire-item wire-score-day"><strong>${escapeHtml(formatDashboardShortDate(day) || day)}</strong></span>`;
+  return label + games.map((game) => `<button type="button" class="season-wire-item wire-score" ${game.game_id ? `data-wire-box="${escapeAttr(game.game_id)}"` : "disabled"} aria-label="${escapeAttr(`${game.away_team} ${game.away_score}, ${game.home_team} ${game.home_score}${Number(game.overtime_periods) ? " (OT)" : ""}: open box score`)}">${side(game.away_team, game.away_score, Number(game.away_score) > Number(game.home_score))}${side(game.home_team, game.home_score, Number(game.home_score) > Number(game.away_score))}${Number(game.overtime_periods) ? "<small>OT</small>" : ""}</button>`).join("");
+}
+
 function seasonLeagueWire(expanded = false) {
   const events = state.home?.league_events?.events || [];
   if (expanded) {
@@ -2082,6 +2095,10 @@ function seasonLeagueWire(expanded = false) {
     }).join("");
     return `<footer class="season-league-wire season-league-wire-expanded" aria-label="League activity"><div class="season-wire-activity-list">${items || `<div class="season-wire-activity-empty">No league activity to show.</div>`}</div></footer>`;
   }
+  // The bar at the bottom of every page carries the latest day's final scores; before any game is played (or when
+  // the game sends no calendar) it carries the league news instead.
+  const scoreItems = leagueScoreTickerItems();
+  if (scoreItems) return `<footer class="season-league-wire is-scores"><div class="season-wire-window"><div class="season-wire-track">${scoreItems}</div></div></footer>`;
   const items = events.slice(0, 12).map((event) => {
     const normalized = normalizeLeagueEvent(event);
     const marks = normalized.teams.map((team) => {

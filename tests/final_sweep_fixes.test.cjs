@@ -25,7 +25,7 @@ test('the faults the sweep found have their rules', () => {
   assert.match(read('free-agency.css'), /#app \.fa-offer-pay \.fa-pay-blocked \{[^}]*background: transparent !important;/);
   assert.match(full, /\.fa-builder \.salary-mark\.is-low i \{[^}]*margin-bottom/);
   assert.match(full, /\.player-name-text,[\s\S]{0,400}white-space: normal !important/);
-  assert.match(read('home-front.css'), /\.front-hero \.front-meters \{ min-width: 340px; \}/);
+  assert.match(read('home-front.css'), /\.front-status \{[^}]*min-width: 0;/, 'the health and mood strip may shrink inside the hero');
   assert.match(read('popups-game.css'), /\.issue-report-form \{ padding:/);
   assert.match(read('extension-window.css'), /text\.extension-chart-muted \{ transform: translateY\(/);
 });

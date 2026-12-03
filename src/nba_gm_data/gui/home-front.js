@@ -50,28 +50,20 @@
     return {over, under};
   }
 
-  // ---------- Your team, right now.
-  function hero(st, league, mine) {
-    const dash = st?.data?.statusDashboard || st?.data?.dashboard || {};
-    const me = league.find((row) => row.abbrev === mine);
-    const games = dash.last_games || [];
-    const last = games[0];
-    const next = (dash.next_games || [])[0];
-    const rival = (abbrev) => league.find((row) => row.abbrev === abbrevOf(abbrev));
-    const standing = (row) => (row ? `${row.wins}–${row.losses} · ${ordinal(row.seed)} in the ${esc(row.conference)}` : "");
-    const lastBlock = last ? `<button type="button" class="front-game" ${last.game_id ? `data-front-box="${esc(last.game_id)}"` : "disabled"}>
-        <small>Last game · ${esc(shortDate(last.date))}</small>
-        <span class="front-score"><b class="${last.result === "W" ? "front-win" : "front-loss"}">${last.result === "W" ? "Won" : "Lost"}</b> ${Number(last.points)}–${Number(last.opponent_points)}</span>
-        <span class="front-versus">${last.is_home ? "vs" : "at"} ${logoImg(last.opponent_team_id)} ${esc(abbrevOf(last.opponent_team_id))}</span>
-      </button>` : "";
-    const nextRow = next ? rival(next.opponent_team) : null;
-    const nextBlock = next ? `<button type="button" class="front-game" data-front-go="schedule">
-        <small>Next game · ${esc(shortDate(next.date))}</small>
-        <span class="front-score">${next.is_home ? "vs" : "at"} ${logoImg(next.opponent_team)}${esc(abbrevOf(next.opponent_team))}</span>
-        <span class="front-versus">${standing(nextRow)}</span>
-      </button>` : "";
-    const form = games.slice(0, 5).reverse();
-    const formBlock = form.length ? `<div class="front-form"><small>Last ${form.length}</small><span>${form.map((game) => `<i class="${game.result === "W" ? "front-win" : "front-loss"}" title="${esc(`${shortDate(game.date)}: ${game.result} ${game.points}–${game.opponent_points} ${game.is_home ? "vs" : "at"} ${abbrevOf(game.opponent_team_id)}`)}">${esc(game.result || "")}</i>`).join("")}</span></div>` : "";
+
+  // ---------- Health and mood, in one small strip: who is out (face, name, games left), the four team moods as
+  // coloured numbers, and any of your players who have spoken up (face, name, a mood dot). Nothing is written out.
+  const lastName = (name) => String(name || "").trim().split(/\s+/).slice(1).join(" ") || String(name || "");
+  const faceChip = (row) => (row.headshot_url ? `<img src="${esc(row.headshot_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : "");
+  function statusStrip(st, dash) {
+    const out = new Set(dash.health_summary?.unavailable_player_ids || []);
+    const hurt = (dash.rotation || []).filter((row) => out.has(row.id));
+    const chip = (row, tail, tone, title) => `<button type="button" class="front-chip ${tone}" data-front-player="${esc(row.id)}" title="${esc(title)}"><span class="front-chip-face">${faceChip(row)}</span><b>${esc(lastName(row.name))}</b>${tail}</button>`;
+    const hurtChips = hurt.slice(0, 4).map((row) => {
+      const games = call("injuryGamesRemaining", row);
+      return chip(row, `<i>${games ? `${games} game${games === 1 ? "" : "s"}` : "Out"}</i>`, "is-hurt", `${row.name}: ${games ? `out about ${games} game${games === 1 ? "" : "s"}` : "out"}`);
+    }).join("") + (hurt.length > 4 ? `<em>+${hurt.length - 4}</em>` : "");
+    const injuryLine = `<div class="front-line is-injuries"><span class="front-mark is-hurt" aria-hidden="true">✚</span>${hurtChips || `<em>No injuries</em>`}</div>`;
 
     const morale = st?.data?.dashboardMorale || {};
     const number = (value) => Number(value?.overall ?? value);
@@ -84,14 +76,32 @@
       ["Fans", number(morale.fan_confidence)],
     ].filter(([, value]) => Number.isFinite(value));
     const tone = (value) => (value >= 67 ? "is-good" : value >= 45 ? "is-mid" : "is-bad");
-    const meterBlock = meters.length ? `<button type="button" class="front-meters" data-front-go="identity">${meters.map(([label, value, stageTone]) => `<span class="front-meter ${stageTone || tone(value)}"><small>${label}</small><b>${Math.round(value)}</b><i><u style="width:${Math.max(4, Math.min(100, value)).toFixed(0)}%"></u></i></span>`).join("")}</button>` : "";
+    const meterBlock = meters.length ? `<button type="button" class="front-meters" data-front-go="identity">${meters.map(([label, value, stageTone]) => `<span class="front-meter ${stageTone || tone(value)}"><small>${label}</small><b>${Math.round(value)}</b></span>`).join("")}</button>` : "";
+    const upset = (dash.rotation || []).filter((row) => ["restless", "unhappy", "wants_out"].includes(row.mood?.stage));
+    const upsetChips = upset.slice(0, 2).map((row) => chip(row, `<u class="front-mood is-${esc(row.mood.stage)}" aria-hidden="true"></u>`, "is-upset", [row.name, row.mood.word, row.mood.reason].filter(Boolean).join(": "))).join("") + (upset.length > 2 ? `<em>+${upset.length - 2}</em>` : "");
+    return `<div class="front-status">${injuryLine}<div class="front-line is-mood">${meterBlock}${upsetChips}</div></div>`;
+  }
 
-    const out = new Set(dash.health_summary?.unavailable_player_ids || []);
-    const hurt = (dash.rotation || []).filter((row) => out.has(row.id));
-    const hurtBlock = `<div class="front-out"><small>${hurt.length ? `${hurt.length} out` : "Injuries"}</small><span>${hurt.length
-      ? hurt.slice(0, 4).map((row) => `<button type="button" data-front-player="${esc(row.id)}">${esc(row.name)}</button>`).join("") + (hurt.length > 4 ? `<em>+${hurt.length - 4} more</em>` : "")
-      : "<em>Everyone is available</em>"}</span></div>`;
-    if (!offseason(st)) return `<header class="front-hero">${lastBlock}${nextBlock}${formBlock}${meterBlock}${hurtBlock}</header>`;
+  // ---------- Your team, right now.
+  function hero(st, league, mine) {
+    const dash = st?.data?.statusDashboard || st?.data?.dashboard || {};
+    const me = league.find((row) => row.abbrev === mine);
+    const games = dash.last_games || [];
+    const last = games[0];
+    const next = (dash.next_games || [])[0];
+    const rival = (abbrev) => league.find((row) => row.abbrev === abbrevOf(abbrev));
+    const standing = (row) => (row ? `${row.wins}–${row.losses} · ${ordinal(row.seed)} in the ${esc(row.conference)}` : "");
+    const nextRow = next ? rival(next.opponent_team) : null;
+    const nextBlock = next ? `<button type="button" class="front-game" data-front-go="schedule">
+        <small>Next game · ${esc(shortDate(next.date))}</small>
+        <span class="front-score">${next.is_home ? "vs" : "at"} ${logoImg(next.opponent_team)}${esc(abbrevOf(next.opponent_team))}</span>
+        <span class="front-versus">${standing(nextRow)}</span>
+      </button>` : "";
+    const form = games.slice(0, 5).reverse();
+    const formBlock = form.length ? `<div class="front-form"><small>Last ${form.length}</small><span>${form.map((game) => `<i class="${game.result === "W" ? "front-win" : "front-loss"}" title="${esc(`${shortDate(game.date)}: ${game.result} ${game.points}–${game.opponent_points} ${game.is_home ? "vs" : "at"} ${abbrevOf(game.opponent_team_id)}`)}">${esc(game.result || "")}</i>`).join("")}</span></div>` : "";
+
+    const strip = statusStrip(st, dash);
+    if (!offseason(st)) return `<header class="front-hero">${nextBlock}${formBlock}${strip}</header>`;
     // From the lottery to camp there are no results to lead with: the payroll, the room under the lines and the
     // roster do (the same numbers Front Office > Contracts shows).
     const cap = dash.cap_summary || {};
@@ -105,7 +115,7 @@
     const open = Number(cap.ledger?.empty_roster_spots);
     // The game's open-spot figure counts places under the minimum of twelve, so none of those is not a full roster.
     if (roster) blocks.push(figure("Roster", `${roster} players`, !Number.isFinite(open) ? "" : open > 0 ? `${open} open spot${open === 1 ? "" : "s"}` : roster >= 15 ? "Full" : "of 15 places"));
-    return `<header class="front-hero is-offseason">${blocks.join("")}${nextBlock}${meterBlock}${hurtBlock}</header>`;
+    return `<header class="front-hero is-offseason">${blocks.join("")}${nextBlock}${strip}</header>`;
   }
 
   // No games are played from the lottery to training camp (progress.js knows the phases).
@@ -442,16 +452,54 @@
         <b>${esc(row.text)}</b></button>`).join("") || `<p class="front-none">No league news yet.</p>`}</div></section>`;
   }
 
-  function scores(st, mine) {
-    const today = String(st?.home?.save?.current_date || "");
-    const played = (st?.data?.dashboardCalendar?.games || []).filter((game) => game.status === "simulated" && game.home_score != null && (!today || game.date <= today));
-    const day = played.map((game) => game.date).sort().at(-1);
-    const games = played.filter((game) => game.date === day);
-    if (!games.length) return "";
-    const side = (abbrev, points, won) => `<span class="${won ? "front-top" : ""}${abbrevOf(abbrev) === mine ? " is-mine" : ""}">${logoImg(abbrev)}<em>${esc(abbrevOf(abbrev))}</em><b>${Number(points)}</b></span>`;
-    return `<section class="front-block front-scores-block"><h2>Scores <small>${esc(shortDate(day))}</small></h2>
-      <div class="front-list front-scores">${games.map((game) => `<button type="button" class="front-scoreline" ${game.game_id ? `data-front-box="${esc(game.game_id)}"` : "disabled"}>
-        ${side(game.away_team, game.away_score, Number(game.away_score) > Number(game.home_score))}${side(game.home_team, game.home_score, Number(game.home_score) > Number(game.away_score))}${Number(game.overtime_periods) ? "<small>OT</small>" : ""}</button>`).join("")}</div></section>`;
+  // ---------- The box score of your most recent game, both teams (the game's own box_score view, asked for once
+  // per game). Standout lines are marked lightly: 30+ points, 15+ rebounds, 12+ assists, 5+ steals or blocks, and
+  // any triple-double.
+  const box = {key: "", data: null, asking: false};
+  const STAR = [["points", 30, "points"], ["rebounds", 15, "rebounds"], ["assists", 12, "assists"], ["steals", 5, "steals"], ["blocks", 5, "blocks"]];
+  function standout(row) {
+    const flags = new Set();
+    const notes = [];
+    for (const [key, floor, label] of STAR) if (Number(row[key]) >= floor) { flags.add(key); notes.push(`${row[key]} ${label}`); }
+    const tens = ["points", "rebounds", "assists", "steals", "blocks"].filter((key) => Number(row[key]) >= 10);
+    if (tens.length >= 3) { tens.forEach((key) => flags.add(key)); notes.unshift("Triple-double"); }
+    return {flags, note: notes.join(", ")};
+  }
+  const gameKey = (st) => { const id = (st?.data?.statusDashboard?.last_games || [])[0]?.game_id; return id ? `${st.currentSave || ""}|${id}` : ""; };
+  function boxTeam(data, abbrev, mine) {
+    const home = abbrev === abbrevOf(data.home_team);
+    const score = home ? data.home_score : data.away_score;
+    const other = home ? data.away_score : data.home_score;
+    const players = (data.player_lines || []).filter((row) => abbrevOf(row.team_abbrev || row.team_id) === abbrev && Number(row.minutes) > 0)
+      .sort((a, b) => Number(b.minutes) - Number(a.minutes));
+    const made = (a, b) => (a === undefined || a === null ? "–" : `${a}/${b ?? 0}`);
+    const rows = players.map((row) => {
+      const mark = standout(row);
+      const cell = (key, value) => `<span${mark.flags.has(key) ? ' class="is-big"' : ""}>${esc(value ?? 0)}</span>`;
+      return `<div class="front-box-row${mark.note ? " is-standout" : ""}" role="row"${mark.note ? ` title="${esc(mark.note)}"` : ""}>
+        <button type="button" class="front-box-name" data-front-player="${esc(row.player_id)}">${esc(row.player_name || "Unknown")}</button>
+        <span>${esc(Math.round(Number(row.minutes)))}</span>${cell("points", row.points)}${cell("rebounds", row.rebounds)}${cell("assists", row.assists)}${cell("steals", row.steals)}${cell("blocks", row.blocks)}<span>${esc(row.turnovers ?? 0)}</span>
+        <span>${esc(made(row.fgm, row.fga))}</span><span>${esc(made(row.fg3m, row.fg3a))}</span><span>${esc(made(row.ftm, row.fta))}</span><span>${row.plus_minus === null || row.plus_minus === undefined ? "–" : esc(Number(row.plus_minus) > 0 ? `+${row.plus_minus}` : row.plus_minus)}</span></div>`;
+    }).join("");
+    const heads = ["Player", "MIN", "PTS", "REB", "AST", "STL", "BLK", "TO", "FG", "3PT", "FT", "+/-"];
+    const won = Number(score) > Number(other);
+    return `<div class="front-box-team${abbrev === mine ? " is-mine" : ""}" style="flex-grow:${players.length + 3}" role="table" aria-label="${esc(abbrev)} box score">
+      <div class="front-box-head"><span>${logoImg(abbrev)}<b>${esc(abbrev)}</b></span><strong class="${won ? "front-top" : ""}">${esc(score ?? "–")}</strong></div>
+      <div class="front-box-cols" role="row">${heads.map((head) => `<span role="columnheader">${head}</span>`).join("")}</div>
+      <div class="front-box-rows">${rows}</div></div>`;
+  }
+  function boxScore(st, mine) {
+    const last = (st?.data?.statusDashboard?.last_games || [])[0];
+    if (!last?.game_id) return "";
+    const data = box.key === gameKey(st) ? box.data : null;
+    const heading = `<h2><button type="button" data-front-box="${esc(last.game_id)}">Last game</button> <small>${esc(shortDate(last.date))}${data && Number(data.overtime_periods) ? " · OT" : ""}</small></h2>`;
+    if (!data) {
+      return `<section class="front-block front-box" data-front-boxid="${esc(last.game_id)}">${heading}
+        <div class="front-box-wait"><button type="button" class="front-game" data-front-box="${esc(last.game_id)}"><span class="front-score"><b class="${last.result === "W" ? "front-win" : "front-loss"}">${last.result === "W" ? "Won" : "Lost"}</b> ${Number(last.points)}–${Number(last.opponent_points)}</span>
+        <span class="front-versus">${last.is_home ? "vs" : "at"} ${logoImg(last.opponent_team_id)} ${esc(abbrevOf(last.opponent_team_id))}</span></button></div></section>`;
+    }
+    return `<section class="front-block front-box" data-front-boxid="${esc(last.game_id)}">${heading}
+      <div class="front-box-teams">${boxTeam(data, abbrevOf(data.away_team), mine)}${boxTeam(data, abbrevOf(data.home_team), mine)}</div></section>`;
   }
 
   // ---------- The table: your conference, then who is beating or missing what their roster suggests.
@@ -475,8 +523,9 @@
       }).join("")}</div></section>`;
   }
 
-  function expectation(found) {
+  function expectation(found, limit = 6) {
     if (!found.over.length && !found.under.length) return "";
+    if (limit < 6) found = {over: found.over.slice(0, Math.ceil(limit / 2)), under: found.under.slice(0, Math.floor(limit / 2) || 1)};
     const line = (row, up) => `<div class="front-surprise ${up ? "front-up" : "front-down"}">${logoImg(row.abbrev)}<b>${esc(row.abbrev)}</b><span><i aria-hidden="true">${up ? "▲" : "▼"}</i>${ordinal(row.leagueRank)} by record</span><em>${ordinal(row.roster)} by roster</em></div>`;
     return `<section class="front-block front-expect"><h2>Against expectation</h2>
       <div class="front-list front-surprises">${found.over.map((row) => line(row, true)).join("")}${found.under.map((row) => line(row, false)).join("")}</div></section>`;
@@ -509,7 +558,7 @@
       <div class="front-list front-shops" data-front-shops>${loaded ? marketRows(st) || `<p class="front-none">Nobody is being shopped right now.</p>` : `<p class="front-none">Checking the market…</p>`}</div></section>`;
   }
 
-  function leaders(st) {
+  function leaders(st, compact = false) {
     const board = st?.data?.dashboardSummaryLeaders || {};
     const faces = new Map();
     for (const race of Object.values(board.award_races || {})) for (const row of race || []) if (row.headshot_url) faces.set(row.player_id, row.headshot_url);
@@ -525,10 +574,10 @@
       const face = lead.headshot_url || faces.get(lead.player_id);
       const value = (row) => Number(row.value).toFixed(1);
       return `<div class="front-leader"><small>${label}</small>
-        <button type="button" data-front-player="${esc(lead.player_id)}"><span class="front-face">${face ? `<img src="${esc(face)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : logoImg(lead.team_abbrev)}</span><b>${esc(lead.player_name)}</b><i>${value(lead)}</i></button>
+        <button type="button" data-front-player="${esc(lead.player_id)}"><span class="front-face">${face ? `<img src="${esc(face)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : logoImg(lead.team_abbrev)}</span><b>${esc(compact ? lastName(lead.player_name) : lead.player_name)}</b><i>${value(lead)}</i></button>
         ${top[1] ? `<span>${esc(String(top[1].player_name).split(" ").slice(1).join(" ") || top[1].player_name)} <i>${value(top[1])}</i></span>` : "<span></span>"}</div>`;
     }).join("");
-    return lines ? `<section class="front-block front-leaders"><h2><button type="button" data-front-go="awards">Leaders</button></h2><div class="front-list">${lines}</div></section>` : "";
+    return lines ? `<section class="front-block front-leaders${compact ? " is-row" : ""}"><h2><button type="button" data-front-go="awards">Leaders</button></h2><div class="front-list">${lines}</div></section>` : "";
   }
 
   function markup() {
@@ -540,7 +589,10 @@
     // middle column then lists the games ahead, or is left out.
     const summer = offseason(st);
     const middle = summer ? moves(st) : standings(league, mine) + expectation(surprises(st, league)) || comingUp(st, league);
-    const cols = [stories(st, mine) + headlines(st, mine), middle, summer ? market(st) + eligible(st) + comingUp(st, league) : market(st) + scores(st, mine) + leaders(st)].filter(Boolean);
+    const played = !summer && boxScore(st, mine);
+    const cols = (played
+      ? [played, stories(st, mine) + headlines(st, mine) + expectation(surprises(st, league), 2), (standings(league, mine) || comingUp(st, league)) + market(st) + leaders(st, true)]
+      : [stories(st, mine) + headlines(st, mine), middle, summer ? market(st) + eligible(st) + comingUp(st, league) : market(st) + leaders(st)]).filter(Boolean);
     return `<div class="front${summer ? " is-summer" : ""}">
       ${hero(st, league, mine)}
       <div class="front-cols" data-front-cols="${cols.length}">${cols.map((col) => `<div class="front-col">${col}</div>`).join("")}</div>
@@ -575,7 +627,28 @@
     }).catch(() => { marketDay = ""; }).finally(() => { marketAsking = false; });
   }
 
+  // The box score is its own request: once per game, when the front page is on screen (never during a sim).
+  function refreshBox() {
+    const st = app();
+    if (!st?.home?.save || st.simulationRunning || typeof document === "undefined" || !document.querySelector("[data-front-boxid]")) return;
+    const key = gameKey(st);
+    if (!key || (box.key === key && (box.asking || box.data))) return;
+    box.key = key; box.data = null; box.asking = true;
+    const id = key.split("|").slice(1).join("|");
+    Promise.resolve(call("action", "box_score", {...call("savePayload"), game_id: id})).then((result) => {
+      if (gameKey(app()) !== key || !result) return;
+      box.data = result;
+      const front = document.querySelector(".season-front-panel");
+      if (front) front.innerHTML = markup();
+    }).catch(() => { box.key = ""; }).finally(() => { box.asking = false; });
+  }
+
   if (typeof document !== "undefined") {
+    // The scores bar at the bottom of every page: a game in it opens its box score.
+    document.addEventListener("click", (event) => {
+      const tick = event.target.closest?.("[data-wire-box]");
+      if (tick) call("openBoxScore", tick.dataset.wireBox);
+    });
     document.addEventListener("click", (event) => {
       const hit = (name) => event.target.closest?.(`.front [${name}], .stories [${name}]`);
       const filter = hit("data-story-filter");
@@ -594,10 +667,10 @@
       if (go) globalThis.CardPages?.go?.(go.dataset.frontGo);
     });
     let frame = 0;
-    const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(refreshMarket); });
+    const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { refreshMarket(); refreshBox(); }); });
     const start = () => watch.observe(document.body, {childList: true, subtree: true});
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
 
-  if (typeof window !== "undefined") window.HomeFront = Object.freeze({markup, table, surprises, storylines, moves, storiesPage, board});
+  if (typeof window !== "undefined") window.HomeFront = Object.freeze({markup, table, surprises, storylines, moves, storiesPage, board, box, boxScore, standout});
 })();
