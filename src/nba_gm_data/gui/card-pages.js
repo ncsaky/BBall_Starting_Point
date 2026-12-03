@@ -130,11 +130,8 @@
     {id: "identity", group: "team", label: "Identity", layout: () => ({full: {fits: [1120, 640], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("identity", {title: "Heat Maps", fill: true, natural: "fit", size: [529, 370]})),
       colOf({basis: 340}, "signals", "morale"))})},
-    {id: "profile", group: "team", label: "Profile", layout: () => ({full: {fits: [1120, 640], roomy: [1500, 900]}, ...row(
-      colOf({fill: true},
-        rowOf({fill: true}, card("offense", {fill: true, natural: "fit", size: [291, 239]}), card("defense", {fill: true, natural: "fit", size: [291, 239]})),
-        rowOf({fill: true}, card("factors", {fill: true, natural: "fit", size: [360, 158]}))),
-      colOf({basis: 520}, card("efficiency", {fill: true, natural: "fit", size: [279, 312]})))})},
+    // Profile: one page read top to bottom (team-profile.js): who the team is, how it plays, its best and worst, its core, its weekly form.
+    {id: "profile", group: "team", label: "Profile", layout: () => ({full: {fits: [1180, 700], roomy: [1500, 900]}, ...row(card("team-profile", {bare: true, fill: true}))})},
 
     // Front office. Contracts: the table at full size (the draft assets live on the Draft tab; user, 2026-12-01); the payroll chart, enlarged in
     // its own proportions, down the right. Trades: the league's targets the height of the page, your block and what

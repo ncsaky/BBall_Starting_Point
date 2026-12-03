@@ -1,0 +1,94 @@
+/* Team › Profile (team-profile.js). One page: a header (who the team is and its four ratings with league rank), a row
+   of radars and the four factors, then best and worst, core players and weekly form. Tables and headings follow
+   record-book.css and full-pages.css (the .rb-table look); the radars are the preseason card's, recoloured for the
+   dark page glass. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-profile-panel {
+  display: flex !important; flex-direction: column; background: transparent !important; border: 0 !important; box-shadow: none !important; overflow: hidden;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .tp {
+  flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gm-space-4);
+  color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font); font-variant-numeric: tabular-nums;
+}
+.tp button:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 2px; }
+.tp h2, .tp h3 { margin: 0; letter-spacing: 0; }
+.tp .tp-none { margin: auto; padding: var(--gm-space-4); text-align: center; color: var(--gm-ink-2); }
+
+/* Header: logo, name and facts, then the four ratings. */
+.tp .tp-head { flex: 0 0 auto; display: flex; align-items: center; gap: var(--gm-space-5); padding-bottom: var(--gm-space-4); border-bottom: 1px solid var(--gm-line); }
+.tp .tp-logo { width: 64px; height: 64px; object-fit: contain; flex: 0 0 auto; }
+.tp .tp-name { flex: 1 1 0; min-width: 0; }
+.tp .tp-name h2 { font: var(--gm-weight-bold) var(--gm-size-page)/1.1 var(--gm-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tp .tp-facts { display: flex; flex-wrap: wrap; gap: var(--gm-space-1) var(--gm-space-5); margin: var(--gm-space-2) 0 0; }
+.tp .tp-facts > span { display: inline-flex; flex-direction: column; gap: 2px; }
+.tp .tp-facts b { font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font); }
+.tp .tp-facts small { font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); color: var(--gm-ink-3); }
+/* The head coach is a button: the standard tile look, opens the Staff tab. */
+.tp .tp-coach {
+  display: inline-flex; align-items: center; gap: var(--gm-space-2); height: 24px; margin: 0; padding: 0 var(--gm-space-3); cursor: pointer;
+  background: var(--gm-glass-tile); color: var(--gm-ink); border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-pill);
+  font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font);
+}
+.tp .tp-coach:hover { background: var(--gm-glass-button, rgba(255, 255, 255, .16)); }
+.tp .tp-coach b { font-weight: var(--gm-weight-bold); }
+
+.tp .tp-tiles { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4, 124px); gap: var(--gm-space-3); }
+.tp .tp-tile { display: grid; grid-template-rows: auto auto auto auto; gap: 3px; padding: var(--gm-space-2) var(--gm-space-3); background: var(--gm-glass-tile); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-tile); }
+.tp .tp-tile-label { font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); color: var(--gm-ink-2); }
+.tp .tp-tile strong { font: var(--gm-weight-bold) var(--gm-size-lead)/1 var(--gm-font); }
+.tp .tp-tile-rank { font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font); }
+.tp .tp-tile-rank small { font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); color: var(--gm-ink-3); }
+/* The league meter: the share of the league the team is ahead of, fuller is better. */
+.tp .tp-meter { display: block; height: 6px; border-radius: var(--gm-radius-pill); background: rgba(255, 255, 255, .14); overflow: hidden; }
+.tp .tp-meter > b { display: block; height: 100%; border-radius: inherit; }
+
+/* Sections. */
+.tp .tp-card { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.tp .tp-card > h3 { flex: 0 0 auto; height: 28px; display: flex; align-items: center; font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font); color: var(--gm-ink); }
+.tp .tp-play { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--gm-space-5); }
+.tp .tp-more { flex: 0 0 auto; height: 262px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .9fr) minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--gm-space-5); }
+
+/* The radars: the preseason card's drawing on the dark page. The ring halfway out is the league middle. */
+.tp .ss-radar { flex: 1 1 0; min-height: 0; margin: 0; justify-content: center; }
+.tp .ss-radar svg { width: 100%; height: 100%; max-height: none; }
+.tp .ss-radar figcaption { display: none; }
+.tp .ss-radar-ring { stroke: rgba(255, 255, 255, .20); }
+.tp .ss-radar-ring:nth-of-type(2) { stroke: rgba(255, 255, 255, .5); stroke-dasharray: 3 3; }
+.tp .ss-radar-spoke { stroke: rgba(255, 255, 255, .16); }
+.tp .ss-radar-offense { fill: rgba(111, 176, 240, .38); stroke: #86bff5; }
+.tp .ss-radar-defense { fill: rgba(240, 168, 90, .34); stroke: #f3b169; }
+.tp .ss-radar-label { fill: var(--gm-ink-2); font-size: 10.5px; }
+.tp .ss-radar-rank { fill: var(--gm-ink); }
+
+/* Four factors: the league range charts, on the page glass. */
+.tp .tp-factor-rows { display: grid; gap: 0; }
+.tp .tp-factors .season-signal-row { display: grid; grid-template-columns: 60px minmax(0, 1fr) 52px; align-items: center; gap: var(--gm-space-3); height: var(--gm-row-h); padding: 0; border-bottom: 1px solid var(--gm-line-row); color: var(--gm-ink); }
+.tp .tp-factors .season-signal-row:first-child { border-top: 1.5px solid var(--gm-line-strong); }
+.tp .tp-factors .season-signal-row > span:first-child { font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font); }
+.tp .tp-factors .season-signal-row > strong { text-align: right; font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font); }
+.tp .tp-factors .season-factor-legend { padding-top: var(--gm-space-3); color: var(--gm-ink-2) !important; justify-content: flex-start; flex-wrap: wrap !important; gap: 4px 12px !important; font-size: var(--gm-size-small) !important; }
+
+/* Best and worst: league-rank meters, strongest above weakest. */
+.tp .tp-extremes { gap: var(--gm-space-1); }
+.tp .tp-ranks { list-style: none; margin: 0; padding: 0; }
+.tp .tp-ranks + .tp-ranks { margin-top: var(--gm-space-3); padding-top: var(--gm-space-3); border-top: 1px solid var(--gm-line); }
+.tp .tp-ranks li { display: grid; grid-template-columns: 112px minmax(0, 1fr) 40px; align-items: center; gap: var(--gm-space-3); height: 30px; border-bottom: 1px solid var(--gm-line-row); }
+.tp .tp-ranks li:last-child { border-bottom: 0; }
+.tp .tp-ranks li > strong { text-align: right; font-weight: var(--gm-weight-bold); }
+
+/* Core players: the standard table (record-book.css supplies .rb-table). */
+.tp .tp-core { overflow: hidden; }
+.tp .tp-table { align-self: stretch; }
+.tp .tp-table button[data-tp-player] { cursor: pointer; }
+.tp .tp-rated { font-weight: var(--gm-weight-bold); }
+
+/* Weekly efficiency: the chart fills its section, its three readings beneath. */
+.tp .tp-weekly { overflow: hidden; }
+.tp .tp-weekly .season-efficiency-plot { flex: 1 1 0; min-height: 0; min-width: 0; overflow: hidden; }
+.tp .tp-weekly .season-efficiency-legend { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 2px var(--gm-space-3); padding-top: var(--gm-space-2); color: var(--gm-ink); font-size: var(--gm-size-small); }
+.tp .tp-weekly .season-efficiency-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.tp .tp-weekly .season-efficiency-legend .legend-label { color: var(--gm-ink-2); }
+.tp .tp-weekly .season-efficiency-legend i { display: inline-block; width: 14px; border-top: 2px solid currentColor; }
+.tp .tp-weekly .season-efficiency-legend i.offense { border-top-style: dashed; }
+.tp .tp-weekly .season-efficiency-legend i.defense { border-top-style: dotted; }
+.tp .tp-weekly .season-efficiency-chart .axis-label { fill: var(--gm-ink-3); font-size: 8px; }
+.tp .tp-weekly .season-efficiency-chart :is(.axis-label, .x-label, .axis-caption) { font-size: 8px !important; fill: var(--gm-ink-3) !important; }
