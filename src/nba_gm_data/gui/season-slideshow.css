@@ -63,6 +63,9 @@
 
 .ss-actions { gap: 12px; }
 .ss-dots { display: flex; gap: 6px; }
+#seasonSlideshow .ss-actions { position: relative; justify-content: flex-end; }
+#seasonSlideshow .ss-actions .ss-skip { margin-right: auto; }
+#seasonSlideshow .ss-actions .ss-dots { position: absolute; left: 50%; transform: translateX(-50%); }
 .ss-dots i { width: 8px; height: 8px; border: 1px solid #65788a; background: #d7e0e7; }
 .ss-dots i.on { background: #2879c6; border-color: #1d5b96; }
 

@@ -22,7 +22,7 @@ const career = [
 ];
 
 test('career rows: newest season first, a career line weighted by games; per 36 scales the counting numbers only', () => {
-  const page = load();
+  const page = load({}, {teamLogoSrc: team => `/logos/${team}.png`});
   const game = page.careerRows(career, 'regular', 'game');
   assert.deepEqual(Array.from(game.rows, (row) => row.season), ['2025-26', '2024-25']);
   assert.equal(game.total.games, 80);
@@ -36,14 +36,14 @@ test('career rows: newest season first, a career line weighted by games; per 36 
 });
 
 test('playoffs show only the seasons he played in them; none says so', () => {
-  const page = load();
+  const page = load({}, {teamLogoSrc: team => `/logos/${team}.png`});
   const playoffs = page.careerRows(career, 'playoffs', 'game');
   assert.deepEqual(Array.from(playoffs.rows, (row) => [row.season, row.games, row.counting[0]]), [['2025-26', 10, 28]]);
   page.view.scope = 'playoffs';
   assert.match(page.careerTable([career[1]]), /No playoff games yet\./);
   page.view.scope = 'regular';
   const html = page.careerTable(career);
-  assert.match(html, /<th scope="row">24-25<\/th>\s*<td class="pp-team">2 teams<\/td>/, 'a season with two teams says so');
+  assert.match(html, /<th scope="row">24-25<\/th>\s*<td class="pp-team" aria-label="LAC, OKC"><img src="\/logos\/LAC\.png"[^>]*><img src="\/logos\/OKC\.png"[^>]*><\/td>/, 'team logos follow the order of the stints');
   assert.match(html, /<tr class="is-career"><th scope="row">Career<\/th>/);
 });
 

@@ -66,6 +66,10 @@ test('three player pages show season stats, recent games, payroll, ratings, and 
   assert.doesNotMatch(html.slice(0, html.indexOf("approved-season-line")), /injury-body-figure mini/);
   // ("Watch: Knee" was the header figure's tooltip; the Health page below still maps the knee.)
   for (const view of ['Front','Back']) assert.ok(html.includes(`${view} body map of injury risk`));
+  const table = html.match(/<table class="injury-body-table">[\s\S]*?<\/table>/)[0];
+  assert.deepEqual(Array.from(table.matchAll(/<th scope="col">([^<]+)<\/th>/g), match => match[1]), ['Body part', 'Games a season vs typical', 'Games']);
+  assert.match(table, /class="injury-bar"/);
+  assert.match(table, /<td>4\.0<\/td>\s*<\/tr>/);
   assert.match(html, /data-injury-part="knee"/);
 });
 

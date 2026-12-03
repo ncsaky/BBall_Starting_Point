@@ -156,6 +156,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .injury-body-table tbody tr:nth-child(even) { background: transparent !important; }   /* hairlines only on glass, no stripes */
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .injury-body-table tbody tr:hover { background: var(--gm-glass-tile-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .injury-body-table tbody td:nth-child(2) { vertical-align: middle !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .injury-body-table tbody th b { color: var(--gm-bad) !important; font-size: var(--gm-size-small) !important; }
 
 /* ---------- Page 2 layout: the legend rides on the Technique heading line; the layers spread over the page height. */
@@ -214,6 +215,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-career-table tbody th, html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-career-table tbody td { height: 30px; padding: 0 var(--gm-space-2); text-align: right; white-space: nowrap; background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--gm-line-row) !important; color: var(--gm-ink) !important; text-transform: none !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-career-table tbody th { padding-left: 0; font-weight: var(--gm-weight-semibold) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-career-table td.pp-team > img { width: 18px; height: 18px; object-fit: contain; vertical-align: -4px; margin-right: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-career-table td.pp-team > img:has(+ img) { margin-right: 4px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-career-table td.is-lead { font-weight: var(--gm-weight-bold) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-career-table tr.is-career > * { border-top: 1.5px solid var(--gm-line-strong) !important; border-bottom: 0 !important; font-weight: var(--gm-weight-bold) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-career-table tbody tr:hover > * { background: var(--gm-glass-tile) !important; }
@@ -319,9 +321,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-pages { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--gm-line-strong) transparent; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-sub-page[hidden] { display: none !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--gm-space-6); align-items: start; }
-html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-grid.pc4-flow { display: block; column-count: 2; column-gap: var(--gm-space-6); }
-html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-grid.pc4-flow .pc4-group { break-inside: auto; }
-html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-grid.pc4-flow .pc4-group:not(:has(h4 + .pc4-r + .pc4-r + .pc4-r + .pc4-r + .pc4-r + .pc4-r)) { break-inside: avoid; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-group { break-inside: avoid; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] h4 { margin: var(--gm-space-3) 0 0 !important; font-size: var(--gm-size-row) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-grid > div > .pc4-group:first-child > h4, html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-grid > .pc4-group:first-child > h4 { margin-top: 0 !important; }
