@@ -83,6 +83,7 @@
     card_star: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="m12 8.3 1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z"/>',
     grad_cap: '<path d="M2 9.5 12 4.5l10 5-10 5zM6 11.5v5c3.3 2.2 8.7 2.2 12 0v-5M22 9.5v5"/>',
     price_tag: '<path d="M3 12.2V4h8.2l9.8 9.8-8.2 8.2z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
+    radar: '<path d="M12 3.5 20 9.3 17 19H7L4 9.3z"/><path d="M12 8.5l4 3-1.5 4.5h-5L8 11.5z"/>',
     renew: '<path d="M6 3h8l4 4v4M6 3v18h6M14 3v4h4"/><path d="M21 16a3.5 3.5 0 1 1-1-2.5M21 12.5V15h-2.5"/>',
   };
 
@@ -94,6 +95,7 @@
     factors: ["team", "four"],
     offense: ["team", "target_arrow"],
     defense: ["team", "shield"],
+    "team-profile": ["team", "radar"],
     standings: ["season", "ranked"],
     week: ["season", "calendar"],
     opponent: ["season", "versus"],
