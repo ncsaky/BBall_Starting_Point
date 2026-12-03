@@ -89,6 +89,28 @@ def mvp_streaks(save: dict[str, Any], season: str) -> dict[str, tuple[int, float
     return out
 
 
+# The award watch's preseason ranking fades out as the team plays (MISSED-GAMES-1202): mostly preseason in the first
+# weeks, even at about 17 games, mostly this season's play by 27 (a third of the year), gone by 41 (half of the year).
+AWARD_PRESEASON_FADE = ((0, 1.0), (7, 0.75), (17, 0.5), (27, 0.25), (41, 0.0))
+
+
+def award_preseason_weight(team_games: int) -> float:
+    """Share of an award-watch score that still comes from the preseason ranking after this many team games."""
+    games = max(0, int(team_games))
+    for (lo, lo_w), (hi, hi_w) in zip(AWARD_PRESEASON_FADE, AWARD_PRESEASON_FADE[1:]):
+        if games <= hi:
+            return lo_w + (hi_w - lo_w) * (games - lo) / (hi - lo)
+    return 0.0
+
+
+def blend_with_preseason(score: float, baseline_score: float | None, team_games: int) -> float:
+    """This season's award score pulled toward the preseason score, by how few games the team has played."""
+    if baseline_score is None:
+        return score
+    weight = award_preseason_weight(team_games)
+    return weight * float(baseline_score) + (1.0 - weight) * score
+
+
 def award_score(award: str, ratings: dict[str, Any], totals: dict[str, Any], win_pct: float) -> float:
     games = max(1, int(totals.get("games") or 0))
     def pg(key: str) -> float:
@@ -165,6 +187,8 @@ def award_watch_payload(rows: list[dict[str, Any]], save: dict[str, Any]) -> dic
                 score -= mvp_fatigue(player_totals, *streaks[row["player_id"]])   # the same voter fatigue as the vote
             if not season_has_games:
                 score = (baseline or {}).get("score", score)
+            else:
+                score = blend_with_preseason(score, (baseline or {}).get("score"), games)
             candidates.append({key: row[key] for key in ("player_id", "player_name", "headshot_url", "team_id", "team_abbrev")})
             values = row.get("values") or {}
             played = int(player_totals.get("games") or 0) > 0
@@ -248,6 +272,7 @@ def _award_ranks_as_of(
             prior_totals.get(player_id, {}),
             win_pct,
         )
+        score = blend_with_preseason(score, (preseason.get(player_id) or {}).get("score"), games)
         scored.append((player_id, score))
     scored.sort(key=lambda item: (-item[1], item[0]))
     return {player_id: index + 1 for index, (player_id, _score) in enumerate(scored)}

@@ -537,7 +537,12 @@ def _league_lookups(canonical: Mapping[str, Any]) -> tuple[dict[str, dict[str, f
 
 def _games_by_part(model, path, player, traits, minutes, history, on) -> dict[str, float]:
     hazards = part_hazards(model, player, traits, minutes, history, on)
-    return {part: 82.0 * LEAGUE_RATE_SCALE * h * _mean_games_out(path, part) for part, h in hazards.items()}
+    raw = {part: 82.0 * LEAGUE_RATE_SCALE * h * _mean_games_out(path, part) for part, h in hazards.items()}
+    # A hurt player can't be hurt again: the raw figure (rate x whole-absence length, as if he were always available)
+    # overstated what the season sim loses. Scaling by the share of the season he is available (steady state,
+    # 1 / (1 + raw / 82)) brings rotation players' average to the sim's (2026-12-02, MISSED-GAMES-1202).
+    share = 1.0 / (1.0 + sum(raw.values()) / 82.0)
+    return {part: value * share for part, value in raw.items()}
 
 
 def role_minutes(player: Mapping[str, Any]) -> float:
