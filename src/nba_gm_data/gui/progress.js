@@ -192,7 +192,6 @@
     }
     if (trading) add("open", "Trade offers", c.offers ? `${c.offers} waiting` : "none", c.offers ? {run: "offers"} : {page: "trades"});
     else add("shut", "Trades", c.phase === "regular_season" ? "closed after the deadline" : "closed");
-    if (rule(c.phase).games && c.kind !== "fantasy_draft") add("open", "Minutes", "", {card: "minutes"});
     if (c.legal.has("extensions") && c.dash.extension_window_open) add("open", "Extensions", "", {page: "contracts"});
     else if (c.phase !== "fantasy_draft") add("shut", "Extensions", c.dates.league_year && c.today < c.dates.league_year && ["re_signing", "free_agency", "draft"].includes(c.phase) ? "closed for now" : "closed");
     if (c.phase === "regular_season" && c.deadline && c.today < c.deadline) add("open", "Trade deadline", day(c.deadline), {page: "schedule"});

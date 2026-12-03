@@ -588,11 +588,22 @@ function pc4Entry(row, coach) {
   return pc4GradeRow(row);
 }
 
-function pc4Group(group, coach) {
-  const count = group.pairs ? "9 types, read and delivery" : group.entries.length;
+// CARD-SMALL-1203: each category (Shooting, Finishing, ...) is a dropdown: its header is a button that folds its
+// ratings away. Every rating stays in the page, folded or not. Which are folded is remembered for the session
+// (state.pc4Closed, by category name). The number beside a category name is the game's own rating of that name
+// (the one tables and the AI use), shown only where the game has one under the same name; other categories show
+// the name alone, never an average made up for the page.
+const PC4_GROUP_RATING = { "Shooting": "shooting", "Creation & handle": "creation", "Passing": "passing", "Defense": "defense", "Rebounding": "rebounding" };
+const pc4IsClosed = name => (globalThis.state?.pc4Closed || []).includes(name);
+function pc4GroupHead(group, ratings = {}) {
+  const key = PC4_GROUP_RATING[group.name], raw = key ? Number(ratings?.[key]) : NaN;
+  const value = key && Number.isFinite(raw) ? `<strong class="pc4-gv"${typeof ratingInkColor === "function" ? ` style="color:${ratingInkColor(Math.max(0, Math.min(100, raw)))}"` : ""} title="${escapeAttr(`${group.name} rating ${raw.toFixed(1)}`)}">${Math.round(raw)}</strong>` : "";
+  return `<h4 class="pc4-gh" role="button" tabindex="0" data-pc4-group="${escapeAttr(group.name)}" aria-expanded="${!pc4IsClosed(group.name)}"><span class="pc4-gn">${escapeHtml(group.name)}</span>${value}<svg class="pc4-gc" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></h4>`;
+}
+function pc4Group(group, coach, ratings = {}) {
   const rows = group.pairs ? pc4PassingRows(group.pairs) : group.entries.map(row => pc4Entry(row, coach)).join("");
-  void count; // Round 6: no counts or captions ("how often", "each bar adds to 100%") beside group headers.
-  return `<div class="pc4-group"><h4>${escapeHtml(group.name)}</h4>${rows}</div>`;
+  // Round 6: no counts or captions ("how often", "each bar adds to 100%") beside group headers.
+  return `<div class="pc4-group${pc4IsClosed(group.name) ? " is-closed" : ""}">${pc4GroupHead(group, ratings)}${rows}</div>`;
 }
 
 function pc4LayerHeader(index, layer) {
@@ -628,19 +639,19 @@ function pc4CoachLayer(profile) {
 // Offense, Defense, Physical (with the coach's usage) and Tendencies. All four are in the page and the chosen one
 // shows; the choice is remembered (state.pc4Page) across players.
 const PC4_PAGES = [["offense", "Offense"], ["defense", "Defense"], ["physical", "Physical"], ["tendencies", "Tendencies"]];
-function inputsProfilePage(profile, chosen = globalThis.state?.pc4Page) {
+function inputsProfilePage(profile, chosen = globalThis.state?.pc4Page, ratings = {}) {
   const coach = profile.coach || {};
   const [technique, physical, tendencies] = profile.layers;
   const page = PC4_PAGES.some(([key]) => key === chosen) ? chosen : "offense";
   const named = name => technique.groups.find(group => group.name === name);
-  const some = names => names.map(named).filter(Boolean).map(group => pc4Group(group, coach)).join("");
+  const some = names => names.map(named).filter(Boolean).map(group => pc4Group(group, coach, ratings)).join("");
   const known = ["Shooting", "Finishing", "Creation & handle", "Post", "Off-ball & screens", "Passing", "Defense", "Rebounding"];
   // A group the engine adds later still shows: unknown offense-side groups go with Offense, the rest with Defense.
   const extra = technique.groups.filter(group => !known.includes(group.name) && !group.pairs);
   const passing = technique.groups.filter(group => group.pairs).map(group => {
     const per = Math.ceil(group.pairs.length / 2);
     const chunks = [0, 1].map(index => group.pairs.slice(index * per, index * per + per)).filter(chunk => chunk.length);
-    return `<div class="pc4-group is-pairs"><h4>${escapeHtml(group.name)}</h4><div class="pc4-pass-cols">${chunks.map(chunk => `<div>${pc4PassingRows(chunk)}</div>`).join("")}</div></div>`;
+    return `<div class="pc4-group is-pairs${pc4IsClosed(group.name) ? " is-closed" : ""}">${pc4GroupHead(group, ratings)}<div class="pc4-pass-cols">${chunks.map(chunk => `<div>${pc4PassingRows(chunk)}</div>`).join("")}</div></div>`;
   }).join("");
   const tip = layer => escapeAttr(layer?.subtitle || "");
   const tabTip = layer => escapeAttr([layer?.title, layer?.subtitle].filter(Boolean).join(": "));
@@ -661,10 +672,10 @@ function inputsProfilePage(profile, chosen = globalThis.state?.pc4Page) {
       </div>
     </div>
     <div class="pc4-pages">
-      ${sub("offense", `<div class="pc4-grid"><div>${some(["Shooting", "Finishing"])}</div><div>${some(["Creation & handle", "Post", "Off-ball & screens"])}${extra.map(group => pc4Group(group, coach)).join("")}</div></div>${passing ? `<div class="pc4-pass-band">${passing}</div>` : ""}`)}
+      ${sub("offense", `<div class="pc4-grid"><div>${some(["Shooting", "Finishing"])}</div><div>${some(["Creation & handle", "Post", "Off-ball & screens"])}${extra.map(group => pc4Group(group, coach, ratings)).join("")}</div></div>${passing ? `<div class="pc4-pass-band">${passing}</div>` : ""}`)}
       ${sub("defense", `<div class="pc4-grid"><div>${some(["Defense"])}</div><div>${some(["Rebounding"])}</div></div>`)}
-      ${sub("physical", `<div class="pc4-grid"><section class="pc4-layer"><header><h2>${escapeHtml(physical.title)}<i class="pc4-info" tabindex="0" title="${tip(physical)}" aria-label="${tip(physical)}">i</i></h2></header><div class="pc4-body">${physical.groups.map(group => pc4Group({ ...group, note: "" }, coach).replace(/<h4>.*?<\/h4>/, "")).join("")}</div></section>${pc4CoachLayer(profile)}</div>`)}
-      ${sub("tendencies", `<div class="pc4-grid pc4-tend">${tendencies.groups.map(group => pc4Group(group, coach)).join("")}</div>`)}
+      ${sub("physical", `<div class="pc4-grid"><section class="pc4-layer"><header><h2>${escapeHtml(physical.title)}<i class="pc4-info" tabindex="0" title="${tip(physical)}" aria-label="${tip(physical)}">i</i></h2></header><div class="pc4-body">${physical.groups.map(group => pc4Group({ ...group, note: "" }, coach).replace(/<h4 class="pc4-gh".*?<\/h4>/, "")).join("")}</div></section>${pc4CoachLayer(profile)}</div>`)}
+      ${sub("tendencies", `<div class="pc4-grid pc4-tend">${tendencies.groups.map(group => pc4Group(group, coach, ratings)).join("")}</div>`)}
     </div></div>`;
 }
 
@@ -713,7 +724,7 @@ function approvedPlayerCardBody(detail, options = {}) {
       ${court}
     </section>` : ""}`}
     <section class="player-card-page player-card-page--details${detail.inputs_profile ? " player-card-page--layers" : ""}" data-player-page="${pageOffset + 1 + careerShift}" data-page-title="Ratings & Profiles" aria-label="Complete ratings and radar profiles" hidden>
-      ${detail.inputs_profile ? inputsProfilePage(detail.inputs_profile) : `<div class="approved-player-identity-ratings" aria-label="Complete ratings">${playerCardGroupedRatings(ratings, detail, {
+      ${detail.inputs_profile ? inputsProfilePage(detail.inputs_profile, undefined, ratings) : `<div class="approved-player-identity-ratings" aria-label="Complete ratings">${playerCardGroupedRatings(ratings, detail, {
         Offense: radar("Offensive shape", offenseAxes, "offense"),
         Defense: radar("Defense / physical", defenseAxes, "defense")
       })}</div>`}
@@ -797,6 +808,22 @@ function wirePlayerCardPages(card, entry, initialPage = null) {
     state.pc4Page=tab.dataset.pc4Tab;
     ratings?.querySelectorAll('[data-pc4-tab]').forEach(button=>button.setAttribute('aria-selected',String(button===tab)));
     ratings?.querySelectorAll('[data-pc4-page]').forEach(section=>{ section.hidden=section.dataset.pc4Page!==state.pc4Page; });
+  });
+  const foldGroup=head=>{
+    const closed=new Set(state.pc4Closed||[]), name=head.dataset.pc4Group;
+    const now=!closed.has(name);
+    if (now) closed.add(name); else closed.delete(name);
+    state.pc4Closed=[...closed];
+    // The same category on other open cards follows the same choice.
+    document.querySelectorAll('.pc4-gh').forEach(other=>{ if (other.dataset.pc4Group===name) { other.setAttribute('aria-expanded',String(!now)); other.closest('.pc4-group')?.classList.toggle('is-closed',now); } });
+  };
+  root.addEventListener('click',event=>{
+    const head=event.target.closest('[data-pc4-group]');
+    if (head) { event.preventDefault(); foldGroup(head); }
+  });
+  root.addEventListener('keydown',event=>{
+    const head=event.target.closest?.('[data-pc4-group]');
+    if (head && (event.key==='Enter' || event.key===' ')) { event.preventDefault(); foldGroup(head); }
   });
   root.addEventListener('click',event=>{
     const choice=event.target.closest('[data-player-career-season]');
