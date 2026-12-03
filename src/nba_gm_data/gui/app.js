@@ -624,8 +624,8 @@ async function action(name, payload = {}, options = {}) {
     revealRequiredClipboardDecision();
     throw new Error("Resolve the required clipboard decision before advancing.");
   }
-  state.busyDepth += 1;
-  setBusy(true);
+  // quiet: the real-time clock's own calls leave the page as it is (nothing greyed out, so a field keeps its focus).
+  if (!options.quiet) { state.busyDepth += 1; setBusy(true); }
   const feedbackStarted = Date.now();
   let feedbackSucceeded = false;
   try {
@@ -665,8 +665,7 @@ async function action(name, payload = {}, options = {}) {
     return data.result;
   } finally {
     globalThis.GameFeedback?.recordAction(name, Date.now() - feedbackStarted, feedbackSucceeded);
-    state.busyDepth = Math.max(0, state.busyDepth - 1);
-    setBusy(state.busyDepth > 0 || state.hydrating);
+    if (!options.quiet) { state.busyDepth = Math.max(0, state.busyDepth - 1); setBusy(state.busyDepth > 0 || state.hydrating); }
   }
 }
 

@@ -1,6 +1,6 @@
 # REAL-TIME-CLOCK: days pass by themselves
 
-Progress: 1/3 - engine done; on-screen clock being built
+Progress: 3/3 - clock on screen, in final checks
 
 ## What the user asked for
 Round 3 notes and answers in `playtest-notes-round3-1203.md`: a prominent clock at the top, offers arriving while idle, games at their
@@ -16,3 +16,10 @@ tip-off like everyone else's, with no pause before them. The clock pauses by its
 - Settings: `home.game_settings.real_time_clock` and `day_seconds` (60, 120, 240 or 480), saved with `update_game_settings`.
 - Ten days in parts against ten whole days on a copy of the playtest save: same games, almost identical records.
 - Known gap: a player traded between two tip-offs could play twice that day.
+
+## On screen (done, `gui/day-clock.js`, `day-clock.css`)
+- Calls go through `advance(payload, {quiet: true})`: no simulation mode, toast, recap or page change. A redraw waits while a window is
+  open or a field is being edited.
+- Pauses: contract and trade talks, a required decision, Welcome/tour/slideshows, a hidden page, multiplayer, the pause button.
+  An injured starter shows its notice but does not stop the clock.
+- Runs in preseason, regular season and playoffs (one round of games at 8 PM). Time of day is kept per save in the browser.

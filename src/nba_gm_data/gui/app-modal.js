@@ -138,6 +138,7 @@ function renderModal() {
       }
     }));
     wireSimWatchSettings(els.modalRoot);
+    globalThis.DayClock?.wireSettings(els.modalRoot);
     els.modalRoot.querySelector("[data-report-issue]")?.addEventListener("click", openIssueReport);
     els.modalRoot.querySelector("[data-photo-credits]")?.addEventListener("click", openPhotoCreditsModal);
     els.modalRoot.querySelector("[data-return-save-selection]")?.addEventListener("click", returnToSaveSelection);

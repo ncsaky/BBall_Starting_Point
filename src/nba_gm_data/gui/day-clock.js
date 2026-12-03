@@ -1,0 +1,336 @@
+/* day-clock.js: the real-time clock (REAL-TIME-CLOCK, user 2026-12-03). The page shows the running day's date and time
+   and a pause/play button. A day runs 8:00 AM to midnight over game_settings.day_seconds real seconds. When the time
+   passes a tip-off in home.day_clock the games due are played (advance_save {days:1, tipoff_through}); at midnight the
+   day is finished (advance_save {days:1}) and the next morning starts. The calls are quiet (advance(..., {quiet:true}) in
+   app-sim.js): they never switch the page into simulation mode, change the page or close a window.
+
+   The top half of this file is pure (time of day, next event, whether to hold) so tests/day_clock.test.cjs runs it bare. */
+(function () {
+  "use strict";
+  const DAY_START = 8 * 60;
+  const DAY_END = 24 * 60;
+  const PLAYOFF_TIP = 20 * 60;
+  const GAME_PHASES = ["preseason", "regular_season", "play_in", "playoffs"];
+  const POSTSEASON = ["play_in", "playoffs"];
+  const DAY_CHOICES = [[60, "1"], [120, "2"], [240, "4"], [480, "8"]];
+
+  // ---- Pure.
+  function formatTime(minute) {
+    const whole = Math.max(0, Math.min(DAY_END, Math.floor(Number(minute) || 0)));
+    const h = Math.floor(whole / 60) % 24, m = whole % 60;
+    return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  }
+  function formatDay(date) {
+    const d = new Date(`${String(date || "").slice(0, 10)}T12:00:00Z`);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: "UTC"});
+  }
+  const runsClock = (phase) => GAME_PHASES.includes(String(phase || ""));
+  const isPostseason = (phase) => POSTSEASON.includes(String(phase || ""));
+  const minutesPerSecond = (daySeconds) => (DAY_END - DAY_START) / Math.max(10, Number(daySeconds) || 120);
+
+  // The events still ahead today, in order. `fired` is the latest tip-off already called for (a game that did not play
+  // is not asked for again, so a failing call cannot loop). In the postseason one round plays at 8:00 PM and that call
+  // ends the day; otherwise each distinct tip-off, then midnight.
+  function upcomingEvents(dayClock, phase, fired) {
+    const done = Number.isFinite(fired) ? fired : -1;
+    if (isPostseason(phase)) return PLAYOFF_TIP > done ? [{type: "round", at: PLAYOFF_TIP}] : [{type: "midnight", at: DAY_END}];
+    const tips = [...new Set((dayClock?.games || []).filter((g) => !g.played && g.tip_off > done).map((g) => g.tip_off))].sort((a, b) => a - b);
+    return [...tips.map((at) => ({type: "tipoff", at, through: at})), {type: "midnight", at: DAY_END}];
+  }
+
+  // Move the clock forward. It stops at the first event it reaches and reports it as `due`.
+  function step(minute, dtSeconds, daySeconds, events) {
+    const target = Math.min(DAY_END, (Number(minute) || DAY_START) + Math.max(0, dtSeconds) * minutesPerSecond(daySeconds));
+    const next = events[0];
+    if (next && target >= next.at) return {minute: Math.max(minute, next.at), due: next};
+    return {minute: target, due: null};
+  }
+
+  // Why the clock should stand still right now ("" means run). `c` is a plain object of facts about the page.
+  function holdReason(c) {
+    if (!c.enabled) return "off";
+    if (!c.save || !c.dayClock) return "nosave";
+    if (c.multiplayer) return "multiplayer";
+    if (!runsClock(c.phase)) return "phase";
+    if (c.userPaused) return "paused";
+    if (c.heldByGame) return "stop";
+    if (c.hidden) return "hidden";
+    if (c.tutorial || c.slideshow || c.welcome) return "intro";
+    if (c.talk) return "talk";
+    if (c.callActive || c.busy || c.simRunning) return "busy";
+    return "";
+  }
+
+  // The time of day to start from: the saved one for the same day, otherwise the morning.
+  function startMinute(saved, date) {
+    if (saved && saved.date === date && Number.isFinite(saved.minute)) return Math.max(DAY_START, Math.min(DAY_END, saved.minute));
+    return DAY_START;
+  }
+
+  const pure = {DAY_START, DAY_END, PLAYOFF_TIP, DAY_CHOICES, formatTime, formatDay, runsClock, isPostseason, minutesPerSecond, upcomingEvents, step, holdReason, startMinute};
+  if (typeof module !== "undefined" && module.exports) module.exports = pure;
+  if (typeof document === "undefined") return;
+
+  // ---- In the page.
+  const KEY = "nbaGmDayClock";
+  const TALK_MODALS = new Set(["tradeRoom", "tradeOffers", "contractExtension", "extension", "playerTalk", "signing", "freeAgent", "accepted", "declined"]);
+  const TALK_HOSTS = "[data-ct-host], [data-op-host], .tt-thread, .tt-moves, .trade-room, .trade-workspace";
+  const dc = {minute: DAY_START, date: "", save: "", fired: -1, lastTs: 0, call: null, userPaused: false, held: "", heldDate: "",
+              pendingRender: false, results: {}, timer: null, el: null, shown: ""};
+  const S = () => (typeof state !== "undefined" ? state : null);
+  const settings = () => S()?.home?.game_settings || {};
+  const clockData = () => S()?.home?.day_clock || null;
+  const isOn = () => Boolean(settings().real_time_clock);
+
+  const readStore = () => { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } };
+  const writeStore = () => {
+    try {
+      const all = readStore();
+      all[dc.save] = {date: dc.date, minute: Math.round(dc.minute * 10) / 10, paused: dc.userPaused, results: dc.results};
+      localStorage.setItem(KEY, JSON.stringify(all));
+    } catch { /* the time of day is a convenience */ }
+  };
+
+  function talkOpen() {
+    const st = S();
+    if (st?.modal && TALK_MODALS.has(st.modal.kind)) return true;
+    if (st?.tradeCandidate && document.querySelector(".trade-room, .trade-workspace")) return true;
+    for (const host of document.querySelectorAll(TALK_HOSTS)) {
+      if (host.isConnected && host.offsetParent !== null && !host.closest("[inert], [hidden]")) return true;
+    }
+    return false;
+  }
+
+  function facts() {
+    const st = S();
+    return {
+      enabled: isOn(), save: st?.currentSave, dayClock: clockData(), multiplayer: Boolean(st?.multiplayer?.session), phase: st?.home?.save?.phase,
+      userPaused: dc.userPaused, heldByGame: Boolean(dc.held), hidden: document.hidden,
+      tutorial: Boolean(st?.tutorial), slideshow: Boolean(globalThis.SeasonSlideshow?.isOpen?.() || st?.slideshowOpening),
+      welcome: Boolean(document.querySelector("#welcome:not([hidden]), .welcome-open")),
+      talk: talkOpen(), callActive: Boolean(dc.call),
+      busy: Boolean(st?.busy || st?.hydrating || st?.draftPlaybackRunning || st?.lotteryRevealRunning),
+      simRunning: Boolean(st?.simulationRunning),
+    };
+  }
+
+  // A new day (the date moved): start the morning. Also loads what was saved for this save.
+  function syncDay() {
+    const st = S(), data = clockData();
+    if (!st?.currentSave || !data) return;
+    const date = String(data.date || "").slice(0, 10);
+    if (dc.save !== st.currentSave) {
+      const saved = readStore()[st.currentSave] || null;
+      Object.assign(dc, {save: st.currentSave, date: "", fired: -1, held: "", userPaused: Boolean(saved?.paused), results: saved?.results || {}, pendingRender: false});
+      dc.saved = saved;
+    }
+    if (dc.date !== date) {
+      dc.minute = startMinute(dc.saved, date);
+      dc.saved = null;
+      dc.date = date;
+      dc.fired = -1;
+      dc.held = "";
+      // Tip-offs already behind a resumed time of day are called for at once; what was played stays played.
+      writeStore();
+    }
+  }
+
+  // ---- The element: date, time and a pause/play button, then tonight's game.
+  function userGame() {
+    const data = clockData(), team = S()?.home?.save?.user_team;
+    const id = team?.id || team;
+    return (data?.games || []).find((g) => g.home_team_id === id || g.away_team_id === id) || null;
+  }
+  const abbrev = (id) => (S()?.teams || []).find((t) => t.id === id || t.team_id === id)?.abbrev || String(id || "").replace("team_", "").toUpperCase();
+  function gameMarkup() {
+    const game = userGame();
+    if (!game) return "";
+    const user = S()?.home?.save?.user_team?.id || S()?.home?.save?.user_team;
+    const home = game.home_team_id === user, other = abbrev(home ? game.away_team_id : game.home_team_id);
+    const logo = typeof globalThis.teamLogoSrc === "function" ? globalThis.teamLogoSrc(other) : "";
+    const result = dc.results[game.game_id];
+    const tail = result ? `<b class="${result.won ? "is-win" : "is-loss"}">${result.won ? "W" : "L"} ${result.text}</b>` : `<b>${formatTime(game.tip_off)}</b>`;
+    return `<span class="dc-game">${logo ? `<img src="${logo}" alt="" />` : ""}<span>${home ? "vs" : "at"} ${other}</span>${tail}</span>`;
+  }
+  const playIcon = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8 10 6 3 10.2Z" fill="currentColor"/></svg>`;
+  const pauseIcon = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.8 1.8h2.4v8.4H2.8ZM6.8 1.8h2.4v8.4H6.8Z" fill="currentColor"/></svg>`;
+
+  function ensureEl() {
+    const host = document.querySelector(".pages-sheet");
+    if (!dc.el) {
+      dc.el = document.createElement("div");
+      dc.el.className = "day-clock";
+      dc.el.setAttribute("role", "timer");
+      dc.el.addEventListener("click", (event) => { if (event.target.closest("[data-dc-toggle]")) toggle(); });
+    }
+    if (host) {
+      if (dc.el.parentNode !== host || host.firstElementChild !== dc.el) host.prepend(dc.el);
+      dc.el.classList.remove("is-floating");
+    } else if (dc.el.parentNode !== document.body) {
+      document.body.append(dc.el);
+      dc.el.classList.add("is-floating");
+    }
+    return dc.el;
+  }
+
+  function paint() {
+    const st = S();
+    if (!st?.currentSave || !isOn() || !clockData() || document.body.dataset.view === "startup") { dc.el?.remove(); dc.el = null; dc.shown = ""; return; }
+    const running = runsClock(st.home?.save?.phase);
+    const reason = holdReason(facts());
+    const date = formatDay(clockData().date);
+    const stopped = running && reason !== "";
+    const state = running ? (reason === "" || reason === "busy" ? "running" : reason === "paused" || reason === "stop" ? "paused" : "held") : "static";
+    const key = [date, running ? formatTime(dc.minute) : "", state, running ? gameMarkup() : "", reason].join("|");
+    if (key === dc.shown && dc.el?.isConnected) return;
+    dc.shown = key;
+    const el = ensureEl();
+    el.dataset.state = state;
+    const label = state === "paused" ? "Play" : state === "held" ? "Paused" : "Pause";
+    const button = running ? `<button type="button" class="dc-toggle" data-dc-toggle aria-label="${label === "Paused" ? "The clock is paused for now" : `${label} the clock`}" title="${label}"${state === "held" ? " data-auto" : ""}>${state === "running" ? pauseIcon : playIcon}</button>` : "";
+    const progress = running ? `<i class="dc-bar"><u style="width:${Math.round(((dc.minute - DAY_START) / (DAY_END - DAY_START)) * 100)}%"></u></i>` : "";
+    el.innerHTML = `<span class="dc-day">${date}</span>${running ? `<span class="dc-time">${formatTime(dc.minute)}</span>` : ""}${button}${running ? gameMarkup() : ""}${progress}`;
+    void stopped;
+  }
+
+  function toggle() {
+    if (["talk", "intro", "hidden"].includes(holdReason(facts()))) return;   // these end by themselves
+    if (dc.held || dc.userPaused) { dc.held = ""; dc.userPaused = false; } else dc.userPaused = true;
+    dc.lastTs = performance.now();
+    writeStore();
+    paint();
+  }
+
+  // ---- Calls.
+  async function fire(due) {
+    const st = S();
+    const payload = due.type === "round" ? {next_event: true, postseason_sim: "game"} : due.type === "tipoff" ? {days: 1, tipoff_through: due.through} : {days: 1};
+    const dateBefore = dc.date;
+    if (due.type === "tipoff") dc.fired = Math.max(dc.fired, due.through);
+    if (due.type === "round") dc.fired = PLAYOFF_TIP;
+    dc.call = (async () => {
+      let outcome;
+      try { outcome = await globalThis.advance(payload, {quiet: true}); } catch { outcome = {held: "error"}; }
+      if (outcome?.held) { dc.held = outcome.held; dc.heldDate = dateBefore; }
+      else if (due.type === "midnight" || due.type === "round") {
+        if (String(clockData()?.date || "").slice(0, 10) === dateBefore) { dc.held = "stop"; dc.heldDate = dateBefore; }
+      }
+      syncDay();
+      writeStore();
+    })();
+    try { await dc.call; } finally { dc.call = null; dc.lastTs = performance.now(); paint(); }
+    void st;
+  }
+
+  function tick() {
+    const st = S();
+    const now = performance.now();
+    const dt = Math.min(1, Math.max(0, (now - (dc.lastTs || now)) / 1000));
+    dc.lastTs = now;
+    if (!st?.currentSave || !st.home) return paint();
+    syncDay();
+    if (dc.held) {
+      const dateMoved = dc.heldDate && dc.heldDate !== dc.date;
+      const cleared = typeof globalThis.requiredClipboardDecision === "function" && dc.held === "decision" && !globalThis.requiredClipboardDecision();
+      if (dateMoved || cleared) dc.held = "";
+    }
+    if (dc.pendingRender && safeToRedraw()) redraw();
+    const reason = holdReason(facts());
+    if (reason === "") {
+      const result = step(dc.minute, dt, settings().day_seconds, upcomingEvents(clockData(), st.home?.save?.phase, dc.fired));
+      dc.minute = result.minute;
+      if (result.due) { paint(); fire(result.due); return; }
+      if (Math.floor(dc.minute) % 5 === 0) writeStore();
+    }
+    paint();
+  }
+
+  // ---- Quiet refresh: new numbers on screen without a redraw that would cost the user their place.
+  function safeToRedraw() {
+    const st = S(), active = document.activeElement;
+    if (st?.modal) return false;
+    if (active && (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) || active.isContentEditable)) return false;
+    if (talkOpen()) return false;
+    // A Starting 5 being edited (the draft no longer matches what it started from) is never redrawn away.
+    try { if (st.startingDraft && st.startingSavedSignature && globalThis.startingMapSignature(st.startingDraft) !== st.startingSavedSignature) return false; } catch { /* no draft */ }
+    if (document.querySelector("[data-minute-player]:focus, .is-editing, [data-editing]")) return false;
+    return true;
+  }
+  const scrollKey = (el, index) => `${el.className}#${index}`;
+  function redraw() {
+    dc.pendingRender = false;
+    const marks = new Map(), seen = new Map();
+    for (const el of document.querySelectorAll("#app *, .pages-shell *")) {
+      if (!el.scrollTop && !el.scrollLeft) continue;
+      const n = seen.get(el.className) || 0; seen.set(el.className, n + 1);
+      marks.set(scrollKey(el, n), [el.scrollTop, el.scrollLeft]);
+    }
+    const y = window.scrollY;
+    globalThis.render();
+    const again = new Map();
+    for (const el of document.querySelectorAll("#app *, .pages-shell *")) {
+      const n = again.get(el.className) || 0; again.set(el.className, n + 1);
+      const at = marks.get(scrollKey(el, n));
+      if (at) { el.scrollTop = at[0]; el.scrollLeft = at[1]; }
+    }
+    window.scrollTo(0, y);
+    ensureEl();
+    dc.shown = "";
+    paint();
+  }
+  async function refresh(result) {
+    const st = S();
+    st.home = result.home || st.home;
+    st.playerCardDetails = {};
+    if (result.dashboard_snapshot && !result.dashboard_snapshot.phase_only) globalThis.applyDashboardSnapshot(result.dashboard_snapshot, globalThis.userTeam());
+    else await globalThis.ensureViewData(true);   // the playoffs and opening-roster pages load their own data
+    globalThis.applyPhaseRouting?.();
+    if (safeToRedraw()) redraw(); else { dc.pendingRender = true; dc.shown = ""; paint(); }
+  }
+  function noteGame(event) {
+    const game = event?.game, user = S()?.home?.save?.user_team?.id || S()?.home?.save?.user_team;
+    if (!game || ![game.home_team_id, game.away_team_id].includes(user)) return;
+    const mine = game.home_team_id === user ? [game.home_score, game.away_score] : [game.away_score, game.home_score];
+    dc.results[game.game_id] = {won: mine[0] > mine[1], text: `${mine[0]}-${mine[1]}`};
+    writeStore();
+  }
+
+  // ---- Settings > Game.
+  function settingsRows(onOff) {
+    const game = settings();
+    const secs = Number(game.day_seconds) || 120;
+    const buttons = DAY_CHOICES.map(([s, label]) => `<button type="button" data-day-seconds="${s}" aria-pressed="${s === secs}">${label}</button>`).join("");
+    return `${globalThis.settingsRow("Real-time clock", onOff("data-day-clock-choice", game.real_time_clock))}
+        ${globalThis.settingsRow("Day length", `${globalThis.settingsPill("Day length in minutes", buttons)}`, "Minutes one game day lasts, 8 AM to midnight.")}`;
+  }
+  function wireSettings(root) {
+    const press = (button, selector) => button.parentElement.querySelectorAll(selector).forEach((o) => o.setAttribute("aria-pressed", String(o === button)));
+    const save = async (patch) => {
+      const result = await globalThis.action("update_game_settings", {...globalThis.savePayload(), settings: patch});
+      if (S().home) S().home.game_settings = result.game_settings || {...settings(), ...patch};
+      dc.lastTs = performance.now(); dc.shown = ""; mount();
+    };
+    root.querySelectorAll("[data-day-clock-choice]").forEach((b) => b.addEventListener("click", () => {
+      press(b, "[data-day-clock-choice]");
+      save({real_time_clock: b.dataset.dayClockChoice === "on"}).catch((e) => globalThis.showToast(`Setting not saved. ${e.message || e}`, true));
+    }));
+    root.querySelectorAll("[data-day-seconds]").forEach((b) => b.addEventListener("click", () => {
+      press(b, "[data-day-seconds]");
+      save({day_seconds: Number(b.dataset.daySeconds)}).catch((e) => globalThis.showToast(`Setting not saved. ${e.message || e}`, true));
+    }));
+  }
+
+  function mount() {
+    if (!dc.timer) { dc.lastTs = performance.now(); dc.timer = setInterval(() => { try { tick(); } catch { /* the clock never breaks the game */ } }, 250); }
+    syncDay();
+    dc.shown = "";
+    paint();
+  }
+  document.addEventListener("visibilitychange", () => { dc.lastTs = performance.now(); });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount, {once: true}); else mount();
+
+  globalThis.DayClock = Object.freeze({...pure, mount, refresh, noteGame, settingsRows, wireSettings, toggle,
+    busy: () => Boolean(dc.call), whenIdle: async () => { while (dc.call) await dc.call.catch(() => {}); },
+    hold: (reason) => { dc.held = reason || "stop"; dc.heldDate = dc.date; paint(); }, _state: dc});
+})();

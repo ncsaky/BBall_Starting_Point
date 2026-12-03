@@ -499,6 +499,7 @@ function openSettingsModal() {
         ${settingsRow("Coach rests my players", onOff("data-coach-rest-choice", typeof coachRestsPlayers === "function" && coachRestsPlayers()), "Off (default): you set the minutes and nobody is rested automatically; the blue zZ shows when your coach would rest a player. On: your coach rests players by the same rules as the AI coaches.")}
         ${settingsRow("Players speak up", onOff("data-speak-choice", game.players_speak_up !== false), "On (default): your players complain about their role, contract or the team's direction, and can ask to be traded. Off: they keep it to themselves.")}
         ${typeof simWatchSettingsRows === "function" ? simWatchSettingsRows(onOff) : ""}
+        ${globalThis.DayClock?.settingsRows ? globalThis.DayClock.settingsRows(onOff) : ""}
       </section>` : ""}
       <section class="settings-group">
         <h4>Look</h4>

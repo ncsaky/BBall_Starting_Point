@@ -62,6 +62,7 @@ function render() {
   if (state.view === "settings") renderSettings();
   renderModal();
   syncAssistantGMPhone();
+  globalThis.DayClock?.mount();
 }
 
 function renderStartup() {

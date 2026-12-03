@@ -209,7 +209,14 @@ async function waitForSimulationIdle(timeoutMs = 60000) {
   return true;
 }
 
-async function advance(payload) {
+// opts.quiet: the real-time clock's own calls (day-clock.js). Same path, but nothing on screen is switched into
+// simulation mode, no recap or toast, no page change; the answer says whether the clock must hold ({held: why}).
+async function advance(payload, opts = {}) {
+  if (opts.quiet) {
+    if (state.simulationRunning || state.busy || state.lotteryRevealRunning) return {held: "busy"};
+    return await advanceSave(payload, globalThis.crypto?.randomUUID?.() || `clock-${Date.now()}`, opts);
+  }
+  if (globalThis.DayClock?.busy()) await globalThis.DayClock.whenIdle();
   if (state.simulationRunning || state.busy || state.lotteryRevealRunning) return;
   state.simulationRunning = true;
   state.simulationId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -248,10 +255,11 @@ async function advance(payload) {
   }
 }
 
-async function advanceSave(payload, simulationId) {
-  if (!state.currentSave) return showToast("Create or select a save first.", true);
-  if (requiredClipboardDecision()) return revealRequiredClipboardDecision();
-  if (!(await ensureStartingFiveReadyForAdvance())) return;
+async function advanceSave(payload, simulationId, opts = {}) {
+  const quiet = Boolean(opts.quiet);
+  if (!state.currentSave) return quiet ? {held: "nosave"} : showToast("Create or select a save first.", true);
+  if (requiredClipboardDecision()) { revealRequiredClipboardDecision(); return quiet ? {held: "decision"} : undefined; }
+  if (!(await ensureStartingFiveReadyForAdvance())) return quiet ? {held: "decision"} : undefined;
   const currentDate = String(state.home?.save?.current_date || "").slice(0, 10);
   const deadline = tradeDeadlineDate();
   if (currentDate === deadline && hasAcknowledgedTradeDeadline(deadline)
@@ -262,6 +270,7 @@ async function advanceSave(payload, simulationId) {
   if (currentDate >= postseasonBoundary && hasReviewedPostseason(postseasonBoundary)) {
     payload = {...payload, postseason_confirmed:postseasonBoundary};
   }
+  if (quiet && state.multiplayer.league?.status === "active") return {held: "multiplayer"};
   if (state.multiplayer.league?.status === "active") {
     if (state.home?.save?.current_date === tradeDeadlineDate() && payload.trade_deadline_confirmed !== tradeDeadlineDate()) {
       return showTradeDeadlinePrompt();
@@ -289,7 +298,7 @@ async function advanceSave(payload, simulationId) {
       return;
     }
   }
-  state.simulationPlayerRatingsById = await loadSimulationPlayerRatings().catch(() => new Map());
+  if (!quiet) state.simulationPlayerRatingsById = await loadSimulationPlayerRatings().catch(() => new Map());
   const previousDevelopmentSignature = developmentTrendSignature();
   const originalHome = structuredClone(state.home);
   state.simulationGameCache = new Map();
@@ -307,11 +316,16 @@ async function advanceSave(payload, simulationId) {
   }
   let result;
   try {
-    document.body.classList.add("simulation-live");
-    window.AssistantGMPhone?.setSimulationPlaybackActive(true);
+    if (!quiet) {
+      document.body.classList.add("simulation-live");
+      window.AssistantGMPhone?.setSimulationPlaybackActive(true);
+    }
     // interactive: the game stops for a required answer, such as a player's trade request (PLAYERS-AS-PEOPLE).
-    result = await action("advance_save", { ...savePayload(), ...payload, interactive: true }, {progress:displaySimulationProgress, simulationId});
+    // Quiet: the same stream, but only offers and the user's own final score are taken from it (day-clock.js).
+    result = await action("advance_save", { ...savePayload(), ...payload, interactive: true },
+      quiet ? {progress: quietSimulationProgress, simulationId, quiet: true} : {progress:displaySimulationProgress, simulationId});
   } catch (error) {
+    if (quiet) { showToast(error.message || "The clock could not play the day.", true); return {held: "error"}; }
     state.home = originalHome;
     // Never replay an uncertain mutation after a dropped connection.
     await refreshHome().catch(()=>{});
@@ -322,17 +336,22 @@ async function advanceSave(payload, simulationId) {
   // finishes on the completed game; then the final snapshot shows the real next opponent.
   const resultHold = state.simulationOpponentResult;
   if (resultHold) { resultHold.final = true; await resultHold.done; }
-  state.home = result.home;
-  clearViewCaches();
-  applyPhaseRouting();
-  if (result.dashboard_snapshot && !result.dashboard_snapshot.phase_only) {
-    applyDashboardSnapshot(result.dashboard_snapshot, userTeam());
+  if (quiet) {
+    // Fresh numbers on screen without a redraw that would cost the user their place (DayClock.refresh).
+    await globalThis.DayClock.refresh(result);
   } else {
-    await ensureViewData(true);
+    state.home = result.home;
+    clearViewCaches();
+    applyPhaseRouting();
+    if (result.dashboard_snapshot && !result.dashboard_snapshot.phase_only) {
+      applyDashboardSnapshot(result.dashboard_snapshot, userTeam());
+    } else {
+      await ensureViewData(true);
+    }
+    syncDevelopmentAdvanceState(previousDevelopmentSignature);
+    render();
+    window.SimRecap?.afterStep(result, payload);
   }
-  syncDevelopmentAdvanceState(previousDevelopmentSignature);
-  render();
-  window.SimRecap?.afterStep(result, payload);
   const hurt = result.injury_stops || [];
   showSimInjuryNotices(hurt);
   if (result.lottery_checkpoint || result.status === "draft_lottery") {
@@ -348,6 +367,8 @@ async function advanceSave(payload, simulationId) {
     const names = (result.rookie_option_checkpoint.pending || []).map((row) => row.name).join(", ");
     showToast(`Rookie-scale options are due today: ${names}. Decide them in Set The Roster; advancing again lets them lapse.`, true);
     window.CardBoard?.open("phase-set_roster-checklist");
+  } else if (hurt.length && quiet) {
+    // showSimInjuryNotices above already says who is hurt
   } else if (hurt.length) {
     // A player you watch got hurt: the same place a stop of the game's own leaves you, with the reason.
     const message = simStopMessage(hurt, result.result?.through_date || state.home?.save?.current_date);
@@ -355,11 +376,25 @@ async function advanceSave(payload, simulationId) {
     else showToast(message);
   } else if (result.status === "stopped" || result.result?.status === "stopped") {
     const stoppedDate = result.result?.through_date || state.home?.save?.current_date;
-    showToast(`Simulation stopped at ${formatDashboardShortDate(stoppedDate) || "the current date"}.`);
-  } else if (!window.SimRecap?.waiting()) {
+    if (quiet) globalThis.maybeShowWantReminder?.();
+    else showToast(`Simulation stopped at ${formatDashboardShortDate(stoppedDate) || "the current date"}.`);
+  } else if (!quiet && !window.SimRecap?.waiting()) {
     // A recap on its way says where the sim got to; a message would only cover it.
     showToast(`Advanced to ${formatDashboardShortDate(state.home?.save?.current_date) || "the next date"}`);
   }
+  if (quiet) {
+    // An injury shows its notice but doesn't stop the clock: it pauses only for talks and decisions (user 2026-12-03).
+    const held = result.lottery_checkpoint || result.status === "draft_lottery" ? "lottery" : result.trade_deadline_checkpoint ? "deadline"
+      : result.postseason_checkpoint ? "postseason" : result.rookie_option_checkpoint ? "options" : requiredClipboardDecision() ? "decision"
+      : state.home?.save?.postseason_exit_required ? "postseason" : "";
+    return {held, result};
+  }
+}
+
+// The clock's calls take two things from the stream: new trade offers (the same notices as a sim) and the user's score.
+function quietSimulationProgress(event) {
+  processSimulationTradeOffers(event);
+  globalThis.DayClock?.noteGame(event);
 }
 
 async function requestSimulationStop() {
