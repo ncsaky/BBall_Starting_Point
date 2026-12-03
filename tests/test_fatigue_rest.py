@@ -160,6 +160,35 @@ class CoachRestToggleTests(unittest.TestCase):
             seen += bool(ai)
         self.assertGreater(seen, 0)
 
+    def test_gm_override_keeps_a_coach_rested_player_in_for_that_game_only(self):
+        """UNREST-1202: with the coach resting the GM's players, cancelling his rest for the planned game makes him
+        play; without the note he sits. Other players and other seeds are untouched."""
+        checked = 0
+        for seed in range(1, 60):
+            plain = self.rested(league(age=35.0, human=["team_bos"], coach_rests=["team_bos"]), seed)
+            if not plain:
+                continue
+            checked += 1
+            keep = plain[0]
+            canonical = league(age=35.0, human=["team_bos"], coach_rests=["team_bos"])
+            next(s for s in canonical["player_health_states"] if s["player_id"] == keep)["rest_override"] = {
+                "game_id": "g1", "date": "2026-11-10"}
+            states = run_days(canonical, ["2026-11-10"], seed)
+            self.assertFalse(states[keep].get("games_rested"), (seed, keep))      # he played game 1
+            self.assertFalse(sv.player_unavailable_for_rotation(states[keep]))
+            self.assertNotIn("rest_override", run_days(canonical, ["2026-11-11"], seed)[keep])   # over after that game
+            if seed > 12 and checked > 3:
+                break
+        self.assertGreater(checked, 0)
+
+    def test_no_override_changes_nothing(self):
+        for seed in range(1, 15):
+            base = league(age=35.0, human=["team_bos"], coach_rests=["team_bos"])
+            stale = league(age=35.0, human=["team_bos"], coach_rests=["team_bos"])
+            for s in stale["player_health_states"]:
+                s["rest_override"] = {"game_id": "gX", "date": "2026-11-01"}   # an old game: ignored
+            self.assertEqual(self.rested(base, seed), self.rested(stale, seed))
+
     def test_setting_defaults_off_and_feeds_the_engine(self):
         save = {"meta": {"user_team_id": "team_bos"}}
         self.assertFalse(sv.ensure_game_settings(save)["coach_rests_players"])
@@ -247,6 +276,26 @@ class RestActionTests(unittest.TestCase):
         self.assertIn("65", result["warning"])
         self.act(player_id="bos0", games=0)
         self.assertNotIn("user_rest", self.stored())
+
+    def test_rest_override_action(self):
+        saved = json.loads(self.path.read_text())
+        saved["health_states"][0]["rest_suggestion"] = {"game_id": "g9", "date": "2027-02-11", "kind": "rest",
+                                                         "reason": "x", "coach_decides": True}
+        self.path.write_text(json.dumps(saved))
+        result = self.aa.set_rest_override_action(Path("."), self.canonical, self.path, {"player_id": "bos0", "keep_playing": True})
+        self.assertEqual(result["status"], "updated")
+        self.assertEqual(self.stored()["rest_override"], {"game_id": "g9", "date": "2027-02-11"})
+        self.assertTrue(self.stored()["rest_suggestion"]["overridden"])
+        self.aa.set_rest_override_action(Path("."), self.canonical, self.path, {"player_id": "bos0", "keep_playing": False})
+        self.assertNotIn("rest_override", self.stored())
+        self.assertNotIn("overridden", self.stored()["rest_suggestion"])
+        saved = json.loads(self.path.read_text())          # coach only suggests: nothing to cancel
+        saved["health_states"][0]["rest_suggestion"]["coach_decides"] = False
+        self.path.write_text(json.dumps(saved))
+        self.assertEqual(self.aa.set_rest_override_action(Path("."), self.canonical, self.path,
+                                                           {"player_id": "bos0", "keep_playing": True})["status"], "blocked")
+        with self.assertRaises(self.aa.AppActionError):
+            self.aa.set_rest_override_action(Path("."), self.canonical, self.path, {"player_id": "nyk0", "keep_playing": True})
 
     def test_only_own_healthy_players_and_one_to_five_games(self):
         with self.assertRaises(self.aa.AppActionError):

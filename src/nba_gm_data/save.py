@@ -6528,6 +6528,8 @@ def attach_rest_suggestions(root: str | Path, active: dict[str, Any], save: dict
     for player_id in roster:
         (states.get(player_id) or {}).pop("rest_suggestion", None)
         (states.get(player_id) or {}).pop("fatigue_next", None)
+        if str(((states.get(player_id) or {}).get("rest_override") or {}).get("date") or "") <= day:
+            (states.get(player_id) or {}).pop("rest_override", None)   # the game he was kept in for is over
     phase = (save.get("state") or {}).get("phase")
     if not human or not active.get("teams") or phase not in (None, "regular_season", "play_in", "playoffs"):
         return
@@ -6586,12 +6588,17 @@ def attach_rest_suggestions(root: str | Path, active: dict[str, Any], save: dict
             context["star"] = player["id"] in stars
             decision = rest_decision(rest_assessment(player, state, context), rest_draw(seed, upcoming["externalGameId"], player["id"]))
             if decision:
+                # The GM can cancel the coach's rest for this game (set_rest_override): he then plays, and does not
+                # count as rested for the coach's one-regular-a-game limit.
+                overridden = str((state.get("rest_override") or {}).get("game_id")) == str(upcoming["externalGameId"])
                 state["rest_suggestion"] = {"game_id": str(upcoming["externalGameId"]), "date": upcoming["gameDate"],
                                             "kind": decision[0], "reason": decision[1],
                                             # With "Coach rests my players" on, the coach will act on it.
-                                            "coach_decides": team_id in coach_rest_team_ids(save)}
-                context["rested_tonight"] += 1
-                context["stars_rested_tonight"] += int(context["star"])
+                                            "coach_decides": team_id in coach_rest_team_ids(save),
+                                            **({"overridden": True} if overridden else {})}
+                if not overridden:
+                    context["rested_tonight"] += 1
+                    context["stars_rested_tonight"] += int(context["star"])
 
 
 def record_rest_decisions(save: dict[str, Any], decisions: list[dict[str, Any]]) -> None:
@@ -13166,7 +13173,7 @@ def refresh_health_for_new_season(save: dict[str, Any], start_date: str) -> None
         # Rest nights, shutdowns and the counts behind them belong to the season that ended.
         state = {key: value for key, value in state.items()
                  if key not in ("rest_game_id", "rest_date", "rest_reason", "rest_shutdown", "games_rested", "rest_suggestion",
-                                "user_rest", "fatigue_game", "fatigue_next")}
+                                "user_rest", "rest_override", "fatigue_game", "fatigue_next")}
         refreshed.append(
             {
                 **state,

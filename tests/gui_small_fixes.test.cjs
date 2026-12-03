@@ -352,6 +352,18 @@ test('rest suggestion note shows the coach reason for the user team and is only 
   assert.equal(ctx.playerRestMarkup({health: {status: 'out', label: 'Ankle sprain ~3g', rest_suggestion: {kind: 'rest', reason: 'x'}}}), '');
 });
 
+test('coach-planned rest can be cancelled: marker says so and shows when the GM kept him in', () => {
+  const grab = (name) => app.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n}\\n`))[0];
+  const ctx = {escapeHtml: (v) => String(v), escapeAttr: (v) => String(v), state: {home: {game_settings: {coach_rests_players: true}}}};
+  vm.createContext(ctx);
+  vm.runInContext(`${grab('isPlayerInjured')}\n${grab('restGamesLabel')}\n${grab('coachRestsPlayers')}\n${grab('playerRestMarkup')}`, ctx);
+  const plan = {date: '2026-12-03', kind: 'rest', reason: 'heavy recent workload', coach_decides: true};
+  assert.match(ctx.playerRestMarkup({health: {status: 'ok', label: '', rest_suggestion: plan}}), /keep him playing instead/);
+  const kept = ctx.playerRestMarkup({health: {status: 'ok', label: '', rest_suggestion: {...plan, overridden: true}}});
+  assert.match(kept, /You are keeping him in/);
+  assert.match(kept, /player-rest-kept/);
+});
+
 test('decline watch shows for veterans without growth runway, with athletic and skill split', () => {
   const grab = (name) => app.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n}\\n`))[0];
   const tip = app.match(/const DECLINE_WATCH_TIP = [^\n]+\n/)[0];

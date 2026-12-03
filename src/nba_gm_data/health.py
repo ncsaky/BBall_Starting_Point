@@ -541,13 +541,20 @@ def simulate_health(
                     if shutdown and shutdown.get("team_id") != team["id"]:
                         state.pop("rest_shutdown", None)   # traded: his new team decides
                         shutdown = None
+                    overridden = user_rest_override(state, game, game_date)
+                    if overridden and shutdown:
+                        # The GM cancelled the coach's rest for this game (set_rest_override): he plays his normal role,
+                        # fatigue and injury risk as they are. A planned shutdown ends too; the coach may plan another.
+                        state.pop("rest_shutdown", None)
+                        shutdown = None
                     if shutdown:
                         before = dict(state)
                         state["games_rested"] = int(state.get("games_rested") or 0) + 1
                         rested.append({"index": index, "player": player, "state": state, "before": before,
                                        "rest_days": rest_days, "entering": entering, "log": None})
                         continue
-                    if (team["id"] not in human_teams or team["id"] in coach_rest_teams) and minutes >= REST_MIN_MINUTES:
+                    if ((team["id"] not in human_teams or team["id"] in coach_rest_teams) and minutes >= REST_MIN_MINUTES
+                            and not overridden):
                         key = (team["id"], game["externalGameId"])
                         opponent_espn = str(game.get("homeTeamId") if espn_id == str(game.get("awayTeamId")) else game.get("awayTeamId"))
                         context = game_rest_context(standings, schedule_facts, game, espn_id, team["id"],
@@ -1612,6 +1619,19 @@ def add_box_score_fatigue(canonical: dict[str, Any], states: list[dict[str, Any]
     return updated
 
 
+def user_rest_override(state: dict[str, Any], game: dict[str, Any], game_date: date) -> bool:
+    """True when the GM cancelled the coach's planned rest for this very game (state["rest_override"], set by the
+    set_rest_override action). An override for a game already past is dropped."""
+    override = state.get("rest_override")
+    if not override:
+        return False
+    if str(override.get("game_id")) == str(game["externalGameId"]):
+        return True
+    if str(override.get("date") or "") < date_to_str(game_date):
+        state.pop("rest_override", None)
+    return False
+
+
 def apply_user_rest(state: dict[str, Any], team_id: str, game: dict[str, Any], game_date: date) -> bool:
     """A game day for a player the GM chose to rest for his team's next games: he sits tonight. Returns True when he
     does. The rest ends after the last of those games; a trade ends it."""
@@ -2206,7 +2226,7 @@ def state_from_dict(state: dict[str, Any], as_of_date: str) -> dict[str, Any]:
         **({"return_rust": float(state["return_rust"])} if state.get("return_absence_games") and state.get("return_rust") is not None else {}),
         **({key: state[key] for key in ("last_team_game", "ramp_last_game", "pending_injury", "rest_game_id", "rest_date", "rest_reason",
                                          "games_rested", "rest_suggestion", "rest_shutdown", "fatigue_date", "fatigue_game",
-                                         "fatigue_next", "user_rest", "fatigue_box_game")
+                                         "fatigue_next", "user_rest", "rest_override", "fatigue_box_game")
             if state.get(key) is not None}),
     }
 
