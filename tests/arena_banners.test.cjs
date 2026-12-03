@@ -58,7 +58,11 @@ test('banners hang beside the scoreboard, never over it, in two rows, every titl
     assert.ok(rows.front.length <= spots.front.length && rows.back.length <= spots.back.length, `room for ${count}`);
     for (const spot of all) assert.ok(spot.x < clear[0] * w || spot.x > clear[1] * w, `${count}: ${spot.x}`);
   }
-  // A few titles hang together next to the scoreboard rather than spread across the roof.
+  // A few titles hang together on the right of the scoreboard (the left is behind the sidebar), not spread across the roof.
   const two = banners.layout(2, 1600, [0.4, 0.62]).front;
-  assert.ok(Math.abs(two[0].x - 0.4 * 1600) < 160);
+  assert.ok(Math.abs(two[0].x - 0.62 * 1600) < 160);
+  assert.ok(two.every((spot) => spot.x > 0.62 * 1600));
+  // Nothing spills to the left while the right has room (up to five front banners here).
+  const eleven = banners.layout(9, 1600, [0.4, 0.62]);
+  assert.ok([...eleven.front, ...eleven.back].every((spot) => spot.x > 0.62 * 1600), 'nine titles still hang on the right');
 });
