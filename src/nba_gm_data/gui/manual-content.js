@@ -201,7 +201,9 @@
     {id: "pick-wording", group: "trades", term: "Reading pick conditions", aka: ["best of", "worst of", "brackets", "nested"],
       text: [
         "Each line says what one team ends up with. \"Best of POR, MIL\" is whichever of those two picks comes earlier in the draft; \"worst of\" is the later one.",
-        "Anything in brackets is settled first, and the line then uses its result. Example: \"MIL: best of MIA, [worst of POR, MIL]\" means first find which of the POR and MIL picks is later, then give MIL the better of that one and the MIA pick."],
+        "Anything in brackets is settled first, and the line then uses its result. Example: \"MIL: best of MIA, [worst of POR, MIL]\" means first find which of the POR and MIL picks is later, then give MIL the better of that one and the MIA pick.",
+      ], related: ["pick-swap", "pick-protection"]},
+    {id: "no-trade-clause", group: "trades", term: "No-trade promise", aka: ["no-trade clause", "NTC", "untouchable"],
       text: [
         "The game has no no-trade clause written into a contract. Instead, in [[contract-talks]] you can promise a player \"no trade this season\". The promise runs until June 30, adds to what your offer is worth to him, and the trade room refuses any deal that moves him.",
         "A broken promise strains your relationship with his agency, and the agency can cut off talks with your team.",
