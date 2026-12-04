@@ -515,7 +515,7 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
   --table-row-hover: transparent;
 }
 .ss-power-rankings .ss-table.ss-fixed th { white-space: normal; overflow-wrap: anywhere; }
-.ss-power-pager { display: flex; flex: none; justify-content: center; align-items: center; gap: 12px; margin-top: auto; }
+.ss-power-pager { display: flex; flex: none; justify-content: center; align-items: center; gap: 12px; }
 .ss-power-pager button:disabled { opacity: .45; cursor: default; }
 /* Give the panels a definite height so the charts can shrink around their captions and table. */
 .ss-card[data-slide="team_profile"] .ss-body { grid-template-rows: minmax(470px, 1fr); align-content: start; }
