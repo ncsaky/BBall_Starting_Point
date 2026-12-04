@@ -31,7 +31,7 @@ function load({save = '/saves/a.json', tipsOff = false, modal = null} = {}) {
     escapeHtml: (value) => String(value), showToast: (text) => toasts.push(text), globalThis: {}, userTeam: () => 'MIL',
   };
   vm.createContext(context);
-  vm.runInContext(`${source}\nglobalThis.__api = {guideRead, guideWrite, guideMarkNewSave, welcomeDue, welcomeSlideshowData, outlookSlidesFor, maybeShowPageTip, hidePageTip, tipsOn, setTipsOn, resetPageTips, PAGE_TIPS, TOUR_STEPS};`, context);
+  vm.runInContext(`${source}\nglobalThis.__api = {guideRead, guideWrite, guideMarkNewSave, welcomeDue, welcomeSlideshowData, addProspectWatchScouting, outlookSlidesFor, maybeShowPageTip, hidePageTip, tipsOn, setTipsOn, resetPageTips, PAGE_TIPS, TOUR_STEPS};`, context);
   return {api: context.globalThis.__api || vm.runInContext('globalThis.__api', context), context, body, store, listeners, toasts};
 }
 
@@ -69,6 +69,20 @@ test('the Welcome includes the outlook without repeating the team slides', async
   const data = await api.welcomeSlideshowData();
   assert.equal(data.slides.map(slide => slide.key).join(','), 'title,your_team,team_profile,contracts,power,storylines');
   assert.equal(data.outlook_included, true);
+});
+
+test('prospect watch uses the current scouts and does not mix them into an older outlook', async () => {
+  const {api, context} = load();
+  context.savePayload = () => ({});
+  context.heightFromRow = (row) => row.height;
+  context.action = async () => ({entries: [{prospect: {id: 'p1', height: `6'8"`, current_ability: 99}, scout_display: {now: 71, ceiling: 85, floor: 62, potential: 79}}]});
+  const slides = [{key: 'prospects', prospects: [{id: 'p1'}, {id: 'p2'}]}];
+  const enriched = await api.addProspectWatchScouting(slides, '2026-27');
+  assert.equal(enriched[0].prospects[0].scout_now, 71);
+  assert.equal(enriched[0].prospects[0].height, `6'8"`);
+  assert.equal(enriched[0].prospects[0].scout_peak, 79);
+  assert.equal(enriched[0].prospects[1].scout_now, undefined);
+  assert.equal(await api.addProspectWatchScouting(slides, '2025-26'), slides);
 });
 
 test('a page tip shows once per save, can be dismissed for good, and can be reset', () => {

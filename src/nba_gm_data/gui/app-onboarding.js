@@ -74,6 +74,22 @@ function welcomeTeamSlide() {
   return {key: "your_team", title: String(dashboardTeamName(team) || team), logo: team, rotation: rotation.map(asRow), starters: starters.map((row) => row.id)};
 }
 
+// The stored outlook predates today's scouting read; add the current board only for the current season.
+async function addProspectWatchScouting(slides, season) {
+  const slide = (slides || []).find((row) => row.key === "prospects");
+  if (!slide || season !== state.home?.save?.season) return slides;
+  try {
+    const board = await action("draft_board", {...savePayload(), team: userTeam()});
+    const byId = new Map((board.entries || []).map((entry) => [String(entry.prospect?.id || entry.prospect_id || ""), entry]));
+    return slides.map((row) => row !== slide ? row : {...row, prospects: (row.prospects || []).map((p) => {
+      const entry = byId.get(String(p.id));
+      const scout = entry?.scout_display || {};
+      return {...p, height: entry?.prospect ? heightFromRow(entry.prospect) : "", scout_now: scout.now,
+        scout_ceiling: scout.ceiling, scout_floor: scout.floor, scout_peak: scout.potential};
+    })});
+  } catch { return slides; }
+}
+
 async function welcomeSlideshowData() {
   const save = state.home?.save || {};
   const team = userTeam();
@@ -89,7 +105,7 @@ async function welcomeSlideshowData() {
     try {
       const response = await action("season_slideshow", {...savePayload(), kind: "outlook", season: save.season});
       if (state.home?.save) state.home.save.season_slideshow = {pending: response.pending, available: response.available};
-      outlook = response.slideshow?.slides || [];
+      outlook = await addProspectWatchScouting(response.slideshow?.slides || [], save.season);
     } catch {}
     const picked = outlook.filter((slide) => WELCOME_TEAM_KEYS.includes(slide.key) && !slide.unavailable);
     const board = live || picked.find((slide) => slide.key === "your_team");

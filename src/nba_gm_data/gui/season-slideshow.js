@@ -473,12 +473,17 @@
         return playerCell(p, details, button);
       };
       return `<div class="ss-prospects">${table([
-        {label: "#", render: (p) => p.consensus_rank, cls: "ss-num"},
-        {label: "Prospect", render: prospectCell, cls: "ss-left"},
-        {label: "From", render: school, cls: "ss-left"},
-        {label: "League boards", render: range, cls: "ss-left ss-range-col"},
-        {label: "Your scouts", render: yours, cls: "ss-num"},
-        {label: "Scouted", render: scouted, cls: "ss-left"},
+        {label: "#", render: (p) => p.consensus_rank, cls: "ss-num", width: "40px"},
+        {label: "Prospect", render: prospectCell, cls: "ss-left ss-prospect-name", width: "156px"},
+        {label: "Height", render: (p) => esc(p.height || "—"), cls: "ss-num", width: "55px"},
+        {label: "From", render: school, cls: "ss-left ss-prospect-school", width: "100px"},
+        {label: "Anticipated overall today", render: (p) => p.scout_now == null ? "—" : num(p.scout_now), cls: "ss-num", width: "88px"},
+        {label: "Ceiling", render: (p) => p.scout_ceiling == null ? "—" : num(p.scout_ceiling), cls: "ss-num", width: "57px"},
+        {label: "Floor", render: (p) => p.scout_floor == null ? "—" : num(p.scout_floor), cls: "ss-num", width: "53px"},
+        {label: "Expected peak overall", render: (p) => p.scout_peak == null ? "—" : num(p.scout_peak), cls: "ss-num", width: "70px"},
+        {label: "League boards", render: range, cls: "ss-left ss-range-col", width: "125px"},
+        {label: "Your scouts", render: yours, cls: "ss-num", width: "66px"},
+        {label: "Scouted", render: scouted, cls: "ss-left", width: "80px"},
       ], rows, {sorted: 0})}<div class="season-prospect-legend ss-range-legend"><span><i class="is-box"></i>Middle half of teams</span><span><i class="is-whisker"></i>Every team</span><span><i class="is-median"></i>League consensus</span><span><i class="season-prospect-ours-key"></i>Your scouts</span></div></div>`;
     },
     storylines(slide) {

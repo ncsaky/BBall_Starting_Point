@@ -1104,7 +1104,8 @@ async function openSeasonSlideshow(kind, season, {auto = false} = {}) {
       if (auto) { state.seasonSlideshowAutoKeys?.delete(`${state.currentSave}:${kind}:${season}`); return false; }
       closeAllModals();
     }
-    const shown = window.SeasonSlideshow.present(kind === "outlook" ? {...response.slideshow, slides: outlookSlidesFor(response.slideshow?.slides)} : response.slideshow);
+    const slides = kind === "outlook" ? await addProspectWatchScouting(outlookSlidesFor(response.slideshow?.slides), response.slideshow?.season) : null;
+    const shown = window.SeasonSlideshow.present(kind === "outlook" ? {...response.slideshow, slides} : response.slideshow);
     if (shown && auto) {
       // Opens once: recorded as soon as it is on screen, so a reload or a later sim does not bring it back.
       const seen = await action("season_slideshow_seen", {...savePayload(), kind, season: response.slideshow?.season || season});
