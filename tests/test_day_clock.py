@@ -63,6 +63,90 @@ class DayClockTests(unittest.TestCase):
             self.assertEqual(sum(r["wins"] + r["losses"] for r in record.values()), 2 * len(clock["games"]))
 
 
+class TradeBeforeTipOffTests(unittest.TestCase):
+    """Round 5: a player acquired in the afternoon plays that night, for the minutes the GM's plan had for the one who left."""
+
+    def test_arrival_gets_minutes_and_plays_while_the_player_sent_away_plays_for_his_new_team(self):
+        canonical = load_app_canonical(ROOT)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "trade.json"
+            saved = engine.create_league_save(ROOT, canonical, "GSW", path, seed=17)
+            engine.set_save_date_phase(saved, "2026-11-03")
+            saved["lifecycle_state"] = {"through_date": "2026-11-03", "health_game_ids": []}
+            engine.write_save(path, saved)
+
+            def act(name, **payload):
+                return dispatch_app_action(name, {"save_path": str(path), **payload}, root=ROOT,
+                                           save_dir=Path(directory), canonical=canonical)
+
+            clock = act("home")["day_clock"]
+            game = clock["games"][0]
+            mine, other = game["home_team_id"], game["away_team_id"]
+            saved = engine.load_save(path)
+            saved["meta"]["user_team_id"] = mine
+            active = engine.canonical_with_save(canonical, saved)
+            roster = lambda team: [p for p in active["players"] if p.get("team_id") == team]
+            plan = engine.team_rotation_projection(active, saved, mine, integer=True)
+            saved.setdefault("rotation_overrides", {})[mine] = {pid: int(m) for pid, m in plan.items()}
+            sent = max(roster(mine), key=lambda p: plan.get(p["id"], 0))
+            star = max(roster(other), key=lambda p: plan.get(p["id"], 0) or float(p.get("minutes_projection") or 0))
+            saved["roster_overrides"][sent["id"]] = other
+            saved["roster_overrides"][star["id"]] = mine
+            for team in (mine, other):
+                saved.get("rotation_snapshots", {}).pop(team, None)
+            engine.write_save(path, saved)
+            act("advance_save", days=1, tipoff_through=game["tip_off"], seed=7)
+            result = next(r for r in engine.load_save(path)["game_results"] if r["game_id"] == game["game_id"])
+            lines = {line["player_id"]: line for line in result["player_lines"]}
+            self.assertEqual(lines[star["id"]]["team_id"], mine)
+            self.assertGreater(lines[star["id"]]["minutes"], 10)
+            self.assertEqual(lines[sent["id"]]["team_id"], other)
+            kept = engine.load_save(path)["rotation_overrides"][mine]
+            self.assertNotIn(sent["id"], kept)
+            self.assertGreater(kept[star["id"]], 10)
+            self.assertLessEqual(sum(kept.values()), 240)
+
+    def test_short_roster_after_sitters_still_plays_and_nobody_plays_twice(self):
+        canonical = load_app_canonical(ROOT)
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "short.json"
+            saved = engine.create_league_save(ROOT, canonical, "GSW", path, seed=17)
+            engine.set_save_date_phase(saved, "2026-11-03")
+            saved["lifecycle_state"] = {"through_date": "2026-11-03", "health_game_ids": []}
+            engine.write_save(path, saved)
+
+            def act(name, **payload):
+                return dispatch_app_action(name, {"save_path": str(path), **payload}, root=ROOT,
+                                           save_dir=Path(directory), canonical=canonical)
+
+            clock = act("home")["day_clock"]
+            times = sorted({game["tip_off"] for game in clock["games"]})
+            act("advance_save", days=1, tipoff_through=times[0], seed=7)
+            others = [g for g in clock["games"] if "team_gsw" not in (g["home_team_id"], g["away_team_id"])]
+            early = next(g for g in others if g["tip_off"] == times[0])
+            late = next(g for g in others if g["tip_off"] == times[-1])
+            saved = engine.load_save(path)
+            played = {line["player_id"] for r in saved["game_results"] if r["game_id"] == early["game_id"] for line in r["player_lines"]}
+            active = engine.canonical_with_save(canonical, saved)
+            late_team = late["home_team_id"]
+            busy = {t for g in clock["games"] for t in (g["home_team_id"], g["away_team_id"])}
+            idle = next(t["id"] for t in canonical["teams"] if t["id"] not in busy)
+            for p in active["players"]:
+                if p.get("team_id") == late_team:
+                    saved["roster_overrides"][p["id"]] = idle
+                elif p["id"] in played and p.get("team_id") == early["home_team_id"]:
+                    saved["roster_overrides"][p["id"]] = late_team
+            for team in (late_team, early["home_team_id"]):
+                saved.get("rotation_snapshots", {}).pop(team, None)
+            engine.write_save(path, saved)
+            act("advance_save", days=1, seed=7)
+            saved = engine.load_save(path)
+            today = [r for r in saved["game_results"] if r["game_id"] in {g["game_id"] for g in clock["games"]}]
+            self.assertEqual(len(today), len(clock["games"]))
+            seen = [line["player_id"] for r in today for line in r["player_lines"]]
+            self.assertEqual(len(seen), len(set(seen)), "nobody plays twice in a day")
+
+
 class RookieOptionStopTests(unittest.TestCase):
     """An undecided rookie option stops the calendar on its deadline, also when days pass one at a time."""
 

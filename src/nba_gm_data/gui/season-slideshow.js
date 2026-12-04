@@ -332,7 +332,7 @@
       };
       const value = (v) => (v === null || v === undefined ? "—" : num(v));
       // Matches the current eligibility rules in season_slides.py.
-      const eligibility = (stat) => "At least 30 games played" + (stat === "fg3_pct" ? "; at least 3 three-point attempts per game" : stat === "ft_pct" ? "; at least 2 free-throw attempts per game" : "") + ".";
+      const eligibility = (stat) => "At least 58 games played (70% of the team's games)" + (stat === "fg3_pct" ? "; at least 82 threes made" : stat === "ft_pct" ? "; at least 125 free throws made" : "") + ".";
       const cats = (slide.categories || []).map((cat) => `<section class="ss-leader-cat"><header class="ss-panel-head"><div class="ss-leader-heading"><h4 class="ss-panel-title">${esc(cat.label)}</h4><span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(eligibility(cat.stat))}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(eligibility(cat.stat))}</span></span></div></header>${table([
         {label: "Player", render: name, cls: "ss-left"},
         {label: "Team", render: (r) => where(r.team_abbrev, r.now), width: "84px"},

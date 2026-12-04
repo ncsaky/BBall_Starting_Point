@@ -398,7 +398,7 @@ function freeAgencyDashboardWorkspace() {
 function preseasonPhaseCommands(button) {
   const list = state.data.setRoster;
   if (!list) return "";
-  const waiting = (list.items || []).filter((item) => item.status === "pending").length;
+  const waiting = (list.items || []).filter((item) => item.status === "pending" && item.kind !== "rookie_option").length;   // options are due Nov 2: they don't hold the season
   if (waiting) return button("presetSetRoster", "preseason-roster", `Finish Set The Roster (${waiting} left)`);
   const opening = list.calendar?.opening_night;
   return button("presetStartSeason", "preseason-start", `Start The Season${opening ? ` (${shortDate(opening)})` : ""}`);

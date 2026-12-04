@@ -131,9 +131,11 @@
 
     if (c.phase === "fantasy_draft") add("open", "Fantasy draft", "", {page: "fantasy-draft"});
 
-    if (c.phase === "preseason") {
+    if (c.phase === "preseason" || c.phase === "regular_season") {
       const rosterItems = c.data.setRoster?.items || [];
       for (const item of rosterItems) {
+        // After opening night only the rookie-option jobs (due Nov 2) are still on this list.
+        if (c.phase !== "preseason" && item.kind !== "rookie_option") continue;
         const count = item.count != null && item.target != null ? `${item.count} of ${item.target}` : "";
         if (item.kind === "roster") {
           if (Number(pending.cutdowns || 0) > 0 || Number(pending.roster_minimum || 0) > 0) continue;   // already the red row
@@ -156,8 +158,9 @@
           const due = !deadline ? "" : deadline === c.today ? "due today" : `${deadlines.length > 1 ? "next due" : "by"} ${day(deadline)}`;
           const total = open.length || group.length;
           const label = option ? "Rookie option" : "Rookie extension";
-          // Open options still block the start of the season. Extensions are optional.
-          add(open.length ? (option ? "must" : "open") : "done", `${label}${total === 1 ? "" : "s"}: ${total}`, due, {page: "set-roster"});
+          // Neither stops the season: options are due Nov 2 and the sim stops only when that day arrives (a warning
+          // then); extensions are optional.
+          add(open.length ? (option && deadline && deadline <= c.today ? "warn" : "open") : "done", `${label}${total === 1 ? "" : "s"}: ${total}`, due, {page: "set-roster"});
         }
       }
     }
@@ -304,7 +307,7 @@
       const list = c.data.setRoster;
       if (!list) return {main: null, more: []};
       if (first?.go?.page) return blocked();
-      const waiting = (list.items || []).filter((item) => item.status === "pending").length;
+      const waiting = (list.items || []).filter((item) => item.status === "pending" && item.kind !== "rookie_option").length;
       if (waiting) return {main: main("Finish the roster", `${plural(waiting, "decision")} left`, 'id="presetSetRoster" data-phase-command="preseason-roster" data-progress-blocked', true), more: []};
       return {main: main("Start the season", list.calendar?.opening_night ? `to ${day(list.calendar.opening_night)}` : next, 'id="presetStartSeason" data-phase-command="preseason-start"'), more: []};
     }

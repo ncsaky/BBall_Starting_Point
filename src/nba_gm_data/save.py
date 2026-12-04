@@ -2776,6 +2776,9 @@ def play_day_games(root: Path, canonical: dict[str, Any], save: dict[str, Any], 
         games=games, from_date=current, development=False,
         active=runtime_state.take(save, target) if runtime_state is not None else None,
     )["active"]
+    # Players who joined the user's team since the GM set his minutes get minutes before tonight's games.
+    if seed_user_rotation_arrivals(runtime_canonical, save):
+        apply_save_rotation_projection(runtime_canonical, save)
     if runtime_state is not None:
         # The reference tables are only read by the simulation, so one copy serves every day of this advance.
         context = load_sim_context(root, runtime_canonical, reference=runtime_state.reference_tables(root), indices=False)
@@ -3585,15 +3588,12 @@ def league_leaders(canonical: dict[str, Any] | Any, save_path: str | Path, stat:
         raise ValueError("League leaders only supports box-score stats. Use the player traits browser for ratings.")
     players = {player["id"]: player for player in canonical.get("players", [])}
     rows = []
-    team_games = {
-        team_id: int(record.get("wins", 0)) + int(record.get("losses", 0))
-        for team_id, record in save.get("team_records", {}).items()
-    }
+    from . import leader_rule
     for player_id, totals in save.get("player_season_stats", {}).items():
         player = players.get(player_id, {"id": player_id, "name": totals.get("player_name"), "position": None})
         games = max(1, int(totals.get("games", 0)))
-        required_games = max(1, min(10, int(round(team_games.get(totals.get("team_id"), games) * 0.22))))
-        if int(totals.get("games", 0)) < required_games:
+        # The shared rule (leader_rule.py): a share of his team's games so far, as the league's own leaders need.
+        if not leader_rule.qualifies(totals, leader_rule.team_games_for(save, totals.get("team_id")), stat_key):
             continue
         rows.append(
             {
@@ -6760,6 +6760,60 @@ def merge_health_results(save: dict[str, Any], health: dict[str, Any], canonical
     save["injury_events"] = sorted(save.get("injury_events", []), key=lambda item: item.get("id", ""))
     normalize_user_rotation_for_injuries(save, canonical or {})
     watch_new_injuries(save, added, players)
+
+
+def seed_user_rotation_arrivals(active: dict[str, Any], save: dict[str, Any]) -> bool:
+    """A player who joins the user's team (trade, signing, claim) has no minutes in the GM's plan, so he sat on the
+    bench until someone opened the minutes page (round 5: a star traded for at 4 PM never played that night). Gives
+    each arrival the coach's own minutes for him: first from the minutes freed by whoever left, then by trimming the
+    biggest plans a minute at a time. A player who left is dropped from the plan. True when a plan changed (the
+    caller then refreshes the rotation)."""
+    plans = save.get("rotation_overrides") or {}
+    if not plans:
+        return False
+    changed = False
+    health_by_player = {state.get("player_id"): state for state in save.get("health_states", [])}
+    baselines = save.get("rotation_baselines") or {}
+    for team_id, plan in list(plans.items()):
+        if not isinstance(plan, dict) or not plan:
+            continue
+        roster = [player for player in active.get("players", []) if player.get("team_id") == team_id]
+        ids = {player["id"] for player in roster}
+        arrivals = [player for player in roster if player["id"] not in plan]
+        departed = [player_id for player_id in plan if player_id not in ids]
+        if not roster or not (arrivals or departed):
+            continue
+        changed = True
+        cleaned = {player_id: int(round(float(minutes or 0.0))) for player_id, minutes in plan.items() if player_id in ids}
+        locked = (save.get("rotation_locked_player_ids") or {}).get(team_id)
+        if locked is not None:
+            save["rotation_locked_player_ids"][team_id] = [player_id for player_id in locked if player_id in ids]
+        if arrivals:
+            automatic_save = dict(save)
+            automatic_save["rotation_overrides"] = {key: value for key, value in plans.items() if key != team_id}
+            automatic = team_rotation_projection(active, automatic_save, team_id, integer=True)
+            wants = {}
+            for player in arrivals:
+                want = float(automatic.get(player["id"], 0.0) or 0.0)
+                if want <= 0 and player_unavailable_for_rotation(health_by_player.get(player["id"])):
+                    want = clamp(float(baselines.get(player["id"], display_minutes_projection(player)) or 0.0), 0.0, 36.0)
+                wants[player["id"]] = int(round(want))
+            for player_id in sorted(wants, key=lambda key: -wants[key]):
+                cleaned[player_id] = 0
+                need = wants[player_id]
+                free = max(0, 240 - sum(cleaned.values()))
+                give = min(need, free)
+                cleaned[player_id] = give
+                need -= give
+                while need > 0:
+                    donor = max((key for key in cleaned if key != player_id and key not in wants), key=lambda key: cleaned[key], default=None)
+                    if donor is None or cleaned[donor] <= 8:
+                        break
+                    cleaned[donor] -= 1
+                    cleaned[player_id] += 1
+                    need -= 1
+        plans[team_id] = cleaned
+    return changed
 
 
 def normalize_user_rotation_for_injuries(save: dict[str, Any], canonical: dict[str, Any]) -> None:
