@@ -89,7 +89,7 @@ function tradeSalaryGauge(flow, {bars = true} = {}) {
   const mark = flow.tone === "good" ? "✓" : flow.tone === "bad" ? "✕" : "";
   return `<div class="tr-salary" title="${escapeAttr(detail)}">
     <div class="tr-salary-line"><span>Payroll</span><strong>${money(flow.payroll)}${flow.after !== null && (flow.out || flow.incoming) ? ` <em>→</em> ${money(flow.after)}` : ""}</strong>
-      ${flow.out ? `<span class="tr-salary-out" title="This season's salary going out in this deal">Sends <b>${money(flow.out)}</b></span>` : ""}<span class="tr-salary-status${flow.tone ? ` is-${flow.tone}` : ""}" title="${escapeAttr(globalThis.ExceptionHelp?.salaryMatch(flow) || "")}">${mark ? `<b aria-hidden="true">${mark}</b>` : ""}${escapeHtml(flow.status || room)}</span></div>
+      ${flow.out ? `<span class="tr-salary-out" title="This season's salary going out in this deal">Sends <b>${money(flow.out)}</b></span>` : ""}<span class="tr-salary-status${flow.tone ? ` is-${flow.tone}` : ""}" title="${escapeAttr(globalThis.ExceptionHelp?.salaryMatch(flow) || "")}">${mark ? `<b aria-hidden="true">${mark}</b>` : ""}${escapeHtml(flow.status || room)}</span>${globalThis.Manual?.hint("salary-match") || ""}</div>
     ${bars ? `<div class="tr-salary-bars" role="img" aria-label="${escapeAttr(detail)}">
       <div class="tr-salary-bar is-before"><i class="tr-kept" style="width:${pct(kept)}"></i>${flow.out ? `<i class="tr-out" style="width:${pct(flow.out)}" title="${escapeAttr(`Sends ${money(flow.out)}`)}"></i>` : ""}</div>
       <div class="tr-salary-bar is-after"><i class="tr-kept" style="width:${pct(kept)}"></i>${flow.incoming ? `<i class="tr-in" style="width:${pct(flow.incoming)}" title="${escapeAttr(`Takes back ${money(flow.incoming)}`)}"></i>` : ""}</div>

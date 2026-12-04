@@ -1,0 +1,88 @@
+/* manual.css: the in-game manual pop-up (manual.js) and the small "?" buttons that open it. Reads the shared style
+   values in tokens.css; a pop-up here is the pop-up glass level with one hairline, no gradients. */
+.manual-overlay {
+  position: fixed; inset: 0; z-index: 1700; display: grid; place-items: center; padding: 18px;
+  background: rgba(6, 12, 20, .38); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+}
+.manual-panel {
+  display: flex; flex-direction: column; width: min(900px, 100%); height: min(600px, calc(100vh - 36px));
+  background: var(--gm-glass-popup, rgba(9, 18, 32, .86)); border: 1px solid var(--gm-line, rgba(255, 255, 255, .13));
+  border-radius: var(--gm-radius-card, 16px); color: var(--gm-ink, #fff); font: var(--gm-weight-regular, 400) var(--gm-size-row, 13px)/1.5 var(--gm-font, sans-serif);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .45); overflow: hidden; animation: manual-in var(--gm-motion-open, .17s) var(--gm-ease, ease) both;
+}
+@keyframes manual-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+.manual-head { display: flex; align-items: center; gap: var(--gm-space-3, 12px); padding: var(--gm-space-3, 12px) var(--gm-space-4, 16px); border-bottom: 1px solid var(--gm-line-strong, rgba(255, 255, 255, .55)); }
+.manual-head strong { font-size: var(--gm-size-section, 18px); font-weight: var(--gm-weight-bold, 700); }
+.manual-search {
+  flex: 1; min-width: 0; height: 32px; padding: 0 var(--gm-space-3, 12px); color: var(--gm-ink, #fff);
+  background: var(--gm-glass-tile, rgba(255, 255, 255, .07)); border: 1px solid var(--gm-line, rgba(255, 255, 255, .13));
+  border-radius: var(--gm-radius-pill, 999px); font: inherit; outline: none;
+}
+.manual-search::placeholder { color: var(--gm-ink-3, #a8b9c7); }
+.manual-search:focus-visible, .manual-overlay button:focus-visible { outline: 2px solid var(--gm-focus, #9fcbff); outline-offset: 1px; }
+.manual-close {
+  width: 32px; height: 32px; border: 0; border-radius: var(--gm-radius-pill, 999px); cursor: pointer; color: var(--gm-ink, #fff);
+  background: var(--gm-glass-button, rgba(255, 255, 255, .22)); font: inherit; font-size: 20px; line-height: 1;
+}
+.manual-close:hover { background: var(--gm-glass-button-hover, rgba(255, 255, 255, .32)); }
+.manual-body { display: grid; grid-template-columns: 250px 1fr; flex: 1; min-height: 0; }
+.manual-list { overflow-y: auto; padding: var(--gm-space-2, 8px) var(--gm-space-2, 8px) var(--gm-space-4, 16px); border-right: 1px solid var(--gm-line, rgba(255, 255, 255, .13)); }
+.manual-group { margin: var(--gm-space-3, 12px) var(--gm-space-2, 8px) var(--gm-space-1, 4px); color: var(--gm-ink-3, #a8b9c7); font-size: var(--gm-size-small, 11px); font-weight: var(--gm-weight-bold, 700); text-transform: uppercase; letter-spacing: .04em; }
+.manual-terms { list-style: none; margin: 0; padding: 0; }
+.manual-terms button {
+  display: block; width: 100%; padding: 5px var(--gm-space-2, 8px); text-align: left; cursor: pointer; border: 0; border-radius: var(--gm-radius-tile, 8px);
+  background: transparent; color: var(--gm-ink-2, #d5e1ea); font: inherit;
+}
+.manual-terms button:hover { background: var(--gm-glass-tile-hover, rgba(255, 255, 255, .14)); color: var(--gm-ink, #fff); }
+.manual-terms button[aria-current="true"] { background: var(--gm-pick, #3b82d6); color: #fff; font-weight: var(--gm-weight-semibold, 600); }
+.manual-none { margin: var(--gm-space-4, 16px) var(--gm-space-2, 8px); color: var(--gm-ink-2, #d5e1ea); }
+.manual-detail { overflow-y: auto; padding: var(--gm-space-4, 16px) var(--gm-space-5, 24px) var(--gm-space-5, 24px); }
+.manual-entry { max-width: 560px; }
+.manual-entry h2 { margin: 0 0 var(--gm-space-3, 12px); font-size: var(--gm-size-page, 28px); font-weight: var(--gm-weight-bold, 700); line-height: 1.15; outline: none; }
+.manual-entry p { margin: 0 0 var(--gm-space-3, 12px); color: var(--gm-ink, #fff); }
+.manual-kicker { margin: 0 0 var(--gm-space-1, 4px) !important; color: var(--gm-ink-3, #a8b9c7) !important; font-size: var(--gm-size-small, 11px); font-weight: var(--gm-weight-bold, 700); text-transform: uppercase; letter-spacing: .04em; }
+.manual-link { padding: 0; border: 0; background: none; cursor: pointer; color: var(--gm-accent, #7cc0ff); font: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.manual-link:hover { color: #fff; }
+.manual-back { margin: 0 0 var(--gm-space-2, 8px); padding: 2px var(--gm-space-3, 12px); border: 0; border-radius: var(--gm-radius-pill, 999px); cursor: pointer; background: var(--gm-glass-tile, rgba(255, 255, 255, .07)); color: var(--gm-ink-2, #d5e1ea); font: inherit; font-size: var(--gm-size-small, 11px); }
+.manual-back:hover { background: var(--gm-glass-tile-hover, rgba(255, 255, 255, .14)); color: #fff; }
+.manual-related { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gm-space-2, 8px); margin-top: var(--gm-space-5, 24px); padding-top: var(--gm-space-3, 12px); border-top: 1px solid var(--gm-line, rgba(255, 255, 255, .13)); }
+.manual-related > span { color: var(--gm-ink-3, #a8b9c7); font-size: var(--gm-size-small, 11px); font-weight: var(--gm-weight-bold, 700); text-transform: uppercase; letter-spacing: .04em; }
+.manual-start { display: flex; flex-wrap: wrap; gap: var(--gm-space-2, 8px); }
+.manual-chip { padding: 3px var(--gm-space-3, 12px); border: 0; border-radius: var(--gm-radius-pill, 999px); cursor: pointer; background: var(--gm-glass-button, rgba(255, 255, 255, .22)); color: var(--gm-ink, #fff); font: inherit; }
+.manual-chip:hover { background: var(--gm-glass-button-hover, rgba(255, 255, 255, .32)); }
+.manual-keys { margin-top: var(--gm-space-5, 24px) !important; color: var(--gm-ink-2, #d5e1ea) !important; font-size: var(--gm-size-small, 11px); }
+.manual-keys kbd { display: inline-block; min-width: 18px; padding: 0 5px; margin-right: 2px; border: 1px solid var(--gm-line-strong, rgba(255, 255, 255, .55)); border-radius: 5px; font: inherit; text-align: center; }
+
+/* The small "?" that opens an entry from another screen. */
+.manual-hint {
+  display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 5px; padding: 0; vertical-align: middle; cursor: pointer;
+  border: 1px solid currentColor; border-radius: 50%; background: transparent; color: inherit; opacity: .75; font: 700 11px/1 var(--gm-font, sans-serif);
+}
+.manual-hint:hover, .manual-hint:focus-visible { opacity: 1; background: rgba(255, 255, 255, .16); }
+
+/* The page's own button and field rules are heavy-handed (!important); the manual's controls win over them here. */
+html body.unified-terminal-ui .manual-overlay :is(button, input) { box-shadow: none !important; text-shadow: none !important; min-height: 0 !important; text-transform: none !important; letter-spacing: 0 !important; font-family: var(--gm-font, sans-serif) !important; }
+html body.unified-terminal-ui .manual-overlay .manual-search { height: 32px !important; padding: 0 12px !important; border: 1px solid var(--gm-line, rgba(255, 255, 255, .13)) !important; border-radius: 999px !important; background: var(--gm-glass-tile, rgba(255, 255, 255, .07)) !important; color: #fff !important; font-size: 13px !important; font-weight: var(--gm-weight-regular) !important; }
+html body.unified-terminal-ui .manual-overlay .manual-close { width: 32px !important; height: 32px !important; padding: 0 !important; border: 0 !important; border-radius: 999px !important; background: var(--gm-glass-button, rgba(255, 255, 255, .22)) !important; color: #fff !important; font-size: 20px !important; }
+html body.unified-terminal-ui .manual-overlay .manual-close:hover { background: var(--gm-glass-button-hover, rgba(255, 255, 255, .32)) !important; }
+html body.unified-terminal-ui .manual-overlay .manual-terms button { width: 100% !important; padding: 5px 8px !important; border: 0 !important; border-radius: 8px !important; background: transparent !important; color: var(--gm-ink-2, #d5e1ea) !important; font-size: 13px !important; font-weight: var(--gm-weight-regular) !important; text-align: left !important; }
+html body.unified-terminal-ui .manual-overlay .manual-terms button:hover { background: var(--gm-glass-tile-hover, rgba(255, 255, 255, .14)) !important; color: #fff !important; }
+html body.unified-terminal-ui .manual-overlay .manual-terms button[aria-current="true"] { background: var(--gm-pick, #3b82d6) !important; color: #fff !important; font-weight: var(--gm-weight-semibold) !important; }
+html body.unified-terminal-ui .manual-overlay .manual-link { display: inline !important; width: auto !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; color: var(--gm-accent, #7cc0ff) !important; font-size: inherit !important; font-weight: var(--gm-weight-regular) !important; text-decoration: underline !important; }
+html body.unified-terminal-ui .manual-overlay .manual-link:hover { color: #fff !important; background: none !important; }
+html body.unified-terminal-ui .manual-overlay .manual-chip { padding: 3px 12px !important; border: 0 !important; border-radius: 999px !important; background: var(--gm-glass-button, rgba(255, 255, 255, .22)) !important; color: #fff !important; font-size: 13px !important; font-weight: var(--gm-weight-regular) !important; }
+html body.unified-terminal-ui .manual-overlay .manual-chip:hover { background: var(--gm-glass-button-hover, rgba(255, 255, 255, .32)) !important; }
+html body.unified-terminal-ui .manual-overlay .manual-back { padding: 2px 12px !important; border: 0 !important; border-radius: 999px !important; background: var(--gm-glass-tile, rgba(255, 255, 255, .07)) !important; color: var(--gm-ink-2, #d5e1ea) !important; font-size: 11px !important; font-weight: var(--gm-weight-regular) !important; }
+html body.unified-terminal-ui .manual-overlay .manual-back:hover { background: var(--gm-glass-tile-hover, rgba(255, 255, 255, .14)) !important; color: #fff !important; }
+html body.unified-terminal-ui .manual-overlay :is(h2, h3, strong) { font-family: var(--gm-font, sans-serif) !important; color: #fff !important; }
+html body.unified-terminal-ui .manual-overlay .manual-group { color: var(--gm-ink-3, #a8b9c7) !important; font-size: 11px !important; font-weight: var(--gm-weight-bold) !important; }
+html body.unified-terminal-ui .manual-overlay .manual-entry h2 { font-size: 28px !important; font-weight: var(--gm-weight-bold) !important; }
+html body.unified-terminal-ui .manual-overlay .manual-head strong { font-size: 18px !important; font-weight: var(--gm-weight-bold) !important; }
+html body.unified-terminal-ui .manual-overlay .manual-keys kbd { background: transparent !important; color: #fff !important; font-size: 11px !important; font-family: var(--gm-font, sans-serif) !important; }
+html body.unified-terminal-ui .manual-hint { display: inline-grid !important; width: 16px !important; height: 16px !important; margin-left: 5px !important; padding: 0 !important; border: 1px solid currentColor !important; border-radius: 50% !important; background: transparent !important; color: inherit !important; font-size: 11px !important; font-weight: var(--gm-weight-bold) !important; line-height: 1 !important; opacity: .75; }
+html body.unified-terminal-ui .manual-hint:hover, html body.unified-terminal-ui .manual-hint:focus-visible { opacity: 1; background: rgba(255, 255, 255, .16) !important; }
+
+@media (max-width: 680px) {
+  .manual-body { grid-template-columns: 1fr; grid-template-rows: 150px 1fr; }
+  .manual-list { border-right: 0; border-bottom: 1px solid var(--gm-line, rgba(255, 255, 255, .13)); }
+}

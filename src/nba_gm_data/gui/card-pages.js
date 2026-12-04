@@ -292,6 +292,14 @@
     slideshowsButton.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8.4" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 14h6M8 11.4V14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>Slideshows</span>`;
     slideshowsButton.hidden = false;
     if (settings) settings.before(slideshowsButton); else actions?.append(slideshowsButton);
+    // The manual (manual.js): contract terms, league rules and the game's own ideas, open at any time, beside Slideshows.
+    const manualButton = document.createElement("button");
+    manualButton.type = "button";
+    manualButton.className = "pages-slideshows pages-manual";
+    manualButton.title = "Manual (press ? anywhere)";
+    manualButton.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.2c1.9-.5 3.7-.3 5.5.8 1.8-1.1 3.6-1.3 5.5-.8v9c-1.9-.5-3.7-.3-5.5.8-1.8-1.1-3.6-1.3-5.5-.8Z M8 4v9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span>Manual</span>`;
+    manualButton.addEventListener("click", () => globalThis.Manual?.open());
+    if (settings) settings.before(manualButton); else actions?.append(manualButton);
     const syncSlideshowsButton = () => { slideshowsButton.hidden = false; };   // the Welcome is always in the list
     syncSlideshowsButton();
     if (settings) {

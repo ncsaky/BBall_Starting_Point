@@ -406,6 +406,7 @@ def runtime_status(root: Path, save_dir: Path) -> dict[str, Any]:
                 "league_traits",
                 "league_events",
                 "player_finder",
+                "manual_figures",
                 "team_wants",
                 "player_card",
                 "prospect_card",
@@ -703,6 +704,9 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return league_traits_payload(canonical, save_path, trait=str(payload.get("trait") or "overall"), limit=int(payload.get("limit") or 80))
     if action == "player_finder":
         return player_finder_payload(canonical, save_path)
+    if action == "manual_figures":
+        from .manual_figures import manual_figures
+        return manual_figures(load_save(save_path))
     if action == "player_card":
         return player_card_payload(canonical, save_path, str(payload.get("player_id") or payload.get("id") or ""))
     if action == "prospect_card":
