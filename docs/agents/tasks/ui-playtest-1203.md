@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 3 2026 (UI-PLAYTEST-1203)
 
-Progress: 4/4 - available deadline markers verified; waiting for the next notes
+Progress: 4/4 - deadline labels verified; waiting for the next notes
 
 Owner: Codex, branch `codex/ui-playtest-1203`, cut from `main` on Dec 3 (real-time clock included). The coordinator
 (Claude Code) reviews and merges. The last round is merged; its log is `ui-playtest-1202.md`.
@@ -39,6 +39,7 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
 - Batch 12: Put the prospect watch table in the same glass panel used for other slideshow tables, keeping its graph legend visible below. Checked the slide with the copied Denver save on port 8771; slideshow and onboarding tests passed (15 tests).
 - Batch 13: Replaced the team logo heading with Starting five and included all players supplied by the current roster in the depth chart, including those outside the projected rotation. Checked the Welcome slide on port 8771 with the copied Denver save; slideshow and onboarding tests passed (16 tests). Historical outlook snapshots still contain their original rotation data.
 - Batch 14: Added a keyboard-accessible information blurb explaining the tax payout share and the most recent payout or bill. Checked its open popover on the copied Denver save on port 8771; slideshow and onboarding tests passed (16 tests).
+- Batch 20: Kept deadline labels at the edges of the year bar inside the page. Checked the first two marks with a separate copied Boston save on port 8772; all 28 focused sidebar tests passed.
 - Batch 19: Added dated, keyboard-focusable deadline marks to the year bar, grouping deadlines on the same date. Marks use the available trade deadline and offseason calendar; the latter is only present when the game has loaded its checklist. Checked the trade mark with the copied Denver save on port 8771 and tested date placement with the sidebar tests (28 passed).
 - Batch 18: Widened the prospect name column and kept prospect and school names on one line so table rows stay even. Checked all ten rows and the full table with the copied Denver save on port 8771; slideshow and onboarding tests passed (16 tests).
 - Batch 17: Made prospect headshots bottom-aligned and scale to fill each row, including taller rows with wrapped names. Checked the prospect slide with the copied Denver save on port 8771; slideshow and onboarding tests passed (16 tests).
@@ -56,4 +57,4 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
 
 - Folder: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1202` (reused from the last round, so its name
   carries the old date).
-- Batch 19 verified; ratings plot and prospect projection calibration remain with the coordinator. The separate Denver inspection save includes a copied history database.
+- Batch 20 verified; ratings plot and prospect projection calibration remain with the coordinator. The separate Denver inspection save includes a copied history database.
