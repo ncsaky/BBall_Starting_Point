@@ -385,7 +385,8 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 .ss-panel-expiring .ss-move-row { grid-template-columns: minmax(0, 1.4fr) 58px 36px minmax(0, 1.1fr); gap: 6px; }
 .ss-bar-row > .ss-rating { text-align: center; }
 .ss-bar-player { min-width: 0; min-height: 40px; }
-.ss-bar-player > span.ss-player-name { display: block; align-self: center; padding: 0 !important; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--gm-weight-bold); }
+.ss-bar-player > span.ss-player-name { display: block; align-self: center; padding: 0 !important; min-width: 0; white-space: normal; overflow-wrap: anywhere; font-weight: var(--gm-weight-bold); }
+.ss-bar-player .ss-player-link { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .ss-hbar { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ss-hbar i { display: block; flex: none; height: 12px; width: calc((100% - 92px) * var(--share, 0)); background-color: #3d82c5; }
 .ss-hbar em { font-style: normal; font-size: 12px; font-weight: var(--gm-weight-bold); white-space: nowrap; font-variant-numeric: tabular-nums; }
