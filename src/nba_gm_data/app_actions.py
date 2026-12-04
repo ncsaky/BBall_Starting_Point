@@ -2832,7 +2832,9 @@ def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payloa
     hypothetical = active
     if moves:
         # A fresh league view: the internal caches (keys starting with "_") index the real rosters.
-        hypothetical = {key: value for key, value in active.items() if not str(key).startswith("_")}
+        # The ratings model stays: the team ratings before and after must come from the same player ratings.
+        from .ratings_model import MODEL_KEY
+        hypothetical = {key: value for key, value in active.items() if key == MODEL_KEY or not str(key).startswith("_")}
         hypothetical["players"] = [
             {**player, "team_id": moves[player["id"]]} if player.get("id") in moves else player
             for player in active.get("players", [])

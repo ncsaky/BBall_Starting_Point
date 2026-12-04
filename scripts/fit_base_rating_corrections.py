@@ -50,7 +50,7 @@ from nba_gm_data.offense import offensive_profile  # noqa: E402
 from nba_gm_data.save import trait_values_by_player  # noqa: E402
 from nba_gm_data.trait_adapter import derive_traits  # noqa: E402
 
-VERSION = "base_rating_corrections_v1_2026_12_02"
+VERSION = "base_rating_corrections_v2_2026_12_04"
 # Skills left as measured: those whose own evidence is a direct measurement (catch-and-shoot, pull-up and movement threes
 # and free throws from thousands of tracked attempts, layups from tracked rim attempts) and those whose outcome the box
 # score counts directly: foul drawing (free-throw rate) and passing reads and delivery (assists). Earlier versions moved

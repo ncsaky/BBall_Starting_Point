@@ -15,6 +15,12 @@ Who gets one: exactly the players whose fit target is analyst-led (scripts/fit_i
 analyst rank, 200+ minutes of 2025-26 LEBRON, not a 2025 draftee, and not ranked below his impact for age or
 availability). Everyone else, every made-up player and every draftee: none.
 
+One limit (R5-RANKINGS, 2026-12-04): the correction never moves a player away from the analysts. The target is 60%
+analysts and 40% impact, so a player whose skills already rated him below the analysts' level, but whose measured impact
+is far lower still, was pushed further down by a correction meant to bring him closer (Jaden McDaniels: analysts' level
+3.19, 2.49 from his skills, corrected to 2.10). For those players the side carrying the wrong-way move is scaled back
+until offense and defense cancel out (not_away).
+
 Needs the local Basketball Index store and the analysts' lists (output/ratings-consensus/raw); the result is committed.
 
     PYTHONPATH=src .venv/bin/python scripts/fit_analyst_anchor.py [--write]
@@ -40,7 +46,19 @@ from nba_gm_data.offense import offensive_profile  # noqa: E402
 from nba_gm_data.ratings_model import effective_inputs, install_inputs_model  # noqa: E402
 from nba_gm_data.save import trait_values_by_player  # noqa: E402
 
-VERSION = "analyst_anchor_v1_2026_12_02"
+VERSION = "analyst_anchor_v2_2026_12_04"
+
+
+def not_away(offense: float, defense: float, skills_value: float, analyst_value: float) -> tuple[float, float]:
+    """The correction (offense, defense), limited so that its sum never takes a player further from the analysts'
+    level than his own skills put him. The side moving him the wrong way gives up the excess."""
+    net = offense + defense
+    if net * (analyst_value - skills_value) >= 0:
+        return offense, defense
+    sign = 1.0 if net > 0 else -1.0
+    wrong = sum(max(0.0, sign * x) for x in (offense, defense))
+    keep = 1.0 - abs(net) / wrong
+    return (offense * keep if sign * offense > 0 else offense), (defense * keep if sign * defense > 0 else defense)
 
 
 def build() -> dict:
@@ -65,17 +83,20 @@ def build() -> dict:
             rows.append((pid, player["name"], predictor_row(traits[pid], player, profile, effective_inputs(canonical, pid)),
                          values, minutes, float(player.get("age") or 27.0)))
     targets, _beta = fiv.blended_targets(rows, analyst, fiv.ANALYST_WEIGHT)
+    analyst_level = fiv.analyst_values(rows, analyst)
     fit = load_fit(ROOT)
     out = {}
-    for row, (target_o, target_d, note) in zip(rows, targets):
+    for index, (row, (target_o, target_d, note)) in enumerate(zip(rows, targets)):
         if not (note or "").startswith("analyst"):
             continue
         pred = {}
         for side in ("offense", "defense"):
             c = fit["coefficients"][side]
             pred[side] = c["intercept"] + sum(w * (v - m) / s for w, v, m, s in zip(c["weights"], row[2], c["mean"], c["sd"]))
+        offense, defense = not_away(target_o - pred["offense"], target_d - pred["defense"],
+                                    pred["offense"] + pred["defense"], analyst_level[index])
         out[row[0]] = {"name": row[1], "analyst_rank": round(analyst[row[0]], 1), "target_note": note,
-                       "offense": round(target_o - pred["offense"], 4), "defense": round(target_d - pred["defense"], 4)}
+                       "offense": round(offense, 4), "defense": round(defense, 4)}
     return {"version": VERSION, "fit_version": fit.get("version"), "season": fiv.SEASON, "first_season": "2026-27",
             "method": "scripts/fit_analyst_anchor.py docstring", "players": out}
 

@@ -61,7 +61,9 @@ def player_features(canonical) -> dict[str, dict[str, float]]:
         summary = player_attribute_summary(canonical, p["id"]) or {}
         out[p["id"]] = {"off": float(imp.get("offense") or 0.0), "def": float(imp.get("defense") or 0.0),
                         "overall": float(summary.get("overall") or 0.0),
-                        "age": float(p.get("display_age", p.get("age")) or 27.0)}
+                        "age": float(p.get("display_age", p.get("age")) or 27.0),
+                        **dict(zip((*impact_value.INPUT_GROUPS, "in_involvement"),
+                                   impact_value.input_features(impact_value._inputs(canonical, p))))}
     os.environ["NBA_GM_ANALYST_ANCHOR"] = "0"
     getattr(impact_value, "_ANCHORS", {}).clear()  # the fading pull was removed (RATINGS-BASE-1202)
     for p in canonical["players"]:
@@ -88,6 +90,9 @@ MODELS = {
     "card off+def + AI value": lambda f: [f["off"], f["def"], f.get("ocv", 0.0)],
     "card skills-only + AI value": lambda f: [f["off0"], f["def0"], f.get("ocv", 0.0)],
     "card skills-only + age past 30": lambda f: [f["off0"], f["def0"], max(0.0, f.get("age", 27) - 30)],
+    "card skills-only + age + involvement + creation + stars": lambda f: [
+        f["off0"], f["def0"], max(0.0, f.get("age", 27) - 30), f.get("in_involvement", 0.0), f.get("in_creation", 0.0),
+        max(0.0, f["off0"] + f["def0"] - 4.0)],
     "card skills-only, split by sign": lambda f: [max(0, f["off0"]), min(0, f["off0"]), max(0, f["def0"]), min(0, f["def0"])],
 }
 
