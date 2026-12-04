@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 3 2026 (UI-PLAYTEST-1203)
 
-Progress: 4/4 - corrected Ohio State logo verified; waiting for the next notes
+Progress: 4/4 - prospect headshots verified; waiting for the next notes
 
 Owner: Codex, branch `codex/ui-playtest-1203`, cut from `main` on Dec 3 (real-time clock included). The coordinator
 (Claude Code) reviews and merges. The last round is merged; its log is `ui-playtest-1202.md`.
@@ -39,6 +39,7 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
 - Batch 12: Put the prospect watch table in the same glass panel used for other slideshow tables, keeping its graph legend visible below. Checked the slide with the copied Denver save on port 8771; slideshow and onboarding tests passed (15 tests).
 - Batch 13: Replaced the team logo heading with Starting five and included all players supplied by the current roster in the depth chart, including those outside the projected rotation. Checked the Welcome slide on port 8771 with the copied Denver save; slideshow and onboarding tests passed (16 tests). Historical outlook snapshots still contain their original rotation data.
 - Batch 14: Added a keyboard-accessible information blurb explaining the tax payout share and the most recent payout or bill. Checked its open popover on the copied Denver save on port 8771; slideshow and onboarding tests passed (16 tests).
+- Batch 17: Made prospect headshots bottom-aligned and scale to fill each row, including taller rows with wrapped names. Checked the prospect slide with the copied Denver save on port 8771; slideshow and onboarding tests passed (16 tests).
 - Batch 16: Replaced the damaged Ohio State logo and straight white-band workaround with an intact curved-wordmark SVG (Wikimedia Commons, Buckeyes logo.svg). Checked the prospect slide with the copied Denver save on port 8771; slideshow and onboarding tests passed (16 tests).
 - Batch 15: Made Prospect Watch fill its panel and compacted rows at shorter window heights so all ten rows and the legend fit. Checked at 1333 × 808 and 1280 × 720 with the copied Denver save on port 8771; slideshow and onboarding tests passed (16 tests).
 
@@ -51,4 +52,4 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
 
 - Folder: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1202` (reused from the last round, so its name
   carries the old date).
-- Batch 16 verified; ratings plot and prospect projection calibration remain with the coordinator. The separate Denver inspection save includes a copied history database.
+- Batch 17 verified; ratings plot and prospect projection calibration remain with the coordinator. The separate Denver inspection save includes a copied history database.

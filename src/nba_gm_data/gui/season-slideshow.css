@@ -144,12 +144,14 @@
 #seasonSlideshow .ss-prospects .ss-table { width: 100% !important; }
 #seasonSlideshow .ss-prospects .ss-table td { padding-top: 1px; padding-bottom: 1px; }
 #seasonSlideshow .ss-prospects .ss-player { min-height: 34px; }
-#seasonSlideshow .ss-prospects .ss-headshot { height: 34px; }
+#seasonSlideshow .ss-prospects .ss-prospect-name { position: relative; }
+#seasonSlideshow .ss-prospects .ss-prospect-name .ss-player { padding-left: 60px; align-items: center; }
+#seasonSlideshow .ss-prospects .ss-prospect-name .ss-headshot { position: absolute; left: 6px; top: 0; bottom: 0; height: auto; }
+#seasonSlideshow .ss-prospects .ss-prospect-name .ss-headshot img { object-fit: cover; }
 @media (max-height: 760px) {
   #seasonSlideshow .ss-card[data-slide="prospects"] .ss-content { padding-top: 8px; }
   #seasonSlideshow .ss-prospects .ss-table td { padding-top: 0; padding-bottom: 0; }
   #seasonSlideshow .ss-prospects .ss-player { min-height: 27px; }
-  #seasonSlideshow .ss-prospects .ss-headshot { height: 27px; }
   #seasonSlideshow .ss-prospects .ss-range-legend { padding-top: 2px; }
 }
 #seasonSlideshow .ss-prospects .ss-table th { white-space: normal; overflow-wrap: normal; }
