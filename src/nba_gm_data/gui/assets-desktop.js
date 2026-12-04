@@ -147,7 +147,8 @@ function draftAssetGlyph(pick, compact=false, inert=false, extended=false) {
   const rawCondition=String(pick.condition_summary || pick.protection_summary || pick.protections || (isSwap ? pick.label : '') || '').trim();
   const condition=/^[A-Z]{2,4}$/.test(rawCondition) || /^unprotected[.\s]*$/i.test(rawCondition) ? '' : rawCondition;
   const title=pick.label || `${pick.season || ''} R${pick.round || ''}`;
-  const tooltip=(condition && !title.toLowerCase().includes(condition.toLowerCase()) ? `${title}; ${condition}` : title).replace(/;?\s*unprotected(?:[.;]\s*no additional conditions\.?)?/ig,'').trim();
+  const tooltip=(condition && !title.toLowerCase().includes(condition.toLowerCase()) ? `${title}; ${condition}` : title).replace(/;?\s*unprotected(?:[.;]\s*no additional conditions\.?)?/ig,'')
+    .replace(/(?: \(own pick\))?; \d{4} R\d:\n/,'\n').trim();   // the conditions below already say whose pick it is
   const owner=pick.current_owner_team_abbrev || String(pick.current_owner_team_id || '').replace(/^team_/,'').toUpperCase();
   const iconOwners=isSwap ? presentation.pair_icon_owners && Object.keys(presentation.pair_icon_owners).length ? presentation.pair_icon_owners : presentation.team_owners || {} : {[pickTeamAbbrev(pick)]:owner};
   const viewedTeam=teamLabel(state.data.dashboard?.team || state.dashboardTeam || userTeam());
