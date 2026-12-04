@@ -423,6 +423,8 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 .ss-cap-table td { padding: 4px 12px; border-bottom: 1px solid #d5dde3; background: none; }
 .ss-cap-table td.ss-cap-label { text-align: left; font-weight: var(--gm-weight-regular); color: #3e4d59; text-transform: none; }
 .ss-cap-table td.ss-cap-value { text-align: right; font-weight: var(--gm-weight-bold); color: #17212a; font-variant-numeric: tabular-nums; }
+#seasonSlideshow .ss-cap-table td.ss-cap-label:has(.ss-payout-info) { overflow: visible !important; }
+.ss-payout-info .ss-info-tip { top: auto; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); max-width: min(310px, 70vw); }
 .ss-cap-table tr:nth-child(even) { background: #f1f4f7; }
 .ss-cap-table tr:hover { background: #e3ebf2; }
 .ss-tile[data-ss-tile-player] { cursor: pointer; }

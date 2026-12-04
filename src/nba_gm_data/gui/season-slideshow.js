@@ -407,6 +407,7 @@
       const figures = [["Payroll", money(cap.payroll_millions)], ["Tax line", money(cap.tax_line_millions)],
                        room(cap.tax_space_millions, "Room under the tax", "Over the tax by"),
                        room(cap.hard_cap_space_millions, "Hard cap room", "Over the hard cap by"), ["Tax payout share", payoutText]];
+      const payoutHelp = "Half of the luxury tax collected is shared equally by teams that finished under the tax line. Payouts are paid the following July. This shows your team's most recent recorded payout or tax bill.";
       const radarAxes = slide.radar || [];
       const bySide = ["offense", "defense"].map((side) => radarAxes.filter((a) => a.side === side));
       const radars = !radarAxes.length ? `<p class="ss-empty">—</p>`
@@ -416,7 +417,7 @@
       return `<div class="ss-profile">
           <section class="ss-panel ss-panel-radar is-centred-title">${panelTitle("Strengths")}${radars}</section>
           <section class="ss-panel ss-panel-payroll is-centred-title">${panelTitle("Payroll")}<div class="ss-payroll-block"><div class="ss-payroll">${chart}</div>
-            <table class="ss-cap-table"><tbody>${figures.map(([label, value]) => `<tr><td class="ss-cap-label">${esc(label)}</td><td class="ss-cap-value">${value}</td></tr>`).join("")}</tbody></table></div></section>
+            <table class="ss-cap-table"><tbody>${figures.map(([label, value]) => `<tr><td class="ss-cap-label">${esc(label)}${label === "Tax payout share" ? ` <span class="ss-info ss-payout-info"><i class="g-info" tabindex="0" aria-label="${attr(payoutHelp)}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(payoutHelp)}</span></span>` : ""}</td><td class="ss-cap-value">${value}</td></tr>`).join("")}</tbody></table></div></section>
         </div>`;
     },
     // Contracts to watch: bar charts, not salary tables. Every contract reads "$X × N" (UI style guide).
