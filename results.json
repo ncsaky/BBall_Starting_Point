@@ -1,0 +1,120 @@
+{
+ "sha": "9ff4477ea6d903d034ca219db64b121b650551d7",
+ "ref": "ci/round5",
+ "run_id": "47276119991",
+ "passed": false,
+ "finished_at": 1796363893,
+ "python_tests": {
+  "ran": 3519,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 86
+ },
+ "browser_files": 86,
+ "browser_failed": 1,
+ "missing_results": [],
+ "crashed": [],
+ "import_errors": [],
+ "import_skips": [
+  "tests.test_macos_architectures: Requires the packaging build environment"
+ ],
+ "skip_reasons": {
+  "local-only file not in this checkout: output/action-choice-consistency-2026-11-14/reference/targeted-input-overlay.json": 24,
+  "local-only file not in this checkout: output/settlement-materialization-pass/inputs/canonical.json.gz, output/settlement-materialization-pass/inputs/settlement-0.json.gz, output/settlement-materialization-pass/inputs/settlement-1.json.gz, output/settlement-materialization-pass/inputs/settlement-2.json.gz, output/settlement-materialization-pass/inputs/settlement-3.json.gz, output/settlement-materialization-pass/inputs/settlement-4.json.gz": 10,
+  "needs review: contract/roster-dependent fixture no longer has the assumed eligible player (board Curry contract now through 2028-29); needs controlled contract fixture": 6,
+  "needs review: frozen reference predates d7880ec scoring-efficiency change; with assists/fouls/rebounds/steals neutralized it still differs in scores, possessions, fga/fgm/fta/ftm, blocks, plus-minus, team rebounds (box-column neutralization already applied in the test, ready for a reference refresh)": 5,
+  "the workbench Boston save is not here": 5,
+  "needs review: board T3: seeded trade slots and stale asset fixtures; needs forced valid trade slot/current assets": 4,
+  "retired experimental engine: reference snapshot missing (deleted 2026-11-21, never in git): mixed-pop-validation-2026-11-16": 4,
+  "local-only file not in this checkout: output/player-input-pilot-2026-11-14/verified/initial-readiness-completion-layer.json": 3,
+  "local-only file not in this checkout: output/pilot-response-calibration-2026-11-14/reference/hashes.json, output/pilot-response-calibration-2026-11-14/reference/creation_passing.py.reference, output/pilot-response-calibration-2026-11-14/reference/offense_response.py.reference, output/pilot-response-calibration-2026-11-14/reference/interior_defense.py.reference, output/pilot-response-calibration-2026-11-14/reference/screen_navigation.py.reference, output/pilot-response-calibration-2026-11-14/reference/shot_geometry.py.reference, output/pilot-response-calibration-2026-11-14/reference/interior_game.py.reference, output/pilot-response-calibration-2026-11-14/reference/sim.py.reference": 2,
+  "retired experimental engine: reference snapshot missing (deleted 2026-11-21, never in git): mixed-pop-validation-2026-11-16, expanded-cohort-action-performance-2026-11-15": 2,
+  "retired experimental engine: reference snapshot missing (deleted 2026-11-21, never in git): expanded-cohort-action-performance-2026-11-15": 2,
+  "needs review: board T3: SAC owns no second-round picks; needs explicit owned-pick fixture": 2,
+  "old ratings only: they undervalue Luka (on-court 72) and keep Giannis just under the superstar ramp (100.4 vs 105). The new-ratings version is tests/test_star_market_value.py (2026-11-17)": 2,
+  "local-only file not in this checkout: data/research/bbi/captures/fanspo_tools/lebron/lebron_separate-seasons_raw_all-2010-2026.csv": 2,
+  "local Barttorvik tables not available": 1,
+  "needs review: data/canonical/universe_2026_27_offseason.json(+sqlite) is stale vs a fresh build_universe (BUG-B heights/source ids, 689933a prospect ranks, health tags, Lillard contract); regenerate after BUG-B, then unskip. Left skipped because regenerating shared canonical data while the output/t2b fixture builder runs is unsafe": 1,
+  "/home/runner/work/BBall_Starting_Point/BBall_Starting_Point/output/transaction-realism-audit fixtures are missing; regenerate the transaction-realism audit": 1,
+  "local-only file not in this checkout: output/offense-interior-interaction-2026-11-13/interior_game.py.reference": 1,
+  "local-only file not in this checkout (none of): data/canonical/injury_player_evidence_v4.json, data/canonical/injury_player_evidence_v3.json, data/canonical/injury_player_evidence_v2.json": 1,
+  "needs review: builder subprocess exceeds 45 seconds under current evidence/load; preserve determinism assertion and timeout pending isolated fixture design": 1,
+  "needs review: checked-in artifact includes BBI overlay but fixture builds without it; align evidence snapshot before byte comparison": 1,
+  "local-only file not in this checkout: output/defensive-scale-comparison-2026-11-10/canonical-before.json.gz": 1,
+  "needs review: mock removes upstream roster alignment required by five-player calibration; Cedric Coward baseline guard rejects fixture": 1,
+  "no player on this roster whose extension limit is far below his market value": 1,
+  "shot chart or Basketball Index data not present": 1,
+  "local-only file not in this checkout: output/player-input-pilot-2026-11-14/cost-audit/pre-optimization-source.json, output/player-input-pilot-2026-11-14/cost-audit/screen_navigation.pre-optimization.py": 1,
+  "needs review: board T3: selected expiring player was already cut; needs guaranteed rostered fixture": 1
+ },
+ "failed": [
+  {
+   "test": "FAIL: trade_builder_steps.test.cjs",
+   "traceback": "not ok 7 - the ratings come from the game; nothing it cannot forecast is shown\n  ---\n  duration_ms: 2.913205\n  type: 'test'\n  location: '/home/runner/work/BBall_Starting_Point/BBall_Starting_Point/tests/trade_builder_steps.test.cjs:74:1'\n  failureType: 'testCodeFailure'\n  error: 'the copy drops the caches that index the real rosters'\n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected:\n  actual: |-\n    def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:\n        \"\"\"Display only (the trade room's \"what it does\" page): the trading teams' ratings and league ranks before and\n        after the proposed player moves.\n    \n        Runs team_identity_report (the numbers Team > Identity shows) on the league as it is, then on a copy in which\n        each traded player wears his new team. Nothing is saved or changed. Picks do not move these ratings. Coaching,\n        chemistry and morale are not re-simulated: the after column is the same arithmetic over the new roster and the\n        minutes the coach's projection gives it.\"\"\"\n        save = ensure_league_save_defaults(load_save(save_path), canonical)\n        active = canonical_with_save(canonical, save)\n        teams_by_id = {team[\"id\"]: team for team in active.get(\"teams\", [])}\n        players_by_id = {player.get(\"id\"): player for player in active.get(\"players\", [])}\n        moves: dict[str, str] = {}\n        involved: list[str] = []\n    \n        def note(team_id: str | None) -> None:\n            if team_id in teams_by_id and team_id not in involved:\n                involved.append(team_id)\n    \n        for query in payload.get(\"teams\") or []:\n            note(resolve_team(active, str(query))[\"id\"])\n        for leg in payload.get(\"moves\") or []:\n            destination = resolve_team(active, str(leg.get(\"to_team\")))[\"id\"]\n            note(destination)\n            for player_id in leg.get(\"player_ids\") or []:\n                player = players_by_id.get(str(player_id))\n                if player is None or player.get(\"team_id\") == destination:\n                    continue\n                note(player.get(\"team_id\"))\n                moves[str(player_id)] = destination\n        before = team_identity_report(active, save)\n        after = before\n        hypothetical = active\n        if moves:\n            # A fresh league view: the internal caches (keys starting with \"_\") index the real rosters.\n            # The ratings model stays: the team ratings before and after must come from the same player ratings.\n            from .ratings_model import MODEL_KEY\n            hypothetical = {key: value for key, value in active.items() if key == MODEL_KEY or not str(key).startswith(\"_\")}\n            hypothetical[\"players\"] = [\n                {**player, \"team_id\": moves[player[\"id\"]]} if player.get(\"id\") in moves else player\n                for player in active.get(\"players\", [])\n            ]\n            after = team_identity_report(hypothetical, save)\n    \n        def minutes(team_id: str) -> list[dict[str, Any]]:\n            # The coach's projected minutes (the ones the ratings above are weighted by), now and with the new roster.\n            now = team_rotation_projection(active, save, team_id, integer=False)\n            then = team_rotation_projection(hypothetical, save, team_id, integer=False) if moves else now\n            rows = []"
+  }
+ ],
+ "wall_seconds": 782,
+ "billed_minutes": 70,
+ "jobs": [
+  {
+   "name": "browser tests",
+   "starts_at": 0,
+   "seconds": 31,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 4",
+   "starts_at": 0,
+   "seconds": 365,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 7",
+   "starts_at": 0,
+   "seconds": 291,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 6",
+   "starts_at": 0,
+   "seconds": 441,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 5",
+   "starts_at": 0,
+   "seconds": 508,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 2",
+   "starts_at": 1,
+   "seconds": 693,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 1",
+   "starts_at": 0,
+   "seconds": 782,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 8",
+   "starts_at": 1,
+   "seconds": 436,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 3",
+   "starts_at": 1,
+   "seconds": 355,
+   "conclusion": "success"
+  },
+  {
+   "name": "results",
+   "starts_at": 784,
+   "seconds": null,
+   "conclusion": null
+  }
+ ]
+}
