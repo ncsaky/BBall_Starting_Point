@@ -414,3 +414,19 @@ test('The draft room (three states) and Free Agency are full-size step screens',
   assert.ok(agency.full);
   assert.deepEqual(Array.from(cardsOf(agency), (node) => node.id), ['phase-free_agency-market', 'phase-free_agency-wire']);
 });
+
+test('year strip places available deadlines in their calendar segments', () => {
+  const progress = loadProgress(baseSave(), {dates: {
+    roster_deadline: '2026-10-20', rookie_extension_deadline: '2026-10-20',
+    rookie_option_deadline: '2026-11-02', decisions_deadline: '2027-06-29',
+    qualifying_offer_withdrawal: '2027-07-13', qualifying_offers_expire: '2027-10-01',
+  }});
+  const markup = progress.yearMarkup();
+  const segments = [...markup.matchAll(/<li\b[\s\S]*?<\/li>/g)].map((m) => m[0]);
+  assert.match(segments[0], /Opening roster deadline · Rookie extension deadline · Oct 20/);
+  assert.match(segments[1], /Rookie option deadline · Nov 2/);
+  assert.match(segments[1], /Trade deadline · Feb 5/);
+  assert.match(segments[3], /Options and qualifying offers deadline · Jun 29/);
+  assert.match(segments[4], /Qualifying offer withdrawal deadline · Jul 13/);
+  assert.doesNotMatch(markup, /Qualifying offers expire/, 'next year is outside the strip');
+});

@@ -362,13 +362,52 @@
       return {days, through};
     });
   }
+  // Only show dates supplied by the save's calendar, grouped when deadlines share a day.
+  function yearDeadlines(c, spans) {
+    const dates = c.dates || {};
+    const entries = [
+      ["Trade deadline", c.deadline],
+      ["Opening roster deadline", dates.roster_deadline],
+      ["Rookie extension deadline", dates.rookie_extension_deadline],
+      ["Rookie option deadline", dates.rookie_option_deadline],
+      ["Options and qualifying offers deadline", dates.decisions_deadline],
+      ["Qualifying offer withdrawal deadline", dates.qualifying_offer_withdrawal],
+      ["Qualifying offers expire", dates.qualifying_offers_expire],
+    ];
+    const today = new Date(`${c.today}T00:00:00Z`);
+    if (!Number.isFinite(today.getTime())) return [];
+    const year = today.getUTCFullYear() - (today.getUTCMonth() < 9 ? 1 : 0);
+    const start = onYear(YEAR_STARTS[0], year), end = onYear(YEAR_STARTS[0], year + 1);
+    const groups = new Map();
+    for (const [label, value] of entries) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) continue;
+      const when = Date.parse(`${value}T00:00:00Z`);
+      if (!Number.isFinite(when) || when < start || when >= end) continue;
+      let index = YEAR_STARTS.length - 1;
+      for (let i = 0; i < YEAR_STARTS.length - 1; i++) {
+        const a = onYear(YEAR_STARTS[i], i === 0 ? year : (YEAR_STARTS[i] < YEAR_STARTS[0] ? year + 1 : year));
+        const b = a + spans[i].days * DAY;
+        if (when >= a && when < b) { index = i; break; }
+      }
+      const begins = onYear(YEAR_STARTS[index], YEAR_STARTS[index] < YEAR_STARTS[0] ? year + 1 : year);
+      const position = Math.max(1, Math.min(99, (when - begins) / (spans[index].days * DAY) * 100));
+      const key = `${index}:${value}`;
+      if (!groups.has(key)) groups.set(key, {index, position, date: value, labels: []});
+      groups.get(key).labels.push(label);
+    }
+    return [...groups.values()];
+  }
   function yearMarkup(className = "progress-year") {
     const c = context();
     if (!c) return "";
-    const step = heading(c).step, spans = yearSpans(c.today);
+    const step = heading(c).step, spans = yearSpans(c.today), deadlines = yearDeadlines(c, spans);
     return `<ol class="${className}" aria-label="The year">${YEAR.map((name, index) => {
       const fill = index < step ? 1 : index > step ? 0 : Math.max(.04, Math.min(1, spans[index].through));
-      return `<li class="${index === step ? "is-now" : index < step ? "is-past" : ""}" style="flex-grow:${spans[index].days}"${index === step ? ' aria-current="step"' : ""}><i><u style="width:${(fill * 100).toFixed(1)}%"></u></i><b>${esc(name)}</b></li>`;
+      const marks = deadlines.filter((mark) => mark.index === index).map((mark) => {
+        const label = `${mark.labels.join(" · ")} · ${day(mark.date)}`;
+        return `<span class="progress-deadline" tabindex="0" aria-label="${esc(label)}" data-tip="${esc(label)}" style="left:${mark.position.toFixed(1)}%"></span>`;
+      }).join("");
+      return `<li class="${index === step ? "is-now" : index < step ? "is-past" : ""}" style="flex-grow:${spans[index].days}"${index === step ? ' aria-current="step"' : ""}><i><u style="width:${(fill * 100).toFixed(1)}%"></u></i>${marks}<b>${esc(name)}</b></li>`;
     }).join("")}</ol>`;
   }
 

@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 3 2026 (UI-PLAYTEST-1203)
 
-Progress: 4/4 - prospect row heights verified; waiting for the next notes
+Progress: 4/4 - available deadline markers verified; waiting for the next notes
 
 Owner: Codex, branch `codex/ui-playtest-1203`, cut from `main` on Dec 3 (real-time clock included). The coordinator
 (Claude Code) reviews and merges. The last round is merged; its log is `ui-playtest-1202.md`.
@@ -39,6 +39,7 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
 - Batch 12: Put the prospect watch table in the same glass panel used for other slideshow tables, keeping its graph legend visible below. Checked the slide with the copied Denver save on port 8771; slideshow and onboarding tests passed (15 tests).
 - Batch 13: Replaced the team logo heading with Starting five and included all players supplied by the current roster in the depth chart, including those outside the projected rotation. Checked the Welcome slide on port 8771 with the copied Denver save; slideshow and onboarding tests passed (16 tests). Historical outlook snapshots still contain their original rotation data.
 - Batch 14: Added a keyboard-accessible information blurb explaining the tax payout share and the most recent payout or bill. Checked its open popover on the copied Denver save on port 8771; slideshow and onboarding tests passed (16 tests).
+- Batch 19: Added dated, keyboard-focusable deadline marks to the year bar, grouping deadlines on the same date. Marks use the available trade deadline and offseason calendar; the latter is only present when the game has loaded its checklist. Checked the trade mark with the copied Denver save on port 8771 and tested date placement with the sidebar tests (28 passed).
 - Batch 18: Widened the prospect name column and kept prospect and school names on one line so table rows stay even. Checked all ten rows and the full table with the copied Denver save on port 8771; slideshow and onboarding tests passed (16 tests).
 - Batch 17: Made prospect headshots bottom-aligned and scale to fill each row, including taller rows with wrapped names. Checked the prospect slide with the copied Denver save on port 8771; slideshow and onboarding tests passed (16 tests).
 - Batch 16: Replaced the damaged Ohio State logo and straight white-band workaround with an intact curved-wordmark SVG (Wikimedia Commons, Buckeyes logo.svg). Checked the prospect slide with the copied Denver save on port 8771; slideshow and onboarding tests passed (16 tests).
@@ -49,8 +50,10 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
 - Batch 6: User also requested the old vertical overall-ratings plot and elite/starter/below-average bands. The earlier work in `BBall_codex_ratings_onboarding/docs/agents/tasks/ratings-onboarding-design.md` was a design study, not a shipped slide. It calls for a save-specific league-wide roster and role sample with correct displayed ratings, including two-way players, and dated replay data; this needs data/snapshot work beyond this UI-only round. No ratings plot or invented role cutoffs were added.
 - Batch 15: User questioned prospect ceilings above 100 and unusually high expected peaks. The UI uses the existing scout projection, which converts estimates to the uncapped overall display scale; the plausibility and calibration of those estimates needs a separate model review. No engine or ratings change made.
 
+- Batch 19: The dashboard does not always provide the offseason calendar, so its deadline marks cannot always be shown throughout the year. A consistently available year-wide calendar needs coordinator review; no engine or API changes made.
+
 ## Resume state
 
 - Folder: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1202` (reused from the last round, so its name
   carries the old date).
-- Batch 18 verified; ratings plot and prospect projection calibration remain with the coordinator. The separate Denver inspection save includes a copied history database.
+- Batch 19 verified; ratings plot and prospect projection calibration remain with the coordinator. The separate Denver inspection save includes a copied history database.
