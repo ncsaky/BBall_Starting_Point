@@ -144,6 +144,17 @@ img.season-prospect-college-logo[src$="/ohio-state.png"] { background: linear-gr
 .ss-table tr.ss-user td { background: var(--house-row-active, #cfe1f1); font-weight: var(--gm-weight-bold); }
 .ss-prospects tr:has([data-ss-prospect]) { cursor: pointer; }
 #seasonSlideshow .ss-prospects > .ss-boxed { padding-top: 0 !important; padding-bottom: 0 !important; }
+#seasonSlideshow .ss-prospects .ss-table { width: 100% !important; }
+#seasonSlideshow .ss-prospects .ss-table td { padding-top: 1px; padding-bottom: 1px; }
+#seasonSlideshow .ss-prospects .ss-player { min-height: 34px; }
+#seasonSlideshow .ss-prospects .ss-headshot { height: 34px; }
+@media (max-height: 760px) {
+  #seasonSlideshow .ss-card[data-slide="prospects"] .ss-content { padding-top: 8px; }
+  #seasonSlideshow .ss-prospects .ss-table td { padding-top: 0; padding-bottom: 0; }
+  #seasonSlideshow .ss-prospects .ss-player { min-height: 27px; }
+  #seasonSlideshow .ss-prospects .ss-headshot { height: 27px; }
+  #seasonSlideshow .ss-prospects .ss-range-legend { padding-top: 2px; }
+}
 #seasonSlideshow .ss-prospects .ss-table th { white-space: normal; overflow-wrap: normal; }
 #seasonSlideshow .ss-prospects .ss-table td.ss-prospect-name { white-space: normal; }
 #seasonSlideshow .ss-prospects .ss-table td.ss-prospect-school { white-space: normal; overflow-wrap: anywhere; }
