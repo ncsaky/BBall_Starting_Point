@@ -9,8 +9,7 @@ from unittest.mock import patch
 from nba_gm_data import draft as D
 from nba_gm_data import draft_scouting as S
 from nba_gm_data.app_actions import load_app_canonical
-from nba_gm_data.prospect_cards import prospect_rating_projection
-from nba_gm_data.save import presentation_rating_value
+from nba_gm_data.prospect_cards import career_growth, prospect_rating_projection
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,8 +41,9 @@ class DraftBoardTests(unittest.TestCase):
         prospect = next(p for p in self.canonical["draft_prospects"] if p.get("scouting_prior"))
         report = S.report_for(self.canonical, prospect, self.team["id"])
         projection = prospect_rating_projection(self.canonical, prospect, report, 100)
-        self.assertEqual(projection["potential"], presentation_rating_value(report["estimated_potential"]["mid"]))
-        self.assertNotEqual(projection["potential"], presentation_rating_value(prospect["potential"]))
+        peak = lambda potential: round(projection["now"] + career_growth("average", potential, prospect["age"]), 1)
+        self.assertEqual(projection["potential"], peak(report["estimated_potential"]["mid"]))
+        self.assertNotEqual(projection["potential"], peak(prospect["potential"]))
 
     def test_scouts_board_is_talent_only(self):
         # Changing a team's phase and needs changes its GM's order, never its scouts' board.

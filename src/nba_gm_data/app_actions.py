@@ -2142,7 +2142,10 @@ def prospect_card_payload(canonical: dict[str, Any], save_path: Path, prospect_i
         season, logs = college_production(prospect)
         career = [season]
     upside_unlocked = float(scout.get('scouted_pct') or 0) >= 100
-    from .save import positional_rating_reference
+    from .save import display_rating_to_summary, positional_rating_reference
+    # The same growth meter as a signed player's card: 22 points of growth on the AI's overall scale fill it.
+    growth = (display_rating_to_summary(active, 'overall', scout.get('potential') or 0)
+              - display_rating_to_summary(active, 'overall', scout.get('now') or 0))
     reference, reference_label = positional_rating_reference(active, prospect.get('position'))
     return {
         'rating_league_averages': reference, 'rating_average_label': reference_label,
@@ -2153,7 +2156,7 @@ def prospect_card_payload(canonical: dict[str, Any], save_path: Path, prospect_i
         'source_team': prospect.get('source_team'), 'overall': scout.get('now'),
         'ratings': visible['ratings'], 'scouting_coverage': scout.get('scouted_pct', 0),
         'upside_unlocked': upside_unlocked,
-        'upside_remaining': round(max(0, min(5, (scout.get('potential', 0) - scout.get('now', 0)) / 5)), 1) if upside_unlocked else None,
+        'upside_remaining': round(max(0, min(5, growth / 22 * 5)), 1) if upside_unlocked else None,
         'board_rank': boards.get('consensus_rank') or prospect.get('rank'),
         'rank_range': ({'low': boards['consensus_middle'][0], 'high': boards['consensus_middle'][1]} if boards else prospect.get('rank_range') or {}),
         'draft_boards': boards,

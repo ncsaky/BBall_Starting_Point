@@ -18,9 +18,10 @@ import json
 import math
 import os
 import pickle
+import threading
 import zlib
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from .trait_adapter import FittedAdapter, derive_traits, fit_adapter, trait_input_weights
 
@@ -788,6 +789,27 @@ def _install_generated_players(canonical: dict[str, Any], baseline: Mapping[str,
         model["generated"][pid] = key
         added.append(pid)
     return added
+
+
+_PROSPECT_LOCK = threading.Lock()     # two careers may read the same class at once
+
+
+def estimate_prospect(canonical: Mapping[str, Any], context: dict[str, Any], read: Callable[[], Any]) -> Any:
+    """``read()`` with the single unsigned prospect in ``context`` rated on 94 inputs, the way a signed rookie is.
+
+    His record must say source_kind "generated_prospect": his estimate is then the typical player of his definition,
+    without the one-of-a-kind detail a rookie gets when he signs, which no scout can see. Nothing is kept: the league's
+    store of made-up players never drops a record, and scouts' reads of a class change every month."""
+    model = canonical[MODEL_KEY]
+    context[MODEL_KEY] = {**model, "input_deltas": {}, "generated": {}}
+    with _PROSPECT_LOCK:
+        added = _install_generated_players(context, _trait_values(context), {})
+        try:
+            _rederive(context, added)
+            return read()
+        finally:
+            for pid, key in context[MODEL_KEY]["generated"].items():
+                dict.pop(_GENERATED_CACHE, (pid, key), None)
 
 
 def _rebase_offensive_profile_anchors(canonical: dict[str, Any], derived: Mapping[str, Mapping[str, float]]) -> None:

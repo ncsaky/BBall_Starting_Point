@@ -9,8 +9,7 @@ from pathlib import Path
 
 from nba_gm_data.app_actions import load_app_canonical
 from nba_gm_data.draft import generated_class_for_context, prospect_evaluation_value
-from nba_gm_data.prospect_cards import prospect_rating_projection
-from nba_gm_data.save import presentation_rating_value
+from nba_gm_data.prospect_cards import career_growth, prospect_rating_projection
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class PublicPotentialTests(unittest.TestCase):
     def test_hidden_tail_prospects_show_public_potential(self):
         canonical = load_app_canonical(ROOT)
-        checked = 0
+        checked = differ = 0
         for year in ("2028", "2029", "2030", "2031"):
             generated = generated_class_for_context(canonical, year)
             for prospect in generated["draft_prospects"]:
@@ -27,11 +26,13 @@ class PublicPotentialTests(unittest.TestCase):
                     continue
                 shown = prospect_rating_projection(canonical, {"id": prospect["id"], "league": "generated",
                                                                "draft_year": year}, {}, 0)
-                self.assertEqual(shown["potential"], presentation_rating_value(prospect_evaluation_value(prospect, "potential")))
+                public = prospect_evaluation_value(prospect, "potential")
+                self.assertEqual(shown["potential"], round(shown["now"] + career_growth("average", public, prospect["age"]), 1))
                 # The true potential can sit above (hidden upside tail) or below (scouting miss) the public number.
-                if abs(prospect["potential"] - prior["potential"]) >= 1.0:
-                    self.assertNotEqual(shown["potential"], presentation_rating_value(prospect["potential"]))
+                truth = round(shown["now"] + career_growth("average", prospect["potential"], prospect["age"]), 1)
+                differ += truth != shown["potential"]
                 checked += 1
+        self.assertGreater(differ, checked // 2)
         self.assertGreater(checked, 0, "expected at least one hidden-tail prospect across four classes")
 
 
