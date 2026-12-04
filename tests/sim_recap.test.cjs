@@ -143,12 +143,12 @@ test('an injury notice and the stop message say who is hurt', () => {
   assert.equal(context.simStopMessage([{name: 'A'}, {name: 'B'}], '2026-11-05'), 'Stopped Nov 5: A and B are hurt.');
 });
 
-test('settings offer the recap switch and the three stop choices, starters by default', () => {
+test('settings offer the recap switch and the three stop choices, off by default', () => {
   const {context, state} = watch();
   const onOff = (attr, on) => `<span ${attr}="${on ? 'on' : 'off'}"></span>`;
   let html = context.simWatchSettingsRows(onOff);
   assert.match(html, /data-sim-recap-choice="on"/);
-  assert.match(html, /data-injury-stop-choice="starters" aria-pressed="true"/);
+  assert.match(html, /data-injury-stop-choice="off" aria-pressed="true"/);
   assert.match(html, /data-injury-stop-pick hidden/);
   state.home.game_settings = {injury_stop: 'chosen', injury_stop_player_ids: ['a', 'b']};
   html = context.simWatchSettingsRows(onOff);
@@ -171,7 +171,7 @@ test('progress updates move the offer count and show each new offer once', () =>
 });
 
 test('sim notices and the recap stay clickable while a sim holds the other controls', () => {
-  assert.match(app, /control\.closest\("#seasonSlideshow, #simNotices"\)/);
+  assert.match(app, /control\.closest\("#seasonSlideshow, #simNotices, \.day-clock"\)/);
   assert.match(read('index.html'), /sim-recap\.css[\s\S]*sim-recap\.js[\s\S]*app-sim-watch\.js/);
   const css = read('sim-recap.css');
   assert.match(css, /body\.season-slideshow-open \.sim-notices \{ display: none/);

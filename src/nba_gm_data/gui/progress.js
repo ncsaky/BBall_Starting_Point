@@ -138,7 +138,14 @@
         if (item.kind === "roster") {
           if (Number(pending.cutdowns || 0) > 0 || Number(pending.roster_minimum || 0) > 0) continue;   // already the red row
           add(item.status === "pending" ? "must" : item.status === "done" || item.count === item.target ? "done" : "open", "Opening roster", count, {page: "roster-moves"});
-        } else if (item.kind === "two_way_places") add(item.status === "done" ? "done" : "open", "Two-way places", count, {page: "roster-moves"});
+        } else if (item.kind === "two_way_places") {
+          // Both open the same screen: the two-way places are a line under the opening roster, not a row of their own.
+          const kind = item.status === "done" ? "done" : "open";
+          const roster = list.find((job) => job.label === "Opening roster");
+          if (!roster) { add(kind, "Two-way places", count, {page: "roster-moves"}); continue; }
+          roster.sub = {kind: item.status === "done" ? "done" : item.status === "pending" ? "must" : "warn", text: `Two-way places ${count}`.trim()};
+          if (roster.kind === "done" && kind === "open") roster.kind = "open";
+        }
         else if (item.kind === "rookie_option" || item.kind === "rookie_extension") {
           const group = rosterItems.filter(row => row.kind === item.kind);
           if (item !== group[0]) continue;
@@ -187,14 +194,14 @@
 
     // Open all year where the game allows it; shown as closed where it does not.
     const trading = c.legal.has("trades") || c.legal.has("draft_trades");
-    if (c.phase === "regular_season" && c.deadline && c.today <= c.deadline) {
-      if (c.today === c.deadline) add("warn", "Trade deadline", "today", {page: "trades"});
-    }
+    if (c.phase === "regular_season" && c.deadline && c.today === c.deadline) add("warn", "Trade deadline", "today", {page: "trades"});
     if (trading) add("open", "Trade offers", c.offers ? `${c.offers} waiting` : "none", c.offers ? {run: "offers"} : {page: "trades"});
     else add("shut", "Trades", c.phase === "regular_season" ? "closed after the deadline" : "closed");
-    if (c.legal.has("extensions") && c.dash.extension_window_open) add("open", "Extensions", "", {page: "contracts"});
+    if (c.legal.has("extensions") && c.dash.extension_window_open) {
+      const eligible = (typeof rosterRows === "function" ? rosterRows(c.dash) : []).filter((row) => row.extension_eligible).length;
+      add("open", "Extensions", eligible ? `${eligible} eligible` : "none", {page: "contracts"});
+    }
     else if (c.phase !== "fantasy_draft") add("shut", "Extensions", c.dates.league_year && c.today < c.dates.league_year && ["re_signing", "free_agency", "draft"].includes(c.phase) ? "closed for now" : "closed");
-    if (c.phase === "regular_season" && c.deadline && c.today < c.deadline) add("open", "Trade deadline", day(c.deadline), {page: "schedule"});
     if (["offseason", "training_camp"].includes(c.phase)) add("open", "Roster", rosterCount(c), {page: "roster"});
     // PLAYERS-AS-PEOPLE: players of yours who have said something (their mood word is on the roster).
     const speaking = Number(c.dash.locker_room_open || 0);
@@ -420,9 +427,10 @@
       const reachable = go.run || go.card || (go.page && pageAvailable(go.page));
       const attrs = !reachable ? "" : go.page ? ` data-pages-go="${esc(go.page)}"` : go.run ? ` data-progress-run="${esc(go.run)}"` : ` data-progress-card="${esc(go.card)}"`;
       const inner = `<i class="progress-dot" aria-hidden="true"></i><b>${esc(job.label)}</b><span>${esc(job.detail)}</span>${MARK[job.kind] ? `<span class="progress-sr">${MARK[job.kind]}</span>` : ""}${reachable ? `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` : "<em></em>"}`;
+      const second = job.sub ? `<small class="progress-sub is-${job.sub.kind}"><i aria-hidden="true"></i>${esc(job.sub.text)}${MARK[job.sub.kind] ? `<span class="progress-sr">${MARK[job.sub.kind]}</span>` : ""}</small>` : "";
       return reachable
-        ? `<button type="button" class="progress-job is-${job.kind}"${attrs}>${inner}</button>`
-        : `<div class="progress-job is-${job.kind}">${inner}</div>`;
+        ? `<button type="button" class="progress-job is-${job.kind}"${attrs}>${inner}${second}</button>`
+        : `<div class="progress-job is-${job.kind}">${inner}${second}</div>`;
     }).join("");
     return `<h3>To do</h3><div class="progress-todo">${rows}</div>`;
   }

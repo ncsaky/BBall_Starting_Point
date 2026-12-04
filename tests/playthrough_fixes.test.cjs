@@ -39,9 +39,9 @@ test('the footer is redrawn after a draft sim, old news says its year, and long 
   assert.match(full, /\.draft-ledger-row > div > strong \{[^}]*white-space: normal !important/);
 });
 
-test('Home: no leaders before a game is played, no "Full" at twelve players, a glass confirm box', () => {
+test('Home: no leaders section, no "Full" at twelve players, a glass confirm box', () => {
   const home = read('home-front.js');
-  assert.match(home, /if \(!top\.length \|\| !\(Number\(top\[0\]\.value\) > 0\)\) return "";/);
+  assert.doesNotMatch(home, /front-leaders/);
   assert.match(home, /roster >= 15 \? "Full" : "of 15 places"/);
   assert.match(read('card-pages.css'), /\.ask-confirm \{ background: var\(--gm-glass-popup\);/);
 });

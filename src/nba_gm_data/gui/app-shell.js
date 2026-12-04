@@ -16,6 +16,7 @@ function returnToSaveSelection() {
   clearSimNotices();
   window.SimRecap?.cancel();
   closeAllModals();
+  globalThis.SeasonSlideshow?.close();
   render();
 }
 

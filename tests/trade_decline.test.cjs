@@ -36,7 +36,7 @@ function fixture(view = 'dashboard', handler) {
       return handler ? handler(name,payload) : {status:'rejected',pending_offer_ids:['second'],offer_count:1};
     },
     refreshHome:async()=>{refreshes++;}, tradeOffersModalBody:offers=>offers.map(row=>row.proposal.id).join(','),
-    renderModal:()=>{modalRenders++;shell={scrollTop:0};}, renderOffers:()=>offerRenders++,
+    renderModal:()=>{modalRenders++;shell={scrollTop:0};}, redrawTradeOffers:()=>{modalRenders++;shell={scrollTop:0};}, renderOffers:()=>offerRenders++,
   };
   vm.createContext(context); vm.runInContext(responseCode,context);
   return {context, offers, calls, counts, refreshes:()=>refreshes, modalRenders:()=>modalRenders, offerRenders:()=>offerRenders, scroll:()=>shell.scrollTop};

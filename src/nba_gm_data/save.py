@@ -5896,7 +5896,7 @@ def ensure_game_settings(save: dict[str, Any]) -> dict[str, Any]:
     settings.setdefault("players_speak_up", True)
     # AFTER-SIM-RECAP: the recap after a week or longer, and the players whose injury stops a sim (sim_watch.py).
     settings.setdefault("sim_recap", True)
-    settings.setdefault("injury_stop", "starters")
+    settings.setdefault("injury_stop", "off")
     settings.setdefault("injury_stop_player_ids", [])
     # OWNER-JOB-REPUTATION: your owner's plan, the job-security meter and firing (Stage 2 saves; owner.py). On by default.
     settings.setdefault("owner_job", True)

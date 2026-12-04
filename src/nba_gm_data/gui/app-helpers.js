@@ -495,7 +495,7 @@ function setBusy(isBusy) {
   state.busy = isBusy;
   document.body.classList.toggle("busy", isBusy);
   for (const control of document.querySelectorAll("button, select, input, textarea")) {
-    if (control.closest("#seasonSlideshow, #simNotices")) continue;  // the slideshow and sim notices stay live
+    if (control.closest("#seasonSlideshow, #simNotices, .day-clock")) continue;  // the slideshow, sim notices and the clock stay live
     // A field being typed in keeps its focus when something refreshes behind it (the real-time clock's refreshes do).
     if (control === document.activeElement && control.matches('textarea, input:not([type=button]):not([type=submit]):not([type=checkbox]):not([type=radio]):not([type=range])')) continue;
     if (control.matches('[data-simulation-stop]')) {

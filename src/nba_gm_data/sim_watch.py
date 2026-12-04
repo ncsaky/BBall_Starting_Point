@@ -33,9 +33,9 @@ def starter_ids(save: dict[str, Any], players: Iterable[dict[str, Any]] = ()) ->
 
 
 def watched_player_ids(save: dict[str, Any], players: Iterable[dict[str, Any]] = ()) -> set[str]:
-    """The players whose injury stops a sim: the starters unless the user picked their own list or turned it off."""
+    """The players whose injury stops a sim: none unless the user picked the starters or their own list."""
     settings = save.get("game_settings") or {}
-    choice = settings.get("injury_stop") or "starters"
+    choice = settings.get("injury_stop") or "off"
     if choice == "off":
         return set()
     if choice == "chosen":

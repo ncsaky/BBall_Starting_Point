@@ -19,17 +19,12 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-score > b { font: inherit !important; }
 
 /* ---------- Your team, right now: last game, next game, form, the four moods, who is out. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-hero { flex: 0 0 auto; display: grid; grid-template-columns: auto auto minmax(0, 1fr); column-gap: var(--gm-space-5); align-items: start; padding: 0 0 var(--gm-space-4); border-bottom: 1px solid var(--gm-line); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-hero { flex: 0 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); column-gap: var(--gm-space-5); align-items: start; padding: 0 0 var(--gm-space-4); border-bottom: 1px solid var(--gm-line); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-game { display: grid !important; row-gap: var(--gm-space-1); padding: var(--gm-space-2) var(--gm-space-3) !important; margin-left: calc(var(--gm-space-3) * -1) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-game + .front-game { margin-left: 0 !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-score { display: flex; align-items: center; gap: var(--gm-space-2); font: var(--gm-weight-bold) var(--gm-size-page)/1.1 var(--gm-font); white-space: nowrap; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-score .front-logo { width: 30px; height: 30px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-versus { color: var(--gm-ink-2); white-space: nowrap; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-form { display: grid; row-gap: var(--gm-space-2); padding: var(--gm-space-2) 0; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-form > span { display: flex; gap: var(--gm-space-1); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-form i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--gm-radius-pill); font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); font-style: normal; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-form i.front-win { background: color-mix(in srgb, var(--gm-good) 22%, transparent); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-form i.front-loss { background: color-mix(in srgb, var(--gm-bad) 22%, transparent); }
 
 /* ---------- The three columns. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .8fr) minmax(0, 1.1fr); column-gap: var(--gm-space-6); }
@@ -91,17 +86,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-shop > em.front-hot { color: var(--gm-warn); font-weight: var(--gm-weight-bold); }
 
 /* Leaders: one line a stat: the leader with his face and number, the next two beside him. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leaders { flex: 0 0 auto; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leaders > .front-list { flex: 0 0 auto; --front-row: 40px; grid-template-rows: repeat(3, var(--front-row)); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leader { display: grid; grid-template-columns: 30px minmax(0, 1.5fr) minmax(0, 1fr); align-items: center; column-gap: var(--gm-space-2); white-space: nowrap; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leader > button { display: grid !important; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; column-gap: var(--gm-space-2); height: 100% !important; padding: 0 var(--gm-space-1) 0 0 !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leader .front-face { align-self: end; display: grid; place-items: end center; width: 36px; height: 36px; overflow: hidden; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leader .front-face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leader .front-face img.front-logo { width: 22px; height: 22px; object-fit: contain; align-self: center; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leader > button > b { white-space: normal; line-height: 1.15; text-align: left; font-weight: var(--gm-weight-semibold); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leader > button > i { font-style: normal; font-weight: var(--gm-weight-bold); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leader > span { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; color: var(--gm-ink-2); text-align: right; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leader > span > i { font-style: normal; }
 
 /* Fewer columns when the game has no table to show (before the season, in the playoffs). */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols[data-front-cols="2"] { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr); }
@@ -240,7 +224,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box { flex: 1 1 0; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-teams { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gm-space-3); padding-top: var(--gm-space-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-wait { padding: var(--gm-space-2) 0; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-team { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; --front-box-cols: minmax(0, 1fr) 26px 26px 26px 26px 24px 24px 22px 44px 40px 40px 34px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-team { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; --front-box-cols: minmax(0, 1fr) 30px 32px 32px 32px 30px 30px 28px 44px 40px 40px 34px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 var(--gm-space-2) 0 0; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-head > span { display: flex; align-items: center; gap: var(--gm-space-2); font: var(--gm-weight-bold) var(--gm-size-button)/1 var(--gm-font); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-head .front-logo { width: 24px; height: 24px; vertical-align: 0; }
@@ -262,15 +246,26 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-table { flex: 0 0 auto; }
 
 /* Leaders in a single row (three tiles) when the box score takes the first column. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leaders.is-row > .front-list { flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: auto; column-gap: var(--gm-space-3); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leaders.is-row .front-leader { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: var(--gm-space-1); align-content: start; padding: var(--gm-space-2) 0 0; box-shadow: none !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leaders.is-row .front-leader > button { display: grid !important; grid-template-columns: 28px minmax(0, 1fr); grid-template-rows: auto auto; align-items: end; column-gap: var(--gm-space-2); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leaders.is-row .front-leader > span { display: none; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leaders.is-row .front-leader > button > :is(.front-face, .front-logo) { grid-row: 1 / 3; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leaders.is-row .front-leader > button > b { grid-column: 2; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-leaders.is-row .front-leader > button > i { grid-column: 2; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-head > span > b { font-weight: var(--gm-weight-bold) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-standings { --front-row: 21px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-shop > b { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-expect { flex: 0 0 auto; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-expect > .front-list { flex: 0 0 auto; }
+
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-meters { display: inline-grid !important; justify-items: stretch; gap: var(--gm-space-1); height: auto !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-meter > b { margin-left: auto; }
+
+/* Last game headings sort their own table: plain text, a small white triangle beside the sorted one. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-cols > span > button { all: unset !important; display: block !important; width: 100% !important; cursor: pointer !important; text-align: inherit !important; white-space: nowrap !important; font: inherit !important; color: var(--gm-ink) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-cols > span > button:hover { background: var(--gm-glass-tile) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-cols > span > button:focus-visible { outline: 2px solid var(--gm-accent) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-cols > span[aria-sort] > button::after { content: "▼"; margin-left: 1px; font-size: calc(var(--gm-size-small) * .65); vertical-align: middle; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-cols > span[aria-sort="ascending"] > button::after { content: "▲"; }
+
+/* Your results as a sim plays: the newest on top, each sliding in. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-live { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-live-row { display: grid; grid-template-columns: 52px 24px minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--gm-space-2); flex: 0 0 auto; min-height: 32px; box-shadow: inset 0 -1px var(--gm-line-row); font-variant-numeric: tabular-nums; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-live-row:first-child { min-height: 56px; font: var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-live-row > small { white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-live-row > b.front-win { color: var(--gm-good); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-live-row > b.front-loss { color: var(--gm-bad); }

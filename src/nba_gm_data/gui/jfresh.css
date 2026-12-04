@@ -579,3 +579,27 @@ body.unified-terminal-ui th[aria-sort="ascending"] > .sort-label::after,
 body.unified-terminal-ui .photo-credits-table th[aria-sort="ascending"] > button::after { content: "▲"; margin-left: 4px; font-size: 7px; vertical-align: middle; color: #fff; }
 body.unified-terminal-ui th[aria-sort="descending"] > .sort-label::after,
 body.unified-terminal-ui .photo-credits-table th[aria-sort="descending"] > button::after { content: "▼"; margin-left: 4px; font-size: 7px; vertical-align: middle; color: #fff; }
+
+/* Contract salaries are coloured text only (no pill or fill): extension eligible, new deal, expiring. */
+html body.unified-terminal-ui #app .assets-contracts .linked-contracts .extension-eligible-contract {
+  background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important; padding: 0 !important; min-height: 0 !important;
+  font: inherit !important; color: #fff0a5 !important;
+}
+html body.unified-terminal-ui #app .assets-contracts .linked-contracts button.extension-eligible-contract { cursor: pointer; }
+html body.unified-terminal-ui #app .assets-contracts .linked-contracts button.extension-eligible-contract:hover { background: rgba(255, 255, 255, .12) !important; }
+html body.unified-terminal-ui #app .assets-contracts .linked-contracts .asset-contract-expiring { color: #ff9f5a !important; }
+html body.unified-terminal-ui #app .assets-contracts .asset-contract-key .is-expiring { background: #ff9f5a !important; }
+
+
+/* Four-year payroll: the season's cap figures under a slightly shorter chart. */
+html body.unified-terminal-ui #app .assets-payroll .assets-panel-body { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+html body.unified-terminal-ui #app .assets-payroll .salary-horizon-chart { flex: 1 1 0; min-height: 0; height: auto !important; }
+html body.unified-terminal-ui #app .assets-payroll .assets-cap-figures { flex: 0 0 auto; width: 100%; border-collapse: collapse; margin: 6px 0 0; }
+html body.unified-terminal-ui #app .assets-payroll .assets-cap-figures :is(th, td) {
+  height: auto !important; padding: 2px 8px !important; border: 0 !important; border-bottom: 1px solid var(--gm-line-row) !important;
+  background: transparent !important; color: var(--gm-ink) !important; font: var(--gm-weight-regular) 9px/1.4 var(--gm-font) !important;
+  text-transform: none !important; letter-spacing: 0 !important; white-space: nowrap; overflow: visible !important; text-overflow: clip !important;
+}
+html body.unified-terminal-ui #app .assets-payroll .assets-cap-figures th { text-align: left !important; color: var(--gm-ink-2) !important; }
+html body.unified-terminal-ui #app .assets-payroll .assets-cap-figures td { text-align: right !important; font-weight: var(--gm-weight-bold) !important; }

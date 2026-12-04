@@ -32,7 +32,9 @@ html[data-layout="pages"] .pages-sheet:has(> .day-clock) { grid-template-rows: a
   position: absolute; left: var(--gm-space-5); right: 22px; bottom: 0; height: 3px; border-radius: var(--gm-radius-pill);
   background: rgba(255, 255, 255, .14); overflow: hidden;
 }
-.day-clock .dc-bar u { display: block; height: 100%; background: var(--gm-accent); text-decoration: none; }
+.day-clock .dc-bar u { display: block; height: 100%; background: var(--gm-accent); text-decoration: none; transition: width .3s linear; }
+.day-clock .dc-game-slot { display: contents; }
+.day-clock [hidden] { display: none !important; }
 .day-clock[data-state="paused"] .dc-bar u, .day-clock[data-state="held"] .dc-bar u { background: var(--gm-ink-3); }
 @media (max-width: 720px) {
   .day-clock { gap: var(--gm-space-2); padding: var(--gm-space-2) 12px var(--gm-space-2) 14px; flex-wrap: wrap; }
@@ -43,3 +45,11 @@ html[data-layout="pages"] .pages-sheet:has(> .day-clock) { grid-template-rows: a
 .day-clock .dc-toggle[data-auto]:hover { background: rgba(255, 255, 255, .12); }
 /* The clock is the date: the sidebar's own one (the last finished day) steps aside while it shows. */
 body:has(.day-clock) .season-command-date > time { display: none !important; }
+
+/* Date over the time, centred in the row; the button beside them and tonight's game at the far end. */
+.day-clock { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); row-gap: 2px; }
+.day-clock .dc-day { grid-area: 1 / 2; justify-self: center; }
+.day-clock .dc-time { grid-area: 2 / 2; justify-self: center; min-width: 0; text-align: center; font-size: var(--gm-size-row); }
+.day-clock .dc-toggle { grid-area: 1 / 3 / span 2; justify-self: start; }
+.day-clock .dc-game { grid-area: 1 / 3 / span 2; justify-self: end; margin-left: 0; }
+.day-clock.is-floating { grid-template-columns: auto auto auto; }

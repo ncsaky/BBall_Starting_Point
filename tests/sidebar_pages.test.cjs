@@ -27,8 +27,9 @@ test('every card the board can float has a page', () => {
   const ids = [...`${block('CARDS')}${block('ASSET_CARDS')}`.matchAll(/\["([a-z-]+)", "/g)].map((match) => match[1]);
   assert.ok(ids.length >= 26, 'the board card lists were found');
   const {pages} = load();
-  // The four profile cards (radars, factors, weekly efficiency) are drawn inside the Profile page (team-profile.js).
-  const folded = new Set(['offense', 'defense', 'factors', 'efficiency']);
+  // The four profile cards (radars, factors, weekly efficiency) are drawn inside the Profile page (team-profile.js);
+  // the standings are a pop-up opened from Home.
+  const folded = new Set(['offense', 'defense', 'factors', 'efficiency', 'standings']);
   for (const id of ids) assert.ok(folded.has(id) || pages.PAGE_CARD_IDS.has(id), `${id} is on a page`);
   for (const id of ['phase-cutdown-decision', 'phase-set_roster-checklist', 'phase-playoffs-bracket', 'phase-draft-board', 'phase-free_agency-market', 'phase-fantasy_draft-board']) {
     assert.ok(pages.PAGE_CARD_IDS.has(id), `${id} is on a page`);
@@ -44,7 +45,7 @@ test('pages have unique ids, a sidebar group and a label', () => {
     assert.ok(page.label, page.id);
     assert.ok(page.layout || page.slideshow, page.id);
   }
-  for (const id of ['home', 'roster', 'contracts', 'trades', 'standings', 'schedule', 'outlook']) assert.ok(ids.includes(id), id);
+  for (const id of ['home', 'roster', 'contracts', 'trades', 'schedule', 'outlook']) assert.ok(ids.includes(id), id);
 });
 
 test('pages are the default layout and the choice is remembered', () => {
@@ -218,7 +219,7 @@ test('the sidebar carries the phase and the to-do list; Home lands first, and st
   assert.match(read('card-pages.js'), /const homeId = \(\) => visiblePages\(\)\.find\(page => page\.phaseHome/, 'Home lands on the phase tab while one is on');
   for (const id of ['roster', 'stats', 'development', 'staff', 'identity', 'profile']) assert.ok(tabs('team').includes(id), id);
   assert.deepEqual(tabs('office'), ['contracts', 'trades', 'scouting']);
-  for (const id of ['standings', 'news', 'awards', 'playoffs', 'playoff-stats']) assert.ok(tabs('league').includes(id), id);
+  for (const id of ['news', 'awards', 'playoffs', 'playoff-stats']) assert.ok(tabs('league').includes(id), id);
   const source = read('card-pages.js');
   assert.match(source, /progressEl\.className = "pages-progress";/);
   assert.match(source, /progressEl\.querySelector\("\.progress-rail"\)\.innerHTML = progress\(\)\.listMarkup\(/, 'the to-do list is in the sidebar, on every page');
@@ -339,9 +340,9 @@ test('the year strip runs across the top of the page: segments as long as their 
   assert.match(read('progress.js'), /index < step \? 1 : index > step \? 0 : Math\.max\(\.04, Math\.min\(1, spans\[index\]\.through\)\)/);
 });
 
-test('Standings, Schedule and Development are full-size tabs, each holding its one card', () => {
+test('Schedule and Development are full-size tabs, each holding its one card', () => {
   const {pages} = load();
-  for (const [id, card] of [['standings', 'standings'], ['schedule', 'week'], ['development', 'development']]) {
+  for (const [id, card] of [['schedule', 'week'], ['development', 'development']]) {
     const layout = pages.PAGES.find((page) => page.id === id).layout({available: () => true});
     assert.ok(layout.full, `${id} is laid out at real sizes`);
     assert.deepEqual(Array.from(cardsOf(layout), (node) => node.id), [card]);

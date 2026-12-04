@@ -256,9 +256,8 @@
       const shell = els.modalRoot?.querySelector(".modal-shell");
       const scrollTop = shell?.scrollTop || 0;
       state.modal.offers = offers;
-      state.modal.subtitle = `${count} active incoming offer${count === 1 ? "" : "s"}`;
       state.modal.body = g("tradeOffersModalBody") ? g("tradeOffersModalBody")(offers) : "";
-      g("renderModal")?.();
+      (g("redrawTradeOffers") || g("renderModal"))?.();
       const after = els.modalRoot?.querySelector(".modal-shell");
       if (after) after.scrollTop = scrollTop;
     } else if (state.view === "offers") {

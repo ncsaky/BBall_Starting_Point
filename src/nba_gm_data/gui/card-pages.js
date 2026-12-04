@@ -148,7 +148,6 @@
 
     // League. The playoff tabs are listed while the playoffs are on. The bracket gets a tab of its own (it is as wide
     // as the screen). Both playoff tables are wider than their board windows were: the page gives them their width.
-    {id: "standings", group: "league", label: "Standings", layout: () => ({full: {fits: [980, 580], roomy: [1500, 900]}, ...row(card("standings", {expanded: true, bare: true, fill: true}))})},
     // News: the league's feed as a page (news-page.js adds the headline list and the filters beside the posts).
     {id: "news", group: "league", label: "News", layout: () => ({full: {fits: [1180, 620], roomy: [1500, 900]}, ...row(card("league-wire", {expanded: true, bare: true, fill: true}))})},
     // Storylines: every thread the game is following, and the whole history of the one you pick (home-front.js).
@@ -850,6 +849,7 @@
       const group = groupOf(page);
       if (group && options.phaseContext != null) lastTab.set(tabKey(group), pageId);
       titleEl.textContent = groupLabel(group) || page.title || pageLabel(page);
+      titleEl.closest(".pages-head")?.classList.toggle("is-home", group === "home");
       renderTabs(page);
       renderControls(page);
       // Move the page's cards in (a card can sit on more than one page), in the form this page wants.

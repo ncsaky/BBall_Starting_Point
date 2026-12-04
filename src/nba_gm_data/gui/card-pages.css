@@ -443,3 +443,10 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-leag
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score-side.is-mine em { color: var(--gm-accent); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score > small { color: var(--gm-ink-2); font-size: var(--gm-size-small); font-weight: var(--gm-weight-bold); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-league-wire.is-scores .wire-score-day strong { color: var(--gm-ink); font-weight: var(--gm-weight-bold); }
+
+/* Home has no title: its tabs sit in the middle. */
+html[data-layout="pages"] .pages-head.is-home { justify-content: center; }
+html[data-layout="pages"] .pages-head.is-home > .pages-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html[data-layout="pages"] .pages-head.is-home > .pages-controls { margin-left: 0; }
+/* With the clock showing the date, the team name stands alone beside the logo: centre it on it. */
+html[data-layout="pages"] body:has(.day-clock) .pages-sidebar .season-command-club > span { grid-row: 1 / span 2; align-self: center; }

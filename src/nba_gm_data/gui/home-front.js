@@ -85,23 +85,8 @@
   // ---------- Your team, right now.
   function hero(st, league, mine) {
     const dash = st?.data?.statusDashboard || st?.data?.dashboard || {};
-    const me = league.find((row) => row.abbrev === mine);
-    const games = dash.last_games || [];
-    const last = games[0];
-    const next = (dash.next_games || [])[0];
-    const rival = (abbrev) => league.find((row) => row.abbrev === abbrevOf(abbrev));
-    const standing = (row) => (row ? `${row.wins}–${row.losses} · ${ordinal(row.seed)} in the ${esc(row.conference)}` : "");
-    const nextRow = next ? rival(next.opponent_team) : null;
-    const nextBlock = next ? `<button type="button" class="front-game" data-front-go="schedule">
-        <small>Next game · ${esc(shortDate(next.date))}</small>
-        <span class="front-score">${next.is_home ? "vs" : "at"} ${logoImg(next.opponent_team)}${esc(abbrevOf(next.opponent_team))}</span>
-        <span class="front-versus">${standing(nextRow)}</span>
-      </button>` : "";
-    const form = games.slice(0, 5).reverse();
-    const formBlock = form.length ? `<div class="front-form"><small>Last ${form.length}</small><span>${form.map((game) => `<i class="${game.result === "W" ? "front-win" : "front-loss"}" title="${esc(`${shortDate(game.date)}: ${game.result} ${game.points}–${game.opponent_points} ${game.is_home ? "vs" : "at"} ${abbrevOf(game.opponent_team_id)}`)}">${esc(game.result || "")}</i>`).join("")}</span></div>` : "";
-
     const strip = statusStrip(st, dash);
-    if (!offseason(st)) return `<header class="front-hero">${nextBlock}${formBlock}${strip}</header>`;
+    if (!offseason(st)) return `<header class="front-hero">${strip}</header>`;
     // From the lottery to camp there are no results to lead with: the payroll, the room under the lines and the
     // roster do (the same numbers Front Office > Contracts shows).
     const cap = dash.cap_summary || {};
@@ -115,7 +100,7 @@
     const open = Number(cap.ledger?.empty_roster_spots);
     // The game's open-spot figure counts places under the minimum of twelve, so none of those is not a full roster.
     if (roster) blocks.push(figure("Roster", `${roster} players`, !Number.isFinite(open) ? "" : open > 0 ? `${open} open spot${open === 1 ? "" : "s"}` : roster >= 15 ? "Full" : "of 15 places"));
-    return `<header class="front-hero is-offseason">${blocks.join("")}${nextBlock}${strip}</header>`;
+    return `<header class="front-hero is-offseason">${blocks.join("")}${strip}</header>`;
   }
 
   // No games are played from the lottery to training camp (progress.js knows the phases).
@@ -466,12 +451,27 @@
     return {flags, note: notes.join(", ")};
   }
   const gameKey = (st) => { const id = (st?.data?.statusDashboard?.last_games || [])[0]?.game_id; return id ? `${st.currentSave || ""}|${id}` : ""; };
+  // Each team's table keeps its own sort, points first until a heading is clicked.
+  const BOX_COLUMNS = [["Player", "player_name"], ["MIN", "minutes"], ["PTS", "points"], ["REB", "rebounds"], ["AST", "assists"], ["STL", "steals"], ["BLK", "blocks"], ["TO", "turnovers"], ["FG", "fgm"], ["3PT", "fg3m"], ["FT", "ftm"], ["+/-", "plus_minus"]];
+  const boxSort = {};
+  const sortOf = (abbrev) => boxSort[abbrev] || {key: "points", direction: "desc"};
+  function boxOrder({key, direction}) {
+    const flip = direction === "asc" ? 1 : -1;
+    return (a, b) => (key === "player_name"
+      ? String(a[key] || "").localeCompare(String(b[key] || "")) * flip
+      : (Number(a[key] || 0) - Number(b[key] || 0)) * flip) || Number(b.minutes) - Number(a.minutes);
+  }
+  function sortBox(abbrev, key) {
+    const now = sortOf(abbrev), first = key === "player_name" ? "asc" : "desc";
+    boxSort[abbrev] = {key, direction: now.key === key ? (now.direction === "asc" ? "desc" : "asc") : first};
+  }
   function boxTeam(data, abbrev, mine) {
+    const sort = sortOf(abbrev);
     const home = abbrev === abbrevOf(data.home_team);
     const score = home ? data.home_score : data.away_score;
     const other = home ? data.away_score : data.home_score;
     const players = (data.player_lines || []).filter((row) => abbrevOf(row.team_abbrev || row.team_id) === abbrev && Number(row.minutes) > 0)
-      .sort((a, b) => Number(b.minutes) - Number(a.minutes));
+      .sort(boxOrder(sort));
     const made = (a, b) => (a === undefined || a === null ? "–" : `${a}/${b ?? 0}`);
     const rows = players.map((row) => {
       const mark = standout(row);
@@ -481,14 +481,39 @@
         <span>${esc(Math.round(Number(row.minutes)))}</span>${cell("points", row.points)}${cell("rebounds", row.rebounds)}${cell("assists", row.assists)}${cell("steals", row.steals)}${cell("blocks", row.blocks)}<span>${esc(row.turnovers ?? 0)}</span>
         <span>${esc(made(row.fgm, row.fga))}</span><span>${esc(made(row.fg3m, row.fg3a))}</span><span>${esc(made(row.ftm, row.fta))}</span><span>${row.plus_minus === null || row.plus_minus === undefined ? "–" : esc(Number(row.plus_minus) > 0 ? `+${row.plus_minus}` : row.plus_minus)}</span></div>`;
     }).join("");
-    const heads = ["Player", "MIN", "PTS", "REB", "AST", "STL", "BLK", "TO", "FG", "3PT", "FT", "+/-"];
+    const heads = BOX_COLUMNS.map(([label, key]) => `<span role="columnheader"${sort.key === key ? ` aria-sort="${sort.direction === "asc" ? "ascending" : "descending"}"` : ""}><button type="button" data-box-sort="${key}" data-box-team="${esc(abbrev)}">${label}</button></span>`).join("");
     const won = Number(score) > Number(other);
     return `<div class="front-box-team${abbrev === mine ? " is-mine" : ""}" style="flex-grow:${players.length + 3}" role="table" aria-label="${esc(abbrev)} box score">
       <div class="front-box-head"><span>${logoImg(abbrev)}<b>${esc(abbrev)}</b></span><strong class="${won ? "front-top" : ""}">${esc(score ?? "–")}</strong></div>
-      <div class="front-box-cols" role="row">${heads.map((head) => `<span role="columnheader">${head}</span>`).join("")}</div>
+      <div class="front-box-cols" role="row">${heads}</div>
       <div class="front-box-rows">${rows}</div></div>`;
   }
+  // While a sim plays, the stream carries only final scores, so Last game lists your results as they arrive.
+  const live = {id: "", games: []};
+  const reduced = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  function slideIn(node) {
+    if (node?.animate && !reduced()) node.animate([{opacity: 0, transform: "translateY(-10px)"}, {opacity: 1, transform: "none"}], {duration: 260, easing: "cubic-bezier(.2, .8, .2, 1)"});
+  }
+  function liveRows() {
+    return live.games.map((game) => `<div class="front-live-row"><small>${esc(shortDate(game.date))}</small>${logoImg(game.opponent)}<span>${game.home ? "vs" : "at"} ${esc(abbrevOf(game.opponent))}</span><b class="${game.points > game.against ? "front-win" : "front-loss"}">${game.points > game.against ? "W" : "L"}</b><span>${game.points}–${game.against}</span></div>`).join("");
+  }
+  const liveSection = () => `<h2>Latest results</h2><div class="front-live">${liveRows()}</div>`;
+  function liveGame(event) {
+    const st = app(), game = event?.game, user = st?.home?.save?.user_team?.id;
+    if (!game || !user || ![game.home_team_id, game.away_team_id].includes(user)) return;
+    if (live.id !== st.simulationId) { live.id = st.simulationId; live.games = []; }
+    const home = game.home_team_id === user;
+    live.games = [{date: event.date, home, opponent: home ? game.away_team_id : game.home_team_id,
+      points: Number(home ? game.home_score : game.away_score), against: Number(home ? game.away_score : game.home_score)}, ...live.games].slice(0, 20);
+    const section = document.querySelector(".season-front-panel .front-box");
+    if (!section) return;
+    section.innerHTML = liveSection();
+    slideIn(section.querySelector(".front-live-row"));
+  }
   function boxScore(st, mine) {
+    if (st?.simulationRunning && live.games.length && live.id === st.simulationId) {
+      return `<section class="front-block front-box" data-front-boxid="live">${liveSection()}</section>`;
+    }
     const last = (st?.data?.statusDashboard?.last_games || [])[0];
     if (!last?.game_id) return "";
     const data = box.key === gameKey(st) ? box.data : null;
@@ -558,27 +583,6 @@
       <div class="front-list front-shops" data-front-shops>${loaded ? marketRows(st) || `<p class="front-none">Nobody is being shopped right now.</p>` : `<p class="front-none">Checking the market…</p>`}</div></section>`;
   }
 
-  function leaders(st, compact = false) {
-    const board = st?.data?.dashboardSummaryLeaders || {};
-    const faces = new Map();
-    for (const race of Object.values(board.award_races || {})) for (const row of race || []) if (row.headshot_url) faces.set(row.player_id, row.headshot_url);
-    for (const row of st?.data?.tradeMarket?.shopped || []) if (row.headshot_url) faces.set(row.player_id || row.id, row.headshot_url);
-    for (const row of st?.data?.statusDashboard?.rotation || []) if (row.headshot_url) faces.set(row.id, row.headshot_url);
-    const want = [["points", "PTS"], ["rebounds", "REB"], ["assists", "AST"]];
-    const lines = want.map(([key, label]) => {
-      const field = (board.fields || []).find((item) => item.key === key || item.label === label);
-      const top = field?.leaders || [];
-      // Nobody leads anything before a game has been played: a column of 0.0 says nothing.
-      if (!top.length || !(Number(top[0].value) > 0)) return "";
-      const lead = top[0];
-      const face = lead.headshot_url || faces.get(lead.player_id);
-      const value = (row) => Number(row.value).toFixed(1);
-      return `<div class="front-leader"><small>${label}</small>
-        <button type="button" data-front-player="${esc(lead.player_id)}"><span class="front-face">${face ? `<img src="${esc(face)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : logoImg(lead.team_abbrev)}</span><b>${esc(compact ? lastName(lead.player_name) : lead.player_name)}</b><i>${value(lead)}</i></button>
-        ${top[1] ? `<span>${esc(String(top[1].player_name).split(" ").slice(1).join(" ") || top[1].player_name)} <i>${value(top[1])}</i></span>` : "<span></span>"}</div>`;
-    }).join("");
-    return lines ? `<section class="front-block front-leaders${compact ? " is-row" : ""}"><h2><button type="button" data-front-go="awards">Leaders</button></h2><div class="front-list">${lines}</div></section>` : "";
-  }
 
   function markup() {
     const st = app();
@@ -591,8 +595,8 @@
     const middle = summer ? moves(st) : standings(league, mine) + expectation(surprises(st, league)) || comingUp(st, league);
     const played = !summer && boxScore(st, mine);
     const cols = (played
-      ? [played, stories(st, mine) + headlines(st, mine) + expectation(surprises(st, league), 2), (standings(league, mine) || comingUp(st, league)) + market(st) + leaders(st, true)]
-      : [stories(st, mine) + headlines(st, mine), middle, summer ? market(st) + eligible(st) + comingUp(st, league) : market(st) + leaders(st)]).filter(Boolean);
+      ? [played, stories(st, mine) + headlines(st, mine) + expectation(surprises(st, league), 2), (standings(league, mine) || comingUp(st, league)) + market(st)]
+      : [stories(st, mine) + headlines(st, mine), middle, summer ? market(st) + eligible(st) + comingUp(st, league) : market(st)]).filter(Boolean);
     return `<div class="front${summer ? " is-summer" : ""}">
       ${hero(st, league, mine)}
       <div class="front-cols" data-front-cols="${cols.length}">${cols.map((col) => `<div class="front-col">${col}</div>`).join("")}</div>
@@ -640,10 +644,21 @@
       box.data = result;
       const front = document.querySelector(".season-front-panel");
       if (front) front.innerHTML = markup();
+      slideIn(front?.querySelector(".front-box-teams"));
     }).catch(() => { box.key = ""; }).finally(() => { box.asking = false; });
   }
 
   if (typeof document !== "undefined") {
+    // Moving or redrawing the scores bar restarts its CSS animation, so remember how far it had slid and put it back.
+    // A moved or redrawn bar gets a new animation object, caught here before it is painted.
+    let wireAt = 0, wireLast = null;
+    const followWire = () => {
+      const animation = document.querySelector(".pages-ticker .season-wire-track")?.getAnimations?.()[0];
+      if (animation && animation !== wireLast) { animation.currentTime = wireAt; wireLast = animation; }
+      else if (animation) wireAt = Number(animation.currentTime) || wireAt;
+      window.requestAnimationFrame?.(followWire);
+    };
+    window.requestAnimationFrame?.(followWire);
     // The scores bar at the bottom of every page: a game in it opens its box score.
     document.addEventListener("click", (event) => {
       const tick = event.target.closest?.("[data-wire-box]");
@@ -657,14 +672,25 @@
       if (row) { board.key = row.dataset.storyKey; paintStories(); return; }
       const story = hit("data-front-story");
       if (story) { board.filter = "all"; board.key = story.dataset.frontStory; globalThis.CardPages?.go?.("storylines"); paintStories(); return; }
-      const box = hit("data-front-box");
-      if (box) { call("openBoxScore", box.dataset.frontBox); return; }
+      const head = hit("data-box-sort");
+      if (head && box.data) {
+        const abbrev = head.dataset.boxTeam, key = head.dataset.boxSort;
+        const table = head.closest(".front-box-team");
+        sortBox(abbrev, key);
+        const mine = table.classList.contains("is-mine") ? abbrev : "";
+        table.outerHTML = boxTeam(box.data, abbrev, mine);
+        document.querySelector(`[data-box-team="${abbrev}"][data-box-sort="${key}"]`)?.focus({preventScroll: true});
+        return;
+      }
+      const open = hit("data-front-box");
+      if (open) { call("openBoxScore", open.dataset.frontBox, {flyFrom: ".season-front-panel .front-box"}); return; }
       const player = hit("data-front-player");
       if (player) { call("dashboardPlayerCard", player.dataset.frontPlayer); return; }
       if (hit("data-front-offers")) { Promise.resolve(call("openTradeOffersModal")).catch(() => {}); return; }
       if (hit("data-front-market")) { Promise.resolve(call("openTradeMarketBoard")).catch(() => {}); return; }
       const go = hit("data-front-go");
-      if (go) globalThis.CardPages?.go?.(go.dataset.frontGo);
+      if (go?.dataset.frontGo === "standings") call("openStandingsModal");
+      else if (go) globalThis.CardPages?.go?.(go.dataset.frontGo);
     });
     let frame = 0;
     const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { refreshMarket(); refreshBox(); }); });
@@ -672,5 +698,5 @@
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
 
-  if (typeof window !== "undefined") window.HomeFront = Object.freeze({markup, table, surprises, storylines, moves, storiesPage, board, box, boxScore, standout});
+  if (typeof window !== "undefined") window.HomeFront = Object.freeze({markup, table, surprises, storylines, moves, storiesPage, board, box, boxScore, standout, liveGame});
 })();

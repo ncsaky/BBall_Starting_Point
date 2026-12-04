@@ -53,8 +53,35 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
 
 - Batch 19: The dashboard does not always provide the offseason calendar, so its deadline marks cannot always be shown throughout the year. A consistently available year-wide calendar needs coordinator review; no engine or API changes made.
 
+- Claude batch 5: player stats can't update while a sim runs, because the progress stream carries only final scores
+  (`simulation_progress.py`). Home shows your results as they arrive; adding player lines to the stream is not a UI change.
+
+- Claude batch 6: the user asked for "Stop when hurt" to be off by default, which needed a small non-UI change
+  (`save.py`, `sim_watch.py`). Saves that already stored "starters" keep it.
+
 ## Resume state
 
+- Dec 3, evening: a Claude Code session is taking the next batches while Codex is out of usage. Codex: check this
+  file and `git status` before editing; only one of the two edits this branch at a time. Claude commits only after
+  asking the user. Preview: the server already running on port 8771 (this folder's code and test saves). No UI
+  changes yet.
 - Folder: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1202` (reused from the last round, so its name
   carries the old date).
 - Batch 20 verified; ratings plot and prospect projection calibration remain with the coordinator. The separate Denver inspection save includes a copied history database.
+- Claude batch 1 (uncommitted): going back to save selection now closes an open season/welcome slideshow, and one still
+  loading no longer appears on the start screen. Checked both on port 8771; slideshow and onboarding tests passed (16).
+- Claude batch 2 (uncommitted): clock button no longer rebuilt or greyed, day bar glides and keeps moving while games
+  play; extensions count and merged opening-roster row in the to-do list; minutes number level with slider; payroll
+  title centred with cap figures under the chart; Risk and Runway removed from contracts; salary colours are text only,
+  every year of a new deal purple, expiring now orange. Checked on port 8781. Browser tests: only the Ohio State logo
+  test in `tests/seasonal_clipboard.test.cjs` fails (it still expects the old .png from before this round).
+- Claude batch 3 (uncommitted): date over smaller time, centred; Home has no title and centred tabs; mood meters
+  stacked; Home's standings heading opens an animated pop-up and the League Standings tab is gone; Roster opens sorted
+  by OVR; team name centred on its logo; awards "Change" column widened. Checked on port 8781; same one old test fails.
+- Claude batch 4 (uncommitted): Home's last-game tables sort by points and by any heading; "Last N" results strip gone;
+  trade deadline is a to-do only on the day itself; offers pop-up has no boxed quiet moves, a centred title with no count
+  line, a small empty view and a shrink animation when the last offer leaves (checked with a stand-in offer on 8781).
+- Claude batch 5 (uncommitted): scores bar keeps its place across pages; box score grows out of Home's Last game and
+  returns there; its two pages are the same height; Next game block and Leaders removed from Home; sidebar to-do lower;
+  Last game lists your results live during a sim. Checked on port 8781; same one old test fails.
+- Claude batch 6 (uncommitted): injury notices hide behind any pop-up; "Stop when hurt" is off for new saves.

@@ -830,25 +830,36 @@ function dashboardStandingsTable(rows, user, options = {}) {
     </div>`;
 }
 
+// The whole league's standings as a pop-up. Opened from Home's table it grows out of it, and shrinks back on close.
 function openStandingsModal() {
-  const standings = standingsRows(state.data.dashboardStandings);
-  const conferences = ["East", "West"];
   const viewed = teamLabel(state.data.dashboard?.team || state.dashboardTeam || userTeam());
   state.modal = {
     kind: "standings",
     title: ["Full Standings", formatWrittenDate(state.home?.save?.current_date)].filter(Boolean).join(" · "),
     subtitle: "",
-    body: `<div class="standings-modal-grid">
-      ${conferences.map((conference) => {
-        const rows = standings.filter((row) => String(row.team?.conference || "") === conference);
-        return `<section>
-          ${sectionHead(`${conference} Conference`)}
-          ${dashboardStandingsTable(rows, viewed, { logos: true })}
-        </section>`;
-      }).join("")}
-    </div>`,
+    body: seasonStandingsCard(viewed, true),
   };
   renderModal();
+  standingsFlight(els.modalRoot?.querySelector(".modal-standings"), false);
+}
+
+function wireStandingsPopup(root) {
+  wireHouseTables(root);
+  // A team row leaves the pop-up before it opens that team.
+  root.querySelectorAll("[data-dashboard-team-jump]").forEach((row) => row.addEventListener("click", () => { state.modal.leaving = true; closeModal(); }));
+  wireDashboardTeamJumps(root);
+}
+
+// Grow the pop-up out of Home's standings table, or shrink it back there. Returns null when there is nothing to fly to.
+function standingsFlight(shell, back, origin) {
+  const from = document.querySelector(origin || ".front-table");
+  if (!from || !shell?.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+  shell.style.animation = "none";
+  const a = from.getBoundingClientRect(), b = shell.getBoundingClientRect();
+  if (!a.width || !b.width) return null;
+  const small = {transformOrigin: "top left", transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`, opacity: .3};
+  const full = {transformOrigin: "top left", transform: "none", opacity: 1};
+  return shell.animate(back ? [full, small] : [small, full], {duration: 280, easing: "cubic-bezier(.2, .8, .2, 1)", fill: back ? "forwards" : "none"});
 }
 
 function dashboardMonthCalendar() {

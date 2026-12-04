@@ -101,7 +101,7 @@ test('league wire and full standings show written dates, not raw ISO dates', () 
   assert.match(wire, /escapeHtml\(wireTickerDate\(normalized\.date, /);
   const standings = app.slice(app.indexOf('function openStandingsModal('), app.indexOf('function dashboardMonthCalendar('));
   assert.match(standings, /formatWrittenDate\(state\.home\?\.save\?\.current_date\)/);
-  assert.match(standings, /logos: true/);
+  assert.match(standings, /seasonStandingsCard\(viewed, true\)/);
 });
 
 test('shortcut tooltips do not repeat the key ("Close (Esc) (Esc)")', () => {

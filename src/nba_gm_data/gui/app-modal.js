@@ -22,7 +22,7 @@ function renderModal() {
     : state.modal.kind === "tradeRoom"
       ? " modal-trade-room"
       : ["tradeOffers", "humanTradeOffers"].includes(state.modal.kind)
-        ? " modal-trade-offers"
+        ? ` modal-trade-offers${(state.modal.kind === "tradeOffers" && !state.modal.offers?.length) ? " is-empty" : ""}`
       : state.modal.kind === "photoCredits"
         ? " modal-settings modal-photo-credits"
       : state.modal.kind === "injuryStop"
@@ -119,6 +119,7 @@ function renderModal() {
   if (state.modal.kind === "tradeRoom") {
     wireTradeRoom();
   }
+  if (state.modal.kind === "standings") wireStandingsPopup(els.modalRoot);
   if (state.modal.kind === "dashboardSettings") {
     wireCoachRestToggles(els.modalRoot);
     els.modalRoot.querySelectorAll("[data-coach-rest-choice]").forEach(button => button.addEventListener("click", () => {

@@ -604,6 +604,7 @@ async function displaySimulationProgress(event) {
     state.data.dashboardCalendar ||= {games:[]};
     state.data.dashboardCalendar.games = [...(state.data.dashboardCalendar.games || []).filter(g=>g.game_id!==game.game_id), {...game,status:'simulated'}];
     showSimulationOpponentResult(event);
+    globalThis.HomeFront?.liveGame?.(event);
   }
   const week = document.querySelector('[data-board-window="week"] .season-week-panel');
   if (week) {
@@ -1095,6 +1096,7 @@ function seasonSlideshowsAvailable() {
 async function openSeasonSlideshow(kind, season, {auto = false} = {}) {
   if (!state.currentSave || !window.SeasonSlideshow || window.SeasonSlideshow.isOpen()) return false;
   state.slideshowOpening = true;
+  const savePath = state.currentSave;
   try {
     const response = await action("season_slideshow", {...savePayload(), kind, season});
     if (state.home?.save) state.home.save.season_slideshow = {pending: response.pending, available: response.available};
@@ -1105,6 +1107,7 @@ async function openSeasonSlideshow(kind, season, {auto = false} = {}) {
       closeAllModals();
     }
     const slides = kind === "outlook" ? await addProspectWatchScouting(outlookSlidesFor(response.slideshow?.slides), response.slideshow?.season) : null;
+    if (state.currentSave !== savePath) return false;  // left for save selection while it loaded
     const shown = window.SeasonSlideshow.present(kind === "outlook" ? {...response.slideshow, slides} : response.slideshow);
     if (shown && auto) {
       // Opens once: recorded as soon as it is on screen, so a reload or a later sim does not bring it back.

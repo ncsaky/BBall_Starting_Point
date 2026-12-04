@@ -352,12 +352,29 @@ function boxScoreTeamComparison(box, away, home) {
 
 function wireBoxScorePages(root, modal) {
   const pages = [...root.querySelectorAll('[data-box-score-page]')];
+  // Team Stats takes the player box score's height, so turning the page doesn't change the pop-up's size.
+  const matchHeights = () => {
+    const [team, players] = pages, comparison = team?.querySelector?.('.box-score-team-comparison');
+    if (!comparison || !players) return;
+    const hidden = players.hidden;
+    players.hidden = false;
+    const height = players.offsetHeight;
+    players.hidden = hidden;
+    if (height) comparison.style.height = `${height}px`;
+  };
   const showPage = index => {
+    const shell = root.querySelector('.modal-shell'), before = shell?.offsetHeight;
     modal.boxScorePage = ((index % pages.length) + pages.length) % pages.length;
     pages.forEach((page, pageIndex) => { page.hidden = pageIndex !== modal.boxScorePage; });
     root.querySelector('[data-box-score-page-title]').textContent = pages[modal.boxScorePage].dataset.pageTitle;
     root.querySelector('[data-box-score-page-count]').textContent = `${modal.boxScorePage + 1}/${pages.length}`;
+    // A page too tall to match (a long series list, a small window) still grows or shrinks smoothly.
+    const after = shell?.offsetHeight;
+    if (before && after && Math.abs(after - before) > 1 && shell.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      shell.animate([{height: `${before}px`}, {height: `${after}px`}], {duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)'});
+    }
   };
+  matchHeights();
   showPage(modal.boxScorePage || 0);
   root.querySelectorAll('[data-box-score-page-step]').forEach(button => button.addEventListener('click', () => {
     showPage(modal.boxScorePage + Number(button.dataset.boxScorePageStep));
@@ -434,8 +451,10 @@ async function openBoxScore(gameId, options = {}) {
       gameIds,
       gameIndex: resolvedIndex,
       seriesId: options.seriesId || "",
+      flyFrom: options.flyFrom || "",
     };
     renderModal();
+    if (options.flyFrom) standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, options.flyFrom);
   } catch (error) {
     showToast(error.message || String(error), true);
   }
@@ -465,6 +484,10 @@ async function navigatePlayoffSeriesBoxScore(step) {
 function closeModal() {
   if(typeof acknowledgeClosedWantReminder==='function')acknowledgeClosedWantReminder();
   if (state.modal?.kind === "staffNegotiation" && state.modal.submitting) return;
+  if ((state.modal?.kind === "standings" || state.modal?.flyFrom) && !state.modal.leaving) {
+    const modal = state.modal, flight = standingsFlight(els.modalRoot?.querySelector(".modal-shell"), true, modal.flyFrom);
+    if (flight) { modal.leaving = true; flight.finished.finally(() => { if (state.modal === modal) closeModal(); }); return; }
+  }
   const postseasonBoundary = state.modal?.kind === "postseason" ? state.modal.postseasonBoundary : "";
   if (postseasonBoundary) {
     state.postseasonReviewedSave = state.currentSave;

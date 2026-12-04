@@ -174,6 +174,8 @@
       dc.el = document.createElement("div");
       dc.el.className = "day-clock";
       dc.el.setAttribute("role", "timer");
+      // Built once and then only updated: a rebuilt button would lose its hover and swallow a click between repaints.
+      dc.el.innerHTML = `<span class="dc-day"></span><span class="dc-time"></span><button type="button" class="dc-toggle" data-dc-toggle></button><span class="dc-game-slot"></span><i class="dc-bar"><u></u></i>`;
       dc.el.addEventListener("click", (event) => { if (event.target.closest("[data-dc-toggle]")) toggle(); });
     }
     if (host) {
@@ -202,9 +204,32 @@
     const el = ensureEl();
     el.dataset.state = state;
     const label = state === "paused" ? "Play" : state === "held" ? "Paused" : "Pause";
-    const button = running ? `<button type="button" class="dc-toggle" data-dc-toggle aria-label="${label === "Paused" ? "The clock is paused for now" : `${label} the clock`}" title="${label}"${state === "held" ? " data-auto" : ""}>${state === "running" ? pauseIcon : playIcon}</button>` : "";
-    const progress = running ? `<i class="dc-bar"><u style="width:${Math.round(((minute - DAY_START) / (DAY_END - DAY_START)) * 100)}%"></u></i>` : "";
-    el.innerHTML = `<span class="dc-day">${date}</span>${running ? `<span class="dc-time">${formatTime(minute)}</span>` : ""}${button}${running && !lastMinute ? gameMarkup() : ""}${progress}`;
+    const part = (selector) => el.querySelector(selector);
+    const write = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+    write(part(".dc-day"), date);
+    const time = part(".dc-time"), button = part(".dc-toggle"), slot = part(".dc-game-slot"), bar = part(".dc-bar");
+    time.hidden = button.hidden = bar.hidden = !running;
+    write(time, running ? formatTime(minute) : "");
+    if (button.title !== label) {
+      button.title = label;
+      button.setAttribute("aria-label", label === "Paused" ? "The clock is paused for now" : `${label} the clock`);
+    }
+    button.toggleAttribute("data-auto", state === "held");
+    const icon = state === "running" ? "pause" : "play";
+    if (button.dataset.icon !== icon) { button.dataset.icon = icon; button.innerHTML = icon === "pause" ? pauseIcon : playIcon; }
+    const game = running && !lastMinute ? gameMarkup() : "";
+    if (dc.game !== game || (game && !slot.firstElementChild)) { dc.game = game; slot.innerHTML = game; }
+    paintBar();
+  }
+  // The bar glides between ticks; going back to the morning it jumps.
+  function paintBar() {
+    const fill = dc.el?.querySelector(".dc-bar u");
+    if (!fill) return;
+    const running = runsClock(clockPhase());
+    const minute = running && ["deadline", "options"].includes(dc.held) ? DAY_END - 1 : dc.minute;
+    const width = Math.max(0, Math.min(100, ((minute - DAY_START) / (DAY_END - DAY_START)) * 100));
+    fill.style.transition = width < parseFloat(fill.style.width || "0") ? "none" : "";
+    fill.style.width = `${width.toFixed(2)}%`;
   }
 
   function toggle() {
@@ -261,6 +286,9 @@
       dc.minute = result.minute;
       if (result.due) { paint(); fire(result.due); return; }
       if (Math.floor(dc.minute) % 5 === 0) writeStore();
+    } else if (reason === "busy" && dc.call && !st.simulationRunning) {
+      // The time keeps moving while the clock's own games play, but not past the next event: that waits for the call.
+      dc.minute = step(dc.minute, dt, settings().day_seconds, upcomingEvents(clockData(), st.home?.save?.phase, dc.fired)).minute;
     }
     paint();
   }

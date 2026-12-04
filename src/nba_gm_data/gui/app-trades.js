@@ -1441,11 +1441,24 @@ async function openTradeOffersModal() {
   state.modal = {
     kind: "tradeOffers",
     title: "AI Trade Offers To You",
-    subtitle: `${offers.length} active incoming offer${offers.length === 1 ? "" : "s"}`,
+    subtitle: "",
     offers,
     body: tradeOffersModalBody(offers),
   };
   renderModal();
+}
+
+// Redraws the offers pop-up. When the last offer leaves, the pop-up shrinks to its empty size instead of jumping.
+function redrawTradeOffers() {
+  const old = els.modalRoot?.querySelector(".modal-trade-offers:not(.is-empty)");
+  const from = old?.getBoundingClientRect();
+  renderModal();
+  const shell = els.modalRoot?.querySelector(".modal-trade-offers.is-empty");
+  if (!from?.width || !shell?.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  shell.style.animation = "none";
+  const to = shell.getBoundingClientRect();
+  const size = (rect) => ({width: `${rect.width}px`, minWidth: `${rect.width}px`, height: `${rect.height}px`});
+  shell.animate([size(from), size(to)], {duration: 320, easing: "cubic-bezier(.2, .8, .2, 1)"});
 }
 
 function returnToPlayerTradeContext(context) {
@@ -1503,9 +1516,8 @@ async function respondOffer(offer, decision) {
     if (state.modal === inboxModal && state.modal?.kind === "tradeOffers") {
       const scrollTop = els.modalRoot?.querySelector(".modal-shell")?.scrollTop || 0;
       state.modal.offers = remaining.offers;
-      state.modal.subtitle = `${count} active incoming offer${count === 1 ? "" : "s"}`;
       state.modal.body = tradeOffersModalBody(remaining.offers);
-      renderModal();
+      redrawTradeOffers();
       const shell = els.modalRoot?.querySelector(".modal-shell");
       if (shell) shell.scrollTop = scrollTop;
     } else if (state.view === "offers") renderOffers();
@@ -1522,11 +1534,11 @@ async function respondOffer(offer, decision) {
     state.modal = {
       kind: "tradeOffers",
       title: "AI Trade Offers To You",
-      subtitle: `${offers.length} active incoming offer${offers.length === 1 ? "" : "s"}`,
+      subtitle: "",
       offers,
       body: tradeOffersModalBody(offers),
     };
-    renderModal();
+    redrawTradeOffers();
     return;
   }
   await refreshHome();

@@ -122,9 +122,10 @@ async function welcomeSlideshowData() {
 async function openWelcome({auto = false} = {}) {
   if (!state.currentSave || !globalThis.SeasonSlideshow || globalThis.SeasonSlideshow.isOpen() || state.slideshowOpening) return false;
   state.slideshowOpening = true;
+  const savePath = state.currentSave;
   try {
     const data = await welcomeSlideshowData();
-    if (state.tutorial || globalThis.SeasonSlideshow.isOpen()) return false;
+    if (state.currentSave !== savePath || state.tutorial || globalThis.SeasonSlideshow.isOpen()) return false;
     if (state.modal) {
       if (auto) return false;
       closeAllModals();

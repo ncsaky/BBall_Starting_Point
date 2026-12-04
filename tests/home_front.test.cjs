@@ -70,7 +70,7 @@ test('the page: your team now, then the league, the table and the market; text i
   assert.match(html, /Last game/);
   assert.match(html, /131–96/);
   assert.match(html, /data-front-box="g9"/, 'the last game opens its box score');
-  assert.match(html, /Next game/);
+  assert.doesNotMatch(html, /Next game/, 'the next game block is gone');
   assert.match(html, /data-front-player="p1"[^>]*>[\s\S]*<b>Mitchell<\/b>/, 'the injured player is a chip with his name');
   assert.doesNotMatch(html, /front-out/, 'the old injury list is gone');
   assert.match(html, /Locker room[\s\S]*<b>66<\/b>/, 'the average of the players');
@@ -81,7 +81,7 @@ test('the page: your team now, then the league, the table and the market; text i
   assert.match(html, /data-front-offers><b>2<\/b> offers waiting/);
   assert.match(html, /Trae Young <i>77<\/i>/);
   assert.match(html, /5 teams interested/);
-  assert.match(html, /Edwards[\s\S]*29\.2[\s\S]*Antetokounmpo <i>27\.1<\/i>/);
+  assert.doesNotMatch(html, /front-leaders/, 'no leaders on Home');
   assert.match(html, /data-front-cols="3"/);
 });
 

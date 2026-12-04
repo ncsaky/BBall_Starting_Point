@@ -2,7 +2,7 @@
    card-pages.js, app.js). Every size, colour, corner and timing here comes from tokens.css. */
 
 /* ---------- The sidebar's spine (user, 2026-11-26): the phase and the year, then the to-do list, on every page. */
-html[data-layout="pages"] .pages-progress { display: flex; flex-direction: column; gap: var(--gm-space-3); margin: var(--gm-space-4) 0 var(--gm-space-2); padding: 0 var(--gm-space-1) 0 6px; min-width: 0; }
+html[data-layout="pages"] .pages-progress { display: flex; flex-direction: column; gap: var(--gm-space-3); margin: var(--gm-space-7) 0 var(--gm-space-2); padding: 0 var(--gm-space-1) 0 6px; min-width: 0; }
 html[data-layout="pages"] .pages-progress[hidden] { display: none; }
 html[data-layout="pages"] .progress-top { min-width: 0; }
 html[data-layout="pages"] .progress-phase { min-width: 0; }
@@ -59,6 +59,14 @@ html[data-layout="pages"] body.unified-terminal-ui #app .progress-job > span:not
 }
 html[data-layout="pages"] .progress-job > svg { width: 9px; height: 9px; color: var(--gm-ink-3); }
 html[data-layout="pages"] .progress-job > em { width: 9px; }
+/* A second, quieter fact under a job (two-way places under the opening roster). */
+html[data-layout="pages"] .progress-job > .progress-sub {
+  grid-column: 2 / -1; display: flex; align-items: center; gap: 6px; color: var(--gm-ink-2);
+  font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important;
+}
+html[data-layout="pages"] .progress-sub > i { width: 6px; height: 6px; flex: 0 0 auto; border-radius: 50%; background: var(--gm-warn); }
+html[data-layout="pages"] .progress-sub.is-done > i { background: var(--gm-good); }
+html[data-layout="pages"] .progress-sub.is-must > i { background: var(--gm-must); }
 html[data-layout="pages"] .progress-dot { justify-self: center; width: 10px; height: 10px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--gm-ink-3); }
 html[data-layout="pages"] .progress-job.is-must .progress-dot { background: var(--gm-must); border-color: var(--gm-must); }
 html[data-layout="pages"] .progress-job.is-warn .progress-dot { background: var(--gm-warn); border-color: var(--gm-warn); }

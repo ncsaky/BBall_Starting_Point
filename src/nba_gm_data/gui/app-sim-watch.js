@@ -188,7 +188,7 @@ function onSimNoticeClick(event) {
 const INJURY_STOP_LABELS = [["off", "Off"], ["starters", "Starters"], ["chosen", "My list"]];
 
 function injuryStopChoice() {
-  return state.home?.game_settings?.injury_stop || "starters";
+  return state.home?.game_settings?.injury_stop || "off";
 }
 
 function simWatchSettingsRows(onOff) {

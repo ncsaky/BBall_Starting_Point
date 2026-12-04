@@ -69,13 +69,31 @@ function assetContractCell(row,season,seasons) {
   if(extensionEligible && editable) return html(`<button type="button" class="extension-eligible-contract extension-contract-button" data-asset-extension="${escapeAttr(row.id)}" title="Extension eligible: click to negotiate an extension with ${escapeAttr(row.name)}">${money(amount)}</button>`);
   // A new deal (an extension starting) shows in its own text colour: the salary moves by more than a contract's
   // yearly raise or cut (at most 8% of year one), so a jump or drop that size means a different contract.
-  const earlier=Object.keys(row.salary_by_year||{}).filter(year=>year<season).sort().pop();
-  const prior=earlier?Number(row.salary_by_year[earlier]||0):0;
-  const newDeal=prior>0&&Math.abs(amount-prior)/prior>0.09;
+  // Every year from that jump on belongs to the new deal, so all of them take the colour.
+  let prior=0,newDeal=false,was=0;
+  for(const year of Object.keys(row.salary_by_year||{}).filter(year=>year<=season).sort()) {
+    const value=Number(row.salary_by_year[year]||0);
+    if(!newDeal&&prior>0&&value>0&&Math.abs(value-prior)/prior>0.09) { newDeal=true; was=prior; }
+    prior=value;
+  }
   const attrs=extensionEligible?' class="extension-eligible-contract" title="Extension eligible"'
-    :newDeal?` class="asset-contract-new-deal" title="New contract from ${escapeAttr(season)}: ${money(amount)}, was ${money(prior)}"`
+    :newDeal?` class="asset-contract-new-deal" title="New contract: ${money(amount)} in ${escapeAttr(season)}, was ${money(was)} before it"`
     :expires?' class="asset-contract-expiring" title="Contract expires after this season"':'';
   return html(`<span${attrs}>${money(amount)}</span>`);
+}
+// The same few lines the preseason outlook puts under its payroll chart, for this season.
+function payrollFiguresTable(dash,seasons) {
+  const cap=dash.cap_by_year?.[seasons[0]];
+  if(!cap) return '';
+  const known=value=>value==null?'—':money(Number(value));
+  const room=(value,under,over)=>Number(value)<0?[over,known(-Number(value))]:[under,known(value)];
+  const payout=cap.tax_payout;
+  const share=!payout?'—':payout.payout_millions>0?`${known(payout.payout_millions)} (${escapeHtml(payout.season)})`
+    :payout.tax_bill_millions>0?`Paid ${known(payout.tax_bill_millions)} tax`:'None';
+  const figures=[['Payroll',known(cap.salary_total_millions)],['Tax line',known(cap.tax_line_millions)],
+    room(cap.tax_space_millions,'Room under the tax','Over the tax by'),
+    room(cap.hard_cap_space_millions,'Hard cap room','Over the hard cap by'),['Tax payout share',share]];
+  return `<table class="assets-cap-figures"><tbody>${figures.map(([label,value])=>`<tr><th scope="row">${label}</th><td>${value}</td></tr>`).join('')}</tbody></table>`;
 }
 function assetExtensionCell(row) {
   const dash=state.data.dashboard||{};
@@ -288,7 +306,7 @@ function assetsRosterGroups(seasons) {
   // roster rows' display_ratings and showed a three-subrating average under the OFF label.
   const ratings=[['OVR','overall'],['OFF','offense'],['DEF','defense'],['Shot','shooting'],['Cre','creation'],['Pass','passing'],['Reb','rebounding'],['Rim','rim_deterrence'],['Ath','athleticism'],['Range','range']].map(([label,key],i)=>({label,key,width:i<3?80:([5,9].includes(i)?38:39),value:p=>Number(key==='offense'?(p.ratings?.offense??rating(p,'offense')):rating(p,key)),cell:p=>{const value=key==='offense'?(p.ratings?.offense??rating(p,'offense')):rating(p,key); const drop=typeof ratingDropMarkup==='function'?ratingDropMarkup(p):''; return (`<span class="assets-rating-cell">${i===0?compactRatingBar(value):`<span class="assets-rating-plain">${draftMetric(value)}</span>`}${drop}</span>`);}}));
   const stats=[compactPlayer,{key:'games',label:'GP',value:p=>Number(p.games||0),cell:p=>escapeHtml(p.gp_display||p.games||0)},{key:'mpg',label:'MPG',value:p=>Number(mpgFromRow(p)),cell:p=>draftMetric(mpgFromRow(p))},...['points','rebounds','assists','steals','blocks','turnovers'].map((key,i)=>({key,label:['PTS','REB','AST','STL','BLK','TO'][i],value:p=>Number(statNumber(p,key)),cell:p=>statNumber(p,key)}))];
-  const contracts=[compactPlayer,{key:'health_risk',label:'Risk',width:44,value:p=>Number(p.health_risk||0),cell:p=>playerEvidenceRing('Health risk',p.health_risk,10,Number(p.health_risk)>=7?'#e04d55':Number(p.health_risk)>=4?'#bd5b5d':'#8e6263','/10')},{key:'upside_remaining',label:'Runway',width:44,value:p=>Number(p.upside_remaining||0),cell:p=>playerEvidenceRing('Growth runway',p.upside_remaining,5,playerUpsideColor(Number(p.upside_remaining||0)),' / 5')},...seasons.map(season=>({key:season,label:shortSeasonLabel(season),width:48,value:p=>Number(p.salary_by_year?.[season]||0),cell:p=>formatCell(assetContractCell(p,season,seasons))}))];
+  const contracts=[compactPlayer,...seasons.map(season=>({key:season,label:shortSeasonLabel(season),width:48,value:p=>Number(p.salary_by_year?.[season]||0),cell:p=>formatCell(assetContractCell(p,season,seasons))}))];
   return [
     {id:'roster',className:'linked-ratings',fields:[...identity,...ratings]},
     {id:'stats',className:'linked-stats',fields:stats},
@@ -297,7 +315,7 @@ function assetsRosterGroups(seasons) {
 }
 function assetsRosterSort(id, seasons) {
   state.assetsRosterSortByCard ||= {};
-  if(id==='roster'&&!state.assetsRosterSortByCard.roster) state.assetsRosterSortByCard.roster=state.assetsRosterSort||{key:'trade_value',direction:'desc'};
+  if(id==='roster'&&!state.assetsRosterSortByCard.roster) state.assetsRosterSortByCard.roster=state.assetsRosterSort||{key:'overall',direction:'desc'};
   // Contracts open sorted by this season's salary, highest first (taste deck round 2).
   if(id==='contracts'&&!state.assetsRosterSortByCard.contracts&&seasons?.length) return (state.assetsRosterSortByCard.contracts={key:seasons[0],direction:'desc'});
   return state.assetsRosterSortByCard[id]||(state.assetsRosterSortByCard[id]={key:'name',direction:'asc'});
@@ -535,7 +553,7 @@ function assetsDesktopCards() {
       ${panel('',roster,'roster')}
       ${panel('',stats,'stats')}
       ${panel('',contracts,'contracts')}
-      ${panel('',summaryContractChart(rows,seasons,dash),'payroll')}
+      ${panel('',summaryContractChart(rows,seasons,dash)+payrollFiguresTable(dash,seasons),'payroll')}
       ${panel('',payload?draftAssetsBoard(picks):error?'':'<p class="assets-empty">Loading draft assets…</p>','picks')}
       ${panel('',payload?`<div data-assets-block-body>${leagueBlockMarkup(payload.league_block||[])}</div>`:error?'':'<p class="assets-empty">Loading league block…</p>','block')}
       <div class="assets-trade-launchers">${assetsTradeTools(legal)}</div>
