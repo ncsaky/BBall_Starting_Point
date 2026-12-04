@@ -82,13 +82,21 @@ def analyst_ranks(players) -> dict[str, float]:
     return out
 
 
+def analyst_values(rows, analyst) -> dict[int, float]:
+    """Row index -> the impact value his place in the analysts' order stands for (the n-th ranked player gets the n-th
+    best measured impact)."""
+    total = [r[3]["offense"] + r[3]["defense"] for r in rows]
+    best = sorted(total, reverse=True)
+    ranked = sorted((i for i, r in enumerate(rows) if r[0] in analyst), key=lambda i: (analyst[rows[i][0]], -total[i]))
+    return {i: best[n] for n, i in enumerate(ranked)}
+
+
 def blended_targets(rows, analyst, weight):
     """Per row: (offense target, defense target, note). See the module docstring for the rule."""
-    totals = sorted((r[3]["offense"] + r[3]["defense"] for r in rows), reverse=True)
     total = [r[3]["offense"] + r[3]["defense"] for r in rows]
     beta_o = statistics.covariance([r[3]["offense"] for r in rows], total) / statistics.variance(total)
-    ranked = sorted((i for i, r in enumerate(rows) if r[0] in analyst), key=lambda i: (analyst[rows[i][0]], -total[i]))
-    analyst_value = {i: totals[n] for n, i in enumerate(ranked)}
+    analyst_value = analyst_values(rows, analyst)
+    ranked = list(analyst_value)
     out = []
     for i, (pid, name, _x, real, minutes, age) in enumerate(rows):
         o, d = real["offense"], real["defense"]
