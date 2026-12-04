@@ -4,5 +4,5 @@
 .tie-mark.is-bad { color: var(--gm-bad); }
 .tie-mark.is-good { color: var(--gm-good); }
 .tie-mark svg { fill: currentColor; fill-opacity: 0.25; }
-.tie-popup { position: fixed; z-index: 2000; width: max-content; max-width: 240px; padding: 5px 8px; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 4px; background: #14181d; color: #f4f6f8; font-size: 11px; font-weight: 600; line-height: 1.35; pointer-events: none; }
+.tie-popup { position: fixed; z-index: 2000; width: max-content; max-width: 240px; padding: 5px 8px; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 4px; background: #14181d; color: #f4f6f8; font-size: 11px; font-weight: var(--gm-weight-semibold); line-height: 1.35; pointer-events: none; }
 .tie-popup[hidden] { display: none; }

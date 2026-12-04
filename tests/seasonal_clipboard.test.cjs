@@ -28,7 +28,7 @@ test('prospect origins use bundled college marks or country flags', () => {
   assert.match(originContext.prospectOriginMarkup('Valencia'),/🇪🇸/);
   assert.match(originContext.prospectOriginMarkup('Unknown Academy'),/season-prospect-source-fallback/);
   // Source names spelled differently from the logo files still find their logo or flag.
-  assert.match(originContext.prospectOriginMarkup('Ohio St.'),/colleges\/ohio-state\.png/);
+  assert.match(originContext.prospectOriginMarkup('Ohio St.'),/colleges\/ohio-state-wordmark\.svg/);
   assert.match(originContext.prospectOriginMarkup('Connecticut'),/colleges\/uconn\.png/);
   assert.match(originContext.prospectOriginMarkup('Baskonia'),/🇪🇸/);
   assert.match(originContext.prospectOriginMarkup('Prolific Prep (Fort Lauderdale, FL)'),/>PP</);
