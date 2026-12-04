@@ -611,3 +611,4 @@ html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboar
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .talk-dock .talk-more > b { font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock .talk-dock > button.talk-more:hover:not(:disabled) { background: var(--gm-glass-tile-hover) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .talk-dock > button:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 2px; }
+.is-stale .ct-move { opacity: .6; }

@@ -294,9 +294,15 @@
   }
 
   // ---- Quiet refresh: new numbers on screen without a redraw that would cost the user their place.
+  // A press in progress (button down, not yet up, or just let go) is never redrawn away: the click would be lost.
+  let pointerDown = false, lastPress = 0;
+  document.addEventListener("pointerdown", () => { pointerDown = true; lastPress = performance.now(); }, true);
+  document.addEventListener("pointerup", () => { pointerDown = false; lastPress = performance.now(); }, true);
+  document.addEventListener("pointercancel", () => { pointerDown = false; }, true);
   function safeToRedraw() {
     const st = S(), active = document.activeElement;
     if (st?.modal) return false;
+    if (pointerDown || performance.now() - lastPress < 400) return false;
     if (active && (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) || active.isContentEditable)) return false;
     if (talkOpen()) return false;
     // A Starting 5 being edited (the draft no longer matches what it started from) is never redrawn away.
@@ -314,7 +320,15 @@
       marks.set(scrollKey(el, n), [el.scrollTop, el.scrollLeft]);
     }
     const y = window.scrollY;
+    // The focused control keeps its focus: found again after the redraw by its id or its first data- attribute.
+    const held = document.activeElement;
+    let heldKey = "";
+    if (held && held !== document.body && held.closest?.("#app, .pages-shell")) {
+      const attr = held.id ? "" : [...held.attributes].find((a) => a.name.startsWith("data-"));
+      heldKey = held.id ? `#${CSS.escape(held.id)}` : attr ? `${held.tagName.toLowerCase()}[${attr.name}="${CSS.escape(attr.value)}"]` : "";
+    }
     globalThis.render();
+    if (heldKey) { try { document.querySelector(heldKey)?.focus({preventScroll: true}); } catch { /* the control is gone */ } }
     const again = new Map();
     for (const el of document.querySelectorAll("#app *, .pages-shell *")) {
       const n = again.get(el.className) || 0; again.set(el.className, n + 1);

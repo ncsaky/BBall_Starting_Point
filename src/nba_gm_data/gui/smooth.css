@@ -1,0 +1,5 @@
+/* smooth.css: the mark on the one button whose save-changing request is waiting or working (smooth.js). */
+button[data-working="true"] { cursor: progress; opacity: .72; }
+button[data-working="true"]::after { content: ""; display: inline-block; width: 0.7em; height: 0.7em; margin-left: 0.5em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -0.1em; animation: smooth-spin .8s linear infinite; }
+@keyframes smooth-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { button[data-working="true"]::after { animation: none; } }

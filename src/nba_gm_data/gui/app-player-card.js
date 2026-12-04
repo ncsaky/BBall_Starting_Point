@@ -756,6 +756,7 @@ function wirePlayerCardPages(card, entry, initialPage = null) {
     root.dataset.page = String(entry.page);
     root.querySelector('[data-player-page-title]').textContent = pages[entry.page].dataset.pageTitle;
     root.querySelector('[data-player-page-count]').textContent = `${entry.page + 1}/${pages.length}`;
+    globalThis.ContractTalks?.shown?.(pages[entry.page]);   // contract talks: read again, quietly, only if the save changed
   };
   card._showPlayerCardPage = showPage;
   globalThis.ContractTalks?.attach?.(root);
