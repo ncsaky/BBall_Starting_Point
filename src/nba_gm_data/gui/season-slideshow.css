@@ -372,9 +372,10 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
    grouped by the main reason, each bar the salary coloured by the player's rating. */
 .ss-contracts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
 .ss-contracts-left { display: grid; gap: 16px; min-width: 0; }
+.ss-contracts .ss-panel-head { justify-content: center; text-align: center; }
 .ss-bar-list, .ss-bar-groups { list-style: none; margin: 0; padding: 0; }
 .ss-contracts :is(.ss-panel > .ss-bar-list, .ss-bar-group:last-child > .ss-bar-list) > .ss-bar-row:last-child { border-bottom: 0; }
-.ss-bar-group h5 { margin: 10px 0 2px; font-size: 11px; font-weight: var(--gm-weight-bold); color: #3e4d59; }
+.ss-bar-group h5 { margin: 10px 0 2px; text-align: center; font-size: 11px; font-weight: var(--gm-weight-bold); color: #3e4d59; }
 .ss-bar-group:first-child h5 { margin-top: 0; }
 .ss-bar-row { display: grid; align-items: center; gap: 8px; min-height: 40px; background: #fff; border-bottom: 1px solid var(--g-row-line, #d5dde3); }
 .ss-bar-row:nth-child(even) { background: var(--house-row-alt, #eef1f3); }
@@ -392,6 +393,7 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 .ss-hbar i.ss-hbar-now, .ss-bar-key i.ss-hbar-now { background-color: #9aa6b1; }
 .ss-hbar i.ss-hbar-next, .ss-bar-key i.ss-hbar-next { background-color: #3d82c5; }
 .ss-bar-key { display: inline-flex; gap: 10px; font-size: 10.5px; color: #3e4d59; font-weight: var(--gm-weight-regular); letter-spacing: 0; text-transform: none; }
+.ss-panel-ext > .ss-bar-key { display: flex; justify-content: center; padding: 8px 0; }
 .ss-bar-key > span { display: inline-flex; align-items: center; }
 .ss-bar-key .ss-info { margin-left: 5px; }
 .ss-bar-key .ss-info-tip { left: auto; right: 0; max-width: min(310px, 70vw); }

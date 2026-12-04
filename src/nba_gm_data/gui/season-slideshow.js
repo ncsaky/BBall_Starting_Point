@@ -446,8 +446,8 @@
           <span class="ss-hbar"><i class="ss-hbar-next" style="--share:${share(p.projected_millions, extMax)}"></i><em>${p.projected_millions ? contract(p.projected_millions, p.projected_years) : "—"}</em></span></span></li>`).join("");
       const projectionHelp = "Estimated yearly salary uses the player’s role, age, health, current deal and, when available, similar contracts. The model estimates years from age, health and role. Actual offers may differ.";
       const projectionInfo = `<span class="ss-info"><span class="g-info" tabindex="0" aria-label="${attr(projectionHelp)}">i</span><span class="ss-info-tip" aria-hidden="true">${esc(projectionHelp)}</span></span>`;
-      const left = `<section class="ss-panel ss-panel-ext">${panelTitle("Your extension candidates", extensions.length ? `<span class="ss-bar-key"><span><i class="ss-hbar-now"></i>Now</span><span><i class="ss-hbar-next"></i>Projected extension${projectionInfo}</span></span>` : "")}
-          ${extensions.length ? `<ol class="ss-bar-list">${extRows}</ol>` : `<p class="ss-panel-empty">No one on your team is eligible for an extension.</p>`}</section>`;
+      const left = `<section class="ss-panel ss-panel-ext">${panelTitle("Your extension candidates")}
+          ${extensions.length ? `<ol class="ss-bar-list">${extRows}</ol><footer class="ss-bar-key"><span><i class="ss-hbar-now"></i>Now</span><span><i class="ss-hbar-next"></i>Projected extension${projectionInfo}</span></footer>` : `<p class="ss-panel-empty">No one on your team is eligible for an extension.</p>`}</section>`;
       // Players who could be on the move (the front offices' trade block), grouped by the main reason; each bar is
       // his salary, coloured by his rating, so a long red bar is an expensive, lower-rated player.
       const movers = slide.movers || [];
