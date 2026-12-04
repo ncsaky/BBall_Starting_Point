@@ -631,7 +631,7 @@ function offseasonChecklistTable(items, editable) {
     return `<tr class="${item.status === "pending" ? "is-pending" : ""}"${tip ? ` title="${escapeAttr(tip)}"` : ""}>
       <th scope="row" class="offseason-player">${item.player_id ? offseasonPlayerCell(item) : escapeHtml(label)}</th>
       <td>${item.overall != null ? compactRatingBar(item.overall) : ""}</td>
-      <td>${item.player_id ? escapeHtml(label + bird(item)) : ""}</td>
+      <td>${item.player_id ? escapeHtml(label + bird(item)) + (globalThis.Manual?.hintForKind(item.kind) || "") : ""}</td>
       <td class="offseason-money">${offseasonItemMoney(item)}</td>
       <td class="offseason-due">${escapeHtml(shortDate(item.deadline))}</td>
       <td class="offseason-status">${statusMarkMarkup(item.status || "", offseasonItemStatus(item))}</td>

@@ -742,7 +742,7 @@ function freeAgencyOfferSheetMarkup(player, draft, preview) {
       <p class="fa-offer-note">He has ${escapeHtml(sheet.years_of_service)} year${Number(sheet.years_of_service) === 1 ? "" : "s"} in the league: year one can't pass ${money(sheet.first_year_limit_millions)} (the Arenas rule). With the jump you count the average each year; ${escapeHtml(player.restricted?.team_abbrev || "his team")} would count the real salaries.</p></div>` : "";
   const schedule = quoted?.salaries_millions?.length ? `<p class="fa-offer-note"><b>Salary by year:</b> ${quoted.salaries_millions.map((v) => money(v)).join(" · ")}${quoted.backloaded ? ` · you count ${money(quoted.bidder_charges_millions[0])} each year` : ""}</p>` : "";
   return `<div class="fa-offer-sheet" data-fa-offer-sheet>
-      <p class="fa-offer-note fa-offer-sheet-words"><b>Offer sheet.</b> ${escapeHtml(sheet.words || "")}</p>
+      <p class="fa-offer-note fa-offer-sheet-words"><b>Offer sheet.</b>${globalThis.Manual?.hint("offer-sheet") || ""} ${escapeHtml(sheet.words || "")}</p>
       <p class="fa-offer-note">His qualifying offer: ${money(sheet.qualifying_offer_millions)}. He signs a sheet from ${money(sheet.want_millions)} a year today.</p>
       ${backload}${schedule}
       ${sheet.blocked_reason ? `<p class="fa-offer-note fa-pay-blocked">${escapeHtml(sheet.blocked_reason)}</p>` : ""}
