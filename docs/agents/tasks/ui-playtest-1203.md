@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 3 2026 (UI-PLAYTEST-1203)
 
-Progress: 4/4 - Welcome header verified; waiting for the next notes
+Progress: 4/4 - Ohio State logo verified; waiting for the next notes
 
 Owner: Codex, branch `codex/ui-playtest-1203`, cut from `main` on Dec 3 (real-time clock included). The coordinator
 (Claude Code) reviews and merges. The last round is merged; its log is `ui-playtest-1202.md`.
@@ -35,6 +35,7 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
 - Batch 8: Removed the leaders' View all buttons and expanded table, and centered each category heading. Checked the Welcome leaders slide with the copied Denver save on port 8771; onboarding and slideshow tests passed (14 tests).
 - Batch 9: Added prospect height and the current scouts' estimates for overall today, ceiling, floor and expected peak, keeping the league-board range plot. The current-season slide joins the existing draft board by prospect ID; older saved outlooks show dashes because they do not store those fields. Checked the Welcome prospect slide with the copied Denver save on port 8771; focused onboarding, slideshow, clock and simulation tests passed (39 tests).
 - Batch 10: Centered the Welcome header and removed its visible slide counter, retaining the slide number for screen readers. Checked the Welcome slide with the copied Denver save on port 8771; slideshow and onboarding tests passed (15 tests).
+- Batch 11: Restored a light backing behind the Ohio State logo's transparent wordmark band. Checked it on the Welcome prospect slide with the copied Denver save on port 8771; slideshow and onboarding tests passed (15 tests).
 
 ## For the coordinator
 
@@ -44,4 +45,4 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
 
 - Folder: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1202` (reused from the last round, so its name
   carries the old date).
-- Batch 10 verified; ratings plot remains with the coordinator. The separate Denver inspection save includes a copied history database.
+- Batch 11 verified; ratings plot remains with the coordinator. The separate Denver inspection save includes a copied history database.
