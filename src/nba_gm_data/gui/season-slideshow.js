@@ -599,6 +599,7 @@
     const slide = slides[index] || {};
     const last = index === slides.length - 1;
     const counter = `${String(index + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
+    const dots = `<div class="ss-dots" aria-hidden="true">${slides.map((_, i) => `<i class="${i === index ? "on" : ""}"></i>`).join("")}</div>`;
     root.hidden = false;
     root.innerHTML = `<div class="ss-backdrop" aria-hidden="true"></div>
       <article class="ss-card${reducedMotion() || !direction ? "" : direction > 0 ? " ss-enter-next" : " ss-enter-prev"}" role="dialog" aria-modal="true" aria-labelledby="ssTitle" tabindex="-1" data-slide="${attr(slide.key)}" data-kind="${attr(data.kind)}">
@@ -607,10 +608,11 @@
           ${slide.key === "title" ? "" : `<div class="ss-title-row"><h2 id="ssTitle"${slide.logo ? ` class="ss-title-team" aria-label="${attr(slide.title || "")}"` : ""}>${slide.logo ? titleTeam(slide) : esc(slide.title || "")}</h2>
             ${slide.note ? `<span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(slide.note)}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(slide.note)}</span></span>` : ""}</div>`}
           <div class="ss-body">${slideBody(slide)}</div>
+          ${data.kind === "welcome" ? `<div class="ss-welcome-footer">${dots}</div>` : ""}
         </div>
         <footer class="game-tutorial-actions ss-actions">
           <button type="button" class="game-tutorial-skip ss-skip" data-ss-action="skip">${esc(data.skip_label || SKIP_LABEL[data.kind] || "Skip")}</button>
-          <div class="ss-dots" aria-hidden="true">${slides.map((_, i) => `<i class="${i === index ? "on" : ""}"></i>`).join("")}</div>
+          ${data.kind === "welcome" ? "" : dots}
           <button type="button" class="ss-back" data-ss-action="previous" ${index === 0 ? "disabled" : ""}>Back</button>
           <button type="button" class="ss-next" data-ss-action="next">${last ? "Finish" : "Next"}</button>
         </footer>

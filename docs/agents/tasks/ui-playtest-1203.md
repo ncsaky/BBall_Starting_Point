@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 3 2026 (UI-PLAYTEST-1203)
 
-Progress: 0/1 - waiting for the user's notes
+Progress: 4/4 - Welcome indicator verified; waiting for the next notes
 
 Owner: Codex, branch `codex/ui-playtest-1203`, cut from `main` on Dec 3 (real-time clock included). The coordinator
 (Claude Code) reviews and merges. The last round is merged; its log is `ui-playtest-1202.md`.
@@ -25,9 +25,12 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
 
 ## Notes
 
+- Batch 1: Moved the Welcome slideshow's progress dots into the bottom of the card and centered them. Checked the title and team slides on port 8771 with a copied Denver save; the slideshow and onboarding tests passed (13 tests).
+
 ## For the coordinator
 
 ## Resume state
 
 - Folder: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1202` (reused from the last round, so its name
   carries the old date).
+- Batch 1 verified; waiting for the next notes. The separate Denver inspection save includes a copied history database.
