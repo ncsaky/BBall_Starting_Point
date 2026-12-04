@@ -583,7 +583,7 @@
     root.hidden = false;
     root.innerHTML = `<div class="ss-backdrop" aria-hidden="true"></div>
       <article class="ss-card${reducedMotion() || !direction ? "" : direction > 0 ? " ss-enter-next" : " ss-enter-prev"}" role="dialog" aria-modal="true" aria-labelledby="ssTitle" tabindex="-1" data-slide="${attr(slide.key)}" data-kind="${attr(data.kind)}">
-        <header class="game-tutorial-titlebar ss-titlebar"><span>${esc(data.label?.toUpperCase() || KIND_LABEL[data.kind] || "SEASON")} · ${esc(data.period || data.season)}</span><span aria-label="Slide ${index + 1} of ${slides.length}">${counter}</span></header>
+        <header class="game-tutorial-titlebar ss-titlebar"><span>${esc(data.label?.toUpperCase() || KIND_LABEL[data.kind] || "SEASON")} · ${esc(data.period || data.season)}</span><span${data.kind === "welcome" ? ' class="sr-only"' : ""} aria-label="Slide ${index + 1} of ${slides.length}">${counter}</span></header>
         <div class="ss-content" aria-live="polite">
           ${slide.key === "title" ? "" : `<div class="ss-title-row"><h2 id="ssTitle"${slide.logo ? ` class="ss-title-team" aria-label="${attr(slide.title || "")}"` : ""}>${slide.logo ? titleTeam(slide) : esc(slide.title || "")}</h2>
             ${slide.note ? `<span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(slide.note)}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(slide.note)}</span></span>` : ""}</div>`}

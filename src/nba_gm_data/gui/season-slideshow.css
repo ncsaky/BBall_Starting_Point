@@ -244,6 +244,7 @@
 }
 
 .ss-card > .ss-titlebar { border-radius: 2px 2px 0 0; }
+#seasonSlideshow .ss-card[data-kind="welcome"] > .ss-titlebar { justify-content: center; }
 .ss-move .ss-arrow { flex: none; display: block; margin: 0 2px; color: #52616e; }  /* drawn arrow: centres exactly on the logos */
 
 /* Last season's leaders: 3 x 3 grid with room between the mini tables; each has a titled header (small capitals,
