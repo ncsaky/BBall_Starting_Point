@@ -625,10 +625,17 @@ async function action(name, payload = {}, options = {}) {
     throw new Error("Resolve the required clipboard decision before advancing.");
   }
   // quiet: the real-time clock's own calls leave the page as it is (nothing greyed out, so a field keeps its focus).
-  if (!options.quiet) { state.busyDepth += 1; setBusy(true); }
+  // Only a request that changes the save counts as work (smooth.js): looking things up leaves every button alone, and
+  // save-changing requests run one at a time, the pressed button showing its own mark while it waits or works.
+  const working = !options.quiet && Boolean(globalThis.Smooth?.changesSave(name));
+  if (working) { state.busyDepth += 1; setBusy(true); }
   const feedbackStarted = Date.now();
   let feedbackSucceeded = false;
+  let release = null;
+  // The revision this request was built against: one that waited behind another is checked against the OLD revision.
+  const askedRevision = state.multiplayer.league?.revision;
   try {
+    if (working) release = await globalThis.Smooth.enter(name, options);
     if (
       state.multiplayer.session &&
       state.multiplayer.league?.status === "active" &&
@@ -638,7 +645,7 @@ async function action(name, payload = {}, options = {}) {
       const response = await multiplayerRequest("game_action", {
         game_action: name,
         action_payload: payload,
-        expected_revision: mutation ? state.multiplayer.league.revision : undefined,
+        expected_revision: mutation ? askedRevision : undefined,
         idempotency_key: mutation ? newIdempotencyKey(name) : undefined,
       });
       if (mutation && Number.isFinite(Number(response.revision))) {
@@ -665,7 +672,9 @@ async function action(name, payload = {}, options = {}) {
     return data.result;
   } finally {
     globalThis.GameFeedback?.recordAction(name, Date.now() - feedbackStarted, feedbackSucceeded);
-    if (!options.quiet) { state.busyDepth = Math.max(0, state.busyDepth - 1); setBusy(state.busyDepth > 0 || state.hydrating); }
+    release?.();
+    globalThis.Smooth?.finished(name);
+    if (working) { state.busyDepth = Math.max(0, state.busyDepth - 1); setBusy(state.busyDepth > 0 || state.hydrating); }
   }
 }
 

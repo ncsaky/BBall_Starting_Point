@@ -494,6 +494,12 @@ function setBusy(isBusy) {
   isBusy = isBusy || Boolean(state.simulationRunning);
   state.busy = isBusy;
   document.body.classList.toggle("busy", isBusy);
+  // Buttons are only switched off while a simulation the user started is playing (that screen has its own sim display
+  // and the server is busy with it). A save-changing request, a page loading or the clock's refresh leaves them alone
+  // (round 5, smooth.js): the request itself runs in turn and the pressed button shows its own mark.
+  const lockScreen = isBusy && Boolean(state.simulationRunning || state.draftPlaybackRunning);
+  if (!lockScreen && !state.screenLocked) return;
+  state.screenLocked = lockScreen;
   for (const control of document.querySelectorAll("button, select, input, textarea")) {
     if (control.closest("#seasonSlideshow, #simNotices, .day-clock")) continue;  // the slideshow, sim notices and the clock stay live
     // A field being typed in keeps its focus when something refreshes behind it (the real-time clock's refreshes do).
@@ -508,7 +514,7 @@ function setBusy(isBusy) {
       delete control.dataset.busyDisabled;
       continue;
     }
-    if (isBusy) {
+    if (lockScreen) {
       if (!control.disabled) {
         control.dataset.busyDisabled = "true";
         control.disabled = true;

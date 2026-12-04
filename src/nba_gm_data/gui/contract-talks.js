@@ -837,6 +837,7 @@
     }
     async function call(fn, ...args) {
       if (inst.busy || !fn) return;
+      if (options.isStale?.()) { say("Checking his latest numbers. One moment."); return; }
       inst.busy = true;
       try {
         let next = await fn(...args);
@@ -1025,6 +1026,11 @@
   const signingCtx = new Map();
   const roomCache = new Map();
   const cacheKey = (id) => `${appState()?.currentSave || ""}:${id}`;
+  // The count of finished save-changing requests (smooth.js). A cached room remembers the count it was read at: if the
+  // count has moved, the room may hold an old price, so it is read again quietly and no move is sent from it meanwhile.
+  const tickNow = () => globalThis.Smooth?.tick || 0;
+  const stamp = (res, tick = tickNow()) => ({...res, tick});
+  const isStale = (id) => { const c = roomCache.get(cacheKey(id)); return !c || (!c.signedFinal && c.tick !== tickNow()); };
   function realFor(detail, options) {
     if (demoEnabled() || !detail || detail.is_prospect) return false;
     if (typeof globalThis.action !== "function") return false;
@@ -1118,56 +1124,67 @@
   function mountRoom(el, id, res) {
     const quote = async (terms) => (await callAction("contract_talks_quote", {player_id: id, terms: termsPayload(terms)}))?.quote;
     el.innerHTML = "";
-    const live = mount(el, res.talks, realHandlers(id), {logo: typeof teamLogoSrc === "function" ? teamLogoSrc : () => "", real: true, panels: res.panels || null, payment: res.payment || null, quote, payroll: payrollFromApp, onTalks: (talks, panels, payment) => roomCache.set(cacheKey(id), {...(roomCache.get(cacheKey(id)) || res), talks, ...(panels ? {panels} : {}), ...(payment ? {payment} : {})}),
-      onSigned: (r) => { roomCache.set(cacheKey(id), {...res, talks: r.talks, status: "ok", signedFinal: true}); return afterSigning(el, r, id); }});
+    const live = mount(el, res.talks, realHandlers(id), {logo: typeof teamLogoSrc === "function" ? teamLogoSrc : () => "", real: true, panels: res.panels || null, payment: res.payment || null, quote, payroll: payrollFromApp, onTalks: (talks, panels, payment) => roomCache.set(cacheKey(id), stamp({...(roomCache.get(cacheKey(id)) || res), talks, ...(panels ? {panels} : {}), ...(payment ? {payment} : {})})), isStale: () => isStale(id),
+      onSigned: (r) => { roomCache.set(cacheKey(id), stamp({...res, talks: r.talks, status: "ok", signedFinal: true})); return afterSigning(el, r, id); }});
     el._ct = live;
     return live;
   }
 
   async function startReal(el) {
     const id = el.dataset.ctPlayer;
-    let live = null, fetching = false, pending = false;
+    let live = null, fetching = false;
     // Returns false when it could not ask yet (the app is busy), so the caller tries again on the next tick.
     const refetch = async () => {
       if (fetching || !live) return false;
       const st = appState();
       if (st && (st.simulationRunning || st.busy)) return false;
       fetching = true;
+      const asked = tickNow();   // anything that changes the save while this is in flight leaves the room stale again
       try {
         const res = await callAction("contract_talks_room", {player_id: id});
         if (res?.use_signing_page && swapToSigningPage(el, id)) { live = null; return true; }
-        if (res?.talks) { roomCache.set(cacheKey(id), res); live.update(res.talks, res.panels, res.payment); }
+        if (res?.talks) { roomCache.set(cacheKey(id), stamp(res, asked)); live.update(res.talks, res.panels, res.payment); }
         return true;
       } catch { return false; } finally { fetching = false; }
     };
     const cached = roomCache.get(cacheKey(id));
     try {
       if (cached?.talks) {
+        // Coming back to a room already read: drawn at once from what was read. It is read again behind it only if
+        // something changed the save since (isStale), and no move is sent from it until then.
         live = mountRoom(el, id, cached);
-        pending = !cached.signedFinal;
       } else {
+        const asked = tickNow();
         const res = await callAction("contract_talks_room", {player_id: id});
         if (res?.use_signing_page && swapToSigningPage(el, id)) return;
         if (!res?.talks) { el.innerHTML = `<div class="ct-loading is-note" role="status"><span>${esc(res?.eligibility_reason || "Talks are not open for him.")}</span></div>`; return; }
-        roomCache.set(cacheKey(id), res);
+        roomCache.set(cacheKey(id), stamp(res, asked));
         live = mountRoom(el, id, res);
       }
     } catch (error) {
       el.innerHTML = `<div class="ct-loading is-note" role="status"><span>${esc(error?.message || "Talks could not be loaded.")}</span></div>`;
       return;
     }
-    // Time moves with the game's main button: when the date changes, or the page is shown again, read the room again.
-    let seen = String(appState()?.home?.save?.current_date || ""), away = 0, wasHidden = false;
+    // Time moves with the game's main button: when the date changes or anything changed the save, read the room again
+    // (quietly, behind what is shown). Also asked for the moment the page is shown (ContractTalks.shown).
+    let seen = String(appState()?.home?.save?.current_date || ""), away = 0;
+    const check = async () => {
+      if (!el.isConnected) return;
+      if (el._signingPage || roomCache.get(cacheKey(id))?.signedFinal) return;
+      const stale = isStale(id);
+      const today = String(appState()?.home?.save?.current_date || "");
+      const visible = el.offsetParent !== null;
+      el.classList.toggle("is-stale", stale && visible);
+      if (visible && ((today && today !== seen) || stale) && await refetch()) { seen = today; el.classList.toggle("is-stale", isStale(id)); }
+    };
+    el._ctCheck = check;
     const timer = setInterval(async () => {
       if (!el.isConnected) { if (++away > 600) clearInterval(timer); return; }
       if (el._signingPage || roomCache.get(cacheKey(id))?.signedFinal) { clearInterval(timer); return; }
       away = 0;
-      const today = String(appState()?.home?.save?.current_date || "");
-      const visible = el.offsetParent !== null;
-      if (pending && await refetch()) pending = false;
-      if (((today && today !== seen) || (visible && wasHidden)) && await refetch()) { seen = today; wasHidden = false; }
-      if (!visible) wasHidden = true;
+      await check();
     }, 1000);
+    check();
   }
 
   /* ---------- rivals: an interest level, never a salary or a score ---------- */
@@ -1290,5 +1307,5 @@
     });
   }
 
-  globalThis.ContractTalks = Object.freeze({demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload});
+  globalThis.ContractTalks = Object.freeze({shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload});
 })();
