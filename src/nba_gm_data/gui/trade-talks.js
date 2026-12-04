@@ -89,9 +89,9 @@
     const out = [];
     if (talk.stage === "opener") {
       const tiles = talk.options || [];
-      if (buy && talk.origin !== "premium") tiles.forEach((tile) => out.push(button(`Ask about ${lastName(tile)}`, "ask_about", {primary: tiles.length === 1, player: tile.id})));
+      if (buy && talk.origin !== "premium") tiles.forEach((tile) => out.push(button(tiles.length > 1 ? `Ask about ${lastName(tile)}` : "Hear their offer", "ask_about", {primary: tiles.length === 1, player: tile.id})));
       else out.push(button(multi ? "Hear the terms" : buy ? "Hear the offer" : "Hear the price", "ask_about", {primary: true, player: talk.subject_id || tiles[0]?.id || ""}));
-      if (moves.has("best_offer") && talk.origin !== "premium") out.push(button("Send your best offer", "best_offer"));
+      if (moves.has("best_offer") && talk.origin !== "premium") out.push(button("Skip to their best offer", "best_offer", {title: "They name their final offer straight away, with no haggling up to it."}));
       out.unshift(declineButtons(talk, moves));
     } else if (talk.stage === "build") {
       if (moves.has("walk_away")) out.push(button("Hang up", "walk_away", {text: true}));

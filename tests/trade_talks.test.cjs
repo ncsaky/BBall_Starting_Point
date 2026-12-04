@@ -50,7 +50,7 @@ test('a buying opener names the want, shows the players and one ask per player',
   assert.match(html, /data-id="u1"/);
   assert.match(html, /data-talk-move="ask_about" data-talk-player="u1"[^>]*>Ask about Murray</);
   assert.match(html, /data-talk-move="ask_about" data-talk-player="u2"[^>]*>Ask about Jones</);
-  assert.match(html, />Send your best offer</);
+  assert.match(html, />Skip to their best offer</);
   // Saying no before a price: untouchable to everyone, or not right now to this team.
   assert.match(html, /data-talk-move="not_available" data-talk-all data-talk-scope="league"[^>]*>All untouchable</);
   assert.match(html, /data-talk-move="not_now"[^>]*>Not right now</);
@@ -96,7 +96,7 @@ test('three-team, shopping and premium talks', () => {
   html = ctx.TradeTalks.cardMarkup(premium, 2);
   assert.match(html, /Premium offer/);
   assert.match(html, /data-talk-player="u1"[^>]*>Hear the offer</);
-  assert.doesNotMatch(html, /Send your best offer/);      // a premium offer is already its best
+  assert.doesNotMatch(html, /Skip to their best offer/);      // a premium offer is already its best
 });
 
 test('the off-the-market list sits above the cards with a Put back button', async () => {
