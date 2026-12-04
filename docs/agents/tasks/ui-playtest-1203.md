@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 3 2026 (UI-PLAYTEST-1203)
 
-Progress: 4/4 - contract names verified; waiting for the next notes
+Progress: 4/4 - combined slideshow verified; ratings plot referred to coordinator
 
 Owner: Codex, branch `codex/ui-playtest-1203`, cut from `main` on Dec 3 (real-time clock included). The coordinator
 (Claude Code) reviews and merges. The last round is merged; its log is `ui-playtest-1202.md`.
@@ -30,11 +30,14 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
 - Batch 3: Centered the contract panel headings and mover-group labels, and moved the extension legend below its player rows. Checked the Welcome contracts slide on port 8771 with the copied Denver save; slideshow and onboarding tests passed (13 tests). This slide is also shared with the preseason outlook.
 - Batch 4: Removed reasons and group subheadings from Could Be on the Move, leaving one continuous player list. Checked the Welcome contracts slide on port 8771 with the copied Denver save; slideshow and onboarding tests passed (13 tests). The slide is shared with the preseason outlook.
 - Batch 5: Let player names wrap in the contract panels so they remain visible rather than being clipped. Checked the Welcome contracts slide with a copied Denver save on port 8771, including longer names across all three panels; slideshow and onboarding tests passed (13 tests). The slide is shared with the preseason outlook.
+- Batch 6: Combined the current Welcome and preseason outlook into one Welcome slideshow, avoiding duplicate team slides and the automatic second outlook. Older-season outlooks remain available. Checked the team-to-league transition using the copied Denver save on port 8771; onboarding and slideshow tests passed (14 tests).
 
 ## For the coordinator
+
+- Batch 6: User also requested the old vertical overall-ratings plot and elite/starter/below-average bands. The earlier work in `BBall_codex_ratings_onboarding/docs/agents/tasks/ratings-onboarding-design.md` was a design study, not a shipped slide. It calls for a save-specific league-wide roster and role sample with correct displayed ratings, including two-way players, and dated replay data; this needs data/snapshot work beyond this UI-only round. No ratings plot or invented role cutoffs were added.
 
 ## Resume state
 
 - Folder: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1202` (reused from the last round, so its name
   carries the old date).
-- Batch 5 verified; waiting for the next notes. The separate Denver inspection save includes a copied history database.
+- Batch 6 combined slideshow verified; ratings plot remains with the coordinator. The separate Denver inspection save includes a copied history database.

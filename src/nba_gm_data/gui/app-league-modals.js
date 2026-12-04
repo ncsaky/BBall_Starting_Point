@@ -681,6 +681,7 @@ function seasonSlideshowMenuMarkup() {
   const seen = new Set();
   const seasons = new Map();
   for (const row of rows) {
+    if (row.kind === "outlook" && row.season === state.home?.save?.season && state.home?.save?.phase !== "fantasy_draft") continue;
     const key = `${row.season}|${row.kind}`;
     if (seen.has(key)) continue;
     seen.add(key);

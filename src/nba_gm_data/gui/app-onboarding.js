@@ -79,7 +79,7 @@ async function welcomeSlideshowData() {
   const team = userTeam();
   const name = String(dashboardTeamName(team) || team);
   const slides = [{key: "title", title: "Welcome", heading: "Welcome", season_label: `${save.season || ""} season`, logo: team || "", team_name: name !== team ? name : ""}];
-  let team_slides = false;
+  let team_slides = false, outlook_included = false;
   if (String(save.phase || "") === "fantasy_draft") {
     // A fantasy league redrafts everyone: today's roster and its projection would not be yours.
     slides.push({key: "text", title: name, logo: team, text: "You build this roster in the fantasy draft."});
@@ -95,9 +95,11 @@ async function welcomeSlideshowData() {
     const board = live || picked.find((slide) => slide.key === "your_team");
     if (board) slides.push(board);
     slides.push(...picked.filter((slide) => slide.key !== "your_team"));
+    slides.push(...outlook.filter((slide) => !WELCOME_TEAM_KEYS.includes(slide.key) && slide.key !== "title"));
+    outlook_included = outlook.length > 0;
     team_slides = slides.length > 1;
   }
-  return {kind: "welcome", label: "Welcome", season: save.season, period: save.season, user_team_id: team, slides, team_slides};
+  return {kind: "welcome", label: "Welcome", season: save.season, period: save.season, user_team_id: team, slides, team_slides, outlook_included};
 }
 
 // auto: opened by itself on a new save (waits for any open window, and is remembered the moment it is on screen).
@@ -112,7 +114,14 @@ async function openWelcome({auto = false} = {}) {
       closeAllModals();
     }
     const shown = globalThis.SeasonSlideshow.present(data);
-    if (shown && auto) guideWrite({welcome: true, due: false, ...(data.team_slides ? {welcomeTeam: true} : {})});
+    if (shown && auto) {
+      guideWrite({welcome: true, due: false, ...(data.team_slides ? {welcomeTeam: true} : {})});
+      const pending = state.home?.save?.season_slideshow?.pending;
+      if (data.outlook_included && pending?.kind === "outlook" && pending.season === data.season) {
+        const seen = await action("season_slideshow_seen", {...savePayload(), kind: "outlook", season: data.season});
+        if (state.home?.save) state.home.save.season_slideshow = {pending: seen.pending, available: seen.available};
+      }
+    }
     return shown;
   } finally {
     state.slideshowOpening = false;
@@ -120,9 +129,7 @@ async function openWelcome({auto = false} = {}) {
 }
 
 // The outlook leaves out the slides the Welcome already showed, once this save has had that Welcome.
-function outlookSlidesFor(slides) {
-  return guideRead().welcomeTeam ? (slides || []).filter((slide) => !WELCOME_TEAM_KEYS.includes(slide.key)) : slides;
-}
+function outlookSlidesFor(slides) { return slides || []; }
 
 // ---- Starting: the Welcome first, the outlook after it, then the tour.
 let onboardingTimer = null;

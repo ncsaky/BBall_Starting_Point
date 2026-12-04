@@ -31,7 +31,7 @@ function load({save = '/saves/a.json', tipsOff = false, modal = null} = {}) {
     escapeHtml: (value) => String(value), showToast: (text) => toasts.push(text), globalThis: {}, userTeam: () => 'MIL',
   };
   vm.createContext(context);
-  vm.runInContext(`${source}\nglobalThis.__api = {guideRead, guideWrite, guideMarkNewSave, welcomeDue, outlookSlidesFor, maybeShowPageTip, hidePageTip, tipsOn, setTipsOn, resetPageTips, PAGE_TIPS, TOUR_STEPS};`, context);
+  vm.runInContext(`${source}\nglobalThis.__api = {guideRead, guideWrite, guideMarkNewSave, welcomeDue, welcomeSlideshowData, outlookSlidesFor, maybeShowPageTip, hidePageTip, tipsOn, setTipsOn, resetPageTips, PAGE_TIPS, TOUR_STEPS};`, context);
   return {api: context.globalThis.__api || vm.runInContext('globalThis.__api', context), context, body, store, listeners, toasts};
 }
 
@@ -49,14 +49,26 @@ test('the Welcome is due once on a new save and never on an older one', () => {
   assert.equal(api.welcomeDue(), true, 'every new save gets its own Welcome');
 });
 
-test('the outlook drops the team slides only once this save had a Welcome that showed them', () => {
+test('the outlook retains its full slides when replayed', () => {
   const {api, context} = load();
   const slides = ['power', 'your_team', 'team_profile', 'contracts', 'storylines'].map((key) => ({key}));
   assert.equal(api.outlookSlidesFor(slides).length, 5, 'an older save keeps its outlook as it was');
   api.guideWrite({welcomeTeam: true});
-  assert.deepEqual(api.outlookSlidesFor(slides).map((s) => s.key), ['power', 'storylines']);
+  assert.equal(api.outlookSlidesFor(slides).length, 5);
   context.state.currentSave = '/saves/other.json';
   assert.equal(api.outlookSlidesFor(slides).length, 5);
+});
+
+test('the Welcome includes the outlook without repeating the team slides', async () => {
+  const {api, context} = load();
+  context.dashboardTeamName = () => 'Milwaukee Bucks';
+  context.rosterRows = () => [];
+  context.playerOverallToday = () => ({});
+  context.savePayload = () => ({});
+  context.action = async () => ({slideshow: {slides: ['power', 'your_team', 'team_profile', 'contracts', 'storylines'].map(key => ({key}))}});
+  const data = await api.welcomeSlideshowData();
+  assert.equal(data.slides.map(slide => slide.key).join(','), 'title,your_team,team_profile,contracts,power,storylines');
+  assert.equal(data.outlook_included, true);
 });
 
 test('a page tip shows once per save, can be dismissed for good, and can be reset', () => {
