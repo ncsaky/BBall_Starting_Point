@@ -9992,6 +9992,7 @@ def team_cap_summary(canonical: dict[str, Any], save: dict[str, Any], team_id: s
     (signed cap charges plus dead money); the ``cap_*`` fields add cap holds and empty-roster charges for cap room."""
     from .trade_tax import team_tax_payout_summary
     from .cap_ledger import summary_millions, team_payroll
+    from .contract_protection import waived_items
     season = season or save.get("meta", {}).get("season") or CANONICAL_SEASON
     lines = cap_lines_for_season(season)
     ledger = team_payroll(canonical, save, team_id, season, fresh=False)
@@ -10013,6 +10014,12 @@ def team_cap_summary(canonical: dict[str, Any], save: dict[str, Any], team_id: s
         "salary_total_millions": round(total / 1_000_000, 2),
         'active_salary_millions': round(active_salary/1_000_000, 2),
         'waived_salary_millions': round(dead/1_000_000, 2),
+        # Whose waived money it is, what kind, and how long it runs.
+        'waived_items': [{'player_id': i['player_id'], 'name': i['name'], 'kind': i['kind'], 'last_season': i['last_season'],
+                          'amount_millions': None if i['amount'] is None else round(float(i['amount']) / 1_000_000, 2),
+                          'schedule': [{'season': x['season'], 'amount_millions': None if x['amount'] is None
+                                        else round(float(x['amount']) / 1_000_000, 2)} for x in i['schedule']]}
+                         for i in waived_items(save, team_id, season)],
         'unresolved_waived_contract_count': unresolved_dead,
         'unverified_waived_reserve_millions': round(sum(float(s.get('unverified_reserve') or 0)
             for r in save.get('waived_salary_obligations', []) if r['team_id'] == team_id

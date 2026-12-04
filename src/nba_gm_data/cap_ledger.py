@@ -534,7 +534,7 @@ def team_payroll(active: dict[str, Any], save: dict[str, Any], team_id: str, sea
         signed_charge += charge
         players.append({"player_id": pid, "name": (index["players"].get(pid) or {}).get("name"),
                         "salary": salary, "cap_charge": charge})
-    from .contract_protection import waived_total
+    from .contract_protection import waived_items, waived_total
     dead = float(waived_total(save, team_id, season))
     holds_on, charges_on = offseason_window(season, today)
     holds = team_holds(active, save, team_id, season) if holds_on else []
@@ -563,6 +563,7 @@ def team_payroll(active: dict[str, Any], save: dict[str, Any], team_id: str, sea
         "signed_salary": signed_salary,
         "signed_cap_charge": signed_charge,
         "dead_money": dead,
+        "dead_items": waived_items(save, team_id, season),
         "holds": holds,
         "hold_total": hold_total,
         "empty_roster_spots": empty,
@@ -661,6 +662,8 @@ def summary_millions(p: dict[str, Any]) -> dict[str, Any]:
         "signed_millions": m(p["signed_cap_charge"]),
         "signed_salary_millions": m(p["signed_salary"]),
         "dead_millions": m(p["dead_money"]),
+        "dead_items": [{"player_id": i["player_id"], "name": i["name"], "kind": i["kind"], "amount_millions": m(i["amount"]),
+                        "last_season": i["last_season"]} for i in p.get("dead_items") or []],
         "holds_millions": m(p["hold_total"]),
         "holds": [{"player_id": h["player_id"], "name": h.get("name"), "kind": h["kind"],
                    "amount_millions": m(h["amount"]), "previous_salary_millions": m(h.get("previous_salary") or 0.0)}

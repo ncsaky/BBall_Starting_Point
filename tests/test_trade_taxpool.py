@@ -75,10 +75,12 @@ class TaxPoolTests(unittest.TestCase):
         data["_human_team_ids"] = ["a"]
         self.assertEqual(tax.tax_value(data, "a", [], [P("a5")]), 0.0)
 
-    def test_the_evaluation_note_names_the_payout(self):
+    def test_the_evaluation_note_does_not_show_the_payout(self):
         data = taxed_league()
         value = tax.tax_value(data, "a", [], [P("a5")])
-        self.assertIn("share of the tax payout", tax.tax_note(data, "a", [], [P("a5")], value))
+        note = tax.tax_note(data, "a", [], [P("a5")], value)
+        self.assertIn("Luxury tax:", note)
+        self.assertNotIn("payout", note)
 
 
 class PayoutRecordTests(unittest.TestCase):

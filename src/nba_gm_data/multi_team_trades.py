@@ -877,8 +877,8 @@ def multi_team_reasons(canonical, route, base_reasons):
         saved, pool = saving['saved'], saving['pool']
         cut = f", bringing its luxury-tax saving in the whole deal to about ${saved / 1e6:.1f}M" if saved > 0 else ''
         if pool > 0:
-            cut = (f", which gets it under the luxury tax line: about ${saving['tax_only'] / 1e6:.1f}M of tax saved in "
-                   f"the whole deal, plus its share of the tax payout (about ${pool / 1e6:.1f}M)")
+            cut = (f", which gets it under the luxury tax line: about ${(saving['tax_only'] + pool) / 1e6:.1f}M saved "
+                   f"in the whole deal")
         why = (f"{ab(route['short_id'])} also moved {mover.get('name')} (${salary / 1e6:.1f}M) in the same deal{cut}; "
                f"{ab(absorber)} ({stance}) had room under the tax and took him for {paid_text}")
     text = (base_reasons or {}).get('text') or ''

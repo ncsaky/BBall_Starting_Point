@@ -73,6 +73,13 @@
       <button type="button" class="tr-text-button" data-talk-cancel>Cancel</button></div>`;
   }
 
+  // Saying no to a player a team offers ends the talks AND makes the team stop offering him (about two months).
+  // Walking away only ends these talks. A three-team or salary deal has nothing to remember, so it reads as a plain no.
+  function declineButton(multi) {
+    return multi ? button("Not interested", "not_available", {text: true, title: "Turn this deal down."})
+      : button("Don't offer him again", "not_available", {text: true, title: "End the talks, and the team stops offering him to you for about two months."});
+  }
+
   function movesMarkup(talk) {
     const moves = new Set(talk.moves || []);
     const buy = talk.kind === "buy";
@@ -83,15 +90,15 @@
       if (buy && talk.origin !== "premium") tiles.forEach((tile) => out.push(button(`Ask about ${lastName(tile)}`, "ask_about", {primary: tiles.length === 1, player: tile.id})));
       else out.push(button(multi ? "Hear the terms" : buy ? "Hear the offer" : "Hear the price", "ask_about", {primary: true, player: talk.subject_id || tiles[0]?.id || ""}));
       if (moves.has("best_offer") && talk.origin !== "premium") out.push(button("Send your best offer", "best_offer"));
-      if (moves.has("not_available")) out.push(buy ? chooseButton(tiles.length > 1 ? "None are available" : "Not available", {all: true}) : button("Not interested", "not_available", {text: true}));
+      if (moves.has("not_available")) out.push(buy ? chooseButton(tiles.length > 1 ? "None are available" : "Not available", {all: true}) : declineButton(multi));
     } else if (talk.stage === "build") {
       if (moves.has("walk_away")) out.push(button("Hang up", "walk_away", {text: true}));
       if (moves.has("ask_about")) out.push(button("Hear the price", "ask_about", {player: talk.subject_id || ""}));
       if (moves.has("make_offer")) out.push(builderButton("Make an offer", true));
     } else if (talk.stage === "offer") {
       const legal = (talk.current?.legality?.status || "legal") === "legal";
-      if (moves.has("not_available")) out.push(buy ? chooseButton("Not available") : button("Not interested", "not_available", {text: true}));
-      if (moves.has("walk_away")) out.push(button("Walk away", "walk_away", {text: true}));
+      if (moves.has("not_available")) out.push(buy ? chooseButton("Not available") : declineButton(multi));
+      if (moves.has("walk_away")) out.push(button("Walk away", "walk_away", {text: true, title: "End these talks. The team can come back to you later."}));
       if (moves.has("ask_more")) {
         if (talk.final) out.push(button("Press for more", "ask_more", {risky: true, title: "They've called this their best. Pressing can end the talks and costs your standing with GMs."}));
         else out.push(button(buy || multi ? "Ask for more" : "Ask for a lower price", "ask_more"));

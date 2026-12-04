@@ -1189,7 +1189,7 @@ def outlook_your_team_slide(ctx: dict[str, Any]) -> dict[str, Any]:
     for season_label in horizon:
         summary = team_cap_summary(active, save, user, season_label)
         cap_by_year[season_label] = {key: summary.get(key) for key in ("salary_total_millions", "tax_line_millions", "hard_cap_millions",
-                                                                       "waived_salary_millions")}
+                                                                       "waived_salary_millions", "waived_items")}
     identity = team_identity_report(active, save).get(user) or {}
     labels = {"offense": "Offense", "defense": "Defense", "spacing": "Shooting", "creation": "Shot creation",
               "rim_pressure": "Rim pressure", "rebounding": "Rebounding", "athleticism": "Athleticism",
