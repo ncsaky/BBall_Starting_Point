@@ -31,7 +31,17 @@ def _league(env_off: bool = False, season: str | None = None):
 
 
 class CorrectionFileTest(unittest.TestCase):
-    def test_analyst_ranked_players_only_with_limited_even_shifts(self):
+    def test_players_on_no_list_are_only_ever_lowered(self):
+        """RATINGS-UNLISTED-1204: on no list counts as ranked just outside the lists."""
+        anchors = json.loads((ROOT / iv.ANCHOR_FILE).read_text())["players"]
+        unlisted = {pid: e for pid, e in anchors.items() if e["analyst_rank"] is None}
+        self.assertIn("player_gsw-kristaps-porzingis", unlisted)
+        for entry in unlisted.values():
+            self.assertLessEqual(entry["offense"], 0.0)
+            self.assertLessEqual(entry["defense"], 0.0)
+            self.assertLess(entry["offense"] + entry["defense"], 0.0)
+
+    def test_analyst_ranked_players_and_unlisted_stars_with_limited_even_shifts(self):
         data = json.loads((ROOT / rm.CORRECTIONS_FILE).read_text())
         anchors = json.loads((ROOT / iv.ANCHOR_FILE).read_text())["players"]
         self.assertEqual(set(data["players"]), set(anchors))

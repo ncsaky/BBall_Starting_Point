@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Starting-skill corrections for analyst-ranked players (RATINGS-BASE-1202; user, 2026-12-02: "I wanted you to fix the
+"""Starting-skill corrections toward the analysts (RATINGS-BASE-1202; user, 2026-12-02: "I wanted you to fix the
 base ratings of players for the start of a save. How those players evolve over time is up to our game's logic.").
 
 Evidence: the value formula (impact_value, scripts/fit_impact_value.py) aims at a target that is 60% the analysts' order
-(ESPN NBA Rank, The Ringer top 100, the Nerd Sesh redraft) and 40% Basketball Index multi-year LEBRON. For the 89
-analyst-ranked players, scripts/fit_analyst_anchor.py stores how far the formula's value at his 2025-26 inputs falls
+(ESPN NBA Rank, The Ringer top 100, the Nerd Sesh redraft) and 40% Basketball Index multi-year LEBRON. For the
+analyst-ranked players, and for high-impact players on no list (counted as ranked just outside the lists), scripts/fit_analyst_anchor.py stores how far the formula's value at his 2025-26 inputs falls
 short of that target, as offense and defense (data/canonical/analyst_anchor.json).
 
 Correction: this script finds, per player, one even shift of his offensive technique skills and one of his defensive
@@ -50,7 +50,7 @@ from nba_gm_data.offense import offensive_profile  # noqa: E402
 from nba_gm_data.save import trait_values_by_player  # noqa: E402
 from nba_gm_data.trait_adapter import derive_traits  # noqa: E402
 
-VERSION = "base_rating_corrections_v2_2026_12_04"
+VERSION = "base_rating_corrections_v3_unlisted_2026_12_04"
 # Skills left as measured: those whose own evidence is a direct measurement (catch-and-shoot, pull-up and movement threes
 # and free throws from thousands of tracked attempts, layups from tracked rim attempts) and those whose outcome the box
 # score counts directly: foul drawing (free-throw rate) and passing reads and delivery (assists). Earlier versions moved
@@ -130,7 +130,7 @@ def main() -> None:
     args = ap.parse_args()
     result = build()
     rows = sorted(result["players"].values(), key=lambda e: -max(abs(e["offense_shift"]), abs(e["defense_shift"])))
-    print(len(rows), "analyst-ranked players")
+    print(len(rows), "players")
     for e in rows:
         limited = " (limited)" if max(abs(x) for x in e["wanted_shift"]) > MAX_SHIFT else ""
         print(f"  {e['name'][:24]:25} offense {e['offense_shift']:+6.2f} defense {e['defense_shift']:+6.2f}{limited}  "

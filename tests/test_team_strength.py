@@ -139,7 +139,8 @@ class LeagueTests(unittest.TestCase):
             healthy = tx.contention_ceiling(healthy_league, team, [])
             planned_hurt = tx.contention_ceiling(hurt_league, team, [], healthy=True)
             planned_healthy = tx.contention_ceiling(healthy_league, team, [], healthy=True)
-        self.assertLess(hurt, healthy - 0.5)
+        # Porzingis costs about 0.3 since RATINGS-UNLISTED-1204 lowered his starting skills (it was over 0.5 before).
+        self.assertLess(hurt, healthy - 0.2)
         self.assertAlmostEqual(planned_hurt, planned_healthy, places=6)   # the planned rotation counts everyone fit
 
     def test_first_engine_saves_keep_the_old_blend(self):

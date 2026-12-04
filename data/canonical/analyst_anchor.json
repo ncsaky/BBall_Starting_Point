@@ -1,8 +1,9 @@
 {
- "version": "analyst_anchor_v2_2026_12_04",
+ "version": "analyst_anchor_v3_unlisted_2026_12_04",
  "fit_version": "impact_value_fit_v6_analyst_blend_defense_groups_2026_11_19",
  "season": "2025-26",
  "first_season": "2026-27",
+ "outside_lists_level": 2.1,
  "method": "scripts/fit_analyst_anchor.py docstring",
  "players": {
   "player_atl-cj-mccollum": {
@@ -131,6 +132,13 @@
    "offense": 0.5368,
    "defense": -1.0834
   },
+  "player_dal-daniel-gafford": {
+   "name": "Daniel Gafford",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": -0.2821,
+   "defense": -0.1801
+  },
   "player_den-aaron-gordon": {
    "name": "Aaron Gordon",
    "analyst_rank": 46.3,
@@ -180,6 +188,13 @@
    "offense": 0.8562,
    "defense": -0.0342
   },
+  "player_det-paul-reed": {
+   "name": "Paul Reed",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": -0.1088,
+   "defense": 0.0
+  },
   "player_sas-tobias-harris": {
    "name": "Tobias Harris",
    "analyst_rank": 102.0,
@@ -193,6 +208,20 @@
    "target_note": "analyst rank 74",
    "offense": -0.198,
    "defense": 0.4101
+  },
+  "player_gsw-gary-payton-ii": {
+   "name": "Gary Payton II",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": 0.0,
+   "defense": -0.155
+  },
+  "player_gsw-kristaps-porzingis": {
+   "name": "Kristaps Porziņģis",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": -1.254,
+   "defense": -0.6865
   },
   "player_gsw-stephen-curry": {
    "name": "Stephen Curry",
@@ -278,12 +307,26 @@
    "offense": -0.446,
    "defense": -0.1183
   },
+  "player_mem-ty-jerome": {
+   "name": "Ty Jerome",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": -0.2595,
+   "defense": -0.8452
+  },
   "player_mia-bam-adebayo": {
    "name": "Bam Adebayo",
    "analyst_rank": 26.3,
    "target_note": "analyst rank 26",
    "offense": 0.574,
    "defense": 0.4736
+  },
+  "player_mil-kelel-ware": {
+   "name": "Kel'el Ware",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": 0.0,
+   "defense": -0.0135
   },
   "player_chi-norman-powell": {
    "name": "Norman Powell",
@@ -397,6 +440,13 @@
    "offense": 0.5393,
    "defense": -0.2529
   },
+  "player_bos-mitchell-robinson": {
+   "name": "Mitchell Robinson",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": 0.0,
+   "defense": -0.5382
+  },
   "player_nyk-og-anunoby": {
    "name": "OG Anunoby",
    "analyst_rank": 22.3,
@@ -446,6 +496,13 @@
    "offense": 0.0911,
    "defense": -0.0911
   },
+  "player_okc-jaylin-williams": {
+   "name": "Jaylin Williams",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": -0.3048,
+   "defense": 0.0
+  },
   "player_atl-luguentz-dort": {
    "name": "Luguentz Dort",
    "analyst_rank": 105.0,
@@ -474,12 +531,26 @@
    "offense": 0.3685,
    "defense": -0.0603
   },
+  "player_orl-goga-bitadze": {
+   "name": "Goga Bitadze",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": -0.0435,
+   "defense": 0.0
+  },
   "player_orl-jalen-suggs": {
    "name": "Jalen Suggs",
    "analyst_rank": 92.5,
    "target_note": "analyst rank 82",
    "offense": -1.1154,
    "defense": -0.0621
+  },
+  "player_orl-jonathan-isaac": {
+   "name": "Jonathan Isaac",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": -0.4045,
+   "defense": -0.163
   },
   "player_orl-paolo-banchero": {
    "name": "Paolo Banchero",
@@ -508,6 +579,13 @@
    "target_note": "analyst rank 15",
    "offense": 0.732,
    "defense": -0.5821
+  },
+  "player_phx-collin-gillespie": {
+   "name": "Collin Gillespie",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": -0.1892,
+   "defense": -0.0128
   },
   "player_phx-devin-booker": {
    "name": "Devin Booker",
@@ -544,6 +622,13 @@
    "offense": -0.2761,
    "defense": 0.2761
   },
+  "player_por-robert-williams-iii": {
+   "name": "Robert Williams III",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": 0.0,
+   "defense": -0.1723
+  },
   "player_por-toumani-camara": {
    "name": "Toumani Camara",
    "analyst_rank": 101.5,
@@ -564,6 +649,13 @@
    "target_note": "analyst rank 86",
    "offense": 0.4927,
    "defense": -0.4927
+  },
+  "player_sas-luke-kornet": {
+   "name": "Luke Kornet",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": 0.0,
+   "defense": -0.1715
   },
   "player_sas-stephon-castle": {
    "name": "Stephon Castle",
@@ -586,12 +678,26 @@
    "offense": -0.0,
    "defense": -0.0
   },
+  "player_tor-immanuel-quickley": {
+   "name": "Immanuel Quickley",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": -0.5655,
+   "defense": -0.1036
+  },
   "player_tor-rj-barrett": {
    "name": "RJ Barrett",
    "analyst_rank": 97.0,
    "target_note": "analyst rank 85",
    "offense": 0.2492,
    "defense": 0.199
+  },
+  "player_lal-sandro-mamukelashvili": {
+   "name": "Sandro Mamukelashvili",
+   "analyst_rank": null,
+   "target_note": "on no list: just outside the lists",
+   "offense": -0.4278,
+   "defense": -0.058
   },
   "player_tor-scottie-barnes": {
    "name": "Scottie Barnes",

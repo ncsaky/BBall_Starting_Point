@@ -92,6 +92,19 @@ class PowerRankingTests(unittest.TestCase):
 
 
 class AnalystCorrectionTests(unittest.TestCase):
+    def test_a_player_on_no_list_is_never_raised(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        try:
+            with mock.patch.dict(os.environ):
+                from fit_analyst_anchor import unlisted_gap
+        finally:
+            sys.path.remove(str(ROOT / "scripts"))
+        self.assertIsNone(unlisted_gap(1.0, 1.0, 1.5, 0.8))                  # would go up overall: nothing
+        self.assertEqual(unlisted_gap(3.0, 1.0, 2.0, 0.5), (-1.0, -0.5))     # both sides down
+        offense, defense = unlisted_gap(1.0, 2.0, 1.4, 1.0)                  # offense would rise: it stays
+        self.assertEqual(offense, 0.0)
+        self.assertAlmostEqual(defense, -0.6)
+
     def test_never_away_from_the_analysts(self):
         sys.path.insert(0, str(ROOT / "scripts"))
         try:
