@@ -5711,6 +5711,34 @@ def team_place_summary(save: dict[str, Any], team_id: str) -> dict[str, Any] | N
     return summary(save, team_id)
 
 
+def season_team_ratings(canonical: dict[str, Any], save: dict[str, Any], team_id: str,
+                        roster: list[dict[str, Any]]) -> tuple[float, float] | None:
+    """A roster's offense and defense over the rest of the season, as Stage 2 plays them (team_strength): its players'
+    values at the coach's expected minutes, injured players back from their return dates. None when it has no values."""
+    from .contract_only import is_contract_only
+    from .team_strength import player_sides, season_minutes, season_share
+    from .transactions import parse_iso_date
+    traits = trait_values_by_player(canonical)
+    ids = {player["id"] for player in roster}
+    health = {row["player_id"]: row for row in save.get("health_states", []) or [] if row.get("player_id") in ids}
+    today = parse_iso_date((save.get("state") or {}).get("current_date"))
+    out = {}
+    for player_id, row in health.items():
+        share = 0.0 if is_contract_only(player_id) else season_share(row, today)
+        if share < 1.0:
+            out[player_id] = share
+    minutes = season_minutes(out, lambda missing: team_rotation_projection(
+        canonical, save, team_id, _roster=roster, _health_by_player={pid: health[pid] for pid in missing}))
+    offense = defense = 0.0
+    valued = False
+    for player in roster:
+        played = minutes.get(player["id"], 0.0) / 48.0
+        sides = player_sides(canonical, player, traits.get(player["id"])) if played > 0 else None
+        if sides is not None:
+            offense, defense, valued = offense + played * sides[0], defense + played * sides[1], True
+    return (offense, defense) if valued else None
+
+
 def team_identity_report(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, dict[str, Any]]:
     teams = {team["id"]: team for team in canonical.get("teams", [])}
     players_by_team: dict[str, list[dict[str, Any]]] = {team_id: [] for team_id in teams}
@@ -5718,6 +5746,8 @@ def team_identity_report(canonical: dict[str, Any], save: dict[str, Any]) -> dic
         if player.get("team_id") in players_by_team:
             players_by_team[player["team_id"]].append(player)
     raw: dict[str, dict[str, float]] = {}
+    from .team_strength import enabled_for, shown_ratings
+    stage2 = enabled_for({**canonical, "_trade_planning_save": save})
     for team_id, roster in players_by_team.items():
         projection = team_rotation_projection(canonical, save, team_id, integer=False)
         rows: list[tuple[dict[str, Any], dict[str, float], float]] = []
@@ -5789,6 +5819,11 @@ def team_identity_report(canonical: dict[str, Any], save: dict[str, Any]) -> dic
         disruption = weighted("def_effort") * 0.38 + weighted("screen_nav") * 0.24 + weighted("defense") * 0.24 + weighted("portability") * 0.14 - age_drag * 1.45 - weak_link_drag * 0.5
         rim_pressure = weighted("rim_pressure") - age_drag * 0.16
         overall = weighted("overall", subset=top_weight) * 0.72 + depth * 0.28 - age_drag * 0.78 - weak_link_drag * 0.35
+        # R5-RANKINGS: the headline ratings (power rankings, Team Signals, trade room) come from what the engine plays.
+        # The blend above counts age twice and tonight's injuries as a season's: it had San Antonio 6th, Orlando 3rd.
+        season = season_team_ratings(canonical, save, team_id, roster) if stage2 and roster else None
+        if season is not None:
+            overall, offense, defense = shown_ratings(*season)
         raw[team_id] = {
             "overall": round(clamp(overall, 1, 99), 1),
             "offense": round(clamp(offense, 1, 99), 1),
