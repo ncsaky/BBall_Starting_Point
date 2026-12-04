@@ -79,8 +79,9 @@ html body.unified-terminal-ui .manual-overlay .manual-group { color: var(--gm-in
 html body.unified-terminal-ui .manual-overlay .manual-entry h2 { font-size: 28px !important; font-weight: var(--gm-weight-bold) !important; }
 html body.unified-terminal-ui .manual-overlay .manual-head strong { font-size: 18px !important; font-weight: var(--gm-weight-bold) !important; }
 html body.unified-terminal-ui .manual-overlay .manual-keys kbd { background: transparent !important; color: #fff !important; font-size: 11px !important; font-family: var(--gm-font, sans-serif) !important; }
-html body.unified-terminal-ui .manual-hint { display: inline-grid !important; width: 16px !important; height: 16px !important; margin-left: 5px !important; padding: 0 !important; border: 1px solid currentColor !important; border-radius: 50% !important; background: transparent !important; color: inherit !important; font-size: 11px !important; font-weight: var(--gm-weight-bold) !important; line-height: 1 !important; opacity: .75; }
-html body.unified-terminal-ui .manual-hint:hover, html body.unified-terminal-ui .manual-hint:focus-visible { opacity: 1; background: rgba(255, 255, 255, .16) !important; }
+/* The trade room paints every button through its own id, so the little "?" has to outrank two ids. */
+html body.unified-terminal-ui .manual-hint:not(#_):not(#_) { flex: none; min-width: 0 !important; min-height: 0 !important; display: inline-grid !important; width: 16px !important; height: 16px !important; margin-left: 5px !important; padding: 0 !important; border: 1px solid currentColor !important; border-radius: 50% !important; background: transparent !important; color: inherit !important; font-size: 11px !important; font-weight: var(--gm-weight-bold) !important; line-height: 1 !important; opacity: .75; }
+html body.unified-terminal-ui .manual-hint:not(#_):not(#_):is(:hover, :focus-visible) { opacity: 1; background: rgba(255, 255, 255, .16) !important; }
 
 @media (max-width: 680px) {
   .manual-body { grid-template-columns: 1fr; grid-template-rows: 150px 1fr; }

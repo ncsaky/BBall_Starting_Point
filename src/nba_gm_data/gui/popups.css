@@ -1004,3 +1004,9 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
   justify-items: center;
   text-align: center;
 }
+
+/* The deal step: the other team's side keeps to its column (its team list was wider than the panel and cut off the contracts). */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-side { grid-template-columns: minmax(0, 1fr) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-side-head .trade-partner-navigation,
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-side-head .trade-partner-field { min-width: 0 !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-side-head button.glass-select { width: 96px !important; min-width: 0 !important; }
