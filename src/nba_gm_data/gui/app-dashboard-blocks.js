@@ -522,13 +522,26 @@ function salaryHorizonChart({seasons=[],rows=[],capByYear={},highlightPlayerId='
     } else if(remainder>0) {
       const waived = Math.min(remainder, Number(cap.waived_salary_millions || 0));
       segments=[...(remainder>waived?[{id:'other',salary:remainder-waived,index:-1}]:[]),
-        ...(waived>0?[{id:'waived',name:`Waived salary${Number(cap.unverified_waived_reserve_millions)>0?' (includes unverified reserves)':''}`,salary:waived,index:-1}]:[]),...segments];
+        ...waivedSegments(cap,waived),...segments];
     }
     const tax=Number(cap.tax_line_millions||0),hard=Number(cap.hard_cap_millions||0);
     const focusedSalary=salaries.find(item=>item.id===String(highlightPlayerId))?.salary||0;
     const displaySalary=highlightPlayerId?focusedSalary:payroll;
     return `<div class="salary-horizon-year"><span>${escapeHtml(shortSeasonLabel(season))}</span><div class="salary-horizon-column" role="img" aria-label="${escapeAttr(`${season} payroll ${money(payroll)}, tax ${money(tax)}, hard cap ${money(hard)}`)}"><div class="salary-horizon-stack" style="height:${pct(payroll)}%">${segments.map(item=>`<i class="salary-segment salary-segment-${item.index<0?'other':item.index%15}${item.id===String(highlightPlayerId)?' is-highlighted':''}${markIds[item.id]?` ${markIds[item.id]}`:''}" data-player-id="${escapeAttr(item.id)}" style="height:${payroll?clampNumber(item.salary/payroll*100,0,100):0}%" title="${escapeAttr(item.id==='other'?`Other payroll: ${money(item.salary)}`:`${money(item.salary)} · ${item.name || 'Unknown player'}`)}"></i>`).join('')}</div>${tax?`<b class="salary-tax-line" style="bottom:${pct(tax)}%"></b>`:''}${hard?`<b class="salary-hard-line" style="bottom:${pct(hard)}%"></b>`:''}</div><strong>${displaySalary?money(displaySalary):'—'}</strong></div>`;
   }).join('')}<div class="salary-horizon-legend"><span>Tax</span><span>Hard cap</span></div></div>`;
+}
+
+// Waived, bought-out and stretched money, one block per contract with whose it is, what kind and how long it runs.
+function waivedSegments(cap,waived) {
+  if(!(waived>0)) return [];
+  let left=waived;
+  const parts=(cap.waived_items||[]).filter(item=>Number(item.amount_millions)>0).map(item=>{
+    const salary=Math.min(left,Number(item.amount_millions));
+    left-=salary;
+    return {id:`waived:${item.player_id||item.name}`,name:`${item.name||'Unknown player'}: ${String(item.kind||'Waived').toLowerCase()} salary, through ${shortSeasonLabel(item.last_season||'')}`,salary,index:-1};
+  }).filter(item=>item.salary>0);
+  if(left>0.005) parts.push({id:'waived',name:`Other waived salary${Number(cap.unverified_waived_reserve_millions)>0?' (includes unverified reserves)':''}`,salary:left,index:-1});
+  return parts;
 }
 
 // Dialog title-bar icon: the dialog's own coloured icon when it has one (window-icons.js "modal:<kind>"),

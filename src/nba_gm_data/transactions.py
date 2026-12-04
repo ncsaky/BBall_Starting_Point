@@ -2735,7 +2735,8 @@ def trade_headline_side_label(assets: list[dict[str, Any]] | None) -> str:
         if not label and asset.get("kind") == "pick_swap":
             label = asset.get("swap_label") or asset.get("id")
         if label:
-            labels.append(str(label))
+            # A pick's one-line-per-team reading is a headline of its own lines here.
+            labels.append("; ".join(part for part in str(label).replace(":\n", ": ").splitlines() if part.strip()))
     return ", ".join(labels) if labels else "future considerations"
 
 
@@ -3157,6 +3158,10 @@ def pick_display_label(canonical: dict[str, Any], pick: dict[str, Any], include_
     teams = {team.get("id"): team.get("abbrev") for team in canonical.get("teams", [])}
     ranked = pick.get("_ranked_entitlement")
     if ranked:
+        from .pick_presentation import pick_presentation
+        presented = pick_presentation(canonical, pick)
+        if presented and presented.get("wording"):
+            return presented["label"]
         from .pick_rules import ordinal
         names = "/".join(teams.get((pick_by_id(canonical, pid) or {}).get("original_team_id"), "TBD") for pid in ranked["pool_pick_ids"])
         rank, size = ranked["rank"], ranked["pool_size"]

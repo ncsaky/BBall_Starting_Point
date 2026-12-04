@@ -83,8 +83,7 @@ test('extension cap table applies the offer from its start season and charges th
   // 225 against a 214.7 line: one full bracket (7.15M) at 1.50, the rest (3.15M) at 1.75.
   const bracket = 214.7 * 0.0333;
   assert.ok(Math.abs(next.taxBill - (bracket * 1.5 + (10.3 - bracket) * 1.75)) < 1e-9);
-  assert.equal(next.payoutShare, 0); assert.equal(next.lostShare, 0.99, 'going over the line gives up the payout share');
-  assert.equal(preview.seasons[2].payoutShare, 0.18);
+  assert.equal(next.payoutShare, undefined); assert.equal(next.lostShare, undefined, 'the payout share is no longer shown');
   assert.match(preview.verdict.detail, /over the tax in 27-28/);
   assert.equal(s.extensionLuxuryTax(200, { line_millions: 207.4, bracket_millions: 6.9, rates: [1.5] }), 0);
 });
@@ -100,7 +99,7 @@ test('extension page shows the engine numbers and no invented interest bars', ()
   assert.match(html, /Preferred length/);
   assert.match(html, /Will He Sign\?/);
   assert.match(html, /Cap Position With This Extension/);
-  assert.match(html, /Tax room/); assert.match(html, /Hard-cap room/); assert.match(html, /Tax \/ payout/);
+  assert.match(html, /Tax room/); assert.match(html, /Hard-cap room/); assert.match(html, /Tax bill/);
   assert.match(html, /role="radiogroup"/);
   assert.match(html, /data-extension-offer-form/);
   assert.doesNotMatch(html, /Interest|Team direction|Player timeline/);

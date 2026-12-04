@@ -963,7 +963,9 @@ def moves(talk: dict[str, Any]) -> list[str]:
         return ["make_offer", "walk_away"] if talk.get("priced") else ["make_offer", "ask_about", "walk_away"]
     if stage == "offer":
         out = ["accept"] + ([] if talk.get("table") else ["ask_more"])
-        out += ["walk_away"] if talk.get("origin") == "call" else ["not_available", "walk_away"]
+        # "Not available" ends the talks and makes the team stop asking about the player; a three-team or salary deal
+        # has nothing to remember, so walking away is its one way out.
+        out += ["walk_away"] if talk.get("origin") == "call" or talk.get("kind") == "multi" else ["not_available", "walk_away"]
         if can_counter(talk):
             out.append("make_offer")
         return out

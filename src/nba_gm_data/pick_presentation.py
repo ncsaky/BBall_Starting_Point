@@ -137,7 +137,92 @@ def _remainder(canonical: dict[str, Any], holder: str | None, owners: list[str |
     return " ".join(f"If the {favourable} favourable pick is transferred from {_team(canonical, owner)}, {_team(canonical, owner)} receives the {opposite} favourable of those two picks." for owner in owners)
 
 
+def _connected_picks(canonical: dict[str, Any], seed_ids: list[str]) -> tuple[list[dict[str, Any]], list[str]]:
+    """Every active term that shares a pick with the seeds, directly or through others, in the seeds' year and round;
+    and the pick IDs they involve in order of first appearance."""
+    picks = _pick_map(canonical)
+    seed = next((picks[pid] for pid in seed_ids if pid in picks), None)
+    if seed is None:
+        return [], []
+    season, round_no = str(seed.get("season")), int(seed.get("round") or 0)
+    swaps = [row for row in _active(canonical)
+             if all(str(picks.get(pid, {}).get("season")) == season and int(picks.get(pid, {}).get("round") or 0) == round_no
+                    for pid in _subjects(row)[:1])]
+    ids = set(seed_ids)
+    chosen: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for row in swaps:
+            if row.get("id") not in chosen and not ids.isdisjoint(_subjects(row)):
+                chosen.add(row.get("id"))
+                ids.update(_subjects(row))
+                changed = True
+    terms = [row for row in swaps if row.get("id") in chosen]
+    ordered = list(dict.fromkeys(pid for row in terms for pid in _subjects(row)))
+    return [*terms, *_protections(canonical, ordered)], ordered or list(seed_ids)
+
+
+def conditional_wording(canonical: dict[str, Any], seed_ids: list[str]) -> dict[str, Any] | None:
+    """The one-line-per-team reading of a connected set of conditional picks (see pick_wording), or None."""
+    from . import pick_wording
+    canonical = _indexed_view(canonical)
+    terms, ids = _connected_picks(canonical, seed_ids)
+    picks = _pick_map(canonical)
+    if not terms or any(pid not in picks for pid in ids) or not any(row.get("type") == "pick_swap" for row in terms):
+        return None
+    ids = [pid for pid in ids if picks[pid].get("original_team_id")]
+    if len(ids) < 2:
+        return None
+    first = picks[ids[0]]
+    season, round_no = str(first.get("season")), int(first.get("round") or 0)
+    owners = {pid: picks[pid].get("current_owner_team_id") for pid in ids}
+    names = [_team(canonical, picks[pid].get("original_team_id")) for pid in ids]
+    # Settlement order: the league list after ordered_pick_obligations().
+    ordered = [row for row in ordered_pick_obligations(canonical.get("pick_obligations", [])) if any(row is term for term in terms)]
+    key = repr((season, round_no, ids, sorted(owners.items(), key=str), names, [sorted(row.items(), key=lambda item: item[0]) for row in ordered]))
+    words = pick_wording.remember(key, lambda: pick_wording.team_words(ordered, owners, ids, names, round_no, season))
+    if not words:
+        return None
+    notes = []
+    for row in ordered:
+        for pid, top in (row.get("subject_protected_top_n") or {}).items():
+            if int(top or 0) > 0 and pid in picks:
+                who = _team(canonical, picks[pid].get("original_team_id"))
+                where = "the 1st pick" if int(top) == 1 else f"picks 1–{int(top)}"
+                note = f"If {who}'s pick is {where}, any swap comparing it is skipped."
+                if note not in notes:
+                    notes.append(note)
+        if row.get("type") == "protected_pick":
+            primary = picks.get(row.get("primary_pick_id"), {})
+            original = _team(canonical, primary.get("original_team_id"))
+            sender = row.get("sender_team_id")
+            holder = primary.get("current_owner_team_id")
+            receiver = _team(canonical, holder if holder != sender else row.get("receiver_team_id"))
+            low, high = protection_bounds(row)
+            fallback = next((picks[pid] for pid in row.get("fallback_pick_ids", []) if pid in picks), None)
+            instead = (f" and {receiver} gets {fallback.get('season')} R{fallback.get('round')} "
+                       f"{_team(canonical, fallback.get('original_team_id'))} instead") if fallback else ""
+            notes.append(f"{original}'s pick goes to {receiver} unless it is picks {low}–{high}; then {original} keeps it{instead}.")
+    if any(row.get("type") == "protected_pick" or row.get("subject_protected_top_n") for row in ordered):
+        notes.append("The lines above are for when no protection applies.")
+    if any(text.endswith("*") for _, text in words):
+        notes.append("* In a few finishing orders a later swap cannot run (a team holds no pick in that swap's pool), "
+                     "and that team keeps what it had before it.")
+    return {"season": season, "round": round_no, "prefix": f"{season} R{round_no}", "notes": notes, "pick_ids": ids,
+            "lines": [{"team_id": team, "team": _team(canonical, team), "text": text} for team, text in words]}
+
+
+def wording_label(wording: dict[str, Any], first_team_id: str | None = None) -> str:
+    """The wording as text: the team being looked at first, then the others; protections after."""
+    lines = sorted(wording["lines"], key=lambda line: line["team_id"] != first_team_id)
+    return "\n".join([f"{wording['prefix']}:", *(f"{line['team']}: {line['text']}" for line in lines), *wording["notes"]])
+
+
 def swap_step_label(canonical: dict[str, Any], term: dict[str, Any]) -> str:
+    wording = conditional_wording(canonical, _subjects(term))
+    if wording:
+        return wording_label(wording, _holder(term))
     picks = _pick_map(canonical)
     ids = _subjects(term)
     holder_id = _holder(term)
@@ -318,6 +403,9 @@ def _compute_nested_entitlements(canonical: dict[str, Any]) -> dict[str, dict[st
                 return node["team_abbrev"]
             return f"[the {'more' if node['benefit'] == 'better' else 'less'} favourable of {describe(node['left'])}/{describe(node['right'])}]"
         label = f"{_prefix(canonical, group[-1])}: {_team(canonical, holder)} receives {describe(tree)[1:-1]}."
+        wording = conditional_wording(canonical, ids)
+        if wording:
+            label = wording_label(wording, holder)
         result[anchor] = {"anchor_pick_id": anchor, "root_obligation_id": previous, "obligation_ids": list(key),
                           "underlying_pick_ids": ids, "rights_holder_team_id": holder, "tree": tree, "steps": steps,
                           "label": label, "pick_count": 1}
@@ -412,8 +500,12 @@ def _compute_swap_presentation(canonical: dict[str, Any], term: dict[str, Any]) 
         protection_notes.append(note)
     if protection_notes:
         label = "First resolve protections: " + " ".join(protection_notes) + "\nThen " + label
+    wording = conditional_wording(canonical, ids)
+    if wording:
+        label = wording_label(wording, _holder(term))
     return {
         "label": label,
+        "wording": wording,
         "nested_entitlement": nested,
         "team_ids": team_ids,
         "team_abbrevs": [_team(canonical, tid) for tid in team_ids],
@@ -574,6 +666,9 @@ def _compute_pick_presentation(canonical: dict[str, Any], pick: dict[str, Any]) 
         result["pick_count"] = sum(1 for pid in pool if _pick_map(canonical).get(pid, {}).get("current_owner_team_id") == owner)
     elif len(_group(canonical, term)) == 1 and not term.get("comparison_pool_pick_ids") and owner != _holder(term):
         result["label"] = swap_step_label(canonical, term)
+    if result.get("wording"):
+        # The team that owns this pick comes first.
+        result["label"] = wording_label(result["wording"], owner)
     return result
 
 
@@ -633,7 +728,25 @@ def draft_assets_display(canonical: dict[str, Any], assets: list[dict[str, Any]]
             visible.append({**asset, "label": presentation["label"], "condition_summary": presentation["label"], "display_only": True})
         else:
             visible.append(asset)
-    return [*visible, *combined]
+    return [_viewer_first(asset, team_id) for asset in [*visible, *combined]]
+
+
+def _viewer_first(asset: dict[str, Any], team_id: str) -> dict[str, Any]:
+    """Re-order the one-line-per-team wording so the team whose assets are on screen reads first."""
+    presentation = asset.get("pick_presentation") or {}
+    wording = presentation.get("wording")
+    if not wording or not any(line["team_id"] == team_id for line in wording["lines"]):
+        return asset
+    new = wording_label(wording, team_id)
+    old = [presentation.get("label"), (presentation.get("nested_entitlement") or {}).get("label")]
+    changed = dict(asset)
+    for key in ("label", "condition_summary"):
+        text = changed.get(key)
+        if isinstance(text, str):
+            for previous in filter(None, old):
+                text = text.replace(previous, new)
+            changed[key] = text
+    return changed
 
 
 # --- Reuse within one immutable trade search -------------------------------------------------------------

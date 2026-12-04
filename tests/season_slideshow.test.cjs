@@ -50,7 +50,7 @@ test('every recap and outlook slide renders its data', () => {
                         award_winners: [{label: 'Most Valuable Player', name: 'MVP Guy', then: 'DEN', now: {team: team('DEN'), status: 'Injured (foot fracture)'}}]},
     your_team: {rotation: [{...player('Starter'), minutes: 34, off_role: 'Connector', def_role: 'Rim Protector'}], overall_rank: 27},
     team_profile: {radar: [{key: 'spacing', label: 'Spacing', side: 'offense', rank: 6}, {key: 'defense', label: 'Defense', side: 'defense', rank: 30}],
-                   cap: {payroll_millions: 152.1}, tax_payout: {payout_millions: 9.8, season: '2026-27', paid_on: '2027-07-15'}},
+                   cap: {payroll_millions: 152.1}, tax_payout: {payout_millions: 0, tax_bill_millions: 9.8, season: '2026-27', paid_on: '2027-07-15'}},
     contracts: {extensions: [{...player('Extend Me'), salary_millions: 2.5, projected_millions: 10.4}], expiring: [{...player('Big Deal'), team: team('DEN'), salary_millions: 62.8}]},
     prospects: {prospects: [{consensus_rank: 1, name: 'Prospect One', your_rank: 3, scouted_pct: 85.8}], projected_pick: 4},
     storylines: {items: [{title: 'Youth movement', text: 'Spurs have the best young group.'}]},

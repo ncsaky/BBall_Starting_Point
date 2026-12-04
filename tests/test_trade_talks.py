@@ -172,6 +172,28 @@ class MoveTests(unittest.TestCase):
             self.run_moves(opener(), [("ask_about", {"player_id": "nobody"})], ladder)
 
 
+class TwoWaysOutTests(unittest.TestCase):
+    """Walking away ends these talks only; "not interested" also makes the team stop offering that player."""
+
+    LADDER = [package(5.0, 1.0, "first"), package(3.0, 2.0, "best")]
+    run_moves = MoveTests.run_moves
+
+    def test_not_interested_is_remembered_and_walking_away_is_not(self):
+        asked = ("ask_about", {"player_id": "a1"})
+        walked, talk = self.run_moves(opener("sell", ("a1",)), [asked, ("walk_away", {})], self.LADDER)
+        declined, other = self.run_moves(opener("sell", ("a1",)), [asked, ("not_available", {})], self.LADDER)
+        self.assertEqual((talk["outcome"], other["outcome"]), ("walked_away", "not_available"))
+        self.assertFalse(talks.not_available(walked, AI, "u1", "2027-01-21"))
+        self.assertTrue(talks.not_available(declined, AI, "u1", "2027-01-21"))
+        self.assertFalse(talks.not_available(declined, AI, "u1", "2027-06-01"))  # for a while, not for good
+
+    def test_a_three_team_deal_has_only_one_way_out_once_priced(self):
+        talk = {**opener("sell", ("u1",)), "kind": "multi", "stage": "offer"}
+        self.assertNotIn("not_available", talks.moves(talk))
+        self.assertIn("walk_away", talks.moves(talk))
+        self.assertIn("not_available", talks.moves({**talk, "stage": "opener"}))
+
+
 class InboxMemoryTests(unittest.TestCase):
     def test_a_remembered_player_keeps_that_teams_new_offers_out_of_the_inbox(self):
         save = {"meta": {"user_team_id": USER}}

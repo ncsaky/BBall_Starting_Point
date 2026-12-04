@@ -113,7 +113,7 @@ test('selling talks use their own words', () => {
     thread: [{who: 'them', text: 'BOS would listen on Jordan Walsh. Interested?'}], moves: ['ask_about', 'not_available', 'best_offer']}};
   let html = ctx.TradeTalks.cardMarkup(opener, 0);
   assert.match(html, /data-talk-player="b1"[^>]*>Hear the price</);
-  assert.match(html, />Not interested</);
+  assert.match(html, />Don't offer him again</);
   html = ctx.TradeTalks.cardMarkup({...opener, talk: {...opener.talk, stage: 'offer', moves: ['accept', 'ask_more', 'not_available', 'walk_away'],
     current: {proposal: {id: 'p'}}}}, 0);
   assert.match(html, />Ask for a lower price</);

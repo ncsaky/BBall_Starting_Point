@@ -243,8 +243,7 @@ def saving_words(result: dict[str, Any]) -> str:
     """'to cut its luxury tax by about $X' or, when the deal gets the team under the line, the tax and the payout."""
     pool, tax_only = float(result.get("pool") or 0.0), float(result.get("tax_only") or 0.0)
     if pool > 0:
-        return (f"to get under the luxury tax line (about ${tax_only / 1e6:.1f}M of tax saved, plus its share of the "
-                f"tax payout to teams under the line, about ${pool / 1e6:.1f}M)")
+        return f"to get under the luxury tax line (about ${(tax_only + pool) / 1e6:.1f}M saved)"
     return f"to cut its luxury tax by about ${float(result.get('saved') or 0.0) / 1e6:.1f}M"
 
 
@@ -415,12 +414,7 @@ def tax_note(canonical: dict[str, Any], team_id: str, incoming: list[dict[str, A
     result = tax_saved(canonical, team_id, incoming, outgoing)
     saved, pool = result["saved"], result["pool"]
     verb = "saves" if saved > 0 else "adds"
-    payout = ""
-    if pool > 0:
-        payout = f", including its share of the tax payout for ending under the line (about ${pool / 1e6:.1f}M)"
-    elif pool < 0:
-        payout = f", including the tax payout it gives up by ending over the line (about ${-pool / 1e6:.1f}M)"
-    return f" Luxury tax: the deal {verb} about ${abs(saved) / 1e6:.1f}M{payout} (value {value:+.1f})."
+    return f" Luxury tax: the deal {verb} about ${abs(saved) / 1e6:.1f}M (value {value:+.1f})."
 
 
 # ------------------------------------------------------------------------------------- absorbed salary (step 4)

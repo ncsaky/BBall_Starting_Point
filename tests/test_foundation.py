@@ -3401,10 +3401,10 @@ class DataFoundationTests(unittest.TestCase):
             save["pick_obligations"].append(swap)
             write_save(save_path, save)
             active = with_transaction_context(canonical_with_save(self.plain, load_save(save_path)))
-            self.assertRegex(pick_swap_display_label(active, swap), r"favou?rable of")  # label wording replaced "swap right"
+            self.assertRegex(pick_swap_display_label(active, swap), r"(best|worst) of")  # one line per team: "BOS: best of GSW, LAC"
             self.assertGreater(pick_swap_asset_value(active, swap), 0)
             self.assertTrue(any(item["id"] == "test_swap_right" for item in tradeable_pick_swaps_for_team(active, "team_bos")))
-            self.assertIn("receives the more favourable of", pick_label(active, next(pick for pick in active["draft_picks"] if pick["id"] == gsw_pick["id"])))  # pick display now prints the full swap terms (TST-2 plan)
+            self.assertIn("best of", pick_label(active, next(pick for pick in active["draft_picks"] if pick["id"] == gsw_pick["id"])))  # pick display now prints the full swap terms (TST-2 plan)
             saved = load_save(save_path)
             saved["pending_trade_proposals"] = [
                 {
@@ -3485,7 +3485,7 @@ class DataFoundationTests(unittest.TestCase):
         self.assertTrue(any(asset["kind"] == "pick_swap" for asset in report["proposal"]["to_assets"]))
         self.assertIn("pick_obligation_terms", report)
         # 5e40fef displays which team gets the better pick in place of the generic label.
-        self.assertIn("NOP receives the more favourable of CLE/NOP", trade_headline_from_payload(report["proposal"]))
+        self.assertIn("NOP: best of CLE, NOP", trade_headline_from_payload(report["proposal"]))
 
     def test_pick_obligation_repair_creates_fallback_and_swap_direction_can_be_negative(self):
         synthetic = {

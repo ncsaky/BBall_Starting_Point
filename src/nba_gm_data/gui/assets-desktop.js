@@ -88,11 +88,10 @@ function payrollFiguresTable(dash,seasons) {
   const known=value=>value==null?'—':money(Number(value));
   const room=(value,under,over)=>Number(value)<0?[over,known(-Number(value))]:[under,known(value)];
   const payout=cap.tax_payout;
-  const share=!payout?'—':payout.payout_millions>0?`${known(payout.payout_millions)} (${escapeHtml(payout.season)})`
-    :payout.tax_bill_millions>0?`Paid ${known(payout.tax_bill_millions)} tax`:'None';
+  const taxBill=payout&&payout.tax_bill_millions>0?[`Luxury tax paid (${escapeHtml(payout.season)})`,known(payout.tax_bill_millions)]:null;
   const figures=[['Payroll',known(cap.salary_total_millions)],['Tax line',known(cap.tax_line_millions)],
     room(cap.tax_space_millions,'Room under the tax','Over the tax by'),
-    room(cap.hard_cap_space_millions,'Hard cap room','Over the hard cap by'),['Tax payout share',share]];
+    room(cap.hard_cap_space_millions,'Hard cap room','Over the hard cap by'),...(taxBill?[taxBill]:[])];
   return `<table class="assets-cap-figures"><tbody>${figures.map(([label,value])=>`<tr><th scope="row">${label}</th><td>${value}</td></tr>`).join('')}</tbody></table>`;
 }
 function assetExtensionCell(row) {

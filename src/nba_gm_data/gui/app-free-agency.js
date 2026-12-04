@@ -93,7 +93,7 @@ function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
         ${chip("Under tax", signedMoney(cap.tax_space_millions) || "—", Number(cap.tax_space_millions) < 0 ? "over" : "")}
         ${chip("Under 1st apron", signedMoney(ledger.room_under_first_apron_millions) || "—", Number(ledger.room_under_first_apron_millions) < 0 ? "over" : "")}
         ${ledger.hard_cap ? chip("Hard-capped", `${ledger.hard_cap.level === "first_apron" ? "1st" : "2nd"} apron`, "over") : chip("Largest offer", money(freeAgencyMaxOffer(room)))}
-        ${cap.tax_payout ? chip(`Tax ${cap.tax_payout.tax_bill_millions > 0 ? "bill" : "payout"} ${shortSeasonLabel(cap.tax_payout.season)}`, cap.tax_payout.tax_bill_millions > 0 ? signedMoney(-cap.tax_payout.tax_bill_millions) : signedMoney(cap.tax_payout.payout_millions), cap.tax_payout.tax_bill_millions > 0 ? "over" : "") : ""}
+        ${cap.tax_payout && cap.tax_payout.tax_bill_millions > 0 ? chip(`Tax bill ${shortSeasonLabel(cap.tax_payout.season)}`, signedMoney(-cap.tax_payout.tax_bill_millions), "over") : ""}
       </div>
     </header>
     <div class="fa-market-tools" role="group" aria-label="Filter and sort free agents">
@@ -824,7 +824,7 @@ function freeAgencyCapSheetMarkup(room = state.data.freeagency || {}) {
   return `<section class="approved-card-panel fa-cap-sheet" data-fa-cap-sheet aria-label="Your cap sheet ${escapeAttr(shortSeasonLabel(ledger.season))}">
     <dl class="fa-cap-lines">
       ${line("Signed salaries", money(now.signed_millions))}
-      ${line("Dead money", money(now.dead_millions))}
+      ${line("Dead money", `${money(now.dead_millions)}${(now.dead_items || []).map((item) => ` <small>${escapeHtml(item.name)}: ${escapeHtml(String(item.kind).toLowerCase())} to ${escapeHtml(shortSeasonLabel(item.last_season))}</small>`).join("")}`, (now.dead_items || []).map((item) => `${item.name}: ${money(item.amount_millions)}, ${String(item.kind).toLowerCase()}, through ${shortSeasonLabel(item.last_season)}`).join("; "))}
       ${line("Cap holds", money(now.holds_millions), ledger.words?.hold || "")}
       ${line("Empty-spot charges", `${money(now.roster_charge_millions)}${now.empty_roster_spots ? ` <small>${escapeHtml(now.empty_roster_spots)} spot${now.empty_roster_spots === 1 ? "" : "s"}</small>` : ""}`)}
       ${line("Cap payroll", `<strong>${money(now.cap_payroll_millions)}</strong> <small>cap ${money(now.salary_cap_millions)}</small>`)}
