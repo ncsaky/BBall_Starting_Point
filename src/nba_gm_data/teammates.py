@@ -403,7 +403,7 @@ def _stage(canonical: Mapping[str, Any], save: dict[str, Any], row: dict[str, An
             _chemistry(save, team_id, FEUD_OVER_CHEMISTRY)
             if human:
                 add_news(save, "player_mood", OVER_NEWS.format(a=na, b=nb), date_value=day)
-            row.update(stage="none", since=day, low=0, answered_stage=None)
+            row.update(stage="none", since=day, low=0, answered_stage=None, made_up=day)   # made_up: the "patched up" mark
             row.pop("gone_by", None)
             return out
         if stage == "showdown":
@@ -563,6 +563,37 @@ def mood_for(save: Mapping[str, Any], player_id: str, names: Mapping[str, str] |
     reason = (REASONS[stage] if str(player_id) == row["a"] else REASONS["feud" if stage != "tension" else "tension"])
     return {"word": WORDS[stage], "stage": "restless" if stage == "tension" else "unhappy",
             "reason": reason.format(b=other_name), "teammate": other, "public": stage != "tension"}
+
+
+TIE_REASONS = {"minutes": "over minutes", "shots": "over shots", "fit": "over how they play together", "blame": "after a lost game"}
+TIE_BAD = {"tension": "Not getting along with {b} {why}", "feud": "Feuding with {b} {why}", "showdown": "Wants {b} gone {why}"}
+TIE_GOOD = "Patched things up with {b} after a feud {why}"
+
+
+def ties_for_team(canonical: Mapping[str, Any], save: Mapping[str, Any], team_id: str) -> dict[str, list[dict[str, Any]]]:
+    """Icons for a human team's roster: player id -> [{"kind": "bad"|"good", "other_id", "other", "text"}].
+    Only what the game already tracks: a live tension, feud or "him or me" is bad blood; a feud that cooled off on its
+    own and has not flared again is "patched up". Both players must still be on the team. Nothing else (the game holds
+    no list of friendships)."""
+    from .save import human_controlled_team_ids
+    if not players_speak_up(save) or str(team_id) not in set(human_controlled_team_ids(dict(save))):
+        return {}
+    by_id = {str(p.get("id")): p for p in canonical.get("players", []) or []}
+    out: dict[str, list[dict[str, Any]]] = {}
+    for row in (((save.get(STORE_KEY) or {}).get("friction")) or {}).values():
+        stage = row.get("stage")
+        if row.get("team_id") != team_id or not (stage in LIVE or (stage == "none" and row.get("made_up"))):
+            continue
+        a, b = str(row["a"]), str(row["b"])
+        if any(_current_team(canonical, save, pid) != team_id for pid in (a, b)):
+            continue
+        why = TIE_REASONS.get(row.get("source") or "", "")
+        for me, other in ((a, b), (b, a)):
+            name = str((by_id.get(other) or {}).get("name") or _short(save, other))
+            bad = stage in LIVE
+            text = (TIE_BAD[stage] if bad else TIE_GOOD).format(b=name, why=why).strip()
+            out.setdefault(me, []).append({"kind": "bad" if bad else "good", "other_id": other, "other": name, "text": text})
+    return out
 
 
 def _short(save: Mapping[str, Any], pid: str) -> str:

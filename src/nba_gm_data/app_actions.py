@@ -1927,6 +1927,8 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
     team_games = int((save.get("team_records", {}).get(team["id"]) or {}).get("wins", 0)) + int((save.get("team_records", {}).get(team["id"]) or {}).get("losses", 0))
     stats = save.get("player_season_stats", {})
     health = {state.get("player_id"): state for state in save.get("health_states", [])}
+    from .teammates import ties_for_team
+    people_ties = ties_for_team(active, save, team["id"])   # your own team only (empty for other teams)
     players = []
     for player in active.get("players", []):
         if player.get("team_id") != team["id"]:
@@ -1959,6 +1961,7 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
                 "gp": int(totals.get("games") or 0),
                 "team_games": team_games,
                 "health": health_label(health.get(player["id"]), current_date),
+                "ties": people_ties.get(str(player["id"]), []),
                 "contract": salary,
                 "contract_terms": block_contract_terms(contract_for_player(active, player["id"]), str(active.get("meta", {}).get("active_season") or "")),
                 "salary_by_year": player_salary_table(active, player["id"]),
@@ -2385,6 +2388,9 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
     result["reputation"] = personality(player_id)["reputation"]
     from .player_people import mood_summary
     result["mood"] = mood_summary(save, player_id)   # your own players only
+    from .teammates import ties_for_team
+    from .player_people import _current_team
+    result["ties"] = ties_for_team(canonical, save, _current_team(canonical, save, player_id) or "").get(str(player_id), [])
     from .career_stats import career_record, player_career_seasons
     career = career_record(player)
     rookie = next((row for row in save.get("incoming_rookies", []) if row.get("player_id") == player_id), {})

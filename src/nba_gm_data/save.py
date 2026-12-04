@@ -5491,6 +5491,8 @@ def team_dashboard(
         should_write = should_write or previous_rotation_locks != (save.get("rotation_locked_player_ids") or {})
     team = resolve_team(canonical, team_query)
     from .player_people import mood_summary as people_mood_summary, open_concerns as people_open_concerns, waiting_answers as people_waiting_answers
+    from .teammates import ties_for_team as people_ties_for_team
+    people_ties = people_ties_for_team(canonical, save, team["id"])
     active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
     # Dashboard snapshots pass an already enriched active universe, but direct
     # dashboard refreshes (including rotation edits) start from canonical_with_save,
@@ -5613,6 +5615,7 @@ def team_dashboard(
                 "id": player["id"],
                 "name": player["name"],
                 "mood": people_mood_summary(save, player["id"]),
+                "ties": people_ties.get(str(player["id"]), []),
                 "headshot_url": player.get("headshot_url"),
                 "position": player.get("position"),
                 "age": player.get("display_age", player.get("age")),
