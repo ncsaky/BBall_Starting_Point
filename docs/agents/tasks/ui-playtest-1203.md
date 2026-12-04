@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 3 2026 (UI-PLAYTEST-1203)
 
-Progress: 4/4 - power rankings controls verified; waiting for the next notes
+Progress: 4/4 - leaders slide verified; waiting for the next notes
 
 Owner: Codex, branch `codex/ui-playtest-1203`, cut from `main` on Dec 3 (real-time clock included). The coordinator
 (Claude Code) reviews and merges. The last round is merged; its log is `ui-playtest-1202.md`.
@@ -32,6 +32,7 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
 - Batch 5: Let player names wrap in the contract panels so they remain visible rather than being clipped. Checked the Welcome contracts slide with a copied Denver save on port 8771, including longer names across all three panels; slideshow and onboarding tests passed (13 tests). The slide is shared with the preseason outlook.
 - Batch 6: Combined the current Welcome and preseason outlook into one Welcome slideshow, avoiding duplicate team slides and the automatic second outlook. Older-season outlooks remain available. Checked the team-to-league transition using the copied Denver save on port 8771; onboarding and slideshow tests passed (14 tests).
 - Batch 7: Moved the power rankings page controls directly below the table. Checked both pages using the copied Denver save on port 8771; onboarding and slideshow tests passed (14 tests).
+- Batch 8: Removed the leaders' View all buttons and expanded table, and centered each category heading. Checked the Welcome leaders slide with the copied Denver save on port 8771; onboarding and slideshow tests passed (14 tests).
 
 ## For the coordinator
 
@@ -41,4 +42,4 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
 
 - Folder: `/Users/noahtyler/Developer/BBall_data/BBall_codex_ui_playtest_1202` (reused from the last round, so its name
   carries the old date).
-- Batch 7 verified; ratings plot remains with the coordinator. The separate Denver inspection save includes a copied history database.
+- Batch 8 verified; ratings plot remains with the coordinator. The separate Denver inspection save includes a copied history database.

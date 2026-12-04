@@ -10,7 +10,7 @@
   const KIND_TITLE = {welcome: "Welcome", recap: "Year-End Recap", outlook: "Preseason Outlook", farewell: "Farewells"};
   let powerRowsObserver;
   let resetPowerPage;
-  const show = {open: false, data: null, index: 0, returnFocus: null, root: null, viewAll: null};
+  const show = {open: false, data: null, index: 0, returnFocus: null, root: null};
 
   const esc = (value) => (typeof escapeHtml === "function" ? escapeHtml(value) : String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])));
   const attr = (value) => (typeof escapeAttr === "function" ? escapeAttr(value) : esc(value));
@@ -331,25 +331,9 @@
         return `<span class="ss-team ss-move">${logo(then)}<svg class="ss-arrow" role="img" aria-label="moved to" viewBox="0 0 14 10" width="14" height="10"><path d="M1 5h11M8 1.5 12 5 8 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${logo(now.team.abbrev)}<span class="sr-only">${esc(now.team.abbrev)}</span></span>`;
       };
       const value = (v) => (v === null || v === undefined ? "—" : num(v));
-      if (show.viewAll && (slide.players || []).length) {
-        // "View all": one table of every qualifying player and every stat, sorted by the category that was opened.
-        const stats = [["points", "PTS"], ["rebounds", "REB"], ["assists", "AST"], ["steals", "STL"], ["blocks", "BLK"],
-                       ["fg3m", "3PM"], ["fg3_pct", "3P%"], ["ft_pct", "FT%"], ["minutes", "MIN"]];
-        const key = show.viewAll;
-        const columns = [
-          {label: "Player", render: name, cls: "ss-left"},
-          {label: "Team", render: (r) => where(r.team_abbrev, r.now)},
-          {label: "G", render: (r) => r.games, cls: "ss-num"},
-          ...stats.map(([stat, label]) => ({label, render: (r) => value(r[stat]), cls: "ss-num"})),
-        ];
-        const ordered = [...slide.players].sort((a, b) => (b[key] ?? -Infinity) - (a[key] ?? -Infinity));
-        const sorted = 3 + Math.max(0, stats.findIndex(([stat]) => stat === key));
-        return `<div class="ss-viewall-bar"><button type="button" class="ss-back" data-ss-view-all="">← Back</button></div>
-          <div class="ss-viewall">${table(columns, ordered, {sorted})}</div>`;
-      }
       // Matches the current eligibility rules in season_slides.py.
       const eligibility = (stat) => "At least 30 games played" + (stat === "fg3_pct" ? "; at least 3 three-point attempts per game" : stat === "ft_pct" ? "; at least 2 free-throw attempts per game" : "") + ".";
-      const cats = (slide.categories || []).map((cat) => `<section class="ss-leader-cat"><header class="ss-panel-head"><div class="ss-leader-heading"><h4 class="ss-panel-title">${esc(cat.label)}</h4><span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(eligibility(cat.stat))}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(eligibility(cat.stat))}</span></span></div>${(slide.players || []).length ? `<button type="button" class="ss-view-all" data-ss-view-all="${attr(cat.stat)}">View all</button>` : ""}</header>${table([
+      const cats = (slide.categories || []).map((cat) => `<section class="ss-leader-cat"><header class="ss-panel-head"><div class="ss-leader-heading"><h4 class="ss-panel-title">${esc(cat.label)}</h4><span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(eligibility(cat.stat))}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(eligibility(cat.stat))}</span></span></div></header>${table([
         {label: "Player", render: name, cls: "ss-left"},
         {label: "Team", render: (r) => where(r.team_abbrev, r.now), width: "84px"},
         {label: /_pct$/.test(cat.stat) ? "Pct" : "Per game", render: (r) => value(r.per_game), cls: "ss-num", width: "84px"},
@@ -619,7 +603,6 @@
     if (next < 0) return;
     if (next >= (show.data.slides || []).length) return close({completed: true});
     show.index = next;
-    show.viewAll = null;
     render(step);
   }
 
@@ -711,7 +694,7 @@
   function keydown(event) {
     if (!show.open || show.suspended || popupOpen()) return;
     const root = show.root;
-    if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); if (show.viewAll) { show.viewAll = null; return render(0); } return close(); }
+    if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); return close(); }
     if (event.key === "ArrowRight") { event.preventDefault(); event.stopImmediatePropagation(); return move(1); }
     if (event.key === "ArrowLeft") { event.preventDefault(); event.stopImmediatePropagation(); return move(-1); }
     const header = event.target?.closest?.(".ss-table th[data-ss-sort]");
@@ -771,8 +754,6 @@
       if (healthButton) return openPlayer(healthButton.dataset.ssHealthPlayer, {initialPage: "health", returnFocus: healthButton});
       const playerLink = event.target.closest("[data-ss-player]") || event.target.closest("[data-ss-tile-player]");
       if (playerLink) return openPlayer(playerLink.dataset.ssPlayer || playerLink.dataset.ssTilePlayer);
-      const viewAll = event.target.closest("[data-ss-view-all]");
-      if (viewAll) { show.viewAll = viewAll.dataset.ssViewAll || null; render(0); return; }
       const button = event.target.closest("[data-ss-action]");
       if (!button) return;
       const name = button.dataset.ssAction;
