@@ -51,6 +51,18 @@ test('the start screen has one still arena picture: no film, no sliding photos',
   assert.equal(fs.existsSync(path.join(gui, 'startup-video.js')), false);
 });
 
+test('with no team chosen the start screen shows the neutral arena, and a team shows its own', () => {
+  const shown = [];
+  const window = {ArenaBackdrop: {show: (team) => shown.push(team)}, addEventListener() {}};
+  const document = {documentElement: {dataset: {}}, getElementById: () => ({hidden: false})};
+  new Function('window', 'document', read('startup-backdrop.js'))(window, document);
+  window.StartupBackdrop.sync();
+  window.StartupBackdrop.selectTeam('BOS');
+  window.StartupBackdrop.selectTeam('random');
+  assert.deepEqual(shown, ['start', 'BOS', 'start']);
+  assert.ok(fs.existsSync(path.join(gui, 'assets/arenas/start.jpg')));
+});
+
 test('panels open in one move: width and height together, contents at final width', () => {
   const css = read('startup.css');
   assert.match(css, /transition: width var\(--startup-open\) var\(--gm-ease\), height var\(--startup-open\)/);

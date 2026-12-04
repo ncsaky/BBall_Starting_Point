@@ -540,6 +540,16 @@
    "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
    "source_url": "https://commons.wikimedia.org/wiki/File:Capital_One_Arena_interior_2017-04-19.jpg",
    "edited": "cropped (banners trimmed off), blurred and recoloured"
+  },
+  {
+   "file": "assets/arenas/start.jpg",
+   "team": "start screen",
+   "title": "AmwayCenterCourt.JPG",
+   "author": "350z33 (talk)",
+   "licence": "CC BY-SA 3.0",
+   "licence_url": "https://creativecommons.org/licenses/by-sa/3.0",
+   "source_url": "https://commons.wikimedia.org/wiki/File:AmwayCenterCourt.JPG",
+   "edited": "cropped, mirrored, blurred and recoloured"
   }
  ]
 }
