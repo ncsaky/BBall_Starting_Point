@@ -143,6 +143,7 @@ img.season-prospect-college-logo[src$="/ohio-state.png"] { background: linear-gr
 .ss-table td.ss-player-col { padding-top: 0; padding-bottom: 0; vertical-align: bottom; }
 .ss-table tr.ss-user td { background: var(--house-row-active, #cfe1f1); font-weight: var(--gm-weight-bold); }
 .ss-prospects tr:has([data-ss-prospect]) { cursor: pointer; }
+#seasonSlideshow .ss-prospects > .ss-boxed { padding-top: 0 !important; padding-bottom: 0 !important; }
 #seasonSlideshow .ss-prospects .ss-table th { white-space: normal; overflow-wrap: normal; }
 #seasonSlideshow .ss-prospects .ss-table td.ss-prospect-name { white-space: normal; }
 #seasonSlideshow .ss-prospects .ss-table td.ss-prospect-school { white-space: normal; overflow-wrap: anywhere; }

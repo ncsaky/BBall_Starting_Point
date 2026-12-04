@@ -472,7 +472,7 @@
         const button = p.id ? `<button type="button" class="ss-player-link" data-ss-prospect="${attr(p.id)}">${esc(p.name)}</button>` : undefined;
         return playerCell(p, details, button);
       };
-      return `<div class="ss-prospects">${table([
+      return `<div class="ss-prospects"><div class="ss-boxed">${table([
         {label: "#", render: (p) => p.consensus_rank, cls: "ss-num", width: "40px"},
         {label: "Prospect", render: prospectCell, cls: "ss-left ss-prospect-name", width: "156px"},
         {label: "Height", render: (p) => esc(p.height || "—"), cls: "ss-num", width: "55px"},
@@ -484,7 +484,7 @@
         {label: "League boards", render: range, cls: "ss-left ss-range-col", width: "125px"},
         {label: "Your scouts", render: yours, cls: "ss-num", width: "66px"},
         {label: "Scouted", render: scouted, cls: "ss-left", width: "80px"},
-      ], rows, {sorted: 0})}<div class="season-prospect-legend ss-range-legend"><span><i class="is-box"></i>Middle half of teams</span><span><i class="is-whisker"></i>Every team</span><span><i class="is-median"></i>League consensus</span><span><i class="season-prospect-ours-key"></i>Your scouts</span></div></div>`;
+      ], rows, {sorted: 0})}</div><div class="season-prospect-legend ss-range-legend"><span><i class="is-box"></i>Middle half of teams</span><span><i class="is-whisker"></i>Every team</span><span><i class="is-median"></i>League consensus</span><span><i class="season-prospect-ours-key"></i>Your scouts</span></div></div>`;
     },
     storylines(slide) {
       // Round 13: each story with its team's logo, the players in it and one headline number.
