@@ -37,6 +37,7 @@ hot-seat story from coach reviews; two birth dates. Later: starters' shifts foll
 | Working now | State |
 |---|---|
 | Round 5 playtest notes (the 15 bolded ones) | **Merged** Dec 4 |
+| Trade offers you turned down stay away (three ways to say no) | **Merged** Dec 4 |
 | Offers to your team now come from front-office targets (a January 88 -> 68 s; each offer says why; about half as many reach the inbox) | **Merged** Dec 2 (suite 3,460, 0 failures). In your playtest build now: is the inbox too quiet near the deadline? (`tasks/offers-target-search.md`) |
 | Round 3 playtest notes and the rookie fix (made-up draft classes enter at the level real ones do) | **Merged** Dec 3 |
 | Real-time clock: days pass by themselves (on for new saves; Settings > Game turns it on in an older save) | **Merged** Dec 3, in your playtest build |
