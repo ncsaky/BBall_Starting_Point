@@ -504,7 +504,7 @@ html[data-glass="clear"] body.unified-terminal-ui .season-slideshow.season-slide
    Safe alignment keeps the beginning reachable when a slide needs to scroll. */
 .ss-card:is([data-kind="outlook"], [data-kind="welcome"]) .ss-title-row { justify-content: center; }
 .ss-card:is([data-kind="outlook"], [data-kind="welcome"]) .ss-body { display: grid; align-content: safe center; }
-.ss-card:is([data-slide="continuity"], [data-slide="contracts"]) .ss-body { align-content: start; }
+.ss-card:is([data-slide="continuity"], [data-slide="contracts"], [data-slide="your_team"]) .ss-body { align-content: start; }
 .ss-card[data-slide="power"] .ss-body { display: flex; flex-direction: column; gap: 12px; overflow: clip; }
 .ss-power-rankings { flex: none; }
 #seasonSlideshow :is(.ss-power-rankings, .ss-leader-cat, .ss-panel-payroll),

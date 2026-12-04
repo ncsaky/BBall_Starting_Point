@@ -351,7 +351,7 @@
       const starterIds = (slide.starters || []).filter((id) => byId.has(id));
       const starters = starterIds.length ? starterIds.map((id) => byId.get(id)) : byMinutes.filter((p) => !p.injury).slice(0, 5);
       const bench = byMinutes.filter((p) => !starters.includes(p));
-      const injury = (p) => (p.injury ? `<span class="ss-injury" title="${attr(`${p.injury.label || "Injured"}${p.injury.whole_season ? ", expected to miss the season" : `, about ${p.injury.games} games`}${p.injury.return_date ? `, back around ${p.injury.return_date}` : ""}`)}">✚ ${p.injury.whole_season ? "season" : esc(p.injury.games)}</span>` : "");
+      const injury = (p) => (p.injury ? `<span class="ss-injury" title="${attr(`${p.injury.label || "Injured"}${p.injury.whole_season ? ", expected to miss the season" : Number(p.injury.games) > 0 ? `, about ${p.injury.games} games` : ""}${p.injury.return_date ? `, back around ${p.injury.return_date}` : ""}`)}">✚${p.injury.whole_season ? " season" : Number(p.injury.games) > 0 ? ` ${esc(p.injury.games)}` : ""}</span>` : "");
       const link = (p) => name({...p, player_id: p.id});
       const opens = (p) => (p.id && !String(p.id).startsWith("real:") ? ` data-ss-tile-player="${attr(p.id)}"` : "");
       const drop = (p) => (p.injury && Number(p.injury.return_penalty) >= 0.1 ? `<small class="rating-drop is-on-return" title="${attr(`Out injured: ${Number(p.injury.return_penalty).toFixed(1)} lower for his first games back`)}">−${Number(p.injury.return_penalty).toFixed(1)}</small>` : "");
@@ -389,7 +389,7 @@
           <tr class="ss-depth-fields">${GROUPS.map((_, index) => `<th scope="col" class="ss-depth-name${index ? " is-group-start" : ""}">Player</th><th scope="col">OVR</th><th scope="col">Min</th><th scope="col">Pos</th>`).join("")}</tr>
         </thead><tbody>${depthRows}</tbody></table>`;
       return `<div class="ss-team-board${rowsIn()}">
-          <section class="ss-starters">${panelTitle("Starting five")}<ol class="ss-starter-row">${starters.map(starterTile).join("")}</ol></section>
+          <section class="ss-starters"><ol class="ss-starter-row">${starters.map(starterTile).join("")}</ol></section>
           ${bench.length ? `<section class="ss-depth">${panelTitle("Depth chart")}${depthTable}</section>` : ""}
         </div>`;
     },
@@ -585,7 +585,7 @@
       <article class="ss-card${reducedMotion() || !direction ? "" : direction > 0 ? " ss-enter-next" : " ss-enter-prev"}" role="dialog" aria-modal="true" aria-labelledby="ssTitle" tabindex="-1" data-slide="${attr(slide.key)}" data-kind="${attr(data.kind)}">
         <header class="game-tutorial-titlebar ss-titlebar"><span>${esc(data.label?.toUpperCase() || KIND_LABEL[data.kind] || "SEASON")} · ${esc(data.period || data.season)}</span><span${data.kind === "welcome" ? ' class="sr-only"' : ""} aria-label="Slide ${index + 1} of ${slides.length}">${counter}</span></header>
         <div class="ss-content" aria-live="polite">
-          ${slide.key === "title" ? "" : `<div class="ss-title-row"><h2 id="ssTitle"${slide.logo ? ` class="ss-title-team" aria-label="${attr(slide.title || "")}"` : ""}>${slide.logo ? titleTeam(slide) : esc(slide.title || "")}</h2>
+          ${slide.key === "title" ? "" : `<div class="ss-title-row"><h2 id="ssTitle"${slide.logo && slide.key !== "your_team" ? ` class="ss-title-team" aria-label="${attr(slide.title || "")}"` : ""}>${slide.key === "your_team" ? "Starting five" : slide.logo ? titleTeam(slide) : esc(slide.title || "")}</h2>
             ${slide.note ? `<span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(slide.note)}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(slide.note)}</span></span>` : ""}</div>`}
           <div class="ss-body">${slideBody(slide)}</div>
           ${data.kind === "welcome" ? `<div class="ss-welcome-footer">${dots}</div>` : ""}

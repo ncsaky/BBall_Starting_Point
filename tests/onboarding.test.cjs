@@ -31,7 +31,7 @@ function load({save = '/saves/a.json', tipsOff = false, modal = null} = {}) {
     escapeHtml: (value) => String(value), showToast: (text) => toasts.push(text), globalThis: {}, userTeam: () => 'MIL',
   };
   vm.createContext(context);
-  vm.runInContext(`${source}\nglobalThis.__api = {guideRead, guideWrite, guideMarkNewSave, welcomeDue, welcomeSlideshowData, addProspectWatchScouting, outlookSlidesFor, maybeShowPageTip, hidePageTip, tipsOn, setTipsOn, resetPageTips, PAGE_TIPS, TOUR_STEPS};`, context);
+  vm.runInContext(`${source}\nglobalThis.__api = {guideRead, guideWrite, guideMarkNewSave, welcomeDue, welcomeTeamSlide, welcomeSlideshowData, addProspectWatchScouting, outlookSlidesFor, maybeShowPageTip, hidePageTip, tipsOn, setTipsOn, resetPageTips, PAGE_TIPS, TOUR_STEPS};`, context);
   return {api: context.globalThis.__api || vm.runInContext('globalThis.__api', context), context, body, store, listeners, toasts};
 }
 
@@ -69,6 +69,18 @@ test('the Welcome includes the outlook without repeating the team slides', async
   const data = await api.welcomeSlideshowData();
   assert.equal(data.slides.map(slide => slide.key).join(','), 'title,your_team,team_profile,contracts,power,storylines');
   assert.equal(data.outlook_included, true);
+});
+
+test('the Welcome team slide includes players outside the projected rotation', () => {
+  const {api, context} = load();
+  const players = Array.from({length: 15}, (_, i) => ({id: `p${i}`, starting_slot: i < 5 ? i + 1 : 0, minutes_projection: i < 10 ? 20 : 0}));
+  context.rosterRows = () => players;
+  context.playerOverallToday = () => ({healthy: 75});
+  context.dashboardTeamName = () => 'Milwaukee Bucks';
+  const slide = api.welcomeTeamSlide();
+  assert.equal(slide.rotation.length, 15);
+  assert.equal(slide.starters.length, 5);
+  assert.equal(slide.rotation.find(p => p.id === 'p14').minutes, 0);
 });
 
 test('prospect watch uses the current scouts and does not mix them into an older outlook', async () => {

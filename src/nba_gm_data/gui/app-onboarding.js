@@ -64,12 +64,12 @@ function welcomeTeamSlide() {
   const dash = state.data.statusDashboard || state.data.dashboard || {};
   const healthy = (row) => Number(playerOverallToday(row)?.healthy ?? NaN);
   const minutes = (row) => Number(row.minutes_projection ?? row.coach_minutes_projection ?? 0) || 0;
-  const rows = rosterRows(dash).filter((row) => Number.isFinite(healthy(row)));
+  const rows = rosterRows(dash);
   const starters = rows.filter((row) => Number(row.starting_slot) > 0).sort((a, b) => Number(a.starting_slot) - Number(b.starting_slot));
   if (starters.length < 5) return null;
-  const rotation = rows.filter((row) => starters.includes(row) || minutes(row) > 0).sort((a, b) => minutes(b) - minutes(a)).slice(0, 10);
+  const rotation = [...rows].sort((a, b) => minutes(b) - minutes(a));
   const hurt = (row) => (typeof isPlayerInjured === "function" && isPlayerInjured(row.health) ? {label: row.health?.label || "Injured", games: Number(row.health?.expected_games_missed || row.health?.games_out || 0)} : null);
-  const asRow = (row) => ({id: row.id, name: row.name, position: row.position, headshot_url: row.headshot_url, age: row.age, overall: healthy(row),
+  const asRow = (row) => ({id: row.id, name: row.name, position: row.position, headshot_url: row.headshot_url, age: row.age, overall: Number.isFinite(healthy(row)) ? healthy(row) : null,
     minutes: Math.round(minutes(row)), off_role: row.primary_off_role, def_role: row.primary_def_role, injury: hurt(row)});
   return {key: "your_team", title: String(dashboardTeamName(team) || team), logo: team, rotation: rotation.map(asRow), starters: starters.map((row) => row.id)};
 }
