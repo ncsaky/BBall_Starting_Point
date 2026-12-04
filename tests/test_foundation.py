@@ -3542,7 +3542,7 @@ class DataFoundationTests(unittest.TestCase):
             }
             self.assertTrue(validate_pick_obligation_term(active, None, swap))
             labelled = canonical_with_pending_pick_terms(active, [swap])
-            self.assertRegex(pick_swap_display_label(labelled, swap), r"less favou?rable")
+            self.assertRegex(pick_swap_display_label(labelled, swap), r"worst of GSW, LAC")
             self.assertLess(pick_swap_asset_value(labelled, swap), 0)
             save["pick_obligations"].append(swap)
             order = {
