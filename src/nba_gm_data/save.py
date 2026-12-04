@@ -7343,17 +7343,18 @@ def queue_user_trade_offers(save: dict[str, Any], offers: list[dict[str, Any]], 
     from .contract_talks import promise_warnings
     promises_live = bool(save.get("contract_talks"))
     # TRADE-TALKS: a team you told a player is not available stops asking about him for a while.
-    from .trade_talks import offer_remembered, prune_memory, screen_off_market, partner_id
+    from .trade_talks import offer_remembered, prune_memory, screen_off_market, screen_refused_prices, partner_id
     from .trade_standing import call_passes
     prune_memory(save, date_value)
     user_id = (save.get("meta") or {}).get("user_team_id")
     if active_fn is not None:
         offers = screen_off_market(active_fn, save, offers, user_id, date_value)
+    offers = [offer for offer in offers if not offer_remembered(save, offer, date_value)]
+    # A team whose price for a player you refused comes back only with a clearly better one.
+    offers = screen_refused_prices(active_fn, save, offers, user_id, date_value)
     for offer in offers:
         proposal_id = (offer.get("proposal") or {}).get("id") or offer.get("id")
         if not proposal_id or proposal_id in existing:
-            continue
-        if offer_remembered(save, offer, date_value):
             continue
         # TRADE-TALKS-2: a GM you have pressed too hard calls less often.
         if not call_passes(save, offer, partner_id(offer, user_id), date_value):

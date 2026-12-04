@@ -20,6 +20,7 @@ body.unified-terminal-ui .trade-talk .tt-options { margin: 0; padding: 0 10px 6p
 body.unified-terminal-ui .trade-talk .tt-insights { border-top: 1px solid var(--gm-line-row, #dfe5ea); padding: 0 10px; }
 body.unified-terminal-ui .trade-talk .tt-moves { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; padding: 6px 10px 8px; border-top: 1px solid var(--gm-line-row, #dfe5ea); }
 body.unified-terminal-ui .trade-talk .tt-moves .tr-text-button:first-child { margin-right: auto; }
+body.unified-terminal-ui .trade-talk .tt-decline { display: flex; flex-wrap: wrap; gap: 6px; margin-right: auto; }
 body.unified-terminal-ui .trade-talk .tt-moves button[disabled] { opacity: .55; cursor: default; }
 
 /* TRADE-TALKS-2: "not available" to this team or any team; pressing after a final offer; the off-the-market list. */
