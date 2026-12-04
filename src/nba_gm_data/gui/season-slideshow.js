@@ -448,23 +448,14 @@
       const projectionInfo = `<span class="ss-info"><span class="g-info" tabindex="0" aria-label="${attr(projectionHelp)}">i</span><span class="ss-info-tip" aria-hidden="true">${esc(projectionHelp)}</span></span>`;
       const left = `<section class="ss-panel ss-panel-ext">${panelTitle("Your extension candidates")}
           ${extensions.length ? `<ol class="ss-bar-list">${extRows}</ol><footer class="ss-bar-key"><span><i class="ss-hbar-now"></i>Now</span><span><i class="ss-hbar-next"></i>Projected extension${projectionInfo}</span></footer>` : `<p class="ss-panel-empty">No one on your team is eligible for an extension.</p>`}</section>`;
-      // Players who could be on the move (the front offices' trade block), grouped by the main reason; each bar is
+      // Players who could be on the move (the front offices' trade block); each bar is
       // his salary, coloured by his rating, so a long red bar is an expensive, lower-rated player.
       const movers = slide.movers || [];
       const list = movers.length ? movers : (slide.expiring || []);
       const max = Math.max(1, ...list.map((p) => Number(p.salary_millions) || 0));
       const moverRow = (p, i, scale = max) => `<li class="ss-bar-row ss-move-row" style="--i:${i}">${who(p)}${teamCell(p.team)}${ratingNumber(p.overall)}
           <span class="ss-hbar"><i style="--share:${share(p.salary_millions, scale)};background-color:${Number.isFinite(Number(p.overall)) ? ratingColor(p.overall) : "#8a97a3"}"></i><em>${contract(p.salary_millions, p.years_left)}</em></span></li>`;
-      let body;
-      if (movers.length) {
-        const groups = [];
-        movers.forEach((p) => { const key = p.reason || "Other"; let g = groups.find((x) => x.key === key); if (!g) groups.push(g = {key, rows: []}); g.rows.push(p); });
-        let i = 0;
-        body = groups.map((g) => `<li class="ss-bar-group"><h5>${esc(g.key)}</h5><ol class="ss-bar-list">${g.rows.map((p) => moverRow(p, i++)).join("")}</ol></li>`).join("");
-        body = `<ol class="ss-bar-groups">${body}</ol>`;
-      } else {
-        body = list.length ? `<ol class="ss-bar-list">${list.map((p, i) => moverRow(p, i)).join("")}</ol>` : `<p class="ss-panel-empty">—</p>`;
-      }
+      const body = list.length ? `<ol class="ss-bar-list">${list.map((p, i) => moverRow(p, i)).join("")}</ol>` : `<p class="ss-panel-empty">—</p>`;
       const right = `<section class="ss-panel ss-panel-movers">${panelTitle(movers.length ? "Could be on the move" : "Biggest expiring deals")}${body}</section>`;
       // With the trade block on the right, next summer's biggest expiring deals sit under your extensions.
       const expiring = movers.length ? (slide.expiring || []).slice(0, 5) : [];

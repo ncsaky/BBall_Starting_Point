@@ -151,7 +151,7 @@ test('preseason outlook taste pass: projected ranks, rows that fall in, your tea
   const profile = RENDER.team_profile({radar: [{key: 'defense', label: 'Defense', side: 'defense', rank: 3}], cap: {payroll_millions: 152.1}});
   assert.match(profile, /Strengths<[\s\S]*Payroll<[\s\S]*ss-cap-table/);
 
-  // Contracts: never a bare salary; bar charts; players who could be on the move grouped by reason.
+  // Contracts: never a bare salary; bar charts; players who could be on the move in one list.
   const contracts = RENDER.contracts({
     extensions: [{...player('Extend Me'), salary_millions: 7.8, years_left: 2, projected_millions: 18.5, projected_years: 4}],
     movers: [{...player('Pricey Vet'), team: team('SAC'), overall: 77.5, salary_millions: 45.5, years_left: 2, reason: 'Paid above his value'},
@@ -159,7 +159,8 @@ test('preseason outlook taste pass: projected ranks, rows that fall in, your tea
   });
   assert.match(contracts, /\$7\.8M × 2[\s\S]*\$18\.5M × 4/);
   assert.match(contracts, /Could be on the move/);
-  assert.match(contracts, /<h5>Paid above his value<\/h5>[\s\S]*Pricey Vet[\s\S]*\$45\.5M × 2/);
+  assert.match(contracts, /Pricey Vet[\s\S]*\$45\.5M × 2/);
+  assert.doesNotMatch(contracts, /Paid above his value|Older than his team's timeline/);
   assert.equal((contracts.match(/\$[\d.]+M(?! ×)/g) || []).length, 0, 'every contract reads salary × years');
   assert.doesNotMatch(contracts, /<table/);
   // An outlook stored before this change (no trade block) falls back to the biggest expiring deals.
