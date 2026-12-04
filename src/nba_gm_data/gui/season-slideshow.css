@@ -4,9 +4,6 @@
    headshots bottom-aligned filling the row. (table-style.css draws the header line and sorted shading game-wide.) */
 .season-slideshow[hidden] { display: none; }
 
-/* The Ohio State asset has a transparent wordmark band; restore its light backing on dark glass. */
-img.season-prospect-college-logo[src$="/ohio-state.png"] { background: linear-gradient(transparent 35%, #fff 35% 65%, transparent 65%) !important; }
-
 .season-slideshow {
   position: fixed;
   inset: 0;
