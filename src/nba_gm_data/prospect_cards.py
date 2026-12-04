@@ -1,14 +1,67 @@
 """Prospect presentation using the same skill conversion as signed rookies."""
+import json
+import math
 from datetime import date, timedelta
 from hashlib import sha256
 from random import Random
+from types import SimpleNamespace
 
 from .career_stats import season_summary
 
 
+# How far drafted players' best later overall ends above the one they enter the league with, in overall points, by
+# scouted potential at age 20: one career in ten is worse than "poor", one in ten better than "great". Younger players
+# grow more. Measured on 9,600 careers developed by the season's own monthly growth (2027-2031 classes):
+# scripts/research/prospect_outcomes.py and prospect_outcomes_fit.py; rerun both when player development changes.
+GROWTH_POTENTIAL = (45, 55, 65, 75, 85, 95)
+GROWTH = {
+    'poor': (.07, .14, .37, .76, 1.29, 1.95),
+    'average': (.96, 1.27, 2.15, 3.56, 5.34, 6.56),
+    'great': (2.28, 2.75, 4.51, 7.35, 9.95, 11.44),
+}
+GROWTH_AGE_RATE = .28
+
+
+def career_growth(outcome, potential, age):
+    """Overall points gained from draft night to his best season in a poor, average or great career.
+
+    Potential is the draft model's room to grow, not an overall: it only means something through this table."""
+    from .draft import _slot_value
+    years = float(age) if age is not None else 20.0
+    return (_slot_value(tuple(zip(GROWTH_POTENTIAL, GROWTH[outcome])), potential)
+            * math.exp(-GROWTH_AGE_RATE * (years - 20.0)))
+
+
+_RATINGS_CACHE = {}
+_RATINGS_CACHE_LIMIT = 512   # a few classes' worth of scouting reads
+
+
+def _rookie_ratings(canonical, preview, projected, traits, slot):
+    """His card ratings as a rookie with these scouted numbers: the 94-input estimate signed rookies get."""
+    from .draft import rookie_player_record, rookie_trait_records
+    from .ratings_model import MODEL_KEY, estimate_prospect
+    from .save import player_display_attribute_summary
+
+    onboarding = {'draft_year': projected.get('draft_year'), 'overall_pick': slot, 'name': projected.get('name')}
+    player = {**rookie_player_record(onboarding, projected, {}, SimpleNamespace(id=None)), **preview,
+              'source_kind': 'generated_prospect'}
+    rows = rookie_trait_records(player, projected, traits)
+    model = canonical[MODEL_KEY]
+    key = (tuple(model['fitted_key']), json.dumps([player, [(row['trait_key'], row['value']) for row in rows]],
+                                                  sort_keys=True, default=str))
+    if key not in _RATINGS_CACHE:
+        if len(_RATINGS_CACHE) >= _RATINGS_CACHE_LIMIT:
+            _RATINGS_CACHE.pop(next(iter(_RATINGS_CACHE)))
+        context = {'meta': canonical.get('meta', {}), 'players': [player], 'traits': rows}
+        _RATINGS_CACHE[key] = estimate_prospect(canonical, context,
+                                                lambda: player_display_attribute_summary(context, player['id']))
+    return dict(_RATINGS_CACHE[key])
+
+
 def prospect_rating_projection(canonical, prospect, report, coverage, save=None):
     from .draft import draft_traits_for_prospect, generated_class_for_context, primary_position_label, rookie_rotation_projection, rookie_trait_records
-    from .save import display_rating_from_summary, player_display_attribute_summary
+    from .save import player_display_attribute_summary
+    from .ratings_model import uses_inputs_model
     from .real_prospects import real_entry_for
     from .talent import modeled
 
@@ -32,18 +85,12 @@ def prospect_rating_projection(canonical, prospect, report, coverage, save=None)
     # the user sees only what the AI drafts on: the public numbers, replaced by his own team's scouting report
     # (draft_scouting) whenever there is one - at any coverage, 100% included (draft-boards plan, step 1).
     public = full.get('scouting_prior') or {}
-    for field in ('potential', 'ceiling'):
-        if public.get(field) is not None:
-            projected[field] = float(public[field])
-    public_room = float(projected.get('ceiling') or 0) - float(projected.get('potential') or 0)
+    if public.get('potential') is not None:
+        projected['potential'] = float(public['potential'])
     for field, estimate in (('current_ability', 'estimated_current'), ('potential', 'estimated_potential')):
         mid = (report.get(estimate) or {}).get('mid')
         if mid is not None:
             projected[field] = float(mid)
-    if (report.get('estimated_potential') or {}).get('mid') is not None:
-        projected['ceiling'] = float(report.get('estimated_ceiling') or projected['potential'] + max(2.0, public_room))
-    if report.get('estimated_floor') is not None:
-        projected['floor'] = float(report['estimated_floor'])
     true_traits = draft_traits_for_prospect(save, identity) or [
         row for row in [*canonical.get('draft_prospect_traits', []), *generated.get('draft_prospect_traits', [])]
         if row.get('prospect_id') == identity
@@ -54,30 +101,36 @@ def prospect_rating_projection(canonical, prospect, report, coverage, save=None)
         traits = [{'trait_key': key, 'value': value['mid']} for key, value in estimates.items()
                   if isinstance(value, dict) and value.get('mid') is not None]
     selected = next((row for row in save.get('incoming_rookies', []) if row.get('prospect_id') == identity), {})
-    slot = int(selected.get('overall_pick') or full.get('rank') or 60)
+    slot = int(selected.get('overall_pick') or full.get('public_rank') or full.get('rank') or 60)   # boards renumber 'rank'
     minutes, _ = rookie_rotation_projection(projected, slot, talent_model=modeled(projected))
     player = {'id': f'prospect-preview:{identity}', 'position': primary_position_label(full.get('position')),
               'minutes_projection': minutes, 'source_ids': projected.get('source_ids', [])}
-    context = {'meta': canonical.get('meta', {}), 'players': [player],
-               'traits': rookie_trait_records(player, projected, traits)}
-    # OVR / OFF / DEF and the now / potential / floor / ceiling estimates all on the one display scale the league's
-    # players use (OVERALL-SCALE, 2026-11-21): the preview's summary-scale numbers go through the league universe.
-    ratings = player_display_attribute_summary(context, player['id'], reference=canonical)
-    from .save import league_holding
+    # OVR / OFF / DEF on the one display scale the league's players use (OVERALL-SCALE, 2026-11-21).
+    if uses_inputs_model(canonical):
+        ratings = _rookie_ratings(canonical, player, projected, traits, slot)
+    else:
+        context = {'meta': canonical.get('meta', {}), 'players': [player],
+                   'traits': rookie_trait_records(player, projected, traits)}
+        ratings = player_display_attribute_summary(context, player['id'], reference=canonical)
+    from .save import league_holding, players_by_id_index
     holder = league_holding(canonical, selected.get('player_id'))   # drafted since; in the league or already out of it
     signed = selected.get('player_id') if holder else None
+    age = full.get('age')
     if signed:
         ratings = player_display_attribute_summary(holder, signed)
-    ability = float(projected.get('current_ability') or 0)
-    potential = float(projected.get('potential') or ability)
+        current = players_by_id_index(holder).get(signed) or {}
+        age = current.get('display_age') or current.get('age') or age
+    # Floor, expected peak and ceiling are his overall today plus what players like him go on to gain. Scouts unsure of
+    # his potential give a wider range: the floor takes the low end of their read, the ceiling the high end.
+    now = ratings['overall']
+    potential = float(projected.get('potential') or 0)
+    read = report.get('estimated_potential') or {}
 
-    def shown(value):
-        return display_rating_from_summary(canonical, 'overall', value)
+    def grown(outcome, value):
+        return round(now + career_growth(outcome, potential if value is None else float(value), age), 1)
 
-    return {'now': ratings['overall'], 'ratings': ratings,
-            'potential': shown(potential),
-            'floor': shown(projected.get('floor') if projected.get('floor') is not None else max(20, ability - 8)),
-            'ceiling': shown(projected.get('ceiling') if projected.get('ceiling') is not None else potential + 7)}
+    return {'now': now, 'ratings': ratings, 'potential': grown('average', potential),
+            'floor': grown('poor', read.get('low')), 'ceiling': grown('great', read.get('high'))}
 
 
 def college_production(prospect):

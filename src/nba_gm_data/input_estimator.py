@@ -1795,7 +1795,7 @@ def _generated_template(player: dict, ability: float, values: Mapping[str, float
     from .resource_paths import game_resource_root
     pool = _template_pool(str(game_resource_root()))
     keys = sorted(values)
-    if not pool or TEMPLATE_SCALE == 0:
+    if not pool or TEMPLATE_SCALE == 0 or player.get('source_kind') == 'generated_prospect':   # unsigned: see ratings_model.estimate_prospect
         return None
     scored = sorted((((ca - ability) / 8)**2 + _mean(((traits.get(k, ca + 7) - values[k]) / 10)**2 for k in keys)
                      + 2 * (pos != position), pid) for pid, ca, pos, traits in pool)[:TEMPLATE_NEIGHBORS]
