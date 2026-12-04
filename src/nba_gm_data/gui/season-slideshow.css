@@ -141,7 +141,8 @@
 .ss-table tr.ss-user td { background: var(--house-row-active, #cfe1f1); font-weight: var(--gm-weight-bold); }
 .ss-prospects tr:has([data-ss-prospect]) { cursor: pointer; }
 #seasonSlideshow .ss-prospects > .ss-boxed { padding-top: 0 !important; padding-bottom: 0 !important; }
-#seasonSlideshow .ss-prospects .ss-table { width: 100% !important; }
+#seasonSlideshow .ss-prospects .ss-table { width: 100% !important; table-layout: auto !important; }
+#seasonSlideshow .ss-prospects .ss-table col:nth-child(2) { width: 210px !important; }
 #seasonSlideshow .ss-prospects .ss-table td { padding-top: 1px; padding-bottom: 1px; }
 #seasonSlideshow .ss-prospects .ss-player { min-height: 34px; }
 #seasonSlideshow .ss-prospects .ss-prospect-name { position: relative; }
@@ -156,9 +157,9 @@
 }
 #seasonSlideshow .ss-prospects .ss-table th { white-space: normal; overflow-wrap: normal; }
 #seasonSlideshow .ss-prospects .ss-table td.ss-prospect-name { white-space: normal; }
-#seasonSlideshow .ss-prospects .ss-table td.ss-prospect-school { white-space: normal; overflow-wrap: anywhere; }
+#seasonSlideshow .ss-prospects .ss-table td.ss-prospect-school { white-space: nowrap; }
 #seasonSlideshow .ss-prospects .ss-school { min-width: 0; }
-#seasonSlideshow .ss-prospects .ss-prospect-name .ss-player-link { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+#seasonSlideshow .ss-prospects .ss-prospect-name .ss-player-link { max-width: none; white-space: nowrap; }
 #seasonSlideshow .ss-prospects .ss-range-col { min-width: 0; }
 #seasonSlideshow .ss-prospects .season-prospect-range { grid-template-columns: 22px minmax(70px, 1fr); }
 #seasonSlideshow .ss-prospects .ss-scouted { grid-template-columns: minmax(25px, 1fr) auto; }
