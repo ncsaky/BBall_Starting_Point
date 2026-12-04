@@ -2576,6 +2576,7 @@ def dashboard_summary_leaders_payload(
     prepared_save: dict[str, Any] | None = None,
     prepared_active: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    from . import leader_rule
     from .dashboard_metrics import award_watch_payload
 
     save = prepared_save if prepared_save is not None else ensure_league_save_defaults(load_save(save_path), canonical)
@@ -2602,6 +2603,7 @@ def dashboard_summary_leaders_payload(
             "team_id": team_id,
             "team_abbrev": teams.get(team_id, {}).get("abbrev", team_id),
             "rookie": is_rookie_for_awards(player, active_season, save),
+            "qualifies": bool(totals) and leader_rule.qualifies(totals, leader_rule.team_games_for(save, team_id)),
             "award_ratings": player_attribute_summary(active, player["id"]),
             "values": {
                 "overall": attrs.get("overall"),
@@ -2659,8 +2661,11 @@ def dashboard_summary_leaders_payload(
     payload_fields = []
     for key, label in fields:
         leaders = []
+        # Per-game box-score lists use the shared qualifying rule (leader_rule.py); ratings and minutes lists do not.
+        per_game = key in {"minutes", "points", "rebounds", "assists", "steals", "blocks", "turnovers"}
+        pool = ([item for item in rows if item.get("qualifies")] or rows) if per_game else rows   # before any game: everyone, at zero
         ordered = sorted(
-            rows,
+            pool,
             key=lambda item: (
                 -float(item.get("values", {}).get(key) or 0.0),
                 -float(item.get("values", {}).get("minutes") or 0.0),

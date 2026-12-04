@@ -439,19 +439,81 @@ class OpensOnceTests(unittest.TestCase):
         self.assertEqual(results, {"P": "first_round", "Q": "play_in", "A": "champion", "C": "conference_semifinals", "Z": "finals"})
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class LeaderLineTests(unittest.TestCase):
-    """Last season's leaders: percentages only count past the minimums (3 three-point and 2 free-throw tries a game)."""
+    """Last season's leaders: percentages only count past the league's makes minimums (82 threes, 125 free throws in 82 games)."""
 
     def test_percentage_minimums(self):
         from nba_gm_data.season_slides import _leader_line
-        shooter = _leader_line({"games": 70, "points": 1400, "fg3m": 100, "fg3a": 250, "ftm": 130, "fta": 150, "minutes": 2100})
+        shooter = _leader_line({"games": 70, "points": 1400, "fg3m": 100, "fg3a": 250, "ftm": 130, "fta": 150, "minutes": 2100}, 82)
         self.assertEqual(shooter["fg3_pct"], 40.0)
         self.assertEqual(shooter["ft_pct"], 86.7)
         self.assertEqual(shooter["points"], 20.0)
-        big = _leader_line({"games": 70, "fg3m": 10, "fg3a": 20, "ftm": 90, "fta": 130})
+        big = _leader_line({"games": 70, "fg3m": 10, "fg3a": 20, "ftm": 90, "fta": 130}, 82)
         self.assertIsNone(big["fg3_pct"])
         self.assertIsNone(big["ft_pct"])
+
+
+class StakesStoryTests(unittest.TestCase):
+    """Round 5: 'Best record returns' is replaced by a story with something at stake, drawn only from the save."""
+
+    def context(self, contracts, window=None, user="team_chi", stars=(), stints=(), games=()):
+        from unittest import mock
+        names = {"ATL": "Alpha", "BOS": "Bravo", "CHI": "Charlie"}
+        teams = {f"team_{k.lower()}": {"id": f"team_{k.lower()}", "name": names[k], "abbrev": k} for k in names}
+        players = [{"id": f"p{team}{i}", "name": f"P{team}{i}", "team_id": f"team_{team.lower()}", "age": 30 + i, "ovr": 90 - i * 3 - (5 if team != "ATL" else 0)}
+                   for team in names for i in range(3)]
+        active = {"teams": [{**t} for t in teams.values()], "players": players,
+                  "contracts": [{"player_id": pid, "seasons": [{"season": last, "salary": 1}]} for pid, last in contracts.items()]}
+        power = [{"rank": rank, "team": teams[f"team_{abbrev.lower()}"]} for rank, abbrev in enumerate(("ATL", "BOS", "CHI"), start=1)]
+        save = {"team_plans": {f"team_{k.lower()}": {"window_phase": (window or {}).get(k, "middle")} for k in names},
+                "season_schedules": {"2026-27": {"games": [{"phase": "regular", "homeTeamId": a, "awayTeamId": b, "gameDate": day}
+                                                           for a, b, day in games]}}}
+        ctx = {"active": active, "teams": teams, "save": save, "season": "2026-27", "user": user, "power_rows": power,
+               "last": {"stints": list(stints), "records": {}, "totals": {}}}
+        patcher = mock.patch("nba_gm_data.season_slides._player_ref",
+                             lambda act, pid: next({"id": p["id"], "name": p["name"], "team_id": p["team_id"], "overall": p["ovr"]} for p in act["players"] if p["id"] == pid))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        arrivals = [({"id": pid, "name": pid, "team_id": team, "overall": overall}, teams[team]) for pid, team, overall in stars]
+        return ctx, arrivals
+
+    def test_expiring_core_player_on_a_top_team(self):
+        from nba_gm_data.season_slides import stakes_story
+        ctx, stars = self.context({"pATL1": "2026-27", "pATL2": "2028-29"})
+        story = stakes_story(ctx, set(), stars)
+        self.assertEqual(story["title"], "Contract year at the top")
+        self.assertIn("PATL1 is in the last year of his contract, and the Alpha open No. 1", story["text"])
+        self.assertIn("No. 1 in the power rankings", story["text"])
+
+    def test_nothing_when_the_save_supports_no_story(self):
+        from nba_gm_data.season_slides import stakes_story
+        ctx, stars = self.context({"pATL1": "2028-29"})
+        self.assertIsNone(stakes_story(ctx, set(), stars))
+
+    def test_a_story_about_your_team_comes_first(self):
+        from nba_gm_data.season_slides import stakes_story
+        ctx, stars = self.context({"pATL1": "2026-27", "pCHI1": "2026-27"}, user="team_chi")
+        self.assertIn("Charlie", stakes_story(ctx, set(), stars)["text"])
+
+    def test_a_star_who_moved_between_top_teams_names_the_meetings(self):
+        from nba_gm_data.season_slides import stakes_story
+        stints = [{"player_id": "pBOS0", "team_id": "team_atl", "minutes": 2500.0}]
+        ctx, stars = self.context({}, stars=[("pBOS0", "team_bos", 87)], stints=stints,
+                                  games=[("1", "2", "2027-01-05"), ("2", "1", "2027-03-02")])
+        story = stakes_story(ctx, set(), stars)
+        self.assertEqual(story["title"], "A star meets his old team")
+        self.assertIn("left the Alpha for the Bravo", story["text"])
+        self.assertIn("they meet twice, first on Jan 5", story["text"])
+        self.assertEqual(story["value"], 2)
+
+    def test_closing_window_uses_the_teams_own_label_and_real_ages(self):
+        from nba_gm_data.season_slides import stakes_story
+        ctx, stars = self.context({}, window={"ATL": "exiting"})
+        story = stakes_story(ctx, set(), stars)
+        self.assertEqual(story["title"], "A window closing")
+        self.assertIn("PATL0 is 30 and PATL1 is 31", story["text"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -178,16 +178,32 @@ test('preseason groups rookie jobs by kind and uses the earliest open deadline',
   ];
   const progress = loadProgress(save, {data: {setRoster: {items}}});
   const context = progress.context();
-  const jobs = progress.jobs(context).filter(job => job.go?.page === 'set-roster');
+  const jobs = progress.jobs(context).filter(job => job.go?.page === 'set-roster').sort((a, b) => b.label.localeCompare(a.label));
   assert.equal(jobs.length, 2);
   assert.equal(jobs[0].label, 'Rookie options: 2');
-  assert.equal(jobs[0].kind, 'must');
+  assert.equal(jobs[0].kind, 'open', 'options are due Nov 2: they do not hold the season');
   assert.equal(jobs[0].detail, 'next due Nov 2');
   assert.equal(jobs[1].label, 'Rookie extensions: 2');
   assert.equal(jobs[1].kind, 'open');
   assert.equal(jobs[1].detail, 'due today');
-  assert.equal(progress.dock(context).main.blocked, true);
+  assert.equal(progress.dock(context).main.blocked, false, 'only the opening roster can hold the start of the season');
+  assert.equal(progress.blockingKey(), '');
   assert.doesNotMatch(progress.listMarkup(), /Tristan|Richardson|Anthony Black/);
+});
+
+test('rookie options stay on the list through opening week and warn on their deadline day', () => {
+  const items = [{kind: 'rookie_option', name: 'A', status: 'pending', deadline: '2026-11-02'},
+                 {kind: 'roster', status: 'done', count: 15, target: 15}];
+  const early = loadProgress(baseSave({phase: 'regular_season', current_date: '2026-10-28'}), {data: {setRoster: {items}}});
+  const list = early.jobs(early.context()).filter(job => job.label === 'Rookie option: 1');
+  assert.equal(list.length, 1);
+  assert.equal(list[0].kind, 'open');
+  assert.equal(list[0].detail, 'by Nov 2');
+  assert.equal(early.blockingKey(), '');
+  const due = loadProgress(baseSave({phase: 'regular_season', current_date: '2026-11-02'}), {data: {setRoster: {items}}});
+  const job = due.jobs(due.context()).find(row => row.label === 'Rookie option: 1');
+  assert.equal(job.kind, 'warn');
+  assert.equal(job.detail, 'due today');
 });
 
 test('deadline day: the list warns and the button says what it closes', () => {
