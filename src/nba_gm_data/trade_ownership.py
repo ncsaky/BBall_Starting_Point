@@ -100,6 +100,12 @@ DEVELOPING_TIMELINE_FACTOR = 0.8
 # Roster-shape reasons never apply to a player in the team's core plan, and a position surplus only counts if the
 # position is still over-full after he leaves (the roster's surplus is counted with him on it).
 ROSTER_SHAPE_REASONS = {"position_surplus", "veteran_surplus_slot", "blocked_prospect"}
+# CONTENDERS-AND-COACHES-1205: reasons that do not move a rotation regular of a team in this season's race
+# (trade_tax.race_regular) before the summer: the team's long-range timeline and roster shape wait for the offseason,
+# and so does the tax unless the owner is known to hate paying it (move_reasons). A front office's own listing,
+# stalled extension talks, a win-now health worry and an upgradeable overpaid slot still count.
+RACE_KEPT_REASONS = {"older_than_team_timeline", "negative_contract_value", "position_surplus", "veteran_surplus_slot",
+                     "expiring_veteran_non_contender"}
 DRAFT_TRADE_UP_WINDOW_DAYS = 40
 LEDGER_LOG_WINDOW_DAYS = 400
 
@@ -488,11 +494,15 @@ def move_reasons(canonical: dict[str, Any], player: dict[str, Any], team_id: str
         after = own_departure_state(canonical, team_id, state, {player["id"]})
         if f"{player_position_bucket(player)}_depth" not in (after.get("excesses") or []):
             reasons = [r for r in reasons if r not in {"position_surplus", "veteran_surplus_slot"}]
-    if not core:
+    from .trade_tax import owner_tax_averse, race_regular
+    in_race = race_regular(canonical, team_id, player)
+    if not core and (not in_race or owner_tax_averse(canonical, team_id)):
         reasons.extend(_money_reasons(canonical, player, team_id, state))
     out = {}
     for reason in reasons:
         if reason not in MOVE_REASON_FACTORS or (core and reason in ROSTER_SHAPE_REASONS):
+            continue
+        if in_race and reason in RACE_KEPT_REASONS:
             continue
         factor = MOVE_REASON_FACTORS[reason]
         if reason == "older_than_team_timeline" and not _rebuilding(state):
@@ -515,7 +525,9 @@ def _money_reasons(canonical: dict[str, Any], player: dict[str, Any], team_id: s
     if salary >= 5_000_000 and team_current_salary_total(canonical, team_id) > cap_lines_for_season(season)["tax_line"]:
         out.append("over_tax_line")
     seasons = [s for s in contract.get("seasons", []) if float(s.get("salary") or 0) > 0 and str(s.get("season") or "") >= season]
-    contending = state.get("window_phase") == "peak" or state.get("phase") in {"contending", "contending_with_future_upside"}
+    from .trade_tax import in_the_race
+    contending = (state.get("window_phase") == "peak" or state.get("phase") in {"contending", "contending_with_future_upside"}
+                  or in_the_race(canonical, team_id))
     age = maybe_float(player.get("display_age", player.get("age"))) or 27.0
     if salary > 0 and len(seasons) <= 1 and age >= 28.0 and not contending:
         out.append("expiring_veteran_non_contender")

@@ -5,7 +5,7 @@ from copy import deepcopy
 from typing import Any
 
 from . import faces
-from .coach_review import (IN_SEASON_MIN_GAMES, firing_reason, head_coach_firing_chance, lost_wins_by_team,
+from .coach_review import (IN_SEASON_MIN_GAMES, firing_reason, head_coach_firing_chance, in_season_gap, lost_wins_by_team,
                            note_departures, record_coach_titles, remember_review, review_context, team_review)
 from .faces import draw_staff_identity
 from .schema import TransactionLog, to_plain
@@ -1608,7 +1608,7 @@ def simulate_ai_staff_changes(
                         continue
                     review = team_review(canonical, save, team_id, expectations.get(team_id, 0.5), losses_by_team)
                     context = review_context(save, current, review)
-                    chance = head_coach_firing_chance(review["gap"], offseason=False, **context)
+                    chance = head_coach_firing_chance(in_season_gap(review), offseason=False, **context)
                     if staff_turnover_draw(save, season, team_id, f"monthly_head:{through_date[:7]}") < chance:
                         recommendations.append(staff_turnover_recommendation(
                             team, current, through_date, "fire_only", firing_reason(review, context),
