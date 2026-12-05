@@ -36,6 +36,7 @@ hot-seat story from coach reviews; two birth dates. Later: starters' shifts foll
 
 | Working now | State |
 |---|---|
+| Contenders much slower to sell rotation players midseason; coaches judged fairly for injuries and early-season luck | **Merged** Dec 5 |
 | Round 5 playtest notes (the 15 bolded ones) | **Merged** Dec 4 |
 | Trade offers you turned down stay away (three ways to say no) | **Merged** Dec 4 |
 | Offers to your team now come from front-office targets (a January 88 -> 68 s; each offer says why; about half as many reach the inbox) | **Merged** Dec 2 (suite 3,460, 0 failures). In your playtest build now: is the inbox too quiet near the deadline? (`tasks/offers-target-search.md`) |

@@ -1,6 +1,6 @@
 # CONTENDERS-AND-COACHES-1205: contenders keep their rotation midseason; coaches judged fairly for injuries
 
-Progress: 6/6 - full suite on GitHub, then merge (user: "When ready merge")
+Progress: 6/6 - merged 2026-12-05; before/after seasons still to report
 
 ## The user's notes (2026-12-05, first season of the Knicks playtest save)
 1. "AI GMs seem too eager to give up good players when they are contending" (MIN shopping McDaniels, BOS trading

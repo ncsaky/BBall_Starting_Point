@@ -25,6 +25,7 @@ _Last updated: 2026-12-02 by Claude Code (S2-SQUEEZED-LEAGUE at review)._
 _Last updated: 2026-12-02 by Claude Code (OFFERS-TARGET-SEARCH merged)._
 _Last updated: 2026-12-02 by Claude Code (playtest notes round 2: six Sonnet workers started)._
 _Last updated: 2026-12-02 by Claude Code (playtest notes round 2 merged)._
+_Last updated: 2026-12-05 by Claude Code (CONTENDERS-AND-COACHES-1205 merged)._
 
 ## Where things stand (2026-11-28)
 
@@ -72,7 +73,7 @@ Agreed in the "what next for the game" talk. The order is the coordinator's prop
 
 | Task | Owner | Status | Files it may touch |
 |---|---|---|---|
-| CONTENDERS-AND-COACHES-1205 Contenders much slower to sell rotation players midseason (tax savings count 30%); coach reviews value injured players properly | Coordinator (UI playtest worktree) | in progress | `trade_tax.py`, `trade_ownership.py`, `coach_review.py`, `staff.py`, their tests; `docs/agents/tasks/contenders-and-coaches-1205.md` |
+| CONTENDERS-AND-COACHES-1205 Contenders much slower to sell rotation players midseason (tax savings count 30%); coach reviews value injured players properly | Coordinator (UI playtest worktree) | **merged** 2026-12-05 (user: "When ready merge"); full suite on GitHub 3,534 tests and 86 browser files, 0 failures; a hands-off season had one winning-team midseason sale (no tax) and two in-season firings (Feb 1 at 8-43, Mar 1 at 15-46) | `trade_tax.py`, `trade_ownership.py`, `coach_review.py`, `staff.py`, their tests; `docs/agents/tasks/contenders-and-coaches-1205.md` |
 | RATINGS-UNLISTED-1204 Players on no analyst list count as just outside the lists (Porziņģis 85.7 -> 80.3) | Claude side session (UI playtest worktree) | **merged** 2026-12-04 (user approved); suite 3,525 tests, one failure left that was there before (trade finder, Curry); both scorecards held | `scripts/fit_analyst_anchor.py`, `scripts/fit_base_rating_corrections.py`, `data/canonical/analyst_anchor.json`, `data/canonical/base_rating_corrections.json`, `tests/test_base_rating_corrections.py`, `tests/test_power_rankings.py`, `tests/test_team_strength.py`; `docs/agents/tasks/ratings-unlisted-1204.md` |
 | TRADE-REFUSALS-1204 Trade talks remember a refusal; three ways to say no | Coordinator | **merged** 2026-12-04; suite 3,523 tests, 0 failures (two opener labels changed after it, browser tests pass) | `trade_talks.py`, `save.py` (offer queue), `gui/trade-talks.js/.css`, their tests |
 | PLAYTEST-ROUND5-1204 The bolded playtest notes of Dec 4 (seven workers) | Claude workers (own worktrees); coordinator reviews | **merged** 2026-12-04 (user approved, McDaniels rule included); suite 3,519 tests, 0 failures; `docs/agents/tasks/playtest-notes-round5-1204.md` | Per worker, see the task file; GUI files are shared with the UI-PLAYTEST-1203 session, merged by the coordinator |
