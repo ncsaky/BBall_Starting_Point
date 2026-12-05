@@ -1,6 +1,6 @@
 # CONTENDERS-AND-COACHES-1205: contenders keep their rotation midseason; coaches judged fairly for injuries
 
-Progress: 6/6 - merged 2026-12-05; before/after seasons still to report
+Progress: 6/6 - done (merged 2026-12-05)
 
 ## The user's notes (2026-12-05, first season of the Knicks playtest save)
 1. "AI GMs seem too eager to give up good players when they are contending" (MIN shopping McDaniels, BOS trading
@@ -42,3 +42,13 @@ Files: trade_tax.py, trade_ownership.py, coach_review.py, staff.py (in-season ca
   hands-off season each, seed 20261126, NYK hands-off, on Azure (`cc1205-before` from a scratch copy
   with the four files at HEAD, `cc1205-after` from this worktree); fetch to `output/cc1205/`. Compare with the
   scratchpad `compare.py` (midseason sales by .550+ teams, coach firings).
+
+## Before/after seasons (same seed, NYK hands-off, Stage 2)
+| | Old code | Hard rule (first version) | Softer rule (shipped) |
+|---|---|---|---|
+| Midseason sales of an 18+ minute player by a .550+ team | 0 | 1 (Atlanta, no tax) | 2 (Atlanta and Indiana swapping Alexander-Walker for Zubac; Indiana's tax-averse owner counted +13.8) |
+| In-season head-coach firings | 3 (Feb 1 at 9-42, Mar 1 at 15-46, Mar 1 at 21-39) | 2 (Feb 1, Mar 1) | 1 (Mar 1 at 17-44) |
+
+This seed's old-code season happened to be quiet on contender sales, so one season shows little about trades; the
+evidence for the trade change is the playtest save (Harden +33, Hartenstein +34). Every season has the same one award
+audit issue, old code included, so it is not from this change.
