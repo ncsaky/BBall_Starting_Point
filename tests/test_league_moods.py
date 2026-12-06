@@ -103,6 +103,25 @@ class LeagueMoodTests(unittest.TestCase):
         self.assertAlmostEqual(self.save["player_morale"]["star"]["team_confidence"], 58.0 - 1.0 - 2.0)
         self.assertAlmostEqual(self.save["player_morale"]["bench"]["team_confidence"], 58.0)
 
+    def test_an_icon_asks_out_only_for_a_serious_reason(self):
+        # TRADE-USER-FREEDOM (user, 2026-12-05): an icon stays unless something serious happens; the usual real case is
+        # an ageing icon on a team with no route back to contention (Lillard 2023, Pierce and Garnett 2013).
+        cap = lambda age, window, wins=8, concern="direction": self.lm.stage_cap(
+            self.canonical, {**self.save, "team_records": {"t_ai": {"wins": wins, "losses": 30 - wins}},
+                             "team_plans": {"t_ai": {"window_phase": window}}},
+            {"id": "star", "age": age}, "t_ai", concern)
+        with mock.patch("nba_gm_data.franchise_ties.franchise_tie", return_value={"icon": True}):
+            self.assertIsNone(cap(28, "peak"))                  # in his prime on a losing team (as before)
+            self.assertIsNone(cap(34, "rebuilding"))            # past it, and the team is years away
+            self.assertIsNone(cap(34, "middle"))
+            self.assertEqual(cap(34, "entering"), 2)            # the team is rising: he stays
+            self.assertEqual(cap(34, "peak"), 2)
+            self.assertEqual(cap(34, None), 2)                  # no window label: assume a route back
+            self.assertEqual(cap(34, "rebuilding", wins=15), 2) # .500: not losing badly
+            self.assertEqual(cap(34, "rebuilding", concern="role"), 2)
+        with mock.patch("nba_gm_data.franchise_ties.franchise_tie", return_value={"icon": False}):
+            self.assertIsNone(cap(34, "peak"))                  # not an icon: no extra cap
+
     def test_a_new_season_is_a_fresh_start(self):
         self.save["meta"]["season"] = "2026-27"
         self.lm.ai_month(self.canonical, self.save, "2026-11-01")

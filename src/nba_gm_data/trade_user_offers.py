@@ -54,12 +54,19 @@ def _seller_allows(canonical: dict[str, Any], target: dict[str, Any], row: dict[
 
 def _cold_call_refused(canonical: dict[str, Any], buyer_id: str, row: dict[str, Any], reasons: list[str]) -> bool:
     """An unsolicited offer for a contending human team's star: only a buyer that is high on him and urgent calls
-    (trade_market.SearchMarket.filter_pairings applies the same screen between AI teams)."""
+    (trade_market.SearchMarket.filter_pairings applies the same screen between AI teams). The same holds for a
+    franchise-level player on any human team (one a computer team would not discuss: transactions.untouchable_standing
+    or a trade_stars cornerstone):
+    other teams want him and may try something big, but rarely (TRADE-USER-FREEDOM, user 2026-12-05)."""
     from .trade_market import STAR_ON_COURT, STAR_VALUE
-    if reasons or tt.team_stance(tt._state(canonical, row["team_id"])) != "contend":
+    if reasons:
         return False
-    if row["on_court"] < STAR_ON_COURT and row["value"] < STAR_VALUE:
-        return False
+    from .trade_stars import is_cornerstone
+    if not (tt._tx().untouchable_standing(canonical, row["player"]) or is_cornerstone(canonical, row["player"])):
+        if tt.team_stance(tt._state(canonical, row["team_id"])) != "contend":
+            return False
+        if row["on_court"] < STAR_ON_COURT and row["value"] < STAR_VALUE:
+            return False
     from .front_office import office, player_opinion, urgency_level
     buyer_row = office(canonical, buyer_id)
     opinion = player_opinion(canonical, buyer_id, row["id"])
@@ -378,6 +385,10 @@ def target_driven_user_offers(canonical: dict[str, Any], from_date: str, through
                     # "Too much draft capital for the role he would play": the same answer waits for every package
                     # with as many picks, so the next one sent offers fewer (a player swap instead of picks).
                     pick_cap = pick_count
+                continue
+            if pairing["direction"] == "wanted" and tx.user_star_price_issue(canonical, candidate, seller["id"]):
+                # A call about one of the human team's stars comes with a star's price or not at all.
+                diagnostics["below_star_price"] = diagnostics.get("below_star_price", 0) + 1
                 continue
             candidate = tx.mark_ai_trade_accepted(candidate)
             candidate["target_source"] = "front_office_target"

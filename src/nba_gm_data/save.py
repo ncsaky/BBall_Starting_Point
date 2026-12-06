@@ -8887,6 +8887,7 @@ def apply_save_rotation_projection(canonical: dict[str, Any], save: dict[str, An
     snapshots = save.setdefault("rotation_snapshots", {})
     health_by_player = {state.get("player_id"): state for state in save.get("health_states", [])}
     baselines = save.setdefault("rotation_baselines", {})
+    human_teams = set(human_controlled_team_ids(save))
     # OVR includes a workload bonus. Feeding the last projection back into
     # that bonus makes repeated refreshes drift even without a simulated day.
     for player in canonical.get("players", []):
@@ -8930,6 +8931,11 @@ def apply_save_rotation_projection(canonical: dict[str, Any], save: dict[str, An
                 player["_trade_value_minutes_projection"] = round(healthy, 2)
             minutes = float(projection.get(player["id"], 0.0))
             player["minutes_projection"] = round(minutes, 2)
+            # The trade price of a human team's player follows the role the league knows him in (his baseline),
+            # not the user's own minute plan (transactions.trade_value_role_minutes).
+            player.pop("_market_role_minutes", None)
+            if team_id in human_teams and not unavailable and not is_contract_only(player) and baseline > minutes:
+                player["_market_role_minutes"] = round(clamp(baseline, 0.0, 42.0), 2)
             rec = (save.get("rotation_recommendations") or {}).get(player["id"])
             if rec:
                 player["rotation_note"] = (

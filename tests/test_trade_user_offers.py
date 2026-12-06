@@ -107,6 +107,19 @@ class PairingTests(unittest.TestCase):
         self.assertFalse(tuo._cold_call_refused(canonical, "y", star, ["gm_listed"]))       # he is available
         self.assertFalse(tuo._cold_call_refused(human_league("rebuilding"), "y", star, []))  # not a contender
 
+    def test_franchise_level_players_draw_rare_calls_on_any_human_team(self):
+        # TRADE-USER-FREEDOM: other teams want the user's franchise player, but only an urgent buyer high on him calls,
+        # whatever the user's window; one the user put on the block is open to everyone.
+        canonical = human_league("rebuilding")
+        star = dict(canonical["_trade_target_memo"]["rows"]["x0"], on_court=80.0, value=85.0)
+        with patch.object(tx, "untouchable_standing", return_value=True):
+            self.assertTrue(tuo._cold_call_refused(canonical, "y", star, []))
+            self.assertFalse(tuo._cold_call_refused(canonical, "y", star, ["gm_listed"]))
+            with patch("nba_gm_data.front_office.office", return_value={"id": "y"}), \
+                    patch("nba_gm_data.front_office.player_opinion", return_value={"points": 2}), \
+                    patch("nba_gm_data.front_office.urgency_level", return_value=0.5):
+                self.assertFalse(tuo._cold_call_refused(canonical, "y", star, []))
+
     def test_reasons_are_plain_words(self):
         canonical = human_league("rebuilding", reasons={"x1": ["gm_listed"]})
         for pairing in pairings(canonical):

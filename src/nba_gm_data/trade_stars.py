@@ -16,6 +16,23 @@ Jalen Brunson, one of its three best players, away for a bench guard because the
 
 Neither covers a player aged OLD_AGE or older, or one with a costly contract or a high injury risk (the older rule's two
 exits). Ratings, pick values and the other trade rules are untouched.
+
+Franchise cornerstones (TRADE-USER-FREEDOM, user 2026-12-06). Tests on a fresh save had Minnesota accept three
+first-round picks and two role players for Anthony Edwards. The user: players like Edwards, Cunningham, Jokic and
+Gilgeous-Alexander "almost never get traded ... they don't want to just sell their franchise cornerstone because
+you'll give them 4 firsts, especially when that player will be good for all 4 of those years"; Cooper Flagg is "a
+franchise cornerstone, a young one". The real league agrees: the largest pick hauls (Paul George: five firsts and
+two swaps; Gobert: four and a swap; Bridges: five) bought players below that tier, and no top-eight player in his
+prime has been sold for picks. So:
+
+3. A cornerstone is one of the CORNERSTONE_RANK best players on court among those under OLD_AGE, or a player
+   CORNERSTONE_YOUNG_AGE or younger whose potential is CORNERSTONE_POTENTIAL or better (the top of a draft class). A computer team does not trade one
+   who has not asked out, except in the rare season its owner would listen (team_planning.owner_listens), and then
+   only for a historic offer: a comparable player priced near him, a top young player with
+   HISTORIC_CENTERPIECE_FIRSTS firsts, or HISTORIC_FIRSTS firsts. One who has asked out goes for the ordinary star
+   price. The human team's finder holds its own cornerstones to the historic offer (trade_star_offers).
+4. A franchise icon in that rare season (he is not always a star: Curry at 38) needs a historic offer too:
+   an overpay of HISTORIC_ICON_OVERPAY of his value to his team, with ICON_FIRSTS firsts or a real replacement.
 """
 from __future__ import annotations
 
@@ -37,6 +54,14 @@ HIGH_HEALTH_RISK = 30.0
 # A first-round pick counts only if it is worth something: an unprotected late first is worth about 28 points or more,
 # so this leaves out picks whose protections make them a first in name only.
 COUNTED_FIRST_VALUE = 20.0
+CORNERSTONE_RANK = 10
+CORNERSTONE_YOUNG_AGE = 22
+CORNERSTONE_POTENTIAL = 84.0
+HISTORIC_FIRSTS = 5
+HISTORIC_CENTERPIECE_FIRSTS = 2
+HISTORIC_ICON_OVERPAY = 0.3
+HISTORIC_ICON_MIN_OVERPAY = 30.0
+ICON_FIRSTS = 2
 
 
 _TX = None
@@ -83,16 +108,19 @@ def replaces(canonical: dict[str, Any], departing: dict[str, Any], arriving: dic
     return comparable(canonical, departing, arriving) or young_centerpiece(canonical, departing, arriving)
 
 
-def replaces_star(canonical: dict[str, Any], star: dict[str, Any], arriving: dict[str, Any]) -> bool:
-    """As ``replaces``, but a comparable player must also be priced near the star."""
-    if young_centerpiece(canonical, star, arriving):
-        return True
+def comparable_star(canonical: dict[str, Any], star: dict[str, Any], arriving: dict[str, Any]) -> bool:
+    """The arriving player rates close to the star and is priced near him."""
     if not comparable(canonical, star, arriving):
         return False
     tx = _tx()
     values = tx.player_asset_values_by_id(canonical)
     price = lambda p: tx._search_market_value(canonical, p, values.get(p["id"]) or {})
     return price(arriving) >= STAR_COMPARABLE_PRICE_SHARE * price(star)
+
+
+def replaces_star(canonical: dict[str, Any], star: dict[str, Any], arriving: dict[str, Any]) -> bool:
+    """As ``replaces``, but a comparable player must also be priced near the star."""
+    return young_centerpiece(canonical, star, arriving) or comparable_star(canonical, star, arriving)
 
 
 def _covered(player: dict[str, Any], value: dict[str, Any]) -> bool:
@@ -126,6 +154,45 @@ def is_star(canonical: dict[str, Any], player: dict[str, Any]) -> bool:
     return _age(player) <= STAR_YOUNG_AGE and tx._search_market_value(canonical, player, value) >= STAR_YOUNG_PRICE
 
 
+def cornerstone_bar(canonical: dict[str, Any]) -> float:
+    """The on-court value of the league's CORNERSTONE_RANK-th best player among those the rules cover (under OLD_AGE,
+    no costly contract, no high injury risk); infinite in a league too small. Kept like star_bar."""
+    players, valuations = canonical.get("players"), canonical.get("player_asset_valuations")
+    memo = canonical.get("_cornerstone_bar_memo")
+    if memo is not None and memo[0] is players and memo[1] is valuations:
+        return memo[2]
+    tx = _tx()
+    values = tx.player_asset_values_by_id(canonical)
+    ranked = sorted((_on_court(values, p["id"]) for p in players or []
+                     if p.get("team_id") and not p.get("_inactive_player") and not tx.goat_exception_player(p)
+                     and values.get(p["id"]) and _covered(p, values[p["id"]])), reverse=True)
+    bar = ranked[CORNERSTONE_RANK - 1] if len(ranked) > STAR_LEAGUE_RANK else float("inf")
+    canonical["_cornerstone_bar_memo"] = (players, valuations, bar)
+    return bar
+
+
+def is_cornerstone(canonical: dict[str, Any], player: dict[str, Any]) -> bool:
+    """A player a franchise is built around: one of the league's best players on court who is not yet old, or a very
+    young player with the potential of the top of a draft class."""
+    tx = _tx()
+    value = tx.player_asset_values_by_id(canonical).get(player["id"]) or {}
+    if not value or not _covered(player, value) or tx.goat_exception_player(player):
+        return False
+    if _age(player) <= CORNERSTONE_YOUNG_AGE and float(player.get("potential") or 0.0) >= CORNERSTONE_POTENTIAL:
+        return True
+    return float(value.get("on_court_value") or 0.0) >= max(STAR_MIN_ON_COURT, cornerstone_bar(canonical))
+
+
+def historic_icon_offer(canonical: dict[str, Any], icon: dict[str, Any], incoming_assets: list[dict[str, Any]],
+                        net: float, outgoing_value: float) -> bool:
+    """The offer an owner would hear for a franchise icon in his rare listening season: a large overpay in the
+    team's own values, carrying real firsts or a real replacement."""
+    if net < max(HISTORIC_ICON_MIN_OVERPAY, HISTORIC_ICON_OVERPAY * outgoing_value):
+        return False
+    return (counted_firsts(canonical, incoming_assets) >= ICON_FIRSTS
+            or any(replaces(canonical, icon, p) for p in _players(canonical, incoming_assets)))
+
+
 def counted_firsts(canonical: dict[str, Any], assets: list[dict[str, Any]]) -> int:
     """Different first-round picks among the assets that are worth at least COUNTED_FIRST_VALUE."""
     tx = _tx()
@@ -153,23 +220,43 @@ def _best_players(canonical: dict[str, Any], team_id: str) -> set[str]:
     return {p["id"] for p in ranked[:CORE_TOP]}
 
 
-def _star_issue(canonical, incoming_assets, outgoing):
-    stars = [p for p in outgoing if is_star(canonical, p)]
+def _star_issue(canonical, incoming_assets, outgoing, team_id=None):
+    """``team_id``: the computer team sending the players; None for the human team's own sale (its finder), where a
+    cornerstone is always open to a historic offer because the user is the one asking."""
+    stars = [p for p in outgoing if is_star(canonical, p) or is_cornerstone(canonical, p)]
     if not stars:
         return None
+    from .team_planning import asked_out, owner_listens
     values = _tx().player_asset_values_by_id(canonical)
     spare = _players(canonical, incoming_assets)
     firsts = counted_firsts(canonical, incoming_assets)
+    by_weakest = lambda: sorted(spare, key=lambda p: (_on_court(values, p["id"]), p["id"]))
     # The best star first; each takes the weakest arrival that replaces him, so a better one stays for the next.
     for star in sorted(stars, key=lambda p: (-_on_court(values, p["id"]), p["id"])):
-        match = next((p for p in sorted(spare, key=lambda p: (_on_court(values, p["id"]), p["id"]))
-                      if replaces_star(canonical, star, p)), None)
+        name = star.get("name", "This player")
+        if is_cornerstone(canonical, star) and not asked_out(canonical, star["id"]):
+            if team_id is not None and not owner_listens(canonical, team_id, star["id"]):
+                return f"{name} is a franchise cornerstone who has not asked out; the team is not trading him."
+            match = next((p for p in by_weakest() if comparable_star(canonical, star, p)), None)
+            young = next((p for p in by_weakest() if young_centerpiece(canonical, star, p)), None)
+            if match is not None:
+                spare.remove(match)
+            elif young is not None and firsts >= HISTORIC_CENTERPIECE_FIRSTS:
+                spare.remove(young)
+                firsts -= HISTORIC_CENTERPIECE_FIRSTS
+            elif firsts >= HISTORIC_FIRSTS:
+                firsts -= HISTORIC_FIRSTS
+            else:
+                return (f"{name} is a franchise cornerstone: it takes a comparable star, a top young player with two "
+                        "first-round picks, or five first-round picks.")
+            continue
+        match = next((p for p in by_weakest() if replaces_star(canonical, star, p)), None)
         if match is not None:
             spare.remove(match)
         elif firsts >= STAR_FIRSTS:
             firsts -= STAR_FIRSTS
         else:
-            return (f"{star.get('name', 'This player')} is a star: it takes a comparable player, a top young player "
+            return (f"{name} is a star: it takes a comparable player, a top young player "
                     "or three first-round picks.")
     return None
 
@@ -199,5 +286,5 @@ def return_issue(canonical: dict[str, Any], team_id: str, incoming_assets: list[
     outgoing = _players(canonical, outgoing_assets)
     if not outgoing:
         return None
-    return (_star_issue(canonical, incoming_assets, outgoing)
+    return (_star_issue(canonical, incoming_assets, outgoing, team_id)
             or _pay_to_move_issue(canonical, team_id, incoming_assets, outgoing_assets, outgoing))

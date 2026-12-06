@@ -5173,8 +5173,23 @@ class DataFoundationTests(unittest.TestCase):
         self.assertFalse(roster(mine))                        # the user trades past it and cuts down afterwards
 
     def test_trade_finder_preserves_untouchables_and_bounded_multi_asset_packages(self):
-        self.assertEqual(find_trade(self.plain, "Stephen Curry", "GSW", limit=4, seed=2)["candidate_count"], 0)
-        self.assertEqual(find_trade(self.plain, "Victor Wembanyama", "SAS", limit=4, seed=2)["candidate_count"], 0)
+        # TRADE-USER-FREEDOM (user, 2026-12-05): the user may shop anyone, stars included; the guard is on computer
+        # teams giving stars away. Another team cannot pry Wembanyama loose; San Antonio's user can shop him, and
+        # every offer meets a star's price (no three role players for him).
+        from nba_gm_data.transactions import effectively_untouchable, user_star_price_issue
+        self.assertEqual(find_trade(self.plain, "Victor Wembanyama", "LAL", limit=4, seed=2)["candidate_count"], 0)
+        active = with_transaction_context(self.plain)
+        wemby = next(p for p in active["players"] if p["normalized_name"] == "victor wembanyama")
+        self.assertTrue(effectively_untouchable(active, wemby))
+        self.assertFalse(effectively_untouchable({**active, "_human_team_ids": [wemby["team_id"]]}, wemby))
+        shopped = find_trade(self.plain, "Victor Wembanyama", "SAS", limit=8, seed=2)
+        self.assertEqual(shopped["mode"], "shop_player")
+        human = {**active, "_human_team_ids": [wemby["team_id"]]}
+        for candidate in shopped["candidates"]:
+            self.assertIsNone(user_star_price_issue(human, candidate, wemby["team_id"]))
+        curry = find_trade(self.plain, "Stephen Curry", "GSW", limit=4, seed=2)
+        self.assertGreater(curry["candidate_count"], 0)                    # an old star can be shopped too
+        self.assertTrue(all(candidate["legality"]["status"] == "legal" for candidate in curry["candidates"]))
         movable = find_trade(self.plain, "Jalen Smith", "CHI", limit=8, seed=9)   # see the note above
         self.assertGreater(movable["candidate_count"], 0)
         self.assertTrue(all(candidate["legality"]["status"] == "legal" for candidate in movable["candidates"]))
@@ -5204,6 +5219,27 @@ class DataFoundationTests(unittest.TestCase):
             partner_eval = next(item for item in candidate["evaluations"] if item["perspective_team_id"] != "team_por")
             self.assertGreaterEqual(float(user_eval["net_value"]), -18.0)
             self.assertTrue(partner_eval["accepted"])
+
+    def test_a_star_is_sold_only_at_a_stars_price_in_the_finder(self):
+        from nba_gm_data.trade_star_offers import star_price_issue, star_price_packages
+        active = with_transaction_context(self.plain)
+        players = {player["normalized_name"]: player for player in active["players"]}
+        star = players["anthony edwards"]
+        human = {**active, "_human_team_ids": [star["team_id"]]}
+        sent = [{"kind": "player", "id": star["id"]}]
+        role_players = [{"kind": "player", "id": players[name]["id"]}
+                        for name in ("nikola vucevic", "wendell carter jr", "jevon carter")]
+        self.assertTrue(star_price_issue(human, role_players, sent))      # three role players are not a star's price
+        self.assertIsNone(star_price_issue(human, [{"kind": "player", "id": players["jalen williams"]["id"]}], sent))
+        old = [{"kind": "player", "id": players["kawhi leonard"]["id"]}]
+        self.assertTrue(star_price_issue(human, old, sent))               # a 35-year-old does not pay for a 25-year-old
+        buyer = next(team for team in active["teams"] if team["abbrev"] == "OKC")
+        seller = next(team for team in active["teams"] if team["id"] == star["team_id"])
+        packages = star_price_packages(human, buyer, seller, sent)
+        self.assertTrue(packages)
+        for package in packages:
+            incoming = [{"kind": asset["kind"], "id": asset["value"]} for asset in package]
+            self.assertIsNone(star_price_issue(human, incoming, sent), package)
 
     def test_superstar_trade_value_benchmark_rejects_light_giannis_packages(self):
         active = with_transaction_context(self.plain)

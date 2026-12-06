@@ -109,6 +109,53 @@ class FranchiseIconTest(unittest.TestCase):
         self.assertEqual(tp.franchise_icon_source({"meta": {"season": "2026-27"}, "league_events": [
             {"kind": "trade_demand", "date": "2026-03-01", "player_ids": ["player_curry"]}]})["trade_demand_ids"], [])
 
+    def test_a_trade_request_on_the_mood_ladder_lifts_it(self):
+        # The mood ladder's trade request (league_moods) used to be invisible to the icon protection.
+        source = tp.franchise_icon_source({"meta": {"season": "2026-27"}, "league_events": [],
+                                           "player_people": {"ladder": {"player_curry": {"stage": "wants_out"},
+                                                                        "player_other": {"stage": "unhappy"}}}})
+        self.assertEqual(source["trade_demand_ids"], ["player_curry"])
+        canonical = {**self.league(), "_trade_planning_save": {"franchise_icons": source}}
+        self.assertFalse(self.kept(canonical))
+
+    def test_the_owner_listens_only_in_a_rare_season(self):
+        # "Almost no way" beats "never" (user, 2026-12-06): a small seeded chance a season, larger when the stars align.
+        def chance(age, window, unhappy=False, name='Stephen Curry'):
+            canonical = self.league()
+            canonical['team_plans'] = {'team_gsw': {'window_phase': window}}
+            source = canonical['_trade_planning_save']['franchise_icons']
+            source.update(roll_seed='save:7', unhappy_ids=['player_curry'] if unhappy else [])
+            return tp.listen_chance(canonical, 'team_gsw', {'id': 'player_curry', 'name': name, 'age': age})
+        self.assertAlmostEqual(chance(27, 'peak'), tp.LISTEN_BASE)
+        self.assertAlmostEqual(chance(22, 'rebuilding'), tp.LISTEN_BASE)       # the player a rebuild is built around
+        self.assertAlmostEqual(chance(29, 'rebuilding'), tp.LISTEN_BASE * 3)
+        self.assertAlmostEqual(chance(34, 'peak'), tp.LISTEN_BASE * 3)
+        self.assertAlmostEqual(chance(34, 'middle', unhappy=True), tp.LISTEN_BASE * 27)
+        self.assertLessEqual(chance(34, 'middle', unhappy=True), tp.LISTEN_CAP)
+        self.assertEqual(chance(41, 'middle', name='LeBron James'), 0.0)       # product rule 11
+        canonical = self.league()
+        self.assertFalse(tp.owner_listens(canonical, 'team_gsw', 'player_curry'))   # no seed on the save view: never
+        canonical['_trade_planning_save']['franchise_icons'].update(roll_seed='save:7', unhappy_ids=[])
+        canonical['players'] = [{'id': f'p{i}', 'name': f'P{i}', 'team_id': 'team_gsw', 'age': 27} for i in range(4000)]
+        tx_index = {p['id']: p for p in canonical['players']}
+        with patch('nba_gm_data.transactions.player_by_id', side_effect=lambda c, pid: tx_index.get(pid)):
+            first = [tp.owner_listens(canonical, 'team_gsw', f'p{i}') for i in range(4000)]
+            self.assertEqual(first, [tp.owner_listens(canonical, 'team_gsw', f'p{i}') for i in range(4000)])
+        self.assertTrue(5 <= sum(first) <= 45, sum(first))                     # about 20 in 4,000 at half a percent
+        human = {**canonical, '_human_team_ids': ['team_gsw']}
+        self.assertFalse(any(tp.owner_listens(human, 'team_gsw', f'p{i}') for i in range(200)))
+
+    def test_a_listening_owner_lets_his_name_come_up(self):
+        canonical = self.league()
+        with patch.object(franchise_ties, 'franchise_tie', return_value={'icon': True, 'star': True}):
+            tp._ICON_MEMO.clear()
+            self.assertTrue(tp.core_commitment(canonical, 'team_gsw', 'player_curry'))
+            with patch.object(tp, 'owner_listens', return_value=True):
+                self.assertFalse(tp.core_commitment(canonical, 'team_gsw', 'player_curry'))
+                self.assertTrue(tp.franchise_icon_kept(canonical, 'team_gsw', 'player_curry'))   # the evaluation still asks
+                self.assertEqual([p['id'] for p in tp.kept_icons_outgoing(canonical, 'team_gsw', [{'kind': 'player', 'id': 'player_curry'}])],
+                                 ['player_curry'])
+
     def test_the_users_own_icon_is_the_users_call(self):
         self.assertFalse(self.kept(self.league(human=["team_gsw"])))
 

@@ -57,6 +57,12 @@ def fixture(teams='abc'):
     return data
 
 
+def no_cornerstones():
+    """The fixture's best players (a0, b0) are the best of a 39-player league, so the franchise-cornerstone rule
+    (trade_stars rule 3, tested in test_star_returns) would refuse every swap these mechanics tests settle."""
+    return patch('nba_gm_data.trade_stars.is_cornerstone', return_value=False)
+
+
 def settled_fixture():
     """The three-team fixture with a deal all three teams accept. Team A used to clear its threshold only through a
     flat +7 for receiving C's 2029 second; that pick now adds a share of its value (trade step 2), so A's departing
@@ -84,6 +90,7 @@ def saved(candidate):
 
 class MultiTeamTradeTests(unittest.TestCase):
     def setUp(self):
+        rule = no_cornerstones(); rule.start(); self.addCleanup(rule.stop)
         # Hold synthetic scouting values fixed, while still rebuilding live
         # ownership, salaries and every team's actual acceptance calculation.
         original = tx.with_transaction_context

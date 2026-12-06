@@ -13,14 +13,16 @@ def player(pid, team, age, court, price=None, *, upside=0, surplus=0, health=0, 
              'contract_surplus': surplus, 'health_risk': health})
 
 
-def league(*rows, phase='rebuilding'):
+def league(*rows, phase='rebuilding', franchise=10):
     """Team a (the seller) and b hold the given players. Thirty players rated 72 elsewhere (and a crowd of reserves)
-    put the league's thirty-best bar at 72."""
+    put the league's thirty-best bar at 72. ``franchise`` players rated 95 elsewhere hold the cornerstone places (the
+    league's ten best), so the players under test are ordinary stars unless a test passes franchise=0."""
     rows = [*rows,
+            *(player(f'franchise{i}', 'c', 27, 95) for i in range(franchise)),
             *(player(f'elite{i}', 'c', 27, 72) for i in range(30)),
             *(player(f'crowd{i}', 'c', 27, 55) for i in range(40))]
     picks = [{'id': f'first{i}', 'round': 1, 'season': str(2029 + i), 'current_owner_team_id': 'b',
-              'projected_pick_slot': 8, '_active_season': '2027-28'} for i in range(4)]
+              'projected_pick_slot': 8, '_active_season': '2027-28'} for i in range(5)]
     picks += [{'id': 'second', 'round': 2, 'season': '2029', 'current_owner_team_id': 'a', '_active_season': '2027-28'},
               {'id': 'own_first', 'round': 1, 'season': '2031', 'current_owner_team_id': 'a', 'projected_pick_slot': 20,
                '_active_season': '2027-28'}]
@@ -98,6 +100,63 @@ class StarReturnTests(unittest.TestCase):
     def test_a_league_without_a_top_thirty_has_no_stars_by_rank(self):
         row = player('p', 'a', 27, 90)
         self.assertFalse(ts.is_star({'players': [row[0]], 'player_asset_valuations': [row[1]]}, row[0]))
+
+
+class CornerstoneTests(unittest.TestCase):
+    """TRADE-USER-FREEDOM (user, 2026-12-06): picks do not buy a franchise cornerstone."""
+
+    def issue(self, data, sends, gets, team='a'):
+        return ts._star_issue(data, ids(*gets), [p for p in data['players'] if p['id'] in sends], team)
+
+    def demand(self, data, *asked):
+        data['_trade_planning_save'] = {'franchise_icons': {'trade_demand_ids': list(asked), 'meta': {'season': '2027-28'},
+                                                            'roll_seed': 'save:1', 'unhappy_ids': []}}
+        return data
+
+    def test_one_of_the_leagues_best_or_a_top_young_talent_is_a_cornerstone(self):
+        data = league(player('best', 'a', 27, 82), player('good', 'a', 27, 74), player('old', 'a', 34, 90),
+                      player('kid', 'a', 20, 58, upside=28), player('older_kid', 'a', 24, 58, upside=28), franchise=0)
+        by_id = {p['id']: p for p in data['players']}
+        self.assertTrue(ts.is_cornerstone(data, by_id['best']))
+        self.assertTrue(ts.is_cornerstone(data, by_id['kid']))            # potential 86 at 20: the top of a draft class
+        self.assertFalse(ts.is_cornerstone(data, by_id['older_kid']))
+        self.assertFalse(ts.is_cornerstone(data, by_id['old']))           # 34: the rules no longer cover him
+        crowded = league(player('good', 'a', 27, 74))                     # ten better players elsewhere
+        self.assertFalse(ts.is_cornerstone(crowded, crowded['players'][0]))
+
+    def test_a_computer_team_does_not_sell_one_for_picks(self):
+        data = self.demand(league(player('best', 'a', 27, 82), player('kid', 'a', 20, 58, upside=28), franchise=0))
+        for name in ('best', 'kid'):
+            self.assertIn('not trading him', self.issue(data, [name], ['first0', 'first1', 'first2', 'first3', 'first4']))
+        self.assertIn('franchise cornerstone', tx.premium_return_issue(data, 'a', ids('first0', 'first1', 'first2'), ids('best')))
+
+    def test_one_who_asked_out_goes_for_the_ordinary_star_price(self):
+        data = self.demand(league(player('best', 'a', 27, 82), franchise=0), 'best')
+        self.assertIsNone(self.issue(data, ['best'], ['first0', 'first1', 'first2']))
+        self.assertIn('is a star', self.issue(data, ['best'], ['first0', 'first1']))
+
+    def test_the_historic_offer(self):
+        # The user's own sale (no team), or a computer team in its owner's rare listening season.
+        data = league(player('best', 'a', 27, 82, playoff=80), player('peer', 'b', 28, 80, playoff=78),
+                      player('prospect', 'b', 21, 68, 75, upside=15), franchise=0)
+        offer = lambda *gets: self.issue(data, ['best'], gets, team=None)
+        self.assertIsNone(offer('peer'))                                       # a comparable star priced near him
+        self.assertIn('franchise cornerstone', offer('prospect', 'first0'))    # a top young player needs two firsts
+        self.assertIsNone(offer('prospect', 'first0', 'first1'))
+        self.assertIn('franchise cornerstone', offer('first0', 'first1', 'first2', 'first3'))
+        self.assertIsNone(offer('first0', 'first1', 'first2', 'first3', 'first4'))
+        from unittest.mock import patch
+        with patch('nba_gm_data.team_planning.owner_listens', return_value=True):
+            self.assertIsNone(self.issue(self.demand(data), ['best'], ['peer']))
+            self.assertIn('it takes a comparable star', self.issue(data, ['best'], ['first0', 'first1', 'first2']))
+
+    def test_an_icons_historic_offer_is_a_large_overpay_with_firsts_or_a_replacement(self):
+        data = league(player('icon', 'a', 38, 72), player('peer', 'b', 30, 70))
+        icon = data['players'][0]
+        self.assertTrue(ts.historic_icon_offer(data, icon, ids('first0', 'first1'), net=40, outgoing_value=100))
+        self.assertTrue(ts.historic_icon_offer(data, icon, ids('peer'), net=40, outgoing_value=100))
+        self.assertFalse(ts.historic_icon_offer(data, icon, ids('first0', 'first1'), net=25, outgoing_value=100))
+        self.assertFalse(ts.historic_icon_offer(data, icon, ids('first0'), net=80, outgoing_value=100))
 
 
 class PayingToMoveTests(unittest.TestCase):

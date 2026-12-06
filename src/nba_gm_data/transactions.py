@@ -609,7 +609,8 @@ def find_trade(
         candidates = find_selling_candidates(canonical, user_team, target, seed, package_result_limit, package_player_options)
     else:
         candidates = find_buying_candidates(canonical, user_team, target, seed, package_result_limit, package_player_options)
-    candidates = [candidate for candidate in candidates if user_facing_trade_candidate_ok(canonical, candidate, user_team["id"])]
+    candidates = [candidate for candidate in candidates if user_facing_trade_candidate_ok(canonical, candidate, user_team["id"])
+                  and not user_star_price_issue(canonical, candidate, user_team["id"])]
     candidates = sorted(candidates, key=lambda item: candidate_sort_score(item, user_team["id"]), reverse=True)[:limit]
     candidates = [prepare_ai_trade_candidate(canonical, candidate, seed=seed,
                   date=(candidate.get('proposal') or {}).get('date'), config=config)
@@ -676,13 +677,17 @@ def find_trade_for_assets(
                 for buyer_assets in buyer_offer_packages_for_value(canonical, buyer, seller, buyer_context_target_value, target_salary, seed, selected_player_ids,intent=intent_for(buyer))[:12]:
                     report = evaluate_trade_decision(canonical, seller["abbrev"], buyer["abbrev"], target_specs, buyer_assets, seed=seed, context_ready=True)
                     candidates.append(candidate_from_decision(report))
+            candidates += star_price_candidates(canonical, seller, normalized_target,
+                                                buyer_teams_for_asset_package(canonical, seller, normalized_target), seed,
+                                                only_buyer=selected_buyer)
         mode = "shop_package"
     else:
         for package in buyer_offer_packages_for_value(canonical, user_team, seller, target_value, target_salary, seed, selected_player_ids,intent=intent_for(user_team))[:18]:
             report = evaluate_trade_decision(canonical, user_team["abbrev"], seller["abbrev"], package, target_specs, seed=seed, context_ready=True)
             candidates.append(candidate_from_decision(report))
         mode = "target_package"
-    candidates = [candidate for candidate in candidates if user_facing_trade_candidate_ok(canonical, candidate, user_team["id"])]
+    candidates = [candidate for candidate in candidates if user_facing_trade_candidate_ok(canonical, candidate, user_team["id"])
+                  and not user_star_price_issue(canonical, candidate, user_team["id"])]
     candidates = sorted(candidates, key=lambda item: candidate_sort_score(item, user_team["id"]), reverse=True)[:limit]
     candidates = [prepare_ai_trade_candidate(canonical, candidate, seed=seed,
                   date=(candidate.get('proposal') or {}).get('date'), config=config)
@@ -700,6 +705,24 @@ def find_trade_for_assets(
 
 
 def effectively_untouchable(canonical: dict[str, Any], player: dict[str, Any]) -> bool:
+    """A computer team's player it will not discuss: a 94+ trade value, or an ageing star on a contender (healthy and
+    not on its block). TRADE-USER-FREEDOM (user, 2026-12-05): "as the user you can trade anyone you want, and amazing
+    assets should get amazing assets". The guard is for computer teams giving stars away, so the human team's own
+    players are never untouchable: the user may shop them (the finder holds their offers to a star's price,
+    user_star_price_issue) and computer teams may call about them (trade_user_offers' cold-call screen)."""
+    if player.get("team_id") in (canonical.get("_human_team_ids") or ()):
+        return False
+    if not untouchable_standing(canonical, player):
+        return False
+    # "Almost no way", not "never": in the rare season his owner would hear a historic offer, his name can come up
+    # (team_planning.owner_listens); the price is then trade_stars' historic offer.
+    from .team_planning import owner_listens
+    return not owner_listens(canonical, player.get("team_id"), player.get("id"))
+
+
+def untouchable_standing(canonical: dict[str, Any], player: dict[str, Any]) -> bool:
+    """effectively_untouchable's test on its own, whoever holds the player (trade_user_offers uses it to keep calls
+    about the human team's own stars rare)."""
     valuation = next((value for value in canonical.get("player_asset_valuations", []) if value.get("player_id") == player.get("id")), fallback_asset_valuation(player))
     block = next((entry for entry in canonical.get("trade_block_entries", []) if entry.get("player_id") == player.get("id")), {})
     market_value = market_trade_target_value(player, valuation)
@@ -715,6 +738,19 @@ def effectively_untouchable(canonical: dict[str, Any], player: dict[str, Any]) -
         and float(valuation.get("health_risk") or 0.0) <= 10.0
         and float(block.get("block_score") or 0.0) < 55.0
     )
+
+
+def user_star_price_issue(canonical: dict[str, Any], candidate: dict[str, Any], user_team_id: str) -> str | None:
+    """The finder shows the user an offer for one of their stars only at a star's price: the rule computer teams sell
+    stars by (trade_stars: a comparable player, a top young player or three real first-round picks). The user's own
+    acceptance is still theirs; this only keeps lowball packages out of the list ("amazing assets should get amazing
+    assets", user 2026-12-05)."""
+    proposal = candidate.get("proposal") or {}
+    _, outgoing, incoming = next((r for r in trade_team_flows(proposal) if r[0] == user_team_id), (user_team_id, [], []))
+    if not outgoing:
+        return None
+    from .trade_star_offers import star_price_issue
+    return star_price_issue(canonical, incoming, outgoing)
 
 
 def package_is_effectively_untouchable(canonical: dict[str, Any], assets: list[dict[str, Any]]) -> bool:
@@ -3660,6 +3696,34 @@ def find_selling_candidates(
             legal += 1
             if legal >= per_buyer_limit:
                 break
+    return candidates + star_price_candidates(canonical, user_team, [{"kind": "player", "id": target["id"]}],
+                                              buyer_teams_for_player(canonical, target), seed)
+
+
+def star_price_candidates(canonical: dict[str, Any], seller: dict[str, Any], outgoing: list[dict[str, Any]],
+                          buyers: list[dict[str, Any]], seed: int, only_buyer: dict[str, Any] | None = None,
+                          max_buyers: int = 12) -> list[dict[str, Any]]:
+    """The user's star, offered around at a star's price (trade_star_offers): legal packages, each priced by the buyer's
+    ordinary acceptance check. Empty unless the human seller is sending exactly one star."""
+    if seller["id"] not in (canonical.get("_human_team_ids") or ()):
+        return []
+    from .trade_star_offers import star_price_packages, STAR_PRESCREEN_MARGIN
+    specs = [{"kind": a["kind"], "value": a["id"]} for a in outgoing]
+    candidates = []
+    for buyer in buyers[:max_buyers]:
+        if buyer["id"] == seller["id"] or (only_buyer and buyer["id"] != only_buyer["id"]):
+            continue
+        wanted = package_value_for_team(canonical, outgoing, buyer["id"])
+        for package in star_price_packages(canonical, buyer, seller, outgoing):
+            # A quick look at the buyer's own prices first: a package it values far above the star is refused anyway.
+            given = package_value_for_team(canonical, [{"kind": a["kind"], "id": a["value"]} for a in package], buyer["id"])
+            if given > wanted + STAR_PRESCREEN_MARGIN:
+                continue
+            report = evaluate_trade_decision(canonical, seller["abbrev"], buyer["abbrev"], specs, package, seed=seed,
+                                             context_ready=True)
+            candidate = candidate_from_decision(report)
+            if candidate.get("legality", {}).get("status") == "legal":
+                candidates.append(candidate)
     return candidates
 
 
@@ -3786,10 +3850,14 @@ def market_trade_target_value(player: dict[str, Any], valuation: dict[str, Any])
     if logged_games >= 8 and logged_mpg < 6 and ppg < 4 and raw < 72:
         raw = min(raw, 19.0 + max(0.0, ability - 52.0) * 0.5 + upside * 0.32)
     cap = market_trade_value_cap(player, valuation, raw)
-    if rookie_floor:
+    if rookie_floor and (player.get("draft_pick") or player.get("overall_pick")):
         return round(soft_value_ceiling(max(raw, rookie_floor), ceiling=min(cap, 99.0), knee=6.0), 2)
+    # A real draftee (draft_position only) keeps his pick's floor and nothing more: the small-role discount below
+    # still applies above it. Skipping it, as the in-game draftee's line above does, priced Mouhamed Gueye (No. 39
+    # in 2023, not in the rotation) at 77.5.
+    floor = soft_value_ceiling(rookie_floor, ceiling=min(cap, 99.0), knee=6.0) if rookie_floor else 0.0
     if raw < 62 or minutes >= 28:
-        return round(soft_value_ceiling(raw, ceiling=cap, knee=6.0), 2)
+        return round(max(floor, soft_value_ceiling(raw, ceiling=cap, knee=6.0)), 2)
     role_scale = clamp((max(4.0, minutes) / 30.0) ** 1.22, 0.36, 1.0)
     overall_proxy = float(ability)
     compressed = raw * role_scale
@@ -3797,7 +3865,7 @@ def market_trade_target_value(player: dict[str, Any], valuation: dict[str, Any])
         compressed = min(compressed, 24.0 + max(0.0, overall_proxy - 55.0) * 0.5 + minutes * 0.5)
     if minutes < 24:
         compressed = min(compressed, 32.0 + max(0.0, overall_proxy - 55.0) * 0.68 + minutes * 0.43)
-    return round(clamp(compressed, 1.0, raw), 2)
+    return round(max(floor, clamp(compressed, 1.0, raw)), 2)
 
 
 def surplus_quality_factor(on_court: float) -> float:
@@ -3878,6 +3946,13 @@ def drafted_rookie_value_floor(player: dict[str, Any] | None, ability: float | N
         return 0.0
     try:
         overall = int(player.get("draft_pick") or player.get("overall_pick") or 0)
+        if overall <= 0:
+            # Real draftees carry draft_position (within the round for some second-rounders), not the field the
+            # in-game draft writes, so the real 2023-26 classes had no floor: AJ Dybantsa, the first pick of 2026,
+            # was priced 43.5 while he was out, and Kingston Flemings (No. 8) 33.9 (TRADE-USER-FREEDOM, 2026-12-06).
+            overall = int(player.get("draft_position") or 0)
+            if overall and int(player.get("draft_round") or 1) == 2 and overall <= 30:
+                overall += 30
     except (TypeError, ValueError):
         overall = 0
     if overall <= 0:
@@ -5063,9 +5138,15 @@ def evaluate_trade_for_team(
         from .team_planning import core_commitment
         committed = any(a.get('kind') == 'player' and core_commitment(canonical, perspective_team_id, a.get('id')) for a in outgoing_assets)
         commitment_blocked = committed and net < max(12.0, outgoing*.20)
-        # TEAM-FIT: no return buys a franchise icon who has not asked out (team_planning.ICON_PROTECTION).
+        # TEAM-FIT: a franchise icon who has not asked out stays (team_planning.ICON_PROTECTION), except in the rare
+        # season his owner would listen, and then only for a historic offer (trade_stars.historic_icon_offer).
         if icon_name:
-            commitment_blocked = True
+            from .team_planning import kept_icons_outgoing, owner_listens
+            from .trade_stars import historic_icon_offer
+            commitment_blocked = not all(
+                owner_listens(canonical, perspective_team_id, icon['id'])
+                and historic_icon_offer(canonical, icon, incoming_assets, net, outgoing)
+                for icon in kept_icons_outgoing(canonical, perspective_team_id, outgoing_assets))
         if commitment_blocked:
             accepted = False
         premium_issue = premium_return_issue(canonical, perspective_team_id, incoming_assets, outgoing_assets)
@@ -5099,8 +5180,14 @@ def evaluate_trade_for_team(
     reasons = []
     champions = False
     if commitment_blocked and icon_name:
-        reasons.append(f'Core commitment: {icon_name} is the franchise\'s icon; the owner will not trade him unless he '
-                       'asks out.')
+        from .team_planning import kept_icons_outgoing, owner_listens
+        if any(owner_listens(canonical, perspective_team_id, icon['id'])
+               for icon in kept_icons_outgoing(canonical, perspective_team_id, outgoing_assets)):
+            reasons.append(f'Core commitment: {icon_name} is the franchise\'s icon; the owner would hear only a historic '
+                           'offer: a large overpay with first-round picks or a real replacement.')
+        else:
+            reasons.append(f'Core commitment: {icon_name} is the franchise\'s icon; the owner will not trade him unless he '
+                           'asks out.')
     elif commitment_blocked:
         from .team_planning import title_promise
         champions = title_promise(canonical, perspective_team_id)
@@ -6360,6 +6447,13 @@ def trade_value_role_minutes(player: dict[str, Any] | None, valuation: dict[str,
     if not player or is_contract_only(player):
         return 0.0
     current_minutes = display_minutes_projection(player)
+    # A human team's player is priced by the role the league knows him in, not by that team's own minute plan: an
+    # untouched human rotation spreads minutes thin (Cooper Flagg 26 a game on the user's Dallas, 39 on a computer
+    # Dallas), and under 28 minutes the price shrinks, so the user's stars were priced 12 to 17 points low
+    # (save.apply_save_rotation_projection sets the mark; TRADE-USER-FREEDOM, 2026-12-06).
+    market_role = maybe_float(player.get("_market_role_minutes"))
+    if market_role is not None and market_role > current_minutes and not player.get("_trade_value_unavailable"):
+        return round(clamp(market_role, 0.0, 42.0), 1)
     if current_minutes >= 2.0 or not player.get("_trade_value_unavailable"):
         return current_minutes
     baseline = maybe_float(player.get("_trade_value_minutes_projection"))

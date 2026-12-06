@@ -16,7 +16,10 @@ the user; on an AI team nobody talks, and the front office answers by rule, once
   climb the same ladder): a star in his prime (25 to 31) on a losing team, and a team that keeps selling (two or more
   starter-level players traded away in five months without one coming back).
 - **Franchise icons almost never ask out** (the ladder stops them at a public complaint) unless their team is losing
-  badly in their prime; when one does, the news gives the motive.
+  badly and either he is in his prime or, past it, the team has no route back to contention (its window reads
+  rebuilding, middle or exiting: not a contender now and not rising into one). The second is the usual real case
+  (Lillard in 2023, Pierce and Garnett in 2013; user, 2026-12-05). When one does, the news gives the motive, and he
+  stops being protected from trades (team_planning.franchise_icon_source).
 - **League news** only at public stages and only for players fans know (a star, or a player with a hand-set public
   reputation), at most a few a month, most notable first.
 
@@ -45,7 +48,9 @@ SELLING_CONFIDENCE = -2.0         # each month the team is selling, its starter-
 SUMMER_RESET = 0.5                # each new season, confidence in the team moves this share of the way back to ...
 SUMMER_LEVEL = 55.0               # ... the save's middle: a new season is a fresh start (tuning, 2026-12-01)
 STARTER_MINUTES = 24.0
-ICON_MOTIVE_PCT = 0.35            # an icon asks out only when his team is this bad in his prime (and he is unhappy)
+ICON_MOTIVE_PCT = 0.35            # an icon asks out only when his team is this bad (and he is unhappy) ...
+ICON_NO_ROUTE_WINDOWS = frozenset({"rebuilding", "middle", "exiting"})   # ... in his prime, or past it on a team
+                                                                        # with no route back (team_plans window)
 NEWS_A_MONTH = 3
 LOG_KEPT = 2000
 PEOPLE_WHYS = ("asked_out", "benched_veteran")
@@ -53,6 +58,7 @@ PEOPLE_WHYS = ("asked_out", "benched_veteran")
 MOTIVES = {"role": "He wants a bigger role.", "coach": "He has lost faith in the coach.",
            "contract": "He wants a new deal.", "direction": "He wants to win now."}
 SELLING_MOTIVE = "He does not want to be part of a rebuild."
+AGEING_ICON_MOTIVE = "At {age}, he wants a real chance at a title before he retires, and the team is years away."
 REQUEST_NEWS = "{name} has asked {place} for a trade. {motive}"
 ICON_REQUEST_NEWS = "{name}, with {place} for {seasons} seasons, has asked for a trade. {motive}"
 REFUSES_NEWS = "{name} is refusing to play for {place}."
@@ -112,7 +118,8 @@ def selling_teams(save: Mapping[str, Any], day: str) -> set[str]:
 def stage_cap(canonical: Mapping[str, Any], save: Mapping[str, Any], player: Mapping[str, Any], team_id: str,
               concern: str) -> int | None:
     """The highest stage this player may reach, when lower than his standing allows: LeBron James and franchise icons
-    stop at a public complaint (an icon may ask out over a losing team in his prime). None: no extra cap."""
+    stop at a public complaint (an icon may ask out over a losing team in his prime, or past it when the team has no
+    route back to contention). None: no extra cap."""
     from .transactions import goat_exception_player
     if goat_exception_player(dict(player)):
         return 2
@@ -120,9 +127,16 @@ def stage_cap(canonical: Mapping[str, Any], save: Mapping[str, Any], player: Map
     if not franchise_tie(dict(save), dict(player), team_id).get("icon"):
         return None
     pct, games = _win_pct(save, team_id)
-    if concern == "direction" and games >= LOSING_GAMES and pct <= ICON_MOTIVE_PCT and _age(player) <= PRIME_AGES[1]:
-        return None
+    if concern == "direction" and games >= LOSING_GAMES and pct <= ICON_MOTIVE_PCT:
+        if _age(player) <= PRIME_AGES[1] or icon_has_no_route(save, team_id):
+            return None
     return 2
+
+
+def icon_has_no_route(save: Mapping[str, Any], team_id: str) -> bool:
+    """The team is not contending and not rising toward it (its window label; no label: assume it has a route)."""
+    window = ((save.get("team_plans") or {}).get(team_id) or {}).get("window_phase")
+    return window in ICON_NO_ROUTE_WINDOWS
 
 
 # ------------------------------------------------------------------------------------------------ the trade-pressure list
@@ -282,6 +296,8 @@ def ai_month(canonical: Mapping[str, Any], save: dict[str, Any], day: str) -> di
             motive = SELLING_MOTIVE if (ladder.get(pid) or {}).get("selling") and concern == "direction" else MOTIVES.get(concern, "")
             from .franchise_ties import franchise_tie
             tie = franchise_tie(save, dict(player), team_id) if player else {}
+            if tie.get("icon") and concern == "direction" and _age(player) > PRIME_AGES[1]:
+                motive = AGEING_ICON_MOTIVE.format(age=int(_age(player)))
             if tie.get("icon"):
                 line = ICON_REQUEST_NEWS.format(name=name, place=place, seasons=tie.get("seasons"), motive=motive)
             else:
