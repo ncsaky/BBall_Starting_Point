@@ -136,12 +136,47 @@ class FreeAgentLoyaltyTests(unittest.TestCase):
 
     def test_season_ledger_counts_seasons_and_simulated_rings(self):
         rookie = {"id": "gen", "name": "Generated Star", "age": 33.0}
-        save = market_save(player_season_stats={"gen": {"games": 70, "points": 1400, "team_abbrevs": ["CLE"]}})
+        save = market_save(player_season_stats={"gen": {"games": 70, "points": 1400, "team_abbrevs": ["CLE"]}},
+                           league_awards=[{"season": "2026-27", "award": "ALL_NBA_2", "player_id": "gen"}])
         franchise_ties.record_season(save)
         franchise_ties.record_season(save)
         self.assertEqual(franchise_ties.championship_rings(save, rookie), 1)
         self.assertEqual(franchise_ties.franchise_tie(save, rookie, "team_cle")["seasons"], 1)
         self.assertTrue(franchise_ties.has_been_a_star(save, rookie))
+
+    def test_a_simulated_star_season_is_a_vote_or_a_dominant_season_not_points(self):
+        # User, 2026-12-07: a star season is how good he was that year, not his points a game.
+        line = {"games": 70, "minutes": 2400, "points": 2100, "fga": 1700, "fta": 400, "rebounds": 300, "assists": 200,
+                "steals": 60, "blocks": 20, "turnovers": 220}
+        stats = {"scorer": {**line, "team_abbrevs": ["SAC"]}, "stopper": {**line, "points": 700, "fga": 600,
+                 "fta": 100, "team_abbrevs": ["SAC"]}}
+        save = market_save(player_season_stats=stats, league_awards=[
+            {"season": "2026-27", "award": "DPOY", "player_id": "stopper"},
+            {"season": "2026-27", "award": "ALL_DEF_1", "player_id": "scorer"},
+            {"season": "2025-26", "award": "MVP", "player_id": "scorer"}])
+        franchise_ties.record_season(save)
+        self.assertEqual(save["franchise_ledger"]["2026-27"]["stars"], ["stopper"])   # 30 points a game is not enough
+        dominant = {**line, "points": 2300, "fga": 1550, "fta": 600, "rebounds": 900, "assists": 600, "steals": 120,
+                    "blocks": 90, "turnovers": 200}
+        self.assertGreaterEqual(franchise_ties.season_value_for_star(dominant), franchise_ties.STAR_VALUE)
+        save = market_save(player_season_stats={"big": {**dominant, "team_abbrevs": ["SAC"]}})
+        franchise_ties.record_season(save)
+        self.assertEqual(save["franchise_ledger"]["2026-27"]["stars"], ["big"])
+
+    def test_icons_are_long_time_stars_by_level_not_scoring(self):
+        save = market_save()
+        green = {"id": "p-green", "name": "Draymond Green", "age": 36.0}
+        tie = franchise_ties.franchise_tie(save, green, "team_gsw")   # never 18 a game; All-NBA and Defensive Player
+        self.assertTrue(tie["icon"] and tie["star"] and tie["drafted"], tie)
+        vucevic = {"id": "p-vucevic", "name": "Nikola Vučević", "age": 35.0}
+        tie = franchise_ties.franchise_tie(save, vucevic, "team_orl")   # 9 seasons, 20-point seasons, never All-NBA
+        self.assertFalse(tie["star"] or tie["icon"], tie)
+        self.assertTrue(tie["loyal"])
+        for name, team in (("Stephen Curry", "team_gsw"), ("Devin Booker", "team_phx"), ("Jamal Murray", "team_den")):
+            tie = franchise_ties.franchise_tie(save, {"id": name, "name": name}, team)
+            self.assertTrue(tie["icon"] and tie["star"], (name, tie))
+        powell = franchise_ties.franchise_tie(save, {"id": "p-powell", "name": "Dwight Powell"}, "team_dal")
+        self.assertTrue(powell["icon"] and not powell["star"], powell)   # an icon on tenure alone: not protected
 
     def test_loyalty_and_title_chase_points(self):
         save = market_save()

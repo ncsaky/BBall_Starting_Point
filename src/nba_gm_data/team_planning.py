@@ -388,7 +388,8 @@ def core_commitment(canonical, team_id, player_id):
 # TEAM-FIT (user, 2026-11-30): a computer team does not trade its franchise icon unless he asks out. "There is extreme
 # owner loyalty to Steph Curry ... moving him without him demanding it would basically result in the city rioting."
 # An icon is franchise_ties' icon (10+ seasons with the team, or 8 as its star, or a homegrown star with 7) who has also
-# been a star there (an 18-points-a-game season): Dwight Powell's twelve Dallas seasons make him an icon on tenure
+# been a star there (an All-NBA-level season: franchise_ties.STAR_AWARDS or STAR_VALUE; user, 2026-12-07, it used to be
+# 18 points a game, which let Nikola Vučević in and kept Draymond Green out): Dwight Powell's twelve Dallas seasons make him an icon on tenure
 # alone, and no owner refuses to move a backup center. He asks out through a trade demand this season (the game's
 # existing demand, which states its reason in the news) or a trade request on the mood ladder (league_moods.stage_cap
 # lets an icon reach it only for a serious reason: a badly losing team in his prime, or past his prime with no route

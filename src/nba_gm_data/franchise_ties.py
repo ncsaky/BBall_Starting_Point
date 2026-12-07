@@ -4,7 +4,18 @@ The user's rule: loyal players should usually stay with the team they are tied t
 unless a clear motive outweighs it, and when a player does leave the game says why ("chasing his first championship").
 
 - **Tie** to a team: seasons there (real career plus every simulated season), whether it drafted him, and whether he
-  was a scorer there. An *icon* is a long-time star of the franchise; a *loyal* player has real roots there.
+  was a star there. An *icon* is a long-time star of the franchise; a *loyal* player has real roots there.
+- **Star season** (user, 2026-12-07: "I'd rather 'star' relate to how good the player was that year and their
+  aggregate impact. I think of Draymond Green ... not very impressive in terms of PPG but an icon for the warriors no
+  doubt."): a season at All-NBA level, not a points total. Either he was voted MVP, Finals MVP, Defensive Player of
+  the Year or onto an All-NBA team (real awards to 2025-26 from data/research/nba_awards_2004_2026.json, the save's
+  own after that), or his season's all-round value (hall_of_fame.season_value, roughly win shares) reached
+  STAR_VALUE. Checked on a new save: Draymond Green's 2015-16 (All-NBA Second Team, value 10.6) counts; Nikola
+  Vučević's best Orlando seasons (value 10.5 and 8.6, no award; "he was never good enough to be considered for
+  this") do not. All-Defensive teams alone don't make a star season (Bam Adebayo's six are a fine defender's, not a
+  star's). The value bar sits above every real season since 2003-04 that missed those votes (the highest: Karl-Anthony
+  Towns 12.4, Jarrett Allen 12.1, box value that over-rates rebounding centres), so in practice the votes decide; the
+  bar is a backstop for a simulated season so dominant it must count.
 - **Rings**: real champions since 2003-04 (data/research/nba_champions.json) plus champions of simulated seasons.
 - **Motives**: a title chase for a veteran (above all one without a ring), a much bigger contract, a bigger role, a
   poor fit, a rebuilding team, or his old team making no offer.
@@ -26,8 +37,8 @@ from .resource_paths import game_resource_root
 LEDGER_KEY = "franchise_ledger"
 ORIGIN_KEY = "free_agent_origins"
 
-STAR_PPG = 18.0                # a season this big makes him a star in that team's memory
-STAR_MIN_GAMES = 20
+STAR_AWARDS = frozenset({"MVP", "FMVP", "DPOY", "ALL_NBA_1", "ALL_NBA_2", "ALL_NBA_3"})   # a star season (see above)
+STAR_VALUE = 13.0              # hall_of_fame.season_value (about win shares) that makes a season a star's without a vote
 ICON_LONG_SEASONS = 10         # this long with one team makes him an icon on tenure alone
 ICON_STAR_SEASONS = 8          # a star with this many seasons there is an icon
 ICON_HOMEGROWN_SEASONS = 7     # a homegrown player needs one season fewer if he has starred there this often
@@ -122,16 +133,24 @@ def _real_playoffs(player: dict[str, Any]) -> tuple[dict[str, str] | None, str]:
 
 
 def _career_seasons(player: dict[str, Any]) -> list[dict[str, Any]]:
-    """Real regular seasons: ``{season, teams (abbreviations, in order), ppg, games}``."""
+    """Real regular seasons: ``{season, teams (abbreviations, in order), games, star}``."""
     from .career_stats import career_record
+    from .hall_of_fame import real_awards
     from .research import ESPN_TEAM_ID_TO_ABBREV
+    voted = {season for code, seasons in real_awards(player).items() if code in STAR_AWARDS for season in seasons}
     rows = []
     for row in (career_record(player) or {}).get("seasons") or []:
-        games = int(row.get("games") or 0)
-        rows.append({"season": str(row.get("season")), "games": games,
-                     "ppg": float(row.get("points") or 0.0) / games if games else 0.0,
+        season = str(row.get("season"))
+        rows.append({"season": season, "games": int(row.get("games") or 0),
+                     "star": season in voted or season_value_for_star(row) >= STAR_VALUE,
                      "teams": [ESPN_TEAM_ID_TO_ABBREV.get(str(t), "") for t in row.get("team_ids") or []]})
     return rows
+
+
+def season_value_for_star(totals: dict[str, Any]) -> float:
+    """A season's all-round value as the star test reads it (hall_of_fame.season_value, about win shares)."""
+    from .hall_of_fame import season_value
+    return season_value(totals)
 
 
 # --------------------------------------------------------------------------- the save's own history
@@ -143,6 +162,13 @@ def record_season(save: dict[str, Any]) -> None:
     if not season or not stats:
         return
     champion = (save.get("playoff_state") or {}).get("champion_team_id")
+    # The season's awards are decided when the playoffs end (save.generate_league_awards), before this runs.
+    voted = {str(row.get("player_id")) for row in save.get("league_awards") or []
+             if isinstance(row, dict) and str(row.get("season") or "") == season
+             and str(row.get("award") or "").upper() in STAR_AWARDS}
+    finals = save.get("finals_mvp") or {}
+    if finals.get("player_id") and str(finals.get("season") or season) == season:
+        voted.add(str(finals["player_id"]))
     teams: dict[str, str] = {}
     stars: list[str] = []
     for player_id, row in stats.items():
@@ -151,7 +177,7 @@ def record_season(save: dict[str, Any]) -> None:
         if not games or not abbrevs:
             continue
         teams[player_id] = str(abbrevs[-1])
-        if games >= STAR_MIN_GAMES and float(row.get("points") or 0.0) / games >= STAR_PPG:
+        if player_id in voted or season_value_for_star(row) >= STAR_VALUE:
             stars.append(player_id)
     save.setdefault(LEDGER_KEY, {})[season] = {
         "champion": _abbrev(champion) if champion else None, "teams": teams, "stars": sorted(stars)}
@@ -178,7 +204,7 @@ def franchise_tie(save: dict[str, Any], player: dict[str, Any], team_id: str | N
     for row in _career_seasons(player):
         if abbrev in row["teams"]:
             seasons.add(row["season"])
-            if row["games"] >= STAR_MIN_GAMES and row["ppg"] >= STAR_PPG:
+            if row["star"]:
                 starred.add(row["season"])
     for season, entry in (save.get(LEDGER_KEY) or {}).items():
         if (entry.get("teams") or {}).get(player_id) == abbrev:
@@ -213,7 +239,7 @@ def championship_rings(save: dict[str, Any], player: dict[str, Any]) -> int:
 
 
 def has_been_a_star(save: dict[str, Any], player: dict[str, Any]) -> bool:
-    if any(row["games"] >= STAR_MIN_GAMES and row["ppg"] >= STAR_PPG for row in _career_seasons(player)):
+    if any(row["star"] for row in _career_seasons(player)):
         return True
     return any(player.get("id") in (entry.get("stars") or []) for entry in (save.get(LEDGER_KEY) or {}).values())
 
