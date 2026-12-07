@@ -40,6 +40,12 @@ list leaves out counts as ranked just outside it, which only ever lowers: his de
 D-LEBRON plus his share of the overall gap) but no higher than that level, blended in the same way when his own
 D-LEBRON is above it. Offense takes the rest, so the overall target, and the overall rating, is unchanged.
 
+In that split a short season counts by its minutes (STAR-DEFENSE-1206). One injury-shortened season moved the 2025-26
+multi-year D-LEBRON a long way: Antetokounmpo's fell from the 92nd percentile to the 59th on 1,039 minutes while his
+other 2025-26 defensive measures stayed near the 89th. For the defense side (his own D-LEBRON and the list levels), a
+player with under FULL_SEASON_MINUTES in 2025-26 takes his 2024-25 multi-year value for the missing share (weight =
+minutes / FULL_SEASON_MINUTES on 2025-26), when he has one. Overall targets, and who gets a correction, are unchanged.
+
 Needs the local Basketball Index store and the analysts' lists (output/ratings-consensus/raw); the result is committed.
 
     PYTHONPATH=src .venv/bin/python scripts/fit_analyst_anchor.py [--write]
@@ -67,6 +73,16 @@ from nba_gm_data.save import trait_values_by_player  # noqa: E402
 
 VERSION = "analyst_anchor_v4_defense_list_2026_12_06"
 DEFENSE_RANKINGS = "data/research/analyst_defense_rankings_2026.json"
+FULL_SEASON_MINUTES = 2000.0
+PREVIOUS_SEASON = "2024-25"
+
+
+def season_blend(value: float, minutes: float, previous: float | None) -> float:
+    """A short 2025-26 season counts by its minutes; the previous season's multi-year value fills the rest."""
+    if previous is None or minutes >= FULL_SEASON_MINUTES:
+        return value
+    weight = minutes / FULL_SEASON_MINUTES
+    return weight * value + (1.0 - weight) * previous
 
 
 def defense_ranks(players) -> dict[str, int]:
@@ -87,11 +103,11 @@ def defense_ranks(players) -> dict[str, int]:
     return out
 
 
-def defense_levels(rows, ranks) -> tuple[dict[int, float], float]:
+def defense_levels(rows, ranks, impact) -> tuple[dict[int, float], float]:
     """Row index -> the multi-year D-LEBRON his place on the defender list stands for (the list's n-th player in the
-    fit sample gets the n-th best), and the level just outside the list."""
-    best = sorted((r[3]["defense"] for r in rows), reverse=True)
-    listed = sorted((i for i, r in enumerate(rows) if r[0] in ranks), key=lambda i: (ranks[rows[i][0]], -rows[i][3]["defense"]))
+    fit sample gets the n-th best), and the level just outside the list. impact: player id -> D-LEBRON."""
+    best = sorted((impact[r[0]] for r in rows), reverse=True)
+    listed = sorted((i for i, r in enumerate(rows) if r[0] in ranks), key=lambda i: (ranks[rows[i][0]], -impact[rows[i][0]]))
     return {i: best[n] for n, i in enumerate(listed)}, best[len(listed)]
 
 
@@ -139,6 +155,7 @@ def build() -> dict:
     table = be.collect_values(ROOT, set(fiv.TARGETS.values()))
     analyst = fiv.analyst_ranks(players.values())
     rows = []
+    defense_impact: dict[str, float] = {}     # 2025-26 multi-year D-LEBRON, a short season counted by its minutes
     for pid, player in players.items():
         if pid not in traits:
             continue
@@ -149,13 +166,15 @@ def build() -> dict:
                 values[side] = cell[0]
                 minutes = max(minutes, cell[1])
         if len(values) == 2 and minutes >= 200 and (player.get("draft_year") or 0) < fiv.ROOKIE_DRAFT_YEAR:
+            before = table.get((PREVIOUS_SEASON, fiv.TARGETS["defense"]), {}).get(pid)
+            defense_impact[pid] = season_blend(values["defense"], minutes, before[0] if before else None)
             profile = offensive_profile(canonical, player, traits[pid])
             rows.append((pid, player["name"], predictor_row(traits[pid], player, profile, effective_inputs(canonical, pid)),
                          values, minutes, float(player.get("age") or 27.0)))
     targets, beta_o = fiv.blended_targets(rows, analyst, fiv.ANALYST_WEIGHT)
     analyst_level = fiv.analyst_values(rows, analyst)
     defense_rank = defense_ranks(players.values())
-    defense_level, defense_outside = defense_levels(rows, defense_rank)
+    defense_level, defense_outside = defense_levels(rows, defense_rank, defense_impact)
     totals = sorted((r[3]["offense"] + r[3]["defense"] for r in rows), reverse=True)
     outside = totals[len(analyst_level)]     # "just outside the lists"
     fit = load_fit(ROOT)
@@ -183,7 +202,7 @@ def build() -> dict:
         # Defense follows the defender list; offense keeps the overall gap (see the docstring).
         split_was = [round(offense, 4), round(defense, 4)]
         total_gap = offense + defense
-        defense = defense_target(real["defense"], target_d, defense_level.get(index), defense_outside) - pred["defense"]
+        defense = defense_target(defense_impact[pid], target_d, defense_level.get(index), defense_outside) - pred["defense"]
         offense = total_gap - defense
         out[row[0]] = {"name": row[1], "analyst_rank": round(analyst[row[0]], 1), "target_note": note,
                        "defense_rank": defense_rank.get(pid), "split_from_lebron": split_was,

@@ -7026,6 +7026,139 @@
    ],
    "level": "above_average",
    "notes": "The coach's view as reported by a beat writer, at training camp. Added by RATINGS-AUDIT-GSW (2026-11-22)."
+  },
+  {
+   "id": "defense_jokic_noh_feet_vertical",
+   "player": "Nikola Jokic",
+   "player_id": "player_den-nikola-jokic",
+   "source": "Stephen Noh, The Sporting News",
+   "episode": "NBA top 100 defenders rankings, 2025-26",
+   "url": "https://sports.yahoo.com/article/nba-top-100-defenders-rankings-100001959.html",
+   "published": "2025-10-14",
+   "locator": "No. 93, Nikola Jokic",
+   "claim": "Has never looked like an elite defender: slow feet and a limited vertical hold him back.",
+   "inputs": [
+    "S33",
+    "S37",
+    "P07"
+   ],
+   "level": "below_average",
+   "support": "single_analyst",
+   "context": "general",
+   "notes": "Same entry credits his reflexes and his reading of opponents' tendencies (a deflections leader). The 2026-27 edition (2026-10-20) leaves him out of the top 100."
+  },
+  {
+   "id": "defense_jokic_feliks_rim_career",
+   "player": "Nikola Jokic",
+   "player_id": "player_den-nikola-jokic",
+   "source": "Bruno Feliks, Basketball Network",
+   "episode": "Bill Simmons was right: The numbers prove 'Apex Nikola Jokic' is officially gone",
+   "url": "https://sports.yahoo.com/nba/articles/bill-simmons-numbers-prove-apex-160309312.html",
+   "published": "2026-11-27",
+   "locator": "Rim protection section",
+   "claim": "Was never known as a standout rim protector.",
+   "inputs": [
+    "S36",
+    "S37"
+   ],
+   "level": "below_average",
+   "support": "single_analyst",
+   "context": "general",
+   "notes": "Consistent with Basketball Index rim points saved (35th, 27th, 48th percentile over 2023-24 to 2025-26)."
+  },
+  {
+   "id": "defense_jokic_feliks_rim_2026",
+   "player": "Nikola Jokic",
+   "player_id": "player_den-nikola-jokic",
+   "source": "Bruno Feliks, Basketball Network",
+   "episode": "Bill Simmons was right: The numbers prove 'Apex Nikola Jokic' is officially gone",
+   "url": "https://sports.yahoo.com/nba/articles/bill-simmons-numbers-prove-apex-160309312.html",
+   "published": "2026-11-27",
+   "locator": "Rim protection section",
+   "claim": "Opponents finish about 70% at the rim against him, the worst mark among the 50 players who defend the most rim shots.",
+   "inputs": [
+    "S36",
+    "S37"
+   ],
+   "level": "weak",
+   "support": "single_analyst",
+   "context": "regular_season",
+   "notes": "Small sample: the first 16 games of 2026-27."
+  },
+  {
+   "id": "defense_jokic_herring_hands",
+   "player": "Nikola Jokic",
+   "player_id": "player_den-nikola-jokic",
+   "source": "Chris Herring and Tim MacMahon, ESPN",
+   "episode": "How Nikola Jokic quietly became a defensive analytics darling",
+   "url": "https://africa.espn.com/nba/story/_/id/44346405/nikola-jokic-quietly-league-analytics-defender",
+   "published": "2025-04-04",
+   "locator": "Deflections, kicked balls and play calls",
+   "claim": "Leads centers in deflections year after year, breaks up pocket passes, and calls out opponents' plays before they run them.",
+   "inputs": [
+    "S43",
+    "S41",
+    "S46"
+   ],
+   "level": "strong",
+   "support": "single_analyst",
+   "context": "general",
+   "notes": "Praise for hands and anticipation, not for rim protection or containment. The article frames him as an impact-metrics favourite despite his physical limits."
+  },
+  {
+   "id": "defense_jokic_herring_speed",
+   "player": "Nikola Jokic",
+   "player_id": "player_den-nikola-jokic",
+   "source": "Chris Herring and Tim MacMahon, ESPN",
+   "episode": "How Nikola Jokic quietly became a defensive analytics darling",
+   "url": "https://africa.espn.com/nba/story/_/id/44346405/nikola-jokic-quietly-league-analytics-defender",
+   "published": "2025-04-04",
+   "locator": "Speed and vertical",
+   "claim": "Among the league's slowest players by tracking speed, and recorded a 17-inch standing vertical at a pre-draft test.",
+   "inputs": [
+    "P06"
+   ],
+   "level": "weak",
+   "support": "single_analyst",
+   "context": "general",
+   "notes": "The vertical is a single test; jump height is a stored measurement, so only speed is named."
+  },
+  {
+   "id": "defense_giannis_noh_help",
+   "player": "Giannis Antetokounmpo",
+   "player_id": "player_mia-giannis-antetokounmpo",
+   "source": "Stephen Noh, The Sporting News",
+   "episode": "NBA top 100 defenders rankings, 2025-26",
+   "url": "https://sports.yahoo.com/article/nba-top-100-defenders-rankings-100001959.html",
+   "published": "2025-10-14",
+   "locator": "No. 11, Giannis Antetokounmpo",
+   "claim": "Still a hugely talented help defender who covers a lot of ground, though below his Defensive Player of the Year level.",
+   "inputs": [
+    "S38",
+    "S39"
+   ],
+   "level": "strong",
+   "support": "single_analyst",
+   "context": "general",
+   "notes": "Ranked 11th in 2025-26 and 19th in 2026-27 (same author). Says he saves energy for his offensive load."
+  },
+  {
+   "id": "defense_giannis_noh_weakside_rim",
+   "player": "Giannis Antetokounmpo",
+   "player_id": "player_mia-giannis-antetokounmpo",
+   "source": "Stephen Noh, The Sporting News",
+   "episode": "NBA top 100 defenders rankings, 2025-26",
+   "url": "https://sports.yahoo.com/article/nba-top-100-defenders-rankings-100001959.html",
+   "published": "2025-10-14",
+   "locator": "No. 11, Giannis Antetokounmpo",
+   "claim": "Elite weak-side rim protection.",
+   "inputs": [
+    "S36",
+    "S37"
+   ],
+   "level": "elite",
+   "support": "single_analyst",
+   "context": "general"
   }
  ]
 }

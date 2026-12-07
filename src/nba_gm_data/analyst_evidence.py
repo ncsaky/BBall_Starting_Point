@@ -85,16 +85,21 @@ def _specificity_count(claim: Mapping[str, Any]) -> int:
     return len(named) - len(reads) + (1 if reads else 0)
 
 
-def claim_weight(claim: Mapping[str, Any]) -> float:
-    """Evidence weight of one claim for each input it names."""
+def claim_strength(claim: Mapping[str, Any]) -> float:
+    """How firmly a claim is stated (support x context x sample x generic), before it is split over its inputs."""
     notes = (claim.get("notes") or "").lower()
     weight = SUPPORT.get(claim.get("support"), 0.6) * CONTEXT.get(claim.get("context"), 1.0)
     if claim.get("episode", "").lower().startswith("opening week") or "one game" in notes or "small sample" in notes:
         weight *= SMALL_SAMPLE
     if "generic" in notes:
         weight *= GENERIC
+    return weight
+
+
+def claim_weight(claim: Mapping[str, Any]) -> float:
+    """Evidence weight of one claim for each input it names."""
     applicable = [i for i in claim.get("inputs", []) if applicable_input(i)]
-    return weight * min(1.0, 2.0 / max(1, _specificity_count(claim))) if applicable else 0.0
+    return claim_strength(claim) * min(1.0, 2.0 / max(1, _specificity_count(claim))) if applicable else 0.0
 
 
 def _claim_source(claim: Mapping[str, Any]) -> str:
