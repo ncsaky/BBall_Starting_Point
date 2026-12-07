@@ -63,6 +63,8 @@ import zlib
 from datetime import date
 from typing import Any
 
+from . import trade_value_scale as tvs
+
 NOT_AVAILABLE_DAYS = 60
 BETTER_BY = 8.0               # a price you refused: its next offer must be at least this much better for you
 REFUSED_CHECK_DAYS = 14       # ... and whether it can beat it is worked out at most this often
@@ -258,7 +260,9 @@ def screen_refused_prices(active_fn, save: dict[str, Any], offers: list[dict[str
             continue
         checked, row["checked"] = True, _day(today)
         active = active if active is not None else active_fn()
-        needed = round(float(row["user_net"]) + BETTER_BY, 2)
+        # TRADE-VALUE-SCALE: margins in points grow by how much the star premium raised the deal's dearest player (trade_value_scale).
+        from .trade_market import _player_scale
+        needed = round(float(row["user_net"]) + BETTER_BY * _player_scale(active, [player]), 2)
         trial = {**offer, "offer_context": {**(offer.get("offer_context") or {}), "beats_refused": needed}}
         try:
             better = ladder(active, trial, _blank_talk(kind, team, player, today), player, user_id, 1)
@@ -386,7 +390,7 @@ def alternatives(active: dict[str, Any], save: dict[str, Any], buyer_id: str, us
     a similar trade value and age, and none you told it are not available."""
     from . import trade_targets as tt
     rows = tt.player_rows(active)
-    band = max(8.0, float(row["market"]) * OPTION_VALUE_BAND)
+    band = max(8.0 * float(row.get("scale") or 1.0), float(row["market"]) * OPTION_VALUE_BAND)
     blocked = _unmovable(active, today)
     picks = []
     for other in rows.values():
@@ -817,10 +821,10 @@ def shop_min_price(save: dict[str, Any], offer: dict[str, Any], player_id: str) 
     """A shopped player: the price an offer must reach to beat the best rival bid (the market's own rule)."""
     if not is_shopping_call(offer) and not is_user_call(offer):
         return None
-    from .trade_market import BID_RAISE_MIN, _latest_bid_price
+    from .trade_market import bid_to_beat
     entry = (((save.get("trade_market") or {}).get("shopping") or {}).get(player_id) or {})
-    best = _latest_bid_price(entry) if entry else None
-    return None if best is None else round(best + BID_RAISE_MIN, 2)
+    required = bid_to_beat(entry) if entry else None  # the smallest raise grows with his price (TRADE-VALUE-SCALE)
+    return None if required is None else round(required, 2)
 
 
 def _start_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
@@ -1075,12 +1079,14 @@ def can_counter(talk: dict[str, Any]) -> bool:
 def premium_needed(row: dict[str, Any]) -> float:
     """The premium for a league-wide off-the-market player: the buyer pays at least this much past its own price for
     him (15% of his market value, at least 8 points; a first-round pick is worth about 30 to 60)."""
-    return round(max(PREMIUM_MIN, PREMIUM_SHARE * float(row.get("market") or 0.0)), 2)
+    market = float(row.get("market") or 0.0)
+    return round(max(PREMIUM_MIN * float(row.get("scale") or 1.0), PREMIUM_SHARE * market), 2)
 
 
 def premium_cap(row: dict[str, Any]) -> float:
     """... and at most this much (40% of his market value, never below the least premium plus 6)."""
-    return round(max(premium_needed(row) + 6.0, PREMIUM_MAX_SHARE * float(row.get("market") or 0.0)), 2)
+    market = float(row.get("market") or 0.0)
+    return round(max(premium_needed(row) + 6.0 * float(row.get("scale") or 1.0), PREMIUM_MAX_SHARE * market), 2)
 
 
 def really_wants(active: dict[str, Any], buyer_id: str, row: dict[str, Any]) -> bool:
@@ -1159,6 +1165,7 @@ def premium_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str,
                                   "premium": {"needed": needed, "cap": premium_cap(row), "overpay": overpay,
                                               "base_price": packages[-1]["price"],
                                               "market_value": round(float(row.get("market") or 0.0), 2),
+                                              "scale": round(float(row.get("scale") or 1.0), 4),
                                               "user_net_before": packages[-1]["user_net"],
                                               "user_net": round(_user_net(candidate, user_id), 2)}}
     return candidate
@@ -1169,8 +1176,9 @@ def premium_still_good(offer: dict[str, Any], candidate: dict[str, Any], buyer: 
     premium = (offer.get("offer_context") or {}).get("premium") or {}
     if (candidate.get("legality") or {}).get("status") != "legal" or not premium:
         return False
-    cap = float(premium.get("cap") or float(premium.get("needed") or 0.0) + 6.0)
-    floor = float(premium.get("base_price") or 0.0) - cap - 1.0
+    scale = max(1.0, float(premium.get("scale") or 1.0))
+    cap = float(premium.get("cap") or float(premium.get("needed") or 0.0) + 6.0 * scale)
+    floor = float(premium.get("base_price") or 0.0) - cap - 1.0 * scale
     return partner_price(candidate, buyer) >= floor
 
 
@@ -1601,7 +1609,8 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
     chain.append({"package": key})
     evaluation = _partner_eval_of(candidate, partner)
     gap = float(evaluation.get("net_value") or 0.0) - float(evaluation.get("acceptance_threshold") or 0.0)
-    lowball = gap < -LOWBALL_GAP
+    scale = tvs.evaluation_scale(evaluation)
+    lowball = gap < -LOWBALL_GAP * scale
     if lowball and _lowball_cost(active, save, offer, talk, today):
         talk["thread"].append(_line("them", f"We're not getting anywhere. {abbrev} is moving on.", today))
         _close(talk, "they_walked")
@@ -1626,7 +1635,7 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
         return
     # TALKS-CALLBACK: a near miss it has no counter for: it takes a few days to think it over and calls you back
     # (``talk_callbacks``), with a yes only if its own check accepts your package then.
-    if (not lowball and gap >= -THINK_GAP and not talk.get("thinking") and not _deadline_day(today)
+    if (not lowball and gap >= -THINK_GAP * scale and not talk.get("thinking") and not _deadline_day(today)
             and int(talk.get("thoughts") or 0) < MAX_THOUGHTS):
         talk["thinking"] = {"date": _day(today), "package": package}
         talk["thoughts"] = int(talk.get("thoughts") or 0) + 1

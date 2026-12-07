@@ -39,6 +39,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import trade_value_scale as tvs
+
 
 # --------------------------------------------------------------------------------------------- plain-language words
 STANCE_WORDS = {"contend": "contending", "rise": "on the rise", "retool": "retooling", "rebuild": "rebuilding"}
@@ -163,6 +165,7 @@ def player_rows(canonical: dict[str, Any]) -> dict[str, dict[str, Any]]:
             "playoff": float(valuation.get("playoff_value") or 0.0),
             "value": float(valuation.get("player_value") or 0.0),
             "market": tx._search_market_value(canonical, player, valuation),
+            "scale": tx.player_deal_scale(canonical, player, valuation),   # TRADE-VALUE-SCALE: price over ordinary price
             "development": float(valuation.get("development_upside") or 0.0),
             "surplus": float(valuation.get("contract_surplus") or 0.0),
             "health": float(valuation.get("health_risk") or 0.0),
@@ -729,10 +732,12 @@ def target_pairings(canonical: dict[str, Any], buyer_ids: list[str], excluded: s
                 ask = asking_price(canonical, row["team_id"], row["id"], config)
                 value = buyer_value(canonical, buyer_id, row["id"], config)
                 zone = value - ask["ask"]
-                if zone < -ZONE_TOLERANCE - 40.0:
+                # TRADE-VALUE-SCALE: margins in points grow by how much the star premium raised the deal's dearest player (trade_value_scale).
+                scale = float(row.get("scale") or 1.0)
+                if zone < (-ZONE_TOLERANCE - 40.0) * scale:
                     continue  # no package of spare assets closes a gap this large
                 zone += trade_surplus(canonical, buyer_id, row["team_id"], row["id"], excluded, config)
-                if zone < -ZONE_TOLERANCE:
+                if zone < -ZONE_TOLERANCE * scale:
                     continue
                 kept.append({"buyer_id": buyer_id, "target": target, "rank": rank, "row": row, "reasons": reasons,
                              "ask": ask, "buyer_value": value, "zone": zone,
@@ -873,6 +878,8 @@ def ranked_packages(canonical: dict[str, Any], pairing: dict[str, Any], options:
     seller_id, buyer_id = pairing["row"]["team_id"], pairing["buyer_id"]
     target = [{"kind": "player", "id": pairing["row"]["id"]}]
     buyer_team = tx.team_by_id(canonical, buyer_id)
+    # TRADE-VALUE-SCALE: the deal's size is the target's price (his market price, the buyer's value, the seller's ask).
+    scale = float(pairing["row"].get("scale") or 1.0)
     scored, missed = [], []
     for option in options:
         assets = []
@@ -892,9 +899,10 @@ def ranked_packages(canonical: dict[str, Any], pairing: dict[str, Any], options:
         # that are dropped; the margin covers the terms this quick price leaves out.
         seller_net = seller_raw - pairing["ask"]["threshold"]
         buyer_net = buyer_raw - tx.acceptance_threshold(canonical, buyer_id, config)
-        if (min(seller_raw, buyer_raw) < -9.0 - PRESCREEN_TOLERANCE
-                or seller_raw + buyer_raw < -2.0 - PRESCREEN_TOLERANCE):
-            if near is not None and min(seller_net, buyer_net) >= -NEAR_MISS_GAP and max(seller_net, buyer_net) >= 0:
+        if (min(seller_raw, buyer_raw) < (-9.0 - PRESCREEN_TOLERANCE) * scale
+                or seller_raw + buyer_raw < (-2.0 - PRESCREEN_TOLERANCE) * scale):
+            if (near is not None and min(seller_net, buyer_net) >= -NEAR_MISS_GAP * scale
+                    and max(seller_net, buyer_net) >= 0):
                 missed.append((-min(seller_net, buyer_net), len(missed), assets, seller_net, buyer_net))
             continue
         # Fairest first: the deal both sides clear by the most, then the one closest to the seller's price.
@@ -904,7 +912,8 @@ def ranked_packages(canonical: dict[str, Any], pairing: dict[str, Any], options:
         # Only pairings that found no two-team package: keep their closest misses (at most two).
         for _, _, assets, seller_net, buyer_net in sorted(missed, key=lambda m: m[:2])[:NEAR_MISSES_PER_PAIRING]:
             near.append({"seller_id": seller_id, "buyer_id": buyer_id, "target": target, "assets": assets,
-                         "nets": {seller_id: seller_net, buyer_id: buyer_net}, "pairing": pairing})
+                         "nets": {seller_id: seller_net, buyer_id: buyer_net}, "pairing": pairing,
+                         **({"deal_scale": scale} if scale > 1.0 else {})})
     return [item[3] for item in scored[:keep]]
 
 
@@ -918,9 +927,11 @@ def near_miss_candidate(canonical: dict[str, Any], miss: dict[str, Any], config:
     seller_id, buyer_id = miss["seller_id"], miss["buyer_id"]
     proposal = {"id": f"near:{seller_id}:{buyer_id}:{miss['target'][0]['id']}", "from_team_id": seller_id,
                 "to_team_id": buyer_id, "from_assets": miss["target"], "to_assets": miss["assets"]}
+    # This quick price has no evaluation of its own: the counters and repairs read the deal scale here.
+    size = {"deal_scale": miss["deal_scale"]} if miss.get("deal_scale") else {}
     evaluations = [{"perspective_team_id": tid, "net_value": round(net + tx.acceptance_threshold(canonical, tid, config), 3),
                     "acceptance_threshold": tx.acceptance_threshold(canonical, tid, config), "accepted": net >= 0,
-                    "decision": "accept" if net >= 0 else "reject", "decision_reasons": []}
+                    "decision": "accept" if net >= 0 else "reject", "decision_reasons": [], **size}
                    for tid, net in miss["nets"].items()]
     return {"proposal": proposal, "legality": {"status": "legal", "issues": []}, "evaluations": evaluations,
             "quick_priced": True}
@@ -1037,7 +1048,7 @@ def salary_dump_offers(canonical: dict[str, Any], team_ids: list[str], excluded:
             candidates.append((tax - own, tax, own, row))
         candidates.sort(key=lambda c: (-c[0], c[3]["id"]))
         for gain, tax, own, row in candidates[:DUMPS_PER_TEAM]:
-            if gain < -25.0:
+            if gain < -25.0 * float(row.get("scale") or 1.0):  # TRADE-VALUE-SCALE
                 continue  # more than about a first-round pick's worth to shed him: not a dump
             asset = [{"kind": "player", "id": row["id"]}]
             takers = []

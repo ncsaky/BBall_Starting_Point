@@ -3659,6 +3659,10 @@ def draft_trade_offer_assets(active: dict[str, Any], state: dict[str, Any], buye
         required_factor = 1.08
     else:
         required_factor = 0.96
+    # The seller's margin is a share of the pick-table value, as it was before a known top-ten slot also carried the
+    # premium of the player it becomes (TRADE-VALUE-SCALE): 34% of a first pick's 319 would be two more firsts.
+    from .trade_value_scale import known_slot_premium
+    required_value = target_value + (target_value - known_slot_premium(float(overall))) * (required_factor - 1.0)
     need_future_first = (overall <= 18 or move_down >= 5 or not lower_pick) and current_value < target_value * min(1.04, required_factor)
     first_idx = 0
     while first_idx < len(firsts) and (need_future_first or current_value < target_value * 0.86):
@@ -3667,10 +3671,10 @@ def draft_trade_offer_assets(active: dict[str, Any], state: dict[str, Any], buye
         current_value += pick_asset_value(pick, "neutral")
         first_idx += 1
         need_future_first = False
-        if current_value >= target_value * required_factor or len(assets) >= 3:
+        if current_value >= required_value or len(assets) >= 3:
             break
     for pick in seconds[:3]:
-        if current_value >= target_value * required_factor and len(assets) > 1:
+        if current_value >= required_value and len(assets) > 1:
             break
         if move_down >= 5 and current_value < target_value * 0.95:
             continue
@@ -3690,7 +3694,7 @@ def draft_trade_offer_assets(active: dict[str, Any], state: dict[str, Any], buye
         return []
     if move_down >= 6 and not has_future_first and current_value < target_value:
         return []
-    if current_value < target_value * required_factor:
+    if current_value < required_value:
         return []
     return assets[:4]
 

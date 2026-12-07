@@ -39,8 +39,12 @@ def fixture(teams='abc'):
                 'overall': max(70, quality), 'current_ability': max(70, quality)})
             data['contracts'].append({'player_id': pid, 'team_id': tid, '_active_season': '2026-27',
                 'seasons': [{'season': '2026-27', 'salary': salary}]})
+            # TRADE-VALUE-SCALE: the price now rises steeply with on-court value above 62 (a 76 is priced about
+            # 800), and this toy league's deals were balanced for a0 at about 90 and b0 at about 76. Their on-court
+            # values are capped at the top of the ordinary range so they keep those prices; their skills (the
+            # traits below) are unchanged, so the rotation planner still sees a 76 and a 74.
             data['player_asset_valuations'].append({'player_id': pid, 'team_id': tid,
-                'on_court_value': quality, 'player_value': price, 'playoff_value': 75,
+                'on_court_value': {76: 61.5, 74: 60}.get(quality, quality), 'player_value': price, 'playoff_value': 75,
                 'contract_surplus': 0, 'development_upside': 0, 'health_risk': 0, 'role_scarcity': 0})
             # Settlement fixtures need real skill differences too: otherwise
             # the planner correctly sees no benefit in spending picks on them.

@@ -57,23 +57,33 @@ class StarMarketValueTests(unittest.TestCase):
         # 2026-11-23 (INPUT-DATA-FIXES): floater touch now reads real evidence; gap 15.3 (Giannis 85.4).
         # 2026-11-25 (RATINGS-FIVE-INPUTS): the same league-wide drift as the floor above; gap 13.97 (Giannis 84.06,
         # LaMelo unchanged at 70.09), Giannis still 12th and LaMelo far below 40th.
-        self.assertGreater(giannis - self.market["LaMelo Ball"], 13)
-        self.assertGreater(self.rank["LaMelo Ball"], 40)
-        self.assertGreater(giannis, self.market["Tyler Herro"] + 6)
-        self.assertGreater(giannis, self.market["Jrue Holiday"] + 10)
+        # 2026-12-06 (TRADE-VALUE-SCALE): the price now follows on-court quality steeply, so the tier check is a
+        # ratio. Giannis (5th on court, 31) is priced 637; LaMelo Ball (19th on court, 25) 338, about 21st: the old
+        # market put rookie-deal players between them and had him 60th.
+        self.assertGreater(giannis, 1.5 * self.market["LaMelo Ball"])
+        self.assertGreater(self.rank["LaMelo Ball"], 15)
+        self.assertGreater(giannis, 3 * self.market["Tyler Herro"])
+        self.assertGreater(giannis, 3 * self.market["Jrue Holiday"])
+        # The very top stays apart from the rest, and no pick out-values it. The curve flattens above Edwards's level
+        # (user, 2026-12-06: Wembanyama near 15 ordinary firsts, not 42), so the gaps are tens of percent, not multiples.
+        self.assertGreater(self.market["Victor Wembanyama"], 1.3 * giannis)
+        self.assertGreater(self.market["Victor Wembanyama"], self.market["Shai Gilgeous-Alexander"] + 40)
+        self.assertGreater(self.market["Nikola Jokić"], 700)
+        self.assertLess(self.market["Victor Wembanyama"], 1100)
 
-    def test_superstar_floor_has_no_cliff(self):
+    def test_star_premium_has_no_cliff(self):
+        # The old superstar floors switched on at hard cutoffs (a sub-point rating move swung Giannis 25 points).
+        # The star premium is one smooth curve: a better player is never priced lower, and no 0.1 step jumps.
         player = {"id": "probe", "age": 27, "minutes_projection": 34}
         values = []
-        for tenth in range(740, 821):
+        for tenth in range(600, 861):
             on_court = tenth / 10
-            values.append(market_value_after_star_and_surplus_shape(
+            values.append(market_trade_target_value(
                 player, {"on_court_value": on_court, "playoff_value": 84.0, "contract_surplus": 0.0, "player_value": 84.0,
-                         "development_upside": 0.0}, 84.0))
-        steps = [b - a for a, b in zip(values, values[1:])]
-        self.assertTrue(all(step >= -1e-9 for step in steps))   # never lower for a better player
-        self.assertLess(max(steps), 1.5)                         # no jump between neighbouring 0.1 steps
-
+                         "development_upside": 0.0}))
+        for lower, higher in zip(values, values[1:]):
+            self.assertGreaterEqual(higher, lower)
+            self.assertLess(higher - lower, 0.02 * higher + 0.5)
 
     def test_cheaper_contract_never_lowers_market_value(self):
         # 2026-11-19: an old correction subtracted contract surplus a second time for sub-star players, so a rookie

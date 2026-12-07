@@ -633,6 +633,8 @@ class TradeEvaluation:
     incoming_asset_value: float | None = None
     strategic_adjustment: float | None = None
     decision_reasons: list[str] = field(default_factory=list)
+    # How much the star premium enlarged this deal (trade_value_scale.premium_scale); margins in points scale by it.
+    deal_scale: float = 1.0
 
 
 @dataclass(frozen=True)

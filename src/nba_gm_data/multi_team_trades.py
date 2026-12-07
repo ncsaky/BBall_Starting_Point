@@ -3,6 +3,7 @@ from copy import deepcopy
 import json
 from types import SimpleNamespace
 
+from . import trade_value_scale as tvs
 from . import transactions as tx
 from .schema import CANONICAL_START_DATE, to_plain
 from .utils import copy_plain, stable_id
@@ -399,6 +400,18 @@ ROSTER_LIMIT = 15
 SPARE_MAX_SALARY = 3_000_000
 
 
+def _scale(evaluation) -> float:
+    """The deal scale this team's evaluation carries (1 for a deal of ordinary players); a quick-priced near miss
+    carries the pairing's scale instead (trade_targets.near_miss_candidate)."""
+    # TRADE-VALUE-SCALE: margins in points grow by how much the star premium raised the deal's dearest player (trade_value_scale).
+    return tvs.evaluation_scale(evaluation)
+
+
+def _deal_scale(candidate) -> float:
+    """The whole deal's size: its largest side."""
+    return max((_scale(e) for e in candidate.get('evaluations') or []), default=1.0)
+
+
 def bounded_multi_team_accept(canonical, candidate, joiner_ids) -> bool:
     """Acceptance for an AI-only multi-team deal: the main teams under the same bounded negotiation as two-team AI
     trades (each at most 9 short of even, all main teams' nets summing to at least -2, no team giving up most of a
@@ -415,7 +428,7 @@ def bounded_multi_team_accept(canonical, candidate, joiner_ids) -> bool:
            for e in evaluations):
         return False
     human = set(canonical.get('_human_team_ids') or [])
-    core_nets = []
+    core_nets, scales = [], [1.0]
     for e in evaluations:
         tid = e.get('perspective_team_id')
         if tid in human:
@@ -427,14 +440,16 @@ def bounded_multi_team_accept(canonical, candidate, joiner_ids) -> bool:
             if not e.get('accepted'):
                 return False
             continue
+        scale = _scale(e)
+        scales.append(scale)
         if e.get('accepted'):
             core_nets.append(net)
             continue
         outgoing = float(e.get('outgoing_value') or 0.0)
-        if net < -9.0 or (outgoing > 0 and net < -max(1.5, outgoing * .5)):
+        if net < -9.0 * scale or (outgoing > 0 and net < -max(1.5, outgoing * .5)):
             return False
         core_nets.append(net)
-    return sum(core_nets) >= -2.0
+    return sum(core_nets) >= -2.0 * max(scales)
 
 
 def draft_chain_accept(candidate, chain) -> bool:
@@ -468,7 +483,8 @@ def mark_multi_team_accepted(candidate, joiner_ids):
             'status': 'accepted_by_bounded_ai_discretion',
             'notes': 'The main teams accept within the two-team negotiation bounds; every joining team accepts outright.'}
         for evaluation in updated.get('evaluations', []):
-            if not evaluation.get('accepted') and float(evaluation.get('net_value') or 0.0) >= -9.0:
+            if (not evaluation.get('accepted')
+                    and float(evaluation.get('net_value') or 0.0) >= -9.0 * _scale(evaluation)):
                 evaluation['accepted'] = True
                 evaluation['decision'] = 'accept_bounded_ai_discretion'
                 evaluation.setdefault('reasons', []).append('bounded_ai_discretion')
@@ -524,7 +540,7 @@ def near_miss(canonical, candidate) -> bool:
     if any(str(r).startswith('Core commitment:') for e in evaluations for r in e.get('decision_reasons') or []):
         return False
     shorts = _short_teams(candidate, set(canonical.get('_human_team_ids') or []))
-    return bool(shorts) and shorts[0][1] >= -NEAR_MISS_GAP
+    return bool(shorts) and shorts[0][1] >= -NEAR_MISS_GAP * _deal_scale(candidate)
 
 
 def _unmovable(canonical):
@@ -704,6 +720,7 @@ def repair_routes(canonical, candidate, config, *, human_absorber=False, joiners
     flows = _flows(legs)
     incoming, outgoing = flows[short_id]
     base = tt.quick_net(canonical, short_id, incoming, outgoing, config)
+    scale = _deal_scale(candidate)  # TRADE-VALUE-SCALE: the size of the deal being repaired
     moves = []
     # 1. Reroute a player the short team would rather not take.
     for asset in incoming:
@@ -716,7 +733,7 @@ def repair_routes(canonical, candidate, config, *, human_absorber=False, joiners
         if not any(a['kind'] == 'player' or a['kind'] == 'pick' for a in rest):
             continue
         gain = tt.quick_net(canonical, short_id, rest, outgoing, config) - base
-        if gain >= REPAIR_MIN_GAIN:
+        if gain >= REPAIR_MIN_GAIN * scale:
             sender = next(leg['from_team_id'] for leg in legs if leg['to_team_id'] == short_id
                           and any(a['kind'] == 'player' and a['value'] == asset['id'] for a in leg['assets']))
             moves.append((gain, 'reroute', asset['id'], sender, sender))
@@ -740,14 +757,14 @@ def repair_routes(canonical, candidate, config, *, human_absorber=False, joiners
         if tax_value(canonical, short_id, incoming, shed) - tax_value(canonical, short_id, incoming, outgoing) <= 1.0:
             continue  # only a tax saving justifies adding a contract to the deal
         gain = tt.quick_net(canonical, short_id, incoming, shed, config) - base
-        if gain >= REPAIR_MIN_GAIN:
+        if gain >= REPAIR_MIN_GAIN * scale:
             moves.append((gain, 'shed', pid, short_id, short_id))
     moves.sort(key=lambda m: (-m[0], m[1], m[2]))
     routes = []
     proposal = candidate.get('proposal') or {}
     if focus is None and not human_absorber and not proposal.get('transfers') and short_id == proposal.get('from_team_id'):
         # The seller of a two-team deal is short: a third team may have the piece it wants.
-        routes += piece_routes(canonical, legs, short_id, gap, config, excluded, joiners)
+        routes += piece_routes(canonical, legs, short_id, gap, config, excluded, joiners, scale=scale)
     for gain, kind, mover, sender, payer in moves[:4]:
         for absorber_id in absorber_teams(canonical, mover, teams, human_ok=human_absorber)[:12]:
             route = _absorb_route(canonical, legs, mover, sender, absorber_id, payer, config, human_absorber=human_absorber)
@@ -764,10 +781,11 @@ def repair_routes(canonical, candidate, config, *, human_absorber=False, joiners
             main = [v for tid, v in quick.items() if tid != absorber_id and tid not in (joiners or ())]
             if (quick.get(absorber_id, 0.0) < -tt.PRESCREEN_TOLERANCE
                     or any(quick.get(j, 0.0) < -tt.PRESCREEN_TOLERANCE for j in (joiners or ()))
-                    or (main and (min(main) < -9.0 - tt.PRESCREEN_TOLERANCE or sum(main) < -2.0 - tt.PRESCREEN_TOLERANCE))):
+                    or (main and (min(main) < (-9.0 - tt.PRESCREEN_TOLERANCE) * scale
+                                  or sum(main) < (-2.0 - tt.PRESCREEN_TOLERANCE) * scale))):
                 continue
             if focus is not None and quick.get(short_id, 0.0) + tx.acceptance_threshold(canonical, short_id, config) \
-                    < base + ENRICH_MIN_GAIN:
+                    < base + ENRICH_MIN_GAIN * scale:
                 continue  # the salary leg must leave the focus team clearly better off, after paying for it
             route['quick'] = quick
             route['absorber_quick'] = quick.get(absorber_id, 0.0)
@@ -782,7 +800,7 @@ def repair_routes(canonical, candidate, config, *, human_absorber=False, joiners
 PIECE_CANDIDATES = 4
 
 
-def piece_routes(canonical, legs, short_id, gap, config, excluded, joiners):
+def piece_routes(canonical, legs, short_id, gap, config, excluded, joiners, scale=1.0):
     """The missing piece: a third team sends the short team a player it is looking for, and the other main team pays
     the third team in picks (Detroit / Chicago / Minnesota, 2026: Chicago turned Huerter into the younger Ivey while
     Minnesota paid to clear salary). The piece must fit one of the short team's own targets (trade step 2), and the
@@ -836,7 +854,8 @@ def piece_routes(canonical, legs, short_id, gap, config, excluded, joiners):
         main = [v for tid, v in quick.items() if tid != row['team_id'] and tid not in (joiners or ())]
         if (quick[row['team_id']] < -tt.PRESCREEN_TOLERANCE
                 or any(quick.get(j, 0.0) < -tt.PRESCREEN_TOLERANCE for j in (joiners or ()))
-                or min(main) < -9.0 - tt.PRESCREEN_TOLERANCE or sum(main) < -2.0 - tt.PRESCREEN_TOLERANCE):
+                or min(main) < (-9.0 - tt.PRESCREEN_TOLERANCE) * scale
+                or sum(main) < (-2.0 - tt.PRESCREEN_TOLERANCE) * scale):
             continue
         routes.append({'legs': new, 'rules': [], 'picks': picks, 'absorber_id': row['team_id'], 'payer_id': payer_id,
                        'mover_id': row['id'], 'sender_id': row['team_id'], 'returned': None, 'kind': 'piece',
@@ -990,7 +1009,7 @@ def enrich_agreed_deals(canonical, proposals, *, seed, date, config, depth, diag
                     continue
                 before = next(float(e['net_value']) for e in candidate['evaluations'] if e['perspective_team_id'] == focus)
                 after = next(float(e['net_value']) for e in result['evaluations'] if e['perspective_team_id'] == focus)
-                if after < before + ENRICH_MIN_GAIN:
+                if after < before + ENRICH_MIN_GAIN * _deal_scale(candidate):
                     continue
                 accepted = mark_multi_team_accepted(result, {route['absorber_id']})
                 accepted['search_route'] = 'multi_team_' + route['kind'] + '_leg'

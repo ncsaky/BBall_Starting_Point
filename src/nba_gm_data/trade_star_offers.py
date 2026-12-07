@@ -11,8 +11,7 @@ trades take:
 - **A top young player and a first:** the buyer's best young player (25 or younger, real upside, priced at least
   YOUNG_PIECE_SHARE of the star) with one or two of its real first-round picks. The user approved "a top young player
   plus one pick" as enough to get a star (2026-11-27). The finder accepts this shape too (star_price_issue): a
-  superstar such as Wembanyama has no comparable player anywhere, and a first-round pick is priced so high here
-  (about 70 against his 116) that no buyer pays three of them.
+  superstar such as Wembanyama has no comparable player anywhere.
 - **Picks:** three or four of the buyer's real first-round picks (trade_stars.COUNTED_FIRST_VALUE or better), with
   salary filler (the shape of the Gobert, Mitchell and Durant trades).
 
@@ -30,13 +29,15 @@ from typing import Any
 
 CENTERPIECES = 3        # the buyer's best few replacements for the star
 YOUNG_PIECES = 2        # the buyer's best few young players
-YOUNG_PIECE_SHARE = 0.5 # a young player priced at least this share of the star, with a first, is a star's price
+YOUNG_PIECE_SHARE = 0.3 # a young player priced at least this share of the star, with a first, is a star's price
+                        # (0.5 before the steeper scale of TRADE-VALUE-SCALE, where shares mean a wider gap)
 PICK_SETS = 3           # different sets of firsts tried per buyer
 KEEP_BEST = 3           # the buyer's best players (on court) are never used as filler
 FILLER_POOL = 10        # the buyer's biggest other salaries considered as filler
 FILLER_OPTIONS = 3      # filler groups kept per shape (closest salary first)
 SALARY_LOW, SALARY_HIGH = 0.75, 1.25   # a rough salary-matching window; the legality check is the real test
-STAR_PRESCREEN_MARGIN = 20.0  # transactions.star_price_candidates skips a package the buyer prices this far above the star
+STAR_PRESCREEN_MARGIN = 20.0  # transactions.star_price_candidates skips a package the buyer prices this far above the
+                              # star (times trade_value_scale.deal_scale: the margin grows with the star's price)
 OLD_FOR_YOUNG_STAR = 30 # a star younger than this is not paid for with a player aged trade_stars.OLD_AGE or older
 
 

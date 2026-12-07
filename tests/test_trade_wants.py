@@ -15,7 +15,7 @@ class TradeWantsTests(unittest.TestCase):
             'contracts': [], 'draft_picks': [], 'traits': [], '_human_team_ids': ['a'],
             'team_strategic_states': [{'team_id': 'a', 'phase': 'contending', 'window_phase': 'peak', 'needs': []},
                                       {'team_id': 'b', 'phase': 'rebuilding', 'window_phase': 'rebuilding', 'needs': []}],
-            'player_asset_valuations': [{'player_id': 'p', 'player_value': 80, 'on_court_value': 80, 'development_upside': 12}],
+            'player_asset_valuations': [{'player_id': 'p', 'player_value': 80, 'on_court_value': 60, 'development_upside': 0}],  # an ordinary player: the credit's points are not scaled (TRADE-VALUE-SCALE)
             'team_trade_wants': {'a': {'revision': 1, 'entries': []}},
             '_trade_planning_save': {'state': {'current_date': '2027-01-31'}, 'health_states': []}}
 

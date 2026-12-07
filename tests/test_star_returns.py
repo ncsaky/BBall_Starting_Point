@@ -5,8 +5,8 @@ import unittest
 from nba_gm_data import trade_stars as ts, transactions as tx
 
 
-def player(pid, team, age, court, price=None, *, upside=0, surplus=0, health=0, playoff=70):
-    return ({'id': pid, 'name': pid, 'team_id': team, 'age': age, 'position': 'SF', 'minutes_projection': 30,
+def player(pid, team, age, court, price=None, *, upside=0, surplus=0, health=0, playoff=70, minutes=30):
+    return ({'id': pid, 'name': pid, 'team_id': team, 'age': age, 'position': 'SF', 'minutes_projection': minutes,
              'overall': court, 'potential': court + upside},
             {'player_id': pid, 'on_court_value': court, 'development_upside': upside,
              'player_value': court if price is None else price, 'playoff_value': playoff,
@@ -58,7 +58,9 @@ class StarReturnTests(unittest.TestCase):
         self.assertIsNone(self.issue(data, ['star'], ['prospect']))
 
     def test_a_comparable_player_must_also_be_priced_near_the_star(self):
-        data = league(player('star', 'a', 22, 74, 90), player('reserve', 'b', 30, 72, 71),
+        # The reserve rates like the peer on court but plays 12 minutes, so he is priced far below the star (the
+        # price now follows on-court quality and role: TRADE-VALUE-SCALE).
+        data = league(player('star', 'a', 22, 74, 90), player('reserve', 'b', 30, 72, 71, minutes=12),
                       player('peer', 'b', 30, 72, 72), player('prospect', 'b', 21, 66, 60, upside=15))
         self.assertIn('is a star', self.issue(data, ['star'], ['reserve', 'first0']))
         self.assertIsNone(self.issue(data, ['star'], ['peer']))

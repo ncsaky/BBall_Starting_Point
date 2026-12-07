@@ -28,6 +28,7 @@ from collections import Counter
 from typing import Any
 
 from . import trade_targets as tt
+from . import trade_value_scale as tvs
 
 OFFERS_PER_PARTNER = 1   # one call a day from the same front office
 WANT_RANK = 0            # the human team's stated wants are pursued with every team's first target
@@ -83,10 +84,12 @@ def _priced(canonical: dict[str, Any], buyer_id: str, target: dict[str, Any], ra
     ask = tt.asking_price(canonical, row["team_id"], row["id"], config)
     value = tt.buyer_value(canonical, buyer_id, row["id"], config)
     zone = value - ask["ask"]
-    if zone < -tt.ZONE_TOLERANCE - 40.0:
+    # TRADE-VALUE-SCALE: margins in points grow by how much the star premium raised the deal's dearest player (trade_value_scale).
+    scale = float(row.get("scale") or 1.0)
+    if zone < (-tt.ZONE_TOLERANCE - 40.0) * scale:
         return None
     zone += tt.trade_surplus(canonical, buyer_id, row["team_id"], row["id"], excluded, config)
-    if zone < -tt.ZONE_TOLERANCE:
+    if zone < -tt.ZONE_TOLERANCE * scale:
         return None
     return {"buyer_id": buyer_id, "target": target, "rank": rank, "row": row, "reasons": reasons, "ask": ask,
             "buyer_value": value, "zone": zone, "buyer_minutes": tt.buyer_minutes(canonical, buyer_id, row),

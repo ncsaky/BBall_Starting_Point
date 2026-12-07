@@ -36,6 +36,7 @@ hot-seat story from coach reviews; two birth dates. Later: starters' shifts foll
 
 | Working now | State |
 |---|---|
+| Steeper trade values: stars worth far more than role players and picks (Edwards about nine firsts, Wembanyama about fifteen); bad teams' next firsts priced for their lottery chance; the finder shows at least three offers when you sell (`tasks/trade-value-scale.md`) | **Merged** Dec 6. The value bars for the new numbers are in the Dec 6 UI playtest session, not merged yet |
 | Top-tier players in trades: you may shop anyone; computer teams keep franchise players unless he asks out or a rare "owner listens" season comes up, and then only for a historic offer; top draft picks priced properly (`tasks/trade-finder-user-freedom-1205.md`) | **Merged** Dec 6 |
 | Contenders much slower to sell rotation players midseason; coaches judged fairly for injuries and early-season luck | **Merged** Dec 5 |
 | Round 5 playtest notes (the 15 bolded ones) | **Merged** Dec 4 |

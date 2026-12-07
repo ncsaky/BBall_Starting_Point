@@ -5576,6 +5576,7 @@ def team_dashboard(
         for item in active.get("player_asset_valuations", [])
         if item.get("player_id")
     }
+    from .transactions import market_trade_target_value as _market_price
 
     def roster_true_shooting(player_id: str) -> float:
         totals = season_stats.get(player_id, {})
@@ -5667,7 +5668,10 @@ def team_dashboard(
                 "health_risk": round(float((asset_value_by_player.get(player["id"]) or {}).get("health_risk") or 0.0), 1),
                 "upside_remaining": round(max(0.0, min(5.0, float((asset_value_by_player.get(player["id"]) or {}).get("development_upside") or 0.0) / 22.0 * 5.0)), 1),
                 "decline_watch": decline_watch_value(active, player, (asset_value_by_player.get(player["id"]) or {}).get("development_upside")),
-                "trade_value": round(float((asset_value_by_player.get(player["id"]) or {}).get("player_value") or 0.0), 1),
+                # The market price, the number the trade pages show and the engine adds up (rule 4). This row once
+                # sent the raw asset value, which was close to it until TRADE-VALUE-SCALE made stars worth far more.
+                "trade_value": (round(_market_price(player, asset_value_by_player[player["id"]]), 1)
+                                if asset_value_by_player.get(player["id"]) else 0.0),
                 "health": player_health_label(health_by_player.get(player["id"]), current_date, injury_schedule),
                 # Most regular-season games he can still reach (the 65-game award rule), after any rest the GM has set.
                 "award_games_max": (None if use_playoff_stats else award_games_max(

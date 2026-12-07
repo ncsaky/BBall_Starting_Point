@@ -43,9 +43,15 @@ STAR_LEAGUE_RANK = 30
 # 70, so this never decides anything there).
 STAR_MIN_ON_COURT = 62.0
 STAR_YOUNG_AGE = 25
-STAR_YOUNG_PRICE = 80.0
+# Prices are on the steeper scale of TRADE-VALUE-SCALE (trade_value_scale; 2026-12-06). Before it the young-star
+# price was 80, about the 27th-highest price in a fresh league; 280 is the same standing now. On the old flat scale
+# "priced at least 0.8 as high" still let in a much lesser player; on the steep one a player four on-court points
+# worse (the ``comparable`` test) is priced about half as high, so the shares are 0.5 for a comparable player and
+# 0.35 for a young centerpiece (Gilgeous-Alexander was worth roughly that share of Paul George in 2019).
+STAR_YOUNG_PRICE = 280.0
 STAR_FIRSTS = 3
-STAR_COMPARABLE_PRICE_SHARE = 0.8
+STAR_COMPARABLE_PRICE_SHARE = 0.5
+YOUNG_CENTERPIECE_PRICE_SHARE = 0.35
 CORE_TOP = 3
 CORE_MIN_ON_COURT = 62.0
 OLD_AGE = 34
@@ -100,7 +106,8 @@ def young_centerpiece(canonical: dict[str, Any], departing: dict[str, Any], arri
     return (_age(arriving) <= 25
             and float(value.get("on_court_value") or 0.0) >= max(60, float(gone.get("on_court_value") or 0.0) - 18)
             and float(value.get("development_upside") or 0.0) >= 12
-            and tx.market_trade_target_value(arriving, value) >= tx.market_trade_target_value(departing, gone) * .6)
+            and tx.market_trade_target_value(arriving, value)
+            >= tx.market_trade_target_value(departing, gone) * YOUNG_CENTERPIECE_PRICE_SHARE)
 
 
 def replaces(canonical: dict[str, Any], departing: dict[str, Any], arriving: dict[str, Any]) -> bool:

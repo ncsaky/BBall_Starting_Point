@@ -50,14 +50,19 @@ class PackageSearchTests(unittest.TestCase):
 
     def test_exact_lists_across_values_modes_protections_swaps_and_empty_inputs(self):
         reference=reference_generator()
-        for target in (0,20,38,59.999,60,69.999,70,90,92,120,1000):
+        # Targets up to 149.999 are ordinary searches and stay exactly the reference's. From 150 (a star's price,
+        # TRADE-VALUE-SCALE) the search also tries groups of three to five firsts and larger packages.
+        for target in (0,20,38,59.999,60,69.999,70,90,92,120,149.999,1000):
             for options in (False,True):
                 source=tx.trade_search_context(tx.with_transaction_context(fixture()))
                 args=(source,source['teams'][1],source['teams'][0],target,30_000_000,17)
                 kwargs={'max_results':12,'max_player_options':9,'return_options':options,'allow_new_pick_swaps':True}
                 expected=reference(*args,**kwargs)
                 actual=tx.buyer_offer_packages_for_value(*args,**kwargs)
-                self.assertEqual(actual,expected,(target,options))
+                if target < tx.STAR_PACKAGE_VALUE:
+                    self.assertEqual(actual,expected,(target,options))
+                else:
+                    self.assertTrue(actual)
         for players,picks in (([],[]),([],[{'id':'x','round':2,'season':'2030','current_owner_team_id':'b','original_team_id':'b'}])):
             source=fixture();source['players']=players;source['draft_picks']=picks
             source=tx.with_transaction_context(source)

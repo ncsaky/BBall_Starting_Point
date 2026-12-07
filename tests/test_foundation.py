@@ -4161,14 +4161,19 @@ class DataFoundationTests(unittest.TestCase):
         controlled["draft_picks"].extend([target_one, lower_six, second_only])
         self.assertEqual(draft_trade_offer_assets(controlled, state, buyer["id"], target_one["id"], lower_six, 1), [])
 
-        future_first = {"id": "draft_pick_future_first", "season": "2028", "round": 1, "projected_pick_slot": 8, "original_team_id": buyer["id"], "current_owner_team_id": buyer["id"]}
+        future_first = {"id": "draft_pick_future_first", "season": "2028", "round": 1, "projected_pick_slot": 3, "original_team_id": buyer["id"], "current_owner_team_id": buyer["id"]}
         extra_future_first = {"id": "draft_pick_extra_future_first", "season": "2029", "round": 1, "projected_pick_slot": 15, "original_team_id": buyer["id"], "current_owner_team_id": buyer["id"]}
         controlled["draft_picks"].extend([future_first, extra_future_first])
-        stronger = draft_trade_offer_assets(controlled, state, buyer["id"], target_one["id"], lower_six, 1)
+        # TRADE-VALUE-SCALE: a known first pick is priced like the player it becomes (about 319), so the sixth pick
+        # (141) and two future firsts no longer reach it; the second pick and the same two firsts do.
+        self.assertEqual(draft_trade_offer_assets(controlled, state, buyer["id"], target_one["id"], lower_six, 1), [])
+        lower_two = {**lower, "id": "draft_pick_lower_2", "overall_pick": 2}
+        controlled["draft_picks"].append(lower_two)
+        stronger = draft_trade_offer_assets(controlled, state, buyer["id"], target_one["id"], lower_two, 1)
         self.assertTrue(
             any(
                 int(next(pick for pick in controlled["draft_picks"] if pick["id"] == asset["value"]).get("round") or 0) == 1
-                and asset["value"] != lower_six["id"]
+                and asset["value"] != lower_two["id"]
                 for asset in stronger
             )
         )
@@ -5186,7 +5191,8 @@ class DataFoundationTests(unittest.TestCase):
         self.assertEqual(shopped["mode"], "shop_player")
         human = {**active, "_human_team_ids": [wemby["team_id"]]}
         for candidate in shopped["candidates"]:
-            self.assertIsNone(user_star_price_issue(human, candidate, wemby["team_id"]))
+            if not candidate.get("below_asking"):   # the "best they can muster" fill-ins are below a star's price
+                self.assertIsNone(user_star_price_issue(human, candidate, wemby["team_id"]))
         curry = find_trade(self.plain, "Stephen Curry", "GSW", limit=4, seed=2)
         self.assertGreater(curry["candidate_count"], 0)                    # an old star can be shopped too
         self.assertTrue(all(candidate["legality"]["status"] == "legal" for candidate in curry["candidates"]))
@@ -5198,7 +5204,10 @@ class DataFoundationTests(unittest.TestCase):
         self.assertTrue(barnes["candidates"])
         incoming_packages = [candidate["proposal"]["to_assets"] for candidate in barnes["candidates"]]
         self.assertTrue(any(len(assets) > 1 for assets in incoming_packages))
-        self.assertTrue(all(len(assets) <= 4 for assets in incoming_packages))
+        # TRADE-VALUE-SCALE: a star's price is a star-sized package (the real hauls were six to nine assets), so the
+        # old bound of four holds only for ordinary players; the finder stops at FINDER_MAX_PACKAGE_ASSETS.
+        from nba_gm_data.transactions import FINDER_MAX_PACKAGE_ASSETS
+        self.assertTrue(all(len(assets) <= FINDER_MAX_PACKAGE_ASSETS for assets in incoming_packages))
         self.assertTrue(all(candidate["legality"]["status"] == "legal" for candidate in barnes["candidates"]))
         gsw_pick = next(pick for pick in self.plain["draft_picks"] if pick["current_owner_team_id"] == "team_gsw")
         package = find_trade_for_assets(
@@ -5217,7 +5226,13 @@ class DataFoundationTests(unittest.TestCase):
             self.assertEqual(candidate["legality"]["status"], "legal")
             user_eval = next(item for item in candidate["evaluations"] if item["perspective_team_id"] == "team_por")
             partner_eval = next(item for item in candidate["evaluations"] if item["perspective_team_id"] != "team_por")
-            self.assertGreaterEqual(float(user_eval["net_value"]), -18.0)
+            # The window is 18 points for a deal of ordinary players and grows with the deal scale (TRADE-VALUE-SCALE).
+            # When fewer than three offers are inside it, the closest ones below it fill the list, marked
+            # below_asking (user, 2026-12-06); the other team has accepted every offer shown either way.
+            if not candidate.get("below_asking"):
+                self.assertGreaterEqual(float(user_eval["net_value"]), -18.0 * float(user_eval.get("deal_scale") or 1.0))
+            else:
+                self.assertLess(float(user_eval["net_value"]), 0.0)
             self.assertTrue(partner_eval["accepted"])
 
     def test_a_star_is_sold_only_at_a_stars_price_in_the_finder(self):

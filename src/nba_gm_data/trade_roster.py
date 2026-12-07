@@ -439,7 +439,7 @@ def system_fit_discount(canonical, team_id, incoming, delta, state):
         if not player:
             continue
         valuation = tx.valuation_or_fallback(values, player['id'], player)
-        credit += max(0.0, tx.team_fit_for_player(player, valuation, state, canonical, include_spatial=False))
+        credit += max(0.0, tx.scaled_team_fit(canonical, player, valuation, state))   # the credit the ledger gave
     return credit * min(1.0, -delta / SYSTEM_FIT_FULL_DELTA)
 
 

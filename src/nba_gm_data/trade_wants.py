@@ -246,6 +246,7 @@ def package_preference(canonical, team_id, incoming, outgoing=(), config=None):
     state = next((s for s in canonical.get('team_strategic_states', []) if s['team_id'] == team_id), {})
     values = tx.player_asset_values_by_id(canonical)
     total, details, seen = 0., [], set()
+    cap_scale = 1.   # the cap of 4 points grows with the dearest matched player's deal scale (TRADE-VALUE-SCALE)
     for asset in incoming:
         key = (asset.get('kind'), asset.get('id'))
         if key in seen:
@@ -260,9 +261,12 @@ def package_preference(canonical, team_id, incoming, outgoing=(), config=None):
             player = tx.player_by_id(canonical, asset['id'])
             value = tx.valuation_or_fallback(values, asset['id'], player)
             neutral = tx.market_trade_target_value(player, value)
-            overlap = max(0., tx.team_fit_for_player(player, value, state, canonical, include_spatial=False)) if state else 0.
+            # TRADE-VALUE-SCALE: the fit and need credits the ledger already gave, at the size it gave them.
+            scale = tx.player_deal_scale(canonical, player, value)
+            cap_scale = max(cap_scale, scale)
+            overlap = max(0., tx.scaled_team_fit(canonical, player, value, state)) if state else 0.
             if state.get('phase') in {'contending', 'contending_with_future_upside'} and float(value.get('playoff_value') or 0) >= 64:
-                overlap += float(decision.get('contender_need_bonus', 5.5))
+                overlap += float(decision.get('contender_need_bonus', 5.5)) * scale
             if any(w.get('id') == match['want_id'] and w.get('kind') == 'upgrade'
                    for w in wants_for_team(canonical, team_id)):
                 from .trade_roster import roster_projection
@@ -281,7 +285,7 @@ def package_preference(canonical, team_id, incoming, outgoing=(), config=None):
         credit = max(0., max(0., neutral)*.05*match['score']-overlap)
         total += credit
         details.append({**match, 'asset_id': asset['id'], 'credit': round(credit, 4)})
-    return {'adjustment': round(min(4., total), 4), 'matches': details}
+    return {'adjustment': round(min(4. * cap_scale, total), 4), 'matches': details}
 
 
 def suggested_wants(canonical, team_id):
