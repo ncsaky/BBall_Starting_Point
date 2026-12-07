@@ -428,6 +428,15 @@ def build_player_asset_valuations(canonical: dict[str, Any] | Any, config: dict[
     from .injury_model import health_risk_scores
     base_risk = health_risk_scores(canonical, legacy_risk)
     upside_context: dict[str, Any] = {}
+    # PLAYOFF-TRANSLATE: the AI's playoff value follows the card's Playoff level (playoff_level.py: on-court value moved
+    # by the share of his game a player keeps under Stage 2's playoff rules, which depends on his role on his team),
+    # placed by rank on the playoff rating's scale so the AI's playoff rules keep their meaning.
+    playoff_values: dict[str, float] = {}
+    if fitted_on_court and PLAYOFF_LEVEL_VALUES:
+        from .playoff_level import ai_playoff_values
+        rating = {pid: float(row.get("playoff_translation", {}).get("value", 50.0)) for pid, row in traits.items()
+                  if pid in fitted_on_court}
+        playoff_values = ai_playoff_values(canonical, fitted_on_court, rating)
     for player in canonical.get("players", []):
         # Valuation consumes scalar basketball/offensive-role features only.
         # Keep minutes and role calculations fresh; zone grids are unused here.
@@ -437,7 +446,7 @@ def build_player_asset_valuations(canonical: dict[str, Any] | Any, config: dict[
         contract_status = "salary_known" if salary is not None else "manual_review_required"
         age = maybe_float(player.get("age")) or 27.0
         portability = float(traits.get(player["id"], {}).get("portability", {}).get("value", features.get("impact", 50)))
-        playoff = features.get("playoff_translation", 50.0)
+        playoff = playoff_values.get(player["id"], features.get("playoff_translation", 50.0))
         on_court = fitted_on_court.get(player["id"]) or player_on_court_value(features, portability)
         age_curve = player_age_curve(age)
         development = player_development_upside(player, age, features, canonical, upside_context)
@@ -6360,6 +6369,8 @@ def block_willingness(score: float) -> str:
 # all. A player who lacks the skill is not marked down: a need is something the team wants, not a filter.
 # TEAM-FIT step 4: the trade AI's phase follows each computer front office's strategy (team_strategy.py).
 STRATEGY_WIRED = True
+# PLAYOFF-TRANSLATE: the AI's playoff value follows the card's Playoff level (playoff_level.ai_playoff_values).
+PLAYOFF_LEVEL_VALUES = True
 
 NEED_SKILL_FEATURES = {
     "rim_pressure": "rim_pressure",

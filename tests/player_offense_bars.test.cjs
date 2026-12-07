@@ -43,7 +43,7 @@ test('balanced three-column grouping preserves the standard row markup',()=>{
   assert.ok(columns[1].includes('Existing defense radar'));
   assert.ok(columns[1].includes('Athleticism'));
   assert.ok(columns[2].indexOf('Interior & Rebounding')<columns[2].indexOf('Mind, Body & Coach'));
-  assert.ok(columns[2].includes('Portability')&&columns[2].includes('Playoff translation'));
+  assert.ok(columns[2].includes('Portability')&&columns[2].includes('Playoff level'));
   assert.ok(html.includes('class="approved-rating-rail"'));
   assert.ok(!html.includes('font-size')&&!html.includes('overflow')&&!html.includes('scale('));
 });

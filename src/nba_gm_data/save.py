@@ -9716,6 +9716,11 @@ def player_display_attribute_summary(canonical: dict[str, Any], player_id: str,
     impact = player_impact(canonical, player) if player else None
     if impact is not None:
         shown.update({key: round(display_rating(key, impact[key]), 1) for key in DISPLAY_KEYS if key in summary})
+        if "overall" in shown and "playoff" in shown:
+            # PLAYOFF-TRANSLATE: Playoff level = his overall moved by the share of his game he keeps under Stage 2's
+            # playoff rules, which depends on his role on his team (playoff_level.py; the AI's playoff value follows it).
+            from .playoff_level import playoff_level
+            shown["playoff"] = round(playoff_level(canonical, player, shown["overall"]), 1)
     elif reference is not None:
         shown.update({key: display_rating_from_summary(reference, key, summary[key]) for key in DISPLAY_KEYS if key in summary})
     return shown

@@ -59,13 +59,19 @@ class StrategyTest(unittest.TestCase):
         self.assertTrue(details["sell_star"])
         self.assertIn("would trade Anthony Davis", reason)
 
-    def test_champions_keep_their_core_and_go_again(self):
-        strategy, reason, _ = ts.choose_strategy({**info("exiting", best=STAR_LASTS, tiers={"core_for_now": 2}),
-                                                  "last_rounds": 4})
-        self.assertEqual(strategy, "push_now")
-        self.assertIn("reigning champions", reason)
-        self.assertEqual(ts.choose_strategy({**info("middle"), "last_rounds": 4})[0], "push_now")
-        self.assertEqual(ts.choose_strategy({**info("rebuilding"), "last_rounds": 4})[0], "rebuild")
+    def test_last_seasons_title_does_not_set_the_strategy(self):
+        # User 2026-12-07: a team is not a contender just because it won last year.
+        for window, best in (("exiting", STAR_LASTS), ("middle", None), ("rebuilding", None)):
+            plain = ts.choose_strategy(info(window, best=best, tiers={"core_for_now": 2}))
+            after_title = ts.choose_strategy({**info(window, best=best, tiers={"core_for_now": 2}), "last_rounds": 4})
+            self.assertEqual(plain[0], after_title[0])
+
+    def test_a_protected_icon_or_cornerstone_is_not_named_for_sale(self):
+        icon = {"name": "Stephen Curry", "tier": "core_for_now", "star": True, "age": 38, "protected": True}
+        strategy, reason, details = ts.choose_strategy(info("rebuilding", best=icon))
+        self.assertEqual(strategy, "rebuild")
+        self.assertNotIn("Curry", reason)
+        self.assertFalse(details.get("sell_star"))
 
     def test_middle_seasons(self):
         self.assertEqual(ts.middle_seasons("2026-27", "2028-29"), 2)

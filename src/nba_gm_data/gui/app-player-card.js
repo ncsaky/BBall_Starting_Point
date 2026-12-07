@@ -36,10 +36,10 @@ function playerCardRatingGroups(ratings = {}, includeOverall = true, includeLock
     group(hasInterior ? "Mind, Body & Coach" : "Mental and Physical", [
       ...(!hasInterior ? [["Athleticism", ratings.athleticism, "athleticism"], ["Lateral agility", ratings.lateral_agility, "lateral_agility"]] : []),
       ["Stamina", ratings.stamina, "stamina"], ["Basketball IQ", ratings.iq, "iq"], ["Scheme IQ", ratings.scheme_iq, "scheme_iq"],
-      ...(hasInterior ? [["Portability", ratings.portability, "portability"], ["Playoff translation", ratings.playoff, "playoff"]] : []),
+      ...(hasInterior ? [["Portability", ratings.portability, "portability"], ["Playoff level", ratings.playoff, "playoff"]] : []),
     ]),
     ...(!hasInterior ? [group("Coach Perspective", [
-      ["Portability", ratings.portability, "portability"], ["Playoff translation", ratings.playoff, "playoff"],
+      ["Portability", ratings.portability, "portability"], ["Playoff level", ratings.playoff, "playoff"],
     ])] : []),
   ].filter(item => item.rows.length);
 }

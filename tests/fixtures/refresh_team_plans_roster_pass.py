@@ -85,7 +85,7 @@ def refresh_team_plans(active, save, stamp):
                               if owners.get(pid) and not players.get(pid, {}).get('_inactive_player')), reverse=True)
             star_line = on_team[min(STAR_RANK, len(on_team)) - 1] if on_team else 99.0
             inputs = team_inputs(active, save, state, values, previous, star_line,
-                                 last_rounds=recent_rounds(outcomes, stamp), traits=traits_view(save).get(tid))
+                                 last_rounds=recent_rounds(outcomes, stamp), traits=traits_view(save).get(tid), context=context)
             strategy, reason, _ = choose_strategy(inputs)
             if inputs['window'] == 'middle':
                 middle_since = previous.get('middle_since') or inputs['season'] or None

@@ -630,9 +630,9 @@ def refresh_team_plans(active, save, stamp):
         if state.get('importance_tiers'):
             from .team_strategy import choose_strategy, team_inputs
             inputs = team_inputs(active, save, state, values, previous, star_line,
-                                 last_rounds=recent_rounds(outcomes, stamp), traits=offices.get(tid))
+                                 last_rounds=recent_rounds(outcomes, stamp), traits=offices.get(tid), context=context)
             strategy, reason, details = choose_strategy(inputs)
-            if details.get('sell_star') and inputs.get('best') and not franchise_icon_kept(active, tid, inputs['best']['id']):
+            if details.get('sell_star') and inputs.get('best') and not inputs['best'].get('protected'):
                 sell_star = inputs['best']['id']
             if inputs['window'] == 'middle':
                 middle_since = previous.get('middle_since') or inputs['season'] or None
