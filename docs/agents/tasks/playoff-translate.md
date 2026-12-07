@@ -1,6 +1,6 @@
 # PLAYOFF-TRANSLATE: playoff translatability from the playoff engine, and a "performing under pressure" rating
 
-Progress: 7/9 - 40-seed measure and rating fit done; fit held back: the engine reproduces only the ball-use effect; waiting for the user
+Progress: 8/10 - more playoff rules built; the card rating can't come from a player's own skills alone (role on his team decides); waiting for the user
 
 Owner: Claude (TEAM-FIT session, branch `claude/interesting-leakey-1cc19d`). User 2026-12-07.
 
@@ -185,6 +185,47 @@ the same way (offensive rebounding harder against playoff box-outs, tougher clos
 the assisted-share cut moved off creators who pass, and the finishing side of the free-throw drawers' drop); then
 fit the rating to the engine. On the card: "Playoff" as the playoff level (his production in playoff games, so stars
 stay on top), with the share of his game he keeps shown beside it; the AI's playoff value follows the level.
+
+## Step 7 built: the missing playoff effects (user 2026-12-07: "Yes, add the rules")
+
+New playoff-only terms in `stage2/game.py` / `stage2/playoffs.py`: offensive rebounds move away from heavy crashers to
+their teammates (team total unchanged), a make penalty on three-point shots (tougher closeouts; the league-wide make
+shift moved up to offset it), and a make penalty on drives and post-ups for heavy foul-drawers; "key on main options"
+raised to 1.6. Two Azure rounds, then a 40-seed confirmation:
+
+| Style (per step, Game Score per 36) | Engine | Real |
+|---|---|---|
+| heavy ball use | -0.57 (scoring -3.3%) | -0.63 (-3.0%) |
+| offensive rebounding | -0.37 | -0.47 |
+| three-point share | -0.15 | -0.38 |
+| free-throw drawing | -0.09 | -0.31 |
+| passing | -0.05 | +0.17 (not reproduced) |
+
+League playoff true shooting -1.37 (real 2025-26 -1.3). Each player's playoff change now repeats: odd against even
+seeds 0.78 (full-sample reliability 0.88). The card label was renamed "Playoff level" (user).
+
+## Step 8: fitting the card rating (user: "fit the rating once it's done") - not wired in
+
+Tried three ways (`scripts/fit_playoff_translation_engine.py --target kept|level|onc|regular`):
+
+- One recipe for playoff Game Score: out-of-fold 0.86, but creators misplaced (Brunson 12th in the engine, 89th by
+  the recipe).
+- One recipe for on-court value x share kept: out-of-fold 0.89, creators misplaced worse (Brunson 33rd -> 208th,
+  Trae Young 70th -> 326th, Dončić 49th -> 6th): skill-group recipes cannot rebuild the on-court value's own detail.
+- Two parts, the card's overall x a share-kept recipe from skills and tendencies (saved as
+  `output/playoff-translate/signed_spec.patch`, not committed): the share-kept rating explains only part of the
+  engine's share kept (r 0.56 in a new save) and misses the stars: Curry keeps 81% and Dončić 80% in the engine, the
+  rating says about 91%.
+
+**Why:** how much a player keeps depends mostly on his role on his team (his share of his five's shots, which the
+"key on main options" rule reads), not only on his own skills: the same player drops more as a team's first option than
+as its third. A rating from his own inputs cannot see that.
+
+**Options for the user:**
+A. A team-aware Playoff level: his overall times a share kept from his style and his expected share of his team's
+   shots (it moves when he is traded or his role changes, as the playoff game does).
+B. Merge the playoff rules and the label now; the card's Playoff level stays the current evidence-based rating (real
+   playoff production and Basketball Index playoff grades) until A is built.
 
 ## Resume state
 

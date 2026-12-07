@@ -42,12 +42,23 @@ MIN_SHARE = 0.03
 MIN_MINUTES = 8000.0     # minutes each way over 40 seeds (about 200 a seed)
 
 
+TARGET = sys.argv[sys.argv.index("--target") + 1] if "--target" in sys.argv else "kept"   # kept | level | regular
+
+
 def kept(by_seed, seeds):
+    """The target: share of Game Score per 36 kept in playoff games ("kept"), or Game Score per 36 in playoff games
+    ("level", --target level)."""
     reg = add(by_seed[s]["regular"] for s in seeds if s in by_seed)
     po = add(by_seed[s]["playoffs"] for s in seeds if s in by_seed)
     if not reg or not po:
         return None, 0.0
     r, p = measures(reg), measures(po)
+    if TARGET == "level":
+        return p["gs36"], min(reg["minutes"], po["minutes"])
+    if TARGET == "regular":
+        return r["gs36"], min(reg["minutes"], po["minutes"])
+    if TARGET == "onc":   # filled in main(): on-court value x share kept / league share kept
+        return (p["gs36"] / r["gs36"] if r["gs36"] > 4 else None), min(reg["minutes"], po["minutes"])
     return (p["gs36"] / r["gs36"] if r["gs36"] > 4 else None), min(reg["minutes"], po["minutes"])
 
 
@@ -82,6 +93,13 @@ def main():
         if y is None or minutes < MIN_MINUTES:
             continue
         rows.append((pid, data["names"][pid][0], feats(pid), y, minutes, kept(by, odd)[0], kept(by, even)[0]))
+    if TARGET == "onc":
+        # Playoff level = the player's evidence-based on-court value (the card's overall) x the share of his game he
+        # keeps under Stage 2's playoff rules, relative to the league's share (PLAYOFF-TRANSLATE).
+        onc = json.loads((ROOT / "output/playoff-translate/on_court_values.json").read_text())
+        mean_kept = sum(r[3] * r[4] for r in rows) / sum(r[4] for r in rows)
+        rows = [(r[0], r[1], r[2], onc[r[0]] * r[3] / mean_kept, r[4], r[5], r[6]) for r in rows if r[0] in onc]
+        print(f"target: on-court value x share kept / {mean_kept:.3f}")
     halves = [(r[5], r[6]) for r in rows if r[5] is not None and r[6] is not None]
     split = wcorr([a for a, _ in halves], [b for _, b in halves], [1.0] * len(halves))
     reliability = 2 * split / (1 + split)
@@ -123,9 +141,10 @@ def main():
     for nm in watch:
         r = next((r for r in rows if r[1] == nm), None)
         if r:
-            print(f"  {nm:26s} engine keeps {r[3]*100:5.1f}% (rank {rank_t[r[0]]:3d})   recipe rank {order.index(r[0]) + 1:3d} of {len(rows)}")
-    out = ROOT / "output/playoff-translate/engine_recipe.json"
-    out.write_text(json.dumps({"recipe": recipe, "groups": {g: GROUPS[g] for g in recipe}, "players": len(rows),
+            print(f"  {nm:26s} engine target {r[3]:7.3f} (rank {rank_t[r[0]]:3d})   recipe rank {order.index(r[0]) + 1:3d} of {len(rows)}")
+    out = ROOT / f"output/playoff-translate/engine_recipe_{TARGET}.json"
+    out.write_text(json.dumps({"oof": {r[0]: o for r, o in zip(rows, oof)}, "target": {r[0]: r[3] for r in rows},
+                               "recipe": recipe, "groups": {g: GROUPS[g] for g in recipe}, "players": len(rows),
                                "oof_r": round(wcorr(y, oof, w), 3), "target_reliability": round(reliability, 3)}, indent=1))
 
 
