@@ -1,6 +1,6 @@
 # PLAYOFF-TRANSLATE: playoff translatability from the playoff engine, and a "performing under pressure" rating
 
-Progress: 6/8 - playoff style rules built and tuned; translatability now repeats; next: a stable measure and the card rating
+Progress: 7/9 - 40-seed measure and rating fit done; fit held back: the engine reproduces only the ball-use effect; waiting for the user
 
 Owner: Claude (TEAM-FIT session, branch `claude/interesting-leakey-1cc19d`). User 2026-12-07.
 
@@ -156,6 +156,35 @@ rating (`playoff_translation`) to that engine-measured share kept from the playe
 other trait recipes are fitted), so it is live for every player, generated and developing ones included; the AI's
 playoff value follows it. The first engine also reads this rating (18% of player impact), so the scorecards are
 checked before merging.
+
+## Step 6: the 40-seed measure and the rating fit (user 2026-12-07: "Yes, fit the rating")
+
+40 seeds, every 2025-26 game both ways (four Azure pieces, about 4 minutes each). Share of Game Score per 36 kept in
+playoff games, 413 players with 8,000+ minutes each way: reliability (odd against even seeds, full sample) 0.75.
+
+`scripts/fit_playoff_translation_engine.py`: league percentiles of the skill and body groups plus the tendencies the
+playoff rules respond to, signed ridge, 5-fold. Out-of-fold r 0.750, the same as the measure's reliability: the
+recipe captures what repeats. Recipe led by involvement (-0.18), then creation (+0.08), drive choice (-0.07), pass
+choice (+0.07), pace (-0.06), shot difficulty (-0.06) and a dozen smaller terms.
+
+**Held back, two problems:**
+
+1. **What "share kept" means on a card.** It is driven by ball use: bench bigs keep the most (Batum, Kornet, Gobert,
+   Clingan), high-usage guards the least (Fox, Morant, Kyrie Irving, Jalen Green); as a 0-100 "playoff" rating,
+   Curry, Gilgeous-Alexander and Brunson would sit in the bottom fifth although they still produce far more in
+   playoff games. Playoff *level* (what he produces in playoff games) keeps the stars on top and moves players a
+   little: in Stage 2 now Jokić 4th -> 2nd, Mitchell 18th -> 25th, Harden 42nd -> 47th, Anunoby 128th -> 117th, bigs
+   such as Kornet, Lively, Claxton and Hartenstein rise, Garland, Fox, Beal and Naz Reid fall.
+2. **The engine reproduces only one real effect.** Group effects per style step, Game Score per 36, engine / real:
+   ball use -0.41 / -0.63 (right); offensive rebounding +0.15 / -0.47, three-point share +0.08 / -0.38, passing
+   -0.06 / +0.17 (wrong direction); free-throw drawing +0.03 / -0.31 (missing). A rating fitted to the engine now
+   would build those wrong directions in (crashing bigs up, passers and shooters down).
+
+**Proposal:** first give Stage 2's playoffs rules for the effects it misses, each sized to the real data and checked
+the same way (offensive rebounding harder against playoff box-outs, tougher closeouts on three-point-heavy shooters,
+the assisted-share cut moved off creators who pass, and the finishing side of the free-throw drawers' drop); then
+fit the rating to the engine. On the card: "Playoff" as the playoff level (his production in playoff games, so stars
+stay on top), with the share of his game he keeps shown beside it; the AI's playoff value follows the level.
 
 ## Resume state
 
