@@ -398,16 +398,22 @@
     return rows.sort((a, b) => b.date.localeCompare(a.date) || b.order - a.order).map((row) => row.entry);
   }
 
+  // Home's own filter (League > Storylines keeps its own): the buttons sit under the heading (user, 2026-12-07).
+  const homeStories = {filter: "all"};
   function stories(st, mine) {
     const today = String(st?.home?.save?.current_date || "");
     // Its newest step: what counts as news about it, and where it sits in the list.
     const latest = (entry) => entry.steps.filter((step) => step.type !== "due").at(-1) || entry.steps.at(-1);
     const dated = (entry) => entry.steps.map((step) => step.date).filter((date) => date && (!today || date <= today)).sort().at(-1) || "";
     const all = newestFirst(st, "stories", storylines(st, mine), (entry) => entry.key, dated);
-    // Home shows the newest half (user, 2026-12-05: half as long); League > Storylines keeps them all.
-    const list = all.slice(0, Math.ceil(all.length / 2));
-    if (!list.length) return "";
-    return `<section class="front-block front-stories"><h2><button type="button" data-front-go="storylines">Storylines</button></h2>
+    const inFilter = (entry, id) => id === "all" || (id === "mine" ? entry.mine : entry.family === id);
+    // Home shows the newest half (user, 2026-12-05: half as long); League > Storylines keeps them all. The section is
+    // there even when there is nothing to tell yet (user, 2026-12-07).
+    const list = all.filter((entry) => inFilter(entry, homeStories.filter)).slice(0, Math.max(1, Math.ceil(all.length / 2)));
+    const chips = `<div class="front-story-filters" role="group" aria-label="Kind of storyline">${FAMILIES.map(([id, label]) => `<button type="button" data-front-filter="${id}" aria-pressed="${id === homeStories.filter}">${label}</button>`).join("")}</div>`;
+    if (!list.length) return `<section class="front-block front-stories"><h2><button type="button" data-front-go="storylines">Storylines</button></h2>${chips}
+      <p class="front-none">${all.length ? "Nothing of this kind right now." : "Nothing yet. Storylines start once the season gets going."}</p></section>`;
+    return `<section class="front-block front-stories"><h2><button type="button" data-front-go="storylines">Storylines</button></h2>${chips}
       <div class="front-storylist">${list.map((entry) => {
         const steps = entry.steps.slice(-3).map((step, index, shown) => `<span class="${index === shown.length - 1 ? "is-latest" : ""}"><time>${step.date ? esc(shortDate(step.date) + (today && step.date.slice(0, 4) !== today.slice(0, 4) ? ` ${step.date.slice(0, 4)}` : "")) : "Now"}</time><span>${esc(step.text)}${step.until && step.until >= today && index === shown.length - 1 ? `, decision by ${esc(shortDate(step.until))}` : ""}</span></span>`).join("");
         const action = `data-front-story="${esc(entry.key)}" data-story-news="${esc(`${latest(entry).type}|${latest(entry).date}`)}"`;
@@ -421,7 +427,7 @@
   // ---------- League > Storylines: every storyline on the left; the one you pick on the right with its whole
   // history, step by step (user, 2026-11-26: "it is fun to follow a narrative and see its conclusion").
   const board = {filter: "all", key: ""};
-  const FAMILIES = [["all", "All"], ["mine", "Your team"], ["trade", "Trades"], ["staff", "Coaches"], ["streak", "Streaks"], ["injury", "Injuries"], ["award", "Awards"], ["room", "Your room"]];
+  const FAMILIES = [["all", "All"], ["mine", "Your team"], ["trade", "Trades"], ["staff", "Staff"], ["room", "Morale"], ["injury", "Injuries"], ["streak", "Streaks"], ["award", "Awards"]];
   function storiesPage() {
     const st = app();
     if (!st?.home?.save) return "";
@@ -523,11 +529,20 @@
   // While a sim plays, each of your games arrives with its player lines (simulation_progress.py), and Last game moves
   // to it: the same box score, changing places the same way (home-motion.js), not a list of results (user, 2026-12-04).
   const live = {id: "", game: null};
+  // Your team is always the top table, win or lose, home or away (user, 2026-12-07).
+  function teams(data, mine) {
+    const pair = [abbrevOf(data.away_team), abbrevOf(data.home_team)];
+    return pair[1] === mine ? pair.reverse() : pair;
+  }
+  // Before your first game the section is there, empty (user, 2026-12-07).
+  function noGameYet() {
+    return `<section class="front-block front-box is-empty" data-front-boxid=""><h2><span>Last game</span></h2><p class="front-none">No games yet.</p></section>`;
+  }
   function boxSection(data, last, mine, open = true) {
     const heading = `<h2><button type="button"${open ? ` data-front-box="${esc(last.game_id)}"` : ""}>Last game</button> <small>${esc(shortDate(last.date))}${data && Number(data.overtime_periods) ? " · OT" : ""}</small></h2>`;
     box.shown = data;
     return `<section class="front-block front-box" data-front-boxid="${esc(last.game_id)}">${heading}
-      <div class="front-box-teams">${boxTeam(data, abbrevOf(data.away_team), mine)}${boxTeam(data, abbrevOf(data.home_team), mine)}</div></section>`;
+      <div class="front-box-teams">${teams(data, mine).map((abbrev) => boxTeam(data, abbrev, mine)).join("")}</div></section>`;
   }
   // Returns whether the page now shows the game, so the sim can leave it up long enough to be read.
   function liveGame(event) {
@@ -549,7 +564,7 @@
     // The loaded games are the ones from before the sim until it ends: what has been played since comes first.
     if (st?.simulationRunning && live.game && live.id === st.simulationId) return boxSection(live.game.data, live.game.last, mine, false);
     const last = (st?.data?.statusDashboard?.last_games || [])[0];
-    if (!last?.game_id) return "";
+    if (!last?.game_id) return noGameYet();
     let data = box.key === gameKey(st) ? box.data : null;
     let game = last;
     // A new game's box score takes a moment: the one before stays up until it arrives, then the two change places.
@@ -572,6 +587,47 @@
     return `<section class="front-block front-table"><h2><button type="button" data-front-go="standings">${esc(me?.conference || "Standings")}</button></h2>
       <div class="front-list front-standings" style="--front-count:${group.length}">${group.map((row) => `<div class="front-standing${row.abbrev === mine ? " is-mine" : ""}${row.seed === 6 || row.seed === 10 ? " is-cut" : ""}">
         <i>${row.seed}</i>${logoImg(row.abbrev)}<b>${esc(row.abbrev)}</b><span>${row.wins}–${row.losses}</span><em>${row.behind ? row.behind.toFixed(1).replace(/\.0$/, "") : "–"}</em></div>`).join("")}</div></section>`;
+  }
+
+  // ---------- A small calendar of your month under the table (user, 2026-12-07: the calendar on this page, shrunk).
+  // Days with a game show the opponent's logo; played games are marked won or lost and open their box score.
+  const calendar = {key: "", asking: false};
+  function monthOf(st) { return String(st?.home?.save?.current_date || "").slice(0, 7); }
+  function miniCalendar(st, mine) {
+    const month = monthOf(st);
+    const cells = call("monthCalendarCells", month) || [];
+    if (!cells.length) return "";
+    const today = String(st.home.save.current_date || "").slice(0, 10);
+    const games = (st.data?.dashboardCalendar?.games || []).filter((game) => [game.home, game.home_team, game.away, game.away_team].map(abbrevOf).includes(mine));
+    const title = new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-US", {month: "long", timeZone: "UTC"});
+    const day = (cell) => {
+      if (!cell.date) return `<span class="front-cal-day is-blank"></span>`;
+      const game = games.find((g) => String(g.date || "").slice(0, 10) === cell.date);
+      const home = game && abbrevOf(game.home || game.home_team), away = game && abbrevOf(game.away || game.away_team);
+      const rival = game ? (home === mine ? away : home) : "";
+      const result = game ? (game.result || call("resultForTeam", game, mine) || "") : "";
+      const cls = `front-cal-day${cell.date === today ? " is-today" : ""}${cell.date < today ? " is-past" : ""}${result === "W" ? " is-win" : result === "L" ? " is-loss" : ""}${game ? " has-game" : ""}`;
+      const id = game && (game.game_id || game.id);
+      const inner = `<small>${Number(cell.date.slice(-2))}</small>${rival ? logoImg(rival) : ""}`;
+      return id && (result || cell.date < today)
+        ? `<button type="button" class="${cls}" data-front-box="${esc(id)}" title="${esc(`${home === mine ? "vs" : "at"} ${rival}${result ? ` · ${result}` : ""}`)}">${inner}</button>`
+        : `<span class="${cls}"${rival ? ` title="${esc(`${home === mine ? "vs" : "at"} ${rival}`)}"` : ""}>${inner}</span>`;
+    };
+    return `<section class="front-block front-cal"><h2><button type="button" data-front-go="schedule">${esc(title)}</button></h2>
+      <div class="front-cal-grid">${["M", "T", "W", "T", "F", "S", "S"].map((d) => `<i>${d}</i>`).join("")}${cells.map(day).join("")}</div></section>`;
+  }
+  function refreshCalendar() {
+    const st = app();
+    if (!st?.home?.save || st.simulationRunning || calendar.asking || typeof document === "undefined" || !document.querySelector(".front-cal")) return;
+    const month = monthOf(st);
+    const have = st.data?.dashboardCalendar || {};
+    const key = `${st.currentSave || ""}|${month}`;
+    if (!month || calendar.key === key || (have.from_date && have.from_date <= `${month}-01` && have.through_date >= `${month}-28`)) return;
+    calendar.key = key; calendar.asking = true;
+    Promise.resolve(call("loadDashboardCalendar", call("userTeam"))).then(() => {
+      const front = document.querySelector(".season-front-panel");
+      if (front && !app()?.simulationRunning) front.innerHTML = markup();
+    }).catch(() => { calendar.key = ""; }).finally(() => { calendar.asking = false; });
   }
 
   // The games ahead (shown where there is no table yet).
@@ -598,10 +654,9 @@
     // middle column then lists the games ahead, or is left out.
     const summer = offseason(st);
     const middle = summer ? moves(st) : standings(league, mine) || comingUp(st, league);
-    const played = !summer && boxScore(st, mine);
-    const cols = (played
-      ? [played, stories(st, mine), standings(league, mine) || comingUp(st, league)]
-      : [stories(st, mine), middle, summer ? eligible(st) + comingUp(st, league) : ""]).filter(Boolean);
+    const cols = (!summer
+      ? [boxScore(st, mine), stories(st, mine), (standings(league, mine) || comingUp(st, league)) + miniCalendar(st, mine)]
+      : [stories(st, mine), middle, eligible(st) + comingUp(st, league)]).filter(Boolean);
     return `<div class="front${summer ? " is-summer" : ""}">
       ${hero(st, league, mine)}
       <div class="front-cols" data-front-cols="${cols.length}">${cols.map((col) => `<div class="front-col">${col}</div>`).join("")}</div>
@@ -684,6 +739,13 @@
     });
     document.addEventListener("click", (event) => {
       const hit = (name) => event.target.closest?.(`.front [${name}], .stories [${name}]`);
+      const homeFilter = hit("data-front-filter");
+      if (homeFilter) {
+        homeStories.filter = homeFilter.dataset.frontFilter;
+        const st = app(), section = document.querySelector(".season-front-panel .front-stories");
+        if (st?.home?.save && section) section.outerHTML = stories(st, abbrevOf(st.home.save.user_team?.abbrev || call("userTeam") || ""));
+        return;
+      }
       const filter = hit("data-story-filter");
       if (filter) { board.filter = filter.dataset.storyFilter; board.key = ""; paintStories(); return; }
       const row = hit("data-story-key");
@@ -710,7 +772,7 @@
       else if (go) globalThis.CardPages?.go?.(go.dataset.frontGo);
     });
     let frame = 0;
-    const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { refreshMarket(); refreshBox(); refreshRatings(); }); });
+    const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { refreshMarket(); refreshBox(); refreshRatings(); refreshCalendar(); }); });
     const start = () => watch.observe(document.body, {childList: true, subtree: true});
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
