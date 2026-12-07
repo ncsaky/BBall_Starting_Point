@@ -1,6 +1,6 @@
 # PLAYOFF-TRANSLATE: playoff translatability from the playoff engine, and a "performing under pressure" rating
 
-Progress: 3/6 - every 2025-26 game played both ways with 8 seeds on Azure (four pieces); research on pressure running
+Progress: 4/6 - measured: today's playoff engine has no player-by-player translatability; next step is real-data evidence for playstyle effects
 
 Owner: Claude (TEAM-FIT session, branch `claude/interesting-leakey-1cc19d`). User 2026-12-07.
 
@@ -34,6 +34,35 @@ otherwise; the two scorecards are regular-season measures.
 4. Check the measure: split-half stability, size against the league, examples (Harden, Brunson, Anunoby, Mitchell).
 5. Report to the user: the table, and how it would replace the card's playoff rating and the AI's playoff value.
 6. After approval: wire it in; then the pressure-rating design.
+
+## Step 3 result: today's playoff engine treats every player the same (2026-12-07)
+
+Every 2025-26 schedule game (1,230) played in Stage 2 under regular-season and under playoff rules, same seed, 8 seeds,
+today's rosters (`scripts/research/s2_player_playoff_change.py`, four Azure pieces; `s2_player_playoff_report.py`).
+League-wide the playoff version behaves as designed: points -4%, true shooting -1.0, fouls +10%, assists -10%.
+
+Per player (410 players with 4,000+ minutes each way):
+
+- Game Score per 36 falls by about 1 (median -0.98), a little more for higher-output players (expected change
+  -0.38 - 0.044 x regular level).
+- **What is left after that does not repeat:** the odd seeds against the even seeds correlate at **0.00**. The spread
+  (10th to 90th percentile -0.69 to +0.61) is luck. By part: points +0.05, assists -0.01, free throws +0.12,
+  shots -0.03, turnovers +0.09, rim attempts +0.10, true shooting -0.09; only personal fouls repeat a little (+0.28).
+- Harden 145th of 410 (-0.17 beyond expected), Brunson 148th, Anunoby 263rd, Mitchell 167th: all noise.
+
+Why: the playoff rules (`stage2/playoffs.py` SHIFTS) are the same for everyone and move each player in proportion:
+a shot-making shift on every shot, fewer fast breaks, more non-shooting fouls, a lower assisted share. Nothing in them
+depends on a player's skills, so a player's style cannot make him translate better or worse. **There is nothing to
+measure yet.** The card's "playoff" rating therefore matches nothing the default engine does.
+
+**Next (proposal):** find out from real data whether *kinds* of players change differently in the playoffs (group
+effects, which are far more reliable than one player's record): jump shooters against rim attackers, high free-throw
+drawers, heavy passers, players who score off assists or in transition, size and physicality. Data: 13 seasons of
+playoff and regular-season box totals (`data/research/player_playoff_stats.json`), plus play types and shot zones for
+2025-26. Test each effect out of sample. Where a real one exists, give Stage 2's playoff game a matching skill-dependent
+rule (playoff games only; regular season unchanged), then measure each player's translatability again; that number
+becomes the card's playoff rating and the AI's playoff value. Until then, the card's playoff rating could be hidden or
+labelled as an estimate.
 
 ## Resume state
 
