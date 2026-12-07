@@ -309,6 +309,13 @@ def archive_save_history(save_path: str | Path, save: dict[str, Any], revision: 
         connection.execute("DELETE FROM history_commits WHERE revision>=?", (revision,))
         connection.execute("DELETE FROM history_tombstones WHERE revision>=?", (revision,))
         purged = _purge_published_tombstones(connection, published)
+        # A save loaded with its history (load_save(include_history=True): the social feed, audits, exports) carries
+        # archived development events back in its hot list. They are already in development_trait_totals, so only
+        # events that were never archived add to the totals below (TALENT-FLOW-1202: each social-feed write re-added
+        # every archived event, doubling players' development).
+        already_archived = _archived_record_ids(connection, "development_events",
+                                                [record_id("development_events", row)
+                                                 for row in moved.get("development_events", [])], revision)
         for kind, rows in moved.items():
             for row in rows:
                 connection.execute("""
@@ -337,7 +344,8 @@ def archive_save_history(save_path: str | Path, save: dict[str, Any], revision: 
     for kind, rows in retained.items():
         save[kind] = rows
     materialize_game_summaries(save, moved.get("game_results", []), moved.get("team_game_logs", []))
-    materialize_development_totals(save, moved.get("development_events", []))
+    materialize_development_totals(save, [row for row in moved.get("development_events", [])
+                                          if record_id("development_events", row) not in already_archived])
     save["history_store"] = {
         "version": HISTORY_VERSION, "path": database.name, "revision": int(revision),
         "snapshot_id": snapshot_id, "archived_counts": archived_counts,
@@ -378,6 +386,17 @@ def materialize_game_summaries(save: dict[str, Any], rows: list[dict[str, Any]],
             ),
         }
     save["game_result_summaries"] = sorted(summaries.values(), key=lambda row: (str(row.get("date") or ""), str(row.get("game_id") or "")))
+
+
+def _archived_record_ids(connection: sqlite3.Connection, kind: str, ids: list[str], revision: int) -> set[str]:
+    """Which of these record ids an earlier revision already archived."""
+    found: set[str] = set()
+    for start in range(0, len(ids), 500):
+        chunk = ids[start:start + 500]
+        found.update(row[0] for row in connection.execute(
+            f"SELECT DISTINCT record_id FROM history_records WHERE kind=? AND revision<? AND record_id IN "
+            f"({','.join('?' * len(chunk))})", (kind, int(revision), *chunk)))
+    return found
 
 
 def materialize_development_totals(save: dict[str, Any], rows: list[dict[str, Any]]) -> None:

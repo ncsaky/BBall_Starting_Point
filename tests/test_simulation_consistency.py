@@ -190,7 +190,7 @@ class PickPresentationLookupTests(unittest.TestCase):
         first = swap_presentation(canonical, canonical["pick_obligations"][0])
         self.assertEqual(canonical, before)
         self.assertEqual(first["rights_holder_team_id"], "a")
-        self.assertIn("AAA receives", first["label"])
+        self.assertIn("AAA: best of AAA, BBB", first["label"])
         canonical["pick_obligations"][0]["current_rights_holder_team_id"] = "c"
         second = swap_presentation(canonical, canonical["pick_obligations"][0])
         self.assertEqual(second["rights_holder_team_id"], "c")

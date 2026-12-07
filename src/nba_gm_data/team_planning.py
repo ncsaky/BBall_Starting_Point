@@ -38,7 +38,8 @@ HYSTERESIS_TREND = 0.3
 CONTEND_LINE_RANK = 4
 CONTEND_GAP_FREE = 1.0
 CONTEND_GAP_FULL = 6.0
-# AI-TRADES-SENSE: a team that just went deep keeps its window. The season review had Cleveland labelled "exiting" on
+# AI-TRADES-SENSE (label part removed 2026-12-02, RATINGS-PLAYTEST-1202; DEEP_RUN_ROUNDS still sets the trade-tax floor):
+# a team that just went deep kept its window. The season review had Cleveland labelled "exiting" on
 # July 1, right after winning the title, and trading Evan Mobley for tax savings. Real champions and conference
 # finalists with their core under contract run it back (the user: "after a team wins a championship its kind of
 # atypical to move such a big piece"). So until the new season's record speaks (RECORD_GUARD_GAMES), a team that won
@@ -46,7 +47,6 @@ CONTEND_GAP_FULL = 6.0
 # contender ("peak"), unless its core is truly aging: a trend at or below DEEP_RUN_AGING_TREND (about a top five
 # averaging 33 years old).
 DEEP_RUN_ROUNDS = 2
-DEEP_RUN_AGING_TREND = -2.0
 DEEP_RUN_CORE_OVERLAP = 0.5
 # TRADE-CORE: winning even one playoff series is a playoff run. It does not change the team's window label, but until
 # the new season's record speaks the team does not sell one of its best players cheaply (trade_tax.contender_core_outgoing).
@@ -308,8 +308,6 @@ def window_assessments(canonical, states, valuations):
     ordered = sorted((r['strength'] for r in rows.values()), reverse=True)
     contend_line = ordered[min(CONTEND_LINE_RANK, len(ordered)) - 1]
     n_teams = len(rows)
-    today = str((canonical.get('meta') or {}).get('current_date') or '')
-    month = int(today[5:7]) if len(today) >= 7 and today[5:7].isdigit() else 0
 
     def classify(row, strength, trend):
         trial = dict(row, strength=strength, trend=trend, future_strength=strength + trend)
@@ -344,11 +342,12 @@ def window_assessments(canonical, states, valuations):
                 phase = 'exiting' if row['trend'] < -.5 else 'entering'
             elif standing[tid] > n_teams * 2 / 3 and phase in {'peak', 'entering'}:
                 phase = 'exiting' if row['trend'] < -.5 else 'rebuilding'
-        # Until the new season's record speaks: the summer after the Finals, then its first RECORD_GUARD_GAMES games.
-        new_season_quiet = 6 <= month <= 9 or not (fact and fact[3] >= RECORD_GUARD_GAMES)
-        if (phase != 'peak' and new_season_quiet and row['trend'] > DEEP_RUN_AGING_TREND
-                and latest_postseason_rounds(canonical, tid) >= DEEP_RUN_ROUNDS):
-            phase = 'peak'
+        # RATINGS-PLAYTEST-1202 (user, 2026-12-02: champions should not be held up as contenders by a special rule): the
+        # deep-run label guard (a team two rounds deep stayed "peak" until the new season's record spoke) is gone. Five
+        # hands-off Stage 2 seasons without it: every champion's label the next summer came from its own strength (four
+        # "peak", one 13th-ranked "entering"), none "exiting" or "rebuilding", and one top-five player traded in the year
+        # after a title (as with the guard). The title promise (title_commitment_end) and the price floor on a deep
+        # team's top three (trade_tax.contender_core_outgoing) still apply.
         gap = contend_line - row['strength']
         distance = 0.0 if phase == 'peak' else min(1.0, max(0.0, (gap - CONTEND_GAP_FREE) / (CONTEND_GAP_FULL - CONTEND_GAP_FREE)))
         row.update(window_phase=phase, league_rank=rank, contender_index=round(share*100, 3),
@@ -376,7 +375,9 @@ def core_commitment(canonical, team_id, player_id):
     if team_id in canonical.get('_human_team_ids', []):
         return False
     if franchise_icon_kept(canonical, team_id, player_id):
-        return True
+        # In the rare season its owner would hear a historic offer (owner_listens), searches may raise his name;
+        # the trade evaluation still demands that offer (transactions.evaluate_trade_for_team).
+        return not owner_listens(canonical, team_id, player_id)
     plan = canonical.get('team_plans', {}).get(team_id, {})
     today = str(canonical.get('meta', {}).get('current_date') or '')
     until = max(str(plan.get('commit_until') or ''), str(plan.get('title_commit_until') or ''))
@@ -388,23 +389,88 @@ def core_commitment(canonical, team_id, player_id):
 # owner loyalty to Steph Curry ... moving him without him demanding it would basically result in the city rioting."
 # An icon is franchise_ties' icon (10+ seasons with the team, or 8 as its star, or a homegrown star with 7) who has also
 # been a star there (an 18-points-a-game season): Dwight Powell's twelve Dallas seasons make him an icon on tenure
-# alone, and no owner refuses to move a backup center. He asks out only through a trade demand this season (the
-# game's existing demand, which states its reason in the news). The protection works through core_commitment, so
+# alone, and no owner refuses to move a backup center. He asks out through a trade demand this season (the game's
+# existing demand, which states its reason in the news) or a trade request on the mood ladder (league_moods.stage_cap
+# lets an icon reach it only for a serious reason: a badly losing team in his prime, or past his prime with no route
+# back to contention; TRADE-USER-FREEDOM, 2026-12-05, the request used to be invisible here). The protection works through core_commitment, so
 # trade searches, counter-offers and trade blocks leave him out, and the trade evaluation refuses any return for him
 # (franchise_icon_outgoing). The human team's own icons are the user's call.
 ICON_PROTECTION = True
 _ICON_MEMO: dict = {}
 
 
+# "Almost no way" beats "never" (user, 2026-12-06): "The Warriors will never want to move Curry; it's not that teams
+# will never try to acquire Curry, but realistic behaviour makes those attempts rare, extremely circumstantial, and
+# serious in terms of asset payment." So a protected player (a franchise icon here, a franchise cornerstone in
+# trade_stars) has a small seeded chance each season that his owner would hear a historic offer. The chance grows
+# when the stars align: the team has no route to contention, he is past 32, or he has complained in public. Real
+# cases are about one a decade (Dallas trading Doncic in 2025). LeBron James never (product rule 11). The price in
+# that season is trade_stars' historic offer, far above an ordinary star's.
+LISTEN_BASE = 0.005           # a season, for each protected player: a content star in his prime on a good team,
+                              # about one such season a decade across the league's twenty-odd protected players
+LISTEN_NO_ROUTE = 3.0         # the team's window reads rebuilding or middle, and he is LISTEN_PRIME_AGE or older
+LISTEN_PRIME_AGE = 28.0       # (a rebuilding team does not shop the young player it is rebuilding around)
+LISTEN_OLD_AGE = 32.0
+LISTEN_OLD = 3.0
+LISTEN_UNHAPPY = 3.0          # he has complained in public (the mood ladder's Unhappy)
+LISTEN_CAP = 0.15             # all three together: 13.5%
+LISTEN_NO_ROUTE_WINDOWS = frozenset({'rebuilding', 'middle'})
+
+
+def asked_out(canonical, player_id):
+    """He has asked for a trade this season (a trade demand, or the mood ladder's request)."""
+    source = (canonical.get('_trade_planning_save') or {}).get('franchise_icons')
+    return bool(source) and player_id in source['trade_demand_ids']
+
+
+def listen_chance(canonical, team_id, player):
+    """This season's chance that the owner would hear a historic offer for this protected player."""
+    from .transactions import goat_exception_player
+    source = (canonical.get('_trade_planning_save') or {}).get('franchise_icons') or {}
+    if not player or goat_exception_player(player) or not source.get('roll_seed'):
+        return 0.0
+    chance = LISTEN_BASE
+    age = float(player.get('display_age', player.get('age')) or 27.0)
+    window = ((canonical.get('team_plans') or {}).get(team_id) or {}).get('window_phase')
+    if window in LISTEN_NO_ROUTE_WINDOWS and age >= LISTEN_PRIME_AGE:
+        chance *= LISTEN_NO_ROUTE
+    if age >= LISTEN_OLD_AGE:
+        chance *= LISTEN_OLD
+    if player.get('id') in (source.get('unhappy_ids') or ()):
+        chance *= LISTEN_UNHAPPY
+    return min(LISTEN_CAP, chance)
+
+
+def owner_listens(canonical, team_id, player_id):
+    """True in the rare season this AI team's owner would hear a historic offer for the player (same answer all
+    season: a seeded roll on the save, the season, the team and the player)."""
+    source = (canonical.get('_trade_planning_save') or {}).get('franchise_icons') or {}
+    if not source.get('roll_seed') or not team_id or team_id in canonical.get('_human_team_ids', []):
+        return False
+    from .transactions import player_by_id
+    chance = listen_chance(canonical, team_id, player_by_id(canonical, player_id))
+    if chance <= 0.0:
+        return False
+    import hashlib
+    token = f"{source['roll_seed']}:{source['meta']['season']}:{team_id}:{player_id}:owner_listens"
+    roll = int.from_bytes(hashlib.sha256(token.encode()).digest()[:8], 'big') / 2 ** 64
+    return roll < chance
+
+
 def franchise_icon_source(save):
     """What franchise_icon_kept reads from the save, for the trade code's planning view (references, read-only)."""
     season = str((save.get('meta') or {}).get('season') or '')
     opened = f"{season[:4]}-07-01" if season[:4].isdigit() else ''
-    demands = sorted({pid for event in save.get('league_events') or []
-                      if event.get('kind') == 'trade_demand' and str(event.get('date') or '') >= opened
-                      for pid in event.get('player_ids') or []})
+    demands = {pid for event in save.get('league_events') or []
+               if event.get('kind') == 'trade_demand' and str(event.get('date') or '') >= opened
+               for pid in event.get('player_ids') or []}
+    ladder = ((save.get('player_people') or {}).get('ladder') or {})
+    demands = sorted(demands | {pid for pid, row in ladder.items() if (row or {}).get('stage') == 'wants_out'})
+    meta = save.get('meta') or {}
+    roll_seed = f"{meta.get('id')}:{meta.get('seed')}" if meta.get('id') or meta.get('seed') is not None else ''
     return {'franchise_ledger': save.get('franchise_ledger') or {}, 'incoming_rookies': save.get('incoming_rookies') or [],
-            'trade_demand_ids': demands, 'meta': {'season': season}}
+            'trade_demand_ids': demands, 'meta': {'season': season}, 'roll_seed': roll_seed,
+            'unhappy_ids': sorted(pid for pid, row in ladder.items() if (row or {}).get('stage') == 'unhappy')}
 
 
 def franchise_icon_kept(canonical, team_id, player_id):
@@ -428,6 +494,14 @@ def franchise_icon_kept(canonical, team_id, player_id):
             _ICON_MEMO.clear()
         _ICON_MEMO[key] = kept
     return kept
+
+
+def kept_icons_outgoing(canonical, team_id, assets):
+    """The kept franchise icons among the players this team would send."""
+    from .transactions import player_by_id
+    found = (player_by_id(canonical, a.get('id')) for a in assets or []
+             if a.get('kind') == 'player' and franchise_icon_kept(canonical, team_id, a.get('id')))
+    return [player for player in found if player]
 
 
 def franchise_icon_outgoing(canonical, team_id, assets):

@@ -11,9 +11,12 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable
+
+from . import leader_rule
 
 ROOT = Path(__file__).resolve().parents[2]
 REAL_SUMMARY_PATH = ROOT / "data/canonical/real_season_summary_2025_26.json"
@@ -443,10 +446,11 @@ def season_leaders(stats: dict[str, dict[str, Any]], names: dict[str, str], limi
 
 def recap_leaders_slide(ctx: dict[str, Any]) -> dict[str, Any]:
     names = {row["id"]: row.get("name") for row in ctx["active"].get("players", [])}
+    records = ctx["save"].get("team_records") or {}
     return {"key": "leaders", "title": "League leaders", "kicker": "Per game, regular season",
             "categories": season_leaders(ctx["save"].get("player_season_stats") or {}, names,
-                                         qualifies=lambda t: int(t.get("games") or 0) >= LEADER_MIN_GAMES),
-            "note": "Minimum 30 games."}
+                                         qualifies=lambda t: leader_rule.qualifies(t, leader_rule.team_games_for(ctx["save"], None, records))),
+            "note": f"{leader_rule.note(leader_rule.team_games_for(ctx['save'], None, records))}."}
 
 
 def team_stint_minutes(rows: list[dict[str, Any]]) -> dict[tuple[str, str], dict[str, Any]]:
@@ -1062,28 +1066,25 @@ def outlook_continuity_slide(ctx: dict[str, Any]) -> dict[str, Any]:
 
 
 # Last season's leaders: nine categories in a 3 x 3 grid, and every qualifying player for "View all" (playtest
-# 2026-11-22). Leaders need 30 games (softer than the awards' 65); percentages also need attempts per game.
+# 2026-11-22). Who qualifies is the shared rule of leader_rule.py (a share of the team's games, makes for a percentage).
 OUTLOOK_LEADER_STATS = (("points", "Points"), ("rebounds", "Rebounds"), ("assists", "Assists"), ("steals", "Steals"),
                         ("blocks", "Blocks"), ("fg3m", "Threes made"), ("fg3_pct", "Three-point %"),
                         ("ft_pct", "Free-throw %"), ("minutes", "Minutes"))
-LEADER_MIN_GAMES = 30
-THREE_PCT_MIN_ATTEMPTS = 3.0     # three-point attempts per game
-FT_PCT_MIN_ATTEMPTS = 2.0        # free-throw attempts per game
 # The slides send a few more than a small screen shows; the page shows as many as its height holds.
 OUTLOOK_LEADER_ROWS = 7
 OUTLOOK_STORY_LIMIT = 15
 OUTLOOK_INJURY_LIMIT = 15
 
 
-def _leader_line(totals: dict[str, Any]) -> dict[str, Any]:
+def _leader_line(totals: dict[str, Any], team_games: int) -> dict[str, Any]:
     games = max(1, int(totals.get("games") or 0))
     line: dict[str, Any] = {key: round(float(totals.get(key) or 0.0) / games, 1)
                             for key in ("points", "rebounds", "assists", "steals", "blocks", "fg3m", "minutes")}
     fg3a, fta = float(totals.get("fg3a") or 0.0), float(totals.get("fta") or 0.0)
     line["fg3_pct"] = (round(100 * float(totals.get("fg3m") or 0) / fg3a, 1)
-                       if fg3a and fg3a / games >= THREE_PCT_MIN_ATTEMPTS else None)
+                       if fg3a and leader_rule.qualifies(totals, team_games, "fg3_pct") else None)
     line["ft_pct"] = (round(100 * float(totals.get("ftm") or 0) / fta, 1)
-                      if fta and fta / games >= FT_PCT_MIN_ATTEMPTS else None)
+                      if fta and leader_rule.qualifies(totals, team_games, "ft_pct") else None)
     line["games"] = int(totals.get("games") or 0)
     return line
 
@@ -1094,7 +1095,8 @@ def outlook_leaders_slide(ctx: dict[str, Any]) -> dict[str, Any]:
 
     active, last, teams = ctx["active"], ctx["last"], ctx["teams"]
     players = {row["id"]: row for row in active.get("players", [])}
-    qualifies = lambda t: int(t.get("games") or 0) >= LEADER_MIN_GAMES  # noqa: E731
+    team_games = leader_rule.team_games_for(ctx["save"], None, last["records"])
+    qualifies = lambda t: leader_rule.qualifies(t, team_games)  # noqa: E731
 
     def now(pid: str | None) -> dict[str, Any]:
         player = players.get(pid or "")
@@ -1110,7 +1112,7 @@ def outlook_leaders_slide(ctx: dict[str, Any]) -> dict[str, Any]:
             continue
         name = (players.get(pid) or {}).get("name") or totals.get("player_name") or totals.get("name")
         rows.append({"player_id": pid, "name": name, "team_abbrev": totals.get("team_abbrev") or totals.get("team"),
-                     "now": now(pid), **_leader_line(totals)})
+                     "now": now(pid), **_leader_line(totals, team_games)})
     categories = []
     for key, label in OUTLOOK_LEADER_STATS:
         ranked = sorted((row for row in rows if row.get(key) is not None), key=lambda row: (-row[key], str(row["name"])))
@@ -1141,7 +1143,7 @@ def _return_penalty(games: int) -> float:
 
 
 def outlook_your_team_slide(ctx: dict[str, Any]) -> dict[str, Any]:
-    from .save import (contract_salary_for_season, player_display_attribute_summary, player_salary_table,
+    from .save import (contract_salary_for_season, player_display_attribute_summary, player_option_table, player_salary_table,
                        starting_lineup_slots, team_cap_summary, team_identity_report, team_rotation_projection)
 
     active, save, user, teams = ctx["active"], ctx["save"], ctx["user"], ctx["teams"]
@@ -1184,12 +1186,13 @@ def outlook_your_team_slide(ctx: dict[str, Any]) -> dict[str, Any]:
     horizon = [f"{season_start + offset}-{str(season_start + offset + 1)[-2:]}" for offset in range(4)] if season_start else []
     roster_ids = [p["id"] for p in active.get("players", []) if p.get("team_id") == user]
     names = {p["id"]: p.get("name") for p in active.get("players", [])}
-    salary_rows = [{"id": pid, "name": names.get(pid), "salary_by_year": player_salary_table(active, pid)} for pid in roster_ids]
+    salary_rows = [{"id": pid, "name": names.get(pid), "salary_by_year": player_salary_table(active, pid),
+                    "option_by_year": player_option_table(active, pid)} for pid in roster_ids]
     cap_by_year = {}
     for season_label in horizon:
         summary = team_cap_summary(active, save, user, season_label)
         cap_by_year[season_label] = {key: summary.get(key) for key in ("salary_total_millions", "tax_line_millions", "hard_cap_millions",
-                                                                       "waived_salary_millions")}
+                                                                       "waived_salary_millions", "waived_items")}
     identity = team_identity_report(active, save).get(user) or {}
     labels = {"offense": "Offense", "defense": "Defense", "spacing": "Shooting", "creation": "Shot creation",
               "rim_pressure": "Rim pressure", "rebounding": "Rebounding", "athleticism": "Athleticism",
@@ -1325,7 +1328,7 @@ TRADE_REASON_WORDS = {
     "older_than_team_timeline": "Older than his team's timeline", "negative_contract_value": "Paid above his value",
     "upgradeable_expensive_rotation_slot": "Pricey for his role", "position_surplus": "Crowded position",
     "veteran_surplus_slot": "Veteran at a crowded spot", "health_risk_for_win_now_team": "Injury risk for a contender",
-    "blocked_prospect": "Blocked young player", "gm_listed": "Listed by his GM", "extension_talks_stalled": "Extension talks stalled",
+    "blocked_prospect": "Blocked young player", "gm_listed": "Listed by his GM", "extension_talks_stalled": "Wants out",
     "soft_market_listening": "Team is listening",
 }
 TRADE_CANDIDATE_MIN_OVERALL = 70.0
@@ -1420,18 +1423,9 @@ def outlook_storylines_slide(ctx: dict[str, Any]) -> dict[str, Any]:
                       "team": _team_ref(teams, team_id), "players": [_player_ref(active, pid) for _value, pid in best],
                       "stat": {"value": len(young[team_id]), "label": "players 23 and under"}})
     last_rows = _rank_by_record(_record_rows(active, ctx["last"]["records"]), teams)
-    hot = []
-    for row in last_rows[::-1][:10]:
-        confidence = (save.get("owner_confidence") or {}).get(row["team_id"])
-        value = confidence.get("overall") if isinstance(confidence, dict) else confidence
-        if value is not None:
-            hot.append((float(value), row))
-    if hot:
-        value, row = min(hot, key=lambda item: (item[0], item[1]["team_id"]))
-        coach = next((slot for slot in save.get("staff_slots") or [] if slot.get("team_id") == row["team_id"] and slot.get("slot") == "head_coach"), None)
-        if coach and value < 50:
-            items.append({"title": "Coach on the hot seat", "text": f"{coach.get('name')} ({_team_ref(teams, row['team_id'])['name']}) after a {row['wins']}-{row['losses']} season, with owner confidence at {value:.0f}.",
-                          "team": _team_ref(teams, row["team_id"]), "players": [], "stat": {"value": round(value), "label": "owner confidence", "tone": "bad"}})
+    hot_seat = hot_seat_story(ctx)
+    if hot_seat:
+        items.append(hot_seat)
     # Round 14: more stories so the slide fills its card: the title favourite, the biggest climber in the power
     # rankings, the rookie to watch and the veteran still going strong.
     power = ctx.get("power_rows") or []
@@ -1460,6 +1454,134 @@ def outlook_storylines_slide(ctx: dict[str, Any]) -> dict[str, Any]:
     return {"key": "storylines", "title": "Storylines", "kicker": "What to watch", "items": items[:OUTLOOK_STORY_LIMIT]}
 
 
+STAKES_CONTENDER_RANK = 10      # "a contender": among the first ten in the power rankings
+STAKES_CLOSING_RANK = 12
+STAKES_STARS = 45                # "a star": among the league's best 45 players by overall
+STAKES_OLD_CORE = 30            # a closing window needs its two best players this old on average
+
+
+def stakes_story(ctx: dict[str, Any], featured: set[str], stars: list[tuple[dict[str, Any], dict[str, Any]]]) -> dict[str, Any] | None:
+    """One storyline with something at stake, from facts the save holds (replaces 'Best record returns', round 5):
+    a star who changed teams between two top teams (they meet N times), a star whose contract ends after this season
+    on a team near the top of the power rankings, or a top team whose window the game's own plan calls closing. Prefers
+    a story about your team. None when the save supports none: the slide then carries one story fewer."""
+    from .save import contract_last_season
+    from .sim import espn_team_id_map
+
+    active, teams, save, season = ctx["active"], ctx["teams"], ctx["save"], ctx["season"]
+    power = {row["team"]["id"]: row["rank"] for row in ctx.get("power_rows") or []}
+    if not power:
+        return None
+    user = ctx.get("user")
+    contenders = {tid for tid, rank in power.items() if rank <= STAKES_CONTENDER_RANK}
+    players = {row["id"]: row for row in active.get("players", []) if row.get("team_id")}
+    refs: dict[str, dict[str, Any]] = {}
+
+    def ref(pid: str) -> dict[str, Any]:
+        if pid not in refs:
+            refs[pid] = _player_ref(active, pid)
+        return refs[pid]
+
+    def top_of(team_id: str, n: int) -> list[dict[str, Any]]:
+        mine = [ref(pid) for pid, row in players.items() if row.get("team_id") == team_id]
+        return sorted(mine, key=lambda r: (-float(r.get("overall") or 0), r["id"]))[:n]
+
+    league = sorted((ref(pid) for pid in players), key=lambda r: (-float(r.get("overall") or 0), r["id"]))
+    star_ids = {r["id"] for r in league[:STAKES_STARS]}
+    candidates: list[tuple[tuple, dict[str, Any]]] = []
+
+    # 1. A star on an expiring deal at a contender.
+    contracts = {row.get("player_id"): row for row in active.get("contracts", [])}
+    for team_id in contenders:
+        for star in top_of(team_id, 3):
+            contract = contracts.get(star["id"])
+            if star["id"] in featured or star["id"] not in star_ids or not contract or contract_last_season(contract) != season:
+                continue
+            name, team = star["name"], teams[team_id]["name"]
+            candidates.append(((team_id == user, 2, float(star.get("overall") or 0)), {
+                "title": "Contract year at the top", "team_id": team_id, "ref": star, "value": f"#{power[team_id]}", "label": "power ranking",
+                "text": f"{name} is in the last year of his contract, and the {team} open No. {power[team_id]} in the power rankings."}))
+
+    # 2. A star who left one top team for another: they meet this season.
+    stints: dict[str, tuple[float, str]] = {}
+    for stint in ctx["last"].get("stints") or []:
+        pid, minutes = stint.get("player_id"), float(stint.get("minutes") or 0)
+        if pid and stint.get("team_id") and minutes > stints.get(pid, (0.0, ""))[0]:
+            stints[pid] = (minutes, stint["team_id"])
+    espn = {espn_id: team["id"] for espn_id, team in espn_team_id_map(active).items()} if active.get("teams") else {}
+    meetings: dict[frozenset, list[str]] = {}
+    for game in ((save.get("season_schedules") or {}).get(season) or {}).get("games") or []:
+        if game.get("phase") not in {None, "regular"}:
+            continue
+        pair = frozenset({espn.get(str(game.get("homeTeamId"))), espn.get(str(game.get("awayTeamId")))})
+        if len(pair) == 2 and None not in pair:
+            meetings.setdefault(pair, []).append(str(game.get("gameDate") or "")[:10])
+    for star, team in stars:
+        old = stints.get(star["id"], (0.0, ""))[1]
+        new = team.get("id")
+        if (star["id"] in featured or star["id"] not in star_ids or not old or old == new or old not in contenders or new not in contenders
+                or star["id"] not in {r["id"] for r in top_of(new, 3)}):
+            continue   # a core piece of the team he joined, not a depth signing
+        dates = sorted(day for day in meetings.get(frozenset({old, new}), []) if day)
+        if not dates:
+            continue
+        first = date.fromisoformat(dates[0])
+        times = {1: "once", 2: "twice"}.get(len(dates), f"{len(dates)} times")
+        candidates.append(((new == user or old == user, 3, float(star.get("overall") or 0)), {
+            "title": "A star meets his old team", "team_id": new, "ref": star, "value": len(dates), "label": "meetings",
+            "text": f"{star['name']} left the {teams[old]['name']} for the {teams[new]['name']}. Both open in the top {STAKES_CONTENDER_RANK}, "
+                    f"and they meet {times}, first on {first:%b} {first.day}."}))
+
+    # 3. A top team whose window the game's own plan calls closing.
+    plans = save.get("team_plans") or {}
+    for team_id, rank in power.items():
+        if rank > STAKES_CLOSING_RANK or (plans.get(team_id) or {}).get("window_phase") != "exiting":
+            continue
+        core = [r for r in top_of(team_id, 3) if r["id"] not in featured][:2]
+        if len(core) < 2:
+            continue
+        ages = [int(float((players.get(r["id"]) or {}).get("age") or 0)) for r in core]
+        if sum(ages) / 2 < STAKES_OLD_CORE:
+            continue
+        candidates.append(((team_id == user, 1, -rank), {
+            "title": "A window closing", "team_id": team_id, "ref": core[0], "value": f"#{rank}", "label": "power ranking",
+            "text": f"The {teams[team_id]['name']} open No. {rank} in the power rankings, but time is short: "
+                    f"{core[0]['name']} is {ages[0]} and {core[1]['name']} is {ages[1]}."}))
+
+    if not candidates:
+        return None
+    return max(candidates, key=lambda item: item[0])[1]
+
+
+def hot_seat_story(ctx: dict[str, Any]) -> dict[str, Any] | None:
+    """The computer team's head coach in the most trouble: kept on after last season's review (coach_review) found his
+    team far short of what its roster was expected to do. A coach who cannot be fired for it (a franchise legend, a
+    reigning champion) is not on the hot seat. Nothing in a new career: there is no review yet."""
+    from .coach_review import HOT_SEAT_GAP, coach_standing, head_coach_firing_chance
+    from .save import human_controlled_team_ids
+    from .staff import current_staff_slot
+    from .staff_lifecycle import staff_person_id
+
+    save, teams = ctx["save"], ctx["teams"]
+    humans = human_controlled_team_ids(save)
+    reviews = (save.get("staff_season_review") or {}).get(previous_season_label(ctx["season"])) or {}
+    for team_id, review in sorted(reviews.items(), key=lambda item: (float(item[1]["gap"]), item[0])):
+        gap = float(review["gap"])
+        if gap > HOT_SEAT_GAP:
+            break
+        coach = current_staff_slot(save, team_id, "head_coach")
+        if team_id in humans or team_id not in teams or not coach or staff_person_id(coach) != review.get("coach_id"):
+            continue   # your own coach is your call; a coach already replaced is gone
+        if not head_coach_firing_chance(gap, offseason=False, standing=coach_standing(save, coach)):
+            continue
+        return {"title": "Coach on the hot seat",
+                "text": f"{coach.get('name')} ({_team_ref(teams, team_id)['name']}) went {review['wins']}-{review['losses']}, "
+                        f"{abs(gap):.0f} wins short of what the roster was expected to do.",
+                "team": _team_ref(teams, team_id), "players": [],
+                "stat": {"value": f"{gap:.0f}", "label": "wins vs expected", "tone": "bad"}}
+    return None
+
+
 def _more_storylines(ctx: dict[str, Any], told: list[dict[str, Any]], stars: list[tuple[dict[str, Any], dict[str, Any]]],
                      last_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Further stories that fill the slide (playtest 2026-11-24): other big moves, team turnover, the biggest faller,
@@ -1483,16 +1605,16 @@ def _more_storylines(ctx: dict[str, Any], told: list[dict[str, Any]], stars: lis
 
     rostered = [p for p in active.get("players", []) if p.get("team_id")]
     scorers = sorted(((pid, totals) for pid, totals in ctx["last"]["totals"].items()
-                      if pid in players and players[pid].get("team_id") and int(totals.get("games") or 0) >= LEADER_MIN_GAMES),
+                      if pid in players and players[pid].get("team_id")
+                      and leader_rule.qualifies(totals, leader_rule.team_games_for(ctx["save"], None, ctx["last"]["records"]))),
                      key=lambda item: (-_per_game(item[1], "points"), item[0]))
     if scorers:
         pid, totals = scorers[0]
         ref, points = _player_ref(active, pid), _per_game(totals, "points")
         add("Scoring champion", f"{ref['name']} led last season at {points} points a game.", ref.get("team_id"), ref, points, "points a game")
-    if last_rows:
-        row = last_rows[0]
-        add("Best record returns", f"{_team_ref(teams, row['team_id'])['name']} went {row['wins']}-{row['losses']} last season.",
-            row["team_id"], None, row["wins"], "wins last season")
+    stakes = stakes_story(ctx, featured, stars)
+    if stakes:
+        add(stakes["title"], stakes["text"], stakes["team_id"], stakes["ref"], stakes["value"], stakes["label"])
     young = best_of([p for p in rostered if float(p.get("age") or 99) <= 21])
     if young:
         add("Young star", f"{young['name']} is the best player aged 21 or younger.", young.get("team_id"), young, young.get("overall"), "rating")

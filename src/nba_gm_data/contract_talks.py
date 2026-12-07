@@ -68,6 +68,7 @@ MINUTES_LIMITS = {"min": 10, "max": 36, "step": 2}
 HAPPY_MARGIN = 0.02
 HAPPY_PATIENCE = 55.0
 WAITS_TEXT = "The most an extension may pay him is well below what he can get next summer, so he waits for free agency."
+ASKED_OUT_TEXT = "He has asked to be traded. He will not sign a new deal with you."   # PLAYERS-AS-PEOPLE
 MINIMUM_AAV = 1.8
 CALL_WEAK_LEVERAGE = 0.45       # waiting for his call: under this leverage he calls first
 SILENCE_COST = 1.0              # contract satisfaction per week of waiting (1.5 when loyalty or role matters to him)
@@ -282,8 +283,27 @@ def talks_key(team_id: str, player_id: str) -> str:
     return f"{team_id}|{player_id}"
 
 
+def _asked_out(save: dict[str, Any], player_id: str) -> bool:
+    from .player_people import asked_to_leave
+    return asked_to_leave(save, player_id)
+
+
+def _place_patience(save: dict[str, Any], team_id: str) -> float:
+    from .team_place import patience_points
+    return patience_points(save, team_id)
+
+
+def _starting_level(save: dict[str, Any], team_id: str) -> int:
+    """Where an agency relationship the team has not built yet stands: a step lower for a team with a bad name as a
+    place to play (team_place; PLAYERS-AS-PEOPLE slice 6)."""
+    from .team_place import bad_name
+    return -1 if bad_name(save, team_id) else 0
+
+
 def relationship_level(save: dict[str, Any], team_id: str, agency_id: str) -> int:
-    row = ((save.get(BOOK_KEY) or {}).get("agencies") or {}).get(str(team_id), {}).get(agency_id) or {}
+    row = ((save.get(BOOK_KEY) or {}).get("agencies") or {}).get(str(team_id), {}).get(agency_id)
+    if row is None:
+        return _starting_level(save, team_id)
     return int(_clamp(int(row.get("level") or 0), -1, 1))
 
 
@@ -296,7 +316,7 @@ def relationship_broken(save: dict[str, Any], team_id: str, agency_id: str, toda
 
 def _move_relationship(save: dict[str, Any], team_id: str, agency_id: str, step: int, today: str, why: str) -> None:
     rows = book(save)["agencies"].setdefault(str(team_id), {})
-    row = rows.setdefault(agency_id, {"level": 0, "history": []})
+    row = rows.setdefault(agency_id, {"level": _starting_level(save, team_id), "history": []})
     if step > 0 and relationship_broken(save, team_id, agency_id, today):
         step = 0                                      # a broken relationship cannot improve until it lapses
     row["level"] = int(_clamp(int(row.get("level") or 0) + step, -1, 1))
@@ -396,22 +416,34 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
     injury_days = float((health or {}).get("days_left") or (health or {}).get("expected_days_remaining") or 0.0) if injured else 0.0
     deadline = str(candidate.get("extension_deadline") or season_end_date(today))
     lev = 0.5
+    notes: list[list[Any]] = []   # what pushed it: [text, +1 when it helps him, -1 when it helps you]
     if suitors:
-        lev += 0.2 * _clamp((suitors[0]["fit"] - 55.0) / 30.0, 0.0, 1.0) - 0.1
-    lev += min(0.15, 0.05 * len(asked))
+        step = 0.2 * _clamp((suitors[0]["fit"] - 55.0) / 30.0, 0.0, 1.0) - 0.1
+        lev += step
+        notes.append([f"{suitors[0]['team']} would be a strong landing spot" if step > 0 else "No team is a great fit for him", 1 if step > 0 else -1])
+    if asked:
+        lev += min(0.15, 0.05 * len(asked))
+        notes.append([f"{len(asked)} {'team has' if len(asked) == 1 else 'teams have'} asked about him in trades", 1])
     if replacement is not None:
         diff = float((valuations.get(str(replacement.get("id"))) or {}).get("on_court_value") or 0.0) - mine
-        lev += -0.10 if diff >= -3 else -0.05 if diff >= -8 else 0.05
+        step = -0.10 if diff >= -3 else -0.05 if diff >= -8 else 0.05
+        notes.append([f"{replacement.get('name')} can fill his spot" if step < 0 else "Nobody on your roster replaces him", 1 if step > 0 else -1])
     else:
-        lev += 0.05
+        step = 0.05
+        notes.append(["Nobody on your roster replaces him", 1])
+    lev += step
     if age >= 31:
         lev -= min(0.15, 0.04 * (age - 30))
+        notes.append([f"Age {int(age)}: fewer teams will pay him", -1])
     elif age <= 25:
         lev += 0.05
+        notes.append([f"Age {int(age)}: teams want him long term", 1])
     if injured:
         lev -= 0.15 if injury_days > 30 else 0.10
+        notes.append(["He is injured", -1])
     if (_day(deadline) - _day(today)).days <= 7:
         lev -= 0.05
+        notes.append(["His deadline is close", -1])
     lev = round(_clamp(lev, 0.05, 0.95), 3)
 
     def face(p: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -441,16 +473,18 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
         "headshot": player.get("headshot_url") or "", "age": age, "ask": ask,
         "market": float(candidate.get("extension_market_millions") or 0.0) or ask,
         "waits_for_free_agency": bool(candidate.get("waits_for_free_agency")),
+        "asked_out": _asked_out(save, player_id),
         "salary_now": salary_now, "years_left": years_left, "priorities": priorities,
         "preferred_years": preferred, "safe_years": int(candidate.get("safe_years") or 0), "cba_years": cba_years,
         "retire_years": int(retire_years), "max_aav_by_path": candidate.get("max_aav_by_path") or {},
         "factors": candidate.get("terms_factors") or {}, "deadline": deadline, "start_season": candidate.get("start_season"),
         "eligible": bool(candidate.get("eligible")), "eligibility_reason": candidate.get("eligibility_reason"),
         "extension_kind": candidate.get("extension_kind") or "veteran",
-        "security_pct": float(security_penalty(candidate, False)), "pull_score": pull, "leverage": lev,
+        "security_pct": float(security_penalty(candidate, False)), "pull_score": pull, "leverage": lev, "leverage_notes": notes,
         "coach_minutes": coach, "played_mpg": played_mpg, "season_minutes": float(stats.get("minutes") or 0.0),
         "season_games": games, "top_five": top_five, "morale": morale, "agency": agency,
         "relationship": relationship_level(save, team_id, agency["id"]),
+        "place_patience": _place_patience(save, team_id),
         "relationship_broken": relationship_broken(save, team_id, agency["id"], today),
         "fuse": float(((save.get(BOOK_KEY) or {}).get("fuse") or {}).get(player_id) or 0.0),
         "seed": int((save.get("meta") or {}).get("seed") or 1), "injury_id": (health or {}).get("current_injury_id") if injured else None,
@@ -598,7 +632,8 @@ def new_record(facts: dict[str, Any], today: str, attempt: int) -> dict[str, Any
                 + (float(morale.get("contract_satisfaction", 55.0)) - 55.0) * 0.3
                 + (float(morale.get("role_satisfaction", 55.0)) - 55.0) * 0.2
                 + (BROKEN_PATIENCE if broken else RELATIONSHIP_PATIENCE.get(rel, 0.0)) + (_unit(*seed, "patience") * 16.0 - 8.0)
-                - float(facts.get("fuse") or 0.0) - float(facts.get("patience_carry") or 0.0))
+                - float(facts.get("fuse") or 0.0) - float(facts.get("patience_carry") or 0.0)
+                + float(facts.get("place_patience") or 0.0))   # the team's name as a place to play (team_place)
     patience = round(_clamp(patience, 40.0, 95.0), 3)   # he never starts Short (the one-warning rule)
     return {
         "kind": facts.get("kind") or "extension", "position": position, "width": base_width * width_factor,
@@ -609,7 +644,8 @@ def new_record(facts: dict[str, Any], today: str, attempt: int) -> dict[str, Any
         "season": season, "attempt": attempt, "opened": None, "status": "before", "stance": None,
         "agency": facts["agency"]["id"], "agency_broken": broken, "preferred_years": int(facts.get("preferred_years") or 3),
         "closed": {str(k): v for k, v in closed.items()}, "ask_m": ask,
-        "waits_for_free_agency": waits_for_free_agency(facts), "rookie_scale": facts.get("extension_kind") == "rookie_scale",
+        "waits_for_free_agency": waits_for_free_agency(facts) or bool(facts.get("asked_out")),
+        "waits_text": ASKED_OUT_TEXT if facts.get("asked_out") else None, "rookie_scale": facts.get("extension_kind") == "rookie_scale",
         "top_five": bool(facts.get("top_five")), "deadline": facts.get("deadline"),
         "loyalty_role": max(float(facts["priorities"].get("loyalty", 50.0)), float(facts["priorities"].get("role", 55.0))),
         "hidden": {"numbers": numbers, "patience": patience, "patience_start": patience, "share": share,
@@ -874,7 +910,7 @@ def act(save: dict[str, Any], facts: dict[str, Any], move: str, payload: dict[st
     if status == "signed":
         raise TalksError("He has already signed.")
     if record.get("waits_for_free_agency"):
-        raise TalksError(WAITS_TEXT)
+        raise TalksError(record.get("waits_text") or WAITS_TEXT)
     if not facts.get("eligible") and status != "over":
         raise TalksError(str(facts.get("eligibility_reason") or "He is not extension eligible."))
     if status == "over" and record.get("ending") in CLOSED_ENDINGS:
@@ -1825,6 +1861,7 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
         "minutes": {"now": played if played is not None else coach, "coach": coach, **MINUTES_LIMITS},
         "priorities": priorities,
         "leverage": round(float(record.get("leverage") or 0.5), 2),
+        "leverageNotes": [list(n) for n in facts.get("leverage_notes") or []],
         "interested": list(record.get("interested") or []),
         "mood": mood,
         "headline": headline,
@@ -1969,6 +2006,8 @@ def _headline(record: dict[str, Any], facts: dict[str, Any], counter: dict[str, 
     status = record.get("status")
     patience = float(record["hidden"]["patience"])
     if record.get("waits_for_free_agency"):
+        if record.get("waits_text"):
+            return ({"text": "He will not sign with you", "tone": "bad"}, record["waits_text"])
         return ({"text": "He will wait for free agency", "tone": "bad"},
                 WAITS_TEXT)
     closes_today = str(record.get("deadline") or "") == today

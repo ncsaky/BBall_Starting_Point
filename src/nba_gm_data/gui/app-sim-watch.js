@@ -3,7 +3,7 @@
    sim's own progress updates, so nothing here asks the game for anything while days are being played. */
 
 const SIM_NOTICE_LIMIT = 3;
-const simNotices = {offers: [], injuries: [], save: "", lookAfter: false};
+const simNotices = {offers: [], injuries: [], save: "", lookAfter: false, lookId: ""};
 
 function simNoticeRoot() {
   let root = document.getElementById("simNotices");
@@ -32,9 +32,9 @@ function simOfferNoticeMarkup(offer, index) {
   const label = !state.simulationRunning ? "View offer" : simNotices.lookAfter ? "Stopping…" : "Stop and look";
   return `<article class="sim-notice is-offer">
     ${logo ? `<img class="sim-notice-art is-logo" src="${escapeAttr(logo)}" alt="" />` : ""}
-    <div class="sim-notice-body">${offer.talk ? `<h4>${escapeHtml(abbrev)} ${offer.talk === "buy" ? "asked about" : "would move"} ${escapeHtml(offer.player || "a player")}</h4>` : `<h4>${escapeHtml(abbrev)} sent an offer</h4>
+    <div class="sim-notice-body">${offer.talk ? `<h4>${escapeHtml(abbrev)} ${offer.talk === "buy" ? "asked about" : offer.talk === "shopping" ? "is taking offers on" : offer.talk === "callback" ? "called back about" : "would move"} ${escapeHtml(offer.player || "a player")}</h4>` : `<h4>${escapeHtml(abbrev)} sent an offer</h4>
       <dl><dt>You get</dt><dd>${escapeHtml(simNoticeNames(offer.gets))}</dd><dt>You give</dt><dd>${escapeHtml(simNoticeNames(offer.gives))}</dd></dl>`}
-      <button type="button" class="sim-notice-action" data-sim-offer-look${simNotices.lookAfter && state.simulationRunning ? " disabled" : ""}>${label}</button></div>
+      <button type="button" class="sim-notice-action" data-sim-offer-look data-index="${index}"${simNotices.lookAfter && state.simulationRunning ? " disabled" : ""}>${label}</button></div>
     <button type="button" class="sim-notice-close" data-sim-notice-close="offer" data-index="${index}" aria-label="Dismiss the ${escapeAttr(abbrev)} offer notice">×</button>
   </article>`;
 }
@@ -98,22 +98,61 @@ function dropLapsedOfferNotices() {
   simNotices.offers = simNotices.offers.filter((offer) => waiting.has(String(offer.id)));
 }
 
+// The inbox as it is now. The copy kept from before the sim is stale (offers and talks that arrived during the sim are
+// not in it), so anything that sends you to the inbox reads it fresh first.
+async function refreshSimInbox() {
+  if (typeof action !== "function") return state.data.dashboardOffers;
+  const save = state.currentSave;
+  try {
+    const fresh = await action("user_trade_offers", savePayload());
+    if (state.currentSave !== save || !fresh) return state.data.dashboardOffers;
+    state.data.offers = fresh;
+    state.data.dashboardOffers = fresh;
+    const count = Number(fresh.offer_count ?? (fresh.offers || []).length);
+    for (const counts of [state.home?.save?.pending_counts, state.home?.pending?.pending_counts]) if (counts) counts.user_trade_offers = count;
+    window.CardBoard?.updateOfferCount?.(count);
+  } catch { /* keep the copy already held */ }
+  return state.data.dashboardOffers;
+}
+
+function inboxHoldsNotice(inbox, notice) {
+  const id = String(notice?.id ?? "");
+  return Boolean(id) && (inbox?.offers || []).some((offer) => [offer.proposal?.id, offer.id, ...(offer.duplicate_offer_ids || [])].filter(Boolean).map(String).includes(id));
+}
+
 // The sim has ended: open the inbox if you asked to look, otherwise the notices stay with a "View offer" button.
 async function simWatchEnded() {
   const look = simNotices.lookAfter;
+  const target = simNotices.offers.find((row) => String(row.id) === String(simNotices.lookId)) || simNotices.offers[0];
   simNotices.lookAfter = false;
+  simNotices.lookId = "";
+  if (simNotices.offers.length) await refreshSimInbox();
   dropLapsedOfferNotices();
   if (!look || simNotices.save !== state.currentSave) return renderSimNotices();
   window.SimRecap?.cancel();
-  await openSimOffers();
+  await openSimOffers(target);
 }
 
-async function openSimOffers() {
-  simNotices.offers = [];
+// Where a notice leads: a conversation (a team asked about, would move, or is shopping a player) opens the inbox on
+// that talk's card; a plain offer opens the inbox. Never an empty window: a talk or offer that is gone says so instead.
+async function openSimOffers(notice) {
+  const inbox = await refreshSimInbox();
+  const held = (inbox?.offers || []).length > 0;
+  const gone = Boolean(notice) && !inboxHoldsNotice(inbox, notice);
+  simNotices.offers = notice ? simNotices.offers.filter((row) => String(row.id) !== String(notice.id)) : [];
   renderSimNotices();
+  if (!held) {
+    const abbrev = notice ? simNoticeTeam(notice.team_id) : "";
+    return showToast(!notice ? "No offers are waiting." : notice.talk ? `${abbrev} has closed that conversation.` : `${abbrev} withdrew that offer.`, true);
+  }
   if (window.SeasonSlideshow?.isOpen()) window.SeasonSlideshow.close();
   closeAllModals();
   await openTradeOffersModal();
+  if (gone) return;
+  const id = String(notice.id);
+  const card = document.querySelector?.(`.trade-talk[data-talk-id="${globalThis.CSS?.escape ? CSS.escape(id) : id}"]`);
+  card?.scrollIntoView?.({block: "nearest"});
+  card?.classList?.add("is-fresh");
 }
 
 function onSimNoticeClick(event) {
@@ -123,13 +162,16 @@ function onSimNoticeClick(event) {
     list.splice(Number(close.dataset.index), 1);
     return renderSimNotices();
   }
-  if (event.target.closest("[data-sim-offer-look]")) {
+  const look = event.target.closest("[data-sim-offer-look]");
+  if (look) {
+    const notice = simNotices.offers[Number(look.dataset?.index) || 0];
     if (state.simulationRunning) {
       simNotices.lookAfter = true;
+      simNotices.lookId = notice?.id ?? "";
       renderSimNotices();
       return requestSimulationStop();
     }
-    return openSimOffers().catch((error) => showToast(error.message || "Could not open the offer.", true));
+    return openSimOffers(notice).catch((error) => showToast(error.message || "Could not open the offer.", true));
   }
   if (event.target.closest("[data-sim-injury-minutes]")) {
     if (state.simulationRunning) return showToast("Your minutes open once the sim has stopped.");
@@ -146,7 +188,7 @@ function onSimNoticeClick(event) {
 const INJURY_STOP_LABELS = [["off", "Off"], ["starters", "Starters"], ["chosen", "My list"]];
 
 function injuryStopChoice() {
-  return state.home?.game_settings?.injury_stop || "starters";
+  return state.home?.game_settings?.injury_stop || "off";
 }
 
 function simWatchSettingsRows(onOff) {

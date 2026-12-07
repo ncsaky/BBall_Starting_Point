@@ -101,8 +101,9 @@ class MarketReviewTests(unittest.TestCase):
             self.assertEqual(compile_pick_rules(source,[rule],fixture.sides),expected)
 
     def test_player_identical_pick_variations_and_facilitators_keep_fresh_decisions(self):
-        from test_multi_team_trades import fixture
+        from test_multi_team_trades import fixture, no_cornerstones
         from nba_gm_data.multi_team_trades import facilitator_candidates
+        rule=no_cornerstones();rule.start();self.addCleanup(rule.stop)
         source=fixture()
         fresh=tx.with_transaction_context(deepcopy(source))
         review=MarketReview()

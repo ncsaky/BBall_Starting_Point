@@ -66,16 +66,37 @@ function assetContractCell(row,season,seasons) {
   const dash=state.data.dashboard||{};
   const extensionEligible=Boolean(row.extension_eligible && dash.extension_window_open);
   const editable=teamLabel(dash.team||state.dashboardTeam||userTeam())===userTeam();
-  if(extensionEligible && editable) return html(`<button type="button" class="extension-eligible-contract extension-contract-button" data-asset-extension="${escapeAttr(row.id)}" title="Extension eligible: click to negotiate an extension with ${escapeAttr(row.name)}">${money(amount)}</button>`);
+  const option=contractOptionFor(row,season);
+  if(extensionEligible && editable) return html(`<button type="button" class="extension-eligible-contract extension-contract-button${option?` asset-contract-option is-${option.who}-option`:''}" data-asset-extension="${escapeAttr(row.id)}" title="Extension eligible: click to negotiate an extension with ${escapeAttr(row.name)}">${money(amount)}</button>`);
   // A new deal (an extension starting) shows in its own text colour: the salary moves by more than a contract's
   // yearly raise or cut (at most 8% of year one), so a jump or drop that size means a different contract.
-  const earlier=Object.keys(row.salary_by_year||{}).filter(year=>year<season).sort().pop();
-  const prior=earlier?Number(row.salary_by_year[earlier]||0):0;
-  const newDeal=prior>0&&Math.abs(amount-prior)/prior>0.09;
+  // Every year from that jump on belongs to the new deal, so all of them take the colour.
+  // An option year is not a new deal, whatever its raise (a rookie's fourth year jumps about 26%), and it is marked as an
+  // option in its colour instead (user, 2026-12-06).
+  if(option) return html(`<span class="asset-contract-option is-${option.who}-option" title="${escapeAttr(contractOptionMeaning(option,amount))}">${money(amount)}</span>`);
+  let prior=0,newDeal=false,was=0;
+  for(const year of Object.keys(row.salary_by_year||{}).filter(year=>year<=season&&!contractOptionFor(row,year)&&!row.kept_option_by_year?.[year]).sort()) {
+    const value=Number(row.salary_by_year[year]||0);
+    if(!newDeal&&prior>0&&value>0&&Math.abs(value-prior)/prior>0.09) { newDeal=true; was=prior; }
+    prior=value;
+  }
   const attrs=extensionEligible?' class="extension-eligible-contract" title="Extension eligible"'
-    :newDeal?` class="asset-contract-new-deal" title="New contract from ${escapeAttr(season)}: ${money(amount)}, was ${money(prior)}"`
+    :newDeal?` class="asset-contract-new-deal" title="New contract: ${money(amount)} in ${escapeAttr(season)}, was ${money(was)} before it"`
     :expires?' class="asset-contract-expiring" title="Contract expires after this season"':'';
   return html(`<span${attrs}>${money(amount)}</span>`);
+}
+// The same few lines the preseason outlook puts under its payroll chart, for this season.
+function payrollFiguresTable(dash,seasons) {
+  const cap=dash.cap_by_year?.[seasons[0]];
+  if(!cap) return '';
+  const known=value=>value==null?'—':money(Number(value));
+  const room=(value,under,over)=>Number(value)<0?[over,known(-Number(value))]:[under,known(value)];
+  const payout=cap.tax_payout;
+  const taxBill=payout&&payout.tax_bill_millions>0?[`Luxury tax paid (${escapeHtml(payout.season)})`,known(payout.tax_bill_millions)]:null;
+  const figures=[['Payroll',known(cap.salary_total_millions)],['Tax line',known(cap.tax_line_millions)],
+    room(cap.tax_space_millions,'Room under the tax','Over the tax by'),
+    room(cap.hard_cap_space_millions,'Hard cap room','Over the hard cap by'),...(taxBill?[taxBill]:[])];
+  return `<table class="assets-cap-figures"><tbody>${figures.map(([label,value])=>`<tr><th scope="row">${label}</th><td>${value}</td></tr>`).join('')}</tbody></table>`;
 }
 function assetExtensionCell(row) {
   const dash=state.data.dashboard||{};
@@ -130,7 +151,8 @@ function draftAssetGlyph(pick, compact=false, inert=false, extended=false) {
   const rawCondition=String(pick.condition_summary || pick.protection_summary || pick.protections || (isSwap ? pick.label : '') || '').trim();
   const condition=/^[A-Z]{2,4}$/.test(rawCondition) || /^unprotected[.\s]*$/i.test(rawCondition) ? '' : rawCondition;
   const title=pick.label || `${pick.season || ''} R${pick.round || ''}`;
-  const tooltip=(condition && !title.toLowerCase().includes(condition.toLowerCase()) ? `${title}; ${condition}` : title).replace(/;?\s*unprotected(?:[.;]\s*no additional conditions\.?)?/ig,'').trim();
+  const tooltip=(condition && !title.toLowerCase().includes(condition.toLowerCase()) ? `${title}; ${condition}` : title).replace(/;?\s*unprotected(?:[.;]\s*no additional conditions\.?)?/ig,'')
+    .replace(/(?: \(own pick\))?; \d{4} R\d:\n/,'\n').trim();   // the conditions below already say whose pick it is
   const owner=pick.current_owner_team_abbrev || String(pick.current_owner_team_id || '').replace(/^team_/,'').toUpperCase();
   const iconOwners=isSwap ? presentation.pair_icon_owners && Object.keys(presentation.pair_icon_owners).length ? presentation.pair_icon_owners : presentation.team_owners || {} : {[pickTeamAbbrev(pick)]:owner};
   const viewedTeam=teamLabel(state.data.dashboard?.team || state.dashboardTeam || userTeam());
@@ -288,7 +310,7 @@ function assetsRosterGroups(seasons) {
   // roster rows' display_ratings and showed a three-subrating average under the OFF label.
   const ratings=[['OVR','overall'],['OFF','offense'],['DEF','defense'],['Shot','shooting'],['Cre','creation'],['Pass','passing'],['Reb','rebounding'],['Rim','rim_deterrence'],['Ath','athleticism'],['Range','range']].map(([label,key],i)=>({label,key,width:i<3?80:([5,9].includes(i)?38:39),value:p=>Number(key==='offense'?(p.ratings?.offense??rating(p,'offense')):rating(p,key)),cell:p=>{const value=key==='offense'?(p.ratings?.offense??rating(p,'offense')):rating(p,key); const drop=typeof ratingDropMarkup==='function'?ratingDropMarkup(p):''; return (`<span class="assets-rating-cell">${i===0?compactRatingBar(value):`<span class="assets-rating-plain">${draftMetric(value)}</span>`}${drop}</span>`);}}));
   const stats=[compactPlayer,{key:'games',label:'GP',value:p=>Number(p.games||0),cell:p=>escapeHtml(p.gp_display||p.games||0)},{key:'mpg',label:'MPG',value:p=>Number(mpgFromRow(p)),cell:p=>draftMetric(mpgFromRow(p))},...['points','rebounds','assists','steals','blocks','turnovers'].map((key,i)=>({key,label:['PTS','REB','AST','STL','BLK','TO'][i],value:p=>Number(statNumber(p,key)),cell:p=>statNumber(p,key)}))];
-  const contracts=[compactPlayer,{key:'health_risk',label:'Risk',width:44,value:p=>Number(p.health_risk||0),cell:p=>playerEvidenceRing('Health risk',p.health_risk,10,Number(p.health_risk)>=7?'#e04d55':Number(p.health_risk)>=4?'#bd5b5d':'#8e6263','/10')},{key:'upside_remaining',label:'Runway',width:44,value:p=>Number(p.upside_remaining||0),cell:p=>playerEvidenceRing('Growth runway',p.upside_remaining,5,playerUpsideColor(Number(p.upside_remaining||0)),' / 5')},...seasons.map(season=>({key:season,label:shortSeasonLabel(season),width:48,value:p=>Number(p.salary_by_year?.[season]||0),cell:p=>formatCell(assetContractCell(p,season,seasons))}))];
+  const contracts=[compactPlayer,...seasons.map(season=>({key:season,label:shortSeasonLabel(season),width:48,value:p=>Number(p.salary_by_year?.[season]||0),cell:p=>formatCell(assetContractCell(p,season,seasons))}))];
   return [
     {id:'roster',className:'linked-ratings',fields:[...identity,...ratings]},
     {id:'stats',className:'linked-stats',fields:stats},
@@ -297,7 +319,7 @@ function assetsRosterGroups(seasons) {
 }
 function assetsRosterSort(id, seasons) {
   state.assetsRosterSortByCard ||= {};
-  if(id==='roster'&&!state.assetsRosterSortByCard.roster) state.assetsRosterSortByCard.roster=state.assetsRosterSort||{key:'trade_value',direction:'desc'};
+  if(id==='roster'&&!state.assetsRosterSortByCard.roster) state.assetsRosterSortByCard.roster=state.assetsRosterSort||{key:'overall',direction:'desc'};
   // Contracts open sorted by this season's salary, highest first (taste deck round 2).
   if(id==='contracts'&&!state.assetsRosterSortByCard.contracts&&seasons?.length) return (state.assetsRosterSortByCard.contracts={key:seasons[0],direction:'desc'});
   return state.assetsRosterSortByCard[id]||(state.assetsRosterSortByCard[id]={key:'name',direction:'asc'});
@@ -426,7 +448,7 @@ function teamBlockMarkup(payload, editable, seasons=[]) {
       return `<div class="assets-block-row team-block-row is-pick-row"><span class="assets-block-team team-block-pick-icon">${teamBlockPickIcon(pick)}</span><span class="team-block-pick-description" title="${escapeAttr(label)}"><span>${escapeHtml(shortLabel)}</span><button type="button" data-block-remove="${escapeAttr(pick.id)}" data-block-kind="pick" aria-label="Remove ${escapeAttr(label)} from trade block" ${editable?'':'disabled'}>×</button></span><span class="assets-block-value">${blockValueBar(pick.trade_value)}</span><button type="button" class="block-find-trade" data-block-find-trade="${escapeAttr(entry.id)}" data-block-kind="pick" data-block-team="${escapeAttr(team)}" title="Find trades for ${escapeAttr(label)}" aria-label="Find trades for ${escapeAttr(label)}">Find</button></div>`;
     }
     const playerCell=player?`<span class="team-block-player"><button type="button" data-dashboard-player-card="${escapeAttr(player.id)}">${playerNameWithInjuryMarkup(player)}</button><button type="button" data-block-remove="${escapeAttr(player.id)}" aria-label="Remove ${escapeAttr(player.name)} from trade block" ${editable?'':'disabled'}>×</button></span>`:pick?`<span class="team-block-player" title="${escapeAttr(pick.label)}"><span>${escapeHtml(`${pick.season} R${pick.round} ${pick.original_team_abbrev || ''}`)}</span><button type="button" data-block-remove="${escapeAttr(pick.id)}" data-block-kind="pick" aria-label="Remove ${escapeAttr(pick.label)} from trade block" ${editable?'':'disabled'}>×</button></span>`:`<span class="team-block-add-pair"><select data-block-add aria-label="Add player to trade block slot ${index+1}" ${editable?'':'disabled'}><option value="">+ Player</option>${players.filter(p=>!ids.includes(p.id)).map(p=>`<option value="${escapeAttr(p.id)}">${escapeHtml(p.name)}</option>`).join('')}</select><select data-block-add data-block-kind="pick" aria-label="Add draft pick to trade block slot ${index+1}" ${editable?'':'disabled'}><option value="">+ Pick</option>${picks.filter(p=>!pickIds.includes(p.id)).map(p=>`<option value="${escapeAttr(p.id)}">${escapeHtml(p.label)}</option>`).join('')}</select></span>`;
-    if (!player) return `<div class="assets-block-row team-block-row is-empty-row">${playerCell}<span class="assets-block-value"></span><span></span></div>`;
+    if (!player) return `<div class="assets-block-row team-block-row is-empty-row">${playerCell}</div>`;
     const ratingValue=key=>player?.ratings?.[key]??(key==='offense'?averageNumber([player?.ratings?.shooting,player?.ratings?.creation,player?.ratings?.passing].filter(value=>value!=null),0):undefined);
     const contract=compactBlockContract(player?.contract,player?.contract_terms);
     const teamImage=player
@@ -535,7 +557,7 @@ function assetsDesktopCards() {
       ${panel('',roster,'roster')}
       ${panel('',stats,'stats')}
       ${panel('',contracts,'contracts')}
-      ${panel('',summaryContractChart(rows,seasons,dash),'payroll')}
+      ${panel('',summaryContractChart(rows,seasons,dash)+payrollFiguresTable(dash,seasons),'payroll')}
       ${panel('',payload?draftAssetsBoard(picks):error?'':'<p class="assets-empty">Loading draft assets…</p>','picks')}
       ${panel('',payload?`<div data-assets-block-body>${leagueBlockMarkup(payload.league_block||[])}</div>`:error?'':'<p class="assets-empty">Loading league block…</p>','block')}
       <div class="assets-trade-launchers">${assetsTradeTools(legal)}</div>

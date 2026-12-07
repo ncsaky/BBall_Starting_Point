@@ -40,7 +40,7 @@ from __future__ import annotations
 import math
 import random
 
-VERSION = "stage2_coach_v1_2026_11_24"
+VERSION = "stage2_coach_v2_2026_12_02"
 ROLES = ("star", "starter", "sixth_man", "bench", "reserve")
 TRACE = False   # research hook (scripts/research/s2_coach_check.py): each coach keeps a log of its decisions; off in play
 
@@ -115,6 +115,13 @@ COACH = {
     # Shortest rest before he may come back (seconds), by role. FITTED (real rest medians: star 239 s, starter 277,
     # sixth man 317, bench 412).
     "rest_star": 170.0, "rest_starter": 195.0, "rest_sixth_man": 210.0, "rest_bench": 230.0, "rest_reserve": 230.0,
+    # Workload (MINUTES-CENTRE-1202): a starter's or star's stints also follow tonight's plan, factor
+    # (plan / load_ref_<role>) ** k_load, centred on the role's real average so the fitted role stints keep their means.
+    # Real 2023-26 first stints (rotation study, schedule_first_stint_seconds): starters averaging 32+ minutes 482 s vs
+    # 438 s for the rest (32.3 vs 28.0 minutes that night), elasticity .63-.67 across rest days; stars .6-.8. Without it
+    # a high-minutes starter who is not a high scorer (most often a drafted player as the league turns over) fell 3.5
+    # minutes short of a 34+ minute plan (stars 2.3). Role averages: starters 29.8 minutes, stars 34.5.
+    "k_load": .65, "load_ref_star": 34.5, "load_ref_starter": 29.8,
     # Conditioning (P11) lengthens stints and recovery (P12) shortens rests: factor exp(k * (grade - 50) / 25).
     # Stand-ins (no direct evidence; both inputs are mostly position priors today).
     "k_conditioning": .20, "k_recovery": .20,
@@ -254,7 +261,11 @@ class Coach:
             cond = math.exp(c["k_conditioning"] * (float(flat.get("P11", 50.0)) - 50.0) / 25.0)
             rec = math.exp(-c["k_recovery"] * (float(flat.get("P12", 50.0)) - 50.0) / 25.0)
             tired = 1.0 - c["fatigue_stint"] * max(0.0, fatigue[i] - f_ref)
-            self.stint_mean.append(c[f"stint_{roles[i]}"] * cond * max(.5, tired) * (c["rust_stint"] if rust[i] else 1.0))
+            load = 1.0
+            if roles[i] in ("star", "starter") and c["k_load"] and plan_s[i] > 0:
+                load = (plan_s[i] / 60.0 / c[f"load_ref_{roles[i]}"]) ** c["k_load"]
+            self.stint_mean.append(c[f"stint_{roles[i]}"] * cond * load * max(.5, tired)
+                                   * (c["rust_stint"] if rust[i] else 1.0))
             self.rest_min.append(c[f"rest_{roles[i]}"] * rec)
         self.stint_len = [0.0] * n          # tonight's drawn length of his current stint
         self.off_since = [-1e9] * n          # game time (elapsed seconds) he last left the floor (-1e9: fresh)

@@ -134,10 +134,9 @@ def expected_overall_change(active: dict[str, Any], player: dict[str, Any], mont
     if future is None:
         return round(_overall(active, player, current, None) - _overall(active, player, traits, None), 1)
     model = active[MODEL_KEY]
-    from .ratings_model import _FITTED_CACHE, _effective
-    from .trait_adapter import derive_traits
+    from .ratings_model import derived_traits_for
     future_model, future_traits = future
-    now_traits = derive_traits(_effective(model, player.get("id")), _FITTED_CACHE[tuple(model["fitted_key"])])
+    now_traits = derived_traits_for(model, player.get("id"))   # remembered by (base inputs, development)
     return round(_overall(active, player, future_traits, future_model) - _overall(active, player, now_traits, model), 1)
 
 
@@ -173,9 +172,7 @@ def future_ratings(active: dict[str, Any], player: dict[str, Any],
     """The ratings model and hidden ratings a player would have after `trait_totals` more hidden-rating development,
     routed through the 94 inputs and re-derived the way the season applies development (ratings_model.
     apply_development). None outside new-ratings mode or for a player without inputs. Read-only."""
-    from .ratings_model import (MODEL_KEY, _FITTED_CACHE, _effective, _player_base_inputs, route_trait_deltas,
-                                uses_inputs_model)
-    from .trait_adapter import derive_traits
+    from .ratings_model import MODEL_KEY, _player_base_inputs, derived_traits_for, route_trait_deltas, uses_inputs_model
     if not uses_inputs_model(active):
         return None
     model = active[MODEL_KEY]
@@ -187,4 +184,4 @@ def future_ratings(active: dict[str, Any], player: dict[str, Any],
     for input_id, delta in route_trait_deltas(base, trait_totals).items():
         accumulated[input_id] = round(accumulated.get(input_id, 0.0) + delta, 6)
     future_model = {**model, "input_deltas": {**(model.get("input_deltas") or {}), pid: accumulated}}
-    return future_model, derive_traits(_effective(future_model, pid), _FITTED_CACHE[tuple(model["fitted_key"])])
+    return future_model, derived_traits_for(future_model, pid)

@@ -1,0 +1,187 @@
+"""BUG-BATCH: locks what the trade impact, player outlook and Home storylines payloads return today (they had no
+Python tests). These are display-only payloads: nothing may be written to the save."""
+from copy import deepcopy
+from pathlib import Path
+import tempfile
+import unittest
+
+from nba_gm_data.app_actions import (home_storylines_payload, load_app_canonical, player_outlook_payload,
+                                     trade_team_impact_payload)
+from nba_gm_data.save import canonical_with_save, create_league_save, load_save, write_save
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class DisplayPayloadTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.canonical = load_app_canonical(ROOT)
+        cls.tmp = tempfile.TemporaryDirectory(prefix="display-payloads-")
+        cls.path = Path(cls.tmp.name) / "save.json"
+        cls.save = create_league_save(ROOT, cls.canonical, "GSW", cls.path, seed=17)
+        league = canonical_with_save(cls.canonical, cls.save)
+        rostered = [p for p in league["players"] if p.get("team_id")]
+        cls.mine = next(p for p in rostered if p["team_id"] == "team_gsw")
+        cls.theirs = next(p for p in rostered if p["team_id"] == "team_bos")
+        cls.today = cls.save["state"]["current_date"][:10]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def with_save(self, **changes):
+        path = Path(self.tmp.name) / f"copy-{len(list(Path(self.tmp.name).iterdir()))}.json"
+        save = deepcopy(load_save(self.path))
+        save.update(changes)
+        write_save(path, save)
+        return path
+
+
+class TradeImpactTests(DisplayPayloadTests):
+    def move(self, to_team, player):
+        return {"to_team": to_team, "player_ids": [player["id"]]}
+
+    def test_no_moves_means_before_equals_after(self):
+        result = trade_team_impact_payload(self.canonical, self.path, {"teams": ["GSW"]})
+        self.assertEqual(result["moved_player_ids"], [])
+        self.assertEqual(result["league_team_count"], 30)
+        (team,) = result["teams"]
+        self.assertEqual((team["team_id"], team["abbrev"]), ("team_gsw", "GSW"))
+        self.assertEqual(team["before"], team["after"])
+        self.assertIn("overall", team["before"]["metrics"])
+        self.assertIn("overall", team["before"]["ranks"])
+        self.assertTrue(all(row["before"] == row["after"] for row in team["minutes"]))
+
+    def test_a_swap_changes_both_teams_and_their_minutes(self):
+        before_bytes = self.path.read_bytes()
+        result = trade_team_impact_payload(self.canonical, self.path, {
+            "teams": ["GSW", "BOS"],
+            "moves": [self.move("BOS", self.mine), self.move("GSW", self.theirs)]})
+        self.assertEqual(result["moved_player_ids"], sorted([self.mine["id"], self.theirs["id"]]))
+        self.assertEqual([t["abbrev"] for t in result["teams"]], ["GSW", "BOS"])
+        for team in result["teams"]:
+            self.assertNotEqual(team["before"]["metrics"]["overall"], team["after"]["metrics"]["overall"], team["abbrev"])
+            totals = [row["after"] for row in team["minutes"] if row["after"] is not None]
+            self.assertEqual(totals, sorted(totals, reverse=True), "rows run from most to fewest minutes after the trade")
+        gsw = result["teams"][0]
+        incoming = next(row for row in gsw["minutes"] if row["player_id"] == self.theirs["id"])
+        self.assertIsNone(incoming["before"])
+        self.assertIsNotNone(incoming["after"])
+        outgoing = next((row for row in gsw["minutes"] if row["player_id"] == self.mine["id"]), None)
+        self.assertTrue(outgoing is None or not outgoing["after"])
+        self.assertEqual(self.path.read_bytes(), before_bytes, "display only: nothing is saved")
+
+    def test_teams_come_from_the_moves_and_unknown_players_are_ignored(self):
+        result = trade_team_impact_payload(self.canonical, self.path, {
+            "moves": [{"to_team": "BOS", "player_ids": [self.mine["id"], "no-such-player"]}]})
+        self.assertEqual(result["moved_player_ids"], [self.mine["id"]])
+        self.assertEqual({t["abbrev"] for t in result["teams"]}, {"BOS", "GSW"})
+        # A player already on the destination team does not move.
+        again = trade_team_impact_payload(self.canonical, self.path, {"moves": [self.move("GSW", self.mine)]})
+        self.assertEqual(again["moved_player_ids"], [])
+
+
+class PlayerOutlookTests(DisplayPayloadTests):
+    def test_a_rostered_player_gets_this_season_and_five_more(self):
+        result = player_outlook_payload(self.canonical, self.path, self.mine["id"])
+        self.assertEqual((result["player_id"], result["start_season"]), (self.mine["id"], 2026))
+        rows = result["projection"]
+        self.assertEqual([row["season"] for row in rows], [f"{y}-{str(y + 1)[2:]}" for y in range(2026, 2032)])
+        ages = [row["age"] for row in rows]
+        self.assertEqual(ages, list(range(ages[0], ages[0] + 6)), "he ages a year each season")
+        for row in rows:
+            self.assertLessEqual(row["low"], row["overall"] + 1e-9)
+            self.assertGreaterEqual(row["high"], row["overall"] - 1e-9)
+        self.assertEqual(rows[0]["low"], rows[0]["high"], "this season is known: no range")
+
+    def test_an_unknown_player_or_a_free_agent_has_no_projection(self):
+        self.assertEqual(player_outlook_payload(self.canonical, self.path, "no-such-player"),
+                         {"player_id": "no-such-player", "start_season": 2026, "projection": []})
+        free = deepcopy(self.save)
+        free.setdefault("roster_overrides", {})[self.mine["id"]] = None
+        path = Path(self.tmp.name) / "free.json"
+        write_save(path, free)
+        self.assertEqual(player_outlook_payload(self.canonical, path, self.mine["id"])["projection"], [])
+
+    def test_it_writes_nothing(self):
+        before = self.path.read_bytes()
+        player_outlook_payload(self.canonical, self.path, self.theirs["id"])
+        self.assertEqual(self.path.read_bytes(), before)
+
+
+class HomeStorylinesTests(DisplayPayloadTests):
+    def day(self, back):
+        from datetime import date, timedelta
+        return (date.fromisoformat(self.today) - timedelta(days=back)).isoformat()
+
+    def test_a_quiet_save_has_nothing_to_tell(self):
+        result = home_storylines_payload(self.canonical, self.path)
+        self.assertEqual(result, {"date": self.today, "talks": [], "shopped": [], "streaks": [],
+                                  "injuries": [], "hot_seats": []})
+
+    def test_talks_and_shopped_players_leave_out_your_own_and_old_ones(self):
+        market = {
+            "negotiations": {
+                "ai": {"key": "ai", "buyer_id": "team_bos", "seller_id": "team_nyk", "player_id": self.theirs["id"],
+                       "opened": self.day(5), "last_date": self.day(1), "status": "open",
+                       "rounds": [{"date": self.day(2), "offer": {"team_bos": ["Pick 1"]}, "final_by": ["team_bos"]}]},
+                "mine": {"key": "mine", "buyer_id": "team_bos", "seller_id": "team_gsw", "player_id": self.mine["id"],
+                         "opened": self.day(5), "last_date": self.day(1), "status": "open", "rounds": []},
+                "old": {"key": "old", "buyer_id": "team_bos", "seller_id": "team_nyk", "player_id": self.theirs["id"],
+                        "opened": self.day(60), "last_date": self.day(45), "status": "closed", "rounds": []}},
+            "shopping": {
+                "s1": {"seller_id": "team_nyk", "player_id": self.theirs["id"], "started": self.day(3),
+                       "last_date": self.day(1), "status": "shopping", "interested": ["team_bos", "team_gsw"],
+                       "bids": [{"date": self.day(1), "leader": "team_bos", "bidders": ["team_bos"],
+                                 "offer": {"team_bos": ["Pick 2"]}}]},
+                "s2": {"seller_id": "team_gsw", "player_id": self.mine["id"], "started": self.day(3),
+                       "last_date": self.day(1), "status": "shopping"}}}
+        result = home_storylines_payload(self.canonical, self.with_save(trade_market=market))
+        (talk,) = result["talks"]
+        self.assertEqual((talk["buyer"], talk["seller"], talk["status"]), ("BOS", "NYK", "open"))
+        self.assertEqual(talk["player"]["player_id"], self.theirs["id"])
+        self.assertEqual(talk["player"]["name"], self.theirs["name"])
+        self.assertEqual(talk["rounds"], [{"date": self.day(2), "offer": {"BOS": ["Pick 1"]}, "final_by": ["BOS"]}])
+        (shopped,) = result["shopped"]
+        self.assertEqual((shopped["seller"], shopped["interested"]), ("NYK", ["BOS", "GSW"]))
+        self.assertEqual(shopped["bids"][0]["leader"], "BOS")
+        self.assertEqual(shopped["bids"][0]["offer"], {"BOS": ["Pick 2"]})
+
+    def test_live_streaks_and_a_just_ended_long_run(self):
+        def logs(team, results, opponent="team_nyk"):
+            return [{"team_id": team, "result": result, "date": self.day(len(results) - index), "opponent_team_id": opponent}
+                    for index, result in enumerate(results)]
+        game_logs = [*logs("team_bos", "WWWWWW"),                   # a live six-game run
+                     *logs("team_nyk", "LLLL"),                      # four is not a streak
+                     *logs("team_den", "WWWWWWWWL", "team_lal")]    # eight wins, then a loss yesterday
+        result = home_storylines_payload(self.canonical, self.with_save(team_game_logs=game_logs))
+        by_team = {row["team"]: row for row in result["streaks"]}
+        self.assertEqual(set(by_team), {"BOS", "DEN"})
+        self.assertEqual((by_team["BOS"]["result"], by_team["BOS"]["length"]), ("W", 6))
+        self.assertNotIn("ended", by_team["BOS"])
+        self.assertEqual((by_team["DEN"]["result"], by_team["DEN"]["length"], by_team["DEN"]["ended_by"]), ("W", 8, "LAL"))
+        self.assertEqual(by_team["DEN"]["ended"], self.day(1))
+
+    def test_a_season_that_is_over_has_no_live_streaks(self):
+        old = [{"team_id": "team_bos", "result": "W", "date": self.day(30 + i), "opponent_team_id": "team_nyk"} for i in range(8)]
+        result = home_storylines_payload(self.canonical, self.with_save(team_game_logs=old))
+        self.assertEqual(result["streaks"], [])
+
+    def test_key_injuries_are_regulars_out_a_while(self):
+        def event(player, minutes, games, back):
+            return {"player_id": player["id"], "start_date": self.day(3), "return_date": back,
+                    "player_minutes_projection": minutes, "expected_games_missed": games, "diagnosis": "sprain"}
+        events = [event(self.theirs, 30.0, 12, self.day(-20)),   # a regular, out for weeks: counts
+                  event(self.mine, 12.0, 12, self.day(-20)),     # not a regular
+                  event(self.mine, 30.0, 3, self.day(-2))]       # a short injury
+        result = home_storylines_payload(self.canonical, self.with_save(injury_events=events))
+        (injury,) = result["injuries"]
+        self.assertEqual(injury["player"]["player_id"], self.theirs["id"])
+        self.assertFalse(injury["returned"])
+        self.assertEqual((injury["expected_games_missed"], injury["diagnosis"]), (12, "sprain"))
+        back = home_storylines_payload(self.canonical, self.with_save(injury_events=[event(self.theirs, 30.0, 12, self.day(1))]))
+        self.assertTrue(back["injuries"][0]["returned"], "just back from a long injury still shows")
+
+
+if __name__ == "__main__":
+    unittest.main()

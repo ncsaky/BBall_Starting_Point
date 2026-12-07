@@ -32,6 +32,7 @@
   const FULL_MAX_SCALE = 1.25;   // a full-size page on a large screen grows this much, no further
   const lastTab = new Map();         // per save and sidebar page: the tab last open on it
   const lastPage = new Map();        // per save, this session only: a save always opens on Home
+  const rosterReturn = new Map();    // preserve the opening roster's source through dashboard redraws
   const lastBlocking = new Map();    // per save: the jobs that were blocking the clock at the last render
   let homeCalled = false;            // the game stopped by itself (deadline day, season end): the next render lands on Home
   let attached = null;
@@ -129,17 +130,14 @@
     {id: "identity", group: "team", label: "Identity", layout: () => ({full: {fits: [1120, 640], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("identity", {title: "Heat Maps", fill: true, natural: "fit", size: [529, 370]})),
       colOf({basis: 340}, "signals", "morale"))})},
-    {id: "profile", group: "team", label: "Profile", layout: () => ({full: {fits: [1120, 640], roomy: [1500, 900]}, ...row(
-      colOf({fill: true},
-        rowOf({fill: true}, card("offense", {fill: true, natural: "fit", size: [291, 239]}), card("defense", {fill: true, natural: "fit", size: [291, 239]})),
-        rowOf({fill: true}, card("factors", {fill: true, natural: "fit", size: [360, 158]}))),
-      colOf({basis: 520}, card("efficiency", {fill: true, natural: "fit", size: [279, 312]})))})},
+    // Profile: one page read top to bottom (team-profile.js): who the team is, how it plays, its best and worst, its core, its weekly form.
+    {id: "profile", group: "team", label: "Profile", layout: () => ({full: {fits: [1180, 700], roomy: [1500, 900]}, ...row(card("team-profile", {bare: true, fill: true}))})},
 
-    // Front office. Contracts: the table at full size with the draft assets under it; the payroll chart, enlarged in
+    // Front office. Contracts: the table at full size (the draft assets live on the Draft tab; user, 2026-12-01); the payroll chart, enlarged in
     // its own proportions, down the right. Trades: the league's targets the height of the page, your block and what
     // teams want beside them.
     {id: "contracts", group: "office", label: "Contracts", layout: () => ({full: {fits: [1200, 640], roomy: [1500, 900]}, ...row(
-      colOf({fill: true}, card("contracts", {fill: true}), card("picks", {natural: "width"})),
+      colOf({fill: true}, card("contracts", {fill: true})),
       colOf({basis: 430}, card("payroll", {fill: true, natural: "fit"})))})},
     {id: "trades", group: "office", label: "Trades", controls: "trades", when: () => typeof tradingOpen !== "function" || tradingOpen(), layout: () => ({full: {fits: [1200, 620], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("league-block", {fill: true})),
@@ -150,7 +148,6 @@
 
     // League. The playoff tabs are listed while the playoffs are on. The bracket gets a tab of its own (it is as wide
     // as the screen). Both playoff tables are wider than their board windows were: the page gives them their width.
-    {id: "standings", group: "league", label: "Standings", layout: () => ({full: {fits: [980, 580], roomy: [1500, 900]}, ...row(card("standings", {expanded: true, bare: true, fill: true}))})},
     // News: the league's feed as a page (news-page.js adds the headline list and the filters beside the posts).
     {id: "news", group: "league", label: "News", layout: () => ({full: {fits: [1180, 620], roomy: [1500, 900]}, ...row(card("league-wire", {expanded: true, bare: true, fill: true}))})},
     // Storylines: every thread the game is following, and the whole history of the one you pick (home-front.js).
@@ -287,6 +284,24 @@
     club.after(progressEl);
     progressEl.after(nav);
     if (finder) nav.after(finder);
+    // Season slideshows are reachable at any time from the sidebar, above Settings (they were in Settings).
+    const slideshowsButton = document.createElement("button");
+    slideshowsButton.type = "button";
+    slideshowsButton.className = "pages-slideshows";
+    slideshowsButton.dataset.pagesSlideshows = "";
+    slideshowsButton.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8.4" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 14h6M8 11.4V14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>Slideshows</span>`;
+    slideshowsButton.hidden = false;
+    if (settings) settings.before(slideshowsButton); else actions?.append(slideshowsButton);
+    // The manual (manual.js): contract terms, league rules and the game's own ideas, open at any time, beside Slideshows.
+    const manualButton = document.createElement("button");
+    manualButton.type = "button";
+    manualButton.className = "pages-slideshows pages-manual";
+    manualButton.title = "Manual (press ? anywhere)";
+    manualButton.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.2c1.9-.5 3.7-.3 5.5.8 1.8-1.1 3.6-1.3 5.5-.8v9c-1.9-.5-3.7-.3-5.5.8-1.8-1.1-3.6-1.3-5.5-.8Z M8 4v9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span>Manual</span>`;
+    manualButton.addEventListener("click", () => globalThis.Manual?.open());
+    if (settings) settings.before(manualButton); else actions?.append(manualButton);
+    const syncSlideshowsButton = () => { slideshowsButton.hidden = false; };   // the Welcome is always in the list
+    syncSlideshowsButton();
     if (settings) {
       settings.classList.add("pages-settings");
       settings.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 5.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Zm5.6 3.3-.1-1.8 1.3-1-1.3-2.3-1.6.5-1.5-.9L10 1.8H7.4L6.9 3.4l-1.5.9-1.6-.5L2.5 6.1l1.3 1-.1 1.8-1.2 1 1.3 2.3 1.6-.5 1.5.9.5 1.6H10l.4-1.6 1.5-.9 1.6.5 1.3-2.3Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg><span>Settings</span>`;
@@ -670,7 +685,7 @@
       tabsEl.hidden = pages.length < 2;
       tabsEl.setAttribute("aria-label", "Player pages");
       const short = (title) => String(title || "").split(/[,&]/)[0].trim();
-      const markup = pages.length < 2 ? "" : pages.map((page, index) => `<button type="button" role="tab" data-pages-card-page="${index}" aria-selected="${!page.hidden}">${esc(short(page.dataset.pageTitle))}</button>`).join("");
+      const markup = pages.length < 2 ? "" : pages.map((page, index) => `<button type="button" role="tab" data-pages-card-page="${index}" aria-selected="${!page.hidden}"><span class="pages-tab-text" data-text="${esc(short(page.dataset.pageTitle))}">${esc(short(page.dataset.pageTitle))}</span></button>`).join("");
       if (tabsEl.innerHTML !== markup) tabsEl.innerHTML = markup;
     }
     // The card fills in after it opens (its details are fetched) and changes page: keep the header in step.
@@ -763,6 +778,7 @@
     // The sidebar lists the few pages; each opens on the tab last used there. The tabs sit at the page's title.
     const tabKey = (group) => `${saveKey}:${group}`;
     function renderNav() {
+      syncSlideshowsButton();
       const shown = groupOf(PAGES.find(page => page.id === shownPageId()));
       nav.innerHTML = GROUPS.map(([group, label]) => {
         const items = groupPages(group);
@@ -778,7 +794,7 @@
       const items = group ? groupPages(group) : [];
       tabsEl.hidden = items.length < 2;
       tabsEl.setAttribute("aria-label", `${groupLabel(group)} tabs`);
-      tabsEl.innerHTML = items.length < 2 ? "" : items.map(item => `<button type="button" role="tab" data-pages-go="${item.id}" aria-selected="${item.id === page.id}">${esc(pageLabel(item))}${item.id === "trades" && offerCount ? ` <em class="pages-nav-badge">${offerCount}</em>` : ""}</button>`).join("");
+      tabsEl.innerHTML = items.length < 2 ? "" : items.map(item => `<button type="button" role="tab" data-pages-go="${item.id}" aria-selected="${item.id === page.id}"><span class="pages-tab-text" data-text="${esc(pageLabel(item))}">${esc(pageLabel(item))}</span>${item.id === "trades" && offerCount ? ` <em class="pages-nav-badge">${offerCount}</em>` : ""}</button>`).join("");
     }
 
     // The page the sidebar marks: an open slideshow counts as its page (it can open by itself at the start of a season).
@@ -812,8 +828,9 @@
         controlsEl.innerHTML = `<button type="button" class="pages-control" data-pages-leaders>League Leaders</button>`;
       }
       if (lockNote && page?.controls !== "trades") controlsEl.insertAdjacentHTML("afterbegin", lockNote);
-      // A step screen opened from Home's list leads back to it.
-      if (page && isStep(page) && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="home"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</button>`);
+      // Opening Roster returns to Set The Roster when opened from that checklist; other steps return Home.
+      const back = page?.id === "roster-moves" && rosterReturn.get(saveKey) === "set-roster" && pageEls.has("set-roster") ? "set-roster" : "home";
+      if (page && isStep(page) && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="${back}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${back === "set-roster" ? "Set The Roster" : "Home"}</button>`);
       if (page?.controls === "trades") {
         // Closed: the buttons that open the trade room are not shown at all (user, 2026-11-27).
         const disabled = "";
@@ -831,6 +848,7 @@
       if (!keepSlideshow) closeSlideshowFor();
       if (currentPage === DETAIL) leaveDetails();
       const previous = currentPage;
+      if (pageId === "roster-moves" && previous && previous !== pageId) rosterReturn.set(saveKey, previous === "set-roster" ? "set-roster" : "home");
       currentPage = pageId;
       if (previous !== pageId) announcePage(pageId);
       // While a save is still loading only Home exists: don't let that overwrite the page you were on.
@@ -839,6 +857,7 @@
       const group = groupOf(page);
       if (group && options.phaseContext != null) lastTab.set(tabKey(group), pageId);
       titleEl.textContent = groupLabel(group) || page.title || pageLabel(page);
+      titleEl.closest(".pages-head")?.classList.toggle("is-home", group === "home");
       renderTabs(page);
       renderControls(page);
       // Move the page's cards in (a card can sit on more than one page), in the form this page wants.
@@ -880,10 +899,13 @@
     function closeSlideshowFor() {
       if (window.SeasonSlideshow?.isOpen?.()) window.SeasonSlideshow.close();
     }
-    // A finished (or skipped) slideshow leaves you where you were: Home, with its list.
-    const onSlideshowClosed = () => {
+    const onSlideshowClosed = (event) => {
       if (disposed) return;
       renderNav();
+      const outlook = event.detail;
+      if (outlook?.completed && outlook.kind === "outlook" && outlook.season === appState()?.home?.save?.season) {
+        progressEl.querySelector(".progress-todo button.progress-job:not(:disabled, .is-done, .is-shut)")?.click();
+      }
     };
     window.addEventListener("season-slideshow-closed", onSlideshowClosed);
 
@@ -942,6 +964,11 @@
       if (go && dashboard.contains(go)) {
         event.preventDefault();
         showPage(go.dataset.pagesGo, {fromNav: true});
+        return;
+      }
+      if (event.target.closest("[data-pages-slideshows]")) {
+        event.preventDefault();
+        if (typeof openSeasonSlideshowsModal === "function") openSeasonSlideshowsModal();
         return;
       }
       if (event.target.closest("[data-pages-leaders]") && typeof openLeagueLeadersModal === "function") {
@@ -1039,6 +1066,7 @@
       fitContent: (id) => { if (currentPage && slotOn(currentPage, id)) layoutPage(); },
       updateOfferCount(count) {
         offerCount = count;
+        renderProgress();   // the to-do list's "N waiting" line (it lagged after a trade talk was answered)
         renderNav();
         const page = PAGES.find(item => item.id === currentPage);
         if (page) { renderTabs(page); renderControls(page); }

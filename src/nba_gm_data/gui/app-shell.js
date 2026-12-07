@@ -16,6 +16,7 @@ function returnToSaveSelection() {
   clearSimNotices();
   window.SimRecap?.cancel();
   closeAllModals();
+  globalThis.SeasonSlideshow?.close();
   render();
 }
 
@@ -28,11 +29,11 @@ function render() {
   if (!state.currentSave) {
     window.AssistantGMPhone?.hide();
     renderStartup();
-    window.StartupVideoBackdrop?.sync();
+    window.StartupBackdrop?.sync();
     return;
   }
   els.startupScreen.hidden = true;
-  window.StartupVideoBackdrop?.sync();
+  window.StartupBackdrop?.sync();
   document.getElementById("roomNavigation")?.remove();
   if (state.view !== "dashboard") {
     const navigation = document.createElement("nav");
@@ -62,6 +63,7 @@ function render() {
   if (state.view === "settings") renderSettings();
   renderModal();
   syncAssistantGMPhone();
+  globalThis.DayClock?.mount();
 }
 
 function renderStartup() {

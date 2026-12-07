@@ -1,0 +1,1925 @@
+{
+ "version": "base_rating_corrections_v3_unlisted_2026_12_04",
+ "evidence": "data/canonical/analyst_anchor.json",
+ "evidence_version": "analyst_anchor_v3_unlisted_2026_12_04",
+ "fit_version": "impact_value_fit_v6_analyst_blend_defense_groups_2026_11_19",
+ "season": "2025-26",
+ "method": "scripts/fit_base_rating_corrections.py docstring",
+ "max_shift": 10.0,
+ "input_sets": {
+  "offense": [
+   "S04",
+   "S05",
+   "S06",
+   "S08",
+   "S09",
+   "S11",
+   "S12",
+   "S13",
+   "S14",
+   "S15",
+   "S16",
+   "S17",
+   "S18",
+   "S19",
+   "S20",
+   "S21",
+   "S22",
+   "S23",
+   "S25",
+   "S26",
+   "S27",
+   "S28"
+  ],
+  "defense": [
+   "S33",
+   "S34",
+   "S35",
+   "S36",
+   "S37",
+   "S38",
+   "S39",
+   "S40",
+   "S41",
+   "S42",
+   "S43",
+   "S44",
+   "S45",
+   "S46"
+  ]
+ },
+ "players": {
+  "player_atl-cj-mccollum": {
+   "name": "CJ McCollum",
+   "analyst_rank": 98.5,
+   "offense_shift": -0.09,
+   "defense_shift": 1.144,
+   "wanted_shift": [
+    -0.09,
+    1.14
+   ],
+   "gap": {
+    "offense": -0.0085,
+    "defense": 0.0674
+   },
+   "reached": {
+    "offense": -0.0085,
+    "defense": 0.0674
+   }
+  },
+  "player_atl-dyson-daniels": {
+   "name": "Dyson Daniels",
+   "analyst_rank": 99.5,
+   "offense_shift": 3.019,
+   "defense_shift": 2.983,
+   "wanted_shift": [
+    3.02,
+    2.98
+   ],
+   "gap": {
+    "offense": 0.2923,
+    "defense": 0.2546
+   },
+   "reached": {
+    "offense": 0.2923,
+    "defense": 0.2546
+   }
+  },
+  "player_atl-jalen-johnson": {
+   "name": "Jalen Johnson",
+   "analyst_rank": 22.0,
+   "offense_shift": 2.222,
+   "defense_shift": 3.345,
+   "wanted_shift": [
+    2.22,
+    3.35
+   ],
+   "gap": {
+    "offense": 0.2756,
+    "defense": 0.393
+   },
+   "reached": {
+    "offense": 0.2755,
+    "defense": 0.399
+   }
+  },
+  "player_atl-luguentz-dort": {
+   "name": "Luguentz Dort",
+   "analyst_rank": 105.0,
+   "offense_shift": 7.215,
+   "defense_shift": 0.286,
+   "wanted_shift": [
+    7.22,
+    0.29
+   ],
+   "gap": {
+    "offense": 0.5093,
+    "defense": 0.0842
+   },
+   "reached": {
+    "offense": 0.5093,
+    "defense": 0.0841
+   }
+  },
+  "player_atl-nickeil-alexander-walker": {
+   "name": "Nickeil Alexander-Walker",
+   "analyst_rank": 56.5,
+   "offense_shift": 2.666,
+   "defense_shift": 5.247,
+   "wanted_shift": [
+    2.67,
+    5.25
+   ],
+   "gap": {
+    "offense": 0.2543,
+    "defense": 0.3827
+   },
+   "reached": {
+    "offense": 0.2543,
+    "defense": 0.3827
+   }
+  },
+  "player_atl-onyeka-okongwu": {
+   "name": "Onyeka Okongwu",
+   "analyst_rank": 103.0,
+   "offense_shift": -4.647,
+   "defense_shift": 1.448,
+   "wanted_shift": [
+    -4.65,
+    1.45
+   ],
+   "gap": {
+    "offense": -0.3981,
+    "defense": 0.1179
+   },
+   "reached": {
+    "offense": -0.3981,
+    "defense": 0.118
+   }
+  },
+  "player_bkn-julius-randle": {
+   "name": "Julius Randle",
+   "analyst_rank": 58.5,
+   "offense_shift": 1.641,
+   "defense_shift": 3.219,
+   "wanted_shift": [
+    1.64,
+    3.22
+   ],
+   "gap": {
+    "offense": 0.197,
+    "defense": 0.2228
+   },
+   "reached": {
+    "offense": 0.197,
+    "defense": 0.2227
+   }
+  },
+  "player_bkn-michael-porter-jr": {
+   "name": "Michael Porter Jr.",
+   "analyst_rank": 61.0,
+   "offense_shift": 7.134,
+   "defense_shift": -5.936,
+   "wanted_shift": [
+    7.13,
+    -5.94
+   ],
+   "gap": {
+    "offense": 0.6636,
+    "defense": -0.3209
+   },
+   "reached": {
+    "offense": 0.6636,
+    "defense": -0.3209
+   }
+  },
+  "player_bos-derrick-white": {
+   "name": "Derrick White",
+   "analyst_rank": 36.0,
+   "offense_shift": -5.293,
+   "defense_shift": 0.44,
+   "wanted_shift": [
+    -5.29,
+    0.44
+   ],
+   "gap": {
+    "offense": -0.5586,
+    "defense": 0.0268
+   },
+   "reached": {
+    "offense": -0.5586,
+    "defense": 0.0249
+   }
+  },
+  "player_bos-jayson-tatum": {
+   "name": "Jayson Tatum",
+   "analyst_rank": 9.7,
+   "offense_shift": -2.752,
+   "defense_shift": 5.572,
+   "wanted_shift": [
+    -2.75,
+    5.57
+   ],
+   "gap": {
+    "offense": -0.3169,
+    "defense": 0.6286
+   },
+   "reached": {
+    "offense": -0.3169,
+    "defense": 0.6285
+   }
+  },
+  "player_bos-mitchell-robinson": {
+   "name": "Mitchell Robinson",
+   "analyst_rank": null,
+   "offense_shift": 0.364,
+   "defense_shift": -5.563,
+   "wanted_shift": [
+    0.36,
+    -5.56
+   ],
+   "gap": {
+    "offense": 0.0,
+    "defense": -0.5382
+   },
+   "reached": {
+    "offense": -0.0004,
+    "defense": -0.5106
+   }
+  },
+  "player_bos-paul-george": {
+   "name": "Paul George",
+   "analyst_rank": 56.7,
+   "offense_shift": -1.688,
+   "defense_shift": -7.258,
+   "wanted_shift": [
+    -1.69,
+    -7.26
+   ],
+   "gap": {
+    "offense": -0.216,
+    "defense": -0.7256
+   },
+   "reached": {
+    "offense": -0.216,
+    "defense": -0.7256
+   }
+  },
+  "player_bos-payton-pritchard": {
+   "name": "Payton Pritchard",
+   "analyst_rank": 70.5,
+   "offense_shift": 0.003,
+   "defense_shift": -0.534,
+   "wanted_shift": [
+    0.0,
+    -0.53
+   ],
+   "gap": {
+    "offense": -0.0022,
+    "defense": -0.0417
+   },
+   "reached": {
+    "offense": -0.0022,
+    "defense": -0.0418
+   }
+  },
+  "player_cha-brandon-miller": {
+   "name": "Brandon Miller",
+   "analyst_rank": 48.5,
+   "offense_shift": 3.354,
+   "defense_shift": -3.166,
+   "wanted_shift": [
+    3.35,
+    -3.17
+   ],
+   "gap": {
+    "offense": 0.3452,
+    "defense": -0.3452
+   },
+   "reached": {
+    "offense": 0.3452,
+    "defense": -0.342
+   }
+  },
+  "player_cha-coby-white": {
+   "name": "Coby White",
+   "analyst_rank": 102.0,
+   "offense_shift": 3.026,
+   "defense_shift": 2.143,
+   "wanted_shift": [
+    3.03,
+    2.14
+   ],
+   "gap": {
+    "offense": 0.376,
+    "defense": 0.1714
+   },
+   "reached": {
+    "offense": 0.3765,
+    "defense": 0.1659
+   }
+  },
+  "player_cha-naz-reid": {
+   "name": "Naz Reid",
+   "analyst_rank": 81.5,
+   "offense_shift": 1.204,
+   "defense_shift": 2.767,
+   "wanted_shift": [
+    1.2,
+    2.77
+   ],
+   "gap": {
+    "offense": 0.1036,
+    "defense": 0.247
+   },
+   "reached": {
+    "offense": 0.1036,
+    "defense": 0.2471
+   }
+  },
+  "player_chi-josh-giddey": {
+   "name": "Josh Giddey",
+   "analyst_rank": 81.5,
+   "offense_shift": 3.781,
+   "defense_shift": 0.435,
+   "wanted_shift": [
+    3.78,
+    0.44
+   ],
+   "gap": {
+    "offense": 0.4621,
+    "defense": 0.0604
+   },
+   "reached": {
+    "offense": 0.4621,
+    "defense": 0.0604
+   }
+  },
+  "player_chi-matas-buzelis": {
+   "name": "Matas Buzelis",
+   "analyst_rank": 93.5,
+   "offense_shift": 5.877,
+   "defense_shift": 5.854,
+   "wanted_shift": [
+    5.88,
+    5.85
+   ],
+   "gap": {
+    "offense": 0.5301,
+    "defense": 0.5028
+   },
+   "reached": {
+    "offense": 0.5301,
+    "defense": 0.5029
+   }
+  },
+  "player_chi-norman-powell": {
+   "name": "Norman Powell",
+   "analyst_rank": 81.5,
+   "offense_shift": 0.0,
+   "defense_shift": 0.0,
+   "wanted_shift": [
+    0.0,
+    0.0
+   ],
+   "gap": {
+    "offense": -0.0,
+    "defense": -0.0
+   },
+   "reached": {
+    "offense": 0.0,
+    "defense": 0.0
+   }
+  },
+  "player_cle-donovan-mitchell": {
+   "name": "Donovan Mitchell",
+   "analyst_rank": 20.7,
+   "offense_shift": -3.061,
+   "defense_shift": -7.845,
+   "wanted_shift": [
+    -3.06,
+    -7.84
+   ],
+   "gap": {
+    "offense": -0.4675,
+    "defense": -0.542
+   },
+   "reached": {
+    "offense": -0.4675,
+    "defense": -0.542
+   }
+  },
+  "player_cle-evan-mobley": {
+   "name": "Evan Mobley",
+   "analyst_rank": 23.0,
+   "offense_shift": 3.941,
+   "defense_shift": -4.929,
+   "wanted_shift": [
+    3.94,
+    -4.93
+   ],
+   "gap": {
+    "offense": 0.3546,
+    "defense": -0.41
+   },
+   "reached": {
+    "offense": 0.3546,
+    "defense": -0.41
+   }
+  },
+  "player_cle-jarrett-allen": {
+   "name": "Jarrett Allen",
+   "analyst_rank": 66.5,
+   "offense_shift": 7.173,
+   "defense_shift": -10.0,
+   "wanted_shift": [
+    7.17,
+    -12.17
+   ],
+   "gap": {
+    "offense": 0.5368,
+    "defense": -1.0834
+   },
+   "reached": {
+    "offense": 0.5443,
+    "defense": -0.8558
+   }
+  },
+  "player_cle-peyton-watson": {
+   "name": "Peyton Watson",
+   "analyst_rank": 92.0,
+   "offense_shift": 6.366,
+   "defense_shift": -2.204,
+   "wanted_shift": [
+    6.37,
+    -2.2
+   ],
+   "gap": {
+    "offense": 0.5418,
+    "defense": -0.1503
+   },
+   "reached": {
+    "offense": 0.5418,
+    "defense": -0.153
+   }
+  },
+  "player_dal-daniel-gafford": {
+   "name": "Daniel Gafford",
+   "analyst_rank": null,
+   "offense_shift": -3.635,
+   "defense_shift": -1.792,
+   "wanted_shift": [
+    -3.63,
+    -1.79
+   ],
+   "gap": {
+    "offense": -0.2821,
+    "defense": -0.1801
+   },
+   "reached": {
+    "offense": -0.2821,
+    "defense": -0.1801
+   }
+  },
+  "player_den-aaron-gordon": {
+   "name": "Aaron Gordon",
+   "analyst_rank": 46.3,
+   "offense_shift": 5.67,
+   "defense_shift": -5.88,
+   "wanted_shift": [
+    5.67,
+    -5.88
+   ],
+   "gap": {
+    "offense": 0.4858,
+    "defense": -0.4139
+   },
+   "reached": {
+    "offense": 0.4855,
+    "defense": -0.4124
+   }
+  },
+  "player_den-jamal-murray": {
+   "name": "Jamal Murray",
+   "analyst_rank": 22.0,
+   "offense_shift": 6.88,
+   "defense_shift": -6.737,
+   "wanted_shift": [
+    6.88,
+    -6.74
+   ],
+   "gap": {
+    "offense": 0.7443,
+    "defense": -0.4302
+   },
+   "reached": {
+    "offense": 0.7443,
+    "defense": -0.4302
+   }
+  },
+  "player_den-nikola-jokic": {
+   "name": "Nikola Jokić",
+   "analyst_rank": 1.7,
+   "offense_shift": -2.842,
+   "defense_shift": 0.406,
+   "wanted_shift": [
+    -2.84,
+    0.41
+   ],
+   "gap": {
+    "offense": -0.3711,
+    "defense": 0.031
+   },
+   "reached": {
+    "offense": -0.3712,
+    "defense": 0.0324
+   }
+  },
+  "player_det-ausar-thompson": {
+   "name": "Ausar Thompson",
+   "analyst_rank": 60.0,
+   "offense_shift": 4.768,
+   "defense_shift": -5.387,
+   "wanted_shift": [
+    4.77,
+    -5.39
+   ],
+   "gap": {
+    "offense": 0.4532,
+    "defense": -0.5473
+   },
+   "reached": {
+    "offense": 0.4532,
+    "defense": -0.5473
+   }
+  },
+  "player_det-cade-cunningham": {
+   "name": "Cade Cunningham",
+   "analyst_rank": 8.3,
+   "offense_shift": 3.499,
+   "defense_shift": 0.785,
+   "wanted_shift": [
+    3.5,
+    0.78
+   ],
+   "gap": {
+    "offense": 0.4981,
+    "defense": 0.1246
+   },
+   "reached": {
+    "offense": 0.4981,
+    "defense": 0.1247
+   }
+  },
+  "player_det-jalen-duren": {
+   "name": "Jalen Duren",
+   "analyst_rank": 36.3,
+   "offense_shift": 9.914,
+   "defense_shift": -1.285,
+   "wanted_shift": [
+    9.91,
+    -1.29
+   ],
+   "gap": {
+    "offense": 0.8562,
+    "defense": -0.0342
+   },
+   "reached": {
+    "offense": 0.8562,
+    "defense": -0.0342
+   }
+  },
+  "player_det-paul-reed": {
+   "name": "Paul Reed",
+   "analyst_rank": null,
+   "offense_shift": -1.252,
+   "defense_shift": 0.082,
+   "wanted_shift": [
+    -1.25,
+    0.08
+   ],
+   "gap": {
+    "offense": -0.1088,
+    "defense": 0.0
+   },
+   "reached": {
+    "offense": -0.1088,
+    "defense": 0.0001
+   }
+  },
+  "player_gsw-draymond-green": {
+   "name": "Draymond Green",
+   "analyst_rank": 81.7,
+   "offense_shift": -2.1,
+   "defense_shift": 3.554,
+   "wanted_shift": [
+    -2.1,
+    3.55
+   ],
+   "gap": {
+    "offense": -0.198,
+    "defense": 0.4101
+   },
+   "reached": {
+    "offense": -0.198,
+    "defense": 0.4101
+   }
+  },
+  "player_gsw-gary-payton-ii": {
+   "name": "Gary Payton II",
+   "analyst_rank": null,
+   "offense_shift": 0.088,
+   "defense_shift": -2.343,
+   "wanted_shift": [
+    0.09,
+    -2.34
+   ],
+   "gap": {
+    "offense": 0.0,
+    "defense": -0.155
+   },
+   "reached": {
+    "offense": -0.0,
+    "defense": -0.1549
+   }
+  },
+  "player_gsw-kristaps-porzingis": {
+   "name": "Kristaps Porziņģis",
+   "analyst_rank": null,
+   "offense_shift": -10.0,
+   "defense_shift": -6.486,
+   "wanted_shift": [
+    -11.26,
+    -6.49
+   ],
+   "gap": {
+    "offense": -1.254,
+    "defense": -0.6865
+   },
+   "reached": {
+    "offense": -1.1197,
+    "defense": -0.6759
+   }
+  },
+  "player_gsw-stephen-curry": {
+   "name": "Stephen Curry",
+   "analyst_rank": 9.7,
+   "offense_shift": 4.636,
+   "defense_shift": -7.114,
+   "wanted_shift": [
+    4.64,
+    -7.11
+   ],
+   "gap": {
+    "offense": 0.5041,
+    "defense": -0.5041
+   },
+   "reached": {
+    "offense": 0.5041,
+    "defense": -0.5041
+   }
+  },
+  "player_hou-alperen-sengun": {
+   "name": "Alperen Sengun",
+   "analyst_rank": 32.5,
+   "offense_shift": 2.057,
+   "defense_shift": 7.555,
+   "wanted_shift": [
+    2.06,
+    7.56
+   ],
+   "gap": {
+    "offense": 0.2755,
+    "defense": 0.7153
+   },
+   "reached": {
+    "offense": 0.2748,
+    "defense": 0.7133
+   }
+  },
+  "player_hou-amen-thompson": {
+   "name": "Amen Thompson",
+   "analyst_rank": 35.5,
+   "offense_shift": 0.966,
+   "defense_shift": -4.91,
+   "wanted_shift": [
+    0.97,
+    -4.91
+   ],
+   "gap": {
+    "offense": 0.0964,
+    "defense": -0.5119
+   },
+   "reached": {
+    "offense": 0.0964,
+    "defense": -0.5119
+   }
+  },
+  "player_hou-kevin-durant": {
+   "name": "Kevin Durant",
+   "analyst_rank": 13.0,
+   "offense_shift": 1.227,
+   "defense_shift": -0.869,
+   "wanted_shift": [
+    1.23,
+    -0.87
+   ],
+   "gap": {
+    "offense": 0.127,
+    "defense": -0.127
+   },
+   "reached": {
+    "offense": 0.127,
+    "defense": -0.1271
+   }
+  },
+  "player_ind-andrew-nembhard": {
+   "name": "Andrew Nembhard",
+   "analyst_rank": 95.5,
+   "offense_shift": 7.681,
+   "defense_shift": -0.197,
+   "wanted_shift": [
+    7.68,
+    -0.2
+   ],
+   "gap": {
+    "offense": 0.8086,
+    "defense": 0.0497
+   },
+   "reached": {
+    "offense": 0.8086,
+    "defense": 0.0497
+   }
+  },
+  "player_ind-ivica-zubac": {
+   "name": "Ivica Zubac",
+   "analyst_rank": 60.5,
+   "offense_shift": 6.822,
+   "defense_shift": -5.58,
+   "wanted_shift": [
+    6.82,
+    -5.58
+   ],
+   "gap": {
+    "offense": 0.5204,
+    "defense": -0.4546
+   },
+   "reached": {
+    "offense": 0.5226,
+    "defense": -0.4546
+   }
+  },
+  "player_ind-pascal-siakam": {
+   "name": "Pascal Siakam",
+   "analyst_rank": 29.0,
+   "offense_shift": 1.358,
+   "defense_shift": 0.31,
+   "wanted_shift": [
+    1.36,
+    0.31
+   ],
+   "gap": {
+    "offense": 0.1595,
+    "defense": 0.032
+   },
+   "reached": {
+    "offense": 0.1595,
+    "defense": 0.032
+   }
+  },
+  "player_lac-brandon-ingram": {
+   "name": "Brandon Ingram",
+   "analyst_rank": 87.5,
+   "offense_shift": 0.0,
+   "defense_shift": 0.0,
+   "wanted_shift": [
+    0.0,
+    0.0
+   ],
+   "gap": {
+    "offense": -0.0,
+    "defense": -0.0
+   },
+   "reached": {
+    "offense": 0.0,
+    "defense": 0.0
+   }
+  },
+  "player_lac-darius-garland": {
+   "name": "Darius Garland",
+   "analyst_rank": 60.5,
+   "offense_shift": 4.38,
+   "defense_shift": -1.414,
+   "wanted_shift": [
+    4.38,
+    -1.41
+   ],
+   "gap": {
+    "offense": 0.533,
+    "defense": -0.0764
+   },
+   "reached": {
+    "offense": 0.5328,
+    "defense": -0.0747
+   }
+  },
+  "player_lal-austin-reaves": {
+   "name": "Austin Reaves",
+   "analyst_rank": 36.5,
+   "offense_shift": -2.678,
+   "defense_shift": -2.396,
+   "wanted_shift": [
+    -2.68,
+    -2.4
+   ],
+   "gap": {
+    "offense": -0.3015,
+    "defense": -0.1801
+   },
+   "reached": {
+    "offense": -0.3015,
+    "defense": -0.18
+   }
+  },
+  "player_lal-luka-doncic": {
+   "name": "Luka Dončić",
+   "analyst_rank": 4.3,
+   "offense_shift": -2.751,
+   "defense_shift": 1.41,
+   "wanted_shift": [
+    -2.75,
+    1.41
+   ],
+   "gap": {
+    "offense": -0.3845,
+    "defense": 0.079
+   },
+   "reached": {
+    "offense": -0.3845,
+    "defense": 0.079
+   }
+  },
+  "player_lal-sandro-mamukelashvili": {
+   "name": "Sandro Mamukelashvili",
+   "analyst_rank": null,
+   "offense_shift": -4.657,
+   "defense_shift": -0.246,
+   "wanted_shift": [
+    -4.66,
+    -0.25
+   ],
+   "gap": {
+    "offense": -0.4278,
+    "defense": -0.058
+   },
+   "reached": {
+    "offense": -0.4278,
+    "defense": -0.0587
+   }
+  },
+  "player_mem-ty-jerome": {
+   "name": "Ty Jerome",
+   "analyst_rank": null,
+   "offense_shift": -1.027,
+   "defense_shift": -10.0,
+   "wanted_shift": [
+    -1.03,
+    -12.83
+   ],
+   "gap": {
+    "offense": -0.2595,
+    "defense": -0.8452
+   },
+   "reached": {
+    "offense": -0.2375,
+    "defense": -0.6628
+   }
+  },
+  "player_mia-bam-adebayo": {
+   "name": "Bam Adebayo",
+   "analyst_rank": 26.3,
+   "offense_shift": 5.814,
+   "defense_shift": 3.501,
+   "wanted_shift": [
+    5.81,
+    3.5
+   ],
+   "gap": {
+    "offense": 0.574,
+    "defense": 0.4736
+   },
+   "reached": {
+    "offense": 0.574,
+    "defense": 0.4736
+   }
+  },
+  "player_mia-giannis-antetokounmpo": {
+   "name": "Giannis Antetokounmpo",
+   "analyst_rank": 4.7,
+   "offense_shift": 8.178,
+   "defense_shift": -8.769,
+   "wanted_shift": [
+    8.18,
+    -8.77
+   ],
+   "gap": {
+    "offense": 1.058,
+    "defense": -0.943
+   },
+   "reached": {
+    "offense": 1.058,
+    "defense": -0.9431
+   }
+  },
+  "player_mil-kelel-ware": {
+   "name": "Kel'el Ware",
+   "analyst_rank": null,
+   "offense_shift": 0.025,
+   "defense_shift": -0.157,
+   "wanted_shift": [
+    0.02,
+    -0.16
+   ],
+   "gap": {
+    "offense": 0.0,
+    "defense": -0.0135
+   },
+   "reached": {
+    "offense": -0.0001,
+    "defense": -0.0135
+   }
+  },
+  "player_mil-ryan-rollins": {
+   "name": "Ryan Rollins",
+   "analyst_rank": 88.3,
+   "offense_shift": -1.767,
+   "defense_shift": 2.359,
+   "wanted_shift": [
+    -1.77,
+    2.36
+   ],
+   "gap": {
+    "offense": -0.1422,
+    "defense": 0.1422
+   },
+   "reached": {
+    "offense": -0.1422,
+    "defense": 0.1422
+   }
+  },
+  "player_mil-tyler-herro": {
+   "name": "Tyler Herro",
+   "analyst_rank": 71.5,
+   "offense_shift": -2.14,
+   "defense_shift": 3.446,
+   "wanted_shift": [
+    -2.14,
+    3.45
+   ],
+   "gap": {
+    "offense": -0.23,
+    "defense": 0.23
+   },
+   "reached": {
+    "offense": -0.23,
+    "defense": 0.23
+   }
+  },
+  "player_min-anthony-edwards": {
+   "name": "Anthony Edwards",
+   "analyst_rank": 9.3,
+   "offense_shift": 7.118,
+   "defense_shift": -6.054,
+   "wanted_shift": [
+    7.12,
+    -6.05
+   ],
+   "gap": {
+    "offense": 0.764,
+    "defense": -0.4911
+   },
+   "reached": {
+    "offense": 0.7639,
+    "defense": -0.4912
+   }
+  },
+  "player_min-ayo-dosunmu": {
+   "name": "Ayo Dosunmu",
+   "analyst_rank": 88.0,
+   "offense_shift": 4.266,
+   "defense_shift": 2.399,
+   "wanted_shift": [
+    4.27,
+    2.4
+   ],
+   "gap": {
+    "offense": 0.4143,
+    "defense": 0.1965
+   },
+   "reached": {
+    "offense": 0.4143,
+    "defense": 0.1965
+   }
+  },
+  "player_min-jaden-mcdaniels": {
+   "name": "Jaden McDaniels",
+   "analyst_rank": 50.0,
+   "offense_shift": 0.819,
+   "defense_shift": -0.719,
+   "wanted_shift": [
+    0.82,
+    -0.72
+   ],
+   "gap": {
+    "offense": 0.067,
+    "defense": -0.067
+   },
+   "reached": {
+    "offense": 0.067,
+    "defense": -0.0669
+   }
+  },
+  "player_min-lamelo-ball": {
+   "name": "LaMelo Ball",
+   "analyst_rank": 28.3,
+   "offense_shift": 4.032,
+   "defense_shift": -4.298,
+   "wanted_shift": [
+    4.03,
+    -4.3
+   ],
+   "gap": {
+    "offense": 0.5118,
+    "defense": -0.2471
+   },
+   "reached": {
+    "offense": 0.5118,
+    "defense": -0.2471
+   }
+  },
+  "player_min-rudy-gobert": {
+   "name": "Rudy Gobert",
+   "analyst_rank": 39.3,
+   "offense_shift": 1.307,
+   "defense_shift": 2.397,
+   "wanted_shift": [
+    1.31,
+    2.4
+   ],
+   "gap": {
+    "offense": 0.1041,
+    "defense": 0.3221
+   },
+   "reached": {
+    "offense": 0.1041,
+    "defense": 0.3221
+   }
+  },
+  "player_nop-trey-murphy-iii": {
+   "name": "Trey Murphy III",
+   "analyst_rank": 55.0,
+   "offense_shift": 5.068,
+   "defense_shift": -6.65,
+   "wanted_shift": [
+    5.07,
+    -6.65
+   ],
+   "gap": {
+    "offense": 0.4161,
+    "defense": -0.4161
+   },
+   "reached": {
+    "offense": 0.4161,
+    "defense": -0.4161
+   }
+  },
+  "player_nop-zion-williamson": {
+   "name": "Zion Williamson",
+   "analyst_rank": 52.5,
+   "offense_shift": 5.835,
+   "defense_shift": -10.0,
+   "wanted_shift": [
+    5.84,
+    -12.85
+   ],
+   "gap": {
+    "offense": 0.6075,
+    "defense": -0.8554
+   },
+   "reached": {
+    "offense": 0.6282,
+    "defense": -0.673
+   }
+  },
+  "player_nyk-jalen-brunson": {
+   "name": "Jalen Brunson",
+   "analyst_rank": 11.3,
+   "offense_shift": 6.105,
+   "defense_shift": 0.907,
+   "wanted_shift": [
+    6.1,
+    0.91
+   ],
+   "gap": {
+    "offense": 0.8071,
+    "defense": 0.1067
+   },
+   "reached": {
+    "offense": 0.8071,
+    "defense": 0.1067
+   }
+  },
+  "player_nyk-josh-hart": {
+   "name": "Josh Hart",
+   "analyst_rank": 82.5,
+   "offense_shift": -1.407,
+   "defense_shift": 4.942,
+   "wanted_shift": [
+    -1.41,
+    4.94
+   ],
+   "gap": {
+    "offense": -0.1059,
+    "defense": 0.3086
+   },
+   "reached": {
+    "offense": -0.1059,
+    "defense": 0.3086
+   }
+  },
+  "player_nyk-karl-anthony-towns": {
+   "name": "Karl-Anthony Towns",
+   "analyst_rank": 13.7,
+   "offense_shift": 6.77,
+   "defense_shift": 0.248,
+   "wanted_shift": [
+    6.77,
+    0.25
+   ],
+   "gap": {
+    "offense": 0.6641,
+    "defense": 0.0996
+   },
+   "reached": {
+    "offense": 0.6643,
+    "defense": 0.0955
+   }
+  },
+  "player_nyk-mikal-bridges": {
+   "name": "Mikal Bridges",
+   "analyst_rank": 64.0,
+   "offense_shift": 6.444,
+   "defense_shift": -2.966,
+   "wanted_shift": [
+    6.44,
+    -2.97
+   ],
+   "gap": {
+    "offense": 0.5393,
+    "defense": -0.2529
+   },
+   "reached": {
+    "offense": 0.5394,
+    "defense": -0.2482
+   }
+  },
+  "player_nyk-og-anunoby": {
+   "name": "OG Anunoby",
+   "analyst_rank": 22.3,
+   "offense_shift": 9.966,
+   "defense_shift": 1.389,
+   "wanted_shift": [
+    9.97,
+    1.39
+   ],
+   "gap": {
+    "offense": 0.7945,
+    "defense": 0.2193
+   },
+   "reached": {
+    "offense": 0.7945,
+    "defense": 0.2192
+   }
+  },
+  "player_okc-ajay-mitchell": {
+   "name": "Ajay Mitchell",
+   "analyst_rank": 76.5,
+   "offense_shift": -0.422,
+   "defense_shift": 7.938,
+   "wanted_shift": [
+    -0.42,
+    7.94
+   ],
+   "gap": {
+    "offense": -0.0007,
+    "defense": 0.6378
+   },
+   "reached": {
+    "offense": -0.0006,
+    "defense": 0.6285
+   }
+  },
+  "player_okc-alex-caruso": {
+   "name": "Alex Caruso",
+   "analyst_rank": 66.7,
+   "offense_shift": -0.116,
+   "defense_shift": -5.161,
+   "wanted_shift": [
+    -0.12,
+    -5.16
+   ],
+   "gap": {
+    "offense": -0.024,
+    "defense": -0.5476
+   },
+   "reached": {
+    "offense": -0.024,
+    "defense": -0.5477
+   }
+  },
+  "player_okc-cason-wallace": {
+   "name": "Cason Wallace",
+   "analyst_rank": 74.0,
+   "offense_shift": 3.151,
+   "defense_shift": 8.142,
+   "wanted_shift": [
+    3.15,
+    8.14
+   ],
+   "gap": {
+    "offense": 0.2554,
+    "defense": 0.7395
+   },
+   "reached": {
+    "offense": 0.2554,
+    "defense": 0.7395
+   }
+  },
+  "player_okc-chet-holmgren": {
+   "name": "Chet Holmgren",
+   "analyst_rank": 22.7,
+   "offense_shift": -5.881,
+   "defense_shift": 4.367,
+   "wanted_shift": [
+    -5.88,
+    4.37
+   ],
+   "gap": {
+    "offense": -0.5216,
+    "defense": 0.5093
+   },
+   "reached": {
+    "offense": -0.5216,
+    "defense": 0.5093
+   }
+  },
+  "player_okc-isaiah-hartenstein": {
+   "name": "Isaiah Hartenstein",
+   "analyst_rank": 74.5,
+   "offense_shift": -4.932,
+   "defense_shift": -2.492,
+   "wanted_shift": [
+    -4.93,
+    -2.49
+   ],
+   "gap": {
+    "offense": -0.4039,
+    "defense": -0.2563
+   },
+   "reached": {
+    "offense": -0.4039,
+    "defense": -0.2563
+   }
+  },
+  "player_okc-jalen-williams": {
+   "name": "Jalen Williams",
+   "analyst_rank": 25.7,
+   "offense_shift": 0.77,
+   "defense_shift": -1.096,
+   "wanted_shift": [
+    0.77,
+    -1.1
+   ],
+   "gap": {
+    "offense": 0.0911,
+    "defense": -0.0911
+   },
+   "reached": {
+    "offense": 0.0911,
+    "defense": -0.0911
+   }
+  },
+  "player_okc-jaylin-williams": {
+   "name": "Jaylin Williams",
+   "analyst_rank": null,
+   "offense_shift": -3.769,
+   "defense_shift": 0.36,
+   "wanted_shift": [
+    -3.77,
+    0.36
+   ],
+   "gap": {
+    "offense": -0.3048,
+    "defense": 0.0
+   },
+   "reached": {
+    "offense": -0.3048,
+    "defense": -0.0
+   }
+  },
+  "player_okc-shai-gilgeous-alexander": {
+   "name": "Shai Gilgeous-Alexander",
+   "analyst_rank": 3.0,
+   "offense_shift": -4.286,
+   "defense_shift": 1.247,
+   "wanted_shift": [
+    -4.29,
+    1.25
+   ],
+   "gap": {
+    "offense": -0.5782,
+    "defense": 0.1034
+   },
+   "reached": {
+    "offense": -0.5782,
+    "defense": 0.1034
+   }
+  },
+  "player_orl-desmond-bane": {
+   "name": "Desmond Bane",
+   "analyst_rank": 47.3,
+   "offense_shift": 1.883,
+   "defense_shift": 3.075,
+   "wanted_shift": [
+    1.88,
+    3.07
+   ],
+   "gap": {
+    "offense": 0.2033,
+    "defense": 0.2387
+   },
+   "reached": {
+    "offense": 0.2033,
+    "defense": 0.2387
+   }
+  },
+  "player_orl-franz-wagner": {
+   "name": "Franz Wagner",
+   "analyst_rank": 40.7,
+   "offense_shift": 3.196,
+   "defense_shift": -1.084,
+   "wanted_shift": [
+    3.2,
+    -1.08
+   ],
+   "gap": {
+    "offense": 0.3685,
+    "defense": -0.0603
+   },
+   "reached": {
+    "offense": 0.3685,
+    "defense": -0.0603
+   }
+  },
+  "player_orl-goga-bitadze": {
+   "name": "Goga Bitadze",
+   "analyst_rank": null,
+   "offense_shift": -0.612,
+   "defense_shift": 0.049,
+   "wanted_shift": [
+    -0.61,
+    0.05
+   ],
+   "gap": {
+    "offense": -0.0435,
+    "defense": 0.0
+   },
+   "reached": {
+    "offense": -0.0435,
+    "defense": -0.0
+   }
+  },
+  "player_orl-jalen-suggs": {
+   "name": "Jalen Suggs",
+   "analyst_rank": 92.5,
+   "offense_shift": -10.0,
+   "defense_shift": 0.161,
+   "wanted_shift": [
+    -10.15,
+    0.16
+   ],
+   "gap": {
+    "offense": -1.1154,
+    "defense": -0.0621
+   },
+   "reached": {
+    "offense": -1.0997,
+    "defense": -0.0608
+   }
+  },
+  "player_orl-jonathan-isaac": {
+   "name": "Jonathan Isaac",
+   "analyst_rank": null,
+   "offense_shift": -5.499,
+   "defense_shift": -0.639,
+   "wanted_shift": [
+    -5.5,
+    -0.64
+   ],
+   "gap": {
+    "offense": -0.4045,
+    "defense": -0.163
+   },
+   "reached": {
+    "offense": -0.4045,
+    "defense": -0.1631
+   }
+  },
+  "player_orl-paolo-banchero": {
+   "name": "Paolo Banchero",
+   "analyst_rank": 34.0,
+   "offense_shift": 6.607,
+   "defense_shift": 5.383,
+   "wanted_shift": [
+    6.61,
+    5.38
+   ],
+   "gap": {
+    "offense": 0.8173,
+    "defense": 0.632
+   },
+   "reached": {
+    "offense": 0.8178,
+    "defense": 0.6173
+   }
+  },
+  "player_phi-jaylen-brown": {
+   "name": "Jaylen Brown",
+   "analyst_rank": 20.7,
+   "offense_shift": 4.178,
+   "defense_shift": 1.387,
+   "wanted_shift": [
+    4.18,
+    1.39
+   ],
+   "gap": {
+    "offense": 0.5135,
+    "defense": 0.1849
+   },
+   "reached": {
+    "offense": 0.5135,
+    "defense": 0.1848
+   }
+  },
+  "player_phi-joel-embiid": {
+   "name": "Joel Embiid",
+   "analyst_rank": 33.3,
+   "offense_shift": 1.863,
+   "defense_shift": -8.131,
+   "wanted_shift": [
+    1.86,
+    -8.13
+   ],
+   "gap": {
+    "offense": 0.1757,
+    "defense": -0.8203
+   },
+   "reached": {
+    "offense": 0.1757,
+    "defense": -0.8202
+   }
+  },
+  "player_phi-lebron-james": {
+   "name": "LeBron James",
+   "analyst_rank": 21.7,
+   "offense_shift": -1.458,
+   "defense_shift": -3.414,
+   "wanted_shift": [
+    -1.46,
+    -3.41
+   ],
+   "gap": {
+    "offense": -0.2207,
+    "defense": -0.3577
+   },
+   "reached": {
+    "offense": -0.2207,
+    "defense": -0.3578
+   }
+  },
+  "player_phi-tyrese-maxey": {
+   "name": "Tyrese Maxey",
+   "analyst_rank": 16.3,
+   "offense_shift": 6.709,
+   "defense_shift": -9.191,
+   "wanted_shift": [
+    6.71,
+    -9.19
+   ],
+   "gap": {
+    "offense": 0.732,
+    "defense": -0.5821
+   },
+   "reached": {
+    "offense": 0.732,
+    "defense": -0.5821
+   }
+  },
+  "player_phx-collin-gillespie": {
+   "name": "Collin Gillespie",
+   "analyst_rank": null,
+   "offense_shift": -1.736,
+   "defense_shift": 0.024,
+   "wanted_shift": [
+    -1.74,
+    0.02
+   ],
+   "gap": {
+    "offense": -0.1892,
+    "defense": -0.0128
+   },
+   "reached": {
+    "offense": -0.1892,
+    "defense": -0.0128
+   }
+  },
+  "player_phx-devin-booker": {
+   "name": "Devin Booker",
+   "analyst_rank": 18.0,
+   "offense_shift": 2.722,
+   "defense_shift": 1.013,
+   "wanted_shift": [
+    2.72,
+    1.01
+   ],
+   "gap": {
+    "offense": 0.3646,
+    "defense": 0.0896
+   },
+   "reached": {
+    "offense": 0.3646,
+    "defense": 0.0895
+   }
+  },
+  "player_phx-dillon-brooks": {
+   "name": "Dillon Brooks",
+   "analyst_rank": 72.5,
+   "offense_shift": 2.466,
+   "defense_shift": 8.474,
+   "wanted_shift": [
+    2.47,
+    8.47
+   ],
+   "gap": {
+    "offense": 0.306,
+    "defense": 0.5613
+   },
+   "reached": {
+    "offense": 0.306,
+    "defense": 0.5613
+   }
+  },
+  "player_por-deni-avdija": {
+   "name": "Deni Avdija",
+   "analyst_rank": 27.0,
+   "offense_shift": 5.462,
+   "defense_shift": 7.819,
+   "wanted_shift": [
+    5.46,
+    7.82
+   ],
+   "gap": {
+    "offense": 0.7268,
+    "defense": 0.5966
+   },
+   "reached": {
+    "offense": 0.7268,
+    "defense": 0.5966
+   }
+  },
+  "player_por-donovan-clingan": {
+   "name": "Donovan Clingan",
+   "analyst_rank": 90.0,
+   "offense_shift": -8.261,
+   "defense_shift": -0.075,
+   "wanted_shift": [
+    -8.26,
+    -0.08
+   ],
+   "gap": {
+    "offense": -0.6439,
+    "defense": -0.0767
+   },
+   "reached": {
+    "offense": -0.6439,
+    "defense": -0.0767
+   }
+  },
+  "player_por-ja-morant": {
+   "name": "Ja Morant",
+   "analyst_rank": 87.0,
+   "offense_shift": -3.092,
+   "defense_shift": -1.349,
+   "wanted_shift": [
+    -3.09,
+    -1.35
+   ],
+   "gap": {
+    "offense": -0.446,
+    "defense": -0.1183
+   },
+   "reached": {
+    "offense": -0.446,
+    "defense": -0.118
+   }
+  },
+  "player_por-jrue-holiday": {
+   "name": "Jrue Holiday",
+   "analyst_rank": 69.3,
+   "offense_shift": -2.713,
+   "defense_shift": 4.253,
+   "wanted_shift": [
+    -2.71,
+    4.25
+   ],
+   "gap": {
+    "offense": -0.2761,
+    "defense": 0.2761
+   },
+   "reached": {
+    "offense": -0.2761,
+    "defense": 0.2761
+   }
+  },
+  "player_por-robert-williams-iii": {
+   "name": "Robert Williams III",
+   "analyst_rank": null,
+   "offense_shift": 0.117,
+   "defense_shift": -1.857,
+   "wanted_shift": [
+    0.12,
+    -1.86
+   ],
+   "gap": {
+    "offense": 0.0,
+    "defense": -0.1723
+   },
+   "reached": {
+    "offense": 0.0,
+    "defense": -0.1723
+   }
+  },
+  "player_por-toumani-camara": {
+   "name": "Toumani Camara",
+   "analyst_rank": 101.5,
+   "offense_shift": -0.487,
+   "defense_shift": 5.495,
+   "wanted_shift": [
+    -0.49,
+    5.49
+   ],
+   "gap": {
+    "offense": -0.0106,
+    "defense": 0.4204
+   },
+   "reached": {
+    "offense": -0.0106,
+    "defense": 0.4203
+   }
+  },
+  "player_sas-deaaron-fox": {
+   "name": "De'Aaron Fox",
+   "analyst_rank": 49.5,
+   "offense_shift": -6.138,
+   "defense_shift": 2.401,
+   "wanted_shift": [
+    -6.14,
+    2.4
+   ],
+   "gap": {
+    "offense": -0.7725,
+    "defense": 0.1155
+   },
+   "reached": {
+    "offense": -0.7725,
+    "defense": 0.1155
+   }
+  },
+  "player_sas-devin-vassell": {
+   "name": "Devin Vassell",
+   "analyst_rank": 97.0,
+   "offense_shift": 6.481,
+   "defense_shift": -7.689,
+   "wanted_shift": [
+    6.48,
+    -7.69
+   ],
+   "gap": {
+    "offense": 0.4927,
+    "defense": -0.4927
+   },
+   "reached": {
+    "offense": 0.4927,
+    "defense": -0.4927
+   }
+  },
+  "player_sas-luke-kornet": {
+   "name": "Luke Kornet",
+   "analyst_rank": null,
+   "offense_shift": 0.076,
+   "defense_shift": -1.859,
+   "wanted_shift": [
+    0.08,
+    -1.86
+   ],
+   "gap": {
+    "offense": 0.0,
+    "defense": -0.1715
+   },
+   "reached": {
+    "offense": 0.0,
+    "defense": -0.1715
+   }
+  },
+  "player_sas-stephon-castle": {
+   "name": "Stephon Castle",
+   "analyst_rank": 36.7,
+   "offense_shift": -2.01,
+   "defense_shift": 3.813,
+   "wanted_shift": [
+    -2.01,
+    3.81
+   ],
+   "gap": {
+    "offense": -0.2346,
+    "defense": 0.2346
+   },
+   "reached": {
+    "offense": -0.2346,
+    "defense": 0.2346
+   }
+  },
+  "player_sas-tobias-harris": {
+   "name": "Tobias Harris",
+   "analyst_rank": 102.0,
+   "offense_shift": 9.396,
+   "defense_shift": 1.966,
+   "wanted_shift": [
+    9.4,
+    1.97
+   ],
+   "gap": {
+    "offense": 0.8118,
+    "defense": 0.2585
+   },
+   "reached": {
+    "offense": 0.8118,
+    "defense": 0.2584
+   }
+  },
+  "player_sas-victor-wembanyama": {
+   "name": "Victor Wembanyama",
+   "analyst_rank": 1.3,
+   "offense_shift": -0.941,
+   "defense_shift": 5.87,
+   "wanted_shift": [
+    -0.94,
+    5.87
+   ],
+   "gap": {
+    "offense": -0.0813,
+    "defense": 0.7038
+   },
+   "reached": {
+    "offense": -0.0813,
+    "defense": 0.7038
+   }
+  },
+  "player_tor-immanuel-quickley": {
+   "name": "Immanuel Quickley",
+   "analyst_rank": null,
+   "offense_shift": -5.075,
+   "defense_shift": -0.71,
+   "wanted_shift": [
+    -5.07,
+    -0.71
+   ],
+   "gap": {
+    "offense": -0.5655,
+    "defense": -0.1036
+   },
+   "reached": {
+    "offense": -0.5655,
+    "defense": -0.1036
+   }
+  },
+  "player_tor-rj-barrett": {
+   "name": "RJ Barrett",
+   "analyst_rank": 97.0,
+   "offense_shift": 2.005,
+   "defense_shift": 2.753,
+   "wanted_shift": [
+    2.0,
+    2.75
+   ],
+   "gap": {
+    "offense": 0.2492,
+    "defense": 0.199
+   },
+   "reached": {
+    "offense": 0.2492,
+    "defense": 0.199
+   }
+  },
+  "player_tor-scottie-barnes": {
+   "name": "Scottie Barnes",
+   "analyst_rank": 14.7,
+   "offense_shift": -1.758,
+   "defense_shift": -1.004,
+   "wanted_shift": [
+    -1.76,
+    -1.0
+   ],
+   "gap": {
+    "offense": -0.2166,
+    "defense": -0.1177
+   },
+   "reached": {
+    "offense": -0.2166,
+    "defense": -0.1177
+   }
+  },
+  "player_uta-jaren-jackson-jr": {
+   "name": "Jaren Jackson Jr.",
+   "analyst_rank": 43.3,
+   "offense_shift": -5.205,
+   "defense_shift": -3.022,
+   "wanted_shift": [
+    -5.21,
+    -3.02
+   ],
+   "gap": {
+    "offense": -0.575,
+    "defense": -0.2951
+   },
+   "reached": {
+    "offense": -0.575,
+    "defense": -0.2951
+   }
+  },
+  "player_uta-keyonte-george": {
+   "name": "Keyonte George",
+   "analyst_rank": 62.5,
+   "offense_shift": 8.029,
+   "defense_shift": -4.861,
+   "wanted_shift": [
+    8.03,
+    -4.86
+   ],
+   "gap": {
+    "offense": 0.9045,
+    "defense": -0.2859
+   },
+   "reached": {
+    "offense": 0.9045,
+    "defense": -0.2859
+   }
+  },
+  "player_uta-lauri-markkanen": {
+   "name": "Lauri Markkanen",
+   "analyst_rank": 43.0,
+   "offense_shift": -1.305,
+   "defense_shift": -8.518,
+   "wanted_shift": [
+    -1.31,
+    -8.52
+   ],
+   "gap": {
+    "offense": -0.2001,
+    "defense": -0.5972
+   },
+   "reached": {
+    "offense": -0.2001,
+    "defense": -0.5972
+   }
+  },
+  "player_was-trae-young": {
+   "name": "Trae Young",
+   "analyst_rank": 54.0,
+   "offense_shift": 5.484,
+   "defense_shift": 2.642,
+   "wanted_shift": [
+    5.48,
+    2.64
+   ],
+   "gap": {
+    "offense": 0.7896,
+    "defense": 0.2452
+   },
+   "reached": {
+    "offense": 0.7895,
+    "defense": 0.2451
+   }
+  }
+ }
+}

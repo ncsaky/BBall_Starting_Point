@@ -972,3 +972,41 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers .approved-value-row .tr-value-asset,
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers .approved-value-row .tr-value-asset > span,
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers .approved-value-row > span:first-child { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+
+/* Offers pop-up: quiet moves are plain words, the title is centred with no line above it, and the empty desk is small. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers .tr-text-button {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers .tr-text-button:hover:not(:disabled) {
+  background: var(--gm-glass-tile-hover) !important;
+  color: var(--gm-ink) !important;
+}
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers > .modal-head {
+  position: relative;
+  justify-content: center !important;
+}
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers > .modal-head > div {
+  flex: 1 1 auto;
+  justify-content: center;
+  text-align: center;
+}
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers > .modal-head > .modal-close-icon {
+  position: absolute;
+  right: var(--gm-space-2);
+}
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers.is-empty {
+  width: min(28rem, 96vw);
+}
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers.is-empty .trade-offers-empty {
+  justify-items: center;
+  text-align: center;
+}
+
+/* The deal step: the other team's side keeps to its column (its team list was wider than the panel and cut off the contracts). */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-side { grid-template-columns: minmax(0, 1fr) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-side-head .trade-partner-navigation,
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-side-head .trade-partner-field { min-width: 0 !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-side-head button.glass-select { width: 96px !important; min-width: 0 !important; }

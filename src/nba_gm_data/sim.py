@@ -251,6 +251,7 @@ def invalidate_sim_cache(canonical: dict[str, Any]) -> None:
     """Discard derived feature vectors after active traits or roles change."""
     _SIM_FEATURE_CACHE.pop(id(canonical), None)
     canonical.pop("_sim_feature_cache", None)
+    canonical.pop("_need_feature_cache", None)   # SPEED-1202 (transactions._need_features)
 
 
 # MONTH-SPEED-2: player feature vectors remembered across league views. Every rebuilt league (one or more a day, plus
@@ -752,18 +753,22 @@ def coaches_on_date(context: dict[str, Any], coach_by_team: dict[str, CoachRatin
     return current
 
 
-# Game engines the scorecards can choose between (Stage 2 seam). Normal gameplay always runs DEFAULT_ENGINE.
-DEFAULT_ENGINE = "current"
+# Game engines: "current" (the first engine, played by saves made before 2026-12-01) and "stage2" (the possession
+# engine on the 94-input player model; the default since 2026-12-01, user: "Stage 2 is the default").
 ENGINES = ("current", "stage2")
 # The engine a save's own games use (daily games, play-in and playoffs), in this order (S2-READINESS):
 # 1. NBA_GM_SAVE_ENGINE in the environment (research runs and playtest servers; wins over everything);
 # 2. the engine the save recorded when it was created (meta.game_engine);
-# 3. today's engine, for a save that recorded none.
-# A new save records NEW_SAVE_ENGINE (or the environment's choice) only when it is not today's engine, so saves made
-# on today's engine are unchanged. Making Stage 2 the main engine is NEW_SAVE_ENGINE = "stage2".
+# 3. the first engine ("current"), for a save that recorded none (every save made before Stage 2 became the default).
+# A new save records NEW_SAVE_ENGINE (or the environment's choice) only when it is not the first engine, so saves made
+# on the first engine are unchanged.
 SAVE_ENGINE_ENV = "NBA_GM_SAVE_ENGINE"
 SAVE_ENGINE_FALLBACK = "current"
-NEW_SAVE_ENGINE = "current"
+NEW_SAVE_ENGINE = "stage2"
+# The scorecards' default engine (betting-odds test and calibration report): the one new saves play, so the scorecards
+# judge what the game plays. A single sim_game_with_context call without engine= still plays the first engine (research
+# scripts and tests that measure it).
+DEFAULT_ENGINE = NEW_SAVE_ENGINE
 
 
 def _checked_engine(engine: str, where: str) -> str:
@@ -799,11 +804,11 @@ def sim_game(root: str | Path, game_id: str, mode: str = "replay-real-minutes", 
     return sim_game_with_context(load_sim_context(root), game_id, mode=mode, seed=seed)
 
 
-def sim_game_with_context(context: dict[str, Any], game_id: str, mode: str = "replay-real-minutes", seed: int = 1, *, interior_experiment: Any = None, engine: str = DEFAULT_ENGINE) -> SimGameResult:
+def sim_game_with_context(context: dict[str, Any], game_id: str, mode: str = "replay-real-minutes", seed: int = 1, *, interior_experiment: Any = None, engine: str = "current") -> SimGameResult:
     """Simulate one game from preloaded context using a domain-scoped seed.
 
-    engine: "current" (today's engine, the default and the only one normal gameplay uses) or "stage2" (the Stage 2
-    possession engine under construction; scorecards and research scripts only, never saves or the GUI)."""
+    engine: "current" (the first engine; the default here, for research scripts and tests that measure it) or "stage2"
+    (the possession engine new saves play). A save's own games choose through save.play_save_game, never this default."""
     if mode not in SIM_MODES:
         raise ValueError(f"Unknown sim mode {mode!r}")
     if engine not in ENGINES:

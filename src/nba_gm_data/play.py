@@ -3659,6 +3659,10 @@ def draft_trade_offer_assets(active: dict[str, Any], state: dict[str, Any], buye
         required_factor = 1.08
     else:
         required_factor = 0.96
+    # The seller's margin is a share of the pick-table value, as it was before a known top-ten slot also carried the
+    # premium of the player it becomes (TRADE-VALUE-SCALE): 34% of a first pick's 319 would be two more firsts.
+    from .trade_value_scale import known_slot_premium
+    required_value = target_value + (target_value - known_slot_premium(float(overall))) * (required_factor - 1.0)
     need_future_first = (overall <= 18 or move_down >= 5 or not lower_pick) and current_value < target_value * min(1.04, required_factor)
     first_idx = 0
     while first_idx < len(firsts) and (need_future_first or current_value < target_value * 0.86):
@@ -3667,10 +3671,10 @@ def draft_trade_offer_assets(active: dict[str, Any], state: dict[str, Any], buye
         current_value += pick_asset_value(pick, "neutral")
         first_idx += 1
         need_future_first = False
-        if current_value >= target_value * required_factor or len(assets) >= 3:
+        if current_value >= required_value or len(assets) >= 3:
             break
     for pick in seconds[:3]:
-        if current_value >= target_value * required_factor and len(assets) > 1:
+        if current_value >= required_value and len(assets) > 1:
             break
         if move_down >= 5 and current_value < target_value * 0.95:
             continue
@@ -3690,7 +3694,7 @@ def draft_trade_offer_assets(active: dict[str, Any], state: dict[str, Any], buye
         return []
     if move_down >= 6 and not has_future_first and current_value < target_value:
         return []
-    if current_value < target_value * required_factor:
+    if current_value < required_value:
         return []
     return assets[:4]
 
@@ -5898,7 +5902,11 @@ def free_agency_offer_context_score(
         18.0,
         96.0,
     )
-    market_score = clamp(48.0 + deterministic_ratio(team.get("id"), player.get("id"), "fa_market") * 22.0, 42.0, 74.0)
+    # PLAYERS-AS-PEOPLE slice 6: the team's name as a place to play replaces most of the old random market number
+    # (its spread is a quarter of what it was, same average), worth up to about 6.5 points at the extremes.
+    market_score = clamp(56.0 + deterministic_ratio(team.get("id"), player.get("id"), "fa_market") * 6.0, 42.0, 74.0)
+    from .team_place import fa_points as place_fa_points
+    place_points = place_fa_points(save, team.get("id"))
     security_score = clamp(34.0 + max(1, years) * 15.0, 30.0, 92.0)
     own_team = (player.get("previous_team_id") == team.get("id") or player.get("team_id") == team.get("id")
                 or origin_team(save, player.get("id")) == team.get("id")
@@ -5911,6 +5919,9 @@ def free_agency_offer_context_score(
         loyalty += 3.0 if games and win_pct >= 0.6 else 0.0
         # COACHES-FREE-AGENTS: years with the team and franchise-icon standing weigh on top (franchise_ties).
         loyalty = loyalty_points(canonical, save, player, str(team.get("id")), loyalty)
+        # PLAYERS-AS-PEOPLE: a player who asked out feels no pull back; an unhappy one only half of it.
+        from .player_people import own_team_loyalty_share
+        loyalty *= own_team_loyalty_share(save, player.get("id"), str(team.get("id")))
     # COACHES-FREE-AGENTS: a veteran chasing a title leans to a team with a better shot at one.
     chase = 0.0 if own_team else chase_points(canonical, save, player, str(team.get("id")))
     user_bonus = 2.5 if source == "user" and team.get("id") == save.get("meta", {}).get("user_team_id") else 0.0
@@ -5924,6 +5935,7 @@ def free_agency_offer_context_score(
         + loyalty
         + chase
         + user_bonus
+        + place_points
     )
     return {
         "context_score": round(clamp(context, 0.0, 100.0), 1),
@@ -5937,6 +5949,7 @@ def free_agency_offer_context_score(
         "position_need": round(position_need, 1),
         "loyalty_bonus": round(loyalty, 1),
         "title_chase_bonus": round(chase, 1),
+        "place": round(place_points, 1),
     }
 
 
@@ -6524,6 +6537,7 @@ def maybe_run_free_agency_ai_trades_state(
 
 def queue_summer_trade_offers(active, save, seed):
     from .trade_calendar import summer_offer_slots
+    from .trade_user_offers import recent_calls
     from .transactions import simulate_ai_trades, user_facing_trade_candidate_ok
     from .save import queue_user_trade_offers
     stamp = save.get('state', {}).get('current_date') or CANONICAL_START_DATE
@@ -6531,8 +6545,10 @@ def queue_summer_trade_offers(active, save, seed):
     slots = summer_offer_slots(stamp, seed)
     if not slots or not human:
         return 0
+    # A couple of spares: the user-facing check below can drop an offer.
     payload = simulate_ai_trades(active, stamp, stamp, seed=seed, limit=20,
-                                 search_depth=2, involving_team_ids=human)
+                                 search_depth=2, involving_team_ids=human, offers_wanted=slots + 2,
+                                 rested_calls=recent_calls(save, stamp))
     offers = []
     for candidate in payload.get('proposals', []):
         proposal = candidate.get('proposal') or {}

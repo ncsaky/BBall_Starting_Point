@@ -113,18 +113,15 @@ function renderSettings() {
     openSettingsModal();
     return;
   }
-  const gameSettings = state.home?.game_settings || {};
   const narrative = state.data.settings || {};
   els.content.innerHTML = `
     <section class="section featured">
       ${sectionHead("Settings")}
       <div class="grid-2">
-        <div class="item"><strong>Press Conferences</strong><span class="muted">Forced press interruptions are temporarily ${gameSettings.press_conferences_enabled ? "enabled" : "disabled"}.</span></div>
         <div class="item"><strong>Narrative</strong><span class="muted">${escapeHtml(narrative.status || "")} | ${escapeHtml(narrative.provider || "")} ${escapeHtml(narrative.model || "")}</span></div>
       </div>
       <div class="toolbar">
         <button id="replayGameTutorial">Replay Tutorial</button>
-        <button id="togglePress">${gameSettings.press_conferences_enabled ? "Disable" : "Enable"} Press Conferences</button>
         <button id="leaveGame">Leave Game</button>
       </div>
     </section>`;
@@ -132,10 +129,6 @@ function renderSettings() {
     state.view = "dashboard";
     await refreshHome();
     startGameTutorial(true);
-  });
-  document.getElementById("togglePress").addEventListener("click", async () => {
-    await action("update_game_settings", { ...savePayload(), settings: { press_conferences_enabled: !gameSettings.press_conferences_enabled } });
-    await refreshHome();
   });
   document.getElementById("leaveGame").addEventListener("click", () => {
     localStorage.removeItem(LAST_SAVE_KEY);
@@ -359,12 +352,29 @@ function boxScoreTeamComparison(box, away, home) {
 
 function wireBoxScorePages(root, modal) {
   const pages = [...root.querySelectorAll('[data-box-score-page]')];
+  // Team Stats takes the player box score's height, so turning the page doesn't change the pop-up's size.
+  const matchHeights = () => {
+    const [team, players] = pages, comparison = team?.querySelector?.('.box-score-team-comparison');
+    if (!comparison || !players) return;
+    const hidden = players.hidden;
+    players.hidden = false;
+    const height = players.offsetHeight;
+    players.hidden = hidden;
+    if (height) comparison.style.height = `${height}px`;
+  };
   const showPage = index => {
+    const shell = root.querySelector('.modal-shell'), before = shell?.offsetHeight;
     modal.boxScorePage = ((index % pages.length) + pages.length) % pages.length;
     pages.forEach((page, pageIndex) => { page.hidden = pageIndex !== modal.boxScorePage; });
     root.querySelector('[data-box-score-page-title]').textContent = pages[modal.boxScorePage].dataset.pageTitle;
     root.querySelector('[data-box-score-page-count]').textContent = `${modal.boxScorePage + 1}/${pages.length}`;
+    // A page too tall to match (a long series list, a small window) still grows or shrinks smoothly.
+    const after = shell?.offsetHeight;
+    if (before && after && Math.abs(after - before) > 1 && shell.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      shell.animate([{height: `${before}px`}, {height: `${after}px`}], {duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)'});
+    }
   };
+  matchHeights();
   showPage(modal.boxScorePage || 0);
   root.querySelectorAll('[data-box-score-page-step]').forEach(button => button.addEventListener('click', () => {
     showPage(modal.boxScorePage + Number(button.dataset.boxScorePageStep));
@@ -441,8 +451,10 @@ async function openBoxScore(gameId, options = {}) {
       gameIds,
       gameIndex: resolvedIndex,
       seriesId: options.seriesId || "",
+      flyFrom: options.flyFrom || "",
     };
     renderModal();
+    if (options.flyFrom) standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, options.flyFrom);
   } catch (error) {
     showToast(error.message || String(error), true);
   }
@@ -472,6 +484,10 @@ async function navigatePlayoffSeriesBoxScore(step) {
 function closeModal() {
   if(typeof acknowledgeClosedWantReminder==='function')acknowledgeClosedWantReminder();
   if (state.modal?.kind === "staffNegotiation" && state.modal.submitting) return;
+  if ((state.modal?.kind === "standings" || state.modal?.flyFrom) && !state.modal.leaving) {
+    const modal = state.modal, flight = standingsFlight(els.modalRoot?.querySelector(".modal-shell"), true, modal.flyFrom);
+    if (flight) { modal.leaving = true; flight.finished.finally(() => { if (state.modal === modal) closeModal(); }); return; }
+  }
   const postseasonBoundary = state.modal?.kind === "postseason" ? state.modal.postseasonBoundary : "";
   if (postseasonBoundary) {
     state.postseasonReviewedSave = state.currentSave;
@@ -490,11 +506,12 @@ function closeModal() {
 }
 
 function openSettingsModal() {
-  // Organised in sections (user, 2026-11-24: "completely disorganized"): Game, Look, Slideshows, Help, Credits, each a
+  // The welcome holds the screen: Settings waits until it ends (it opened behind it from the keyboard, UI-SCREENS-1202).
+  if (state.tutorial) return;
+  // Organised in sections (user, 2026-11-24: "completely disorganized"): Game, Look, Sound, Help, Credits, each a
   // row with its label on the left and its control on the right; every choice is the standard long pill.
   const game = state.home?.game_settings || {};
   const onOff = (attr, on) => settingsPill("", [["off", "Off"], ["on", "On"]].map(([key, label]) => `<button type="button" ${attr}="${key}" aria-pressed="${(key === "on") === Boolean(on)}">${label}</button>`).join(""));
-  const slideshows = seasonSlideshowMenuMarkup();
   state.modal = {
     kind: "dashboardSettings",
     title: "Settings",
@@ -503,9 +520,9 @@ function openSettingsModal() {
       ${state.currentSave ? `<section class="settings-group settings-game">
         <h4>Game</h4>
         ${settingsRow("Coach rests my players", onOff("data-coach-rest-choice", typeof coachRestsPlayers === "function" && coachRestsPlayers()), "Off (default): you set the minutes and nobody is rested automatically; the blue zZ shows when your coach would rest a player. On: your coach rests players by the same rules as the AI coaches.")}
-        ${settingsRow("Press conferences", onOff("data-press-choice", game.press_conferences_enabled), "Whether press conferences can interrupt the season.")}
         ${settingsRow("Players speak up", onOff("data-speak-choice", game.players_speak_up !== false), "On (default): your players complain about their role, contract or the team's direction, and can ask to be traded. Off: they keep it to themselves.")}
         ${typeof simWatchSettingsRows === "function" ? simWatchSettingsRows(onOff) : ""}
+        ${globalThis.DayClock?.settingsRows ? globalThis.DayClock.settingsRows(onOff) : ""}
       </section>` : ""}
       <section class="settings-group">
         <h4>Look</h4>
@@ -515,10 +532,11 @@ function openSettingsModal() {
         ${typeof uiLookMenuMarkup === "function" ? uiLookMenuMarkup("font") + uiLookMenuMarkup("buttons") + uiLookMenuMarkup("motion") : ""}
       </section>
       ${soundMenuMarkup(onOff)}
-      ${slideshows ? `<section class="settings-group"><h4>Season slideshows</h4>${slideshows}</section>` : ""}
       <section class="settings-group">
         <h4>Help</h4>
-        <div class="settings-actions"><button type="button" data-replay-tutorial>Replay Tutorial</button><button type="button" data-interface-shortcuts>Keyboard shortcuts</button><button type="button" class="ui-command" data-report-issue>Report an Issue</button></div>
+        <div class="settings-actions"><button type="button" data-welcome-open>Welcome</button><button type="button" data-replay-tutorial>Quick tour</button><button type="button" data-interface-shortcuts>Keyboard shortcuts</button><button type="button" class="ui-command" data-report-issue>Report a Problem</button></div>
+        ${settingsRow("Page tips", onOff("data-tips-choice", typeof tipsOn === "function" ? tipsOn() : true), "A short note the first time you open Trades, Minutes, Free agency, Contracts or Draft in a save.")}
+        <div class="settings-actions"><button type="button" data-tips-reset>Show page tips again</button></div>
       </section>
       <section class="settings-group">
         <h4>Credits</h4>
@@ -674,29 +692,65 @@ function uiLookMenuMarkup(name) {
   return settingsRow(setting.label, settingsPill(setting.label, buttons.join("")));
 }
 
+// The season slideshows, reachable at any time from the sidebar (they used to sit in Settings): one button for each kind
+// of slideshow in each season, newest season first (season_slides.available_slideshows lists each kind once a season).
+const SLIDESHOW_KIND_LABELS = {welcome: "Welcome", outlook: "Preseason Outlook", recap: "Year-End Recap", farewell: "Farewells"};
 function seasonSlideshowMenuMarkup() {
   if (!state.currentSave) return "";
   const rows = seasonSlideshowsAvailable();
-  if (!rows.length) return "";
-  const buttons = rows.map(row => `<button type="button" data-season-slideshow="${escapeAttr(row.kind)}" data-season="${escapeAttr(row.season)}">${escapeHtml(row.label)}</button>`);
-  return `<div class="settings-actions" role="group" aria-label="Season slideshows">${buttons.join("")}</div>`;
+  // The Welcome is always there: your team and situation, drawn from today's save.
+  const welcome = `<div class="slideshow-season"><b>Your team</b><div class="settings-actions" role="group" aria-label="Welcome"><button type="button" data-season-slideshow="welcome">Welcome</button></div></div>`;
+  if (!rows.length) return welcome;
+  const seen = new Set();
+  const seasons = new Map();
+  for (const row of rows) {
+    if (row.kind === "outlook" && row.season === state.home?.save?.season && state.home?.save?.phase !== "fantasy_draft") continue;
+    const key = `${row.season}|${row.kind}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!seasons.has(row.season)) seasons.set(row.season, []);
+    seasons.get(row.season).push(row);
+  }
+  const order = ["outlook", "recap", "farewell"];
+  return welcome + [...seasons.entries()].sort((a, b) => String(b[0]).localeCompare(String(a[0]))).map(([season, items]) => {
+    const buttons = items.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+      .map(row => `<button type="button" data-season-slideshow="${escapeAttr(row.kind)}" data-season="${escapeAttr(row.season)}">${escapeHtml(SLIDESHOW_KIND_LABELS[row.kind] || row.label)}</button>`);
+    return `<div class="slideshow-season"><b>${escapeHtml(season)}</b><div class="settings-actions" role="group" aria-label="${escapeAttr(`${season} slideshows`)}">${buttons.join("")}</div></div>`;
+  }).join("");
+}
+
+function openSeasonSlideshowsModal() {
+  const body = seasonSlideshowMenuMarkup();
+  if (!body || state.tutorial) return;
+  state.modal = {kind: "seasonSlideshows", title: "Slideshows", subtitle: "", body: `<div class="slideshow-menu">${body}</div>`};
+  renderModal();
+}
+
+// "Report a problem" packs a note, the recent game log and (if ticked) the open save into one ZIP the game saves on
+// this computer; the tester sends that file to the developer by hand. Nothing is uploaded.
+function reportSavePath() {
+  if (state.currentSave) return state.currentSave;
+  const picked = typeof selectedStartupSave === "function" ? selectedStartupSave() : null;
+  return picked?.status === "ok" ? picked.path : "";
 }
 
 async function openIssueReport() {
   if (state.tutorial || state.busy) return;
   const report = GameFeedback.snapshot(state);
+  const savePath = reportSavePath();
   state.modal = {
-    kind: "issueReport", title: "Report an Issue", subtitle: "",
-    report,
+    kind: "issueReport", title: "Report a Problem", subtitle: "",
+    report, savePath,
     body: `<form class="issue-report-form" data-issue-report-form>
-      <label>Summary<input name="summary" maxlength="200" required /></label>
-      <label>Steps to reproduce<textarea name="steps" maxlength="3000" rows="3"></textarea></label>
-      <label>Expected result<textarea name="expected" maxlength="3000" rows="2"></textarea></label>
-      <label>Actual result<textarea name="actual" maxlength="3000" rows="2"></textarea></label>
-      <p class="issue-report-privacy">Nothing is uploaded. The download includes your notes, build and screen information, video status and recent action names. No saves, file paths, tokens or raw logs. Notes are included as written; avoid personal information.</p>
-      <details><summary>Included diagnostics</summary><pre data-issue-diagnostics>${escapeHtml(JSON.stringify(report, null, 2))}</pre></details>
+      <label><span>What went wrong?</span><input name="summary" maxlength="200" required /></label>
+      <label><span>What were you doing? <small>Optional</small></span><textarea name="steps" maxlength="3000" rows="3"></textarea></label>
+      <label><span>What did you expect? <small>Optional</small></span><textarea name="expected" maxlength="3000" rows="2"></textarea></label>
+      <label><span>What happened instead? <small>Optional</small></span><textarea name="actual" maxlength="3000" rows="2"></textarea></label>
+      ${savePath ? `<label class="issue-report-check"><input type="checkbox" name="include_save" checked /> Include my save, so the problem can be reproduced</label>` : ""}
+      <p class="issue-report-privacy">Nothing is sent anywhere. The game saves one file on this computer; you send it to the developer yourself.</p>
+      <details><summary>Screen details included</summary><pre data-issue-diagnostics>${escapeHtml(JSON.stringify(report, null, 2))}</pre></details>
       <p data-issue-report-status role="status" aria-live="polite"></p>
-      <button type="submit" class="ui-command">Download Issue Report</button>
+      <button type="submit" class="ui-command">Save Problem Report</button>
     </form>`,
   };
   renderModal();
@@ -711,19 +765,25 @@ async function openIssueReport() {
   els.modalRoot.querySelector("[data-issue-diagnostics]").textContent = JSON.stringify(modal.report, null, 2);
 }
 
-function downloadIssueReport(event) {
+async function saveIssueReport(event) {
   event.preventDefault();
   const form = event.currentTarget;
-  const report = {...state.modal.report, notes: Object.fromEntries(["summary", "steps", "expected", "actual"].map(key => [key, form.elements.namedItem(key).value.slice(0, 3000)]))};
-  const blob = new Blob([JSON.stringify(report, null, 2) + "\n"], {type: "application/json"});
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `nba-gm-issue-${report.created_at.replace(/[:.]/g, "-")}.json`;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  form.querySelector("[data-issue-report-status]").textContent = "Report download requested. Share the JSON file with the game's creator. A save backup is separate and optional.";
+  const modal = state.modal;
+  const status = form.querySelector("[data-issue-report-status]");
+  const button = form.querySelector('button[type="submit"]');
+  const notes = Object.fromEntries(["summary", "steps", "expected", "actual"].map(key => [key, form.elements.namedItem(key).value.slice(0, 3000)]));
+  const includeSave = Boolean(modal.savePath) && form.elements.namedItem("include_save")?.checked !== false;
+  status.textContent = "Packing your report…";
+  status.classList.remove("is-error");
+  button.disabled = true;
+  try {
+    const result = await action("problem_report", {save_path: modal.savePath || undefined, include_save: includeSave, notes, client_report: {...modal.report, notes}});
+    status.textContent = `Saved ${result.filename} in ${result.folder}. Send that file to the developer.${result.included_save || !includeSave ? "" : " Your save could not be included."}`;
+    button.textContent = "Saved";
+  } catch (error) {
+    status.textContent = error.message || String(error);
+    status.classList.add("is-error");
+    button.disabled = false;
+  }
 }
 

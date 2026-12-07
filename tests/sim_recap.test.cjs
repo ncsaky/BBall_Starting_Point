@@ -143,12 +143,12 @@ test('an injury notice and the stop message say who is hurt', () => {
   assert.equal(context.simStopMessage([{name: 'A'}, {name: 'B'}], '2026-11-05'), 'Stopped Nov 5: A and B are hurt.');
 });
 
-test('settings offer the recap switch and the three stop choices, starters by default', () => {
+test('settings offer the recap switch and the three stop choices, off by default', () => {
   const {context, state} = watch();
   const onOff = (attr, on) => `<span ${attr}="${on ? 'on' : 'off'}"></span>`;
   let html = context.simWatchSettingsRows(onOff);
   assert.match(html, /data-sim-recap-choice="on"/);
-  assert.match(html, /data-injury-stop-choice="starters" aria-pressed="true"/);
+  assert.match(html, /data-injury-stop-choice="off" aria-pressed="true"/);
   assert.match(html, /data-injury-stop-pick hidden/);
   state.home.game_settings = {injury_stop: 'chosen', injury_stop_player_ids: ['a', 'b']};
   html = context.simWatchSettingsRows(onOff);
@@ -171,9 +171,57 @@ test('progress updates move the offer count and show each new offer once', () =>
 });
 
 test('sim notices and the recap stay clickable while a sim holds the other controls', () => {
-  assert.match(app, /control\.closest\("#seasonSlideshow, #simNotices"\)/);
+  assert.match(app, /control\.closest\("#seasonSlideshow, #simNotices, \.day-clock"\)/);
   assert.match(read('index.html'), /sim-recap\.css[\s\S]*sim-recap\.js[\s\S]*app-sim-watch\.js/);
   const css = read('sim-recap.css');
   assert.match(css, /body\.season-slideshow-open \.sim-notices \{ display: none/);
   assert.doesNotMatch(css, /font-style:\s*italic/);
+});
+
+// CARD-LEVERAGE-1202: "Stop and look" on a "would move" talk notice used to open the inbox from its pre-sim copy, which
+// was empty. It now reads the inbox fresh, opens on the talk's own card, and never opens an empty window.
+function lookSetup(inbox) {
+  const calls = {opened: 0, toasts: [], fetched: 0, closed: 0};
+  const extra = {
+    action: async () => { calls.fetched += 1; return inbox; }, savePayload: () => ({}),
+    openTradeOffersModal: async () => { calls.opened += 1; }, closeAllModals: () => { calls.closed += 1; },
+    showToast: (text) => calls.toasts.push(text),
+  };
+  const w = watch(extra);
+  w.state.simulationRunning = false;
+  w.state.data.dashboardOffers = {offers: [], offer_count: 0};   // the stale copy from before the sim
+  return {...w, calls};
+}
+const talkNotice = {id: 'talk1', team_id: 'team_bos', talk: 'sell', player: 'Gui Santos'};
+
+test('a "would move" talk opens the inbox, read fresh, even though the pre-sim copy was empty', async () => {
+  const {context, state, calls} = lookSetup({offer_count: 1, offers: [{proposal: {id: 'talk1'}, talk: {stage: 'opener'}}]});
+  context.showSimOfferNotices([talkNotice]);
+  await context.openSimOffers(talkNotice);
+  assert.equal(calls.fetched, 1);
+  assert.equal(calls.opened, 1);
+  assert.deepEqual(calls.toasts, []);
+  assert.equal(state.data.dashboardOffers.offers.length, 1);
+});
+
+test('a talk or offer that is gone says so and opens no empty window', async () => {
+  const {context, calls} = lookSetup({offer_count: 0, offers: []});
+  context.showSimOfferNotices([talkNotice, {id: 'o9', team_id: 'team_bos', gets: [], gives: []}]);
+  await context.openSimOffers(talkNotice);
+  assert.equal(calls.opened, 0);
+  assert.match(calls.toasts[0], /BOS has closed that conversation/);
+  await context.openSimOffers({id: 'o9', team_id: 'team_bos'});
+  assert.equal(calls.opened, 0);
+  assert.match(calls.toasts[1], /BOS withdrew that offer/);
+});
+
+test('stopping the sim from a talk notice opens that talk once the sim ends', async () => {
+  const {context, state, calls} = lookSetup({offer_count: 2, offers: [{proposal: {id: 'o1'}}, {proposal: {id: 'talk1'}, talk: {}}]});
+  state.simulationRunning = true;
+  context.showSimOfferNotices([talkNotice]);
+  context.onSimNoticeClick({target: {closest: (s) => (s === '[data-sim-offer-look]' ? {dataset: {index: '0'}} : null)}});
+  state.simulationRunning = false;
+  await context.simWatchEnded();
+  assert.equal(calls.opened, 1);
+  assert.deepEqual(calls.toasts, []);
 });

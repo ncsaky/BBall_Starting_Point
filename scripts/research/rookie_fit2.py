@@ -325,7 +325,9 @@ def main() -> None:
 # No history exists to fit it, so it stays well inside the fit's own error (about 1.1 points): a fifth of a point in
 # all, mostly offense (the readiness notes are mostly about polish with the ball).
 READINESS_NUDGE = {"ready_now": {"o": 0.15, "d": 0.05}, "project": {"o": -0.15, "d": -0.05}}
-K_EARLY = 1500.0            # this season's games: weight minutes / (minutes + 1500)
+# This season's games: weight minutes / (minutes + 1500). Checked 2026-12-03 (rookie_blend_holdout.py): on 475 rookies
+# 2009-2024, 1500 is the weight at which rookie-season games best predict the NEXT season (80% range 1200-1800).
+K_EARLY = 1500.0
 EARLY_MIN_MINUTES = 100.0   # below this a box plus-minus is mostly noise (one hot or cold night); not used
 EARLY_BPM_CAP = 10.0        # offensive / defensive box plus-minus held inside +-10 before conversion
 K_USAGE = 1000.0            # this season's usage as evidence for involvement: weight minutes / (minutes + 1000)

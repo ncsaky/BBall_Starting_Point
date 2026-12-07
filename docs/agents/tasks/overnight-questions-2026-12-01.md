@@ -76,3 +76,28 @@ Answer any you like in the morning; nothing is blocked on them tonight. Each say
     with the same email, which only you can create. If you sign up and sign in in the browser pane, one short pass gets
     this season's every metric. Otherwise nothing else is missing: every metric the player model uses has 2025-26 and
     all past seasons saved.
+
+## Your answers (2026-12-01, afternoon)
+
+Numbered as the page showed them (the second 7 shows as 9, the second 8 as 10, the owner list as 11).
+
+- **Overtime box scores (7):** OK as built.
+- **Trade talks (8):**
+  - 8a "Not available": give the user a choice, **not available to this team** or **not available to anyone**. League-wide
+    means almost no offers, unless a team REALLY wants him and is VERY willing to pay a premium.
+  - 8b Asking for more tied to patience is right, but spamming the button must not win every trade. Opposing GMs should
+    not simply give more; spamming may hurt relations with other GMs.
+  - 8c Small steps are fine (prudent). Repeated pressing must cost something: the user's reputation among GMs, which
+    affects future trades.
+  - 8d Not fine: three-team deals and "take salary for picks" offers become full conversations too. And **AI teams
+    hold a conversation when they shop an asset.**
+- **Players as people part 4 (9a-9d):** all OK; 9d (discounts 12% and 25%) OK for now, the user will playtest.
+- **Draft lottery (10):** a **mandatory event at the real calendar point** (mid-May, during the playoffs). The user
+  chooses to watch the reveal or skip to the result, then the game goes back to whatever comes next.
+- **Owner, job and reputation (11):**
+  - 11a plan timing OK. 11c money lines OK. 11f "between jobs" OK.
+  - 11b **Remove the press conference feature for now.** The meter is fine but relabel it to something clearer; the user
+    is unsure about the starting values (about 56 on a new save, 60 in a new job).
+  - 11d Look up the start years of Koby Altman, Lawrence Frank and Tim Connelly.
+  - 11e **Add rare in-season firings**, at a realistic rate, with realistic GM tenures (the average and the spread).
+  - 11g **Stage 2 is the default.** Show "Your name" and "Owner and job security" on the new-save screen.

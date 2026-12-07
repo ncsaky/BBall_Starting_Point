@@ -27,9 +27,10 @@ def injury(player_id, games=4, team="team_usr"):
 
 
 class WatchedPlayerTests(unittest.TestCase):
-    def test_starters_by_default_and_the_most_used_five_without_a_saved_lineup(self):
-        self.assertEqual(watched_player_ids(saved()), {"p1", "p2", "p3", "p4", "p5"})
-        bare = saved()
+    def test_off_by_default_and_the_most_used_five_without_a_saved_lineup(self):
+        self.assertEqual(watched_player_ids(saved()), set())
+        self.assertEqual(watched_player_ids(saved(injury_stop="starters")), {"p1", "p2", "p3", "p4", "p5"})
+        bare = saved(injury_stop="starters")
         bare["starting_lineups"] = {}
         self.assertEqual(watched_player_ids(bare, PLAYERS.values()), {"p1", "p2", "p3", "p4", "p5"})
 
@@ -44,21 +45,24 @@ class InjuryStopTests(unittest.TestCase):
             watch_new_injuries(save, events, PLAYERS)
             return simulation_stop_requested(), injury_stops()
 
+    def test_nobody_stops_the_sim_by_default(self):
+        self.assertEqual(self.watch(saved(), [injury("p2", 6)]), (False, []))
+
     def test_a_starter_who_will_miss_games_stops_the_sim(self):
-        stopped, rows = self.watch(saved(), [injury("p2", 6)])
+        stopped, rows = self.watch(saved(injury_stop="starters"), [injury("p2", 6)])
         self.assertTrue(stopped)
         self.assertEqual((rows[0]["name"], rows[0]["games"], rows[0]["diagnosis"]), ("Player 2", 6, "Ankle sprain"))
 
     def test_bench_players_other_teams_and_no_games_missed_do_not(self):
         for events in ([injury("p7")], [injury("p2", 0)], [injury("p2", team="team_opp")]):
-            self.assertEqual(self.watch(saved(), events), (False, []))
+            self.assertEqual(self.watch(saved(injury_stop="starters"), events), (False, []))
 
     def test_a_listed_bench_player_does(self):
         self.assertTrue(self.watch(saved(injury_stop="chosen", injury_stop_player_ids=["p7"]), [injury("p7")])[0])
 
     def test_a_scripted_run_has_no_stop_button_and_is_never_stopped(self):
-        self.assertEqual(self.watch(saved(), [injury("p2")], stop=False), (False, []))
-        watch_new_injuries(saved(), [injury("p2")], PLAYERS)   # outside any request: nothing to do
+        self.assertEqual(self.watch(saved(injury_stop="starters"), [injury("p2")], stop=False), (False, []))
+        watch_new_injuries(saved(injury_stop="starters"), [injury("p2")], PLAYERS)   # outside any request: nothing to do
         self.assertEqual(injury_stops(), [])
 
 
@@ -113,7 +117,7 @@ class LiveSimTests(unittest.TestCase):
             self.action("create_save", {"save_name": "watch", "team": "PHI", "seed": 4242}, folder)
             path = folder / "watch.json"
             save = sv.load_save(path)
-            self.assertEqual(sv.ensure_game_settings(save)["injury_stop"], "starters")
+            self.assertEqual(sv.ensure_game_settings(save)["injury_stop"], "off")
             team_id = save["meta"]["user_team_id"]
             roster = [p["id"] for p in sv.canonical_with_save(self.canonical, save)["players"] if p.get("team_id") == team_id]
             with self.assertRaises(AppActionError):

@@ -58,3 +58,24 @@ test('a player refusing to play: the note and the one answer left', () => {
   assert.match(html, /<p class="pt-fair pt-note">He is refusing to play: 5 more games.<\/p>/);
   assert.match(html, /data-pt-answer="suspend">Suspend him \(7 games\)/);
 });
+
+test('slice 5: a feud shows the teammate, the settle/back/ride answers and the trade buttons', () => {
+  const html = load().markup(room({
+    player_id: 'a', name: 'Ann Ames', stage: 'unhappy', concern: 'teammate', feud: 'feud', fair: null,
+    mood: {word: 'Feuding', reason: 'feuding with Bob <Reid>', stage: 'unhappy'},
+    thread: [{who: 'him', text: 'Bob Reid is taking my minutes. Somebody needs to sort it out.'}],
+    teammate: {id: 'b', name: 'Bob <Reid>', headshot_url: '/b.png'},
+    trade_targets: [{id: 'b', label: 'Trade Reid'}, {id: 'a', label: 'Trade Ames'}],
+    options: [
+      {key: 'feud_minutes', label: 'Settle their roles: promise him minutes', kind: 'promise', minutes: {min: 10, max: 36, step: 2, value: 30, playing: 22}},
+      {key: 'feud_back_him', label: 'Back Ames', kind: 'stance'},
+      {key: 'feud_ride', label: 'Let it ride', kind: 'stance'},
+    ],
+  }));
+  assert.match(html, /class="pt-mate"><img class="pt-face is-small" src="\/b.png"/);
+  assert.match(html, /<small>Bob &lt;Reid&gt;<\/small>/);
+  assert.match(html, /Feuding · feuding with Bob &lt;Reid&gt;/);
+  assert.match(html, /data-pt-answer="feud_minutes"/);
+  assert.match(html, /data-pt-minutes/);
+  assert.match(html, /<div class="pt-trades"><button type="button" class="ui-command pt-trade" data-pt-trade="b">Trade Reid<\/button>/);
+});

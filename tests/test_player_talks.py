@@ -315,7 +315,7 @@ class TradeRequestTests(PlayerTalkTests):
         self.save["player_people"]["ladder"]["a"]["public"] = True
         self.save["player_people"]["ladder"]["x"] = {"team_id": "t_ai", "stage": "wants_out", "public": True}
         marks = self.pp.asked_out_marks(self.save)
-        self.assertEqual(marks, {"a": "public"})                             # other teams' players: not yet (slice 7)
+        self.assertEqual(marks, {"a": "public", "x": "public"})              # other teams' players too (slice 7)
         self.assertEqual(self.pp.asked_out_discount({"people_asked_out": marks}, "a"), 0.12)
         self.save["player_people"]["ladder"]["a"]["toxic"] = "2027-01-01"
         self.assertEqual(self.pp.asked_out_discount({"people_asked_out": self.pp.asked_out_marks(self.save)}, "a"), 0.25)

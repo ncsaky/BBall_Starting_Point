@@ -20,6 +20,12 @@ COORDINATOR_ROLES = {"offensive_coordinator", "defensive_coordinator"}
 # average. Real 2026-27 preseason win totals move 2.8 wins a point, the 2026-27 almanac season 3.2. (It was 0.5, which
 # expected every team to win between 37 and 44 games, so "below expectations" meant little.)
 WINS_PER_STRENGTH_POINT = 2.8
+# Stage 2's own forecast (S2-MEMORY-FORECAST, 2026-12-01). For Stage 2 saves the season's forecast (set at the first
+# in-season review: coach and general manager reviews, the owner's plan, Coach of the Year) comes from each healthy
+# roster's projected net rating in Stage 2 (four_factor_projection, already moved onto Stage 2's levels), not from the
+# first engine's contention strength. Fitted on what Stage 2 teams actually won in hands-off runs
+# (scripts/research/s2_win_forecast_fit.py; report docs/agents/tasks/s2-memory-forecast.md).
+STAGE2_WINS_PER_NET_POINT = 2.6
 EXPERIENCE_SKILLS = {"rotation_management", "scheme_balance", "player_usage", "matchup_adjustment"}
 BIO_SOURCES = {
     "src_espn_coaches_2026",
@@ -180,6 +186,16 @@ def staff_win_expectations(strategic_states: list[dict[str, Any]]) -> dict[str, 
     return {
         team_id: round(clamp(0.5 + (ceiling - league_mean) * WINS_PER_STRENGTH_POINT / 82, 0.2, 0.78), 4)
         for team_id, ceiling in ceilings.items()
+    }
+
+
+def net_rating_win_expectations(net_ratings: dict[str, float]) -> dict[str, float]:
+    """Stage 2: each team's expected share of games won from its projected net rating against the league's average,
+    on the same 16- to 64-win limits as staff_win_expectations."""
+    league_mean = sum(net_ratings.values()) / max(1, len(net_ratings))
+    return {
+        team_id: round(clamp(0.5 + (float(net) - league_mean) * STAGE2_WINS_PER_NET_POINT / 82, 0.2, 0.78), 4)
+        for team_id, net in net_ratings.items()
     }
 
 

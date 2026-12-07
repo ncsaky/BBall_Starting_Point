@@ -28,6 +28,7 @@ function seasonCommandDashboardMarkup(rows, dash, editable, viewedTeam) {
         </div>
         ${viewedTeam !== userTeam() ? `<button type="button" data-dashboard-team-reset>My Team</button>` : ""}
         ${viewedTeam !== userTeam() && dash.front_office_read ? teamFrontOfficeButton(dash.front_office_read) : ""}
+        ${viewedTeam !== userTeam() ? globalThis.TradeTalks?.teamCallButton?.(viewedTeam) || "" : ""}
       </div>
       <div class="season-command-actions">
         ${save.current_date === tradeDeadlineDate() ? '<button type="button" class="trade-deadline-today ui-command" data-trade-deadline-open>Trade deadline · Today</button>' : ""}
@@ -40,6 +41,7 @@ function seasonCommandDashboardMarkup(rows, dash, editable, viewedTeam) {
       <section class="season-command-panel season-stories-panel">${globalThis.CardPages?.enabled?.() ? globalThis.HomeFront?.storiesPage?.() || "" : ""}</section>
       <section class="season-command-panel trade-history-panel">${globalThis.CardPages?.enabled?.() ? globalThis.TradeHistory?.markup?.() || "" : ""}</section>
       <section class="season-command-panel season-record-panel">${globalThis.CardPages?.enabled?.() ? globalThis.RecordBook?.markup?.() || "" : ""}</section>
+      <section class="season-command-panel season-profile-panel">${globalThis.CardPages?.enabled?.() ? globalThis.TeamProfile?.markup?.() || "" : ""}</section>
       <section class="season-command-panel season-executives-panel">${globalThis.CardPages?.enabled?.() ? globalThis.Executives?.markup?.() || "" : ""}</section>
       <div class="season-diagnostics-row">
         <section class="season-command-panel season-identity-panel">${seasonIdentityCard(rows, dash)}</section>
@@ -91,13 +93,16 @@ function seasonTeamSignalsCard(dash) {
   const moraleRows = [
     ["Locker Room", averageNumber((morale.players || []).map((item) => item.morale?.overall ?? item.morale), 50)],
     ["Coach Trust", morale.team_morale?.overall ?? morale.team_morale ?? 50],
-    ["Owner", morale.owner_confidence?.overall ?? morale.owner_confidence ?? 50],
+    // The owner's meter is your job security (owner.py); shown only when it moves (Stage 2, owner feature on).
+    ...(morale.job_security ? [["Job Security", morale.job_security.value, {secure: 75, review: 55, ultimatum: 20}[morale.job_security.stage]]] : []),
     ["Fans", morale.fan_confidence?.overall ?? morale.fan_confidence ?? 50],
   ];
+  // PLAYERS-AS-PEOPLE slice 6: the team's name as a place to play (team_place), its word on hover.
+  if (dash.team_place) moraleRows.push(["Place to play", dash.team_place.value, null, `${dash.team_place.word}. ${teamPlaceTitle(dash.team_place)}`]);
   const factors = state.data.dashboardTrends?.four_factors || [];
   return [
     ["Team Signals", broad.map(([label, key, value, rank]) => seasonIdentityBar(label, key, value, rank, count)).join("")],
-    ["Morale", moraleRows.map(([label, value]) => seasonMoraleBar(label, value)).join("")],
+    ["Morale", moraleRows.map(([label, value, tone, title]) => seasonMoraleBar(label, value, tone, title)).join("")],
     ["Four Factors", factors.map((factor) => seasonFactorBar(factor)).join("") + (factors.length ? seasonFactorLegend() : "")],
   ].map(([title, body]) => `<section class="season-command-panel season-signal-card">${seasonPanelHeader(title)}<div class="season-identity-signals">${body}</div></section>`).join("");
 }
@@ -131,14 +136,17 @@ function seasonTeamRadarsCard(dash) {
 function seasonIdentityBar(label, key, value, rank, count) {
   const numericRank = Number(rank || count);
   const width = clampNumber(((count - numericRank + 1) / Math.max(1, count)) * 100, 3, 100);
-  return `<div class="season-signal-row" data-team-signal-key="${escapeAttr(key)}" title="${Number(value || 0).toFixed(1)} team rating · ranked ${numericRank} of ${count}">
+  return `<div class="season-signal-row" data-team-signal-key="${escapeAttr(key)}" title="${TeamRating.format(value)} team rating · ranked ${numericRank} of ${count}">
     <span>${escapeHtml(label)}</span><i><b style="${performanceBarStyle(width)};background-color:${performanceBarColor(width)} !important"></b></i><strong data-team-signal-rank>#${numericRank}/${count}</strong>
   </div>`;
 }
 
-function seasonMoraleBar(label, value) {
+function seasonMoraleBar(label, value, toneScore = null, title = "") {
+  // toneScore: the colour's own score when the number's colour would mislead (job security is coloured by its stage).
+  // title: a hover line (the team's name as a place to play gives its word).
   const score = clampNumber(Number(value || 0), 0, 100);
-  return `<div class="season-signal-row"><span>${escapeHtml(label)}</span><i><b style="${performanceBarStyle(score)}"></b></i><strong>${score.toFixed(0)}</strong></div>`;
+  const style = toneScore == null ? performanceBarStyle(score) : `--fill:${score}%;--bar-color:${performanceBarColor(clampNumber(Number(toneScore), 0, 100))}`;
+  return `<div class="season-signal-row"${title ? ` title="${escapeAttr(title)}"` : ""}><span>${escapeHtml(label)}</span><i><b style="${style}"></b></i><strong>${score.toFixed(0)}</strong></div>`;
 }
 
 // Plain-language meaning of each of the four factors, shown on hover (the labels are the standard short names).
@@ -1264,7 +1272,7 @@ function prospectOriginMarkup(origin) {
   }
   const collegeLogo = PROSPECT_COLLEGE_LOGOS[key];
   if (collegeLogo) {
-    return `<img class="season-prospect-origin season-prospect-college-logo" src="/assets/team_logos/colleges/${escapeAttr(collegeLogo)}.png" alt="${escapeAttr(`${label} logo`)}" title="${escapeAttr(label)}" loading="lazy" decoding="async" />`;
+    return `<img class="season-prospect-origin season-prospect-college-logo" src="/assets/team_logos/colleges/${escapeAttr(collegeLogo)}${collegeLogo === "ohio-state" ? "-wordmark.svg" : ".png"}" alt="${escapeAttr(`${label} logo`)}" title="${escapeAttr(label)}" loading="lazy" decoding="async" />`;
   }
   const initials = label.split(/\s+/).filter(Boolean).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "?";
   return `<span class="season-prospect-origin season-prospect-source-fallback" role="img" aria-label="${escapeAttr(label)}" title="${escapeAttr(label)}">${escapeHtml(initials)}</span>`;
@@ -1800,7 +1808,12 @@ function openRestMenu(button) {
   const menu = document.createElement("div");
   menu.className = "season-rest-menu";
   menu.setAttribute("role", "menu");
-  menu.innerHTML = `<strong>${escapeHtml(rest ? `Resting: back in ${restGamesLabel(restingLeft)}` : `Rest ${row.name || "player"} for his team's next`)}</strong>
+  const plan = !rest && coachRestsPlayers() ? row.health?.rest_suggestion : null;
+  const planWhen = plan?.date ? ` on ${plan.date}` : "";
+  const planned = !plan ? "" : plan.overridden
+    ? `<button type="button" role="menuitem" data-rest-undo="1" title="The coach decides again whether to rest him${escapeAttr(planWhen)}.">Let the coach decide</button>`
+    : `<button type="button" role="menuitem" data-rest-keep="1" title="${escapeAttr(`The coach planned to rest him${planWhen} (${plan.reason}). He plays his normal role instead; his fatigue and injury risk are what they are.`)}">Keep playing${escapeHtml(planWhen)}</button>`;
+  menu.innerHTML = `${plan ? `<strong>${escapeHtml(plan.overridden ? "You are keeping him in" : `Coach plans to rest him${planWhen}`)}</strong>${planned}<hr />` : ""}<strong>${escapeHtml(rest ? `Resting: back in ${restGamesLabel(restingLeft)}` : `Rest ${row.name || "player"} for his team's next`)}</strong>
     ${[1, 2, 3, 4, 5].map(option).join("")}
     ${rest ? `<button type="button" role="menuitem" data-rest-games="0" class="cancel">Cancel rest</button>` : ""}
     <small>${escapeHtml(`His minutes target is kept; while he sits, the coach spreads his minutes.${awardNote ? ` ${awardNote}` : ""}`)}</small>`;
@@ -1812,6 +1825,12 @@ function openRestMenu(button) {
     item.addEventListener("click", async () => {
       closeRestMenu();
       await setPlayerRest(playerId, Number(item.dataset.restGames));
+    });
+  });
+  menu.querySelectorAll("[data-rest-keep], [data-rest-undo]").forEach((item) => {
+    item.addEventListener("click", async () => {
+      closeRestMenu();
+      await setRestOverride(playerId, Boolean(item.dataset.restKeep));
     });
   });
   setTimeout(() => document.addEventListener("click", function outside(event) {
@@ -1837,6 +1856,20 @@ async function setPlayerRest(playerId, games) {
     else showToast(games ? `Resting for ${restGamesLabel(games)}` : "Rest cancelled");
   } catch (error) {
     showToast(`Rest not set. ${error.message || String(error)}`, true);
+  }
+}
+
+async function setRestOverride(playerId, keepPlaying) {
+  if (state.simulationRunning || state.busy) return;
+  try {
+    const result = await action("set_rest_override", { ...savePayload(), player_id: playerId, keep_playing: keepPlaying });
+    if (result.status === "blocked") return showToast(result.reason || "Not changed.", true);
+    state.data.dashboard = result.dashboard;
+    state.data.statusDashboard = result.dashboard;
+    if (state.view === "dashboard") renderDashboard();
+    showToast(keepPlaying ? "He will play: the coach's rest is cancelled for that game" : "The coach decides again");
+  } catch (error) {
+    showToast(`Not changed. ${error.message || String(error)}`, true);
   }
 }
 
@@ -2060,6 +2093,19 @@ function leagueActivityComment(event) {
   return `<details class="wire-comments"><summary>Details <span>1 comment</span></summary><div class="wire-comment"><div class="wire-comment-author">League Insider <span>@leagueinsider</span></div>${paragraphs.map(text => `<p>${escapeHtml(text)}</p>`).join("") || `<p>${escapeHtml(event.headline || "No additional details available.")}</p>`}${(event.activity_groups || []).some(group => (group.subjects || []).some(subject => subject.kind === "player")) ? `<small class="wire-profile-note">Player profiles reflect the current season.</small>` : ""}</div></details>`;
 }
 
+// Final scores for the sliding bar: every game of the latest day played, the winner in bold, your team marked.
+function leagueScoreTickerItems() {
+  const today = String(state.home?.save?.current_date || "");
+  const mine = String(state.home?.save?.user_team?.abbrev || "");
+  const played = (state.data?.dashboardCalendar?.games || []).filter((game) => game.status === "simulated" && game.home_score != null && game.away_score != null && (!today || game.date <= today));
+  const day = played.map((game) => game.date).sort().at(-1);
+  const games = played.filter((game) => game.date === day);
+  if (!games.length) return "";
+  const side = (team, points, won) => `<span class="wire-score-side${won ? " is-winner" : ""}${team === mine ? " is-mine" : ""}">${teamLogoSrc(team) ? `<img src="${escapeAttr(teamLogoSrc(team))}" alt="" />` : ""}<em>${escapeHtml(team)}</em><b>${Number(points)}</b></span>`;
+  const label = `<span class="season-wire-item wire-score-day"><strong>${escapeHtml(formatDashboardShortDate(day) || day)}</strong></span>`;
+  return label + games.map((game) => `<button type="button" class="season-wire-item wire-score" ${game.game_id ? `data-wire-box="${escapeAttr(game.game_id)}"` : "disabled"} aria-label="${escapeAttr(`${game.away_team} ${game.away_score}, ${game.home_team} ${game.home_score}${Number(game.overtime_periods) ? " (OT)" : ""}: open box score`)}">${side(game.away_team, game.away_score, Number(game.away_score) > Number(game.home_score))}${side(game.home_team, game.home_score, Number(game.home_score) > Number(game.away_score))}${Number(game.overtime_periods) ? "<small>OT</small>" : ""}</button>`).join("");
+}
+
 function seasonLeagueWire(expanded = false) {
   const events = state.home?.league_events?.events || [];
   if (expanded) {
@@ -2075,6 +2121,10 @@ function seasonLeagueWire(expanded = false) {
     }).join("");
     return `<footer class="season-league-wire season-league-wire-expanded" aria-label="League activity"><div class="season-wire-activity-list">${items || `<div class="season-wire-activity-empty">No league activity to show.</div>`}</div></footer>`;
   }
+  // The bar at the bottom of every page carries the latest day's final scores; before any game is played (or when
+  // the game sends no calendar) it carries the league news instead.
+  const scoreItems = leagueScoreTickerItems();
+  if (scoreItems) return `<footer class="season-league-wire is-scores"><div class="season-wire-window"><div class="season-wire-track">${scoreItems}</div></div></footer>`;
   const items = events.slice(0, 12).map((event) => {
     const normalized = normalizeLeagueEvent(event);
     const marks = normalized.teams.map((team) => {

@@ -218,6 +218,32 @@ def waived_total(context, team_id, season):
                if r['team_id'] == team_id for s in r['seasons'] if s['season'] == season)
 
 
+_WAIVED_KINDS = {
+    'cap_stretched_total_obligation_preserved': 'Waived and stretched',
+    'fixed_buyout_applied_after_clearance': 'Bought out',
+}
+
+
+def waived_items(context, team_id, season):
+    """The waived, bought-out and stretched contracts counted against a team's payroll in ``season``, by player, so
+    screens can say whose money it is and what kind. Amounts in dollars (``None`` when a source gives no figure)."""
+    items = []
+    for r in context.get('waived_salary_obligations', []):
+        if r.get('team_id') != team_id:
+            continue
+        row = next((x for x in r.get('seasons', []) if x.get('season') == season), None)
+        if row is None:
+            continue
+        stretched = r.get('type') == 'imported_waived_stretch' or 'stretch' in str(r.get('relief_status') or '')
+        kind = 'Waived and stretched' if stretched else _WAIVED_KINDS.get(r.get('relief_status'), 'Waived')
+        schedule = [{'season': x['season'], 'amount': x.get('salary')} for x in r.get('seasons', [])]
+        items.append({'player_id': r.get('player_id'), 'name': r.get('player_name'), 'kind': kind,
+                      'amount': row.get('salary'), 'last_season': schedule[-1]['season'] if schedule else season,
+                      'schedule': schedule, 'unverified': bool(row.get('unverified_reserve'))})
+    items.sort(key=lambda i: (-float(i['amount'] or 0), str(i['name'])))
+    return items
+
+
 def roster_signing_plan(canonical, save, player, team_id, annual_millions, years):
     """A cheap healthy-rotation counterfactual, not a future-season simulation."""
     from .save import ai_role_targets, ai_roster_retention_score, offer_to_contract_seasons

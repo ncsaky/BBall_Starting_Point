@@ -1360,6 +1360,7 @@
       "status": "active",
       "source": "src_realgm_future_pick_pages",
       "comparison_pool_pick_ids": [
+        "pick_bkn-2028-1",
         "pick_was-2028-1",
         "pick_phx-2028-1",
         "pick_mil-2028-1",

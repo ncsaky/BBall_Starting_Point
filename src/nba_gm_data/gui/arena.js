@@ -14,7 +14,7 @@
   const PLAYOFFS = new Set(["play_in", "playoffs"]);
   // Where the picture leans for each sidebar page: [x, y] in percent of the screen.
   const LEAN = {home: [0, 0], team: [-1.4, .5], office: [1.4, -.5], league: [0, -1.2]};
-  const VERSION = "2";   // bump when the pictures in assets/arenas/ are rebuilt: browsers keep the old ones otherwise
+  const VERSION = "3";   // bump when the pictures in assets/arenas/ are rebuilt: browsers keep the old ones otherwise
   let phases = null, layer = null, shown = "", front = 0, last = null;
 
   // Which of a team's pictures a phase shows: its playoff or offseason photo when it has one, else the season's.

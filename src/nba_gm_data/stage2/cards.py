@@ -17,6 +17,7 @@ Cards are cached by (player id, inputs signature), so a season of games builds e
 from __future__ import annotations
 
 import math
+from collections import OrderedDict
 from dataclasses import replace
 from typing import Any, Mapping
 
@@ -173,8 +174,20 @@ BURST = ("P05", "S16", "S19")                 # getting past his man: burst, dri
 SCREEN_Q = ("S27", "P08", "P09")
 NAVIGATION = ("S35", "P07", "S41", "S44")
 
-_CARD_CACHE: dict[tuple, "Card"] = {}
-_LEAGUE: dict[str, Any] = {}
+# Cards per (player, flattened-inputs object, health penalty, settings). The entry keeps its flat object, so the id in
+# the key is checked against the object it was made from (S2-MEMORY-FORECAST: flats are no longer kept forever).
+_CARD_CACHE: "OrderedDict[tuple, tuple[Mapping[str, float], Card]]" = OrderedDict()
+_CARD_CACHE_LIMIT = 6_000   # least recently used first; a day's games use a few hundred cards
+_LEAGUE: dict[Any, Any] = {}
+# S2-MEMORY-FORECAST: each player's flattened inputs, kept per effective-inputs record (ratings_model hands out shared,
+# never-edited records: one per player and development state). This used to be keyed on the id of the league copy
+# being played, which the game rebuilds several times a day: about 7,000 new entries a day that were never freed
+# (180,000 and over a gigabyte by the end of season two), and once a league copy was freed Python could reuse its id
+# for a later copy, which then read a player's inputs from an older development state. Bounded, least recently used
+# goes first; the entry holds its record, so the id in the key always means the same record.
+_FLAT_BY_INPUTS: "OrderedDict[int, tuple[Mapping[str, Any], dict[str, float] | None]]" = OrderedDict()
+_FLAT_BY_INPUTS_LIMIT = 2_048
+_FLAT_REQUIRED = ("S01", "S23", "S45", "P03", "P10", "T08", "T02.rim")
 
 
 def _logit(p: float) -> float:
@@ -492,13 +505,16 @@ def empty_card(flat: Mapping[str, float], means: Mapping[str, float], n: int = 0
 def card_for(pid: str, name: str, flat: Mapping[str, float], means: Mapping[str, float], group: str = "wing",
              penalty: float = 0.0) -> Card:
     key = (pid, id(flat), round(penalty, 2), _settings_key())
-    card = _CARD_CACHE.get(key)
-    if card is None:
-        if len(_CARD_CACHE) > 20000:
-            _CARD_CACHE.clear()
-        card = build_card(pid, name, flat, means, group, penalty)
-        _CARD_CACHE[key] = card
-    return card
+    entry = _CARD_CACHE.get(key)
+    if entry is not None and entry[0] is flat:
+        _CARD_CACHE.move_to_end(key)
+        return entry[1]
+    entry = (flat, build_card(pid, name, flat, means, group, penalty))
+    _CARD_CACHE[key] = entry
+    _CARD_CACHE.move_to_end(key)
+    while len(_CARD_CACHE) > _CARD_CACHE_LIMIT:
+        _CARD_CACHE.popitem(last=False)
+    return entry[1]
 
 
 def _settings_key() -> tuple:
@@ -511,16 +527,21 @@ def _settings_key() -> tuple:
 
 def flat_for_player(canonical: Mapping[str, Any], player: Mapping[str, Any]) -> dict[str, float] | None:
     """The player's flattened inputs as the engine currently uses them (development included), or None."""
-    pid = player.get("id")
-    key = ("flat", id(canonical), pid)
-    if key in _LEAGUE:
-        return _LEAGUE[key]
     from ..ratings_model import effective_inputs
+    pid = player.get("id")
     inputs = effective_inputs(canonical, pid) if pid else None
-    flat = flatten_inputs(inputs) if inputs else None
-    if flat is not None and not all(k in flat for k in ("S01", "S23", "S45", "P03", "P10", "T08", "T02.rim")):
+    if not inputs:
+        return None
+    entry = _FLAT_BY_INPUTS.get(id(inputs))
+    if entry is not None and entry[0] is inputs:
+        _FLAT_BY_INPUTS.move_to_end(id(inputs))
+        return entry[1]
+    flat = flatten_inputs(inputs)
+    if not all(k in flat for k in _FLAT_REQUIRED):
         flat = None
-    _LEAGUE[key] = flat
+    if len(_FLAT_BY_INPUTS) >= _FLAT_BY_INPUTS_LIMIT:
+        _FLAT_BY_INPUTS.popitem(last=False)
+    _FLAT_BY_INPUTS[id(inputs)] = (inputs, flat)
     return flat
 
 

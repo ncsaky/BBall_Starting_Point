@@ -75,7 +75,7 @@ class DashboardMetricsTests(unittest.TestCase):
         write.assert_called_once()
 
     def test_award_changes_use_frozen_rank_not_display_position(self):
-        save = {"meta": {"season": "2029-30"}, "award_preseason_baselines": {"2029-30": {"MVP": {"a": {"rank": 1, "score": 100}, "b": {"rank": 2, "score": 90}}}}, "player_season_stats": {"a": {"games": 10, "points": 100}, "b": {"games": 10, "points": 400}}}
+        save = {"meta": {"season": "2029-30"}, "award_preseason_baselines": {"2029-30": {"MVP": {"a": {"rank": 1, "score": 100}, "b": {"rank": 2, "score": 90}}}}, "player_season_stats": {"a": {"games": 10, "points": 100}, "b": {"games": 10, "points": 400}}, "team_records": {"was": {"wins": 25, "losses": 16}}}
         rows = [{"player_id": pid, "player_name": pid, "team_id": "was", "team_abbrev": "WAS", "headshot_url": None, "rookie": False, "values": {"overall": 80}} for pid in ("a", "b")]
         ranks = award_watch_payload(rows, save)["MVP"]
         self.assertEqual([(row["player_id"], row["rank_change"]) for row in ranks], [("b", 1), ("a", -1)])
@@ -86,6 +86,27 @@ class DashboardMetricsTests(unittest.TestCase):
         preseason = award_watch_payload(rows, save)["MVP"]
         self.assertEqual([row["rank_change"] for row in preseason], [0, 0])
         self.assertNotIn("points", preseason[0]["stats"])
+
+    def test_preseason_ranking_fades_as_games_are_played(self):
+        from nba_gm_data.dashboard_metrics import award_preseason_weight
+        self.assertEqual(award_preseason_weight(0), 1.0)
+        self.assertGreater(award_preseason_weight(5), 0.75)
+        self.assertAlmostEqual(award_preseason_weight(17), 0.5)
+        self.assertAlmostEqual(award_preseason_weight(27), 0.25)
+        self.assertEqual(award_preseason_weight(41), 0.0)
+        weights = [award_preseason_weight(g) for g in range(0, 60)]
+        self.assertEqual(weights, sorted(weights, reverse=True))
+
+    def test_early_games_do_not_overturn_the_preseason_leader(self):
+        base = {"meta": {"season": "2029-30"}, "award_preseason_baselines": {"2029-30": {"MVP": {"a": {"rank": 1, "score": 14.0}, "b": {"rank": 2, "score": 11.0}}}}}
+        rows = [{"player_id": pid, "player_name": pid, "team_id": "was", "team_abbrev": "WAS", "headshot_url": None, "rookie": False, "values": {"overall": 80}} for pid in ("a", "b")]
+        stats = {"a": {"games": 3, "points": 45, "fgm": 15, "fga": 40}, "b": {"games": 3, "points": 90, "fgm": 33, "fga": 55, "assists": 15, "rebounds": 18}}
+
+        def leader(team_games):
+            save = dict(base, player_season_stats=stats, team_records={"was": {"wins": team_games // 2, "losses": team_games - team_games // 2}})
+            return award_watch_payload(rows, save)["MVP"][0]["player_id"]
+        self.assertEqual(leader(3), "a")      # three games: the preseason favourite stays on top
+        self.assertEqual(leader(41), "b")     # half a season: this season's play decides
 
     def test_preseason_projection_uses_prior_performance_and_growth(self):
         active = {"players": [{"id": "young", "age": 22, "team_id": "was"}, {"id": "old", "age": 35, "team_id": "was"}]}

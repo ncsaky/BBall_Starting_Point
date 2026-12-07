@@ -23,13 +23,33 @@ from functools import lru_cache
 from typing import Any
 
 from .resource_paths import game_resource_root
-from .staff_lifecycle import WINS_PER_STRENGTH_POINT, staff_person_id, staff_win_expectations
+from .sim import SAVE_ENGINE_FALLBACK, save_game_engine
+from .staff_lifecycle import net_rating_win_expectations, staff_person_id, staff_win_expectations
 from .utils import clamp, normalize_name
 
-KEY_PLAYERS = 6               # whose missed games lower the expectation
+KEY_PLAYERS = 8               # whose missed games lower the expectation
 KEY_PLAYER_MAX_WINS = 18.0    # one player's worth, wins per 82
-LOST_WINS_CAP = 22.0          # all of them together
+LOST_WINS_CAP = 30.0          # all of them together
 IN_SEASON_MIN_GAMES = 20
+# CONTENDERS-AND-COACHES-1205 (user, 2026-12-05: "good coaches getting fired for underperforming, but most of their
+# underperforming could be attributed to injuries"). A key player's worth had come from the front offices' contention
+# strength with and without him, which barely moves for one player: Devin Booker was worth 2.2 wins per 82 and
+# Shai Gilgeous-Alexander 6.4, so a team that lost its stars kept almost the whole expectation. A player's worth is now
+# his on-court value over a replacement-level player (REPLACEMENT_ON_COURT) for his share of the minutes, at
+# WINS_PER_VALUE_MINUTE: Gilgeous-Alexander and Wembanyama about 14 wins, Booker and Brunson about 9, Ivica Zubac and
+# Isaiah Hartenstein about 5, a 20-minute bench player 1 or 2 (league ratings of 2026-12-05; real estimates of what an
+# MVP-level player's absence costs run 13-20 wins per 82).
+REPLACEMENT_ON_COURT = 50.0
+WINS_PER_VALUE_MINUTE = 0.55
+WORTH_MINUTES_CAP = 40.0
+# In season the record is short and much of a gap is luck (over 21 games one standard deviation of luck is about 9
+# wins per 82). The in-season firing chance reads the gap scaled by games / (games + LUCK_GAMES): at 21 games a 20-win
+# miss counts as about 8, at 50 games as about 12. Three coaches had been fired on December 1, 21 games in; the real
+# league fires about two a season, at about 6 or 7 wins below pace.
+LUCK_GAMES = 30.0
+# Wins per 82 games short of the adjusted expectation that puts a head coach on the hot seat (Home storylines and the
+# preseason outlook).
+HOT_SEAT_GAP = -8.0
 
 # Firing chance by wins per 82 games against the adjusted expectation: (gap at or below, chance). The summer chance is
 # per season, the in-season one per monthly review.
@@ -103,29 +123,53 @@ def set_season_expectations(canonical: dict[str, Any], save: dict[str, Any]) -> 
     if not season or season in store or not canonical.get("players") or not canonical.get("teams"):
         return
     from .roster_forecast import ForecastSnapshot
-    from .save import player_attribute_summary
     from .transactions import contention_ceiling
 
     base = {**canonical, "_roster_forecast_snapshot": ForecastSnapshot(canonical)}
-    ceilings = {team["id"]: contention_ceiling(base, team, []) for team in canonical["teams"]}
+    ceilings = {team["id"]: contention_ceiling(base, team, [], healthy=True) for team in canonical["teams"]}
     expected = staff_win_expectations([{"team_id": t, "contention_ceiling": c} for t, c in ceilings.items()])
+    if save_game_engine(save) != SAVE_ENGINE_FALLBACK:
+        expected.update(stage2_expectations(canonical, save))
     plans = save.get("team_plans") or {}
     rows = {}
     for team in canonical["teams"]:
         team_id = team["id"]
         roster = [p for p in canonical["players"] if p.get("team_id") == team_id and not p.get("_inactive_player")]
-        best = sorted(roster, key=lambda p: (-float(player_attribute_summary(canonical, p["id"]).get("overall") or 0),
-                                             str(p["id"])))[:KEY_PLAYERS]
-        worth = {}
-        for player in best:
-            without = {**base, "players": [p for p in roster if p["id"] != player["id"]]}
-            lost = (ceilings[team_id] - contention_ceiling(without, team, [])) * WINS_PER_STRENGTH_POINT
-            if lost > 0.05:
-                worth[player["id"]] = round(min(KEY_PLAYER_MAX_WINS, lost), 2)
+        worth = {pid: value for pid, value in sorted(((p["id"], player_worth(canonical, p)) for p in roster),
+                                                       key=lambda item: (-item[1], str(item[0])))[:KEY_PLAYERS]
+                 if value > 0.05}
         rows[team_id] = {"phase": (plans.get(team_id) or {}).get("window_phase"), "key_players": worth}
     # Older seasons' rows are not read again.
     save["staff_season_expectations"] = {season: rows}
     save.setdefault("staff_preseason_expectations", {})[season] = expected
+
+
+def player_worth(canonical: dict[str, Any], player: dict[str, Any]) -> float:
+    """Wins per 82 games this player is worth to his team's expectation: his on-court value over a replacement-level
+    player for his usual share of the minutes (an injured player keeps his usual role)."""
+    from .transactions import player_asset_values_by_id, trade_value_role_minutes, valuation_or_fallback
+    valuation = valuation_or_fallback(player_asset_values_by_id(canonical), player["id"], player)
+    over = float(valuation.get("on_court_value") or 0.0) - REPLACEMENT_ON_COURT
+    minutes = min(WORTH_MINUTES_CAP, float(trade_value_role_minutes(player, valuation) or 0.0))
+    return round(clamp(over * minutes / 48.0 * WINS_PER_VALUE_MINUTE, 0.0, KEY_PLAYER_MAX_WINS), 2)
+
+
+def in_season_gap(review: dict[str, Any]) -> float:
+    """The gap an in-season review acts on: the record's gap scaled for how much of it is still luck (LUCK_GAMES)."""
+    games = float(review.get("games") or 0)
+    return round(float(review["gap"]) * games / (games + LUCK_GAMES), 2)
+
+
+def stage2_expectations(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, float]:
+    """Stage 2's own season forecast (staff_lifecycle.STAGE2_WINS_PER_NET_POINT): every team's projected net rating
+    with its whole roster healthy (injuries are allowed for separately, lost_wins_by_team). Empty when the league has no
+    projection (an older rating set), so the strength forecast stands."""
+    from .four_factor_projection import project_league_four_factors
+    projections = project_league_four_factors(canonical, {**save, "health_states": []})
+    nets = {team_id: float(row["net_rating"]) for team_id, row in projections.items()}
+    if len(nets) != len(canonical.get("teams") or []):
+        return {}
+    return net_rating_win_expectations(nets)
 
 
 def note_departures(canonical: dict[str, Any], save: dict[str, Any], today: str) -> None:

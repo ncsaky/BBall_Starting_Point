@@ -869,23 +869,18 @@ class DataFoundationTests(unittest.TestCase):
         self.assertGreater(max(athleticism_values) - min(athleticism_values), 12)
 
     def test_generated_future_classes_keep_nba_ready_top_tiers_without_talent_inflation(self):
-        # Since the prospect-realism generator (2026-11-18) levels follow a slot profile anchored to the real 2026
-        # class (about 62 at pick 1, 60 at 3, 56.5 at 5, 54 at 10) with real spread (2.4) and strong/weak draft shifts,
-        # instead of the old hard floors (55 / 53 / 51 / 44, which these thresholds used to be exactly). Measured over
-        # 102 generated classes (2030-2046, six seeds): first prospect 56.2-70.0, top-3 minimum >= 54.0, top-5 minimum
-        # >= 49.5, top-14 minimum >= 45.2, class average 48.1-53.1 (real 2026 class: 50.1), and at most 3 prospects at
-        # 65+ in a class (none in 80 of the 102). The top-5 floor moves 51 -> 49 (a weak, young class can place a
-        # 5th prospect three spreads below the slot profile); the average and maximum bounds move to the real-anchored
-        # profile, while "at most 3 at 65+" keeps the no-inflation check.
+        # Levels follow the slot profile with real spread (2.4) and strong/weak draft shifts. Re-anchored 2026-12-03
+        # (ROOKIE-EVIDENCE-1203). Measured over 120 classes (2027-2046, six seeds): first prospect 52.1-66.1, top-3
+        # minimum >= 48.2, top-5 >= 45.3, top-14 >= 40.8, class average 44.2-49.7, at most 2 prospects at 65+.
         for year in range(2027, 2047):
             prospects = to_plain(generate_draft_class_records(str(year), seed=20260710))["draft_prospects"]
             abilities = [float(prospect["current_ability"]) for prospect in prospects]
-            self.assertGreaterEqual(abilities[0], 55.0)
-            self.assertGreaterEqual(min(abilities[:3]), 53.0)
-            self.assertGreaterEqual(min(abilities[:5]), 49.0)
-            self.assertGreaterEqual(min(abilities[:14]), 44.0)
+            self.assertGreaterEqual(abilities[0], 51.0)
+            self.assertGreaterEqual(min(abilities[:3]), 47.0)
+            self.assertGreaterEqual(min(abilities[:5]), 44.5)
+            self.assertGreaterEqual(min(abilities[:14]), 40.0)
             self.assertGreaterEqual(sum(abilities) / len(abilities), 40.0)
-            self.assertLessEqual(sum(abilities) / len(abilities), 54.0)
+            self.assertLessEqual(sum(abilities) / len(abilities), 51.0)
             self.assertLessEqual(sum(value >= 65.0 for value in abilities), 3)
             self.assertLessEqual(max(abilities), 70.0)
 
@@ -1722,6 +1717,7 @@ class DataFoundationTests(unittest.TestCase):
             self.assertEqual(reloaded["state"]["current_date"], "2026-07-29")
             self.assertFalse(press_conferences_enabled(reloaded))
 
+            # Press conferences are removed for now (user 2026-12-01): the setting cannot turn them on.
             updated = dispatch_app_action(
                 "update_game_settings",
                 {"save_path": save_path, "settings": {"press_conferences_enabled": True}},
@@ -1729,8 +1725,20 @@ class DataFoundationTests(unittest.TestCase):
                 save_dir=save_dir,
                 canonical=self.plain,
             )
-            self.assertTrue(updated["press_conferences_enabled"])
-            self.assertIn("press_conferences", load_save(save_path)["state"]["legal_actions"])
+            self.assertFalse(updated["press_conferences_enabled"])
+            self.assertNotIn("press_conferences", load_save(save_path)["state"]["legal_actions"])
+            # The dormant code still works when brought back.
+            with patch("nba_gm_data.save.PRESS_CONFERENCES_AVAILABLE", True), \
+                    patch("nba_gm_data.app_actions.PRESS_CONFERENCES_AVAILABLE", True):
+                updated = dispatch_app_action(
+                    "update_game_settings",
+                    {"save_path": save_path, "settings": {"press_conferences_enabled": True}},
+                    root=ROOT,
+                    save_dir=save_dir,
+                    canonical=self.plain,
+                )
+                self.assertTrue(updated["press_conferences_enabled"])
+                self.assertIn("press_conferences", load_save(save_path)["state"]["legal_actions"])
 
     def test_local_gui_server_serves_static_assets_and_json_actions(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -3393,10 +3401,10 @@ class DataFoundationTests(unittest.TestCase):
             save["pick_obligations"].append(swap)
             write_save(save_path, save)
             active = with_transaction_context(canonical_with_save(self.plain, load_save(save_path)))
-            self.assertRegex(pick_swap_display_label(active, swap), r"favou?rable of")  # label wording replaced "swap right"
+            self.assertRegex(pick_swap_display_label(active, swap), r"(best|worst) of")  # one line per team: "BOS: best of GSW, LAC"
             self.assertGreater(pick_swap_asset_value(active, swap), 0)
             self.assertTrue(any(item["id"] == "test_swap_right" for item in tradeable_pick_swaps_for_team(active, "team_bos")))
-            self.assertIn("receives the more favourable of", pick_label(active, next(pick for pick in active["draft_picks"] if pick["id"] == gsw_pick["id"])))  # pick display now prints the full swap terms (TST-2 plan)
+            self.assertIn("best of", pick_label(active, next(pick for pick in active["draft_picks"] if pick["id"] == gsw_pick["id"])))  # pick display now prints the full swap terms (TST-2 plan)
             saved = load_save(save_path)
             saved["pending_trade_proposals"] = [
                 {
@@ -3477,7 +3485,7 @@ class DataFoundationTests(unittest.TestCase):
         self.assertTrue(any(asset["kind"] == "pick_swap" for asset in report["proposal"]["to_assets"]))
         self.assertIn("pick_obligation_terms", report)
         # 5e40fef displays which team gets the better pick in place of the generic label.
-        self.assertIn("NOP receives the more favourable of CLE/NOP", trade_headline_from_payload(report["proposal"]))
+        self.assertIn("NOP: best of CLE, NOP", trade_headline_from_payload(report["proposal"]))
 
     def test_pick_obligation_repair_creates_fallback_and_swap_direction_can_be_negative(self):
         synthetic = {
@@ -3534,7 +3542,7 @@ class DataFoundationTests(unittest.TestCase):
             }
             self.assertTrue(validate_pick_obligation_term(active, None, swap))
             labelled = canonical_with_pending_pick_terms(active, [swap])
-            self.assertRegex(pick_swap_display_label(labelled, swap), r"less favou?rable")
+            self.assertRegex(pick_swap_display_label(labelled, swap), r"worst of GSW, LAC")
             self.assertLess(pick_swap_asset_value(labelled, swap), 0)
             save["pick_obligations"].append(swap)
             order = {
@@ -4153,14 +4161,19 @@ class DataFoundationTests(unittest.TestCase):
         controlled["draft_picks"].extend([target_one, lower_six, second_only])
         self.assertEqual(draft_trade_offer_assets(controlled, state, buyer["id"], target_one["id"], lower_six, 1), [])
 
-        future_first = {"id": "draft_pick_future_first", "season": "2028", "round": 1, "projected_pick_slot": 8, "original_team_id": buyer["id"], "current_owner_team_id": buyer["id"]}
+        future_first = {"id": "draft_pick_future_first", "season": "2028", "round": 1, "projected_pick_slot": 3, "original_team_id": buyer["id"], "current_owner_team_id": buyer["id"]}
         extra_future_first = {"id": "draft_pick_extra_future_first", "season": "2029", "round": 1, "projected_pick_slot": 15, "original_team_id": buyer["id"], "current_owner_team_id": buyer["id"]}
         controlled["draft_picks"].extend([future_first, extra_future_first])
-        stronger = draft_trade_offer_assets(controlled, state, buyer["id"], target_one["id"], lower_six, 1)
+        # TRADE-VALUE-SCALE: a known first pick is priced like the player it becomes (about 319), so the sixth pick
+        # (141) and two future firsts no longer reach it; the second pick and the same two firsts do.
+        self.assertEqual(draft_trade_offer_assets(controlled, state, buyer["id"], target_one["id"], lower_six, 1), [])
+        lower_two = {**lower, "id": "draft_pick_lower_2", "overall_pick": 2}
+        controlled["draft_picks"].append(lower_two)
+        stronger = draft_trade_offer_assets(controlled, state, buyer["id"], target_one["id"], lower_two, 1)
         self.assertTrue(
             any(
                 int(next(pick for pick in controlled["draft_picks"] if pick["id"] == asset["value"]).get("round") or 0) == 1
-                and asset["value"] != lower_six["id"]
+                and asset["value"] != lower_two["id"]
                 for asset in stronger
             )
         )
@@ -5165,8 +5178,24 @@ class DataFoundationTests(unittest.TestCase):
         self.assertFalse(roster(mine))                        # the user trades past it and cuts down afterwards
 
     def test_trade_finder_preserves_untouchables_and_bounded_multi_asset_packages(self):
-        self.assertEqual(find_trade(self.plain, "Stephen Curry", "GSW", limit=4, seed=2)["candidate_count"], 0)
-        self.assertEqual(find_trade(self.plain, "Victor Wembanyama", "SAS", limit=4, seed=2)["candidate_count"], 0)
+        # TRADE-USER-FREEDOM (user, 2026-12-05): the user may shop anyone, stars included; the guard is on computer
+        # teams giving stars away. Another team cannot pry Wembanyama loose; San Antonio's user can shop him, and
+        # every offer meets a star's price (no three role players for him).
+        from nba_gm_data.transactions import effectively_untouchable, user_star_price_issue
+        self.assertEqual(find_trade(self.plain, "Victor Wembanyama", "LAL", limit=4, seed=2)["candidate_count"], 0)
+        active = with_transaction_context(self.plain)
+        wemby = next(p for p in active["players"] if p["normalized_name"] == "victor wembanyama")
+        self.assertTrue(effectively_untouchable(active, wemby))
+        self.assertFalse(effectively_untouchable({**active, "_human_team_ids": [wemby["team_id"]]}, wemby))
+        shopped = find_trade(self.plain, "Victor Wembanyama", "SAS", limit=8, seed=2)
+        self.assertEqual(shopped["mode"], "shop_player")
+        human = {**active, "_human_team_ids": [wemby["team_id"]]}
+        for candidate in shopped["candidates"]:
+            if not candidate.get("below_asking"):   # the "best they can muster" fill-ins are below a star's price
+                self.assertIsNone(user_star_price_issue(human, candidate, wemby["team_id"]))
+        curry = find_trade(self.plain, "Stephen Curry", "GSW", limit=4, seed=2)
+        self.assertGreater(curry["candidate_count"], 0)                    # an old star can be shopped too
+        self.assertTrue(all(candidate["legality"]["status"] == "legal" for candidate in curry["candidates"]))
         movable = find_trade(self.plain, "Jalen Smith", "CHI", limit=8, seed=9)   # see the note above
         self.assertGreater(movable["candidate_count"], 0)
         self.assertTrue(all(candidate["legality"]["status"] == "legal" for candidate in movable["candidates"]))
@@ -5175,7 +5204,10 @@ class DataFoundationTests(unittest.TestCase):
         self.assertTrue(barnes["candidates"])
         incoming_packages = [candidate["proposal"]["to_assets"] for candidate in barnes["candidates"]]
         self.assertTrue(any(len(assets) > 1 for assets in incoming_packages))
-        self.assertTrue(all(len(assets) <= 4 for assets in incoming_packages))
+        # TRADE-VALUE-SCALE: a star's price is a star-sized package (the real hauls were six to nine assets), so the
+        # old bound of four holds only for ordinary players; the finder stops at FINDER_MAX_PACKAGE_ASSETS.
+        from nba_gm_data.transactions import FINDER_MAX_PACKAGE_ASSETS
+        self.assertTrue(all(len(assets) <= FINDER_MAX_PACKAGE_ASSETS for assets in incoming_packages))
         self.assertTrue(all(candidate["legality"]["status"] == "legal" for candidate in barnes["candidates"]))
         gsw_pick = next(pick for pick in self.plain["draft_picks"] if pick["current_owner_team_id"] == "team_gsw")
         package = find_trade_for_assets(
@@ -5194,8 +5226,35 @@ class DataFoundationTests(unittest.TestCase):
             self.assertEqual(candidate["legality"]["status"], "legal")
             user_eval = next(item for item in candidate["evaluations"] if item["perspective_team_id"] == "team_por")
             partner_eval = next(item for item in candidate["evaluations"] if item["perspective_team_id"] != "team_por")
-            self.assertGreaterEqual(float(user_eval["net_value"]), -18.0)
+            # The window is 18 points for a deal of ordinary players and grows with the deal scale (TRADE-VALUE-SCALE).
+            # When fewer than three offers are inside it, the closest ones below it fill the list, marked
+            # below_asking (user, 2026-12-06); the other team has accepted every offer shown either way.
+            if not candidate.get("below_asking"):
+                self.assertGreaterEqual(float(user_eval["net_value"]), -18.0 * float(user_eval.get("deal_scale") or 1.0))
+            else:
+                self.assertLess(float(user_eval["net_value"]), 0.0)
             self.assertTrue(partner_eval["accepted"])
+
+    def test_a_star_is_sold_only_at_a_stars_price_in_the_finder(self):
+        from nba_gm_data.trade_star_offers import star_price_issue, star_price_packages
+        active = with_transaction_context(self.plain)
+        players = {player["normalized_name"]: player for player in active["players"]}
+        star = players["anthony edwards"]
+        human = {**active, "_human_team_ids": [star["team_id"]]}
+        sent = [{"kind": "player", "id": star["id"]}]
+        role_players = [{"kind": "player", "id": players[name]["id"]}
+                        for name in ("nikola vucevic", "wendell carter jr", "jevon carter")]
+        self.assertTrue(star_price_issue(human, role_players, sent))      # three role players are not a star's price
+        self.assertIsNone(star_price_issue(human, [{"kind": "player", "id": players["jalen williams"]["id"]}], sent))
+        old = [{"kind": "player", "id": players["kawhi leonard"]["id"]}]
+        self.assertTrue(star_price_issue(human, old, sent))               # a 35-year-old does not pay for a 25-year-old
+        buyer = next(team for team in active["teams"] if team["abbrev"] == "OKC")
+        seller = next(team for team in active["teams"] if team["id"] == star["team_id"])
+        packages = star_price_packages(human, buyer, seller, sent)
+        self.assertTrue(packages)
+        for package in packages:
+            incoming = [{"kind": asset["kind"], "id": asset["value"]} for asset in package]
+            self.assertIsNone(star_price_issue(human, incoming, sent), package)
 
     def test_superstar_trade_value_benchmark_rejects_light_giannis_packages(self):
         active = with_transaction_context(self.plain)
@@ -5836,7 +5895,7 @@ class DataFoundationTests(unittest.TestCase):
                     ordered = sorted(row[key] for row in league_ratings)
                     # Shown ratings stay on the 1-100 card scale. (This used to be "<= 99"; since 2026-11-18 values the
                     # engine carries above 99 (elite rim deterrence, range, offensive rebounding) are rescaled into
-                    # 99-100 instead of clipped, e.g. 100 -> 99.3, so the top players stay distinguishable.)
+                    # 99-100 instead of clipped, e.g. 100 -> 99.2 (truncated to one decimal), so the top players stay distinguishable.)
                     self.assertTrue(all(1 <= value < 100 for value in ordered))
                     for tier, percentile in (("lower", .25), ("middle", .50), ("upper", .75)):
                         self.assertEqual(cutoffs[tier], round(ordered[round((len(ordered) - 1) * percentile)], 1))
@@ -5960,6 +6019,13 @@ class DataFoundationTests(unittest.TestCase):
             with patch("nba_gm_data.save.random.Random.random", return_value=0.0):
                 maybe_queue_rare_drama(save, self.plain, "2026-11-01", "2027-02-05", seed=1)
             self.assertTrue(save.get("rare_drama_triggered"))
+            # Press conferences are removed for now: no press question is queued.
+            self.assertFalse(save.get("pending_press_events"))
+            save["rare_drama_triggered"] = False
+            with patch("nba_gm_data.save.random.Random.random", return_value=0.0), \
+                    patch("nba_gm_data.save.PRESS_CONFERENCES_AVAILABLE", True):
+                save.setdefault("game_settings", {})["press_conferences_enabled"] = True
+                maybe_queue_rare_drama(save, self.plain, "2026-11-01", "2027-02-05", seed=1)
             self.assertTrue(any(item.get("kind") == "rare_drama" for item in save.get("pending_press_events", [])))
 
     def test_effective_age_is_idempotent_for_save_aware_canonical(self):
@@ -6540,6 +6606,12 @@ class DataFoundationTests(unittest.TestCase):
 
     def test_mandatory_press_events_aggregate_by_day_and_topic(self):
         save = {"state": {"user_team_id": "team_gsw"}, "pending_press_events": []}
+        self.assertIsNone(queue_aggregated_press_event(save, "trade", "GSW trades Player A.", ["team_gsw"], "2026-01-10"))
+        # The dormant code (press conferences are removed for now) still aggregates when brought back.
+        save["game_settings"] = {"press_conferences_enabled": True}
+        patcher = patch("nba_gm_data.save.PRESS_CONFERENCES_AVAILABLE", True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         first = queue_aggregated_press_event(save, "trade", "GSW trades Player A for Player B.", ["team_gsw"], "2026-01-10")
         second = queue_aggregated_press_event(save, "trade", "GSW adds a second-round pick in a follow-up move.", ["team_gsw"], "2026-01-10")
         third = queue_aggregated_press_event(save, "staff_hire", "GSW hires a new scouting lead.", ["team_gsw"], "2026-01-10")

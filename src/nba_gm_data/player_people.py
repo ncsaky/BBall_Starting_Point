@@ -276,6 +276,7 @@ PRIORITY_KEYS = {"role": "role", "contract": "money", "direction": "winning"}
 # Standing, from the minutes his level earns: lesser players usually know their place (user, 2026-11-30).
 STAR_MINUTES, ROTATION_MINUTES = 28.0, 16.0
 STANDING_LINE = {"star": 0.0, "rotation": -3.0, "bench": -8.0}
+STARTER_LEVEL_MINUTES = 24.0     # a rotation player whose level earns this many minutes counts as a starter
 STANDING_TOP = {"star": 3, "rotation": 2, "bench": 1}                # the highest stage each standing reaches ...
 DIFFICULT_TOP = {"star": 3, "rotation": 3, "bench": 2}               # ... and for a difficult player
 YOUNG_AGE, YOUNG_DIRECTION_LINE = 23.0, -6.0                         # young players are patient about losing
@@ -300,7 +301,7 @@ PUBLIC_LINES = {
 REQUEST_PRIVATE = "{name} has asked to be traded by {date}."
 REQUEST_PUBLIC = "{name} has asked {place} for a trade."
 REASON_WORDS = {"role": "wants a bigger role", "contract": "wants a new deal", "direction": "unhappy with the direction",
-                "coach": "losing faith in the coach"}
+                "coach": "losing faith in the coach", "teammate": "can't play with {teammate}"}
 
 
 def players_speak_up(save: Mapping[str, Any]) -> bool:
@@ -374,17 +375,32 @@ def mood_summary(save: Mapping[str, Any], player_id: str) -> dict[str, Any] | No
     from .save import human_controlled_team_ids
     if not players_speak_up(save):
         return None
+    from .teammates import mood_for    # slice 5: a tension or feud with a teammate, when nothing else is wrong
     row = ((save.get(STORE_KEY) or {}).get("ladder") or {}).get(str(player_id))
     if not row or row.get("team_id") not in set(human_controlled_team_ids(dict(save))):
-        return None   # other teams' players keep their moods to themselves
+        return mood_for(save, player_id)   # other teams' players keep their moods to themselves (mood_for checks)
     stage = row.get("stage") or "content"
+    if stage == "content":
+        feud = mood_for(save, player_id)
+        if feud:
+            return feud
     summary = {"word": mood_word(save, player_id), "stage": stage}
     if stage != "content":
-        summary["reason"] = REASON_WORDS.get(row.get("voiced") or row.get("concern") or "", "")
+        voiced = row.get("voiced") or row.get("concern") or ""
+        summary["reason"] = REASON_WORDS.get(voiced, "").format(teammate=_teammate_name(save, row))
         summary["public"] = bool(row.get("public"))
         if stage == "wants_out":
             summary["by"] = row.get("deadline")
     return summary
+
+
+def _teammate_name(save: Mapping[str, Any], row: Mapping[str, Any]) -> str:
+    if row.get("teammate_name"):
+        return str(row["teammate_name"])
+    other = str(row.get("teammate") or "")
+    ladder = ((save.get(STORE_KEY) or {}).get("ladder") or {}).get(other) or {}
+    stats = (save.get("player_season_stats") or {}).get(other) or {}
+    return str(ladder.get("name") or stats.get("player_name") or "a teammate")
 
 
 def _place(canonical: Mapping[str, Any], team_id: str) -> str:
@@ -451,16 +467,24 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
         person = personality(player_id)
         difficult = person["ego"] == "difficult"
         top = (DIFFICULT_TOP if difficult else STANDING_TOP)[rank]
+        if rank == "rotation" and float(expected or 0.0) >= STARTER_LEVEL_MINUTES:
+            top = 3          # a starter-level player may ask out too, not only a star (slice 7 tuning, 2026-12-01)
         stage = row.get("stage") or "content"
         index = STAGES.index(stage)
         # His request date has come and he is still here: it goes public.
         if stage == "wants_out" and not row.get("public") and day >= str(row.get("deadline") or "9999"):
             row["public"] = True
             moves.append({"player_id": player_id, "team_id": team_id, "from": stage, "to": stage, "concern": row.get("voiced"),
-                          "public": True, "human": human, "date": day, "kind": "request_public"})
+                          "public": True, "human": human, "date": day, "kind": "request_public", "level": rank})
         # Coming down.
         calm_needed = WANTS_OUT_CALM if stage == "wants_out" else CALM
-        if index > 0 and -gaps.get(row.get("concern") or concern, -99.0) >= calm_needed:
+        held = row.get("concern") or concern
+        if held == "teammate":           # slice 5: he asked out over a teammate; he calms once the feud is over
+            from .teammates import feud_live
+            over_line = -calm_needed if feud_live(save, player_id) else 99.0
+        else:
+            over_line = -gaps.get(held, -99.0)
+        if index > 0 and over_line >= calm_needed:
             new = STAGES[index - 1]
             row.update(stage=new, months=0, since=day)
             if new == "content":
@@ -486,10 +510,17 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
         elif row["months"] >= VOICE_MONTHS[person["voice"]] and index < top:
             if index == 0 or gap >= DEEP:
                 target = index + 1
+        if target >= 3 and target > index:
+            # Franchise icons and LeBron James stop at a public complaint (league_moods.stage_cap; PLAYERS-AS-PEOPLE 7).
+            from .league_moods import stage_cap
+            cap = stage_cap(canonical, save, player, team_id, concern)
+            if cap is not None:
+                target = min(target, cap)
+                skipped = skipped and target > index + 1
         if target > index:
             candidates.append((gap + (100.0 if human and target == 3 else 0.0), {
                 "row": row, "player": player, "player_id": player_id, "team_id": team_id, "from": stage,
-                "to": STAGES[target], "concern": concern, "human": human, "skipped": skipped,
+                "to": STAGES[target], "concern": concern, "human": human, "skipped": skipped, "level": rank,
                 "coach": concern == "role" and rank == "star" and buy_in.get(team_id, 3.0) <= COACH_BUY_IN}))
     # The user's team: at most a couple of new words a month, the most pressing first; the rest wait a month.
     budget = NEW_WORDS_A_MONTH
@@ -503,12 +534,14 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
         row.update(stage=target, months=0, since=day, concern=move["concern"], voiced=voiced,
                    name=move["player"].get("name"))
         # A complaint is public; a trade request starts private (it goes public on its date), unless he skipped ahead.
-        row["public"] = True if target == "unhappy" else bool(move["skipped"]) if target == "wants_out" else False
+        # On an AI team there is no general manager to tell first: the request is reported at once (slice 7 tuning).
+        row["public"] = (True if target == "unhappy" else (bool(move["skipped"]) or not move["human"])
+                         if target == "wants_out" else False)
         if target == "wants_out":
             row["deadline"] = _deadline_for(day)
         moves.append({"player_id": move["player_id"], "team_id": move["team_id"], "from": move["from"], "to": target,
                       "concern": voiced, "public": row["public"], "human": move["human"], "date": day,
-                      "kind": "skipped" if move["skipped"] else "up"})
+                      "kind": "skipped" if move["skipped"] else "up", "level": move["level"]})
     # What the user sees: an inbox line for every private word, news for every public one.
     names = {str(p.get("id")): p.get("name") or "A player" for p in canonical.get("players", []) or []}
     for move in moves:
@@ -552,7 +585,9 @@ def waiting_answers(save: Mapping[str, Any]) -> list[str]:
     rows = [(STAGES.index(row.get("stage") or "content"), pid) for pid, row in ladder.items()
             if row.get("team_id") in humans and (row.get("stage") or "content") != "content"
             and row.get("answered_stage") != row.get("stage")]
-    return [pid for _stage, pid in sorted(rows, key=lambda item: (-item[0], item[1]))]
+    out = [pid for _stage, pid in sorted(rows, key=lambda item: (-item[0], item[1]))]
+    from .teammates import waiting as feuds_waiting   # slice 5: a tension or feud with a teammate
+    return out + [pid for pid in feuds_waiting(save) if pid not in out]
 
 
 def open_concerns(save: Mapping[str, Any]) -> int:
@@ -562,7 +597,54 @@ def open_concerns(save: Mapping[str, Any]) -> int:
         return 0
     humans = set(human_controlled_team_ids(save))
     ladder = (save.get(STORE_KEY) or {}).get("ladder") or {}
-    return sum(1 for row in ladder.values() if row.get("team_id") in humans and (row.get("stage") or "content") != "content")
+    upset = {pid for pid, row in ladder.items() if row.get("team_id") in humans and (row.get("stage") or "content") != "content"}
+    from .teammates import live_feuds   # slice 5: both players in a tension or feud count
+    upset |= {pid for row in live_feuds(save, humans) for pid in (row["a"], row["b"])}
+    return len(upset)
+
+
+def reset_for_new_manager(save: dict[str, Any], team_id: str) -> int:
+    """The user has left the team (design section 9): every player who had spoken up comes down a stage, and answers
+    and promises he was waiting on are gone with the old general manager. Returns how many came down."""
+    from .player_talks import _end_holdout
+    ladder = (save.get(STORE_KEY) or {}).get("ladder") or {}
+    calmer = 0
+    for pid, row in ladder.items():
+        if row.get("team_id") != team_id:
+            continue
+        if row.get("toxic") or row.get("holdout"):
+            _end_holdout(save, pid)
+            row.pop("holdout", None)
+        row.pop("waiting", None)
+        row.pop("answered_stage", None)
+        stage = row.get("stage") or "content"
+        if stage == "content":
+            continue
+        new = STAGES[STAGES.index(stage) - 1]
+        row.update(stage=new, months=0)
+        row.pop("deadline", None)
+        row.pop("toxic", None)
+        if new == "content":
+            row["public"] = False
+            row.pop("voiced", None)
+        calmer += 1
+    return calmer
+
+
+def asked_to_leave(save: Mapping[str, Any], player_id: str) -> bool:
+    """True when the player has asked to be traded (any team)."""
+    row = ((save.get(STORE_KEY) or {}).get("ladder") or {}).get(str(player_id)) or {}
+    return row.get("stage") == "wants_out"
+
+
+def own_team_loyalty_share(save: Mapping[str, Any], player_id: Any, team_id: str) -> float:
+    """How much of his loyalty to his own team a free agent still feels (design section 7): none after asking out, half
+    while unhappy there, all of it otherwise. Read from the last ladder row he had with that team."""
+    row = ((save.get(STORE_KEY) or {}).get("ladder") or {}).get(str(player_id)) or {}
+    if row.get("team_id") != team_id:
+        return 1.0
+    stage = row.get("stage") or "content"
+    return 0.0 if stage == "wants_out" else 0.5 if stage == "unhappy" else 1.0
 
 
 # ------------------------------------------------------------------------------------ the price of asking out (slice 4)
@@ -575,15 +657,14 @@ TOXIC_DISCOUNT = 0.25
 
 
 def asked_out_marks(save: Mapping[str, Any]) -> dict[str, str]:
-    """{player_id: "public" | "toxic"} for the user's players who have asked out in public (copied into the league
-    view the trade AI reads, as canonical["people_asked_out"])."""
+    """{player_id: "public" | "toxic"} for players who have asked out in public, on every team (copied into the league
+    view the trade AI reads, as canonical["people_asked_out"]). The off switch quiets only the user's players."""
     from .save import human_controlled_team_ids
-    if not players_speak_up(save):
-        return {}
+    speak = players_speak_up(save)
     humans = set(human_controlled_team_ids(dict(save)))
     out = {}
     for pid, row in ((save.get(STORE_KEY) or {}).get("ladder") or {}).items():
-        if row.get("team_id") not in humans:
+        if row.get("team_id") in humans and not speak:
             continue
         if row.get("toxic") and row.get("stage") == "wants_out":
             out[pid] = "toxic"

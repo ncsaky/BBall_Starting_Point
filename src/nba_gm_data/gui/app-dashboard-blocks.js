@@ -10,7 +10,7 @@ function rankedBarList(rows) {
     const rankClass = rankValue <= 10 ? "good" : rankValue <= 20 ? "neutral" : "bad";
     return `
       <div class="rank-row rank-${rankClass}">
-        <div class="rank-label"><span>${escapeHtml(label)}</span><strong>${escapeHtml(rankText)}</strong><em>${Number(value || 0).toFixed(1)}</em></div>
+        <div class="rank-label"><span>${escapeHtml(label)}</span><strong>${escapeHtml(rankText)}</strong><em>${TeamRating.format(value)}</em></div>
         <div class="meter"><span style="width:${pctValue}%"></span></div>
       </div>`;
   }).join("")}</div>`;
@@ -36,7 +36,7 @@ function teamIdentityRankBlock(dash) {
         ${logo ? `<img src="${escapeAttr(logo)}" alt="" aria-hidden="true" />` : ""}
         <div>
           <h3><select id="dashboardTeamSelect" aria-label="Dashboard team">${dashboardTeamOptions(selected)}</select> Identity</h3>
-          ${record ? `<small>${escapeHtml(record)}</small>` : ""}
+          ${record || dash.team_place ? `<small>${escapeHtml(record)}${record && dash.team_place ? " · " : ""}${dash.team_place ? `<span class="identity-place is-${escapeAttr(teamPlaceTone(dash.team_place) || "even")}" title="${escapeAttr(teamPlaceTitle(dash.team_place))}">Place to play: ${escapeHtml(dash.team_place.word)}</span>` : ""}</small>` : ""}
         </div>
       </div>
       ${selected !== userTeam() ? `<button type="button" class="identity-reset-button" data-dashboard-team-reset title="Return to ${escapeAttr(userTeam())}" aria-label="Return to ${escapeAttr(userTeam())}">Reset</button>` : ""}
@@ -504,13 +504,15 @@ function salaryHorizonChart({seasons=[],rows=[],capByYear={},highlightPlayerId='
   const stackTotal=new Map(rows.map((row,index)=>[String(row.id||row.player_id||index),horizon.reduce((sum,season)=>sum+Number(row.salary_by_year?.[season]||0),0)]));
   const values=horizon.map(season=>{
     const cap=capByYear?.[season]||{};
-    const salaries=rows.map((row,index)=>{const id=String(row.id||row.player_id||index);return {id,name:row.name||row.player_name||row.full_name||'',salary:Number(row.salary_by_year?.[season]||0),index:colorIds.indexOf(id)};}).filter(item=>item.salary>0).sort((a,b)=>(stackTotal.get(b.id)||0)-(stackTotal.get(a.id)||0)||a.id.localeCompare(b.id));
+    const salaries=rows.map((row,index)=>{const id=String(row.id||row.player_id||index);return {id,name:row.name||row.player_name||row.full_name||'',salary:Number(row.salary_by_year?.[season]||0),index:colorIds.indexOf(id),option:contractOptionFor(row,season)};}).filter(item=>item.salary>0).sort((a,b)=>(stackTotal.get(b.id)||0)-(stackTotal.get(a.id)||0)||a.id.localeCompare(b.id));
     // Each player keeps one colour and one place in the stack every year, so a contract carrying over reads as the
     // same block moving right (taste deck 2026-11-23).
     const known=salaries.reduce((sum,item)=>sum+item.salary,0);
     const payroll=Number(payrollByYear?.[season] ?? cap.salary_total_millions ?? known);
     return {season,cap,salaries,payroll:Math.max(payroll,known),remainder:Math.max(0,payroll-known)};
   });
+  // Option years are striped, and the legend names only the kinds this chart shows.
+  const optionKeys=['team','player'].filter(who=>values.some(({salaries})=>salaries.some(item=>item.option?.who===who&&(!highlightPlayerId||item.id===String(highlightPlayerId)))));
   const maximum=Number(scaleMaximum)>0 ? Number(scaleMaximum) : Math.max(1,...values.flatMap(({cap,payroll})=>[payroll,Number(cap.tax_line_millions||0),Number(cap.hard_cap_millions||0)]))*1.06;
   const pct=value=>clampNumber(Number(value||0)/maximum*100,0,100);
   return `<div class="salary-horizon-chart${className?` ${escapeAttr(className)}`:''}${highlightPlayerId?' is-player-focus':''}${offer?' is-offer':''}">${values.map(({season,cap,salaries,payroll,remainder})=>{
@@ -522,13 +524,26 @@ function salaryHorizonChart({seasons=[],rows=[],capByYear={},highlightPlayerId='
     } else if(remainder>0) {
       const waived = Math.min(remainder, Number(cap.waived_salary_millions || 0));
       segments=[...(remainder>waived?[{id:'other',salary:remainder-waived,index:-1}]:[]),
-        ...(waived>0?[{id:'waived',name:`Waived salary${Number(cap.unverified_waived_reserve_millions)>0?' (includes unverified reserves)':''}`,salary:waived,index:-1}]:[]),...segments];
+        ...waivedSegments(cap,waived),...segments];
     }
     const tax=Number(cap.tax_line_millions||0),hard=Number(cap.hard_cap_millions||0);
     const focusedSalary=salaries.find(item=>item.id===String(highlightPlayerId))?.salary||0;
     const displaySalary=highlightPlayerId?focusedSalary:payroll;
-    return `<div class="salary-horizon-year"><span>${escapeHtml(shortSeasonLabel(season))}</span><div class="salary-horizon-column" role="img" aria-label="${escapeAttr(`${season} payroll ${money(payroll)}, tax ${money(tax)}, hard cap ${money(hard)}`)}"><div class="salary-horizon-stack" style="height:${pct(payroll)}%">${segments.map(item=>`<i class="salary-segment salary-segment-${item.index<0?'other':item.index%15}${item.id===String(highlightPlayerId)?' is-highlighted':''}${markIds[item.id]?` ${markIds[item.id]}`:''}" data-player-id="${escapeAttr(item.id)}" style="height:${payroll?clampNumber(item.salary/payroll*100,0,100):0}%" title="${escapeAttr(item.id==='other'?`Other payroll: ${money(item.salary)}`:`${money(item.salary)} · ${item.name || 'Unknown player'}`)}"></i>`).join('')}</div>${tax?`<b class="salary-tax-line" style="bottom:${pct(tax)}%"></b>`:''}${hard?`<b class="salary-hard-line" style="bottom:${pct(hard)}%"></b>`:''}</div><strong>${displaySalary?money(displaySalary):'—'}</strong></div>`;
-  }).join('')}<div class="salary-horizon-legend"><span>Tax</span><span>Hard cap</span></div></div>`;
+    return `<div class="salary-horizon-year"><span>${escapeHtml(shortSeasonLabel(season))}</span><div class="salary-horizon-column" role="img" aria-label="${escapeAttr(`${season} payroll ${money(payroll)}, tax ${money(tax)}, hard cap ${money(hard)}`)}"><div class="salary-horizon-stack" style="height:${pct(payroll)}%">${segments.map(item=>`<i class="salary-segment salary-segment-${item.index<0?'other':item.index%15}${item.id===String(highlightPlayerId)?' is-highlighted':''}${item.option?` is-option is-${item.option.who}-option`:''}${markIds[item.id]?` ${markIds[item.id]}`:''}" data-player-id="${escapeAttr(item.id)}" style="height:${payroll?clampNumber(item.salary/payroll*100,0,100):0}%" title="${escapeAttr(item.id==='other'?`Other payroll: ${money(item.salary)}`:`${money(item.salary)} · ${item.name || 'Unknown player'}${item.option?`\n${contractOptionMeaning(item.option,item.salary)}`:''}`)}"></i>`).join('')}</div>${tax?`<b class="salary-tax-line" style="bottom:${pct(tax)}%"></b>`:''}${hard?`<b class="salary-hard-line" style="bottom:${pct(hard)}%"></b>`:''}</div><strong>${displaySalary?money(displaySalary):'—'}</strong></div>`;
+  }).join('')}<div class="salary-horizon-legend"><span>Tax</span><span>Hard cap</span>${optionKeys.map(who=>`<em class="salary-legend-option is-${who}-option">${who==='team'?'Team option':'Player option'}</em>`).join('')}</div></div>`;
+}
+
+// Waived, bought-out and stretched money, one block per contract with whose it is, what kind and how long it runs.
+function waivedSegments(cap,waived) {
+  if(!(waived>0)) return [];
+  let left=waived;
+  const parts=(cap.waived_items||[]).filter(item=>Number(item.amount_millions)>0).map(item=>{
+    const salary=Math.min(left,Number(item.amount_millions));
+    left-=salary;
+    return {id:`waived:${item.player_id||item.name}`,name:`${item.name||'Unknown player'}: ${String(item.kind||'Waived').toLowerCase()} salary, through ${shortSeasonLabel(item.last_season||'')}`,salary,index:-1};
+  }).filter(item=>item.salary>0);
+  if(left>0.005) parts.push({id:'waived',name:`Other waived salary${Number(cap.unverified_waived_reserve_millions)>0?' (includes unverified reserves)':''}`,salary:left,index:-1});
+  return parts;
 }
 
 // Dialog title-bar icon: the dialog's own coloured icon when it has one (window-icons.js "modal:<kind>"),
@@ -604,6 +619,65 @@ function contractLabel(salaryMillions, years) {
   return `${money(salary)}${Number(years) > 0 ? ` × ${Number(years)}` : ""}`;
 }
 
+// Option years. The server's option_by_year (season -> kind) marks salary that is still someone's choice, not money
+// already signed: a team option is the team's call, a player option or early termination the player's (user,
+// 2026-12-06: Edgecombe's rookie option years read as a signed three-year deal). Exercised options are plain years.
+const CONTRACT_OPTION_KINDS = {
+  team_option: {name: "Team option", who: "team"},
+  rookie_option: {name: "Team option", who: "team"},
+  player_option: {name: "Player option", who: "player"},
+  early_termination: {name: "Early termination option", who: "player"},
+};
+
+function contractOptionFor(row, season) {
+  const kind = row?.option_by_year?.[season];
+  return kind ? {kind, season, ...(CONTRACT_OPTION_KINDS[kind] || {name: "Option", who: "team"})} : null;
+}
+
+// One sentence on whose choice it is and what it decides (titles and tooltips).
+function contractOptionMeaning(option, salary) {
+  if (!option) return "";
+  const year = shortSeasonLabel(option.season);
+  const pay = Number(salary) > 0 ? ` at ${money(salary)}` : "";
+  if (option.kind === "early_termination") return `${year}: early termination option. He may end his contract before this season; not guaranteed yet.`;
+  return option.who === "player"
+    ? `${year}: player option. He chooses to play this season${pay} or become a free agent; not guaranteed yet.`
+    : `${year}: team option${option.kind === "rookie_option" ? " (rookie scale)" : ""}. The team chooses to keep him${pay} or let him go; not guaranteed yet.`;
+}
+
+// A deal's length counts signed years only, then names the option years after them: "$11.7M × 2" + "team option".
+// Returns {signed, options, text, title}; `from` is the first season to count (this season).
+function contractSpan(row, from = (typeof state !== "undefined" && state?.home?.save?.season) || "") {
+  const paid = Object.entries(row?.salary_by_year || {})
+    .filter(([season, value]) => (!from || season >= from) && Number(value) > 0)
+    .sort(([a], [b]) => a.localeCompare(b));
+  const signed = paid.filter(([season]) => !contractOptionFor(row, season));
+  const options = paid.map(([season, value]) => ({...contractOptionFor(row, season), salary: Number(value)})).filter((option) => option.kind);
+  const first = signed[0] || paid[0];
+  const base = !first ? "—" : signed.length ? contractLabel(first[1], signed.length) : money(first[1]);
+  const kinds = [...new Set(options.map((option) => option.name))];
+  const words = kinds.map((name) => {
+    const count = options.filter((option) => option.name === name).length;
+    return count > 1 ? `${count} ${name.toLowerCase()}s` : name.toLowerCase();
+  }).join(" + ");
+  const schedule = paid.map(([season, value]) => {
+    const option = contractOptionFor(row, season);
+    return `${shortSeasonLabel(season)} ${money(value)}${option ? ` (${option.name.toLowerCase()})` : ""}`;
+  }).join(" · ");
+  return {signed: signed.length, options, base, words, text: words ? `${base} + ${words}` : base, title: schedule};
+}
+
+// The same as markup: the signed part, then the option part in its own colour (team options blue, player options pink).
+// `stacked` puts the option part on its own line (narrow columns).
+function contractSpanMarkup(row, from = (typeof state !== "undefined" && state?.home?.save?.season) || "", {stacked = false} = {}) {
+  const span = contractSpan(row, from);
+  if (!span.options.length) return `<span title="${escapeAttr(span.title)}">${escapeHtml(span.base)}</span>`;
+  const who = span.options.every((option) => option.who === "player") ? "player" : span.options.every((option) => option.who === "team") ? "team" : "mixed";
+  const tip = [span.title, ...span.options.map((option) => contractOptionMeaning(option, option.salary))].join("\n");
+  const tag = stacked ? "small" : "span";
+  return `<span class="contract-span${stacked ? " is-stacked" : ""}" title="${escapeAttr(tip)}">${escapeHtml(span.base)}<${tag} class="contract-option-words is-${who}-option"> + ${escapeHtml(span.words)}</${tag}></span>`;
+}
+
 function playerHeadshotMarkup(row, className = "player-headshot") {
   // Prospects show their real photo, a generated face or a stock photo (faces.py) when the server sends one; blank portrait otherwise.
   if (row.is_prospect && !String(row.headshot_url || "").trim()) return `<span class="player-headshot-frame prospect-profile-placeholder" aria-label="Blank profile portrait"><svg class="${escapeAttr(className)}" viewBox="0 0 220 160" role="img" aria-label="Blank profile portrait"><rect width="220" height="160" fill="#e4e8eb"/><circle cx="110" cy="57" r="32" fill="#a9b3bc"/><path d="M43 160v-10c0-39 30-61 67-61s67 22 67 61v10" fill="#a9b3bc"/></svg></span>`;
@@ -637,7 +711,7 @@ function playerMoodMarkup(mood) {
 }
 
 function playerNameWithInjuryMarkup(row, name = row.name || row.player_name || "Unknown") {
-  return `<span class="summary-player-name-label player-name-with-injury"><span class="player-name-text">${escapeHtml(name)}</span>${globalThis.ContractTalks?.promiseMark?.(row.id ?? row.player_id) || ""}${playerMoodMarkup(row.mood)}${playerInjuryStatusMarkup(row)}${playerRustMarkup(row)}${playerRestMarkup(row)}</span>`;
+  return `<span class="summary-player-name-label player-name-with-injury"><span class="player-name-text">${escapeHtml(name)}</span>${globalThis.ContractTalks?.promiseMark?.(row.id ?? row.player_id) || ""}${playerMoodMarkup(row.mood)}${globalThis.playerTiesMarkup?.(row.ties) || ""}${playerInjuryStatusMarkup(row)}${playerRustMarkup(row)}${playerRestMarkup(row)}</span>`;
 }
 
 // Back from injury but rusty: the engine lowers this player's in-game ratings by `rust_penalty` points for his first
@@ -676,10 +750,13 @@ function playerRestMarkup(row) {
   const when = suggestion.date ? ` on ${suggestion.date}` : "";
   const what = suggestion.kind === "shutdown" ? "shutting him down for the rest of the season" : `resting him${when}`;
   const plan = suggestion.kind === "shutdown" ? "to shut him down for the rest of the season" : `to rest him${when}`;
-  const description = coachRestsPlayers()
-    ? `Coach plans ${plan}: ${suggestion.reason}.`
-    : `Coach suggests ${what}: ${suggestion.reason}. Use the zZ button next to his minutes to rest him.`;
-  return `<span class="season-injury-status player-rest-status" role="img" aria-label="${escapeAttr(description)}" title="${escapeAttr(description)}"><span aria-hidden="true">zZ</span></span>`;
+  const kept = Boolean(suggestion.overridden) && coachRestsPlayers();
+  const description = kept
+    ? `You are keeping him in${when}: the coach wanted ${plan}, but he plays. Use the zZ button next to his minutes to let the coach decide again.`
+    : coachRestsPlayers()
+      ? `Coach plans ${plan}: ${suggestion.reason}. Use the zZ button next to his minutes to keep him playing instead.`
+      : `Coach suggests ${what}: ${suggestion.reason}. Use the zZ button next to his minutes to rest him.`;
+  return `<span class="season-injury-status player-rest-status${kept ? " player-rest-kept" : ""}" role="img" aria-label="${escapeAttr(description)}" title="${escapeAttr(description)}"><span aria-hidden="true">${kept ? "zZ off" : "zZ"}</span></span>`;
 }
 
 // "Coach rests my players automatically" (game setting). Off by default: the GM sets the minutes and the coach only
@@ -827,25 +904,36 @@ function dashboardStandingsTable(rows, user, options = {}) {
     </div>`;
 }
 
+// The whole league's standings as a pop-up. Opened from Home's table it grows out of it, and shrinks back on close.
 function openStandingsModal() {
-  const standings = standingsRows(state.data.dashboardStandings);
-  const conferences = ["East", "West"];
   const viewed = teamLabel(state.data.dashboard?.team || state.dashboardTeam || userTeam());
   state.modal = {
     kind: "standings",
     title: ["Full Standings", formatWrittenDate(state.home?.save?.current_date)].filter(Boolean).join(" · "),
     subtitle: "",
-    body: `<div class="standings-modal-grid">
-      ${conferences.map((conference) => {
-        const rows = standings.filter((row) => String(row.team?.conference || "") === conference);
-        return `<section>
-          ${sectionHead(`${conference} Conference`)}
-          ${dashboardStandingsTable(rows, viewed, { logos: true })}
-        </section>`;
-      }).join("")}
-    </div>`,
+    body: seasonStandingsCard(viewed, true),
   };
   renderModal();
+  standingsFlight(els.modalRoot?.querySelector(".modal-standings"), false);
+}
+
+function wireStandingsPopup(root) {
+  wireHouseTables(root);
+  // A team row leaves the pop-up before it opens that team.
+  root.querySelectorAll("[data-dashboard-team-jump]").forEach((row) => row.addEventListener("click", () => { state.modal.leaving = true; closeModal(); }));
+  wireDashboardTeamJumps(root);
+}
+
+// Grow the pop-up out of Home's standings table, or shrink it back there. Returns null when there is nothing to fly to.
+function standingsFlight(shell, back, origin) {
+  const from = document.querySelector(origin || ".front-table");
+  if (!from || !shell?.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return null;
+  shell.style.animation = "none";
+  const a = from.getBoundingClientRect(), b = shell.getBoundingClientRect();
+  if (!a.width || !b.width) return null;
+  const small = {transformOrigin: "top left", transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`, opacity: .3};
+  const full = {transformOrigin: "top left", transform: "none", opacity: 1};
+  return shell.animate(back ? [full, small] : [small, full], {duration: 280, easing: "cubic-bezier(.2, .8, .2, 1)", fill: back ? "forwards" : "none"});
 }
 
 function dashboardMonthCalendar() {

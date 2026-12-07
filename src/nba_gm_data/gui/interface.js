@@ -333,13 +333,21 @@ const GameInterface = (() => {
     const rows = [...body.rows];
     const full = rows.filter(row => row.cells.length === heads.length);
     const rest = rows.filter(row => row.cells.length !== heads.length);
-    full.sort((a, b) => {
+    const compareRows = (a, b) => {
       const av = autoSortValue(a.cells[index]); const bv = autoSortValue(b.cells[index]);
       if (av === null || bv === null) return av === bv ? 0 : (av === null ? 1 : -1);
       const order = typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av).localeCompare(String(bv), undefined, {numeric: true});
       return asc ? order : -order;
-    });
-    body.append(...full, ...rest);
+    };
+    if (table.matches('.cutdown-table')) {
+      const standard = full.filter(row => !row.classList.contains('cutdown-tw-row')).sort(compareRows);
+      const twoWay = full.filter(row => row.classList.contains('cutdown-tw-row')).sort(compareRows);
+      const heading = rest.filter(row => row.classList.contains('cutdown-section-row'));
+      body.append(...standard, ...heading, ...twoWay, ...rest.filter(row => !heading.includes(row)));
+    } else {
+      full.sort(compareRows);
+      body.append(...full, ...rest);
+    }
     syncSortedTable(table);
   }
   function enhanceAutoSort(scope) {

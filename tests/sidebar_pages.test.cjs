@@ -27,7 +27,10 @@ test('every card the board can float has a page', () => {
   const ids = [...`${block('CARDS')}${block('ASSET_CARDS')}`.matchAll(/\["([a-z-]+)", "/g)].map((match) => match[1]);
   assert.ok(ids.length >= 26, 'the board card lists were found');
   const {pages} = load();
-  for (const id of ids) assert.ok(pages.PAGE_CARD_IDS.has(id), `${id} is on a page`);
+  // The four profile cards (radars, factors, weekly efficiency) are drawn inside the Profile page (team-profile.js);
+  // the standings are a pop-up opened from Home.
+  const folded = new Set(['offense', 'defense', 'factors', 'efficiency', 'standings']);
+  for (const id of ids) assert.ok(folded.has(id) || pages.PAGE_CARD_IDS.has(id), `${id} is on a page`);
   for (const id of ['phase-cutdown-decision', 'phase-set_roster-checklist', 'phase-playoffs-bracket', 'phase-draft-board', 'phase-free_agency-market', 'phase-fantasy_draft-board']) {
     assert.ok(pages.PAGE_CARD_IDS.has(id), `${id} is on a page`);
   }
@@ -42,7 +45,7 @@ test('pages have unique ids, a sidebar group and a label', () => {
     assert.ok(page.label, page.id);
     assert.ok(page.layout || page.slideshow, page.id);
   }
-  for (const id of ['home', 'roster', 'contracts', 'trades', 'standings', 'schedule', 'outlook']) assert.ok(ids.includes(id), id);
+  for (const id of ['home', 'roster', 'contracts', 'trades', 'schedule', 'outlook']) assert.ok(ids.includes(id), id);
 });
 
 test('pages are the default layout and the choice is remembered', () => {
@@ -164,6 +167,45 @@ test('a job that blocks the clock is first in the list and named by the button',
   assert.equal(progress.blockingKey(), 'Sign 1 more player');
 });
 
+test('preseason groups rookie jobs by kind and uses the earliest open deadline', () => {
+  const save = baseSave({phase: 'preseason', current_date: '2026-10-20'});
+  const items = [
+    {kind: 'rookie_extension', name: 'Anthony Black', status: 'open', deadline: '2026-10-20'},
+    {kind: 'rookie_extension', name: 'Another player', status: 'open', deadline: '2026-10-21'},
+    {kind: 'rookie_option', name: 'Tristan da Silva', status: 'pending', deadline: '2026-11-02'},
+    {kind: 'rookie_option', name: 'Jase Richardson', status: 'pending', deadline: '2026-11-03'},
+    {kind: 'rookie_option', name: 'Already decided', status: 'done', deadline: '2026-10-19'},
+  ];
+  const progress = loadProgress(save, {data: {setRoster: {items}}});
+  const context = progress.context();
+  const jobs = progress.jobs(context).filter(job => job.go?.page === 'set-roster').sort((a, b) => b.label.localeCompare(a.label));
+  assert.equal(jobs.length, 2);
+  assert.equal(jobs[0].label, 'Rookie options: 2');
+  assert.equal(jobs[0].kind, 'open', 'options are due Nov 2: they do not hold the season');
+  assert.equal(jobs[0].detail, 'next due Nov 2');
+  assert.equal(jobs[1].label, 'Rookie extensions: 2');
+  assert.equal(jobs[1].kind, 'open');
+  assert.equal(jobs[1].detail, 'due today');
+  assert.equal(progress.dock(context).main.blocked, false, 'only the opening roster can hold the start of the season');
+  assert.equal(progress.blockingKey(), '');
+  assert.doesNotMatch(progress.listMarkup(), /Tristan|Richardson|Anthony Black/);
+});
+
+test('rookie options stay on the list through opening week and warn on their deadline day', () => {
+  const items = [{kind: 'rookie_option', name: 'A', status: 'pending', deadline: '2026-11-02'},
+                 {kind: 'roster', status: 'done', count: 15, target: 15}];
+  const early = loadProgress(baseSave({phase: 'regular_season', current_date: '2026-10-28'}), {data: {setRoster: {items}}});
+  const list = early.jobs(early.context()).filter(job => job.label === 'Rookie option: 1');
+  assert.equal(list.length, 1);
+  assert.equal(list[0].kind, 'open');
+  assert.equal(list[0].detail, 'by Nov 2');
+  assert.equal(early.blockingKey(), '');
+  const due = loadProgress(baseSave({phase: 'regular_season', current_date: '2026-11-02'}), {data: {setRoster: {items}}});
+  const job = due.jobs(due.context()).find(row => row.label === 'Rookie option: 1');
+  assert.equal(job.kind, 'warn');
+  assert.equal(job.detail, 'due today');
+});
+
 test('deadline day: the list warns and the button says what it closes', () => {
   const progress = loadProgress(baseSave({current_date: '2027-02-05'}));
   const context = progress.context();
@@ -193,27 +235,29 @@ test('the sidebar carries the phase and the to-do list; Home lands first, and st
   assert.match(read('card-pages.js'), /const homeId = \(\) => visiblePages\(\)\.find\(page => page\.phaseHome/, 'Home lands on the phase tab while one is on');
   for (const id of ['roster', 'stats', 'development', 'staff', 'identity', 'profile']) assert.ok(tabs('team').includes(id), id);
   assert.deepEqual(tabs('office'), ['contracts', 'trades', 'scouting']);
-  for (const id of ['standings', 'news', 'awards', 'playoffs', 'playoff-stats']) assert.ok(tabs('league').includes(id), id);
+  for (const id of ['news', 'awards', 'playoffs', 'playoff-stats']) assert.ok(tabs('league').includes(id), id);
   const source = read('card-pages.js');
   assert.match(source, /progressEl\.className = "pages-progress";/);
   assert.match(source, /progressEl\.querySelector\("\.progress-rail"\)\.innerHTML = progress\(\)\.listMarkup\(/, 'the to-do list is in the sidebar, on every page');
   assert.match(source, /class="pages-tabs" role="tablist"/);
   assert.match(source, /if \(!stays \|\| newlyBlocked \|\| called\) return homeId\(\);/);
-  assert.match(source, /class="pages-control pages-step-home" data-pages-go="home"/);
+  assert.match(source, /class="pages-control pages-step-home" data-pages-go="\$\{back\}"/);
+  assert.match(source, /previous === "set-roster" \? "set-roster" : "home"/);
   assert.doesNotMatch(source, /pages-step-back|Continue: |nbaGmPage:v1|is-progress|progress-area/, 'no step-to-step buttons, no remembered page across loads, no list on the page');
   assert.match(read('assets-desktop.js'), /phaseCommands:\(window\.CardPages\?\.enabled\?\.\(\) && window\.GameProgress\?\.dockMarkup\(\)\) \|\| clipboardPhaseCommands\(\)/);
 });
 
-test('the welcome is four screens, skippable, remembered, and goes before the Preseason Outlook', () => {
+test('the Welcome is a slideshow opened by itself on a new save, the outlook follows it, then the Quick tour', () => {
   const app = require('./app_source.cjs')();
-  const steps = app.slice(app.indexOf('const FIRST_RUN_STEPS = ['), app.indexOf('];', app.indexOf('const FIRST_RUN_STEPS = [')));
-  assert.equal((steps.match(/\{title:/g) || []).length, 4);
-  assert.match(app, /const tutorialSteps = \(\) => \(firstRunLayout\(\) \? FIRST_RUN_STEPS : GAME_TUTORIAL_STEPS\);/);
-  assert.match(app, /class="first-run-skip" data-tutorial-action="skip">Skip</);
-  assert.match(app, /if \(firstRunDue\(\)\) return;/);
-  assert.match(app, /els\.gameTutorial\.classList\.remove\("is-first-run"\);[\s\S]*?maybeOpenSeasonSlideshow\(\);/);
-  assert.doesNotMatch(app, /PAGES_TUTORIAL_STEPS/);
-  for (const id of ['minutes', 'signals', 'development', 'staff', 'week', 'efficiency']) assert.match(app.slice(app.indexOf('const PAGE_SECTION_TIPS'), app.indexOf('function firstRunTeamSlide')), new RegExp(`\\b${id}: "`), `the ${id} tip is kept behind its i mark`);
+  const onboarding = read('app-onboarding.js');
+  assert.match(onboarding, /const TOUR_STEPS = \[/);
+  assert.equal((onboarding.slice(onboarding.indexOf('const TOUR_STEPS'), onboarding.indexOf('];', onboarding.indexOf('const TOUR_STEPS'))).match(/\{title:/g) || []).length, 6);
+  assert.match(app, /const tutorialSteps = \(\) => \(firstRunLayout\(\) \? TOUR_STEPS : GAME_TUTORIAL_STEPS\);/);
+  assert.match(app, /if \(welcomeDue\(\)\) return;/, 'the outlook waits for the Welcome');
+  assert.match(app, /guideMarkNewSave\(state\.currentSave\)/, 'a new save asks for its Welcome');
+  assert.match(onboarding, /if \(welcomeDue\(\)\) \{ openWelcome\(\{auto: true\}\)/);
+  assert.doesNotMatch(app, /FIRST_RUN_STEPS|renderFirstRun|TUTORIAL_COMPLETED_KEY|queueFirstRunTutorial|PAGES_TUTORIAL_STEPS/);
+  for (const id of ['minutes', 'signals', 'development', 'staff', 'week', 'efficiency']) assert.match(app.slice(app.indexOf('const PAGE_SECTION_TIPS'), app.indexOf('function firstRunLayout')), new RegExp(`\\b${id}: "`), `the ${id} tip is kept behind its i mark`);
   assert.match(read('card-pages.js'), /PAGE_SECTION_TIPS\[item\.id\]/);
 });
 
@@ -267,7 +311,7 @@ test('Home in season: Today is the front page; the rotation and the next opponen
   assert.match(require('./app_source.cjs')(), /season-front-panel">\$\{globalThis\.CardPages\?\.enabled\?\.\(\) \? globalThis\.HomeFront\?\.markup/);
 });
 
-test('Roster and Stats are full-size tabs; Contracts keeps the payroll chart and the draft assets in proportion; Trades is a full-size tab', () => {
+test('Roster and Stats are full-size tabs; Contracts keeps the payroll chart in proportion (the draft assets are on the Draft tab only); Trades is a full-size tab', () => {
   const {pages} = load();
   for (const id of ['roster', 'stats', 'trades']) assert.ok(pages.PAGES.find((page) => page.id === id).layout({available: () => true}).full, id);
   assert.deepEqual(cardsOf(pages.PAGES.find((page) => page.id === 'roster').layout({available: () => true})).map((card) => card.id), ['roster']);
@@ -275,7 +319,8 @@ test('Roster and Stats are full-size tabs; Contracts keeps the payroll chart and
   assert.ok(contracts.full);
   const byId = Object.fromEntries(cardsOf(contracts).map((card) => [card.id, card]));
   assert.equal(byId.payroll.natural, 'fit', 'the payroll chart is enlarged as one piece, never stretched');
-  assert.equal(byId.picks.natural, 'width');
+  assert.equal(byId.picks, undefined, 'the draft assets table is not on the contracts page (user, 2026-12-01)');
+  assert.ok(cardsOf(pages.PAGES.find((page) => page.id === 'scouting').layout({available: () => true})).some((card) => card.id === 'picks'), 'the Draft tab keeps it');
   assert.equal(byId.contracts.natural, undefined, 'the table is laid out at real sizes');
   assert.deepEqual(cardsOf(pages.PAGES.find((page) => page.id === 'trades').layout({available: () => true})).map((card) => card.id), ['league-block', 'team-block', 'team-wants']);
   assert.match(read('assets-desktop.js'), /function leagueBlockGroupSize\(\) \{ return globalThis\.CardPages\?\.enabled\?\.\(\) \? 16 : 6; \}/, 'a page shows sixteen targets a group');
@@ -311,9 +356,9 @@ test('the year strip runs across the top of the page: segments as long as their 
   assert.match(read('progress.js'), /index < step \? 1 : index > step \? 0 : Math\.max\(\.04, Math\.min\(1, spans\[index\]\.through\)\)/);
 });
 
-test('Standings, Schedule and Development are full-size tabs, each holding its one card', () => {
+test('Schedule and Development are full-size tabs, each holding its one card', () => {
   const {pages} = load();
-  for (const [id, card] of [['standings', 'standings'], ['schedule', 'week'], ['development', 'development']]) {
+  for (const [id, card] of [['schedule', 'week'], ['development', 'development']]) {
     const layout = pages.PAGES.find((page) => page.id === id).layout({available: () => true});
     assert.ok(layout.full, `${id} is laid out at real sizes`);
     assert.deepEqual(Array.from(cardsOf(layout), (node) => node.id), [card]);
@@ -323,14 +368,15 @@ test('Standings, Schedule and Development are full-size tabs, each holding its o
 
 test('Staff, Identity and Profile are full-size tabs; the heat maps and charts keep their proportions', () => {
   const {pages} = load();
-  for (const [id, cards] of [['staff', ['staff']], ['identity', ['identity', 'signals', 'morale']], ['profile', ['offense', 'defense', 'factors', 'efficiency']]]) {
+  for (const [id, cards] of [['staff', ['staff']], ['identity', ['identity', 'signals', 'morale']], ['profile', ['team-profile']]]) {
     const layout = pages.PAGES.find((page) => page.id === id).layout({available: () => true});
     assert.ok(layout.full, `${id} is laid out at real sizes`);
     assert.deepEqual(Array.from(cardsOf(layout), (node) => node.id), cards);
   }
   const picture = (id, card) => cardsOf(pages.PAGES.find((page) => page.id === id).layout({available: () => true})).find((node) => node.id === card);
   assert.equal(picture('identity', 'identity').natural, 'fit');
-  for (const card of ['offense', 'defense', 'factors', 'efficiency']) assert.equal(picture('profile', card).natural, 'fit');
+  // The profile is one page of its own drawing (team-profile.js), not a set of picture cards.
+  assert.equal(picture('profile', 'team-profile').natural, undefined);
 });
 
 test('Draft, News and Awards are full-size tabs; the pictures keep their proportions', () => {
@@ -384,4 +430,20 @@ test('The draft room (three states) and Free Agency are full-size step screens',
   const agency = pages.PAGES.find((page) => page.id === 'free-agency').layout({available: () => true});
   assert.ok(agency.full);
   assert.deepEqual(Array.from(cardsOf(agency), (node) => node.id), ['phase-free_agency-market', 'phase-free_agency-wire']);
+});
+
+test('year strip places available deadlines in their calendar segments', () => {
+  const progress = loadProgress(baseSave(), {dates: {
+    roster_deadline: '2026-10-20', rookie_extension_deadline: '2026-10-20',
+    rookie_option_deadline: '2026-11-02', decisions_deadline: '2027-06-29',
+    qualifying_offer_withdrawal: '2027-07-13', qualifying_offers_expire: '2027-10-01',
+  }});
+  const markup = progress.yearMarkup();
+  const segments = [...markup.matchAll(/<li\b[\s\S]*?<\/li>/g)].map((m) => m[0]);
+  assert.match(segments[0], /Opening roster deadline · Rookie extension deadline · Oct 20/);
+  assert.match(segments[1], /Rookie option deadline · Nov 2/);
+  assert.match(segments[1], /Trade deadline · Feb 5/);
+  assert.match(segments[3], /Options and qualifying offers deadline · Jun 29/);
+  assert.match(segments[4], /Qualifying offer withdrawal deadline · Jul 13/);
+  assert.doesNotMatch(markup, /Qualifying offers expire/, 'next year is outside the strip');
 });

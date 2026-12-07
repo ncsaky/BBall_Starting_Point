@@ -32,9 +32,16 @@ NEXT_SEASON_SHARE = 0.25
 MAX_DISCOUNT = 0.85
 
 
+_TX = None
+
+
 def _tx():
-    from . import transactions
-    return transactions
+    # The module once loaded (SPEED-1202: an import statement here ran several hundred thousand times a month).
+    global _TX
+    if _TX is None:
+        from . import transactions
+        _TX = transactions
+    return _TX
 
 
 def _today(canonical: dict[str, Any]) -> date | None:

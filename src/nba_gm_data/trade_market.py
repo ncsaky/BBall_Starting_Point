@@ -32,6 +32,8 @@ from __future__ import annotations
 from datetime import date
 from typing import Any
 
+from . import trade_value_scale as tvs
+
 LEDGER_KEY = "trade_market"
 CONCESSION_MAX = 6.0            # value points a fully impatient office concedes at the end of its patience
 PATIENCE_CONCESSION_SHARE = 0.7 # a fully patient office concedes 30% of that
@@ -139,6 +141,27 @@ def _proposal_team_ids(proposal: Any) -> set[str]:
         return set()
 
 
+# ------------------------------------------------------------------------------------------ deal size
+# TRADE-VALUE-SCALE: margins in points grow by how much the star premium raised the deal's dearest player (trade_value_scale).
+
+def _evaluation_scale(evaluation: dict[str, Any] | None) -> float:
+    """The deal scale one side's evaluation carries (1 for a deal of ordinary players)."""
+    evaluation = evaluation or {}
+    return tvs.evaluation_scale(evaluation)
+
+
+def _pairing_scale(pairing: dict[str, Any]) -> float:
+    """The size of a deal for a pairing's player: his market price, the buyer's value of him, the seller's ask."""
+    return max(1.0, float((pairing.get("row") or {}).get("scale") or 1.0))
+
+
+def _player_scale(canonical: dict[str, Any], player_ids) -> float:
+    """The size of a deal from the market price of its most valuable player (as trade_targets.player_rows prices
+    him). Called only once a concession applies, never for every evaluation."""
+    from . import transactions as tx
+    return tx.assets_deal_scale(canonical, [{"kind": "player", "id": pid} for pid in player_ids])
+
+
 # ------------------------------------------------------------------------------------------ concessions
 
 def _negotiation_index(canonical: dict[str, Any]) -> dict[tuple[str, str], list[dict[str, Any]]]:
@@ -217,9 +240,10 @@ def _motivated(canonical: dict[str, Any], team_id: str, incoming: list[dict[str,
 
 
 def concession_term(canonical: dict[str, Any], team_id: str, proposal: Any, incoming: list[dict[str, Any]],
-                    outgoing: list[dict[str, Any]]) -> dict[str, Any] | None:
+                    outgoing: list[dict[str, Any]], *, scale_with_deal: bool = True) -> dict[str, Any] | None:
     """The concession this team makes in a live negotiation for a player in this deal (a personality term), or on
-    deadline day, when every motivated side makes its final offer."""
+    deadline day, when every motivated side makes its final offer. It grows with the deal scale of the player talked
+    about (``scale_with_deal``; off for the draft-value allowance)."""
     from .front_office import office
     row = office(canonical, team_id)
     if not row:
@@ -238,6 +262,8 @@ def concession_term(canonical: dict[str, Any], team_id: str, proposal: Any, inco
             size, final = concession_size(canonical, team_id, neg)
             if size < 0.25:
                 return None
+            if scale_with_deal:
+                size = round(size * _player_scale(canonical, [pid]), 3)
             days = len(neg.get("rounds") or [])
             name = neg.get("player_name") or pid
             if final:
@@ -250,6 +276,8 @@ def concession_term(canonical: dict[str, Any], team_id: str, proposal: Any, inco
     if is_deadline_day(_today(canonical)):
         size, _ = concession_size(canonical, team_id, None)
         if size >= 0.25:
+            if scale_with_deal:
+                size = round(size * _player_scale(canonical, moving), 3)
             return {"key": "final_offer", "points": size,
                     "text": f"deadline day: {abbrev} makes its final, take-it-or-leave-it offer"}
     return None
@@ -258,7 +286,7 @@ def concession_term(canonical: dict[str, Any], team_id: str, proposal: Any, inco
 def concession_allowance(canonical: dict[str, Any], team_id: str, incoming: list[dict[str, Any]],
                          outgoing: list[dict[str, Any]]) -> float:
     """The same concession as extra draft value a conceding buyer will spend (trade_roster pick investment)."""
-    term = concession_term(canonical, team_id, None, incoming, outgoing)
+    term = concession_term(canonical, team_id, None, incoming, outgoing, scale_with_deal=False)
     return float(term["points"]) if term else 0.0
 
 
@@ -384,10 +412,11 @@ class SearchMarket:
                 ask = tt.asking_price(self.canonical, seller, pid, config)
                 value = tt.buyer_value(self.canonical, buyer_id, pid, config)
                 zone = value - ask["ask"]
-                if zone < -tt.ZONE_TOLERANCE - 40.0:
+                scale = float(row.get("scale") or 1.0)  # as trade_targets.target_pairings
+                if zone < (-tt.ZONE_TOLERANCE - 40.0) * scale:
                     continue
                 zone += tt.trade_surplus(self.canonical, buyer_id, seller, pid, excluded, config)
-                if zone < -tt.ZONE_TOLERANCE:
+                if zone < -tt.ZONE_TOLERANCE * scale:
                     continue
                 opinion = player_opinion(self.canonical, buyer_id, pid) or {}
                 target = {"id": f"opinion:{buyer_id}:{pid}", "key": "opinion", "filters": {},
@@ -442,8 +471,10 @@ class SearchMarket:
         for evaluation in candidate.get("evaluations") or []:
             tid = evaluation.get("perspective_team_id")
             gap = float(evaluation.get("net_value") or 0.0) - float(evaluation.get("acceptance_threshold") or 0.0)
-            if str(evaluation.get("decision") or "").startswith("reject_") and gap > -RULE_GAP:
-                gap = -RULE_GAP
+            if str(evaluation.get("decision") or "").startswith("reject_"):
+                rule_gap = RULE_GAP * _evaluation_scale(evaluation)
+                if gap > -rule_gap:
+                    gap = -rule_gap
             out[tid] = round(gap, 2)
         return out
 
@@ -512,6 +543,10 @@ class SearchMarket:
             seller = bids[0]["pairing"]["row"]["team_id"]
             war = {"player_id": pid, "player_name": bids[0]["pairing"]["row"].get("name"), "seller_id": seller,
                    "date": self.date, "bidders": sorted({b["pairing"]["buyer_id"] for b in bids}), "rounds": []}
+            # The war's margins (the smallest raise, an early sale, a slightly lower bid) grow with his market price.
+            scale = float(bids[0]["pairing"]["row"].get("scale") or 1.0)
+            if scale > 1.0:
+                war["scale"] = scale
             price = lambda b: self.seller_price(b["candidate"], seller)  # noqa: E731
             lead = max(bids, key=lambda b: (price(b), -b["order"]))
             war["rounds"].append({"round": 1, "bids": {b["pairing"]["buyer_id"]: round(price(b), 2) for b in bids},
@@ -527,14 +562,14 @@ class SearchMarket:
                             candidate = evaluate(bid, option)
                             if candidate is None:
                                 continue
-                            if self.seller_price(candidate, seller) > price(lead) + BID_RAISE_MIN:
+                            if self.seller_price(candidate, seller) > price(lead) + BID_RAISE_MIN * scale:
                                 better = candidate
                                 break
                         if better is None:
                             # None of its built packages beats the leader: it adds one more asset of its own, as
                             # long as its own check still accepts (BIDWAR-PRICE: losing bidders bid up to their own
                             # limit, so the winner pays at least what the runner-up was willing to pay).
-                            better = self.raise_to_floor(bid, seller, price(lead) + BID_RAISE_MIN, evaluate)
+                            better = self.raise_to_floor(bid, seller, price(lead) + BID_RAISE_MIN * scale, evaluate)
                         if better is not None:
                             bid["candidate"] = better
                             raised[bid["pairing"]["buyer_id"]] = round(price(bid), 2)
@@ -558,13 +593,14 @@ class SearchMarket:
             war["decide_by"] = decide_by
             user_bid = entry.get("user_bid") or {}
             if (user_bid.get("accepted_by_seller") and self.date <= decide_by
-                    and user_bid_leads(user_bid, war["best_price"], war.get("leader_preferences") or {})):
+                    and user_bid_leads(user_bid, war["best_price"], war.get("leader_preferences") or {},
+                                       scale=scale)):
                 # The user's offer is the best one: the seller waits for the user until its decision day.
                 war["status"] = "user_leads"
                 self.waiting.append(war)
                 continue
             row = _office(self.canonical, seller)
-            early = EARLY_ACCEPT_BASE + (float(row["patience"]) / 20.0 if row else 2.5)
+            early = (EARLY_ACCEPT_BASE + (float(row["patience"]) / 20.0 if row else 2.5)) * scale
             if self.date < decide_by and war["winning_margin"] < early:
                 war["status"] = "waiting"   # the seller waits for its decision day
                 self.waiting.append(war)
@@ -585,10 +621,11 @@ class SearchMarket:
         war["decision"] = {"rule": "best_price"}
         if len(bids) < 2:
             return lead
+        scale = float(war.get("scale") or 1.0)
         price = lambda b: self.seller_price(b["candidate"], seller)  # noqa: E731
         score = lambda b: price(b) + sum(v["points"] for v in preferences[id(b)].values())  # noqa: E731
         preferred = max(bids, key=lambda b: (score(b), price(b), -b["order"]))
-        if preferred is lead or score(preferred) < score(lead) + PREFERENCE_EDGE:
+        if preferred is lead or score(preferred) < score(lead) + PREFERENCE_EDGE * scale:
             return lead
         reasons = favoring_reasons(self.canonical, seller, preferred["pairing"]["buyer_id"], preferences[id(preferred)],
                                    lead["pairing"]["buyer_id"], preferences[id(lead)])
@@ -608,7 +645,7 @@ class SearchMarket:
             war["rounds"].append({"round": len(war["rounds"]) + 1, "bids": {base["preferred"]: round(price(preferred), 2)},
                                   "leader": base["preferred"], "matched": True})
             return preferred
-        if lower_bid_allowed(gap, reasons):
+        if lower_bid_allowed(gap, reasons, scale):
             war["decision"] = {**base, "rule": "lower_bid"}
             return preferred
         war["decision"] = {**base, "rule": "best_price", "passed_over": base["preferred"]}
@@ -634,6 +671,7 @@ class SearchMarket:
             return None
         config = default_transaction_model_config()
         need = floor - self.seller_price(bid["candidate"], seller)
+        scale = float(bid["pairing"]["row"].get("scale") or 1.0)
         current = quick_net(self.canonical, seller, buyer_out, seller_out, config)
         scored = []
         for index, (kind, ask_out, give_out, _) in enumerate(tc.counter_options(
@@ -641,9 +679,9 @@ class SearchMarket:
             if kind not in {"pick", "young_player", "target_player"} or ask_out != seller_out:
                 continue
             gain = quick_net(self.canonical, seller, give_out, seller_out, config) - current
-            if gain < need - PRESCREEN_TOLERANCE or gain > need + tc.COUNTER_OVERSHOOT:
+            if gain < need - PRESCREEN_TOLERANCE * scale or gain > need + tc.COUNTER_OVERSHOOT * scale:
                 continue  # too small to get there, or a jump far past it (a first where a second would do)
-            if quick_net(self.canonical, buyer, seller_out, give_out, config) < -9.0 - PRESCREEN_TOLERANCE:
+            if quick_net(self.canonical, buyer, seller_out, give_out, config) < (-9.0 - PRESCREEN_TOLERANCE) * scale:
                 continue
             scored.append((gain, index, give_out))
         scored.sort(key=lambda s: s[:2])
@@ -682,7 +720,7 @@ class SearchMarket:
         for key, seen in sorted(self.observed.items()):
             if key in self.deals:
                 continue
-            if seen["combined"] < -NEAR_GAP:
+            if seen["combined"] < -NEAR_GAP * _pairing_scale(seen["pairing"]):
                 continue
             pairing = seen["pairing"]
             rows.append({"key": key, "buyer_id": pairing["buyer_id"], "seller_id": pairing["row"]["team_id"],
@@ -805,14 +843,15 @@ def seller_preferences(canonical: dict[str, Any], seller_id: str, buyer_id: str,
         item["points"] += float(term.get("points") or 0.0)
         item["texts"].append(str(term.get("text") or ""))
     stance = _stance(canonical, seller_id)
+    scale = _evaluation_scale(evaluation)
     if stance in {"rebuild", "retool"}:
         share = _young_share(canonical, seller_id, _package_for(candidate, seller_id))
         if share > 0:
-            out["timeline"] = {"points": TIMELINE_POINTS * share, "texts": [], "share": round(share, 2)}
+            out["timeline"] = {"points": TIMELINE_POINTS * share * scale, "texts": [], "share": round(share, 2)}
     if stance in {"contend", "rise"} and buyer_id and _stance(canonical, buyer_id) == "contend":
         conference = _conference(canonical, seller_id)
         if conference and conference == _conference(canonical, buyer_id):
-            out["rival"] = {"points": -RIVAL_POINTS, "texts": [], "conference": conference}
+            out["rival"] = {"points": -RIVAL_POINTS * scale, "texts": [], "conference": conference}
     return out
 
 
@@ -854,17 +893,19 @@ def favoring_reasons(canonical: dict[str, Any], seller_id: str, preferred_id: st
     return out
 
 
-def lower_bid_allowed(gap: float, reasons: list[dict[str, Any]]) -> bool:
+def lower_bid_allowed(gap: float, reasons: list[dict[str, Any]], scale: float = 1.0) -> bool:
     """A lower bid wins only when it is slightly lower and the seller has a strong stated reason that makes it worth
-    more to it overall (the rare exception; no dice)."""
+    more to it overall (the rare exception; no dice). ``scale``: the size of the deal; the three margins grow with it."""
     if gap <= 0:
         return True
     total = sum(float(r["points"]) for r in reasons)
-    return (gap <= SLIGHT_GAP and max((float(r["points"]) for r in reasons), default=0.0) >= STRONG_REASON
-            and total >= gap + PREFERENCE_EDGE)
+    return (gap <= SLIGHT_GAP * scale
+            and max((float(r["points"]) for r in reasons), default=0.0) >= STRONG_REASON * scale
+            and total >= gap + PREFERENCE_EDGE * scale)
 
 
-def user_bid_leads(user_bid: dict[str, Any], best_price: float | None, leader_preferences: dict[str, float]) -> bool:
+def user_bid_leads(user_bid: dict[str, Any], best_price: float | None, leader_preferences: dict[str, float], *,
+                   scale: float = 1.0) -> bool:
     """The user's recorded offer against the best AI price: it leads at that price or above, or (the same rare
     exception as between AI bids) slightly below it for a strong stated reason of the seller's."""
     if best_price is None:
@@ -880,7 +921,7 @@ def user_bid_leads(user_bid: dict[str, Any], best_price: float | None, leader_pr
     reasons += [{"key": k, "points": -float(p)} for k, p in leader_preferences.items()
                 if k not in (user_bid.get("preferences") or {})]
     reasons = [r for r in reasons if r["points"] >= 0.25]
-    return lower_bid_allowed(best_price - price, reasons)
+    return lower_bid_allowed(best_price - price, reasons, scale)
 
 
 VALUE_WORDS = ((5.0, "a little more (less than a second-round pick)"), (14.0, "about a second-round pick"),
@@ -1019,7 +1060,8 @@ def apply_market_updates(save: dict[str, Any], updates: dict[str, Any] | None, a
                           "offer": war.get("winning_offer"), "bidders": war.get("bidders"),
                           "price": war.get("best_price"), "price_leader": war.get("price_leader"),
                           "leader_preferences": war.get("leader_preferences"),
-                          "decision": (war.get("decision") or {}).get("rule")}] + list(entry.get("bids") or [])[:4]
+                          "decision": (war.get("decision") or {}).get("rule"),
+                          **({"scale": war["scale"]} if war.get("scale") else {})}] + list(entry.get("bids") or [])[:4]
         entry["interested"] = sorted(set(entry.get("interested") or []) | set(war.get("bidders") or []))
         entry["last_date"] = day
         status = war.get("status")
@@ -1329,6 +1371,17 @@ def _latest_bid_price(entry: dict[str, Any]) -> float | None:
     return float(bid["price"] if bid.get("price") is not None else bid["margin"])
 
 
+def _latest_bid_scale(entry: dict[str, Any]) -> float:
+    """The size of the deal the latest bidding war for a shopped player was fought at (1 for an ordinary player)."""
+    return float((_latest_bid(entry) or {}).get("scale") or 1.0)
+
+
+def bid_to_beat(entry: dict[str, Any]) -> float | None:
+    """The price a new offer for a shopped player must reach: the best AI offer's plus the smallest raise."""
+    best = _latest_bid_price(entry)
+    return None if best is None else best + BID_RAISE_MIN * _latest_bid_scale(entry)
+
+
 def user_bid_state(active: dict[str, Any], entry: dict[str, Any]) -> tuple[str | None, str | None]:
     """The user's offer for a shopped player against the best AI offer, and why, in plain words (the Trade Market
     board). The same comparison the seller makes (``user_bid_leads``)."""
@@ -1343,11 +1396,13 @@ def user_bid_state(active: dict[str, Any], entry: dict[str, Any]) -> tuple[str |
     if entry.get("status") == "sold" and entry.get("winner") and entry.get("winner") != user_bid.get("team_id"):
         winner = _abbrev_of(active, entry.get("winner"))
         return "outbid", entry.get("sale_note") or f"{seller} sold him to {winner}."
-    if best is None or user_bid_leads(user_bid, best + BID_RAISE_MIN, bid.get("leader_preferences") or {}):
+    scale = _latest_bid_scale(entry)
+    if best is None or user_bid_leads(user_bid, best + BID_RAISE_MIN * scale, bid.get("leader_preferences") or {},
+                                      scale=scale):
         return "leading", f"Your offer is the best {seller} has."
     mine = float(user_bid.get("price") if user_bid.get("price") is not None else user_bid.get("margin") or -99.0)
     return "outbid", (f"{leader}'s offer was worth more to {seller}; you'd need to add "
-                      f"{value_words(best + BID_RAISE_MIN - mine)}.")
+                      f"{value_words(best + BID_RAISE_MIN * scale - mine)}.")
 
 
 def user_offer_competition(active: dict[str, Any], save: dict[str, Any], candidate: dict[str, Any],
@@ -1384,9 +1439,11 @@ def user_offer_competition(active: dict[str, Any], save: dict[str, Any], candida
             best = _latest_bid_price(entry)
             leader_preferences = bid.get("leader_preferences") or {}
             accepted = bool(evaluation.get("accepted"))
-            required = (best + BID_RAISE_MIN) if best is not None else None
+            scale = _latest_bid_scale(entry)
+            required = (best + BID_RAISE_MIN * scale) if best is not None else None
             own = {"price": price, "preferences": preferences}
-            beaten = accepted and required is not None and not user_bid_leads(own, required, leader_preferences)
+            beaten = accepted and required is not None and not user_bid_leads(own, required, leader_preferences,
+                                                                              scale=scale)
             preferred = accepted and required is not None and not beaten and price < required
             abbrev = _abbrevs(save, active).get(tid, tid)
             leader_id = bid.get("price_leader") or bid.get("leader")

@@ -139,7 +139,8 @@
       const seasons = Object.keys(detail?.cap_by_year || {}).sort().slice(0, 4);
       if (seasons.length === 4 && mine.length) {
         payroll = {seasons, capByYear: detail.cap_by_year, changedId: id, colorIds: mine.map((p) => String(p.id)).sort(),
-          rows: mine.filter((p) => p.salary_by_year).map((p) => ({id: p.id, name: p.name, salary_by_year: {...p.salary_by_year}})),
+          // Other players' option years stay striped; his own years are the deal being talked about.
+          rows: mine.filter((p) => p.salary_by_year).map((p) => ({id: p.id, name: p.name, salary_by_year: {...p.salary_by_year}, option_by_year: p.id === id ? {} : p.option_by_year || {}})),
           payrollByYear: Object.fromEntries(seasons.map((s) => [s, Number(detail.cap_by_year[s]?.salary_total_millions ?? detail.cap_by_year[s]?.cap_payroll_millions ?? 0)]))};
       }
     } catch { /* roster not reachable */ }
@@ -334,7 +335,7 @@
   function geometry(talks) {
     const d = domain(talks), g = {};
     g.bandL = d.at(talks.range.low) * 100; g.bandW = (d.at(talks.range.high) - d.at(talks.range.low)) * 100;
-    g.leverage = talks.leverage * 100; g.mood = talks.mood;
+    g.leverage = talks.leverage * 100; g.levFrom = Math.min(50, g.leverage); g.levW = Math.abs(g.leverage - 50); g.mood = talks.mood;
     g.prio = Object.fromEntries(talks.priorities.map((p) => [p.key, p.value]));
     const c = (o) => (o ? Math.max(0, Math.min(100, d.at(o.aav) * 100)) : null);
     g.marks = {ask: c(talks.ask), counter: c(talks.counter), last: c(talks.lastOffer)};
@@ -358,12 +359,26 @@
   // Positions on a track whose rail is inset 8px each side (so they line up with a native slider's thumb).
   const at = (p) => `calc(8px + (100% - 16px) * ${(p / 100).toFixed(4)})`;
   const span = (w) => `calc((100% - 16px) * ${(w / 100).toFixed(4)})`;
-  function monogram(agency, size = "") {
-    return `<span class="ct-mono ${size}" style="--ct-accent:${esc(agency.accent)}" aria-hidden="true">${esc(agency.mono)}</span>`;
-  }
+  // No agency logos (user, 2026-12-01: the letter badges looked bad): the agency is plain text on the Relationship row's
+  // pattern, and an agent's message is just a left-hand bubble.
   function marksMarkup(marks) { return (marks || []).map((m) => `<span class="ct-mark"><i aria-hidden="true"></i>${esc(m)}</span>`).join(""); }
   function offerLine(o) { return `<span class="ct-offer"><b>${esc(contract(o.aav, o.years))}</b>${marksMarkup(promiseMarks(o))}</span>`; }
   const face = (who, cls = "") => (who.headshot ? `<img class="ct-face ${cls}" src="${esc(who.headshot)}" alt="${esc(who.name)}" title="${esc(who.name)}">` : `<span class="ct-face ct-face-blank ${cls}" title="${esc(who.name)}" aria-hidden="true">${esc(String(who.name || "?")[0])}</span>`);
+
+  // Leverage: the dot sits left when you hold the upper hand and right when he does; the colour fills from the middle
+  // toward whoever has it. The hover list is only what the game really weighs (talks.leverageNotes).
+  function leverageSay(lev) { return lev < 0.4 ? "You have the upper hand" : lev > 0.6 ? "He has the upper hand" : "Even"; }
+  function leverageMarkup(t, g, p) {
+    const side = t.leverage < 0.4 ? "you" : t.leverage > 0.6 ? "him" : "even";
+    const notes = (t.leverageNotes || []).map(([text, dir]) => `<li class="${dir > 0 ? "is-him" : "is-you"}"><i aria-hidden="true"></i>${esc(text)}</li>`).join("");
+    const why = notes ? `<div class="ct-tug-why" role="tooltip"><b>What moves it</b><ul>${notes}</ul></div>` : "";
+    return `<div class="ct-tug-wrap" tabindex="0" aria-label="Leverage: ${esc(leverageSay(t.leverage))}">
+      <div class="ct-tug-head"><h4 class="ct-h">Leverage</h4><span class="ct-tug-say">${esc(leverageSay(t.leverage))}</span></div>
+      <div class="ct-tug is-${side}" role="img" aria-hidden="true"><span class="ct-tug-l">You</span>
+        <span class="ct-tug-track"><i class="ct-tug-mid"></i><i class="ct-tug-you" data-ct-to="left:${g.levFrom.toFixed(2)}%;width:${g.levW.toFixed(2)}%" style="left:${p.levFrom.toFixed(2)}%;width:${p.levW.toFixed(2)}%"></i><b class="ct-tug-dot" data-ct-to="left:${g.leverage.toFixed(2)}%" style="left:${p.leverage.toFixed(2)}%"></b></span>
+        <span class="ct-tug-r">Him</span></div>
+      ${why}</div>`;
+  }
 
   function readMarkup(t, prev, logo) {
     const g = geometry(t), p = prev ? geometry(prev) : g, animate = Boolean(prev);
@@ -376,19 +391,15 @@
     const live = t.kind === "free_agent" && t.rivals?.length ? t.rivals : null;
     const names = live ? live.map((r) => r.team) : t.interested;
     const teams = names.map((a, i) => logo(a) ? `<img class="ct-logo${prev && !(prev.rivals?.length ? prev.rivals.map((r) => r.team) : prev.interested).includes(a) ? " is-new" : ""}" style="--i:${i}" src="${esc(logo(a))}" alt="${esc(a)}" title="${esc(a)}${live ? `: ${INTEREST[live[i].interest] || ""}` : " is interested"}">` : "").join("");
-    const mine = t.replacement ? face(t.replacement, "is-rep") : "";
     return `<section class="ct-col ct-read" aria-label="The read">
       <h4 class="ct-h">The read</h4>
-      <div class="ct-agency">${monogram(t.agency)}<div class="ct-agency-text"><strong>${esc(t.agency.name)}</strong><span>${esc(t.agency.style)}</span></div></div>
+      <div class="ct-relrow ct-agencyrow"><span>Agency</span><b class="ct-status" title="${esc(`${t.agency.name}: ${String(t.agency.style || "").toLowerCase()} first`)}">${esc(t.agency.name)}</b></div>
       <div class="ct-relrow"><span>Relationship</span><b class="ct-status is-${REL_TONE[t.relationship] || "accent"}"><i aria-hidden="true"></i>${esc(t.relationship)}</b></div>
       ${also}
       <h4 class="ct-h">What matters to him</h4>
       <div class="ct-prios">${fills}</div>
-      <h4 class="ct-h">Leverage</h4>
-      <div class="ct-tug" role="img" aria-label="Leverage"><span class="ct-tug-l">You</span>
-        <span class="ct-tug-track"><i class="ct-tug-you" data-ct-to="width:${g.leverage.toFixed(2)}%" style="width:${p.leverage.toFixed(2)}%"></i><b class="ct-tug-dot" data-ct-to="left:${g.leverage.toFixed(2)}%" style="left:${p.leverage.toFixed(2)}%"></b></span>
-        <span class="ct-tug-r">Him</span></div>
-      <div class="ct-tug-under"><div class="ct-mine">${mine}</div><div class="ct-teams">${teams}</div></div>
+      ${leverageMarkup(t, g, p)}
+      ${teams ? `<div class="ct-tug-under"><div class="ct-teams">${teams}</div></div>` : ""}
     </section>`;
   }
 
@@ -420,7 +431,7 @@
     const until = t.counter && tb.him === t.counter && t.counter.until ? (t.counter.untilDate && t.counter.untilDate === t.date ? "Today only" : `Good until ${t.counter.until}`) : "";
     const since = t.standingBid && tb.you === t.standingBid ? `since ${t.standingBid.since}` : "";
     const side = (who, o, extra = "") => `<div class="ct-side is-${who === "You" ? "you" : "him"}"><span class="ct-who">${who}</span>${o ? `<b class="ct-fig">${esc(contract(o.aav, o.years))}</b><span class="ct-sidemarks">${marksMarkup(promiseMarks(o))}${extra ? `<span class="ct-until">${esc(extra)}</span>` : ""}</span>` : `<b class="ct-fig is-none">—</b>`}</div>`;
-    const withdraw = t.standingBid && can(t, "withdraw") ? `<button type="button" class="ct-text ct-withdraw" data-ct-act="withdraw">Withdraw</button>` : "";
+    const withdraw = t.standingBid && can(t, "withdraw") ? `<button type="button" class="ct-text ct-withdraw" data-ct-act="withdraw" ${dock("more", ["Takes your offer back"])}>Withdraw</button>` : "";
     return `<div class="ct-status-block"><div class="ct-headrow"><h3 class="ct-state-head is-${esc(head.tone)}"><i aria-hidden="true"></i>${esc(head.text)}</h3>${withdraw}</div>
       ${head.sub ? `<p class="ct-state-sub">${esc(head.sub)}</p>` : ""}
       ${tb.you || tb.him ? `<div class="ct-table">${side("You", tb.you, since)}<div class="ct-gap">${esc(tb.gap)}</div>${side("Him", tb.him, until)}</div>` : ""}</div>`;
@@ -433,9 +444,9 @@
     const mc = e.moodChange ? `<span class="ct-moodmark" style="color:${MOOD_TEXT[e.moodChange.mood]}"><b aria-hidden="true">${e.moodChange.dir === "down" ? "▼" : "▲"}</b>${MOODS[e.moodChange.mood]}</span>` : "";
     const body = `${e.text ? `<p>${esc(e.text)}</p>` : ""}${e.offer ? offerLine(e.offer) : ""}${mc}`;
     if (e.kind === "you") return `<div class="${cls} ct-msg is-you" ${st}><div class="ct-bubble">${body}</div>${logo(t.player.team) ? `<img class="ct-me" src="${esc(logo(t.player.team))}" alt="">` : ""}</div>`;
-    return `<div class="${cls} ct-msg is-agent" ${st}>${monogram(t.agency, "is-small")}<div class="ct-bubble">${body}</div></div>`;
+    return `<div class="${cls} ct-msg is-agent" ${st}><div class="ct-bubble">${body}</div></div>`;
   }
-  function typingMarkup(t) { return `<div class="ct-e is-new ct-msg is-agent ct-typing" style="--i:0">${monogram(t.agency, "is-small")}<div class="ct-bubble"><span class="ct-dots" aria-label="Typing"><i></i><i></i><i></i></span></div></div>`; }
+  function typingMarkup(t) { return `<div class="ct-e is-new ct-msg is-agent ct-typing" style="--i:0"><div class="ct-bubble"><span class="ct-dots" aria-label="Typing"><i></i><i></i><i></i></span></div></div>`; }
 
   function initialDraft(t) {
     const o = t.lastOffer || t.counter;
@@ -561,6 +572,9 @@
     return `<table class="ct-cap"><thead><tr><th>Season</th><th>Payroll</th><th>His salary</th><th>Tax room</th></tr></thead><tbody>${t.capRows.map((r) => `<tr><td>${esc(r.season)}</td><td>${cell(r.payroll)}</td><td>${cell(r.salary)}</td><td class="${r.taxRoom < 0 ? "is-neg" : ""}">${r.taxRoom == null ? "—" : `${r.taxRoom < 0 ? "−" : "+"}$${Math.abs(r.taxRoom).toFixed(1)}M`}</td></tr>`).join("")}</tbody></table>`;
   }
 
+  // A move the page keeps a copy of for the bottom-right action area (talk-dock.js): where it sits there, what it
+  // costs or gains (the hover title), and one tiny line under the main one.
+  const dock = (kind, hints) => `data-dock="${kind}" data-dock-hint="${esc(hints.join(". "))}" data-dock-sub="${esc(hints[0] || "")}"`;
   function dots(items) {
     return items.map(([tone, text]) => `<span class="ct-fx"><i class="is-${tone}" aria-hidden="true"></i>${esc(text)}</span>`).join("");
   }
@@ -576,10 +590,17 @@
     const k = Math.max(0, items.findIndex(([v]) => String(v) === String(value)));
     return `<div class="ct-long ct-inline-pill ${extra}" style="--n:${items.length};--k:${k}" role="radiogroup"><i class="ct-thumb"></i>${items.map(([v, label]) => `<button type="button" role="radio" ${attr}="${esc(v)}" aria-checked="${String(v) === String(value)}" ${off ? "disabled" : ""}>${esc(label)}</button>`).join("")}</div>`;
   }
+  // One line under "How you pay": what the way chosen (or the best legal one) allows (exception-help.js).
+  function routeHelp(ui) {
+    const help = globalThis.ExceptionHelp;
+    const route = ui.draft.route || (ui.quote?.ok ? ui.quote.route : "");
+    const row = help?.get(route);
+    return row ? `<span class="xh-what" data-ct-routehelp><b>${esc(row.name)}:</b> ${esc(row.what)}</span>` : "";
+  }
   function routeField(ui, off) {
     const routes = ui.quote?.routes || ui.routes || [];
-    const opts = routes.map((r) => `<option value="${esc(r.route)}"${r.ok ? "" : " disabled"}${ui.draft.route === r.route ? " selected" : ""}>${esc(r.ok ? r.short : `${r.short}: ${r.reason}`)}</option>`).join("");
-    return `<div class="ct-field ct-inline" data-ct-routefield><label class="ct-label" for="ctRoute">How you pay</label><select id="ctRoute" data-ct-route ${off ? "disabled" : ""}><option value="">Best legal way</option>${opts}</select></div>`;
+    const opts = routes.map((r) => `<option value="${esc(r.route)}" title="${esc(globalThis.ExceptionHelp?.title(r.route) || "")}"${r.ok ? "" : " disabled"}${ui.draft.route === r.route ? " selected" : ""}>${esc(r.ok ? r.short : `${r.short}: ${r.reason}`)}</option>`).join("");
+    return `<div class="ct-field ct-inline" data-ct-routefield><label class="ct-label" for="ctRoute">How you pay</label><select id="ctRoute" data-ct-route ${off ? "disabled" : ""}><option value="">Best legal way</option>${opts}</select>${routeHelp(ui)}</div>`;
   }
   function faRows(t, ui, off) {
     const d = ui.draft;
@@ -605,7 +626,7 @@
     const gm = `<p class="ct-gm"><b aria-hidden="true">GM</b><span>${esc(t.assistant)}</span></p>`;
     const cap = ended || wideTabs ? "" : `<div class="ct-pane" data-ct-pane="cap"${ui.tab === "cap" ? "" : " hidden"}>${capMarkup(t)}</div>`;
     const wide = wideTabs && !ended ? `<div class="ct-wide" data-ct-wide hidden></div>` : "";
-    let offer = "";
+    let offer = "", formless = true;
     if (t.status === "signed") {
       const b = bannerMarkup(t);
       return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer">${b.deal}<div class="ct-signed-lower">${payrollMarkup(t)}${b.morale}</div></div>${gm}</section>`;
@@ -617,18 +638,19 @@
       offer = t.comeBack?.length ? `<h4 class="ct-sub">What would bring him back</h4><div class="ct-back">${t.comeBack.map((c, i) => `<div class="ct-back-row${c.met ? " is-met" : ""}" data-ct-back-row="${i}"><span class="ct-back-text"><strong>${esc(c.label)}</strong><span>${esc(c.now)}</span></span>${c.action ? `<button type="button" class="ct-small" data-ct-back="${i}">${esc(c.action.label)}</button>` : ""}</div>`).join("")}</div>` : "";
     } else if (t.status === "on-hold") {
       const ready = can(t, "reopen");
-      offer = ui.real ? `<button type="button" class="ct-main" data-ct-act="reopen"${ready ? "" : " disabled"}>${ready ? "Reopen talks" : `Reopen on ${esc(t.hold.until)}`}</button>`
-        : `<button type="button" class="ct-main" data-ct-act="nextDay">Reopen on ${esc(t.hold.until)}</button>`;
+      offer = ui.real ? `<button type="button" class="ct-main" data-ct-act="reopen" ${dock("main", ["Talks start again"])}${ready ? "" : " disabled"}>${ready ? "Reopen talks" : `Reopen on ${esc(t.hold.until)}`}</button>`
+        : `<button type="button" class="ct-main" data-ct-act="nextDay" ${dock("main", [])}>Reopen on ${esc(t.hold.until)}</button>`;
     } else if (t.status === "before" && ui.stance === "none") {
-      offer = `<p class="ct-blocked" data-ct-blocked hidden></p><div class="ct-open">${OPENINGS.map((o, i) => `<div class="ct-open-row"><button type="button" class="${i === 0 ? "ct-main" : "ct-pill"}" data-ct-open="${o.key}"${can(t, "open") && !allOver(t) ? "" : " disabled"}>${o.title}</button><span class="ct-fxs">${dots(o.fx)}</span></div>`).join("")}</div>`;
+      offer = `<p class="ct-blocked" data-ct-blocked hidden></p><div class="ct-open">${OPENINGS.map((o, i) => `<div class="ct-open-row"><button type="button" class="${i === 0 ? "ct-main" : "ct-pill"}" ${dock(i === 0 ? "main" : "more", o.fx.map((x) => x[1]))} data-ct-open="${o.key}"${can(t, "open") && !allOver(t) ? "" : " disabled"}>${o.title}</button><span class="ct-fxs">${dots(o.fx)}</span></div>`).join("")}</div>`;
     } else {
+      formless = false;
       const d = domain(t), draft = ui.draft, land = landing(t, draft), waiting = t.status === "waiting";
       const standing = Boolean(t.standingBid), off = waiting || standing;
       const sec = [];
-      if (t.counter && !off && can(t, "accept_counter")) sec.push(`<button type="button" class="ct-text" data-ct-act="accept">Take his ${esc(contract(t.counter.aav, t.counter.years))}</button>${fa && t.counter.untilDate === t.date ? `<span class="ct-today">today only</span>` : ""}`);
-      if (!off && can(t, "leave_on_table")) sec.push(`<button type="button" class="ct-text" data-ct-act="leave">Leave it on the table</button>`);
-      if (!off && can(t, "final_offer")) sec.push(`<button type="button" class="ct-text" data-ct-act="final">Make it final</button>`);
-      if (can(t, "step_away")) sec.push(`<button type="button" class="ct-text" data-ct-act="away">Step away</button>`);
+      if (t.counter && !off && can(t, "accept_counter")) sec.push(`<button type="button" class="ct-text" data-ct-act="accept" ${dock("more", ["Signs him at his price", ...(fa && t.counter.untilDate === t.date ? ["Today only"] : [])])}>Take his ${esc(contract(t.counter.aav, t.counter.years))}</button>${fa && t.counter.untilDate === t.date ? `<span class="ct-today">today only</span>` : ""}`);
+      if (!off && can(t, "leave_on_table")) sec.push(`<button type="button" class="ct-text" data-ct-act="leave" ${dock("more", ["Your offer stays open"])}>Leave it on the table</button>`);
+      if (!off && can(t, "final_offer")) sec.push(`<button type="button" class="ct-text" data-ct-act="final" ${dock("more", ["No counter", "May end talks"])}>Make it final</button>`);
+      if (can(t, "step_away")) sec.push(`<button type="button" class="ct-text" data-ct-act="away" ${dock("more", ["Puts the talks on hold"])}>Step away</button>`);
       const maxNow = maxFor(t, draft.years, draft.path);
       const quoteBad = fa && ui.quote && ui.quote.ok === false;
       const blockedSend = allOver(t) || quoteBad || (maxNow != null && draft.aav > maxNow + 1e-9) || !can(t, ui.stance === "final" ? "final_offer" : "offer");
@@ -653,11 +675,13 @@
           <div class="ct-mins"${minutesOn ? "" : " hidden"}><span class="ct-mins-row"><span>At least <b data-ct-mins-val>${draft.minutes}</b> min a game</span>${Number.isFinite(Number(mn.coach)) && mn.coach > 0 ? `<em class="ct-coach">Coach projects ${esc(Math.round(mn.coach))}</em>` : ""}</span><input type="range" min="${mn.min}" max="${mn.max}" step="${mn.step}" value="${draft.minutes}" data-ct-mins aria-label="Minutes a game" ${off ? "disabled" : ""}></div></div></div>
         <div class="ct-lands" data-ct-lands><span class="ct-label">How it lands</span><span class="ct-land is-${land.tone}"><i aria-hidden="true"></i><b>${land.label}</b></span></div>
         <div class="ct-overline" data-ct-over${(maxNow != null && (overLimit(t, draft.years, draft.path) || draft.aav > maxNow + 1e-9)) ? "" : " hidden"}><span class="ct-land is-bad"><i aria-hidden="true"></i><b>Over what you can pay</b></span></div>
-        ${standing ? "" : waiting ? (ui.real ? "" : `<button type="button" class="ct-main" data-ct-act="nextDay">Wait until ${esc(t.waiting.until)}</button>`) : `<button type="button" class="ct-main" data-ct-act="send"${blockedSend ? " disabled" : ""}>${ui.stance === "final" ? "Send final offer" : "Send offer"}</button>`}
+        ${standing ? "" : waiting ? (ui.real ? "" : `<button type="button" class="ct-main" data-ct-act="nextDay" ${dock("main", [])}>Wait until ${esc(t.waiting.until)}</button>`) : `<button type="button" class="ct-main" data-ct-act="send" ${dock("main", ui.stance === "final" ? ["No counter", "May end talks"] : ["He may counter"])}${blockedSend ? " disabled" : ""}>${ui.stance === "final" ? "Send final offer" : "Send offer"}</button>`}
         <p class="ct-blocked" data-ct-blocked hidden></p>
         <div class="ct-secondary">${sec.join("")}</div></div>`;
     }
-    return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer"${ui.tab !== "offer" ? " hidden" : ""}>${offer}</div>${cap}${wide}${(t.status === "over" && (t.comeBack?.length || t.ending === "tests_market" || t.ending === "signed_elsewhere")) || t.status === "on-hold" ? "" : gm}</section>`;
+    // Marks for the action-area layout (contract-talks.css): no offer form on the page, or nothing at all.
+    const mark = `${formless ? " is-formless" : ""}${t.status === "on-hold" ? " is-empty" : ""}`;
+    return `<section class="ct-col ct-move${mark}">${head}<div class="ct-pane" data-ct-pane="offer"${ui.tab !== "offer" ? " hidden" : ""}>${offer}</div>${cap}${wide}${(t.status === "over" && (t.comeBack?.length || t.ending === "tests_market" || t.ending === "signed_elsewhere")) || t.status === "on-hold" ? "" : gm}</section>`;
   }
 
   function shell(t, prev, ui, logo, typing) {
@@ -814,6 +838,7 @@
     }
     async function call(fn, ...args) {
       if (inst.busy || !fn) return;
+      if (options.isStale?.()) { say("Checking his latest numbers. One moment."); return; }
       inst.busy = true;
       try {
         let next = await fn(...args);
@@ -921,6 +946,13 @@
         if (hi) { hi.style.left = at(b.l + b.w); hi.textContent = money(b.high); }
       }
     }
+    // Enter in the salary box sends the offer, as the Send button does (which may be in the action area below).
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" || ev.isComposing || !ev.target.matches?.("[data-ct-aav]")) return;
+      ev.preventDefault();
+      const send = el.querySelector('[data-ct-act="send"]');
+      if (send && !send.disabled) send.click();
+    });
     el.addEventListener("change", (ev) => {
       const n = ev.target;
       if (n.matches?.("[data-ct-route]")) { inst.ui.touched = true; inst.ui.draft.route = n.value || ""; update(); }
@@ -995,6 +1027,11 @@
   const signingCtx = new Map();
   const roomCache = new Map();
   const cacheKey = (id) => `${appState()?.currentSave || ""}:${id}`;
+  // The count of finished save-changing requests (smooth.js). A cached room remembers the count it was read at: if the
+  // count has moved, the room may hold an old price, so it is read again quietly and no move is sent from it meanwhile.
+  const tickNow = () => globalThis.Smooth?.tick || 0;
+  const stamp = (res, tick = tickNow()) => ({...res, tick});
+  const isStale = (id) => { const c = roomCache.get(cacheKey(id)); return !c || (!c.signedFinal && c.tick !== tickNow()); };
   function realFor(detail, options) {
     if (demoEnabled() || !detail || detail.is_prospect) return false;
     if (typeof globalThis.action !== "function") return false;
@@ -1038,7 +1075,7 @@
     if (seasons.length < 4) return null;
     const id = talks.player.id;
     return {seasons, capByYear: dash.cap_by_year, changedId: id, colorIds: dash.rotation.map((p) => String(p.id)).sort(),
-      rows: dash.rotation.filter((p) => p.salary_by_year).map((p) => ({id: p.id, name: p.name, salary_by_year: p.salary_by_year})),
+      rows: dash.rotation.filter((p) => p.salary_by_year).map((p) => ({id: p.id, name: p.name, salary_by_year: p.salary_by_year, option_by_year: p.id === id ? {} : p.option_by_year || {}})),
       payrollByYear: Object.fromEntries(seasons.map((x) => [x, Number(dash.cap_by_year[x]?.salary_total_millions ?? dash.cap_by_year[x]?.cap_payroll_millions ?? 0)])),
       scaleMaximum: Math.max(1, ...seasons.map((x) => Math.max(Number(dash.cap_by_year[x]?.salary_total_millions || 0), Number(dash.cap_by_year[x]?.tax_line_millions || 0), Number(dash.cap_by_year[x]?.hard_cap_millions || 0)))) * 1.06};
   }
@@ -1088,56 +1125,67 @@
   function mountRoom(el, id, res) {
     const quote = async (terms) => (await callAction("contract_talks_quote", {player_id: id, terms: termsPayload(terms)}))?.quote;
     el.innerHTML = "";
-    const live = mount(el, res.talks, realHandlers(id), {logo: typeof teamLogoSrc === "function" ? teamLogoSrc : () => "", real: true, panels: res.panels || null, payment: res.payment || null, quote, payroll: payrollFromApp, onTalks: (talks, panels, payment) => roomCache.set(cacheKey(id), {...(roomCache.get(cacheKey(id)) || res), talks, ...(panels ? {panels} : {}), ...(payment ? {payment} : {})}),
-      onSigned: (r) => { roomCache.set(cacheKey(id), {...res, talks: r.talks, status: "ok", signedFinal: true}); return afterSigning(el, r, id); }});
+    const live = mount(el, res.talks, realHandlers(id), {logo: typeof teamLogoSrc === "function" ? teamLogoSrc : () => "", real: true, panels: res.panels || null, payment: res.payment || null, quote, payroll: payrollFromApp, onTalks: (talks, panels, payment) => roomCache.set(cacheKey(id), stamp({...(roomCache.get(cacheKey(id)) || res), talks, ...(panels ? {panels} : {}), ...(payment ? {payment} : {})})), isStale: () => isStale(id),
+      onSigned: (r) => { roomCache.set(cacheKey(id), stamp({...res, talks: r.talks, status: "ok", signedFinal: true})); return afterSigning(el, r, id); }});
     el._ct = live;
     return live;
   }
 
   async function startReal(el) {
     const id = el.dataset.ctPlayer;
-    let live = null, fetching = false, pending = false;
+    let live = null, fetching = false;
     // Returns false when it could not ask yet (the app is busy), so the caller tries again on the next tick.
     const refetch = async () => {
       if (fetching || !live) return false;
       const st = appState();
       if (st && (st.simulationRunning || st.busy)) return false;
       fetching = true;
+      const asked = tickNow();   // anything that changes the save while this is in flight leaves the room stale again
       try {
         const res = await callAction("contract_talks_room", {player_id: id});
         if (res?.use_signing_page && swapToSigningPage(el, id)) { live = null; return true; }
-        if (res?.talks) { roomCache.set(cacheKey(id), res); live.update(res.talks, res.panels, res.payment); }
+        if (res?.talks) { roomCache.set(cacheKey(id), stamp(res, asked)); live.update(res.talks, res.panels, res.payment); }
         return true;
       } catch { return false; } finally { fetching = false; }
     };
     const cached = roomCache.get(cacheKey(id));
     try {
       if (cached?.talks) {
+        // Coming back to a room already read: drawn at once from what was read. It is read again behind it only if
+        // something changed the save since (isStale), and no move is sent from it until then.
         live = mountRoom(el, id, cached);
-        pending = !cached.signedFinal;
       } else {
+        const asked = tickNow();
         const res = await callAction("contract_talks_room", {player_id: id});
         if (res?.use_signing_page && swapToSigningPage(el, id)) return;
         if (!res?.talks) { el.innerHTML = `<div class="ct-loading is-note" role="status"><span>${esc(res?.eligibility_reason || "Talks are not open for him.")}</span></div>`; return; }
-        roomCache.set(cacheKey(id), res);
+        roomCache.set(cacheKey(id), stamp(res, asked));
         live = mountRoom(el, id, res);
       }
     } catch (error) {
       el.innerHTML = `<div class="ct-loading is-note" role="status"><span>${esc(error?.message || "Talks could not be loaded.")}</span></div>`;
       return;
     }
-    // Time moves with the game's main button: when the date changes, or the page is shown again, read the room again.
-    let seen = String(appState()?.home?.save?.current_date || ""), away = 0, wasHidden = false;
+    // Time moves with the game's main button: when the date changes or anything changed the save, read the room again
+    // (quietly, behind what is shown). Also asked for the moment the page is shown (ContractTalks.shown).
+    let seen = String(appState()?.home?.save?.current_date || ""), away = 0;
+    const check = async () => {
+      if (!el.isConnected) return;
+      if (el._signingPage || roomCache.get(cacheKey(id))?.signedFinal) return;
+      const stale = isStale(id);
+      const today = String(appState()?.home?.save?.current_date || "");
+      const visible = el.offsetParent !== null;
+      el.classList.toggle("is-stale", stale && visible);
+      if (visible && ((today && today !== seen) || stale) && await refetch()) { seen = today; el.classList.toggle("is-stale", isStale(id)); }
+    };
+    el._ctCheck = check;
     const timer = setInterval(async () => {
       if (!el.isConnected) { if (++away > 600) clearInterval(timer); return; }
       if (el._signingPage || roomCache.get(cacheKey(id))?.signedFinal) { clearInterval(timer); return; }
       away = 0;
-      const today = String(appState()?.home?.save?.current_date || "");
-      const visible = el.offsetParent !== null;
-      if (pending && await refetch()) pending = false;
-      if (((today && today !== seen) || (visible && wasHidden)) && await refetch()) { seen = today; wasHidden = false; }
-      if (!visible) wasHidden = true;
+      await check();
     }, 1000);
+    check();
   }
 
   /* ---------- rivals: an interest level, never a salary or a score ---------- */
@@ -1260,5 +1308,5 @@
     });
   }
 
-  globalThis.ContractTalks = Object.freeze({demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload});
+  globalThis.ContractTalks = Object.freeze({shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload});
 })();

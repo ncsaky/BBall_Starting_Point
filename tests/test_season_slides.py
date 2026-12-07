@@ -24,6 +24,7 @@ from nba_gm_data.season_slides import (
     build_preseason_outlook,
     coaching_changes,
     continuity_rows,
+    hot_seat_story,
     roster_note,
     last_season_context,
     mark_seen,
@@ -168,6 +169,23 @@ class LeagueAwardTests(unittest.TestCase):
         self.assertEqual(min(all_nba, key=lambda row: row["vote_rank"])["player_id"], jokic["id"])
         self.assertTrue(all(row.get("criteria") for row in awards.values()))
 
+    def test_mvp_voters_tire_of_a_third_straight_but_all_nba_does_not(self):
+        jokic, sga = self.player("nikola jokic"), self.player("shai gilgeous alexander")
+        save = deepcopy(self.base)
+        save["player_season_stats"] = {
+            jokic["id"]: season_line(games=72, points=2000, rebounds=800, assists=650, team_id=jokic["team_id"]),
+            sga["id"]: season_line(games=72, points=2250, rebounds=350, assists=450, team_id=sga["team_id"]),
+        }
+        save["team_records"] = {team: {"wins": 55, "losses": 27} for team in (jokic["team_id"], sga["team_id"])}
+        save["league_awards"] = [{"id": f"mvp-{label}", "season": label, "award": "MVP", "player_id": jokic["id"]}
+                                for label in ("2024-25", "2025-26")]
+        rows = generate_league_awards(self.canonical, save, "2026-27", seed=7)
+        mvp = next(row for row in rows if row["award"] == "MVP")
+        self.assertEqual(mvp["player_id"], sga["id"])
+        self.assertIn("game_score", mvp)
+        first = min((row for row in rows if row["award"].startswith("ALL_NBA")), key=lambda row: row["vote_rank"])
+        self.assertEqual(first["player_id"], jokic["id"])   # still the season's best production
+
     def test_rookie_of_the_year_is_exempt_from_the_65_game_rule(self):
         rookie = self.player("cooper flagg")
         stats = {rookie["id"]: season_line(games=50, g20=48, minutes=1600, points=1000, team_id=rookie["team_id"])}
@@ -246,6 +264,39 @@ class RankingTests(unittest.TestCase):
         self.assertEqual([(c["team_id"], (c["fire"] or {}).get("details", {}).get("staff_name"), (c["hire"] or {}).get("details", {}).get("staff_name"))
                           for c in changes], [("t1", "Old", "New"), ("t3", "Gone", None), ("t2", None, "Coord")])
         self.assertAlmostEqual(changes[0]["importance"], 1.14)
+
+
+class HotSeatStoryTests(unittest.TestCase):
+    """The story follows last season's coach reviews (not owner confidence, which never moves for computer teams)."""
+
+    def context(self, reviews, coaches=None, **meta):
+        ids = [f"team_{name}" for name in ("aaa", "bbb", "ccc", "ddd")]
+        coaches = coaches or {team_id: f"coach_{team_id}" for team_id in ids}
+        save = {"meta": {"season": "2027-28", "user_team_id": "team_aaa", **meta},
+                "staff_slots": [{"team_id": team_id, "slot": "head_coach", "id": coach, "name": f"Name {team_id[-3:]}"}
+                                for team_id, coach in coaches.items()],
+                "staff_season_review": {"2026-27": {team_id: {"gap": gap, "wins": 30, "losses": 52, "coach_id": f"coach_{team_id}"}
+                                                    for team_id, gap in reviews.items()}}}
+        teams = {team_id: {"id": team_id, "name": team_id[-3:].upper(), "abbrev": team_id[-3:].upper()} for team_id in ids}
+        return {"save": save, "season": "2027-28", "teams": teams}
+
+    def test_the_computer_coach_furthest_short_of_expectations_is_named(self):
+        story = hot_seat_story(self.context({"team_aaa": -20.0, "team_bbb": -9.0, "team_ccc": -13.6, "team_ddd": 4.0}))
+        self.assertEqual(story["title"], "Coach on the hot seat")   # not team_aaa: your own coach is your call
+        self.assertEqual(story["text"], "Name ccc (CCC) went 30-52, 14 wins short of what the roster was expected to do.")
+        self.assertEqual(story["stat"], {"value": "-14", "label": "wins vs expected", "tone": "bad"})
+
+    def test_a_replaced_coach_is_gone_and_a_small_miss_is_not_a_hot_seat(self):
+        replaced = {"team_aaa": "coach_team_aaa", "team_bbb": "coach_team_bbb", "team_ccc": "coach_new", "team_ddd": "coach_team_ddd"}
+        story = hot_seat_story(self.context({"team_bbb": -9.0, "team_ccc": -13.6}, replaced))
+        self.assertEqual(story["team"]["abbrev"], "BBB")
+        self.assertIsNone(hot_seat_story(self.context({"team_bbb": -7.9, "team_ddd": 4.0})))
+
+    def test_no_review_yet_means_no_story(self):
+        self.assertIsNone(hot_seat_story(self.context({})))
+        context = self.context({"team_bbb": -15.0})
+        context["season"] = "2029-30"   # the review is not last season's
+        self.assertIsNone(hot_seat_story(context))
 
 
 class ContinuityTests(unittest.TestCase):
@@ -388,19 +439,81 @@ class OpensOnceTests(unittest.TestCase):
         self.assertEqual(results, {"P": "first_round", "Q": "play_in", "A": "champion", "C": "conference_semifinals", "Z": "finals"})
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class LeaderLineTests(unittest.TestCase):
-    """Last season's leaders: percentages only count past the minimums (3 three-point and 2 free-throw tries a game)."""
+    """Last season's leaders: percentages only count past the league's makes minimums (82 threes, 125 free throws in 82 games)."""
 
     def test_percentage_minimums(self):
         from nba_gm_data.season_slides import _leader_line
-        shooter = _leader_line({"games": 70, "points": 1400, "fg3m": 100, "fg3a": 250, "ftm": 130, "fta": 150, "minutes": 2100})
+        shooter = _leader_line({"games": 70, "points": 1400, "fg3m": 100, "fg3a": 250, "ftm": 130, "fta": 150, "minutes": 2100}, 82)
         self.assertEqual(shooter["fg3_pct"], 40.0)
         self.assertEqual(shooter["ft_pct"], 86.7)
         self.assertEqual(shooter["points"], 20.0)
-        big = _leader_line({"games": 70, "fg3m": 10, "fg3a": 20, "ftm": 90, "fta": 130})
+        big = _leader_line({"games": 70, "fg3m": 10, "fg3a": 20, "ftm": 90, "fta": 130}, 82)
         self.assertIsNone(big["fg3_pct"])
         self.assertIsNone(big["ft_pct"])
+
+
+class StakesStoryTests(unittest.TestCase):
+    """Round 5: 'Best record returns' is replaced by a story with something at stake, drawn only from the save."""
+
+    def context(self, contracts, window=None, user="team_chi", stars=(), stints=(), games=()):
+        from unittest import mock
+        names = {"ATL": "Alpha", "BOS": "Bravo", "CHI": "Charlie"}
+        teams = {f"team_{k.lower()}": {"id": f"team_{k.lower()}", "name": names[k], "abbrev": k} for k in names}
+        players = [{"id": f"p{team}{i}", "name": f"P{team}{i}", "team_id": f"team_{team.lower()}", "age": 30 + i, "ovr": 90 - i * 3 - (5 if team != "ATL" else 0)}
+                   for team in names for i in range(3)]
+        active = {"teams": [{**t} for t in teams.values()], "players": players,
+                  "contracts": [{"player_id": pid, "seasons": [{"season": last, "salary": 1}]} for pid, last in contracts.items()]}
+        power = [{"rank": rank, "team": teams[f"team_{abbrev.lower()}"]} for rank, abbrev in enumerate(("ATL", "BOS", "CHI"), start=1)]
+        save = {"team_plans": {f"team_{k.lower()}": {"window_phase": (window or {}).get(k, "middle")} for k in names},
+                "season_schedules": {"2026-27": {"games": [{"phase": "regular", "homeTeamId": a, "awayTeamId": b, "gameDate": day}
+                                                           for a, b, day in games]}}}
+        ctx = {"active": active, "teams": teams, "save": save, "season": "2026-27", "user": user, "power_rows": power,
+               "last": {"stints": list(stints), "records": {}, "totals": {}}}
+        patcher = mock.patch("nba_gm_data.season_slides._player_ref",
+                             lambda act, pid: next({"id": p["id"], "name": p["name"], "team_id": p["team_id"], "overall": p["ovr"]} for p in act["players"] if p["id"] == pid))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        arrivals = [({"id": pid, "name": pid, "team_id": team, "overall": overall}, teams[team]) for pid, team, overall in stars]
+        return ctx, arrivals
+
+    def test_expiring_core_player_on_a_top_team(self):
+        from nba_gm_data.season_slides import stakes_story
+        ctx, stars = self.context({"pATL1": "2026-27", "pATL2": "2028-29"})
+        story = stakes_story(ctx, set(), stars)
+        self.assertEqual(story["title"], "Contract year at the top")
+        self.assertIn("PATL1 is in the last year of his contract, and the Alpha open No. 1", story["text"])
+        self.assertIn("No. 1 in the power rankings", story["text"])
+
+    def test_nothing_when_the_save_supports_no_story(self):
+        from nba_gm_data.season_slides import stakes_story
+        ctx, stars = self.context({"pATL1": "2028-29"})
+        self.assertIsNone(stakes_story(ctx, set(), stars))
+
+    def test_a_story_about_your_team_comes_first(self):
+        from nba_gm_data.season_slides import stakes_story
+        ctx, stars = self.context({"pATL1": "2026-27", "pCHI1": "2026-27"}, user="team_chi")
+        self.assertIn("Charlie", stakes_story(ctx, set(), stars)["text"])
+
+    def test_a_star_who_moved_between_top_teams_names_the_meetings(self):
+        from nba_gm_data.season_slides import stakes_story
+        stints = [{"player_id": "pBOS0", "team_id": "team_atl", "minutes": 2500.0}]
+        ctx, stars = self.context({}, stars=[("pBOS0", "team_bos", 87)], stints=stints,
+                                  games=[("1", "2", "2027-01-05"), ("2", "1", "2027-03-02")])
+        story = stakes_story(ctx, set(), stars)
+        self.assertEqual(story["title"], "A star meets his old team")
+        self.assertIn("left the Alpha for the Bravo", story["text"])
+        self.assertIn("they meet twice, first on Jan 5", story["text"])
+        self.assertEqual(story["value"], 2)
+
+    def test_closing_window_uses_the_teams_own_label_and_real_ages(self):
+        from nba_gm_data.season_slides import stakes_story
+        ctx, stars = self.context({}, window={"ATL": "exiting"})
+        story = stakes_story(ctx, set(), stars)
+        self.assertEqual(story["title"], "A window closing")
+        self.assertIn("PATL0 is 30 and PATL1 is 31", story["text"])
+
+
+if __name__ == "__main__":
+    unittest.main()

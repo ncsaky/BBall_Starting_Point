@@ -8,22 +8,52 @@ full detail; this page is the short version to come back to. Update it when a ch
   arena banners, four small fixes, the owner/job/reputation build (Stage 2 only), and trade talks as a conversation.
 - Also merged: the Player Development graph (young players' real growth). Also merged: Stage 2 later-season star lines, and team fit (AI teams judge fit by basketball,
   keep franchise icons, take their window labels from projected strength, and build their core from importance tiers).
-- Players as people part 4 merged in the morning. Waiting on you: the Stage 2 playtest, and the overnight question list
+- Players as people part 4 merged in the morning. **Stage 2 is now the default for new saves** the **draft lottery is a mid-May event** and **trade talks part 2** is in (afternoon/evening); saves made
+  earlier stay on the first engine, so start a new save to play it. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
-## 1. Working right now
+## 1. Working right now (overnight Dec 1-2; plan `tasks/overnight-2026-12-02.md`, questions `tasks/overnight-questions-2026-12-02.md`)
 
-| What | State |
+Merged overnight, in three combined merges (each with the full suite on GitHub, 0 failures at the end: 3,392 tests):
+- Stage 2: MVP vote (injuries were already right); fewer close games (blowouts and margins now match the real league);
+  contenders give rookies real minutes; made-up big men shaped like real big men (the minutes change ships off);
+  playoff games play like playoffs (slower, fewer assists, more fouls) for everyone.
+- Ratings: pulled toward the analysts (Brunson, Towns, Anunoby, Banchero, Wagner up; Suggs down); champion rule removed.
+- Trade talks parts 3-4: you call teams, counter inside a talk, teams call back.
+- Players as people parts 5-7: teammate feuds, each team's name as a place to play, AI teams' players asking out.
+- Owner follow-ups: press conferences out, meter renamed Job Security (starts at 66), GM start years, in-season firings.
+- Beta helpers: difficulty on the start screen, "report a problem", save backups with restore.
+- Stage 2 memory: 3.5 GB at season four instead of 5.0; Stage 2's own win forecast (miss 6.9 -> 6.3 wins).
+- Small bug batch; Codex UI round 1; both UI passes on your playtest notes; arena photos without banners; 69 real
+  headshots (Ben Simmons included).
+
+Merged Dec 2 (full suite 3,431 tests, 0 failures): months 10-17% faster with identical results; starting ratings
+corrected at the base (no fading pull); Porziņģis valued as retired with a contract; AI team strength from what Stage 2
+plays, injuries counted; rotation-level camp signees no longer cut and left unsigned; a save bug that re-added past
+development when the Social tab was opened; lottery 0.0% marker; one difficulty; owner switch only at save creation;
+hot-seat story from coach reviews; two birth dates. Later: starters' shifts follow their planned minutes (more
+34+ minute players) and the AI coach keeps centre minutes in the real range (suite 3,439, 0 failures).
+
+| Working now | State |
 |---|---|
-| Nothing | Everything from the overnight run is merged; the rest waits on your answers below |
+| Steeper trade values: stars worth far more than role players and picks (Edwards about nine firsts, Wembanyama about fifteen); bad teams' next firsts priced for their lottery chance; the finder shows at least three offers when you sell (`tasks/trade-value-scale.md`) | **Merged** Dec 6. The value bars for the new numbers are in the Dec 6 UI playtest session, not merged yet |
+| Top-tier players in trades: you may shop anyone; computer teams keep franchise players unless he asks out or a rare "owner listens" season comes up, and then only for a historic offer; top draft picks priced properly (`tasks/trade-finder-user-freedom-1205.md`) | **Merged** Dec 6 |
+| Contenders much slower to sell rotation players midseason; coaches judged fairly for injuries and early-season luck | **Merged** Dec 5 |
+| Round 5 playtest notes (the 15 bolded ones) | **Merged** Dec 4 |
+| Trade offers you turned down stay away (three ways to say no) | **Merged** Dec 4 |
+| Offers to your team now come from front-office targets (a January 88 -> 68 s; each offer says why; about half as many reach the inbox) | **Merged** Dec 2 (suite 3,460, 0 failures). In your playtest build now: is the inbox too quiet near the deadline? (`tasks/offers-target-search.md`) |
+| Round 3 playtest notes and the rookie fix (made-up draft classes enter at the level real ones do) | **Merged** Dec 3 |
+| Real-time clock: days pass by themselves (on for new saves; Settings > Game turns it on in an older save) | **Merged** Dec 3, in your playtest build |
+| Speed beyond 10-17% (parallel trade market, one live league in memory) | You said "not now" |
+| Your playtest: `playtest/2026-12-02d` on port 8770 (today's main with your round-2 playtest fixes; server restarted late Dec 2); UI notes to Codex on `codex/ui-playtest-1202` | You |
+| Team fit later steps | With you in its chat |
 
 ## 2. Waiting on you
 
-1. **The overnight question list** (`tasks/overnight-questions-2026-12-01.md`): choices made overnight for you to confirm
-   or change, in the owner build, trade talks, players as people part 4, overtime box scores and the lottery.
+1. ~~The overnight question list~~ **answered 2026-12-01**; four chats are building the answers.
 2. ~~Players as people, part 4~~ **merged** 2026-12-01 on your word. Parts 5-7 next, on your go-ahead.
-3. **Stage 2 playtest.** Stage 2 is merged but off (`game-stage2` launch entry, port 8768); one line makes it the
-   default. The owner build only runs on Stage 2 saves, so this is also how you try it.
+3. **Stage 2 playtest.** Stage 2 is the default for new saves (2026-12-01). Start a new save in the normal game to
+   play it; the owner build only runs on Stage 2 saves, so this is also how you try it.
 4. **Basketball Index: optional last pass before Dec 16.** Everything that still works is captured (350 MB, plus a copy
    on the laptop). This season's full query tool needs a new account on the rebuilt site, which only you can create.
    Off-laptop backup of the captures is your call (pushing paid data to GitHub was refused by Claude's safety check).
@@ -35,6 +65,9 @@ full detail; this page is the short version to come back to. Update it when a ch
    replaceable; `scripts/importance_tiers_table.py`). The AI's core list now uses it; re-signing decisions are next.
 
 ## 3. Up next (agreed 2026-11-29)
+
+**Queued (user 2026-12-01):** start trade talks "you call AI teams" and players as people part 5 (teammates) as soon as
+the lottery and trade talks part 2 merge.
 
 1. ~~Money bugs~~ merged (free-agent and extension prices, cap-room planning).
 2. ~~Later-season slowdown~~ done.

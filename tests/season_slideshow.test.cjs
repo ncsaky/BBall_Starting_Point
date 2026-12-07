@@ -50,7 +50,7 @@ test('every recap and outlook slide renders its data', () => {
                         award_winners: [{label: 'Most Valuable Player', name: 'MVP Guy', then: 'DEN', now: {team: team('DEN'), status: 'Injured (foot fracture)'}}]},
     your_team: {rotation: [{...player('Starter'), minutes: 34, off_role: 'Connector', def_role: 'Rim Protector'}], overall_rank: 27},
     team_profile: {radar: [{key: 'spacing', label: 'Spacing', side: 'offense', rank: 6}, {key: 'defense', label: 'Defense', side: 'defense', rank: 30}],
-                   cap: {payroll_millions: 152.1}, tax_payout: {payout_millions: 9.8, season: '2026-27', paid_on: '2027-07-15'}},
+                   cap: {payroll_millions: 152.1}, tax_payout: {payout_millions: 0, tax_bill_millions: 9.8, season: '2026-27', paid_on: '2027-07-15'}},
     contracts: {extensions: [{...player('Extend Me'), salary_millions: 2.5, projected_millions: 10.4}], expiring: [{...player('Big Deal'), team: team('DEN'), salary_millions: 62.8}]},
     prospects: {prospects: [{consensus_rank: 1, name: 'Prospect One', your_rank: 3, scouted_pct: 85.8}], projected_pick: 4},
     storylines: {items: [{title: 'Youth movement', text: 'Spurs have the best young group.'}]},
@@ -59,7 +59,7 @@ test('every recap and outlook slide renders its data', () => {
   const expected = {champion: 'Finals MVP', standings: 'Won the title', awards: 'Off the bench in 60 games', more_awards: 'Rookie Star', leaders: 'Screener', your_season: '13th in the West',
                     trades: 'After the trade: 29 G', coaching: 'Rides his stars', free_agents: '$23.9M', look_ahead: 'belongs to Utah Jazz', power: '▲2',
                     continuity: 'Newcomer (1500)', leaders_revisited: 'aria-label="moved to"', your_team: 'Rim Protector', team_profile: '$9.8M', contracts: 'Extend Me',
-                    prospects: 'No. 4', storylines: 'Youth movement', injuries: 'games out'};
+                    prospects: 'Prospect One', storylines: 'Youth movement', injuries: 'games out'};
   for (const [key, slide] of Object.entries(slides)) {
     const markup = RENDER[key]({key, ...slide});
     assert.ok(markup.includes(expected[key]), `${key} is missing ${expected[key]}`);
@@ -100,9 +100,9 @@ test('a due slideshow opens once: it is marked seen as it opens, after the champ
   assert.match(app, /if \(shown && auto\) \{[\s\S]*?action\("season_slideshow_seen"/);
   assert.match(app, /if \(auto\) \{ state\.seasonSlideshowAutoKeys\?\.delete/);
   assert.match(app, /if \(state\.modal \|\| state\.tutorial \|\| state\.simulationRunning \|\| state\.hydrating \|\| state\.multiplayer\?\.session\) return;/);
-  assert.match(app, /maybeCelebrateChampion\(\);\s*maybeOpenSeasonSlideshow\(\);\s*queueFirstRunTutorial\(\);/);
+  assert.match(app, /maybeCelebrateChampion\(\);\s*maybeOpenSeasonSlideshow\(\);\s*queueOnboarding\(\);/);
   assert.match(app, /if \(!state\.modal\) maybeOpenSeasonSlideshow\(\);/);
-  assert.match(app, /if \(state\.slideshowOpening \|\| window\.SeasonSlideshow\?\.isOpen\(\)\) return;/);
+  assert.match(app, /state\.slideshowOpening \|\| state\.hydrating[\s\S]*?globalThis\.SeasonSlideshow\?\.isOpen\(\)/, 'the tour and the Welcome wait for an open slideshow');
   assert.match(app, /data-season-slideshow=/);
   assert.match(app, /label:"Year-end recap"/);
 });
@@ -115,7 +115,8 @@ test('preseason outlook taste pass: projected ranks, rows that fall in, your tea
 
   // Power rankings and continuity: bordered, rows fall into place on entry (not under reduced motion).
   const power = RENDER.power({rows: [{rank: 1, team: team('OKC'), overall: 63, last_finish: 3, change: 2, note: 'Added Somebody'}]});
-  assert.match(power, /class="ss-boxed ss-rows-in"><div class="ss-two ss-compact" data-ss-split>/);
+  assert.match(power, /class="ss-boxed ss-power-rankings ss-rows-in">/);
+  assert.match(power, /aria-label="Power rankings pages"/);
   assert.match(power, /<tr class="" style="--i:0">/);
   const continuity = RENDER.continuity({legend: {}, rows: [1, 2, 3].map((n) => ({team: team(`T${n}`), kept_pct: 50, injured_pct: 0, gone_pct: 50, continuity_pct: 50, kept: [], injured: [], gone: [], arrivals: []}))});
   assert.equal((continuity.match(/<ol class="ss-continuity"/g) || []).length, 2);
@@ -150,7 +151,7 @@ test('preseason outlook taste pass: projected ranks, rows that fall in, your tea
   const profile = RENDER.team_profile({radar: [{key: 'defense', label: 'Defense', side: 'defense', rank: 3}], cap: {payroll_millions: 152.1}});
   assert.match(profile, /Strengths<[\s\S]*Payroll<[\s\S]*ss-cap-table/);
 
-  // Contracts: never a bare salary; bar charts; players who could be on the move grouped by reason.
+  // Contracts: never a bare salary; bar charts; players who could be on the move in one list.
   const contracts = RENDER.contracts({
     extensions: [{...player('Extend Me'), salary_millions: 7.8, years_left: 2, projected_millions: 18.5, projected_years: 4}],
     movers: [{...player('Pricey Vet'), team: team('SAC'), overall: 77.5, salary_millions: 45.5, years_left: 2, reason: 'Paid above his value'},
@@ -158,9 +159,44 @@ test('preseason outlook taste pass: projected ranks, rows that fall in, your tea
   });
   assert.match(contracts, /\$7\.8M × 2[\s\S]*\$18\.5M × 4/);
   assert.match(contracts, /Could be on the move/);
-  assert.match(contracts, /<h5>Paid above his value<\/h5>[\s\S]*Pricey Vet[\s\S]*\$45\.5M × 2/);
+  assert.match(contracts, /Pricey Vet[\s\S]*\$45\.5M × 2/);
+  assert.doesNotMatch(contracts, /Paid above his value|Older than his team's timeline/);
   assert.equal((contracts.match(/\$[\d.]+M(?! ×)/g) || []).length, 0, 'every contract reads salary × years');
   assert.doesNotMatch(contracts, /<table/);
   // An outlook stored before this change (no trade block) falls back to the biggest expiring deals.
   assert.match(RENDER.contracts({extensions: [], expiring: [{...player('Big Deal'), team: team('DEN'), salary_millions: 62.8}]}), /Biggest expiring deals[\s\S]*\$62\.8M/);
+});
+
+test('pop-ups opened from the live sidebar sit above a slideshow and the slide ignores their keys', () => {
+  assert.match(css, /body:is\(\.season-slideshow-open, \.lottery-event-open\) #modalRoot\.modal-root \{ z-index: 20800; \}/);
+  assert.match(css, /\.ask-confirm-root \{ z-index: 20900; \}/);
+  assert.match(css, /#toast\.toast \{ z-index: 21500; \}/);
+  assert.match(source, /function popupOpen\(\)/);
+  assert.match(source, /if \(!show\.open \|\| show\.suspended \|\| popupOpen\(\)\) return;/);
+  assert.match(source, /show\.root\.inert = !modalRoot\.hidden/);
+});
+
+test('a preseason outlook opens on a title slide and uses the welcome\'s Back and Next buttons', () => {
+  assert.match(source, /function withTitleSlide\(data\)/);
+  assert.match(source, /data\.kind !== "outlook"/);
+  assert.match(source, /key: "title"/);
+  assert.match(source, /class="ss-back" data-ss-action="previous"/);
+  assert.match(source, /class="ss-next" data-ss-action="next">\$\{last \? "Finish" : "Next"\}/);
+  assert.doesNotMatch(source, /game-tutorial-arrow/, 'no arrow buttons');
+  assert.match(css, /\.ss-actions \.ss-next \{/);
+  const {RENDER} = load();
+  assert.match(RENDER.title({heading: 'Preseason Outlook', season_label: '2026-27 season', team_name: 'Thunder'}), /Preseason Outlook[\s\S]*2026-27 season · Thunder/);
+});
+
+test('season slideshows live in the sidebar (any time), one button for each kind in each season, not in Settings', () => {
+  const modals = fs.readFileSync(path.join(gui, 'app-league-modals.js'), 'utf8');
+  const settings = modals.slice(modals.indexOf('function openSettingsModal()'), modals.indexOf('const SLIDESHOW_KIND_LABELS'));
+  assert.doesNotMatch(settings, /seasonSlideshowMenuMarkup|Season slideshows/);
+  assert.match(modals, /function openSeasonSlideshowsModal\(\)/);
+  assert.match(modals, /if \(seen\.has\(key\)\) continue;/);
+  const pages = fs.readFileSync(path.join(gui, 'card-pages.js'), 'utf8');
+  assert.match(pages, /data-pages-slideshows|dataset\.pagesSlideshows/);
+  assert.match(pages, /settings\.before\(slideshowsButton\)/);
+  assert.match(pages, /\[data-pages-slideshows\]/);
+  assert.match(app, /window\.SeasonSlideshow\.close\(\);   \/\/ opened from the sidebar over another slideshow/);
 });

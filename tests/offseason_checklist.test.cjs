@@ -26,6 +26,7 @@ function context() {
     money: (value) => `$${Number(value).toFixed(1)}M`,
     signedMoney: (value) => `${Number(value) < 0 ? '-' : '+'}$${Math.abs(Number(value)).toFixed(1)}M`,
     rowLabel: (value) => String(value || ''),
+    rosterRows: (dash) => dash?.players || [],
     FREE_AGENCY_SIGNING_KINDS: new Set(['free_agent_signing']),
     playerHeadshotMarkup: (row) => (row.headshot_url ? `<span class="player-headshot-frame"><img src="${row.headshot_url}"></span>` : ''),
     compactRatingBar: (value) => `<span class="player-rating-bar">${value}</span>`,
@@ -34,8 +35,9 @@ function context() {
   vm.createContext(ctx);
   const names = ['shortDate', 'offseasonStopTimeline', 'offseasonItemStatus', 'offseasonItemMoney', 'offseasonItemActions',
     'offseasonChecklistTable', 'signingDayRecap', 'offseasonChecklistPanel', 'offerSheetStillOpen', 'offerSheetStatusWords',
-    'offerSheetDecisionMarkup', 'shortSeasonLabel', 'optionDecisionWords', 'optionDecisionWho', 'optionDecisionsMarkup', 'offseasonPlayerCell', 'statusMarkMarkup', 'contractLabel'];
-  vm.runInContext(`${extract('OFFSEASON_STOPS', 'const')}\n${extract('OFFSEASON_ITEM_LABELS', 'const')}\n${extract('OPTION_ITEM_KINDS', 'const')}\n${extract('OFFSEASON_COLUMNS', 'const')}\n${extract('STATUS_MARK_TONES', 'const')}\n${names.map((n) => extract(n)).join('\n')}
+    'offerSheetDecisionMarkup', 'shortSeasonLabel', 'optionDecisionWords', 'optionDecisionWho', 'optionDecisionsMarkup', 'offseasonPlayerCell', 'statusMarkMarkup', 'contractLabel', 'offseasonCurrentDeal',
+    'offseasonRosterRow', 'optionTermsText', 'contractOptionFor', 'contractOptionMeaning', 'contractSpan', 'contractSpanMarkup'];
+  vm.runInContext(`${extract('OFFSEASON_STOPS', 'const')}\n${extract('OFFSEASON_ITEM_LABELS', 'const')}\n${extract('OPTION_ITEM_KINDS', 'const')}\n${extract('offseasonColumns', 'const')}\n${extract('STATUS_MARK_TONES', 'const')}\n${extract('CONTRACT_OPTION_KINDS', 'const')}\n${names.map((n) => extract(n)).join('\n')}
 this.offseasonChecklistPanel = offseasonChecklistPanel; this.shortDate = shortDate;`, ctx);
   return ctx;
 }
@@ -162,4 +164,19 @@ test('option decisions card: who decides, the decision, why, and your buttons', 
   assert.match(html, /Big Star[\s\S]*LAL[\s\S]*Opted in/);
   assert.match(html, /<h4>Around the league<\/h4>/);
   assert.equal((html.match(/data-player-id="a">Keep him/g) || []).length, 1, 'the option is not repeated in the main table');
+});
+
+// The deal he is on counts signed seasons only; the option years after it are named (user, 2026-12-06: a rookie's
+// option years read as a signed three-year deal).
+test('your option shows the deal he is on now and names the option years after it', () => {
+  const ctx = context();
+  ctx.state.home.save.season = '2026-27';
+  ctx.state.data.dashboard = {players: [{id: 'a', salary_by_year: {'2026-27': 2.8, '2027-28': 5, '2028-29': 6.4},
+    option_by_year: {'2027-28': 'rookie_option', '2028-29': 'rookie_option'}}]};
+  const html = ctx.offseasonChecklistPanel({...room, offseason_checklist: {season: '2026-27', calendar, items: [],
+    option_decisions: {season: '2027-28', league: [], yours: [{player_id: 'a', name: 'Dunn', kind: 'rookie_option', kind_words: 'rookie-scale option', salary_millions: 5, status: 'pending', deadline: '2026-11-02'}]}}});
+  assert.match(html, /\$2\.8M × 1<small class="contract-option-words is-team-option"> \+ 2 team options<\/small><\/span><\/td>\s*<td class="offseason-money">\$5\.0M<small>for 27-28<\/small>/);
+  assert.match(html, /<summary><span class="contract-option-words is-team-option">Team option<\/span><\/summary>/);
+  assert.match(html, /Decline: his contract ends after 26-27 and he becomes an unrestricted free agent\./);
+  assert.match(html, /28-29 \(\$6\.4M\) is another team option, decided a year from now\./);
 });

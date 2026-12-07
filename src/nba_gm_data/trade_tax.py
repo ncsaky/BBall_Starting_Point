@@ -72,9 +72,16 @@ YOUNG_PIECE_AGE = 25.5
 YOUNG_STARTER_MINUTES = 24.0
 
 
+_TX = None
+
+
 def _tx():
-    from . import transactions
-    return transactions
+    # The module once loaded (SPEED-1202: an import statement here ran several hundred thousand times a month).
+    global _TX
+    if _TX is None:
+        from . import transactions
+        _TX = transactions
+    return _TX
 
 
 def season_label(start_year: int) -> str:
@@ -236,8 +243,7 @@ def saving_words(result: dict[str, Any]) -> str:
     """'to cut its luxury tax by about $X' or, when the deal gets the team under the line, the tax and the payout."""
     pool, tax_only = float(result.get("pool") or 0.0), float(result.get("tax_only") or 0.0)
     if pool > 0:
-        return (f"to get under the luxury tax line (about ${tax_only / 1e6:.1f}M of tax saved, plus its share of the "
-                f"tax payout to teams under the line, about ${pool / 1e6:.1f}M)")
+        return f"to get under the luxury tax line (about ${(tax_only + pool) / 1e6:.1f}M saved)"
     return f"to cut its luxury tax by about ${float(result.get('saved') or 0.0) / 1e6:.1f}M"
 
 
@@ -368,6 +374,105 @@ def young_piece_outgoing(canonical: dict[str, Any], team_id: str, outgoing: list
 # exception for these teams is a player the front office has itself marked to move (the plan's retool candidate).
 CONTENDER_CORE_TOP = 3
 
+# CONTENDERS-AND-COACHES-1205 (user, 2026-12-05: "teams believing they have a chance at the current championship would
+# be kind of unlikely to get rid of them mid-season (might do it in the offseason)"). The first season of the Knicks
+# playtest had 46-4 Oklahoma City trade Isaiah Hartenstein, 30-19 Boston trade Paul George and 29-22 Cleveland trade
+# James Harden, each mainly for $16-34M of tax savings (worth +27 to +34), and Minnesota and Indiana shop Jaden
+# McDaniels and Ivica Zubac "over the tax line". None of them was in his team's top three, and Indiana and Minnesota
+# were labelled "exiting" by the projected window although winning. So from opening night to the deadline a team in
+# this season's race is much slower to sell its rotation regulars. The user asked for fewer of these deals, not none
+# ("making it a hard rule would be unrealistic": real contenders do now and then dump a rotation player for tax), so
+# when one leaves only RACE_TAX_SHARE of the tax saved counts (RACE_TAX_SHARE_AVERSE for an owner known to hate the
+# tax): a deal has to be close to fair on basketball value. Timeline and roster-shape reasons do not put him on the
+# shopping list, and the tax does only for a tax-averse owner (trade_ownership.move_reasons). The summer is
+# unchanged. "In the race": after RACE_RECORD_GAMES, the record decides (a top-six place in the conference, a
+# RACE_WIN_PCT pace, or a play-in place at .500 or better); before that, the window label ("peak" or "entering", which
+# includes the teams in the middle of the picture).
+RACE_RECORD_GAMES = 10
+RACE_TOP_SEED = 6
+RACE_WIN_PCT = 0.55
+RACE_PLAY_IN_SEED = 8
+RACE_TAX_SHARE = 0.3
+RACE_TAX_SHARE_AVERSE = 0.5
+RACE_REGULARS = 7              # the team's seven best players by on-court value ...
+RACE_REGULAR_MINUTES = 12.0    # ... among those in its rotation (role minutes; an injured player keeps his usual role)
+
+
+def _season_day(canonical: dict[str, Any]):
+    from datetime import date
+    try:
+        day = date.fromisoformat(str((canonical.get("meta") or {}).get("current_date") or "")[:10])
+    except ValueError:
+        return None
+    start = day.year if day.month >= 7 else day.year - 1
+    return day if date(start, 10, 1) <= day <= date(start + 1, 4, 20) else None
+
+
+def _race_table(canonical: dict[str, Any]) -> dict[str, bool]:
+    """team id -> in this season's race (memoized per league state); empty outside the season."""
+    records = canonical.get("save_team_records") or {}
+    day = _season_day(canonical)
+    memo = canonical.get("_race_memo")
+    key = (str(day), id(records), id(canonical.get("team_strategic_states")))
+    if memo and memo.get("key") == key:
+        return memo["table"]
+    table: dict[str, bool] = {}
+    if day is not None:
+        conference = {t["id"]: t.get("conference") for t in canonical.get("teams", []) if t.get("id")}
+        pace = {}
+        for team_id in conference:
+            record = records.get(team_id) or {}
+            wins, losses = int(record.get("wins") or 0), int(record.get("losses") or 0)
+            pace[team_id] = (wins / (wins + losses) if wins + losses else 0.5, wins + losses)
+        seeds = {}
+        for conf in set(conference.values()):
+            ranked = sorted((tid for tid, c in conference.items() if c == conf), key=lambda tid: (-pace[tid][0], tid))
+            seeds.update({tid: index + 1 for index, tid in enumerate(ranked)})
+        for team_id in conference:
+            pct, games = pace[team_id]
+            if games >= RACE_RECORD_GAMES:
+                table[team_id] = (seeds[team_id] <= RACE_TOP_SEED or pct >= RACE_WIN_PCT
+                                  or (seeds[team_id] <= RACE_PLAY_IN_SEED and pct >= 0.5))
+            else:
+                table[team_id] = _state(canonical, team_id).get("window_phase") in {"peak", "entering"}
+    canonical["_race_memo"] = {"key": key, "table": table}
+    return table
+
+
+def in_the_race(canonical: dict[str, Any], team_id: str) -> bool:
+    """The team is in this season's race, between October 1 and the end of the regular season."""
+    return bool(_race_table(canonical).get(team_id))
+
+
+def race_regular(canonical: dict[str, Any], team_id: str, player: dict[str, Any] | None) -> bool:
+    """A rotation regular of a team in this season's race: one of its RACE_REGULARS best players by on-court value
+    among those playing RACE_REGULAR_MINUTES or more."""
+    if not player or player.get("team_id") != team_id or not in_the_race(canonical, team_id):
+        return False
+    if team_id in set(canonical.get("_human_team_ids") or []):
+        return False
+    return player.get("id") in _race_regulars(canonical, team_id)
+
+
+def _race_regulars(canonical: dict[str, Any], team_id: str) -> set[str]:
+    memo = canonical.get("_race_memo") or {}
+    regulars = memo.setdefault("regulars", {})
+    if team_id not in regulars:
+        tx = _tx()
+        by_id = {p.get("id"): p for p in canonical.get("players", []) if p.get("team_id") == team_id}
+        playing = [pid for _, pid in _depth_chart(canonical, team_id)
+                   if float(tx.trade_value_role_minutes(by_id.get(pid)) or 0.0) >= RACE_REGULAR_MINUTES]
+        regulars[team_id] = set(playing[:RACE_REGULARS])
+    return regulars[team_id]
+
+
+def race_regular_outgoing(canonical: dict[str, Any], team_id: str, outgoing: list[dict[str, Any]]) -> bool:
+    leaving = {a.get("id") for a in outgoing if a.get("kind") == "player"}
+    if not leaving or not in_the_race(canonical, team_id):
+        return False
+    by_id = {p.get("id"): p for p in canonical.get("players", []) if p.get("id") in leaving}
+    return any(race_regular(canonical, team_id, by_id.get(pid)) for pid in leaving)
+
 
 def contender_core_outgoing(canonical: dict[str, Any], team_id: str, outgoing: list[dict[str, Any]]) -> bool:
     """The team is a contender, or fresh off a playoff run, and sends out one of its CONTENDER_CORE_TOP best players
@@ -398,6 +503,8 @@ def tax_value(canonical: dict[str, Any], team_id: str, incoming: list[dict[str, 
     if value > 0 and (young_piece_outgoing(canonical, team_id, outgoing)
                       or contender_core_outgoing(canonical, team_id, outgoing)):
         return 0.0
+    if value > 0 and race_regular_outgoing(canonical, team_id, outgoing):
+        value *= RACE_TAX_SHARE_AVERSE if owner_tax_averse(canonical, team_id) else RACE_TAX_SHARE
     return round(value, 3)
 
 
@@ -408,12 +515,7 @@ def tax_note(canonical: dict[str, Any], team_id: str, incoming: list[dict[str, A
     result = tax_saved(canonical, team_id, incoming, outgoing)
     saved, pool = result["saved"], result["pool"]
     verb = "saves" if saved > 0 else "adds"
-    payout = ""
-    if pool > 0:
-        payout = f", including its share of the tax payout for ending under the line (about ${pool / 1e6:.1f}M)"
-    elif pool < 0:
-        payout = f", including the tax payout it gives up by ending over the line (about ${-pool / 1e6:.1f}M)"
-    return f" Luxury tax: the deal {verb} about ${abs(saved) / 1e6:.1f}M{payout} (value {value:+.1f})."
+    return f" Luxury tax: the deal {verb} about ${abs(saved) / 1e6:.1f}M (value {value:+.1f})."
 
 
 # ------------------------------------------------------------------------------------- absorbed salary (step 4)
@@ -516,6 +618,12 @@ def dead_money(canonical: dict[str, Any], team_id: str, incoming: list[dict[str,
 
 OWNER_FACTOR_TAX_AVERSE = 1.25  # "works hard to stay under the luxury tax"
 OWNER_FACTOR_SPENDS_TAX = 0.8   # "will pay the luxury tax to win"
+
+
+def owner_tax_averse(canonical: dict[str, Any], team_id: str) -> bool:
+    """The front office "works hard to stay under the luxury tax" (a visible money preference)."""
+    from .front_office import has_bias, office
+    return has_bias(office(canonical, team_id), "tax_averse")
 
 
 def owner_money_factor(canonical: dict[str, Any], team_id: str) -> float:

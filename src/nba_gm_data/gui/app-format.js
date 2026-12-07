@@ -79,6 +79,20 @@ function signedNumber(value, digits = 1) {
   return `${num >= 0 ? "+" : ""}${num.toFixed(digits)}`;
 }
 
+// PLAYERS-AS-PEOPLE slice 6: how players see a team as a place to play (team_place.summary): the word, and on hover
+// the three parts that make it and the latest thing that moved it.
+function teamPlaceTitle(place) {
+  if (!place) return "";
+  const parts = `Winning ${signedNumber(place.winning)} · Young players' growth ${signedNumber(place.development)} · How it treats players ${signedNumber(place.conduct)}`;
+  const latest = (place.recent || [])[0];
+  return `How players see the team as a place to play (${place.value} of 100; free agents, agents and its own players read it). ${parts}.${latest ? ` Latest: ${latest.why} (${signedNumber(latest.delta)}).` : ""}`;
+}
+
+function teamPlaceTone(place) {
+  const word = place?.word || "";
+  return word === "Players' choice" || word === "Good" ? "good" : word === "Wary" || word === "Avoided" ? "over" : "";
+}
+
 function clampNumber(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }

@@ -110,7 +110,6 @@ const state = {
 
 const els = {};
 const LAST_SAVE_KEY = "nbaGmLastSave";
-const TUTORIAL_COMPLETED_KEY = "nbaGmFirstRunTutorialCompleted";
 const DASHBOARD_EXPERIENCE_KEY = "nbaGmDashboardExperience";
 const MULTIPLAYER_SESSION_KEY = "nbaGmMultiplayerSession";
 const BOARD_THEME_KEY = "nbaGmBoardTheme";
@@ -176,6 +175,7 @@ const MULTIPLAYER_MUTATIONS = new Set([
   "resolve_staff_retention",
   "set_rotation_minutes",
   "set_player_rest",
+  "set_rest_override",
   "set_starting_five",
   "set_team_wants",
   "acknowledge_team_wants",
@@ -186,7 +186,7 @@ const MULTIPLAYER_MUTATIONS = new Set([
   "waive_player",
 ]);
 const DEVELOPMENT_LINE_LIMIT = 9;
-const MULTIPLAYER_LOCAL_ACTIONS = new Set(["teams", "list_saves", "create_save", "runtime_status", "diagnostic_runtime", "export_save", "restore_save", "recover_save"]);
+const MULTIPLAYER_LOCAL_ACTIONS = new Set(["teams", "list_saves", "create_save", "runtime_status", "diagnostic_runtime", "export_save", "restore_save", "recover_save", "problem_report"]);
 const TEAM_BRAND_COLORS = {
   ATL: ["#E03A3E", "#C1D32F"], BKN: ["#FFFFFF", "#6B7075"], BOS: ["#007A33", "#BA9653"],
   CHA: ["#1D1160", "#00788C"], CHI: ["#CE1141", "#000000"], CLE: ["#860038", "#FDBB30"],
@@ -211,6 +211,9 @@ document.addEventListener("DOMContentLoaded", () => {
     "startupSaveMessage",
     "startupExportSave",
     "startupRecoverSave",
+    "startupVersions",
+    "startupVersionSelect",
+    "startupRestoreVersion",
     "startupRestoreSave",
     "startupRestoreName",
     "startupRestoreFile",
@@ -274,6 +277,8 @@ function gameCommands() {
     {label:"Free agents", keys:"g a", run:navigate("freeagents"), available:() => ready() && dashboardPhaseKind() !== "fantasy_draft"},
     {label:"Standings", keys:"g l", run:openStandingsModal, available:() => ready() && Boolean(state.data.dashboardStandings)},
     {label:"Settings", keys:"g ,", run:openSettingsModal, available:ready},
+    {label:"Welcome slideshow", run:() => openWelcome().catch(error => showToast(error.message || "Could not open the Welcome.", true)), available:ready},
+    {label:"Quick tour", run:() => { closeAllModals(); startGameTutorial(true); }, available:ready},
     {label:"Year-end recap", run:() => openLatestSeasonSlideshow("recap"), available:() => ready() && seasonSlideshowsAvailable().some(row => row.kind === "recap")},
     {label:"Preseason outlook", run:() => openLatestSeasonSlideshow("outlook"), available:() => ready() && seasonSlideshowsAvailable().some(row => row.kind === "outlook")},
     {label:dashboardPhaseKind() === "playoffs" ? "One game per series" : "Next event / one pick", keys:"s e", run:click('[data-advance="next-event"], [data-advance="next-game"], #fantasySimOne, #draftSimCurrent, #faAdvanceDay, #reSignAdvanceDay'), available:available('[data-advance="next-event"], [data-advance="next-game"], #fantasySimOne, #draftSimCurrent, #faAdvanceDay, #reSignAdvanceDay')},
@@ -400,12 +405,14 @@ function wireEvents() {
       document.querySelectorAll(`[data-ui-look="glass"]`).forEach(other => other.setAttribute("aria-pressed", String(other.dataset.uiLookChoice === uiLook("glass"))));
     }
   });
-  // Settings > Season slideshows (delegated, so a re-rendered Settings window keeps working).
+  // Season slideshows list (sidebar > Slideshows; delegated, so a re-rendered window keeps working).
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.("[data-season-slideshow]");
     if (!button) return;
     state.modal = null;
     renderModal();
+    if (window.SeasonSlideshow?.isOpen()) window.SeasonSlideshow.close();   // opened from the sidebar over another slideshow
+    if (button.dataset.seasonSlideshow === "welcome") { openWelcome().catch((error) => showToast(error.message || "Could not open the Welcome.", true)); return; }
     openSeasonSlideshow(button.dataset.seasonSlideshow, button.dataset.season).catch((error) => showToast(error.message || "Could not open the slideshow.", true));
   });
   document.addEventListener("click", blockGameTutorialBackgroundEvent, true);
@@ -417,7 +424,10 @@ function wireEvents() {
   els.startupRefreshSaves.addEventListener("click", () => loadSaves().catch(showStartupSaveError));
   els.startupExportSave.addEventListener("click", exportStartupSave);
   document.getElementById("startupReportIssue")?.addEventListener("click", openIssueReport);
+  document.getElementById("startupPhotoCredits")?.addEventListener("click", () => openPhotoCreditsModal());
   els.startupRecoverSave.addEventListener("click", recoverStartupSave);
+  els.startupRestoreVersion.addEventListener("click", restoreStartupVersion);
+  els.startupVersionSelect.addEventListener("change", updateStartupSaveControls);
   els.startupRestoreSave.addEventListener("click", () => {
     if (!els.startupRestoreName.value.trim()) {
       setStartupSaveMessage("Enter a new save name for the restored backup.", true);
@@ -614,11 +624,18 @@ async function action(name, payload = {}, options = {}) {
     revealRequiredClipboardDecision();
     throw new Error("Resolve the required clipboard decision before advancing.");
   }
-  state.busyDepth += 1;
-  setBusy(true);
+  // quiet: the real-time clock's own calls leave the page as it is (nothing greyed out, so a field keeps its focus).
+  // Only a request that changes the save counts as work (smooth.js): looking things up leaves every button alone, and
+  // save-changing requests run one at a time, the pressed button showing its own mark while it waits or works.
+  const working = !options.quiet && Boolean(globalThis.Smooth?.changesSave(name));
+  if (working) { state.busyDepth += 1; setBusy(true); }
   const feedbackStarted = Date.now();
   let feedbackSucceeded = false;
+  let release = null;
+  // The revision this request was built against: one that waited behind another is checked against the OLD revision.
+  const askedRevision = state.multiplayer.league?.revision;
   try {
+    if (working) release = await globalThis.Smooth.enter(name, options);
     if (
       state.multiplayer.session &&
       state.multiplayer.league?.status === "active" &&
@@ -628,7 +645,7 @@ async function action(name, payload = {}, options = {}) {
       const response = await multiplayerRequest("game_action", {
         game_action: name,
         action_payload: payload,
-        expected_revision: mutation ? state.multiplayer.league.revision : undefined,
+        expected_revision: mutation ? askedRevision : undefined,
         idempotency_key: mutation ? newIdempotencyKey(name) : undefined,
       });
       if (mutation && Number.isFinite(Number(response.revision))) {
@@ -655,8 +672,9 @@ async function action(name, payload = {}, options = {}) {
     return data.result;
   } finally {
     globalThis.GameFeedback?.recordAction(name, Date.now() - feedbackStarted, feedbackSucceeded);
-    state.busyDepth = Math.max(0, state.busyDepth - 1);
-    setBusy(state.busyDepth > 0 || state.hydrating);
+    release?.();
+    globalThis.Smooth?.finished(name);
+    if (working) { state.busyDepth = Math.max(0, state.busyDepth - 1); setBusy(state.busyDepth > 0 || state.hydrating); }
   }
 }
 
@@ -722,7 +740,8 @@ function selectStartupTeam(value, { behavior = "smooth", focus = false } = {}) {
   const valid = value === "random" || state.teams.some((team) => team.abbrev === value);
   const selected = valid ? value : "random";
   els.teamSelect.value = selected;
-  window.StartupVideoBackdrop?.selectTeam(selected);
+  window.StartupBackdrop?.selectTeam(selected);
+  window.TeamPreview?.show(selected);
   const team = state.teams.find((row) => row.abbrev === selected);
   const label = team ? `${team.abbrev} · ${team.name || team.abbrev}` : "Random team";
   els.startupTeamSelectedName.textContent = label;
@@ -796,6 +815,7 @@ function updateStartupSaveControls() {
   els.startupLoadSave.disabled = busy || !healthy;
   els.startupExportSave.disabled = busy || !healthy;
   els.startupRecoverSave.disabled = busy || !save?.recovery_available;
+  renderStartupVersions(save, busy);
   els.startupSaveHealth.textContent = save && !healthy
     ? `${save.error || "This save could not be read."} ${save.recovery_available ? "Use Recover Previous to restore its last complete backup, or restore an exported backup below." : "Restore an exported backup below. Keep the existing save files for troubleshooting."}`
     : save?.recovery_available ? "Previous complete backup available." : "";
@@ -894,6 +914,46 @@ async function restoreStartupSave() {
   }
 }
 
+function versionLabel(version) {
+  const when = new Date(version.saved_at);
+  const stamp = Number.isNaN(when.getTime()) ? version.saved_at : when.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return `${version.game_date ? `Game date ${version.game_date}` : "Earlier version"} · kept ${stamp}`;
+}
+
+// "Restore an earlier version": the last few automatic backups of the selected save, newest first.
+function renderStartupVersions(save, busy) {
+  const versions = save?.versions || [];
+  const select = els.startupVersionSelect;
+  const keepValue = select.value;
+  els.startupVersions.hidden = !versions.length;
+  select.replaceChildren(...versions.map(version => {
+    const option = document.createElement("option");
+    option.value = version.id;
+    option.textContent = versionLabel(version);
+    return option;
+  }));
+  if (versions.some(version => version.id === keepValue)) select.value = keepValue;
+  els.startupRestoreVersion.disabled = busy || !versions.length;
+}
+
+async function restoreStartupVersion() {
+  const save = selectedStartupSave();
+  const versionId = els.startupVersionSelect.value;
+  const version = save?.versions?.find(item => item.id === versionId);
+  if (!version) return;
+  if (!await askConfirm(`Go back to ${versionLabel(version)}? Progress after that point is rolled back. Your current progress is kept as the "previous" backup, so you can undo this with Recover Previous.`)) return;
+  try {
+    setStartupSaveMessage("Restoring that version…");
+    const result = await action("recover_save", { save_path: save.path, version: versionId });
+    await loadSaves();
+    els.startupSaveSelect.value = result.save_path;
+    updateStartupSaveControls();
+    setStartupSaveMessage("Earlier version restored. Select Enter Save to continue.");
+  } catch (error) {
+    showStartupSaveError(error);
+  }
+}
+
 async function recoverStartupSave() {
   const save = selectedStartupSave();
   if (!save?.recovery_available) return;
@@ -934,6 +994,7 @@ async function createSave() {
   }
   state.currentSave = result.save_path;
   localStorage.setItem(LAST_SAVE_KEY, state.currentSave);
+  guideMarkNewSave(state.currentSave);   // its Welcome opens by itself, once
   state.view = "dashboard";
   state.dashboardTeam = "";
   els.saveName.value = "";
@@ -1131,7 +1192,8 @@ async function refreshHome() {
     render();
     maybeCelebrateChampion();
     maybeOpenSeasonSlideshow();
-    queueFirstRunTutorial();
+    queueOnboarding();
+    globalThis.LotteryEvent?.maybeOpen();   // LOTTERY-EVENT: a lottery still waiting opens when the save loads
     if(typeof maybeShowWantReminder==='function')maybeShowWantReminder();
   }
 }

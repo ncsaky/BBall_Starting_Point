@@ -26,6 +26,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import trade_value_scale as tvs
+
 COUNTER_GAP = 20.0          # the short side may be at most this far below its price (about one second-round pick)
 # A counter may leave the asking side at most this far above its price: about one second-round pick, the smallest
 # piece real teams ask for (a future second is worth about 12-20 to a team here), and among the asks that close
@@ -59,6 +61,14 @@ def _tx():
 def _tt():
     from . import trade_targets
     return trade_targets
+
+
+def evaluation_scale(evaluation: dict[str, Any] | None) -> float:
+    """The deal scale this side's evaluation carries (or, for a quick-priced near miss, the pairing's scale that
+    trade_targets.near_miss_candidate recorded). 1 for a deal of ordinary players."""
+    # TRADE-VALUE-SCALE: margins in points grow by how much the star premium raised the deal's dearest player (trade_value_scale).
+    evaluation = evaluation or {}
+    return tvs.evaluation_scale(evaluation)
 
 
 def _key(asset: dict[str, Any]) -> tuple[str, str]:
@@ -228,11 +238,13 @@ def choose_counters(canonical: dict[str, Any], asking_id: str, giving_id: str, a
                     giving_out: list[dict[str, Any]], config: dict[str, Any], *, giving_is_ai: bool = True,
                     fixed: set[tuple[str, str]] = frozenset(), prefer_player_back: bool = False,
                     keep: int = FULL_CHECKS_PER_COUNTER, kinds: set[str] | None = None,
-                    overshoot: float = COUNTER_OVERSHOOT) -> list[dict[str, Any]]:
+                    overshoot: float = COUNTER_OVERSHOOT, scale: float = 1.0) -> list[dict[str, Any]]:
     """The asking side's counters, best first: its first tier with any option that brings it to its price (by the
     quick price both sides use in the search) without passing it by more than COUNTER_OVERSHOOT; within a tier the
     option closest to its price. For an AI giving side the option must also stay inside the bounded AI negotiation
-    (the giving side at most 9 short, the two nets summing to at least -2), which its full check then confirms."""
+    (the giving side at most 9 short, the two nets summing to at least -2), which its full check then confirms.
+
+    ``scale``: the size of the deal being countered (``evaluation_scale``); the three margins grow with it."""
     options = counter_options(canonical, asking_id, giving_id, asking_out, giving_out, fixed=fixed,
                               prefer_player_back=prefer_player_back)
     if kinds is not None and "swap_own" in kinds:
@@ -243,10 +255,11 @@ def choose_counters(canonical: dict[str, Any], asking_id: str, giving_id: str, a
         if kind not in scored or (kinds is not None and kind not in kinds):
             continue
         ask_net = _net(canonical, asking_id, new_give_out, new_ask_out, config)
-        if ask_net < 0.0 or ask_net > overshoot:
+        if ask_net < 0.0 or ask_net > overshoot * scale:
             continue
         give_net = _net(canonical, giving_id, new_ask_out, new_give_out, config) if giving_is_ai else 0.0
-        if giving_is_ai and (give_net < AI_NEGOTIATION_FLOOR or give_net + ask_net < AI_NEGOTIATION_SUM):
+        if giving_is_ai and (give_net < AI_NEGOTIATION_FLOOR * scale
+                             or give_net + ask_net < AI_NEGOTIATION_SUM * scale):
             continue
         scored[kind].append((ask_net, index, {"kind": kind, "asking_out": new_ask_out, "giving_out": new_give_out,
                                               "target_label": label, "asking_net": round(ask_net, 2),
@@ -336,7 +349,7 @@ def short_side(candidate: dict[str, Any], human: set[str]) -> tuple[str, str, di
         return None
     short = refused[0]
     gap = float(short.get("net_value") or 0.0) - float(short.get("acceptance_threshold") or 0.0)
-    if gap < -COUNTER_GAP:
+    if gap < -COUNTER_GAP * evaluation_scale(short):
         return None
     return short["perspective_team_id"], accepted[0]["perspective_team_id"], short
 
@@ -355,7 +368,7 @@ def disagreement(candidate: dict[str, Any], human: set[str]) -> float:
         if e.get("perspective_team_id") in human or e.get("accepted"):
             continue
         short = float(e.get("acceptance_threshold") or 0.0) - float(e.get("net_value") or 0.0)
-        total += short if short > 0 else RULE_GAP
+        total += short if short > 0 else RULE_GAP * evaluation_scale(e)
     return total
 
 
@@ -370,22 +383,23 @@ def _offer(canonical, candidate) -> dict[str, Any]:
             "to_assets": [_words(canonical, a) for a in to_assets], "nets_over_price": nets}
 
 
-def _options_for(canonical, asking_id, giving_id, asking_out, giving_out, config, decision, fixed, giving_is_ai=True):
+def _options_for(canonical, asking_id, giving_id, asking_out, giving_out, config, decision, fixed, giving_is_ai=True,
+                 scale=1.0):
     if decision == "reject_pick_investment":
         # Too much draft capital for this player: the buyer first offers a player of its own in place of the pick
         # ("Merrill instead of the second"), then asks to keep the pick (taking less is never a gouge, so only the
         # other side's bound applies).
         swaps = choose_counters(canonical, asking_id, giving_id, asking_out, giving_out, config, fixed=fixed,
-                                kinds={"swap_own"}, overshoot=1e9, keep=2, giving_is_ai=giving_is_ai)
+                                kinds={"swap_own"}, overshoot=1e9, keep=2, giving_is_ai=giving_is_ai, scale=scale)
         keeps = [o for o in choose_counters(canonical, asking_id, giving_id, asking_out, giving_out, config,
                                             fixed=fixed, kinds={"keep_own"}, overshoot=1e9, keep=6,
-                                            giving_is_ai=giving_is_ai)
+                                            giving_is_ai=giving_is_ai, scale=scale)
                  if any(a.get("kind") in {"pick", "pick_swap"} for a in asking_out
                         if _key(a) not in {_key(b) for b in o["asking_out"]})]
         return swaps + keeps
     return choose_counters(canonical, asking_id, giving_id, asking_out, giving_out, config, fixed=fixed,
                            prefer_player_back=decision == "reject_roster_plan", giving_is_ai=giving_is_ai,
-                           keep=FULL_CHECKS_PER_COUNTER + 3)
+                           keep=FULL_CHECKS_PER_COUNTER + 3, scale=scale)
 
 
 def ai_counter(canonical: dict[str, Any], candidate: dict[str, Any], *, seed: int, date: str, config: dict[str, Any],
@@ -415,7 +429,7 @@ def ai_counter(canonical: dict[str, Any], candidate: dict[str, Any], *, seed: in
         _, _, from_assets, to_assets = _flows(current)
         asking_out, giving_out = (from_assets, to_assets) if asking_id == from_id else (to_assets, from_assets)
         options = _options_for(canonical, asking_id, giving_id, asking_out, giving_out, config,
-                               evaluation.get("decision"), fixed)
+                               evaluation.get("decision"), fixed, scale=evaluation_scale(evaluation))
         if diagnostics is not None:
             diagnostics["counter_attempts"] = diagnostics.get("counter_attempts", 0) + 1
         answered, checks = None, 0
@@ -508,7 +522,8 @@ def user_counter(canonical: dict[str, Any], candidate: dict[str, Any], user_team
     seen = {str(c.get("package")) for c in chain} | {package_key(from_assets, to_assets)}
     ceiling = min((float(c["asking_net"]) for c in previous), default=None)
     options = _options_for(canonical, asking_id, giving_id, asking_out, giving_out, config,
-                           evaluation.get("decision"), frozenset(), giving_is_ai=False)
+                           evaluation.get("decision"), frozenset(), giving_is_ai=False,
+                           scale=evaluation_scale(evaluation))
     checks = 0
     for option in options:
         new_from, new_to = ((option["asking_out"], option["giving_out"]) if asking_id == from_id

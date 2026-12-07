@@ -143,8 +143,7 @@ function extensionOfferPreview(candidate, room = {}, draft = {}) {
       season: row.season, inDeal, payroll, current: Number(row.player_salary_millions || 0), salary, after, taxLine,
       roomLine: Number(row.tax_line_millions || taxLine),
       taxRoom: Number(row.tax_space_millions || 0) - salary, hardRoom: Number(row.hard_cap_space_millions || 0) - salary,
-      taxBill, payoutShare: after > taxLine ? 0 : Number(row.payout_share_if_under_millions || 0),
-      lostShare: after > taxLine && payroll <= taxLine ? Number(row.payout_share_if_under_millions || 0) : 0,
+      taxBill,
       repeater: Boolean(rule.repeater), unresolved: Number(row.unresolved_contract_count || 0),
     };
   });
@@ -198,10 +197,8 @@ function extensionCapTableMarkup(preview, candidate) {
   const rows = preview.seasons.map((row) => {
     const tone = row.hardRoom < 0 ? "is-hard" : row.taxBill > 0 ? "is-tax" : "";
     const tax = row.taxBill > 0
-      ? `<span class="is-negative" title="${escapeAttr(`Luxury tax on ${money(row.after)} against a ${money(row.taxLine)} line${row.repeater ? " (repeat taxpayer rates)" : ""}${row.lostShare > 0 ? `; you also give up a ${money(row.lostShare)} payout share` : ""}`)}">Bill ${money(row.taxBill)}</span>`
-      : row.payoutShare > 0
-        ? `<span title="Half of the league's tax is shared equally by the teams under the line; this is your share with today's league payrolls">Share ${money(row.payoutShare)}</span>`
-        : `<span class="fa-muted">—</span>`;
+      ? `<span class="is-negative" title="${escapeAttr(`Luxury tax on ${money(row.after)} against a ${money(row.taxLine)} line${row.repeater ? " (repeat taxpayer rates)" : ""}`)}">Bill ${money(row.taxBill)}</span>`
+      : `<span class="fa-muted">—</span>`;
     return `<tr class="${row.salary ? "has-offer" : ""} ${tone}">
       <th scope="row"${row.unresolved ? ` title="${escapeAttr(`${row.unresolved} roster contracts are not set for this season yet`)}"` : ""}>${escapeHtml(shortSeasonLabel(row.season))}${row.unresolved ? "*" : ""}</th>
       <td>${money(row.payroll)}</td>
@@ -215,12 +212,12 @@ function extensionCapTableMarkup(preview, candidate) {
   }).join("");
   // The game keeps two tax lines: the signing rules measure "tax room" to one, the luxury-tax bill uses another.
   const split = preview.seasons.find((row) => row.taxLine && row.roomLine && Math.abs(row.taxLine - row.roomLine) > 0.05);
-  const splitNote = split ? ` Tax room is measured to the signing rules' line (${money(split.roomLine)} in ${shortSeasonLabel(split.season)}); the tax bill and payout use the luxury-tax line (${money(split.taxLine)}).` : "";
-  const capNote = `The extension starts in ${shortSeasonLabel(start) || "the season after his deal ends"} and must fit under the hard cap in every season; it may go over the tax. * Later seasons count today's contracts only; payout shares use today's league payrolls.${splitNote}`;
+  const splitNote = split ? ` Tax room is measured to the signing rules' line (${money(split.roomLine)} in ${shortSeasonLabel(split.season)}); the tax bill uses the luxury-tax line (${money(split.taxLine)}).` : "";
+  const capNote = `The extension starts in ${shortSeasonLabel(start) || "the season after his deal ends"} and must fit under the hard cap in every season; it may go over the tax. * Later seasons count today's contracts only.${splitNote}`;
   return `<header title="${escapeAttr(capNote)}">Cap Position With This Extension <i class="ext-info" aria-hidden="true">i</i></header>
     <table class="fa-cap-table ext-cap-table" aria-label="Payroll by season with this extension">
       <colgroup><col style="width:10%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:13%"><col style="width:13%"><col style="width:16%"></colgroup>
-      <thead><tr><th scope="col">Season</th><th scope="col" title="Payroll today, including his current contract">Payroll</th><th scope="col" title="His current contract (already in payroll)">His deal</th><th scope="col" title="This extension">Extension</th><th scope="col">After</th><th scope="col" title="Room under the luxury tax after this extension">Tax room</th><th scope="col" title="Room under the hard cap (the second apron) after this extension">Hard-cap room</th><th scope="col" title="Luxury-tax bill if over the line, or your share of the tax payout if under it">Tax / payout</th></tr></thead>
+      <thead><tr><th scope="col">Season</th><th scope="col" title="Payroll today, including his current contract">Payroll</th><th scope="col" title="His current contract (already in payroll)">His deal</th><th scope="col" title="This extension">Extension</th><th scope="col">After</th><th scope="col" title="Room under the luxury tax after this extension">Tax room</th><th scope="col" title="Room under the hard cap (the second apron) after this extension">Hard-cap room</th><th scope="col" title="Luxury-tax bill if over the line">Tax bill</th></tr></thead>
       <tbody>${rows || `<tr><td colspan="8" class="fa-empty">No cap seasons available.</td></tr>`}</tbody>
     </table>
     <p class="fa-muted ext-hint">${escapeHtml(capNote)}</p>`;

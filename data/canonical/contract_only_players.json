@@ -1,0 +1,13 @@
+{
+ "version": "contract_only_players_v1_2026_12_02",
+ "method": "Players the game treats as retired in all but name: under contract and on a roster, but never playing again. The computer teams value them as a contract and a roster spot only (no on-court value in trade value, team strength, planning or contract talks), coaches never play them, the card says why, and they retire once no team holds their contract. One explicit entry per player, each with its reason and decision; there is no general early-retirement rule.",
+ "players": {
+  "player_gsw-kristaps-porzingis": {
+   "name": "Kristaps Porziņģis",
+   "reason": "Out for the whole 2026-27 season with an illness, no timeline for a return",
+   "card_note": "Out indefinitely with an illness (no timeline for a return). Not expected to play again; his team carries his contract.",
+   "evidence": "Official NBA injury report, opening night 2026-10-21 (Not With Team); the user's report 2026-11-23: sick, no timeline for a return, possibly facing retirement (data/canonical/opening_night_injuries_2026_27.json)",
+   "decision": "User, 2026-12-02: \"Basically consider him retired already, just with a contract and not officially retired. His value should be extremely low, basically just a contract and roster spot, nothing else.\""
+  }
+ }
+}

@@ -66,13 +66,13 @@ class ShapeTests(unittest.TestCase):
         self.assertEqual(talks.group_key(first, USER), talks.group_key(second, USER))
         self.assertNotEqual(talks.group_key(first, USER), talks.group_key(offer("o3", subject="u2"), USER))
 
-    def test_three_team_and_salary_offers_keep_the_plain_card(self):
+    def test_offers_without_a_player_or_user_keep_the_plain_card(self):
         multi = offer()
         multi["proposal"]["transfers"] = [{"from_team_id": USER, "to_team_id": AI, "assets": []}]
         salary = offer()
         salary["offer_context"]["kind"] = "absorb_salary_for_picks"
-        self.assertIsNone(talks.talk_kind(multi, USER))
-        self.assertIsNone(talks.talk_kind(salary, USER))
+        self.assertIsNone(talks.talk_kind(multi, USER))  # no player in it (three-team talks: test_trade_talks_2)
+        self.assertIsNone(talks.talk_kind(salary, USER))  # a two-team offer of another kind
         self.assertIsNone(talks.talk_kind(offer(), None))
 
     def test_profile_words(self):
@@ -102,6 +102,7 @@ class MoveTests(unittest.TestCase):
         row = offer_row or offer()
         row["talk"] = talk
         with patch.object(talks, "asks_allowed", return_value=asks), \
+             patch.object(talks, "_holds", return_value=False), patch.object(talks, "_walks_out", return_value=False), \
              patch.object(talks, "ladder", side_effect=lambda a, o, t, p, u, steps: deepcopy(
                  packages if steps >= len(packages) else ([packages[-1]] if steps == 1 else packages[:steps]))):
             for move, extra in moves:
@@ -116,8 +117,10 @@ class MoveTests(unittest.TestCase):
         self.assertEqual(talk["chosen"], "u2")
         self.assertEqual(talks.current_package(talk)["to_assets"][0]["id"], "best")
         self.assertTrue(talk["final"])
-        self.assertEqual(talks.moves(talk), ["accept", "not_available", "walk_away"])
+        # Asking again after its last offer is pressing (TRADE-TALKS-2): still offered, never more value.
+        self.assertEqual(talks.moves(talk), ["accept", "ask_more", "not_available", "walk_away", "not_now", "make_offer"])
         self.assertEqual(talk["thread"][-1]["text"], "That's our best offer.")
+        self.assertEqual(talk["presses"], 1)
         self.assertIn("What would you give for Bo Guard?", [line["text"] for line in talk["thread"]])
 
     def test_best_offer_skips_ahead_and_is_final(self):
@@ -125,7 +128,6 @@ class MoveTests(unittest.TestCase):
         _, talk = self.run_moves(opener(), [("best_offer", {})], ladder)
         self.assertEqual(talks.current_package(talk)["to_assets"][0]["id"], "best")
         self.assertTrue(talk["final"])
-        self.assertNotIn("ask_more", talks.moves(talk))
         self.assertEqual(talk["thread"][-2]["text"], "Just send your best offer.")
 
     def test_an_impatient_office_sends_its_best_at_once_with_a_date(self):
@@ -170,6 +172,28 @@ class MoveTests(unittest.TestCase):
             self.run_moves(opener(), [("ask_about", {"player_id": "nobody"})], ladder)
 
 
+class TwoWaysOutTests(unittest.TestCase):
+    """Walking away ends these talks only; "not interested" also makes the team stop offering that player."""
+
+    LADDER = [package(5.0, 1.0, "first"), package(3.0, 2.0, "best")]
+    run_moves = MoveTests.run_moves
+
+    def test_not_interested_is_remembered_and_walking_away_is_not(self):
+        asked = ("ask_about", {"player_id": "a1"})
+        walked, talk = self.run_moves(opener("sell", ("a1",)), [asked, ("walk_away", {})], self.LADDER)
+        declined, other = self.run_moves(opener("sell", ("a1",)), [asked, ("not_available", {})], self.LADDER)
+        self.assertEqual((talk["outcome"], other["outcome"]), ("walked_away", "not_available"))
+        self.assertFalse(talks.not_available(walked, AI, "u1", "2027-01-21"))
+        self.assertTrue(talks.not_available(declined, AI, "u1", "2027-01-21"))
+        self.assertFalse(talks.not_available(declined, AI, "u1", "2027-06-01"))  # for a while, not for good
+
+    def test_a_three_team_deal_has_only_one_way_out_once_priced(self):
+        talk = {**opener("sell", ("u1",)), "kind": "multi", "stage": "offer"}
+        self.assertNotIn("not_available", talks.moves(talk))
+        self.assertIn("walk_away", talks.moves(talk))
+        self.assertIn("not_available", talks.moves({**talk, "stage": "opener"}))
+
+
 class InboxMemoryTests(unittest.TestCase):
     def test_a_remembered_player_keeps_that_teams_new_offers_out_of_the_inbox(self):
         save = {"meta": {"user_team_id": USER}}
@@ -181,6 +205,64 @@ class InboxMemoryTests(unittest.TestCase):
             queue_user_trade_offers(save, [offer("much_later")], "2027-04-01")  # the memory has lapsed
         self.assertEqual([o["proposal"]["id"] for o in save["user_trade_offers"]], ["other_player", "much_later"])
         self.assertEqual(save["trade_market"]["not_available"], {})
+
+    def refuse(self, kind="buy"):
+        """You walk away from a price worth 4 to you; the save remembers it."""
+        save = {"meta": {"user_team_id": USER}}
+        row = offer(kind=kind)
+        row["talk"] = {**opener(kind, ("u1",) if kind == "buy" else ("a1",)), "subject_id": "u1" if kind == "buy" else "a1",
+                       "stage": "offer", "ladder": [package(3.0, 4.0, "best")], "final": True}
+        talks.act(active(), save, row, "walk_away", {}, USER, "2027-01-20")
+        return save
+
+    def queue(self, save, day, best, *, kind="buy", built=True, **extra):
+        """A new offer from that team on ``day`` when its best package for him is worth ``best`` to you."""
+        found = {"candidates": [{"n": best}]}
+        calls = []
+        tx = talks._tx()
+        with patch("nba_gm_data.save.add_news"), \
+             patch("nba_gm_data.save.human_controlled_team_ids", return_value=[USER]), \
+             patch.object(tx, "find_trade_for_assets", side_effect=lambda *a, **k: calls.append(1) or found), \
+             patch.object(talks, "fresh_candidate", side_effect=ValueError), \
+             patch.object(talks, "_accepted_by_partner", return_value=True), \
+             patch.object(talks, "_package", side_effect=lambda c, *_: package(2.0, c.get("n", 0.0), "p")):
+            queue_user_trade_offers(save, [offer(f"new-{day}", kind=kind, **extra)], day, active_fn=active if built else None)
+        return [o["proposal"]["id"] for o in save["user_trade_offers"]], len(calls)
+
+    def test_a_refused_price_comes_back_only_when_clearly_better(self):
+        for kind in ("buy", "sell"):
+            save = self.refuse(kind)
+            self.assertEqual(self.queue(save, "2027-01-25", 50.0, kind=kind), ([], 0))   # too soon to ask again
+            self.assertEqual(self.queue(save, "2027-02-10", 4.0, kind=kind), ([], 1))    # the same price: dropped
+            self.assertEqual(self.queue(save, "2027-02-12", 50.0, kind=kind), ([], 0))   # worked out two days ago
+            self.assertEqual(self.queue(save, "2027-03-01", 4.0 + talks.BETTER_BY, kind=kind), (["new-2027-03-01"], 1))
+            self.assertEqual(save["user_trade_offers"][0]["offer_context"]["beats_refused"], 4.0 + talks.BETTER_BY)
+
+    def test_a_refused_price_is_about_that_player_and_team_only(self):
+        save = self.refuse()
+        self.assertEqual(self.queue(save, "2027-01-25", 0.0, subject="u2"), (["new-2027-01-25"], 0))
+        self.assertIsNone(talks.refused_price(save, "team_other", "u1", "2027-01-25"))
+        self.assertEqual(self.queue(self.refuse(), "2027-02-10", 50.0, built=False), ([], 0))
+
+    def test_not_right_now_gives_him_two_months(self):
+        save, row = {"meta": {"user_team_id": USER}}, offer()
+        row["talk"] = opener()
+        talk = talks.act(active(), save, row, "not_now", {}, USER, "2027-01-20")
+        self.assertEqual((talk["stage"], talk["outcome"]), ("over", "not_now"))
+        for player in ("u1", "u2", "u3"):
+            self.assertTrue(talks.not_available(save, AI, player, "2027-03-20"))
+            self.assertFalse(talks.not_available(save, AI, player, "2027-03-25"))
+            self.assertFalse(talks.off_market(save, player, "2027-01-21"))
+
+    def test_a_three_team_deal_you_turned_down_is_not_proposed_again(self):
+        save, row = {"meta": {"user_team_id": USER}}, offer()
+        talks.remember_refused_deal(save, row, "2027-01-20")
+        same, other = offer("again"), offer("other")
+        other["proposal"]["to_assets"] = other["proposal"]["to_assets"][:1]
+        self.assertTrue(talks.offer_remembered(save, same, "2027-02-20"))
+        with patch("nba_gm_data.save.human_controlled_team_ids", return_value=[USER]):
+            self.assertFalse(talks.offer_remembered(save, other, "2027-02-20"))
+            self.assertFalse(talks.offer_remembered(save, same, "2027-04-20"))
 
     def test_another_teams_offer_for_him_still_arrives(self):
         save = {"meta": {"user_team_id": USER}}

@@ -39,8 +39,12 @@ def fixture(teams='abc'):
                 'overall': max(70, quality), 'current_ability': max(70, quality)})
             data['contracts'].append({'player_id': pid, 'team_id': tid, '_active_season': '2026-27',
                 'seasons': [{'season': '2026-27', 'salary': salary}]})
+            # TRADE-VALUE-SCALE: the price now rises steeply with on-court value above 62 (a 76 is priced about
+            # 800), and this toy league's deals were balanced for a0 at about 90 and b0 at about 76. Their on-court
+            # values are capped at the top of the ordinary range so they keep those prices; their skills (the
+            # traits below) are unchanged, so the rotation planner still sees a 76 and a 74.
             data['player_asset_valuations'].append({'player_id': pid, 'team_id': tid,
-                'on_court_value': quality, 'player_value': price, 'playoff_value': 75,
+                'on_court_value': {76: 61.5, 74: 60}.get(quality, quality), 'player_value': price, 'playoff_value': 75,
                 'contract_surplus': 0, 'development_upside': 0, 'health_risk': 0, 'role_scarcity': 0})
             # Settlement fixtures need real skill differences too: otherwise
             # the planner correctly sees no benefit in spending picks on them.
@@ -55,6 +59,12 @@ def fixture(teams='abc'):
                 'current_owner_team_id': tid, 'original_team_id': tid, 'projected_pick_slot': 60 if rnd == 2 else 20,
                 'status': 'future', 'protection_summary': 'unprotected'})
     return data
+
+
+def no_cornerstones():
+    """The fixture's best players (a0, b0) are the best of a 39-player league, so the franchise-cornerstone rule
+    (trade_stars rule 3, tested in test_star_returns) would refuse every swap these mechanics tests settle."""
+    return patch('nba_gm_data.trade_stars.is_cornerstone', return_value=False)
 
 
 def settled_fixture():
@@ -84,6 +94,7 @@ def saved(candidate):
 
 class MultiTeamTradeTests(unittest.TestCase):
     def setUp(self):
+        rule = no_cornerstones(); rule.start(); self.addCleanup(rule.stop)
         # Hold synthetic scouting values fixed, while still rebuilding live
         # ownership, salaries and every team's actual acceptance calculation.
         original = tx.with_transaction_context
@@ -170,8 +181,10 @@ class MultiTeamTradeTests(unittest.TestCase):
         data['trade_block_entries'] = [{'player_id': 'b0', 'block_score': 100, 'team_id': 'b'}]
         with patch.object(tx, 'with_transaction_context', side_effect=lambda value, config=None: value), \
              patch.object(tx, 'ai_trade_candidate_accepted', return_value=True):
+            # The listed-player search (kept for comparison runs; user offers now start from front-office targets,
+            # tests/test_trade_user_offers.py). Both end in the same prepare_retained_offers checked here.
             result = tx.simulate_ai_trades(data, '2027-01-31', '2027-01-31', seed=9, limit=1,
-                                           involving_team_ids={'a'})
+                                           involving_team_ids={'a'}, target_search=False)
         self.assertEqual(result['proposal_count'], 1)
         candidate = result['proposals'][0]
         self.assertEqual(candidate['proposal']['to_team_id'], 'a')

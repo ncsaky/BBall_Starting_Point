@@ -3,7 +3,8 @@
 
   run      Create a fresh save in --out and play --seasons seasons through the same app actions the GUI uses
            (scripts/ten_season_soak.py: regular season, play-in and playoffs, draft, free agency, offseason). The
-           engine comes from --engine, which sets the research switch NBA_GM_SAVE_ENGINE for this process only.
+           engine comes from --engine, which sets the research switch NBA_GM_SAVE_ENGINE for this process only
+           ("default" leaves it unset, so the save records and plays the game's default engine, as in the GUI).
            Each month of the regular season is timed; every game the save records is logged to games.jsonl.gz; the
            user team gets a fixed nine-man minutes plan each season, to check that targets are respected.
   compare  Read two or more run folders and write a season-by-season comparison (markdown + JSON).
@@ -41,11 +42,12 @@ def compact_line(line: dict[str, Any]) -> list[Any]:
     return [line.get("player_id"), line.get("player_name"), line.get("team_abbrev"), round(float(line.get("minutes") or 0), 2),
             *(int(line.get(k) or 0) for k in ("points", "rebounds", "assists", "steals", "blocks", "turnovers", "fga", "fgm",
                                                "fg3a", "fg3m", "fta", "ftm", "personal_fouls", "offensive_rebounds")),
-            bool(line.get("starter")), line.get("in_game_injury") or ""]
+            bool(line.get("starter")), line.get("in_game_injury") or "", line.get("plus_minus")]
 
 
 LINE_KEYS = ("player_id", "name", "team", "minutes", "points", "rebounds", "assists", "steals", "blocks", "turnovers",
-             "fga", "fgm", "fg3a", "fg3m", "fta", "ftm", "personal_fouls", "offensive_rebounds", "starter", "injury")
+             "fga", "fgm", "fg3a", "fg3m", "fta", "ftm", "personal_fouls", "offensive_rebounds", "starter", "injury",
+             "plus_minus")
 
 
 def compact_game(kind: str, game: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
@@ -101,7 +103,11 @@ def run(args: argparse.Namespace) -> int:
     """Hands-off GM through every phase, with the maintained season driver the speed harness uses
     (overnight_market_health.select_action: trade-deadline confirmation, playoffs, lottery, draft, re-signing, free
     agency, training camp and rollover), plus the soak's audits at the end of each regular season and each rollover."""
-    os.environ["NBA_GM_SAVE_ENGINE"] = args.engine
+    if args.engine == "default":
+        # No switch: the new save records the game's default engine (sim.NEW_SAVE_ENGINE) and plays it, as in the GUI.
+        os.environ.pop("NBA_GM_SAVE_ENGINE", None)
+    else:
+        os.environ["NBA_GM_SAVE_ENGINE"] = args.engine
     # Nobody watches this run: skip the previous-save backup and the home-screen data after each step (same results;
     # by season ten they cost several seconds a step). The home screen is still built once a season, below, so a
     # crash in it is still caught. Set NBA_GM_HEADLESS=0 to run exactly as the game window does.
@@ -732,7 +738,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     p_run = sub.add_parser("run")
-    p_run.add_argument("--engine", choices=("current", "stage2"), required=True)
+    p_run.add_argument("--engine", choices=("current", "stage2", "default"), required=True,
+                       help="default: no switch; the save records and plays the game's default engine")
     p_run.add_argument("--seasons", type=int, default=4)
     p_run.add_argument("--seed", type=int, default=20261125)
     p_run.add_argument("--team", default="MIA")

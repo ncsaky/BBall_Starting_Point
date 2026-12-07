@@ -181,7 +181,9 @@ def absorber_league():
     set_contract(data, "a5", [(SEASON, 15_750_000), ("2027-28", 16_000_000), ("2028-29", 16_500_000)])
     for v in data["player_asset_valuations"]:
         if v["player_id"] == "b0":
-            v.update(on_court_value=80, player_value=84)
+            # On court just above a0 (61.5 in the shared fixture), both in the ordinary price range: at 80, as this
+            # was before TRADE-VALUE-SCALE, the star premium prices him near 2,000 and no swap for a0 is close.
+            v.update(on_court_value=61.9, player_value=84)
         if v["player_id"] == "a0":
             v.update(player_value=86)
     return data

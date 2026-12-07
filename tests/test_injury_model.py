@@ -102,6 +102,15 @@ class BodyMapTests(unittest.TestCase):
         knee = next(row for row in heavy["parts"] if row["part"] == "knee")
         self.assertGreater(knee["relative"], 1.0)   # more minutes than the 28-minute league -> above typical
 
+    def test_expected_games_allow_for_being_hurt_already(self):
+        # A hurt player can't be hurt again, so the season total sits below rate x length and the parts add up to it.
+        league = self.league()
+        player = league["players"][0] | {"minutes_projection": 32.0}
+        body = im.body_risk_map(league, player)
+        raw = im.expected_injury_games_82(im.load_model(), player, {}, 32.0, [], date(2027, 1, 15))
+        self.assertLess(body["expected_games_total"], raw)
+        self.assertAlmostEqual(body["expected_games_total"], raw / (1 + raw / 82.0), delta=0.2)
+
     def test_recent_injury_heats_that_part_and_current_injury_is_flagged(self):
         event = {"id": "e1", "player_id": "p0", "start_date": "2026-12-20", "body_area": "knee"}
         league = self.league([event])

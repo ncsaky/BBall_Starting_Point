@@ -1,0 +1,179 @@
+// TALK-ACTIONS-1203: while a contract talk (or a rookie option decision) is the open page, its moves stand in the
+// bottom-right action area in place of the sim buttons, and the sim buttons come back when the page goes.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const gui = path.join(__dirname, "..", "src", "nba_gm_data", "gui");
+const read = (name) => fs.readFileSync(path.join(gui, name), "utf8");
+const dockSource = read("talk-dock.js");
+
+// A very small stand-in for the page: a talk host with its own copies of the moves, and the action area (bar) with
+// the sim buttons in it.
+function world({bar = true, visible = true} = {}) {
+  const classes = new Set();
+  const source = (label, kind, extra = {}) => ({dataset: {dock: kind, dockHint: extra.hint || "", dockSub: extra.sub || ""}, textContent: label, disabled: Boolean(extra.disabled), isConnected: true, clicks: 0, click() { this.clicks += 1; }});
+  const sources = [source("Make an offer", "more", {hint: "He may counter"}), source("Ask what he wants", "main", {hint: "Learn priorities. Uses a little patience", sub: "Learn priorities"}), source("Final offer", "more", {hint: "No counter"})];
+  const host = {isConnected: true, offsetParent: visible ? {} : null, closest: () => null, classList: {add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c)}, querySelectorAll: (sel) => (sel === "[data-dock]" ? sources : [])};
+  const original = [{name: "week"}, {name: "month"}, {name: "next game"}];
+  const barEl = {isConnected: true, childNodes: [...original], replaceChildren(...n) { this.childNodes = n; n.forEach((x) => { x.parentNode = this; }); }, append(...n) { n.forEach((x) => { x.parentNode = this; }); this.childNodes.push(...n); }};
+  original.forEach((x) => { x.parentNode = barEl; });
+  const attrs = new Set();
+  const doc = {
+    activeElement: null,
+    querySelectorAll: (sel) => (sel.includes("data-ct-host") ? [host] : []),
+    querySelector: (sel) => (sel === ".pages-dock" && bar ? barEl : null),
+    createElement: () => {
+      const buttons = [];
+      const el = {className: "", parentNode: null, listeners: {}, _html: "",
+        set innerHTML(v) { this._html = v; buttons.length = 0; for (const m of v.matchAll(/<button[^>]*data-dock-i="(\d+)"([^>]*)>.*?<b>(.*?)<\/b>/g)) buttons.push({dataset: {dockI: m[1]}, disabled: / disabled/.test(m[2]), querySelector: () => ({textContent: m[3]}), focus() {}}); },
+        get innerHTML() { return this._html; },
+        addEventListener(type, fn) { this.listeners[type] = fn; }, contains: () => false,
+        querySelectorAll: () => buttons, remove() { if (this.parentNode) this.parentNode.childNodes = this.parentNode.childNodes.filter((x) => x !== this); this.parentNode = null; }};
+      return el;
+    },
+    documentElement: {setAttribute: (k) => attrs.add(k), removeAttribute: (k) => attrs.delete(k)},
+  };
+  const sandbox = {document: doc};
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(dockSource, sandbox);
+  return {dock: sandbox.TalkDock, host, bar: barEl, original, sources, classes, attrs};
+}
+
+test("a talk takes the action area: quieter moves first, the main one last, the sim buttons set aside", () => {
+  const w = world();
+  w.dock.sync();
+  assert.equal(w.bar.childNodes.length, 1, "only the talk's set stands in the bar");
+  const ours = w.bar.childNodes[0];
+  assert.match(ours.className, /card-board-phase-actions talk-dock/);
+  const labels = [...ours.innerHTML.matchAll(/<b>(.*?)<\/b>/g)].map((m) => m[1]);
+  assert.deepEqual(labels, ["Make an offer", "Final offer", "Ask what he wants"]);
+  assert.match(ours.innerHTML, /class="ui-command talk-main is-primary"[^>]*>.*?Ask what he wants.*?<small>Learn priorities<\/small>/);
+  assert.match(ours.innerHTML, /title="He may counter"/, "the consequence hint is the hover title");
+  assert.ok(w.classes.has("is-docked"), "the page hides its own copies");
+  assert.ok(w.dock.active);
+});
+
+test("pressing a button in the action area presses the page's own button", () => {
+  const w = world();
+  w.dock.sync();
+  const ours = w.bar.childNodes[0];
+  ours.listeners.click({target: {closest: () => ({dataset: {dockI: "2"}, disabled: false})}});
+  assert.equal(w.sources[1].clicks, 1, "the main button is the last one in the bar");
+  ours.listeners.click({target: {closest: () => ({dataset: {dockI: "0"}, disabled: false})}});
+  assert.equal(w.sources[0].clicks, 1);
+  assert.equal(w.sources[2].clicks, 0);
+});
+
+test("a disabled move stays disabled in the bar and follows the page", () => {
+  const w = world();
+  w.sources[1].disabled = true;
+  w.dock.sync();
+  assert.match(w.bar.childNodes[0].innerHTML, /talk-main[^>]*disabled/);
+  const ours = w.bar.childNodes[0];
+  w.sources[1].disabled = false;
+  w.dock.sync();
+  assert.equal(w.bar.childNodes[0], ours, "same buttons, no redraw");
+});
+
+test("leaving the page gives the sim buttons back, and the page shows its own buttons again", () => {
+  const w = world();
+  w.dock.sync();
+  w.host.offsetParent = null;
+  w.dock.sync();
+  assert.deepEqual(w.bar.childNodes, w.original, "week, month and next game are back");
+  assert.ok(!w.classes.has("is-docked"));
+  assert.ok(!w.dock.active);
+  assert.ok(!w.attrs.has("data-talk-dock"));
+});
+
+test("a page with no moves left (signed, over) leaves the sim buttons alone", () => {
+  const w = world();
+  w.sources.length = 0;
+  w.dock.sync();
+  assert.deepEqual(w.bar.childNodes, w.original);
+  assert.ok(!w.classes.has("is-docked"));
+});
+
+test("with no action area nothing is taken over and the page keeps its buttons", () => {
+  const w = world({bar: false});
+  w.dock.sync();
+  assert.ok(!w.classes.has("is-docked"));
+  assert.ok(!w.dock.active);
+});
+
+test("a talk that is not on screen takes nothing", () => {
+  const w = world({visible: false});
+  w.dock.sync();
+  assert.deepEqual(w.bar.childNodes, w.original);
+  assert.ok(!w.classes.has("is-docked"));
+});
+
+// ---- The pages mark their moves, per stage.
+const talksSource = read("contract-talks.js");
+function realMarkup(patch) {
+  const sandbox = {location: {search: ""}};
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(talksSource, sandbox);
+  const base = {agency: {accent: "#86e0a2", id: "banner", mono: "B", name: "Banner", style: "Winning first"}, also: [], ask: null, assistant: "Ask him.", brief: {ask: null, byYears: [{high: 20, low: 17, state: "open", years: 3}], comparables: [], now: 20.9, suitors: [], years: null}, calendar: [{at: 0, label: "Oct 20", tone: "today"}], capRows: [], comeBack: [], counter: null, date: "2026-10-20", deadline: null, deal: null, ending: null, headline: null, hold: null, id: "x", interested: [], lastOffer: null, leverage: 0.4, maxAavByPath: {flat: {"3": 31}, rising: {"3": 31}, declining: {"3": 31}}, minutes: {coach: 27, max: 36, min: 10, now: 27, step: 2}, mood: 1, moves: ["open", "offer", "final_offer"], outcome: null, payroll: null, player: {age: 25, headshot: "", id: "p", name: "Test Player", salary: 5.9, team: "MIL", years: 1}, priorities: [], promises: [], range: {high: 19, low: 15.7, years: 3}, relationship: "New", replacement: null, stage: "before:0:0", status: "before", termsFactors: {}, thread: [], waiting: null, waitingCall: null, waitsForFreeAgency: false};
+  const talks = Object.assign(base, patch);
+  const el = {innerHTML: "", querySelectorAll: () => [], querySelector: () => null, addEventListener() {}, classList: {toggle() {}}};
+  sandbox.document = {activeElement: null, querySelector: () => null};
+  sandbox.requestAnimationFrame = (f) => f();
+  sandbox.ContractTalks.mount(el, talks, {}, {real: true});
+  return el.innerHTML;
+}
+const docked = (html) => [...html.matchAll(/data-dock="(main|more)"[^>]*>([^<]*)</g)].map((m) => `${m[1]}:${m[2]}`);
+const offerOf = (aav, years) => ({aav, years, promises: [], salary_path: "flat", option: "none"});
+
+test("before talks: the four opening choices are the moves, Ask is the main one", () => {
+  assert.deepEqual(docked(realMarkup({})), ["main:Ask what he wants", "more:Make an offer", "more:Final offer", "more:Wait for his call"]);
+});
+test("an open talk with his counter: send is the main move; take his, make it final and step away stand beside it", () => {
+  const html = realMarkup({status: "open", stage: "open:1", headline: {text: "His counter is on the table", tone: "accent"}, lastOffer: offerOf(16.8, 3), counter: Object.assign(offerOf(18.5, 3), {until: "Oct 27", untilDate: "2026-10-27"}), moves: ["offer", "accept_counter", "final_offer", "step_away"], thread: [{kind: "you", text: "Here.", offer: offerOf(16.8, 3)}]});
+  const list = docked(html);
+  assert.equal(list.filter((x) => x.startsWith("main:")).length, 1);
+  assert.ok(list.includes("main:Send offer"));
+  assert.ok(list.some((x) => /^more:Take his/.test(x)));
+  assert.ok(list.includes("more:Make it final"));
+  assert.ok(list.includes("more:Step away"));
+  assert.ok(list.length <= 5);
+  assert.match(html, /data-ct-aav/, "the salary box stays in the page");
+});
+test("waiting: only step away; on hold: reopen; signed and over: none", () => {
+  const waiting = realMarkup({status: "waiting", stage: "waiting", waiting: {until: "Oct 22", untilDate: "2026-10-22"}, lastOffer: offerOf(16.8, 3), moves: ["step_away"], thread: [{kind: "you", text: "Here.", offer: offerOf(16.8, 3)}]});
+  assert.deepEqual(docked(waiting), ["more:Step away"]);
+  const hold = realMarkup({status: "on-hold", stage: "on-hold", hold: {until: "Jan 15", untilDate: "2027-01-15"}, moves: ["reopen"], thread: [{kind: "you", text: "Later.", offer: offerOf(16.8, 3)}]});
+  assert.deepEqual(docked(hold), ["main:Reopen talks"]);
+  assert.match(hold, /ct-move is-formless is-empty/, "nothing left in the column: it goes");
+  const over = realMarkup({status: "over", ending: "over", moves: [], comeBack: []});
+  assert.deepEqual(docked(over), []);
+  const signed = realMarkup({status: "signed", moves: [], lastOffer: offerOf(18.5, 3), ending: "happy", outcome: {kind: "happy", headline: "EXTENSION SIGNED", line: "x", quote: "y", morale: {player: 0, locker: 0}, fuse: false}, deal: {rows: [{season: "28-29", salary: 18.5}], promises: []}});
+  assert.deepEqual(docked(signed), []);
+});
+
+test("the offer form keeps Enter: the salary box sends through the same send button", () => {
+  assert.match(talksSource, /ev\.key !== "Enter"[^;]*data-ct-aav[\s\S]*?\[data-ct-act="send"\][\s\S]*?send\.click\(\)/);
+});
+
+test("the rookie option page marks Keep him as the main move, Decline and Compare beside it", () => {
+  const src = read("option-page.js");
+  assert.match(src, /data-op-act="keep" \$\{dock\("main"/);
+  assert.match(src, /data-op-act="decline" \$\{dock\("more"/);
+  assert.match(src, /data-compare-open="\$\{esc\(item\.player_id\)\}" \$\{dock\("more"/);
+});
+
+test("wiring: the script is loaded after the pages it serves, the pages' own copies hide, the sound skips the hidden copy", () => {
+  const html = read("index.html");
+  assert.ok(html.indexOf("/talk-dock.js") > html.indexOf("/contract-talks.js"));
+  assert.ok(html.indexOf("/talk-dock.js") > html.indexOf("/option-page.js"));
+  const css = read("contract-talks.css");
+  assert.match(css, /#app#app#app :is\(\.is-docked, \.is-docked\.ct\) :is\(\[data-dock\], \.ct-open, \.ct-secondary\) \{ display: none !important; \}/);
+  assert.match(css, /\.talk-dock > button\.talk-main/);
+  assert.match(read("sound.js"), /closest\("\.is-docked"\) && button\.dataset\.dock != null\) return;/);
+  assert.ok(!/window\./.test(dockSource.replace(/\/\*[\s\S]*?\*\//, "")), "bare-vm safe: globalThis, not window");
+});

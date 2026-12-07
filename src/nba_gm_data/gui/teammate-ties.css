@@ -1,0 +1,8 @@
+/* Teammate ties: heart (patched up) and bolt (bad blood) after a name; the popup is the mark's own data-tip. */
+.tie-mark { position: relative; display: inline-flex; width: 13px; height: 13px; margin-left: 5px; vertical-align: middle; cursor: help; flex: none; outline-offset: 2px; }
+.tie-mark svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.tie-mark.is-bad { color: var(--gm-bad); }
+.tie-mark.is-good { color: var(--gm-good); }
+.tie-mark svg { fill: currentColor; fill-opacity: 0.25; }
+.tie-popup { position: fixed; z-index: 2000; width: max-content; max-width: 240px; padding: 5px 8px; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 4px; background: #14181d; color: #f4f6f8; font-size: 11px; font-weight: var(--gm-weight-semibold); line-height: 1.35; pointer-events: none; }
+.tie-popup[hidden] { display: none; }

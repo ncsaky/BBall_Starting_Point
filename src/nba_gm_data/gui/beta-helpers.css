@@ -1,0 +1,4 @@
+/* BETA-HELPERS: earlier-version picker, problem report. Small additions only. */
+#modalRoot .modal-settings .issue-report-form .issue-report-check { align-items: center; display: flex; gap: 8px; }
+#modalRoot .modal-settings .issue-report-form .issue-report-check input { flex: none; width: auto; }
+#modalRoot .modal-settings .issue-report-form [data-issue-report-status].is-error { color: #ffb4b4; }

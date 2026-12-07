@@ -70,20 +70,31 @@ test('the page: your team now, then the league, the table and the market; text i
   assert.match(html, /Last game/);
   assert.match(html, /131–96/);
   assert.match(html, /data-front-box="g9"/, 'the last game opens its box score');
-  assert.match(html, /Next game/);
-  assert.match(html, /1 out/);
-  assert.match(html, /data-front-player="p1"[^>]*>Ajay Mitchell/);
+  assert.doesNotMatch(html, /Next game/, 'the next game block is gone');
+  assert.match(html, /data-front-player="p1"[^>]*>[\s\S]*<b>Mitchell<\/b>/, 'the injured player is a chip with his name');
+  assert.doesNotMatch(html, /front-out/, 'the old injury list is gone');
   assert.match(html, /Locker room[\s\S]*<b>66<\/b>/, 'the average of the players');
   assert.match(html, /HOU and CHA &lt;swap&gt; players/, 'escaped');
-  assert.match(html, /Scores <small>[^<]*<\/small>/);
-  assert.equal((html.match(/class="front-scoreline"/g) || []).length, 1, 'only the latest day that was played');
+  assert.doesNotMatch(html, /front-scoreline|front-scores/, 'league scores moved to the bar at the bottom');
   assert.match(html, /data-front-go="standings">West/);
   assert.match(html, /Against expectation/);
   assert.match(html, /data-front-offers><b>2<\/b> offers waiting/);
   assert.match(html, /Trae Young <i>77<\/i>/);
   assert.match(html, /5 teams interested/);
-  assert.match(html, /Anthony Edwards[\s\S]*29\.2[\s\S]*Antetokounmpo <i>27\.1<\/i>/);
+  assert.doesNotMatch(html, /front-leaders/, 'no leaders on Home');
   assert.match(html, /data-front-cols="3"/);
+});
+
+test('the owner meter reads as Job security, toned by its stage, and only when it moves (OWNER-FOLLOWUPS)', () => {
+  let html = load(season()).markup();
+  assert.doesNotMatch(html, /<small>Owner<\/small>/, 'no plain Owner bar');
+  assert.doesNotMatch(html, /Job security/, 'nothing moves it here (today\'s engine or the feature off): hidden');
+  const state = season();
+  state.data.dashboardMorale.job_security = {value: 52, stage: 'review'};
+  html = load(state).markup();
+  assert.match(html, /class="front-meter is-mid"><small>Job security<\/small><b>52<\/b>/, 'under review reads amber');
+  state.data.dashboardMorale.job_security = {value: 52, stage: 'secure'};
+  assert.match(load(state).markup(), /class="front-meter is-good"><small>Job security<\/small>/);
 });
 
 test('with no table yet (before the season) the middle column lists the games ahead; with nothing it is left out', () => {
@@ -94,6 +105,7 @@ test('with no table yet (before the season) the middle column lists the games ah
   assert.match(html, /Coming up/);
   assert.doesNotMatch(html, /Against expectation/);
   state.data.statusDashboard.next_games = [];
+  state.data.statusDashboard.last_games = [];
   html = load(state).markup();
   assert.match(html, /data-front-cols="2"/);
 });
@@ -326,3 +338,89 @@ test('the storyline data is gathered by a display-only action: stored things onl
   assert.match(read('home-front.js'), /call\("action", "home_storylines", call\("savePayload"\)\)/);
 });
 
+
+// ---------- The box score of the last game, health and mood strip, and the scores bar.
+const boxData = () => ({
+  away_team: 'SAS', home_team: 'OKC', away_score: 96, home_score: 131, overtime_periods: 0,
+  team_lines: [],
+  player_lines: [
+    {player_id: 'a1', player_name: 'Victor <Wemby>', team_abbrev: 'SAS', minutes: 30.2, points: 31, rebounds: 9, assists: 2, steals: 0, blocks: 3, turnovers: 1, fgm: 11, fga: 20, fg3m: 2, fg3a: 6, ftm: 7, fta: 8, plus_minus: -20},
+    {player_id: 'a2', player_name: 'Bench Guy', team_abbrev: 'SAS', minutes: 0, points: 0},
+    {player_id: 'b1', player_name: 'Chet Holmgren', team_abbrev: 'OKC', minutes: 28, points: 14, rebounds: 12, assists: 10, steals: 1, blocks: 2, turnovers: 2, fgm: 5, fga: 9, fg3m: 1, fg3a: 3, ftm: 3, fta: 4, plus_minus: 25},
+    {player_id: 'b2', player_name: 'Role Player', team_abbrev: 'OKC', minutes: 20, points: 6, rebounds: 2, assists: 1, steals: 0, blocks: 0, turnovers: 0, fgm: 2, fga: 5, fg3m: 0, fg3a: 2, ftm: 2, fta: 2, plus_minus: 10},
+  ],
+});
+
+test('the box score: both teams, who played, standout lines marked, text escaped, nobody who sat out', () => {
+  const state = season();
+  const front = load(state);
+  front.box.key = 'save_1|g9';
+  front.box.data = boxData();
+  const html = front.markup();
+  assert.match(html, /class="front-box-teams"/);
+  assert.equal((html.match(/class="front-box-team[ "]/g) || []).length, 2, 'both teams');
+  assert.match(html, /Victor &lt;Wemby&gt;/, 'escaped');
+  assert.doesNotMatch(html, /Bench Guy/, 'a player who did not play is left out');
+  assert.match(html, /<span class="is-big">31<\/span>/, '31 points stands out');
+  assert.match(html, /title="31 points"/);
+  assert.match(html, /title="Triple-double"/, 'Holmgren has 14 points, 12 rebounds and 10 assists');
+  assert.equal((html.match(/is-big/g) || []).length, 1 + 3, 'the 31 and the three triple-double numbers, and not the role player');
+  assert.match(html, /data-front-box="g9"/, 'the heading opens the full box score');
+  assert.match(html, /11\/20/);
+  assert.match(html, /data-front-cols="3"/);
+});
+
+test('the box score stays out of the summer and before a first game, and shows the result line until it arrives', () => {
+  const state = season();
+  let html = load(state).markup();
+  assert.match(html, /front-box-wait[\s\S]*131–96/, 'the result line stands in until the box score loads');
+  state.data.statusDashboard.last_games = [];
+  html = load(state).markup();
+  assert.doesNotMatch(html, /front-box/);
+});
+
+test('standout lines: 30 points, a triple-double, 15 rebounds; an ordinary line is not marked', () => {
+  const front = load(season());
+  assert.deepEqual(Array.from(front.standout({points: 30}).flags), ['points']);
+  assert.deepEqual(Array.from(front.standout({points: 12, rebounds: 10, assists: 11}).flags).sort(), ['assists', 'points', 'rebounds']);
+  assert.equal(front.standout({points: 22, rebounds: 11, assists: 8}).note, '');
+  assert.deepEqual(Array.from(front.standout({points: 5, rebounds: 15}).flags), ['rebounds']);
+});
+
+test('health and mood: a small strip with faces, games out, the four moods and any player who has spoken up', () => {
+  const state = season();
+  state.data.statusDashboard.rotation = [
+    {id: 'p1', name: 'Ajay Mitchell', headshot_url: '/f/p1.png', health: {status: 'out', days_left: 12}},
+    {id: 'p2', name: 'Chet Holmgren', headshot_url: '/f/p2.png', mood: {stage: 'unhappy', word: 'Unhappy', reason: 'playing time'}},
+  ];
+  const html = load(state).markup();
+  assert.match(html, /class="front-status"/);
+  assert.match(html, /front-chip is-hurt[\s\S]*front-chip-face[\s\S]*src="\/f\/p1.png"/);
+  assert.match(html, /front-chip is-upset[\s\S]*front-mood is-unhappy/);
+  assert.match(html, /class="front-meter is-good"><small>Coach trust<\/small><b>98<\/b>/);
+  state.data.statusDashboard.health_summary = {unavailable_player_ids: []};
+  assert.match(load(state).markup(), /<em>No injuries<\/em>/);
+});
+
+test('the bottom bar carries the latest day of final scores, and the league news when nothing has been played', () => {
+  const source = read('app-season-cards.js');
+  const body = source.slice(source.indexOf('function leagueScoreTickerItems('), source.indexOf('function seasonLeagueWire('));
+  const context = {
+    state: season(),
+    teamLogoSrc: (team) => `/logos/${team}.png`,
+    escapeHtml: (value) => String(value).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])),
+    escapeAttr: (value) => String(value).replace(/"/g, '&quot;'),
+    formatDashboardShortDate: (iso) => `D${iso.slice(8)}`,
+  };
+  vm.createContext(context);
+  vm.runInContext(`${body}; this.items = leagueScoreTickerItems;`, context);
+  const html = context.items();
+  assert.equal((html.match(/data-wire-box="/g) || []).length, 1, 'only the newest day (the 25th)');
+  assert.match(html, /data-wire-box="g9"/);
+  assert.match(html, /wire-score-side is-winner is-mine[\s\S]*OKC/, 'the winner, and your team, are marked');
+  assert.match(html, /D25/);
+  context.state.data.dashboardCalendar.games = [];
+  assert.equal(context.items(), '', 'nothing played: the bar falls back to league news');
+  assert.match(source, /season-league-wire is-scores/);
+  assert.doesNotMatch(read('home-front.css'), /front-scoreline/);
+});

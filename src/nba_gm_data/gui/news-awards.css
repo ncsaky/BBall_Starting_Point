@@ -67,7 +67,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-award-leader-stats > .season-award-stat { grid-row: 2 !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-award-leader-stats > .season-rank-change { grid-row: 2 !important; grid-column: -2 / -1 !important; justify-self: center; font-size: var(--gm-size-row) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-award-columns {
-  display: grid; grid-template-columns: 18px 26px minmax(0, 1fr) 16px repeat(var(--award-stat-count, 4), 30px) 38px; column-gap: 4px; align-items: end;
+  display: grid; grid-template-columns: 18px 26px minmax(0, 1fr) 16px repeat(var(--award-stat-count, 4), 30px) 52px; column-gap: 4px; align-items: end;
   height: 30px; padding: 0 8px 4px 0; box-sizing: border-box; border-bottom: 1.5px solid var(--gm-line-strong);
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-award-columns > span {
@@ -77,3 +77,4 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-award-columns > span.is-name { text-align: left; }
 /* "Team" is wider than its logo column: it ends at the logo's right edge and runs back over the name column's spare room. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-award-columns > span:nth-child(4) { display: flex; justify-content: flex-end; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-award-race { --award-move-width: 52px !important; }

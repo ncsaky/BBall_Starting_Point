@@ -1706,12 +1706,13 @@ def _real_reference_players(root: str) -> tuple:
     (player id, player, current ability, legacy traits, inputs)."""
     root = Path(root)
     universe = json.loads((root / UNIVERSE_PATH).read_text())
-    path = root / GENERATED_INPUTS_PATH
-    if path.exists():
-        with path.open() as stream:
+    from .ratings_model import _inputs_path  # the same copy the league plays on, never a stale unpacked one
+    path = _inputs_path(root)
+    if path.suffix == '.gz':
+        with gzip.open(path, 'rt') as stream:
             documents = json.load(stream)['players']
     else:
-        with gzip.open(str(path) + '.gz', 'rt') as stream:
+        with path.open() as stream:
             documents = json.load(stream)['players']
     traits = _trait_index(universe['traits'])
     rows = []
@@ -1794,7 +1795,7 @@ def _generated_template(player: dict, ability: float, values: Mapping[str, float
     from .resource_paths import game_resource_root
     pool = _template_pool(str(game_resource_root()))
     keys = sorted(values)
-    if not pool or TEMPLATE_SCALE == 0:
+    if not pool or TEMPLATE_SCALE == 0 or player.get('source_kind') == 'generated_prospect':   # unsigned: see ratings_model.estimate_prospect
         return None
     scored = sorted((((ca - ability) / 8)**2 + _mean(((traits.get(k, ca + 7) - values[k]) / 10)**2 for k in keys)
                      + 2 * (pos != position), pid) for pid, ca, pos, traits in pool)[:TEMPLATE_NEIGHBORS]
@@ -1905,14 +1906,15 @@ def _generated_definition_inputs(player_json: str, traits_json: str) -> PlayerIn
     potential = _get(player, 'potential')
     potential = ability if potential is None else potential
     if 'shooting_range' not in values:
-        from .draft import infer_trait_values, nba_trait_values_from_prospect
+        from .draft import infer_trait_values, nba_trait_values_from_prospect, prospect_origin
 
         broad = infer_trait_values(str(player.get('position') or ''), archetype, {},
                                    _get(player, 'height_inches'))
         broad = {k: values.get(k, v + 4 * _generated_detail(player, k)) for k, v in broad.items()}
         values = nba_trait_values_from_prospect(broad, ability, potential,
                     str(player.get('position') or ''), archetype,
-                    talent_model='src_talent_balance_v2' in player.get('source_ids', []))
+                    talent_model='src_talent_balance_v2' in player.get('source_ids', []),
+                    origin=prospect_origin(player))
     reference = _generated_reference(str(game_resource_root()))
     # Real college prospects (draft classes 2027-2029): fitted college -> NBA estimates for the inputs college
     # production speaks to, {input_id: [entry value, weight]} (see real_prospects.input_targets).

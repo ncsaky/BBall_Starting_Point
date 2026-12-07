@@ -8,6 +8,8 @@ one input), build to a scratch path, then transplant just those inputs so the di
     PYTHONPATH=src .venv/bin/python scripts/build_player_inputs.py --no-report --output /tmp/build/player_inputs_2026_27.json
     PYTHONPATH=src .venv/bin/python scripts/research/transplant_inputs.py /tmp/build/player_inputs_2026_27.json S20
 
+To refresh one draft class and leave every other player untouched, name the class instead of inputs: --draft-year 2026.
+
 Writes data/canonical/player_inputs_2026_27.json (local, git-ignored) and its tracked .json.gz copy, byte-reproducibly
 (the same canonical JSON and gzip settings as build_player_inputs.py). Replaces a symlinked json with a real file.
 """
@@ -37,14 +39,19 @@ def main() -> int:
     source = load(Path(sys.argv[1]))
     ids = sys.argv[2:]
     if not ids:
-        raise SystemExit("name at least one input id to transplant")
+        raise SystemExit("name at least one input id to transplant, or --draft-year YEAR")
+    only = None
+    if ids[0] == "--draft-year":
+        universe = json.loads((ROOT / "data/canonical/universe_2026_27_offseason.json").read_text())
+        only = {p["id"] for p in universe["players"] if str(p.get("draft_year")) == ids[1]}
+        ids = [f"the {ids[1]} class"]
     target = load(TRACKED.with_name(TRACKED.name + ".gz"))
     changed = 0
     for pid, doc in target["players"].items():
         fresh = source["players"].get(pid)
-        if not fresh:
+        if not fresh or (only is not None and pid not in only):
             continue
-        for iid in ids:
+        for iid in (sorted(fresh["inputs"]) if only is not None else ids):
             if doc["inputs"].get(iid) != fresh["inputs"].get(iid):
                 doc["inputs"][iid] = fresh["inputs"][iid]
                 changed += 1

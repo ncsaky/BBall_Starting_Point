@@ -18,6 +18,19 @@ def career_record(player):
     records,names=_records(str(path),path.stat().st_mtime_ns)
     return records.get(str(player.get('espn_player_id'))) or names.get(str(player.get('name','')).casefold()) or {}
 
+@lru_cache(maxsize=4)
+def _playoff_records(path: str, modified: int):
+    data=json.loads(Path(path).read_text()).get('players',{})
+    return data,{str(row.get('name','')).casefold():row for row in data.values()}
+
+def real_playoff_seasons(player):
+    """His real postseasons (2013-14 on), by season label: the box totals the ESPN playoff pull holds."""
+    path=game_resource_root()/'data/research/player_playoff_stats.json'
+    if not path.exists(): return {}
+    records,names=_playoff_records(str(path),path.stat().st_mtime_ns)
+    row=records.get(str(player.get('espn_player_id'))) or names.get(str(player.get('name','')).casefold()) or {}
+    return {str(r['season']):r for r in (row.get('playoffs') or {}).get('seasons',[]) if int(r.get('games') or 0)>0}
+
 def season_summary(totals, season, team_games=None):
     games=int(totals.get('games') or 0); divisor=max(1,games)
     result={'season':season,'games':games,'team_games':team_games}
@@ -49,9 +62,14 @@ def player_career_seasons(player, save, current, save_path=None):
     if current_label.split('-')[0].isdigit(): starts.append(int(current_label.split('-')[0]))
     cutoff=min(starts) if starts else 2026
     rows={}
+    real_playoffs=real_playoff_seasons(player)
     for row in career_record(player).get('seasons',[]):
         if int(row['season'].split('-')[0])<cutoff:
             rows[row['season']]=season_summary(row,row['season'],row.get('team_games'))
+    # Real postseasons before the save's first season: the same line a simulated postseason gets.
+    for season,row in real_playoffs.items():
+        if season.split('-')[0].isdigit() and int(season.split('-')[0])<cutoff:
+            rows.setdefault(season,season_summary({},season))['playoffs']=season_summary(row,season)
     # Existing rollover snapshots already preserve every simulated season.
     # Read those immutable totals instead of creating duplicate history data.
     for snapshot in history:

@@ -131,17 +131,37 @@
 
     if (c.phase === "fantasy_draft") add("open", "Fantasy draft", "", {page: "fantasy-draft"});
 
-    if (c.phase === "preseason") {
-      for (const item of c.data.setRoster?.items || []) {
+    if (c.phase === "preseason" || c.phase === "regular_season") {
+      const rosterItems = c.data.setRoster?.items || [];
+      for (const item of rosterItems) {
+        // After opening night only the rookie-option jobs (due Nov 2) are still on this list.
+        if (c.phase !== "preseason" && item.kind !== "rookie_option") continue;
         const count = item.count != null && item.target != null ? `${item.count} of ${item.target}` : "";
-        const due = item.deadline ? (item.deadline === c.today ? "closes today" : `by ${day(item.deadline)}`) : "";
         if (item.kind === "roster") {
           if (Number(pending.cutdowns || 0) > 0 || Number(pending.roster_minimum || 0) > 0) continue;   // already the red row
           add(item.status === "pending" ? "must" : item.status === "done" || item.count === item.target ? "done" : "open", "Opening roster", count, {page: "roster-moves"});
-        } else if (item.kind === "two_way_places") add(item.status === "done" ? "done" : "open", "Two-way places", count, {page: "roster-moves"});
-        else if (item.kind === "rookie_extension") add("open", `Extend ${item.name || "a rookie"}`, due, {page: "set-roster"});
-        // An undecided option holds the season's start (as it always has): a red row, and the button names it.
-        else if (item.kind === "rookie_option") add(item.status === "pending" ? "must" : "done", `Rookie option: ${item.name || ""}`.trim(), item.status === "pending" ? due : "", {page: "set-roster"});
+        } else if (item.kind === "two_way_places") {
+          // Both open the same screen: the two-way places are a line under the opening roster, not a row of their own.
+          const kind = item.status === "done" ? "done" : "open";
+          const roster = list.find((job) => job.label === "Opening roster");
+          if (!roster) { add(kind, "Two-way places", count, {page: "roster-moves"}); continue; }
+          roster.sub = {kind: item.status === "done" ? "done" : item.status === "pending" ? "must" : "warn", text: `Two-way places ${count}`.trim()};
+          if (roster.kind === "done" && kind === "open") roster.kind = "open";
+        }
+        else if (item.kind === "rookie_option" || item.kind === "rookie_extension") {
+          const group = rosterItems.filter(row => row.kind === item.kind);
+          if (item !== group[0]) continue;
+          const option = item.kind === "rookie_option";
+          const open = group.filter(row => row.status === "pending" || (!option && row.status === "open"));
+          const deadlines = [...new Set(open.map(row => row.deadline).filter(Boolean))].sort();
+          const [deadline] = deadlines;
+          const due = !deadline ? "" : deadline === c.today ? "due today" : `${deadlines.length > 1 ? "next due" : "by"} ${day(deadline)}`;
+          const total = open.length || group.length;
+          const label = option ? "Rookie option" : "Rookie extension";
+          // Neither stops the season: options are due Nov 2 and the sim stops only when that day arrives (a warning
+          // then); extensions are optional.
+          add(open.length ? (option && deadline && deadline <= c.today ? "warn" : "open") : "done", `${label}${total === 1 ? "" : "s"}: ${total}`, due, {page: "set-roster"});
+        }
       }
     }
 
@@ -177,15 +197,14 @@
 
     // Open all year where the game allows it; shown as closed where it does not.
     const trading = c.legal.has("trades") || c.legal.has("draft_trades");
-    if (c.phase === "regular_season" && c.deadline && c.today <= c.deadline) {
-      if (c.today === c.deadline) add("warn", "Trade deadline", "today", {page: "trades"});
-    }
+    if (c.phase === "regular_season" && c.deadline && c.today === c.deadline) add("warn", "Trade deadline", "today", {page: "trades"});
     if (trading) add("open", "Trade offers", c.offers ? `${c.offers} waiting` : "none", c.offers ? {run: "offers"} : {page: "trades"});
     else add("shut", "Trades", c.phase === "regular_season" ? "closed after the deadline" : "closed");
-    if (rule(c.phase).games && c.kind !== "fantasy_draft") add("open", "Minutes", "", {card: "minutes"});
-    if (c.legal.has("extensions") && c.dash.extension_window_open) add("open", "Extensions", "", {page: "contracts"});
+    if (c.legal.has("extensions") && c.dash.extension_window_open) {
+      const eligible = (typeof rosterRows === "function" ? rosterRows(c.dash) : []).filter((row) => row.extension_eligible).length;
+      add("open", "Extensions", eligible ? `${eligible} eligible` : "none", {page: "contracts"});
+    }
     else if (c.phase !== "fantasy_draft") add("shut", "Extensions", c.dates.league_year && c.today < c.dates.league_year && ["re_signing", "free_agency", "draft"].includes(c.phase) ? "closed for now" : "closed");
-    if (c.phase === "regular_season" && c.deadline && c.today < c.deadline) add("open", "Trade deadline", day(c.deadline), {page: "schedule"});
     if (["offseason", "training_camp"].includes(c.phase)) add("open", "Roster", rosterCount(c), {page: "roster"});
     // PLAYERS-AS-PEOPLE: players of yours who have said something (their mood word is on the roster).
     const speaking = Number(c.dash.locker_room_open || 0);
@@ -288,7 +307,7 @@
       const list = c.data.setRoster;
       if (!list) return {main: null, more: []};
       if (first?.go?.page) return blocked();
-      const waiting = (list.items || []).filter((item) => item.status === "pending").length;
+      const waiting = (list.items || []).filter((item) => item.status === "pending" && item.kind !== "rookie_option").length;
       if (waiting) return {main: main("Finish the roster", `${plural(waiting, "decision")} left`, 'id="presetSetRoster" data-phase-command="preseason-roster" data-progress-blocked', true), more: []};
       return {main: main("Start the season", list.calendar?.opening_night ? `to ${day(list.calendar.opening_night)}` : next, 'id="presetStartSeason" data-phase-command="preseason-start"'), more: []};
     }
@@ -353,13 +372,52 @@
       return {days, through};
     });
   }
+  // Only show dates supplied by the save's calendar, grouped when deadlines share a day.
+  function yearDeadlines(c, spans) {
+    const dates = c.dates || {};
+    const entries = [
+      ["Trade deadline", c.deadline],
+      ["Opening roster deadline", dates.roster_deadline],
+      ["Rookie extension deadline", dates.rookie_extension_deadline],
+      ["Rookie option deadline", dates.rookie_option_deadline],
+      ["Options and qualifying offers deadline", dates.decisions_deadline],
+      ["Qualifying offer withdrawal deadline", dates.qualifying_offer_withdrawal],
+      ["Qualifying offers expire", dates.qualifying_offers_expire],
+    ];
+    const today = new Date(`${c.today}T00:00:00Z`);
+    if (!Number.isFinite(today.getTime())) return [];
+    const year = today.getUTCFullYear() - (today.getUTCMonth() < 9 ? 1 : 0);
+    const start = onYear(YEAR_STARTS[0], year), end = onYear(YEAR_STARTS[0], year + 1);
+    const groups = new Map();
+    for (const [label, value] of entries) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) continue;
+      const when = Date.parse(`${value}T00:00:00Z`);
+      if (!Number.isFinite(when) || when < start || when >= end) continue;
+      let index = YEAR_STARTS.length - 1;
+      for (let i = 0; i < YEAR_STARTS.length - 1; i++) {
+        const a = onYear(YEAR_STARTS[i], i === 0 ? year : (YEAR_STARTS[i] < YEAR_STARTS[0] ? year + 1 : year));
+        const b = a + spans[i].days * DAY;
+        if (when >= a && when < b) { index = i; break; }
+      }
+      const begins = onYear(YEAR_STARTS[index], YEAR_STARTS[index] < YEAR_STARTS[0] ? year + 1 : year);
+      const position = Math.max(1, Math.min(99, (when - begins) / (spans[index].days * DAY) * 100));
+      const key = `${index}:${value}`;
+      if (!groups.has(key)) groups.set(key, {index, position, date: value, labels: []});
+      groups.get(key).labels.push(label);
+    }
+    return [...groups.values()];
+  }
   function yearMarkup(className = "progress-year") {
     const c = context();
     if (!c) return "";
-    const step = heading(c).step, spans = yearSpans(c.today);
+    const step = heading(c).step, spans = yearSpans(c.today), deadlines = yearDeadlines(c, spans);
     return `<ol class="${className}" aria-label="The year">${YEAR.map((name, index) => {
       const fill = index < step ? 1 : index > step ? 0 : Math.max(.04, Math.min(1, spans[index].through));
-      return `<li class="${index === step ? "is-now" : index < step ? "is-past" : ""}" style="flex-grow:${spans[index].days}"${index === step ? ' aria-current="step"' : ""}><i><u style="width:${(fill * 100).toFixed(1)}%"></u></i><b>${esc(name)}</b></li>`;
+      const marks = deadlines.filter((mark) => mark.index === index).map((mark) => {
+        const label = `${mark.labels.join(" · ")} · ${day(mark.date)}`;
+        return `<span class="progress-deadline" tabindex="0" aria-label="${esc(label)}" data-tip="${esc(label)}" style="left:${mark.position.toFixed(1)}%"></span>`;
+      }).join("");
+      return `<li class="${index === step ? "is-now" : index < step ? "is-past" : ""}" style="flex-grow:${spans[index].days}"${index === step ? ' aria-current="step"' : ""}><i><u style="width:${(fill * 100).toFixed(1)}%"></u></i>${marks}<b>${esc(name)}</b></li>`;
     }).join("")}</ol>`;
   }
 
@@ -372,9 +430,10 @@
       const reachable = go.run || go.card || (go.page && pageAvailable(go.page));
       const attrs = !reachable ? "" : go.page ? ` data-pages-go="${esc(go.page)}"` : go.run ? ` data-progress-run="${esc(go.run)}"` : ` data-progress-card="${esc(go.card)}"`;
       const inner = `<i class="progress-dot" aria-hidden="true"></i><b>${esc(job.label)}</b><span>${esc(job.detail)}</span>${MARK[job.kind] ? `<span class="progress-sr">${MARK[job.kind]}</span>` : ""}${reachable ? `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` : "<em></em>"}`;
+      const second = job.sub ? `<small class="progress-sub is-${job.sub.kind}"><i aria-hidden="true"></i>${esc(job.sub.text)}${MARK[job.sub.kind] ? `<span class="progress-sr">${MARK[job.sub.kind]}</span>` : ""}</small>` : "";
       return reachable
-        ? `<button type="button" class="progress-job is-${job.kind}"${attrs}>${inner}</button>`
-        : `<div class="progress-job is-${job.kind}">${inner}</div>`;
+        ? `<button type="button" class="progress-job is-${job.kind}"${attrs}>${inner}${second}</button>`
+        : `<div class="progress-job is-${job.kind}">${inner}${second}</div>`;
     }).join("");
     return `<h3>To do</h3><div class="progress-todo">${rows}</div>`;
   }

@@ -207,3 +207,46 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Page tips (app-onboarding.js): a small dark-glass note at the bottom of the page area, shown once per save the first time
+   a page is opened. White text on dark glass (about 14:1); both buttons look like the game's other buttons. */
+.page-tip {
+  position: fixed; left: calc(var(--pages-side-w, 234px) + 24px); bottom: 14px; z-index: 900;
+  display: flex; align-items: center; gap: 12px; max-width: min(720px, calc(100vw - var(--pages-side-w, 234px) - 330px));
+  padding: 9px 12px; border-radius: 10px;
+  background: rgba(14, 24, 36, .92); border: 1px solid rgba(255, 255, 255, .22); box-shadow: 0 10px 28px rgba(6, 14, 24, .45);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  color: #f5f8fb; font: var(--gm-weight-regular) 13px/1.35 var(--gm-font, system-ui, sans-serif);
+  animation: page-tip-in .24s ease both;
+}
+.page-tip p { margin: 0; flex: 1 1 auto; min-width: 0; }
+.page-tip button {
+  flex: 0 0 auto; height: 28px; padding: 0 12px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+  background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .34); color: #f5f8fb; font: var(--gm-weight-semibold) 12px/1 var(--gm-font, system-ui, sans-serif);
+}
+.page-tip button:hover { background: rgba(255, 255, 255, .26); }
+.page-tip button:focus-visible { outline: 2px solid #8fc4ff; outline-offset: 2px; }
+.page-tip .page-tip-off { background: transparent; border-color: rgba(255, 255, 255, .22); color: #d3dde6; }
+@keyframes page-tip-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .page-tip { animation: none; } }
+
+/* The tour card wears the same dark glass as the slideshows and pop-ups: white text on dark glass (about 14:1), pill buttons. */
+#gameTutorial .game-tutorial-card {
+  background: rgba(14, 24, 36, .94); border: 1px solid rgba(255, 255, 255, .22); border-radius: 10px; color: #f5f8fb;
+  box-shadow: 0 14px 36px rgba(6, 14, 24, .5); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); overflow: hidden;
+}
+#gameTutorial .game-tutorial-card::before { background: rgba(14, 24, 36, .94); border-color: rgba(255, 255, 255, .22); }
+#gameTutorial .game-tutorial-titlebar { background: rgba(255, 255, 255, .08); border-bottom: 1px solid rgba(255, 255, 255, .16); box-shadow: none; color: #d3dde6; letter-spacing: .06em; }
+#gameTutorial .game-tutorial-content h2 { color: #f5f8fb; }
+#gameTutorial .game-tutorial-content > p:last-child { color: #e6edf3; }
+#gameTutorial .game-tutorial-actions { background: transparent; border-top: 1px solid rgba(255, 255, 255, .16); }
+#gameTutorial button { color: #f5f8fb; }
+#gameTutorial .game-tutorial-arrow {
+  background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .34); border-radius: 999px; box-shadow: none;
+  font-size: 14px !important; font-weight: var(--gm-weight-semibold); height: 34px; min-width: 76px; padding: 0 16px;
+}
+#gameTutorial .game-tutorial-arrow.is-next { background: rgba(255, 255, 255, .26); }
+#gameTutorial .game-tutorial-skip { background: transparent; border: 1px solid rgba(255, 255, 255, .22); border-radius: 999px; color: #d3dde6; font-size: 13px !important; padding: 7px 14px; }
+#gameTutorial button:hover:not(:disabled) { background: rgba(255, 255, 255, .3); color: #fff; }
+#gameTutorial .game-tutorial-arrow:disabled { opacity: .4; cursor: default; }
+#gameTutorial button:focus-visible { outline: 2px solid #8fc4ff; outline-offset: 2px; }

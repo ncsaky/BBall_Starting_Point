@@ -33,9 +33,9 @@ def starter_ids(save: dict[str, Any], players: Iterable[dict[str, Any]] = ()) ->
 
 
 def watched_player_ids(save: dict[str, Any], players: Iterable[dict[str, Any]] = ()) -> set[str]:
-    """The players whose injury stops a sim: the starters unless the user picked their own list or turned it off."""
+    """The players whose injury stops a sim: none unless the user picked the starters or their own list."""
     settings = save.get("game_settings") or {}
-    choice = settings.get("injury_stop") or "starters"
+    choice = settings.get("injury_stop") or "off"
     if choice == "off":
         return set()
     if choice == "chosen":
@@ -115,21 +115,32 @@ def offer_notice(save: dict[str, Any], offer: dict[str, Any]) -> dict[str, Any]:
         partner = others[0] if others else None
     notice = {"id": _offer_id(offer), "team_id": partner, "gets": gets, "gives": gives}
     # TRADE-TALKS: an offer about one player opens as a conversation, so the notice names him, not a full deal.
-    from .trade_talks import subject_id, talk_kind
+    from .trade_talks import is_shopping_call, subject_id, talk_kind
     kind = talk_kind(offer, user)
-    if kind:
+    if kind in {"buy", "sell"}:
         subject = subject_id(offer)
         assets = (proposal.get("from_assets") or [])
         name = next((_asset_name(a) for a in assets if str(a.get("id")) == subject), "a player")
-        notice.update(talk=kind, player=name)
+        notice.update(talk="shopping" if is_shopping_call(offer) else kind, player=name)
     return notice
+
+
+def _callback_key(offer: dict[str, Any]) -> str | None:
+    """TALKS-CALLBACK: a talk the team called back about, once per callback."""
+    talk = offer.get("talk") or {}
+    count = int(talk.get("callbacks") or 0)
+    return f"{_offer_id(offer)}|callback|{count}" if count and talk.get("called_back") else None
+
+
+def _seen_keys(offers: list[dict[str, Any]]) -> set[str]:
+    return {_offer_id(offer) for offer in offers} | {key for key in map(_callback_key, offers) if key}
 
 
 def start_watching_offers(save: dict[str, Any]) -> None:
     """Remember the offers already waiting, so only new ones are reported (once per request)."""
     state = watch_state()
     if state is not None and "offers" not in state:
-        state["offers"] = {_offer_id(offer) for offer in _pending(save)}
+        state["offers"] = _seen_keys(_pending(save))
 
 
 def report_new_offers(save: dict[str, Any]) -> None:
@@ -139,13 +150,19 @@ def report_new_offers(save: dict[str, Any]) -> None:
         return
     pending = _pending(save)
     fresh = [offer for offer in pending if _offer_id(offer) not in state["offers"]]
-    if not fresh:
+    called = [offer for offer in pending if offer not in fresh and _callback_key(offer)
+              and _callback_key(offer) not in state["offers"]]
+    if not fresh and not called:
         return
-    state["offers"].update(_offer_id(offer) for offer in fresh)
+    state["offers"].update(_seen_keys(fresh + called))
     try:
         from .trade_talks import group_key
 
         notices = [offer_notice(save, offer) for offer in fresh]
+        # The page skips notices for offers it already had when the sim started (by ``offer_id``, else ``id``): a
+        # call back gets its own key, and keeps the talk's ``id`` so "View offer" still finds its card.
+        notices += [{**offer_notice(save, offer), "talk": "callback", "offer_id": _callback_key(offer)}
+                    for offer in called]
         user = (save.get("meta") or {}).get("user_team_id")
         count = len({group_key(offer, user) for offer in pending})
     except Exception:

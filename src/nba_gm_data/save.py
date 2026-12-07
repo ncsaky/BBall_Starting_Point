@@ -193,7 +193,7 @@ def _create_league_save(
             "ai_difficulty": normalize_ai_difficulty(ai_difficulty),
             "game_mode": normalized_game_mode,
             "ratings_model": ratings_model,
-            # Recorded only when it is not today's engine (sim.save_game_engine): saves on today's engine are unchanged.
+            # Recorded only when it is not the first engine (sim.save_game_engine): saves on the first engine are unchanged.
             **({"game_engine": game_engine} if game_engine != SAVE_ENGINE_FALLBACK else {}),
             "created_at": start_date,
             "gameplay_start_date": start_date,
@@ -280,6 +280,7 @@ def _create_league_save(
         "game_settings": {
             "press_conferences_enabled": False,
             "coach_rests_players": False,
+            "real_time_clock": True,
         },
         "narrative_settings": default_narrative_settings(),
         "narrative_cache": {"version": NARRATIVE_PROMPT_VERSION, "social": {}, "press": {}},
@@ -314,6 +315,9 @@ def _create_league_save(
         initialize_fantasy_draft(canonical, save, seed)
     else:
         initialize_new_career_runtime(canonical, save, start_date, seed)
+    # PLAYERS-AS-PEOPLE slice 6: every team's name as a place to play, from last season's records.
+    from .team_place import monthly_place
+    monthly_place(canonical, save, start_date)
     from .trade_ownership import LEDGER_KEY, seed_player_tenure
     save[LEDGER_KEY] = seed_player_tenure(canonical, game_mode=normalized_game_mode, root=root)
     write_save(save_path, save)
@@ -1612,7 +1616,9 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
     attach_trade_market(canonical, save)
     from .team_planning import franchise_icon_source
     canonical['_trade_planning_save'] = {
-        'meta': {'season': active_season}, 'state': dict(save.get('state') or {}),
+        # game_engine: Stage 2 saves rate team strength by what Stage 2 plays (team_strength.py, TEAM-STRENGTH-1202).
+        'meta': {'season': active_season, 'game_engine': (save.get('meta') or {}).get('game_engine')},
+        'state': dict(save.get('state') or {}),
         'season_schedules': save.get('season_schedules') or {},
         'team_plans': canonical['team_plans'], 'health_states': save.get('health_states') or [],
         'franchise_icons': franchise_icon_source(save),  # TEAM-FIT: icons an AI team won't trade
@@ -1740,6 +1746,8 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
         install_inputs_model(canonical, starting_universe=starting_universe)
     # Stage 2 saves: shot-location shifts go in before development so one pass derives the traits for both.
     habit_shifted = apply_stage2_habit_aging(canonical, save) if inputs_model else []
+    if inputs_model:
+        habit_shifted = [*habit_shifted, *apply_stage2_workload_conditioning(canonical, save)]
     developed: set[str] = set()
     if save.get("development_trait_totals") or save.get("development_events"):
         canonical["development_events"] = _history_rows(save["development_events"])
@@ -1806,6 +1814,7 @@ def _set_retired_players_aside(active: dict[str, Any], departed_ids: set[str]) -
     # Indexes built while the departed were still listed.
     active.pop("_players_by_id", None)
     active.pop("_trait_values_by_player", None)
+    active.pop("_need_feature_cache", None)   # SPEED-1202 (transactions._need_features)
 
 
 def retired_players_by_id(active: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -1977,6 +1986,47 @@ def apply_stage2_habit_aging(canonical: dict[str, Any], save: dict[str, Any]) ->
         if shift:
             shifts[str(player["id"])] = shift
     return apply_habit_aging(canonical, shifts, rederive=False) if shifts else []
+
+
+def apply_stage2_workload_conditioning(canonical: dict[str, Any], save: dict[str, Any]) -> list[str]:
+    """Stage 2 saves: a drafted player's conditioning and recovery follow the minutes he played last season
+    (ratings_model.workload_shift; S2-BIGS-MINUTES). Players drafted from 2027 on (made-up players and real college
+    prospects) only: they had no NBA minutes to measure, so they started with the conditioning of real players at their
+    draft-day ability. Sets the shifts and returns the players it changed; their traits are derived by the caller."""
+    from .ratings_model import WORKLOAD_CONDITIONING
+    if not WORKLOAD_CONDITIONING or save_game_engine(save) == SAVE_ENGINE_FALLBACK:
+        return []
+    records = save.get("made_up_workload") or {}
+    if not records:
+        return []
+    from .ratings_model import MODEL_KEY, apply_workload_conditioning, workload_shift
+    generated = (canonical.get(MODEL_KEY) or {}).get("generated") or {}
+    shifts: dict[str, float] = {}
+    for player in canonical.get("players", []):
+        pid = str(player.get("id") or "")
+        record = records.get(pid)
+        if not record or pid not in generated or player.get("current_ability") is None:
+            continue
+        try:
+            shift = workload_shift(float(player["current_ability"]), record.get("games") or 0, record.get("minutes") or 0)
+        except (TypeError, ValueError):
+            continue
+        if shift:
+            shifts[pid] = shift
+    return apply_workload_conditioning(canonical, shifts) if shifts else []
+
+
+def record_made_up_workload(save: dict[str, Any], season: str) -> None:
+    """At the season's end, keep each drafted (2027 on) player's games and minutes from a season with
+    WORKLOAD_MIN_GAMES+ games for apply_stage2_workload_conditioning; a shorter season keeps the earlier record."""
+    from .ratings_model import WORKLOAD_MIN_GAMES
+    stats = save.get("player_season_stats") or {}
+    drafted = {str(player.get("id")) for player in save.get("generated_players") or []}
+    records = save.setdefault("made_up_workload", {})
+    for pid in drafted:
+        line = stats.get(pid) or {}
+        if float(line.get("games") or 0) >= WORKLOAD_MIN_GAMES:
+            records[pid] = {"season": season, "games": int(line["games"]), "minutes": round(float(line.get("minutes") or 0), 1)}
 
 
 def refresh_active_runtime_state(
@@ -2317,9 +2367,9 @@ def advance_save(
     start_watching_offers(save)
     if save.get("state", {}).get("phase") in {"play_in", "playoffs"}:
         initialize_postseason(canonical, save, save_path, effective_seed)
-        if not stop_before_postseason_games:
-            advance_postseason_through(canonical, save, current, effective_seed, root)
-        if simulation_stop_requested() and current < target:
+        lottery_stop = (not stop_before_postseason_games
+                        and advance_postseason_through(canonical, save, current, effective_seed, root))
+        if (simulation_stop_requested() or lottery_stop) and current < target:
             current = str(save.get("state", {}).get("current_date") or current)
             target = current
             stopped = True
@@ -2345,9 +2395,9 @@ def advance_save(
             break
         if phase_for_date(through_date) in {"play_in", "playoffs"}:
             initialize_postseason(canonical, save, save_path, effective_seed)
-            if not stop_before_postseason_games:
-                advance_postseason_through(canonical, save, through_date, effective_seed, root)
-            if simulation_stop_requested():
+            lottery_stop = (not stop_before_postseason_games
+                            and advance_postseason_through(canonical, save, through_date, effective_seed, root))
+            if simulation_stop_requested() or lottery_stop:
                 current = str(save.get("state", {}).get("current_date") or current)
                 target = current
                 stopped = True
@@ -2434,7 +2484,8 @@ def advance_lifecycle_to(
     def planning_view(league: dict[str, Any]) -> dict[str, Any]:
         from .team_planning import franchise_icon_source
         return {
-            "meta": {"season": save_active_contract_season(save)},
+            "meta": {"season": save_active_contract_season(save),
+                     "game_engine": (save.get("meta") or {}).get("game_engine")},   # TEAM-STRENGTH-1202
             "state": dict(save.get("state") or {}),
             "season_schedules": save.get("season_schedules") or {},
             "team_plans": league["team_plans"],
@@ -2559,13 +2610,32 @@ def simulation_rotation_progress(active: dict[str, Any], save: dict[str, Any], *
     ]
 
 
+_LIVE_IDENTITY: dict[str, Any] = {"key": None, "report": None}
+
+
+def _live_identity_report(active: dict[str, Any], save: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The live cards' team identities (display only, never saved), worked out once a week of the sim and again after
+    any roster move, instead of for all 30 teams every simulated day (SPEED-1202)."""
+    stamp = str((save.get("state") or {}).get("current_date") or "")
+    try:
+        week = date.fromisoformat(stamp).isocalendar()[:2]
+    except ValueError:
+        week = stamp
+    key = (id(_ADVANCE_RUNTIME_STATE.get()), (save.get("meta") or {}).get("id"), week,
+           tuple((player.get("id"), player.get("team_id")) for player in active.get("players", [])))
+    if _LIVE_IDENTITY["key"] != key:
+        _LIVE_IDENTITY["report"] = team_identity_report(active, save)
+        _LIVE_IDENTITY["key"] = key
+    return _LIVE_IDENTITY["report"]
+
+
 def simulation_live_card_progress(root: str | Path, active: dict[str, Any], save: dict[str, Any]) -> dict[str, Any]:
     """Compact, transient identity and opponent-card data for regular-season animation."""
     user_team_id = str((save.get("meta") or {}).get("user_team_id") or "")
     if not user_team_id:
         return {}
 
-    identities = team_identity_report(active, save)
+    identities = _live_identity_report(active, save)
     next_game = (next_team_games(root, active, save, user_team_id, limit=1, include_current=True) or [None])[0]
     opponent_id = str((next_game or {}).get("opponent_team_id") or "")
     opponent_team = next((team for team in active.get("teams", []) if str(team.get("id")) == opponent_id), None)
@@ -2673,6 +2743,76 @@ def bridge_engine_result(result: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def sit_players_who_played(save: dict[str, Any], runtime: dict[str, Any], schedule: list[dict[str, Any]],
+                           day: str) -> list[tuple[dict[str, Any], str]]:
+    """REAL-TIME-CLOCK: a player traded between two of the day's tip-offs doesn't play again for his new team. Takes him
+    off it in the day's league view and returns (player, team_id) pairs to put back after the games."""
+    simulated = set(save.get("schedule_state", {}).get("simulated_game_ids", []))
+    over = [game for game in schedule if game.get("gameDate") == day and str(game.get("externalGameId")) in simulated]
+    if not over:
+        return []
+    ids = {str(game["externalGameId"]) for game in over}
+    teams = espn_team_id_map(runtime)
+    done = {(teams.get(str(game.get(side))) or {}).get("id") for game in over for side in ("homeTeamId", "awayTeamId")}
+    # Season totals, not the game logs: those are kept outside the save between calls.
+    stats = save.get("player_season_stats") or {}
+    sitting = [(player, player["team_id"]) for player in runtime.get("players", [])
+               if player.get("team_id") and player["team_id"] not in done
+               and not ids.isdisjoint((stats.get(player.get("id")) or {}).get("game_ids") or ())]
+    for player, _ in sitting:
+        player["team_id"] = None
+    return sitting
+
+
+def play_day_games(root: Path, canonical: dict[str, Any], save: dict[str, Any], current: str, target: str,
+                   effective_seed: int, games: list[dict[str, Any]]) -> dict[str, Any]:
+    """The day's health and these of its games (all of them, or the ones tipping off now: day_clock.play_tipoffs).
+    Returns the league as the games left it."""
+    runtime_state = _ADVANCE_RUNTIME_STATE.get()
+    if str((save.get("lifecycle_state") or {}).get("through_date") or "") >= target:
+        set_save_date_phase(save, target)   # the day's first games are already played: finish it on its own date
+    runtime_canonical = advance_lifecycle_to(
+        canonical, save, target, effective_seed, root,
+        games=games, from_date=current, development=False,
+        active=runtime_state.take(save, target) if runtime_state is not None else None,
+    )["active"]
+    # Players who joined the user's team since the GM set his minutes get minutes before tonight's games.
+    if seed_user_rotation_arrivals(runtime_canonical, save):
+        apply_save_rotation_projection(runtime_canonical, save)
+    if runtime_state is not None:
+        # The reference tables are only read by the simulation, so one copy serves every day of this advance.
+        context = load_sim_context(root, runtime_canonical, reference=runtime_state.reference_tables(root), indices=False)
+    else:
+        context = load_sim_context(root, runtime_canonical, indices=False)
+    context["schedule"] = schedule_for_save(root, save)
+    context["indices"] = build_sim_indices(context)
+    context["indices"]["coach_by_team"] = save_coach_ratings(runtime_canonical, save)
+    context["indices"]["rotation_depth_by_team"] = save_rotation_depths(runtime_canonical, save)
+    context["starting_lineups"] = saved_starting_lineups(save)
+    simulated_game_ids = set(save.get("schedule_state", {}).get("simulated_game_ids", []))
+    todays = [game for game in games
+              if str(game.get("externalGameId")) not in simulated_game_ids]
+    sitting = sit_players_who_played(save, runtime_canonical, context["schedule"], target)
+    # FA-REAL slice 4: the two-way players the coach calls up tonight join their teams for the games.
+    from .two_way import dress_for_games, undress
+    dressed = dress_for_games(save, runtime_canonical, todays, target)
+    for game in todays:
+        game_id = str(game.get("externalGameId"))
+        if game_id in simulated_game_ids:
+            continue
+        result = play_save_game(context, game_id, effective_seed, save)
+        record_game_result(save, canonical, game, result)
+        add_box_score_fatigue(runtime_canonical, save.setdefault("health_states", []), result, game["gameDate"], root)
+        simulated_game_ids.add(game_id)
+    undress(save, runtime_canonical, dressed, target)
+    for player, team_id in sitting:
+        player["team_id"] = team_id
+    show_injuries_from_todays_games(save, target)
+    # Tonight's minutes are in: the user's next-game fatigue and rest note follow them.
+    attach_rest_suggestions(root, runtime_canonical, save, target, effective_seed)
+    return runtime_canonical
+
+
 def advance_save_day(
     root: Path,
     canonical: dict[str, Any],
@@ -2688,39 +2828,8 @@ def advance_save_day(
     runtime_canonical: dict[str, Any] | None = None
     new_development_events: list[dict[str, Any]] = []
     if target > current:
-        runtime_canonical = advance_lifecycle_to(
-            canonical, save, target, effective_seed, root,
-            games=scheduled_games_between(root, save, current, target), from_date=current, development=False,
-            active=runtime_state.take(save, target) if runtime_state is not None else None,
-        )["active"]
-        if runtime_state is not None:
-            # The reference tables are only read by the simulation, so one copy serves every day of this advance.
-            context = load_sim_context(root, runtime_canonical, reference=runtime_state.reference_tables(root), indices=False)
-        else:
-            context = load_sim_context(root, runtime_canonical, indices=False)
-        context["schedule"] = schedule_for_save(root, save)
-        context["indices"] = build_sim_indices(context)
-        context["indices"]["coach_by_team"] = save_coach_ratings(runtime_canonical, save)
-        context["indices"]["rotation_depth_by_team"] = save_rotation_depths(runtime_canonical, save)
-        context["starting_lineups"] = saved_starting_lineups(save)
-        simulated_game_ids = set(save.get("schedule_state", {}).get("simulated_game_ids", []))
-        todays = [game for game in scheduled_games_between(root, save, current, target)
-                  if str(game.get("externalGameId")) not in simulated_game_ids]
-        # FA-REAL slice 4: the two-way players the coach calls up tonight join their teams for the games.
-        from .two_way import dress_for_games, undress
-        dressed = dress_for_games(save, runtime_canonical, todays, target)
-        for game in todays:
-            game_id = str(game.get("externalGameId"))
-            if game_id in simulated_game_ids:
-                continue
-            result = play_save_game(context, game_id, effective_seed, save)
-            record_game_result(save, canonical, game, result)
-            add_box_score_fatigue(runtime_canonical, save.setdefault("health_states", []), result, game["gameDate"], root)
-            simulated_game_ids.add(game_id)
-        undress(save, runtime_canonical, dressed, target)
-        show_injuries_from_todays_games(save, target)
-        # Tonight's minutes are in: the user's next-game fatigue and rest note follow them.
-        attach_rest_suggestions(root, runtime_canonical, save, target, effective_seed)
+        runtime_canonical = play_day_games(root, canonical, save, current, target, effective_seed,
+                                           scheduled_games_between(root, save, current, target))
         new_development_events = process_development_months(runtime_canonical, save, current, target, effective_seed)
         if reassess_ai_roles(runtime_canonical, save, target):
             apply_save_rotation_projection(runtime_canonical, save)
@@ -2741,10 +2850,16 @@ def advance_save_day(
     people_league = runtime_canonical if runtime_canonical is not None else canonical
     refresh_expectations(people_league, save, target)
     prune_trade_pressure(people_league, save, target)
+    from .teammates import monthly_friction
+    monthly_friction(people_league, save, target)   # teammates: friction, tension and feuds (before the moods read them)
     monthly_moods(people_league, save, target)   # the month's mood check: complaints and trade requests
+    from .league_moods import ai_month
+    ai_month(people_league, save, target)   # AI front offices answer their players: the trade-pressure list, suspensions
     from .player_talks import promise_day as people_promise_day, request_month as people_request_month
     people_promise_day(people_league, save, target)   # promises made in a conversation: kept or broken
     people_request_month(people_league, save, target)   # trade requests: sit-outs and sulks, once a month
+    from .team_place import monthly_place
+    monthly_place(people_league, save, target)   # each team's name as a place to play, once a month
     if save["state"]["phase"] in {"regular_season", "preseason"} and target[5:] in ROOKIE_OPTION_WINDOW:
         # FA-REAL slice 2: AI teams decide rookie-scale options on their deadline (October 31 or the next weekday);
         # the user's undecided ones lapse the day after it.
@@ -2891,6 +3006,7 @@ def save_status(
         "playoff_round": playoff_state.get("round"),
         "playoff_champion_team_id": playoff_state.get("champion_team_id"),
         "postseason_exit_required": postseason_exit_required(save),
+        "lottery_event": lottery_event_pending(save),   # LOTTERY-EVENT: the draft lottery waiting to be opened
         "season_slideshow": season_slideshow_status(save),
         "titles_in_save": titles_in_save(save, user_team.get("id")),   # HALL-OF-FAME: banners in the arena
         "legal_actions": save.get("state", {}).get("legal_actions", []),
@@ -3472,15 +3588,12 @@ def league_leaders(canonical: dict[str, Any] | Any, save_path: str | Path, stat:
         raise ValueError("League leaders only supports box-score stats. Use the player traits browser for ratings.")
     players = {player["id"]: player for player in canonical.get("players", [])}
     rows = []
-    team_games = {
-        team_id: int(record.get("wins", 0)) + int(record.get("losses", 0))
-        for team_id, record in save.get("team_records", {}).items()
-    }
+    from . import leader_rule
     for player_id, totals in save.get("player_season_stats", {}).items():
         player = players.get(player_id, {"id": player_id, "name": totals.get("player_name"), "position": None})
         games = max(1, int(totals.get("games", 0)))
-        required_games = max(1, min(10, int(round(team_games.get(totals.get("team_id"), games) * 0.22))))
-        if int(totals.get("games", 0)) < required_games:
+        # The shared rule (leader_rule.py): a share of his team's games so far, as the league's own leaders need.
+        if not leader_rule.qualifies(totals, leader_rule.team_games_for(save, totals.get("team_id")), stat_key):
             continue
         rows.append(
             {
@@ -3574,13 +3687,18 @@ def starting_slot_score(player: dict[str, Any], slot: str, minutes: float, attrs
         score += spacing * 0.11 + defense * 0.12 + max(0.0, min(height, 82.0) - 76.0) * 1.3
         score -= max(0.0, 75.5 - height) * 4.0
     elif slot == "4":
-        score += rebound * 0.12 + rim * 0.08 + spacing * 0.08 + max(0.0, height - 79.0) * 2.0
+        # Height helps a power forward up to about 6'10"; past that a big man is a centre, and the extra inches and
+        # the rim number belong to the centre slot. Uncapped, a 7'1" centre out-scored a clearly better forward
+        # for the 4 slot (Indiana playtest 2026-12-02: Siakam benched for Huff).
+        score += rebound * 0.12 + rim * 0.08 + spacing * 0.08 + min(3.0, max(0.0, height - 79.0)) * 2.0
         score -= max(0.0, 78.5 - height) * 8.0
+        if tokens and all(token == "C" for token in tokens):
+            score -= 3.0
     else:
         score += rebound * 0.18 + rim * 0.18 + max(0.0, height - 80.0) * 2.8
         score -= spacing * 0.03
         score -= max(0.0, 80.0 - height) * 9.0
-    if height >= 84.0 and slot in {"4", "5"}:
+    if height >= 84.0 and slot == "5":
         score += 12.0
     if height >= 84.0 and slot in {"1", "2", "3"} and "SF" not in tokens:
         score -= 35.0
@@ -3645,11 +3763,44 @@ def auto_starting_five(canonical: dict[str, Any], save: dict[str, Any], team_id:
             best_assignment = assignment
     if not best_assignment:
         return {}
-    return {
-        slot: candidate_rows[player_index][3]["id"]
-        for slot, player_index in zip(slots, best_assignment, strict=False)
-        if candidate_rows[player_index][3].get("id")
-    }
+    chosen = [candidate_rows[player_index] for player_index in best_assignment]
+    chosen = put_playmaker_at_point(slots, chosen)
+    return {slot: row[3]["id"] for slot, row in zip(slots, chosen, strict=False) if row[3].get("id")}
+
+
+def playmaking_score(attrs: dict[str, float]) -> float:
+    return (float(attrs.get("creation") or 50.0) * 0.4 + float(attrs.get("passing") or 50.0) * 0.3
+            + float(attrs.get("handle") or 50.0) * 0.3)
+
+
+def put_playmaker_at_point(slots: list[str], chosen: list[tuple]) -> list[tuple]:
+    """The best ball-handling point guard among the five takes the 1 slot.
+
+    The slot search adds up per-slot scores, and the 2 slot rewards shooting and defence, so a team's best passer who
+    also shoots was pushed to shooting guard to let a lesser playmaker start at the point (Haliburton at the 2 behind
+    Nembhard, user playtest 2026-12-02). The five players stay the same; only the slots they fill are swapped, and
+    only when the swap puts nobody where the position rules forbid.
+    """
+    if len(chosen) < 5 or "1" not in slots:
+        return chosen
+    point_index = slots.index("1")
+    best_index, best_value = None, playmaking_score(chosen[point_index][4])
+    for index, row in enumerate(chosen):
+        if index == point_index or "PG" not in player_position_tokens(row[3]):
+            continue
+        value = playmaking_score(row[4])
+        if value >= best_value + 3.0:
+            best_index, best_value = index, value
+    if best_index is None:
+        return chosen
+    star, displaced = chosen[best_index], chosen[point_index]
+    if starting_slot_hard_violation(slots[best_index], player_height_inches(displaced[3]), player_position_tokens(displaced[3])):
+        return chosen
+    if starting_slot_hard_violation("1", player_height_inches(star[3]), player_position_tokens(star[3])):
+        return chosen
+    swapped = list(chosen)
+    swapped[point_index], swapped[best_index] = star, displaced
+    return swapped
 
 
 def unavailable_player_ids_for_starting_five(save: dict[str, Any]) -> set[str]:
@@ -4108,16 +4259,19 @@ def simulate_playoff_round(canonical: dict[str, Any] | Any, save_path: str | Pat
         write_save(save_path, save)
         return {"completed_play_in": completed_play_in, "playoff_state": state}
     completed: list[dict[str, Any]] = []
+    lottery_stop = False
     for _ in range(7):
         day = simulate_playoff_day(canonical, save, state, seed, root, advance_to_offseason=advance_to_offseason)
         completed.extend(day["completed_series"])
-        if not day["games"] or simulation_stop_requested() or state.get("round") != current_round or state.get("status") == "completed":
+        lottery_stop = lottery_stop or bool(day.get("lottery_stop"))
+        if (not day["games"] or lottery_stop or simulation_stop_requested() or state.get("round") != current_round
+                or state.get("status") == "completed"):
             break
     save["playoff_state"] = state
     update_save_date_to_latest_playoff_game(save)
     ensure_year_end_recap_safely(canonical, save, save_path)
     write_save(save_path, save)
-    return {"completed_series": completed, "playoff_state": state}
+    return {"completed_series": completed, "playoff_state": state, "lottery_stop": lottery_stop}
 
 
 def complete_playoff_champion(canonical: dict[str, Any], save: dict[str, Any], state: dict[str, Any], winner_team_id: str, root: str | Path | None = None, *, advance_to_offseason: bool = True) -> None:
@@ -4136,7 +4290,7 @@ def complete_playoff_champion(canonical: dict[str, Any], save: dict[str, Any], s
         general_manager_review(canonical, save, int(state.get("seed") or 1),
                                between=lambda: owner_season_end(canonical, save))
     user_team_id = None if save.get("meta", {}).get("out_of_work") else save.get("meta", {}).get("user_team_id")
-    if user_team_id:
+    if user_team_id and press_conferences_enabled(save):
         headline = f"Season complete: {team_by_id(canonical, winner_team_id)['abbrev']} wins the NBA title."
         save.setdefault("pending_press_events", []).append(
             {
@@ -4213,6 +4367,15 @@ def simulate_playoff_day(canonical: dict[str, Any], save: dict[str, Any], state:
         for series in open_series:
             series["calendar_shift_days"] = int(series.get("calendar_shift_days") or 0) + shift
         earliest = floor
+    # LOTTERY-EVENT: a sim from the game's buttons stops on the lottery day. With no games that day the calendar
+    # moves to it (the daily pass draws the lottery) and nothing is played; with games that day they are played
+    # first (the real lottery is in the afternoon) and the caller stops after them.
+    lottery_day = lottery_pause_date(save, current, earliest)
+    if lottery_day and lottery_day < earliest:
+        advance_lifecycle_to(canonical, save, lottery_day, seed, root, reuse_view=True)
+        if lottery_event_pending(save):
+            return {"status": "draft_lottery", "lottery_stop": True, "playoff_state": state, "games": [],
+                    "completed_series": []}
     open_series = [s for s in open_series if playoff_next_game_date(state, s) == earliest]
     games = []
     for series in open_series:
@@ -4246,7 +4409,8 @@ def simulate_playoff_day(canonical: dict[str, Any], save: dict[str, Any], state:
             state["round"] = next_round
             state["series"].extend(next_round_series(canonical, state, winners, next_round))
     emit_progress(save, "postseason")
-    return {"status": "simulated_game", "game": results[0] if results else None, "games": results, "completed_series": completed, "playoff_state": state}
+    return {"status": "simulated_game", "game": results[0] if results else None, "games": results, "completed_series": completed,
+            "playoff_state": state, "lottery_stop": bool(lottery_day) and lottery_event_pending(save) is not None}
 
 
 def simulate_one_series_game(
@@ -4323,12 +4487,70 @@ def maybe_run_spring_lottery(canonical: dict[str, Any], save: dict[str, Any], da
         return None
     seed = int(hashlib.sha256(f"{(save.get('meta') or {}).get('seed') or 1}:{year}:spring-lottery".encode()).hexdigest()[:8], 16)
     order = run_draft_lottery_state(canonical, save, str(year), seed, date_value=str(day))
+    # LOTTERY-EVENT: the person playing sees this draw as an event (watch the reveal or skip to the result) before
+    # the game's own sim buttons go on; lottery_event_pending says when it is still waiting.
+    save.setdefault("draft_lottery_events", {})[str(year)] = {"date": str(day)}
     winner = next((row for row in order.get("draft_order") or [] if int(row.get("overall_pick") or row.get("pick") or 0) == 1), None)
     owner = (winner or {}).get("current_owner_team_id") or (winner or {}).get("owner_team_id")
     if owner:
         add_news(save, "draft_lottery", f"Draft lottery: {team_id_to_abbrev(owner)} wins the No. 1 pick in the {year} draft.",
                  date_value=str(day))
     return order
+
+
+def lottery_event_pending(save: dict[str, Any]) -> dict[str, str] | None:
+    """LOTTERY-EVENT: this season's draft lottery, drawn on its May date in this save, that the person playing has not
+    opened yet ({"year", "date"}), else None. Shared leagues, a manager out of work and a draft already under way
+    never wait for it; a save that starts after the lottery date has no event at all."""
+    if save.get("multiplayer_state"):
+        return None
+    meta = save.get("meta") or {}
+    team_id = meta.get("user_team_id")
+    if not team_id or meta.get("out_of_work"):
+        return None
+    year = str(season_end_year(meta.get("season") or CANONICAL_SEASON))
+    event = (save.get("draft_lottery_events") or {}).get(year)
+    if not event or event.get("seen") or year not in (save.get("draft_orders") or {}):
+        return None
+    if team_id in ((save.get("draft_lottery_seen") or {}).get(year) or []):
+        return None
+    draft = save.get("draft_state") or {}
+    if draft_completed_for_year(save, year) or (str(draft.get("year") or "") == year
+                                                 and draft.get("status") in {"in_progress", "completed"}):
+        return None
+    return {"year": year, "date": str(event.get("date") or "")}
+
+
+def mark_lottery_event_seen(save: dict[str, Any], year: str, team_id: str | None) -> bool:
+    """Record that the person playing opened the year's lottery (watched or skipped). True the first time."""
+    pending = lottery_event_pending(save)
+    first = pending is not None and pending["year"] == str(year)
+    if team_id:
+        seen = save.setdefault("draft_lottery_seen", {}).setdefault(str(year), [])
+        if team_id not in seen:
+            seen.append(team_id)
+    event = (save.get("draft_lottery_events") or {}).get(str(year))
+    if event is not None:
+        event["seen"] = True
+    return first
+
+
+def lottery_pause_date(save: dict[str, Any], current: str, upto: str) -> str | None:
+    """LOTTERY-EVENT: the lottery date, when a sim the person started from the game's own buttons (the "interactive"
+    flag, player_people.stopping_for_requests) is about to cross it and the draw has not happened yet. Scripted runs
+    and scorecards never stop for it."""
+    from .player_people import stopping_for_requests
+    from .offseason_calendar import lottery_date
+    if not stopping_for_requests() or save.get("multiplayer_state"):
+        return None
+    meta = save.get("meta") or {}
+    if not meta.get("user_team_id") or meta.get("out_of_work"):
+        return None
+    year = season_end_year(meta.get("season") or CANONICAL_SEASON)
+    if str(year) in (save.get("draft_orders") or {}):
+        return None
+    day = lottery_date(year).isoformat()
+    return day if str(current) < day <= str(upto) else None
 
 
 def annotate_lottery_odds_context(canonical: dict[str, Any], save: dict[str, Any], order: dict[str, Any]) -> None:
@@ -4688,8 +4910,8 @@ def next_postseason_date(save: dict[str, Any]) -> str | None:
     return max(floor, earliest)
 
 
-def advance_postseason_through(canonical: dict[str, Any], save: dict[str, Any], target: str, seed: int, root: str | Path | None) -> None:
-    # Process each scheduled batch before advancing the lifecycle beyond it.
+def advance_postseason_through(canonical: dict[str, Any], save: dict[str, Any], target: str, seed: int, root: str | Path | None) -> bool:
+    """Process each scheduled batch before advancing the lifecycle beyond it. True when it stopped on the lottery day."""
     while (day := next_postseason_date(save)) is not None and day <= target:
         if simulation_stop_requested():
             break
@@ -4698,12 +4920,15 @@ def advance_postseason_through(canonical: dict[str, Any], save: dict[str, Any], 
             simulate_play_in_day(canonical, save, seed, root)
         else:
             result = simulate_playoff_day(canonical, save, state, seed, root, advance_to_offseason=False)
+            if result.get("lottery_stop"):
+                return True   # LOTTERY-EVENT: the sim stops on the lottery day
             if not result["games"]:
                 if simulation_stop_requested():
                     break
                 raise ValueError("No postseason game could be scheduled.")
         if simulation_stop_requested():
             break
+    return False
 
 
 def simulate_play_in_day(canonical: dict[str, Any], save: dict[str, Any], seed: int, root: str | Path | None) -> list[str]:
@@ -4899,6 +5124,8 @@ def record_playoff_game_result(save: dict[str, Any], game: dict[str, Any], resul
         key=lambda item: (item.get("gameDate", ""), item.get("externalGameId", "")),
     )
     update_playoff_player_stats(save, result, game.get("gameDate"))
+    from .teammates import game_friction   # PLAYERS-AS-PEOPLE slice 5: blame after a close playoff loss
+    game_friction(save, result, game.get("gameDate"), playoff=True)
 
 
 def update_playoff_player_stats(save: dict[str, Any], result: dict[str, Any], game_date: str | None) -> None:
@@ -5086,6 +5313,7 @@ def complete_offseason_and_rollover(
         "development_months": sorted(save.get("applied_development_months", [])),
     }
     save.setdefault("season_history", []).append(history_entry)
+    record_made_up_workload(save, current_season)
     from .trade_report_cards import season_review; season_review(canonical, save, save_path, current_season)  # TRADE-REGRADES
     # Review the completed season before its records and staff change limits reset.
     staff_recommendations = offseason_coaching_recommendations(canonical, save)
@@ -5263,6 +5491,8 @@ def team_dashboard(
         should_write = should_write or previous_rotation_locks != (save.get("rotation_locked_player_ids") or {})
     team = resolve_team(canonical, team_query)
     from .player_people import mood_summary as people_mood_summary, open_concerns as people_open_concerns, waiting_answers as people_waiting_answers
+    from .teammates import ties_for_team as people_ties_for_team
+    people_ties = people_ties_for_team(canonical, save, team["id"])
     active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
     # Dashboard snapshots pass an already enriched active universe, but direct
     # dashboard refreshes (including rotation edits) start from canonical_with_save,
@@ -5346,6 +5576,7 @@ def team_dashboard(
         for item in active.get("player_asset_valuations", [])
         if item.get("player_id")
     }
+    from .transactions import market_trade_target_value as _market_price
 
     def roster_true_shooting(player_id: str) -> float:
         totals = season_stats.get(player_id, {})
@@ -5385,6 +5616,7 @@ def team_dashboard(
                 "id": player["id"],
                 "name": player["name"],
                 "mood": people_mood_summary(save, player["id"]),
+                "ties": people_ties.get(str(player["id"]), []),
                 "headshot_url": player.get("headshot_url"),
                 "position": player.get("position"),
                 "age": player.get("display_age", player.get("age")),
@@ -5436,7 +5668,10 @@ def team_dashboard(
                 "health_risk": round(float((asset_value_by_player.get(player["id"]) or {}).get("health_risk") or 0.0), 1),
                 "upside_remaining": round(max(0.0, min(5.0, float((asset_value_by_player.get(player["id"]) or {}).get("development_upside") or 0.0) / 22.0 * 5.0)), 1),
                 "decline_watch": decline_watch_value(active, player, (asset_value_by_player.get(player["id"]) or {}).get("development_upside")),
-                "trade_value": round(float((asset_value_by_player.get(player["id"]) or {}).get("player_value") or 0.0), 1),
+                # The market price, the number the trade pages show and the engine adds up (rule 4). This row once
+                # sent the raw asset value, which was close to it until TRADE-VALUE-SCALE made stars worth far more.
+                "trade_value": (round(_market_price(player, asset_value_by_player[player["id"]]), 1)
+                                if asset_value_by_player.get(player["id"]) else 0.0),
                 "health": player_health_label(health_by_player.get(player["id"]), current_date, injury_schedule),
                 # Most regular-season games he can still reach (the 65-game award rule), after any rest the GM has set.
                 "award_games_max": (None if use_playoff_stats else award_games_max(
@@ -5444,6 +5679,8 @@ def team_dashboard(
                 "attributes": player_attribute_summary(active, player["id"]),
                 "display_ratings": player_display_attribute_summary(active, player["id"]),
                 "salary_by_year": player_salary_table(active, player["id"]),
+                "option_by_year": player_option_table(active, player),
+                "kept_option_by_year": player_option_table(active, player, kept=True),
                 "extension_eligible": player["id"] in extension_eligible_player_ids,
                 "minutes_recommendation": recommendations.get(player["id"]),
             }
@@ -5465,6 +5702,7 @@ def team_dashboard(
         "cap_summary": team_cap_summary(active, save, team["id"], season=save_active_contract_season(save)),
         "cap_by_year": cap_by_year,
         "team_identity": identity_metrics.get(team["id"], {}),
+        "team_place": team_place_summary(save, team["id"]),   # PLAYERS-AS-PEOPLE slice 6
         "spatial_profile": team_spatial_profile(
             active,
             team["id"],
@@ -5477,6 +5715,39 @@ def team_dashboard(
     }
 
 
+def team_place_summary(save: dict[str, Any], team_id: str) -> dict[str, Any] | None:
+    from .team_place import summary
+    return summary(save, team_id)
+
+
+def season_team_ratings(canonical: dict[str, Any], save: dict[str, Any], team_id: str,
+                        roster: list[dict[str, Any]]) -> tuple[float, float] | None:
+    """A roster's offense and defense over the rest of the season, as Stage 2 plays them (team_strength): its players'
+    values at the coach's expected minutes, injured players back from their return dates. None when it has no values."""
+    from .contract_only import is_contract_only
+    from .team_strength import player_sides, season_minutes, season_share
+    from .transactions import parse_iso_date
+    traits = trait_values_by_player(canonical)
+    ids = {player["id"] for player in roster}
+    health = {row["player_id"]: row for row in save.get("health_states", []) or [] if row.get("player_id") in ids}
+    today = parse_iso_date((save.get("state") or {}).get("current_date"))
+    out = {}
+    for player_id, row in health.items():
+        share = 0.0 if is_contract_only(player_id) else season_share(row, today)
+        if share < 1.0:
+            out[player_id] = share
+    minutes = season_minutes(out, lambda missing: team_rotation_projection(
+        canonical, save, team_id, _roster=roster, _health_by_player={pid: health[pid] for pid in missing}))
+    offense = defense = 0.0
+    valued = False
+    for player in roster:
+        played = minutes.get(player["id"], 0.0) / 48.0
+        sides = player_sides(canonical, player, traits.get(player["id"])) if played > 0 else None
+        if sides is not None:
+            offense, defense, valued = offense + played * sides[0], defense + played * sides[1], True
+    return (offense, defense) if valued else None
+
+
 def team_identity_report(canonical: dict[str, Any], save: dict[str, Any]) -> dict[str, dict[str, Any]]:
     teams = {team["id"]: team for team in canonical.get("teams", [])}
     players_by_team: dict[str, list[dict[str, Any]]] = {team_id: [] for team_id in teams}
@@ -5484,6 +5755,8 @@ def team_identity_report(canonical: dict[str, Any], save: dict[str, Any]) -> dic
         if player.get("team_id") in players_by_team:
             players_by_team[player["team_id"]].append(player)
     raw: dict[str, dict[str, float]] = {}
+    from .team_strength import enabled_for, shown_ratings
+    stage2 = enabled_for({**canonical, "_trade_planning_save": save})
     for team_id, roster in players_by_team.items():
         projection = team_rotation_projection(canonical, save, team_id, integer=False)
         rows: list[tuple[dict[str, Any], dict[str, float], float]] = []
@@ -5555,6 +5828,11 @@ def team_identity_report(canonical: dict[str, Any], save: dict[str, Any]) -> dic
         disruption = weighted("def_effort") * 0.38 + weighted("screen_nav") * 0.24 + weighted("defense") * 0.24 + weighted("portability") * 0.14 - age_drag * 1.45 - weak_link_drag * 0.5
         rim_pressure = weighted("rim_pressure") - age_drag * 0.16
         overall = weighted("overall", subset=top_weight) * 0.72 + depth * 0.28 - age_drag * 0.78 - weak_link_drag * 0.35
+        # R5-RANKINGS: the headline ratings (power rankings, Team Signals, trade room) come from what the engine plays.
+        # The blend above counts age twice and tonight's injuries as a season's: it had San Antonio 6th, Orlando 3rd.
+        season = season_team_ratings(canonical, save, team_id, roster) if stage2 and roster else None
+        if season is not None:
+            overall, offense, defense = shown_ratings(*season)
         raw[team_id] = {
             "overall": round(clamp(overall, 1, 99), 1),
             "offense": round(clamp(offense, 1, 99), 1),
@@ -5662,10 +5940,13 @@ def ensure_game_settings(save: dict[str, Any]) -> dict[str, Any]:
     settings.setdefault("players_speak_up", True)
     # AFTER-SIM-RECAP: the recap after a week or longer, and the players whose injury stops a sim (sim_watch.py).
     settings.setdefault("sim_recap", True)
-    settings.setdefault("injury_stop", "starters")
+    settings.setdefault("injury_stop", "off")
     settings.setdefault("injury_stop_player_ids", [])
     # OWNER-JOB-REPUTATION: your owner's plan, the job-security meter and firing (Stage 2 saves; owner.py). On by default.
     settings.setdefault("owner_job", True)
+    # REAL-TIME-CLOCK: days pass by themselves (day_clock.py). On for new saves (default_save), off in older ones.
+    settings.setdefault("real_time_clock", False)
+    settings.setdefault("day_seconds", 120)
     return settings
 
 
@@ -5676,8 +5957,13 @@ def coach_rest_team_ids(save: dict[str, Any]) -> list[str]:
     return sorted(human_controlled_team_ids(save))
 
 
+# Press conferences are removed for now (user 2026-12-01): no setting, nothing queued, the owner meter untouched. The
+# code stays dormant; set this to True to bring them back (the setting, the queue and the text-version room return).
+PRESS_CONFERENCES_AVAILABLE = False
+
+
 def press_conferences_enabled(save: dict[str, Any]) -> bool:
-    return bool(ensure_game_settings(save).get("press_conferences_enabled"))
+    return PRESS_CONFERENCES_AVAILABLE and bool(ensure_game_settings(save).get("press_conferences_enabled"))
 
 
 def save_legal_actions_for_date(save: dict[str, Any], value: str) -> list[str]:
@@ -5908,6 +6194,9 @@ def record_game_result(save: dict[str, Any], canonical: dict[str, Any], game: di
         team_points = home_points if line.get("team_id") == home_id else away_points
         opp_points = away_points if line.get("team_id") == home_id else home_points
         update_player_game_morale(save, line, team_points > opp_points, abs(team_points - opp_points))
+    # PLAYERS-AS-PEOPLE slice 5: the month's minutes, shots and poor-fit nights for teammate friction.
+    from .teammates import game_friction
+    game_friction(save, result, game.get("gameDate"))
     for team_id, line in team_lines.items():
         opponent_id = away_id if team_id == home_id else home_id
         points = home_points if team_id == home_id else away_points
@@ -6158,6 +6447,7 @@ def morale_report(
             "team_morale": save.get("team_morale", {}).get(team["id"]),
             "fan_confidence": save.get("fan_confidence", {}).get(team["id"]),
             "owner_confidence": save.get("owner_confidence", {}).get(team["id"]),
+            "job_security": job_security_summary(save, team["id"]),
             "players": sorted(
                 [
                     {
@@ -6184,6 +6474,18 @@ def morale_report(
             key=lambda item: item["team"]["abbrev"],
         )
     }
+
+
+def job_security_summary(save: dict[str, Any], team_id: str) -> dict[str, Any] | None:
+    """The user's job-security meter for the dashboard (owner.py), or None when nothing moves it: the owner feature is
+    off, the save is on today's engine, the team is not the user's, or the user is between jobs."""
+    from .owner import enabled, meter, stage_for, user_team
+
+    if not enabled(save) or user_team(save) != team_id:
+        return None
+    value = meter(save)
+    stage = (save.get("owner_job") or {}).get("stage") or stage_for(value)
+    return {"value": round(value, 1), "stage": stage}
 
 
 def social_feed_view(
@@ -6348,6 +6650,8 @@ def attach_rest_suggestions(root: str | Path, active: dict[str, Any], save: dict
     for player_id in roster:
         (states.get(player_id) or {}).pop("rest_suggestion", None)
         (states.get(player_id) or {}).pop("fatigue_next", None)
+        if str(((states.get(player_id) or {}).get("rest_override") or {}).get("date") or "") <= day:
+            (states.get(player_id) or {}).pop("rest_override", None)   # the game he was kept in for is over
     phase = (save.get("state") or {}).get("phase")
     if not human or not active.get("teams") or phase not in (None, "regular_season", "play_in", "playoffs"):
         return
@@ -6406,12 +6710,17 @@ def attach_rest_suggestions(root: str | Path, active: dict[str, Any], save: dict
             context["star"] = player["id"] in stars
             decision = rest_decision(rest_assessment(player, state, context), rest_draw(seed, upcoming["externalGameId"], player["id"]))
             if decision:
+                # The GM can cancel the coach's rest for this game (set_rest_override): he then plays, and does not
+                # count as rested for the coach's one-regular-a-game limit.
+                overridden = str((state.get("rest_override") or {}).get("game_id")) == str(upcoming["externalGameId"])
                 state["rest_suggestion"] = {"game_id": str(upcoming["externalGameId"]), "date": upcoming["gameDate"],
                                             "kind": decision[0], "reason": decision[1],
                                             # With "Coach rests my players" on, the coach will act on it.
-                                            "coach_decides": team_id in coach_rest_team_ids(save)}
-                context["rested_tonight"] += 1
-                context["stars_rested_tonight"] += int(context["star"])
+                                            "coach_decides": team_id in coach_rest_team_ids(save),
+                                            **({"overridden": True} if overridden else {})}
+                if not overridden:
+                    context["rested_tonight"] += 1
+                    context["stars_rested_tonight"] += int(context["star"])
 
 
 def record_rest_decisions(save: dict[str, Any], decisions: list[dict[str, Any]]) -> None:
@@ -6492,6 +6801,60 @@ def merge_health_results(save: dict[str, Any], health: dict[str, Any], canonical
     save["injury_events"] = sorted(save.get("injury_events", []), key=lambda item: item.get("id", ""))
     normalize_user_rotation_for_injuries(save, canonical or {})
     watch_new_injuries(save, added, players)
+
+
+def seed_user_rotation_arrivals(active: dict[str, Any], save: dict[str, Any]) -> bool:
+    """A player who joins the user's team (trade, signing, claim) has no minutes in the GM's plan, so he sat on the
+    bench until someone opened the minutes page (round 5: a star traded for at 4 PM never played that night). Gives
+    each arrival the coach's own minutes for him: first from the minutes freed by whoever left, then by trimming the
+    biggest plans a minute at a time. A player who left is dropped from the plan. True when a plan changed (the
+    caller then refreshes the rotation)."""
+    plans = save.get("rotation_overrides") or {}
+    if not plans:
+        return False
+    changed = False
+    health_by_player = {state.get("player_id"): state for state in save.get("health_states", [])}
+    baselines = save.get("rotation_baselines") or {}
+    for team_id, plan in list(plans.items()):
+        if not isinstance(plan, dict) or not plan:
+            continue
+        roster = [player for player in active.get("players", []) if player.get("team_id") == team_id]
+        ids = {player["id"] for player in roster}
+        arrivals = [player for player in roster if player["id"] not in plan]
+        departed = [player_id for player_id in plan if player_id not in ids]
+        if not roster or not (arrivals or departed):
+            continue
+        changed = True
+        cleaned = {player_id: int(round(float(minutes or 0.0))) for player_id, minutes in plan.items() if player_id in ids}
+        locked = (save.get("rotation_locked_player_ids") or {}).get(team_id)
+        if locked is not None:
+            save["rotation_locked_player_ids"][team_id] = [player_id for player_id in locked if player_id in ids]
+        if arrivals:
+            automatic_save = dict(save)
+            automatic_save["rotation_overrides"] = {key: value for key, value in plans.items() if key != team_id}
+            automatic = team_rotation_projection(active, automatic_save, team_id, integer=True)
+            wants = {}
+            for player in arrivals:
+                want = float(automatic.get(player["id"], 0.0) or 0.0)
+                if want <= 0 and player_unavailable_for_rotation(health_by_player.get(player["id"])):
+                    want = clamp(float(baselines.get(player["id"], display_minutes_projection(player)) or 0.0), 0.0, 36.0)
+                wants[player["id"]] = int(round(want))
+            for player_id in sorted(wants, key=lambda key: -wants[key]):
+                cleaned[player_id] = 0
+                need = wants[player_id]
+                free = max(0, 240 - sum(cleaned.values()))
+                give = min(need, free)
+                cleaned[player_id] = give
+                need -= give
+                while need > 0:
+                    donor = max((key for key in cleaned if key != player_id and key not in wants), key=lambda key: cleaned[key], default=None)
+                    if donor is None or cleaned[donor] <= 8:
+                        break
+                    cleaned[donor] -= 1
+                    cleaned[player_id] += 1
+                    need -= 1
+        plans[team_id] = cleaned
+    return changed
 
 
 def normalize_user_rotation_for_injuries(save: dict[str, Any], canonical: dict[str, Any]) -> None:
@@ -6614,7 +6977,8 @@ def maybe_queue_rare_drama(save: dict[str, Any], canonical: dict[str, Any], curr
         "question": f"{headline} Are you backing the player publicly or making an example internally?",
         "status": "pending",
     }
-    save.setdefault("pending_press_events", []).append(event)
+    if press_conferences_enabled(save):
+        save.setdefault("pending_press_events", []).append(event)
     save["rare_drama_triggered"] = True
     add_social(save, "press_conference", headline, team_ids=[user_team_id], date_value=target)
 
@@ -6714,12 +7078,14 @@ def late_deadline_user_offers(canonical: dict[str, Any], save: dict[str, Any], t
     into the normal incoming offers (pending the user's review, never executed). Each carries its reason."""
     from .transactions import simulate_ai_trades, trade_team_ids
     from .trade_review import MarketReview
+    from .trade_user_offers import recent_calls as recent_user_calls
     active = canonical_with_save(canonical, save)
     review = MarketReview()
     try:
         inbound = simulate_ai_trades(active, target, target, seed=seed + 1, review=review,
                                      limit=max(8, LATE_USER_OFFERS * 4), search_depth=2,
-                                     involving_team_ids=set(user_teams))
+                                     involving_team_ids=set(user_teams), offers_wanted=LATE_USER_OFFERS,
+                                     rested_calls=recent_user_calls(save, target))
     finally:
         review.close()
     abbrev = {team["id"]: team["abbrev"] for team in active.get("teams", [])}
@@ -6740,7 +7106,8 @@ def late_deadline_user_offers(canonical: dict[str, Any], save: dict[str, Any], t
         if len(offers) >= LATE_USER_OFFERS:
             break
     if offers:
-        queue_user_trade_offers(save, offers, target)
+        from .transactions import with_transaction_context
+        queue_user_trade_offers(save, offers, target, active_fn=lambda: with_transaction_context(active))
     save.setdefault("processed_hidden_ai_actions", []).append({
         "id": stable_id("ai_action", "trades_late_user", target, seed), "date": target,
         "action_type": "trade_market_review", "status": "reviewed", "late_pass": True,
@@ -6792,8 +7159,9 @@ def queue_ai_recommendations(
             owner_start_season(canonical, save, active=canonical)
             if from_date[:7] != through_date[:7]:
                 owner_monthly_review(canonical, save, through_date)
-                from .general_managers import update_hot_seats
+                from .general_managers import midseason_firings, update_hot_seats
                 update_hot_seats(canonical, save, through_date)
+                midseason_firings(canonical, save, through_date, seed)   # OWNER-FOLLOWUPS: the rare in-season firing
         if (save.get("meta") or {}).get("out_of_work"):
             from .job_market import daily_check
             daily_check(canonical, save)
@@ -6835,11 +7203,17 @@ def queue_ai_recommendations(
             save.setdefault('processed_hidden_ai_actions', []).append({
                 'id': action_id, 'date': through_date, 'action_type': 'trade_market_review',
                 'status': 'reviewed', 'market_slots': market['slots'], 'user_offers_generated': 0})
+            # TALKS-CALLBACK: a quiet market day still answers talks it was thinking over (no league is built
+            # unless a talk is due).
+            from .trade_talks import talk_callbacks
+            from .transactions import with_transaction_context
+            talk_callbacks(lambda: with_transaction_context(canonical), save, through_date)
             return
         if action_id not in queued_keys:
             from .transactions import simulate_ai_trades, proposal_asset_identity_keys, trade_team_ids
 
             from .trade_review import MarketReview
+            from .trade_user_offers import recent_calls as recent_user_calls
             review = MarketReview()
             # With no AI-AI trade slot today nothing from this search can be chosen below, so only the
             # inbound (user offer) search runs. That search then starts from a fresh review context
@@ -6857,7 +7231,9 @@ def queue_ai_recommendations(
             # AI buyer for each target must not starve the user's inbox.
             inbound = simulate_ai_trades(canonical, through_date, through_date, seed=seed,
                 limit=max(12, market['offer_slots']*4), search_depth=2,
-                involving_team_ids=human_team_ids, review=review) if human_team_ids and market['offer_slots'] else {'proposals': []}
+                involving_team_ids=human_team_ids, review=review,
+                offers_wanted=market['offer_slots'],
+                rested_calls=recent_user_calls(save, through_date)) if human_team_ids and market['offer_slots'] else {'proposals': []}
             review.close()
             # TRADE-MARKET: today's negotiations, shopping, bidding wars and final offers go into the save's ledger.
             from .trade_market import apply_market_updates, chosen_market_keys, refresh_ledger, season_rollover
@@ -6871,7 +7247,9 @@ def queue_ai_recommendations(
             # Trade step 4: AI teams may offer the user's team picks to take salary in a deal they almost made.
             user_offers += (payload.get('user_absorber_offers') or [])[:max(0, market['offer_slots'] - len(user_offers))]
             if user_offers:
-                queue_user_trade_offers(save, user_offers, through_date)
+                from .transactions import with_transaction_context
+                queue_user_trade_offers(save, user_offers, through_date,
+                                        active_fn=lambda: with_transaction_context(canonical))
             eligible = [
                 proposal for proposal in legal_accepted
                 if not human_team_ids.intersection(trade_team_ids(proposal))
@@ -6888,6 +7266,19 @@ def queue_ai_recommendations(
             payload["proposal_count"] = len(payload["proposals"])
             # TRADE-FOLLOWUPS: only the deals the review executes today are recorded as agreed.
             apply_market_updates(save, payload.get('market_updates'), canonical, chosen=chosen_market_keys(chosen))
+            # TRADE-TALKS-2: a team that starts shopping a player calls the user about him; a team that really
+            # wants a player the user took off the market may call with a premium (checked every two weeks).
+            from .trade_talks import open_shopping_talks, premium_calls
+            from .transactions import with_transaction_context
+            open_shopping_talks(save, through_date, {v.get('player_id'): float(v.get('player_value') or 0.0)
+                                                     for v in canonical.get('player_asset_valuations') or []})
+            premium = premium_calls(lambda: with_transaction_context(canonical), save,
+                                    (save.get("meta") or {}).get("user_team_id"), through_date)
+            if premium:
+                queue_user_trade_offers(save, premium, through_date)
+            # TALKS-CALLBACK: a talk left waiting, or one it is thinking over, may get a call back today.
+            from .trade_talks import talk_callbacks
+            talk_callbacks(lambda: with_transaction_context(canonical), save, through_date)
             if not payload["proposals"]:
                 save.setdefault('processed_hidden_ai_actions', []).append({
                     'id': action_id, 'date': through_date, 'action_type': 'trade_market_review',
@@ -6937,7 +7328,10 @@ def queue_ai_recommendations(
                 }
             )
 
-def queue_user_trade_offers(save: dict[str, Any], offers: list[dict[str, Any]], date_value: str) -> None:
+def queue_user_trade_offers(save: dict[str, Any], offers: list[dict[str, Any]], date_value: str, *,
+                            active_fn=None) -> None:
+    """``active_fn``: builds the league, only when an offer asks for a player the user took off the market league-wide
+    (TRADE-TALKS-2: it may come back as a premium offer). Without it such offers are dropped."""
     from .transactions import trade_offer_fingerprint
     from .trade_market import user_offer_terms
 
@@ -6955,14 +7349,21 @@ def queue_user_trade_offers(save: dict[str, Any], offers: list[dict[str, Any]], 
     from .contract_talks import promise_warnings
     promises_live = bool(save.get("contract_talks"))
     # TRADE-TALKS: a team you told a player is not available stops asking about him for a while.
-    from .trade_talks import offer_remembered, prune_memory
+    from .trade_talks import offer_remembered, prune_memory, screen_off_market, screen_refused_prices, partner_id
+    from .trade_standing import call_passes
     prune_memory(save, date_value)
     user_id = (save.get("meta") or {}).get("user_team_id")
+    if active_fn is not None:
+        offers = screen_off_market(active_fn, save, offers, user_id, date_value)
+    offers = [offer for offer in offers if not offer_remembered(save, offer, date_value)]
+    # A team whose price for a player you refused comes back only with a clearly better one.
+    offers = screen_refused_prices(active_fn, save, offers, user_id, date_value)
     for offer in offers:
         proposal_id = (offer.get("proposal") or {}).get("id") or offer.get("id")
         if not proposal_id or proposal_id in existing:
             continue
-        if offer_remembered(save, offer, date_value):
+        # TRADE-TALKS-2: a GM you have pressed too hard calls less often.
+        if not call_passes(save, offer, partner_id(offer, user_id), date_value):
             continue
         fingerprint = trade_offer_fingerprint(offer)
         previous = pending_by_fingerprint.get(fingerprint)
@@ -7016,6 +7417,8 @@ def expire_user_trade_offers_after_deadline(save: dict[str, Any], current_date: 
         return 0
     from .trade_market import expire_final_offers
     expire_final_offers(save, str(current_date)[:10])  # TRADE-MARKET: unanswered final offers lapse
+    from .trade_talks import lapse_idle_talks
+    lapse_idle_talks(save, str(current_date)[:10])  # TALKS-CALLBACK: talks left alone two weeks lapse
     try:
         deadline = trade_deadline_date(season_start_year_from_date(str(current_date)))
     except Exception:
@@ -7381,6 +7784,11 @@ def process_ai_extensions(
             # burned for the full season before their role/team context has settled.
             note(candidate, "low priority")
             continue
+        from .player_people import asked_to_leave
+        if asked_to_leave(save, player_id):
+            # PLAYERS-AS-PEOPLE: a player who has asked to be traded does not extend (he may calm down by a later check).
+            note(candidate, "asked out")
+            continue
         result = negotiate_extension(active, player_id, team_id, seed=seed, max_rounds=3, date=through_date)
         negotiation = result.get("negotiation") or {}
         # STAR-FA-PRICES: the negotiation gives the deal's shape (length, dates); the price is his extension price
@@ -7532,12 +7940,18 @@ def process_ai_extensions(
 
 
 def extension_offer_fits_hard_cap(canonical: dict[str, Any], save: dict[str, Any], player_id: str, offer: dict[str, Any]) -> bool:
-    """Check every new extension season against the game's hard cap.
+    """Check every new extension season against the hard cap the team has actually triggered for that cap year.
+
+    An extension is a Bird-rights re-signing, which never triggers a hard cap and may go over both aprons; it only
+    cannot go past a ceiling the team already put on itself (the mid-level, a sign-and-trade) in that season. A
+    season with no triggered ceiling (every future season, unless something already hard-capped it) is not
+    checked here (this used to treat the second apron as a hard cap in every season: Dylan Harper's rookie
+    extension was blocked that way; BUG-BATCH).
 
     The team's books with the offer written in, season by season: the same sum, in the same order, as
     ``team_cap_summary`` on a league rebuilt with the offer (which is how this used to answer, copying the whole
     save and rebuilding the league for every offer: 39 seconds of a tenth summer; LATE-SEASON-SPEED)."""
-    from .cap_ledger import cap_charge, season_row
+    from .cap_ledger import cap_charge, hard_cap as triggered_hard_cap, season_row
     from .contract_protection import waived_total
     team_id = offer.get("team_id") or offer.get("accepted_team_id")
     start_season = str(offer.get("start_season") or offer.get("signed_season") or "")
@@ -7553,14 +7967,17 @@ def extension_offer_fits_hard_cap(canonical: dict[str, Any], save: dict[str, Any
         extension_seasons = {str(row.get("season")) for row in projected if row.get("season")}
     trial = {**save, "contract_overrides": {**(save.get("contract_overrides") or {}), player_id: deepcopy(offer)}}
     books = team_books_with(canonical, trial, str(team_id))
-    for season in extension_seasons:
+    for season in sorted(extension_seasons):
+        ceiling = triggered_hard_cap(save, str(team_id), season)
+        if not ceiling:
+            continue
         signed = 0.0
         for _, seasons in books:
             row = season_row(seasons, season)
             if row is not None:
                 signed += cap_charge(row)
         total = signed + float(waived_total(trial, str(team_id), season))
-        if round((float(cap_lines_for_season(season)["hard_cap"]) - total) / 1_000_000, 2) < -0.01:
+        if round((float(ceiling["amount"]) - total) / 1_000_000, 2) < -0.01:
             return False
     return True
 
@@ -8050,6 +8467,7 @@ def apply_development_events_to_traits(canonical: dict[str, Any], events: list[d
             trait["value"] = round(clamp(float(current_value if current_value is not None else 50.0) + deltas[key], 0, 100), 3)
             trait["notes"] = f"{trait.get('notes', '')} Save-state development deltas applied.".strip()
     canonical.pop("_trait_values_by_player", None)
+    canonical.pop("_need_feature_cache", None)   # SPEED-1202 (transactions._need_features)
 
 
 def apply_development_trait_totals_to_traits(canonical: dict[str, Any], totals: dict[str, dict[str, float]]) -> None:
@@ -8064,6 +8482,7 @@ def apply_development_trait_totals_to_traits(canonical: dict[str, Any], totals: 
         trait["value"] = round(clamp(float(current_value if current_value is not None else 50.0) + float(delta), 0, 100), 3)
         trait["notes"] = f"{trait.get('notes', '')} Materialized save development applied.".strip()
     canonical.pop("_trait_values_by_player", None)
+    canonical.pop("_need_feature_cache", None)   # SPEED-1202 (transactions._need_features)
 
 
 def apply_materialized_development_to_traits(
@@ -8160,8 +8579,10 @@ def ai_role_targets(
         remaining = [p for p in remaining if p["id"] not in chosen]
     selected = [pid for group in groups for pid in group if pid]
     if opening_workloads is not None:
+        from .input_estimator import _position
+        centres = frozenset(p["id"] for p in roster if _position(p) == "big")
         return ai_coach_workloads(attrs, groups[0], opening_workloads, newcomers, star_workload, development,
-                                  rotation_depth), selected
+                                  rotation_depth, centres=centres), selected
     desired = {p["id"]: 0.0 for p in roster}
     for first, second in zip(*groups):
         if first and second:
@@ -8195,23 +8616,37 @@ ROTATION_TALENT_PENALTY = 2.0
 # a draft-slot placeholder).
 DEVELOPMENT_PRIORITY_REBUILDING = {1: 6.0, 2: 4.0, 3: 2.0}
 DEVELOPMENT_PRIORITY_LATE_FIRST = 0.5
+# The other side of the same measurement (S2-SQUEEZED-LEAGUE): teams that are not rebuilding trust veterans over young
+# players of the same rank and impact. Real 2015-16 to 2025-26, first-round picks in their first season, extra minutes
+# over such a veteran on middle and contending teams: picks 1-10 about +1, 11-20 -3.5, 21-30 -4.8 (rebuilding teams
+# +7.6 / +2.1 / +1.7). Simulated seasons gave first-year picks on those teams about 4 / 8 / 3 minutes a game more than
+# that (scripts/research/rookie_dev_minutes_sim.py on the S2-SQUEEZED-LEAGUE runs), so contenders started rookies the
+# real ones bring along slowly. Coach priority taken off a first-round pick on a team that is not rebuilding, by his
+# season in the league: 5 workload minutes moves first-year picks' plans by about -5.5 / -7 / -2 minutes (two saved
+# leagues, every AI team's rotation rebuilt with and without it); the second season keeps a little of it.
+VETERAN_TRUST_ROOKIES = {1: 5.0, 2: 1.5}
+VETERAN_TRUST_PHASES = frozenset({"peak", "entering", "exiting", "middle"})
 
 
 def development_minutes_priority(player: dict[str, Any], phase: str | None, season_year: int,
                                  canonical_year: int) -> float:
-    """The coach's extra rotation priority (workload minutes) for a young first-round pick on a rebuilding team."""
-    if phase != "rebuilding":
+    """The coach's extra rotation priority (workload minutes) for a young first-round pick on a rebuilding team; on a
+    team that is not rebuilding, the priority he loses to veterans (negative)."""
+    if phase != "rebuilding" and phase not in VETERAN_TRUST_PHASES:
         return 0.0
     try:
         pick = int(player.get("draft_pick") or player.get("draft_position") or 0)
         year = season_year - int(player.get("draft_year")) + 1
     except (TypeError, ValueError):
         return 0.0
-    bonus = DEVELOPMENT_PRIORITY_REBUILDING.get(year, 0.0)
+    if phase == "rebuilding":
+        bonus = DEVELOPMENT_PRIORITY_REBUILDING.get(year, 0.0)
+        if pick > 20:
+            bonus *= DEVELOPMENT_PRIORITY_LATE_FIRST
+    else:
+        bonus = -VETERAN_TRUST_ROOKIES.get(year, 0.0)
     if not bonus or not 0 < pick <= 30:
         return 0.0
-    if pick > 20:
-        bonus *= DEVELOPMENT_PRIORITY_LATE_FIRST
     # Share of his opening workload that is his own real NBA minutes (real players drafted before the save's first
     # season), fading as the workload itself fades (reassess_ai_roles).
     drafted = int(player.get("draft_year"))
@@ -8238,13 +8673,17 @@ def ai_coach_workloads(
     attrs: dict[str, dict[str, float]], starters: tuple[str, ...], opening_workloads: dict[str, float],
     newcomers: frozenset[str] | set[str] = frozenset(), star_workload: float = 0.0,
     development: dict[str, float] | None = None, rotation_depth: float = 0.0,
+    centres: frozenset[str] | set[str] = frozenset(),
 ) -> dict[str, float]:
     """Plan a team's minutes across positions, with short stints for the tail.
 
     The head coach's star workload (minutes, staff.coach_star_workload) moves his two best players' plan up or down
     and his third player's by half as much; the next three rotation players give or take the difference.
     His rotation depth (players a night, staff.coach_rotation_depth) moves minutes between ranks 3-8 and 9-12.
-    development: extra priority for young high picks (development_minutes_priority), in workload minutes."""
+    development: extra priority for young high picks (development_minutes_priority), in workload minutes (negative on
+    teams that are not rebuilding: veterans first).
+    centres: the roster's listed centres (C, PF/C). The coach keeps about one centre on the floor
+    (balance_centre_minutes, MINUTES-CENTRE-1202)."""
     development = development or {}
     # Workload history supplies role context alongside current quality, creation
     # and stamina. The depth chart supplies positional coverage without setting
@@ -8268,14 +8707,80 @@ def ai_coach_workloads(
         shortfall = max(0.0, line - attrs[pid]["overall"])
         return priority(pid) - min(opening_workloads[pid], ROTATION_TALENT_PENALTY * shortfall) + development.get(pid, 0.0)
 
-    order = sorted(attrs, key=lambda pid: (-guarded(pid), pid))
     curve = star_workload_curve(star_workload, rotation_depth)
+    order = balance_centre_minutes(sorted(attrs, key=lambda pid: (-guarded(pid), pid)), attrs, centres, curve)
     desired = dict.fromkeys(order, 0.0)
     desired.update(zip(order, curve))
     for pid in starters:
         if pid:
             desired[pid] = max(4, desired[pid])
     return desired
+
+
+# Minutes a game the coach's healthy plan gives the team's listed centres (MINUTES-CENTRE-1202). Real 2025-26
+# box scores (data/research/game_boxscores_2025_26.json, listed positions): teams averaged 41.2 centre minutes a game,
+# middle half of teams 37-49 (10th-90th percentile 21-58, absences included). Without this step, later seasons (once
+# players' real minutes history has faded from the order, four seasons in) spread far wider: a quarter of teams under
+# 20-25 centre minutes and some over 70 (two centres together), because the order's shot creation and stamina terms
+# put most centres behind guards of the same overall. The band is set a few minutes outside the real middle half so
+# small-ball and two-big teams keep their styles.
+CENTRE_MINUTES_BAND = (30.0, 52.0)
+# A centre moves past a non-centre in the coach's order only if that player is at most this many overall points better
+# (and, to cut a centre's minutes, a non-centre moves past a centre at most this many points worse). Stand-in (no direct
+# evidence): real teams nearly always play a centre (10th percentile 21 minutes, absences included).
+CENTRE_OVERALL_MARGIN = 8.0
+
+
+def balance_centre_minutes(order: list[str], attrs: dict[str, dict[str, float]], centres,
+                           curve: tuple[float, ...]) -> list[str]:
+    """The coach's order with his listed centres moved up (or down) one place at a time until the plan gives them
+    CENTRE_MINUTES_BAND minutes: the best centre first (when cutting, the others from the worst up; the best centre
+    keeps his place), each move past the neighbouring non-centre, only within CENTRE_OVERALL_MARGIN overall points.
+    Unchanged when already inside the band."""
+    centres = {pid for pid in centres if pid in attrs}
+    if not centres or len(centres) == len(order):
+        return order
+    low, high = CENTRE_MINUTES_BAND
+    order = list(order)
+
+    def minutes() -> float:
+        return sum(curve[i] for i, pid in enumerate(order[:len(curve)]) if pid in centres)
+
+    def overall(pid: str) -> float:
+        return float(attrs[pid].get("overall") or 0.0)
+
+    best = max(sorted(centres), key=overall)   # never cut: the team keeps its best centre's role
+
+    for _ in range(len(order) * len(order)):
+        now = minutes()
+        if low <= now <= high:
+            break
+        moved = None
+        # The better centre goes first: a centre right behind a weaker centre swaps with him (minutes unchanged).
+        for i in range(1, len(order)):
+            if order[i] in centres and order[i - 1] in centres and overall(order[i]) > overall(order[i - 1]):
+                moved = i
+                break
+        if moved is None and now < low:
+            for i in range(1, len(order)):
+                pid, above = order[i], order[i - 1]
+                if pid in centres and above not in centres and overall(above) - overall(pid) <= CENTRE_OVERALL_MARGIN:
+                    moved = i
+                    break
+        elif moved is None:
+            for i in range(len(order) - 1, 0, -1):
+                pid, above = order[i], order[i - 1]
+                if (above in centres and above != best and pid not in centres
+                        and overall(above) - overall(pid) <= CENTRE_OVERALL_MARGIN):
+                    moved = i
+                    break
+        if moved is None:
+            break
+        order[moved - 1], order[moved] = order[moved], order[moved - 1]
+        if (now < low and minutes() > high) or (now > high and minutes() < low):
+            order[moved - 1], order[moved] = order[moved], order[moved - 1]   # carried across the whole band: undo
+            break
+    return order
 
 
 # An average coach's healthy plan by rotation rank. SMART-MINUTES (2026-11-19) moved 2.3 minutes from the top three to
@@ -8390,10 +8895,12 @@ def reassess_ai_roles(active: dict[str, Any], save: dict[str, Any], stamp: str, 
 
 
 def apply_save_rotation_projection(canonical: dict[str, Any], save: dict[str, Any]) -> None:
+    from .contract_only import is_contract_only
     teams = {team["id"] for team in canonical.get("teams", [])}
     snapshots = save.setdefault("rotation_snapshots", {})
     health_by_player = {state.get("player_id"): state for state in save.get("health_states", [])}
     baselines = save.setdefault("rotation_baselines", {})
+    human_teams = set(human_controlled_team_ids(save))
     # OVR includes a workload bonus. Feeding the last projection back into
     # that bonus makes repeated refreshes drift even without a simulated day.
     for player in canonical.get("players", []):
@@ -8432,9 +8939,16 @@ def apply_save_rotation_projection(canonical: dict[str, Any], save: dict[str, An
             player.pop("_trade_value_minutes_projection", None)
             if unavailable:
                 player["_trade_value_unavailable"] = True
-                player["_trade_value_minutes_projection"] = round(clamp(baseline, 0.0, 42.0), 2)
+                # Injured players are valued at their healthy minutes; a contract-only player has none.
+                healthy = 0.0 if is_contract_only(player) else clamp(baseline, 0.0, 42.0)
+                player["_trade_value_minutes_projection"] = round(healthy, 2)
             minutes = float(projection.get(player["id"], 0.0))
             player["minutes_projection"] = round(minutes, 2)
+            # The trade price of a human team's player follows the role the league knows him in (his baseline),
+            # not the user's own minute plan (transactions.trade_value_role_minutes).
+            player.pop("_market_role_minutes", None)
+            if team_id in human_teams and not unavailable and not is_contract_only(player) and baseline > minutes:
+                player["_market_role_minutes"] = round(clamp(baseline, 0.0, 42.0), 2)
             rec = (save.get("rotation_recommendations") or {}).get(player["id"])
             if rec:
                 player["rotation_note"] = (
@@ -8830,6 +9344,9 @@ def user_override_coach_fill(
 def player_unavailable_for_rotation(state: dict[str, Any] | None) -> bool:
     if not state:
         return False
+    from .contract_only import is_contract_only
+    if is_contract_only(state.get("player_id")):
+        return True   # a contract and a roster spot only: never in the rotation (contract_only)
     if state.get("rest_shutdown") or state.get("rest_game_id") or state.get("user_rest"):
         return True   # the coach rests him tonight or has shut him down (the day's health pass), or the GM rests him
     status = str(state.get("availability_status") or "active").lower()
@@ -9021,9 +9538,13 @@ def next_team_games(
     team_by_espn = espn_team_id_map(canonical)
     espn_by_team = {team["id"]: espn_id for espn_id, team in team_by_espn.items()}
     team_espn = espn_by_team.get(team_id)
+    played = set(save.get("schedule_state", {}).get("simulated_game_ids", []))
     games = []
     for game in schedule_for_save(root, save):
         if game.get("gameDate", "") < current or (game.get("gameDate", "") == current and not include_current):
+            continue
+        # REAL-TIME-CLOCK: tonight's game can be over before the day is.
+        if game.get("gameDate", "") > current and str(game.get("externalGameId")) in played:
             continue
         if str(game.get("homeTeamId")) != team_espn and str(game.get("awayTeamId")) != team_espn:
             continue
@@ -9133,7 +9654,10 @@ def presentation_rating_value(value: float | int | None) -> float:
     # Rescale, don't clip (2026-11-18): a few engine values now exceed 99 (elite rim protection, the uncensored top of
     # clipped legacy scales). Above 99 the display approaches 100 smoothly and strictly increases, so elite players
     # stay distinguishable on the card; everything at or below 99 is shown unchanged (idempotent there).
-    return round(DISPLAY_KNEE + (100.0 - DISPLAY_KNEE) * (1.0 - math.exp(-(value - DISPLAY_KNEE) / DISPLAY_SCALE)), 1)
+    # Truncated, not rounded, to one decimal: the curve never reaches 100, but rounding showed 100.0 once a value passed
+    # about 108 (Wembanyama's rim deterrence after the starting-skill corrections, RATINGS-BASE-1202).
+    shown = DISPLAY_KNEE + (100.0 - DISPLAY_KNEE) * (1.0 - math.exp(-(value - DISPLAY_KNEE) / DISPLAY_SCALE))
+    return math.floor(shown * 10.0 + 1e-9) / 10.0
 
 
 def player_engine_attribute_summary(canonical: dict[str, Any], player_id: str) -> dict[str, float]:
@@ -9335,6 +9859,10 @@ def positional_rating_reference(canonical: dict[str, Any], position: Any) -> tup
     return averages, f"{'/'.join(usable)} average"
 
 
+_ATTRIBUTE_SUMMARY_MEMO: dict[bytes, dict[str, float]] = {}
+_ATTRIBUTE_SUMMARY_MEMO_LIMIT = 30_000
+
+
 def player_attribute_summary(canonical: dict[str, Any], player_id: str) -> dict[str, float]:
     # This memo is attached only to immutable hypothetical forecast views.
     # Actual/user rotations keep the existing fresh calculation path.
@@ -9346,29 +9874,47 @@ def player_attribute_summary(canonical: dict[str, Any], player_id: str) -> dict[
         cached = memo.get(key)
         if cached is not None:
             return dict(cached)
-    runtime = _ADVANCE_RUNTIME_STATE.get()
-    if memo is None and runtime is not None and canonical.get("_allow_internal_caches"):
+    if memo is None and canonical.get("_allow_internal_caches"):
         # Repeated health/minutes refreshes often request exactly the same
         # summary. Key every input read by the summary/offense/impact formulas;
         # workload and development changes must never reuse an old grade.
+        # SPEED-1202: one memo for the whole process (it was one per advance, so every click, every dashboard and
+        # every page started cold). The key now also holds the season and the wingspan the impact fit reads.
         player = players_by_id_index(canonical).get(player_id, {})
         meta = canonical.get("meta") or {}
         model = canonical.get("_ratings_model") or {}
-        signature = pickle.dumps((
-            player_id, trait_values_by_player(canonical).get(player_id, {}),
-            tuple(player.get(field) for field in ("position", "height_inches", "weight_lbs")),
+        traits = trait_values_by_player(canonical).get(player_id, {})
+        parts = (
+            tuple(player.get(field) for field in ("position", "height_inches", "weight_lbs", "wingspan_inches")),
             display_minutes_projection(player), meta.get("talent_model_version"), meta.get("offense_model_version"),
-            (meta.get("offensive_profiles") or {}).get(player_id),
+            (meta.get("offensive_profiles") or {}).get(player_id), meta.get("active_season") or meta.get("season"),
             tuple(model.get(field) for field in ("mode", "inputs_key", "fitted_key", "impact_tables_key")),
             (model.get("input_deltas") or {}).get(player_id), (model.get("generated") or {}).get(player_id),
-        ), protocol=pickle.HIGHEST_PROTOCOL)
-        cached = runtime.attribute_summaries.get(signature)
-        if cached is not None:
+        )
+        # First a per-league shortcut: the same trait lookup object (the league's index is rebuilt, never edited, when
+        # a rating changes) and equal values of every other input give the same summary, without pickling a key. The
+        # entry keeps a copy of those inputs (a shooting record or development totals can be edited in place).
+        fast = canonical.get("_attribute_summary_fast")
+        if fast is None:
+            fast = canonical["_attribute_summary_fast"] = {}
+        entry = fast.get(player_id)
+        if entry is not None and entry[0] is traits and entry[1] == parts and not _RUNTIME_AUDIT:
+            return dict(entry[2])
+        try:
+            signature = pickle.dumps((player_id, traits, *parts), protocol=pickle.HIGHEST_PROTOCOL)
+        except (pickle.PicklingError, TypeError, AttributeError):
+            return _uncached_player_attribute_summary(canonical, player_id)
+        cached = _ATTRIBUTE_SUMMARY_MEMO.get(signature)
+        if cached is not None and not _RUNTIME_AUDIT:
+            fast[player_id] = (traits, copy_plain(parts), cached)
             return dict(cached)
         result = _uncached_player_attribute_summary(canonical, player_id)
-        if len(runtime.attribute_summaries) >= 8192:
-            runtime.attribute_summaries.clear()
-        runtime.attribute_summaries[signature] = dict(result)
+        if cached is not None and cached != result:
+            raise AssertionError(f"attribute summary memo disagrees for {player_id}")
+        if len(_ATTRIBUTE_SUMMARY_MEMO) >= _ATTRIBUTE_SUMMARY_MEMO_LIMIT:
+            _ATTRIBUTE_SUMMARY_MEMO.pop(next(iter(_ATTRIBUTE_SUMMARY_MEMO)))
+        _ATTRIBUTE_SUMMARY_MEMO[signature] = stored = dict(result)
+        fast[player_id] = (traits, copy_plain(parts), stored)
         return result
     result = _uncached_player_attribute_summary(canonical, player_id)
     if memo is not None:
@@ -9462,6 +10008,24 @@ def player_salary_table(canonical: dict[str, Any], player_id: str) -> dict[str, 
     return dict(sorted(output.items()))
 
 
+def player_option_table(canonical: dict[str, Any], player: dict[str, Any] | str, kept: bool = False) -> dict[str, str]:
+    """The option years on his contract still to be decided, by season: 'team_option', 'rookie_option' (a rookie-scale
+    team option), 'player_option' or 'early_termination'. `player_salary_table` lists these years like any other, so
+    the screens use this to mark them as a choice still to come, not money already signed (rule 4). With `kept`, the
+    option years already exercised instead (signed money now, but not a new deal however big their raise)."""
+    from .offseason_decisions import option_kind
+    from .roster_forecast import first_player_row
+    if isinstance(player, str):
+        player = next((row for row in canonical.get("players", []) if row.get("id") == player), None) or {"id": player}
+    contract = first_player_row(canonical, canonical.get("contracts", []), player.get("id"))
+    output: dict[str, str] = {}
+    for entry in (contract or {}).get("seasons", []):
+        kind = option_kind(player, entry)
+        if kind and entry.get("season") and entry.get("salary") is not None and bool(entry.get("option_exercised")) == kept:
+            output[str(entry["season"])] = kind
+    return dict(sorted(output.items()))
+
+
 AWARD_MIN_GAMES = 65   # the league's games-played rule for season awards (2023 collective bargaining agreement)
 
 
@@ -9511,6 +10075,12 @@ def player_health_label(state: dict[str, Any] | None, current_date: str | None,
                         team_days: list[str] | None = None) -> dict[str, Any]:
     if not state:
         return {"status": "ok", "label": "", "games_missed": 0, "fatigue": 0.0}
+    from .contract_only import is_contract_only
+    if is_contract_only(state.get("player_id")):
+        # Out for good with a contract (contract_only): never "back in N games".
+        return {"status": "out", "label": "Out indefinitely (illness)", "days_left": None,
+                "games_missed": int(state.get("games_missed") or 0), "fatigue": 0.0, "severity": "out indefinitely",
+                "body_part": "illness", "diagnosis": "Illness, no timeline for a return", "return_penalty": 0.0}
     status = state.get("availability_status") or "active"
     fatigue = round(float(state.get("fatigue") or 0.0), 2)
     if status == "active":
@@ -9552,6 +10122,7 @@ def team_cap_summary(canonical: dict[str, Any], save: dict[str, Any], team_id: s
     (signed cap charges plus dead money); the ``cap_*`` fields add cap holds and empty-roster charges for cap room."""
     from .trade_tax import team_tax_payout_summary
     from .cap_ledger import summary_millions, team_payroll
+    from .contract_protection import waived_items
     season = season or save.get("meta", {}).get("season") or CANONICAL_SEASON
     lines = cap_lines_for_season(season)
     ledger = team_payroll(canonical, save, team_id, season, fresh=False)
@@ -9573,6 +10144,12 @@ def team_cap_summary(canonical: dict[str, Any], save: dict[str, Any], team_id: s
         "salary_total_millions": round(total / 1_000_000, 2),
         'active_salary_millions': round(active_salary/1_000_000, 2),
         'waived_salary_millions': round(dead/1_000_000, 2),
+        # Whose waived money it is, what kind, and how long it runs.
+        'waived_items': [{'player_id': i['player_id'], 'name': i['name'], 'kind': i['kind'], 'last_season': i['last_season'],
+                          'amount_millions': None if i['amount'] is None else round(float(i['amount']) / 1_000_000, 2),
+                          'schedule': [{'season': x['season'], 'amount_millions': None if x['amount'] is None
+                                        else round(float(x['amount']) / 1_000_000, 2)} for x in i['schedule']]}
+                         for i in waived_items(save, team_id, season)],
         'unresolved_waived_contract_count': unresolved_dead,
         'unverified_waived_reserve_millions': round(sum(float(s.get('unverified_reserve') or 0)
             for r in save.get('waived_salary_obligations', []) if r['team_id'] == team_id
@@ -9846,6 +10423,8 @@ def queue_aggregated_press_event(
     team_ids: list[str | None],
     date_value: str | None = None,
 ) -> dict[str, Any] | None:
+    if not press_conferences_enabled(save):
+        return None
     if kind in {"staff_hire", "staff_fire", "staff_change"} and "head coach" not in str(headline or "").lower():
         return None
     user_team_id = save.get("meta", {}).get("user_team_id") or save.get("state", {}).get("user_team_id")
@@ -10473,9 +11052,15 @@ def apply_offseason_roster_transitions(canonical: dict[str, Any], save: dict[str
     retired_this_offseason: list[str] = []
     expired: list[str] = []
     re_signing_commitments: dict[tuple[str, str], float] = {}
+    from .contract_only import is_contract_only
     for player in re_signing_order(active.get("players", [])):
         player_id = player["id"]
         if not player.get("team_id"):
+            if is_contract_only(player) and player_id not in retired:
+                # Released: nobody holds his contract any more, so he retires (contract_only).
+                save.setdefault("roster_overrides", {})[player_id] = None
+                retired.append(player_id)
+                retired_this_offseason.append(player_id)
             continue
         age = float(player.get("display_age", player.get("age")) or 27.0)
         contract = contracts.get(player_id)
@@ -10609,13 +11194,13 @@ AWARD_LABELS = {
 # Awards given to a group of players, by code prefix: each member is a separate record with its vote rank.
 TEAM_AWARD_PREFIXES = ("ALL_NBA", "ALL_DEF", "ALL_ROOKIE")
 AWARD_CRITERIA = {
-    "MVP": "Scoring, playmaking and rebounding per game, the player's on-court value, his team's winning percentage and games played. 65-game rule.",
+    "MVP": "This season's production with efficiency (Game Score per game: points and made shots, minus misses and turnovers, plus rebounds, assists, steals and blocks), on a winning team (a star on a losing team rarely wins; among good teams the better player does) and games played. Voters tire of a repeat: a defending MVP whose production fell, or one going for a third straight, loses ground. 65-game rule.",
     "DPOY": "Defensive and rim-protection ratings, defensive effort and screen navigation, blocks and steals per game, team winning. 65-game rule.",
     "ROTY": "First-season players only: points, assists and rebounds per game, on-court value and minutes. The league's 65-game rule does not apply to this award; 35 games and 650 minutes are needed.",
     "SMOY": "Came off the bench in more games than he started (box scores record the starting five): bench scoring first, then playmaking, rebounding, on-court value and team winning. 65-game rule.",
     "MIP": "The largest rise in production per game (points + 0.4 x rebounds + 0.7 x assists + steals + 0.7 x blocks) over last season, which needs 25+ games last season and 10+ production per game now. 65-game rule.",
     "FMVP": "The champion's player with the highest total Game Score across the NBA Finals (points, shooting efficiency, rebounds, assists, steals, blocks and turnovers; fouls are not recorded).",
-    "ALL_NBA": "Fifteen players, no positions (as in the real vote since 2024), ranked by the same score as MVP: First Team 1-5, Second 6-10, Third 11-15. 65-game rule.",
+    "ALL_NBA": "Fifteen players, no positions (as in the real vote since 2024), ranked by the same score as MVP without the repeat-winner fatigue: First Team 1-5, Second 6-10, Third 11-15. 65-game rule.",
     "COY": "The head coach whose team most beat the wins expected of its healthy roster before the season (allowing for injuries to its best players), with credit for a winning record and for improving on last season. He must have run the team from the start of the season.",
     "ALL_DEF": "Ten players, no positions (as in the real vote since 2024): defensive ratings, with a big man judged on rim protection and a guard or wing on containing his man and getting through screens, plus effort, blocks and steals per game, minutes and team winning. First Team 1-5, Second 6-10. 65-game rule.",
     "ALL_ROOKIE": "Ten first-season players, no positions, ranked by the Rookie of the Year score: First Team 1-5, Second 6-10. 35 games and 650 minutes are needed.",
@@ -10753,9 +11338,25 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
             + small_noise(row["player_id"], "DPOY")
         )
 
+    from .dashboard_metrics import game_score_per_game, mvp_base_score, mvp_fatigue, mvp_streaks
+
+    # S2-MVP-INJURIES: the season's production with efficiency (Game Score), an S-shaped team credit and games played;
+    # voter fatigue for the MVP alone (dashboard_metrics, which the award watch shares).
+    streaks = mvp_streaks(save, season)
+    for row in candidates:
+        totals = stats.get(row["player_id"]) or {}
+        row["game_score"] = round(game_score_per_game(totals), 2)
+        row["mvp_base"] = mvp_base_score(totals, row["win_pct"]) + small_noise(row["player_id"], "MVP") * 0.5
+        count, last = streaks.get(row["player_id"], (0, None))
+        if count and last is None:   # an MVP record from before Game Score was stored: his season totals then
+            last = game_score_per_game(previous.get(row["player_id"]) or {}) or None
+        row["mvp_fatigue"] = mvp_fatigue(totals, count, last)
+
+    def all_nba_score(row: dict[str, Any]) -> float:
+        return row["mvp_base"]
+
     def mvp_score(row: dict[str, Any]) -> float:
-        return (row["points_per_game"] * 1.25 + row["assists_per_game"] * 1.08 + row["rebounds_per_game"] * 0.66 + row["overall"] * 0.42
-                + row["win_pct"] * 17.0 + min(5.0, row["games"] / 14.0) + small_noise(row["player_id"], "MVP"))
+        return row["mvp_base"] - row["mvp_fatigue"]
 
     def all_defense_score(row: dict[str, Any]) -> float:
         # MISSING-AWARDS: positionless, like the real vote since 2024, yet not ten centres. Each player is judged on
@@ -10828,11 +11429,13 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
                      "bench_basis": winner.get("bench_basis", "top_minutes")}
         if award_name == "MIP":
             extra = {"production": winner["production"], "previous_production": winner["previous_production"]}
+        if award_name == "MVP":
+            extra = {"game_score": winner["game_score"], "voter_fatigue": round(winner["mvp_fatigue"], 2)}
         awards.append(record(award_name, winner, score_fn(winner), extra=extra))
         add_news(save, "award", f"{winner['player_name']} wins {AWARD_LABELS[award_name]} for {season} ({winner['team_abbrev']}).", date_value=end_date)
     # Award teams of five, no positions: All-NBA (three teams), All-Defensive and All-Rookie (two each).
     for prefix, pool, score_fn, team_count in (
-        ("ALL_NBA", eligible, mvp_score, 3),
+        ("ALL_NBA", eligible, all_nba_score, 3),
         ("ALL_DEF", eligible, all_defense_score, 2),
         ("ALL_ROOKIE", [row for row in candidates if row["rookie"]], rookie_score, 2),
     ):
@@ -11440,6 +12043,9 @@ def should_ai_retain_expiring_player(save: dict[str, Any], player: dict[str, Any
     team_id = player.get("team_id")
     if not team_id or team_id in human_controlled_team_ids(save):
         return False
+    from .player_people import asked_to_leave
+    if asked_to_leave(save, player.get("id")):
+        return False   # PLAYERS-AS-PEOPLE: he asked to be traded and will not re-sign; he tests the market
     age = float(player.get("display_age", player.get("age")) or 27.0)
     # COACHES-FREE-AGENTS: a team keeps its franchise icon while he still plays, unless he is a ringless veteran on a
     # non-contender who wants to look for a title first (he then reaches the open market, where his team can still win
@@ -11478,8 +12084,11 @@ def should_ai_retain_expiring_player(save: dict[str, Any], player: dict[str, Any
     if minutes < 10:
         threshold -= 0.08
     roll = int(hashlib.sha256(f"{seed}:{season}:{player['id']}:ai_retain_expiring".encode("utf-8")).hexdigest()[:8], 16) / 0xFFFFFFFF
+    # PLAYERS-AS-PEOPLE slice 6: a team players think well of keeps its own a little more often (team_place).
+    from .team_place import retain_share
+    threshold += retain_share(save, team_id)
     if tier == "replaceable":
-        threshold *= TIER_REPLACEABLE_KEEP_SHARE
+        threshold *= TIER_REPLACEABLE_KEEP_SHARE   # TEAM-FIT
     if tie["loyal"]:   # COACHES-FREE-AGENTS: a player with roots here usually stays
         return roll < clamp(threshold + LOYAL_KEEP_BONUS, 0.02, 0.84)
     return roll < clamp(threshold, 0.02, 0.72)
@@ -11761,6 +12370,9 @@ def upsert_by_id(save: dict[str, Any], collection: str, record: dict[str, Any]) 
 
 
 def should_retire(player: dict[str, Any], age: float, seed: int, next_season: str) -> bool:
+    from .contract_only import is_contract_only
+    if is_contract_only(player):
+        return True   # retired in all but name; the callers keep him while a team still holds his contract
     if age < 35:
         return False
     minutes = display_minutes_projection(player)
@@ -12821,7 +13433,7 @@ def refresh_health_for_new_season(save: dict[str, Any], start_date: str) -> None
         # Rest nights, shutdowns and the counts behind them belong to the season that ended.
         state = {key: value for key, value in state.items()
                  if key not in ("rest_game_id", "rest_date", "rest_reason", "rest_shutdown", "games_rested", "rest_suggestion",
-                                "user_rest", "fatigue_game", "fatigue_next")}
+                                "user_rest", "rest_override", "fatigue_game", "fatigue_next")}
         refreshed.append(
             {
                 **state,

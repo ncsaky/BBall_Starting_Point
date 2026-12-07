@@ -111,3 +111,38 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .issue-report-form button.ui-command,
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-settings .settings-actions button,
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-settings .settings-return-button { font-size: var(--gm-size-row) !important; }
+
+/* Full standings: both conferences, grown out of Home's table. */
+#modalRoot .modal-shell.modal-standings { width: min(1180px, 94vw) !important; max-width: none !important; height: min(800px, 92vh) !important; max-height: none !important; display: flex; flex-direction: column; }
+#modalRoot .modal-standings .modal-body { flex: 1 1 0; min-height: 0; overflow: auto; padding: var(--gm-space-3) var(--gm-space-5) var(--gm-space-4) !important; }
+#modalRoot .modal-standings .season-standings-expanded { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gm-space-6); height: 100%; }
+#modalRoot .modal-standings .season-standings-conference { display: flex; flex-direction: column; min-height: 0; }
+#modalRoot .modal-standings .season-standings-conference > h3 { margin: 0 0 var(--gm-space-2); color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font); }
+#modalRoot .modal-standings .season-standings-table { flex: 1 1 0; min-height: 0; display: grid; grid-template-rows: 28px; grid-auto-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+#modalRoot .modal-standings :is(.season-standings-head, .season-standing-row) {
+  display: grid !important; grid-template-columns: 28px minmax(0, 1fr) 64px 64px 52px !important; align-items: center; column-gap: var(--gm-space-2);
+  width: 100%; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 var(--gm-space-2) !important; text-align: center;
+  background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--gm-line-row) !important; border-radius: var(--gm-radius-row) !important; box-shadow: none !important;
+  color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; font-variant-numeric: tabular-nums;
+}
+#modalRoot .modal-standings .season-standings-head { border-bottom: 1.5px solid var(--gm-line-strong) !important; }
+#modalRoot .modal-standings .season-standings-head :is(span, button) { font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important; color: var(--gm-ink) !important; }
+#modalRoot .modal-standings .season-standing-row > span { color: var(--gm-ink) !important; }
+#modalRoot .modal-standings .season-standing-team-cell { display: flex; align-items: center; justify-content: flex-start; gap: var(--gm-space-2); font-weight: var(--gm-weight-semibold); }
+#modalRoot .modal-standings .season-standing-team-cell > img { width: 20px; height: 20px; object-fit: contain; }
+#modalRoot .modal-standings .season-standing-row.active { background: color-mix(in srgb, var(--gm-accent) 16%, transparent) !important; }
+#modalRoot .modal-standings .season-standing-row:hover { background: var(--gm-glass-tile) !important; }
+#modalRoot .modal-standings [data-house-table="standings"][data-house-key="seed"] > .season-standing-row.playoff-line,
+#modalRoot .modal-standings [data-house-table="standings"]:not([data-house-key]) > .season-standing-row.playoff-line { border-bottom: 1px dashed var(--gm-warn) !important; }
+#modalRoot .modal-standings [data-house-table="standings"][data-house-key="seed"] > .season-standing-row.play-in-line,
+#modalRoot .modal-standings [data-house-table="standings"]:not([data-house-key]) > .season-standing-row.play-in-line { border-bottom: 1px solid var(--gm-bad) !important; }
+#modalRoot .modal-standings .season-standings-head > :nth-child(2) { justify-content: flex-start !important; justify-self: start; text-align: left; }
+
+/* Team Stats is as tall as the player box score: values sit beside their bars instead of above them. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-box-score .box-score-team-comparison { display:flex !important; flex-direction:column !important; box-sizing:border-box !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-box-score .box-score-comparison-row { flex:1 1 auto !important; min-height:0 !important; display:grid !important; grid-template-columns:7.5rem minmax(0, 1fr) 7.5rem !important; grid-template-rows:auto auto auto !important; align-content:center !important; align-items:center !important; row-gap:var(--gm-space-1) !important; column-gap:var(--gm-space-3) !important; padding:0 var(--gm-space-3) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-box-score .box-score-comparison-value { grid-column:1 !important; grid-row:1 / 4 !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-box-score .box-score-comparison-value.is-home { grid-column:3 !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-box-score .box-score-comparison-row h4 { grid-column:2 !important; grid-row:1 !important; margin:0 !important; text-align:center !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-box-score .box-score-comparison-bars { grid-column:2 !important; grid-row:2 !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-box-score .box-score-comparison-scale { grid-column:2 !important; grid-row:3 !important; height:6px !important; overflow:hidden !important; }

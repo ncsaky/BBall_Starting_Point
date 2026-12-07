@@ -130,3 +130,16 @@ html[data-glass="clear"] .pc4-legend-range .pc4-key.dot.is-prior::before { box-s
 .pc4-layers > .pc4-layer:last-child > .pc4-body { column-count: auto !important; display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 0 22px; align-items: start; }
 .pc4-layers > .pc4-layer:last-child > .pc4-body > .pc4-group:has(.pc4-dist) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 22px; align-content: start; }
 .pc4-layers > .pc4-layer:last-child > .pc4-body > .pc4-group:has(.pc4-dist) > h4 { grid-column: 1 / -1; }
+
+/* CARD-SMALL-1203: categories fold. The header is a button: name, the game's rating of that name where it has one, a chevron. */
+.pc4 h4.pc4-gh { align-items: center; cursor: pointer; gap: 8px; justify-content: flex-start; user-select: none; }
+.pc4 h4.pc4-gh .pc4-gn { flex: 0 1 auto; }
+.pc4 h4.pc4-gh .pc4-gv { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: var(--gm-weight-bold); }
+.pc4 h4.pc4-gh .pc4-gv + .pc4-gc, .pc4 h4.pc4-gh .pc4-gn + .pc4-gc { margin-left: 0; }
+.pc4 h4.pc4-gh .pc4-gn:last-of-type { margin-right: auto; }
+.pc4 h4.pc4-gh .pc4-gc { flex: 0 0 12px; width: 12px; height: 12px; transition: transform .15s; margin-left: auto; }
+.pc4 h4.pc4-gh .pc4-gv ~ .pc4-gc { margin-left: 0; }
+.pc4 .pc4-group.is-closed > h4.pc4-gh .pc4-gc { transform: rotate(-90deg); }
+.pc4 .pc4-group.is-closed > :not(h4.pc4-gh) { display: none !important; }
+.pc4 h4.pc4-gh:hover, .pc4 h4.pc4-gh:focus-visible { color: var(--gm-ink, #fff); }
+.pc4 h4.pc4-gh:focus-visible { outline: 2px solid var(--gm-accent, #7cc0ff); outline-offset: 1px; }

@@ -9,7 +9,7 @@ from unittest.mock import patch
 from nba_gm_data import transactions as tx
 from nba_gm_data.trade_finance_search import TradeSearchIntent, classify_movements
 from nba_gm_data.trade_review import MarketReview
-from test_multi_team_trades import fixture, legs
+from test_multi_team_trades import fixture, legs, no_cornerstones
 import test_trade_salary_boundaries as salary
 
 
@@ -137,6 +137,7 @@ class SalaryAwareSearchTests(unittest.TestCase):
         self.assertNotIn('_trade_financial_facts',source)
 
     def test_illegal_bilateral_seed_reaches_a_genuinely_approved_three_team_offer(self):
+        rule=no_cornerstones();rule.start();self.addCleanup(rule.stop)
         source=fixture();source['trade_block_entries']=[{'player_id':'a0','block_score':100}]
         buyer=source['teams'][1]
         def options(c,b,s,p,seed,**kw):
@@ -197,6 +198,7 @@ class SalaryAwareSearchTests(unittest.TestCase):
             self.assertEqual(classify_movements(context,intent,[{'kind':'player','id':'in'}]).category,expected)
 
     def test_permitted_unresolved_policy_still_requires_participant_approval(self):
+        rule=no_cornerstones();rule.start();self.addCleanup(rule.stop)
         source=tx.with_transaction_context(fixture());source['contracts'][0]['seasons'][0]['salary']=None
         config=tx.default_transaction_model_config();config['decision']['manual_review_blocks_execution']=False
         with patch.object(tx,'evaluate_trade_participants',side_effect=RuntimeError('approval reached')):

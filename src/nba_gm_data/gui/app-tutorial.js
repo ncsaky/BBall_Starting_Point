@@ -1,4 +1,4 @@
-/* app-tutorial.js: the game tutorial and the first-run welcome. Split out of app.js (2026-11-30); loads after it, in index.html order. */
+/* app-tutorial.js: the spotlight tour (the pages layout's Quick tour and the Board layout's window tour). The Welcome, page tips and seen-state are in app-onboarding.js. Split out of app.js (2026-11-30); loads after it, in index.html order. */
 const GAME_TUTORIAL_STEPS = [
   {
     title: "Welcome to your front office",
@@ -69,17 +69,10 @@ const GAME_TUTORIAL_STEPS = [
   },
 ];
 
-// The welcome for the pages layout (UI polish pass, Stage B; user decision 3): four short screens in the slideshow
-// style, drawn from the save itself, then the Preseason Outlook, then Home. The page tips the old eleven-card tour
-// carried sit behind the small "i" beside each section title (PAGE_SECTION_TIPS).
-const FIRST_RUN_STEPS = [
-  {title: "Team", next: "Next", body: firstRunTeamSlide},
-  {title: "The year", next: "Next", body: firstRunYearSlide},
-  {title: "To do", next: "Next", body: firstRunButtonSlide},
-  {title: "Pages", next: "", body: firstRunPagesSlide},
-];
+// Page notes behind the small "i" beside each section title: what the section is for, on demand. (The first-visit notes for
+// Trades, Minutes, Free agency, Contracts and Draft are in app-onboarding.js, shown once per save.)
 const PAGE_SECTION_TIPS = {
-  minutes: "Minutes are one of your most direct coaching decisions. Slider changes save immediately and rebalance unlocked players to 240 team minutes. Blue sliders are your fixed targets; actual game minutes can vary with health and overtime. Use player cards for ratings and context.",
+  minutes: "Slider changes save immediately and rebalance unlocked players to 240 team minutes. Blue sliders are your fixed targets; actual minutes can vary with health and overtime.",
   signals: "Game results and box scores come from the players on the floor and the minutes they get, shaped by lineup fit, fatigue, injuries and coaching. Overall rating is only one input: role fit and deployment matter too. The box score reflects those interactions rather than simply repeating player ratings.",
   development: "Fatigue and injuries affect who is ready to play, so balance workload with recovery. Player Development separates season growth/regression from the latest month. Treat those trends as a trajectory to manage, not a guaranteed outcome.",
   staff: "Coaching Staff sits beside Player Development: review coaches, roles, grades and payroll, and hire from the available staff below. Coaching is part of your team context, alongside the players and their deployment.",
@@ -88,90 +81,12 @@ const PAGE_SECTION_TIPS = {
   "league-block": "The Trades page holds the league's trading block, your own block and what teams want; its buttons open the trade finder, builder, incoming offers and the market. The finder suggests packages to evaluate; it does not execute them.",
 };
 
-function firstRunTeamSlide() {
-  const team = userTeam();
-  const dash = state.data.statusDashboard || state.data.dashboard || {};
-  const identity = dash.team_identity || {};
-  const rank = Number(identity.ranks?.overall || 0);
-  const count = Number(identity.league_team_count || identity.team_count || 30);
-  // The same overall the Minutes table shows (healthy rating; the injury drop is shown there, not here).
-  const overall = (row) => Number(playerOverallToday(row)?.healthy ?? NaN);
-  const stars = [...rosterRows(dash)].filter((row) => Number.isFinite(overall(row))).sort((a, b) => overall(b) - overall(a)).slice(0, 3);
-  const logo = teamLogoSrc(team);
-  // A fantasy league redrafts everyone: the stars and the projection of today's roster would not be yours.
-  if (String(state.home?.save?.phase || "") === "fantasy_draft") return `${logo ? `<img class="first-run-logo" src="${escapeAttr(logo)}" alt="" />` : ""}
-    <h2 id="gameTutorialTitle">${escapeHtml(String(dashboardTeamName(team) || team))}</h2>
-    <p id="gameTutorialCopy">You build this roster in the fantasy draft.</p>`;
-  return `${logo ? `<img class="first-run-logo" src="${escapeAttr(logo)}" alt="" />` : ""}
-    <h2 id="gameTutorialTitle">${escapeHtml(String(dashboardTeamName(team) || team))}</h2>
-    ${rank ? `<p id="gameTutorialCopy">Projected ${rank}${["th", "st", "nd", "rd"][rank % 100 > 10 && rank % 100 < 14 ? 0 : rank % 10] || "th"} of ${count}</p>` : `<p id="gameTutorialCopy"></p>`}
-    <div class="first-run-stars">${stars.map((row) => `<div>${playerHeadshotMarkup(row, "first-run-face")}<b>${escapeHtml(overall(row).toFixed(0))}</b><span>${escapeHtml(row.name || "")}</span></div>`).join("")}</div>`;
-}
-
-function firstRunYearSlide() {
-  const progress = globalThis.GameProgress, c = progress?.context();
-  const head = c ? progress.heading(c) : {step: 0, sub: ""};
-  return `<h2 id="gameTutorialTitle">The year</h2>
-    ${progress?.yearMarkup?.("first-run-year") || ""}
-    <p id="gameTutorialCopy">${escapeHtml(head.sub || "")}</p>`;
-}
-
-function firstRunButtonSlide() {
-  const progress = globalThis.GameProgress;
-  return `<h2 id="gameTutorialTitle">To do</h2>
-    <div class="first-run-demo"><div class="progress-rail" inert>${(progress?.listMarkup(() => false) || "").replace(/<h3>.*?<\/h3>/, "").replace(/<button type="button" class="progress-job([^"]*)"[^>]*>/g, '<div class="progress-job$1">').replaceAll("</button>", "</div>")}</div><div class="first-run-dock pages-dock" inert><div class="card-board-phase-actions">${(progress?.dockMarkup() || "").replace(/ id="[^"]*"/g, "").replace(/ data-(?:phase-command|advance|pages-go)="[^"]*"/g, "")}</div></div></div>
-    <p id="gameTutorialCopy">Red rows have to be done before you can sim.</p>`;
-}
-
-function firstRunPagesSlide() {
-  // The sidebar's pages, each with its tabs (the playoff tabs appear with the playoffs).
-  const pages = globalThis.CardPages;
-  const groups = (pages?.GROUPS || []).map(([id, name]) => [name, (pages.PAGES || []).filter((page) => page.group === id && !/^playoff/.test(page.id)).map((page) => String(page.label))]);
-  return `<h2 id="gameTutorialTitle">Pages</h2>
-    <div class="first-run-pages">${groups.map(([name, items]) => `<div><b>${escapeHtml(name)}</b>${items.map((item) => `<span>${escapeHtml(item)}</span>`).join("")}</div>`).join("")}</div>
-    <p id="gameTutorialCopy"></p>`;
-}
-
-function renderFirstRun() {
-  const index = state.tutorial.index, steps = FIRST_RUN_STEPS, step = steps[index], last = index === steps.length - 1;
-  const outlook = Boolean(state.home?.save?.season_slideshow?.pending);
-  els.gameTutorial.hidden = false;
-  els.gameTutorial.classList.add("is-first-run");
-  els.gameTutorial.innerHTML = `
-    <article class="first-run" role="dialog" aria-modal="true" aria-labelledby="gameTutorialTitle" aria-describedby="gameTutorialCopy" tabindex="-1">
-      <div class="first-run-sheet">
-        <header class="first-run-head"><span>Welcome</span><span>${String(index + 1).padStart(2, "0")} / ${String(steps.length).padStart(2, "0")}</span></header>
-        <div class="first-run-body" aria-live="polite">${step.body()}</div>
-      </div>
-      <footer class="first-run-foot">
-        <button type="button" class="first-run-skip" data-tutorial-action="skip">Skip</button>
-        <div class="first-run-dots" aria-hidden="true">${steps.map((_, n) => `<i class="${n === index ? "is-now" : ""}"></i>`).join("")}</div>
-        <button type="button" class="first-run-back" data-tutorial-action="previous" ${index === 0 ? "disabled" : ""}>Back</button>
-        <button type="button" class="first-run-next" data-tutorial-action="next">${last ? (outlook ? "See the league" : "Go to Home") : "Next"}</button>
-      </footer>
-    </article>`;
-  requestAnimationFrame(() => state.tutorial && els.gameTutorial.querySelector('[data-tutorial-action="next"]')?.focus({ preventScroll: true }));
-}
 function firstRunLayout() { return Boolean(globalThis.CardPages?.enabled?.() && globalThis.GameProgress); }
-// A save's first run is still to come: the welcome goes first, the Preseason Outlook after it.
-function firstRunDue() {
-  if (!firstRunLayout() || state.tutorial || state.view !== "dashboard" || !state.currentSave || state.home?.save?.postseason_exit_required) return false;
-  try { return !localStorage.getItem(TUTORIAL_COMPLETED_KEY); } catch { return false; }
-}
-const tutorialSteps = () => (firstRunLayout() ? FIRST_RUN_STEPS : GAME_TUTORIAL_STEPS);
-
-function queueFirstRunTutorial() {
-  if (state.home?.save?.postseason_exit_required) return;
-  if (state.slideshowOpening || window.SeasonSlideshow?.isOpen()) return;
-  if (state.tutorial || state.view !== "dashboard" || !state.currentSave || !document.querySelector("[data-card-board-tools]") || localStorage.getItem(TUTORIAL_COMPLETED_KEY)) return;
-  clearTimeout(state.tutorialStartTimer);
-  state.tutorialStartTimer = window.setTimeout(() => {
-    if (!state.tutorial && state.view === "dashboard" && state.currentSave && !state.hydrating) startGameTutorial();
-  }, 450);
-}
+// The pages layout takes the short Quick tour (TOUR_STEPS, app-onboarding.js); the Board layout keeps the longer window tour.
+const tutorialSteps = () => (firstRunLayout() ? TOUR_STEPS : GAME_TUTORIAL_STEPS);
 
 function startGameTutorial(force = false) {
-  if (!state.currentSave || state.view !== "dashboard" || (!force && localStorage.getItem(TUTORIAL_COMPLETED_KEY))) return;
+  if (!state.currentSave || state.view !== "dashboard" || (!force && guideRead().tour)) return;
   clearTimeout(state.tutorialStartTimer);
   state.tutorialReturnFocus = document.activeElement;
   state.tutorial = { index: 0 };
@@ -183,16 +98,10 @@ function finishGameTutorial() {
   if (!state.tutorial) return;
   window.CardBoard?.endTutorialPreview();
   state.tutorial = null;
-  localStorage.setItem(TUTORIAL_COMPLETED_KEY, "1");
+  guideWrite({tour: true});
   document.getElementById("app").inert = false;
   els.gameTutorial.hidden = true;
   els.gameTutorial.innerHTML = "";
-  if (els.gameTutorial.classList.contains("is-first-run")) {
-    // The welcome leads into the Preseason Outlook when one is waiting, then Home.
-    els.gameTutorial.classList.remove("is-first-run");
-    document.querySelector('.pages-nav-item[data-pages-go="home"]')?.click();
-    maybeOpenSeasonSlideshow();
-  }
   const returnFocus = state.tutorialReturnFocus;
   state.tutorialReturnFocus = null;
   if (returnFocus?.isConnected && !returnFocus.disabled) returnFocus.focus({ preventScroll: true });
@@ -273,7 +182,6 @@ function resolveGameTutorialTarget(step) {
 
 function renderGameTutorial() {
   if (!state.tutorial) return;
-  if (firstRunLayout()) return renderFirstRun();
   const index = state.tutorial.index;
   const step = tutorialSteps()[index];
   const last = index === tutorialSteps().length - 1;
@@ -286,17 +194,16 @@ function renderGameTutorial() {
     <div class="game-tutorial-shade game-tutorial-shade--bottom" aria-hidden="true"></div>
     <div class="game-tutorial-spotlight" aria-hidden="true"></div>
     <article class="game-tutorial-card" role="dialog" aria-modal="true" aria-labelledby="gameTutorialTitle" aria-describedby="gameTutorialCopy" tabindex="-1">
-      <header class="game-tutorial-titlebar"><span>FRANCHISE FIELD GUIDE</span><span>${String(index + 1).padStart(2, "0")} / ${String(tutorialSteps().length).padStart(2, "0")}</span></header>
+      <header class="game-tutorial-titlebar"><span>${firstRunLayout() ? "QUICK TOUR" : "FRANCHISE FIELD GUIDE"}</span><span>${String(index + 1).padStart(2, "0")} / ${String(tutorialSteps().length).padStart(2, "0")}</span></header>
       <div class="game-tutorial-content" aria-live="polite">
-        <p class="game-tutorial-kicker">${String(index + 1).padStart(2, "0")} · ${escapeHtml(step.kicker || "THE FRONT OFFICE")}</p>
         <h2 id="gameTutorialTitle">${escapeHtml(step.title)}</h2>
         <p id="gameTutorialCopy">${escapeHtml(step.body)}</p>
       </div>
       <footer class="game-tutorial-actions">
-        <button type="button" class="game-tutorial-skip" data-tutorial-action="skip">Skip tutorial</button>
+        <button type="button" class="game-tutorial-skip" data-tutorial-action="skip">${firstRunLayout() ? "Skip" : "Skip tutorial"}</button>
         <div class="game-tutorial-arrows">
-          <button type="button" class="game-tutorial-arrow" data-tutorial-action="previous" aria-label="Previous step" title="Previous step" ${index === 0 ? "disabled" : ""}>←</button>
-          <button type="button" class="game-tutorial-arrow" data-tutorial-action="next" aria-label="${last ? "Finish tutorial" : "Next step"}" title="${last ? "Finish tutorial" : "Next step"}">${last ? "✓" : "→"}</button>
+          <button type="button" class="game-tutorial-arrow" data-tutorial-action="previous" ${index === 0 ? "disabled" : ""}>Back</button>
+          <button type="button" class="game-tutorial-arrow is-next" data-tutorial-action="next">${last ? "Done" : "Next"}</button>
         </div>
       </footer>
     </article>`;
@@ -350,7 +257,7 @@ function positionGameTutorial(target) {
 }
 
 function repositionGameTutorial() {
-  if (!state.tutorial || firstRunLayout()) return;
+  if (!state.tutorial) return;
   const target = resolveGameTutorialTarget(tutorialSteps()[state.tutorial.index]);
   positionGameTutorial(target);
 }

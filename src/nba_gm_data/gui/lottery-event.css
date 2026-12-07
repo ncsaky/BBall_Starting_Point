@@ -1,0 +1,65 @@
+/* The draft lottery event (lottery-event.js): the season slideshow's dimmed backdrop and glass card (season-slideshow.css,
+   glass.css), sized to the lottery, with the draft room's odds and reveal cards inside. */
+.lottery-event { z-index: 20600; }
+html:is([data-glass], :not([data-glass])) body .season-slideshow.lottery-event .ss-card.le-card {   /* as tall as the lottery, not the slideshow's fixed height */
+  width: min(880px, calc(100vw - 48px)) !important;
+  height: auto !important;
+  max-height: calc(100vh - 48px);
+}
+.lottery-event .ss-content { padding: var(--gm-space-4, 16px) 22px var(--gm-space-3, 12px); gap: var(--gm-space-3, 12px); overflow: auto; }
+.lottery-event .le-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--gm-space-4, 16px); flex-wrap: wrap; }
+.lottery-event .le-title-row h2 { margin: 0; font-size: var(--gm-size-page, 28px); font-weight: var(--gm-weight-bold, 700); line-height: 1.15; }
+.lottery-event .le-line { margin: 0; font-size: var(--gm-size-row, 13px); font-weight: var(--gm-weight-semibold, 600); }
+.lottery-event .le-actions { justify-content: flex-end; gap: var(--gm-space-3, 12px); }
+.lottery-event .le-actions .ui-command { min-width: 150px; font-size: var(--gm-size-button, 16px); font-weight: var(--gm-weight-bold, 700); }
+
+/* The lottery cards, on the glass: hairline rows, the frame's own text colour. */
+body.unified-terminal-ui .lottery-event .draft-lottery-card {
+  display: grid;
+  grid-template-rows: auto auto auto;
+  gap: var(--gm-space-2, 8px);
+  padding: 0;
+  height: auto;
+  background: transparent;
+  color: inherit;
+}
+body.unified-terminal-ui .lottery-event .draft-lottery-card .draft-lottery-summary { display: none; }   /* the title row says it */
+body.unified-terminal-ui .lottery-event .draft-lottery-card :is(.draft-odds-grid, .draft-reveal-grid) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--lottery-rows, 8), auto);   /* pick 1 top-left, down the first column */
+  grid-auto-flow: column;
+  overflow: visible;
+  gap: 4px var(--gm-space-4, 16px);
+}
+body.unified-terminal-ui .lottery-event .draft-lottery-card :is(.draft-odds-row, .draft-reveal-row) {
+  height: 36px;
+  grid-template-columns: 26px 26px minmax(0, 1fr) 56px;
+  gap: var(--gm-space-2, 8px);
+  padding: 2px 8px;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: var(--gm-radius-tile, 8px);
+  color: inherit;
+}
+body.unified-terminal-ui .lottery-event .draft-lottery-card .draft-reveal-row { height: 44px; }
+body.unified-terminal-ui .lottery-event .draft-lottery-card :is(strong, em, .draft-pick-number, .draft-seed) {
+  color: inherit;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: var(--gm-weight-semibold, 600);
+}
+body.unified-terminal-ui .lottery-event .draft-lottery-card em { font-variant-numeric: tabular-nums; text-align: right; font-style: normal; }
+body.unified-terminal-ui .lottery-event .draft-lottery-card .draft-reveal-row small { color: var(--gm-ink-2, #d5e1ea); font-size: 11px; }
+body.unified-terminal-ui .lottery-event .draft-lottery-card .is-unrevealed strong { color: var(--gm-ink-3, #a8b9c7); font-size: 13px; }
+body.unified-terminal-ui .lottery-event .draft-lottery-card .draft-reveal-row em.up { color: var(--gm-good, #86e0a2); background: transparent; border: 0; padding: 0; }
+body.unified-terminal-ui .lottery-event .draft-lottery-card .draft-reveal-row em.down { color: var(--gm-bad, #ff9a9a); }
+body.unified-terminal-ui .lottery-event .draft-lottery-card .draft-reveal-row.is-latest { border-color: var(--gm-accent, #7cc0ff); }
+body.unified-terminal-ui .lottery-event .draft-lottery-card .draft-lottery-note { color: var(--gm-ink-2, #d5e1ea); font-size: 11px; border: 0; }
+body.unified-terminal-ui .lottery-event .draft-lottery-card .lottery-envelope { width: 20px; height: 14px; }
+
+/* The repeat-winner mark takes the row's own text colour (dark glass here, light rows on the old layout). */
+body.unified-terminal-ui .g-info.lottery-barred { display: inline-grid; vertical-align: middle; color: inherit; border-color: currentColor; }
+
+@media (max-width: 720px) {
+  body.unified-terminal-ui .lottery-event .draft-lottery-card :is(.draft-odds-grid, .draft-reveal-grid) { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-flow: row; }
+}

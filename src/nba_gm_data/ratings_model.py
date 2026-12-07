@@ -18,9 +18,10 @@ import json
 import math
 import os
 import pickle
+import threading
 import zlib
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from .trait_adapter import FittedAdapter, derive_traits, fit_adapter, trait_input_weights
 
@@ -108,9 +109,83 @@ def _shift_three_share(record: Mapping[str, Any], shift: float) -> dict[str, Any
     new = {k: round((moved * total) if k == "three" else float(v) * scale, 8) for k, v in probs.items()}
     return {**record, "value": {**value, "rows": [{**rows[0], "probabilities": new}, *rows[1:]]}}
 
+
+# Conditioning follows workload (S2-BIGS-MINUTES, 2026-12-01; Stage 2 saves, players drafted from 2027 on: made-up
+# players and real college prospects; see save.apply_stage2_workload_conditioning). Real players' conditioning (P11) and
+# recovery (P12) were estimated with their real minutes per game as evidence (input_estimator's 'workload' signal), so
+# real heavy-minute players keep long stints in the game. A drafted player takes the conditioning of real players at his
+# draft-day ability (who average
+# MADE_UP_TYPICAL_MPG) and kept it when he became his team's leader: in two ten-season runs made-up team leaders had
+# conditioning 58.3 against 60.4 for real team leaders and played 33.2 minutes against 34.2, so fewer players reached
+# 34+ minutes as the league turned over. Measured on the 138 real players with 30+ games in 2025-26 (inputs file and
+# data/calibration/nba_2025_26_targets.json), holding ability equal:
+#   P11 = 45.2 + .133 x ability + 8.36 x tanh((mpg - 24) / 14),  P12 = 47.7 + .079 x ability + 4.59 x tanh(...),
+#   mpg = -3.8 + .541 x ability.
+# So after each season a made-up player's conditioning and recovery move by those amounts times the change in the
+# workload signal between his own minutes (last season with 20+ games) and the typical minutes at his ability. No NBA
+# veteran's ratings change (their conditioning already carries their real minutes). Feedback (more minutes, more conditioning, longer stints) is damped: about .4 of a conditioning point
+# per minute, and a conditioning point is worth about half a minute.
+# Off until a season check shows it helps: in the first ten-season comparison (seed B, seasons 2-7, together with the
+# made-up profile correction) players at 34+ minutes went 17.7 -> 14.3 a season and made-up team leaders did not gain
+# minutes (S2-BIGS-MINUTES report). save.apply_stage2_workload_conditioning reads it; the season-end record is kept.
+WORKLOAD_CONDITIONING = False
+WORKLOAD_KEY = "P11.workload"          # input_deltas key: change in the workload signal (dimensionless)
+CONDITIONING_PER_WORKLOAD = 8.36       # P11 grade points per unit of the workload signal
+RECOVERY_PER_WORKLOAD = 4.59           # P12 grade points per unit
+MADE_UP_TYPICAL_MPG = (-3.8, 0.541)    # typical minutes per game of real players at an ability: a + b x ability
+WORKLOAD_MIN_GAMES = 20
+
+
+def workload_signal(minutes_per_game: float) -> float:
+    """The estimator's workload evidence for conditioning (input_estimator: tanh((mpg - 24) / 14))."""
+    return math.tanh((float(minutes_per_game) - 24.0) / 14.0)
+
+
+def workload_shift(ability: float, games: float, minutes: float) -> float:
+    """Change in the workload signal for a made-up player at `ability` who played `minutes` in `games` games."""
+    if float(games or 0) < WORKLOAD_MIN_GAMES or float(minutes or 0) <= 0:
+        return 0.0
+    a, b = MADE_UP_TYPICAL_MPG
+    return round(workload_signal(float(minutes) / float(games)) - workload_signal(a + b * float(ability)), 6)
+
+
+def _shift_grade(input_id: str, record: Mapping[str, Any] | None, delta: float) -> dict[str, Any] | None:
+    field = _grade_field(input_id, record)
+    if not field or not delta:
+        return None
+    if field == "grade":
+        return {**record, "value": {**record["value"], "grade": round(max(0.0, float(record["value"]["grade"]) + delta), 3)}}
+    display = record["value"]["display_grade"]
+    moved = {**display, "grade": round(max(0.0, float(display["grade"]) + delta), 3)}
+    return {**record, "value": {**record["value"], "display_grade": moved}}
+
+
+def apply_workload_conditioning(canonical: dict[str, Any], shifts: Mapping[str, float]) -> list[str]:
+    """Set each made-up player's workload shift (workload_shift) and return the players it changed. Like the three-share
+    aging, it is set, not added, each time the league is rebuilt from the save; the caller derives the traits."""
+    model = canonical.get(MODEL_KEY)
+    if not model:
+        return []
+    touched = []
+    for pid, shift in shifts.items():
+        current = (model["input_deltas"].get(pid) or {}).get(WORKLOAD_KEY, 0.0)
+        if shift == current or _player_base_inputs(model, pid) is None:
+            continue
+        model["input_deltas"].setdefault(pid, {})[WORKLOAD_KEY] = shift
+        touched.append(pid)
+    return touched
+
 # Large, immutable tables live here, not inside the canonical dict, because parts of the game deep-copy
 # the active universe; the canonical only carries small cache keys plus developed players' inputs.
 _INPUT_CACHE: dict[str, dict[str, dict[str, Any]]] = {}
+# The whole players section of each inputs file, read once (S2-MEMORY-FORECAST): Stage 2's bridge
+# (stage2.league_inputs.load_league_documents) reads the same documents; it used to parse its own copy (about 300 MB).
+# The documents hold the file's inputs as built from the evidence; _INPUT_CACHE holds the same "inputs" objects except
+# for the players with a starting-skill correction (base_corrections). Both readers only read them.
+_DOCUMENT_CACHE: dict[str, dict[str, dict[str, Any]]] = {}
+_RAW_INPUTS: dict[str, dict[str, dict[str, Any]]] = {}      # file key -> {pid: inputs as in the file}
+# inputs key -> (the corrected league handed out under that key, the same league before the corrections)
+_UNCORRECTED: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
 _FITTED_CACHE: dict[tuple[str, str], FittedAdapter] = {}
 
 
@@ -210,10 +285,11 @@ def _inputs_path(root: Path | None = None) -> Path:
     return compressed
 
 
-def _load_inputs_keyed(root: Path | None = None) -> tuple[str, dict[str, dict[str, Any]]]:
+def _load_raw_keyed(root: Path | None = None) -> tuple[str, dict[str, dict[str, Any]]]:
+    """The inputs file as built from the evidence (no starting-skill corrections), read once per file."""
     path = _inputs_path(root)
     key = str(path.resolve())
-    if key not in _INPUT_CACHE:
+    if key not in _RAW_INPUTS:
         if not path.exists():
             raise FileNotFoundError(f"{path} is missing; build it with scripts/build_player_inputs.py")
         if path.suffix == ".gz":
@@ -222,8 +298,105 @@ def _load_inputs_keyed(root: Path | None = None) -> tuple[str, dict[str, dict[st
                 section = json.load(handle)
         else:
             section = json.loads(path.read_text())
-        _INPUT_CACHE[key] = {pid: doc["inputs"] for pid, doc in section["players"].items()}
+        _DOCUMENT_CACHE[key] = section["players"]
+        _RAW_INPUTS[key] = {pid: doc["inputs"] for pid, doc in section["players"].items()}
+    return key, _RAW_INPUTS[key]
+
+
+def _load_inputs_keyed(root: Path | None = None) -> tuple[str, dict[str, dict[str, Any]]]:
+    """The league's starting inputs: the file's, with the starting-skill corrections applied (base_corrections).
+    The key is the file's path; with the corrections switched off it carries UNCORRECTED_SUFFIX."""
+    file_key, raw = _load_raw_keyed(root)
+    table = base_corrections(root)
+    key = file_key if table else file_key + UNCORRECTED_SUFFIX
+    if key not in _INPUT_CACHE:
+        corrected = apply_base_corrections(raw, table)
+        _INPUT_CACHE[key] = corrected
+        _UNCORRECTED[key] = (corrected, raw)
     return key, _INPUT_CACHE[key]
+
+
+def load_input_documents(root: Path | None = None) -> dict[str, dict[str, Any]]:
+    """player_id -> the inputs file's whole player document (as built, no starting-skill corrections), read once per
+    file and shared (read only). Stage 2 takes its league norms (group priors, league centres) from these; the players
+    it plays come from effective_inputs, which include the corrections."""
+    key, _ = _load_raw_keyed(root)
+    return _DOCUMENT_CACHE[key]
+
+
+# Starting-skill corrections (RATINGS-BASE-1202, user 2026-12-02: "I wanted you to fix the base ratings of players for
+# the start of a save. How those players evolve over time is up to our game's logic."). The value formula aims at a
+# target that is 60% the analysts' order (ESPN NBA Rank, The Ringer top 100, the Nerd Sesh redraft) and 40% Basketball
+# Index multi-year LEBRON, but reaches it only through the skill inputs; for analyst-ranked players it missed by up to
+# 1.5 points per 100 possessions (data/canonical/analyst_anchor.json, scripts/fit_analyst_anchor.py). Each such player's
+# technique skills are shifted evenly, offense and defense separately, by the amount that makes the formula's value at
+# his 2025-26 inputs equal that target (scripts/fit_base_rating_corrections.py). The shift is part of his starting
+# inputs, so the card, Stage 2's games and the computer teams all read the same skills, and from then on only
+# development moves him. Directly measured shooting skills and rebounding stay as measured (see the script). The shift
+# is applied on top of the file's inputs when they are read, in the opening-day league and in the 2025-26 replay alike;
+# everything league-wide (the trait adapter's tables, Stage 2's league norms) keeps using the file's inputs, so no other
+# player moves. NBA_GM_BASE_CORRECTIONS=0 switches it off (research and before/after scorecards).
+CORRECTIONS_FILE = "data/canonical/base_rating_corrections.json"
+CORRECTION_METHOD = "analyst_consensus_v1: starting-skill shift to the analysts' and impact target (RATINGS-BASE-1202)"
+UNCORRECTED_SUFFIX = "#uncorrected"
+_CORRECTIONS: dict[str, dict[str, dict[str, float]]] = {}
+
+
+def base_corrections(root: Path | None = None) -> dict[str, dict[str, float]]:
+    """player id -> {input id: grade shift} for the starting-skill corrections; empty when switched off or missing."""
+    if os.environ.get("NBA_GM_BASE_CORRECTIONS", "1") == "0":
+        return {}
+    path = _inputs_path(root).parent / Path(CORRECTIONS_FILE).name
+    key = str(path)
+    if key not in _CORRECTIONS:
+        table: dict[str, dict[str, float]] = {}
+        if path.exists():
+            data = json.loads(path.read_text())
+            sets = data.get("input_sets") or {}
+            for pid, entry in (data.get("players") or {}).items():
+                deltas = {}
+                for side in ("offense", "defense"):
+                    shift = float(entry.get(f"{side}_shift") or 0.0)
+                    if shift:
+                        deltas.update({iid: shift for iid in sets.get(side, ())})
+                if deltas:
+                    table[pid] = deltas
+        _CORRECTIONS[key] = table
+    return _CORRECTIONS[key]
+
+
+def _corrected_inputs(inputs: Mapping[str, Any], deltas: Mapping[str, float]) -> dict[str, Any]:
+    """One player's inputs with his starting-skill shift applied to each technique grade, recorded as evidence."""
+    out = dict(inputs)
+    for input_id, delta in deltas.items():
+        record = out.get(input_id)
+        if not delta or _grade_field(input_id, record) != "grade":
+            continue
+        before = float(record["value"]["grade"])
+        note = json.dumps({"step": "analyst_consensus", "before": round(before, 6), "delta": round(float(delta), 4)})
+        out[input_id] = {**record, "value": {**record["value"], "grade": round(max(0.0, before + delta), 6)},
+                         "evidence": [*(record.get("evidence") or ()),
+                                      {"method": CORRECTION_METHOD, "source": CORRECTIONS_FILE, "notes": note}]}
+    return out
+
+
+def apply_base_corrections(league: Mapping[str, Mapping[str, Any]],
+                           table: Mapping[str, Mapping[str, float]]) -> dict[str, dict[str, Any]]:
+    """The league with the starting-skill corrections applied (players without one keep their record objects)."""
+    if not table:
+        return league   # type: ignore[return-value]
+    out = dict(league)
+    for pid, deltas in table.items():
+        if pid in out:
+            out[pid] = _corrected_inputs(out[pid], deltas)
+    return out
+
+
+def _fit_source(inputs_key: str, league: dict[str, Any]) -> dict[str, Any]:
+    """The league the trait adapter is fitted on: the inputs before the starting-skill corrections, so the adapter's
+    league tables (and so every uncorrected player's ratings) are exactly those of the evidence-built file."""
+    pair = _UNCORRECTED.get(inputs_key)
+    return pair[1] if pair is not None and pair[0] is league else league
 
 
 # Tools that replay the real 2025-26 season (the betting-odds test, the real-stat scorecard, fit scripts) judge the
@@ -281,7 +454,13 @@ def _replay_keyed(root: Path | None = None) -> tuple[str, dict[str, dict[str, An
     steps = _replay_steps()
     replay_key = key + REPLAY_SUFFIX + ("" if steps == REPLAY_UNDO_STEPS else "-all")
     if replay_key not in _INPUT_CACHE:
-        _INPUT_CACHE[replay_key] = replay_last_season_inputs(league, steps)
+        # The replay undoes the opening-day steps from the file's records, then applies the same starting-skill
+        # corrections: they describe the player's level, which the replay keeps.
+        file_key, raw = _load_raw_keyed(root)
+        raw_replay = replay_last_season_inputs(raw, steps)
+        corrected = apply_base_corrections(raw_replay, base_corrections(root) if key == file_key else {})
+        _INPUT_CACHE[replay_key] = corrected
+        _UNCORRECTED[replay_key] = (corrected, raw_replay)
     return replay_key, _INPUT_CACHE[replay_key]
 
 
@@ -462,6 +641,12 @@ def apply_input_deltas(inputs: Mapping[str, Any], deltas: Mapping[str, float]) -
             if moved_record is not None:
                 out["T02"] = moved_record
             continue
+        if input_id == WORKLOAD_KEY:
+            for target, per_unit in (("P11", CONDITIONING_PER_WORKLOAD), ("P12", RECOVERY_PER_WORKLOAD)):
+                moved_record = _shift_grade(target, out.get(target), per_unit * float(delta or 0.0))
+                if moved_record is not None:
+                    out[target] = moved_record
+            continue
         record = out.get(input_id)
         if input_id == "T08" and delta and isinstance((record or {}).get("value"), dict) and "probability" in record["value"]:
             low, high = INVOLVEMENT_BOUNDS
@@ -527,7 +712,8 @@ def install_inputs_model(canonical: dict[str, Any], root: Path | None = None, *,
     signature = hashlib.sha256(json.dumps(fit_traits, sort_keys=True).encode()).hexdigest()
     fitted_key = (inputs_key, signature)
     if fitted_key not in _FITTED_CACHE:
-        _FITTED_CACHE[fitted_key] = fit_adapter({pid: league_inputs[pid] for pid in fit_traits}, fit_traits)
+        fit_source = _fit_source(inputs_key, league_inputs)
+        _FITTED_CACHE[fitted_key] = fit_adapter({pid: fit_source[pid] for pid in fit_traits}, fit_traits)
     if starting_universe is not None and starting_universe is not canonical:
         from .impact_value import tables_built
         if not tables_built(fitted_key, root):
@@ -603,6 +789,27 @@ def _install_generated_players(canonical: dict[str, Any], baseline: Mapping[str,
         model["generated"][pid] = key
         added.append(pid)
     return added
+
+
+_PROSPECT_LOCK = threading.Lock()     # two careers may read the same class at once
+
+
+def estimate_prospect(canonical: Mapping[str, Any], context: dict[str, Any], read: Callable[[], Any]) -> Any:
+    """``read()`` with the single unsigned prospect in ``context`` rated on 94 inputs, the way a signed rookie is.
+
+    His record must say source_kind "generated_prospect": his estimate is then the typical player of his definition,
+    without the one-of-a-kind detail a rookie gets when he signs, which no scout can see. Nothing is kept: the league's
+    store of made-up players never drops a record, and scouts' reads of a class change every month."""
+    model = canonical[MODEL_KEY]
+    context[MODEL_KEY] = {**model, "input_deltas": {}, "generated": {}}
+    with _PROSPECT_LOCK:
+        added = _install_generated_players(context, _trait_values(context), {})
+        try:
+            _rederive(context, added)
+            return read()
+        finally:
+            for pid, key in context[MODEL_KEY]["generated"].items():
+                dict.pop(_GENERATED_CACHE, (pid, key), None)
 
 
 def _rebase_offensive_profile_anchors(canonical: dict[str, Any], derived: Mapping[str, Mapping[str, float]]) -> None:
@@ -689,7 +896,27 @@ def _rederive(canonical: dict[str, Any], player_ids: Iterable[str]) -> dict[str,
         if values and trait.get("trait_key") in values:
             trait["value"] = values[trait["trait_key"]]
     canonical.pop("_trait_values_by_player", None)
+    canonical.pop("_need_feature_cache", None)   # SPEED-1202 (transactions._need_features)
     return derived
+
+
+def derived_traits_for(model: Mapping[str, Any], player_id: str) -> dict[str, float] | None:
+    """derive_traits(_effective(model, player_id), fitted tables), from the same per-(base, deltas) memo _rederive
+    uses (SPEED-1202: the AI's development forecasts derived every young player's current ratings again on each
+    forecast). A private copy; None for a player without inputs."""
+    base = _player_base_inputs(model, player_id)
+    if base is None:
+        return None
+    fitted_key = tuple(model["fitted_key"])
+    deltas = (model.get("input_deltas") or {}).get(player_id)
+    key = (fitted_key, player_id, id(base), tuple(sorted(deltas.items())) if deltas else None)
+    cached = _DERIVED_CACHE.get(key)
+    if cached is None or cached[0] is not base:
+        cached = (base, derive_traits(apply_input_deltas(base, deltas) if deltas else base, _FITTED_CACHE[fitted_key]))
+        if len(_DERIVED_CACHE) >= _DERIVED_CACHE_LIMIT:
+            _DERIVED_CACHE.pop(next(iter(_DERIVED_CACHE)))
+        _DERIVED_CACHE[key] = cached
+    return dict(cached[1])
 
 
 _ROUTED_CACHE: dict[tuple[Any, ...], tuple[Mapping[str, Any], dict[str, float]]] = {}

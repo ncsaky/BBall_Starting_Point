@@ -1,0 +1,8 @@
+/* option-page.css: small additions for the option tab (option-page.js). The page reuses the Contract talks classes, so
+   nearly everything is drawn by contract-talks.css; this only places the payroll chart and the heading gap. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks.player-card-page--option .ct-h.ct-sub-gap { margin-top: var(--gm-space-5); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks.player-card-page--option .ct-prio { grid-template-columns: 76px minmax(0, 1fr) 44px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks.player-card-page--option .ct-prio-q { text-align: right; opacity: 1; color: var(--gm-ink); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks.player-card-page--option .ct-option-chart { flex: 1 1 0; min-height: 0; overflow: hidden; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks.player-card-page--option .ct-pill { height: 42px; padding: 0 var(--gm-space-4); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-pill); background: var(--gm-glass-tile); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); cursor: pointer; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks.player-card-page--option .ct-pill:hover { background: var(--gm-glass-tile-hover); }

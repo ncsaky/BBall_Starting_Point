@@ -38,3 +38,10 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
 .ex .ex-offer header span { margin-left: auto; font-size: var(--gm-size-small); opacity: 0.85; }
 .ex .ex-offer p { margin: 6px 0; font-size: var(--gm-size-row); }
 .ex .ex-offer-actions { display: flex; gap: 8px; }
+
+/* TRADE-TALKS-2: standing with you (Good / Cool / Strained / Poor): a coloured dot, the word in normal text. */
+.ex-standing { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ex-standing > i { width: 8px; height: 8px; border-radius: 50%; background: #4fb477; flex: none; }
+.ex-standing.is-cool > i { background: #9fb6c8; }
+.ex-standing.is-strained > i { background: var(--gm-warn, #f2c46d); }
+.ex-standing.is-poor > i { background: #e0605a; }
