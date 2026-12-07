@@ -32,7 +32,10 @@ test('his line, the fair read, a minutes slider and the answers, escaped', () =>
   assert.match(html, /class="pt-msg is-him"><p>I&#39;m playing 12 minutes a game/);
   assert.match(html, /<p class="pt-fair">Players at his level/);
   assert.match(html, /type="range" data-pt-minutes min="10" max="36" step="2" value="30"/);
-  assert.match(html, /<small>He plays 12 now<\/small>/);
+  // The slider is the number promised; the note says it does not set his minutes (user, 2026-12-07).
+  assert.match(html, /<label for="pt-minutes">Minutes to promise <output data-pt-minutes-out>30<\/output><\/label>/);
+  assert.match(html, /<small>He plays 12 now\. He'll judge you on what he plays; set his minutes on Home › Players\.<\/small>/);
+  assert.match(html, /data-pt-answer="promise_minutes">Promise him <span data-pt-minutes-label>30<\/span> minutes<\/button>/);
   assert.match(html, /data-pt-answer="promise_start" disabled title="He won&#39;t believe that again this season."/);
   assert.match(html, /class="ui-command pt-answer is-promise" data-pt-answer="promise_minutes"/);
   assert.match(html, /class="ui-command pt-answer" data-pt-answer="earn_it">Tell him to earn it/);

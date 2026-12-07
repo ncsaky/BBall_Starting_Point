@@ -1630,15 +1630,16 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
 
 /* Four-year payroll: centred title. */
 html[data-layout="pages"] .pages-stage.is-full .pages-slot[data-pages-slot="payroll"] > .pages-slot-head { justify-content: center; }
+/* Award races: MVP, DPOY and ROTY centred over their cards (user, 2026-12-07). */
+html[data-layout="pages"] .pages-stage.is-full .pages-slot:is([data-pages-slot="award-mvp"], [data-pages-slot="award-dpoy"], [data-pages-slot="award-roty"]) > .pages-slot-head { justify-content: center; }
 /* Set The Roster headings sit centred over their tables and chart. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-scroll > section:not(.offer-sheet-decision) > h4, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .set-roster-outlook > h4 { justify-content: center; text-align: center; }
 /* The two-way places, under Opening roster. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-table th.offseason-player > small.offseason-under { display: block; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; }
-/* Keep him, pointed at: his option money drops on top of that season's payroll. */
-html[data-layout="pages"] .pages-stage.is-full .set-roster-chart .option-added { position: absolute; left: 14%; right: 14%; height: var(--added); box-sizing: border-box; outline: 2px solid #fff; z-index: 6; pointer-events: none; animation: option-drop .5s cubic-bezier(.2, .8, .3, 1) .15s both; }
-html[data-layout="pages"] .pages-stage.is-full .set-roster-chart .option-added > b { position: absolute; left: 50%; bottom: calc(100% + 5px); transform: translateX(-50%); padding: 2px 6px; border-radius: 999px; background: rgba(8, 14, 22, .92); color: #fff; white-space: nowrap; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); }
-@keyframes option-drop { from { opacity: 0; transform: translateY(-48px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { html[data-layout="pages"] .pages-stage.is-full .set-roster-chart .option-added { animation: none; } }
+/* Keep him, pointed at: his own block in that season's payroll bar lights up, with its size. */
+html[data-layout="pages"] .pages-stage.is-full .set-roster-chart .salary-segment.is-option-highlight { outline: 2px solid #fff; outline-offset: -2px; filter: brightness(1.35); position: relative; z-index: 6; transition: filter .15s ease; }
+html[data-layout="pages"] .pages-stage.is-full .set-roster-chart .option-highlight-label { position: absolute; left: 50%; transform: translate(-50%, -5px); z-index: 7; pointer-events: none; }
+html[data-layout="pages"] .pages-stage.is-full .set-roster-chart .option-highlight-label > b { display: block; padding: 2px 6px; border-radius: 999px; background: rgba(8, 14, 22, .92); color: #fff; white-space: nowrap; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); }
 /* A smaller window: narrower columns, so both answers stay inside the table. */
 @media (max-width: 1500px) {
   html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(1) { width: 148px !important; }
@@ -1650,3 +1651,9 @@ html[data-layout="pages"] .pages-stage.is-full .set-roster-chart .option-added >
   html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(7) { width: 112px !important; }
   html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table thead th, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table tbody :is(th, td) { padding-left: 2px !important; padding-right: 2px !important; }
 }
+html[data-layout="pages"] .pages-stage.is-full .set-roster-chart .salary-horizon-year { position: relative; }
+
+/* PREVIEW: the One page strip on Home (card-pages.js, strip): it scrolls sideways; panels keep a gap between them. */
+html[data-layout="pages"] .pages-page.is-full .pages-full-holder.is-strip { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin !important; }
+html[data-layout="pages"] .pages-page.is-full .pages-full-holder.is-strip > .pages-stage { transform-origin: 0 0; }
+html[data-layout="pages"] .pages-page.is-full .pages-full-holder.is-strip > .pages-stage > .pages-row { column-gap: var(--gm-space-7, 40px); }

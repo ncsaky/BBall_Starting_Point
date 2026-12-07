@@ -79,10 +79,11 @@ test('the page: your team now, then the league, the table and the market; text i
   assert.doesNotMatch(html, /Against expectation/, 'taken off Home');
   assert.doesNotMatch(html, /Trade talk|front-market/, 'trade talk is off Home');
   assert.doesNotMatch(html, /front-leaders/, 'no leaders on Home');
-  assert.match(html, /data-front-cols="2"/);
+  // In the season: Last game, Storylines (even empty), then the table (user, 2026-12-07).
+  assert.match(html, /data-front-cols="3"/);
 });
 
-test('with no table yet (before the season) the middle column lists the games ahead; with nothing it is left out', () => {
+test('with no table yet (before the season) the last column lists the games ahead; with nothing it is left out', () => {
   const state = season();
   state.data.dashboardStandings = null;
   state.data.dashboardTrends = null;
@@ -92,7 +93,10 @@ test('with no table yet (before the season) the middle column lists the games ah
   state.data.statusDashboard.next_games = [];
   state.data.statusDashboard.last_games = [];
   html = load(state).markup();
-  assert.match(html, /data-front-cols="0"/);
+  // Last game and Storylines stay, empty (user, 2026-12-07: "even if there is nothing to show").
+  assert.match(html, /data-front-cols="2"/);
+  assert.match(html, /No games yet\./);
+  assert.match(html, /Nothing yet\. Storylines start once the season gets going\./);
 });
 
 test('the front page is wired in, and its numbers come from the game', () => {
@@ -189,7 +193,7 @@ test('storylines on the page: dated steps, escaped names, a decision date only w
   assert.doesNotMatch(load(state).markup(), /decision by/);
   const empty = season();
   empty.data.tradeMarket = {shopped: []};
-  assert.doesNotMatch(load(empty).markup(), /front-stories/, 'no block when there is no story');
+  assert.match(load(empty).markup(), /front-stories[\s\S]*Nothing yet\./, 'the block stays, empty, when there is no story');
 });
 
 // ---------- Storylines from the home_storylines action: trade talks that reveal more each round, bidding, streaks,
@@ -353,7 +357,8 @@ test('the box score: both teams, who played, standout lines marked, text escaped
   assert.equal((html.match(/is-big/g) || []).length, 1 + 3, 'the 31 and the three triple-double numbers, and not the role player');
   assert.match(html, /data-front-box="g9"/, 'the heading opens the full box score');
   assert.match(html, /11\/20/);
-  assert.match(html, /data-front-cols="2"/);
+  assert.match(html, /data-front-cols="3"/);
+  assert.match(html, /<div class="front-box-teams"><div class="front-box-team is-mine"/, 'your team is always the top table');
 });
 
 test('the box score stays out of the summer and before a first game, and shows the result line until it arrives', () => {
@@ -362,7 +367,8 @@ test('the box score stays out of the summer and before a first game, and shows t
   assert.match(html, /front-box-wait[\s\S]*131–96/, 'the result line stands in until the box score loads');
   state.data.statusDashboard.last_games = [];
   html = load(state).markup();
-  assert.doesNotMatch(html, /front-box/);
+  assert.match(html, /front-box is-empty[\s\S]*No games yet\./, 'before a first game the section is there, empty');
+  assert.doesNotMatch(html, /front-box-teams/);
 });
 
 test('standout lines: 30 points, a triple-double, 15 rebounds; an ordinary line is not marked', () => {

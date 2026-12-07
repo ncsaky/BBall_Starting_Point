@@ -19,9 +19,12 @@
       + (room.note ? `<p class="pt-fair pt-note">${esc(room.note)}</p>` : "");   // refusing to play, suspended
     const promises = (room.promises || []).length ? `<ul class="pt-promises">${room.promises.map((text) => `<li>${esc(text)}</li>`).join("")}</ul>` : "";
     const answers = (room.options || []).map((option) => {
-      const slider = option.minutes ? `<div class="pt-minutes"><label for="pt-minutes">Minutes a game <output data-pt-minutes-out>${esc(option.minutes.value)}</output></label><input id="pt-minutes" type="range" data-pt-minutes min="${esc(option.minutes.min)}" max="${esc(option.minutes.max)}" step="${esc(option.minutes.step)}" value="${esc(option.minutes.value)}"><small>${option.minutes.played === false ? "The coach has him down for" : "He plays"} ${esc(Math.round(option.minutes.playing))} now</small></div>` : "";
+      // The slider is only the number promised: it does not set his minutes. He judges the promise by what he really
+      // plays, and his minutes are set on Home > Players (user, 2026-12-07: say what it does).
+      const slider = option.minutes ? `<div class="pt-minutes"><label for="pt-minutes">Minutes to promise <output data-pt-minutes-out>${esc(option.minutes.value)}</output></label><input id="pt-minutes" type="range" data-pt-minutes min="${esc(option.minutes.min)}" max="${esc(option.minutes.max)}" step="${esc(option.minutes.step)}" value="${esc(option.minutes.value)}"><small>${option.minutes.played === false ? "The coach has him down for" : "He plays"} ${esc(Math.round(option.minutes.playing))} now. He'll judge you on what he plays; set his minutes on Home › Players.</small></div>` : "";
       const off = option.disabled ? ` disabled title="${esc(option.disabled)}"` : "";
-      return `${slider}<button type="button" class="ui-command pt-answer${option.kind === "promise" ? " is-promise" : ""}" data-pt-answer="${esc(option.key)}"${off}>${esc(option.label)}</button>`;
+      const label = option.minutes ? `Promise him <span data-pt-minutes-label>${esc(option.minutes.value)}</span> minutes` : esc(option.label);
+      return `${slider}<button type="button" class="ui-command pt-answer${option.kind === "promise" ? " is-promise" : ""}" data-pt-answer="${esc(option.key)}"${off}>${label}</button>`;
     }).join("");
     // Slice 5: a tension or feud with a teammate. Trading either one ends it (the trade room, that player picked).
     const trades = (room.trade_targets || []).map((t) => `<button type="button" class="ui-command pt-trade" data-pt-trade="${esc(t.id)}">${esc(t.label)}</button>`).join("");
@@ -94,8 +97,7 @@
   });
   document.addEventListener("input", (event) => {
     if (!event.target.matches?.("[data-pt-minutes]")) return;
-    const out = document.querySelector("[data-pt-minutes-out]");
-    if (out) out.textContent = event.target.value;
+    for (const out of document.querySelectorAll("[data-pt-minutes-out], [data-pt-minutes-label]")) out.textContent = event.target.value;
   });
 
   globalThis.PlayerTalk = Object.freeze({open, openNext, markup});

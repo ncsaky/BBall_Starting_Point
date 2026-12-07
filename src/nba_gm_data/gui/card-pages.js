@@ -76,6 +76,8 @@
   //            "width": enlarged to the section's width; its height follows
   //   size     [w, h]: the picture's own size, when the board's default (which moves with the window) would change it
   const rowOf = (options, ...items) => ({type: "row", items, ...options});
+  let stripHome = false;          // PREVIEW: the One page strip stands in for Today while you use it
+  const stripLeft = new Map();   // strip page id -> how far it was scrolled (kept through redraws and sims)
   const colOf = (options, ...items) => ({type: "col", items, ...options});
 
   // app.js keeps its state in a top-level binding (not a window property).
@@ -121,6 +123,13 @@
     {id: "players", group: "home", label: "Players", layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("minutes", {fill: true})))})},
     {id: "schedule", group: "home", label: "Schedule", layout: () => ({full: {fits: [900, 560], roomy: [1500, 900]}, ...row(card("week", {expanded: true, bare: true, fill: true}))})},
+    // PREVIEW (user, 2026-12-07: "instead of having pages, one horizontal scroll page that can be scrolled and left
+    // at any point during simulation"): Today, Players and Schedule side by side, each one screen wide. strip: the
+    // stage is that many screens wide and scrolls sideways; where you leave it is kept through redraws and sims.
+    {id: "home-strip", group: "home", label: "One page", layout: () => ({full: {fits: [1180, 660], roomy: [1500, 900], strip: 3}, ...row(
+      colOf({fill: true}, card("front", {bare: true, fill: true})),
+      colOf({fill: true}, card("minutes", {title: "Players", fill: true})),
+      colOf({fill: true}, card("week", {title: "Schedule", expanded: true, fill: true})))})},
 
     // Team. (Your players' stats are a view of Home > Players.)
     {id: "development", group: "team", label: "Development", layout: () => ({full: {fits: [1120, 620], roomy: [1500, 900]}, ...row(card("development", {expanded: true, bare: true, fill: true}))})},
@@ -557,6 +566,10 @@
         }
       }
       const holder = stage.parentElement, area = holder.parentElement;
+      // A strip page keeps where you left it: read before the sizes are cleared (that clamps the scroll to 0), and the
+      // scrolls the layout itself causes are not counted as yours.
+      holder.pagesLaying = true;
+      if (stage.pagesFull.strip > 1 && holder.scrollLeft) stripLeft.set(stage.closest("[data-pages-page]")?.dataset.pagesPage, holder.scrollLeft);
       holder.style.width = holder.style.height = "";
       let width = area.clientWidth, height = area.clientHeight;
       if (area === el) {
@@ -566,15 +579,35 @@
       }
       width = Math.max(200, width);
       height = Math.max(200, height);
-      const {fits, roomy} = stage.pagesFull;
+      const {fits, roomy, strip = 1} = stage.pagesFull;
       const small = Math.min(width / fits[0], height / fits[1]);
       const large = Math.min(width / roomy[0], height / roomy[1]);
       const scale = Math.max(MIN_SCALE, Math.min(FULL_MAX_SCALE, small < 1 ? small : large > 1 ? large : 1));
-      stage.style.width = `${Math.floor(width / scale)}px`;
+      // A strip page: as many screens wide as it has panels; the holder scrolls sideways and keeps its place.
+      const stripId = stage.closest("[data-pages-page]")?.dataset.pagesPage;
+      holder.classList.toggle("is-strip", strip > 1);
+      stage.style.width = `${Math.floor(width * strip / scale)}px`;
       stage.style.height = `${Math.floor(height / scale)}px`;
       stage.style.transform = scale === 1 ? "none" : `scale(${scale})`;
       holder.style.width = `${width}px`;
       holder.style.height = `${height}px`;
+      if (strip > 1) {
+        holder.scrollLeft = stripLeft.get(stripId) || 0;
+        if (!holder.pagesStripWatch) {
+          holder.pagesStripWatch = true;
+          holder.addEventListener("scroll", () => { if (!holder.pagesLaying) stripLeft.set(stripId, holder.scrollLeft); }, {passive: true});
+          // A mouse wheel moves the strip sideways, unless it is over a list that scrolls up and down itself.
+          holder.addEventListener("wheel", (event) => {
+            if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+            for (let node = event.target; node && node !== holder; node = node.parentElement) {
+              if (node.scrollHeight > node.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) return;
+            }
+            holder.scrollLeft += event.deltaY;
+            event.preventDefault();
+          }, {passive: false});
+        }
+      }
+      requestAnimationFrame(() => { holder.pagesLaying = false; });
       el.style.setProperty("--pages-scale", String(scale));
       dashboard.style.setProperty("--pages-scale", String(scale));
       // Pictures keep their proportions: each is drawn at its own size and enlarged as one piece. Those that follow
@@ -871,6 +904,8 @@
       const previous = currentPage;
       if (pageId === "roster-moves" && previous && previous !== pageId) rosterReturn.set(saveKey, previous === "set-roster" ? "set-roster" : "home");
       currentPage = pageId;
+      // PREVIEW: Home means the One page strip while you are using it (Today puts it back).
+      if (pageId === "home-strip" || pageId === "home") stripHome = pageId === "home-strip";
       if (previous !== pageId) announcePage(pageId);
       // While a save is still loading only Home exists: don't let that overwrite the page you were on.
       if (options.phaseContext != null) lastPage.set(saveKey, pageId);
@@ -1082,7 +1117,7 @@
     // phase change (the draft room, from the lottery to the board to the results) keeps you too.
     // Where Home lands: the phase's own tab while one is on (the draft, the checklist, free agency, the playoffs),
     // Today otherwise.
-    const homeId = () => visiblePages().find(page => page.phaseHome && groupOf(page) === "home")?.id || "home";
+    const homeId = () => visiblePages().find(page => page.phaseHome && groupOf(page) === "home")?.id || (stripHome && pageEls.has("home-strip") ? "home-strip" : "home");
     function landingPage() {
       const listed = visiblePages().filter(page => !page.slideshow);
       const remembered = lastPage.get(saveKey);

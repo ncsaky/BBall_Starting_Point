@@ -841,30 +841,24 @@ async function openRosterView() {
 }
 
 // Pointing at Keep him shows his option money on the payroll chart. The chart already counts a pending option, so his
-// block lifts out of that season's bar and drops back on top, outlined, with its size.
+// own block in that season's bar lights up in place, with its size (user, 2026-12-07: highlight the existing portion,
+// no shrinking and no new box dropping in).
 function previewOptionSalary(panel, playerId) {
   const row = (state.data.setRoster?.option_decisions?.yours || []).find((r) => String(r.player_id) === String(playerId));
   const year = row && [...panel.querySelectorAll(".set-roster-chart .salary-horizon-year")]
     .find((node) => node.querySelector("span")?.textContent === shortSeasonLabel(row.season));
   const stack = year?.querySelector(".salary-horizon-stack");
-  if (!stack) return () => {};
-  const block = [...stack.querySelectorAll(".salary-segment")].find((node) => node.dataset.playerId === String(playerId));
-  const total = Number(String(year.querySelector("strong")?.textContent || "").replace(/[^0-9.]/g, ""));
-  const height = Math.max(3, block ? block.offsetHeight : stack.offsetHeight * Number(row.salary_millions) / (total || 1));
-  const rest = stack.offsetHeight - (block ? block.offsetHeight : 0);
-  const was = block?.style.height || "";
-  const added = document.createElement("div");
-  added.className = "option-added";
-  // Set here: the page's glass rules clear the background of anything laid over a chart.
-  added.style.setProperty("background", "#7cc0ff", "important");
-  added.style.bottom = `${rest}px`;
-  added.style.setProperty("--added", `${height}px`);
-  added.innerHTML = `<b>+${escapeHtml(money(row.salary_millions))}</b>`;
-  stack.parentElement.appendChild(added);
-  if (block) { block.style.transition = "height .25s ease"; block.style.height = "0"; }
+  const block = stack && [...stack.querySelectorAll(".salary-segment")].find((node) => node.dataset.playerId === String(playerId));
+  if (!block) return () => {};
+  const label = document.createElement("div");
+  label.className = "option-highlight-label";
+  label.style.bottom = `${stack.parentElement.getBoundingClientRect().bottom - block.getBoundingClientRect().top}px`;
+  label.innerHTML = `<b>+${escapeHtml(money(row.salary_millions))}</b>`;
+  stack.parentElement.appendChild(label);
+  block.classList.add("is-option-highlight");
   return () => {
-    added.remove();
-    if (block) block.style.height = was;
+    label.remove();
+    block.classList.remove("is-option-highlight");
   };
 }
 
