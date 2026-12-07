@@ -1,6 +1,6 @@
 # PLAYOFF-TRANSLATE: playoff translatability from the playoff engine, and a "performing under pressure" rating
 
-Progress: 5/6 - engine measurement and pressure research done; waiting for the user's direction
+Progress: 5/6 - playstyle test done; proposed playoff rules wait for the user
 
 Owner: Claude (TEAM-FIT session, branch `claude/interesting-leakey-1cc19d`). User 2026-12-07.
 
@@ -72,6 +72,63 @@ elimination games, -0.20 to +0.04). Who takes the late shots repeats strongly (0
 Harden is the one big name where every measure points down, but the reliable part is about -0.5 points per
 elimination game. Recommendation: no full pressure rating; a smaller version (late-game free-throw pressure for
 everyone, a late-game shot-share tendency, at most a tiny shrunk personal modifier that must pass its own check).
+
+## Step 4: do kinds of players change differently in real playoffs? (user 2026-12-07: "Yes, test playstyles")
+
+`scripts/research/playoff_style_effects.py` (output in `output/playoff-translate/style_effects.txt`). Player-seasons
+with 150+ playoff minutes and 500+ regular-season minutes, 2013-14 to 2025-26 (783 player-seasons, 227 players), from
+`data/research/player_playoff_stats.json`. Each player's style is measured from his OTHER seasons, so a season's own
+luck cannot sit in both the style and the change. Fit on odd seasons, checked on even seasons and the reverse; a
+player-level bootstrap gives 90% ranges. A second pass adds NBA.com's 2025-26 play types (2021-22 to 2025-26, 380
+player-seasons).
+
+**How much style explains.** Out-of-sample correlation between the predicted and the real playoff change:
+
+| Change | Out of sample |
+|---|---|
+| Game Score per 36 | 0.13-0.19 |
+| points per 36 | 0.15-0.20 |
+| true shooting | 0.08 |
+| free throws per shot, three-point share, assists, turnovers | about 0 |
+
+Real but modest: style explains a few percent of one player's playoff change; the rest is luck.
+
+**The effects that hold in both halves** (per standard step of the style; "clear" = 90% range excludes zero):
+
+| Style | Effect |
+|---|---|
+| Ball use (shots, free throws and turnovers per 36) | Game Score -0.63 (clear), points -3.0% (clear) |
+| Three-point share | Game Score -0.38 (clear), points -1.8% (halves agree) |
+| Free-throw drawing | true shooting -0.67 points (clear), Game Score -0.31 (clear) |
+| Offensive rebounding | Game Score -0.47 (clear, halves differ in size), points -2.6% (clear) |
+| Passing (assists per 36) | points +3.5% (clear) |
+| Shot blocking | true shooting +0.55 (clear) |
+| Isolation and post-up share (play types) | free throws per shot -2.6 and -1.9 points (clear, but weak out of sample) |
+
+Read in basketball terms: defenses key on the players with the ball most; the whistle on drives, isolations and
+post-ups is tighter, so free-throw drawers lose efficiency; jump-shot-heavy players lose more; passers and
+interior defenders hold up. About 100 effects were tested, so a few "clear" ones may be chance; ball use, free-throw
+drawing and passing are the strongest and make basketball sense.
+
+**Predicted playoff change from style alone** (last five seasons, 439 players; Game Score per 36): Embiid -4.0 (1st),
+Giannis -3.8, Towns -3.1, Doncic -3.2, Tatum -2.9, Mitchell -2.75, Gilgeous-Alexander -2.7, Jokić -2.6, Harden -2.4
+(82nd), Leonard -2.35, Brunson -1.9 (208th), Anunoby -1.85, Bridges -1.4, Hart -1.2, Draymond Green -1.0 (414th).
+Harden's style (heavy ball use, free-throw drawing, threes, isolation) points down on every count, which fits his
+real record (moderately worse than expected). Mitchell's style predicts a drop his real record doesn't show: one
+player's record is still mostly luck.
+
+**Proposed playoff rules for Stage 2** (playoff games only; the regular season and both scorecards unchanged), each
+sized so Stage 2's group effects match the table above:
+
+1. Defenses key on the main options: in playoff games a shot-making penalty that grows with the shooter's share of his
+   team's shots.
+2. A tighter whistle on drives: fewer shooting fouls on drives, isolations and post-ups in playoff games (the
+   non-shooting foul increase stays), so heavy free-throw drawers lose efficiency.
+3. Passing translates: the assisted-share cut (`ast_scale` 0.93) reshaped so creators who pass keep more of their
+   production, if the fit needs it.
+
+Then measure each player's playoff change in Stage 2 again (`s2_player_playoff_change.py`): it should now repeat
+between seed halves and follow style. That number becomes the card's playoff rating and the AI's playoff value.
 
 ## Resume state
 
