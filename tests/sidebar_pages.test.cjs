@@ -304,9 +304,9 @@ test('Home in season: Today is the front page; your players are one table', () =
   const {pages} = load();
   const layout = pages.PAGES.find((page) => page.id === 'home').layout({available: () => true});
   assert.ok(layout.full, 'laid out at real sizes, not scaled as one picture');
-  // Home scrolls sideways: the front page, then each view of the players table (user, 2026-12-07).
+  // Home scrolls sideways: the front page, then your team's depth chart (user, 2026-12-07).
   assert.ok(layout.full.strip, 'Home is a sideways strip');
-  assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'players-minutes', 'players-roster', 'players-stats', 'players-contracts', 'players-twoway']);
+  assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'depth']);
   const players = pages.PAGES.find((page) => page.id === 'players');
   assert.equal(players.group, 'home');
   assert.deepEqual(Array.from(players.layout({available: () => true}).items, (column) => cardsOf(column).map((card) => card.id)), [['minutes']]);

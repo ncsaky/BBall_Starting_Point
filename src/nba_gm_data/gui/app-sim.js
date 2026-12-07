@@ -425,7 +425,7 @@ async function requestSimulationStop() {
     const currentStatus = document.querySelector('[data-simulation-status]');
     if (currentStatus) {
       currentStatus.disabled = false;
-      currentStatus.textContent = state.simulationLastDate ? `Simulating · ${formatWrittenDate(state.simulationLastDate)}` : "Starting simulation…";
+      simulationStopLabel(currentStatus, state.simulationLastDate);
       currentStatus.setAttribute("aria-label", "Stop simulation");
     }
     showToast(error.message || "Couldn't stop the simulation.", true);
@@ -559,6 +559,13 @@ function processSimulationTradeOffers(event) {
   showSimOfferNotices(fresh);
 }
 
+// While a sim runs its stop button takes the place of the main button, as large and in red (user, 2026-12-07): what it
+// does in large type, the day the sim has reached under it.
+function simulationStopLabel(button, date) {
+  const stopping = Boolean(state.simulationStopRequested);
+  button.innerHTML = `<b>${stopping ? "Stopping…" : "Stop sim"}</b><small>${date ? `Simulating · ${escapeHtml(formatWrittenDate(date))}` : "Starting…"}</small>`;
+}
+
 async function displaySimulationProgress(event) {
   let status = document.querySelector('[data-simulation-status]');
   if (!status) {
@@ -571,7 +578,7 @@ async function displaySimulationProgress(event) {
     status.setAttribute('aria-live','polite');
     document.querySelector('[data-card-board-tools]')?.append(status);
   }
-  status.textContent = state.simulationStopRequested ? "Stopping…" : event.date ? `Simulating · ${formatWrittenDate(event.date)}` : 'Starting simulation…';
+  simulationStopLabel(status, event.date);
   status.disabled = Boolean(state.simulationStopRequested);
   status.setAttribute("aria-label", state.simulationStopRequested ? "Stopping simulation" : "Stop simulation");
   // Live event contract: dashboard_stats contains a cumulative user-roster

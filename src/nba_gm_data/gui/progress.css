@@ -99,6 +99,18 @@ html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboar
   background: rgba(255, 93, 93, .24) !important; border-color: rgba(255, 130, 130, .66) !important;
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock .card-board-phase-actions > button.progress-go.is-blocked:hover:not(:disabled) { background: rgba(255, 93, 93, .34) !important; }
+/* A sim is running: its stop button stands where the main button was, the same size, in red (user, 2026-12-07). */
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock:has(.simulation-stop-control) .card-board-phase-actions > button.progress-go { display: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock button.simulation-stop-control.simulation-stop-control.simulation-stop-control {
+  display: inline-flex !important; flex-direction: column; align-items: center; justify-content: center !important; gap: 0 !important;
+  min-width: 232px; height: 48px !important; min-height: 48px !important; padding: 0 26px !important;
+  border-radius: var(--gm-radius-pill) !important; background: rgba(255, 93, 93, .30) !important; border: 1px solid rgba(255, 130, 130, .72) !important;
+  color: var(--gm-ink) !important; white-space: nowrap; cursor: pointer; transition: background-color var(--gm-motion-quick) var(--gm-ease);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock button.simulation-stop-control.simulation-stop-control.simulation-stop-control:hover:not(:disabled) { background: rgba(255, 93, 93, .44) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock button.simulation-stop-control.simulation-stop-control.simulation-stop-control:disabled { opacity: .7; cursor: default; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .simulation-stop-control > b { font: var(--gm-weight-bold) var(--gm-size-button)/1.15 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .simulation-stop-control > small { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.15 var(--gm-font); }
 html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock .card-board-phase-actions > button.progress-more {
   height: 38px !important; min-height: 38px !important; padding: 0 var(--gm-space-4) !important;
   border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; border: 1px solid rgba(255, 255, 255, .22) !important;

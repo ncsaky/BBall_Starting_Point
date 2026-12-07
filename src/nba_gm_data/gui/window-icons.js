@@ -23,6 +23,7 @@
 
   // Drawings (24 x 24, stroke only unless a shape sets fill="currentColor").
   const GLYPHS = {
+    depth_chart: '<circle cx="5.5" cy="6" r="2.2"/><circle cx="12" cy="6" r="2.2"/><circle cx="18.5" cy="6" r="2.2"/><path d="M4 13h16M4 17h16M4 21h10"/>',
     window: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M6.5 6.5h.01M9.5 6.5h.01"/>',
     checklist: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="M3.5 6l1.5 1.5 2.5-3M3.5 12l1.5 1.5 2.5-3M3.5 18l1.5 1.5 2.5-3"/>',
     calendar_check: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/>',
@@ -100,6 +101,7 @@
     week: ["season", "calendar"],
     opponent: ["season", "versus"],
     minutes: ["season", "stopwatch"],
+    depth: ["season", "depth_chart"],
     development: ["season", "trend_up"],
     efficiency: ["season", "line_chart"],
     prospects: ["scouting", "magnifier"],
@@ -163,7 +165,7 @@
   const FALLBACK = ["fallback", "window"];
   const NAMES = {
     identity: "Team Identity", signals: "Team Signals", morale: "Morale", factors: "Four Factors", offense: "Offense", defense: "Defense",
-    standings: "Standings", week: "Calendar", opponent: "Next Opponent", minutes: "Minutes + Availability", development: "Player Development",
+    standings: "Standings", week: "Calendar", opponent: "Next Opponent", minutes: "Minutes + Availability", depth: "Your team", development: "Player Development",
     efficiency: "Weekly Efficiency", prospects: "Upcoming Prospects", "award-mvp": "MVP", "award-dpoy": "DPOY", "award-roty": "ROTY",
     staff: "Coaching Staff", roster: "Roster", stats: "Stats", contracts: "Contracts", payroll: "Four-Year Payroll Share", picks: "Draft Assets",
     "league-block": "League Block", "team-block": "Team Block", "team-wants": "Team Wants", "league-wire": "League Wire",

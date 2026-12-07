@@ -228,6 +228,16 @@ def team_slide(ctx: _Stretch) -> dict[str, Any] | None:
             # Points a game in the season before this stretch (None until there are enough games to compare).
             "points_before": round(earlier_points / earlier_games, 1) if earlier_games >= 5 else None,
         })
+    # Each of your players' best game of the stretch, best first (the recap is about your team: user, 2026-12-07).
+    best: dict[str, dict[str, Any]] = {}
+    for row in ctx.stretch:
+        if str(row.get("team_id")) != ctx.user or str(row.get("game_id")) not in ids:
+            continue
+        player_id = str(row.get("player_id"))
+        if player_id not in best or game_score(row) > game_score(best[player_id]):
+            best[player_id] = row
+    best_games = [{**ctx.player(player_id, row), **line(row), "game": ctx.game(row), "game_score": game_score(row)}
+                  for player_id, row in sorted(best.items(), key=lambda item: (-game_score(item[1]), item[0]))][:CARDS]
     enough = [row for row in players if row["games"] * 2 >= len(games)]
     players = sorted(enough or players, key=lambda row: (-row["points"], -row["minutes"], row["name"]))[:LEADERS]
     return {
@@ -238,8 +248,38 @@ def team_slide(ctx: _Stretch) -> dict[str, Any] | None:
         "place": _standings(now, ctx.teams).get(ctx.user),
         "place_before": _standings(before, ctx.teams).get(ctx.user) if had_games else None,
         "conference": (ctx.teams.get(ctx.user) or {}).get("conference"),
-        "games": games, "players": players,
+        "games": games, "players": players, "best_games": best_games,
     }
+
+
+# ------------------------------------------------------------------------------------------------ injuries
+
+
+def injuries_slide(ctx: _Stretch) -> dict[str, Any] | None:
+    """Your team's injuries over the stretch: who got hurt, who came back, who is still out."""
+    rows = []
+    for event in ctx.save.get("injury_events") or []:
+        if str(event.get("team_id")) != ctx.user:
+            continue
+        start, back = str(event.get("start_date") or "")[:10], str(event.get("return_date") or "")[:10]
+        if not start or start > ctx.through_date:
+            continue
+        new = start > ctx.from_date
+        returned = bool(back) and ctx.from_date < back <= ctx.through_date
+        still_out = not back or back > ctx.through_date
+        if not (new or returned or still_out):
+            continue
+        status = "back" if returned else "new" if new else "out"
+        rows.append({**ctx.player(str(event.get("player_id")), {"team_id": ctx.user}), "status": status,
+                     "diagnosis": event.get("diagnosis") or event.get("body_part") or "injury",
+                     "start_date": start, "return_date": back or None,
+                     "expected_games_missed": _i(event.get("expected_games_missed")),
+                     "minutes": round(_n(event.get("player_minutes_projection")), 1)})
+    if not rows:
+        return None
+    order = {"new": 0, "out": 1, "back": 2}
+    rows.sort(key=lambda row: (order[row["status"]], -row["minutes"], row["name"]))
+    return {"key": "stretch_injuries", "title": "Injuries", "rows": rows}
 
 
 # ------------------------------------------------------------------------------------------------ best games
@@ -471,7 +511,7 @@ def build_sim_recap(active: dict[str, Any], save: dict[str, Any], save_path: str
     ctx = _Stretch(active, save, save_path, from_date, through_date)
     careers = _Careers(ctx)
     slides = [team_slide(ctx), best_games_slide(ctx), highs_slide(ctx, careers), streaks_slide(ctx),
-              milestones_slide(ctx, careers)]
+              milestones_slide(ctx, careers), injuries_slide(ctx)]
     slides = [slide for slide in slides if slide]
     if not slides:
         return None

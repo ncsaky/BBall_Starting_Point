@@ -119,7 +119,9 @@
     // (players-table.js; user, 2026-12-05). The buttons for them sit beside the tabs.
     {id: "home-playoffs", group: "home", phaseHome: true, label: "Playoffs", when: () => ["play_in", "playoffs"].includes(String(appState()?.home?.save?.phase || "")), layout: () => ({full: {fits: [1100, 480], roomy: [1500, 900]}, ...row(card("phase-playoffs-bracket", {bare: true, fill: true, natural: "fit", size: [1424, 484]}))})},
     {id: "home", group: "home", label: "Today", layout: homeLayout},
-    {id: "players", group: "home", label: "Players", layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
+    // Players is not a tab any more (user, 2026-12-07): Home is one page, with your team's depth chart in its strip.
+    // The full table stays as the place to set minutes and make roster moves; the depth chart and the to-do list open it.
+    {id: "players", group: "home", hiddenTab: true, label: "Set Minutes", layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("minutes", {fill: true})))})},
     // The Schedule page is gone (user, 2026-12-07): the month calendar is on Today.
 
@@ -177,12 +179,12 @@
   // screen. share: a column's width in screens; the strip is as wide as the columns add up to. Where you leave it is
   // kept through redraws and sims.
   function homeLayout() {
-    const table = (id, title) => colOf({share: .72}, card(id, {title, fill: true}));
+    // Home is one page that scrolls sideways (user, 2026-12-07): the front page, then your team's depth chart.
     return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(
       colOf({share: 1}, card("front", {bare: true, fill: true})),
-      table("players-minutes", "Minutes"), table("players-roster", "Roster"), table("players-stats", "Stats"),
-      table("players-contracts", "Contracts"), table("players-twoway", "Two-way"))};
+      colOf({share: .78}, card("depth", {bare: true, fill: true})))};
   }
+
 
   // The draft room, by state: the lottery (a picture, enlarged), draft night (the prospect board and the order of
   // picks), and the results (every selection, the draft-night trades). All three are full-size pages.
@@ -267,7 +269,7 @@
     const isStep = (page) => Boolean(page.step) && !(page.id === "roster-moves" && inSeason());
     // In season the roster-moves screen is not a page of its own: it is the Players table's Two-way view.
     const groupOf = (page) => !page || isStep(page) || page.id === "roster-moves" ? null : page.group;
-    const groupPages = (group) => visiblePages().filter(page => groupOf(page) === group);
+    const groupPages = (group) => visiblePages().filter(page => groupOf(page) === group && !page.hiddenTab);
     const groupLabel = (group) => GROUPS.find(([id]) => id === group)?.[1] || "";
     const stepPages = () => visiblePages().filter(isStep);
     // Old page names that are now views of the Players table (to-do links, Home's blocks, windows other code opens).
@@ -874,7 +876,7 @@
       }
       // Opening Roster returns to Set The Roster when opened from that checklist; other steps return Home.
       const back = page?.id === "roster-moves" && rosterReturn.get(saveKey) === "set-roster" && pageEls.has("set-roster") ? "set-roster" : "home";
-      if (page && isStep(page) && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="${back}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${back === "set-roster" ? "Set The Roster" : "Home"}</button>`);
+      if (page && (isStep(page) || page.hiddenTab) && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="${back}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${back === "set-roster" ? "Set The Roster" : "Home"}</button>`);
       if (page?.controls === "trades") {
         // Closed: the buttons that open the trade room are not shown at all (user, 2026-11-27).
         const disabled = "";
@@ -915,8 +917,10 @@
       for (const [id, el] of pageEls) el.hidden = id !== pageId;
       const group = groupOf(page);
       if (group && options.phaseContext != null) lastTab.set(tabKey(group), pageId);
-      titleEl.textContent = groupLabel(group) || page.title || pageLabel(page);
-      titleEl.closest(".pages-head")?.classList.toggle("is-home", group === "home");
+      titleEl.textContent = page.hiddenTab ? pageLabel(page) : groupLabel(group) || page.title || pageLabel(page);
+      titleEl.closest(".pages-head")?.classList.toggle("is-home", group === "home" && !page.hiddenTab);
+      // Home with nothing but Today has no bar at all (user, 2026-12-07): the page starts at the top of the sheet.
+      titleEl.closest(".pages-head")?.classList.toggle("is-bare", group === "home" && !page.hiddenTab && groupPages(group).length < 2);
       renderTabs(page);
       renderControls(page);
       if (pageId === "players") {

@@ -169,7 +169,7 @@
   function choose(view) {
     state.playersView = view;
     const shown = current();
-    for (const panel of panels()) if (!panel.dataset.fixedView) panel.dataset.playersView = shown;
+    for (const panel of panels()) panel.dataset.playersView = shown;
     document.querySelectorAll("[data-players-view-go]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.playersViewGo === shown)));
   }
 

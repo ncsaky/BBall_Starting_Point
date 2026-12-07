@@ -138,5 +138,6 @@ test('the To do list has no Minutes row; Minutes is on Home only', () => {
   const progress = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/progress.js'), 'utf8');
   assert.ok(!/add\([^)]*"Minutes"/.test(progress));
   const pages = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/card-pages.js'), 'utf8');
-  assert.match(pages, /\{id: "players", group: "home", label: "Players"/);
+  // The full table is Set Minutes, reached from Home's depth chart, not a tab (2026-12-07).
+  assert.match(pages, /\{id: "players", group: "home", hiddenTab: true, label: "Set Minutes"/);
 });

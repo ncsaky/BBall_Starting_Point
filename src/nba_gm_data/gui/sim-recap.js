@@ -138,44 +138,89 @@
 
   const RENDER = {stretch_team: teamSlide, stretch_stars: starsSlide, stretch_highs: highsSlide, stretch_streaks: streaksSlide, stretch_milestones: milestonesSlide};
 
-  // ---------- The recap as one small window (user, 2026-12-07: "I hate all these cards ... the popup is too large and
-  // needs to be animated opening and closing. Needs to be like 70% smaller"). Your games and record up top, then a few
-  // short lines: the best games, new highs, streaks and milestones. It opens and closes with a short animation.
-  const pop = {el: null, closing: false};
+  // ---------- The recap as one small window (user, 2026-12-07): your team only, in a few pages you can flip through:
+  // the games, your players over the stretch, their best games and new highs, and your injuries. The record and the
+  // table place stay at the top. It opens and closes with a short animation.
+  const pop = {el: null, closing: false, page: 0};
   const slideOf = (recap, key) => (recap.slides || []).find((slide) => slide.key === key) || null;
   const link = (row) => (row?.id ? `<button type="button" class="sr-pop-name" data-sr-player="${attr(row.id)}">${esc(row.name)}</button>` : `<b>${esc(row?.name || "")}</b>`);
-  const line = (row, text, extra = "") => `<li class="sr-pop-line${row?.user ? " is-user" : ""}">${face(row || {})}<span>${link(row)}<em>${text}</em></span>${extra}</li>`;
+  const line = (row, text, extra = "") => `<li class="sr-pop-line">${face(row || {})}<span>${link(row)}<em>${text}</em></span>${extra}</li>`;
   const versus = (game) => (game?.opponent ? `${game.home ? "vs" : "at"} ${esc(game.opponent.abbrev)}` : "");
+  const mine = (rows) => (rows || []).filter((row) => row.user);
+
+  function gamesPage(team) {
+    const rows = (team.games || []).map((game) => {
+      const won = game.result === "W" || game.points > game.opponent_points;
+      return `<li><button type="button" class="sr-pop-game ${won ? "is-win" : "is-loss"}" data-sr-box="${attr(game.game_id)}" title="Open the box score">
+        <time>${esc(shortDate(game.date))}</time><span>${game.home ? "vs" : "@"}</span>${logo(game.opponent)}<b>${esc(game.opponent?.abbrev || "")}</b>
+        <strong>${won ? "W" : "L"} ${Number(game.points)}–${Number(game.opponent_points)}</strong></button></li>`;
+    }).join("");
+    return rows ? `<ol class="sr-pop-gamelist">${rows}</ol>` : "";
+  }
+  function playersPage(team) {
+    const rows = (team.players || []).map((row) => {
+      const change = row.points_before == null ? null : Number(row.points) - Number(row.points_before);
+      const trend = change == null || Math.abs(change) < 0.5 ? "" : `<i class="${change > 0 ? "sr-win" : "sr-loss"}" title="Points a game before these games: ${number(row.points_before)}">${change > 0 ? "▲" : "▼"} ${Math.abs(change).toFixed(1)}</i>`;
+      return line(row, `${number(row.points)} PTS · ${number(row.rebounds)} REB · ${number(row.assists)} AST · ${number(row.minutes)} MIN`, trend ? `<span class="sr-pop-trend">${trend}</span>` : "");
+    });
+    return rows.length ? `<ul class="sr-pop-lines">${rows.join("")}</ul>` : "";
+  }
+  function standoutsPage(recap, team) {
+    const lines = [];
+    for (const row of (team.best_games || []).slice(0, 3)) lines.push(line(row, `${row.points} PTS · ${row.rebounds} REB · ${row.assists} AST ${versus(row.game)}`));
+    for (const row of mine(slideOf(recap, "stretch_highs")?.rows).slice(0, 2)) lines.push(line(row, `${row.kind === "career" ? "Career" : "Season"} high: ${Number(row.value)} ${esc(row.label)} ${versus(row.game)}`));
+    for (const row of mine(slideOf(recap, "stretch_streaks")?.players).slice(0, 1)) lines.push(line(row, `${row.length} straight games of ${row.threshold}+ points`));
+    const milestones = slideOf(recap, "stretch_milestones");
+    for (const row of mine(milestones?.milestones).slice(0, 1)) lines.push(line(row, `Passed ${number(row.step)} career ${esc(row.label)}`));
+    for (const row of mine(milestones?.triple_doubles).slice(0, 1)) lines.push(line(row, `Triple-double ${versus(row.game)}`));
+    return lines.length ? `<ul class="sr-pop-lines">${lines.slice(0, 6).join("")}</ul>` : "";
+  }
+  function injuriesPage(recap) {
+    const rows = (slideOf(recap, "stretch_injuries")?.rows || []).map((row) => {
+      const games = Number(row.expected_games_missed);
+      const text = row.status === "back" ? `Back from ${esc(row.diagnosis)}`
+        : `${row.status === "new" ? "Hurt" : "Still out"}: ${esc(row.diagnosis)}${row.return_date ? ` · back around ${esc(shortDate(row.return_date))}` : ""}${row.status === "new" && games ? ` · about ${games} ${games === 1 ? "game" : "games"}` : ""}`;
+      return line(row, text, `<span class="sr-pop-injury is-${attr(row.status)}">${row.status === "back" ? "Back" : row.status === "new" ? "New" : "Out"}</span>`);
+    });
+    return rows.length ? `<ul class="sr-pop-lines">${rows.join("")}</ul>` : "";
+  }
 
   function popMarkup(recap, period) {
     const team = slideOf(recap, "stretch_team") || {};
-    const games = (team.games || []).map((game) => {
-      const margin = game.points - game.opponent_points;
-      return `<li class="${margin > 0 ? "is-win" : "is-loss"}" title="${attr(`${game.result} ${game.points}-${game.opponent_points} ${game.home ? "vs" : "at"} ${game.opponent.abbrev}, ${shortDate(game.date)}`)}">${logo(game.opponent)}<b>${margin > 0 ? "+" : ""}${margin}</b></li>`;
-    }).join("");
     const moved = team.place_before && team.place && team.place_before !== team.place;
     const better = moved && team.place < team.place_before;
     const place = team.place ? `<span class="sr-pop-place">${moved ? `${ordinal(team.place_before)} <i class="${better ? "sr-win" : "sr-loss"}">${better ? "▲" : "▼"}</i> ` : ""}<b>${ordinal(team.place)}</b> ${esc(team.conference || "")}</span>` : "";
-    const lines = [];
-    for (const row of (slideOf(recap, "stretch_stars")?.rows || []).slice(0, 3)) {
-      const parts = [`${row.points} PTS`, `${row.rebounds} REB`, `${row.assists} AST`];
-      lines.push(line(row, `${parts.join(" · ")} ${versus(row.game)}`));
-    }
-    for (const row of (slideOf(recap, "stretch_highs")?.rows || []).slice(0, 2)) lines.push(line(row, `${row.kind === "career" ? "Career" : "Season"} high: ${Number(row.value)} ${esc(row.label)}`));
-    const streaks = slideOf(recap, "stretch_streaks");
-    for (const row of (streaks?.players || []).slice(0, 1)) lines.push(line(row, `${row.length} straight games of ${row.threshold}+`));
-    const milestones = slideOf(recap, "stretch_milestones");
-    for (const row of (milestones?.milestones || []).slice(0, 1)) lines.push(line(row, `${number(row.step)} career ${esc(row.label)}`));
-    for (const row of (milestones?.triple_doubles || []).slice(0, 1)) lines.push(line(row, `Triple-double ${versus(row.game)}`));
-    const runs = (streaks?.teams || []).filter((row) => row.user).slice(0, 1)
+    const runs = mine(slideOf(recap, "stretch_streaks")?.teams).slice(0, 1)
       .map((row) => `<span class="sr-pop-run ${row.result === "W" ? "sr-win" : "sr-loss"}">${row.length} straight ${row.result === "W" ? "wins" : "losses"}</span>`).join("");
+    const pages = [["Games", gamesPage(team)], ["Players", playersPage(team)], ["Best games", standoutsPage(recap, team)], ["Injuries", injuriesPage(recap)]]
+      .filter(([, body]) => body);
+    pop.page = 0;
     return `<div class="sr-pop-card" role="dialog" aria-modal="false" aria-label="Recap ${attr(period)}">
       <header class="sr-pop-head">${logo(team.team, "sr-pop-logo")}<div class="sr-pop-record"><b>${Number(team.wins || 0)}-${Number(team.losses || 0)}</b>
         <small>${esc(period)} · ${Number(team.season_wins || 0)}-${Number(team.season_losses || 0)} on the season</small></div>${place}
         <button type="button" class="sr-pop-close" data-sr-close aria-label="Close the recap">×</button></header>
-      ${games ? `<ol class="sr-pop-games">${games}</ol>` : ""}${runs}
-      ${lines.length ? `<ul class="sr-pop-lines">${lines.slice(0, 6).join("")}</ul>` : ""}
+      ${runs}
+      <div class="sr-pop-pages">${pages.map(([label, body], index) => `<section class="sr-pop-page${index ? "" : " is-shown"}" data-sr-page="${index}" aria-label="${attr(label)}"${index ? " hidden" : ""}>${body}</section>`).join("")}</div>
+      ${pages.length > 1 ? `<nav class="sr-pop-nav" aria-label="Recap pages">
+        <button type="button" class="sr-pop-step" data-sr-step="-1" aria-label="Previous page" disabled>‹</button>
+        <span class="sr-pop-tabs">${pages.map(([label], index) => `<button type="button" data-sr-go="${index}" aria-pressed="${index === 0}">${esc(label)}</button>`).join("")}</span>
+        <button type="button" class="sr-pop-step" data-sr-step="1" aria-label="Next page">›</button></nav>` : ""}
     </div>`;
+  }
+
+  // Flip to a page: the new one slides in from the side it lies on.
+  function goPage(index) {
+    const el = pop.el;
+    const pages = el ? [...el.querySelectorAll(".sr-pop-page")] : [];
+    if (!pages.length || index < 0 || index >= pages.length || index === pop.page) return;
+    const side = index > pop.page ? 1 : -1;
+    pages.forEach((page, i) => { page.hidden = i !== index; page.classList.toggle("is-shown", i === index); });
+    pages[index].animate?.([{opacity: 0, transform: `translateX(${side * 24}px)`}, {opacity: 1, transform: "none"}], {duration: 240, easing: "cubic-bezier(.2, .8, .2, 1)"});
+    pop.page = index;
+    el.querySelectorAll("[data-sr-go]").forEach((button) => button.setAttribute("aria-pressed", String(Number(button.dataset.srGo) === index)));
+    const [back, next] = el.querySelectorAll("[data-sr-step]");
+    if (back) back.disabled = index === 0;
+    if (next) next.disabled = index === pages.length - 1;
   }
 
   function closePop() {
@@ -212,9 +257,20 @@
       if (!pop.el) return;
       const player = event.target.closest?.(".sr-pop [data-sr-player]");
       if (player) { closePop(); if (typeof dashboardPlayerCard === "function") dashboardPlayerCard(player.dataset.srPlayer); return; }
+      const game = event.target.closest?.(".sr-pop [data-sr-box]");
+      if (game) { closePop(); if (typeof openBoxScore === "function") openBoxScore(game.dataset.srBox); return; }
+      const go = event.target.closest?.(".sr-pop [data-sr-go]");
+      if (go) { goPage(Number(go.dataset.srGo)); return; }
+      const step = event.target.closest?.(".sr-pop [data-sr-step]");
+      if (step) { goPage(pop.page + Number(step.dataset.srStep)); return; }
       if (event.target.closest?.(".sr-pop [data-sr-close]") || !event.target.closest?.(".sr-pop-card")) closePop();
     });
-    document.addEventListener("keydown", (event) => { if (event.key === "Escape" && pop.el) closePop(); });
+    document.addEventListener("keydown", (event) => {
+      if (!pop.el) return;
+      if (event.key === "Escape") closePop();
+      else if (event.key === "ArrowRight") goPage(pop.page + 1);
+      else if (event.key === "ArrowLeft") goPage(pop.page - 1);
+    });
   }
 
   const enabled = () => state.home?.game_settings?.sim_recap !== false;

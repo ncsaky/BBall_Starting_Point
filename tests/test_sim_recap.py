@@ -101,6 +101,23 @@ class TeamAndStarTests(unittest.TestCase):
         self.assertEqual((star["id"], star["games"], star["points"], star["points_before"]), ("p_star", 2, 35.0, 20.0))
         self.assertEqual(star["headshot_url"], "star.png")
 
+    def test_your_best_games_and_injuries_are_yours_only(self):
+        league = League()
+        season_of_ten(league)
+        league.game(10, 90, 120, {"p_star": {"points": 40}, "p_rookie": {"points": 50}})
+        league.game(11, 99, 101, {"p_star": {"points": 30}})
+        league.save["injury_events"] = [
+            {"player_id": "p_star", "team_id": "team_usr", "start_date": day(11), "return_date": day(20), "diagnosis": "ankle sprain", "expected_games_missed": 4},
+            {"player_id": "p_star", "team_id": "team_usr", "start_date": day(1), "return_date": day(10), "diagnosis": "illness"},
+            {"player_id": "p_star", "team_id": "team_usr", "start_date": day(1), "return_date": day(3), "diagnosis": "old"},
+            {"player_id": "p_rookie", "team_id": "team_opp", "start_date": day(10), "return_date": day(20), "diagnosis": "theirs"},
+        ]
+        recap = league.recap(9, 11)
+        best = slide(recap, "stretch_team")["best_games"]
+        self.assertEqual([(row["id"], row["points"]) for row in best], [("p_star", 40)])
+        injuries = slide(recap, "stretch_injuries")["rows"]
+        self.assertEqual([(row["status"], row["diagnosis"]) for row in injuries], [("new", "ankle sprain"), ("back", "illness")])
+
     def test_standings_move_is_reported_from_the_start_of_the_stretch(self):
         league = League()
         league.game(0, 100, 90)

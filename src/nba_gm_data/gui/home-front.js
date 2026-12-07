@@ -585,7 +585,7 @@
     const group = league.filter((row) => row.conference === (me?.conference || league[0]?.conference));
     if (!group.length) return "";
     return `<section class="front-block front-table"><h2><button type="button" data-front-go="standings">${esc(me?.conference || "Standings")}</button></h2>
-      <div class="front-list front-standings" style="--front-count:${group.length}">${group.map((row) => `<div class="front-standing${row.abbrev === mine ? " is-mine" : ""}${row.seed === 6 || row.seed === 10 ? " is-cut" : ""}">
+      <div class="front-list front-standings" style="--front-count:${group.length}">${group.map((row) => `<div class="front-standing${row.abbrev === mine ? " is-mine" : ""}${row.seed === 6 || row.seed === 10 ? " is-cut" : ""}" data-front-team="${esc(row.abbrev)}" data-front-record="${row.wins}-${row.losses}">
         <i>${row.seed}</i>${logoImg(row.abbrev)}<b>${esc(row.abbrev)}</b><span>${row.wins}–${row.losses}</span><em>${row.behind ? row.behind.toFixed(1).replace(/\.0$/, "") : "–"}</em></div>`).join("")}</div></section>`;
   }
 
@@ -641,9 +641,10 @@
       const where = game ? (home === mine ? "vs" : "at") : "";
       const inner = `<small>${Number(cell.date.slice(-2))}</small>${rival ? `<span class="front-cal-game">${logoImg(rival)}<span>${where === "at" ? "@" : ""}${esc(rival)}</span></span>` : ""}${score ? `<b>${score.result} ${score.us}–${score.them}</b>` : ""}`;
       const id = game && (game.game_id || game.id);
-      return id && score
-        ? `<button type="button" class="${cls}" data-cal-day="${cell.date}" data-front-box="${esc(id)}" title="${esc(`${where} ${rival}: ${score.result} ${score.us}–${score.them}. Open the box score`)}">${inner}</button>`
-        : `<span class="${cls}" data-cal-day="${cell.date}"${rival ? ` title="${esc(`${where} ${rival}`)}"` : ""}>${inner}</span>`;
+      if (id && score) return `<button type="button" class="${cls}" data-cal-day="${cell.date}" data-front-box="${esc(id)}" title="${esc(`${where} ${rival}: ${score.result} ${score.us}–${score.them}. Open the box score`)}">${inner}</button>`;
+      // A day still ahead offers to sim through it (user, 2026-12-07).
+      if (cell.date >= today && !st.simulationRunning) return `<button type="button" class="${cls}" data-cal-day="${cell.date}" data-cal-ask="${cell.date}" title="${esc(`${rival ? `${where} ${rival}. ` : ""}Sim through this date`)}">${inner}</button>`;
+      return `<span class="${cls}" data-cal-day="${cell.date}"${rival ? ` title="${esc(`${where} ${rival}`)}"` : ""}>${inner}</span>`;
     };
     return `<section class="front-block front-cal"><h2><span>${esc(title)}</span></h2>
       <div class="front-cal-grid">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<i>${d}</i>`).join("")}${cells.map(day).join("")}</div></section>`;
@@ -694,6 +695,55 @@
       ring.classList.add("is-arriving");
       ghost.animate([{transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`}, {transform: "none"}], {duration: 320, easing: ease}).finished.finally(() => { ghost.remove(); ring.classList.remove("is-arriving"); });
     }
+  }
+
+  // The table moves as a sim runs (user, 2026-12-07): each redraw, a team that changed places slides from its old row
+  // to its new one, and a new result flashes its record.
+  let standingsSnap = null;
+  function animateStandings() {
+    const list = typeof document !== "undefined" && document.querySelector(".season-front-panel .front-standings");
+    if (!list) { standingsSnap = null; return; }
+    const rows = [...list.querySelectorAll("[data-front-team]")];
+    const before = standingsSnap;
+    standingsSnap = {list, rows: new Map(rows.map((row) => [row.dataset.frontTeam, {top: row.offsetTop, record: row.dataset.frontRecord}]))};
+    if (!before || before.list === list || !list.animate || matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    const ease = "cubic-bezier(.2, .8, .2, 1)";
+    for (const row of rows) {
+      const was = before.rows.get(row.dataset.frontTeam);
+      if (!was) continue;
+      const shift = was.top - row.offsetTop;
+      if (shift) {
+        row.style.zIndex = shift > 0 ? "2" : "1";
+        row.animate([{transform: `translateY(${shift}px)`}, {transform: "none"}], {duration: 700, easing: ease}).finished.finally(() => { row.style.zIndex = ""; });
+      }
+      if (was.record !== row.dataset.frontRecord) row.querySelector(":scope > span")?.animate([{opacity: .25}, {opacity: 1}], {duration: 500, easing: ease});
+    }
+  }
+
+  // A day ahead on the calendar, clicked: the calendar is covered by one question and the button that does it.
+  function closeSimAsk() {
+    const ask = typeof document !== "undefined" && document.querySelector(".front-cal-ask");
+    if (!ask) return;
+    ask.classList.remove("is-open");
+    setTimeout(() => ask.remove(), 200);
+  }
+  function askSimThrough(cell) {
+    const date = cell.dataset.calAsk;
+    const section = cell.closest(".front-cal");
+    if (!date || !section) return;
+    section.querySelector(".front-cal-ask")?.remove();
+    const day = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {weekday: "long", month: "long", day: "numeric", timeZone: "UTC"});
+    const today = String(app()?.home?.save?.current_date || "").slice(0, 10);
+    const ask = document.createElement("span");   // a span: the clear-glass sheet empties the backgrounds of divs
+    ask.className = "front-cal-ask";
+    ask.innerHTML = `<span class="front-cal-ask-card" role="dialog" aria-label="Sim through ${esc(day)}"><b>Sim through ${esc(day)}?</b>
+      <span class="front-cal-ask-buttons"><button type="button" class="front-cal-ask-go" data-advance="next-game" data-advance-date="${esc(date)}">${date === today ? "Sim today" : `Sim through ${esc(shortDate(date))}`}</button>
+      <button type="button" class="front-cal-ask-no" data-cal-ask-close>Cancel</button></span></span>`;
+    ask.addEventListener("click", (event) => { if (event.target === ask) closeSimAsk(); });
+    ask.querySelector(".front-cal-ask-go").addEventListener("click", () => setTimeout(closeSimAsk, 0));
+    section.append(ask);
+    requestAnimationFrame(() => ask.classList.add("is-open"));
+    ask.querySelector(".front-cal-ask-go").focus({preventScroll: true});
   }
 
   // The games ahead (shown where there is no table yet).
@@ -829,6 +879,9 @@
         document.querySelector(`[data-box-team="${abbrev}"][data-box-sort="${key}"]`)?.focus({preventScroll: true});
         return;
       }
+      const ask = hit("data-cal-ask");
+      if (ask) { askSimThrough(ask); return; }
+      if (hit("data-cal-ask-close")) { closeSimAsk(); return; }
       const open = hit("data-front-box");
       if (open) { call("openBoxScore", open.dataset.frontBox, {flyFrom: ".season-front-panel .front-box"}); return; }
       const player = hit("data-front-player");
@@ -838,7 +891,7 @@
       else if (go) globalThis.CardPages?.go?.(go.dataset.frontGo);
     });
     let frame = 0;
-    const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { refreshMarket(); refreshBox(); refreshRatings(); refreshCalendar(); animateCalendar(); }); });
+    const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { refreshMarket(); refreshBox(); refreshRatings(); refreshCalendar(); animateCalendar(); animateStandings(); }); });
     const start = () => watch.observe(document.body, {childList: true, subtree: true});
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
