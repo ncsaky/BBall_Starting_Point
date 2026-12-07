@@ -183,7 +183,16 @@
       ${points.map((row, index) => `<circle class="pp-dot" cx="${x(index).toFixed(1)}" cy="${y(Number(row.overall)).toFixed(1)}" r="2.6"></circle><text class="pp-axis" x="${x(index).toFixed(1)}" y="${height - 8}" text-anchor="middle">${esc(row.age)}</text>`).join("")}
       <text class="pp-value" x="${x(0).toFixed(1)}" y="${(y(Number(points[0].overall)) - 7).toFixed(1)}" text-anchor="start">${Number(points[0].overall).toFixed(1)}</text>
       <text class="pp-value" x="${x(points.length - 1).toFixed(1)}" y="${(y(Number(points.at(-1).overall)) - 7).toFixed(1)}" text-anchor="end">${Number(points.at(-1).overall).toFixed(1)}</text>
-    </svg><p class="pp-outlook-key"><i class="pp-key-line"></i>Projected overall<i class="pp-key-band"></i>Scenario range</p>`;
+    </svg><p class="pp-outlook-key"><i class="pp-key-line"></i>Projected overall<i class="pp-key-band"></i>Scenario range</p>${outlookTable(points)}`;
+  }
+  // The prospect board's numbers for this player, read off the same projection the chart draws: today, the middle
+  // line's best year (expected peak, and when), the range's top (ceiling) and the low case's best year (floor).
+  function outlookTable(points) {
+    const best = (key) => points.reduce((top, row) => (Number(row[key] ?? row.overall) > Number(top[key] ?? top.overall) ? row : top), points[0]);
+    const peak = best("overall"), high = best("high"), low = best("low");
+    const cell = (value) => `<td>${Number(value).toFixed(1)}</td>`;
+    return `<table class="pp-career-table pp-outlook-table" data-no-sort aria-label="Projection summary"><thead><tr><th>Today</th><th>Expected peak</th><th>Peak age</th><th>Ceiling</th><th>Floor</th></tr></thead>`
+      + `<tbody><tr>${cell(points[0].overall)}${cell(peak.overall)}<td>${esc(peak.age)}</td>${cell(high.high ?? high.overall)}${cell(low.low ?? low.overall)}</tr></tbody></table>`;
   }
   function outlook(detail) {
     const known = outlooks.get(outlookKey(detail.player_id));

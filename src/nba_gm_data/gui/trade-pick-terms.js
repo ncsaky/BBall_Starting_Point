@@ -24,6 +24,17 @@
     return picks(recipient(row,rows)).filter(p=>eligible(p) && !reserved.has(p.id)
       && String(p.season)===String(row.pick.season) && Number(p.round)===Number(row.pick.round));
   }
+  // UI notes Dec 7 (8th batch): a swap needs the receiving team to own a same-year, same-round pick; without one the
+  // editor says so instead of offering an empty list.
+  const ROUND_WORDS={1:'first-round',2:'second-round'};
+  function noSwapText(row,other) {
+    if (!row) return 'Choose a pick first.';
+    return `${other?.team || 'The receiving team'} has no ${row.pick.season} ${ROUND_WORDS[Number(row.pick.round)] || `round ${row.pick.round}`} pick to swap with.`;
+  }
+  function swapsFor(pickId,rows) {
+    const rule={pick_id:pickId}, row=primary(rule,rows);
+    return {choices:swapChoices(rule,rows),text:row?noSwapText(row,recipient(row,rows)):''};
+  }
   function errors(rules,rows) {
     const errors=[], reserved=new Set(selected(rows).map(r=>r.pick.id)), used=new Set();
     for (const rule of rules || []) {
@@ -64,7 +75,7 @@
         <label><span>Pick</span>${select('pick_id',rule.pick_id,choices.map(r=>[r.pick.id,`${r.owner.team} · ${label(r.pick)}`,used.has(r.pick.id)&&r.pick.id!==rule.pick_id]),rule.key,'Primary pick')}</label>
         <label><span>Condition</span>${select('type',rule.type,[['protected_pick','Protected range'],['pick_swap','Swap right',!other]],rule.key,'Condition type')}</label>
         ${rule.type==='protected_pick'?`<label class="trade-protected-range"><span>Protected positions</span><div>${select('from',rule.from,numbers(1,max),rule.key,'Protected from position')}<span>through</span>${select('through',rule.through,numbers(Number(rule.from)||1,max),rule.key,'Protected through position')}</div></label><label><span>If protected, convey instead</span>${select('fallback',rule.fallback_pick_ids?.[0] || '',[['','Choose replacement pick'],...fallback.map(p=>[p.id,label(p)])],rule.key,'Replacement pick')}</label>`
-          :`<label><span>${esc(other?.team || 'Receiving team')} gets</span>${select('benefit',rule.benefit,[['better','More favorable pick'],['worse','Less favorable pick']],rule.key,'Swap direction')}</label><label><span>Compared with</span>${select('other_pick_id',rule.other_pick_id || '',[['','Choose other pick'],...swaps.map(p=>[p.id,label(p)])],rule.key,'Other swap pick')}</label>`}
+          :`<label><span>${esc(other?.team || 'Receiving team')} gets</span>${select('benefit',rule.benefit,[['better','More favorable pick'],['worse','Less favorable pick']],rule.key,'Swap direction')}</label>${swaps.length?`<label><span>Compared with</span>${select('other_pick_id',rule.other_pick_id || '',[['','Choose other pick'],...swaps.map(p=>[p.id,label(p)])],rule.key,'Other swap pick')}</label>`:`<p class="trade-pick-none">${esc(noSwapText(row,other))}</p>`}`}
         <button type="button" class="ui-command trade-icon-button" data-pick-remove="${esc(rule.key)}" title="Remove condition" aria-label="Remove condition"><img src="/assets/window-icons/x.svg" alt=""></button>
       </div>${error?`<p class="trade-pick-rule-error" role="status">${esc(error.message)}</p>`:''}</div>`;
     }).join('')}</section>`;
@@ -97,5 +108,5 @@
     }));
   }
   const prune=(rules,rows)=>(rules || []).filter(r=>primary(r,rows));
-  window.TradePickTerms=Object.freeze({markup,wire,request,errors,prune,eligible});
+  window.TradePickTerms=Object.freeze({markup,wire,request,errors,prune,eligible,swapsFor});
 })();

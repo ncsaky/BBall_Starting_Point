@@ -1052,3 +1052,6 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room table.tr-table thead th {
   background: var(--gm-glass-popup) !important; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
 }
+/* UI notes Dec 7 (8th batch): no matching pick to swap with — said in plain words where the swap controls would be. */
+#modalRoot .modal-trade-room .tr-terms-card .tr-terms-noswap { margin-right: auto; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font); }
+#modalRoot .modal-trade-room .tr-terms-card .trade-pick-none { align-self: end; margin: 0 0 var(--gm-space-2); color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font); }

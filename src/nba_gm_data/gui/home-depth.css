@@ -16,11 +16,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-head > h2 { margin: 0; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font) !important; letter-spacing: 0; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-views { display: flex; gap: 4px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-views > button,
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-edit { display: inline-flex !important; align-items: center; height: 26px !important; padding: 0 var(--gm-space-3) !important; border-radius: var(--gm-radius-pill) !important; border: 1px solid var(--gm-line) !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-views > button:hover,
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-edit:hover { background: var(--gm-glass-tile-hover) !important; color: var(--gm-ink) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-views > button[aria-pressed="true"] { background: var(--gm-glass-button) !important; border-color: var(--gm-line-strong) !important; color: var(--gm-ink) !important; font-weight: var(--gm-weight-bold) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-edit { margin-left: auto !important; background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; }
 
 /* One line per player for the view on screen. */
 /* Every view's line is laid in the same spot and only the chosen one is visible, so a tile or row is as big as its
@@ -69,7 +66,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-player .player-headshot-frame { display: block; width: 34px; height: 34px; overflow: hidden; border-radius: var(--gm-radius-pill); background: var(--gm-glass-tile); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-player .player-headshot-frame > img.depth-headshot { display: block; width: 100% !important; height: 100% !important; max-width: none !important; object-fit: cover; object-position: top center; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-player > img.depth-headshot { width: 34px; height: 34px; object-fit: cover; object-position: top center; border-radius: var(--gm-radius-pill); background: var(--gm-glass-tile); overflow: hidden; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-row .depth-lines { align-items: center; justify-items: end; width: 176px; min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-row .depth-lines { align-items: center; justify-items: end; width: 248px; min-width: 0; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-row .depth-line { align-items: center; justify-content: flex-end; flex-wrap: wrap; }
 /* Overall and roles in two fixed columns, so they line up from row to row (user, 2026-12-07). */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row .depth-line[data-depth-show="ratings"] { display: grid; grid-template-columns: 48px 120px; column-gap: var(--gm-space-2); justify-self: stretch; align-items: center; }
@@ -168,3 +165,14 @@ html[data-glass="clear"] body.unified-terminal-ui > .tr-deal-done > h2 { margin:
 @keyframes tr-deal-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes tr-deal-out { to { opacity: 0; } }
 @keyframes tr-deal-word { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* UI notes Dec 7 (9th batch): each minutes line also carries his fatigue (five small steps and the number) and the blue
+   zZ that rests him, as in the full table. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="minutes"] { flex-wrap: nowrap; align-items: center; gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row .depth-minutes { grid-template-columns: 84px 22px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-fatigue { display: inline-flex !important; flex-direction: row; align-items: center; gap: 4px !important; flex: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-fatigue > .fatigue-steps { grid-template-columns: repeat(5, 6px); gap: 2px; height: 8px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-fatigue > em { min-width: 16px; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font) !important; text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-minute-rest { flex: none; min-width: 0 !important; min-height: 0 !important; height: auto !important; padding: 0 2px !important; border: 0 !important; background: none !important; color: #7cb8ff !important; opacity: 1; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-minute-rest:hover:not(:disabled), html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-minute-rest.active { color: #b9dbff !important; text-decoration: underline; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-minute-rest:disabled { opacity: .35; cursor: default; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes output[data-v]::after { content: attr(data-v); }

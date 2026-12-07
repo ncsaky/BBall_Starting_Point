@@ -1657,3 +1657,8 @@ html[data-layout="pages"] .pages-stage.is-full .set-roster-chart .salary-horizon
 html[data-layout="pages"] .pages-page.is-full .pages-full-holder.is-strip { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin !important; }
 html[data-layout="pages"] .pages-page.is-full .pages-full-holder.is-strip > .pages-stage { transform-origin: 0 0; }
 html[data-layout="pages"] .pages-page.is-full .pages-full-holder.is-strip > .pages-stage > .pages-row { column-gap: var(--gm-space-7, 40px); }
+/* UI notes Dec 7 (8th batch): a Home list clicked to scroll on its own shows a faint ring until the pointer leaves. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .is-scroll-on { outline: 1px solid color-mix(in srgb, var(--gm-accent) 55%, transparent); outline-offset: -1px; }
+/* UI notes Dec 7 (8th batch): waive vs buy out, one short paragraph each under the roster rules. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-details .cutdown-rule-kinds { display: block; margin-top: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-details .cutdown-rule-kinds > b { font-weight: var(--gm-weight-bold); }

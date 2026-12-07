@@ -138,6 +138,24 @@ function cutdownGuaranteeText(row) {
   return `<span class="cutdown-guarantee is-${escapeAttr(kind)}" title="${escapeAttr(`${row.guarantee?.words || ""}${tag}`)}">${word}${tag ? `<small>${tag.slice(3)}</small>` : ""}</span>`;
 }
 
+// What a release still pays him, season by season (this season: only what he has not yet earned). Buyouts subtract
+// the part he gives back, as the engine does. The cost cell and the confirmation both read it.
+function cutdownPayBySeason(quote, kind) {
+  return (quote?.seasons || []).map((row) => {
+    const charge = Number(row.salary || 0) - (kind === "buyout" ? Number(quote.concessions?.[row.season] || 0) : 0) - Number(row.earned_salary || 0);
+    return {season: row.season, millions: Math.max(0, charge) / 1e6};
+  }).filter((row) => row.millions >= 0.005);
+}
+
+// His cap hit each season after the release: the whole season's salary (what he has already been paid this season
+// included), less any buyout give-back.
+function cutdownCapBySeason(quote, kind) {
+  const charges = kind === "buyout" && quote?.cap_charges ? quote.cap_charges
+    : (quote?.seasons || []).map((row) => ({season: row.season, salary: row.salary}));
+  return charges.filter((row) => row.salary == null || Number(row.salary) >= 5000)
+    .map((row) => ({season: row.season, millions: row.salary == null ? null : Number(row.salary) / 1e6}));
+}
+
 function cutdownReleaseText(row, choice) {
   const kind = choice === "buyout" ? "buyout" : "waive";
   const quote = kind === "buyout" ? row.buyout : row.waiver;
@@ -149,10 +167,7 @@ function cutdownReleaseText(row, choice) {
     : `Waived salary that stays on your books: ${money(quote.remaining_cost_millions)}${quote.unverified ? " (includes salary whose protection is unverified, reserved in full)" : ""}. He clears waivers ${quote.clearance_date || "after two days"}.`;
   // Round 4: in the contract form, "$23.1M × 3": this season's charge and the seasons it lasts (each season's
   // charge is listed in the hover text). Buyouts subtract the surrendered amount season by season, as the engine does.
-  const perSeason = (quote.seasons || []).map((row) => {
-    const charge = Number(row.salary || 0) - (kind === "buyout" ? Number(quote.concessions?.[row.season] || 0) : 0) - Number(row.earned_salary || 0);
-    return {season: row.season, millions: Math.max(0, charge) / 1e6};
-  }).filter((row) => row.millions >= 0.005);
+  const perSeason = cutdownPayBySeason(quote, kind);
   const shown = perSeason.length ? `${money(perSeason[0].millions)} × ${perSeason.length}` : money(cost);
   const seasonsTitle = perSeason.length > 1 ? `\n${perSeason.map((row) => `${row.season}: ${money(row.millions)}`).join("\n")}` : "";
   return `<span class="cutdown-cost${choice === "keep" ? "" : " is-chosen"}" title="${escapeAttr(title + seasonsTitle)}">${escapeHtml(shown)}</span>`;
@@ -205,7 +220,7 @@ function cutdownFootMarkup(room) {
   return `<footer class="cutdown-foot">
       <div class="cutdown-foot-status"><strong>${escapeHtml(status)}</strong>${summary.names.length ? `<span>${escapeHtml([...releasedLines, ...movedLines].join(", "))}${summary.releasing ? ` · ${escapeHtml(costText)}` : ""}</span>` : ""}</div>
       <div class="cutdown-foot-count${(summary.ready || summary.required === 0) && !short ? " is-ready" : ""}" role="status" aria-live="polite"><b>${escapeHtml(summary.after)}</b>/${escapeHtml(summary.target)} standard<i aria-hidden="true">·</i><b>${escapeHtml(view.two_way_count ?? 0)}</b>/${escapeHtml(view.two_way_limit || 3)} two-way</div>
-      <details class="cutdown-details is-foot"><summary>Rules</summary><p>${escapeHtml(rules)}</p></details>
+      <details class="cutdown-details is-foot"><summary>Rules</summary><p>${escapeHtml(rules)}${short ? "" : `<span class="cutdown-rule-kinds"><b>Waive:</b> he spends two days on waivers. If another team claims him, his contract goes with him and you owe nothing. If nobody does, you pay what is left of his contract and it counts against your cap.</span><span class="cutdown-rule-kinds"><b>Buy out:</b> the same, but if nobody claims him he gives back 10% of the salary he has not yet earned, so you pay a little less.</span>`}</p></details>
       ${short ? `<button type="button" class="ui-command cutdown-confirm" data-roster-fill>Fill with minimum contracts</button>` : ""}
       ${moves || summary.required ? `<button type="button" class="ui-command cutdown-confirm" data-cutdown-confirm ${summary.ready ? "" : "disabled"}>${moves ? `Apply ${moves} move${moves === 1 ? "" : "s"}` : "Release players"}</button>` : ""}
       ${!moves && !summary.required && !short ? (view.in_season_limits === false && room.phase === "preseason" && !view.submitted
@@ -254,14 +269,26 @@ async function confirmCutdownReleases() {
   const releases = (room.players || []).filter((row) => ["waive", "buyout"].includes(choices[String(row.player_id)]));
   const moves = (room.players || []).filter((row) => choices[String(row.player_id)] === "twoway");
   const lines = [...moves.map((row) => `• Move ${row.name} to a two-way place (outside the 15 and the cap)`), ...releases.map((row) => {
+    // UI notes Dec 7 (8th batch): the same pay figures as the "Cost to release" cell, season by season, then the cap
+    // hit, which is larger this season because it counts his whole salary (what he has already been paid too).
     const choice = choices[String(row.player_id)];
-    const cost = cutdownReleaseCost(row, choice);
-    const charges = choice === "buyout" && row.buyout?.cap_charges?.length
-      ? ` (cap charges if unclaimed: ${row.buyout.cap_charges.map((r) => `${r.season} ${r.salary == null ? "unknown" : money(r.salary / 1000000)}`).join(", ")})`
-      : "";
-    return `• ${choice === "buyout" ? "Buy out" : "Waive"} ${row.name}: ${cost === null ? "cost unknown" : `${money(cost)} stays on your books`}${charges}${row.clears_waivers ? ` (clears waivers ${row.clears_waivers})` : ""}`;
+    const kind = choice === "buyout" ? "buyout" : "waive";
+    const quote = kind === "buyout" ? row.buyout : row.waiver;
+    const verb = kind === "buyout" ? "Buy out" : "Waive";
+    if (!quote || quote.unquantified) return `• ${verb} ${row.name}: cost unknown (his contract's protection is not known)`;
+    const seasonWord = (season, index) => (index === 0 ? "this season" : `in ${season}`);
+    const list = (items) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+    const pay = cutdownPayBySeason(quote, kind);
+    const cap = cutdownCapBySeason(quote, kind);
+    const total = pay.reduce((sum, item) => sum + item.millions, 0);
+    const payText = pay.length ? `you still pay him ${list(pay.map((item, index) => `${money(item.millions)} ${seasonWord(item.season, index)}`))}${pay.length > 1 ? ` (${money(total)} in all)` : ""}` : "nothing left to pay him";
+    const capText = cap.length ? `. Cap hit: ${list(cap.map((item, index) => `${item.millions == null ? "unknown" : money(item.millions)} ${seasonWord(item.season, index)}`))}` : "";
+    return `• ${verb} ${row.name}: ${payText}${capText}.`;
   })];
-  if (!await askConfirm(`Apply ${lines.length} roster move${lines.length === 1 ? "" : "s"}? This cannot be undone.\n\n${lines.join("\n")}${releases.length ? "\n\nReleased players go on waivers for two days; a claim moves the contract to the claiming team." : ""}`)) return;
+  const claimNote = releases.length
+    ? `\n\nReleased players spend two days on waivers${releases[0].clears_waivers ? ` (until ${releases[0].clears_waivers})` : ""}. If another team claims one, his contract goes with him and you owe nothing. This season's cap hit is his full-season salary, including what he has already been paid.`
+    : "";
+  if (!await askConfirm(`Apply ${lines.length} roster move${lines.length === 1 ? "" : "s"}? This cannot be undone.\n\n${lines.join("\n")}${claimNote}`)) return;
   let done = 0;
   try {
     for (const row of moves) {

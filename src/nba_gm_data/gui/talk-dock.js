@@ -62,7 +62,10 @@
   function sync() {
     if (typeof document === "undefined") return;
     const host = visibleHost();
-    const bar = host ? document.querySelector(".pages-dock") : null;
+    // A talk page with a place of its own for its buttons (contract talks: the foot of "Your move", UI notes Dec 7)
+    // gets them there and the action area keeps its sim buttons; otherwise they take over the action area.
+    const slot = typeof host?.querySelector === "function" ? host.querySelector("[data-talk-dock-slot]") : null;
+    const bar = host ? slot || document.querySelector(".pages-dock") : null;
     const list = host && bar ? moves(host) : [];
     if (!list.length) { release(); return; }
     if (current && (current.bar !== bar || !current.bar.isConnected || current.ours.parentNode !== bar)) {
@@ -79,7 +82,8 @@
     }
     if (current.host !== host) { undock(current.host); current.host = host; }
     if (!host.classList.contains("is-docked")) host.classList.add("is-docked");
-    document.documentElement.setAttribute("data-talk-dock", "");
+    if (slot) document.documentElement.removeAttribute("data-talk-dock");
+    else document.documentElement.setAttribute("data-talk-dock", "");
     const key = list.map((m) => `${m.main ? "!" : ""}${m.label}|${m.hint}|${m.sub}`).join("\n");
     const ours = current.ours;
     if (key !== current.key) {

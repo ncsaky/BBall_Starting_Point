@@ -287,7 +287,7 @@ def _feature_memo_key(canonical: dict[str, Any], cache: dict[str, Any], player: 
     redone from the record on every lookup, _assemble_player_feature_vector); and the league playmaking baseline (it
     moves only the spatial profile's playmaking lifts, which the vector never reads: it keeps the zone grids)."""
     from . import impact_value
-    if impact_value._BUILDING:
+    if impact_value.building():
         return None
     from .offense import enabled as offense_enabled
     from .ratings_model import MODEL_KEY

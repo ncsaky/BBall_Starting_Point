@@ -781,10 +781,11 @@ function tradePickTermsPopover() {
   const rules = (state.tradePickRules || []).filter(rule => rule.pick_id === pickId);
   const title = typeof tradePickText === "function" ? tradePickText(pick).short : pick.label || pickId;
   const editor = rules.length ? TradePickTerms.markup(only, rules) : "";
+  const swaps = TradePickTerms.swapsFor ? TradePickTerms.swapsFor(pickId, only) : {choices: [true], text: ""};
   return `<div class="tr-terms-pop" role="dialog" aria-label="Conditions for ${escapeAttr(title)}"><div class="tr-terms-card">
     <header><strong>Conditions for ${escapeHtml(title)}</strong><span>${escapeHtml(owner.team)} gives this pick</span></header>
     ${editor || `<p class="tr-terms-none">No conditions: the pick conveys as it is.</p>`}
-    <footer>${rules.length ? "" : `<button type="button" class="tr-text-button" data-pick-terms-add="protected_pick">Add protection</button><button type="button" class="tr-text-button" data-pick-terms-add="pick_swap">Add a swap right</button>`}<button type="button" class="tr-button is-primary" data-pick-terms-close>Done</button></footer>
+    <footer>${rules.length ? "" : `<button type="button" class="tr-text-button" data-pick-terms-add="protected_pick">Add protection</button>${swaps.choices.length ? `<button type="button" class="tr-text-button" data-pick-terms-add="pick_swap">Add a swap right</button>` : `<span class="tr-terms-noswap">${escapeHtml(swaps.text)}</span>`}`}<button type="button" class="tr-button is-primary" data-pick-terms-close>Done</button></footer>
   </div></div>`;
 }
 function wireTradePickTermsPopover(body) {

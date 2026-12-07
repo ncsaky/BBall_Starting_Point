@@ -188,7 +188,7 @@
       colOf({share: .5}, card("home-staff", {bare: true, fill: true})),
     ];
     if (has("team-block")) columns.push(colOf({share: .62}, "team-block", card("team-wants", {fill: true})));
-    if (has("prospects")) columns.push(colOf({share: .96}, card("prospects", {expanded: true, fill: true})));
+    if (has("prospects")) columns.push(colOf({share: .72}, card("prospects", {expanded: true, fill: true})));
     return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(...columns)};
   }
 
@@ -610,15 +610,30 @@
         if (!holder.pagesStripWatch) {
           holder.pagesStripWatch = true;
           holder.addEventListener("scroll", () => { if (!holder.pagesLaying) stripLeft.set(stripId, holder.scrollLeft); }, {passive: true});
-          // A mouse wheel moves the strip sideways, unless it is over a list that scrolls up and down itself.
-          holder.addEventListener("wheel", (event) => {
-            if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-            for (let node = event.target; node && node !== holder; node = node.parentElement) {
-              if (node.scrollHeight > node.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) return;
+          // A mouse wheel or a sideways swipe moves the strip, wherever the pointer is (UI notes Dec 7, 8th batch: a
+          // list under the pointer used to catch the wheel and stop the strip). A list that scrolls up and down takes
+          // the wheel only once it is clicked, and lets go when the pointer leaves it.
+          const listUnder = (target) => {
+            for (let node = target; node && node !== holder; node = node.parentElement) {
+              if (node.scrollHeight > node.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
             }
-            holder.scrollLeft += event.deltaY;
+            return null;
+          };
+          holder.addEventListener("wheel", (event) => {
+            const list = listUnder(event.target);
+            if (list?.classList.contains("is-scroll-on")) return;
+            const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+            if (sideways && !list) return;
+            holder.scrollLeft += sideways ? event.deltaX : event.deltaY;
             event.preventDefault();
           }, {passive: false});
+          holder.addEventListener("pointerdown", (event) => {
+            const list = listUnder(event.target);
+            holder.querySelectorAll(".is-scroll-on").forEach((node) => { if (node !== list) node.classList.remove("is-scroll-on"); });
+            if (!list || list.classList.contains("is-scroll-on")) return;
+            list.classList.add("is-scroll-on");
+            list.addEventListener("pointerleave", () => list.classList.remove("is-scroll-on"), {once: true});
+          });
         }
       }
       requestAnimationFrame(() => { holder.pagesLaying = false; });

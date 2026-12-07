@@ -57,7 +57,10 @@
   // The first of your players still waiting for an answer (the to-do list's Locker room row).
   function openNext() {
     const dash = (typeof state !== "undefined" && (state.data?.statusDashboard || state.data?.dashboard)) || {};
-    const next = (dash.locker_room_waiting || [])[0] || (dash.rotation || []).find((row) => row.mood && row.mood.stage !== "content")?.id;
+    // Only someone still on your roster (a list read before a trade can still name a player who has left).
+    const roster = new Set((dash.rotation || []).map((row) => String(row.id)));
+    const next = (dash.locker_room_waiting || []).find((id) => !roster.size || roster.has(String(id)))
+      || (dash.rotation || []).find((row) => row.mood && row.mood.stage !== "content")?.id;
     if (next) open(next);
   }
 

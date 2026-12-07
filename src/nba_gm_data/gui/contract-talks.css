@@ -616,3 +616,41 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .talk-dock .
 html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock .talk-dock > button.talk-more:hover:not(:disabled) { background: var(--gm-glass-tile-hover) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .talk-dock > button:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 2px; }
 .is-stale .ct-move { opacity: .6; }
+/* UI notes Dec 7 (8th batch): the talk's buttons at the foot of "Your move", where the GM's note was, in the same two
+   sizes as in the action area (the main one on the right). */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-dock-slot { margin: auto 0 0; padding-top: var(--gm-space-3); border-top: 1px solid var(--gm-line); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-dock-slot:empty { display: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-dock-slot > .talk-dock { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--gm-space-2); }
+html body.unified-terminal-ui #app#app#app .player-card-page--talks .ct-dock-slot .talk-dock > button.talk-main {
+  display: inline-flex !important; flex-direction: column; align-items: center; justify-content: center !important; gap: 0 !important;
+  min-width: 180px; height: 48px !important; min-height: 48px !important; padding: 0 26px !important;
+  border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-button) !important; border: 1px solid rgba(255, 255, 255, .36) !important;
+  color: var(--gm-ink) !important; white-space: nowrap; cursor: pointer; text-transform: none !important;
+  transition: background-color var(--gm-motion-quick) var(--gm-ease);
+}
+html body.unified-terminal-ui #app#app#app .player-card-page--talks .ct-dock-slot .talk-dock > button.talk-main:hover:not(:disabled) { background: var(--gm-glass-button-hover) !important; }
+html body.unified-terminal-ui #app#app#app .player-card-page--talks .ct-dock-slot .talk-dock .talk-main > b { color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-button)/1.15 var(--gm-font) !important; }
+html body.unified-terminal-ui #app#app#app .player-card-page--talks .ct-dock-slot .talk-dock .talk-main > small { color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.15 var(--gm-font) !important; }
+html body.unified-terminal-ui #app#app#app .player-card-page--talks .ct-dock-slot .talk-dock > button.talk-more {
+  height: 38px !important; min-height: 38px !important; padding: 0 var(--gm-space-4) !important;
+  border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; border: 1px solid rgba(255, 255, 255, .22) !important;
+  color: var(--gm-ink) !important; cursor: pointer; text-transform: none !important;
+  transition: background-color var(--gm-motion-quick) var(--gm-ease);
+}
+html body.unified-terminal-ui #app#app#app .player-card-page--talks .ct-dock-slot .talk-dock .talk-more > b { color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font) !important; }
+html body.unified-terminal-ui #app#app#app .player-card-page--talks .ct-dock-slot .talk-dock > button.talk-more:hover:not(:disabled) { background: var(--gm-glass-tile-hover) !important; }
+html body.unified-terminal-ui #app#app#app .player-card-page--talks .ct-dock-slot .talk-dock > button:disabled { opacity: .45; cursor: default; }
+html body.unified-terminal-ui #app#app#app .player-card-page--talks .ct-dock-slot .talk-dock > button:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 2px; }
+/* UI notes Dec 7 (8th batch): room between "What matters to him" and Leverage; leverage's meaning opens its hover box. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read .ct-tug-wrap { margin-top: var(--gm-space-5, 24px); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-tug-why .ct-tug-about { margin: 0 0 var(--gm-space-2); color: #eef3f7; font: var(--gm-weight-regular) var(--gm-size-small)/1.45 var(--gm-font); }
+/* UI notes Dec 7 (9th batch): the signed banner sits under his whole headshot instead of over his face. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-banner { flex-direction: column; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-photo img { width: auto; max-width: 100%; height: 100%; object-fit: contain; object-position: center bottom; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-headline { position: relative; inset: auto; flex: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-banner:not(.is-arriving), html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-banner:not(.is-arriving) .ct-headline { animation: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-banner.is-arriving { animation: ct-zoom var(--gm-motion-open) var(--gm-ease) both; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-banner.is-arriving .ct-headline { animation: ct-wipe var(--gm-motion-move) var(--gm-ease) var(--gm-motion-open) both; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-thread { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: var(--gm-space-1); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-mood-dot { transition: left var(--gm-motion-scene) var(--gm-ease); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-signed-back .ct-main { padding: 0 var(--gm-space-5); } html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-signed-back { display: flex; justify-content: flex-end; margin-top: auto; padding-top: var(--gm-space-3); }

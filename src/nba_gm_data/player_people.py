@@ -575,7 +575,13 @@ def _inbox(save: dict[str, Any], move: Mapping[str, Any], headline: str, day: st
         items.append(item)
 
 
-def waiting_answers(save: Mapping[str, Any]) -> list[str]:
+def _still_yours(canonical: Mapping[str, Any] | None, save: Mapping[str, Any], player_id: str, humans: set[str]) -> bool:
+    """Whether he is on one of your teams today. The ladder keeps the team he spoke up on; a player traded or released
+    since has nothing to ask you (UI notes Dec 7: a traded player's Locker room window still came up)."""
+    return canonical is None or _current_team(canonical, save, player_id) in humans
+
+
+def waiting_answers(save: Mapping[str, Any], canonical: Mapping[str, Any] | None = None) -> list[str]:
     """Your players who have spoken up and not had an answer at their current stage (player_talks), most upset first."""
     from .save import human_controlled_team_ids
     if not players_speak_up(save):
@@ -584,13 +590,14 @@ def waiting_answers(save: Mapping[str, Any]) -> list[str]:
     ladder = (save.get(STORE_KEY) or {}).get("ladder") or {}
     rows = [(STAGES.index(row.get("stage") or "content"), pid) for pid, row in ladder.items()
             if row.get("team_id") in humans and (row.get("stage") or "content") != "content"
+            and _still_yours(canonical, save, pid, humans)
             and row.get("answered_stage") != row.get("stage")]
     out = [pid for _stage, pid in sorted(rows, key=lambda item: (-item[0], item[1]))]
     from .teammates import waiting as feuds_waiting   # slice 5: a tension or feud with a teammate
-    return out + [pid for pid in feuds_waiting(save) if pid not in out]
+    return out + [pid for pid in feuds_waiting(save) if pid not in out and _still_yours(canonical, save, pid, humans)]
 
 
-def open_concerns(save: Mapping[str, Any]) -> int:
+def open_concerns(save: Mapping[str, Any], canonical: Mapping[str, Any] | None = None) -> int:
     """How many of the user's players have said something and are not content (the to-do list's count)."""
     from .save import human_controlled_team_ids
     if not players_speak_up(save):
@@ -600,7 +607,7 @@ def open_concerns(save: Mapping[str, Any]) -> int:
     upset = {pid for pid, row in ladder.items() if row.get("team_id") in humans and (row.get("stage") or "content") != "content"}
     from .teammates import live_feuds   # slice 5: both players in a tension or feud count
     upset |= {pid for row in live_feuds(save, humans) for pid in (row["a"], row["b"])}
-    return len(upset)
+    return len({pid for pid in upset if _still_yours(canonical, save, pid, humans)})
 
 
 def reset_for_new_manager(save: dict[str, Any], team_id: str) -> int:

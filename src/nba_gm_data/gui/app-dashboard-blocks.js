@@ -378,10 +378,16 @@ function syncRotationInputs(root = els.content) {
     const output = input.closest(".season-minute-control")?.querySelector("[data-minute-output]")
       || Array.from(root.querySelectorAll("[data-minute-output]")).find((node) => node.dataset.minuteOutput === playerId)
       || input.closest(".rotation-row")?.querySelector("output");
-    if (output) output.textContent = String(value);
+    // The Home depth chart shows its number through an attribute (data-v, drawn by its stylesheet): changing text in the
+    // page made the browser restyle the whole page, about 80 ms a step while dragging (UI notes Dec 7, 9th batch).
+    if (output?.hasAttribute("data-v")) { if (output.dataset.v !== String(value)) output.dataset.v = String(value); }
+    else if (output && output.textContent !== String(value)) output.textContent = String(value);
   });
-  if (root.matches?.(".season-minutes-table")) reorderMinutesTable(root);
-  root.querySelectorAll(".season-minutes-table").forEach(reorderMinutesTable);
+  // Only a table on screen is re-sorted (UI notes Dec 7, 9th batch): re-sorting the hidden full table on every step of
+  // a Home slider cost about 65 ms a step. A hidden one is put in order when the slider is let go.
+  const shown = (table) => !table.closest("[hidden]");   // no layout read: that forced a whole-page layout too
+  if (root.matches?.(".season-minutes-table") && shown(root)) reorderMinutesTable(root);
+  root.querySelectorAll(".season-minutes-table").forEach((table) => { if (shown(table)) reorderMinutesTable(table); });
 }
 
 function summaryLeaderRotator(limit = 5, expanded = false, options = {}) {
@@ -1808,8 +1814,9 @@ function wireRotationMinuteInputs(root = els.content) {
     input.addEventListener("change", async () => {
       endDrag();
       try {
-        await saveRotationMinutes({ quiet: true });
+        await saveRotationMinutes({ quiet: true, light: Boolean(input.closest(".season-depth-panel")) });
         normalizeMinutesDomOrder(input.closest(".season-minutes-table"));
+        document.querySelectorAll(".season-minutes-table").forEach((table) => { if (!table.getClientRects().length) normalizeMinutesDomOrder(table); });
       } catch (error) {
         state.rotationDraft = {};
         state.rotationLockedPlayerIds.clear();
@@ -2243,6 +2250,14 @@ async function saveRotationMinutes(options = {}) {
     state.rotationLockedPlayerIds.clear();
   }
   if (options.quiet) {
+    // A slider let go on Home's depth chart (UI notes Dec 7, 9th batch): only the chart is drawn again, not the whole
+    // dashboard (about 2.5 s). The other minute sliders already moved with the drag.
+    const panel = options.light && state.view === "dashboard" ? document.querySelector(".season-depth-panel") : null;
+    if (panel && globalThis.HomeDepth?.refresh) {
+      globalThis.HomeDepth.refresh();
+      wireRotationMinuteInputs(panel);
+      return;
+    }
     if (state.view === "dashboard") {
       renderDashboard();
       animateTeamSignalsFrom(previousSignals);

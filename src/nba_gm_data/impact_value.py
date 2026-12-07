@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import bisect
 import json
+import threading
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -286,7 +287,17 @@ def _inputs(canonical: Mapping[str, Any], player: Mapping[str, Any]) -> Mapping[
 
 
 _TABLE_CACHE: dict[tuple, dict[str, Any]] = {}
-_BUILDING = False
+# While the summary tables are built, the builder's own summaries must use the old formula (no tables yet). That holds
+# for the building thread only: the app server answers other requests on other threads meanwhile, and a shared flag
+# gave them the internal grade instead of the displayed overall (box scores and minutes tables showed 50s, UI notes
+# Dec 7) and gave a game simmed then the legacy values. One build at a time; a second asker waits for the first.
+_BUILD_STATE = threading.local()
+_BUILD_LOCK = threading.RLock()
+
+
+def building() -> bool:
+    """Whether this thread is building the summary tables (other threads never see the build)."""
+    return bool(getattr(_BUILD_STATE, "on", False))
 
 
 def _model(canonical: Mapping[str, Any]) -> Mapping[str, Any] | None:
@@ -311,41 +322,45 @@ def install_summary_tables(canonical: dict[str, Any], root: Path | None = None) 
 
     Called by ratings_model.install_inputs_model after the baseline traits are derived. The target scale is
     the existing legacy summary formula's league distribution, so thresholds written for it stay valid."""
-    global _BUILDING
     model = _model(canonical)
     fit = load_fit(root)
     if model is None or fit is None:
         return
     key = (tuple(model.get("fitted_key") or ()), _tables_version(fit))
-    if key not in _TABLE_CACHE:
-        from .save import _uncached_player_attribute_summary, trait_values_by_player
-        traits = trait_values_by_player(canonical)
-        players = [p for p in canonical.get("players", []) if p.get("id") in traits]
-        _BUILDING = True
-        try:
-            summaries = {p["id"]: _uncached_player_attribute_summary(canonical, p["id"]) for p in players}
-        finally:
-            _BUILDING = False
-        predictions = {p["id"]: predict(fit, traits[p["id"]], p, _profile(canonical, p, traits[p["id"]]), _inputs(canonical, p))
-                       for p in players}
-        scales = {k: unround([s[k] for s in summaries.values() if k in s]) for k in ("overall", "offense", "defense")}
-        # The game sim's own player impact feature (sim.player_impact_score), same baseline players: its league
-        # distribution is the target scale for sim_impact, so team-strength calibrations keep their meaning.
-        from .sim import player_impact_score
-        from .talent import enabled as talent_enabled
-        role_aware = talent_enabled(canonical)
-        scales["sim_impact"] = [player_impact_score(lambda k, t=traits[p["id"]]: float(t.get(k, 50.0)), p.get("position"),
-                                                    role_aware=role_aware) for p in players]
-        _TABLE_CACHE[key] = build_tables(predictions, {k: v for k, v in scales.items() if v})
+    with _BUILD_LOCK:
+        if key not in _TABLE_CACHE:
+            _build_summary_tables(canonical, fit, key)
     model["impact_tables_key"] = list(key[0]) + [key[1]]
     canonical.pop("_trait_values_by_player", None)
     canonical.pop("_need_feature_cache", None)   # SPEED-1202 (transactions._need_features)
 
 
+def _build_summary_tables(canonical: dict[str, Any], fit: Mapping[str, Any], key: tuple) -> None:
+    from .save import _uncached_player_attribute_summary, trait_values_by_player
+    traits = trait_values_by_player(canonical)
+    players = [p for p in canonical.get("players", []) if p.get("id") in traits]
+    _BUILD_STATE.on = True
+    try:
+        summaries = {p["id"]: _uncached_player_attribute_summary(canonical, p["id"]) for p in players}
+    finally:
+        _BUILD_STATE.on = False
+    predictions = {p["id"]: predict(fit, traits[p["id"]], p, _profile(canonical, p, traits[p["id"]]), _inputs(canonical, p))
+                   for p in players}
+    scales = {k: unround([s[k] for s in summaries.values() if k in s]) for k in ("overall", "offense", "defense")}
+    # The game sim's own player impact feature (sim.player_impact_score), same baseline players: its league
+    # distribution is the target scale for sim_impact, so team-strength calibrations keep their meaning.
+    from .sim import player_impact_score
+    from .talent import enabled as talent_enabled
+    role_aware = talent_enabled(canonical)
+    scales["sim_impact"] = [player_impact_score(lambda k, t=traits[p["id"]]: float(t.get(k, 50.0)), p.get("position"),
+                                                role_aware=role_aware) for p in players]
+    _TABLE_CACHE[key] = build_tables(predictions, {k: v for k, v in scales.items() if v})
+
+
 def summary_override(canonical: Mapping[str, Any], player: Mapping[str, Any], traits: Mapping[str, float],
                      profile: Mapping[str, float] | None = None) -> dict[str, float] | None:
     """Overall / offense / defense on the existing scale from fitted impact, in new-ratings mode only."""
-    if _BUILDING:
+    if building():
         return None
     model = _model(canonical)
     if model is None or not model.get("impact_tables_key") or not traits:
@@ -371,7 +386,7 @@ def sim_impact(canonical: Mapping[str, Any], player: Mapping[str, Any], traits: 
     model the card shows) reads every defensive input directly. Same league distribution as the blend; only the order
     comes from the fit. None outside new-ratings mode.
     """
-    if _BUILDING:
+    if building():
         return None
     model = _model(canonical)
     if model is None or not model.get("impact_tables_key") or not traits:
@@ -478,7 +493,7 @@ def player_impact(canonical: Mapping[str, Any], player: Mapping[str, Any], trait
     """The engine's fitted impact (overall / offense / defense) for one player, or None outside new-ratings mode.
 
     `traits` defaults to the player's current hidden ratings; pass projected ratings to value a projection the same way."""
-    if _BUILDING or installed_tables(canonical) is None:
+    if building() or installed_tables(canonical) is None:
         return None
     fit = load_fit()
     if fit is None:

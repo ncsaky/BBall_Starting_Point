@@ -360,7 +360,7 @@ def _valuation_features(canonical: dict[str, Any], player: dict[str, Any], inclu
     keys mean equal inputs. Zone-grid (spatial) features are always computed fresh."""
     from .sim import canonical_sim_cache, player_feature_vector
     from . import impact_value
-    if include_spatial or impact_value._BUILDING:
+    if include_spatial or impact_value.building():
         return player_feature_vector(canonical, player, include_spatial=include_spatial).features
     from .ratings_model import MODEL_KEY
     meta = canonical.get("meta") or {}

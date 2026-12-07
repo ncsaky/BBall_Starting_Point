@@ -183,6 +183,18 @@
       // Under the pointer, or with the keyboard in it, the list is yours: it waits, then carries on from there.
       if (!s.back && node.matches(":hover, :focus-within")) { Object.assign(s, {pos: node.scrollTop, until: now + HELD, atEnd: false}); continue; }
       if (reduced()) { s.pos = node.scrollTop; continue; }
+      // During a sim the lists stay at the top (UI notes Dec 7, 9th batch): no drift; what is new drops in up there.
+      if (app()?.simulationRunning) {
+        if (s.pos > .5 && !s.back) s.back = {from: s.pos, start: now};
+        if (s.back) {
+          const t = Math.min(1, (now - s.back.start) / RETURN);
+          s.pos = s.back.from * (1 - t) * (1 - t);
+          if (t >= 1) s.back = null;
+        } else s.pos = 0;
+        Object.assign(s, {until: now + REST, atEnd: false});
+        if (Math.abs(node.scrollTop - s.pos) >= .5) node.scrollTop = s.pos;
+        continue;
+      }
       Object.assign(s, {atEnd: false}, drift(s, node.scrollHeight - node.clientHeight, now, dt));
       if (Math.abs(node.scrollTop - s.pos) >= .5) node.scrollTop = s.pos;
     }

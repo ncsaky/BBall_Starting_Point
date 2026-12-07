@@ -356,6 +356,8 @@
 
   /* ---------- markup (reads only from `talks`) ---------- */
   const moodMarker = (m) => `${(m * 20 + 10).toFixed(1)}%`;
+  // The marker slides inside its word's fifth as his patience wears (coarse steps from the server), so each round shows.
+  const moodSpot = (t) => (Number.isFinite(t?.moodAt) ? `${Number(t.moodAt).toFixed(1)}%` : moodMarker(t?.mood ?? 0));
   // Positions on a track whose rail is inset 8px each side (so they line up with a native slider's thumb).
   const at = (p) => `calc(8px + (100% - 16px) * ${(p / 100).toFixed(4)})`;
   const span = (w) => `calc((100% - 16px) * ${(w / 100).toFixed(4)})`;
@@ -371,10 +373,11 @@
   function leverageMarkup(t, g, p) {
     const side = t.leverage < 0.4 ? "you" : t.leverage > 0.6 ? "him" : "even";
     const notes = (t.leverageNotes || []).map(([text, dir]) => `<li class="${dir > 0 ? "is-him" : "is-you"}"><i aria-hidden="true"></i>${esc(text)}</li>`).join("");
-    const why = notes ? `<div class="ct-tug-why" role="tooltip"><b>What moves it</b><ul>${notes}</ul></div>` : "";
+    // UI notes Dec 7 (8th batch): one hover box, not an "i" tip beside it: what leverage means, then what moves it.
     const about = "Who needs this deal more. It moves his price: with the upper hand you can sign him for less, and when he has it he asks for more.";
-    return `<div class="ct-tug-wrap" tabindex="0" aria-label="Leverage: ${esc(leverageSay(t.leverage))}">
-      <div class="ct-tug-head"><h4 class="ct-h">Leverage <span class="ct-info"><i class="g-info" tabindex="0" aria-label="${esc(about)}">i</i><span class="ct-info-tip" aria-hidden="true">${esc(about)}</span></span></h4><span class="ct-tug-say">${esc(leverageSay(t.leverage))}</span></div>
+    const why = `<div class="ct-tug-why" role="tooltip"><p class="ct-tug-about">${esc(about)}</p>${notes ? `<b>What moves it</b><ul>${notes}</ul>` : ""}</div>`;
+    return `<div class="ct-tug-wrap" tabindex="0" aria-label="Leverage: ${esc(leverageSay(t.leverage))}. ${esc(about)}">
+      <div class="ct-tug-head"><h4 class="ct-h">Leverage</h4><span class="ct-tug-say">${esc(leverageSay(t.leverage))}</span></div>
       <div class="ct-tug is-${side}" role="img" aria-hidden="true"><span class="ct-tug-l">You</span>
         <span class="ct-tug-track"><i class="ct-tug-mid"></i><i class="ct-tug-you" data-ct-to="left:${g.levFrom.toFixed(2)}%;width:${g.levW.toFixed(2)}%" style="left:${p.levFrom.toFixed(2)}%;width:${p.levW.toFixed(2)}%"></i><b class="ct-tug-dot" data-ct-to="left:${g.leverage.toFixed(2)}%" style="left:${p.leverage.toFixed(2)}%"></b></span>
         <span class="ct-tug-r">Him</span></div>
@@ -408,7 +411,7 @@
     const steps = MOODS.map((m, i) => `<span class="ct-step${i === t.mood ? " is-now" : ""}" style="--tint:${MOOD_COLORS[i]}"><i></i><em>${m}</em></span>`).join("");
     const worse = prev && t.mood > prev.mood;
     return `<div class="ct-patience"><span class="ct-patience-title">His patience</span><div class="ct-mood${worse ? " is-worse" : ""}${t.mood >= 3 ? " is-hot" : ""}" style="--now:${MOOD_COLORS[t.mood]}" role="img" aria-label="His patience: ${MOODS[t.mood]}">
-      <b class="ct-mood-dot" data-ct-to="left:${moodMarker(t.mood)}" style="left:${moodMarker(prev ? prev.mood : t.mood)}"></b>${steps}</div></div>`;
+      <b class="ct-mood-dot" data-ct-to="left:${moodSpot(t)}" style="left:${moodSpot(prev || t)}"></b>${steps}</div></div>`;
   }
 
   function calendarMarkup(t) {
@@ -527,26 +530,21 @@
     return `<div class="ct-brief">${chartMarkup(t)}${suitors}</div>`;
   }
 
-  const VISIBLE = 3;
+  // The whole conversation is in a scrolling box that opens at the latest message (user, 2026-12-07).
   function threadMarkup(t, prev, logo, view, typing) {
     if (!t.thread.length && t.brief) return briefMarkup(t, prev, logo);
-    const real = t.thread.map((e, i) => ({e, i})).filter((x) => x.e.kind !== "day");
-    const cut = Math.max(0, real.length - VISIBLE);
-    let firstShown = cut ? real[cut].i : 0;
-    if (firstShown > 0 && t.thread[firstShown - 1].kind === "day") firstShown -= 1;
-    const showing = view === "earlier" ? t.thread.slice(0, firstShown) : t.thread.slice(firstShown);
+    const firstShown = 0;
+    const showing = t.thread;
     const oldLen = prev ? prev.thread.length : t.thread.length;
     let fresh = 0;
     const items = showing.map((e, k) => {
-      const absolute = view === "earlier" ? k : firstShown + k;
+      const absolute = firstShown + k;
       const isNew = prev && absolute >= oldLen;
       return entryMarkup(e, t, logo, isNew ? fresh++ : 0, isNew);
     });
-    const hidden = t.thread.slice(0, firstShown).filter((e) => e.kind !== "day").length;
-    const pill = cut ? `<button type="button" class="ct-pillbtn" data-ct-earlier="${view === "earlier" ? "latest" : "earlier"}">${view === "earlier" ? "Latest" : `Earlier (${hidden})`}</button>` : "";
     let foot = "";
     if (t.status === "waiting" && t.waiting) foot = `<div class="ct-e ct-wait ${prev ? "is-new" : ""}"><i aria-hidden="true"></i><span>Answer by ${esc(t.waiting.until)}</span></div>`;
-    return `<div class="ct-thread-body${t.status === "on-hold" || t.status === "over" ? " is-dim" : ""}">${pill}${items.join("")}${typing ? typingMarkup(t) : ""}</div>${foot}`;
+    return `<div class="ct-thread-body${t.status === "on-hold" || t.status === "over" ? " is-dim" : ""}">${items.join("")}${typing ? typingMarkup(t) : ""}</div>${foot}`;
   }
 
   function payrollMarkup(t) {
@@ -624,13 +622,15 @@
     const TABS = wideTabs ? (fa ? [["offer", "Offer"], ["paid", "Paid"], ["cap", "Cap"], ["other", "Other"]] : [["offer", "Offer"], ["cap", "Cap"], ["analysis", "Analysis"]]) : [["offer", "Offer"], ["cap", "Cap"]];
     const tabs = ended ? "" : `<div class="ct-long${wideTabs ? (fa ? " is-four" : " is-three") : ""}" data-ct-long="${TABS.length}" style="--n:${TABS.length};--k:${Math.max(0, TABS.findIndex(([k]) => k === ui.tab))}"><i class="ct-thumb"></i>${TABS.map(([k, label]) => `<button type="button" role="tab" data-ct-tab="${k}" aria-selected="${ui.tab === k}">${label}</button>`).join("")}</div>`;
     const head = `<div class="ct-head"><h4 class="ct-h">${t.status === "signed" ? "The deal" : "Your move"}</h4>${tabs}</div>`;
-    const gm = `<p class="ct-gm"><b aria-hidden="true">GM</b><span>${esc(t.assistant)}</span></p>`;
+    // UI notes Dec 7 (8th batch): the GM's one-line note is gone; its place at the foot of "Your move" holds the talk's
+    // buttons (talk-dock.js draws them here instead of the bottom-right action area).
+    const gm = `<div class="ct-dock-slot" data-talk-dock-slot></div>`;
     const cap = ended || wideTabs ? "" : `<div class="ct-pane" data-ct-pane="cap"${ui.tab === "cap" ? "" : " hidden"}>${capMarkup(t)}</div>`;
     const wide = wideTabs && !ended ? `<div class="ct-wide" data-ct-wide hidden></div>` : "";
     let offer = "", formless = true;
     if (t.status === "signed") {
       const b = bannerMarkup(t);
-      return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer">${b.deal}<div class="ct-signed-lower">${payrollMarkup(t)}${b.morale}</div></div>${gm}</section>`;
+      return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer">${b.deal}<div class="ct-signed-lower">${payrollMarkup(t)}${b.morale}</div></div>${gm}<div class="ct-signed-back"><button type="button" class="ct-main" data-pages-detail-back>Back</button></div></section>`;
     }
     if (t.status === "over" && t.ending === "signed_elsewhere" && t.signedWith) {
       const sw = t.signedWith;
@@ -687,6 +687,8 @@
 
   function shell(t, prev, ui, logo, typing) {
     const signed = t.status === "signed" ? bannerMarkup(t) : null;
+    // The banner's entrance plays when the deal is struck here, not each time the page is drawn again afterwards.
+    if (signed && prev && prev.status !== "signed") signed.centre = signed.centre.replace('class="ct-banner ', 'class="ct-banner is-arriving ');
     const isWide = Boolean(ui.real && ui.panels && ui.tab !== "offer" && !["signed", "on-hold", "over"].includes(t.status));
     return `<div class="ct${isWide ? " is-wide" : ""}" data-ct-status="${esc(t.status)}" data-ct-stage="${esc(t.stage || "")}">
       ${readMarkup(t, prev, logo)}
@@ -813,6 +815,8 @@
       inst.talks = t;
       if (t.status !== "before" && inst.ui.stance === "none") inst.ui.stance = "offer";
       el.innerHTML = shell(t, prev, inst.ui, logo, typing);
+      const box = el.querySelector("[data-ct-thread]");
+      if (box) box.scrollTop = box.scrollHeight;
       requestAnimationFrame(() => requestAnimationFrame(() => {
         el.querySelectorAll("[data-ct-to]").forEach((n) => { for (const part of n.dataset.ctTo.split(";")) { const [k, v] = part.split(":"); n.style[k] = v; } });
         el.querySelectorAll(".ct-morale b").forEach((b) => b.classList.add("is-grown"));
@@ -846,7 +850,9 @@
         if (next && next.response) {
           const res = next;
           if (res.status === "blocked" || res.status === "not_applied" || !res.talks) { say(res.reason || "That could not be done."); return; }
-          if (res.status === "signed") { try { await options.onSigned?.(res); } catch { /* the app refresh is best effort */ } }
+          // A signing shows at once (the banner's entrance plays), and the app catches up after it (UI notes Dec 7,
+          // 9th batch: waiting for the refresh first gave a few seconds of nothing, then the banner just appeared).
+          if (res.status === "signed") setTimeout(() => { Promise.resolve().then(() => options.onSigned?.(res)).catch(() => { /* best effort */ }); }, 1600);
           if (res.payment?.quote?.routes) inst.ui.routes = res.payment.quote.routes;
           try { options.onTalks?.(res.talks, res.panels, res.payment); } catch { /* the cache is best effort */ }
           next = res.talks;

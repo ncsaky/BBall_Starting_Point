@@ -55,3 +55,6 @@ body:has(.day-clock) .season-command-date > time { display: none !important; }
 .day-clock.is-floating { grid-template-columns: auto auto auto; }
 /* A sim: the date rolls on; the time and the button keep their place but step out, and the day bar stands still. */
 .day-clock[data-state="sim"] .dc-time, .day-clock[data-state="sim"] .dc-toggle { visibility: hidden; }
+/* UI notes Dec 7 (9th batch): with the page heading hidden (Home), the scrolling area still takes the last row, so it
+   reaches the bottom of the card: its sideways scroll bar sits at the bottom and the wheel works down to the edge. */
+html[data-layout="pages"] .pages-sheet:has(> .day-clock) > .pages-viewport { grid-row: -2 / -1; }

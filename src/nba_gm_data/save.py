@@ -5609,8 +5609,8 @@ def team_dashboard(
         "extension_window_open": extension_window_open,
         "record": record,
         # PLAYERS-AS-PEOPLE: how many of your players have said something and are not content (the to-do list).
-        "locker_room_open": people_open_concerns(save),
-        "locker_room_waiting": people_waiting_answers(save),
+        "locker_room_open": people_open_concerns(save, canonical),
+        "locker_room_waiting": people_waiting_answers(save, canonical),
         "rotation": [
             {
                 "id": player["id"],

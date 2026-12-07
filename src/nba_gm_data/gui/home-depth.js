@@ -23,12 +23,16 @@
   const ratingsLine = (row) => `${seasonMinuteOverall(row)}${seasonMinuteRoleLine(row)}`;
   // Minutes are set here with the same sliders as the full table (user, 2026-12-07: the depth chart is to replace it):
   // app-dashboard-blocks.js wires every [data-minute-player] on the page and keeps their values in step.
+  // UI notes Dec 7 (9th batch): with each slider, his fatigue meter and the blue zZ that rests him (as in the full table).
   function minutesLine(row, editable) {
     if (isPlayerInjured(row.health)) return `<b class="depth-out">Out</b>`;
-    if (playerIsResting(row)) return `<b class="depth-out">Resting</b>`;
+    if (playerIsResting(row)) return `<b class="depth-out">Resting</b>${playerRestButtonMarkup(row, editable)}`;
+    return `${minutesSlider(row, editable)}${seasonFatigueCell(row)}${playerRestButtonMarkup(row, editable)}`;
+  }
+  function minutesSlider(row, editable) {
     const value = Math.max(0, Math.min(48, Math.round(minutes(row))));
     const locked = state.rotationLockedPlayerIds?.has?.(row.id) || row.rotation_user_set;
-    return `<span class="season-minute-control depth-minutes"><label class="season-minute-slider${locked ? " user-locked" : ""}"><i><b class="season-minute-fill" style="width:${(value / 48 * 100).toFixed(2)}%"></b></i><input type="range" min="0" max="48" step="1" value="${value}" data-minute-player="${escapeAttr(row.id)}" aria-label="Minutes for ${escapeAttr(row.name || "player")}" ${editable ? "" : "disabled"} /></label><output data-minute-output="${escapeAttr(row.id)}">${value}</output></span>`;
+    return `<span class="season-minute-control depth-minutes"><label class="season-minute-slider${locked ? " user-locked" : ""}"><i><b class="season-minute-fill" style="width:${(value / 48 * 100).toFixed(2)}%"></b></i><input type="range" min="0" max="48" step="1" value="${value}" data-minute-player="${escapeAttr(row.id)}" aria-label="Minutes for ${escapeAttr(row.name || "player")}" ${editable ? "" : "disabled"} /></label><output data-minute-output="${escapeAttr(row.id)}" data-v="${value}" aria-live="off"></output></span>`;
   }
   function contractLine(row, seasons) {
     const paid = Object.entries(row.salary_by_year || {}).filter(([season, value]) => season >= seasons[0] && Number(value) > 0).sort();
@@ -96,7 +100,7 @@
     return `<div class="depth" data-depth-view="${shown}">
       <header class="depth-head"><h2><span>Your team</span></h2>
         <div class="depth-views" role="group" aria-label="Show with each player">${VIEWS.map(([id, label]) => `<button type="button" data-depth-view-go="${id}" aria-pressed="${id === shown}">${label}</button>`).join("")}</div>
-        <button type="button" class="depth-edit" data-depth-edit>Set minutes</button></header>
+</header>
       <ol class="depth-starters">${starters.map((row, index) => starterTile(row, index, seasons, editable)).join("")}</ol>
       <div class="depth-groups">${columns}</div>
       ${twoWays.length ? `<section class="depth-group depth-two-ways"><h3>Two-way</h3><ol>${twoWays.map(twoWayRow).join("")}</ol></section>` : ""}
@@ -113,7 +117,6 @@
     document.addEventListener("click", (event) => {
       const view = event.target.closest?.("[data-depth-view-go]");
       if (view) { choose(view.dataset.depthViewGo); return; }
-      if (event.target.closest?.("[data-depth-edit]")) globalThis.CardPages?.go?.("players");
       if (event.target.closest?.("[data-hstaff-go]") && typeof openStaffRoomModal === "function") openStaffRoomModal();
     });
   }

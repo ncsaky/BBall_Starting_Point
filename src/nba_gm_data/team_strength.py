@@ -107,7 +107,7 @@ def player_sides(canonical: dict[str, Any], player: dict[str, Any],
                  traits: dict[str, float] | None) -> tuple[float, float] | None:
     """player_value as (offense, defense), the age and star terms shared equally between them."""
     from . import impact_value
-    if impact_value._BUILDING or not traits:
+    if impact_value.building() or not traits:
         return None
     fit = impact_value.load_fit()
     if fit is None:

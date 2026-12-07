@@ -240,6 +240,19 @@ def mood_index(patience: float) -> int:
     return MOODS.index(mood_word(patience))
 
 
+def mood_spot(patience: float) -> float:
+    """Where the marker sits on the five-word patience scale (0-100, left is patient): inside its word's fifth, in
+    four coarse steps, so it slides a little as patience wears without showing the hidden number."""
+    index = mood_index(patience)
+    if index == len(MOODS) - 1:
+        return 90.0
+    top = 100.0 if index == 0 else PATIENCE_BANDS[index - 1][0]
+    bottom = PATIENCE_BANDS[index][0]
+    used = min(1.0, max(0.0, (top - patience) / (top - bottom)))
+    step = min(3, int(used * 4))
+    return index * 20.0 + 3.0 + step * (14.0 / 3)
+
+
 def _fnv1a(text: str) -> int:
     """The 32-bit FNV-1a hash of gui/contract-talks.js hashOf (UTF-16 code units, first unit per code point)."""
     h = 2166136261
@@ -1864,6 +1877,7 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
         "leverageNotes": [list(n) for n in facts.get("leverage_notes") or []],
         "interested": list(record.get("interested") or []),
         "mood": mood,
+        "moodAt": round(mood_spot(patience), 1),
         "headline": headline,
         "thread": [{k: v for k, v in entry.items() if k != "date"} for entry in record.get("thread") or []],
         "waiting": {"until": day_label(waiting["due"]), "untilDate": waiting["due"]} if waiting else None,

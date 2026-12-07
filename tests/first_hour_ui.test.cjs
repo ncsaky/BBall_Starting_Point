@@ -33,7 +33,7 @@ test('compact prospect rows open reports through the same handler after initial 
 });
 
 test('rotation autosave failures restore the persisted dashboard and report the error', () => {
-  assert.match(functionSource('wireRotationMinuteInputs', 'wireDashboardStaffControls'), /await saveRotationMinutes\(\{ quiet: true \}\);[\s\S]*?catch \(error\)[\s\S]*?state\.rotationDraft = \{\};[\s\S]*?state\.rotationLockedPlayerIds\.clear\(\);[\s\S]*?renderDashboard\(\);[\s\S]*?Minutes were not saved/);
+  assert.match(functionSource('wireRotationMinuteInputs', 'wireDashboardStaffControls'), /await saveRotationMinutes\(\{ quiet: true[^}]*\}\);[\s\S]*?catch \(error\)[\s\S]*?state\.rotationDraft = \{\};[\s\S]*?state\.rotationLockedPlayerIds\.clear\(\);[\s\S]*?renderDashboard\(\);[\s\S]*?Minutes were not saved/);
 });
 
 test('the dashboard Settings dialog exposes a working replay control', () => {
