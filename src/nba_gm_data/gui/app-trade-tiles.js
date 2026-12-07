@@ -420,17 +420,31 @@ function tradePickViewWords(view) {
 // What a pick or swap right in the builder's lists means for the team looking at it (user, 2026-12-07): the other
 // team's picks say what you would get ("You'd get the worst of HOU, BKN"), yours what you hold now. A pick and the
 // swap right on it are separate assets, so the two read differently.
+// "best of ATL, [worst of UTA, CLE]" in words: "the better of ATL's and the worse of UTA's and CLE's".
+function tradePickChoiceWords(which, list) {
+  const parts = String(list).split(/\s*,\s*(?![^\[]*\])|\s+and\s+(?![^\[]*\])/).filter(Boolean).map((x) => {
+    const inner = x.match(/^\[(best|worst) of (.+)\]$/);
+    return inner ? tradePickChoiceWords(inner[1], inner[2]) : /^[A-Z]{2,4}$/.test(x) ? `${x}'s` : x;
+  });
+  const word = parts.length === 2 ? (which === "best" ? "better" : "worse") : which;
+  return `the ${word} of ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0]}`;
+}
+
 function tradePickMeaning(asset, incoming) {
   const view = incoming ? asset.user_view || asset.holder_view : asset.holder_view;
   const words = tradePickViewWords(view);
   if (!words) return asset.kind === "pick_swap" ? "Swap right" : "";
-  const lead = words[0].toLowerCase() + words.slice(1);
-  const phrase = /^the\b/.test(lead) ? lead : `the ${lead}`;
+  const lead = /^[A-Z]{2,}\b/.test(words) ? words : words[0].toLowerCase() + words.slice(1);
+  // "best of BKN, DAL" reads as one pick that is the better of the two teams' picks (user, 2026-12-07: it was
+  // unclear whether it was a new pick or a swap on one you hold).
+  const choice = lead.match(/^(?:the )?(best|worst) of (.+)$/);
+  let phrase = /^the\b/.test(lead) ? lead : /^[A-Z]{2,4}\b/.test(lead) ? lead.replace(/^([A-Z]{2,4})\b/, "$1's pick") : `the ${lead}`;
+  if (choice && asset.kind !== "pick_swap") phrase = `one pick, ${tradePickChoiceWords(choice[1], choice[2])}`;
   const mine = incoming ? Boolean(asset.user_view) : asset.current_owner_team_abbrev === (typeof userTeam === "function" ? userTeam() : "");
   const who = mine ? "you" : asset.current_owner_team_abbrev || "the holder";
   // A swap right is no pick of its own: it changes which pick its holder ends up with.
   if (asset.kind === "pick_swap") return `Swap right · ${mine ? "your" : `${who}'s`} pick ${incoming ? "becomes" : "is"} ${phrase}`;
-  return incoming && mine ? `You'd get ${phrase}` : `${mine ? "You get" : `${who} gets`} ${phrase}`;
+  return incoming && mine ? `You'd get ${phrase}` : `${mine ? "You hold" : `${who} holds`} ${phrase}`;
 }
 
 // A draft asset in a few words ("2027 R1 NOP · top-4 protected"); the full terms go in the hover text.

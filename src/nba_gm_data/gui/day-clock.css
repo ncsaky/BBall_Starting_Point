@@ -57,4 +57,4 @@ body:has(.day-clock) .season-command-date > time { display: none !important; }
 .day-clock[data-state="sim"] .dc-time, .day-clock[data-state="sim"] .dc-toggle { visibility: hidden; }
 /* UI notes Dec 7 (9th batch): with the page heading hidden (Home), the scrolling area still takes the last row, so it
    reaches the bottom of the card: its sideways scroll bar sits at the bottom and the wheel works down to the edge. */
-html[data-layout="pages"] .pages-sheet:has(> .day-clock) > .pages-viewport { grid-row: -2 / -1; }
+html[data-layout="pages"] .pages-sheet:has(> .day-clock):has(> .pages-head.is-bare) > .pages-viewport { grid-row: -2 / -1; }

@@ -729,7 +729,7 @@
       stage.append(frame);
       paint(id);
       shell.classList.add("is-detail");
-      titleEl.closest(".pages-head")?.classList.remove("is-home");   // Home hides its title; a player's name shows
+      titleEl.closest(".pages-head")?.classList.remove("is-home", "is-bare");   // Home hides its title; a player's name and Back show
       renderDetailHead(frame);
       detailWatch.disconnect();
       detailWatch.observe(frame, {childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"]});
