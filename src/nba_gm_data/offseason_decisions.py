@@ -539,8 +539,9 @@ def user_pending_options(canonical: dict[str, Any], save: dict[str, Any], *, act
                                     "season": option_season, "kind": "rookie_option", "salary": int(row.get("salary") or 0),
                                     "status": "pending", "decided_by": "user",
                                     "deadline": option_deadline("rookie_option", option_season),
-                                    "reason": "Your decision: keep his rookie-scale option for next season, or let his "
-                                              "deal end after next season (he would be an unrestricted free agent)."})
+                                    # Named seasons: "after next season" read as one year too late (user, 2026-12-06).
+                                    "reason": f"Your decision: keep him for {option_season}, or decline and his contract "
+                                              f"ends after {season} (he would be an unrestricted free agent)."})
     if kinds is not None:
         out = [r for r in out if r.get("kind") in kinds]
     return sorted(out, key=lambda r: (r.get("deadline") or "", -int(r.get("salary") or 0)))

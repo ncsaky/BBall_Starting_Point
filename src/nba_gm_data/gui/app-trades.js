@@ -1276,6 +1276,7 @@ function hydrateTradeSelection(specs, payload) {
       label: spec.label || spec.name || id,
       trade_value: Number(spec.trade_value || 0),
       salary_by_year: spec.salary_by_year || {},
+      option_by_year: spec.option_by_year || {},
     };
   });
 }

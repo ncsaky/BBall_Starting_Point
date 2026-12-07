@@ -47,8 +47,12 @@ function cutdownSelectionSummary(room, choices = {}) {
 function cutdownContractCell(row) {
   const years = Object.entries(row.salary_by_year || {}).filter(([, value]) => value != null).sort(([a], [b]) => a.localeCompare(b));
   if (!years.length) return "—";
-  const title = years.map(([season, value]) => `${season}: ${money(value)}`).join("\n");
-  return `<span class="cutdown-contract" title="${escapeAttr(title)}"><strong>${escapeHtml(money(years[0][1]))}</strong><small>${years.length === 1 ? "this season" : `${years.length} seasons left`}</small></span>`;
+  // Signed seasons only; option years are named after them in their colour (user, 2026-12-06).
+  const span = contractSpan(row, years[0][0]);
+  const left = span.signed <= 1 ? "this season" : `${span.signed} seasons left`;
+  const title = [span.title, ...span.options.map((option) => contractOptionMeaning(option, option.salary))].join("\n");
+  const option = span.words ? `<span class="contract-option-words is-${span.options.every((o) => o.who === "player") ? "player" : "team"}-option"> + ${escapeHtml(span.words)}</span>` : "";
+  return `<span class="cutdown-contract" title="${escapeAttr(title)}"><strong>${escapeHtml(money(years[0][1]))}</strong><small>${left}${option}</small></span>`;
 }
 
 // FA-REAL slice 4: this season's guarantee in plain words (the engine's contract), and the kind of deal.
@@ -159,7 +163,8 @@ function rosterCutdownDashboardWorkspace() {
   const contractText = (row) => {
     const years = Object.entries(row.salary_by_year || {}).filter(([, value]) => value != null && Number(value) > 0).sort(([a], [b]) => a.localeCompare(b));
     if (!years.length) return "—";
-    return `<span title="${escapeAttr(years.map(([season, value]) => `${season}: ${money(value)}`).join("\n"))}">${escapeHtml(money(years[0][1]))} × ${years.length}</span>`;
+    // "$11.7M × 2 + team option": signed seasons, then option years (user, 2026-12-06).
+    return contractSpanMarkup(row, years[0][0], {stacked: true});
   };
   const guaranteeText = (row) => {
     const kind = row.guarantee?.kind || "unknown";
@@ -193,7 +198,7 @@ function rosterCutdownDashboardWorkspace() {
   return `<div class="cutdown-workspace is-compact" data-cutdown-workspace>
     <div class="cutdown-scroll"><table class="cutdown-table" aria-label="Opening roster choices">
       <colgroup><col style="width:190px"><col style="width:40px"><col style="width:34px"><col style="width:46px"><col style="width:214px"><col style="width:96px"><col style="width:76px"><col style="width:110px"><col style="width:214px"></colgroup>
-      <thead><tr><th scope="col">Player</th><th scope="col">Pos</th><th scope="col">Age</th><th scope="col">OVR</th><th scope="col">Roles</th><th scope="col" title="This season's salary × seasons left; hover for every season">Contract</th><th scope="col" title="This season's guarantee: what you owe if you release him">Guaranteed</th><th scope="col" title="Waiving: salary that stays on your books. Buying out: the payout. Two-way players: nothing (their pay is outside the cap).">Cost to release</th><th scope="col">Keep or release</th></tr></thead>
+      <thead><tr><th scope="col">Player</th><th scope="col">Pos</th><th scope="col">Age</th><th scope="col">OVR</th><th scope="col">Roles</th><th scope="col" title="This season's salary × signed seasons left, then any option years (blue: the team's choice, pink: the player's); hover for every season">Contract</th><th scope="col" title="This season's guarantee: what you owe if you release him">Guaranteed</th><th scope="col" title="Waiving: salary that stays on your books. Buying out: the payout. Two-way players: nothing (their pay is outside the cap).">Cost to release</th><th scope="col">Keep or release</th></tr></thead>
       <tbody>${players.map((row) => {
         const choice = choices[String(row.player_id)] || "keep";
         const overall = Number(row.overall);

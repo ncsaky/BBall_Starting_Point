@@ -504,13 +504,15 @@ function salaryHorizonChart({seasons=[],rows=[],capByYear={},highlightPlayerId='
   const stackTotal=new Map(rows.map((row,index)=>[String(row.id||row.player_id||index),horizon.reduce((sum,season)=>sum+Number(row.salary_by_year?.[season]||0),0)]));
   const values=horizon.map(season=>{
     const cap=capByYear?.[season]||{};
-    const salaries=rows.map((row,index)=>{const id=String(row.id||row.player_id||index);return {id,name:row.name||row.player_name||row.full_name||'',salary:Number(row.salary_by_year?.[season]||0),index:colorIds.indexOf(id)};}).filter(item=>item.salary>0).sort((a,b)=>(stackTotal.get(b.id)||0)-(stackTotal.get(a.id)||0)||a.id.localeCompare(b.id));
+    const salaries=rows.map((row,index)=>{const id=String(row.id||row.player_id||index);return {id,name:row.name||row.player_name||row.full_name||'',salary:Number(row.salary_by_year?.[season]||0),index:colorIds.indexOf(id),option:contractOptionFor(row,season)};}).filter(item=>item.salary>0).sort((a,b)=>(stackTotal.get(b.id)||0)-(stackTotal.get(a.id)||0)||a.id.localeCompare(b.id));
     // Each player keeps one colour and one place in the stack every year, so a contract carrying over reads as the
     // same block moving right (taste deck 2026-11-23).
     const known=salaries.reduce((sum,item)=>sum+item.salary,0);
     const payroll=Number(payrollByYear?.[season] ?? cap.salary_total_millions ?? known);
     return {season,cap,salaries,payroll:Math.max(payroll,known),remainder:Math.max(0,payroll-known)};
   });
+  // Option years are striped, and the legend names only the kinds this chart shows.
+  const optionKeys=['team','player'].filter(who=>values.some(({salaries})=>salaries.some(item=>item.option?.who===who&&(!highlightPlayerId||item.id===String(highlightPlayerId)))));
   const maximum=Number(scaleMaximum)>0 ? Number(scaleMaximum) : Math.max(1,...values.flatMap(({cap,payroll})=>[payroll,Number(cap.tax_line_millions||0),Number(cap.hard_cap_millions||0)]))*1.06;
   const pct=value=>clampNumber(Number(value||0)/maximum*100,0,100);
   return `<div class="salary-horizon-chart${className?` ${escapeAttr(className)}`:''}${highlightPlayerId?' is-player-focus':''}${offer?' is-offer':''}">${values.map(({season,cap,salaries,payroll,remainder})=>{
@@ -527,8 +529,8 @@ function salaryHorizonChart({seasons=[],rows=[],capByYear={},highlightPlayerId='
     const tax=Number(cap.tax_line_millions||0),hard=Number(cap.hard_cap_millions||0);
     const focusedSalary=salaries.find(item=>item.id===String(highlightPlayerId))?.salary||0;
     const displaySalary=highlightPlayerId?focusedSalary:payroll;
-    return `<div class="salary-horizon-year"><span>${escapeHtml(shortSeasonLabel(season))}</span><div class="salary-horizon-column" role="img" aria-label="${escapeAttr(`${season} payroll ${money(payroll)}, tax ${money(tax)}, hard cap ${money(hard)}`)}"><div class="salary-horizon-stack" style="height:${pct(payroll)}%">${segments.map(item=>`<i class="salary-segment salary-segment-${item.index<0?'other':item.index%15}${item.id===String(highlightPlayerId)?' is-highlighted':''}${markIds[item.id]?` ${markIds[item.id]}`:''}" data-player-id="${escapeAttr(item.id)}" style="height:${payroll?clampNumber(item.salary/payroll*100,0,100):0}%" title="${escapeAttr(item.id==='other'?`Other payroll: ${money(item.salary)}`:`${money(item.salary)} · ${item.name || 'Unknown player'}`)}"></i>`).join('')}</div>${tax?`<b class="salary-tax-line" style="bottom:${pct(tax)}%"></b>`:''}${hard?`<b class="salary-hard-line" style="bottom:${pct(hard)}%"></b>`:''}</div><strong>${displaySalary?money(displaySalary):'—'}</strong></div>`;
-  }).join('')}<div class="salary-horizon-legend"><span>Tax</span><span>Hard cap</span></div></div>`;
+    return `<div class="salary-horizon-year"><span>${escapeHtml(shortSeasonLabel(season))}</span><div class="salary-horizon-column" role="img" aria-label="${escapeAttr(`${season} payroll ${money(payroll)}, tax ${money(tax)}, hard cap ${money(hard)}`)}"><div class="salary-horizon-stack" style="height:${pct(payroll)}%">${segments.map(item=>`<i class="salary-segment salary-segment-${item.index<0?'other':item.index%15}${item.id===String(highlightPlayerId)?' is-highlighted':''}${item.option?` is-option is-${item.option.who}-option`:''}${markIds[item.id]?` ${markIds[item.id]}`:''}" data-player-id="${escapeAttr(item.id)}" style="height:${payroll?clampNumber(item.salary/payroll*100,0,100):0}%" title="${escapeAttr(item.id==='other'?`Other payroll: ${money(item.salary)}`:`${money(item.salary)} · ${item.name || 'Unknown player'}${item.option?`\n${contractOptionMeaning(item.option,item.salary)}`:''}`)}"></i>`).join('')}</div>${tax?`<b class="salary-tax-line" style="bottom:${pct(tax)}%"></b>`:''}${hard?`<b class="salary-hard-line" style="bottom:${pct(hard)}%"></b>`:''}</div><strong>${displaySalary?money(displaySalary):'—'}</strong></div>`;
+  }).join('')}<div class="salary-horizon-legend"><span>Tax</span><span>Hard cap</span>${optionKeys.map(who=>`<em class="salary-legend-option is-${who}-option">${who==='team'?'Team option':'Player option'}</em>`).join('')}</div></div>`;
 }
 
 // Waived, bought-out and stretched money, one block per contract with whose it is, what kind and how long it runs.
@@ -615,6 +617,65 @@ function contractLabel(salaryMillions, years) {
   const salary = Number(salaryMillions);
   if (!Number.isFinite(salary) || salary <= 0) return "—";
   return `${money(salary)}${Number(years) > 0 ? ` × ${Number(years)}` : ""}`;
+}
+
+// Option years. The server's option_by_year (season -> kind) marks salary that is still someone's choice, not money
+// already signed: a team option is the team's call, a player option or early termination the player's (user,
+// 2026-12-06: Edgecombe's rookie option years read as a signed three-year deal). Exercised options are plain years.
+const CONTRACT_OPTION_KINDS = {
+  team_option: {name: "Team option", who: "team"},
+  rookie_option: {name: "Team option", who: "team"},
+  player_option: {name: "Player option", who: "player"},
+  early_termination: {name: "Early termination option", who: "player"},
+};
+
+function contractOptionFor(row, season) {
+  const kind = row?.option_by_year?.[season];
+  return kind ? {kind, season, ...(CONTRACT_OPTION_KINDS[kind] || {name: "Option", who: "team"})} : null;
+}
+
+// One sentence on whose choice it is and what it decides (titles and tooltips).
+function contractOptionMeaning(option, salary) {
+  if (!option) return "";
+  const year = shortSeasonLabel(option.season);
+  const pay = Number(salary) > 0 ? ` at ${money(salary)}` : "";
+  if (option.kind === "early_termination") return `${year}: early termination option. He may end his contract before this season; not guaranteed yet.`;
+  return option.who === "player"
+    ? `${year}: player option. He chooses to play this season${pay} or become a free agent; not guaranteed yet.`
+    : `${year}: team option${option.kind === "rookie_option" ? " (rookie scale)" : ""}. The team chooses to keep him${pay} or let him go; not guaranteed yet.`;
+}
+
+// A deal's length counts signed years only, then names the option years after them: "$11.7M × 2" + "team option".
+// Returns {signed, options, text, title}; `from` is the first season to count (this season).
+function contractSpan(row, from = (typeof state !== "undefined" && state?.home?.save?.season) || "") {
+  const paid = Object.entries(row?.salary_by_year || {})
+    .filter(([season, value]) => (!from || season >= from) && Number(value) > 0)
+    .sort(([a], [b]) => a.localeCompare(b));
+  const signed = paid.filter(([season]) => !contractOptionFor(row, season));
+  const options = paid.map(([season, value]) => ({...contractOptionFor(row, season), salary: Number(value)})).filter((option) => option.kind);
+  const first = signed[0] || paid[0];
+  const base = !first ? "—" : signed.length ? contractLabel(first[1], signed.length) : money(first[1]);
+  const kinds = [...new Set(options.map((option) => option.name))];
+  const words = kinds.map((name) => {
+    const count = options.filter((option) => option.name === name).length;
+    return count > 1 ? `${count} ${name.toLowerCase()}s` : name.toLowerCase();
+  }).join(" + ");
+  const schedule = paid.map(([season, value]) => {
+    const option = contractOptionFor(row, season);
+    return `${shortSeasonLabel(season)} ${money(value)}${option ? ` (${option.name.toLowerCase()})` : ""}`;
+  }).join(" · ");
+  return {signed: signed.length, options, base, words, text: words ? `${base} + ${words}` : base, title: schedule};
+}
+
+// The same as markup: the signed part, then the option part in its own colour (team options blue, player options pink).
+// `stacked` puts the option part on its own line (narrow columns).
+function contractSpanMarkup(row, from = (typeof state !== "undefined" && state?.home?.save?.season) || "", {stacked = false} = {}) {
+  const span = contractSpan(row, from);
+  if (!span.options.length) return `<span title="${escapeAttr(span.title)}">${escapeHtml(span.base)}</span>`;
+  const who = span.options.every((option) => option.who === "player") ? "player" : span.options.every((option) => option.who === "team") ? "team" : "mixed";
+  const tip = [span.title, ...span.options.map((option) => contractOptionMeaning(option, option.salary))].join("\n");
+  const tag = stacked ? "small" : "span";
+  return `<span class="contract-span${stacked ? " is-stacked" : ""}" title="${escapeAttr(tip)}">${escapeHtml(span.base)}<${tag} class="contract-option-words is-${who}-option"> + ${escapeHtml(span.words)}</${tag}></span>`;
 }
 
 function playerHeadshotMarkup(row, className = "player-headshot") {

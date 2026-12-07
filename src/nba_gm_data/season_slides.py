@@ -1143,7 +1143,7 @@ def _return_penalty(games: int) -> float:
 
 
 def outlook_your_team_slide(ctx: dict[str, Any]) -> dict[str, Any]:
-    from .save import (contract_salary_for_season, player_display_attribute_summary, player_salary_table,
+    from .save import (contract_salary_for_season, player_display_attribute_summary, player_option_table, player_salary_table,
                        starting_lineup_slots, team_cap_summary, team_identity_report, team_rotation_projection)
 
     active, save, user, teams = ctx["active"], ctx["save"], ctx["user"], ctx["teams"]
@@ -1186,7 +1186,8 @@ def outlook_your_team_slide(ctx: dict[str, Any]) -> dict[str, Any]:
     horizon = [f"{season_start + offset}-{str(season_start + offset + 1)[-2:]}" for offset in range(4)] if season_start else []
     roster_ids = [p["id"] for p in active.get("players", []) if p.get("team_id") == user]
     names = {p["id"]: p.get("name") for p in active.get("players", [])}
-    salary_rows = [{"id": pid, "name": names.get(pid), "salary_by_year": player_salary_table(active, pid)} for pid in roster_ids]
+    salary_rows = [{"id": pid, "name": names.get(pid), "salary_by_year": player_salary_table(active, pid),
+                    "option_by_year": player_option_table(active, pid)} for pid in roster_ids]
     cap_by_year = {}
     for season_label in horizon:
         summary = team_cap_summary(active, save, user, season_label)

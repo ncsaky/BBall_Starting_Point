@@ -116,6 +116,7 @@ function toggleAsset(side, kind, id) {
       protection_summary: asset.protection_summary,
       condition_summary: asset.condition_summary,
       salary_by_year: asset.salary_by_year || {},
+      option_by_year: asset.option_by_year || {},
       ratings: asset.ratings || {},
       overall: asset.ratings?.overall ?? asset.overall,
     });
@@ -252,6 +253,8 @@ function playerSummaryRatings(player) {
 function tradeAssetContract(asset) {
   const salaries = Object.entries(asset.salary_by_year || {}).filter(([, value]) => Number(value) > 0).sort(([a], [b]) => a.localeCompare(b));
   if (!salaries.length && !asset.contract_terms?.length) return escapeHtml(asset.contract || "—");
+  // Option years are named after the signed seasons, not counted in them (user, 2026-12-06).
+  if (salaries.length && Object.keys(asset.option_by_year || {}).length) return contractSpanMarkup(asset, salaries[0][0]);
   const schedule = salaries.map(([season, amount]) => `${shortSeasonLabel(season)} ${money(amount)}`).join(" · ");
   const terms = asset.contract_terms?.length ? asset.contract_terms : [{salary:Number(salaries[0][1])*1_000_000, years:salaries.length}];
   const label = terms.map(term => `${money(Number(term.salary)/1_000_000)} × ${term.years}`).join(", ");

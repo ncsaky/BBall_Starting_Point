@@ -82,6 +82,7 @@ from .save import (
     player_display_attribute_summary,
     RATING_SCALE,
     player_health_label,
+    player_option_table,
     player_salary_table,
     player_unavailable_for_rotation,
     playoff_leaders,
@@ -1969,6 +1970,7 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
                 "contract": salary,
                 "contract_terms": block_contract_terms(contract_for_player(active, player["id"]), str(active.get("meta", {}).get("active_season") or "")),
                 "salary_by_year": player_salary_table(active, player["id"]),
+                "option_by_year": player_option_table(active, player),
                 "primary_off_role": player.get("primary_off_role"), "primary_def_role": player.get("primary_def_role"),
                 "ratings": attrs,
                 "trade_value": round(market_trade_target_value(player, valuation), 2),
@@ -2338,6 +2340,7 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
     current_season = str(save.get("meta", {}).get("season") or CANONICAL_SEASON)
     start = season_start_year_for_app(current_season)
     salary_by_year = player_salary_table(active, player_id)
+    option_by_year = player_option_table(active, player)
     salary_seasons = [season_label_for_app(start + offset) for offset in range(6)]
     cap_by_year = {
         season: team_cap_summary(active, save, str(player.get("team_id") or ""), season=season)
@@ -2387,7 +2390,8 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
         },
         "recent_games": recent_games,
         "recent_game_table": recent_game_table,
-        "salary_seasons": [{"season": season, "salary_millions": salary_by_year.get(season)} for season in salary_seasons],
+        "salary_seasons": [{"season": season, "salary_millions": salary_by_year.get(season),
+                            "option": option_by_year.get(season)} for season in salary_seasons],
         "cap_by_year": cap_by_year,
     }
     # PLAYERS-AS-PEOPLE: a known public reputation (hand-set personalities only; the traits themselves stay hidden).
@@ -2503,6 +2507,7 @@ def player_finder_payload(canonical: dict[str, Any], save_path: Path) -> dict[st
             "blocks_per_game": per_game_stat(totals, "blocks") if totals else 0.0,
             "turnovers_per_game": per_game_stat(totals, "turnovers") if totals else 0.0,
             "salary_by_year": salary_by_year,
+            "option_by_year": player_option_table(active, player),
         }
         rows.append(row)
     rows.sort(
@@ -4741,6 +4746,7 @@ def roster_cutdown_payload(canonical: dict[str, Any], save_path: Path) -> dict[s
                 "overall": round(float(attrs.get("overall") or 0.0), 1),
                 "health": player_health_label(health_by_player.get(player["id"]), save.get("state", {}).get("current_date")),
                 "salary_by_year": player_salary_table(active, player["id"]),
+                "option_by_year": player_option_table(active, player),
                 "can_waive": True,
                 "waiver": waiver,
                 "buyout": buyout_quote(active, save, player, team_id),
@@ -6844,6 +6850,7 @@ def enhance_trade_candidate(
                         "contract": contract_summary(contract, active_season),
                         "contract_terms": block_contract_terms(contract, active_season),
                         "salary_by_year": player_salary_table(canonical, asset_id),
+                        "option_by_year": player_option_table(canonical, player),
                         "salary_millions": round(salary / 1_000_000, 2) if salary is not None else None,
                         "trade_value": round(market_trade_target_value(player, valuation), 1),
                     }

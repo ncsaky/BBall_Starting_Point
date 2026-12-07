@@ -126,7 +126,15 @@
       for (const step of thread.steps) items.push({tone: thread.closed ? "" : "is-live", when: step.date ? date(step.date) : "Now", text: step.text});
     }
     const paid = (detail.salary_seasons || []).filter((row) => row.salary_millions != null && Number.isFinite(Number(row.salary_millions)));
-    if (paid.length === 1) items.push({tone: "is-warn", when: "Contract", text: "In the last season of his contract"});
+    // Option years are a choice still, not signed seasons (user, 2026-12-06): the last signed season is the one that
+    // counts, and each option says whose choice it is.
+    const signed = paid.filter((row) => !row.option);
+    if (paid.length && signed.length <= 1 && paid.length === signed.length) items.push({tone: "is-warn", when: "Contract", text: "In the last season of his contract"});
+    const options = {team_option: "Team option", rookie_option: "Team option", player_option: "Player option", early_termination: "Early termination option"};
+    for (const row of paid.filter((item) => item.option)) {
+      const who = ["player_option", "early_termination"].includes(row.option) ? "his choice" : "the team's choice";
+      items.push({tone: "is-warn", when: "Contract", text: `${options[row.option] || "Option"} for ${call("shortSeasonLabel", row.season) || row.season} (${money(row.salary_millions)}): ${who}, not guaranteed yet`});
+    }
     const row = (st?.data?.statusDashboard?.rotation || []).find((item) => item.id === id);
     if (row?.extension_eligible) items.push({tone: "is-warn", when: "Contract", text: "Can sign an extension now"});
     const decline = Number(detail.decline_watch?.per_year);

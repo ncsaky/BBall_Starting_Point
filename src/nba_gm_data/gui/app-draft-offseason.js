@@ -504,6 +504,8 @@ function offseasonItemMoney(item) {
     return `${money(item.amount_millions)}${item.max_qo_millions ? `<small>max ${money(item.max_qo_millions)}</small>` : ""}`;
   }
   if (item.kind === "own_free_agent") return item.hold_millions != null ? `${money(item.hold_millions)}<small>cap hold</small>` : "—";
+  // A pending option is one extra season: say which, so it isn't read as part of the deal he already has.
+  if (item.salary_millions != null && ["team_option", "rookie_option"].includes(item.kind) && item.status === "pending" && item.season) return `${money(item.salary_millions)}<small>for ${escapeHtml(shortSeasonLabel(item.season))}</small>`;
   if (item.salary_millions != null) return money(item.salary_millions);
   if (item.kind === "roster" || item.kind === "two_way_places") return `${item.count} / ${item.target}`;
   if (item.kind === "two_way_qualifying_offer") return item.amount_millions != null ? money(item.amount_millions) : "—";
@@ -563,8 +565,39 @@ function optionDecisionWho(row) {
 }
 
 // Your options and your deadlines share one column set, so the two tables line up (playtest 2026-11-22).
-const OFFSEASON_COLUMNS = `<colgroup><col style="width:230px"><col style="width:84px"><col style="width:190px"><col style="width:90px"><col style="width:64px"><col style="width:110px"><col></colgroup>
-      <thead><tr><th scope="col">Player</th><th scope="col">OVR</th><th scope="col">Decision</th><th scope="col">Money</th><th scope="col">Due</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>`;
+const offseasonColumns = (money) => `<colgroup><col style="width:230px"><col style="width:84px"><col style="width:190px"><col style="width:104px"><col style="width:104px"><col style="width:64px"><col style="width:110px"><col></colgroup>
+      <thead><tr><th scope="col">Player</th><th scope="col">OVR</th><th scope="col">Decision</th><th scope="col">Current deal</th><th scope="col">${money}</th><th scope="col">Due</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>`;
+
+// The deal he is on now: this season's salary × his signed seasons, then any option years still to be decided, named
+// in their colour ("$11.7M × 1", "+ 2 team options"; user, 2026-12-06). Markup.
+function offseasonRosterRow(playerId) {
+  return rosterRows(state.data.dashboard || {}).find((row) => String(row.id || row.player_id) === String(playerId));
+}
+function offseasonCurrentDeal(playerId) {
+  const now = String(state.home?.save?.season || "");
+  const player = offseasonRosterRow(playerId);
+  return player && Number(player.salary_by_year?.[now]) > 0 ? contractSpanMarkup(player, now, {stacked: true}) : "—";
+}
+
+// What an option decides, in a sentence or two: what keeping him and declining mean, and any option after this one.
+function optionTermsText(row) {
+  const season = shortSeasonLabel(row.season || "");
+  const before = shortSeasonLabel(`${Number(String(row.season || "").slice(0, 4)) - 1}-${String(row.season || "").slice(2, 4)}`);
+  const player = offseasonRosterRow(row.player_id);
+  const later = Object.entries(player?.option_by_year || {}).filter(([year]) => year > String(row.season || "")).sort(([a], [b]) => a.localeCompare(b));
+  const team = ["team_option", "rookie_option"].includes(row.kind);
+  const parts = team
+    ? [`Keep him: ${season} is guaranteed at ${money(row.salary_millions)}.`,
+       `Decline: his contract ends after ${before}${row.kind === "rookie_option" ? " and he becomes an unrestricted free agent" : ""}.`]
+    : [`${season} at ${money(row.salary_millions)}: the player chooses to stay for it or become a free agent.`];
+  for (const [year, kind] of later) {
+    const option = contractOptionFor(player, year);
+    parts.push(`${shortSeasonLabel(year)} (${money(player.salary_by_year?.[year])}) is another ${option.name.toLowerCase()}, decided ${option.who === "team" ? "a year from now" : "later"}.`);
+  }
+  // A pending option's reason says the same as the lines above; a decided one says who chose what.
+  if (row.reason && row.status !== "pending") parts.push(row.reason);
+  return parts.join(" ");
+}
 
 function optionDecisionsMarkup(view, editable) {
   const yours = view?.yours || [];
@@ -576,11 +609,11 @@ function optionDecisionsMarkup(view, editable) {
        <button type="button" class="ui-command" data-offseason-option="decline" data-player-id="${escapeAttr(row.player_id || "")}">Decline</button>
        <button type="button" class="ui-command" data-compare-open="${escapeAttr(row.player_id || "")}" title="Compare him with your players">Compare</button>` : "";
   // The option's terms drop down from a Details toggle (game content, not a rule; taste deck 2026-11-23).
+  // Named by whose choice it is (team or player), in that choice's colour, so it never reads as a signed year.
   const option = (row) => {
-    const name = escapeHtml(row.kind_words.replace(/^./, (c) => c.toUpperCase()));
-    const season = shortSeasonLabel(view.season || "");
-    const terms = [`One more season (${season}) at ${money(row.salary_millions)}.`, row.reason || ""].filter(Boolean).join(" ");
-    return `<details class="option-terms"><summary>${name}</summary><p>${escapeHtml(terms)}</p></details>`;
+    const kind = CONTRACT_OPTION_KINDS[row.kind] || {name: rowLabel(row.kind_words || "Option"), who: "team"};
+    const terms = `${row.kind === "rookie_option" ? "Rookie-scale team option. " : ""}${optionTermsText({...row, season: row.season || view.season})}`;
+    return `<details class="option-terms"><summary><span class="contract-option-words is-${kind.who}-option">${escapeHtml(kind.name)}</span></summary><p>${escapeHtml(terms)}</p></details>`;
   };
   // Why the decision went this way (or what happens by default) reads on hover instead of a paragraph per row.
   const why = (row) => [row.reason, row.status === "pending" ? `Declined if you do nothing by ${shortDate(row.deadline)}.` : ""].filter(Boolean).join(" ");
@@ -589,7 +622,8 @@ function optionDecisionsMarkup(view, editable) {
       <th scope="row" class="offseason-player">${offseasonPlayerCell(row)}</th>
       <td>${row.overall != null ? compactRatingBar(row.overall) : "—"}</td>
       <td>${option(row)}</td>
-      <td class="offseason-money">${row.salary_millions != null ? escapeHtml(contractLabel(row.salary_millions, 1)) : "—"}</td>
+      <td class="offseason-money">${offseasonCurrentDeal(row.player_id)}</td>
+      <td class="offseason-money">${row.salary_millions != null ? `${escapeHtml(money(row.salary_millions))}<small>for ${escapeHtml(shortSeasonLabel(row.season || view.season || ""))}</small>` : "—"}</td>
       <td class="offseason-due">${row.status === "pending" ? escapeHtml(shortDate(row.deadline)) : "—"}</td>
       <td class="offseason-status">${chip(row)}</td>
       <td class="offseason-actions">${actions(row)}</td>
@@ -605,7 +639,7 @@ function optionDecisionsMarkup(view, editable) {
   return `<section class="option-decisions" data-option-decisions aria-label="Option decisions">
     <h4>Options · ${escapeHtml(shortSeasonLabel(view.season || ""))}</h4>
     ${yours.length ? `<table class="offseason-table option-decisions-table" aria-label="Your team's option decisions">
-      ${OFFSEASON_COLUMNS}
+      ${offseasonColumns("Option year")}
       <tbody>${yourRows}</tbody></table>` : `<p class="offseason-empty">No options on your team this time.</p>`}
     ${league.length ? `<h4>Around the league</h4><table class="offseason-table option-decisions-table" aria-label="Notable option decisions around the league">
       <colgroup><col style="width:230px"><col style="width:84px"><col style="width:84px"><col style="width:160px"><col style="width:84px"><col style="width:110px"></colgroup>
@@ -632,6 +666,7 @@ function offseasonChecklistTable(items, editable) {
       <th scope="row" class="offseason-player">${item.player_id ? offseasonPlayerCell(item) : escapeHtml(label)}</th>
       <td>${item.overall != null ? compactRatingBar(item.overall) : ""}</td>
       <td>${item.player_id ? escapeHtml(label + bird(item)) + (globalThis.Manual?.hintForKind(item.kind) || "") : ""}</td>
+      <td class="offseason-money">${item.player_id ? offseasonCurrentDeal(item.player_id) : ""}</td>
       <td class="offseason-money">${offseasonItemMoney(item)}</td>
       <td class="offseason-due">${escapeHtml(shortDate(item.deadline))}</td>
       <td class="offseason-status">${statusMarkMarkup(item.status || "", offseasonItemStatus(item))}</td>
@@ -639,7 +674,7 @@ function offseasonChecklistTable(items, editable) {
     </tr>`;
   }).join("");
   return `<section class="offseason-deadlines"><h4>Deadlines</h4><table class="offseason-table" aria-label="Offseason decisions">
-    ${OFFSEASON_COLUMNS}
+    ${offseasonColumns("Money")}
     <tbody>${rows}</tbody></table></section>`;
 }
 

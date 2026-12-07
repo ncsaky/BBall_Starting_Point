@@ -139,7 +139,8 @@
       const seasons = Object.keys(detail?.cap_by_year || {}).sort().slice(0, 4);
       if (seasons.length === 4 && mine.length) {
         payroll = {seasons, capByYear: detail.cap_by_year, changedId: id, colorIds: mine.map((p) => String(p.id)).sort(),
-          rows: mine.filter((p) => p.salary_by_year).map((p) => ({id: p.id, name: p.name, salary_by_year: {...p.salary_by_year}})),
+          // Other players' option years stay striped; his own years are the deal being talked about.
+          rows: mine.filter((p) => p.salary_by_year).map((p) => ({id: p.id, name: p.name, salary_by_year: {...p.salary_by_year}, option_by_year: p.id === id ? {} : p.option_by_year || {}})),
           payrollByYear: Object.fromEntries(seasons.map((s) => [s, Number(detail.cap_by_year[s]?.salary_total_millions ?? detail.cap_by_year[s]?.cap_payroll_millions ?? 0)]))};
       }
     } catch { /* roster not reachable */ }
@@ -1074,7 +1075,7 @@
     if (seasons.length < 4) return null;
     const id = talks.player.id;
     return {seasons, capByYear: dash.cap_by_year, changedId: id, colorIds: dash.rotation.map((p) => String(p.id)).sort(),
-      rows: dash.rotation.filter((p) => p.salary_by_year).map((p) => ({id: p.id, name: p.name, salary_by_year: p.salary_by_year})),
+      rows: dash.rotation.filter((p) => p.salary_by_year).map((p) => ({id: p.id, name: p.name, salary_by_year: p.salary_by_year, option_by_year: p.id === id ? {} : p.option_by_year || {}})),
       payrollByYear: Object.fromEntries(seasons.map((x) => [x, Number(dash.cap_by_year[x]?.salary_total_millions ?? dash.cap_by_year[x]?.cap_payroll_millions ?? 0)])),
       scaleMaximum: Math.max(1, ...seasons.map((x) => Math.max(Number(dash.cap_by_year[x]?.salary_total_millions || 0), Number(dash.cap_by_year[x]?.tax_line_millions || 0), Number(dash.cap_by_year[x]?.hard_cap_millions || 0)))) * 1.06};
   }

@@ -485,7 +485,7 @@ body.unified-terminal-ui .modal-head [data-close-modal]:has(.shortcut-hint) { wi
 .salary-tax-line { border-top:1px dashed #a78624; }.salary-hard-line { border-top:1px dashed #a3423d; }
 .salary-horizon-legend { bottom:2px; color:var(--ui-muted); display:flex; font-size:7px; gap:12px; justify-content:center; left:0; position:absolute; right:0; }
 .salary-horizon-legend span::before { content:''; display:inline-block; margin-right:3px; vertical-align:middle; width:10px; }
-.salary-horizon-legend span:first-child::before { border-top:1px dashed #a78624; }.salary-horizon-legend span:last-child::before { border-top:1px dashed #a3423d; }
+.salary-horizon-legend span:first-child::before { border-top:1px dashed #a78624; }.salary-horizon-legend span:nth-child(2)::before { border-top:1px dashed #a3423d; }
 .approved-cap-share.salary-horizon-chart { height:calc(100% - 30px); }
 .approved-trade-cap-team > .salary-horizon-chart { height:92px; padding-top:3px; }
 body.unified-terminal-ui .modal-shell.modal-fantasy-player { width:min(1240px,calc(100vw - 32px)); height:min(660px,calc(100dvh - 32px)); }

@@ -114,7 +114,8 @@
     const dash = st?.data?.statusDashboard || {};
     const rows = (dash.rotation || []).filter((row) => row.extension_eligible);
     if (!rows.length) return "";
-    const left = (row) => Object.values(row.salary_by_year || {}).filter((value) => Number(value) > 0).length;
+    // Signed seasons only: option years are a choice still (user, 2026-12-06).
+    const left = (row) => Object.entries(row.salary_by_year || {}).filter(([season, value]) => Number(value) > 0 && !row.option_by_year?.[season]).length;
     return `<section class="front-block front-eligible"><h2><button type="button" data-front-go="contracts">Can be extended</button></h2>
       <div class="front-list front-movelist">${rows.slice(0, 10).map((row) => `<button type="button" class="front-move" data-front-player="${esc(row.id)}">
         <span class="front-face">${row.headshot_url ? `<img src="${esc(row.headshot_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}</span>

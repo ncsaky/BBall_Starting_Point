@@ -91,8 +91,9 @@ function playerHeaderFacts(detail) {
   const coach = detail.inputs_profile?.coach || {};
   const seasons = (detail.salary_seasons || []).filter(row => row.salary_millions !== null && Number.isFinite(Number(row.salary_millions)));
   const row = (label, value, extra = "") => `<div class="player-header-fact is-${label === "Contract" ? "contract" : label === "Offensive role" ? "off" : "def"}"><small>${label}</small><span>${value}${extra}</span></div>`;
+  // Signed seasons, then any option years named in their colour (user, 2026-12-06).
   const contract = seasons.length
-    ? row("Contract", `${escapeHtml(money(Number(seasons[0].salary_millions)))} × ${seasons.length}`)
+    ? row("Contract", contractSpanMarkup(playerCardContractRow(detail), seasons[0].season, {stacked: true}))
     : row("Contract", detail.is_prospect ? "Prospect" : "None");
   const role = (key, side) => {
     if (!key) return "";
@@ -409,18 +410,32 @@ function playerCardGroupedRatings(ratings, detail, profiles = {}) {
   return `<div class="approved-rating-groups">${columns.map(column => `<div class="approved-rating-column">${column.filter(Boolean).map(group => `<section class="${profiles[group.label] ? 'rating-group-with-radar' : ''}" style="--rating-rows:${group.rows.length}"><h4 class="illustrated-rating-heading"><span>${escapeHtml(group.label)}</span>${headingArt(group.label)}</h4>${profiles[group.label] || ''}<div class="approved-rating-rail">${group.rows.map(([label, value, key]) => playerCardRatingBar(label, value, key, detail)).join("")}</div></section>`).join("")}</div>`).join("")}</div>`;
 }
 
+// The card's seasons as a roster row (salary_by_year, option_by_year), for the shared contract helpers.
+function playerCardContractRow(detail) {
+  const seasons = (detail.salary_seasons || []).filter(row => row.salary_millions != null && Number.isFinite(Number(row.salary_millions)));
+  return {salary_by_year: Object.fromEntries(seasons.map(row => [row.season, Number(row.salary_millions)])),
+    option_by_year: Object.fromEntries(seasons.filter(row => row.option).map(row => [row.season, row.option]))};
+}
+
 function approvedCapShareChart(detail, options = {}) {
   const years = (detail.salary_seasons || []).slice(0, 4);
   while (years.length < 4) years.push({ season: `Year ${years.length + 1}`, salary_millions: null });
   const playerId=String(detail.player?.id||detail.player_id||'player-focus');
   const salaryByYear=Object.fromEntries(years.map(row=>[row.season,Number(row.salary_millions||0)]));
-  return salaryHorizonChart({seasons:years.map(row=>row.season),rows:[{id:playerId,salary_by_year:salaryByYear}],capByYear:detail.cap_by_year||{},highlightPlayerId:playerId,offer:Boolean(options.offer),className:'approved-cap-share'});
+  const optionByYear=Object.fromEntries(years.filter(row=>row.option).map(row=>[row.season,row.option]));
+  return salaryHorizonChart({seasons:years.map(row=>row.season),rows:[{id:playerId,salary_by_year:salaryByYear,option_by_year:optionByYear}],capByYear:detail.cap_by_year||{},highlightPlayerId:playerId,offer:Boolean(options.offer),className:'approved-cap-share'});
 }
 
 function approvedSalaryLedger(detail) {
   const rows = [...(detail.salary_seasons || [])].slice(0, 6);
   while (rows.length < 6) rows.push({ season: `Year ${rows.length + 1}`, salary_millions: null });
-  return `<div class="approved-salary-ledger">${rows.map((row) => `<div><span>${escapeHtml(shortSeasonLabel(row.season))}</span><strong>${Number(row.salary_millions || 0) ? money(row.salary_millions) : "—"}</strong></div>`).join("")}</div>`;
+  // An option year's salary in its option colour, with whose choice it is on hover (user, 2026-12-06).
+  const amount = (row) => {
+    if (!Number(row.salary_millions || 0)) return "—";
+    const option = row.option ? contractOptionFor({option_by_year: {[row.season]: row.option}}, row.season) : null;
+    return option ? `<span class="asset-contract-option is-${option.who}-option" title="${escapeAttr(contractOptionMeaning(option, row.salary_millions))}">${money(row.salary_millions)}</span>` : money(row.salary_millions);
+  };
+  return `<div class="approved-salary-ledger">${rows.map((row) => `<div><span>${escapeHtml(shortSeasonLabel(row.season))}</span><strong>${amount(row)}</strong></div>`).join("")}</div>`;
 }
 
 function approvedRecentGames(detail) {

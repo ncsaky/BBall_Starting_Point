@@ -27,6 +27,8 @@ function runtime() {
   vm.createContext(context);
   vm.runInContext(source.slice(source.indexOf('function fantasyPlayerRadar('), source.indexOf('function fantasyPlayerContractChart(')), context);
   vm.runInContext(source.slice(source.indexOf('function playerSummaryRatings('),source.indexOf('function tradeAssetContract(')), context);
+  // The shared contract wording (signed seasons, then option years) the card header uses.
+  vm.runInContext(source.slice(source.indexOf('function contractLabel('), source.indexOf('function playerHeadshotMarkup(')), context);
   vm.runInContext(playerCode, context);
   return context;
 }

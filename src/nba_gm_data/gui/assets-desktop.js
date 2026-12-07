@@ -66,12 +66,16 @@ function assetContractCell(row,season,seasons) {
   const dash=state.data.dashboard||{};
   const extensionEligible=Boolean(row.extension_eligible && dash.extension_window_open);
   const editable=teamLabel(dash.team||state.dashboardTeam||userTeam())===userTeam();
-  if(extensionEligible && editable) return html(`<button type="button" class="extension-eligible-contract extension-contract-button" data-asset-extension="${escapeAttr(row.id)}" title="Extension eligible: click to negotiate an extension with ${escapeAttr(row.name)}">${money(amount)}</button>`);
+  const option=contractOptionFor(row,season);
+  if(extensionEligible && editable) return html(`<button type="button" class="extension-eligible-contract extension-contract-button${option?` asset-contract-option is-${option.who}-option`:''}" data-asset-extension="${escapeAttr(row.id)}" title="Extension eligible: click to negotiate an extension with ${escapeAttr(row.name)}">${money(amount)}</button>`);
   // A new deal (an extension starting) shows in its own text colour: the salary moves by more than a contract's
   // yearly raise or cut (at most 8% of year one), so a jump or drop that size means a different contract.
   // Every year from that jump on belongs to the new deal, so all of them take the colour.
+  // An option year is not a new deal, whatever its raise (a rookie's fourth year jumps about 26%), and it is marked as an
+  // option in its colour instead (user, 2026-12-06).
+  if(option) return html(`<span class="asset-contract-option is-${option.who}-option" title="${escapeAttr(contractOptionMeaning(option,amount))}">${money(amount)}</span>`);
   let prior=0,newDeal=false,was=0;
-  for(const year of Object.keys(row.salary_by_year||{}).filter(year=>year<=season).sort()) {
+  for(const year of Object.keys(row.salary_by_year||{}).filter(year=>year<=season&&!contractOptionFor(row,year)&&!row.kept_option_by_year?.[year]).sort()) {
     const value=Number(row.salary_by_year[year]||0);
     if(!newDeal&&prior>0&&value>0&&Math.abs(value-prior)/prior>0.09) { newDeal=true; was=prior; }
     prior=value;

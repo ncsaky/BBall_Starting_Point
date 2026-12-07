@@ -5679,6 +5679,8 @@ def team_dashboard(
                 "attributes": player_attribute_summary(active, player["id"]),
                 "display_ratings": player_display_attribute_summary(active, player["id"]),
                 "salary_by_year": player_salary_table(active, player["id"]),
+                "option_by_year": player_option_table(active, player),
+                "kept_option_by_year": player_option_table(active, player, kept=True),
                 "extension_eligible": player["id"] in extension_eligible_player_ids,
                 "minutes_recommendation": recommendations.get(player["id"]),
             }
@@ -9996,6 +9998,24 @@ def player_salary_table(canonical: dict[str, Any], player_id: str) -> dict[str, 
             continue
         salary = entry.get("salary")
         output[season] = round(float(salary) / 1_000_000, 1) if salary is not None else None
+    return dict(sorted(output.items()))
+
+
+def player_option_table(canonical: dict[str, Any], player: dict[str, Any] | str, kept: bool = False) -> dict[str, str]:
+    """The option years on his contract still to be decided, by season: 'team_option', 'rookie_option' (a rookie-scale
+    team option), 'player_option' or 'early_termination'. `player_salary_table` lists these years like any other, so
+    the screens use this to mark them as a choice still to come, not money already signed (rule 4). With `kept`, the
+    option years already exercised instead (signed money now, but not a new deal however big their raise)."""
+    from .offseason_decisions import option_kind
+    from .roster_forecast import first_player_row
+    if isinstance(player, str):
+        player = next((row for row in canonical.get("players", []) if row.get("id") == player), None) or {"id": player}
+    contract = first_player_row(canonical, canonical.get("contracts", []), player.get("id"))
+    output: dict[str, str] = {}
+    for entry in (contract or {}).get("seasons", []):
+        kind = option_kind(player, entry)
+        if kind and entry.get("season") and entry.get("salary") is not None and bool(entry.get("option_exercised")) == kept:
+            output[str(entry["season"])] = kind
     return dict(sorted(output.items()))
 
 

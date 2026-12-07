@@ -1,0 +1,35 @@
+/* contract-options.css: option years (salary that is still someone's choice) in every contract chart and table (user,
+   2026-12-06: a rookie's option years read as a signed deal). Team options blue, player options pink (orange already means an expiring contract); on the payroll
+   charts an option year is also striped in its colour, with an edge of the same colour. Loaded before the table and glass sheets; its colour and layout rules carry two never-matching ids (`:not(#_co1):not(#_co2)`) to outrank the glass theme's
+   text colours, which use ids too. */
+:root { --contract-team-option: #7cc0ff; --contract-player-option: #ff8fc8; }
+
+.salary-segment.is-option { position: relative; }
+.salary-segment.is-team-option, .salary-legend-option.is-team-option, .contract-option-chip.is-team-option { --option-edge: var(--contract-team-option); }
+.salary-segment.is-player-option, .salary-legend-option.is-player-option, .contract-option-chip.is-player-option { --option-edge: var(--contract-player-option); }
+html body .salary-segment.is-option::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(135deg, var(--option-edge) 0 2px, rgba(8, 14, 22, .5) 2px 3px, transparent 3px 7px) !important;
+  box-shadow: inset 0 0 0 2px var(--option-edge);
+}
+
+html body:not(#_co1):not(#_co2) .salary-horizon-legend .salary-legend-option { font-style: normal; color: inherit; white-space: nowrap; }
+html body .salary-horizon-legend .salary-legend-option::before {
+  content: ""; display: inline-block; width: 10px; height: 8px; margin-right: 4px; vertical-align: middle;
+  background: repeating-linear-gradient(135deg, var(--option-edge) 0 2px, rgba(8, 14, 22, .5) 2px 3px, transparent 3px 6px), #5d6874 !important;
+  box-shadow: inset 0 0 0 1.5px var(--option-edge);
+}
+
+/* Text: "$11.7M × 2 + team option", and an option year's salary in a per-season table. */
+html body .contract-option-words { font-weight: var(--gm-weight-bold, 700); white-space: nowrap; }
+html body:not(#_co1):not(#_co2) :is(.contract-option-words, .asset-contract-option).is-team-option { color: var(--contract-team-option) !important; }
+html body:not(#_co1):not(#_co2) :is(.contract-option-words, .asset-contract-option).is-player-option { color: var(--contract-player-option) !important; }
+html body:not(#_co1):not(#_co2) .contract-option-words.is-mixed-option { color: var(--contract-player-option) !important; }
+html body .asset-contract-option { text-decoration: underline dashed; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+html body:not(#_co1):not(#_co2) .contract-span.is-stacked > small { display: block; margin: 1px 0 0; font-size: var(--gm-size-small, 11px); line-height: 1.2; }
+/* Set The Roster's option rows: the option year's "for 27-28" on its own line too, so both money cells read the same. */
+html body:not(#_co1):not(#_co2) .option-decisions-table td.offseason-money > small { display: block; margin: 1px 0 0; }
+
+/* The Players table's contract key gains the two option colours. */
+html body:not(#_co1):not(#_co2) .asset-contract-key i.is-team-option { background: var(--contract-team-option) !important; }
+html body:not(#_co1):not(#_co2) .asset-contract-key i.is-player-option { background: var(--contract-player-option) !important; }
