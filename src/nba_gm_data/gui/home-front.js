@@ -589,52 +589,118 @@
         <i>${row.seed}</i>${logoImg(row.abbrev)}<b>${esc(row.abbrev)}</b><span>${row.wins}–${row.losses}</span><em>${row.behind ? row.behind.toFixed(1).replace(/\.0$/, "") : "–"}</em></div>`).join("")}</div></section>`;
   }
 
-  // ---------- A small calendar of your month under the table (user, 2026-12-07: the calendar on this page, shrunk).
-  // Days with a game show the opponent's logo; played games are marked won or lost and open their box score.
-  const calendar = {key: "", asking: false};
+  // ---------- Your month under Storylines and the table (user, 2026-12-07: the calendar on this page; every game of
+  // the month; each day big enough for its score; a played game opens its box score; smooth while simming).
+  // The month is asked for once (its own request, not the week the sim keeps); games played since come from the
+  // sim's calendar and the last games, so nothing is asked for while a sim runs.
+  const calendar = {key: "", asking: false, games: [], snap: null};
   function monthOf(st) { return String(st?.home?.save?.current_date || "").slice(0, 7); }
+  const gameId = (game) => String(game.game_id || game.id || `${game.date}|${abbrevOf(game.home || game.home_team)}|${abbrevOf(game.away || game.away_team)}`);
+  function monthGames(st, mine, month) {
+    const byId = new Map();
+    const add = (game) => {
+      if (String(game.date || "").slice(0, 7) !== month) return;
+      const teams = [game.home || game.home_team, game.away || game.away_team].map(abbrevOf);
+      if (!teams.includes(mine)) return;
+      byId.set(gameId(game), {...byId.get(gameId(game)), ...game});
+    };
+    calendar.games.forEach(add);
+    (st.data?.dashboardCalendar?.games || []).forEach(add);
+    // Your last games (status dashboard): their scores, even before the month's list has them.
+    for (const last of st.data?.statusDashboard?.last_games || []) {
+      if (!last?.game_id || String(last.date || "").slice(0, 7) !== month) continue;
+      const known = [...byId.values()].find((game) => gameId(game) === String(last.game_id));
+      const rival = abbrevOf(last.opponent_team_id);
+      const scores = last.is_home ? {home: mine, away: rival, home_score: last.points, away_score: last.opponent_points} : {home: rival, away: mine, home_score: last.opponent_points, away_score: last.points};
+      byId.set(String(last.game_id), {...(known || {}), game_id: last.game_id, date: last.date, ...scores});
+    }
+    return [...byId.values()];
+  }
+  function scoreFor(game, mine) {
+    const home = abbrevOf(game.home || game.home_team);
+    const hs = Number(game.home_score ?? game.home_points), as = Number(game.away_score ?? game.away_points);
+    if (!Number.isFinite(hs) || !Number.isFinite(as) || (game.home_score == null && game.home_points == null)) return null;
+    const mineHome = home === mine;
+    const us = mineHome ? hs : as, them = mineHome ? as : hs;
+    return {us, them, result: us > them ? "W" : "L"};
+  }
   function miniCalendar(st, mine) {
     const month = monthOf(st);
     const cells = call("monthCalendarCells", month) || [];
     if (!cells.length) return "";
     const today = String(st.home.save.current_date || "").slice(0, 10);
-    const games = (st.data?.dashboardCalendar?.games || []).filter((game) => [game.home, game.home_team, game.away, game.away_team].map(abbrevOf).includes(mine));
+    const games = monthGames(st, mine, month);
     const title = new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-US", {month: "long", timeZone: "UTC"});
     const day = (cell) => {
       if (!cell.date) return `<span class="front-cal-day is-blank"></span>`;
       const game = games.find((g) => String(g.date || "").slice(0, 10) === cell.date);
       const home = game && abbrevOf(game.home || game.home_team), away = game && abbrevOf(game.away || game.away_team);
       const rival = game ? (home === mine ? away : home) : "";
-      const result = game ? (game.result || call("resultForTeam", game, mine) || "") : "";
-      const cls = `front-cal-day${cell.date === today ? " is-today" : ""}${cell.date < today ? " is-past" : ""}${result === "W" ? " is-win" : result === "L" ? " is-loss" : ""}${game ? " has-game" : ""}`;
+      const score = game && scoreFor(game, mine);
+      const cls = `front-cal-day${cell.date === today ? " is-today" : ""}${cell.date < today ? " is-past" : ""}${score ? (score.result === "W" ? " is-win" : " is-loss") : ""}${game ? " has-game" : ""}`;
+      const where = game ? (home === mine ? "vs" : "at") : "";
+      const inner = `<small>${Number(cell.date.slice(-2))}</small>${rival ? `<span class="front-cal-game">${logoImg(rival)}<span>${where === "at" ? "@" : ""}${esc(rival)}</span></span>` : ""}${score ? `<b>${score.result} ${score.us}–${score.them}</b>` : ""}`;
       const id = game && (game.game_id || game.id);
-      const inner = `<small>${Number(cell.date.slice(-2))}</small>${rival ? logoImg(rival) : ""}`;
-      return id && (result || cell.date < today)
-        ? `<button type="button" class="${cls}" data-front-box="${esc(id)}" title="${esc(`${home === mine ? "vs" : "at"} ${rival}${result ? ` · ${result}` : ""}`)}">${inner}</button>`
-        : `<span class="${cls}"${rival ? ` title="${esc(`${home === mine ? "vs" : "at"} ${rival}`)}"` : ""}>${inner}</span>`;
+      return id && score
+        ? `<button type="button" class="${cls}" data-cal-day="${cell.date}" data-front-box="${esc(id)}" title="${esc(`${where} ${rival}: ${score.result} ${score.us}–${score.them}. Open the box score`)}">${inner}</button>`
+        : `<span class="${cls}" data-cal-day="${cell.date}"${rival ? ` title="${esc(`${where} ${rival}`)}"` : ""}>${inner}</span>`;
     };
-    return `<section class="front-block front-cal"><h2><button type="button" data-front-go="schedule">${esc(title)}</button></h2>
-      <div class="front-cal-grid">${["M", "T", "W", "T", "F", "S", "S"].map((d) => `<i>${d}</i>`).join("")}${cells.map(day).join("")}</div></section>`;
+    return `<section class="front-block front-cal"><h2><span>${esc(title)}</span></h2>
+      <div class="front-cal-grid">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<i>${d}</i>`).join("")}${cells.map(day).join("")}</div></section>`;
   }
   function refreshCalendar() {
     const st = app();
     if (!st?.home?.save || st.simulationRunning || calendar.asking || typeof document === "undefined" || !document.querySelector(".front-cal")) return;
     const month = monthOf(st);
-    const have = st.data?.dashboardCalendar || {};
     const key = `${st.currentSave || ""}|${month}`;
-    if (!month || calendar.key === key || (have.from_date && have.from_date <= `${month}-01` && have.through_date >= `${month}-28`)) return;
-    calendar.key = key; calendar.asking = true;
-    Promise.resolve(call("loadDashboardCalendar", call("userTeam"))).then(() => {
+    if (!month || calendar.key === key) return;
+    calendar.asking = true;
+    const end = call("monthEndDate", `${month}-01`) || `${month}-31`;
+    Promise.resolve(call("action", "calendar", {...call("savePayload"), from_date: `${month}-01`, through_date: end})).then((result) => {
+      if (!result || monthOf(app()) !== month) return;
+      calendar.key = key;
+      calendar.games = result.games || [];
       const front = document.querySelector(".season-front-panel");
       if (front && !app()?.simulationRunning) front.innerHTML = markup();
-    }).catch(() => { calendar.key = ""; }).finally(() => { calendar.asking = false; });
+    }).catch(() => { calendar.key = key; }).finally(() => { calendar.asking = false; });
+  }
+  // Smooth while simming: the page is redrawn each day, so each change is animated from how it looked before: the
+  // ring for today slides from yesterday's square, and a new result fades in.
+  function animateCalendar() {
+    const grid = typeof document !== "undefined" && document.querySelector(".season-front-panel .front-cal-grid");
+    if (!grid) { calendar.snap = null; return; }
+    const before = calendar.snap;
+    const now = {grid, today: grid.querySelector(".is-today")?.dataset.calDay || "", cells: new Map()};
+    for (const cell of grid.querySelectorAll("[data-cal-day]")) now.cells.set(cell.dataset.calDay, cell.className);
+    calendar.snap = {...now, rects: new Map([...grid.querySelectorAll("[data-cal-day]")].map((cell) => [cell.dataset.calDay, cell.getBoundingClientRect()]))};
+    if (!before || before.grid === grid || !grid.animate) return;
+    if (matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    const ease = "cubic-bezier(.2, .8, .2, 1)";
+    for (const [date, cls] of now.cells) {
+      const was = before.cells.get(date);
+      if (was === undefined || was === cls) continue;
+      const cell = grid.querySelector(`[data-cal-day="${date}"]`);
+      if (/is-(win|loss)/.test(cls) && !/is-(win|loss)/.test(was)) cell.animate([{opacity: .2, transform: "scale(.92)"}, {opacity: 1, transform: "none"}], {duration: 420, easing: ease});
+    }
+    const ring = grid.querySelector(".is-today");
+    const from = before.today && before.today !== now.today && before.rects.get(before.today);
+    const to = ring?.getBoundingClientRect();
+    if (ring && from && to) {
+      const ghost = document.createElement("i");
+      ghost.className = "front-cal-ring";
+      const box = grid.getBoundingClientRect();
+      Object.assign(ghost.style, {left: `${to.left - box.left}px`, top: `${to.top - box.top}px`, width: `${to.width}px`, height: `${to.height}px`});
+      grid.append(ghost);
+      ring.classList.add("is-arriving");
+      ghost.animate([{transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`}, {transform: "none"}], {duration: 320, easing: ease}).finished.finally(() => { ghost.remove(); ring.classList.remove("is-arriving"); });
+    }
   }
 
   // The games ahead (shown where there is no table yet).
   function comingUp(st, league) {
     const games = (st?.data?.statusDashboard?.next_games || []).slice(0, 8);
     if (!games.length) return "";
-    return `<section class="front-block front-ahead"><h2><button type="button" data-front-go="schedule">Coming up</button></h2>
+    return `<section class="front-block front-ahead"><h2><span>Coming up</span></h2>
       <div class="front-list front-aheads">${games.map((game) => {
         const rival = league.find((row) => row.abbrev === abbrevOf(game.opponent_team));
         return `<div class="front-aheadline"><time>${esc(shortDate(game.date))}</time><span>${game.is_home ? "vs" : "at"}</span>${logoImg(game.opponent_team)}<b>${esc(abbrevOf(game.opponent_team))}</b><em>${rival && rival.games ? `${rival.wins}–${rival.losses}` : ""}</em></div>`;
@@ -655,11 +721,11 @@
     const summer = offseason(st);
     const middle = summer ? moves(st) : standings(league, mine) || comingUp(st, league);
     const cols = (!summer
-      ? [boxScore(st, mine), stories(st, mine), (standings(league, mine) || comingUp(st, league)) + miniCalendar(st, mine)]
+      ? [boxScore(st, mine), stories(st, mine), standings(league, mine) || comingUp(st, league)]
       : [stories(st, mine), middle, eligible(st) + comingUp(st, league)]).filter(Boolean);
     return `<div class="front${summer ? " is-summer" : ""}">
       ${hero(st, league, mine)}
-      <div class="front-cols" data-front-cols="${cols.length}">${cols.map((col) => `<div class="front-col">${col}</div>`).join("")}</div>
+      <div class="front-cols" data-front-cols="${cols.length}">${cols.map((col) => `<div class="front-col">${col}</div>`).join("")}${summer ? "" : `<div class="front-col front-col-cal">${miniCalendar(st, mine)}</div>`}</div>
     </div>`;
   }
 
@@ -772,7 +838,7 @@
       else if (go) globalThis.CardPages?.go?.(go.dataset.frontGo);
     });
     let frame = 0;
-    const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { refreshMarket(); refreshBox(); refreshRatings(); refreshCalendar(); }); });
+    const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { refreshMarket(); refreshBox(); refreshRatings(); refreshCalendar(); animateCalendar(); }); });
     const start = () => watch.observe(document.body, {childList: true, subtree: true});
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }

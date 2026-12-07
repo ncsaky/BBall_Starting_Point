@@ -245,8 +245,8 @@ async function openClipboardWindow(view) {
     render();
   }
   if (view === "calendar") {
-    // Pages layout: the calendar's own page is Schedule (the month), not the week on Home.
-    if (globalThis.CardPages?.enabled?.()) window.CardBoard?.expand("week");
+    // Pages layout: the month calendar is on Home > Today (the Schedule page is gone, 2026-12-07).
+    if (globalThis.CardPages?.enabled?.()) globalThis.CardPages.go?.("home");   // the month calendar is on Today
     else window.CardBoard?.open("week");
     return;
   }

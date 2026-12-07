@@ -138,11 +138,83 @@
 
   const RENDER = {stretch_team: teamSlide, stretch_stars: starsSlide, stretch_highs: highsSlide, stretch_streaks: streaksSlide, stretch_milestones: milestonesSlide};
 
+  // ---------- The recap as one small window (user, 2026-12-07: "I hate all these cards ... the popup is too large and
+  // needs to be animated opening and closing. Needs to be like 70% smaller"). Your games and record up top, then a few
+  // short lines: the best games, new highs, streaks and milestones. It opens and closes with a short animation.
+  const pop = {el: null, closing: false};
+  const slideOf = (recap, key) => (recap.slides || []).find((slide) => slide.key === key) || null;
+  const link = (row) => (row?.id ? `<button type="button" class="sr-pop-name" data-sr-player="${attr(row.id)}">${esc(row.name)}</button>` : `<b>${esc(row?.name || "")}</b>`);
+  const line = (row, text, extra = "") => `<li class="sr-pop-line${row?.user ? " is-user" : ""}">${face(row || {})}<span>${link(row)}<em>${text}</em></span>${extra}</li>`;
+  const versus = (game) => (game?.opponent ? `${game.home ? "vs" : "at"} ${esc(game.opponent.abbrev)}` : "");
+
+  function popMarkup(recap, period) {
+    const team = slideOf(recap, "stretch_team") || {};
+    const games = (team.games || []).map((game) => {
+      const margin = game.points - game.opponent_points;
+      return `<li class="${margin > 0 ? "is-win" : "is-loss"}" title="${attr(`${game.result} ${game.points}-${game.opponent_points} ${game.home ? "vs" : "at"} ${game.opponent.abbrev}, ${shortDate(game.date)}`)}">${logo(game.opponent)}<b>${margin > 0 ? "+" : ""}${margin}</b></li>`;
+    }).join("");
+    const moved = team.place_before && team.place && team.place_before !== team.place;
+    const better = moved && team.place < team.place_before;
+    const place = team.place ? `<span class="sr-pop-place">${moved ? `${ordinal(team.place_before)} <i class="${better ? "sr-win" : "sr-loss"}">${better ? "▲" : "▼"}</i> ` : ""}<b>${ordinal(team.place)}</b> ${esc(team.conference || "")}</span>` : "";
+    const lines = [];
+    for (const row of (slideOf(recap, "stretch_stars")?.rows || []).slice(0, 3)) {
+      const parts = [`${row.points} PTS`, `${row.rebounds} REB`, `${row.assists} AST`];
+      lines.push(line(row, `${parts.join(" · ")} ${versus(row.game)}`));
+    }
+    for (const row of (slideOf(recap, "stretch_highs")?.rows || []).slice(0, 2)) lines.push(line(row, `${row.kind === "career" ? "Career" : "Season"} high: ${Number(row.value)} ${esc(row.label)}`));
+    const streaks = slideOf(recap, "stretch_streaks");
+    for (const row of (streaks?.players || []).slice(0, 1)) lines.push(line(row, `${row.length} straight games of ${row.threshold}+`));
+    const milestones = slideOf(recap, "stretch_milestones");
+    for (const row of (milestones?.milestones || []).slice(0, 1)) lines.push(line(row, `${number(row.step)} career ${esc(row.label)}`));
+    for (const row of (milestones?.triple_doubles || []).slice(0, 1)) lines.push(line(row, `Triple-double ${versus(row.game)}`));
+    const runs = (streaks?.teams || []).filter((row) => row.user).slice(0, 1)
+      .map((row) => `<span class="sr-pop-run ${row.result === "W" ? "sr-win" : "sr-loss"}">${row.length} straight ${row.result === "W" ? "wins" : "losses"}</span>`).join("");
+    return `<div class="sr-pop-card" role="dialog" aria-modal="false" aria-label="Recap ${attr(period)}">
+      <header class="sr-pop-head">${logo(team.team, "sr-pop-logo")}<div class="sr-pop-record"><b>${Number(team.wins || 0)}-${Number(team.losses || 0)}</b>
+        <small>${esc(period)} · ${Number(team.season_wins || 0)}-${Number(team.season_losses || 0)} on the season</small></div>${place}
+        <button type="button" class="sr-pop-close" data-sr-close aria-label="Close the recap">×</button></header>
+      ${games ? `<ol class="sr-pop-games">${games}</ol>` : ""}${runs}
+      ${lines.length ? `<ul class="sr-pop-lines">${lines.slice(0, 6).join("")}</ul>` : ""}
+    </div>`;
+  }
+
+  function closePop() {
+    const el = pop.el;
+    if (!el || pop.closing) return;
+    pop.closing = true;
+    el.classList.remove("is-open");
+    const done = () => {
+      el.remove();
+      if (pop.el === el) { pop.el = null; pop.closing = false; }
+      if (typeof maybeOpenSeasonSlideshow === "function") maybeOpenSeasonSlideshow();
+    };
+    const motion = matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (motion) done(); else { el.addEventListener("transitionend", done, {once: true}); setTimeout(done, 400); }
+  }
+
   function present(recap) {
-    const show = window.SeasonSlideshow;
-    if (!show || !recap?.slides?.length) return false;
+    if (!recap?.slides?.length || typeof document === "undefined") return false;
     const first = recap.first_game_date || recap.from_date, last = recap.last_game_date || recap.through_date;
-    return show.present({...recap, label: "Recap", period: first === last ? shortDate(first) : `${shortDate(first)} to ${shortDate(last)}`, skip_label: "Skip recap", back_label: "Recap"});
+    const period = first === last ? shortDate(first) : `${shortDate(first)} to ${shortDate(last)}`;
+    pop.el?.remove();
+    const el = document.createElement("div");
+    el.className = "sr-pop";
+    el.innerHTML = popMarkup(recap, period);
+    document.body.append(el);
+    pop.el = el; pop.closing = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("is-open")));
+    el.querySelector("[data-sr-close]")?.focus({preventScroll: true});
+    return true;
+  }
+
+  if (typeof document !== "undefined") {
+    document.addEventListener("click", (event) => {
+      if (!pop.el) return;
+      const player = event.target.closest?.(".sr-pop [data-sr-player]");
+      if (player) { closePop(); if (typeof dashboardPlayerCard === "function") dashboardPlayerCard(player.dataset.srPlayer); return; }
+      if (event.target.closest?.(".sr-pop [data-sr-close]") || !event.target.closest?.(".sr-pop-card")) closePop();
+    });
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape" && pop.el) closePop(); });
   }
 
   const enabled = () => state.home?.game_settings?.sim_recap !== false;
@@ -162,7 +234,7 @@
   }
 
   const cancel = () => { pending = null; };
-  const clear = () => !state.modal && !state.tutorial && !state.simulationRunning && !window.SeasonSlideshow?.isOpen()
+  const clear = () => !state.modal && !state.tutorial && !state.simulationRunning && !window.SeasonSlideshow?.isOpen() && !pop.el
     && !globalThis.LotteryEvent?.isOpen();
 
   // Opens the waiting recap once nothing else holds the screen (it is tried again when a window closes).
@@ -195,5 +267,5 @@
   }
 
   if (typeof document !== "undefined" && document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire); else wire();
-  window.SimRecap = Object.freeze({afterStep, maybeOpen, cancel, present, waiting: () => Boolean(pending), RENDER});
+  window.SimRecap = Object.freeze({afterStep, maybeOpen, cancel, present, close: closePop, isOpen: () => Boolean(pop.el), waiting: () => Boolean(pending), RENDER});
 })();

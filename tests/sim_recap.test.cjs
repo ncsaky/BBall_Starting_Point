@@ -31,13 +31,16 @@ function load({settings = {}, recap = null, modal = null} = {}) {
   const calls = {actions: [], presented: [], toasts: []};
   const window = {SeasonSlideshow: {RENDER: {}, isOpen: () => false, present: (data) => { calls.presented.push(data); return true; }}};
   const state = {currentSave: 'save', home: {game_settings: settings}, modal, multiplayer: {}};
-  const context = vm.createContext({window, state, document: {readyState: 'complete'},
+  const popups = [];
+  const element = () => ({className: '', innerHTML: '', classList: {add() {}, remove() {}}, querySelector: () => null, addEventListener() {}, remove() {}});
+  const document = {readyState: 'complete', addEventListener() {}, createElement: () => element(), body: {append: (el) => popups.push(el)}};
+  const context = vm.createContext({window, state, document, requestAnimationFrame: () => 0,
     escapeHtml: (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;'), escapeAttr: (v) => String(v).replace(/"/g, '&quot;'),
     teamLogoSrc: (abbrev) => `/logo/${abbrev}.png`, savePayload: () => ({save_id: 'save'}),
     action: async (name, payload) => { calls.actions.push([name, payload]); return {recap}; },
     showToast: (message) => calls.toasts.push(message), maybeOpenSeasonSlideshow() {}});
   vm.runInContext(read('sim-recap.js'), context);
-  return {recap: window.SimRecap, slideshow: window.SeasonSlideshow, state, calls};
+  return {recap: window.SimRecap, slideshow: window.SeasonSlideshow, state, calls, popups};
 }
 
 const step = (extra = {}) => ({status: 'advanced', result: {from_date: '2026-11-01', through_date: '2026-11-08', games_simulated: 50}, ...extra});
@@ -82,7 +85,7 @@ test('only a finished sim of several days asks for a recap', () => {
 
 test('the recap is asked for once, and waits while a window is open', async () => {
   const data = {kind: 'stretch', first_game_date: '2026-11-02', last_game_date: '2026-11-08', slides: [{key: 'stretch_stars', title: 'Best games', rows: []}]};
-  const {recap, state, calls} = load({recap: data, modal: {kind: 'wants'}});
+  const {recap, state, calls, popups} = load({recap: data, modal: {kind: 'wants'}});
   recap.afterStep(step(), {days: 7});
   assert.equal(await recap.maybeOpen(), false);
   assert.equal(calls.actions.length, 0);
@@ -92,7 +95,12 @@ test('the recap is asked for once, and waits while a window is open', async () =
   assert.equal(calls.actions.length, 1);
   assert.equal(calls.actions[0][0], 'sim_recap');
   assert.deepEqual([calls.actions[0][1].from_date, calls.actions[0][1].through_date], ['2026-11-01', '2026-11-08']);
-  assert.deepEqual([calls.presented[0].period, calls.presented[0].skip_label], ['Nov 2 to Nov 8', 'Skip recap']);
+  // The recap is a small popup of its own now, not slides (user, 2026-12-07).
+  assert.equal(popups.length, 1);
+  assert.equal(popups[0].className, 'sr-pop');
+  assert.match(popups[0].innerHTML, /Nov 2 to Nov 8/);
+  assert.match(popups[0].innerHTML, /data-sr-close/);
+  assert.ok(recap.isOpen());
 });
 
 test('the slideshow card takes the recap\'s own heading and skip button', () => {

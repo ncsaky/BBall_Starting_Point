@@ -28,8 +28,8 @@ test('every card the board can float has a page', () => {
   assert.ok(ids.length >= 26, 'the board card lists were found');
   const {pages} = load();
   // The four profile cards (radars, factors, weekly efficiency) are drawn inside the Profile page (team-profile.js);
-  // the standings are a pop-up opened from Home.
-  const folded = new Set(['offense', 'defense', 'factors', 'efficiency', 'standings']);
+  // the standings are a pop-up opened from Home; the week calendar gave way to the month on Today (2026-12-07).
+  const folded = new Set(['offense', 'defense', 'factors', 'efficiency', 'standings', 'week']);
   for (const id of ids) assert.ok(folded.has(id) || pages.PAGE_CARD_IDS.has(id), `${id} is on a page`);
   for (const id of ['phase-cutdown-decision', 'phase-set_roster-checklist', 'phase-playoffs-bracket', 'phase-draft-board', 'phase-free_agency-market', 'phase-fantasy_draft-board']) {
     assert.ok(pages.PAGE_CARD_IDS.has(id), `${id} is on a page`);
@@ -45,7 +45,7 @@ test('pages have unique ids, a sidebar group and a label', () => {
     assert.ok(page.label, page.id);
     assert.ok(page.layout || page.slideshow, page.id);
   }
-  for (const id of ['home', 'players', 'payroll', 'trades', 'schedule', 'outlook']) assert.ok(ids.includes(id), id);
+  for (const id of ['home', 'players', 'payroll', 'trades', 'outlook']) assert.ok(ids.includes(id), id);
 });
 
 test('pages are the default layout and the choice is remembered', () => {
@@ -231,7 +231,7 @@ test('the sidebar carries the phase and the to-do list; Home lands first, and st
   assert.deepEqual(Array.from(pages.GROUPS, ([id]) => id), ['home', 'team', 'office', 'league']);
   const tabs = (group) => Array.from(pages.PAGES).filter((page) => page.group === group).map((page) => page.id);
   // Home: the phase's own tabs first (listed only in their phase), then Today, the Players table's views and Schedule.
-  assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency-checklist', 'free-agency', 'home-playoffs', 'home', 'players', 'schedule', 'home-strip']);  // home-strip: the One page preview (2026-12-07)
+  assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency-checklist', 'free-agency', 'home-playoffs', 'home', 'players']);  // Schedule and the One page preview are gone: Home itself scrolls sideways (2026-12-07)
   assert.match(read('card-pages.js'), /const homeId = \(\) => visiblePages\(\)\.find\(page => page\.phaseHome/, 'Home lands on the phase tab while one is on');
   for (const id of ['development', 'staff', 'identity', 'profile']) assert.ok(tabs('team').includes(id), id);
   assert.deepEqual(tabs('office'), ['payroll', 'trades', 'scouting']);
@@ -304,7 +304,9 @@ test('Home in season: Today is the front page; your players are one table', () =
   const {pages} = load();
   const layout = pages.PAGES.find((page) => page.id === 'home').layout({available: () => true});
   assert.ok(layout.full, 'laid out at real sizes, not scaled as one picture');
-  assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front']);
+  // Home scrolls sideways: the front page, then each view of the players table (user, 2026-12-07).
+  assert.ok(layout.full.strip, 'Home is a sideways strip');
+  assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'players-minutes', 'players-roster', 'players-stats', 'players-contracts', 'players-twoway']);
   const players = pages.PAGES.find((page) => page.id === 'players');
   assert.equal(players.group, 'home');
   assert.deepEqual(Array.from(players.layout({available: () => true}).items, (column) => cardsOf(column).map((card) => card.id)), [['minutes']]);
@@ -362,9 +364,9 @@ test('the year strip runs across the top of the page: segments as long as their 
   assert.match(read('progress.js'), /index < step \? 1 : index > step \? 0 : Math\.max\(\.04, Math\.min\(1, spans\[index\]\.through\)\)/);
 });
 
-test('Schedule and Development are full-size tabs, each holding its one card', () => {
+test('Development is a full-size tab holding its one card', () => {
   const {pages} = load();
-  for (const [id, card] of [['schedule', 'week'], ['development', 'development']]) {
+  for (const [id, card] of [['development', 'development']]) {
     const layout = pages.PAGES.find((page) => page.id === id).layout({available: () => true});
     assert.ok(layout.full, `${id} is laid out at real sizes`);
     assert.deepEqual(Array.from(cardsOf(layout), (node) => node.id), [card]);

@@ -55,6 +55,7 @@ function seasonCommandDashboardMarkup(rows, dash, editable, viewedTeam) {
       </div>
       <div class="season-operations-row">
         <section class="season-command-panel season-minutes-panel" data-players-view="${globalThis.CardPages?.enabled?.() ? globalThis.PlayersTable?.current?.() || "minutes" : "minutes"}">${seasonMinutesCard(rows, editable)}</section>
+        ${globalThis.CardPages?.enabled?.() ? homePlayerTables(rows, editable) : ""}
         <section class="season-command-panel season-development-panel">${seasonDevelopmentCard(rows)}</section>
         <div class="season-intelligence-grid">
           <section class="season-command-panel season-efficiency-panel">${seasonEfficiencyCard(dash)}</section>
@@ -1663,6 +1664,13 @@ function staffRoleLabel(role) {
     performance_lead: "Performance Lead",
     scouting_lead: "Scouting Lead",
   })[String(role || "").toLowerCase()] || rowLabel(role || "Staff");
+}
+
+// Home's sideways page has one panel per Players table view (user, 2026-12-07), each fixed to its view: the same table
+// as Home > Players (players-table.js), drawn once more per view. The Players tab keeps its own switchable copy.
+function homePlayerTables(rows, editable) {
+  const views = globalThis.PlayersTable?.views?.() || [];
+  return views.map((view) => `<section class="season-command-panel season-minutes-panel is-fixed-view" data-players-view="${escapeAttr(view.id)}" data-fixed-view="${escapeAttr(view.id)}">${seasonMinutesCard(rows, editable)}</section>`).join("");
 }
 
 function seasonMinutesCard(rows, editable) {

@@ -76,7 +76,6 @@
   //            "width": enlarged to the section's width; its height follows
   //   size     [w, h]: the picture's own size, when the board's default (which moves with the window) would change it
   const rowOf = (options, ...items) => ({type: "row", items, ...options});
-  let stripHome = false;          // PREVIEW: the One page strip stands in for Today while you use it
   const stripLeft = new Map();   // strip page id -> how far it was scrolled (kept through redraws and sims)
   const colOf = (options, ...items) => ({type: "col", items, ...options});
 
@@ -122,14 +121,7 @@
     {id: "home", group: "home", label: "Today", layout: homeLayout},
     {id: "players", group: "home", label: "Players", layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("minutes", {fill: true})))})},
-    {id: "schedule", group: "home", label: "Schedule", layout: () => ({full: {fits: [900, 560], roomy: [1500, 900]}, ...row(card("week", {expanded: true, bare: true, fill: true}))})},
-    // PREVIEW (user, 2026-12-07: "instead of having pages, one horizontal scroll page that can be scrolled and left
-    // at any point during simulation"): Today, Players and Schedule side by side, each one screen wide. strip: the
-    // stage is that many screens wide and scrolls sideways; where you leave it is kept through redraws and sims.
-    {id: "home-strip", group: "home", label: "One page", layout: () => ({full: {fits: [1180, 660], roomy: [1500, 900], strip: 3}, ...row(
-      colOf({fill: true}, card("front", {bare: true, fill: true})),
-      colOf({fill: true}, card("minutes", {title: "Players", fill: true})),
-      colOf({fill: true}, card("week", {title: "Schedule", expanded: true, fill: true})))})},
+    // The Schedule page is gone (user, 2026-12-07): the month calendar is on Today.
 
     // Team. (Your players' stats are a view of Home > Players.)
     {id: "development", group: "team", label: "Development", layout: () => ({full: {fits: [1120, 620], roomy: [1500, 900]}, ...row(card("development", {expanded: true, bare: true, fill: true}))})},
@@ -180,8 +172,16 @@
   // Home's Today tab is the front page all year (home-front.js; user, 2026-11-26): while games are played it leads
   // with your results, from the lottery to training camp with the payroll and the roster. Contracts, the payroll
   // chart and your picks are one click away under Front Office.
+  // Home is one page that scrolls sideways (user, 2026-12-07: "scrolling side to side should work by default"): Today
+  // fills the screen, then each Players table (Minutes, Roster, Stats, Contracts, Two-way) at about two thirds of a
+  // screen. share: a column's width in screens; the strip is as wide as the columns add up to. Where you leave it is
+  // kept through redraws and sims.
   function homeLayout() {
-    return {full: {fits: [1180, 660], roomy: [1500, 900]}, ...row(card("front", {bare: true, fill: true}))};
+    const table = (id, title) => colOf({share: .72}, card(id, {title, fill: true}));
+    return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(
+      colOf({share: 1}, card("front", {bare: true, fill: true})),
+      table("players-minutes", "Minutes"), table("players-roster", "Roster"), table("players-stats", "Stats"),
+      table("players-contracts", "Contracts"), table("players-twoway", "Two-way"))};
   }
 
   // The draft room, by state: the lottery (a picture, enlarged), draft night (the prospect board and the order of
@@ -214,8 +214,9 @@
   };
   // Every id any page can show (whatever the phase): these frames belong to the pages, not the board.
   // "opponent", "standings", "roster", "stats" and "contracts" are on no page now (the last three are views of the
-  // Players table); listed here so they wait out of sight instead of floating over one.
-  const PAGE_CARD_IDS = new Set(["opponent", "standings", "roster", "stats", "contracts", "league-wire", "picks", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
+  // Players table), nor "week" (the month on Today took its place); listed here so they wait out of sight instead of
+  // floating over one.
+  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "roster", "stats", "contracts", "league-wire", "picks", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
   for (const page of PAGES) if (page.layout) layoutIds(page.layout({available: () => false}), []).forEach(id => PAGE_CARD_IDS.add(id));
 
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -378,6 +379,7 @@
     const share = (el, item, full) => {
       if (!full) return;
       if (item.basis) el.style.flex = `0 0 ${item.basis}px`;
+      else if (item.share) { el.style.flex = `${item.share} 1 0`; el.dataset.share = String(item.share); }
       else if (item.fill) el.classList.add("is-fill");
     };
 
@@ -569,7 +571,7 @@
       // A strip page keeps where you left it: read before the sizes are cleared (that clamps the scroll to 0), and the
       // scrolls the layout itself causes are not counted as yours.
       holder.pagesLaying = true;
-      if (stage.pagesFull.strip > 1 && holder.scrollLeft) stripLeft.set(stage.closest("[data-pages-page]")?.dataset.pagesPage, holder.scrollLeft);
+      if (stage.pagesFull.strip && holder.scrollLeft) stripLeft.set(stage.closest("[data-pages-page]")?.dataset.pagesPage, holder.scrollLeft);
       holder.style.width = holder.style.height = "";
       let width = area.clientWidth, height = area.clientHeight;
       if (area === el) {
@@ -579,7 +581,10 @@
       }
       width = Math.max(200, width);
       height = Math.max(200, height);
-      const {fits, roomy, strip = 1} = stage.pagesFull;
+      const {fits, roomy} = stage.pagesFull;
+      // A strip page: as wide as its columns' shares add up to (in screens), only the columns that have a section.
+      const strip = stage.pagesFull.strip ? [...stage.querySelectorAll(":scope > .pages-row > [data-share]")]
+        .filter((column) => column.querySelector(".pages-slot")).reduce((sum, column) => sum + Number(column.dataset.share), 0) || 1 : 1;
       const small = Math.min(width / fits[0], height / fits[1]);
       const large = Math.min(width / roomy[0], height / roomy[1]);
       const scale = Math.max(MIN_SCALE, Math.min(FULL_MAX_SCALE, small < 1 ? small : large > 1 ? large : 1));
@@ -904,8 +909,6 @@
       const previous = currentPage;
       if (pageId === "roster-moves" && previous && previous !== pageId) rosterReturn.set(saveKey, previous === "set-roster" ? "set-roster" : "home");
       currentPage = pageId;
-      // PREVIEW: Home means the One page strip while you are using it (Today puts it back).
-      if (pageId === "home-strip" || pageId === "home") stripHome = pageId === "home-strip";
       if (previous !== pageId) announcePage(pageId);
       // While a save is still loading only Home exists: don't let that overwrite the page you were on.
       if (options.phaseContext != null) lastPage.set(saveKey, pageId);
@@ -1117,7 +1120,7 @@
     // phase change (the draft room, from the lottery to the board to the results) keeps you too.
     // Where Home lands: the phase's own tab while one is on (the draft, the checklist, free agency, the playoffs),
     // Today otherwise.
-    const homeId = () => visiblePages().find(page => page.phaseHome && groupOf(page) === "home")?.id || (stripHome && pageEls.has("home-strip") ? "home-strip" : "home");
+    const homeId = () => visiblePages().find(page => page.phaseHome && groupOf(page) === "home")?.id || "home";
     function landingPage() {
       const listed = visiblePages().filter(page => !page.slideshow);
       const remembered = lastPage.get(saveKey);
