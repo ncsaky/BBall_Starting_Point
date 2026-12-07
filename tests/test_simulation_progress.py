@@ -41,6 +41,20 @@ class SimulationProgressTests(unittest.TestCase):
         emit_progress(saved,'date')
         self.assertEqual(len(events),2)
 
+    def test_only_your_own_games_carry_their_player_lines(self):
+        events = []
+        saved = {'state':{'current_date':'2027-01-02'},'meta':{'user_team_id':'team_a'}}
+        game = {'game_id':'g1','home_team_id':'team_a','away_team_id':'team_b','home_score':101,'away_score':99,
+                'player_lines':[{'player_id':'p1','minutes':30,'points':20,'private':1},{'player_id':'p2','minutes':0}]}
+        with progress_listener(events.append):
+            emit_progress(saved,'game',game=game)
+            emit_progress(saved,'game',game={**game,'home_team_id':'team_c'})
+        mine, other = (event['game'] for event in events)
+        self.assertEqual([line['player_id'] for line in mine['player_lines']],['p1'])
+        self.assertEqual(mine['player_lines'][0]['points'],20)
+        self.assertNotIn('private',mine['player_lines'][0])
+        self.assertNotIn('player_lines',other)
+
     def test_rotation_snapshot_is_transient_progress_only(self):
         events = []
         saved = {'state':{'current_date':'2027-01-02','phase':'regular_season'}}

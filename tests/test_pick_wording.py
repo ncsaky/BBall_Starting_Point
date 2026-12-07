@@ -12,7 +12,8 @@ import unittest
 
 from nba_gm_data import app_actions as aa, pick_wording
 from nba_gm_data.pick_presentation import (_active, _connected_picks, _indexed_view, _pick_map, _subjects, _team,
-                                            conditional_wording, draft_assets_display, pick_presentation, swap_presentation,
+                                            conditional_wording, draft_assets_display, pick_presentation, receiver_view,
+                                            swap_presentation,
                                             wording_label)
 from nba_gm_data.save import canonical_with_save, create_league_save
 
@@ -132,6 +133,20 @@ class PickWordingTests(unittest.TestCase):
         self.assertEqual(label.splitlines()[0], "2030 R1:")
         self.assertTrue(label.splitlines()[1].startswith("MIL: "))
         self.assertTrue(wording_label(wording, "team_por").splitlines()[1].startswith("POR: "))
+
+    def test_the_receiving_team_is_told_only_what_it_would_get(self):
+        def swap(season, first, second):
+            return next(term for term in _active(self.view) if term.get("type") == "pick_swap" and term.get("round") == 1
+                        and str(term.get("season")) == season
+                        and [pid.split("-")[0].removeprefix("pick_") for pid in _subjects(term)[:2]] == [first, second])
+
+        was = swap("2030", "was", "phx")
+        self.assertEqual(receiver_view(self.view, "pick_swap", was["id"], "team_nyk"), "2030 R1 best of WAS, PHX")
+        # A protection is said only for what it does to this team.
+        mil = swap("2027", "mil", "nop")
+        self.assertEqual(receiver_view(self.view, "pick_swap", mil["id"], "team_nyk"),
+                         "2027 R1 best of MIL, NOP.\nIf NOP's pick is 1–4: nothing")
+        self.assertEqual(was["current_rights_holder_team_id"], "team_was")   # looking moves nothing
 
     def test_protections_keep_a_plain_sentence_about_what_they_do(self):
         sas = next(term for term in _active(self.view) if term["id"].endswith("-37"))

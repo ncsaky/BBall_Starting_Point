@@ -8,10 +8,19 @@
 const GUIDE_TIPS_OFF_KEY = "nbaGmTipsOff";
 // The same words everywhere: the tour is "Quick tour", the slideshow is "Welcome", the page notes are "tips".
 const WELCOME_TEAM_KEYS = ["your_team", "team_profile", "contracts"];
+// What the three numbers are (impact_value.py and scripts/fit_impact_value.py); keep this true if the fit changes.
+const RATINGS_BLURB = [
+  "Overall is the game’s estimate of how much a player helps his team win while he is on the court. Offense and Defense are the same for each end.",
+  "It starts from his skills, body, shooting and how big a role he takes on. Those are weighed to match a blend of analysts’ player rankings (60%) and advanced impact stats (40%).",
+  "So it is not a box-score total or a pure impact stat. Salary, contract, future potential and injury risk are not part of it.",
+  "Each dot is one player on an NBA roster. The shaded bands are a rough guide.",
+].join("\n\n");
 
 // The tour walks the glass display. It teaches the controls, never a game rule (rules come with the page tips).
 const TOUR_STEPS = [
-  {title: "Pages", target: [".pages-nav"], body: "The sidebar switches pages. The tabs across the top of a page switch its views."},
+  {title: "Pages", target: [".pages-nav"], body: "The sidebar switches pages."},
+  // Home has no tabs of its own worth showing: the step opens a Team page to point at them.
+  {title: "Tabs", page: "roster", target: [".pages-tabs", ".pages-head"], body: "The tabs across the top of a page switch its views."},
   {title: "To do", target: [".pages-progress", ".progress-rail"], body: "Your jobs. Red rows must be done before you can sim. Click a row to open it."},
   {title: "The year", target: [".pages-year", ".pages-sheet"], body: "Where you are in the season. It fills in as you sim."},
   {title: "The sim button", target: [".pages-dock", ".card-board-phase-actions"], body: "Bottom right. It moves time forward. If a job blocks it, it names the job and opens it."},
@@ -90,6 +99,21 @@ async function addProspectWatchScouting(slides, season) {
   } catch { return slides; }
 }
 
+// Every rostered player's overall, offense and defense (the same numbers every screen shows), so a new GM can see what
+// a rating means before meeting their own. `mine` are your starters, put on the chart by the next press.
+async function ratingsSpreadSlide(board) {
+  try {
+    const response = await action("player_finder", savePayload());
+    const players = (response.rows || []).filter((row) => row.team_id).map((row) => ({id: row.id, name: row.name,
+      headshot_url: row.headshot_url, salary: row.salary_by_year?.[state.home?.save?.season], overall: row.ratings?.overall, offense: row.ratings?.offense, defense: row.ratings?.defense}));
+    if (!players.length) return null;
+    return {key: "ratings_spread", title: "Player ratings", note: RATINGS_BLURB,
+      players, mine: (board?.starters || []).slice(0, 5),
+      // The next five seasons (the chart's last step); the slideshow asks when the slide is up.
+      loadOutlook: () => action("league_outlook", savePayload())};
+  } catch { return null; }
+}
+
 async function welcomeSlideshowData() {
   const save = state.home?.save || {};
   const team = userTeam();
@@ -109,6 +133,8 @@ async function welcomeSlideshowData() {
     } catch {}
     const picked = outlook.filter((slide) => WELCOME_TEAM_KEYS.includes(slide.key) && !slide.unavailable);
     const board = live || picked.find((slide) => slide.key === "your_team");
+    const spread = await ratingsSpreadSlide(board);
+    if (spread) slides.push(spread);
     if (board) slides.push(board);
     slides.push(...picked.filter((slide) => slide.key !== "your_team"));
     slides.push(...outlook.filter((slide) => !WELCOME_TEAM_KEYS.includes(slide.key) && slide.key !== "title"));
@@ -130,7 +156,7 @@ async function openWelcome({auto = false} = {}) {
       if (auto) return false;
       closeAllModals();
     }
-    const shown = globalThis.SeasonSlideshow.present(data);
+    const shown = globalThis.SeasonSlideshow.present(data, {lock: auto});
     if (shown && auto) {
       guideWrite({welcome: true, due: false, ...(data.team_slides ? {welcomeTeam: true} : {})});
       const pending = state.home?.save?.season_slideshow?.pending;
@@ -160,10 +186,17 @@ function queueOnboarding() {
   if (onboardingBlocked()) return;
   onboardingTimer = window.setTimeout(() => {
     if (onboardingBlocked() || !document.querySelector(".pages-nav, [data-card-board-tools]")) return;
-    if (welcomeDue()) { openWelcome({auto: true}).catch(() => {}); return; }
+    if (welcomeDue()) { openWelcomeLocked(); return; }
     if (state.home?.save?.season_slideshow?.pending && String(state.home?.save?.phase || "") !== "fantasy_draft") return maybeOpenSeasonSlideshow();
     if (!guideRead().tour) startGameTutorial();
   }, 450);
+}
+
+// A new save's Welcome comes first: the sidebar is off from now (building the slides takes a moment) until it closes.
+function openWelcomeLocked() {
+  document.body.classList.add("welcome-locked");
+  const release = () => { if (!globalThis.SeasonSlideshow?.isOpen()) document.body.classList.remove("welcome-locked"); };
+  openWelcome({auto: true}).then(release, release);
 }
 
 // ---- Page tips.

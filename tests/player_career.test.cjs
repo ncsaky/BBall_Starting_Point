@@ -57,14 +57,10 @@ test('Career headers expose every field and a sort leaves Career totals at the b
   assert.deepEqual(Array.from(sorted.matchAll(/<th scope="row">([^<]+)/g), match => match[1]), ['24-25', '25-26', 'Career']);
 });
 
-test('the contract is one row, a season a column, then the first year he is a free agent and the total', () => {
-  const page = load();
-  const html = page.contractRow({salary_seasons: [{season: '2026-27', salary_millions: 40.8}, {season: '2027-28', salary_millions: 61}, {season: '2028-29', salary_millions: null}, {season: '2029-30', salary_millions: null}]});
-  assert.match(html, /<small>26-27<\/small><b>\$40\.8M<\/b>/);
-  assert.match(html, /<small>28-29<\/small><b>Free agent<\/b>/);
-  assert.doesNotMatch(html, /29-30/, 'only the first free year');
-  assert.match(html, /<small>2 seasons<\/small><b>\$101\.8M<\/b>/);
-  assert.match(page.contractRow({salary_seasons: []}), /No contract\./);
+test('the first tab has no contract strip: the header already shows the contract', () => {
+  const html = load().page({player_id: 'p1', salary_seasons: [{season: '2026-27', salary_millions: 40.8}], career_seasons: []});
+  assert.doesNotMatch(html, /pp-contract|Free agent/);
+  assert.match(html, /^<div class="pp-career-grid">/);
 });
 
 test('things to watch: the storylines about him, then plain facts; text is escaped', () => {
@@ -173,7 +169,7 @@ test('the Storylines page is a League tab, and a storyline on Home opens it ther
   assert.match(read('card-board.js'), /\["storylines", "\.season-stories-panel", "Storylines"\]/);
   assert.match(require('./app_source.cjs')(), /season-stories-panel">\$\{globalThis\.CardPages\?\.enabled\?\.\(\) \? globalThis\.HomeFront\?\.storiesPage\?\.\(\)/);
   const source = read('home-front.js');
-  assert.match(source, /const action = `data-front-story="\$\{esc\(entry\.key\)\}"`;/);
+  assert.match(source, /const action = `data-front-story="\$\{esc\(entry\.key\)\}" data-story-news=/);
   assert.match(source, /board\.key = story\.dataset\.frontStory; globalThis\.CardPages\?\.go\?\.\("storylines"\); paintStories\(\);/);
   assert.match(source, /<h2><button type="button" data-front-go="storylines">Storylines<\/button><\/h2>/);
 });

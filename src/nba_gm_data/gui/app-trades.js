@@ -1449,11 +1449,30 @@ async function openTradeOffersModal() {
   renderModal();
 }
 
-// Redraws the offers pop-up. When the last offer leaves, the pop-up shrinks to its empty size instead of jumping.
+// Redraws the offers pop-up. A card that is leaving slides out and folds away first; when it was the last one,
+// the pop-up then shrinks to its empty size instead of jumping.
 function redrawTradeOffers() {
+  const keep = new Set((state.modal?.offers || []).map(offer => String(offer.proposal?.id || offer.id || "")));
+  const leaving = [...(els.modalRoot?.querySelectorAll?.(".trade-offers-list > [data-talk-id]") || [])].filter(card => !keep.has(card.dataset.talkId));
+  if (!leaving.length || !leaving[0].animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return drawTradeOffers();
+  const modal = state.modal;
+  Promise.all(leaving.map(card => {
+    const height = `${card.getBoundingClientRect().height}px`;
+    return card.animate([
+      {height, minHeight: 0, opacity: 1, transform: "none", marginBottom: "0px"},
+      {height, minHeight: 0, opacity: 0, transform: "translateX(48px)", marginBottom: "0px", offset: .5},
+      {height: "0px", minHeight: 0, opacity: 0, transform: "translateX(48px)", marginBottom: "-10px", borderWidth: 0},
+    ], {duration: 460, easing: "ease-in-out", fill: "forwards"}).finished;
+  })).catch(() => {}).then(() => { if (state.modal === modal) drawTradeOffers(); });
+}
+
+function drawTradeOffers() {
   const old = els.modalRoot?.querySelector(".modal-trade-offers:not(.is-empty)");
   const from = old?.getBoundingClientRect();
+  const scrollTop = els.modalRoot?.querySelector(".modal-shell")?.scrollTop || 0;
   renderModal();
+  const drawn = els.modalRoot?.querySelector(".modal-shell");
+  if (drawn) drawn.scrollTop = scrollTop;
   const shell = els.modalRoot?.querySelector(".modal-trade-offers.is-empty");
   if (!from?.width || !shell?.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   shell.style.animation = "none";

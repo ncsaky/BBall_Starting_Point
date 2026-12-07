@@ -160,7 +160,7 @@ from .transactions import (
     tradeable_picks_for_team,
     with_transaction_context,
 )
-from .pick_presentation import draft_assets_display, pick_presentation, swap_presentation
+from .pick_presentation import draft_assets_display, pick_presentation, receiver_view, swap_presentation
 from .trade_morale import project_trade_morale  # trade room (TRADE-FORECASTS)
 from .utils import copy_plain, stable_id
 
@@ -415,6 +415,7 @@ def runtime_status(root: Path, save_dir: Path) -> dict[str, Any]:
                 "social_feed",
                 "calendar",
                 "development_projection",
+                "league_outlook",
                 "box_score",
                 "morale",
                 "free_agents",
@@ -737,6 +738,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
     if action == "development_projection":
         return development_projection_view(canonical, save_path, str(payload.get("team") or user_team_abbrev(canonical, save_path)),
                                            int(payload.get("years") or 3))
+    if action == "league_outlook":
+        return league_outlook_view(canonical, save_path)
     if action == "box_score":
         return box_score_view(canonical, save_path, str(payload["game_id"]))
     if action == "morale":
@@ -2095,6 +2098,21 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
         if len(league_block) >= 60:
             break
     from .trade_wants import wants_payload
+    draft_assets = draft_assets_display(active, [*picks, *swaps], team["id"])
+    extended_draft_assets = draft_assets_display(active, extended_picks, team["id"])
+    # Shared pick conditions in a few words: what this team holds, and what the user's team would get for it.
+    user_team_id = save.get("meta", {}).get("user_team_id")
+    for asset in [*picks, *swaps, *draft_assets, *extended_draft_assets]:
+        if asset.get("kind", "pick") not in {"pick", "pick_swap"} or asset.get("status") == "forfeited":
+            continue
+        kind = asset.get("kind", "pick")
+        view = receiver_view(active, kind, asset.get("id"), team["id"])
+        if view:
+            asset["holder_view"] = view
+        if user_team_id and user_team_id != team["id"]:
+            view = receiver_view(active, kind, asset.get("id"), user_team_id)
+            if view:
+                asset["user_view"] = view
     result = {
         "team": team,
         "record": (save.get("team_records") or {}).get(team["id"], {}),
@@ -2103,8 +2121,8 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
         "players": players,
         "picks": picks,
         "pick_swaps": swaps,
-        "draft_assets": draft_assets_display(active, [*picks, *swaps], team["id"]),
-        "extended_draft_assets": draft_assets_display(active, extended_picks, team["id"]),
+        "draft_assets": draft_assets,
+        "extended_draft_assets": extended_draft_assets,
         "league_block": league_block,
         "team_block_player_ids": [player_id for player_id in save.get("team_trade_blocks", {}).get(team["id"], []) if any(p["id"] == player_id for p in players)],
         "team_block_pick_ids": [pick_id for pick_id in save.get("team_trade_block_picks", {}).get(team["id"], []) if any(p["id"] == pick_id for p in picks)],
@@ -2117,6 +2135,7 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
 
 def prospect_card_payload(canonical: dict[str, Any], save_path: Path, prospect_id: str, year: str = "") -> dict[str, Any]:
     from .play import prospect_scout_display, scouting_report_for
+    from .college_season import FIRST_PLAYED_SEASON, label as season_label, real_prospect_seasons
     from .prospect_cards import college_production
     from .spatial import prospect_spatial_profile
 
@@ -2140,15 +2159,22 @@ def prospect_card_payload(canonical: dict[str, Any], save_path: Path, prospect_i
     from .faces import prospect_headshot_url
     real = real_entry_for({**prospect, 'draft_year': prospect.get('draft_year') or year or current_draft_year(save)}) or {}
     college = real.get('college')
+    # College games are played as the save's calendar reaches them (college_season.py, display only).
+    today_text = str((save.get('state') or {}).get('current_date') or '')[:10]
+    today = date.fromisoformat(today_text) if today_text else None
+    seed = (save.get('meta') or {}).get('seed') or 0
     if college:
-        # Real college player: his actual college seasons (no game logs are kept for real players).
+        # Real college player: his real seasons before the career began, then the ones played in this save.
         career, logs = college_card(college)['seasons'], []
-        season = career[0] if career else {}
+        if today:
+            career = real_prospect_seasons(college, career, prospect_id, seed, today,
+                                           prospect.get('draft_year') or year or current_draft_year(save))
+        season = career[0] if career else {'college_team': college.get('team'), 'season': season_label(FIRST_PLAYED_SEASON)}
     elif real:
         # Real high-school or international prospect: no college games to show (none are invented).
         season, logs, career = {'college_team': prospect.get('source_team')}, [], []
     else:
-        season, logs = college_production(prospect)
+        season, logs = college_production(prospect, today)
         career = [season]
     upside_unlocked = float(scout.get('scouted_pct') or 0) >= 100
     from .save import display_rating_to_summary, positional_rating_reference
@@ -2402,7 +2428,7 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
     from .teammates import ties_for_team
     from .player_people import _current_team
     result["ties"] = ties_for_team(canonical, save, _current_team(canonical, save, player_id) or "").get(str(player_id), [])
-    from .career_stats import career_record, player_career_seasons
+    from .career_stats import career_record, player_career_seasons, rate_stats
     career = career_record(player)
     rookie = next((row for row in save.get("incoming_rookies", []) if row.get("player_id") == player_id), {})
     result["draft_year"] = player.get("draft_year") or rookie.get("draft_year") or career.get("draft_year")
@@ -2410,6 +2436,7 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
     result["draft_status"] = player.get("draft_status") or career.get("draft_status")
     result["season"]["season"] = str(save.get("meta", {}).get("season") or CANONICAL_SEASON)
     result["season"]["team_abbrevs"] = [team["abbrev"]] if team.get("abbrev") else []
+    result["season"].update(rate_stats(totals))   # the Advanced view of this season
     result["career_seasons"] = player_career_seasons(player, save, result["season"], save_path)
     if 'post_creation' in attrs:
         result['offensive_contributions'] = [
@@ -4830,6 +4857,35 @@ def development_projection_view(canonical: dict[str, Any], save_path: Path, team
     return {"team": team.get("abbrev"), "start_season": start, "projections": out}
 
 
+def league_outlook_view(canonical: dict[str, Any], save_path: Path, years: int = 3) -> dict[str, Any]:
+    """The Welcome's look ahead (this season and the next three): every rostered player's overall now and in each of the next seasons (the same
+    middle line as the Player Development graph), plus the user's players' range around it. Read-only."""
+    from .development_outlook import expected_display_path
+    from .extension_analysis import ability_projection
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    active = canonical_with_save(canonical, save)
+    start = int(str((save.get("meta") or {}).get("season") or CANONICAL_SEASON)[:4])
+    user = str((save.get("meta") or {}).get("user_team_id"))
+    month = str((active.get("meta") or {}).get("current_date") or f"{start}-07")[:7]
+    paths: dict[str, list[float]] = {}
+    team: dict[str, list[dict[str, Any]]] = {}
+    for player in active.get("players", []):
+        if not player.get("team_id") or player.get("_inactive_player"):
+            continue
+        if player["team_id"] == user:
+            rows = ability_projection(active, player, start, start + years)
+            if rows:
+                team[player["id"]] = [{key: row[key] for key in ("low", "overall", "high")} for row in rows]
+                paths[player["id"]] = [row["overall"] for row in rows]
+            continue
+        healthy = float(player.get("_trade_value_minutes_projection") or player.get("minutes_projection") or 0.0)
+        ahead = expected_display_path(active, {**player, "minutes_projection": healthy}, years, month)
+        if ahead:
+            now = player_display_attribute_summary(active, player["id"])["overall"]
+            paths[player["id"]] = [now, *ahead]
+    return {"seasons": [season_label_for_app(year) for year in range(start, start + years + 1)], "paths": paths, "team": team}
+
+
 ROSTER_EDGE_ACTIONS = {
     "two_way_sign", "two_way_release", "two_way_convert", "two_way_qualifying_offer", "camp_invite", "camp_to_two_way",
     "submit_roster", "fill_roster_minimum", "sign_and_trade_options", "sign_and_trade_quote", "sign_and_trade_submit",
@@ -6823,8 +6879,14 @@ def enhance_trade_candidate(
     active_season = str(save.get("meta", {}).get("season") or canonical.get("meta", {}).get("active_season") or CANONICAL_SEASON)
     from .transactions import trade_transfers, trade_team_flows
     for leg in trade_transfers(proposal):
+        receiver_id = str(leg.get('to_team_id') or '')
         for asset in leg['assets']:
             asset_id = str(asset.get("id") or asset.get("value") or "")
+            if asset.get("kind") in {"pick", "pick_swap"}:
+                # A shared set of conditions is worded for the team receiving it only (user, 2026-12-05).
+                view = receiver_view(pick_context, asset["kind"], asset_id, receiver_id)
+                if view:
+                    asset.update({"receiver_view": view, "receiver_team": context["teams"].get(receiver_id, {}).get("abbrev")})
             if asset.get("kind") == "player":
                 player = context["players"].get(asset_id)
                 if not player:

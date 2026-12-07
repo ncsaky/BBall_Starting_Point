@@ -142,7 +142,7 @@ body.unified-terminal-ui #modalRoot .tr-role-pair { display: inline-flex; gap: 3
 body.unified-terminal-ui #modalRoot .tr-tile .role-chip { font-size: 9.5px; padding: 0 5px; line-height: 1.5; }
 body.unified-terminal-ui #modalRoot .tr-tile-ovr { text-align: center; }
 body.unified-terminal-ui #modalRoot .tr-tile-ovr b { font: var(--gm-weight-bold) 15px Tahoma, Arial, sans-serif !important; }
-body.unified-terminal-ui #modalRoot .tr-tile-contract { text-align: center; font-size: 11.5px; color: var(--tr-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.unified-terminal-ui #modalRoot .tr-tile-contract { text-align: center; font-size: 11.5px; color: var(--tr-ink); white-space: normal; line-height: 1.25; }
 body.unified-terminal-ui #modalRoot .tr-tile-value { text-align: center; font-size: 11.5px; color: var(--tr-muted); }
 body.unified-terminal-ui #modalRoot .modal-shell button.tr-tile-remove { padding: 0 !important; width: 22px; height: 22px; font-size: 16px !important; line-height: 1; color: #7d8a95 !important; }
 body.unified-terminal-ui #modalRoot .modal-shell button.tr-tile-remove:hover { color: var(--tr-bad) !important; background: rgba(192, 57, 63, .08) !important; }
@@ -693,3 +693,10 @@ body.unified-terminal-ui #modalRoot .modal-trade-room table.tr-table.trade-ledge
   body.unified-terminal-ui #modalRoot .modal-trade-room table.tr-table.trade-ledger.trade-ledger :is(th, td).tr-col-contract { width: 96px !important; }
   body.unified-terminal-ui #modalRoot .modal-trade-room table.tr-table.trade-ledger.trade-ledger :is(th, td).tr-col-value { width: 130px !important; }
 }
+
+/* In an offer, one line runs under the players, edge to edge: the analysis strip's (or the buttons'). */
+body.unified-terminal-ui #modalRoot .modal-trade-offers .trade-talk .incoming-offer-package .tr-tile:last-child { border-bottom: 0 !important; }
+body.unified-terminal-ui #modalRoot .modal-trade-offers .trade-talk .tt-insights .incoming-offer-evaluation { border-top: 0 !important; }
+/* Player names on trade tiles take a second line rather than being cut off. */
+body.unified-terminal-ui #modalRoot#modalRoot .tr-tile .tr-tile-name,
+body.unified-terminal-ui #modalRoot#modalRoot .tr-tile .tr-tile-name :is(.summary-player-name-label, .player-name-text) { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; text-align: left; }

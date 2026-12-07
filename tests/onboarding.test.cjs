@@ -135,10 +135,11 @@ test('a tip waits for the Welcome and for open windows', () => {
   assert.equal(fresh.api.guideRead().tips, undefined, 'a tip that did not show is not marked seen');
 });
 
-test('tips cover Trades, Minutes, Free agency, Contracts and Draft; the tour has six short steps', () => {
+test('tips cover Trades, Minutes, Free agency, Contracts and Draft; the tour has seven short steps', () => {
   const {api} = load();
   for (const id of ['trades', 'minutes', 'free-agency', 'contracts', 'draft-room']) assert.ok(api.PAGE_TIPS[id], id);
-  assert.equal(api.TOUR_STEPS.length, 6);
+  assert.equal(api.TOUR_STEPS.length, 7);
+  assert.deepEqual([api.TOUR_STEPS[1].title, api.TOUR_STEPS[1].page, api.TOUR_STEPS[1].target[0]], ['Tabs', 'roster', '.pages-tabs'], 'the tabs are pointed at, not just mentioned');
   for (const step of api.TOUR_STEPS) assert.ok(step.body.length < 130, `${step.title} stays short`);
   for (const tip of Object.values(api.PAGE_TIPS)) assert.ok(tip.length < 130);
 });

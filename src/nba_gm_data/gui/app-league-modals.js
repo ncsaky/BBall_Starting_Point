@@ -37,7 +37,7 @@ function renderLeague() {
 }
 
 function renderCalendar(target = els.content, options = {}) {
-  const current = String(state.home?.save?.current_date || "").slice(0,10);
+  const current = globalThis.DayClock?.today?.() || String(state.home?.save?.current_date || "").slice(0,10);
   const month = state.calendarMonth || current.slice(0,7);
   const team = teamLabel(options.team || userTeam());
   const dataKey = options.dataKey || "calendar";

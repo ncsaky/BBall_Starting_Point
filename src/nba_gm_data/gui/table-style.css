@@ -692,7 +692,7 @@ body.unified-terminal-ui .has-card-board [data-board-window="opponent"] .season-
 
 /* Minutes, round 5: room for names with the injury mark and for "79 −1.0", a wider centred fatigue meter, and a
    fatigue colour that gets worse as it fills (light yellow → orange → dark red). */
-body.unified-terminal-ui .has-card-board [data-board-window="minutes"] :is(.season-minutes-head, .season-minute-row) { grid-template-columns: minmax(180px, 1.6fr) 62px minmax(118px, 1.1fr) 34px 44px minmax(120px, 1.1fr) minmax(112px, .9fr) !important; }
+body.unified-terminal-ui .has-card-board [data-board-window="minutes"] :is(.season-minutes-head, .season-minute-row) { grid-template-columns: minmax(180px, 1.6fr) 34px 34px 62px minmax(118px, 1.1fr) 44px minmax(120px, 1.1fr) minmax(112px, .9fr) !important; }
 body.unified-terminal-ui [data-house-table="minutes"] [data-house-row] .season-fatigue { grid-template-columns: 1fr 74px 1fr !important; }
 body.unified-terminal-ui [data-house-table="minutes"] [data-house-row] .season-fatigue > i { width: 74px !important; }
 body.unified-terminal-ui .season-fatigue > i > b { background: #f2dd7a !important; }

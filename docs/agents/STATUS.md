@@ -36,8 +36,11 @@ hot-seat story from coach reviews; two birth dates. Later: starters' shifts foll
 
 | Working now | State |
 |---|---|
-| Steeper trade values: stars worth far more than role players and picks (Edwards about nine firsts, Wembanyama about fifteen); bad teams' next firsts priced for their lottery chance; the finder shows at least three offers when you sell (`tasks/trade-value-scale.md`) | **Merged** Dec 6. The value bars for the new numbers are in the Dec 6 UI playtest session, not merged yet |
+| Steeper trade values: stars worth far more than role players and picks (Edwards about nine firsts, Wembanyama about fifteen); bad teams' next firsts priced for their lottery chance; the finder shows at least three offers when you sell (`tasks/trade-value-scale.md`) | **Merged** Dec 6, with the value bars for the new numbers |
 | Top-tier players in trades: you may shop anyone; computer teams keep franchise players unless he asks out or a rare "owner listens" season comes up, and then only for a historic offer; top draft picks priced properly (`tasks/trade-finder-user-freedom-1205.md`) | **Merged** Dec 6 |
+| Screen work of Dec 4-6 (payroll reveal, projected-overall chart, Home that moves instead of snapping, one Players table, sim progress on the top bar, tour steps, prospect college seasons, career advanced stats) | **Merged** Dec 6 (it was sitting uncommitted in the playtest folder) |
+| Contract options shown as options, not signed money (team options blue, player options pink) | **Merged** Dec 6 |
+| Giannis, Tatum and Jokić on defense (inputs, not overall ratings; Giannis 76 -> 81 on defense) | Built; its chat is still working, not committed (`tasks/star-defense-1206.md`) |
 | Contenders much slower to sell rotation players midseason; coaches judged fairly for injuries and early-season luck | **Merged** Dec 5 |
 | Round 5 playtest notes (the 15 bolded ones) | **Merged** Dec 4 |
 | Trade offers you turned down stay away (three ways to say no) | **Merged** Dec 4 |
@@ -45,7 +48,7 @@ hot-seat story from coach reviews; two birth dates. Later: starters' shifts foll
 | Round 3 playtest notes and the rookie fix (made-up draft classes enter at the level real ones do) | **Merged** Dec 3 |
 | Real-time clock: days pass by themselves (on for new saves; Settings > Game turns it on in an older save) | **Merged** Dec 3, in your playtest build |
 | Speed beyond 10-17% (parallel trade market, one live league in memory) | You said "not now" |
-| Your playtest: `playtest/2026-12-02d` on port 8770 (today's main with your round-2 playtest fixes; server restarted late Dec 2); UI notes to Codex on `codex/ui-playtest-1202` | You |
+| Your playtest: port 8766 from the UI playtest folder (`BBall_codex_ui_playtest_1202`, branch `codex/ui-playtest-1203`, same as main since Dec 6) | You |
 | Team fit later steps | With you in its chat |
 
 ## 2. Waiting on you

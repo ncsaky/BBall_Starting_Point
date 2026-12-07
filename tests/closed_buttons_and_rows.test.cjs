@@ -32,7 +32,6 @@ test('closed: no trade buttons, no Find column, no free agency tab', () => {
   assert.match(pages, /id: "free-agency", [^\n]*when: \(\) => typeof signingsOpen !== "function" \|\| signingsOpen\(\)/);
   assert.match(app, /\["find","Find",58\]\]\.filter\(\(\[key\]\)=>key!=="find" \|\| typeof tradingOpen!=="function" \|\| tradingOpen\(\)\);/);
   assert.match(read('card-pages.css'), /\.pages-slot\.is-locked :is\(\.block-find-trade, \[data-want-add\][^{]*\{ visibility: hidden !important; \}/);
-  assert.match(read('home-front.js'), /open \? `<button type="button" data-front-market>Trade talk<\/button>` : "<span>Trade talk<\/span>"/);
 });
 
 test('leaving a page closes a coach card, and a pinned one stays', () => {

@@ -113,18 +113,16 @@
     {id: "outlook", group: "now", label: "Preseason Outlook", slideshow: "outlook"},
     {id: "recap", group: "now", label: "Year-End Recap", slideshow: "recap"},
 
-    // Home: what is happening. Its tabs: today (the front page: home-front.js), your minutes with the next
-    // opponent beside them (while games are played), and the calendar.
+    // Home: what is happening. Its tabs: today (the front page: home-front.js), your players, and the calendar.
+    // Players is one table: Minutes, Roster, Stats, Contracts and Two-way are views of it that swap columns in place
+    // (players-table.js; user, 2026-12-05). The buttons for them sit beside the tabs.
     {id: "home-playoffs", group: "home", phaseHome: true, label: "Playoffs", when: () => ["play_in", "playoffs"].includes(String(appState()?.home?.save?.phase || "")), layout: () => ({full: {fits: [1100, 480], roomy: [1500, 900]}, ...row(card("phase-playoffs-bracket", {bare: true, fill: true, natural: "fit", size: [1424, 484]}))})},
     {id: "home", group: "home", label: "Today", layout: homeLayout},
-    {id: "minutes", group: "home", label: "Minutes", when: () => phaseHasGames(), layout: () => ({full: {fits: [1100, 660], roomy: [1500, 880]}, ...row(
-      colOf({fill: true}, card("minutes", {fill: true})),
-      colOf({basis: 420}, card("opponent", {fill: true})))})},
+    {id: "players", group: "home", label: "Players", layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
+      colOf({fill: true}, card("minutes", {fill: true})))})},
     {id: "schedule", group: "home", label: "Schedule", layout: () => ({full: {fits: [900, 560], roomy: [1500, 900]}, ...row(card("week", {expanded: true, bare: true, fill: true}))})},
 
-    // Team. Roster and Stats are full-size tables; the rest are still the older cards, one main thing a tab.
-    {id: "roster", group: "team", label: "Roster", layout: () => ({full: {fits: [1220, 560], roomy: [1500, 900]}, ...row(card("roster", {bare: true, fill: true}))})},
-    {id: "stats", group: "team", label: "Stats", layout: () => ({full: {fits: [900, 560], roomy: [1500, 900]}, ...row(card("stats", {bare: true, fill: true}))})},
+    // Team. (Your players' stats are a view of Home > Players.)
     {id: "development", group: "team", label: "Development", layout: () => ({full: {fits: [1120, 620], roomy: [1500, 900]}, ...row(card("development", {expanded: true, bare: true, fill: true}))})},
     {id: "staff", group: "team", label: "Staff", layout: () => ({full: {fits: [1120, 560], roomy: [1500, 900]}, ...row(card("staff", {expanded: true, bare: true, fill: true}))})},
     {id: "identity", group: "team", label: "Identity", layout: () => ({full: {fits: [1120, 640], roomy: [1500, 900]}, ...row(
@@ -133,12 +131,11 @@
     // Profile: one page read top to bottom (team-profile.js): who the team is, how it plays, its best and worst, its core, its weekly form.
     {id: "profile", group: "team", label: "Profile", layout: () => ({full: {fits: [1180, 700], roomy: [1500, 900]}, ...row(card("team-profile", {bare: true, fill: true}))})},
 
-    // Front office. Contracts: the table at full size (the draft assets live on the Draft tab; user, 2026-12-01); the payroll chart, enlarged in
-    // its own proportions, down the right. Trades: the league's targets the height of the page, your block and what
+    // Front office. Payroll: the chart and this season's figures (the contracts table is a view of Home > Players;
+    // the draft assets live on the Draft tab). Trades: the league's targets the height of the page, your block and what
     // teams want beside them.
-    {id: "contracts", group: "office", label: "Contracts", layout: () => ({full: {fits: [1200, 640], roomy: [1500, 900]}, ...row(
-      colOf({fill: true}, card("contracts", {fill: true})),
-      colOf({basis: 430}, card("payroll", {fill: true, natural: "fit"})))})},
+    {id: "payroll", group: "office", label: "Payroll", layout: () => ({full: {fits: [900, 640], roomy: [1500, 900]}, ...row(
+      colOf({fill: true}, card("payroll", {fill: true, natural: "fit"})))})},
     {id: "trades", group: "office", label: "Trades", controls: "trades", when: () => typeof tradingOpen !== "function" || tradingOpen(), layout: () => ({full: {fits: [1200, 620], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("league-block", {fill: true})),
       colOf({basis: 470}, "team-block", card("team-wants", {fill: true})))})},
@@ -207,7 +204,9 @@
     return out;
   };
   // Every id any page can show (whatever the phase): these frames belong to the pages, not the board.
-  const PAGE_CARD_IDS = new Set(["league-wire", "picks", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
+  // "opponent", "standings", "roster", "stats" and "contracts" are on no page now (the last three are views of the
+  // Players table); listed here so they wait out of sight instead of floating over one.
+  const PAGE_CARD_IDS = new Set(["opponent", "standings", "roster", "stats", "contracts", "league-wire", "picks", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
   for (const page of PAGES) if (page.layout) layoutIds(page.layout({available: () => false}), []).forEach(id => PAGE_CARD_IDS.add(id));
 
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -220,7 +219,6 @@
     const shownCards = new Set();
     let currentPage = null;
     let previewReturn = null;
-    let offerCount = Number(options.toolbarActions?.offerCount || 0);
     let resizeFrame = 0;
     let disposed = false;
 
@@ -257,10 +255,14 @@
     // During the season the roster-moves screen (two-way places) is a page to visit, not a step.
     const inSeason = () => String(appState()?.home?.save?.phase || "") === "regular_season";
     const isStep = (page) => Boolean(page.step) && !(page.id === "roster-moves" && inSeason());
-    const groupOf = (page) => !page || isStep(page) ? null : page.id === "roster-moves" ? "team" : page.group;
+    // In season the roster-moves screen is not a page of its own: it is the Players table's Two-way view.
+    const groupOf = (page) => !page || isStep(page) || page.id === "roster-moves" ? null : page.group;
     const groupPages = (group) => visiblePages().filter(page => groupOf(page) === group);
     const groupLabel = (group) => GROUPS.find(([id]) => id === group)?.[1] || "";
     const stepPages = () => visiblePages().filter(isStep);
+    // Old page names that are now views of the Players table (to-do links, Home's blocks, windows other code opens).
+    const playersViewFor = (id) => ["minutes", "roster", "stats", "contracts"].includes(id) ? id
+      : id === "roster-moves" && inSeason() ? "twoway" : null;
 
     // ---- The sidebar: the old top bar turned on its side (its buttons keep their wiring).
     const header = dashboard.querySelector(".season-command-header");
@@ -477,7 +479,7 @@
       if (!progress()) { progressEl.hidden = true; return; }
       // The year strip runs across the top of the page (user, 2026-11-26), not in the sidebar.
       shell.querySelector(".pages-year").innerHTML = progress().yearMarkup();
-      progressEl.querySelector(".progress-rail").innerHTML = progress().listMarkup((pageId) => pageEls.has(pageId));
+      progressEl.querySelector(".progress-rail").innerHTML = progress().listMarkup((pageId) => pageEls.has(playersViewFor(pageId) ? "players" : pageId));
     }
 
     const firstSlot = (id) => {
@@ -665,6 +667,7 @@
       stage.append(frame);
       paint(id);
       shell.classList.add("is-detail");
+      titleEl.closest(".pages-head")?.classList.remove("is-home");   // Home hides its title; a player's name shows
       renderDetailHead(frame);
       detailWatch.disconnect();
       detailWatch.observe(frame, {childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"]});
@@ -794,7 +797,7 @@
       const items = group ? groupPages(group) : [];
       tabsEl.hidden = items.length < 2;
       tabsEl.setAttribute("aria-label", `${groupLabel(group)} tabs`);
-      tabsEl.innerHTML = items.length < 2 ? "" : items.map(item => `<button type="button" role="tab" data-pages-go="${item.id}" aria-selected="${item.id === page.id}"><span class="pages-tab-text" data-text="${esc(pageLabel(item))}">${esc(pageLabel(item))}</span>${item.id === "trades" && offerCount ? ` <em class="pages-nav-badge">${offerCount}</em>` : ""}</button>`).join("");
+      tabsEl.innerHTML = items.length < 2 ? "" : items.map(item => `<button type="button" role="tab" data-pages-go="${item.id}" aria-selected="${item.id === page.id}"><span class="pages-tab-text" data-text="${esc(pageLabel(item))}">${esc(pageLabel(item))}</span></button>`).join("");
     }
 
     // The page the sidebar marks: an open slideshow counts as its page (it can open by itself at the start of a season).
@@ -809,7 +812,6 @@
     }
 
     function badgeFor(page) {
-      if (page.id === "trades" && offerCount) return `<em class="pages-nav-badge" title="${offerCount} incoming offer${offerCount === 1 ? "" : "s"}">${offerCount}</em>`;
       const required = layoutIds(pageLayout(page)).some(id => node(id)?.required && available(id));
       if (required) return `<em class="pages-nav-badge is-alert" title="A decision is required">!</em>`;
       return "";
@@ -828,17 +830,36 @@
         controlsEl.innerHTML = `<button type="button" class="pages-control" data-pages-leaders>League Leaders</button>`;
       }
       if (lockNote && page?.controls !== "trades") controlsEl.insertAdjacentHTML("afterbegin", lockNote);
+      if (page?.id === "players" && globalThis.PlayersTable) {
+        const shown = globalThis.PlayersTable.current();
+        controlsEl.insertAdjacentHTML("beforeend", `<div class="pages-views" role="group" aria-label="Player table">${globalThis.PlayersTable.views().map(view => `<button type="button" class="pages-control" data-players-view-go="${view.id}" aria-pressed="${view.id === shown}">${esc(view.label)}</button>`).join("")}</div>`);
+      }
       // Opening Roster returns to Set The Roster when opened from that checklist; other steps return Home.
       const back = page?.id === "roster-moves" && rosterReturn.get(saveKey) === "set-roster" && pageEls.has("set-roster") ? "set-roster" : "home";
       if (page && isStep(page) && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="${back}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${back === "set-roster" ? "Set The Roster" : "Home"}</button>`);
       if (page?.controls === "trades") {
         // Closed: the buttons that open the trade room are not shown at all (user, 2026-11-27).
         const disabled = "";
-        controlsEl.innerHTML = tradingClosed || options.toolbarActions?.tradeDisabled ? lockNote : `<button type="button" class="pages-control" data-pages-trade="finder"${disabled}>Trade Finder</button><button type="button" class="pages-control" data-pages-trade="builder"${disabled}>Trade Builder</button><button type="button" class="pages-control" data-pages-trade="offers"${disabled}>Incoming Offers${offerCount ? ` <em class="pages-nav-badge">${offerCount}</em>` : ""}</button><button type="button" class="pages-control" data-pages-trade="market"${disabled}>Trade Market</button>`;
+        controlsEl.innerHTML = tradingClosed || options.toolbarActions?.tradeDisabled ? lockNote : `<button type="button" class="pages-control" data-pages-trade="finder"${disabled}>Trade Finder</button><button type="button" class="pages-control" data-pages-trade="builder"${disabled}>Trade Builder</button><button type="button" class="pages-control" data-pages-trade="market"${disabled}>Trade Market</button>`;
       }
     }
 
+    // Moving between the tabs at the top slides the new screen in from the side its tab is on.
+    function slideIn(el, from, to) {
+      const group = groupOf(PAGES.find(item => item.id === to));
+      if (!el?.animate || !group || from === to || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      const order = groupPages(group).map(item => item.id);
+      if (!order.includes(from)) return;
+      const side = order.indexOf(to) > order.indexOf(from) ? 1 : -1;
+      el.animate([{transform: `translateX(${side * 45}%)`, opacity: 0}, {transform: "translateX(0)", opacity: 1}], {duration: 320, easing: "cubic-bezier(.22,.8,.28,1)"});
+    }
+
     function showPage(pageId, {focus = false, fromNav = false, keepSlideshow = false} = {}) {
+      const view = playersViewFor(pageId);
+      if (view) {
+        globalThis.PlayersTable?.choose(view);
+        pageId = "players";
+      }
       const page = PAGES.find(item => item.id === pageId);
       if (page?.slideshow) {
         openSlideshow(page);
@@ -860,6 +881,10 @@
       titleEl.closest(".pages-head")?.classList.toggle("is-home", group === "home");
       renderTabs(page);
       renderControls(page);
+      if (pageId === "players") {
+        globalThis.PlayersTable?.choose(globalThis.PlayersTable.current());
+        if (options.phaseContext != null) globalThis.PlayersTable?.load();
+      }
       // Move the page's cards in (a card can sit on more than one page), in the form this page wants.
       const slots = slotsByPage.get(pageId) || [];
       for (const slot of slots) {
@@ -879,7 +904,7 @@
         shownCards.add(id);
       }
       renderNav();
-      if (fromNav) viewport.scrollTo?.(0, 0);
+      if (fromNav) { viewport.scrollTo?.(0, 0); slideIn(pageEls.get(pageId), previous, pageId); }
       if (focus) titleEl.focus?.({preventScroll: true});
       return true;
     }
@@ -903,10 +928,19 @@
       if (disposed) return;
       renderNav();
       const outlook = event.detail;
-      if (outlook?.completed && outlook.kind === "outlook" && outlook.season === appState()?.home?.save?.season) {
-        progressEl.querySelector(".progress-todo button.progress-job:not(:disabled, .is-done, .is-shut)")?.click();
-      }
+      // Leaving the preseason slideshow, however it is left, starts you on your first job (user, 2026-12-04).
+      const save = appState()?.home?.save;
+      const preseason = save?.phase === "preseason" && ["outlook", "welcome"].includes(outlook?.kind);
+      if (outlook?.season === save?.season && (preseason || (outlook?.completed && outlook.kind === "outlook"))) goFirstJob();
     };
+    // Your to-do page: Set The Roster in the preseason (its list holds the day's jobs), otherwise the top job's page.
+    function goFirstJob() {
+      const job = progressEl.querySelector(".progress-todo button.progress-job[data-pages-go]:not(:disabled, .is-done, .is-shut)");
+      const target = appState()?.home?.save?.phase === "preseason" && pageEls.has("set-roster") ? "set-roster" : job?.dataset.pagesGo;
+      if (!target || !showPage(target, {fromNav: true})) return false;
+      for (const el of shell.querySelectorAll("*")) if (el.scrollTop) el.scrollTop = 0;
+      return true;
+    }
     window.addEventListener("season-slideshow-closed", onSlideshowClosed);
 
     function pageFor(id, {expanded = false} = {}) {
@@ -918,6 +952,7 @@
     }
 
     function show(id, opts = {}) {
+      if (playersViewFor(id)) return showPage(id);
       const pageId = pageFor(id, opts);
       if (!pageId) return false;
       const changed = pageId !== currentPage;
@@ -946,10 +981,21 @@
     }
 
     // ---- Wiring.
+    function goBack() {
+      const id = detailStack.at(-1), frame = frames.get(id);
+      ctx.closeDetail?.(id);
+      globalThis.backFromPlayerPage?.(frame);
+    }
     const onClick = (event) => {
       if (event.target.closest("[data-pages-detail-back]")) {
         event.preventDefault();
-        ctx.closeDetail?.(detailStack.at(-1));
+        goBack();
+        return;
+      }
+      const playersView = event.target.closest("[data-players-view-go]");
+      if (playersView) {
+        event.preventDefault();
+        globalThis.PlayersTable?.choose(playersView.dataset.playersViewGo);
         return;
       }
       const cardTab = event.target.closest("[data-pages-card-page]");
@@ -978,8 +1024,7 @@
       const trade = event.target.closest("[data-pages-trade]");
       if (trade && !trade.disabled) {
         const action = trade.dataset.pagesTrade;
-        if (action === "offers" && typeof openTradeOffersModal === "function") openTradeOffersModal();
-        else if (action === "market" && typeof openTradeMarketBoard === "function") openTradeMarketBoard();
+        if (action === "market" && typeof openTradeMarketBoard === "function") openTradeMarketBoard();
         else options.onTradeMenuAction?.(action);
       }
     };
@@ -999,7 +1044,7 @@
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (document.querySelector("#modalRoot [role=dialog]") || window.SeasonSlideshow?.isOpen?.()) return;
       if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
-      if (event.key === "Escape" && currentPage === DETAIL) { event.preventDefault(); ctx.closeDetail?.(detailStack.at(-1)); return; }
+      if (event.key === "Escape" && currentPage === DETAIL) { event.preventDefault(); goBack(); return; }
       // [ and ] step through the pages in sidebar order.
       if (event.key !== "[" && event.key !== "]") return;
       const pages = visiblePages().filter(page => !page.slideshow);
@@ -1064,8 +1109,7 @@
       showPage,
       isShown: (id) => (currentPage === DETAIL && detailStack.at(-1) === id) || Boolean(currentPage && slotOn(currentPage, id)) || (id === "league-wire" && foot.classList.contains("has-ticker")),
       fitContent: (id) => { if (currentPage && slotOn(currentPage, id)) layoutPage(); },
-      updateOfferCount(count) {
-        offerCount = count;
+      updateOfferCount() {   // waiting offers are counted in the To Do list only (user, 2026-12-05)
         renderProgress();   // the to-do list's "N waiting" line (it lagged after a trade talk was answered)
         renderNav();
         const page = PAGES.find(item => item.id === currentPage);
@@ -1083,7 +1127,8 @@
         // A player page open before a refresh (or restored with the save) opens again over its page.
         const open = [...nodes.keys()].filter(id => id.startsWith("player-card-") && layout[id]?.visible && !node(id).card.classList.contains("clipboard-player-card--coach"));
         const remembered = (openDetails.get(saveKey) || []).filter(id => open.includes(id));
-        showPage(landingPage());
+        // A new save's Welcome is only left by finishing or skipping it, so a redraw behind it never closes it.
+        showPage(landingPage(), {keepSlideshow: document.body.classList.contains("welcome-locked")});
         for (const id of [...open.filter(id => !remembered.includes(id)), ...remembered]) showDetail(id);
       },
       dispose() {
@@ -1101,6 +1146,7 @@
         window.removeEventListener("season-slideshow-closed", onSlideshowClosed);
       },
       current: () => currentPage,
+      goFirstJob,
     };
     attached = api;
     return api;
@@ -1115,6 +1161,8 @@
   // Open a tab by its id (the to-do list's jobs, scripts).
   const go = (pageId) => Boolean(attached?.showPage(pageId));
 
-  window.CardPages = Object.freeze({enabled, setMode, attach, landHome, go, PAGES, GROUPS, PAGE_CARD_IDS});
+  const goFirstJob = () => Boolean(attached?.goFirstJob());
+
+  window.CardPages = Object.freeze({enabled, setMode, attach, landHome, go, goFirstJob, PAGES, GROUPS, PAGE_CARD_IDS});
   enabled();
 })();

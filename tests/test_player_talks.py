@@ -46,7 +46,7 @@ class PlayerTalkTests(unittest.TestCase):
     def test_the_room_offers_role_answers_with_a_fair_read(self):
         room = self.room()
         self.assertEqual([o["key"] for o in room["options"]], ["promise_minutes", "promise_start", "earn_it"])
-        self.assertEqual(room["thread"][-1]["text"], "I'm playing 12 minutes a game. At my level I should be closer to 30.")
+        self.assertEqual(room["thread"][-1]["text"], "I'm playing 12 minutes a game. A player as good as me should be closer to 30.")
         self.assertTrue(room["fair"]["fair"])
         minutes = room["options"][0]["minutes"]
         self.assertEqual((minutes["min"], minutes["max"], minutes["value"]), (10, 36, 30))

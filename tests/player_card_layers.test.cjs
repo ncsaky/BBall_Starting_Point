@@ -134,9 +134,9 @@ test('header buttons (Back to Trade Builder, Call team) get their own line under
   assert.match(css, /\.player-page-identity > \.player-page-return,\n[^{]*\.player-page-identity > \.tt-call-open \{ grid-column: 1 \/ -1 !important; grid-row: 3 !important;/);
 });
 
-test('the To do list has no Minutes row; Minutes is a Home tab only', () => {
+test('the To do list has no Minutes row; Minutes is on Home only', () => {
   const progress = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/progress.js'), 'utf8');
   assert.ok(!/add\([^)]*"Minutes"/.test(progress));
   const pages = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/card-pages.js'), 'utf8');
-  assert.match(pages, /\{id: "minutes", group: "home", label: "Minutes"/);
+  assert.match(pages, /\{id: "players", group: "home", label: "Players"/);
 });

@@ -44,7 +44,7 @@ const GAME_TUTORIAL_STEPS = [
     title: "Read the season",
     card: "week",
     target: ['[data-board-window="week"] .card-board-titlebar', ".season-week-panel", "[data-card-board-tools]"],
-    body: "The calendar keeps played games and upcoming dates together; open a game for its result and box score. The opponent window adds form, ratings and availability so you can put each matchup in context.",
+    body: "The calendar keeps played games and upcoming dates together; open a game for its result and box score.",
   },
   {
     title: "Compare efficiency",
@@ -76,9 +76,9 @@ const PAGE_SECTION_TIPS = {
   signals: "Game results and box scores come from the players on the floor and the minutes they get, shaped by lineup fit, fatigue, injuries and coaching. Overall rating is only one input: role fit and deployment matter too. The box score reflects those interactions rather than simply repeating player ratings.",
   development: "Fatigue and injuries affect who is ready to play, so balance workload with recovery. Player Development separates season growth/regression from the latest month. Treat those trends as a trajectory to manage, not a guaranteed outcome.",
   staff: "Coaching Staff sits beside Player Development: review coaches, roles, grades and payroll, and hire from the available staff below. Coaching is part of your team context, alongside the players and their deployment.",
-  week: "The calendar keeps played games and upcoming dates together; open a game for its result and box score. Next Opponent adds form, ratings and availability so you can put each matchup in context. Schedule shows the whole month.",
+  week: "The calendar keeps played games and upcoming dates together; open a game for its result and box score. Schedule shows the whole month.",
   efficiency: "Weekly Efficiency compares your offense and defense with the league average, then shows the net difference. Use it to diagnose where the team is gaining or giving up ground beyond the win-loss record.",
-  "league-block": "The Trades page holds the league's trading block, your own block and what teams want; its buttons open the trade finder, builder, incoming offers and the market. The finder suggests packages to evaluate; it does not execute them.",
+  "league-block": "The Trades page holds the league's trading block, your own block and what teams want; its buttons open the trade finder, builder and the market; offers waiting for you are in To Do on the left. The finder suggests packages to evaluate; it does not execute them.",
 };
 
 function firstRunLayout() { return Boolean(globalThis.CardPages?.enabled?.() && globalThis.GameProgress); }
@@ -89,7 +89,8 @@ function startGameTutorial(force = false) {
   if (!state.currentSave || state.view !== "dashboard" || (!force && guideRead().tour)) return;
   clearTimeout(state.tutorialStartTimer);
   state.tutorialReturnFocus = document.activeElement;
-  state.tutorial = { index: 0 };
+  // The Quick tour opens on a welcome in the middle of the screen (step -1), before it points at anything.
+  state.tutorial = { index: firstRunLayout() ? -1 : 0 };
   document.getElementById("app").inert = true;
   renderGameTutorial();
 }
@@ -104,6 +105,8 @@ function finishGameTutorial() {
   els.gameTutorial.innerHTML = "";
   const returnFocus = state.tutorialReturnFocus;
   state.tutorialReturnFocus = null;
+  // The tour hands you to your first job (user, 2026-12-04); with none waiting, to Home.
+  if (firstRunLayout() && !window.CardPages.goFirstJob?.()) window.CardPages.landHome?.();
   if (returnFocus?.isConnected && !returnFocus.disabled) returnFocus.focus({ preventScroll: true });
   else document.querySelector("[data-window-switcher-open]")?.focus({ preventScroll: true });
 }
@@ -183,37 +186,84 @@ function resolveGameTutorialTarget(step) {
 function renderGameTutorial() {
   if (!state.tutorial) return;
   const index = state.tutorial.index;
+  if (index < 0) return renderTutorialWelcome();
   const step = tutorialSteps()[index];
   const last = index === tutorialSteps().length - 1;
   window.CardBoard?.previewTutorialWindow(step.card);
-  els.gameTutorial.hidden = false;
-  els.gameTutorial.innerHTML = `
+  if (step.page) window.CardPages?.go?.(step.page);
+  const root = els.gameTutorial;
+  root.hidden = false;
+  const counter = `${String(index + 1).padStart(2, "0")} / ${String(tutorialSteps().length).padStart(2, "0")}`;
+  const content = `<h2 id="gameTutorialTitle">${escapeHtml(step.title)}</h2>
+        <p id="gameTutorialCopy">${escapeHtml(step.body)}</p>`;
+  // The pieces stay from step to step, so the highlight and the card can travel to the next thing.
+  const arriving = !root.querySelector(".game-tutorial-spotlight");
+  if (arriving) root.innerHTML = `
     <div class="game-tutorial-shade game-tutorial-shade--top" aria-hidden="true"></div>
     <div class="game-tutorial-shade game-tutorial-shade--left" aria-hidden="true"></div>
     <div class="game-tutorial-shade game-tutorial-shade--right" aria-hidden="true"></div>
     <div class="game-tutorial-shade game-tutorial-shade--bottom" aria-hidden="true"></div>
     <div class="game-tutorial-spotlight" aria-hidden="true"></div>
     <article class="game-tutorial-card" role="dialog" aria-modal="true" aria-labelledby="gameTutorialTitle" aria-describedby="gameTutorialCopy" tabindex="-1">
-      <header class="game-tutorial-titlebar"><span>${firstRunLayout() ? "QUICK TOUR" : "FRANCHISE FIELD GUIDE"}</span><span>${String(index + 1).padStart(2, "0")} / ${String(tutorialSteps().length).padStart(2, "0")}</span></header>
+      <header class="game-tutorial-titlebar"><span>${firstRunLayout() ? "QUICK TOUR" : "FRANCHISE FIELD GUIDE"}</span><span data-tutorial-counter>${counter}</span></header>
       <div class="game-tutorial-content" aria-live="polite">
-        <h2 id="gameTutorialTitle">${escapeHtml(step.title)}</h2>
-        <p id="gameTutorialCopy">${escapeHtml(step.body)}</p>
+        ${content}
       </div>
       <footer class="game-tutorial-actions">
         <button type="button" class="game-tutorial-skip" data-tutorial-action="skip">${firstRunLayout() ? "Skip" : "Skip tutorial"}</button>
         <div class="game-tutorial-arrows">
-          <button type="button" class="game-tutorial-arrow" data-tutorial-action="previous" ${index === 0 ? "disabled" : ""}>Back</button>
-          <button type="button" class="game-tutorial-arrow is-next" data-tutorial-action="next">${last ? "Done" : "Next"}</button>
+          <button type="button" class="game-tutorial-arrow" data-tutorial-action="previous">Back</button>
+          <button type="button" class="game-tutorial-arrow is-next" data-tutorial-action="next">Next</button>
         </div>
       </footer>
     </article>`;
+  else {
+    root.querySelector("[data-tutorial-counter]").textContent = counter;
+    root.querySelector(".game-tutorial-content").innerHTML = content;
+  }
+  root.querySelector('[data-tutorial-action="previous"]').disabled = index === 0;
+  root.querySelector('[data-tutorial-action="next"]').textContent = last ? "Done" : "Next";
+  if (arriving) openTutorialSpotlight(root);
   const target = resolveGameTutorialTarget(step);
   target?.scrollIntoView({ block: "nearest", inline: "nearest" });
   requestAnimationFrame(() => {
     if (!state.tutorial) return;
+    glideGameTutorial(root);
     positionGameTutorial(target);
     els.gameTutorial.querySelector('[data-tutorial-action="next"]')?.focus({ preventScroll: true });
   });
+}
+
+// The first highlight closes in from the whole screen, and the card leaves from the middle.
+function openTutorialSpotlight(root) {
+  Object.assign(root.querySelector(".game-tutorial-spotlight").style, { left: "0px", top: "0px", width: `${window.innerWidth}px`, height: `${window.innerHeight}px` });
+  Object.assign(root.querySelector(".game-tutorial-card").style, { left: `${Math.max(12, window.innerWidth / 2 - 220)}px`, top: `${Math.max(12, window.innerHeight / 2 - 120)}px` });
+  root.getBoundingClientRect();   // settle there before the move begins
+}
+
+// Movement is switched on only for a change of step; a resized window is followed at once.
+let tutorialGlideTimer = null;
+function glideGameTutorial(root) {
+  root.classList.add("is-gliding");
+  clearTimeout(tutorialGlideTimer);
+  tutorialGlideTimer = setTimeout(() => root.classList.remove("is-gliding"), 600);
+}
+
+function renderTutorialWelcome() {
+  els.gameTutorial.hidden = false;
+  els.gameTutorial.innerHTML = `
+    <div class="game-tutorial-shade game-tutorial-shade--full" aria-hidden="true"></div>
+    <article class="game-tutorial-card is-welcome" role="dialog" aria-modal="true" aria-labelledby="gameTutorialTitle" aria-describedby="gameTutorialCopy" tabindex="-1">
+      <div class="game-tutorial-content">
+        <h2 id="gameTutorialTitle">Welcome to your front office</h2>
+        <p id="gameTutorialCopy">A quick tour shows you where everything is. You can replay it any time from Settings.</p>
+      </div>
+      <footer class="game-tutorial-actions">
+        <button type="button" class="game-tutorial-skip" data-tutorial-action="skip">Skip</button>
+        <button type="button" class="game-tutorial-arrow is-next" data-tutorial-action="next">Start tour</button>
+      </footer>
+    </article>`;
+  requestAnimationFrame(() => els.gameTutorial.querySelector('[data-tutorial-action="next"]')?.focus({ preventScroll: true }));
 }
 
 function positionGameTutorial(target) {
@@ -257,7 +307,7 @@ function positionGameTutorial(target) {
 }
 
 function repositionGameTutorial() {
-  if (!state.tutorial) return;
+  if (!state.tutorial || state.tutorial.index < 0) return;   // the welcome is centred by its style
   const target = resolveGameTutorialTarget(tutorialSteps()[state.tutorial.index]);
   positionGameTutorial(target);
 }

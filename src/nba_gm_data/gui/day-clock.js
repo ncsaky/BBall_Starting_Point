@@ -10,7 +10,8 @@
   const DAY_START = 8 * 60;
   const DAY_END = 24 * 60;
   const PLAYOFF_TIP = 20 * 60;
-  const GAME_PHASES = ["preseason", "regular_season", "play_in", "playoffs"];
+  // The preseason (a new career before "Start the season") shows only the date: nothing runs until the user starts it.
+  const GAME_PHASES = ["regular_season", "play_in", "playoffs"];
   const POSTSEASON = ["play_in", "playoffs"];
   const DAY_CHOICES = [[60, "1"], [120, "2"], [240, "4"], [480, "8"]];
 
@@ -78,7 +79,7 @@
   const TALK_MODALS = new Set(["tradeRoom", "tradeOffers", "contractExtension", "extension", "playerTalk", "signing", "freeAgent", "accepted", "declined"]);
   const TALK_HOSTS = "[data-ct-host], [data-op-host], .tt-thread, .tt-moves, .trade-room, .trade-workspace";
   const dc = {minute: DAY_START, date: "", save: "", fired: -1, lastTs: 0, call: null, userPaused: false, held: "", heldDate: "",
-              pendingRender: false, results: {}, timer: null, el: null, shown: ""};
+              pendingRender: false, results: {}, timer: null, el: null, shown: "", sim: null};
   const S = () => (typeof state !== "undefined" ? state : null);
   const settings = () => S()?.home?.game_settings || {};
   // In the postseason the running day is the next one with games (the save's date doesn't move one day at a time there).
@@ -155,13 +156,11 @@
     return (data?.games || []).find((g) => g.home_team_id === id || g.away_team_id === id) || null;
   }
   const abbrev = (id) => (S()?.teams || []).find((t) => t.id === id || t.team_id === id)?.abbrev || String(id || "").replace("team_", "").toUpperCase();
-  function gameMarkup() {
-    const game = userGame();
+  function gameMarkup(game = userGame(), result = game && dc.results[game.game_id]) {
     if (!game) return "";
     const user = S()?.home?.save?.user_team?.id || S()?.home?.save?.user_team;
     const home = game.home_team_id === user, other = abbrev(home ? game.away_team_id : game.home_team_id);
     const logo = typeof globalThis.teamLogoSrc === "function" ? globalThis.teamLogoSrc(other) : "";
-    const result = dc.results[game.game_id];
     const tail = result ? `<b class="${result.won ? "is-win" : "is-loss"}">${result.won ? "W" : "L"} ${result.text}</b>` : `<b>${formatTime(game.tip_off)}</b>`;
     return `<span class="dc-game">${logo ? `<img src="${logo}" alt="" />` : ""}<span>${home ? "vs" : "at"} ${other}</span>${tail}</span>`;
   }
@@ -188,9 +187,67 @@
     return dc.el;
   }
 
+  // A sim (app-sim.js) drives the same row: the date rolls forward and your latest score takes the game's place.
+  // The day bar stands where it was until the sim ends; the time of day and the button step out.
+  const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  function roll(node) {
+    if (!reducedMotion()) node.animate?.([{opacity: 0, transform: "translateY(7px)"}, {opacity: 1, transform: "none"}], {duration: 220, easing: "ease-out"});
+  }
+  function simStart() {
+    const save = S()?.home?.save;
+    if (!save) return;
+    const game = userGame();
+    // From the day the clock was showing: the save's own date is the last finished day, and the date must not step back.
+    dc.sim = {date: String(clockData()?.date || save.current_date || "").slice(0, 10), game: game ? gameMarkup(game) : ""};
+    dc.shown = "";
+    paint();
+  }
+  function simDay(event) {
+    if (!dc.sim || !event?.date) return;
+    const day = String(event.date).slice(0, 10);
+    if (day > dc.sim.date) dc.sim.date = day;
+    const game = event.game, user = S()?.home?.save?.user_team?.id || S()?.home?.save?.user_team;
+    if (game && [game.home_team_id, game.away_team_id].includes(user)) {
+      noteGame(event);
+      dc.sim.game = gameMarkup(game, dc.results[game.game_id]);
+    }
+    paint();
+  }
+  function simEnd() {
+    if (!dc.sim) return;
+    dc.sim = null;
+    dc.shown = "";
+    dc.game = null;
+    paint();
+  }
+  function paintSim() {
+    const date = formatDay(dc.sim.date);
+    const key = ["sim", date, dc.sim.game].join("|");
+    if (key === dc.shown && dc.el?.isConnected) return;
+    dc.shown = key;
+    const el = ensureEl();
+    el.dataset.state = "sim";
+    const day = el.querySelector(".dc-day"), slot = el.querySelector(".dc-game-slot");
+    if (day.textContent !== date) { day.textContent = date; roll(day); }
+    if (dc.game !== dc.sim.game) {
+      dc.game = dc.sim.game;
+      slot.innerHTML = dc.sim.game;
+      if (slot.firstElementChild) roll(slot.firstElementChild);
+    }
+  }
+
+  // The day the page is on, for the schedule's "Today": the running day while the clock is on (the save's own date is
+  // the last finished day).
+  function today() {
+    const saved = String(S()?.home?.save?.current_date || "").slice(0, 10);
+    if (!isOn() || !runsClock(clockPhase()) || ["deadline", "options"].includes(dc.held)) return saved;
+    return String(clockData()?.date || saved).slice(0, 10);
+  }
+
   function paint() {
     const st = S();
     if (!st?.currentSave || !isOn() || !clockData() || document.body.dataset.view === "startup") { dc.el?.remove(); dc.el = null; dc.shown = ""; return; }
+    if (dc.sim) return paintSim();
     const running = runsClock(clockPhase());
     const reason = holdReason(facts());
     // Stopped for a deadline, the day being decided is still the deadline's own.
@@ -391,7 +448,7 @@
   document.addEventListener("visibilitychange", () => { dc.lastTs = performance.now(); });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount, {once: true}); else mount();
 
-  globalThis.DayClock = Object.freeze({...pure, mount, refresh, noteGame, settingsRows, wireSettings, toggle,
-    busy: () => Boolean(dc.call), whenIdle: async () => { while (dc.call) await dc.call.catch(() => {}); },
+  globalThis.DayClock = Object.freeze({...pure, mount, refresh, noteGame, simStart, simDay, simEnd, settingsRows, wireSettings, toggle,
+    today, busy: () => Boolean(dc.call), whenIdle: async () => { while (dc.call) await dc.call.catch(() => {}); },
     hold: (reason) => { dc.held = reason || "stop"; dc.heldDate = dc.date; paint(); }, _state: dc});
 })();

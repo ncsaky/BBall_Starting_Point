@@ -26,11 +26,11 @@ function context(extra = {}) {
     tradeLegalityBadge: () => '', tradeLegalityIssues: () => '', frontOfficeReadMarkup: () => '<div class="front-office-read"></div>',
     playerHeadshotMarkup: asset => asset.headshot_url ? `<img src="${asset.headshot_url}">` : '',
     playerNameWithInjuryMarkup: (asset, name) => escape(name), shortSeasonLabel: value => value,
-    playerRoleChip: role => `<span class="role-chip">${role}</span>`, performanceBarColor: () => '#3978d4', TRADE_VALUE_SCALE: 120,
+    playerRoleChip: role => `<span class="role-chip">${role}</span>`, performanceBarColor: () => '#3978d4', TRADE_VALUE_SCALE: 600, TRADE_VALUE_TOP: 900,
     ...extra,
   };
   vm.createContext(ctx);
-  vm.runInContext(['tradeSalaryFlow', 'tradeReadout', 'tradeCounterOffer', 'tradeAssetContract', 'tradePickText', 'tradeRatingColor', 'tradeValueColor', 'tradeValueBar', 'tradeDealTile'].map(extract).join('\n'), ctx);
+  vm.runInContext(['tradeSalaryFlow', 'tradeReadout', 'tradeCounterOffer', 'tradeAssetContract', 'tradePickText', 'tradeRatingColor', 'tradeValueColor', 'tradeValueFraction', 'tradeValueBar', 'tradeDealTile'].map(extract).join('\n'), ctx);
   return ctx;
 }
 
@@ -85,10 +85,10 @@ test('a deal tile shows face, name, position and age, value as a bar, coloured O
     primary_off_role: 'Rollman', primary_def_role: 'Rim Protector', overall: 83.1, trade_value: 67.2,
     salary_by_year: {'2026-27': 23.1, '2027-28': 23.1, '2028-29': 23.1}}, {removeSide: 'from', fresh: true});
   // Taste deck round 3: value as its number with the bar beside it; roles as their own field; OVR as a whole number.
-  for (const piece of ['/h.png', 'Isaiah Hartenstein', 'C · 28', 'class="tr-tile-roles"', '>Rollman<', '>Rim Protector<', '$23.1M × 3', '<strong>67.2</strong>', 'data-remove-side="from"', 'is-new'])
+  for (const piece of ['/h.png', 'Isaiah Hartenstein', 'C · 28', 'class="tr-tile-roles"', '>Rollman<', '>Rim Protector<', '$23.1M\u00a0×\u00a03', '<strong>67.2</strong>', 'data-remove-side="from"', 'is-new'])
     assert.ok(html.includes(piece), piece);
   assert.match(html, /<b style="color:#[0-9a-f]{6}">83<\/b>/);
-  assert.match(html, /class="tr-tile-value"[^>]*><strong>67\.2<\/strong><i><b style="width:56\.0%/);
+  assert.match(html, /class="tr-tile-value"[^>]*><strong>67\.2<\/strong><i><b style="width:31\.2%/);
   const pick = ctx.tradeDealTile({kind: 'pick', id: 'k', season: '2027', round: 1, original_team_abbrev: 'NOP', protection_summary: 'top-4 protected',
     label: '2027 R1 NOP (owned by ATL); top-4 protected; NOP keeps this pick if it lands in the protected range; ATL instead receives 2028 R1 NOP', trade_value: 92});
   // Round 6: the terms as a field and the full wording behind a Details drop-down (not a hover title).

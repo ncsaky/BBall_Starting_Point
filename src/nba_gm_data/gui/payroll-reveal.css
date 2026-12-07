@@ -1,0 +1,20 @@
+/* The Team profile payroll chart's entrance (payroll-reveal.js). The names lie over the chart, which stays centred
+   above its figures. */
+.season-slideshow .ss-panel-payroll .ss-payroll { position: relative; }
+
+.ss-payroll .pr-layer { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 6; }
+.ss-payroll .pr-tag { fill: rgba(8, 14, 22, .86); stroke: rgba(255, 255, 255, .7); stroke-width: 1; }
+.ss-payroll .pr-name { fill: var(--gm-ink); font-size: var(--gm-size-small); font-weight: var(--gm-weight-semibold); }
+.ss-payroll .pr-link { fill: none; stroke: #fff; stroke-width: 1.6; }
+.ss-payroll .salary-segment.pr-on { position: relative; }
+.ss-payroll .salary-segment.pr-on::after { content: ""; position: absolute; inset: -1px 0 0; border: 1px solid rgba(255, 255, 255, .9); pointer-events: none; }
+.ss-payroll .pr-face-back { fill: rgba(8, 14, 22, .8); stroke: #fff; stroke-width: 1; }
+.ss-payroll .pr-label { transform-box: fill-box; transform-origin: center; }
+
+.ss-payroll.is-animated .salary-segment { transform-origin: bottom; animation-name: pr-fill; animation-timing-function: linear; animation-fill-mode: both; }
+.ss-payroll.is-animated .pr-link { stroke-dasharray: 1; animation: rs-draw var(--gm-motion-data) var(--gm-ease) both; }
+.ss-payroll.is-animated .pr-label { animation: rs-pop var(--gm-motion-move) var(--gm-ease) both; }
+.ss-payroll.is-animated .salary-segment.pr-on::after { animation: pr-show var(--gm-motion-move) var(--gm-ease) var(--pr-delay) both; }
+@keyframes pr-fill { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes pr-show { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ss-payroll.is-animated :is(.salary-segment, .pr-link, .pr-label), .ss-payroll.is-animated .salary-segment.pr-on::after { animation: none; } }

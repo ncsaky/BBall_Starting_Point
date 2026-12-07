@@ -1,0 +1,74 @@
+/* players-table.css: Home > Players, one table with views (players-table.js). The first six columns are the same in
+   every view; the rest depend on the panel's data-players-view. */
+html body #app#app .season-minutes-panel[data-players-view="minutes"] [data-view]:not([data-view="minutes"]),
+html body #app#app .season-minutes-panel[data-players-view="roster"] [data-view]:not([data-view="roster"]),
+html body #app#app .season-minutes-panel[data-players-view="stats"] [data-view]:not([data-view="stats"]),
+html body #app#app .season-minutes-panel[data-players-view="contracts"] [data-view]:not([data-view="contracts"]),
+html body #app#app .season-minutes-panel[data-players-view="twoway"] [data-view]:not([data-view="twoway"]) { display: none !important; }
+/* The minutes tools keep their space in the other views, so the rows don't move. */
+.season-minutes-panel:not([data-players-view="minutes"]) .season-minutes-tools { visibility: hidden; }
+
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel[data-players-view="roster"] :is(.season-minutes-head, .season-minute-row) {
+  grid-template-columns: 238px 44px 48px 56px 102px 38px minmax(104px, 1.6fr) repeat(9, minmax(40px, 1fr)) !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel[data-players-view="stats"] :is(.season-minutes-head, .season-minute-row) {
+  grid-template-columns: 238px 44px 48px 56px 102px 38px repeat(8, minmax(44px, 1fr)) !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel[data-players-view="contracts"] :is(.season-minutes-head, .season-minute-row) {
+  grid-template-columns: 238px 44px 48px 56px 102px 38px repeat(4, minmax(56px, 1fr)) repeat(4, 80px) !important;
+}
+/* The salary years sit together at the right edge, their numbers lined up on the right. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .players-cell.is-year { justify-content: flex-end; padding-right: 8px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .season-minutes-head > .house-th[data-house-header^="pay"] { justify-content: flex-end; padding-right: 2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel[data-players-view="twoway"] :is(.season-minutes-head, .season-minute-row, .players-extra-row) {
+  grid-template-columns: 238px 44px 48px 56px 102px 38px minmax(92px, .8fr) minmax(80px, .6fr) minmax(104px, .8fr) minmax(236px, 1.4fr) !important;
+}
+
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .players-cell {
+  display: flex; justify-content: center; align-items: center; min-width: 0; color: var(--gm-ink);
+  font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font); font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.season-minutes-panel .players-cell .assets-rating-cell { display: inline-flex; align-items: baseline; gap: 3px; }
+/* Value: the number and its bar, as on the other value columns. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .players-cell .tr-tile-value { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 5px; width: 100%; max-width: 130px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .players-cell .tr-tile-value > strong { text-align: right; color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .players-cell .tr-tile-value > i { display: block; height: 8px; background: transparent; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .players-cell .tr-tile-value > i > b { display: block; height: 100%; border-radius: var(--gm-radius-pill); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .players-cell small { margin-left: 4px; color: var(--gm-ink-2); font-size: var(--gm-size-small); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .season-minute-row.is-releasing .season-minute-player-name { color: var(--gm-bad) !important; }
+.season-minutes-panel[data-players-view="twoway"] .players-choice-head { text-align: center; }
+
+/* Two-way view: the two-way players and open places under the standard players; the table scrolls if they don't fit. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-minutes-panel .season-minutes-table { grid-template-rows: var(--full-head) repeat(var(--roster-count, 15), var(--full-row)) !important; grid-auto-rows: var(--full-row); align-content: start; overflow-x: hidden !important; overflow-y: auto !important; scrollbar-width: thin; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .players-section {
+  display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; color: var(--gm-ink);
+  font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); border-bottom: 1.5px solid var(--gm-line-strong);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .players-extra-row {
+  display: grid; align-items: center; column-gap: 4px; padding: 0 var(--full-pad); border-bottom: 1px solid var(--gm-line-row);
+  color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .players-extra-row > button {
+  display: flex; align-items: center; gap: 6px; align-self: stretch; min-width: 0; min-height: 0; margin: 0; padding: 0; background: transparent; border: 0; box-shadow: none; text-align: left; cursor: pointer; color: var(--gm-ink);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .players-extra-row .player-headshot-frame { flex: 0 0 auto; align-self: flex-end; width: 32px; height: 32px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .players-extra-row .roster-player-headshot { width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+
+/* The strip under the table: the same height in every view. */
+.season-minutes-panel .players-foot { flex: 0 0 48px; height: 48px; display: flex; align-items: center; min-width: 0; }
+.season-minutes-panel .players-foot > * { flex: 1 1 auto; min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .players-foot .cutdown-foot { display: flex; align-items: center; gap: var(--gm-space-4); margin: 0; padding: 0 var(--gm-space-2); background: transparent; border: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage .season-minutes-panel .players-foot .asset-contract-key { display: flex; gap: var(--gm-space-5); }
+
+/* Front Office > Payroll is the chart alone: keep it in the middle. */
+html[data-layout="pages"] body #app#app [data-pages-page="payroll"] .pages-slot-body > .is-page-card { position: relative !important; left: 0 !important; margin: 0 auto !important; }
+
+/* Rest is blue, never the injury red: the zZ button, the planned-rest mark and that player's name. */
+html[data-layout="pages"] body.unified-terminal-ui #app#app .pages-stage.is-full .season-minute-rest { color: #7cc0ff !important; font-weight: var(--gm-weight-bold) !important; }
+html body.unified-terminal-ui :is(#app#app, #modalRoot#modalRoot) .season-injury-status.player-rest-status:not(.player-resting):not(.player-rest-kept),
+html body.unified-terminal-ui :is(#app#app, #modalRoot#modalRoot) .season-injury-status.player-rest-status:not(.player-resting):not(.player-rest-kept) > span { color: #7cc0ff !important; }
+html body.unified-terminal-ui #app#app .season-minute-name-line:has(.player-rest-status:not(.player-rest-kept)) > .season-minute-player-name { color: #7cc0ff !important; }
+
+/* Fatigue: five steps. */
+.season-fatigue > .fatigue-steps { display: grid; grid-template-columns: repeat(5, 13px); gap: 3px; height: 9px; }
+.season-fatigue > .fatigue-steps > b { display: block; border-radius: 2px; background: rgba(255, 255, 255, .14); }

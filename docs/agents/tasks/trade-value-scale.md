@@ -1,6 +1,6 @@
 # A steeper trade-value scale: stars worth far more than depth and picks (TRADE-VALUE-SCALE)
 
-Progress: 8/8 - merged 2026-12-06 (user: "Merge it when the full suite is clean"; full suite on the merged files: 3,574 tests and 86 browser test files, 0 failures)
+Progress: 8/8 - merged 2026-12-06 (user: "Merge it when the full suite is clean"; full suite on the merged files: 3,574 tests and 86 browser test files, 0 failures; 3,580 after the finder's closest-offers change, also merged)
 
 Owner: Claude side session (UI playtest worktree `BBall_codex_ui_playtest_1202`), started by the coordinator
 2026-12-06. Builds on TRADE-USER-FREEDOM-1205 (`trade_stars.py`, `trade_star_offers.py`), committed as 1fbce372 before the build
@@ -176,10 +176,11 @@ one seed the difference between five, six and eight is within what a single chan
 Sim time for the season: 13.6 minutes baseline, 14.4 minutes `run1`, 13.8 minutes `run2` (different Azure machines;
 not a controlled comparison, but no sign of a slowdown); 13.9 minutes `run3`; 14.6 `run4`; 14.0 `run5`.
 
-Tests: **the whole Python suite, slow tests included, passes on the final code: 3,576 tests, 0 failures**
-(2026-12-06, locally, `run_tests_parallel.py --all`, 31 minutes on two workers). Browser tests not run here (no GUI
+Tests: **the whole Python suite, slow tests included, passes on the final code: 3,580 tests, 0 failures**
+(2026-12-06, locally, `run_tests_parallel.py --all`, 31 minutes on two workers; run again after the finder's
+closest-offers change). Browser tests not run here (no GUI
 file changed; the coordinator's GitHub run of an earlier snapshot had 90 browser files, 0 failures). New:
-`tests/test_trade_value_scale.py` (20 tests). Updated for the new prices: `test_real_draftee_floor`,
+`tests/test_trade_value_scale.py` (24 tests). Updated for the new prices: `test_real_draftee_floor`,
 `test_star_returns`, `test_star_market_value`, `test_trade_package_search`, `test_trade_wants`, `test_foundation`
 (draft trade-up; in the finder test, the four-asset bound for a star's offers and the fixed -18 window), and the toy
 leagues of `test_multi_team_trades` and `test_trade_step4` (their two best players re-rated into the ordinary range

@@ -24,6 +24,13 @@
   // ---------- Career: one row a season, newest first, and the career line.
   const COUNTING = [["ppg", "PTS"], ["rpg", "REB"], ["apg", "AST"], ["spg", "STL"], ["bpg", "BLK"], ["topg", "TO"]];
   const SHOOTING = [["fg_pct", "FG%"], ["fg3_pct", "3P%"], ["ft_pct", "FT%"]];
+  // The Advanced view (user, 2026-12-05): rates the game works out from a season's totals, then the attempts behind them.
+  const ADVANCED = [["ts_pct", "TS%", "True shooting: points per shot, free throws counted"],
+    ["efg_pct", "eFG%", "Field goal percentage with a three counted as one and a half"],
+    ["fg3a_rate", "3PA rate", "Share of his shots that are threes"],
+    ["ft_rate", "FT rate", "Free throws per 100 shots"],
+    ["ast_to", "AST/TO", "Assists per turnover"],
+    ["fga_per_game", "FGA", "Shots per game"], ["fg3a_per_game", "3PA", "Threes tried per game"], ["fta_per_game", "FTA", "Free throws per game"]];
 
   const COLUMNS = [
     ["Season", row => String(row.season || "")],
@@ -33,6 +40,8 @@
     ...COUNTING.map(([, label], index) => [label, row => row.counting[index]]),
     ...SHOOTING.map(([, label], index) => [label, row => row.shooting[index]]),
   ];
+  const ADVANCED_COLUMNS = [...COLUMNS.slice(0, 4), ...ADVANCED.map(([, label, hint], index) => [label, row => row.advanced[index], hint])];
+  const columns = () => (view.mode === "advanced" ? ADVANCED_COLUMNS : COLUMNS);
   const DEFAULT_SORT = {column: 0, direction: "descending"};
 
   // A season's line for the chosen scope: his regular season, or that season's playoffs when he played in them.
@@ -50,13 +59,24 @@
     const shaped = rows.map((line) => ({
       season: line.season, teams: line.team_abbrevs || [], games: Number(line.games), mpg: Number(line.mpg || 0),
       counting: COUNTING.map(([key]) => value(line, key)), shooting: SHOOTING.map(([key]) => (line[key] == null ? null : Number(line[key]))),
+      advanced: ADVANCED.map(([key]) => (line[key] == null ? null : Number(line[key]))),
     }));
+    // A career's rates come from its attempts over all those games, not from averaging the seasons' rates.
+    const careerRates = () => {
+      const sum = (key) => rows.reduce((all, line) => all + Number(line.games) * Number(line[key] || 0), 0);
+      const points = sum("ppg"), fga = sum("fga_per_game"), threes = sum("fg3a_per_game"), fta = sum("fta_per_game"), turnovers = sum("topg");
+      const made = rows.reduce((all, line) => all + Number(line.games) * (Number(line.fga_per_game || 0) * Number(line.fg_pct || 0) / 100 + 0.5 * Number(line.fg3m_per_game || 0)), 0);
+      const games = rows.reduce((all, line) => all + Number(line.games), 0);
+      const share = (top, bottom, scale = 100) => (bottom ? top / bottom * scale : null);
+      return [share(points, 2 * (fga + 0.44 * fta)), share(made, fga), share(threes, fga), share(fta, fga), share(sum("apg"), turnovers, 1),
+        share(fga, games, 1), share(threes, games, 1), share(fta, games, 1)];
+    };
     // The career line weights each season by its games (minutes for the per-36 view); shooting needs the attempts
     // the payload does not carry for every split, so it is weighted by games as an approximation of the makes.
     const games = shaped.reduce((sum, row) => sum + row.games, 0);
     const minutes = shaped.reduce((sum, row) => sum + row.games * row.mpg, 0);
     const total = games ? {
-      season: "Career", teams: [], games, mpg: minutes / games, career: true,
+      season: "Career", teams: [], games, mpg: minutes / games, career: true, advanced: careerRates(),
       counting: COUNTING.map((_, index) => (mode === "per36"
         ? (minutes ? shaped.reduce((sum, row) => sum + row.counting[index] * row.games * row.mpg, 0) / minutes : 0)
         : shaped.reduce((sum, row) => sum + row.counting[index] * row.games, 0) / games)),
@@ -67,7 +87,9 @@
 
   function careerTable(career, sort = DEFAULT_SORT) {
     const {rows, total} = careerRows(career, view.scope, view.mode);
-    const getValue = COLUMNS[sort.column][1];
+    const shownColumns = columns();
+    if (!shownColumns[sort.column]) sort = DEFAULT_SORT;
+    const getValue = shownColumns[sort.column][1];
     const sign = sort.direction === "ascending" ? 1 : -1;
     rows.sort((a, b) => {
       const av = getValue(a), bv = getValue(b);
@@ -78,14 +100,16 @@
     const one = (value) => (value == null ? "–" : Number(value).toFixed(1));
     const line = (row) => `<tr class="${row.career ? "is-career" : ""}"><th scope="row">${esc(row.career ? "Career" : shortSeason(row.season))}</th>
       <td class="pp-team"${!row.career && row.teams.length > 1 ? ` aria-label="${esc(row.teams.join(", "))}"` : ""}>${row.career ? "" : row.teams.length > 1 ? row.teams.map(logo).join("") : `${logo(row.teams[0])}<span>${esc(row.teams[0] || "")}</span>`}</td>
-      <td>${row.games}</td><td>${one(row.mpg)}</td>${row.counting.map((value, index) => `<td class="${index === 0 ? "is-lead" : ""}">${one(value)}</td>`).join("")}${row.shooting.map((value) => `<td>${one(value)}</td>`).join("")}</tr>`;
+      <td>${row.games}</td><td>${one(row.mpg)}</td>${view.mode === "advanced"
+        ? row.advanced.map((value, index) => `<td class="${index === 0 ? "is-lead" : ""}">${one(value)}</td>`).join("")
+        : `${row.counting.map((value, index) => `<td class="${index === 0 ? "is-lead" : ""}">${one(value)}</td>`).join("")}${row.shooting.map((value) => `<td>${one(value)}</td>`).join("")}`}</tr>`;
     const body = rows.length
       ? rows.map(line).join("") + (total && rows.length > 1 ? line(total) : "")
-      : `<tr><td class="pp-none" colspan="${4 + COUNTING.length + SHOOTING.length}">${view.scope === "playoffs" ? "No playoff games yet." : "No games yet."}</td></tr>`;
-    const headers = COLUMNS.map(([label], index) => {
+      : `<tr><td class="pp-none" colspan="${shownColumns.length}">${view.scope === "playoffs" ? "No playoff games yet." : "No games yet."}</td></tr>`;
+    const headers = shownColumns.map(([label, , hint], index) => {
       const active = index === sort.column;
       const arrow = active ? `<span class="sort-tri" aria-hidden="true">${sign > 0 ? "▲" : "▼"}</span>` : "";
-      return `<th scope="col"${active ? ` aria-sort="${sort.direction}"` : ""}><button type="button" class="local-sort pp-career-sort" data-pp-sort="${index}" title="Sort by ${label}">${label}${arrow}</button></th>`;
+      return `<th scope="col"${active ? ` aria-sort="${sort.direction}"` : ""}><button type="button" class="local-sort pp-career-sort" data-pp-sort="${index}" title="${hint ? `${hint}. ` : ""}Sort by ${label}">${label}${arrow}</button></th>`;
     }).join("");
     return `<table class="pp-career-table" data-no-sort aria-label="Career statistics"><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table>`;
   }
@@ -95,22 +119,9 @@
     return `<section class="pp-career" data-pp-career="${esc(JSON.stringify(career || []))}">
       <header><h4>Career stats</h4>
         <div class="pp-tabs" role="tablist" aria-label="Games">${pick("scope", "regular", "Regular season", view.scope)}${pick("scope", "playoffs", "Playoffs", view.scope)}</div>
-        <div class="pp-tabs" role="tablist" aria-label="Numbers">${pick("mode", "game", "Per game", view.mode)}${pick("mode", "per36", "Per 36", view.mode)}</div>
+        <div class="pp-tabs" role="tablist" aria-label="Numbers">${pick("mode", "game", "Per game", view.mode)}${pick("mode", "per36", "Per 36", view.mode)}${pick("mode", "advanced", "Advanced", view.mode)}</div>
       </header>
       <div class="pp-career-scroll">${careerTable(career, sort)}</div></section>`;
-  }
-
-  // ---------- Contract: one row, a season a column.
-  function contractRow(detail) {
-    const seasons = (detail.salary_seasons || []).filter((row) => row && row.season);
-    const paid = seasons.filter((row) => row.salary_millions != null && Number.isFinite(Number(row.salary_millions)));
-    if (!paid.length) return `<section class="pp-contract"><h4>Contract</h4><p class="pp-none">No contract.</p></section>`;
-    const total = paid.reduce((sum, row) => sum + Number(row.salary_millions), 0);
-    const cells = seasons.slice(0, paid.length + 1).map((row) => {
-      const on = row.salary_millions != null && Number.isFinite(Number(row.salary_millions));
-      return `<div class="pp-contract-year${on ? "" : " is-free"}"><small>${esc(shortSeason(row.season))}</small><b>${on ? money(row.salary_millions) : "Free agent"}</b></div>`;
-    }).join("");
-    return `<section class="pp-contract"><h4>Contract</h4><div class="pp-contract-row">${cells}<div class="pp-contract-year is-total"><small>${paid.length} season${paid.length === 1 ? "" : "s"}</small><b>${money(total)}</b></div></div></section>`;
   }
 
   // ---------- Things to watch: the storylines about him, then the plain facts that shape his next year.
@@ -195,8 +206,7 @@
 
   // The whole first tab.
   function page(detail) {
-    return `${contractRow(detail)}
-      <div class="pp-career-grid">${careerBlock(detail.career_seasons || [])}<aside class="pp-side">${watch(detail)}${outlook(detail)}</aside></div>`;
+    return `<div class="pp-career-grid">${careerBlock(detail.career_seasons || [])}<aside class="pp-side">${watch(detail)}${outlook(detail)}</aside></div>`;
   }
 
   if (typeof document !== "undefined") {
@@ -207,7 +217,7 @@
       let career = [];
       try { career = JSON.parse(block.dataset.ppCareer || "[]"); } catch { career = []; }
       const active = block.querySelector(".pp-career-table th[aria-sort]");
-      const sort = active ? {
+      let sort = active ? {
         column: Number(active.querySelector("[data-pp-sort]").dataset.ppSort),
         direction: active.getAttribute("aria-sort"),
       } : DEFAULT_SORT;
@@ -222,7 +232,11 @@
         return;
       }
       if (control.dataset.ppScope) view.scope = control.dataset.ppScope;
-      if (control.dataset.ppMode) view.mode = control.dataset.ppMode;
+      if (control.dataset.ppMode) {
+        // Past the first four columns the two views hold different numbers: start from the season order again.
+        if ((control.dataset.ppMode === "advanced") !== (view.mode === "advanced") && sort.column > 3) sort = DEFAULT_SORT;
+        view.mode = control.dataset.ppMode;
+      }
       block.outerHTML = careerBlock(career, sort);
     });
     let frame = 0;
@@ -231,5 +245,5 @@
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
 
-  if (typeof window !== "undefined") window.PlayerCareer = Object.freeze({page, careerRows, careerTable, contractRow, watch, outlookChart, view});
+  if (typeof window !== "undefined") window.PlayerCareer = Object.freeze({page, careerRows, careerTable, watch, outlookChart, view});
 })();

@@ -54,7 +54,7 @@ function seasonCommandDashboardMarkup(rows, dash, editable, viewedTeam) {
         </div>
       </div>
       <div class="season-operations-row">
-        <section class="season-command-panel season-minutes-panel">${seasonMinutesCard(rows, editable)}</section>
+        <section class="season-command-panel season-minutes-panel" data-players-view="${globalThis.CardPages?.enabled?.() ? globalThis.PlayersTable?.current?.() || "minutes" : "minutes"}">${seasonMinutesCard(rows, editable)}</section>
         <section class="season-command-panel season-development-panel">${seasonDevelopmentCard(rows)}</section>
         <div class="season-intelligence-grid">
           <section class="season-command-panel season-efficiency-panel">${seasonEfficiencyCard(dash)}</section>
@@ -625,7 +625,7 @@ function setStandingsCardExpanded(expanded, card) {
 }
 
 function seasonWeekCard(dash, viewedTeam) {
-  const currentText = String(state.home?.save?.current_date || "").slice(0, 10);
+  const currentText = globalThis.DayClock?.today?.() || String(state.home?.save?.current_date || "").slice(0, 10);
   const {from_date} = dashboardWeekRange(currentText);
   const monday = new Date(`${from_date}T00:00:00Z`);
   const calendarGames = (state.data.dashboardCalendar?.games || state.data.dashboardCalendar?.calendar || []).filter((game) => {
@@ -809,9 +809,12 @@ const SEASON_OPPONENT_SORT_KEYS = new Set(["player", "overall", "offense", "defe
 // Missing values always sort last; ties keep the table's own order. Sorting only moves rows, never values.
 const HOUSE_TABLE_COLUMNS = {
   minutes: {
-    player: {type: "text", col: 1},
-    ovr: {col: 2}, role: {type: "text", first: "asc", col: 3}, position: {first: "asc", col: 4}, height: {col: 5},
-    minutes: {col: 6}, fatigue: {col: 7},
+    player: {type: "text", col: 1}, age: {first: "asc", col: 2}, position: {first: "asc", col: 3}, ovr: {col: 4},
+    role: {type: "text", first: "asc", col: 5}, height: {col: 6},
+    minutes: {col: 7}, fatigue: {col: 8},
+    // The other views of the Players table (players-table.js): ratings and value, averages, salaries, releases.
+    ...Object.fromEntries(["value", "r_offense", "r_defense", "r_shooting", "r_creation", "r_passing", "r_rebounding", "r_rim_deterrence", "r_athleticism", "r_range", "st_games", "st_mpg", "st_points", "st_rebounds", "st_assists", "st_steals", "st_blocks", "st_turnovers", "pay0", "pay1", "pay2", "pay3", "c_left", "c_total", "c_cap", "c_fa", "move_pay", "cost"].map((key) => [key, {col: 7}])),
+    guaranteed: {type: "text", first: "asc", col: 7},
   },
   development: {
     player: {type: "text", col: 1}, age: {first: "asc", col: 2},
@@ -1282,10 +1285,9 @@ function prospectOriginMarkup(origin) {
 // (league consensus, your scouts). Numbers start high-to-low on the first click; ranks, names and ages low-to-high.
 // Round 14: the same columns and look as the preseason Prospect watch slide; each column its own sortable header.
 const SEASON_PROSPECT_COLUMNS = [
-  ["rank", [["rank", "#", "League consensus rank: the middle of all 30 teams' boards"]]],
   ["name", [["name", "Prospect"]]],
   ["from", [["from", "From", "School or club"]]],
-  ["range", [["range", "League boards", "Where the 30 teams' boards put him: box the middle half, whiskers every team, white tick the consensus, gold dot your scouts"]]],
+  ["range", [["rank", "League boards", "Where the 30 teams' boards put him: box the middle half, whiskers every team, white tick the consensus, gold dot your scouts"]]],
   ["yours", [["yours", "Your scouts", "Your scouts' board rank (talent only); the arrow is how far they differ from the league"]]],
   ["scouted", [["scouted", "Scouted", "How much of him your scouts have seen"]]],
 ];
@@ -1383,7 +1385,6 @@ function seasonProspectsCard(options = {}) {
         <tbody>${rows.map((row) => {
           const confidence = clampNumber(Number(row.scoutedPct ?? Number(row.confidence || 0) * 100), 0, 100);
           return `<tr data-draft-prospect-card="${escapeAttr(row.id)}" title="Open scouting report for ${escapeAttr(row.name)}">
-            ${cell("rank", escapeHtml(row.consensusRank ?? "—"))}
             ${cell("name", `<span class="season-prospect-name">${seasonProspectFace(row)}<span class="season-prospect-id"><b class="season-prospect-open">${escapeHtml(row.name || "Unknown")}</b><small>${escapeHtml([row.position, row.age === "" || row.age == null ? "" : row.age].filter(Boolean).join(" · "))}</small></span>${prospectInjuryMarkup(row.injuryReport, { compact: true })}</span>`)}
             ${cell("from", `<span class="ss-school">${prospectOriginMarkup(row.sourceTeam)}<span>${escapeHtml(row.sourceTeam || "—")}</span></span>`)}
             ${cell("range", seasonProspectRankRange(row, maxRank, "rank"))}
@@ -1670,10 +1671,12 @@ function seasonMinutesCard(rows, editable) {
     ? 0
     : Number(state.rotationDraft[row.id] ?? row.rotation_target_minutes ?? row.minutes_projection ?? 0);
   const sortedRows = [...rows].sort((left, right) => assigned(right) - assigned(left));
+  const others = globalThis.CardPages?.enabled?.() ? globalThis.PlayersTable : null;
+  const viewCells = others?.builder(rows);
   const tools = editable ? `<div class="season-minutes-tools">${coachRestToggleMarkup("minutes-coach-rest")}<button type="button" class="season-minutes-reset-all" data-minute-reset-all aria-label="Reset all player minutes to automatic allocation" title="Every player back to the coach's automatic minutes">Reset all minutes</button></div>` : "";
   return `${seasonPanelHeader("Minutes + Availability", "", "availability")}${tools}
     <div class="season-minutes-table" style="--roster-count:${Math.max(1, rows.length)}" data-house-table="minutes">
-      <div class="season-minutes-head" data-house-head>${houseHeader("minutes", "player", "Player", {className:"season-minutes-player-head"})}${houseHeader("minutes", "ovr", "OVR", {title:"Sort by overall rating (today's, for a player still rusty after an injury)"})}${houseHeader("minutes", "role", "Roles", {title:"Sort by offensive role"})}${houseHeader("minutes", "position", "Pos", {title:"Sort by position, point guard to center"})}${houseHeader("minutes", "height", "Height")}${houseHeader("minutes", "minutes", "Minutes", {title:"Sort by minutes. Sorting only reorders the list; it never changes anyone's minutes."})}${houseHeader("minutes", "fatigue", "Fatigue")}</div>
+      <div class="season-minutes-head" data-house-head>${houseHeader("minutes", "player", "Player", {className:"season-minutes-player-head"})}${houseHeader("minutes", "age", "Age")}${houseHeader("minutes", "position", "Pos", {title:"Sort by position, point guard to center"})}${houseHeader("minutes", "ovr", "OVR", {title:"Sort by overall rating (today's, for a player still rusty after an injury)"})}${houseHeader("minutes", "role", "Roles", {title:"Sort by offensive role"})}${houseHeader("minutes", "height", "Height")}${houseHeader("minutes", "minutes", "Minutes", {title:"Sort by minutes. Sorting only reorders the list; it never changes anyone's minutes.", attributes:'data-view="minutes"'})}${houseHeader("minutes", "fatigue", "Fatigue", {attributes:'data-view="minutes"'})}${others?.headMarkup(rows) || ""}</div>
       ${sortedRows.map((row, index) => {
         const injured = isPlayerInjured(row.health);
         const resting = playerIsResting(row);
@@ -1685,17 +1688,21 @@ function seasonMinutesCard(rows, editable) {
         const rotationLocked = !out && (state.rotationLockedPlayerIds.has(row.id) || row.rotation_user_set);
         const position = String(row.position || "—").trim() || "—";
         const height = heightFromRow(row) || "—";
-        return `<div class="season-minute-row${injured ? " injured" : ""}${resting ? " resting" : ""}" data-minute-row="${escapeAttr(row.id)}" data-house-row data-house-order="${index}"${index % 2 ? " data-house-alt" : ""} data-sort-player="${escapeAttr(row.name || "")}" data-sort-ovr="${overall ? overall.today.toFixed(1) : ""}" data-sort-role="${escapeAttr(roles[0] || roles[1] || "")}" data-sort-position="${housePositionRank(row.position)}" data-sort-height="${houseHeightInches(height)}">
+        const age = Number(row.age) > 0 ? Math.floor(Number(row.age)) : null;
+        const more = viewCells?.(row);
+        return `<div class="season-minute-row${injured ? " injured" : ""}${resting ? " resting" : ""}${more?.releasing ? " is-releasing" : ""}"${more?.sort || ""} data-minute-row="${escapeAttr(row.id)}" data-house-row data-house-order="${index}"${index % 2 ? " data-house-alt" : ""} data-sort-player="${escapeAttr(row.name || "")}" data-sort-age="${age ?? ""}" data-sort-ovr="${overall ? overall.today.toFixed(1) : ""}" data-sort-role="${escapeAttr(roles[0] || roles[1] || "")}" data-sort-position="${housePositionRank(row.position)}" data-sort-height="${houseHeightInches(height)}">
           <button type="button" data-dashboard-player-card="${escapeAttr(row.id)}">${playerHeadshotMarkup(row, "roster-player-headshot")}<span class="season-minute-identity"><span class="season-minute-name-line"><span class="season-minute-player-name">${escapeHtml(row.name || "Unknown")}</span>${injuryStatus}</span></span><i class="season-row-motion" aria-hidden="true" hidden></i></button>
+          <span class="season-minute-age">${escapeHtml(age ?? "—")}</span>
+          <span class="season-minute-position" title="${escapeAttr(row.position || "Position unavailable")}">${escapeHtml(position)}</span>
           <span class="season-minute-ovr-cell">${seasonMinuteOverall(row)}</span>
           <span class="season-minute-role-cell">${seasonMinuteRoleLine(row)}</span>
-          <span class="season-minute-position" title="${escapeAttr(row.position || "Position unavailable")}">${escapeHtml(position)}</span>
           <span class="season-minute-height">${escapeHtml(height)}</span>
-          <div class="season-minute-control"><label class="season-minute-slider${rotationLocked ? " user-locked" : ""}"><i><b class="season-minute-fill" style="width:${(minuteValue / 48 * 100).toFixed(2)}%"></b></i><input type="range" min="0" max="48" step="1" value="${minuteValue}" data-minute-player="${escapeAttr(row.id)}" aria-label="Minutes for ${escapeAttr(row.name || "player")}" ${editable && !out ? "" : "disabled"} /></label><span class="season-minute-number"><output data-minute-output="${escapeAttr(row.id)}">${minuteValue}</output>${playerRestButtonMarkup(row, editable)}</span><button type="button" class="season-minute-reset" data-minute-reset-player="${escapeAttr(row.id)}" aria-label="Reset ${escapeAttr(row.name || "player")} to automatic minutes" title="Reset to automatic minutes" ${rotationLocked && editable && !out ? "" : "hidden"} ${editable && !out ? "" : "disabled"}>×</button></div>
-          ${seasonFatigueCell(row)}
+          <div class="season-minute-control" data-view="minutes"><label class="season-minute-slider${rotationLocked ? " user-locked" : ""}"><i><b class="season-minute-fill" style="width:${(minuteValue / 48 * 100).toFixed(2)}%"></b></i><input type="range" min="0" max="48" step="1" value="${minuteValue}" data-minute-player="${escapeAttr(row.id)}" aria-label="Minutes for ${escapeAttr(row.name || "player")}" ${editable && !out ? "" : "disabled"} /></label><span class="season-minute-number"><output data-minute-output="${escapeAttr(row.id)}">${minuteValue}</output>${playerRestButtonMarkup(row, editable)}</span><button type="button" class="season-minute-reset" data-minute-reset-player="${escapeAttr(row.id)}" aria-label="Reset ${escapeAttr(row.name || "player")} to automatic minutes" title="Reset to automatic minutes" ${rotationLocked && editable && !out ? "" : "hidden"} ${editable && !out ? "" : "disabled"}>×</button></div>
+          ${seasonFatigueCell(row)}${more?.cells || ""}
         </div>`;
       }).join("") || `<div class="empty">No roster loaded.</div>`}
-    </div>`;
+      ${others?.extraRows() || ""}
+    </div>${others?.footMarkup() || ""}`;
 }
 
 // Minutes + Availability: who the player is at a glance, so minutes can be set without another window open (taste
@@ -1775,10 +1782,13 @@ function seasonFatigueTooltip(health = {}) {
     + "Above the normal level at tip-off, his team tires a little and his injury risk rises a little; above 50 his own ratings drop too. Resting him for a game clears it fastest.";
 }
 
+// Fatigue as five small steps that fill from light yellow to dark red, like the injury-risk meter (one per 20 points).
 function seasonFatigueCell(row) {
   const fatigue = clampNumber(Number(row.health?.fatigue || 0), 0, 100);
   const tone = seasonFatigueTone(fatigue);
-  return `<span class="season-fatigue ${tone}" data-fatigue-value="${fatigue.toFixed(1)}" title="${escapeAttr(seasonFatigueTooltip(row.health || {}))}"><i><b style="width:${Math.max(fatigue > 0 ? 3 : 0, fatigue).toFixed(1)}%;background:${fatigue >= FATIGUE_VERY_TIRED ? "#c8434c" : fatigue >= FATIGUE_TIRED ? "#d09a2c" : "#4e9a6a"}"></b></i><em>${fatigue.toFixed(0)}</em></span>`;
+  const filled = Math.ceil(fatigue / 20);
+  const colors = ["#f2dd7a", "#f2c25e", "#ef9a45", "#e06a3e", "#c8423a"];
+  return `<span class="season-fatigue ${tone}" data-view="minutes" data-fatigue-value="${fatigue.toFixed(1)}" title="${escapeAttr(seasonFatigueTooltip(row.health || {}))}"><span class="fatigue-steps" aria-hidden="true">${colors.map((color, index) => `<b${index < filled ? ` style="background:${color}"` : ""}></b>`).join("")}</span><em>${fatigue.toFixed(0)}</em></span>`;
 }
 
 const AWARD_MIN_GAMES = 65;

@@ -1,0 +1,84 @@
+/* The Welcome's rating spread (rating-spread.js), and the sidebar held while a new save's Welcome is up. */
+.season-slideshow .ss-card[data-slide="ratings_spread"] .ss-body { display: block; overflow: hidden; }
+.ss-spread { width: 100%; height: 100%; min-height: 340px; }
+.ss-spread svg { display: block; overflow: visible; }
+.ss-spread text { fill: var(--gm-ink); font-size: var(--gm-size-row); }
+.ss-spread .rs-axis { fill: var(--gm-ink-2); font-size: var(--gm-size-small); font-variant-numeric: tabular-nums; }
+.ss-spread .rs-tier { font-weight: var(--gm-weight-semibold); }
+.ss-spread .rs-title { font-size: var(--gm-size-section); font-weight: var(--gm-weight-bold); }
+.ss-spread .rs-band { fill: rgba(255, 255, 255, .025); }
+.ss-spread .rs-band.is-alt { fill: rgba(255, 255, 255, .09); }
+.ss-spread .rs-edge { stroke: var(--gm-line); stroke-width: 1; }
+.ss-spread .rs-spine { stroke: var(--gm-line-strong); stroke-width: 1.5; }
+
+/* The example players, there until yours take their place. */
+.ss-spread .rs-example { transition: opacity var(--gm-motion-move) var(--gm-ease), visibility var(--gm-motion-move); }
+.ss-spread.is-revealed .rs-example { visibility: hidden; opacity: 0; }
+.ss-spread .rs-example .rs-leader { opacity: .45; }
+
+/* Your players: hidden until the next press, then each one's dot grows, a line draws out and the face pops in. */
+.ss-spread .rs-mine { visibility: hidden; }
+.ss-spread.is-revealed .rs-mine { visibility: visible; }
+.ss-spread .rs-ring { stroke: #fff; stroke-width: 2; }
+.ss-spread .rs-leader { fill: none; stroke: #fff; stroke-width: 1.2; opacity: .8; }
+.ss-spread .rs-name { font-weight: var(--gm-weight-semibold); }
+.ss-spread .rs-face-back { fill: rgba(8, 14, 22, .8); stroke: #fff; stroke-width: 1; }
+.ss-spread :is(.rs-ring, .rs-label) { transform-box: fill-box; transform-origin: center; }
+.ss-spread.is-animated .rs-ring { animation: rs-pop var(--gm-motion-move) var(--gm-ease) both; animation-delay: calc(var(--i) * 220ms); }
+.ss-spread.is-animated .rs-leader { stroke-dasharray: 1; animation: rs-draw var(--gm-motion-data) var(--gm-ease) both; animation-delay: calc(var(--i) * 220ms + 100ms); }
+.ss-spread.is-animated .rs-label { animation: rs-pop var(--gm-motion-move) var(--gm-ease) both; animation-delay: calc(var(--i) * 220ms + 320ms); }
+@keyframes rs-pop { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: scale(1); } }
+@keyframes rs-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .ss-spread.is-animated :is(.rs-ring, .rs-leader, .rs-label) { animation: none; } }
+
+html body.welcome-locked .pages-sidebar { pointer-events: none; }
+html body.welcome-locked .pages-sidebar > :not(.season-command-club) { opacity: .4; }
+
+/* The blurb that says what the ratings are: a few short paragraphs. */
+.season-slideshow .ss-card[data-slide="ratings_spread"] .ss-info-tip { white-space: pre-line; width: 380px; text-align: left; font-size: var(--gm-size-row); z-index: 20; }
+
+/* The later steps (rating-outlook.js), added onto the same chart. A transition written on a step's rule is the way
+   there; the shorter one on the plain rule is the way back. */
+.ss-spread { position: relative; }
+.ss-spread.is-waiting::after { content: "Working out the next three seasons…"; position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: rgba(8, 14, 22, .88); color: var(--gm-ink); font-size: var(--gm-size-row); }
+
+/* Seasons: offense, defense and the call-outs leave; this season is typed; the next columns rise; lines join them. */
+.ss-spread :is(.rs-col, .ro-column) { transition: transform 450ms var(--gm-ease), opacity 450ms var(--gm-ease); }
+.ss-spread .rs-calls { transition: opacity var(--gm-motion-move) var(--gm-ease); }
+.ss-spread.is-years .rs-calls { opacity: 0; pointer-events: none; }
+.ss-spread.is-years :is(.rs-col[data-col="offense"], .rs-col[data-col="defense"]) { transform: translateY(var(--drop)); opacity: 0; transition: transform 700ms cubic-bezier(.55, 0, .85, .4), opacity 700ms ease-in; }
+.ss-spread.is-years .rs-col[data-col="defense"] { transition-delay: 100ms; }
+.ss-spread .ro-year { font-size: var(--gm-size-small); font-weight: var(--gm-weight-semibold); font-variant-numeric: tabular-nums; }
+.ss-spread .ro-typed tspan { fill-opacity: 0; }
+.ss-spread.is-years .ro-typed tspan { fill-opacity: 1; transition: fill-opacity 40ms linear calc(750ms + var(--d)); }
+.ss-spread .ro-column { transform: translateY(var(--drop)); opacity: 0; }
+.ss-spread.is-years .ro-column { transform: none; opacity: 1; transition: transform 850ms cubic-bezier(.2, .7, .2, 1) calc(1300ms + var(--i) * 450ms), opacity 400ms linear calc(1300ms + var(--i) * 450ms); }
+.ss-spread .ro-lines { clip-path: inset(-6px 100% -6px 0); transition: clip-path 450ms var(--gm-ease); }
+.ss-spread.is-years .ro-lines { clip-path: inset(-6px 0 -6px 0); transition: clip-path 1900ms linear 3150ms; }
+.ss-spread .ro-lines path { fill: none; stroke-width: .8; opacity: .35; }
+
+/* Your team: everyone else is removed one by one, then your players take their own colours. */
+.ss-spread .ro-drop { transition: opacity 220ms linear; }
+.ss-spread .ro-swap { transition: opacity 300ms var(--gm-ease); }
+.ss-spread.is-team .ro-swap { opacity: 0; pointer-events: none; transition: opacity 700ms var(--gm-ease) 2800ms; }
+.ss-spread .ro-team { opacity: 0; visibility: hidden; transition: opacity 300ms var(--gm-ease), visibility 0s linear 300ms; }
+.ss-spread.is-team .ro-team { opacity: 1; visibility: visible; transition: opacity 700ms var(--gm-ease) 2800ms, visibility 0s linear 2800ms; }
+
+/* Ranges. */
+.ss-spread .ro-cone { fill-opacity: .09; opacity: 0; stroke: none; pointer-events: none; transition: opacity 350ms var(--gm-ease), fill-opacity var(--gm-motion-move) var(--gm-ease); }
+.ss-spread.is-ranges .ro-cone { opacity: 1; }
+.ss-spread .ro-line { fill: none; stroke-width: 2; }
+.ss-spread .ro-dot { stroke: rgba(8, 14, 22, .9); stroke-width: 1; }
+.ss-spread .ro-player, .ss-spread .ro-label { cursor: default; outline: none; transition: opacity var(--gm-motion-move) var(--gm-ease); }
+.ss-spread .ro-hit { fill: transparent; }
+.ss-spread .ro-label path { stroke-width: 1; opacity: .7; }
+.ss-spread .ro-end { font-weight: var(--gm-weight-bold); font-variant-numeric: tabular-nums; }
+.ss-spread .ro-value { visibility: hidden; font-size: var(--gm-size-small); font-weight: var(--gm-weight-bold); paint-order: stroke; stroke: rgba(8, 14, 22, .92); stroke-width: 4px; }
+.ss-spread .ro-player.is-picked .ro-value { visibility: visible; }
+.ss-spread .ro-player.is-picked .ro-line { stroke-width: 3.5; }
+.ss-spread .ro-cone.is-picked { fill-opacity: .34; }
+.ss-spread .ro-cone.is-faded { fill-opacity: .02; }
+.ss-spread :is(.ro-player, .ro-label).is-faded { opacity: .22; }
+
+.ss-spread.no-motion * { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .ss-spread * { transition: none !important; } }

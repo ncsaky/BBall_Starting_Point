@@ -46,3 +46,17 @@ test('tour has a replay entry, an accessible dialog, and the 2000s modal-card st
   assert.match(css, /\.game-tutorial-arrow/);
   assert.match(css, /prefers-reduced-motion/);
 });
+
+test('the Quick tour opens on a centred welcome with Skip and Start tour', () => {
+  assert.match(app, /index: firstRunLayout\(\) \? -1 : 0/);
+  assert.match(app, /game-tutorial-card is-welcome[\s\S]*data-tutorial-action="skip">Skip<[\s\S]*data-tutorial-action="next">Start tour</);
+  assert.match(css, /\.game-tutorial-card\.is-welcome \{ left: 50%; top: 50%/);
+});
+
+test('steps travel from one to the next and the highlight pulses, unless motion is reduced', () => {
+  assert.match(app, /const arriving = !root\.querySelector\("\.game-tutorial-spotlight"\)/);
+  assert.match(css, /is-gliding :is\([^)]*game-tutorial-spotlight[^{]*\{ transition: left/);
+  assert.match(css, /game-tutorial-spotlight::after \{ animation: tutorial-ring [^;]* infinite/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{\n  #gameTutorial\.is-gliding/);
+});
+

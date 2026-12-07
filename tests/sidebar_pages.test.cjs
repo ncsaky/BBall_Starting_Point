@@ -45,7 +45,7 @@ test('pages have unique ids, a sidebar group and a label', () => {
     assert.ok(page.label, page.id);
     assert.ok(page.layout || page.slideshow, page.id);
   }
-  for (const id of ['home', 'roster', 'contracts', 'trades', 'schedule', 'outlook']) assert.ok(ids.includes(id), id);
+  for (const id of ['home', 'players', 'payroll', 'trades', 'schedule', 'outlook']) assert.ok(ids.includes(id), id);
 });
 
 test('pages are the default layout and the choice is remembered', () => {
@@ -230,11 +230,11 @@ test('the sidebar carries the phase and the to-do list; Home lands first, and st
   // Only a few pages in the sidebar (user, 2026-11-26); everything else is a tab of one of them.
   assert.deepEqual(Array.from(pages.GROUPS, ([id]) => id), ['home', 'team', 'office', 'league']);
   const tabs = (group) => Array.from(pages.PAGES).filter((page) => page.group === group).map((page) => page.id);
-  // Home: the phase's own tabs first (listed only in their phase), then Today, Minutes and Schedule.
-  assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency-checklist', 'free-agency', 'home-playoffs', 'home', 'minutes', 'schedule']);
+  // Home: the phase's own tabs first (listed only in their phase), then Today, the Players table's views and Schedule.
+  assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency-checklist', 'free-agency', 'home-playoffs', 'home', 'players', 'schedule']);
   assert.match(read('card-pages.js'), /const homeId = \(\) => visiblePages\(\)\.find\(page => page\.phaseHome/, 'Home lands on the phase tab while one is on');
-  for (const id of ['roster', 'stats', 'development', 'staff', 'identity', 'profile']) assert.ok(tabs('team').includes(id), id);
-  assert.deepEqual(tabs('office'), ['contracts', 'trades', 'scouting']);
+  for (const id of ['development', 'staff', 'identity', 'profile']) assert.ok(tabs('team').includes(id), id);
+  assert.deepEqual(tabs('office'), ['payroll', 'trades', 'scouting']);
   for (const id of ['news', 'awards', 'playoffs', 'playoff-stats']) assert.ok(tabs('league').includes(id), id);
   const source = read('card-pages.js');
   assert.match(source, /progressEl\.className = "pages-progress";/);
@@ -251,11 +251,12 @@ test('the Welcome is a slideshow opened by itself on a new save, the outlook fol
   const app = require('./app_source.cjs')();
   const onboarding = read('app-onboarding.js');
   assert.match(onboarding, /const TOUR_STEPS = \[/);
-  assert.equal((onboarding.slice(onboarding.indexOf('const TOUR_STEPS'), onboarding.indexOf('];', onboarding.indexOf('const TOUR_STEPS'))).match(/\{title:/g) || []).length, 6);
+  assert.equal((onboarding.slice(onboarding.indexOf('const TOUR_STEPS'), onboarding.indexOf('];', onboarding.indexOf('const TOUR_STEPS'))).match(/\{title:/g) || []).length, 7);
   assert.match(app, /const tutorialSteps = \(\) => \(firstRunLayout\(\) \? TOUR_STEPS : GAME_TUTORIAL_STEPS\);/);
   assert.match(app, /if \(welcomeDue\(\)\) return;/, 'the outlook waits for the Welcome');
   assert.match(app, /guideMarkNewSave\(state\.currentSave\)/, 'a new save asks for its Welcome');
-  assert.match(onboarding, /if \(welcomeDue\(\)\) \{ openWelcome\(\{auto: true\}\)/);
+  assert.match(onboarding, /if \(welcomeDue\(\)\) \{ openWelcomeLocked\(\); return; \}/);
+  assert.match(onboarding, /openWelcome\(\{auto: true\}\)\.then\(release, release\)/);
   assert.doesNotMatch(app, /FIRST_RUN_STEPS|renderFirstRun|TUTORIAL_COMPLETED_KEY|queueFirstRunTutorial|PAGES_TUTORIAL_STEPS/);
   for (const id of ['minutes', 'signals', 'development', 'staff', 'week', 'efficiency']) assert.match(app.slice(app.indexOf('const PAGE_SECTION_TIPS'), app.indexOf('function firstRunLayout')), new RegExp(`\\b${id}: "`), `the ${id} tip is kept behind its i mark`);
   assert.match(read('card-pages.js'), /PAGE_SECTION_TIPS\[item\.id\]/);
@@ -299,29 +300,34 @@ test('shared style values: one sheet, loaded first, and no italic or stray weigh
 const walk = (node, out = []) => { if (!node) return out; out.push(node); for (const item of node.items || []) walk(typeof item === 'string' ? {type: 'card', id: item} : item, out); return out; };
 const cardsOf = (layout) => walk(layout).filter((node) => node.type === 'card');
 
-test('Home in season: Today is the front page; the rotation and the next opponent are the Minutes tab', () => {
+test('Home in season: Today is the front page; your players are one table', () => {
   const {pages} = load();
   const layout = pages.PAGES.find((page) => page.id === 'home').layout({available: () => true});
   assert.ok(layout.full, 'laid out at real sizes, not scaled as one picture');
   assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front']);
-  const minutes = pages.PAGES.find((page) => page.id === 'minutes');
-  assert.equal(minutes.group, 'home');
-  assert.deepEqual(Array.from(minutes.layout({available: () => true}).items, (column) => cardsOf(column).map((card) => card.id)), [['minutes'], ['opponent']]);
+  const players = pages.PAGES.find((page) => page.id === 'players');
+  assert.equal(players.group, 'home');
+  assert.deepEqual(Array.from(players.layout({available: () => true}).items, (column) => cardsOf(column).map((card) => card.id)), [['minutes']]);
   assert.match(read('card-board.js'), /\["front", "\.season-front-panel", "Today"\]/);
   assert.match(require('./app_source.cjs')(), /season-front-panel">\$\{globalThis\.CardPages\?\.enabled\?\.\(\) \? globalThis\.HomeFront\?\.markup/);
 });
 
-test('Roster and Stats are full-size tabs; Contracts keeps the payroll chart in proportion (the draft assets are on the Draft tab only); Trades is a full-size tab', () => {
+test('roster, stats, contracts and two-way places are views of that table; payroll keeps its chart in proportion; Trades is a full-size tab', () => {
   const {pages} = load();
-  for (const id of ['roster', 'stats', 'trades']) assert.ok(pages.PAGES.find((page) => page.id === id).layout({available: () => true}).full, id);
-  assert.deepEqual(cardsOf(pages.PAGES.find((page) => page.id === 'roster').layout({available: () => true})).map((card) => card.id), ['roster']);
-  const contracts = pages.PAGES.find((page) => page.id === 'contracts').layout({available: () => true});
-  assert.ok(contracts.full);
-  const byId = Object.fromEntries(cardsOf(contracts).map((card) => [card.id, card]));
-  assert.equal(byId.payroll.natural, 'fit', 'the payroll chart is enlarged as one piece, never stretched');
-  assert.equal(byId.picks, undefined, 'the draft assets table is not on the contracts page (user, 2026-12-01)');
-  assert.ok(cardsOf(pages.PAGES.find((page) => page.id === 'scouting').layout({available: () => true})).some((card) => card.id === 'picks'), 'the Draft tab keeps it');
-  assert.equal(byId.contracts.natural, undefined, 'the table is laid out at real sizes');
+  for (const id of ['minutes', 'roster', 'stats', 'contracts']) assert.equal(pages.PAGES.find((page) => page.id === id), undefined, `${id} is not a page of its own`);
+  const source = read('card-pages.js');
+  assert.match(source, /const playersViewFor = \(id\) => \["minutes", "roster", "stats", "contracts"\]\.includes\(id\) \? id\n      : id === "roster-moves" && inSeason\(\) \? "twoway" : null;/, 'old page names open the view');
+  const switchHandler = source.slice(source.indexOf('const playersView = event.target.closest("[data-players-view-go]")'), source.indexOf('const cardTab ='));
+  assert.doesNotMatch(switchHandler, /showPage|renderDashboard/, 'switching views redraws nothing');
+  const css = read('players-table.css');
+  for (const view of ['minutes', 'roster', 'stats', 'contracts', 'twoway']) assert.ok(css.includes(`#app#app .season-minutes-panel[data-players-view="${view}"] [data-view]:not([data-view="${view}"])`), view);
+  for (const view of ['roster', 'stats', 'contracts', 'twoway']) assert.match(css, new RegExp(`data-players-view="${view}"\\][^{]*\\{\\s*grid-template-columns: 238px 44px 48px 56px 102px 38px `), `${view}: the shared columns keep their widths`);
+  const payroll = pages.PAGES.find((page) => page.id === 'payroll').layout({available: () => true});
+  assert.ok(payroll.full);
+  assert.deepEqual(cardsOf(payroll).map((card) => card.id), ['payroll']);
+  assert.equal(cardsOf(payroll)[0].natural, 'fit', 'the payroll chart is enlarged as one piece, never stretched');
+  assert.ok(cardsOf(pages.PAGES.find((page) => page.id === 'scouting').layout({available: () => true})).some((card) => card.id === 'picks'), 'the Draft tab keeps the draft assets');
+  assert.ok(pages.PAGES.find((page) => page.id === 'trades').layout({available: () => true}).full);
   assert.deepEqual(cardsOf(pages.PAGES.find((page) => page.id === 'trades').layout({available: () => true})).map((card) => card.id), ['league-block', 'team-block', 'team-wants']);
   assert.match(read('assets-desktop.js'), /function leagueBlockGroupSize\(\) \{ return globalThis\.CardPages\?\.enabled\?\.\(\) \? 16 : 6; \}/, 'a page shows sixteen targets a group');
 });

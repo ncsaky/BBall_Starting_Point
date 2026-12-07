@@ -60,14 +60,14 @@ function renderModal() {
       ? "Free Agency"
     : ["boxScore", "playoffBoxScore"].includes(state.modal.kind)
       ? "Box Score"
-      : "Trade Offers";
+      : ["tradeOffers", "humanTradeOffers"].includes(state.modal.kind)
+      ? "Trade Offers"
+      : state.modal.title || "";
   const isBoxScore = ["boxScore", "playoffBoxScore"].includes(state.modal.kind);
   const hasClipboardTitlebar = isBoxScore || ["standings", "teamWants", "waivers", "playerFinder", "leagueLeaders", "tradeRoom", "tradeDeadline", "postseason", "champion", "staffNegotiation", "dashboardSettings", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows", "tradeOffers", "humanTradeOffers"].includes(state.modal.kind);
   const closeControl = hasClipboardTitlebar
     ? `<button type="button" class="modal-close-icon card-board-control card-board-close" data-close-modal aria-label="Close ${closeLabel}" title="Close"><img src="/assets/window-icons/x.svg" alt="" aria-hidden="true"></button>`
-    : ["tradeRoom", "tradeOffers", "humanTradeOffers", "fantasyPlayer", "dashboardPlayer", "dashboardStaff", "draftProspect", "freeAgentPlayer", "freeAgentNegotiation", "freeAgentComparison", "staffNegotiation", "contractExtension"].includes(state.modal.kind)
-    ? `<button class="modal-close-icon" data-close-modal aria-label="Close ${closeLabel}" title="Close">×</button>`
-    : `<button data-close-modal>Close</button>`;
+    : `<button type="button" class="modal-close-icon" data-close-modal aria-label="Close ${escapeAttr(closeLabel)}" title="Close">×</button>`;
   const seriesNavigation = state.modal.kind === "playoffBoxScore"
     ? `<nav class="series-box-score-navigation" aria-label="Series games">
         <button type="button" data-playoff-box-step="-1" aria-label="Previous game" title="Previous game" ${state.modal.gameIndex <= 0 ? "disabled" : ""}>‹</button>

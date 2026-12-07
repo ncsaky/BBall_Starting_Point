@@ -756,7 +756,10 @@ function playerRestMarkup(row) {
     : coachRestsPlayers()
       ? `Coach plans ${plan}: ${suggestion.reason}. Use the zZ button next to his minutes to keep him playing instead.`
       : `Coach suggests ${what}: ${suggestion.reason}. Use the zZ button next to his minutes to rest him.`;
-  return `<span class="season-injury-status player-rest-status${kept ? " player-rest-kept" : ""}" role="img" aria-label="${escapeAttr(description)}" title="${escapeAttr(description)}"><span aria-hidden="true">${kept ? "zZ off" : "zZ"}</span></span>`;
+  // The day is shown: his minutes still stand for every other game.
+  const day = /^\d{4}-\d\d-\d\d$/.test(suggestion.date || "") && suggestion.kind !== "shutdown"
+    ? new Date(`${suggestion.date}T12:00:00`).toLocaleDateString("en-US", {month: "short", day: "numeric"}) : "";
+  return `<span class="season-injury-status player-rest-status${kept ? " player-rest-kept" : ""}" role="img" aria-label="${escapeAttr(description)}" title="${escapeAttr(description)}"><span aria-hidden="true">${kept ? "zZ off" : "zZ"}${day && !kept ? ` ${day}` : ""}</span></span>`;
 }
 
 // "Coach rests my players automatically" (game setting). Off by default: the GM sets the minutes and the coach only

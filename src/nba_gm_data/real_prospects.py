@@ -581,7 +581,7 @@ def college_card(college: dict[str, Any] | None, scouting: dict[str, Any] | None
         "recruit_rating": college.get("recruit_rating"), "projected_pick": college.get("projected_pick"),
         "draft_probability": college.get("draft_probability"),
         "stats": stats,
-        "stats_note": ("Projected for his draft season: this season's games blended with last season (or his "
-                       "recruiting class) and his shooting history. These numbers set his skills in the game."),
+        "stats_note": ("The scouting projection for his draft season. It sets his skills in the game; it is not "
+                       "worked out from the games on the Per game tab."),
         "seasons": [_season_summary(card) for card in college.get("seasons") or []],
     }
