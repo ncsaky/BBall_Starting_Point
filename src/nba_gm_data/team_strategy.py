@@ -70,7 +70,9 @@ def choose_strategy(info: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
     name = str(best.get("name") or "its best player")
     age = float(best.get("age") or 30.0)
     walking = bool(best.get("unhappy")) and int(best.get("years_left") or 0) <= 1
-    sellable = not best.get("icon")   # a franchise icon is never shopped (team_planning.franchise_icon_kept)
+    # A franchise icon or cornerstone (TRADE-USER-FREEDOM, user 2026-12-06) is not named for sale unless he has asked
+    # out or this is the rare season his owner would listen (team_planning.owner_listens; team_inputs sets it).
+    sellable = not best.get("protected")
     long_core = int(tiers.get("long_term_core", 0))
     young = long_core + int(tiers.get("rising", 0))
     details: dict[str, Any] = {}
@@ -128,7 +130,7 @@ def choose_strategy(info: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
 
 def team_inputs(active: dict[str, Any], save: dict[str, Any], state: dict[str, Any], values: dict[str, dict[str, Any]],
                 previous: dict[str, Any], star_line: float, last_rounds: int = 0,
-                traits: dict[str, Any] | None = None) -> dict[str, Any]:
+                traits: dict[str, Any] | None = None, context: dict[str, Any] | None = None) -> dict[str, Any]:
     """choose_strategy's inputs for one team from the league, its strategy record, the valuations and its last plan."""
     from .front_office import office
     tid = state["team_id"]
@@ -148,7 +150,7 @@ def team_inputs(active: dict[str, Any], save: dict[str, Any], state: dict[str, A
         value = float((values.get(pid) or {}).get("on_court_value") or 0.0)
         best = {"id": pid, "name": player.get("name"), "age": float(player.get("display_age", player.get("age")) or 27.0),
                 "tier": tiers.get(pid), "star": value >= star_line, "unhappy": _unhappy(save, pid),
-                "icon": _icon(active, tid, pid),
+                "protected": protected_player(active, context or active, tid, pid),
                 "years_left": _years_left(active, pid, str((active.get("meta") or {}).get("season") or ""))}
     traits = traits or office(active, tid) or {}
     season = str((save.get("meta") or {}).get("season") or (active.get("meta") or {}).get("season") or "")
@@ -158,11 +160,16 @@ def team_inputs(active: dict[str, Any], save: dict[str, Any], state: dict[str, A
             "last_rounds": int(last_rounds or 0)}
 
 
-def _icon(active: dict[str, Any], team_id: str, player_id: str) -> bool:
+def protected_player(active: dict[str, Any], context: dict[str, Any], team_id: str, player_id: str) -> bool:
+    """A franchise icon or cornerstone his team won't trade this season: he has not asked out, and this is not the
+    rare season his owner would listen to a historic offer (TRADE-USER-FREEDOM's rules)."""
     try:
-        from .team_planning import franchise_icon_kept
-        return bool(franchise_icon_kept(active, team_id, player_id))
-    except Exception:   # a league without the planning save view
+        from .team_planning import asked_out, franchise_icon_kept, owner_listens
+        from .trade_stars import is_cornerstone
+        player = next((p for p in context.get("players", []) if p.get("id") == player_id), None)
+        protected = franchise_icon_kept(active, team_id, player_id) or bool(player and is_cornerstone(context, player))
+        return bool(protected) and not (asked_out(active, player_id) or owner_listens(active, team_id, player_id))
+    except Exception:   # a league without valuations or the planning save view (test fixtures)
         return False
 
 

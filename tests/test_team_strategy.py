@@ -66,8 +66,8 @@ class StrategyTest(unittest.TestCase):
             after_title = ts.choose_strategy({**info(window, best=best, tiers={"core_for_now": 2}), "last_rounds": 4})
             self.assertEqual(plain[0], after_title[0])
 
-    def test_a_franchise_icon_is_never_named_for_sale(self):
-        icon = {"name": "Stephen Curry", "tier": "core_for_now", "star": True, "age": 38, "icon": True}
+    def test_a_protected_icon_or_cornerstone_is_not_named_for_sale(self):
+        icon = {"name": "Stephen Curry", "tier": "core_for_now", "star": True, "age": 38, "protected": True}
         strategy, reason, details = ts.choose_strategy(info("rebuilding", best=icon))
         self.assertEqual(strategy, "rebuild")
         self.assertNotIn("Curry", reason)

@@ -343,9 +343,11 @@ whatever its projection. Kept: a new league still records the real 2025-26 champ
 chose on 2026-11-27 (a champion keeps its core through the next June 30) applies to the Knicks as to any champion. In
 a new save the Knicks now choose "push back in patiently" (Towns still has years at his best).
 
-Also fixed: a strategy never names a franchise icon as a player it would trade (Golden State, now reading
-"rebuilding" on today's main with Butler and Porziņģis injured, said it "would trade Stephen Curry"; the trade logic
-already refused to shop him).
+Also fixed: a strategy follows TRADE-USER-FREEDOM's rules (user 2026-12-06) for who can be named for sale or put up
+first: not a franchise icon or cornerstone unless he has asked out or this is the rare seeded season his owner would
+hear a historic offer (`team_strategy.protected_player`, using `team_planning.franchise_icon_kept`, `asked_out`,
+`owner_listens` and `trade_stars.is_cornerstone`). Golden State, now reading "rebuilding" on today's main with Butler
+and Porziņģis injured, had said it "would trade Stephen Curry".
 
 ## Step 4b built: the strategies drive the trade AI (user: "Wire them in", 2026-12-01)
 
