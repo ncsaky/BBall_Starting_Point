@@ -1,0 +1,423 @@
+{
+ "version": "analyst_defense_rankings_2026_12_06",
+ "description": "One analyst's ranking of the league's best defenders, all positions together, by overall impact on a team's defense. Used by scripts/fit_analyst_anchor.py to split each analyst-ranked player's opening-day target between offense and defense (STAR-DEFENSE-1206). Players not listed count as ranked just outside the list.",
+ "source": {
+  "publication": "The Sporting News (syndicated on Yahoo Sports)",
+  "author": "Stephen Noh",
+  "title": "NBA top 100 defenders rankings, 2026-27",
+  "published": "2026-10-20",
+  "urls": [
+   "https://sports.yahoo.com/articles/nba-top-100-defenders-rankings-113001628.html",
+   "https://sports.yahoo.com/articles/nba-top-100-defenders-rankings-110002358.html"
+  ],
+  "method": "Paraphrased: players ranked by the overall impact they have on a team's defense; the author notes defense is hard to measure and scheme-dependent, so it is a judgment rather than a single statistic.",
+  "retrieved": "2026-12-06"
+ },
+ "notes": "Ranks 11-100 follow the 11-100 article's own table. The 1-10 article's full table differs at 48 (spelling), 79-97 (Jeremy Sochan at 79 shifts the others down one) and 100 (Ben Simmons instead of Dylan Harper). 'Jaylin Wiliams' in the source is Jaylin Williams. Earlier edition for context (2025-10-14, same author): Antetokounmpo 11th, Jokic 93rd, Tatum unranked.",
+ "ranks": [
+  {
+   "rank": 1,
+   "name": "Victor Wembanyama"
+  },
+  {
+   "rank": 2,
+   "name": "Scottie Barnes"
+  },
+  {
+   "rank": 3,
+   "name": "Ausar Thompson"
+  },
+  {
+   "rank": 4,
+   "name": "Alex Caruso"
+  },
+  {
+   "rank": 5,
+   "name": "Rudy Gobert"
+  },
+  {
+   "rank": 6,
+   "name": "Bam Adebayo"
+  },
+  {
+   "rank": 7,
+   "name": "Chet Holmgren"
+  },
+  {
+   "rank": 8,
+   "name": "Evan Mobley"
+  },
+  {
+   "rank": 9,
+   "name": "Dyson Daniels"
+  },
+  {
+   "rank": 10,
+   "name": "Draymond Green"
+  },
+  {
+   "rank": 11,
+   "name": "Anthony Davis"
+  },
+  {
+   "rank": 12,
+   "name": "Jaren Jackson Jr."
+  },
+  {
+   "rank": 13,
+   "name": "Amen Thompson"
+  },
+  {
+   "rank": 14,
+   "name": "Derrick White"
+  },
+  {
+   "rank": 15,
+   "name": "OG Anunoby"
+  },
+  {
+   "rank": 16,
+   "name": "Lu Dort",
+   "game_name": "Luguentz Dort"
+  },
+  {
+   "rank": 17,
+   "name": "Herb Jones",
+   "game_name": "Herbert Jones"
+  },
+  {
+   "rank": 18,
+   "name": "Jalen Suggs"
+  },
+  {
+   "rank": 19,
+   "name": "Giannis Antetokounmpo"
+  },
+  {
+   "rank": 20,
+   "name": "Cason Wallace"
+  },
+  {
+   "rank": 21,
+   "name": "Stephon Castle"
+  },
+  {
+   "rank": 22,
+   "name": "Dillon Brooks"
+  },
+  {
+   "rank": 23,
+   "name": "Jrue Holiday"
+  },
+  {
+   "rank": 24,
+   "name": "Toumani Camara"
+  },
+  {
+   "rank": 25,
+   "name": "Ivica Zubac"
+  },
+  {
+   "rank": 26,
+   "name": "Donovan Clingan"
+  },
+  {
+   "rank": 27,
+   "name": "Kris Dunn"
+  },
+  {
+   "rank": 28,
+   "name": "Jaden McDaniels"
+  },
+  {
+   "rank": 29,
+   "name": "Jalen Williams"
+  },
+  {
+   "rank": 30,
+   "name": "Marcus Smart"
+  },
+  {
+   "rank": 31,
+   "name": "Walker Kessler"
+  },
+  {
+   "rank": 32,
+   "name": "Mitchell Robinson"
+  },
+  {
+   "rank": 33,
+   "name": "Matisse Thybulle"
+  },
+  {
+   "rank": 34,
+   "name": "Kawhi Leonard"
+  },
+  {
+   "rank": 35,
+   "name": "Collin Murray-Boyles"
+  },
+  {
+   "rank": 36,
+   "name": "Isaiah Hartenstein"
+  },
+  {
+   "rank": 37,
+   "name": "Jarrett Allen"
+  },
+  {
+   "rank": 38,
+   "name": "Isaiah Stewart"
+  },
+  {
+   "rank": 39,
+   "name": "Neemias Queta"
+  },
+  {
+   "rank": 40,
+   "name": "Jamal Shead"
+  },
+  {
+   "rank": 41,
+   "name": "Tari Eason"
+  },
+  {
+   "rank": 42,
+   "name": "Aaron Gordon"
+  },
+  {
+   "rank": 43,
+   "name": "Cooper Flagg"
+  },
+  {
+   "rank": 44,
+   "name": "Dereck Lively II"
+  },
+  {
+   "rank": 45,
+   "name": "Pascal Siakam"
+  },
+  {
+   "rank": 46,
+   "name": "Jayson Tatum"
+  },
+  {
+   "rank": 47,
+   "name": "Jarred Vanderbilt"
+  },
+  {
+   "rank": 48,
+   "name": "Ja'Kobe Walter"
+  },
+  {
+   "rank": 49,
+   "name": "Wendell Carter"
+  },
+  {
+   "rank": 50,
+   "name": "Dean Wade"
+  },
+  {
+   "rank": 51,
+   "name": "Davion Mitchell"
+  },
+  {
+   "rank": 52,
+   "name": "Moussa Diabate"
+  },
+  {
+   "rank": 53,
+   "name": "Mo Gueye",
+   "game_name": "Mouhamed Gueye"
+  },
+  {
+   "rank": 54,
+   "name": "Nickeil Alexander-Walker"
+  },
+  {
+   "rank": 55,
+   "name": "Isaac Okoro"
+  },
+  {
+   "rank": 56,
+   "name": "Josh Hart"
+  },
+  {
+   "rank": 57,
+   "name": "Derrick Jones Jr."
+  },
+  {
+   "rank": 58,
+   "name": "Oso Ighodaro"
+  },
+  {
+   "rank": 59,
+   "name": "Dylan Cardwell"
+  },
+  {
+   "rank": 60,
+   "name": "Dru Smith"
+  },
+  {
+   "rank": 61,
+   "name": "Kristaps Porzingis"
+  },
+  {
+   "rank": 62,
+   "name": "Jimmy Butler"
+  },
+  {
+   "rank": 63,
+   "name": "Jordan Walsh"
+  },
+  {
+   "rank": 64,
+   "name": "Jabari Smith Jr."
+  },
+  {
+   "rank": 65,
+   "name": "Haywood Highsmith"
+  },
+  {
+   "rank": 66,
+   "name": "Robert Williams III"
+  },
+  {
+   "rank": 67,
+   "name": "De'Anthony Melton"
+  },
+  {
+   "rank": 68,
+   "name": "Shai Gilgeous-Alexander"
+  },
+  {
+   "rank": 69,
+   "name": "Nic Claxton"
+  },
+  {
+   "rank": 70,
+   "name": "Mikal Bridges"
+  },
+  {
+   "rank": 71,
+   "name": "Gary Payton II"
+  },
+  {
+   "rank": 72,
+   "name": "Franz Wagner"
+  },
+  {
+   "rank": 73,
+   "name": "Josh Okogie"
+  },
+  {
+   "rank": 74,
+   "name": "Anthony Black"
+  },
+  {
+   "rank": 75,
+   "name": "Andrew Nembhard"
+  },
+  {
+   "rank": 76,
+   "name": "Luke Kornet"
+  },
+  {
+   "rank": 77,
+   "name": "Jakob Poeltl"
+  },
+  {
+   "rank": 78,
+   "name": "Carter Bryant"
+  },
+  {
+   "rank": 79,
+   "name": "Javonte Green"
+  },
+  {
+   "rank": 80,
+   "name": "Onyeka Okongwu"
+  },
+  {
+   "rank": 81,
+   "name": "Steven Adams"
+  },
+  {
+   "rank": 82,
+   "name": "Alex Sarr"
+  },
+  {
+   "rank": 83,
+   "name": "Keon Ellis"
+  },
+  {
+   "rank": 84,
+   "name": "Sion James"
+  },
+  {
+   "rank": 85,
+   "name": "Ron Holland",
+   "game_name": "Ronald Holland II"
+  },
+  {
+   "rank": 86,
+   "name": "Jose Alvarado"
+  },
+  {
+   "rank": 87,
+   "name": "Ryan Dunn"
+  },
+  {
+   "rank": 88,
+   "name": "Keegan Murray"
+  },
+  {
+   "rank": 89,
+   "name": "Zach Edey"
+  },
+  {
+   "rank": 90,
+   "name": "Hugo Gonzalez"
+  },
+  {
+   "rank": 91,
+   "name": "Cedric Coward"
+  },
+  {
+   "rank": 92,
+   "name": "Brandin Podziemski"
+  },
+  {
+   "rank": 93,
+   "name": "Daniel Gafford"
+  },
+  {
+   "rank": 94,
+   "name": "VJ Edgecombe"
+  },
+  {
+   "rank": 95,
+   "name": "Bilal Coulibaly"
+  },
+  {
+   "rank": 96,
+   "name": "Allen Graves"
+  },
+  {
+   "rank": 97,
+   "name": "Joan Beringer"
+  },
+  {
+   "rank": 98,
+   "name": "Day'Ron Sharpe"
+  },
+  {
+   "rank": 99,
+   "name": "Jaylin Williams"
+  },
+  {
+   "rank": 100,
+   "name": "Dylan Harper"
+  }
+ ]
+}

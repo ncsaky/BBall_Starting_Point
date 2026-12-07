@@ -370,11 +370,27 @@ class HierarchicalPriorTests(unittest.TestCase):
         iq = InputEstimator(stats_rows=[dict(name='p', MP=2000, BBallIQ=90)]).estimate_player_inputs(p)
         self.assertGreater(scalar_value(offense.input('S19')), scalar_value(base.input('S19')))
         self.assertLess(scalar_value(defense.input('S35')), scalar_value(base.input('S35')))
-        self.assertGreater(scalar_value(iq.input('S44')), scalar_value(base.input('S44')))
+        self.assertGreater(scalar_value(iq.input('F01.recognition')), scalar_value(base.input('F01.recognition')))
         for iid in ('S35', 'P05', 'T04'):
             self.assertEqual(base.input(iid), offense.input(iid))
-        for iid in ('S01', 'P07', 'T15'):
-            self.assertEqual(base.input(iid), iq.input(iid))
+        # Basketball IQ is offensive evidence (STAR-DEFENSE-1206): no defensive skill moves with it.
+        for iid in ('S01', 'P07', 'T15', *(f'S{n}' for n in range(33, 47))):
+            self.assertEqual(base.input(iid), iq.input(iid), iid)
+
+    def test_defensive_skills_do_not_borrow_scheme_iq(self):
+        """The legacy scheme_iq trait mixes passing and offensive IQ; defensive skills' priors never read it."""
+        from nba_gm_data.input_estimator import _LEGACY_PRIOR_LINKS
+        for n in range(33, 47):
+            self.assertNotIn('scheme_iq', _LEGACY_PRIOR_LINKS.get(f'S{n}', ()), f'S{n}')
+        def model(scheme_iq):
+            rows = [dict(player_id='p', trait_key=key, value=value)
+                    for key, value in (('scheme_iq', scheme_iq), ('defensive_effort', 60.0), ('passing_reads', 60.0))]
+            return InputEstimator(legacy_traits=rows).estimate_player_inputs(player('p'))
+        low, high = model(30.0), model(95.0)
+        for n in range(33, 47):
+            self.assertEqual(scalar_value(low.input(f'S{n}')), scalar_value(high.input(f'S{n}')), f'S{n}')
+        # scheme_iq still informs the offensive reads it was built for
+        self.assertGreater(scalar_value(high.input('S28')), scalar_value(low.input('S28')))
 
     def test_correlated_impact_models_do_not_multiply_precision(self):
         a = InputEstimator(stats_rows=[dict(name='p', MP=2000, CraftedDPM=3)])

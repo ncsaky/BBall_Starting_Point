@@ -359,6 +359,11 @@ def _career_totals(profile: dict) -> tuple[dict, list[str]]:
 
 # These links condition *uncertain priors*, not independent technique/tool tests.
 # The legacy values are correlated effective summaries. No one-to-one renaming.
+# Defensive skills never link to scheme_iq (STAR-DEFENSE-1206): that legacy trait is built from Basketball IQ, passer
+# rating, defensive DPM and an offense-or-defense role label, so it carried a player's passing and offensive reads into
+# his defensive awareness (Jokic's attention and communication sat at the 97th percentile with no defensive measure
+# behind them). Awareness skills take defensive effort (deflections, steal rate, defensive DPM, defensive role) instead;
+# interior positioning keeps rim deterrence; foul control has no legacy link (its own foul measures decide it).
 _LEGACY_PRIOR_LINKS = {
     'S01': ('shooting_range',), 'S02': ('shot_versatility', 'shooting_range'),
     'S03': ('release_speed', 'shot_versatility'),
@@ -379,12 +384,12 @@ _LEGACY_PRIOR_LINKS = {
     'S31': ('offensive_rebounding', 'scheme_iq'), 'S32': ('offensive_rebounding',),
     'S33': ('foot_speed_lateral_agility', 'defensive_effort'),
     'S34': ('rim_deterrence', 'screen_navigation'), 'S35': ('screen_navigation',),
-    'S36': ('rim_deterrence', 'scheme_iq'), 'S37': ('rim_deterrence',),
-    'S38': ('scheme_iq', 'defensive_effort'), 'S39': ('scheme_iq', 'defensive_effort'),
+    'S36': ('rim_deterrence',), 'S37': ('rim_deterrence',),
+    'S38': ('defensive_effort',), 'S39': ('defensive_effort',),
     'S40': ('foot_speed_lateral_agility', 'defensive_effort'),
-    'S41': ('scheme_iq', 'defensive_effort'), 'S42': ('defensive_effort',),
-    'S43': ('scheme_iq', 'defensive_effort'), 'S44': ('defensive_effort', 'scheme_iq'),
-    'S45': ('scheme_iq',), 'S46': ('scheme_iq', 'defensive_effort'),
+    'S41': ('defensive_effort',), 'S42': ('defensive_effort',),
+    'S43': ('defensive_effort',), 'S44': ('defensive_effort',),
+    'S45': (), 'S46': ('defensive_effort',),
     'P05': ('foot_speed_lateral_agility', 'rim_pressure'),
     'P06': ('foot_speed_lateral_agility',), 'P07': ('foot_speed_lateral_agility',),
     'P08': ('rim_pressure', 'rim_deterrence'), 'P09': ('handle_pressure',),
@@ -510,6 +515,10 @@ FAMILY_TECHNIQUES = {
     'passing_execution': tuple(f'F{i:02d}.execution' for i in range(1, 10)),
 }
 # channel, impact loading, IQ loading, workload/usage loading.
+# Basketball IQ (Crafted NBA) conditions offense only (STAR-DEFENSE-1206): across the league it tracks offensive impact
+# (r .44), passer rating (.39) and age (.40) far more than defensive impact (D-LEBRON .21), and four of the seven
+# defensive-recognition skills have no direct measure, so a full IQ loading made offensive genius read as defensive
+# awareness. The defensive families take the defensive impact models only.
 FAMILY_CONTEXT = {
     'shooting': ('offense', .25, 0, 0),
     'finishing': ('offense', 1, 0, 1),
@@ -518,8 +527,8 @@ FAMILY_CONTEXT = {
     'routes_screening': ('offense', .5, .5, 0),
     'rebounding': ('defense', .35, 0, 0),
     'perimeter_defense': ('defense', 1, 0, 0),
-    'interior_defense': ('defense', 1, .5, 0),
-    'defensive_recognition': ('defense', 1, 1, 0),
+    'interior_defense': ('defense', 1, 0, 0),
+    'defensive_recognition': ('defense', 1, 0, 0),
     'passing_recognition': ('offense', .5, 1, 0),
     'passing_execution': ('offense', .5, .5, 0),
 }
