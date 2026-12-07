@@ -438,7 +438,7 @@ async function fantasyPlayerCard(playerId) {
     ["Rim deterrence", ratings.rim_deterrence], ["Rebounding", ratings.rebounding],
     ["Offensive rebounding", ratings.oreb], ["Athleticism", ratings.athleticism],
     ["Stamina", ratings.stamina], ["Basketball IQ", ratings.iq], ["Portability", ratings.portability],
-    ["Playoff translation", ratings.playoff],
+    ["Playoff level", ratings.playoff],
   ].filter(([, value]) => value !== undefined && value !== null);
   const available = (room.available_players || []).some((row) => row.player_id === playerId);
   const body = `<div class="fantasy-player-card">

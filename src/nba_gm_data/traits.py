@@ -70,7 +70,7 @@ TRAIT_LABELS = {
     "screen_navigation": "Screen Navigation",
     "offensive_rebounding": "Offensive Rebounding",
     "portability": "Portability",
-    "playoff_translation": "Playoff Translation",
+    "playoff_translation": "Playoff Level",
 }
 
 PERCENTILE_FIELDS = [
