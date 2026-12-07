@@ -1,6 +1,6 @@
 # PLAYOFF-TRANSLATE: playoff translatability from the playoff engine, and a "performing under pressure" rating
 
-Progress: 4/6 - measured: today's playoff engine has no player-by-player translatability; next step is real-data evidence for playstyle effects
+Progress: 5/6 - engine measurement and pressure research done; waiting for the user's direction
 
 Owner: Claude (TEAM-FIT session, branch `claude/interesting-leakey-1cc19d`). User 2026-12-07.
 
@@ -63,6 +63,15 @@ playoff and regular-season box totals (`data/research/player_playoff_stats.json`
 rule (playoff games only; regular season unchanged), then measure each player's translatability again; that number
 becomes the card's playoff rating and the AI's playoff value. Until then, the card's playoff rating could be hidden or
 labelled as an estimate.
+
+## Pressure research result (2026-12-07)
+
+`docs/agents/tasks/pressure-rating-research.md`. Short version: individual big-game performance mostly does not
+repeat (clutch shooting 0.03-0.14; elimination-game shooting 0.04-0.15; regular-season clutch does not predict
+elimination games, -0.20 to +0.04). Who takes the late shots repeats strongly (0.80): a tendency, not a talent.
+Harden is the one big name where every measure points down, but the reliable part is about -0.5 points per
+elimination game. Recommendation: no full pressure rating; a smaller version (late-game free-throw pressure for
+everyone, a late-game shot-share tendency, at most a tiny shrunk personal modifier that must pass its own check).
 
 ## Resume state
 
