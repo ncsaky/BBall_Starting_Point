@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import weakref
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, Iterable
@@ -821,14 +822,51 @@ def with_spatial_fit_context(canonical: dict[str, Any]) -> dict[str, Any]:
     }}
 
 
+_FIT_BATCH_KEY = "_spatial_fit_batch"
+_FIT_BATCH_AUDIT = __import__("os").environ.get("NBA_GM_RUNTIME_AUDIT") == "1"
+
+
+@contextmanager
+def spatial_fit_batch(canonical: dict[str, Any]):
+    """Remember the zone grids spatial_fit_delta reads while one league view is scored against many players and teams.
+
+    Without it every (player, team) pair rebuilt that team's grids: most of a summer day (MONTH-SPEED-3). Use only
+    around a loop that edits no player, roster, trait or health row of ``canonical``; the grids are dropped on exit,
+    and views derived from ``canonical`` do not read them. NBA_GM_RUNTIME_AUDIT=1 recomputes every reuse and stops on
+    a difference."""
+    if not isinstance(canonical, dict) or _FIT_BATCH_KEY in canonical:
+        yield
+        return
+    canonical[_FIT_BATCH_KEY] = {"view": id(canonical), "teams": {}, "players": {}}
+    try:
+        yield
+    finally:
+        canonical.pop(_FIT_BATCH_KEY, None)
+
+
+def _fit_batch_value(held: dict[Any, tuple[Any, Any]], key: Any, source: Any, compute: Callable[[], Any]) -> Any:
+    entry = held.get(key)
+    if entry is None or entry[0] is not source:
+        entry = held[key] = (source, compute())
+    elif _FIT_BATCH_AUDIT and compute() != entry[1]:
+        raise AssertionError(f"spatial fit batch is stale for {key!r}: the league view changed inside the batch")
+    return entry[1]
+
+
 def spatial_fit_delta(canonical: dict[str, Any], team_id: str, player: dict[str, Any], cap: float = 3.0) -> float:
     """Reads only zone grids: the team's and the candidate's (lean paths, the same values as team_spatial_profile and
     player_spatial_profile; SIM-SPEED-2)."""
     from .sim import player_zone_grids_for, team_zone_grids as sim_team_zone_grids
+    batch = canonical.get(_FIT_BATCH_KEY)
+    if batch is not None and batch["view"] != id(canonical):
+        batch = None   # a copy of the view (its rosters may differ)
     team = (canonical.get("_spatial_fit_team_profiles") or {}).get(str(team_id))
     if team is None:
-        team = sim_team_zone_grids(canonical, team_id)
-    candidate = player_zone_grids_for(canonical, player)
+        team = (sim_team_zone_grids(canonical, team_id) if batch is None else
+                _fit_batch_value(batch["teams"], str(team_id), None, lambda: sim_team_zone_grids(canonical, team_id)))
+    # A player's grids are keyed by the record object itself (held, so its id stays his for the whole batch).
+    candidate = (player_zone_grids_for(canonical, player) if batch is None else
+                 _fit_batch_value(batch["players"], id(player), player, lambda: player_zone_grids_for(canonical, player)))
     perimeter_need = max(0.0, 58 - _perimeter_average(team, "offense", "gravity"))
     rim_need = max(0.0, 58 - _group_average(team, "defense", "suppression", "rim"))
     perimeter_value = _perimeter_average(candidate, "offense", "gravity") - 50

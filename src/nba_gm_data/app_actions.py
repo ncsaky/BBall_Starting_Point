@@ -4922,6 +4922,9 @@ def roster_edge_action(action: str, root: Path, canonical: dict[str, Any], save_
                 raise ValueError("Unknown player.")
             if player_id not in set(save.get("free_agent_player_ids") or []):
                 raise ValueError("He is not a free agent.")
+            refused = two_way.refusal(active, save, player, team_id)
+            if refused:
+                raise ValueError(refused)
             rec = two_way.sign(save, player, team_id, years=int(payload.get("years") or 1), how="signed", when=today,
                                by="user")
             two_way.refresh_ratings(active, save, teams={team_id})
@@ -5268,11 +5271,14 @@ def free_agency_room_payload(
                 "text": bird_rights_text(bird),
             }
     cap = team_cap_summary(active, save, team["id"], season=contract_start_season_for_signing(save))
-    # FA-REAL: the largest first-year salary any legal route allows today (room or an exception balance; Bird rights
-    # and each player's own limits are on his candidate row: candidate.legal).
-    biggest = max([float(ledger_payroll["cap_room"])] + [
-        float(v["balance"]) for v in ledger_payroll["exceptions"].values() if v["available"]])
-    cap["max_offer_aav_millions"] = round(max(league_minimum_aav_millions(), biggest / 1_000_000), 1)
+    # FA-REAL: the largest first-year salary the signing rules accept today for an outside free agent (any ten-year
+    # veteran: room or an exception, within the aprons; Bird rights and each player's own limits are on his candidate
+    # row: candidate.legal).
+    veteran = {"id": None, "draft_year": season_start_year_for_app(signing_season) - 10}
+    biggest = cap_ledger.most_payable(active, save, team["id"], veteran, season=signing_season, bird=None,
+                                      payroll=ledger_payroll, team_abbrev=team.get("abbrev"))
+    veteran_minimum = float(cap_ledger.minimum_salary(signing_season, 10))
+    cap["max_offer_aav_millions"] = max(league_minimum_aav_millions(), offer_ceiling_millions(biggest, veteran_minimum))
     active_season = str(save.get("meta", {}).get("season") or CANONICAL_SEASON)
     cap_by_year = {
         season_label_for_app(season_start_year_for_app(active_season) + offset): team_cap_summary(
@@ -5503,9 +5509,10 @@ def roster_edge_candidate_view(active: dict[str, Any], save: dict[str, Any], tea
     pid = player["id"]
     restricted = pid in ctx["restricted"]
     eligible = two_way.eligibility(save, player, team_id, season, 1, today=ctx["today"])
-    two_way_ok = eligible["ok"] and ctx["open_places"] > 0 and not restricted
+    refuses_two_way = two_way.refusal(active, save, player, team_id) if eligible["ok"] and not restricted else ""
+    two_way_ok = eligible["ok"] and ctx["open_places"] > 0 and not restricted and not refuses_two_way
     two_way_reason = ("" if two_way_ok else "He is a restricted free agent." if restricted
-                      else eligible.get("reason") or "All three two-way places are filled.")
+                      else eligible.get("reason") or refuses_two_way or "All three two-way places are filled.")
     two_years = two_way.eligibility(save, player, team_id, season, 2, today=ctx["today"])["ok"]
     service = two_way.years_of_service(player, season)
     minimum = float(minimum_salary(season, service))
@@ -5514,6 +5521,8 @@ def roster_edge_candidate_view(active: dict[str, Any], save: dict[str, Any], tea
         camp_reason = "Camp deals are signed between July 1 and opening night."
     elif restricted:
         camp_reason = "He is a restricted free agent."
+    elif refused := camp.refusal(active, save, player, team_id):
+        camp_reason = refused
     elif ctx["camp_deals"] >= camp.EXHIBIT_10_MAXIMUM:
         camp_reason = f"You already have {camp.EXHIBIT_10_MAXIMUM} camp deals."
     elif ctx["standard_room"]["open"] <= 0:
@@ -5676,17 +5685,56 @@ def free_agent_legal_terms(active: dict[str, Any], save: dict[str, Any], player:
     years = 2 if (bird or {}).get("level") == "early" else 1 if price <= minimum / 1e6 + 0.1 else 3
     quote = cap_ledger.quote(active, save, team["id"], player, min(price * 1e6, maximum), years, season=season,
                              bird=bird, payroll=payroll, team_abbrev=team.get("abbrev"))
-    room_cap = [float(payroll["cap_room"])] + [float(v["balance"]) for v in payroll["exceptions"].values() if v["available"]]
-    reach = max(room_cap + [float((bird or {}).get("limit") or 0.0), float(minimum)])
+    most = most_payable_salary(active, save, player, team, payroll, bird)
     return {
         "min_millions": round(minimum / 1e6, 3),
         "max_millions": round(maximum / 1e6, 2),
-        "most_you_can_pay_millions": round(min(maximum, reach) / 1e6, 2),
+        "most_you_can_pay_millions": offer_ceiling_millions(most, float(minimum)),
         "years_of_service": service,
         "at_price": {"salary_millions": round(min(price * 1e6, maximum) / 1e6, 2), "years": years,
                      "ok": bool(quote["ok"]), "label": (quote.get("payment") or {}).get("label"),
                      "route": quote.get("route"), "locks": quote.get("locks"), "message": quote.get("message") or ""},
     }
+
+
+def most_payable_salary(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], team: dict[str, Any],
+                        payroll: dict[str, Any], bird: dict[str, Any] | None) -> float | None:
+    """The largest first-year salary (dollars) the signing rules accept from your team for him today, or None when not
+    even his minimum can be paid. Another team's restricted free agent signs only on an offer sheet, so for him it is
+    the largest legal sheet (the same checks offer_sheet_request applies)."""
+    from . import cap_ledger
+    from . import offer_sheets as sheets
+    from .offseason_decisions import qo_record, restricted_rights_team
+    season = payroll["season"]
+    holder = restricted_rights_team(save, str(player.get("id") or ""))
+    if not holder or holder == team["id"]:
+        return cap_ledger.most_payable(active, save, team["id"], player, season=season, bird=bird, payroll=payroll,
+                                       team_abbrev=team.get("abbrev"))
+    if sheets.can_receive_sheet(save, str(player["id"]), team["id"]):
+        return None
+
+    def sheet_ok(salary: float) -> bool:
+        for years in range(sheets.MIN_YEARS, sheets.MAX_YEARS + 1):
+            terms = sheets.sheet_terms(save, player, salary, years, season=season)
+            if terms["ok"] and sheets.bidder_quote(active, save, team["id"], player, terms, payroll=payroll,
+                                                   team_abbrev=team.get("abbrev"))["ok"]:
+                return True
+        return False
+
+    # The same limits sheet_terms applies.
+    service = sheets.credited_service(save, player, season)
+    previous = float((qo_record(save, season, str(player["id"])) or {}).get("previous_salary") or 0.0)
+    return cap_ledger.largest_accepted(sheet_ok, float(cap_ledger.minimum_salary(season, service)),
+                                       float(cap_ledger.true_max_salary(season, service, previous)))
+
+
+def offer_ceiling_millions(most: float | None, minimum: float) -> float:
+    """``most`` as the screen's limit: rounded DOWN to the $0.1M steps offers are made in, so the figure shown is still
+    legal. His minimum itself when nothing but a minimum contract fits (which accepts up to $100,000 above it but pays
+    the minimum), or nothing at all (the offer preview then says why)."""
+    if float(most or 0.0) <= minimum + 100_000:
+        return round(minimum / 1e6, 3)
+    return max(math.floor(float(most) / 100_000) / 10, round(minimum / 1e6, 3))
 
 
 def free_agency_ledger_view(active: dict[str, Any], save: dict[str, Any], team_id: str,

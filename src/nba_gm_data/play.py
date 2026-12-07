@@ -5511,101 +5511,105 @@ def process_ai_free_agency_offers_for_day_state(
     # FA-REAL slices 2-3: no ordinary bids for a restricted free agent: his own team talks to him each day
     # (offseason_decisions.restricted_market_day) and other teams sign him only to offer sheets (offer_sheets).
     restricted = restricted_player_ids(save)
-    for player in pool[:target_count]:
-        if player["id"] in restricted and restricted[player["id"]] not in human_team_ids:
-            continue   # an AI team talks to its restricted free agent each day (offseason_decisions.restricted_market_day)
-        market = report_by_id.get(player["id"]) or {}
-        ask = (state.get("player_asks_millions") or {}).get(player["id"])
-        if ask is None:
-            ask = seed_free_agency_ask(active, save, player, market)
-        ask = float(ask)
-        lower, upper = free_agency_fitted_bounds(save, player["id"]) or (league_minimum_aav_millions(), math.inf)
-        offer_count = desired_ai_offer_count(
-            player, ask, day, seed,
-            quality=float(player_attribute_summary(active, player["id"]).get("overall") or 0),
-        )
-        suitors = ai_free_agency_suitors(active, save, player, teams, market, seed, day)
-        if player["id"] in restricted:
-            suitors = [t for t in suitors if t["id"] == restricted[player["id"]]]
-        # COACHES-FREE-AGENTS: the team he is tied to talks to him first, every day, even for a bench veteran.
-        origin = origin_team(save, player["id"])
-        tie = franchise_tie(save, player, origin) if origin else None
-        # KEEP-STARS: a team that still holds a regular's rights bids for him first (it knows him and has Bird rights).
-        if display_minutes_projection(player) >= 24.0 or (tie and tie["loyal"]):
-            own = {r.get("team_id") for r in save.get("re_signing_rights", []) or []
-                   if r.get("player_id") == player["id"] and r.get("season") == state.get("season")}
-            if tie and tie["loyal"]:
-                own.add(origin)
-            suitors = [t for t in suitors if t["id"] in own] + [t for t in suitors if t["id"] not in own]
-        icon_team = origin if tie and tie["icon"] else None
-        if icon_team and display_minutes_projection(player) >= ICON_KEEP_MINUTES:
-            offer_count = max(offer_count, 1)
-        existing = sum(offer.get("source") == "ai" for offer in active_offers_for_player(save, player["id"]))
-        years = min(
-            int(market.get("max_years") or 4), free_agency_preferred_years(player, ask),
-            extension_safe_year_limit(player, start_season, 4),
-        )
-        if years < 1:
-            continue
-        for team in suitors:
-            if existing >= offer_count:
-                break
-            if active_offer_exists(save, player["id"], team["id"]):
-                continue
-            roster_count = sum(row.get("team_id") == team["id"] for row in active.get("players", []))
-            # FA-REAL slice 4: the 21-player offseason maximum counts two-way players too.
-            roster_count += sum(1 for r in ((save.get("two_way") or {}).get("contracts") or {}).values()
-                                if r.get("team_id") == team["id"])
-            pending_players = {
-                offer["player_id"] for offer in save.get("free_agent_offers", [])
-                if offer.get("team_id") == team["id"] and offer.get("status") == "active"
-            }
-            # The contract engine permits 21 offseason roster slots. Pending
-            # bids reserve slots as well as money, including minimum offers.
-            roster_full = roster_count + len(pending_players) >= 21
-            rng = random.Random(f"{seed}:{state.get('season')}:{day}:{player['id']}:{team['id']}:ai_fa_offer")
-            aav = round(clamp(ask * rng.uniform(0.9, 1.12 + day * 0.015), lower, upper), 1)
-            reserved = active_bid_commitment(save, team["id"], exclude_player_id=player["id"])
-            # KEEP-STARS: his own team bids with its Bird rights (over the cap, a fifth year for a young player).
-            bird = incumbent_bird_rights(active, save, player, team["id"])
-            team_years = years
-            if bird and bird["max_years"] > 4 and years == 4 and float(player.get("age") or 27) <= 30:
-                team_years = max(years, extension_safe_year_limit(player, start_season, bird["max_years"]))
-            # FA-REAL: how the team can legally pay (Bird rights, room, the minimum, a mid-level or the bi-annual). A team
-            # whose route can't reach the price offers the most that route allows (a "full mid-level offer").
-            floor = {"min_share": ICON_BID_FLOOR_SHARE} if team["id"] == icon_team else {}
-            paid = ai_bid_payment(active, save, team, player, aav, team_years, lower, bird, **floor)
-            if paid is not None:
-                aav, team_years = paid["aav"], paid["years"]
-                # CONTRACT-TERMS: the bid's shape (salary path, final-season option) at the real shares.
-                paid = ai_shape_bid(active, save, team, player, paid, bird, start_season)
-            from .contract_protection import roster_signing_plan
-            plan = roster_signing_plan(active, save, player, team['id'], aav, team_years)
-            from .roster_space import remember_target
-            remember_target(save, team['id'], player['id'], aav, years, plan)
-            if paid is None or roster_full or not plan['ok']:
-                continue
-            # Payroll discipline (TRADE-VOLUME): the bid must fit the owner's plan for the tax, counting live bids.
-            from .payroll_plan import payroll_check
-            tax_plan = payroll_check(
-                active, save, team["id"], start_season, add_salary=aav * 1_000_000,
-                roster_delta=1 - len(plan.get("cuts") or []), minutes=display_minutes_projection(player),
-                kind="re_signing" if bird else "free_agency", committed=reserved * 1_000_000,
-                age=player.get("display_age", player.get("age")),
-                committed_players=len(pending_players - {player["id"]}),
-                # COACHES-FREE-AGENTS: an owner stretches for the franchise's icon as for its star.
-                franchise_star=team["id"] == icon_team and bool(bird),
+    # The loop writes offers to the save and never edits the league view, so each team's court-zone grids are
+    # built once for the whole day's suitor search.
+    from .spatial import spatial_fit_batch
+    with spatial_fit_batch(active):
+        for player in pool[:target_count]:
+            if player["id"] in restricted and restricted[player["id"]] not in human_team_ids:
+                continue   # an AI team talks to its restricted free agent each day (offseason_decisions.restricted_market_day)
+            market = report_by_id.get(player["id"]) or {}
+            ask = (state.get("player_asks_millions") or {}).get(player["id"])
+            if ask is None:
+                ask = seed_free_agency_ask(active, save, player, market)
+            ask = float(ask)
+            lower, upper = free_agency_fitted_bounds(save, player["id"]) or (league_minimum_aav_millions(), math.inf)
+            offer_count = desired_ai_offer_count(
+                player, ask, day, seed,
+                quality=float(player_attribute_summary(active, player["id"]).get("overall") or 0),
             )
-            if not tax_plan["ok"]:
+            suitors = ai_free_agency_suitors(active, save, player, teams, market, seed, day)
+            if player["id"] in restricted:
+                suitors = [t for t in suitors if t["id"] == restricted[player["id"]]]
+            # COACHES-FREE-AGENTS: the team he is tied to talks to him first, every day, even for a bench veteran.
+            origin = origin_team(save, player["id"])
+            tie = franchise_tie(save, player, origin) if origin else None
+            # KEEP-STARS: a team that still holds a regular's rights bids for him first (it knows him and has Bird rights).
+            if display_minutes_projection(player) >= 24.0 or (tie and tie["loyal"]):
+                own = {r.get("team_id") for r in save.get("re_signing_rights", []) or []
+                       if r.get("player_id") == player["id"] and r.get("season") == state.get("season")}
+                if tie and tie["loyal"]:
+                    own.add(origin)
+                suitors = [t for t in suitors if t["id"] in own] + [t for t in suitors if t["id"] not in own]
+            icon_team = origin if tie and tie["icon"] else None
+            if icon_team and display_minutes_projection(player) >= ICON_KEEP_MINUTES:
+                offer_count = max(offer_count, 1)
+            existing = sum(offer.get("source") == "ai" for offer in active_offers_for_player(save, player["id"]))
+            years = min(
+                int(market.get("max_years") or 4), free_agency_preferred_years(player, ask),
+                extension_safe_year_limit(player, start_season, 4),
+            )
+            if years < 1:
                 continue
-            offer = build_free_agency_offer_record(active, save, player, team, team_years, aav, ask, seed, "ai",
-                                                   terms=paid.get("terms"))
-            offer['roster_plan'] = plan
-            from .cap_ledger import reserve
-            reserve(offer, paid["quote"]["payment"])
-            save.setdefault("free_agent_offers", []).append(offer)
-            created += 1
-            existing += 1
+            for team in suitors:
+                if existing >= offer_count:
+                    break
+                if active_offer_exists(save, player["id"], team["id"]):
+                    continue
+                roster_count = sum(row.get("team_id") == team["id"] for row in active.get("players", []))
+                # FA-REAL slice 4: the 21-player offseason maximum counts two-way players too.
+                roster_count += sum(1 for r in ((save.get("two_way") or {}).get("contracts") or {}).values()
+                                    if r.get("team_id") == team["id"])
+                pending_players = {
+                    offer["player_id"] for offer in save.get("free_agent_offers", [])
+                    if offer.get("team_id") == team["id"] and offer.get("status") == "active"
+                }
+                # The contract engine permits 21 offseason roster slots. Pending
+                # bids reserve slots as well as money, including minimum offers.
+                roster_full = roster_count + len(pending_players) >= 21
+                rng = random.Random(f"{seed}:{state.get('season')}:{day}:{player['id']}:{team['id']}:ai_fa_offer")
+                aav = round(clamp(ask * rng.uniform(0.9, 1.12 + day * 0.015), lower, upper), 1)
+                reserved = active_bid_commitment(save, team["id"], exclude_player_id=player["id"])
+                # KEEP-STARS: his own team bids with its Bird rights (over the cap, a fifth year for a young player).
+                bird = incumbent_bird_rights(active, save, player, team["id"])
+                team_years = years
+                if bird and bird["max_years"] > 4 and years == 4 and float(player.get("age") or 27) <= 30:
+                    team_years = max(years, extension_safe_year_limit(player, start_season, bird["max_years"]))
+                # FA-REAL: how the team can legally pay (Bird rights, room, the minimum, a mid-level or the bi-annual). A team
+                # whose route can't reach the price offers the most that route allows (a "full mid-level offer").
+                floor = {"min_share": ICON_BID_FLOOR_SHARE} if team["id"] == icon_team else {}
+                paid = ai_bid_payment(active, save, team, player, aav, team_years, lower, bird, **floor)
+                if paid is not None:
+                    aav, team_years = paid["aav"], paid["years"]
+                    # CONTRACT-TERMS: the bid's shape (salary path, final-season option) at the real shares.
+                    paid = ai_shape_bid(active, save, team, player, paid, bird, start_season)
+                from .contract_protection import roster_signing_plan
+                plan = roster_signing_plan(active, save, player, team['id'], aav, team_years)
+                from .roster_space import remember_target
+                remember_target(save, team['id'], player['id'], aav, years, plan)
+                if paid is None or roster_full or not plan['ok']:
+                    continue
+                # Payroll discipline (TRADE-VOLUME): the bid must fit the owner's plan for the tax, counting live bids.
+                from .payroll_plan import payroll_check
+                tax_plan = payroll_check(
+                    active, save, team["id"], start_season, add_salary=aav * 1_000_000,
+                    roster_delta=1 - len(plan.get("cuts") or []), minutes=display_minutes_projection(player),
+                    kind="re_signing" if bird else "free_agency", committed=reserved * 1_000_000,
+                    age=player.get("display_age", player.get("age")),
+                    committed_players=len(pending_players - {player["id"]}),
+                    # COACHES-FREE-AGENTS: an owner stretches for the franchise's icon as for its star.
+                    franchise_star=team["id"] == icon_team and bool(bird),
+                )
+                if not tax_plan["ok"]:
+                    continue
+                offer = build_free_agency_offer_record(active, save, player, team, team_years, aav, ask, seed, "ai",
+                                                       terms=paid.get("terms"))
+                offer['roster_plan'] = plan
+                from .cap_ledger import reserve
+                reserve(offer, paid["quote"]["payment"])
+                save.setdefault("free_agent_offers", []).append(offer)
+                created += 1
+                existing += 1
     if day_key not in state.setdefault("ai_days_processed", []):
         state["ai_days_processed"].append(day_key)
     state.setdefault("ai_bid_model_versions", {})[day_key] = FREE_AGENCY_BID_MODEL_VERSION

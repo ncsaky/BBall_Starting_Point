@@ -6,7 +6,9 @@ affiliate. The rules (2023 CBA Art. II §11, Art. VII §4, Art. XXIX; research `
 - **Three places of their own**, outside the 15 standard roster spots (and outside the 21-player offseason maximum
   only in so far as that maximum counts everyone: two-ways count toward the 21 in the summer).
 - **Who may sign one:** a player with fewer than four years of NBA service in every season the deal covers, and at
-  most three seasons on two-way deals with the same team.
+  most three seasons on two-way deals with the same team. A free agent with a real market also turns one down
+  (``refusal``, a game rule, for the user and the AI alike); converting a camp deal, signing a drafted rookie and
+  accepting a qualifying offer are not new free-agent signings, so it doesn't apply to them.
 - **Pay:** half the rookie minimum ($678,882 in 2026-27), prorated after opening night, and **outside team salary**
   (no cap, tax or apron charge).
 - **Length:** one or two seasons, no options.
@@ -26,7 +28,8 @@ Codex's 2023-2026 evidence (``docs/agents/tasks/roster-edge-evidence.md``): no r
 
 AI teams (``RULES``):
 - fill their three places through the summer (late second-round picks first, then the best young free agents; most
-  clubs complete their opening trio in September or October), and refill an empty place in season until March 4;
+  clubs complete their opening trio in September or October), and refill an empty place in season until March 4,
+  including one still empty after opening night;
 - promote (convert) mostly from February on, when a teammate is out injured and the two-way is good enough to play, or
   when he is about to reach his active-game limit, and before the last game for playoff eligibility.
 """
@@ -606,7 +609,17 @@ def candidate_score(active: dict[str, Any], save: dict[str, Any], player: dict[s
     return rating + youth + upside + familiar
 
 
+def refusal(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], team_id: str | None = None) -> str:
+    """Why this free agent turns down a two-way from this team (plain words), or "" when he would take it: the market
+    test camp deals use (camp.refusal)."""
+    from . import camp
+    return camp.refusal(active, save, player, team_id,
+                        asking_words=f"far more than a two-way pays (${pay(current_season(save)) / 1e6:.2f}M)")
+
+
 def eligible_free_agents(active: dict[str, Any], save: dict[str, Any], season: str, today: str) -> list[dict[str, Any]]:
+    """The free agents an AI team (and the roster screen's suggestions) can offer a two-way: young enough, not held by
+    anyone, and willing to take one."""
     from .waivers import pending_ids
     from .offseason_decisions import restricted_player_ids
     players = _player_lookup(active)
@@ -620,7 +633,7 @@ def eligible_free_agents(active: dict[str, Any], save: dict[str, Any], season: s
         if years_of_service(player, season) >= SERVICE_LIMIT:
             continue
         age = float(player.get("display_age", player.get("age")) or 27.0)
-        if age > 27.5:
+        if age > 27.5 or refusal(active, save, player):
             continue
         rows.append(player)
     return rows
@@ -937,6 +950,15 @@ def daily(canonical: dict[str, Any], save: dict[str, Any], day: str, active_fact
                            if _hash(seed, start, t["id"], "leave-open") >= float(RULES["leave_open_rate"]))
             changed |= bool(ai_fill(active_factory(), save, day, TWO_WAY_SLOTS, seed=seed, teams=teams))
     elif phase == "regular_season":
+        if once(f"open-places:{start}"):
+            # A place still empty after opening night is refilled like one that opens in season (below). Real clubs all
+            # had three at some point in each of 2023-2026, with 55-59 signings after opening a season.
+            from .save import human_controlled_team_ids
+            humans = human_controlled_team_ids(save)
+            open_since = root.setdefault("open_since", {})
+            for team in active_factory().get("teams", []):
+                if team["id"] not in humans and open_places(save, team["id"]) > 0:
+                    open_since.setdefault(team["id"], day)
         if once(f"ratings:{start}") or date.fromisoformat(day).weekday() == 0:
             active = active_factory()
             refresh_ratings(active, save)
