@@ -40,14 +40,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-none { margin: 0; padding: var(--gm-space-3) 0; color: var(--gm-ink-2); box-shadow: none !important; }
 
 /* Headlines: when, what kind, who; then the line itself (two lines at most). */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-news { flex: 3 1 0; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-headlines { --front-row: 64px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-headline { display: grid !important; grid-template-rows: auto auto; row-gap: 3px; align-content: center; padding: 0 var(--gm-space-1) 0 0 !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-headline-meta { display: flex; align-items: center; gap: var(--gm-space-2); color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-headline-meta > i { color: var(--gm-accent); font-style: normal; font-weight: var(--gm-weight-bold); letter-spacing: .06em; text-transform: uppercase; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-headline.is-mine .front-headline-meta > i { color: var(--gm-warn); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-headline-meta > span { margin-left: auto; display: flex; gap: 3px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-headline > b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font: var(--gm-weight-semibold) var(--gm-size-row)/1.3 var(--gm-font); }
 
 
 /* The table: seed, team, record, games behind; a firmer line under the last playoff place and the last play-in place. */
@@ -61,29 +53,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-standing.is-mine { background: color-mix(in srgb, var(--gm-accent) 16%, transparent); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-standing.is-mine > b { color: var(--gm-accent); font-weight: var(--gm-weight-bold); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-standing.is-cut { box-shadow: inset 0 -1.5px var(--gm-line-strong) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-expect { flex: 1 1 0; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-surprises { --front-row: 28px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-surprise { display: grid; grid-template-columns: 24px 44px minmax(0, 1fr) auto; align-items: center; column-gap: var(--gm-space-1); white-space: nowrap; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-surprise > b { font-weight: var(--gm-weight-semibold); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-surprise > em { color: var(--gm-ink-2); font-style: normal; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-surprise > span > i { font-style: normal; margin-right: var(--gm-space-1); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-surprise.front-up > span > i { color: var(--gm-good); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-surprise.front-down > span > i { color: var(--gm-bad); }
 
 /* Trade talk: offers to you, then who is being shopped. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-market { flex: 3 1 0; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-offers { flex: 0 0 auto; display: block !important; width: 100%; padding: var(--gm-space-2) var(--gm-space-3) !important; margin: var(--gm-space-2) 0 0 !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-button) !important; border: 1px solid var(--gm-line-strong) !important; font-weight: var(--gm-weight-semibold) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-offers:hover { background: var(--gm-glass-button-hover) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-offers > b { color: var(--gm-warn); font-weight: var(--gm-weight-bold); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-shops { --front-row: 40px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-shop { display: grid !important; grid-template-columns: 36px minmax(0, 1fr) 58px 132px; align-items: center; column-gap: var(--gm-space-2); padding: 0 var(--gm-space-1) 0 0 !important; white-space: nowrap; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-shop .player-headshot-frame { align-self: end; display: block; width: 36px; height: 36px; overflow: hidden; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-shop .player-headshot-frame img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-shop > b { overflow: hidden; text-overflow: ellipsis; font-weight: var(--gm-weight-semibold); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-shop > b > i { color: var(--gm-warn); font-style: normal; font-weight: var(--gm-weight-bold); margin-left: 2px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-shop > span { color: var(--gm-ink-2); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-shop > em { color: var(--gm-ink-2); font-style: normal; text-align: right; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-shop > em.front-hot { color: var(--gm-warn); font-weight: var(--gm-weight-bold); }
 
 /* Leaders: one line a stat: the leader with his face and number, the next two beside him. */
 
@@ -97,7 +68,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 
 /* Storylines: who, where it stands, and the last steps in order (two lines a row). */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-stories { flex: 0 0 auto; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-news { flex: 1 1 0; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-storylist { flex: 0 0 auto; display: grid; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-story { display: grid !important; grid-template-columns: 44px minmax(0, 1fr); column-gap: var(--gm-space-3); row-gap: 2px; align-items: start; padding: var(--gm-space-2) var(--gm-space-1) var(--gm-space-2) 0 !important; border-radius: 0 !important; box-shadow: inset 0 -1px var(--gm-line-row) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-story > .front-face { grid-row: 1 / 3; align-self: start; display: grid; place-items: end center; width: 44px; height: 44px; overflow: hidden; border-radius: var(--gm-radius-tile); }
@@ -115,7 +85,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-story-steps > span > span { overflow: hidden; white-space: nowrap; -webkit-mask-image: linear-gradient(to right, black 85%, transparent); mask-image: linear-gradient(to right, black 85%, transparent); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-story-steps > span.is-latest > span { color: var(--gm-ink); white-space: normal; -webkit-mask-image: none; mask-image: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-story-steps time { color: var(--gm-ink-2); font-variant-numeric: tabular-nums; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-market { flex: 2 1 0; }
 
 /* The offseason: money and the roster lead the strip; the summer's biggest deals take the middle column. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-hero.is-offseason { display: flex; align-items: flex-start; gap: var(--gm-space-5); }
@@ -131,8 +100,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-move > i { text-align: right; font-style: normal; font-weight: var(--gm-weight-bold); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-ahead { flex: 1 1 0; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-eligible { flex: 1 1 0; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-summer .front-market { flex: 0 0 auto; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-summer .front-shops { flex: 0 0 auto; grid-template-rows: none; grid-auto-rows: var(--front-row); }
 
 /* ---------- League > Storylines: the list on the left, the chosen storyline's whole history on the right. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-stories-panel { display: flex !important; flex-direction: column; background: transparent !important; border: 0 !important; box-shadow: none !important; }
@@ -224,7 +191,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box { flex: 1 1 0; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-teams { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gm-space-3); padding-top: var(--gm-space-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-wait { padding: var(--gm-space-2) 0; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-team { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; --front-box-cols: minmax(0, 1fr) 30px 32px 32px 32px 30px 30px 28px 44px 40px 40px 34px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-team { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; --front-box-cols: minmax(0, 1fr) 34px 30px 32px 32px 32px 30px 30px 28px 44px 40px 40px 34px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; height: 30px; padding: 0 var(--gm-space-2) 0 0; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-head > span { display: flex; align-items: center; gap: var(--gm-space-2); font: var(--gm-weight-bold) var(--gm-size-button)/1 var(--gm-font); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-head .front-logo { width: 24px; height: 24px; vertical-align: 0; }
@@ -242,15 +209,20 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-row.is-standout { background: color-mix(in srgb, var(--gm-warn) 14%, transparent); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-row.is-standout:hover { background: color-mix(in srgb, var(--gm-warn) 18%, transparent); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-row > span.is-big { color: var(--gm-warn) !important; font-weight: var(--gm-weight-bold); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); }
+/* The standings and storylines are narrow, the three columns centred together (user, 2026-12-05: too much space
+   between a team and its record; storylines "can be like half as wide"). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) { grid-template-columns: minmax(0, 660px) minmax(0, 250px) minmax(0, 200px); justify-content: center; column-gap: var(--gm-space-7, 40px); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-story { grid-template-columns: 32px minmax(0, 1fr); column-gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-story > .front-face { width: 32px; height: 32px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-story > .front-face > img.front-logo { width: 22px; height: 22px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-story-head { flex-wrap: wrap; white-space: normal; column-gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-story-steps > span { grid-template-columns: minmax(40px, max-content) minmax(0, 1fr); column-gap: var(--gm-space-1); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-table { flex: 0 0 auto; }
 
 /* Leaders in a single row (three tiles) when the box score takes the first column. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-head > span > b { font-weight: var(--gm-weight-bold) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-standings { --front-row: 21px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-shop > b { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-expect { flex: 0 0 auto; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-expect > .front-list { flex: 0 0 auto; }
 
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-meters { display: inline-grid !important; justify-items: stretch; gap: var(--gm-space-1); height: auto !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-meter > b { margin-left: auto; }
@@ -262,10 +234,20 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-cols > span[aria-sort] > button::after { content: "▼"; margin-left: 1px; font-size: calc(var(--gm-size-small) * .65); vertical-align: middle; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-cols > span[aria-sort="ascending"] > button::after { content: "▲"; }
 
-/* Your results as a sim plays: the newest on top, each sliding in. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-live { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-live-row { display: grid; grid-template-columns: 52px 24px minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--gm-space-2); flex: 0 0 auto; min-height: 32px; box-shadow: inset 0 -1px var(--gm-line-row); font-variant-numeric: tabular-nums; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-live-row:first-child { min-height: 56px; font: var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-live-row > small { white-space: nowrap; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-live-row > b.front-win { color: var(--gm-good); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-live-row > b.front-loss { color: var(--gm-bad); }
+
+/* A new box score changing places with the old one, and new headlines or storyline steps arriving (home-motion.js). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box { position: relative; overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-ghost { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; pointer-events: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-storylist { overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-headline,
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-story { position: relative; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; background: color-mix(in srgb, var(--gm-accent) 20%, transparent); box-shadow: inset 3px 0 var(--gm-accent); }
+
+/* The box score's overall rating: bold, in the rating colours (user, 2026-12-05). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-ovr > b { font-weight: var(--gm-weight-bold) !important; }
+
+/* Storylines and the headlines hold everything, newest first, and drift slowly down (home-motion.js). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-stories { flex: 5 1 0; min-height: 0; display: flex; flex-direction: column; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-storylist { flex: 1 1 0; min-height: 0; display: block; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 22px), transparent); mask-image: linear-gradient(to bottom, black calc(100% - 22px), transparent); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-storylist::-webkit-scrollbar { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-storylist > .front-story { width: 100%; }

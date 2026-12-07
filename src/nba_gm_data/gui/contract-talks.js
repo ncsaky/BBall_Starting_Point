@@ -372,8 +372,9 @@
     const side = t.leverage < 0.4 ? "you" : t.leverage > 0.6 ? "him" : "even";
     const notes = (t.leverageNotes || []).map(([text, dir]) => `<li class="${dir > 0 ? "is-him" : "is-you"}"><i aria-hidden="true"></i>${esc(text)}</li>`).join("");
     const why = notes ? `<div class="ct-tug-why" role="tooltip"><b>What moves it</b><ul>${notes}</ul></div>` : "";
+    const about = "Who needs this deal more. It moves his price: with the upper hand you can sign him for less, and when he has it he asks for more.";
     return `<div class="ct-tug-wrap" tabindex="0" aria-label="Leverage: ${esc(leverageSay(t.leverage))}">
-      <div class="ct-tug-head"><h4 class="ct-h">Leverage</h4><span class="ct-tug-say">${esc(leverageSay(t.leverage))}</span></div>
+      <div class="ct-tug-head"><h4 class="ct-h">Leverage <span class="ct-info"><i class="g-info" tabindex="0" aria-label="${esc(about)}">i</i><span class="ct-info-tip" aria-hidden="true">${esc(about)}</span></span></h4><span class="ct-tug-say">${esc(leverageSay(t.leverage))}</span></div>
       <div class="ct-tug is-${side}" role="img" aria-hidden="true"><span class="ct-tug-l">You</span>
         <span class="ct-tug-track"><i class="ct-tug-mid"></i><i class="ct-tug-you" data-ct-to="left:${g.levFrom.toFixed(2)}%;width:${g.levW.toFixed(2)}%" style="left:${p.levFrom.toFixed(2)}%;width:${p.levW.toFixed(2)}%"></i><b class="ct-tug-dot" data-ct-to="left:${g.leverage.toFixed(2)}%" style="left:${p.leverage.toFixed(2)}%"></b></span>
         <span class="ct-tug-r">Him</span></div>
@@ -1079,7 +1080,7 @@
       payrollByYear: Object.fromEntries(seasons.map((x) => [x, Number(dash.cap_by_year[x]?.salary_total_millions ?? dash.cap_by_year[x]?.cap_payroll_millions ?? 0)])),
       scaleMaximum: Math.max(1, ...seasons.map((x) => Math.max(Number(dash.cap_by_year[x]?.salary_total_millions || 0), Number(dash.cap_by_year[x]?.tax_line_millions || 0), Number(dash.cap_by_year[x]?.hard_cap_millions || 0)))) * 1.06};
   }
-  // After a signing: the app's dashboard takes the new payroll and the player's page shows his new contract.
+  // After a signing: the app's dashboard takes the new payroll and the player's header shows his new contract.
   async function afterSigning(el, res, playerId) {
     const st = appState();
     if (res.dashboard && st) { st.data.dashboard = res.dashboard; st.data.statusDashboard = res.dashboard; }
@@ -1095,8 +1096,6 @@
         const host = document.querySelector(`[data-ct-host][data-ct-player="${playerId}"]`);
         const card = host?.closest("[data-player-pages]");
         if (!detail || !card) return;
-        const row = card.querySelector(".pp-contract");
-        if (row && globalThis.PlayerCareer?.contractRow) row.outerHTML = globalThis.PlayerCareer.contractRow(detail);
         const line = card.querySelector(".approved-profile-name p");
         if (line && !line.querySelector(".ct-promise-mark")) line.insertAdjacentHTML("beforeend", promiseMark(playerId));
         const facts = card.querySelector(".player-header-facts");

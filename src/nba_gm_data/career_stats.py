@@ -43,7 +43,20 @@ def season_summary(totals, season, team_games=None):
         result[key]=round(float(totals.get(source) or 0)/divisor,1)
     for key,made,attempts in [('fg_pct','fgm','fga'),('fg3_pct','fg3m','fg3a'),('ft_pct','ftm','fta')]:
         result[key]=round(float(totals.get(made) or 0)/float(totals[attempts])*100,1) if totals.get(attempts) else None
+    result.update(rate_stats(totals))
     return result
+
+def rate_stats(totals):
+    """The rates a season's counting totals can carry honestly (the player page's Advanced view, user 2026-12-05).
+    Usage, assist and rebound rates need team totals a career line does not keep, so they are not here."""
+    points,fga,fgm,fg3m,fg3a,fta,assists,turnovers=(float(totals.get(key) or 0) for key in
+        ('points','fga','fgm','fg3m','fg3a','fta','assists','turnovers'))
+    shots=fga+0.44*fta
+    return {'ts_pct':round(points/(2*shots)*100,1) if shots else None,
+            'efg_pct':round((fgm+0.5*fg3m)/fga*100,1) if fga else None,
+            'fg3a_rate':round(fg3a/fga*100,1) if fga else None,
+            'ft_rate':round(fta/fga*100,1) if fga else None,
+            'ast_to':round(assists/turnovers,1) if turnovers else None}
 
 def playoff_summary(totals, season, playoff_state):
     """A player's line for one postseason (None when he did not appear in it)."""

@@ -172,7 +172,7 @@ test('pop-ups opened from the live sidebar sit above a slideshow and the slide i
   assert.match(css, /\.ask-confirm-root \{ z-index: 20900; \}/);
   assert.match(css, /#toast\.toast \{ z-index: 21500; \}/);
   assert.match(source, /function popupOpen\(\)/);
-  assert.match(source, /if \(!show\.open \|\| show\.suspended \|\| popupOpen\(\)\) return;/);
+  assert.match(source, /if \(show\.suspended \|\| popupOpen\(\)\) return;/);
   assert.match(source, /show\.root\.inert = !modalRoot\.hidden/);
 });
 

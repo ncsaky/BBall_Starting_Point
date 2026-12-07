@@ -22,7 +22,6 @@
   const logo = (team) => call("teamLogoSrc", abbrevOf(team)) || "";
   const logoImg = (team, cls = "front-logo") => (logo(team) ? `<img class="${cls}" src="${esc(logo(team))}" alt="" loading="lazy" decoding="async">` : "");
   const shortDate = (iso) => call("formatDashboardShortDate", iso) || String(iso || "");
-  const ordinal = (n) => { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
   const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 
   // ---------- The table: seeds, games behind, and where a record stands against the roster's rating.
@@ -55,6 +54,8 @@
   // coloured numbers, and any of your players who have spoken up (face, name, a mood dot). Nothing is written out.
   const lastName = (name) => String(name || "").trim().split(/\s+/).slice(1).join(" ") || String(name || "");
   const faceChip = (row) => (row.headshot_url ? `<img src="${esc(row.headshot_url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : "");
+  // Injuries, the four moods and who has spoken up are off the front page for now (user, 2026-12-04).
+  const STATUS_ON_HOME = false;
   function statusStrip(st, dash) {
     const out = new Set(dash.health_summary?.unavailable_player_ids || []);
     const hurt = (dash.rotation || []).filter((row) => out.has(row.id));
@@ -85,14 +86,14 @@
   // ---------- Your team, right now.
   function hero(st, league, mine) {
     const dash = st?.data?.statusDashboard || st?.data?.dashboard || {};
-    const strip = statusStrip(st, dash);
-    if (!offseason(st)) return `<header class="front-hero">${strip}</header>`;
+    const strip = STATUS_ON_HOME ? statusStrip(st, dash) : "";
+    if (!offseason(st)) return strip ? `<header class="front-hero">${strip}</header>` : "";
     // From the lottery to camp there are no results to lead with: the payroll, the room under the lines and the
-    // roster do (the same numbers Front Office > Contracts shows).
+    // roster do (the same numbers Front Office > Payroll shows).
     const cap = dash.cap_summary || {};
     const money = (value) => `$${Math.abs(Number(value)).toFixed(1)}M`;
     const has = (value) => value !== null && value !== undefined && Number.isFinite(Number(value));
-    const figure = (label, big, foot, tone = "") => `<button type="button" class="front-game front-figure" data-front-go="contracts"><small>${label}</small><span class="front-score">${big}</span><span class="front-versus ${tone}">${foot}</span></button>`;
+    const figure = (label, big, foot, tone = "") => `<button type="button" class="front-game front-figure" data-front-go="payroll"><small>${label}</small><span class="front-score">${big}</span><span class="front-versus ${tone}">${foot}</span></button>`;
     const blocks = [];
     if (has(cap.salary_total_millions)) blocks.push(figure("Payroll", money(cap.salary_total_millions), has(cap.tax_space_millions) ? `${money(cap.tax_space_millions)} ${Number(cap.tax_space_millions) >= 0 ? "under" : "over"} the tax line` : "", Number(cap.tax_space_millions) < 0 ? "front-loss" : ""));
     if (has(cap.cap_room_millions)) blocks.push(figure("Cap room", Number(cap.cap_room_millions) > 0 ? money(cap.cap_room_millions) : "None", has(cap.hard_cap_space_millions) ? `${money(cap.hard_cap_space_millions)} ${Number(cap.hard_cap_space_millions) >= 0 ? "under" : "over"} the hard cap` : ""));
@@ -149,7 +150,18 @@
   // out, who is being shopped, who was traded or signed; a coach fired and the hire that followed; an award race
   // changing hands; a player of yours who is unhappy right now. Nothing is predicted and no step is invented: every
   // step is a stored league event, a row of the trade market, the award race's weekly ranks or today's morale.
+  // A sim empties what was loaded and asks again: until the answers are back, the last ones stand, so storylines do
+  // not drop off the page and come back a moment later.
+  const kept = {save: "", shopped: null, extra: null};
+  function lastLoaded(st) {
+    const save = st?.currentSave || "";
+    if (kept.save !== save) Object.assign(kept, {save, shopped: null, extra: null});
+    kept.shopped = st?.data?.tradeMarket?.shopped || kept.shopped;
+    kept.extra = st?.data?.homeStories || kept.extra;
+    return kept;
+  }
   function storylines(st, mine) {
+    const loaded = lastLoaded(st);
     const events = [...(st?.home?.league_events?.events || [])].filter((event) => event && event.date).sort((a, b) => String(a.date).localeCompare(String(b.date)));
     const people = new Map();
     for (const event of events) for (const group of event.activity_groups || []) for (const subject of group.subjects || []) {
@@ -170,7 +182,7 @@
         thread(`player:${id}`, {kind: "player", id, team: club}).steps.push({type: "stalled", date: event.date, text: details.team_passed_on_extension ? `${club} passed on an extension` : `Extension talks with ${club} stalled`});
       }
     }
-    for (const row of st?.data?.tradeMarket?.shopped || []) {
+    for (const row of loaded.shopped || []) {
       const id = row.player_id;
       if (!id) continue;
       const entry = thread(`player:${id}`, {kind: "player", id, team: abbrevOf(row.team)});
@@ -235,7 +247,7 @@
     }
     // 5. From the home_storylines action (asked for once a game day): the trade market's own ledger, this season's
     // results, the injury log and the coaches' review numbers.
-    const extra = st?.data?.homeStories || {};
+    const extra = loaded.extra || {};
     const assets = (labels) => {
       const short = (labels || []).map((label) => String(label).split(/[:;(]/)[0].trim()).filter(Boolean);
       return short.length ? `${short.slice(0, 2).join(" and ")}${short.length > 2 ? ` and ${short.length - 2} more` : ""}` : "a package";
@@ -369,15 +381,36 @@
     return out.sort((a, b) => b.score - a.score || b.latest.localeCompare(a.latest) || a.name.localeCompare(b.name));
   }
 
-  function stories(st, mine) {
-    const seen = {};
-    const list = storylines(st, mine).filter((entry) => { if (entry.mine) return true; seen[entry.family] = (seen[entry.family] || 0) + 1; return seen[entry.family] <= 2; }).slice(0, 5);
+  // Newest first, each entry once. Entries of one day (and those with no date, which are "now" from the day they
+  // first show) put the latest arrival on top.
+  const arrivals = {save: "", count: 0, seen: new Map()};
+  function newestFirst(st, list, entries, keyOf, dateOf) {
+    const save = st?.currentSave || "";
+    if (arrivals.save !== save) Object.assign(arrivals, {save, count: 0, seen: new Map()});
     const today = String(st?.home?.save?.current_date || "");
+    const unique = [...new Map([...entries].reverse().map((entry) => [keyOf(entry), entry])).values()];
+    const rows = unique.map((entry) => {
+      const key = `${list}|${keyOf(entry)}`;
+      if (!arrivals.seen.has(key)) arrivals.seen.set(key, {order: ++arrivals.count, day: today});
+      const first = arrivals.seen.get(key);
+      return {entry, date: dateOf(entry) || first.day, order: first.order};
+    });
+    return rows.sort((a, b) => b.date.localeCompare(a.date) || b.order - a.order).map((row) => row.entry);
+  }
+
+  function stories(st, mine) {
+    const today = String(st?.home?.save?.current_date || "");
+    // Its newest step: what counts as news about it, and where it sits in the list.
+    const latest = (entry) => entry.steps.filter((step) => step.type !== "due").at(-1) || entry.steps.at(-1);
+    const dated = (entry) => entry.steps.map((step) => step.date).filter((date) => date && (!today || date <= today)).sort().at(-1) || "";
+    const all = newestFirst(st, "stories", storylines(st, mine), (entry) => entry.key, dated);
+    // Home shows the newest half (user, 2026-12-05: half as long); League > Storylines keeps them all.
+    const list = all.slice(0, Math.ceil(all.length / 2));
     if (!list.length) return "";
     return `<section class="front-block front-stories"><h2><button type="button" data-front-go="storylines">Storylines</button></h2>
       <div class="front-storylist">${list.map((entry) => {
         const steps = entry.steps.slice(-3).map((step, index, shown) => `<span class="${index === shown.length - 1 ? "is-latest" : ""}"><time>${step.date ? esc(shortDate(step.date) + (today && step.date.slice(0, 4) !== today.slice(0, 4) ? ` ${step.date.slice(0, 4)}` : "")) : "Now"}</time><span>${esc(step.text)}${step.until && step.until >= today && index === shown.length - 1 ? `, decision by ${esc(shortDate(step.until))}` : ""}</span></span>`).join("");
-        const action = `data-front-story="${esc(entry.key)}"`;
+        const action = `data-front-story="${esc(entry.key)}" data-story-news="${esc(`${latest(entry).type}|${latest(entry).date}`)}"`;
         return `<button type="button" class="front-story${entry.mine ? " is-mine" : ""}${entry.closed ? " is-closed" : ""}" ${action}>
           <span class="front-face">${entry.face ? `<img src="${esc(entry.face)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : logoImg(entry.team)}</span>
           <span class="front-story-head"><b>${esc(entry.name)}</b>${entry.kind === "player" && entry.team ? `<span>${logoImg(entry.team)}${esc(entry.team)}</span>` : ""}<em>${esc(entry.status)}</em></span>
@@ -424,24 +457,10 @@
   }
   const paintStories = () => { if (typeof document !== "undefined") for (const panel of document.querySelectorAll(".season-stories-panel")) panel.innerHTML = storiesPage(); };
 
-  // ---------- The league: headlines, then the latest day's scores.
-  function headlines(st, mine) {
-    const events = (st?.home?.league_events?.events || []).slice(0, 12).map((event) => {
-      const normal = call("normalizeLeagueEvent", event) || {date: event.date, kind: event.kind, text: event.headline, teams: []};
-      return {id: String(event.id || ""), date: normal.date || "", kind: normal.kind || "", teams: normal.teams || [],
-        text: String(event.activity_headline || normal.text || event.headline || "").replace(/\.\.$/, ".")};
-    });
-    const kind = (value) => globalThis.NewsPage?.kindLabel?.(value) || String(value || "News");
-    return `<section class="front-block front-news"><h2><button type="button" data-front-go="news">Around the league</button></h2>
-      <div class="front-list front-headlines">${events.map((row) => `<button type="button" class="front-headline${row.teams.includes(mine) ? " is-mine" : ""}" data-front-go="news" data-front-news="${esc(row.id)}">
-        <span class="front-headline-meta"><time>${esc(shortDate(row.date))}</time><i>${esc(kind(row.kind))}</i><span>${row.teams.slice(0, 3).map((team) => logoImg(team)).join("")}</span></span>
-        <b>${esc(row.text)}</b></button>`).join("") || `<p class="front-none">No league news yet.</p>`}</div></section>`;
-  }
-
   // ---------- The box score of your most recent game, both teams (the game's own box_score view, asked for once
   // per game). Standout lines are marked lightly: 30+ points, 15+ rebounds, 12+ assists, 5+ steals or blocks, and
   // any triple-double.
-  const box = {key: "", data: null, asking: false};
+  const box = {key: "", data: null, asking: false, seen: null, shown: null};
   const STAR = [["points", 30, "points"], ["rebounds", 15, "rebounds"], ["assists", 12, "assists"], ["steals", 5, "steals"], ["blocks", 5, "blocks"]];
   function standout(row) {
     const flags = new Set();
@@ -453,7 +472,7 @@
   }
   const gameKey = (st) => { const id = (st?.data?.statusDashboard?.last_games || [])[0]?.game_id; return id ? `${st.currentSave || ""}|${id}` : ""; };
   // Each team's table keeps its own sort, points first until a heading is clicked.
-  const BOX_COLUMNS = [["Player", "player_name"], ["MIN", "minutes"], ["PTS", "points"], ["REB", "rebounds"], ["AST", "assists"], ["STL", "steals"], ["BLK", "blocks"], ["TO", "turnovers"], ["FG", "fgm"], ["3PT", "fg3m"], ["FT", "ftm"], ["+/-", "plus_minus"]];
+  const BOX_COLUMNS = [["Player", "player_name"], ["OVR", "overall"], ["MIN", "minutes"], ["PTS", "points"], ["REB", "rebounds"], ["AST", "assists"], ["STL", "steals"], ["BLK", "blocks"], ["TO", "turnovers"], ["FG", "fgm"], ["3PT", "fg3m"], ["FT", "ftm"], ["+/-", "plus_minus"]];
   const boxSort = {};
   const sortOf = (abbrev) => boxSort[abbrev] || {key: "points", direction: "desc"};
   function boxOrder({key, direction}) {
@@ -466,20 +485,32 @@
     const now = sortOf(abbrev), first = key === "player_name" ? "asc" : "desc";
     boxSort[abbrev] = {key, direction: now.key === key ? (now.direction === "asc" ? "desc" : "asc") : first};
   }
+  // Overall ratings for the box score, asked for once a game day (the lines themselves don't carry them).
+  const ratings = {key: "", save: "", map: new Map(), asking: false};
+  const overallOf = (id) => {
+    const live = app()?.simulationPlayerRatingsById?.get?.(String(id))?.overall;
+    const value = Number(live ?? ratings.map.get(String(id)));
+    return Number.isFinite(value) && value > 0 ? Math.round(value) : null;
+  };
+  function overallCell(row) {
+    if (row.overall === null) return `<span class="front-box-ovr">–</span>`;
+    const color = call("tradeRatingColor", row.overall);   // the 60-98 spread the cards and tables use
+    return `<span class="front-box-ovr"><b${color ? ` style="color:${color} !important"` : ""}>${row.overall}</b></span>`;
+  }
   function boxTeam(data, abbrev, mine) {
     const sort = sortOf(abbrev);
     const home = abbrev === abbrevOf(data.home_team);
     const score = home ? data.home_score : data.away_score;
     const other = home ? data.away_score : data.home_score;
     const players = (data.player_lines || []).filter((row) => abbrevOf(row.team_abbrev || row.team_id) === abbrev && Number(row.minutes) > 0)
-      .sort(boxOrder(sort));
+      .map((row) => ({...row, overall: overallOf(row.player_id)})).sort(boxOrder(sort));
     const made = (a, b) => (a === undefined || a === null ? "–" : `${a}/${b ?? 0}`);
     const rows = players.map((row) => {
       const mark = standout(row);
       const cell = (key, value) => `<span${mark.flags.has(key) ? ' class="is-big"' : ""}>${esc(value ?? 0)}</span>`;
       return `<div class="front-box-row${mark.note ? " is-standout" : ""}" role="row"${mark.note ? ` title="${esc(mark.note)}"` : ""}>
         <button type="button" class="front-box-name" data-front-player="${esc(row.player_id)}">${esc(row.player_name || "Unknown")}</button>
-        <span>${esc(Math.round(Number(row.minutes)))}</span>${cell("points", row.points)}${cell("rebounds", row.rebounds)}${cell("assists", row.assists)}${cell("steals", row.steals)}${cell("blocks", row.blocks)}<span>${esc(row.turnovers ?? 0)}</span>
+        ${overallCell(row)}<span>${esc(Math.round(Number(row.minutes)))}</span>${cell("points", row.points)}${cell("rebounds", row.rebounds)}${cell("assists", row.assists)}${cell("steals", row.steals)}${cell("blocks", row.blocks)}<span>${esc(row.turnovers ?? 0)}</span>
         <span>${esc(made(row.fgm, row.fga))}</span><span>${esc(made(row.fg3m, row.fg3a))}</span><span>${esc(made(row.ftm, row.fta))}</span><span>${row.plus_minus === null || row.plus_minus === undefined ? "–" : esc(Number(row.plus_minus) > 0 ? `+${row.plus_minus}` : row.plus_minus)}</span></div>`;
     }).join("");
     const heads = BOX_COLUMNS.map(([label, key]) => `<span role="columnheader"${sort.key === key ? ` aria-sort="${sort.direction === "asc" ? "ascending" : "descending"}"` : ""}><button type="button" data-box-sort="${key}" data-box-team="${esc(abbrev)}">${label}</button></span>`).join("");
@@ -489,43 +520,48 @@
       <div class="front-box-cols" role="row">${heads}</div>
       <div class="front-box-rows">${rows}</div></div>`;
   }
-  // While a sim plays, the stream carries only final scores, so Last game lists your results as they arrive.
-  const live = {id: "", games: []};
-  const reduced = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-  function slideIn(node) {
-    if (node?.animate && !reduced()) node.animate([{opacity: 0, transform: "translateY(-10px)"}, {opacity: 1, transform: "none"}], {duration: 260, easing: "cubic-bezier(.2, .8, .2, 1)"});
+  // While a sim plays, each of your games arrives with its player lines (simulation_progress.py), and Last game moves
+  // to it: the same box score, changing places the same way (home-motion.js), not a list of results (user, 2026-12-04).
+  const live = {id: "", game: null};
+  function boxSection(data, last, mine, open = true) {
+    const heading = `<h2><button type="button"${open ? ` data-front-box="${esc(last.game_id)}"` : ""}>Last game</button> <small>${esc(shortDate(last.date))}${data && Number(data.overtime_periods) ? " · OT" : ""}</small></h2>`;
+    box.shown = data;
+    return `<section class="front-block front-box" data-front-boxid="${esc(last.game_id)}">${heading}
+      <div class="front-box-teams">${boxTeam(data, abbrevOf(data.away_team), mine)}${boxTeam(data, abbrevOf(data.home_team), mine)}</div></section>`;
   }
-  function liveRows() {
-    return live.games.map((game) => `<div class="front-live-row"><small>${esc(shortDate(game.date))}</small>${logoImg(game.opponent)}<span>${game.home ? "vs" : "at"} ${esc(abbrevOf(game.opponent))}</span><b class="${game.points > game.against ? "front-win" : "front-loss"}">${game.points > game.against ? "W" : "L"}</b><span>${game.points}–${game.against}</span></div>`).join("");
-  }
-  const liveSection = () => `<h2>Latest results</h2><div class="front-live">${liveRows()}</div>`;
+  // Returns whether the page now shows the game, so the sim can leave it up long enough to be read.
   function liveGame(event) {
     const st = app(), game = event?.game, user = st?.home?.save?.user_team?.id;
-    if (!game || !user || ![game.home_team_id, game.away_team_id].includes(user)) return;
-    if (live.id !== st.simulationId) { live.id = st.simulationId; live.games = []; }
-    const home = game.home_team_id === user;
-    live.games = [{date: event.date, home, opponent: home ? game.away_team_id : game.home_team_id,
-      points: Number(home ? game.home_score : game.away_score), against: Number(home ? game.away_score : game.home_score)}, ...live.games].slice(0, 20);
+    if (!game?.player_lines || !user || ![game.home_team_id, game.away_team_id].includes(user)) return false;
+    const club = (id) => ({abbrev: abbrevOf(id)});
+    const data = {home_team: club(game.home_team_id), away_team: club(game.away_team_id), home_score: game.home_score,
+      away_score: game.away_score, overtime_periods: game.overtime_periods, player_lines: game.player_lines};
+    live.id = st.simulationId;
+    live.game = {data, last: {game_id: game.game_id, date: event.date}};
+    box.seen = {save: st.currentSave || "", ...live.game};
     const section = document.querySelector(".season-front-panel .front-box");
-    if (!section) return;
-    section.innerHTML = liveSection();
-    slideIn(section.querySelector(".front-live-row"));
+    if (!section) return false;
+    const mine = abbrevOf(st.home.save.user_team?.abbrev || user);
+    section.outerHTML = boxSection(data, live.game.last, mine, false);
+    return Boolean(document.querySelector(".season-front-panel .front-box")?.getClientRects?.().length);
   }
   function boxScore(st, mine) {
-    if (st?.simulationRunning && live.games.length && live.id === st.simulationId) {
-      return `<section class="front-block front-box" data-front-boxid="live">${liveSection()}</section>`;
-    }
+    // The loaded games are the ones from before the sim until it ends: what has been played since comes first.
+    if (st?.simulationRunning && live.game && live.id === st.simulationId) return boxSection(live.game.data, live.game.last, mine, false);
     const last = (st?.data?.statusDashboard?.last_games || [])[0];
     if (!last?.game_id) return "";
-    const data = box.key === gameKey(st) ? box.data : null;
-    const heading = `<h2><button type="button" data-front-box="${esc(last.game_id)}">Last game</button> <small>${esc(shortDate(last.date))}${data && Number(data.overtime_periods) ? " · OT" : ""}</small></h2>`;
+    let data = box.key === gameKey(st) ? box.data : null;
+    let game = last;
+    // A new game's box score takes a moment: the one before stays up until it arrives, then the two change places.
+    if (data) box.seen = {save: st.currentSave || "", data, last};
+    else if (box.seen?.save === (st.currentSave || "")) ({data, last: game} = box.seen);
     if (!data) {
+      const heading = `<h2><button type="button" data-front-box="${esc(last.game_id)}">Last game</button> <small>${esc(shortDate(last.date))}</small></h2>`;
       return `<section class="front-block front-box" data-front-boxid="${esc(last.game_id)}">${heading}
         <div class="front-box-wait"><button type="button" class="front-game" data-front-box="${esc(last.game_id)}"><span class="front-score"><b class="${last.result === "W" ? "front-win" : "front-loss"}">${last.result === "W" ? "Won" : "Lost"}</b> ${Number(last.points)}–${Number(last.opponent_points)}</span>
         <span class="front-versus">${last.is_home ? "vs" : "at"} ${logoImg(last.opponent_team_id)} ${esc(abbrevOf(last.opponent_team_id))}</span></button></div></section>`;
     }
-    return `<section class="front-block front-box" data-front-boxid="${esc(last.game_id)}">${heading}
-      <div class="front-box-teams">${boxTeam(data, abbrevOf(data.away_team), mine)}${boxTeam(data, abbrevOf(data.home_team), mine)}</div></section>`;
+    return boxSection(data, game, mine);
   }
 
   // ---------- The table: your conference, then who is beating or missing what their roster suggests.
@@ -549,41 +585,9 @@
       }).join("")}</div></section>`;
   }
 
-  function expectation(found, limit = 6) {
-    if (!found.over.length && !found.under.length) return "";
-    if (limit < 6) found = {over: found.over.slice(0, Math.ceil(limit / 2)), under: found.under.slice(0, Math.floor(limit / 2) || 1)};
-    const line = (row, up) => `<div class="front-surprise ${up ? "front-up" : "front-down"}">${logoImg(row.abbrev)}<b>${esc(row.abbrev)}</b><span><i aria-hidden="true">${up ? "▲" : "▼"}</i>${ordinal(row.leagueRank)} by record</span><em>${ordinal(row.roster)} by roster</em></div>`;
-    return `<section class="front-block front-expect"><h2>Against expectation</h2>
-      <div class="front-list front-surprises">${found.over.map((row) => line(row, true)).join("")}${found.under.map((row) => line(row, false)).join("")}</div></section>`;
-  }
-
-  // ---------- The market: offers to you, who is being shopped, the leaders, what is coming up.
+  // Trade talk is off Home (user, 2026-12-05); the market is still loaded because its rows are steps of storylines.
   let marketDay = "";
   let marketAsking = false;
-  function marketRows(st) {
-    const rows = st?.data?.tradeMarket?.shopped || [];
-    return rows.slice(0, 8).map((row) => {
-      const stage = row.stage === "bidding war" ? "Bidding war" : row.stage === "sold" ? `Sold to ${row.sold_to || "another team"}` : `${Number(row.interested_count || 0)} team${Number(row.interested_count) === 1 ? "" : "s"} interested`;
-      return `<button type="button" class="front-shop" data-front-market>
-        ${call("playerHeadshotMarkup", row, "front-face-img") || `<span class="player-headshot-frame">${logoImg(row.team)}</span>`}
-        <b>${esc(row.player_name)}${row.overall != null ? ` <i>${Math.round(Number(row.overall))}</i>` : ""}</b><span>${logoImg(row.team)}${esc(abbrevOf(row.team))}</span>
-        <em class="${row.stage === "bidding war" ? "front-hot" : ""}">${esc(stage)}</em></button>`;
-    }).join("");
-  }
-  function market(st) {
-    const offers = Number(st?.data?.dashboardOffers?.offer_count ?? st?.home?.save?.pending_counts?.user_trade_offers ?? 0);
-    const loaded = Boolean(st?.data?.tradeMarket);
-    const deadline = call("tradeDeadlineDate") || "";
-    const today = String(st?.home?.save?.current_date || "");
-    const left = deadline && today ? daysBetween(today, deadline) : NaN;
-    const clock = Number.isFinite(left) && left >= 0 ? `<small>${left === 0 ? "Deadline today" : `${left} day${left === 1 ? "" : "s"} to the deadline`}</small>` : "";
-    const legal = st?.home?.save?.legal_actions || [];
-    const open = !legal.length || legal.includes("trades") || legal.includes("draft_trades");
-    return `<section class="front-block front-market"><h2>${open ? `<button type="button" data-front-market>Trade talk</button>` : "<span>Trade talk</span>"} ${clock}</h2>
-      ${offers ? `<button type="button" class="front-offers" data-front-offers><b>${offers}</b> offer${offers === 1 ? "" : "s"} waiting for your answer</button>` : ""}
-      <div class="front-list front-shops" data-front-shops>${loaded ? marketRows(st) || `<p class="front-none">Nobody is being shopped right now.</p>` : `<p class="front-none">Checking the market…</p>`}</div></section>`;
-  }
-
 
   function markup() {
     const st = app();
@@ -593,11 +597,11 @@
     // Before the season and in the playoffs the game loads no standings, scores or leaders for this page: the
     // middle column then lists the games ahead, or is left out.
     const summer = offseason(st);
-    const middle = summer ? moves(st) : standings(league, mine) + expectation(surprises(st, league)) || comingUp(st, league);
+    const middle = summer ? moves(st) : standings(league, mine) || comingUp(st, league);
     const played = !summer && boxScore(st, mine);
     const cols = (played
-      ? [played, stories(st, mine) + headlines(st, mine) + expectation(surprises(st, league), 2), (standings(league, mine) || comingUp(st, league)) + market(st)]
-      : [stories(st, mine) + headlines(st, mine), middle, summer ? market(st) + eligible(st) + comingUp(st, league) : market(st)]).filter(Boolean);
+      ? [played, stories(st, mine), standings(league, mine) || comingUp(st, league)]
+      : [stories(st, mine), middle, summer ? eligible(st) + comingUp(st, league) : ""]).filter(Boolean);
     return `<div class="front${summer ? " is-summer" : ""}">
       ${hero(st, league, mine)}
       <div class="front-cols" data-front-cols="${cols.length}">${cols.map((col) => `<div class="front-col">${col}</div>`).join("")}</div>
@@ -607,8 +611,8 @@
   // The market is its own request: ask once a game day, when the front page is on screen, and fill its list in.
   function refreshMarket() {
     const st = app();
-    const list = typeof document !== "undefined" ? document.querySelector("[data-front-shops]") : null;
-    if (!st?.home?.save || !list) return;
+    const page = typeof document !== "undefined" ? document.querySelector(".season-front-panel .front") : null;
+    if (!st?.home?.save || !page) return;
     const day = `${st.currentSave || ""}|${st.home.save.current_date || ""}`;
     // Asked once a day, and again if the answer has since been thrown away: a sim empties the loaded rooms after the
     // question was asked, which left "Checking the market…" on screen until the next day.
@@ -624,8 +628,6 @@
       paintStories();
     }).catch(() => {});
     Promise.resolve(call("loadTradeMarket", true)).then(() => {
-      const target = document.querySelector("[data-front-shops]");
-      if (target && app()?.data?.tradeMarket) target.innerHTML = marketRows(app()) || `<p class="front-none">Nobody is being shopped right now.</p>`;
       // The market's rows are steps of the storylines too.
       const front = document.querySelector(".season-front-panel");
       if (front && app()?.data?.tradeMarket) front.innerHTML = markup();
@@ -645,8 +647,23 @@
       box.data = result;
       const front = document.querySelector(".season-front-panel");
       if (front) front.innerHTML = markup();
-      slideIn(front?.querySelector(".front-box-teams"));
-    }).catch(() => { box.key = ""; }).finally(() => { box.asking = false; });
+    }).catch(() => { box.key = ""; box.seen = null; }).finally(() => { box.asking = false; });
+  }
+
+  function refreshRatings() {
+    const st = app();
+    if (!st?.home?.save || st.simulationRunning || typeof document === "undefined" || !document.querySelector("[data-front-boxid]")) return;
+    const key = `${st.currentSave || ""}|${st.home.save.current_date || ""}`;
+    if (ratings.key === key || ratings.asking) return;
+    if (ratings.save !== (st.currentSave || "")) { ratings.map = new Map(); ratings.save = st.currentSave || ""; }
+    ratings.asking = true;
+    Promise.resolve(call("action", "player_finder", call("savePayload"))).then((result) => {
+      if (!result?.rows || app()?.currentSave !== st.currentSave) return;
+      ratings.key = key;
+      ratings.map = new Map(result.rows.map((row) => [String(row.id), (row.display_ratings || row.ratings || {}).overall]));
+      const front = document.querySelector(".season-front-panel");
+      if (front) front.innerHTML = markup();
+    }).catch(() => { ratings.key = key; }).finally(() => { ratings.asking = false; });
   }
 
   if (typeof document !== "undefined") {
@@ -674,12 +691,13 @@
       const story = hit("data-front-story");
       if (story) { board.filter = "all"; board.key = story.dataset.frontStory; globalThis.CardPages?.go?.("storylines"); paintStories(); return; }
       const head = hit("data-box-sort");
-      if (head && box.data) {
+      const shown = box.shown;
+      if (head && shown) {
         const abbrev = head.dataset.boxTeam, key = head.dataset.boxSort;
         const table = head.closest(".front-box-team");
         sortBox(abbrev, key);
         const mine = table.classList.contains("is-mine") ? abbrev : "";
-        table.outerHTML = boxTeam(box.data, abbrev, mine);
+        table.outerHTML = boxTeam(shown, abbrev, mine);
         document.querySelector(`[data-box-team="${abbrev}"][data-box-sort="${key}"]`)?.focus({preventScroll: true});
         return;
       }
@@ -687,14 +705,12 @@
       if (open) { call("openBoxScore", open.dataset.frontBox, {flyFrom: ".season-front-panel .front-box"}); return; }
       const player = hit("data-front-player");
       if (player) { call("dashboardPlayerCard", player.dataset.frontPlayer); return; }
-      if (hit("data-front-offers")) { Promise.resolve(call("openTradeOffersModal")).catch(() => {}); return; }
-      if (hit("data-front-market")) { Promise.resolve(call("openTradeMarketBoard")).catch(() => {}); return; }
       const go = hit("data-front-go");
       if (go?.dataset.frontGo === "standings") call("openStandingsModal");
       else if (go) globalThis.CardPages?.go?.(go.dataset.frontGo);
     });
     let frame = 0;
-    const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { refreshMarket(); refreshBox(); }); });
+    const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { refreshMarket(); refreshBox(); refreshRatings(); }); });
     const start = () => watch.observe(document.body, {childList: true, subtree: true});
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }

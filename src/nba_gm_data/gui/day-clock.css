@@ -53,3 +53,5 @@ body:has(.day-clock) .season-command-date > time { display: none !important; }
 .day-clock .dc-toggle { grid-area: 1 / 3 / span 2; justify-self: start; }
 .day-clock .dc-game { grid-area: 1 / 3 / span 2; justify-self: end; margin-left: 0; }
 .day-clock.is-floating { grid-template-columns: auto auto auto; }
+/* A sim: the date rolls on; the time and the button keep their place but step out, and the day bar stands still. */
+.day-clock[data-state="sim"] .dc-time, .day-clock[data-state="sim"] .dc-toggle { visibility: hidden; }

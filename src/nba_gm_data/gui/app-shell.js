@@ -492,6 +492,7 @@ function renderDashboardTab(rows) {
     // The opening-roster window is open all preseason, outside the cut-down phase: its Keep / Waive / Buy out
     // choices and two-way buttons need wiring then too (round 6 testing: they did nothing in preseason).
     if (phaseKind !== "cutdown" && typeof preseasonRosterViewOpen === "function" && preseasonRosterViewOpen()) wireCutdownWorkspace(target);
+    globalThis.PlayersTable?.wire?.(target);
     if (!phaseKind && state.data.freeagency) wireFreeAgencyMarket(target);
     if (!phaseKind && state.data.setRoster) {
       target.querySelectorAll("[data-set-roster-checklist]").forEach(wireOffseasonChecklist);

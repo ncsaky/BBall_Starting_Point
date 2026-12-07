@@ -10,6 +10,10 @@ _stop_event: ContextVar[Event | None] = ContextVar("simulation_stop_event", defa
 # What this request has noticed for the person playing (sim_watch.py): offers already reported, why it stopped.
 _watch: ContextVar[dict[str, Any] | None] = ContextVar("simulation_watch", default=None)
 
+# What Home's box score shows, sent with your own team's games so it can follow a week or a month as it plays.
+BOX_LINE_KEYS = ("player_id", "player_name", "team_id", "team_abbrev", "minutes", "points", "rebounds", "assists", "steals",
+                 "blocks", "turnovers", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "plus_minus")
+
 
 @contextmanager
 def progress_listener(callback, *, stop_event: Event | None = None):
@@ -58,6 +62,12 @@ def emit_progress(save, kind, *, game=None, series_id=None, rotation=None, team_
              "phase":save.get("state", {}).get("phase")}
     if game:
         event["game"] = {key:game.get(key) for key in ("game_id", "home_team_id", "away_team_id", "home_score", "away_score")}
+        user = (save.get("meta") or {}).get("user_team_id")
+        if user and user in (game.get("home_team_id"), game.get("away_team_id")) and game.get("player_lines"):
+            event["game"]["player_lines"] = [{key: line.get(key) for key in BOX_LINE_KEYS}
+                                             for line in game["player_lines"] if line.get("minutes")]
+            event["game"]["overtime_periods"] = max(
+                (int(line.get("overtime_periods") or 0) for line in game.get("team_lines") or []), default=0)
     if rotation is not None:
         event["rotation"] = rotation
     if team_signals is not None:

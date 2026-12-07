@@ -65,8 +65,9 @@ test("a resumed time of day belongs to its own day only", () => {
   assert.equal(DC.startMinute(null, "2026-12-04"), 480);
 });
 
-test("only preseason, regular season, play-in and playoffs run the clock", () => {
-  for (const phase of ["preseason", "regular_season", "play_in", "playoffs"]) assert.equal(DC.holdReason({...base, phase}), "");
+test("only the regular season, play-in and playoffs run the clock: not before Start the season", () => {
+  assert.equal(DC.holdReason({...base, phase: "preseason"}), "phase");
+  for (const phase of ["regular_season", "play_in", "playoffs"]) assert.equal(DC.holdReason({...base, phase}), "");
   for (const phase of ["draft", "re_signing", "free_agency", "offseason", "cutdown", "fantasy_draft"]) assert.equal(DC.holdReason({...base, phase}), "phase");
 });
 

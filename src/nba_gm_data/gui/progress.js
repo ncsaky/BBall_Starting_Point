@@ -421,6 +421,17 @@
     }).join("")}</ol>`;
   }
 
+  // During a sim the strip is moved, not redrawn, so each part glides to its new length (progress.css).
+  function moveYear(date) {
+    const c = context();
+    if (!c || typeof document === "undefined") return;
+    const step = heading(c).step, spans = yearSpans(date);
+    for (const list of document.querySelectorAll(".pages-year .progress-year")) {
+      const fill = list.children[step]?.querySelector("u");
+      if (fill) fill.style.width = `${(Math.max(.04, Math.min(1, spans[step].through)) * 100).toFixed(1)}%`;
+    }
+  }
+
   const MARK = {must: "Required", warn: "Today", done: "Done", open: "", shut: "Closed"};
   function listMarkup(pageAvailable = () => true) {
     const c = context();
@@ -457,5 +468,5 @@
     return jobs(c).filter((job) => job.kind === "must").map((job) => job.label).join("|");
   }
 
-  window.GameProgress = Object.freeze({YEAR, PHASES, context, heading, jobs, dock, dockMarkup, topMarkup, yearMarkup, yearSpans, listMarkup, blockingKey, gamesOn: () => rule(String(app()?.home?.save?.phase || "")).games});
+  window.GameProgress = Object.freeze({YEAR, PHASES, context, heading, jobs, dock, dockMarkup, topMarkup, yearMarkup, moveYear, yearSpans, listMarkup, blockingKey, gamesOn: () => rule(String(app()?.home?.save?.phase || "")).games});
 })();

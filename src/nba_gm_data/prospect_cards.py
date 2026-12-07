@@ -133,7 +133,7 @@ def prospect_rating_projection(canonical, prospect, report, coverage, save=None)
             'floor': grown('poor', read.get('low')), 'ceiling': grown('great', read.get('high'))}
 
 
-def college_production(prospect):
+def college_production(prospect, today=None):
     identity = str(prospect.get('id') or prospect.get('name') or 'prospect')
     year = int(prospect.get('draft_year') or 2027)
     rng = Random(int.from_bytes(sha256(f'college-v1:{identity}:{year}'.encode()).digest()[:8], 'big'))
@@ -171,6 +171,9 @@ def college_production(prospect):
         }
         row['game_score'] = round(max(0, row['points'] + 1.2 * row['rebounds'] + 1.5 * row['assists'] + 3 * row['steals'] + 3 * row['blocks'] - 1.5 * row['turnovers']), 1)
         logs.append(row)
+    if today is not None:  # only the games the save's calendar has reached
+        logs = [row for row in logs if row['date'] < today.isoformat()]
+        games = len(logs)
     fields = ['minutes', 'points', 'rebounds', 'assists', 'steals', 'blocks', 'turnovers', 'fga', 'fgm', 'fg3a', 'fg3m', 'fta', 'ftm']
     totals = {'games': games, **{key: sum(row[key] for row in logs) for key in fields}}
     summary = season_summary(totals, f'{year-1}-{str(year)[-2:]}', games)

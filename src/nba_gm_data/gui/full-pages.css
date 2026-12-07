@@ -105,7 +105,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.season-minutes-head, .season-minute-row) {
   display: grid !important; column-gap: 4px !important;
-  grid-template-columns: minmax(150px, 1fr) 46px 102px 24px 38px minmax(86px, .42fr) minmax(62px, .3fr) !important;
+  grid-template-columns: 238px 44px 48px 56px 102px 38px minmax(86px, 1fr) minmax(62px, .6fr) !important;
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-minutes-head > .house-th { justify-content: center; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-minutes-head > .season-minutes-player-head { justify-content: flex-start; }
@@ -136,7 +136,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-minute-roles .role-text {
   white-space: nowrap; overflow: visible !important; text-overflow: clip !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.1 var(--gm-font) !important;
 }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.season-minute-position, .season-minute-height) {
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.season-minute-age, .season-minute-position, .season-minute-height) {
   text-align: center; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; font-variant-numeric: tabular-nums;
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-minute-control {
@@ -145,11 +145,10 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-minute-slider { width: auto !important; min-width: 0; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-minute-number { display: flex !important; align-items: flex-start; justify-content: flex-start; gap: 1px; height: auto !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-minute-number > output { font: var(--gm-weight-regular) var(--gm-size-row)/1 var(--gm-font) !important; font-variant-numeric: tabular-nums; color: var(--gm-ink) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-fatigue {
-  display: grid !important; grid-template-columns: minmax(0, 1fr) 22px !important; align-items: center; gap: 6px !important; min-width: 0;
-}
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-fatigue > i { width: auto !important; min-width: 0 !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-fatigue > em { text-align: right; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1 var(--gm-font) !important; font-variant-numeric: tabular-nums; }
+/* Fatigue: the number on top of its bar (user, 2026-12-05). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-fatigue { display: flex !important; flex-direction: column-reverse; align-items: center; justify-content: center; gap: 3px !important; min-width: 0; line-height: 1; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-fatigue > i { flex: none; width: min(150px, 80%) !important; min-width: 0 !important; height: 5px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-fatigue > em { text-align: center; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1 var(--gm-font) !important; font-variant-numeric: tabular-nums; }
 
 /* ---------- Standings on Home: your conference, rows sharing the height under the list. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-standings-panel { display: flex !important; flex-direction: column; }
@@ -354,13 +353,14 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .li
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-roster-group .linked-rating > span { font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-roster-group .assets-rating-plain { font: var(--gm-weight-regular) var(--gm-size-row)/1 var(--gm-font) !important; color: var(--gm-ink) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-roster-group .rating-drop { color: var(--gm-bad) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; }
-/* Ratings: player, age, position, the two roles, value, then the ratings (overall with its two halves in bold). */
+/* The Players table's three views lead with the same columns at the same widths (--pv-*): player, age, position, overall. */
+/* Ratings: those four, the two roles, value, then the rest of the ratings (overall's two halves in bold). */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col { width: 4.7% !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(1) { width: 16.8% !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(2) { width: 2.3% !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(3) { width: 2.5% !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(4), html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(5) { width: 10.5% !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(6) { width: 7.5% !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(1) { width: 250px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(2) { width: 48px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(3) { width: 52px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(4) { width: 60px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(5), html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(6) { width: 10.5% !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(7) { width: 6.1% !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(8), html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings col:nth-child(9) { width: 5.4% !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings td:nth-child(8) .assets-rating-plain, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .linked-ratings td:nth-child(9) .assets-rating-plain { font-weight: var(--gm-weight-bold) !important; }
@@ -694,7 +694,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
   font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important;
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-sort-arrow { font-size: calc(var(--gm-size-small) * .72) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-rank { width: 56px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-from { width: 170px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-range { width: 230px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-yours { width: 130px; }
@@ -859,15 +858,15 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cu
   background: transparent !important; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; font-variant-numeric: tabular-nums;
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col { width: 50px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col:nth-child(1) { width: auto !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col:nth-child(2) { width: 52px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col:nth-child(3) { width: 48px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col:nth-child(4) { width: 52px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col:nth-child(1) { width: 250px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col:nth-child(2) { width: 48px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col:nth-child(3) { width: 52px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col:nth-child(4) { width: 60px !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col:nth-child(5) { width: 224px !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col:nth-child(6) { width: 118px !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col:nth-child(7) { width: 96px !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col:nth-child(8) { width: 128px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col:nth-child(9) { width: 292px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table col:nth-child(9) { width: auto !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-table thead th {
   position: sticky !important; top: 0; z-index: 1; height: var(--full-head) !important; padding: 0 var(--gm-space-1) !important; box-sizing: border-box; vertical-align: middle; text-align: center; white-space: nowrap;
   background: color-mix(in srgb, var(--gm-glass-popup) 92%, transparent) !important; border: 0 !important; border-bottom: 1.5px solid var(--gm-line-strong) !important; box-shadow: none !important;
@@ -995,13 +994,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .of
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-table td .linked-rating > span { font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-table td .linked-rating > i { display: none !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-table td small { display: inline; margin: 0 0 0 var(--gm-space-1); color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; }
-/* Seven columns: player, rating, decision, money, due, status, then the buttons take what is left. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(1) { width: 190px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(2) { width: 56px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(3) { width: 170px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(4) { width: 72px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(5) { width: 60px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(6) { width: 92px !important; }
 /* Status: a coloured mark and plain words. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .status-mark { display: inline-flex; align-items: center; gap: var(--gm-space-1); color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .status-mark > i { font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font) !important; }
@@ -1071,12 +1063,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .of
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-recap :is(p, ul, li) { margin: 0; padding: 0; list-style: none; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.4 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-recap li small { display: inline !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; }
 /* Free agency: the columns are wider for the long decision words and the three buttons. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(1) { width: 168px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(2) { width: 44px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(3) { width: 176px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(4) { width: 76px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(5) { width: 56px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(6) { width: 96px !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table .offseason-actions .ui-command { min-width: 0; padding: 0 6px !important; margin-left: 4px !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table .offseason-money small { display: block; margin: 0; }
 
@@ -1480,12 +1466,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-builder .salary-mark.is-lower i { height: 6px !important; margin-bottom: 28px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-builder .fa-offer-salary:has(.salary-mark.is-lower) > small { margin-top: var(--gm-space-5) !important; }
 /* The checklist's status column fits "Your decision". */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(1) { width: 160px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(3) { width: 168px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(4) { width: 76px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(5) { width: 52px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(6) { width: 128px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(7) { width: 170px !important; }
 /* A name that does not fit takes a second line; nothing ends in dots. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .player-name-text,
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-table .fa-player-name,
@@ -1548,12 +1528,21 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa
 
 /* Set The Roster: both answers to a decision are on screen, beside a narrower payroll column. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook { grid-template-columns: minmax(0, 1fr) 360px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(1) { width: 160px !important; }
+/* Decision tables: player, rating, decision, current deal, money, due, status; the buttons take what is left. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(1) { width: 186px !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(2) { width: 44px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(3) { width: 156px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(4) { width: 72px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(5) { width: 52px !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(6) { width: 118px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(3) { width: 150px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(4) { width: 104px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(5) { width: 96px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(6) { width: 52px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(7) { width: 118px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(1) { width: 150px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(2) { width: 44px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(3) { width: 150px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(4) { width: 96px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(5) { width: 84px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(6) { width: 52px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist:not(.has-outlook) .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(7) { width: 118px !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table .offseason-actions { overflow: visible !important; text-overflow: clip !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table .offseason-actions .ui-command { min-width: 0; padding: 0 6px !important; margin-left: 4px !important; }
 
@@ -1641,3 +1630,23 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
 
 /* Four-year payroll: centred title. */
 html[data-layout="pages"] .pages-stage.is-full .pages-slot[data-pages-slot="payroll"] > .pages-slot-head { justify-content: center; }
+/* Set The Roster headings sit centred over their tables and chart. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-scroll > section:not(.offer-sheet-decision) > h4, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .set-roster-outlook > h4 { justify-content: center; text-align: center; }
+/* The two-way places, under Opening roster. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist .offseason-table th.offseason-player > small.offseason-under { display: block; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; }
+/* Keep him, pointed at: his option money drops on top of that season's payroll. */
+html[data-layout="pages"] .pages-stage.is-full .set-roster-chart .option-added { position: absolute; left: 14%; right: 14%; height: var(--added); box-sizing: border-box; outline: 2px solid #fff; z-index: 6; pointer-events: none; animation: option-drop .5s cubic-bezier(.2, .8, .3, 1) .15s both; }
+html[data-layout="pages"] .pages-stage.is-full .set-roster-chart .option-added > b { position: absolute; left: 50%; bottom: calc(100% + 5px); transform: translateX(-50%); padding: 2px 6px; border-radius: 999px; background: rgba(8, 14, 22, .92); color: #fff; white-space: nowrap; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); }
+@keyframes option-drop { from { opacity: 0; transform: translateY(-48px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { html[data-layout="pages"] .pages-stage.is-full .set-roster-chart .option-added { animation: none; } }
+/* A smaller window: narrower columns, so both answers stay inside the table. */
+@media (max-width: 1500px) {
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(1) { width: 148px !important; }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(2) { width: 38px !important; }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(3) { width: 134px !important; }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(4) { width: 90px !important; }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(5) { width: 82px !important; }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(6) { width: 48px !important; }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table:has(> colgroup > col:nth-child(7)) > colgroup > col:nth-child(7) { width: 112px !important; }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table thead th, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-outlook .offseason-table tbody :is(th, td) { padding-left: 2px !important; padding-right: 2px !important; }
+}

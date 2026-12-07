@@ -436,6 +436,8 @@ body.unified-terminal-ui .season-slideshow .ss-panel-title { margin: 0; font-fam
 .ss-cap-table td.ss-cap-value { text-align: right; font-weight: var(--gm-weight-bold); color: #17212a; font-variant-numeric: tabular-nums; }
 #seasonSlideshow .ss-cap-table td.ss-cap-label:has(.ss-payout-info) { overflow: visible !important; }
 .ss-payout-info .ss-info-tip { top: auto; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); max-width: min(310px, 70vw); }
+.ss-line-info { margin-left: 6px; vertical-align: middle; }
+.ss-line-info .ss-info-tip { white-space: pre-line; width: 310px; text-align: left; }
 .ss-cap-table tr:nth-child(even) { background: #f1f4f7; }
 .ss-cap-table tr:hover { background: #e3ebf2; }
 .ss-tile[data-ss-tile-player] { cursor: pointer; }
@@ -636,3 +638,17 @@ html body.unified-terminal-ui #seasonSlideshow .ss-actions :is(.ss-skip, .ss-bac
 
 /* Welcome: a plain line on its own (a fantasy league has no roster to show yet). */
 .ss-plain-text { margin: 0; text-align: center; color: var(--gm-ink-2, #d3dde6); font-size: 22px; }
+
+/* Team profile: the strengths shapes fill out from the middle when the slide arrives (the centre is 115,115). */
+.season-slideshow .ss-panel-radar :is(.ss-radar-offense, .ss-radar-defense) { animation: ss-radar-fill 1300ms var(--gm-ease) 300ms both; }
+.season-slideshow .ss-panel-radar .ss-radar-defense { animation-delay: 650ms; }
+@keyframes ss-radar-fill {
+  from { opacity: 0; transform: translate(115px, 115px) scale(0) translate(-115px, -115px); }
+  25% { opacity: 1; }
+  to { opacity: 1; transform: translate(115px, 115px) scale(1) translate(-115px, -115px); }
+}
+@media (prefers-reduced-motion: reduce) { .season-slideshow .ss-panel-radar :is(.ss-radar-offense, .ss-radar-defense) { animation: none; } }
+
+/* Prospect watch: the box's own edge closes the table (no second line), and League boards sits over its bars. */
+#seasonSlideshow .ss-prospects .ss-table tbody tr:last-child > td { border-bottom: 0 !important; }
+#seasonSlideshow .ss-prospects .ss-table thead th.ss-range-col { text-align: center !important; justify-content: center; }

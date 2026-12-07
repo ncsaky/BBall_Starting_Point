@@ -173,6 +173,11 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-controls .pages-c
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-controls .pages-control:hover:not(:disabled) { background: rgba(255, 255, 255, .15) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-controls .pages-control:disabled { opacity: .45 !important; cursor: default; }
 
+/* The Players table's view switch, at the title's right: the view on screen is the filled one. */
+html[data-layout="pages"] .pages-views { display: inline-flex; gap: 4px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-controls .pages-views > .pages-control[aria-pressed="true"] {
+  background: rgba(255, 255, 255, .26) !important; border-color: rgba(255, 255, 255, .7) !important; font-weight: var(--gm-weight-bold) !important;
+}
 html[data-layout="pages"] .pages-viewport {
   position: relative; min-width: 0; min-height: 0;
   overflow: hidden;
@@ -448,5 +453,9 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-foot .season-leag
 html[data-layout="pages"] .pages-head.is-home { justify-content: center; }
 html[data-layout="pages"] .pages-head.is-home > .pages-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 html[data-layout="pages"] .pages-head.is-home > .pages-controls { margin-left: 0; }
+/* The tabs stay in the middle whatever sits beside them (the Players table's view buttons). */
+html[data-layout="pages"] .pages-head.is-home { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+html[data-layout="pages"] .pages-head.is-home > .pages-tabs { grid-column: 2; grid-row: 1; }
+html[data-layout="pages"] .pages-head.is-home > .pages-controls { grid-column: 3; grid-row: 1; justify-self: start; }
 /* With the clock showing the date, the team name stands alone beside the logo: centre it on it. */
 html[data-layout="pages"] body:has(.day-clock) .pages-sidebar .season-command-club > span { grid-row: 1 / span 2; align-self: center; }

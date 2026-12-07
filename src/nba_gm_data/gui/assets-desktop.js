@@ -151,7 +151,9 @@ function draftAssetGlyph(pick, compact=false, inert=false, extended=false) {
   const rawCondition=String(pick.condition_summary || pick.protection_summary || pick.protections || (isSwap ? pick.label : '') || '').trim();
   const condition=/^[A-Z]{2,4}$/.test(rawCondition) || /^unprotected[.\s]*$/i.test(rawCondition) ? '' : rawCondition;
   const title=pick.label || `${pick.season || ''} R${pick.round || ''}`;
-  const tooltip=(condition && !title.toLowerCase().includes(condition.toLowerCase()) ? `${title}; ${condition}` : title).replace(/;?\s*unprotected(?:[.;]\s*no additional conditions\.?)?/ig,'')
+  // Shared conditions arrive already cut down to one team's result (user, 2026-12-05).
+  const view=pick.receiver_view ? `${pick.receiver_team} receives ${pick.receiver_view}` : pick.holder_view;
+  const tooltip=view || (condition && !title.toLowerCase().includes(condition.toLowerCase()) ? `${title}; ${condition}` : title).replace(/;?\s*unprotected(?:[.;]\s*no additional conditions\.?)?/ig,'')
     .replace(/(?: \(own pick\))?; \d{4} R\d:\n/,'\n').trim();   // the conditions below already say whose pick it is
   const owner=pick.current_owner_team_abbrev || String(pick.current_owner_team_id || '').replace(/^team_/,'').toUpperCase();
   const iconOwners=isSwap ? presentation.pair_icon_owners && Object.keys(presentation.pair_icon_owners).length ? presentation.pair_icon_owners : presentation.team_owners || {} : {[pickTeamAbbrev(pick)]:owner};
@@ -208,7 +210,12 @@ document.addEventListener('focusin', event => {
 document.addEventListener('focusout', event => {
   if (event.target.closest('[data-draft-asset-tooltip]')) hideDraftAssetTooltip();
 });
-document.addEventListener('scroll', hideDraftAssetTooltip, true);
+// Only a scroll that moves what is being pointed at closes the popup: the news list scrolling itself behind a window
+// was closing it as soon as it opened.
+document.addEventListener('scroll', event => {
+  const glyph = draftAssetTooltip && !draftAssetTooltip.hidden && document.querySelector(`[aria-describedby="${draftAssetTooltip.id}"]:hover, [aria-describedby="${draftAssetTooltip.id}"]:focus`);
+  if (!glyph || event.target === document || event.target.contains?.(glyph)) hideDraftAssetTooltip();
+}, true);
 document.addEventListener('keydown', event => { if (event.key === 'Escape') hideDraftAssetTooltip(); });
 window.addEventListener('resize', hideDraftAssetTooltip);
 
@@ -253,9 +260,9 @@ function effectRatingBar(value) {
 }
 function blockValueBar(value) {
   if (value == null || !Number.isFinite(Number(value))) return '—';
-  const score = clampNumber(Number(value), 0, 100);
+  const score = tradeValueFraction(value) * 100;
   const amount = Number(value).toFixed(1);
-  return `<span class="block-value-meter" role="img" aria-label="Value ${amount} out of 100" title="Value ${amount}"><b aria-hidden="true">${amount}</b><span class="block-value-bar" aria-hidden="true"><i style="width:${score}%;background:hsl(${score * 1.2},45%,42%)"></i></span></span>`;
+  return `<span class="block-value-meter" role="img" aria-label="Value ${amount}" title="Value ${amount}"><b aria-hidden="true">${amount}</b><span class="block-value-bar" aria-hidden="true"><i style="width:${score}%;background:${tradeValueColor(score / 100)}"></i></span></span>`;
 }
 function blockTableStyle(rows) {
   const contractWidth = Math.max(100, ...rows.map(row => compactBlockContract(row.contract,row.contract_terms).length * 5.5 + 8));
@@ -312,7 +319,8 @@ function assetsRosterGroups(seasons) {
   const stats=[compactPlayer,{key:'games',label:'GP',value:p=>Number(p.games||0),cell:p=>escapeHtml(p.gp_display||p.games||0)},{key:'mpg',label:'MPG',value:p=>Number(mpgFromRow(p)),cell:p=>draftMetric(mpgFromRow(p))},...['points','rebounds','assists','steals','blocks','turnovers'].map((key,i)=>({key,label:['PTS','REB','AST','STL','BLK','TO'][i],value:p=>Number(statNumber(p,key)),cell:p=>statNumber(p,key)}))];
   const contracts=[compactPlayer,...seasons.map(season=>({key:season,label:shortSeasonLabel(season),width:48,value:p=>Number(p.salary_by_year?.[season]||0),cell:p=>formatCell(assetContractCell(p,season,seasons))}))];
   return [
-    {id:'roster',className:'linked-ratings',fields:[...identity,...ratings]},
+    // Player, age, position, overall lead every view of the Players table.
+    {id:'roster',className:'linked-ratings',fields:[...identity.slice(0,3),ratings[0],...identity.slice(3),...ratings.slice(1)]},
     {id:'stats',className:'linked-stats',fields:stats},
     {id:'contracts',className:'linked-contracts',fields:contracts},
   ];
@@ -386,6 +394,7 @@ function updateDashboardStatsDuringSimulation(snapshot) {
   const playerKey=Array.isArray(dash.players)?'players':Array.isArray(dash.roster)?'roster':Array.isArray(dash.rotation)?'rotation':Array.isArray(dash.rows)?'rows':'players';
   state.data.dashboard={...dash,[playerKey]:rows};
   if(state.data.statusDashboard===dash) state.data.statusDashboard=state.data.dashboard;
+  globalThis.PlayersTable?.updateStats?.(rows,changedIds);
   const card=document.querySelector('[data-board-window="stats"] .assets-stats');
   const body=card?.querySelector('.assets-panel-body');
   if(!body) return true;

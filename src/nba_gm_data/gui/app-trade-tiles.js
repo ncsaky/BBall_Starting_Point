@@ -257,7 +257,7 @@ function tradeAssetContract(asset) {
   if (salaries.length && Object.keys(asset.option_by_year || {}).length) return contractSpanMarkup(asset, salaries[0][0]);
   const schedule = salaries.map(([season, amount]) => `${shortSeasonLabel(season)} ${money(amount)}`).join(" · ");
   const terms = asset.contract_terms?.length ? asset.contract_terms : [{salary:Number(salaries[0][1])*1_000_000, years:salaries.length}];
-  const label = terms.map(term => `${money(Number(term.salary)/1_000_000)} × ${term.years}`).join(", ");
+  const label = terms.map(term => `${money(Number(term.salary)/1_000_000)}\u00a0×\u00a0${term.years}`).join(", ");
   return `<span title="${escapeAttr(schedule)}">${escapeHtml(label)}</span>`;
 }
 
@@ -422,7 +422,15 @@ function tradePickText(asset) {
   const plainProtection = protection && !/^unprotected[.\s]*$/i.test(protection) && !short.toLowerCase().includes(protection.toLowerCase()) ? protection : "";
   const note = plainProtection || (!protection && condition && !/^unprotected[.\s]*$/i.test(condition) ? (condition.length > 40 ? "Conditions" : condition) : "");
   const fuller = [asset.pick_presentation?.label, condition, label].map(text => String(text || "").trim()).sort((a, b) => b.length - a.length)[0];
-  const full = fuller && fuller.length > `${short} ${note}`.length + 12 ? fuller : "";
+  // A shared set of conditions lists every team's result ("2028 R1:" then one "NYK: worst of ..." line each).
+  // Only the holder's own line matters to whoever is looking at the pick (user, 2026-12-05).
+  const pool = String(fuller || "").match(/(\d{4}) R(\d):\s*\n([\s\S]*)/);
+  // An offer's picks carry only the holder's id ("team_nyk").
+  const holder = String(asset.current_owner_team_abbrev || String(asset.current_owner_team_id || "").replace(/^team_/, "").toUpperCase() || asset.original_team_abbrev || "");
+  const line = pool && holder ? pool[3].split("\n").map(text => text.trim()).find(text => text.startsWith(`${holder}:`)) : "";
+  // The game words it for the team receiving it where it can; that beats anything pieced together here.
+  const full = asset.receiver_view ? `${asset.receiver_team} receives ${asset.receiver_view}` : asset.holder_view ? asset.holder_view
+    : line ? `${pool[1]} R${pool[2]} ${line}` : fuller && fuller.length > `${short} ${note}`.length + 12 ? fuller : "";
   return {short, note, full};
 }
 
@@ -438,8 +446,16 @@ function tradeRatingColor(value) {
 // One asset in a deal, as a compact tile: greyscale headshot, name, position and age, the role pair, OVR as a
 // coloured number, the contract as "$X × N" and the listed value. Picks show their year, round and protection.
 // Listed trade value as a bar (taste deck round 2: value is the main thing to read on a player in a deal, and a
-// bare number reads like a grade). One scale for every asset: the league's best contracts list near 120.
-const TRADE_VALUE_SCALE = 120;
+// bare number reads like a grade). One scale for every asset. Values now run from about 60 (a role player or a first)
+// to about 900 (the league's best young star), so the bar is logarithmic: 60, 150 and 500 stay clearly apart and the
+// top fills the bar. The number beside it is always the server's number.
+const TRADE_VALUE_TOP = 900;
+// The side-total bar adds assets up, so it stays linear; its minimum top keeps a role-player deal readable.
+const TRADE_VALUE_SCALE = 600;
+function tradeValueFraction(value) {
+  const v = Math.max(0, Number(value) || 0);
+  return Math.max(0, Math.min(1, Math.log1p(v / 40) / Math.log1p(TRADE_VALUE_TOP / 40)));
+}
 // Colours for the assets one side gives (round 4: each asset its own colour, the side's total a segmented bar of them).
 // Mid-light tints that read on both the clear and the frosted glass.
 const TRADE_ASSET_COLORS = ["#5aa2f0", "#e8a04e", "#5dbf83", "#b58ae8", "#e2716f", "#4fc1c0", "#c9b458", "#8f9df0"];
@@ -455,11 +471,11 @@ function tradeValueColor(share) {
 
 function tradeValueBar(value, color = "") {
   if (value === null) return `<span class="tr-tile-value is-empty" title="Listed trade value">—</span>`;
-  const width = Math.max(2, Math.min(100, value / TRADE_VALUE_SCALE * 100));
+  const fraction = tradeValueFraction(value);
+  const width = Math.max(2, fraction * 100);
   // Round 6: saturated colours from red (low) through yellow and green to blue (high); the old bar palette's middle
   // was grey.
-  const pct = Math.max(0, Math.min(1, value / 90));
-  const fill = color || tradeValueColor(pct);
+  const fill = color || tradeValueColor(fraction);
   return `<span class="tr-tile-value" title="Listed trade value ${value.toFixed(1)}: what he is worth on the market before the receiving team's fit and role"><strong>${value.toFixed(1)}</strong><i><b style="width:${width.toFixed(1)}%;background:${fill}"></b></i></span>`;
 }
 
@@ -471,11 +487,13 @@ function tradeDealTile(asset, {removeSide = "", routeFrom = "", fresh = false, c
   const value = tradeKnownNumber(asset.trade_value);
   const valueCell = tradeValueBar(value, color);
   if (asset.kind !== "player") {
-    const pick = tradePickText(asset);
+    // In the builder the partner's pick is coming to you, so word it for your team.
+    const incoming = removeSide === "to" && !routeFrom && asset.user_view && !asset.receiver_view;
+    const pick = tradePickText(incoming ? {...asset, receiver_view: asset.user_view, receiver_team: userTeam()} : asset);
     // Round 6: the pick's terms in its own field, with the full wording behind a Details drop-down (not a hover).
     const terms = [asset.kind === "pick_swap" ? "Swap right" : "", pick.note || ""].filter(Boolean).join(" · ");
     const details = pick.full ? `<details class="tr-tile-details"><summary>Details</summary><p>${escapeHtml(pick.full)}</p></details>` : "";
-    return `<li class="tr-tile is-pick${fresh ? " is-new" : ""}"><span class="tr-tile-face">${typeof draftAssetGlyph === "function" ? draftAssetGlyph(asset, true, true) : ""}</span><span class="tr-tile-main"><strong class="tr-tile-name">${escapeHtml(pick.short)}</strong></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}<span class="tr-tile-roles tr-tile-terms">${terms ? `<span class="tr-tile-note">${escapeHtml(terms)}</span>` : ""}${removeSide && state.tradeTab !== "finder" && asset.kind === "pick" && globalThis.TradePickTerms?.eligible(asset) && typeof tradePickRuleSummary === "function" ? `<button type="button" class="tr-text-button tr-tile-conditions" data-pick-terms-open="${escapeAttr(id)}">${escapeHtml(tradePickRuleSummary(id) || "Add conditions")}</button>` : ""}</span>${valueCell}<span class="tr-tile-ovr"></span><span class="tr-tile-contract tr-tile-terms">${details}</span>${remove}</li>`;
+    return `<li class="tr-tile is-pick${fresh ? " is-new" : ""}"><span class="tr-tile-face">${typeof draftAssetGlyph === "function" ? draftAssetGlyph(incoming ? {...asset, receiver_view: asset.user_view, receiver_team: userTeam()} : asset, true, true) : ""}</span><span class="tr-tile-main"><strong class="tr-tile-name">${escapeHtml(pick.short)}</strong></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}<span class="tr-tile-roles tr-tile-terms">${terms ? `<span class="tr-tile-note">${escapeHtml(terms)}</span>` : ""}${removeSide && state.tradeTab !== "finder" && asset.kind === "pick" && globalThis.TradePickTerms?.eligible(asset) && typeof tradePickRuleSummary === "function" ? `<button type="button" class="tr-text-button tr-tile-conditions" data-pick-terms-open="${escapeAttr(id)}">${escapeHtml(tradePickRuleSummary(id) || "Add conditions")}</button>` : ""}</span>${valueCell}<span class="tr-tile-ovr"></span><span class="tr-tile-contract tr-tile-terms">${details}</span>${remove}</li>`;
   }
   const overall = tradeKnownNumber(asset.overall ?? asset.ratings?.overall);
   const roles = typeof playerRoleChip === "function" && (asset.primary_off_role || asset.primary_def_role) ? `<span class="tr-role-pair">${playerRoleChip(asset.primary_off_role)}${playerRoleChip(asset.primary_def_role)}</span>` : "";

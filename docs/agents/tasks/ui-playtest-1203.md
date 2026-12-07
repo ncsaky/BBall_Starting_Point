@@ -1,6 +1,6 @@
 # UI playtest notes, Dec 3 2026 (UI-PLAYTEST-1203)
 
-Progress: 4/4 - deadline labels verified; waiting for the next notes
+Progress: 4/4 - merged 2026-12-06 (batches 11-26 committed together; user: consolidate the chats' work); round closed
 
 Owner: Codex, branch `codex/ui-playtest-1203`, cut from `main` on Dec 3 (real-time clock included). The coordinator
 (Claude Code) reviews and merges. The last round is merged; its log is `ui-playtest-1202.md`.
@@ -59,6 +59,14 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
 - Claude batch 6: the user asked for "Stop when hurt" to be off by default, which needed a small non-UI change
   (`save.py`, `sim_watch.py`). Saves that already stored "starters" keep it.
 
+- Claude batch 7: the locker-room minutes wording lives in `player_talks.py` (display text only), changed with its test.
+  `HomeFront.surprises` is no longer drawn anywhere.
+
+- Claude batch 8, note 6 (sent to the main session, nothing changed here): the user keeps getting the same trade offer
+  after Walk away, and wants distinct ways to say no: untouchable; would trade him but not for this; not interested for
+  now, ask again in about two months. The new "Not interested" button on opening messages sends the existing walk-away
+  move, which remembers nothing.
+
 ## Resume state
 
 - Dec 3, evening: a Claude Code session is taking the next batches while Codex is out of usage. Codex: check this
@@ -85,3 +93,59 @@ The user plays the game and sends UI/UX notes, often as annotated screenshots. F
   returns there; its two pages are the same height; Next game block and Leaders removed from Home; sidebar to-do lower;
   Last game lists your results live during a sim. Checked on port 8781; same one old test fails.
 - Claude batch 6 (uncommitted): injury notices hide behind any pop-up; "Stop when hurt" is off for new saves.
+- Claude batch 7 (uncommitted): long trade contracts wrap to two lines; no yellow sliver on "Press for more"; "Against
+  expectation" off Home; every pop-up closes with the same x; clearer minutes wording; Home's offers line updates as
+  soon as you answer. Browser tests 664 pass, test_player_talks passes; checked on port 8781 with stand-ins.
+- Claude batch 8 (uncommitted): prospect table has no # column (League boards heading carries that sort); opening
+  trade messages have "Not interested", and "Skip to their best offer"/"Hear their offer" replace the look-alike
+  labels; one edge-to-edge line under an offer's players; a closed offer slides out and folds away; tile names wrap.
+  Browser tests 664 pass; checked on port 8781 with stand-in offers.
+- Branch fast-forwarded to f4a27dee (main session's trade refusals): "Not interested" is replaced by Untouchable /
+  Not right now / Offer too low. The other batch 6-8 edits are still uncommitted here. 8771 restarted on this code.
+- Claude batch 9 (uncommitted, Dec 4): team overall scale redone for display (average opening team 78, best 95, no upper
+  cap; `gui/team-rating.js`). Welcome has a new "Player ratings" slide before Starting five (`gui/rating-spread.js`):
+  every rostered player's overall, offense and defense as dot columns with tier bands (cutoffs 90/85/82/77/73 chosen by
+  Claude), and Next lights up your starters. A new save's Welcome holds the sidebar until finished or skipped, and a
+  redraw behind it no longer closes it. Checked on a private server (8776, copied saves); browser tests pass.
+- Claude batch 10 (uncommitted, Dec 4): the Player ratings slide names two best-paid players per band on every column
+  before Next swaps them for your starters. Browser tests pass; checked on 8776 with copied saves.
+- Claude batch 11 (uncommitted, Dec 4): Prospect watch's four rating columns are coloured like other ratings. The Team
+  profile payroll bars fill contract by contract, then the five biggest first-year contracts pop out with face and name
+  and a line follows each across the seasons (`gui/payroll-reveal.js`; faces from `player_finder`, no Python change).
+  Browser tests pass (673); checked on 8776 at 1668 and 1280 wide.
+- Claude (uncommitted, Dec 4, asked in chat): Player ratings' first step names one player per band per column (18, was
+  36); the top one in each column is the highest-rated player. Browser tests pass (673); checked on 8776.
+- Claude batch 12 (uncommitted, Dec 4): the Player ratings info bubble says in plain words what Overall, Offense and
+  Defense are (`RATINGS_BLURB` in `gui/app-onboarding.js`; keep it true if the value fit changes). Browser tests pass
+  (673); checked on 8776. Next is batch 13.
+- Claude batch 13 (uncommitted, Dec 4): strengths radars fill out on arrival; payroll chart is centred again, with the
+  name tags laid over the first season's bar; Player ratings gained a last step, "Projected overall": every player's
+  overall for five seasons joined by lines, then only your team with ranges (`gui/rating-outlook.js`; new read-only
+  action `league_outlook` in `app_actions.py`, using the existing development projection, about 5-10 s, loaded in the
+  background). Browser tests (676) and the action's tests pass; checked on 8776 at 1668 and 1280. Next is batch 14.
+- Claude batch 14 (uncommitted, Dec 4, asked in chat): Player ratings' steps are now one continuous chart. The Overall
+  column never moves or resizes; offense and defense drop away, the season is typed under it, 2027-28 to 2029-30 rise
+  and the lines draw (four seasons, was five). Next removes the other players one by one; Next again opens your ranges.
+  Removed marks are faded by their own style, not a class (the app's `:has()` rules made class changes cost ~68 ms a
+  frame). Browser tests (677) and the action's tests pass; checked on 8776 at 1668 and 1280. Next is batch 15.
+- Claude (uncommitted, Dec 4, asked in chat): every column on Player ratings, all steps, stands on the same line
+  (top of the scale, just under the labels, to the bottom). Browser tests pass (677); checked on 8776.
+- Claude batch 15 (uncommitted, Dec 4): Prospect watch has one line at the bottom and a centred League boards
+  heading. Set The Roster: centred headings; Compare removed from the decision rows; Opening roster and Two-way places
+  are one row; a "Current deal" column beside "Option year"; pointing at Keep him drops his option money on top of that
+  season's payroll bar. Browser tests pass (678); checked on 8776 with a copy of the Phoenix save at 1668 and 1280.
+  Not done (ratings, not UI): Porzingis at 85.7 overall (12th of 450); neither analyst top 100 nor the redraft lists
+  him, so the value fit judges him on impact and skills alone. Next is batch 16.
+- 2026-12-04, chat request (done, uncommitted): Home no longer snaps when something changes. A new box score slides in as the old one leaves (the old one stays up until the new one is ready); new headlines and storyline steps drop into their lists and glow for a few seconds; this waits while Home is off screen or under a window. Storylines no longer drop out and come back after a sim. New `gui/home-motion.js`, changes in `home-front.js/.css`, test `tests/home_motion.test.cjs`. Checked on 8776; browser tests pass.
+- 2026-12-04, batch 16 (done, uncommitted): during a week or month sim Last game now moves box score to box score (your games carry their player lines, `simulation_progress.py`; each stays about a second); the "Latest results" list is gone. The injury and mood strip is off Home for now (`STATUS_ON_HOME` in `home-front.js`). A player opened from offers or a trade has one Back, at the top, which reopens that window. Checked on 8776; 679 browser tests and the sim progress tests pass. Next is batch 17.
+- 2026-12-04, chat request (done, uncommitted): the Quick tour opens on a centred welcome (Skip / Start tour); the highlight and card now glide from step to step, the words fade in, and the highlighted area pulses (off under reduced motion). `app-tutorial.js`, `tutorial.css`, `tests/tutorial.test.cjs`. Checked on 8776; 681 browser tests pass.
+- 2026-12-04, batch 17 (done, uncommitted): the tour has a Tabs step that opens Team and lights the tabs; leaving the preseason slideshow or finishing the tour lands on Set The Roster; the day clock no longer runs in the preseason (it starts after Start the season); power rankings rows fill the height; the ratings slide title animates to Projected overall; payroll player outlines sit on the blocks (no gap); info marks beside the tax and hard cap rows and Leverage; a no-timeline injury says "Expected to retire.". Checked on 8776 with a new save; 681 browser tests pass. Next is batch 18.
+- 2026-12-04, batch 18 (done, uncommitted): during a week or month sim the top bar now moves with it: the date rolls day by day, your latest score takes the next-game spot, the thin bar fills toward the sim's last day and the year strip glides (time and play button hidden until it ends). `DayClock.simStart/simDay/simEnd`, `GameProgress.moveYear`. Checked a week sim on 8776 (copied Chicago save); 682 browser tests pass. Seen there, not changed: a floating Standings window over the top bar on load. Next is batch 19.
+- 2026-12-05, batch 19 (done, uncommitted): Next Opponent panel off the Minutes tab; bold coloured OVR column in Home's box score (`player_finder`, once a game day); Trade talk off Home (offers stay in To Do); Storylines and Around the league hold every entry, newest first, drift slowly down, and jump back to the top when something new arrives (news = new row or new kind/day of step, never a change of place). Cards on no page (`opponent`, `standings`) are now owned by the pages, which fixes the floating Standings window noted in batch 18. Checked on 8776; 683 browser tests pass. Next is batch 20.
+- 2026-12-05, batch 20 (done, uncommitted): box score OVR uses the same colour scale as player cards (`tradeRatingColor`); fatigue shows the number over a wider bar; a shared pick condition's Details shows only the holder's line; the day bar stands still during sims (date and score still move; date no longer steps back a day when a sim starts; `simShare`/`simTarget` removed). Checked on 8776 (pick wording with a made-up asset, not a live offer); 682 browser tests pass. Next is batch 21.
+- Batch 21 (2026-12-05): "Around the league" off Home; Home's Storylines shows the newest half; one Players tab on Home with Minutes / Roster / Two-way views (those tabs left Team), same leading columns Player, Age, Pos, OVR. Browser tests pass. Next is batch 22.
+- Batch 22 (2026-12-05): contract strip removed from the player page's first tab (the header shows the contract); a player opened from a Home tab shows his name again. Browser tests pass. Next is batch 23.
+- Batch 23 (2026-12-05): Home > Players is one table (`players-table.js/.css` on top of the minutes table) with Minutes / Roster / Stats / Contracts / Two-way views; switching only swaps the columns after Height, rows keep their place and order. Team > Stats removed; Front Office > Contracts is now Payroll (chart only). Opening-roster step screen unchanged (cutdown code split into shared helpers). Browser tests pass; checked on 8776 (regular season and preseason). Next is batch 24.
+- Batch 24 (2026-12-05): Home tabs stay centred and slide between screens; rest is blue and a planned rest shows its day; fatigue is five steps; Contracts adds Years / Total / Cap % / Free agent with the salary years at the right; prospect page has Per game / Advanced tabs, one solid header line, no one-season picker; prospect college seasons are now simulated up to the save's date (`college_season.py`, display only, `tests/test_college_season.py`). Browser tests (682) and the prospect tests pass. Next is batch 25.
+- Batch 25 (2026-12-05): clock and calendar agree on today; shared pick conditions now say only what the receiving (or holding) team gets (`receiver_view` in pick_presentation.py, display only); the asterisk popup is dark and no longer closed by the Home news list scrolling. Browser and pick-wording tests pass. Next is batch 26.
+- Batch 26 (2026-12-05): Home standings and storylines columns narrow (200 / 250 px, centred); career table gets an Advanced view (TS%, eFG%, 3PA rate, FT rate, AST/TO, attempts; `rate_stats` in career_stats.py); no offer count on Front Office and no Incoming Offers button (To Do covers it). Browser and career tests pass. Next is batch 27.

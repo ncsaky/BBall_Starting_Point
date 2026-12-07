@@ -213,6 +213,114 @@ def conditional_wording(canonical: dict[str, Any], seed_ids: list[str]) -> dict[
             "lines": [{"team_id": team, "team": _team(canonical, team), "text": text} for team, text in words]}
 
 
+def receiver_view(canonical: dict[str, Any], kind: str, asset_id: str, team_id: str | None) -> str | None:
+    """What one team gets if it holds this conditional pick or swap right, and nothing about anyone else
+    (user, 2026-12-05): "2027 R1 best of MIL, NOP. Nothing if NOP's pick is 1–4". Display only. The settlement is
+    run with the right moved to that team. None when the asset has no shared wording, so the caller keeps its own."""
+    from . import pick_wording
+    if not team_id:
+        return None
+    canonical = _indexed_view(canonical)
+    picks = _pick_map(canonical)
+    swap = None
+    if kind == "pick_swap":
+        swap = next((row for row in canonical.get("pick_obligations", []) if row.get("id") == asset_id), None)
+        seeds = _subjects(swap) if swap else []
+    else:
+        seeds = [asset_id] if asset_id in picks else []
+    terms, ids = _connected_picks(canonical, seeds)
+    ids = [pid for pid in ids if picks.get(pid, {}).get("original_team_id")]
+    if not (2 <= len(ids) <= pick_wording.MAX_PICKS) or not any(row.get("type") == "pick_swap" for row in terms):
+        return None
+    owners = {pid: picks[pid].get("current_owner_team_id") for pid in ids}
+    if kind == "pick" and asset_id in owners:
+        owners[asset_id] = team_id
+    ordered = [row for row in ordered_pick_obligations(canonical.get("pick_obligations", [])) if any(row is term for term in terms)]
+    if swap is not None:
+        if swap.get("allocation_comparison"):
+            # A ranked pool pays whoever owns each slot's pick: the holder's slot goes with the right.
+            owners.update({pid: team_id for pid in swap.get("allocation_slot_pick_ids", []) if owners.get(pid) == _holder(swap)})
+        else:
+            ordered = [{**row, "current_rights_holder_team_id": team_id} if row is swap else row for row in ordered]
+    names = [_team(canonical, picks[pid].get("original_team_id")) for pid in ids]
+    first = picks[ids[0]]
+    season, round_no = str(first.get("season")), int(first.get("round") or 0)
+    key = repr(("receiver", season, round_no, team_id, ids, sorted(owners.items(), key=str), names,
+                [sorted(row.items(), key=lambda item: item[0]) for row in ordered],
+                [(pid, picks.get(pid, {}).get("original_team_id")) for row in ordered for pid in row.get("fallback_pick_ids", [])]))
+    return pick_wording.remember(key, lambda: _receiver_text(canonical, ordered, owners, ids, names, round_no, season, team_id))
+
+
+def _receiver_text(canonical, terms, owners, ids, names, round_no, season, team_id):
+    from . import pick_wording
+    # Only this team's result is worded: another team's share need not fit a short expression.
+    runs = pick_wording.settlement_runs(terms, owners, ids, round_no, season)
+    if runs is None:
+        return None
+    count = len(ids)
+    words = pick_wording._words_for([held.get(team_id, []) for _, held in runs], count, names,
+                                    *pick_wording._tables(count)) if len(set(names)) == count else None
+    if not words:
+        return None
+    text = f"{season} R{round_no} {words.rstrip('*')}"
+    extra = ["a rare finishing order can differ"] if words.endswith("*") else []
+    picks = _pick_map(canonical)
+    # Each protection, one at a time: the protected pick lands first, and only a changed result for this team is said.
+    protected: dict[str, tuple[int, int, dict[str, Any] | None]] = {}
+    for row in terms:
+        for pid, top in (row.get("subject_protected_top_n") or {}).items():
+            if int(top or 0) > 0 and pid in ids:
+                protected[pid] = (1, int(top), None)
+        if row.get("type") == "protected_pick" and row.get("primary_pick_id") in ids:
+            protected[row["primary_pick_id"]] = (*protection_bounds(row), row)
+    last = 30 if round_no == 1 else 60
+    for pid, (low, high, row) in protected.items():
+        index = ids.index(pid)
+        rest = [i for i in range(count) if i != index]
+        where = f"{names[index]}'s pick is " + ("the 1st pick" if low == high == 1 else f"{low}–{high}")
+        late = list(range(last - len(rest) + 1, last + 1))
+        if late[0] <= high:
+            return None
+        held, changed = [], False
+        for rank, expected in runs:
+            if rank[index] != 0:
+                continue
+            slot_of = {index: low, **{i: late[rank[i] - 1] for i in rest}}
+            final = pick_wording._run(terms, [{"id": ids[i], "overall_pick": slot_of[i], "current_owner_team_id": owners.get(ids[i])}
+                                             for i in range(count)], season)
+            if final is None:
+                return None
+            got = sorted((i for i in range(count) if final[ids[i]] == team_id), key=lambda i: slot_of[i])
+            changed = changed or set(got) != set(expected.get(team_id, []))
+            held.append(got)
+        instead = ""
+        if row is not None:
+            holder = picks[pid].get("current_owner_team_id")
+            receiver = holder if holder != row.get("sender_team_id") else row.get("receiver_team_id")
+            fallback = next((picks[f] for f in row.get("fallback_pick_ids", []) if f in picks), None)
+            if fallback and receiver == team_id:
+                instead = (f"{fallback.get('season')} R{fallback.get('round')} "
+                           f"{_team(canonical, fallback.get('original_team_id'))} instead")
+        if not changed and not instead:
+            continue
+        if held and all(set(got) == set(held[0]) for got in held):
+            result = " and ".join(names[i] for i in held[0]) or "nothing"
+        elif held and all(len(got) == 1 and got[0] != index for got in held):
+            orders, flat = pick_wording._tables(len(rest))
+            ranked = [rank for rank, _ in runs if rank[index] == 0]
+            table = {tuple(rank[i] - 1 for i in rest): got for rank, got in zip(ranked, held)}
+            result = pick_wording._words_for([[rest.index(table[order][0])] for order in orders], len(rest),
+                                             [names[i] for i in rest], orders, flat)
+            if result is None:
+                return None
+        else:
+            return None
+        if instead:
+            result = instead if result == "nothing" else f"{result}, plus {instead}"
+        extra.append(f"if {where}: {result}")
+    return ".\n".join([text, *(note[0].upper() + note[1:] for note in extra)])   # one case a line
+
+
 def wording_label(wording: dict[str, Any], first_team_id: str | None = None) -> str:
     """The wording as text: the team being looked at first, then the others; protections after."""
     lines = sorted(wording["lines"], key=lambda line: line["team_id"] != first_team_id)

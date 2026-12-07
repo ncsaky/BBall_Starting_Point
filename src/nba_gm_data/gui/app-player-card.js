@@ -70,11 +70,13 @@ function ratingQuartileTone(value, key, thresholds = {}) {
   return "weak";
 }
 
-function playerEvidenceRing(label, value, maximum, color, suffix = "") {
-  const progress = clampNumber(Number(value || 0) / Math.max(0.01, maximum), 0, 1);
+function playerEvidenceRing(label, value, maximum, color, suffix = "", fraction = null) {
+  const progress = fraction ?? clampNumber(Number(value || 0) / Math.max(0.01, maximum), 0, 1);
   const circumference = 100.53;
-  return `<div class="player-evidence-ring" aria-label="${escapeAttr(`${label}: ${draftMetric(value)}${suffix}`)}">
-    <span><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16"></circle><circle cx="20" cy="20" r="16" style="stroke:${escapeAttr(color)};stroke-dasharray:${circumference};stroke-dashoffset:${circumference * (1 - progress)}"></circle></svg><strong>${draftMetric(value)}</strong></span>
+  // Trade value runs past 100 now: three digits show whole so they fit the ring.
+  const shown = fraction !== null && Number(value) >= 100 ? String(Math.round(Number(value))) : draftMetric(value);
+  return `<div class="player-evidence-ring" aria-label="${escapeAttr(`${label}: ${shown}${suffix}`)}">
+    <span><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16"></circle><circle cx="20" cy="20" r="16" style="stroke:${escapeAttr(color)};stroke-dasharray:${circumference};stroke-dashoffset:${circumference * (1 - progress)}"></circle></svg><strong>${shown}</strong></span>
     <div><b>${escapeHtml(label)}</b><small>${escapeHtml(suffix)}</small></div>
   </div>`;
 }
@@ -120,7 +122,7 @@ function playerCardEvidence(detail) {
   }
   const upside = clampNumber(Number(detail.upside_remaining || 0), 0, 5);
   const upsideColor = playerUpsideColor(upside);
-  return `<div class="approved-player-evidence"><div class="player-evidence-rings">${injuryBodyMini(detail)}${declineWatchApplies(detail) ? `<div class="player-evidence-ring player-decline-watch" title="${escapeAttr(declineWatchDetail(detail.decline_watch))}" aria-label="${escapeAttr(declineWatchDetail(detail.decline_watch))}"><span><strong>${Number(detail.decline_watch.per_year).toFixed(1)}</strong></span><div><b>Decline watch</b><small>per rating, next year</small></div></div>` : playerEvidenceRing("Growth runway", upside, 5, upsideColor, " / 5")}${playerEvidenceRing("Trade Value", detail.trade_value, 100, "#668ea7")}</div></div>`;
+  return `<div class="approved-player-evidence"><div class="player-evidence-rings">${injuryBodyMini(detail)}${declineWatchApplies(detail) ? `<div class="player-evidence-ring player-decline-watch" title="${escapeAttr(declineWatchDetail(detail.decline_watch))}" aria-label="${escapeAttr(declineWatchDetail(detail.decline_watch))}"><span><strong>${Number(detail.decline_watch.per_year).toFixed(1)}</strong></span><div><b>Decline watch</b><small>per rating, next year</small></div></div>` : playerEvidenceRing("Growth runway", upside, 5, upsideColor, " / 5")}${playerEvidenceRing("Trade Value", detail.trade_value, 100, "#668ea7", "", tradeValueFraction(detail.trade_value))}</div></div>`;
 }
 
 // ---- Injury body map (2026-11-19): per-body-part outlook from the injury model the sim uses ----
@@ -379,16 +381,27 @@ function scoutingProfileStrip(scouting) {
 }
 
 function collegeProfileStrip(profile, scouting = null) {
-  // Real college prospects: the college rates his game skills are read from (same strip style as the season line).
-  const stats = profile.stats || [];
+  // Real college prospects: where he ranks and what the scouts say. The rates are the season panel's Advanced tab.
   const facts = [scouting?.rank_label, profile.conference, profile.class_year, profile.role, profile.recruit_rating != null ? `Recruit ${draftMetric(profile.recruit_rating)}` : ""].filter(Boolean).join(" · ");
-  return `<section class="approved-card-panel approved-season-line college-profile-line" title="${escapeAttr(profile.stats_note || "")}"><header><span>College Profile</span><span title="${escapeAttr(scouting?.rank_hint || "")}">${escapeHtml(facts)}</span></header><div style="--season-field-count:${stats.length}">${stats.map(([label, value, hint]) => `<span title="${escapeAttr(hint || label)}"><small>${escapeHtml(label)}</small><strong>${escapeHtml(value == null ? "—" : draftMetric(value))}</strong></span>`).join("")}</div>${scoutingNotesMarkup(scouting)}</section>`;
+  return `<section class="approved-card-panel approved-season-line college-profile-line"><header><span>Scouting Report</span><span title="${escapeAttr(scouting?.rank_hint || "")}">${escapeHtml(facts)}</span></header>${scoutingNotesMarkup(scouting)}</section>`;
 }
 
-function playerSeasonStrip(season, career = []) {
+// `advanced` is a college prospect's rate stats ({stats, stats_note}); they get their own tab beside the per-game line.
+function playerSeasonStrip(season, career = [], advanced = null) {
   season = career.find(row => row.season === season.season) || season;
   const fields=[['GP/All',`${season.games ?? 0}/${season.team_games ?? '—'}`,'Games played / team games played'],['MPG',season.mpg],['PTS',season.ppg],['REB',season.rpg],['AST',season.apg],...(season.screen_assists_per_game!=null?[['SAST',season.screen_assists_per_game,"Screen assists per game: screens that directly led to a teammate's basket"]]:[]),['STL',season.spg],['BLK',season.bpg],['TO',season.topg],['FGA',season.fga_per_game],['FG%',season.fg_pct,'Field-goal percentage'],['3PM',season.fg3m_per_game],['3PA',season.fg3a_per_game],['3P%',season.fg3_pct,'Three-point percentage'],['FTA',season.fta_per_game],['FT%',season.ft_pct,'Free-throw percentage']];
-  return `<section class="approved-card-panel approved-season-line" data-player-career-options="${escapeAttr(JSON.stringify(career.length?career:[season]))}"><header><span>${season.college_team ? "College Season" : "Season"}</span><details class="player-career-picker"><summary aria-label="Select player career season">${playerSeasonTeamLogos(season)}<span>${escapeHtml(season.season || 'Current season')}</span><span aria-hidden="true">▾</span></summary><div class="player-career-menu" aria-label="Career seasons">${(career.length?career:[season]).map(row=>`<button type="button" data-player-career-season="${escapeAttr(row.season || '')}" aria-pressed="${row.season===season.season}">${playerSeasonTeamLogos(row)}<span>${escapeHtml(row.season || 'Current season')}</span></button>`).join('')}</div></details></header><div style="--season-field-count:${fields.length}">${fields.map(([label,value,hint])=>`<span title="${escapeAttr(hint || `${label} per game`)}"><small>${label}</small><strong>${escapeHtml(typeof value==='string'?value:value==null?'—':draftMetric(value))}</strong></span>`).join('')}</div></section>`;
+  const rates = advanced?.stats?.length ? advanced.stats : null;
+  const shown = rates && typeof state !== "undefined" && state.playerSeasonView === "advanced" ? "advanced" : "game";
+  const rows = career.length ? career : [season];
+  const name = row => `${playerSeasonTeamLogos(row)}<span>${escapeHtml(row.season || 'Current season')}</span>`;
+  // A prospect with one college season: its name, with nothing to open.
+  const picker = rows.length < 2 && season.college_team ? `<span class="player-career-single">${name(season)}</span>`
+    : `<details class="player-career-picker"><summary aria-label="Select player career season">${name(season)}<span aria-hidden="true">▾</span></summary><div class="player-career-menu" aria-label="Career seasons">${rows.map(row=>`<button type="button" data-player-career-season="${escapeAttr(row.season || '')}" aria-pressed="${row.season===season.season}">${name(row)}</button>`).join('')}</div></details>`;
+  const tabs = rates ? `<div class="season-view-tabs" role="tablist">${[["game", "Per game"], ["advanced", "Advanced"]].map(([id, label]) => `<button type="button" role="tab" data-season-view="${id}" aria-selected="${id === shown}">${label}</button>`).join("")}</div>` : "";
+  const cell = (label, value, hint) => `<span title="${escapeAttr(hint)}"><small>${escapeHtml(label)}</small><strong>${escapeHtml(typeof value==='string'?value:value==null?'—':draftMetric(value))}</strong></span>`;
+  const table = (view, count, cells, title = "") => `<div data-season-table="${view}" style="--season-field-count:${count}"${title ? ` title="${escapeAttr(title)}"` : ""}${view === shown ? "" : " hidden"}>${cells}</div>`;
+  const extra = advanced ? ` data-player-advanced="${escapeAttr(JSON.stringify(advanced))}"` : "";
+  return `<section class="approved-card-panel approved-season-line" data-player-career-options="${escapeAttr(JSON.stringify(rows))}"${extra}><header><span>${season.college_team ? "College Season" : "Season"}</span>${tabs}${picker}</header>${table("game", fields.length, fields.map(([label,value,hint])=>cell(label, value, hint || `${label} per game`)).join(''))}${rates ? table("advanced", rates.length, rates.map(([label, value, hint]) => cell(label, value, hint || label)).join(""), advanced.stats_note) : ""}</section>`;
 }
 
 function playerCardGroupedRatings(ratings, detail, profiles = {}) {
@@ -730,7 +743,7 @@ function approvedPlayerCardBody(detail, options = {}) {
     <section class="player-card-page player-card-page--overview player-card-page--hotspots" data-player-page="${pageOffset + 1}" data-page-title="Hotspots" aria-label="Shooting and defense by zone" hidden>
       <section class="approved-card-panel approved-player-spatial player-overview-court">${spatialHeatmapMarkup(detail.spatial_profile, { compact: true })}</section>
     </section>` : `<section class="player-card-page player-card-page--overview" data-player-page="${pageOffset}" data-page-title="${detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}" aria-label="Season statistics, recent games, game score and contract">
-      ${detail.scouting_profile && !detail.college_profile ? scoutingProfileStrip(detail.scouting_profile) : playerSeasonStrip(season, detail.career_seasons || [])}
+      ${detail.scouting_profile && !detail.college_profile ? scoutingProfileStrip(detail.scouting_profile) : playerSeasonStrip(season, detail.career_seasons || [], detail.college_profile)}
       ${detail.college_profile ? collegeProfileStrip(detail.college_profile, detail.scouting_profile) : ""}
       ${/* Round 10: the heat maps are this page's main display (recent games, the game-score chart and the payroll
           share left the page; the contract is in the header). */ ""}
@@ -812,10 +825,19 @@ function wirePlayerCardPages(card, entry, initialPage = null) {
   const updateSeason = (strip, selected) => {
     const career = JSON.parse(strip.dataset.playerCareerOptions || '[]');
     const season = career.find(row=>row.season===selected);
-    if (season) strip.outerHTML=playerSeasonStrip(season,career);
+    if (season) strip.outerHTML=playerSeasonStrip(season,career,JSON.parse(strip.dataset.playerAdvanced || 'null'));
   };
   const strip=root.querySelector('[data-player-career-options]');
   if (strip && entry.careerSeason) updateSeason(strip,entry.careerSeason);
+  root.addEventListener('click',event=>{
+    const choice=event.target.closest('[data-season-view]');
+    if (!choice) return;
+    event.preventDefault();
+    state.playerSeasonView=choice.dataset.seasonView;
+    const strip=choice.closest('[data-player-career-options]');
+    strip.querySelectorAll('[data-season-view]').forEach(button=>button.setAttribute('aria-selected',String(button===choice)));
+    strip.querySelectorAll('[data-season-table]').forEach(table=>{ table.hidden=table.dataset.seasonTable!==state.playerSeasonView; });
+  });
   root.addEventListener('click',event=>{
     const tab=event.target.closest('[data-pc4-tab]');
     if (!tab) return;
@@ -882,6 +904,7 @@ function clipboardPlayerCardWindows(cardId = null, initialPage = null) {
     const card = document.createElement("div");
     card.className = `clipboard-player-card${entry.kind === "fantasy" ? " clipboard-player-card--fantasy" : entry.kind === "extension" ? " clipboard-player-card--extension" : entry.kind === "signing" ? " clipboard-player-card--extension clipboard-player-card--signing" : entry.kind === "coach" ? " clipboard-player-card--coach" : ""}`;
     if(entry.kind==="extension") card.dataset.extensionEntryId=entry.id;
+    card.dataset.entryId = entry.id;
     card.innerHTML = entry.body;
     wirePlayerCardPages(card, entry, initialPage);
     if (entry.context?.tradeReturn) {
@@ -991,6 +1014,13 @@ async function openPlayerCardOnClipboard({key, title, body, kind = "player", con
   wirePlayerGameScoreCharts();
 }
 
+// Back from a player opened out of the offers or a trade: that window opens again.
+function backFromPlayerPage(frame) {
+  const id = frame?.querySelector?.(".clipboard-player-card")?.dataset.entryId;
+  const tradeReturn = (state.clipboardPlayerCards || []).find((entry) => entry.id === id)?.context?.tradeReturn;
+  if (tradeReturn) setTimeout(() => returnToPlayerTradeContext(tradeReturn), 0);
+}
+
 async function dashboardPlayerCard(playerId, {initialPage = null} = {}) {
   if (!initialPage && await focusOpenExtensionCard(playerId)) return;
   const tradeReturn = ["tradeRoom", "tradeOffers"].includes(state.modal?.kind) ? {...state.modal, activeTab:state.tradeTab} : null;
@@ -1004,7 +1034,8 @@ async function dashboardPlayerCard(playerId, {initialPage = null} = {}) {
     key:`dashboard:${playerId}`,
     title:`${detail.name || player?.name || "Player"} · Player Card`,
     body:approvedPlayerCardBody(detail, {name:player?.name, ratings:player?.display_ratings || player?.ratings,
-      actions:tradeReturn ? `<button type="button" class="ui-command player-page-return" data-player-return-trade>${returnLabel}</button>` : (globalThis.TradeTalks?.callButton?.(detail) || "")}),
+      // A player page has its own Back at the top, which does the same: a second button only where there is none.
+      actions:tradeReturn ? (globalThis.CardPages?.enabled?.() ? "" : `<button type="button" class="ui-command player-page-return" data-player-return-trade>${returnLabel}</button>`) : (globalThis.TradeTalks?.callButton?.(detail) || "")}),
     context:tradeReturn ? {tradeReturn} : null,
     initialPage,
   });

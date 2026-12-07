@@ -228,12 +228,14 @@ async function advance(payload, opts = {}) {
   const recordBefore = {...(state.home?.save?.user_team_record || {})};
   clearSimNotices();
   window.SimRecap?.cancel();
+  globalThis.DayClock?.simStart();
   try {
     return await advanceSave(payload, state.simulationId);
   } finally {
     globalThis.GameSound?.result(recordBefore, state.home?.save?.user_team_record);
     window.AssistantGMPhone?.setSimulationPlaybackActive(false);
     state.simulationRunning = false;
+    globalThis.DayClock?.simEnd();
     state.simulationId = "";
     state.simulationOfferIds = new Set();
     state.simulationOfferCount = 0;
@@ -586,6 +588,8 @@ async function displaySimulationProgress(event) {
   state.simulationLastDate = event.date;
   state.home.save.current_date = event.date;
   if (dateChanged) state.calendarMonth = event.date.slice(0,7);
+  globalThis.DayClock?.simDay(event);
+  if (dateChanged) globalThis.GameProgress?.moveYear?.(event.date);
   if (event.calendar) state.data.dashboardCalendar = mergeSimulationCalendar(state.data.dashboardCalendar, event.calendar);
   if (dateChanged && previousDate && dashboardWeekRange(previousDate).from_date !== dashboardWeekRange(event.date).from_date) {
     await loadSimulationWeekCalendar(event.date).catch(() => {});
@@ -597,6 +601,7 @@ async function displaySimulationProgress(event) {
   if (event.rotation) updateRotationDuringSimulation(event.rotation);
   if (event.team_signals) updateTeamSignalsDuringSimulation(event.team_signals);
   if (event.opponent) updateOpponentDuringSimulation(event.opponent);
+  let boxShown = false;
   if (event.game) {
     standingsMoved = applyStandingsGameProgress(event);
     const game = {...event.game, date:event.date, home_team:teamRef(event.game.home_team_id), away_team:teamRef(event.game.away_team_id)};
@@ -604,7 +609,7 @@ async function displaySimulationProgress(event) {
     state.data.dashboardCalendar ||= {games:[]};
     state.data.dashboardCalendar.games = [...(state.data.dashboardCalendar.games || []).filter(g=>g.game_id!==game.game_id), {...game,status:'simulated'}];
     showSimulationOpponentResult(event);
-    globalThis.HomeFront?.liveGame?.(event);
+    boxShown = Boolean(globalThis.HomeFront?.liveGame?.(event));
   }
   const week = document.querySelector('[data-board-window="week"] .season-week-panel');
   if (week) {
@@ -655,7 +660,8 @@ async function displaySimulationProgress(event) {
   const opponentFrame = document.querySelector('[data-board-window="opponent"]');
   const resultVisible = event.kind === "game" && isUserGame && opponentFrame
     && !opponentFrame.classList.contains("is-minimized") && opponentFrame.getClientRects().length > 0;
-  if (event.kind==='game' && (event.playoffs || isUserGame)) await GameSimulation.wait(GameSimulation.reducedMotion()?25:resultVisible?480:180);
+  if (boxShown && !state.simulationStopRequested && !GameSimulation.reducedMotion()) await GameSimulation.wait(1200);
+  else if (event.kind==='game' && (event.playoffs || isUserGame)) await GameSimulation.wait(GameSimulation.reducedMotion()?25:resultVisible?480:180);
   else if (event.kind==='game' && standingsMoved && !GameSimulation.reducedMotion()) await GameSimulation.wait(28);
   else if (dateChanged) await GameSimulation.wait(GameSimulation.reducedMotion()?0:70);
 }
@@ -1065,6 +1071,8 @@ function normalizeMinutesDomOrder(table) {
     HouseTable.placeRows(table, rows);
     houseMarkTable(table);
   } else rows.forEach((row) => { row.style.gridRow = ""; table.append(row); });
+  // The two-way places (players-table.js) stay under the standard players.
+  table.querySelectorAll(":scope > .players-section, :scope > .players-extra-row").forEach((row) => table.append(row));
 }
 
 function showRowMovement(row, direction, places = 1) {

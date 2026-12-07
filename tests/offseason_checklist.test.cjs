@@ -168,15 +168,20 @@ test('option decisions card: who decides, the decision, why, and your buttons', 
 
 // The deal he is on counts signed seasons only; the option years after it are named (user, 2026-12-06: a rookie's
 // option years read as a signed three-year deal).
-test('your option shows the deal he is on now and names the option years after it', () => {
+test('your option shows the deal he is on now, and the two-way places sit under the opening roster', () => {
   const ctx = context();
   ctx.state.home.save.season = '2026-27';
   ctx.state.data.dashboard = {players: [{id: 'a', salary_by_year: {'2026-27': 2.8, '2027-28': 5, '2028-29': 6.4},
     option_by_year: {'2027-28': 'rookie_option', '2028-29': 'rookie_option'}}]};
-  const html = ctx.offseasonChecklistPanel({...room, offseason_checklist: {season: '2026-27', calendar, items: [],
+  const html = ctx.offseasonChecklistPanel({...room, offseason_checklist: {season: '2026-27', calendar, items: [
+    {kind: 'roster', count: 15, target: 15, status: 'open', deadline: '2026-10-20'},
+    {kind: 'two_way_places', count: 3, target: 3, status: 'done', deadline: '2026-10-20'}],
     option_decisions: {season: '2027-28', league: [], yours: [{player_id: 'a', name: 'Dunn', kind: 'rookie_option', kind_words: 'rookie-scale option', salary_millions: 5, status: 'pending', deadline: '2026-11-02'}]}}});
   assert.match(html, /\$2\.8M × 1<small class="contract-option-words is-team-option"> \+ 2 team options<\/small><\/span><\/td>\s*<td class="offseason-money">\$5\.0M<small>for 27-28<\/small>/);
   assert.match(html, /<summary><span class="contract-option-words is-team-option">Team option<\/span><\/summary>/);
   assert.match(html, /Decline: his contract ends after 26-27 and he becomes an unrestricted free agent\./);
   assert.match(html, /28-29 \(\$6\.4M\) is another team option, decided a year from now\./);
+  assert.match(html, /Opening roster<small class="offseason-under">Two-way places 3 \/ 3<\/small>/);
+  assert.equal((html.match(/data-offseason-cutdown/g) || []).length, 1);
+  assert.doesNotMatch(html, /data-compare-open/);
 });

@@ -232,7 +232,9 @@ function clipboardLockedCards() {
   }
   if (!legal.has("advance") || isClipboardPhase(dashboardPhaseKind())) locks.week = true;
   if (!legal.has("staff_changes")) locks.staff = true;
-  if (dashboardPhaseKind() === "fantasy_draft") locks.minutes = true;
+  // On pages this card is the Players table (roster, stats, contracts), open in every phase; its minutes are not
+  // offered while no games are played.
+  if (dashboardPhaseKind() === "fantasy_draft" && !globalThis.CardPages?.enabled?.()) locks.minutes = true;
   return locks;
 }
 

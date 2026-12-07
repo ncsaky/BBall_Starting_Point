@@ -288,6 +288,9 @@
         <p>${esc(slide.season_label)}${slide.team_name ? ` · ${esc(slide.team_name)}` : ""}</p></div>`;
     },
 
+    // The league's rating spread (rating-spread.js draws it once the slide has a size).
+    ratings_spread(slide) { return globalThis.RatingSpread ? globalThis.RatingSpread.html() : ""; },
+
     // ---------------------------------------------------------------- outlook slides
     power(slide) {
       const change = (r) => r.change === null || r.change === undefined ? "—" : r.change > 0 ? `<span class="ss-up">▲${r.change}</span>` : r.change < 0 ? `<span class="ss-down">▼${-r.change}</span>` : "=";
@@ -406,6 +409,14 @@
       const figures = [["Payroll", money(cap.payroll_millions)], ["Tax line", money(cap.tax_line_millions)],
                        room(cap.tax_space_millions, "Room under the tax", "Over the tax by"),
                        room(cap.hard_cap_space_millions, "Hard cap room", "Over the hard cap by"), ...(taxBill ? [taxBill] : [])];
+      const lineHelp = {
+        tax: "After the season you pay tax on every dollar over this line. The rate climbs the further over you are, and is higher if you paid it in three of the last four seasons. Teams under the line share part of the money.\n\nOver it, a trade must take back a similar salary. If your owner set a spending limit, ending past it costs you job security.",
+        cap: "While you are over this line you cannot make a trade that adds salary, or sign anyone with the mid-level or bi-annual exceptions.\n\nYou can still re-sign your own players with Bird rights and sign minimum contracts.",
+      };
+      const about = (label) => {
+        const help = /tax by|under the tax/.test(label) ? lineHelp.tax : /hard cap/i.test(label) ? lineHelp.cap : "";
+        return help ? ` <span class="ss-info ss-payout-info ss-line-info"><i class="g-info" tabindex="0" aria-label="${attr(help)}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(help)}</span></span>` : "";
+      };
       const radarAxes = slide.radar || [];
       const bySide = ["offense", "defense"].map((side) => radarAxes.filter((a) => a.side === side));
       const radars = !radarAxes.length ? `<p class="ss-empty">—</p>`
@@ -415,7 +426,7 @@
       return `<div class="ss-profile">
           <section class="ss-panel ss-panel-radar is-centred-title">${panelTitle("Strengths")}${radars}</section>
           <section class="ss-panel ss-panel-payroll is-centred-title">${panelTitle("Payroll")}<div class="ss-payroll-block"><div class="ss-payroll">${chart}</div>
-            <table class="ss-cap-table"><tbody>${figures.map(([label, value]) => `<tr><td class="ss-cap-label">${label}</td><td class="ss-cap-value">${value}</td></tr>`).join("")}</tbody></table></div></section>
+            <table class="ss-cap-table"><tbody>${figures.map(([label, value]) => `<tr><td class="ss-cap-label">${label}${about(label)}</td><td class="ss-cap-value">${value}</td></tr>`).join("")}</tbody></table></div></section>
         </div>`;
     },
     // Contracts to watch: bar charts, not salary tables. Every contract reads "$X × N" (UI style guide).
@@ -476,10 +487,10 @@
         {label: "Prospect", render: prospectCell, cls: "ss-left ss-prospect-name", width: "156px"},
         {label: "Height", render: (p) => esc(p.height || "—"), cls: "ss-num", width: "55px"},
         {label: "From", render: school, cls: "ss-left ss-prospect-school", width: "100px"},
-        {label: "Anticipated overall today", render: (p) => p.scout_now == null ? "—" : num(p.scout_now), cls: "ss-num", width: "88px"},
-        {label: "Ceiling", render: (p) => p.scout_ceiling == null ? "—" : num(p.scout_ceiling), cls: "ss-num", width: "57px"},
-        {label: "Floor", render: (p) => p.scout_floor == null ? "—" : num(p.scout_floor), cls: "ss-num", width: "53px"},
-        {label: "Expected peak overall", render: (p) => p.scout_peak == null ? "—" : num(p.scout_peak), cls: "ss-num", width: "70px"},
+        {label: "Anticipated overall today", render: (p) => ratingNumber(p.scout_now), cls: "ss-num", width: "88px"},
+        {label: "Ceiling", render: (p) => ratingNumber(p.scout_ceiling), cls: "ss-num", width: "57px"},
+        {label: "Floor", render: (p) => ratingNumber(p.scout_floor), cls: "ss-num", width: "53px"},
+        {label: "Expected peak overall", render: (p) => ratingNumber(p.scout_peak), cls: "ss-num", width: "70px"},
         {label: "League boards", render: range, cls: "ss-left ss-range-col", width: "125px"},
         {label: "Your scouts", render: yours, cls: "ss-num", width: "66px"},
         {label: "Scouted", render: scouted, cls: "ss-left", width: "80px"},
@@ -500,8 +511,10 @@
       // Round 13: a team logo, the injury in the team-coloured accent and the games missed as the headline number; text
       // wraps inside its card.
       const nameButton = (p) => p.id ? `<button type="button" class="ss-player-link" data-ss-health-player="${attr(p.id)}">${esc(p.name)}</button>` : undefined;
+      // "No timeline for a return" is the game's player who will not play again: no date, no second "(illness)".
+      const gone = (p) => /no timeline/i.test(p.injury || "");
       return `<div class="ss-stories ss-stories-rich ss-outlook-card-grid ss-injuries">${slide.players.slice(0, 9).map((p) => `<section class="ss-story ss-story-rich ss-injury-card">${p.team?.abbrev ? logo(p.team.abbrev, "ss-story-logo") : ""}<div class="ss-story-body">${playerCell(p, esc(`${p.team?.abbrev || ""} · ${num(p.overall)} rating`), nameButton(p))}
-        <p><b class="ss-injury-name">${esc(capitalize(p.injury || "injury"))}</b>${p.part ? ` (${esc(p.part)})` : ""}</p><p>${p.return_date ? `Back around ${esc(shortDate(p.return_date))}.` : ""}</p></div><div class="ss-story-stat is-bad"><b>${p.whole_season ? "Season" : esc(p.games)}</b><small>${p.whole_season ? "out" : "games out"}</small></div></section>`).join("")}</div>`;
+        <p><b class="ss-injury-name">${esc(capitalize(p.injury || "injury"))}</b>${p.part && !gone(p) ? ` (${esc(p.part)})` : ""}</p><p>${gone(p) ? "Expected to retire." : p.return_date ? `Back around ${esc(shortDate(p.return_date))}.` : ""}</p></div><div class="ss-story-stat is-bad"><b>${p.whole_season ? "Season" : esc(p.games)}</b><small>${p.whole_season ? "out" : "games out"}</small></div></section>`).join("")}</div>`;
     },
   };
 
@@ -553,6 +566,9 @@
       pageSize = rows.length ? Math.ceil(rows.length / Math.ceil(rows.length / capacity)) : 1;
       start = Math.floor(start / pageSize) * pageSize;
       showPage();
+      // The page's rows then share what height is left, so the table reaches the bottom.
+      const tall = Math.floor((body.clientHeight - chrome - gap) / pageSize);
+      if (tall > rowHeight) box.style.setProperty("--ss-power-row-height", `${Math.min(tall, 64)}px`);
     };
 
     for (const button of [previous, next]) {
@@ -568,8 +584,83 @@
     document.fonts?.ready.then(() => { if (box.isConnected) fit(); });
   }
 
+  // The rating spread has steps of its own, taken with Next and Back before the slide changes: the league, then your
+  // starting five on it, then the seasons ahead: the whole league, your team alone, and your team's ranges.
+  const stepsOf = (slide) => (slide?.key === "ratings_spread" && globalThis.RatingSpread
+    ? ["league", ...(slide.mine?.length ? ["mine"] : []), ...(slide.loadOutlook && globalThis.RatingOutlook ? globalThis.RatingOutlook.STAGES : [])]
+    : []);
+  const OUTLOOK_NOTE = [
+    "Each line is a player’s likely overall, this season and the next three.",
+    "The shaded range around your players shows how far better or worse playing time, coaching and seasons could take them. It is not a promise.",
+    "Point at a name to pick him out.",
+  ].join("\n\n");
+
+  const isAhead = (step) => Boolean(globalThis.RatingOutlook?.STAGES.includes(step));
+
+  // A new title for the same slide: the old words lift away and the new ones rise into their place.
+  function swapTitle(heading, title) {
+    if (heading.dataset.next === title || (!heading.dataset.next && heading.textContent === title)) return;
+    heading.getAnimations?.().forEach((animation) => animation.cancel());
+    if (reducedMotion() || !heading.animate) { delete heading.dataset.next; heading.textContent = title; return; }
+    heading.dataset.next = title;
+    const out = heading.animate([{opacity: 1, transform: "none"}, {opacity: 0, transform: "translateY(-16px)"}], {duration: 220, easing: "ease-in", fill: "forwards"});
+    out.finished.then(() => {
+      heading.textContent = title;
+      delete heading.dataset.next;
+      out.cancel();
+      heading.animate([{opacity: 0, transform: "translateY(18px) scale(.94)"}, {opacity: 1, transform: "none"}], {duration: 480, easing: "cubic-bezier(.2, .8, .2, 1)"});
+    }, () => {});
+  }
+
+  function setHeading(title, note) {
+    const row = show.root.querySelector(".ss-title-row");
+    if (!row) return;
+    swapTitle(row.querySelector("h2"), title);
+    row.querySelector(".g-info")?.setAttribute("aria-label", note || "");
+    const tip = row.querySelector(".ss-info-tip");
+    if (tip) tip.textContent = note || "";
+  }
+
+  // The projection takes a few seconds, so it is asked for as soon as the slide is up.
+  function loadOutlook(slide) {
+    slide.outlook ||= Promise.resolve(slide.loadOutlook()).catch(() => null);
+    return slide.outlook;
+  }
+
+  function showOutlook(slide, animate) {
+    const chart = show.chart;
+    chart?.waiting();
+    show.waiting = true;
+    loadOutlook(slide).then((data) => {
+      // He may have pressed back or left the slide while it was being worked out.
+      const step = stepsOf(slide)[show.step];
+      if (show.chart !== chart || !isAhead(step)) return;
+      show.waiting = false;
+      if (!data?.seasons?.length || !Object.keys(data.team || {}).length) {
+        slide.outlook = null;
+        chart?.outlook(null, null);
+        return;
+      }
+      setHeading("Projected overall", OUTLOOK_NOTE);
+      chart?.outlook(data, step, {animate: animate && !reducedMotion()});
+    });
+  }
+
+  // Every player's photo by id, asked for once per slideshow.
+  function playerFaces() {
+    if (typeof action !== "function" || typeof savePayload !== "function") return null;
+    show.data.faces ||= Promise.resolve(action("player_finder", savePayload()))
+      .then((response) => Object.fromEntries((response.rows || []).map((row) => [row.id, row.headshot_url])))
+      .catch(() => ({}));
+    return show.data.faces;
+  }
+
   function render(direction = 0) {
     powerRowsObserver?.disconnect();
+    show.chart?.destroy();
+    show.chart = null;
+    show.payroll?.destroy();
+    show.payroll = null;
     resetPowerPage = null;
     const root = show.root;
     const data = show.data;
@@ -577,6 +668,10 @@
     const index = show.index;
     const slide = slides[index] || {};
     const last = index === slides.length - 1;
+    // Coming back from the next slide, the chart is at its last step.
+    const steps = stepsOf(slide);
+    show.step = direction < 0 ? Math.max(0, steps.length - 1) : 0;
+    show.waiting = false;
     const counter = `${String(index + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
     const dots = `<div class="ss-dots" aria-hidden="true">${slides.map((_, i) => `<i class="${i === index ? "on" : ""}"></i>`).join("")}</div>`;
     root.hidden = false;
@@ -598,11 +693,39 @@
       </article>`;
     const powerTable = root.querySelector(".ss-power-rankings");
     if (powerTable) paginatePowerRows(powerTable);
+    const spread = root.querySelector(".ss-spread");
+    if (spread) {
+      show.chart = globalThis.RatingSpread.mount(spread, slide, {color: ratingColor, revealed: show.step > 0 && steps.includes("mine")});
+      if (steps.some(isAhead)) {
+        loadOutlook(slide);
+        if (isAhead(steps[show.step])) showOutlook(slide, false);
+      }
+    }
+    const payroll = slide.key === "team_profile" && root.querySelector(".ss-payroll");
+    if (payroll && globalThis.PayrollReveal) show.payroll = globalThis.PayrollReveal.mount(payroll, slide.salary_horizon || {}, {animate: !reducedMotion(), faces: playerFaces()});
     requestAnimationFrame(() => root.querySelector('[data-ss-action="next"]')?.focus({preventScroll: true}));
   }
 
   function move(step) {
     if (!show.open) return;
+    const slide = show.data.slides?.[show.index];
+    const steps = stepsOf(slide);
+    const within = show.step + step;
+    if (within >= 0 && within < steps.length) {
+      // The seasons ahead are still being worked out: hold here until they arrive.
+      if (step > 0 && show.waiting) return;
+      const was = steps[show.step];
+      show.step = within;
+      if (isAhead(steps[within])) return showOutlook(slide, true);
+      if (isAhead(was)) {
+        // Back to this season's columns, as they were left.
+        show.waiting = false;
+        show.chart?.outlook(null, null);
+        setHeading(slide.title, slide.note);
+      }
+      show.chart?.reveal(steps[within] === "mine");
+      return;
+    }
     const next = show.index + step;
     if (next < 0) return;
     if (next >= (show.data.slides || []).length) return close({completed: true});
@@ -672,6 +795,11 @@
   function close({completed = false} = {}) {
     if (!show.open) return;
     show.open = false;
+    setLock(false);
+    show.chart?.destroy();
+    show.chart = null;
+    show.payroll?.destroy();
+    show.payroll = null;
     powerRowsObserver?.disconnect();
     resetPowerPage = null;
     show.cardReturnFocus = null;
@@ -696,7 +824,11 @@
   }
 
   function keydown(event) {
-    if (!show.open || show.suspended || popupOpen()) return;
+    if (!show.open) return;
+    // A new save's Welcome holds the sidebar until it is finished or skipped, its keyboard shortcuts included.
+    const handled = ["Escape", "ArrowRight", "ArrowLeft", "Enter", "Tab"].includes(event.key);
+    if (show.locked && !popupOpen() && !handled) event.stopImmediatePropagation();
+    if (show.suspended || popupOpen()) return;
     const root = show.root;
     if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); return close(); }
     if (event.key === "ArrowRight") { event.preventDefault(); event.stopImmediatePropagation(); return move(1); }
@@ -731,7 +863,12 @@
     return {...data, slides: [{key: "title", title: heading, heading, season_label: `${data.period || data.season} season`, logo: team || "", team_name: name && name !== team ? name : ""}, ...data.slides]};
   }
 
-  function present(data, {startAt = 0} = {}) {
+  function setLock(on) {
+    show.locked = on;
+    document.body.classList.toggle("welcome-locked", on);
+  }
+
+  function present(data, {startAt = 0, lock = false} = {}) {
     show.root ||= document.getElementById("seasonSlideshow");
     if (!show.root || !data || !(data.slides || []).length) return false;
     show.data = withTitleSlide(data);
@@ -740,6 +877,7 @@
     show.returnFocus = document.activeElement;
     show.root.inert = false;
     show.open = true;
+    setLock(lock);
     setAppInert(true);
     document.body.classList.add("season-slideshow-open");
     render(0);

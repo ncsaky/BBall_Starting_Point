@@ -161,7 +161,7 @@ def _opening_line(canonical: Mapping[str, Any], save: Mapping[str, Any], player:
     if voiced == "role":
         if expected and expected - minutes >= 2.0:   # he only quotes the numbers when they are on his side
             now = f"I'm playing {minutes:.0f} minutes a game." if played else f"The coach has me down for {minutes:.0f} minutes."
-            return f"{now} At my level I should be closer to {expected:.0f}."
+            return f"{now} A player as good as me should be closer to {expected:.0f}."
         return "I want a bigger role."
     if voiced == "coach":
         return "The coach doesn't trust me. I need someone to look at how I'm being used."
@@ -183,8 +183,11 @@ def _fair(canonical: Mapping[str, Any], save: Mapping[str, Any], player_id: str,
     if expected is None:
         return None
     fair = expected - mpg >= FAIR_GAP
-    text = (f"Players at his level play about {expected:.0f} minutes; he {'plays' if played else 'is down for'} {mpg:.0f}."
-            + (" He has a point." if fair else " His level doesn't back him up."))
+    short = round(expected) - round(mpg)
+    verdict = (f"He is {short} short, so he has a point." if fair
+               else f"Being {short} short isn't much of a case." if short > 0
+               else "He already gets that, so he has no case.")
+    text = f"Going by overall rating at his position, a player like him usually gets about {expected:.0f} minutes. {verdict}"
     return {"fair": fair, "text": text}
 
 

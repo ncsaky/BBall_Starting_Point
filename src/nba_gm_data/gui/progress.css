@@ -18,6 +18,9 @@ html[data-layout="pages"] .progress-year { display: flex; gap: 3px; min-width: 0
 html[data-layout="pages"] .progress-year li { position: relative; flex: 1 1 0; min-width: 78px; }
 html[data-layout="pages"] .progress-year i { display: block; height: 6px; border-radius: var(--gm-radius-pill); background: rgba(255, 255, 255, .18); overflow: hidden; }
 html[data-layout="pages"] .progress-year u { display: block; height: 100%; border-radius: var(--gm-radius-pill); background: var(--gm-accent); text-decoration: none; }
+/* While a sim runs the strip is moved in place (GameProgress.moveYear), so it glides. */
+html[data-layout="pages"] .progress-year u { transition: width .8s ease-out; }
+@media (prefers-reduced-motion: reduce) { html[data-layout="pages"] .progress-year u { transition: none; } }
 html[data-layout="pages"] .progress-year .is-past u { background: color-mix(in srgb, var(--gm-accent) 50%, transparent); }
 html[data-layout="pages"] .progress-year b {
   display: block; margin-top: 5px; color: var(--gm-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;

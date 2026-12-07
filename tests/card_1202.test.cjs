@@ -84,10 +84,10 @@ test('the shared comparison reads the engine header values, marks the best of ea
   assert.ok(html.includes('class="is-best"') && html.includes('Key skills') && html.includes('Role and minutes') && html.includes('Age and trend'));
 });
 
-test('the comparison is reachable from the card, the offseason decision rows, the trade room and free agency', () => {
+test('the comparison is reachable from the card, the trade room and free agency', () => {
   assert.match(read('app-player-card.js'), /data-compare-open="\$\{escapeAttr\(detail\.player_id \?\? detail\.id\)\}"[^>]*>Compare</);
   const offseason = read('app-draft-offseason.js');
-  assert.ok((offseason.match(/data-compare-open=/g) || []).length >= 2, 'both decision tables');
+  assert.doesNotMatch(offseason, /data-compare-open=/, 'not on the decision rows (user, 2026-12-04)');
   assert.match(read('app-trades.js'), /tr-side-compare" data-compare-open=/);
   assert.match(read('app-player-card.js'), /globalThis\.PlayerCompare\.open\(ids, \{extra:/, 'free agents use the same comparison');
   assert.ok(!/<h3>Compare Free Agents|title: "Compare Free Agents"/.test(app), 'the old free-agent-only table is gone');

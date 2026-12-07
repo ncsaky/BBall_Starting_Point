@@ -606,8 +606,7 @@ function optionDecisionsMarkup(view, editable) {
   const chipTone = (row) => row.status === "pending" ? "pending" : row.status === "exercised" ? "exercised" : "declined";
   const actions = (row) => editable && row.status === "pending" && ["team_option", "rookie_option"].includes(row.kind)
     ? `<button type="button" class="ui-command" data-offseason-option="exercise" data-player-id="${escapeAttr(row.player_id || "")}">Keep him</button>
-       <button type="button" class="ui-command" data-offseason-option="decline" data-player-id="${escapeAttr(row.player_id || "")}">Decline</button>
-       <button type="button" class="ui-command" data-compare-open="${escapeAttr(row.player_id || "")}" title="Compare him with your players">Compare</button>` : "";
+       <button type="button" class="ui-command" data-offseason-option="decline" data-player-id="${escapeAttr(row.player_id || "")}">Decline</button>` : "";
   // The option's terms drop down from a Details toggle (game content, not a rule; taste deck 2026-11-23).
   // Named by whose choice it is (team or player), in that choice's colour, so it never reads as a signed year.
   const option = (row) => {
@@ -659,18 +658,22 @@ function offseasonChecklistTable(items, editable) {
   if (!items.length) return "";
   const bird = (item) => item.bird_level ? ` (${({full: "Full Bird", early: "Early Bird", non: "Non-Bird"}[item.bird_level] || "")})` : "";
   const detail = (item) => [item.text, item.basis ? `Amount: ${item.basis}.` : "", item.status === "pending" ? item.default : ""].filter(Boolean).join(" ");
-  const rows = items.map((item) => {
+  // Both are settled in the same roster view, so they are one row (playtest 2026-12-04).
+  const roster = items.find((item) => item.kind === "roster");
+  const twoWay = roster && items.find((item) => item.kind === "two_way_places");
+  const rows = items.filter((item) => item !== twoWay).map((item) => {
     const label = OFFSEASON_ITEM_LABELS[item.kind] || rowLabel(item.kind);
-    const tip = detail(item);
-    return `<tr class="${item.status === "pending" ? "is-pending" : ""}"${tip ? ` title="${escapeAttr(tip)}"` : ""}>
-      <th scope="row" class="offseason-player">${item.player_id ? offseasonPlayerCell(item) : escapeHtml(label)}</th>
+    const under = item === roster && twoWay ? twoWay : null;
+    const tip = [detail(item), under ? detail(under) : ""].filter(Boolean).join(" ");
+    return `<tr class="${[item, under].some((row) => row?.status === "pending") ? "is-pending" : ""}"${tip ? ` title="${escapeAttr(tip)}"` : ""}>
+      <th scope="row" class="offseason-player">${item.player_id ? offseasonPlayerCell(item) : escapeHtml(label)}${under ? `<small class="offseason-under">${escapeHtml(OFFSEASON_ITEM_LABELS.two_way_places)} ${escapeHtml(under.count)} / ${escapeHtml(under.target)}</small>` : ""}</th>
       <td>${item.overall != null ? compactRatingBar(item.overall) : ""}</td>
       <td>${item.player_id ? escapeHtml(label + bird(item)) + (globalThis.Manual?.hintForKind(item.kind) || "") : ""}</td>
       <td class="offseason-money">${item.player_id ? offseasonCurrentDeal(item.player_id) : ""}</td>
       <td class="offseason-money">${offseasonItemMoney(item)}</td>
       <td class="offseason-due">${escapeHtml(shortDate(item.deadline))}</td>
       <td class="offseason-status">${statusMarkMarkup(item.status || "", offseasonItemStatus(item))}</td>
-      <td class="offseason-actions">${offseasonItemActions(item, editable)}${editable && item.player_id && ["team_option", "rookie_option", "rookie_extension", "own_free_agent", "qualifying_offer"].includes(item.kind) ? `<button type="button" class="ui-command" data-compare-open="${escapeAttr(item.player_id)}" title="Compare him with your players (the shared comparison)">Compare</button>` : ""}</td>
+      <td class="offseason-actions">${offseasonItemActions(item, editable)}</td>
     </tr>`;
   }).join("");
   return `<section class="offseason-deadlines"><h4>Deadlines</h4><table class="offseason-table" aria-label="Offseason decisions">
@@ -837,7 +840,44 @@ async function openRosterView() {
   window.CardBoard?.open("phase-cutdown-decision");
 }
 
+// Pointing at Keep him shows his option money on the payroll chart. The chart already counts a pending option, so his
+// block lifts out of that season's bar and drops back on top, outlined, with its size.
+function previewOptionSalary(panel, playerId) {
+  const row = (state.data.setRoster?.option_decisions?.yours || []).find((r) => String(r.player_id) === String(playerId));
+  const year = row && [...panel.querySelectorAll(".set-roster-chart .salary-horizon-year")]
+    .find((node) => node.querySelector("span")?.textContent === shortSeasonLabel(row.season));
+  const stack = year?.querySelector(".salary-horizon-stack");
+  if (!stack) return () => {};
+  const block = [...stack.querySelectorAll(".salary-segment")].find((node) => node.dataset.playerId === String(playerId));
+  const total = Number(String(year.querySelector("strong")?.textContent || "").replace(/[^0-9.]/g, ""));
+  const height = Math.max(3, block ? block.offsetHeight : stack.offsetHeight * Number(row.salary_millions) / (total || 1));
+  const rest = stack.offsetHeight - (block ? block.offsetHeight : 0);
+  const was = block?.style.height || "";
+  const added = document.createElement("div");
+  added.className = "option-added";
+  // Set here: the page's glass rules clear the background of anything laid over a chart.
+  added.style.setProperty("background", "#7cc0ff", "important");
+  added.style.bottom = `${rest}px`;
+  added.style.setProperty("--added", `${height}px`);
+  added.innerHTML = `<b>+${escapeHtml(money(row.salary_millions))}</b>`;
+  stack.parentElement.appendChild(added);
+  if (block) { block.style.transition = "height .25s ease"; block.style.height = "0"; }
+  return () => {
+    added.remove();
+    if (block) block.style.height = was;
+  };
+}
+
 function wireOffseasonChecklist(panel) {
+  panel.querySelectorAll('[data-offseason-option="exercise"]').forEach((button) => {
+    let undo = null;
+    const show = () => { undo ||= previewOptionSalary(panel, button.dataset.playerId || ""); };
+    const hide = () => { undo?.(); undo = null; };
+    button.addEventListener("pointerenter", show);
+    button.addEventListener("focus", show);
+    button.addEventListener("pointerleave", hide);
+    button.addEventListener("blur", hide);
+  });
   panel.querySelectorAll("[data-offseason-option]").forEach((button) => button.addEventListener("click", () =>
     decideOffseasonOption(button.dataset.playerId || "", button.dataset.offseasonOption === "exercise")));
   panel.querySelectorAll("[data-offseason-qo]").forEach((button) => button.addEventListener("click", () =>

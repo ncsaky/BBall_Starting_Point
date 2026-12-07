@@ -27,8 +27,6 @@ body.unified-terminal-ui .trade-talk .tt-moves button[disabled] { opacity: .55; 
 body.unified-terminal-ui .trade-talk .tt-choice-label { margin-right: auto; font-size: 12px; font-weight: var(--gm-weight-bold, 700); color: var(--gm-ink, #1d2a33); }
 body.unified-terminal-ui .trade-talk .tt-moves[hidden] { display: none; }
 body.unified-terminal-ui .trade-talk .tt-chip.is-premium { background: color-mix(in srgb, #3f9b62 24%, transparent); }
-html body.unified-terminal-ui .trade-talk .tr-button.is-risky:not(:disabled),
-html[data-glass] body.unified-terminal-ui #modalRoot .trade-talk .tr-button.is-risky:not(:disabled) { border-color: var(--gm-warn, #f2c46d) !important; box-shadow: inset 3px 0 0 var(--gm-warn, #f2c46d) !important; }
 body.unified-terminal-ui .tt-off-market { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 10px; margin-bottom: 8px; border-radius: 10px; border: 1px solid var(--gm-line, #dfe5ea); font-size: 12px; color: var(--gm-ink, #1d2a33); }
 body.unified-terminal-ui .tt-off-market .tt-off-label { font-weight: var(--gm-weight-bold, 700); }
 body.unified-terminal-ui .tt-off-market .tt-off-player { display: inline-flex; align-items: center; gap: 4px; }
