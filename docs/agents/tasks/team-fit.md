@@ -1,6 +1,6 @@
 # TEAM-FIT: does this player fit our team?
 
-Progress: 2/2 - strategies wired into the trade AI; main has the branch through step 3d, steps 3e-4b wait for review
+Progress: 2/2 - all steps merged to main (2026-12-06; full suite 3,587, 0 failures)
 
 Owner: Claude (side session, branch `claude/interesting-leakey-1cc19d`). Started 2026-11-30.
 

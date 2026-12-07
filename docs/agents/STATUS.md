@@ -46,7 +46,7 @@ hot-seat story from coach reviews; two birth dates. Later: starters' shifts foll
 | Real-time clock: days pass by themselves (on for new saves; Settings > Game turns it on in an older save) | **Merged** Dec 3, in your playtest build |
 | Speed beyond 10-17% (parallel trade market, one live league in memory) | You said "not now" |
 | Your playtest: `playtest/2026-12-02d` on port 8770 (today's main with your round-2 playtest fixes; server restarted late Dec 2); UI notes to Codex on `codex/ui-playtest-1202` | You |
-| Team fit later steps | With you in its chat |
+| Team fit: re-signing and extensions from the importance tiers; each front office's strategy (push back in, push up out of the middle, retool, rebuild) drives its trades; a new league remembers the Knicks' 2026 title | **Merged** Dec 6 (suite 3,587, 0 failures) |
 
 ## 2. Waiting on you
 
@@ -61,8 +61,9 @@ hot-seat story from coach reviews; two birth dates. Later: starters' shifts foll
    (`output/parked-work-2026-11-30/`, branch `claude/infallible-kowalevski-9641a3`)
 6. **Stage 2 fix order** after the star lines: the squeezed league and blowouts, the injury count, the MVP vote,
    later-season minutes, memory (`tasks/ten-season-s2.md`).
-7. **Team importance tiers:** your judgement on the tiers table (who each team counts as core, rising, useful or
-   replaceable; `scripts/importance_tiers_table.py`). The AI's core list now uses it; re-signing decisions are next.
+7. ~~Team importance tiers~~ judged and fixed (2026-12-01); the core list, re-signing, extensions and front-office
+   strategies all use them (merged Dec 6). Open: the Knicks rate 14th and Harden's playoff value looks high, both from
+   the AI's player values (a player-value task).
 
 ## 3. Up next (agreed 2026-11-29)
 
