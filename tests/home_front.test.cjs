@@ -83,12 +83,12 @@ test('the page: your team now, then the league, the table and the market; text i
   assert.match(html, /data-front-cols="3"/);
 });
 
-test('with no table yet (before the season) the last column lists the games ahead; with nothing it is left out', () => {
+test('with no table yet the standings column is left out; there is never a "Coming up" list (the calendar shows the games ahead)', () => {
   const state = season();
   state.data.dashboardStandings = null;
   state.data.dashboardTrends = null;
   let html = load(state).markup();
-  assert.match(html, /Coming up/);
+  assert.doesNotMatch(html, /Coming up/);
   assert.doesNotMatch(html, /Against expectation/);
   state.data.statusDashboard.next_games = [];
   state.data.statusDashboard.last_games = [];

@@ -61,10 +61,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 /* Fewer columns when the game has no table to show (before the season, in the playoffs). */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols[data-front-cols="2"] { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.1fr); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols[data-front-cols="1"] { grid-template-columns: minmax(0, 720px); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-aheads { --front-row: 34px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-aheadline { display: grid; grid-template-columns: 56px 22px 24px minmax(0, 1fr) auto; align-items: center; column-gap: var(--gm-space-1); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-aheadline > time, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-aheadline > span, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-aheadline > em { color: var(--gm-ink-2); font-style: normal; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-aheadline > b { font-weight: var(--gm-weight-semibold); }
 
 /* Storylines: who, where it stands, and the last steps in order (two lines a row). */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-stories { flex: 0 0 auto; }
@@ -98,7 +94,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-move > b { overflow: hidden; text-overflow: ellipsis; font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-move > span, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-move > em { color: var(--gm-ink-2); font-style: normal; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-move > i { text-align: right; font-style: normal; font-weight: var(--gm-weight-bold); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-ahead { flex: 1 1 0; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-eligible { flex: 1 1 0; }
 
 /* ---------- League > Storylines: the list on the left, the chosen storyline's whole history on the right. */

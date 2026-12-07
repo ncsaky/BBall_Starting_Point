@@ -1621,8 +1621,10 @@ def dashboard_snapshot_payload(
     phase_only = (
         phase in {"fantasy_draft", "play_in", "playoffs", "draft_lottery", "draft", "re_signing", "free_agency"}
         or int(pending.get("staff") or 0) > 0
-        or int(pending.get("cutdowns") or 0) > 0
-        or int(pending.get("roster_minimum") or 0) > 0
+        # A roster over or under the limit in the season (after a two-for-one trade) still needs the standings,
+        # scores and calendar on Home (user, 2026-12-07): only the offseason's roster screens take the whole page.
+        or (phase != "regular_season" and (int(pending.get("cutdowns") or 0) > 0
+                                           or int(pending.get("roster_minimum") or 0) > 0))
     )
     stat = save_path.stat()
     revision = f"{stat.st_mtime_ns:x}-{stat.st_size:x}"

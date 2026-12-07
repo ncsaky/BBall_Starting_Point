@@ -746,17 +746,6 @@
     ask.querySelector(".front-cal-ask-go").focus({preventScroll: true});
   }
 
-  // The games ahead (shown where there is no table yet).
-  function comingUp(st, league) {
-    const games = (st?.data?.statusDashboard?.next_games || []).slice(0, 8);
-    if (!games.length) return "";
-    return `<section class="front-block front-ahead"><h2><span>Coming up</span></h2>
-      <div class="front-list front-aheads">${games.map((game) => {
-        const rival = league.find((row) => row.abbrev === abbrevOf(game.opponent_team));
-        return `<div class="front-aheadline"><time>${esc(shortDate(game.date))}</time><span>${game.is_home ? "vs" : "at"}</span>${logoImg(game.opponent_team)}<b>${esc(abbrevOf(game.opponent_team))}</b><em>${rival && rival.games ? `${rival.wins}–${rival.losses}` : ""}</em></div>`;
-      }).join("")}</div></section>`;
-  }
-
   // Trade talk is off Home (user, 2026-12-05); the market is still loaded because its rows are steps of storylines.
   let marketDay = "";
   let marketAsking = false;
@@ -766,13 +755,12 @@
     if (!st?.home?.save) return "";
     const mine = abbrevOf(st.home.save.user_team?.abbrev || call("userTeam") || "");
     const league = table(st);
-    // Before the season and in the playoffs the game loads no standings, scores or leaders for this page: the
-    // middle column then lists the games ahead, or is left out.
+    // The standings are this column all season. There is no "Coming up" list (user, 2026-12-07): the calendar
+    // already shows the games ahead.
     const summer = offseason(st);
-    const middle = summer ? moves(st) : standings(league, mine) || comingUp(st, league);
     const cols = (!summer
-      ? [boxScore(st, mine), stories(st, mine), standings(league, mine) || comingUp(st, league)]
-      : [stories(st, mine), middle, eligible(st) + comingUp(st, league)]).filter(Boolean);
+      ? [boxScore(st, mine), stories(st, mine), standings(league, mine)]
+      : [stories(st, mine), moves(st), eligible(st)]).filter(Boolean);
     return `<div class="front${summer ? " is-summer" : ""}">
       ${hero(st, league, mine)}
       <div class="front-cols" data-front-cols="${cols.length}">${cols.map((col) => `<div class="front-col">${col}</div>`).join("")}${summer ? "" : `<div class="front-col front-col-cal">${miniCalendar(st, mine)}</div>`}</div>
@@ -840,9 +828,17 @@
   if (typeof document !== "undefined") {
     // Moving or redrawing the scores bar restarts its CSS animation, so remember how far it had slid and put it back.
     // A moved or redrawn bar gets a new animation object, caught here before it is painted.
-    let wireAt = 0, wireLast = null;
+    // It moves at one steady reading speed, however long it is (user, 2026-12-07: a fixed 48 s a pass raced a long
+    // bar along at nearly 200 px a second).
+    const WIRE_SPEED = 50;   // pixels a second
+    let wireAt = 0, wireLast = null, wireTrack = null;
     const followWire = () => {
-      const animation = document.querySelector(".pages-ticker .season-wire-track")?.getAnimations?.()[0];
+      const track = document.querySelector(".pages-ticker .season-wire-track");
+      if (track && track !== wireTrack && track.scrollWidth) {
+        wireTrack = track;
+        track.style.animationDuration = `${Math.max(20, Math.round(track.scrollWidth / WIRE_SPEED))}s`;
+      }
+      const animation = track?.getAnimations?.()[0];
       if (animation && animation !== wireLast) { animation.currentTime = wireAt; wireLast = animation; }
       else if (animation) wireAt = Number(animation.currentTime) || wireAt;
       window.requestAnimationFrame?.(followWire);
