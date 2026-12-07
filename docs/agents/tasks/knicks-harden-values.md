@@ -1,11 +1,43 @@
 # KNICKS-HARDEN-VALUES: are the Knicks underrated and Harden's playoff value too high?
 
-Progress: 5/5 - findings written; waiting for the user to choose an option for Harden
+Progress: 5/5 - findings corrected after reading RATINGS-PLAYTEST-1202; two questions for the user
 
 Owner: Claude (TEAM-FIT session; user 2026-12-06: "look into the Knicks and Harden player values next"). Investigation
 only so far; nothing in the engine or the ratings was changed. Probes in the scratchpad.
 
-## TL;DR
+## Correction (2026-12-07, after reading RATINGS-PLAYTEST-1202)
+
+An earlier session (`docs/agents/tasks/ratings-playtest-1202.md`, merged Dec 2) had already worked on this, and I
+missed it:
+
+- **A personal playoff change was tried and dropped** at the user's word ("small sample size"). The larger sample
+  the user suggested (every 2025-26 game against playoff teams) showed no repeatable personal effect: a player's own
+  drop in odd games does not predict it in even games (correlation -0.03). The measure below (playoff record against
+  regular season) is the same kind of number. **So options 1 and 2 below are withdrawn.**
+- **Stage 2 now plays playoff games like real playoffs, the same rules for everyone** (`stage2/playoffs.py`):
+  slower (-2.5 possessions), fewer transition chances, worse shot-making, more fouls called away from the shot, a
+  lower free-throw percentage, and fewer assisted shots. Fitted to 2025-26 playoff games against regular-season games
+  between the same teams.
+- **Stage 2 (the default engine since Dec 1) never reads the card's "playoff" rating** (`playoff_translation`); only
+  the first engine and the AI's player values do. So the card shows a playoff number the default engine does not
+  use, against the rule that what the user sees must match what the engine uses.
+- **The Knicks' values were pulled toward the analysts** (same session): Brunson 18th, Towns 16th, Anunoby 32nd.
+  The game's own preseason power rankings in a new save (`season_slides.build_preseason_outlook`) put the Knicks
+  6th and Cleveland 10th.
+- **The champion label rule was removed** at the user's word (a team that won two or more playoff rounds stayed
+  labelled a contender). TEAM-FIT step 4b (merged Dec 6) then added two related pieces: a new league records the real
+  2025-26 champion, and a reigning champion that reads past its peak or middle "goes for another title" (acts as a
+  contender in trades). The Knicks read "past its peak" but trade like a contender because of it. This needs the
+  user's decision: keep it or take it out.
+
+**New proposal: measure playoff translatability from the engine.** Play the same matchups as regular-season and
+playoff games in Stage 2 (the setup `scripts/research/s2_playoff_fit.py` already has for teams) and measure each
+player's change. A player whose game leans on transition, assisted shots or free throws loses more; a half-court
+self-creator loses less. That number would become the card's playoff rating and the AI's playoff value, so the card
+shows what the engine does. Harden's real playoff drop since 2019-20 is only moderately worse than expected (below),
+and the engine may not show him dropping at all; the measurement decides, not the reputation.
+
+## TL;DR (first pass, 2026-12-07 morning)
 
 - **The Knicks are no longer underrated.** My earlier numbers (14th in strength) came from code before Stage 2 became
   the default and team strength was rebuilt (TEAM-STRENGTH-1202). On today's main, a new save rates them 7th (real
@@ -73,7 +105,7 @@ Porziņģis -3.2, Kyrie Irving -2.9, Jerami Grant -2.8.
 So the box scores support "Harden drops more than he should" only moderately. The analysts' distrust also rests on
 things box totals don't hold (elimination games, late-game possessions, his age), and on his history before 2019-20.
 
-## Options (for the user)
+## Options (withdrawn, see the correction above)
 
 1. **Playoff hold-up in the AI's playoff value only** (`transactions.build_player_asset_valuations`): playoff value
    plus a hold-up term = (beyond expected) x minutes / (minutes + 1,000) x a scale. The scale would be measured from
