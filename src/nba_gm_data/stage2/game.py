@@ -90,6 +90,13 @@ LOOP = {
     "ns_per_poss": .064, "other_ft_per_poss": .005, "loose_ball_per_chance": .025,
     # League free-throw make chance shift (0 in the regular season; the playoffs' pressure, stage2.playoffs).
     "ft_level": 0.0,
+    # Playoff style terms (PLAYOFF-TRANSLATE, 0 in the regular season; set by stage2.playoffs): make log-odds per point
+    # of the shooter's share of his five's shots above an even fifth (defenses key on the main options), and a log-odds
+    # shift on shooting fouls on drives and post-ups (a tighter whistle on contact plays).
+    "po_key": 0.0, "po_drive_foul": 0.0,
+    # ... and the share of a foul-drawer's own edge on shooting fouls (Card.foul_s, when positive) the playoff whistle
+    # takes back (real playoffs: heavy free-throw drawers lose shooting efficiency, playoff_style_effects.py).
+    "po_draw_foul": 0.0,
     # Shooting fouls: action terms on top of the foul kernel's zone base (log-odds). FITTED (S2-TOTALS-MATCHUPS,
     # scripts/research/s2_foul_fit.py: expected free throws per field-goal attempt from every shot try in replayed games,
     # fit half of the players vs real 2025-26, league free throws per 100 held at the real level; held-out half: error
@@ -427,7 +434,7 @@ class TeamState:
         self.late_to = 0             # late timeouts left (last two minutes of the 4th / of overtime)
 
     # ---- lineup aggregates (recomputed when the five change) ------------------------------------------------------
-    REFRESH_KEYS = ("usage_cum", "trans_cum", "three_cum", "ast_w", "reb", "reb_prof", "pace", "trans_pref", "perim", "perim_center", "create",
+    REFRESH_KEYS = ("usage_cum", "key_z", "trans_cum", "three_cum", "ast_w", "reb", "reb_prof", "pace", "trans_pref", "perim", "perim_center", "create",
                     "space", "off_shift", "rim", "press", "stl_level", "blk_level", "ns_level", "ns_draw_cum",
                     "off_foul_cum", "help", "rot", "lanes", "ast_team")
 
@@ -453,6 +460,11 @@ class TeamState:
         gamma = L0["usage_power"]
         uw = [c.usage ** gamma for c in cs]
         self.usage_cum = _cum(uw)
+        # PLAYOFF-TRANSLATE: in playoff games a shooter's make log-odds drop by po_key per point of his share of the
+        # five's shots above an even fifth (defenses key on the main options; the five's average is unchanged).
+        pk = L0["po_key"]
+        U0 = sum(uw) or 1.0
+        self.key_z = [pk * (u / U0 - .2) for u in uw] if pk else None
         ks, kp = L0["k_trans_speed"], L0["k_trans_pace"]
         if ks or kp:
             pm = lg["pace_mean"]
@@ -558,6 +570,9 @@ class Game:
         home.loop = away.loop = L
         self.foul_action = [(L[FOUL_ACTION[a]] if FOUL_ACTION.get(a) else 0.0) + (L["foul_level"] if KZONE[i] < 3 else 0.0)
                             + (L["foul_rim"] if KZONE[i] == 0 else 0.0) for i, a in enumerate(KACTION)]
+        if L["po_drive_foul"]:
+            self.foul_action = [f + (L["po_drive_foul"] if a in ("drive", "post") else 0.0)
+                                for f, a in zip(self.foul_action, KACTION)]
         self.assist = [a * L["ast_scale"] for a in ASSIST_BY_KIND]
         self.ast_team_off = not L["k_ast_team"]
         self.ast_logit = [math.log(min(.97, max(.01, a)) / (1.0 - min(.97, max(.01, a)))) for a in self.assist]
@@ -1202,10 +1217,15 @@ class Game:
             z -= L["k_perim"] * (L["perim_own"] * (dcard.perim_d - de.perim_center) + (1 - L["perim_own"]) * de.perim)
         elif zone <= 1:
             z -= L["k_rim"] * de.rim
+        if off.key_z is not None and kind != HEAVE:
+            z -= off.key_z[slot]
         p_make = _sig(z)
         # Shooting foul: the foul kernel's zone base, the shooter's and contester's terms, plus the action.
         if kind != HEAVE:
-            p_foul = _sig(fc.base[zone] + card.foul_s + dcard.d_foul + self.foul_action[kind] + fz
+            draw = card.foul_s
+            if L["po_draw_foul"] and draw > 0.0:
+                draw -= L["po_draw_foul"] * draw
+            p_foul = _sig(fc.base[zone] + draw + dcard.d_foul + self.foul_action[kind] + fz
                           + self.craft_w[kind] * card.craft + self.caution_z[min(7, de.stats[de.on[j]][S_PF])]
                           + self.late[2])
             if TRACE is not None:

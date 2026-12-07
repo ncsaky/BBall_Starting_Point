@@ -26,6 +26,10 @@ per 100 -2.0 (-2.9, standard error 1.1), true shooting -1.2 points (-1.3), fouls
 shot +.012 (+.024 in 2025-26, +.005 over 13 seasons), free-throw % -1.5 (-1.5), assists per 100 -2.0 (-1.7; -2.6 over
 13 seasons). Before: every difference within 0.1.
 
+Kinds of players (PLAYOFF-TRANSLATE, 2026-12-07): defenses key on the main options and the whistle is tighter on
+contact plays and on heavy foul-drawers, so styles translate differently (the style terms in SHIFTS); no player gets
+a personal playoff change.
+
 Per-player playoff changes were tried and dropped (user, 2026-12-02: too little data). Measured over the 2025-26
 season against the 16 playoff teams instead, a player's own scoring gap against good teams does not repeat at all
 (odd against even games: correlation -0.03 for points, 0.00 for free throws, 197 players), so every player gets the
@@ -45,6 +49,16 @@ SHIFTS: dict[str, tuple[str, float]] = {
     "ft_level": ("add", -0.015),       # free-throw make chance
     "ns_per_poss": ("mul", 1.45),      # non-shooting fouls called
     "ast_scale": ("mul", 0.93),        # assisted share of made baskets
+    # Style terms (PLAYOFF-TRANSLATE, user 2026-12-07): kinds of players change differently in real playoffs
+    # (scripts/research/playoff_style_effects.py: 783 player-seasons 2013-14 to 2025-26, style from other seasons, held
+    # out by season). Set with s2_player_playoff_change.py + s2_style_effects.py so Stage 2's group effects come near
+    # the real ones (per standard step of the style; engine / real):
+    #   heavy ball use: true shooting -0.70 / -0.51 points, points -1.7% / -3.0%, Game Score -0.30 / -0.63
+    #   free-throw drawing: true shooting -0.16 / -0.67 points (the rest of the real drop is not reproduced)
+    #   league free throws per shot +.003 (real +.005 over 13 seasons), league true shooting -1.2 (real -1.3)
+    "po_key": ("add", 0.8),            # make log-odds per point of shot share above an even fifth: defenses key on stars
+    "po_drive_foul": ("add", -0.1),    # shooting fouls on drives and post-ups (log-odds): a tighter whistle on contact
+    "po_draw_foul": ("add", 0.6),      # share of a foul-drawer's own shooting-foul edge the playoff whistle takes back
 }
 
 

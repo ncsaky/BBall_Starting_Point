@@ -29,6 +29,14 @@ STATS = ("minutes", "points", "fga", "fgm", "fg3a", "fg3m", "fta", "ftm", "assis
 _CTX = None
 
 
+def _init_worker(shifts_json):
+    """Each worker process starts fresh (forkserver/spawn), so the trial playoff settings are set again here."""
+    if shifts_json:
+        sys.path.insert(0, str(ROOT / "src"))
+        from nba_gm_data.stage2 import playoffs
+        playoffs.SHIFTS = {**playoffs.SHIFTS, **{k: tuple(v) for k, v in json.loads(shifts_json).items()}}
+
+
 def _context():
     global _CTX
     if _CTX is None:
@@ -62,6 +70,10 @@ def play(task):
 
 
 def run(args) -> None:
+    if args.shifts:
+        _init_worker(args.shifts)
+        from nba_gm_data.stage2 import playoffs
+        print("playoff shifts:", playoffs.SHIFTS, flush=True)
     lo, hi = (int(x) for x in args.seeds.split("-"))
     shard, shards = (int(x) for x in args.shard.split("/"))
     ctx = _context()
@@ -73,7 +85,7 @@ def run(args) -> None:
     totals: dict = {}
     names: dict = {}
     started = time.monotonic()
-    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+    with ProcessPoolExecutor(max_workers=args.workers, initializer=_init_worker, initargs=(args.shifts,)) as pool:
         for done, (seed, out) in enumerate(pool.map(play, tasks, chunksize=4), 1):
             for phase, lines in out.items():
                 for line in lines:
@@ -111,6 +123,7 @@ def main() -> None:
     ap.add_argument("--shard", default="0/1")
     ap.add_argument("--games", type=int, default=0, help="limit the number of schedule games (0 = all)")
     ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--shifts", default=None, help='JSON merged into stage2.playoffs.SHIFTS, e.g. {"po_key": ["add", 0.5]}')
     ap.add_argument("--out", required=True)
     ap.add_argument("--combine", nargs="*", help="combine shard files into --out instead of playing")
     args = ap.parse_args()
