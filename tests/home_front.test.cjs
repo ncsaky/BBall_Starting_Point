@@ -312,7 +312,7 @@ test('in the offseason the front page leads with the payroll and the roster, and
   assert.ok(html.indexOf('Tyrese Haliburton') < html.indexOf('Ty Jerome'), 'largest first');
   assert.match(html, /Can be extended[\s\S]*Derrick White[\s\S]*2 years left/);
   assert.doesNotMatch(html, /Last game|Scores <small>|Against expectation/, 'nothing about games that are not being played');
-  assert.match(read('card-pages.js'), /function homeLayout\(\) \{[\s\S]*?return \{full: \{fits: \[1180, 660\], roomy: \[1500, 900\], strip: true\}, \.\.\.row\(\n\s+colOf\(\{share: 1\}, card\("front", \{bare: true, fill: true\}\)\)/, 'Today is the front page all year');
+  assert.match(read('card-pages.js'), /function homeLayout\(ctx\) \{[\s\S]*?const columns = \[\n\s+colOf\(\{share: 1\}, card\("front", \{bare: true, fill: true\}\)\)[\s\S]*?return \{full: \{fits: \[1180, 660\], roomy: \[1500, 900\], strip: true\}, \.\.\.row\(\.\.\.columns\)\}/, 'Today is the front page all year');
 });
 
 test('the storyline data is gathered by a display-only action: stored things only, nothing saved', () => {

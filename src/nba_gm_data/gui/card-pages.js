@@ -177,12 +177,19 @@
   // fills the screen, then each Players table (Minutes, Roster, Stats, Contracts, Two-way) at about two thirds of a
   // screen. share: a column's width in screens; the strip is as wide as the columns add up to. Where you leave it is
   // kept through redraws and sims.
-  function homeLayout() {
-    // Home is one page that scrolls sideways (user, 2026-12-07): the front page, your team's depth chart, your staff.
-    return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(
+  function homeLayout(ctx) {
+    // Home is one page that scrolls sideways (user, 2026-12-07): the front page, your team's depth chart, your staff,
+    // your trade block with what teams want, and the upcoming prospects. The block and the prospects are the same
+    // cards as on Front Office (a card can sit on more than one page).
+    const has = (id) => !ctx?.available || ctx.available(id);
+    const columns = [
       colOf({share: 1}, card("front", {bare: true, fill: true})),
-      colOf({share: .78}, card("depth", {bare: true, fill: true})),
-      colOf({share: .5}, card("home-staff", {bare: true, fill: true})))};
+      colOf({share: 1}, card("depth", {bare: true, fill: true})),
+      colOf({share: .5}, card("home-staff", {bare: true, fill: true})),
+    ];
+    if (has("team-block")) columns.push(colOf({share: .62}, "team-block", card("team-wants", {fill: true})));
+    if (has("prospects")) columns.push(colOf({share: .96}, card("prospects", {expanded: true, fill: true})));
+    return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(...columns)};
   }
 
 

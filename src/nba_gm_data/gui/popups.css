@@ -58,8 +58,17 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
   text-decoration: none !important;
 }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-text-button:hover {
-  background: var(--gm-glass-tile-hover) !important;
+  background: transparent !important;
   color: var(--gm-ink) !important;
+  text-decoration: underline !important;
+}
+/* Text buttons (Compare, Ask again, Details…) are words, never boxes, in any state and in any part of the room
+   (user, 2026-12-07). */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room button.tr-text-button.tr-text-button,
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room button.tr-text-button.tr-text-button:hover,
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room button.tr-text-button.tr-text-button:focus,
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room button.tr-text-button.tr-text-button:active {
+  background: transparent !important; border-color: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
 }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .glass-select {
   font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font) !important;
@@ -776,15 +785,22 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-fade-switch > button[aria-pressed="true"] { background: var(--gm-glass-button) !important; border-color: var(--gm-line-strong) !important; color: var(--gm-ink) !important; font-weight: var(--gm-weight-bold) !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .trade-identity-fade .trade-identity-comparison { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: auto !important; justify-items: center; width: max-content; }
-html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .trade-identity-fade .trade-identity-comparison > section { grid-area: 1 / 1 !important; display: grid !important; grid-template-columns: minmax(0, 1fr) !important; justify-items: center; row-gap: var(--gm-space-1); transition: opacity var(--gm-motion-scene) var(--gm-ease); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .trade-identity-fade .trade-identity-comparison > section { grid-area: 1 / 1 !important; align-self: start !important; align-content: start !important; display: grid !important; grid-template-columns: minmax(0, 1fr) !important; justify-items: center; row-gap: var(--gm-space-1); transition: opacity var(--gm-motion-scene) var(--gm-ease); }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-effect-body .trade-identity-fade .trade-identity-comparison > section > h4 { margin: 0 !important; text-align: center; font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .trade-identity-fade .trade-identity-comparison > section:first-child .spatial-legends { display: grid !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .trade-identity-fade[data-fade="before"] .trade-identity-comparison > section.is-after,
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .trade-identity-fade[data-fade="after"] .trade-identity-comparison > section.is-before { opacity: 0; pointer-events: none; }
-html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .trade-identity-fade[data-fade="auto"] .trade-identity-comparison > section.is-before { animation: tr-fade-before calc(var(--gm-motion-scene) * 6) var(--gm-ease) infinite; }
-html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .trade-identity-fade[data-fade="auto"] .trade-identity-comparison > section.is-after { animation: tr-fade-after calc(var(--gm-motion-scene) * 6) var(--gm-ease) infinite; }
-@keyframes tr-fade-before { 0%, 36% { opacity: 1; } 50%, 86% { opacity: 0; } 100% { opacity: 1; } }
-@keyframes tr-fade-after { 0%, 36% { opacity: 0; } 50%, 86% { opacity: 1; } 100% { opacity: 0; } }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .trade-identity-fade[data-fade="auto"] .trade-identity-comparison > section.is-before { animation: tr-fade-before calc(var(--gm-motion-scene) * 12) var(--gm-ease) infinite; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .trade-identity-fade[data-fade="auto"] .trade-identity-comparison > section.is-after { animation: tr-fade-after calc(var(--gm-motion-scene) * 12) var(--gm-ease) infinite; }
+@keyframes tr-fade-before { 0%, 34% { opacity: 1; } 50%, 84% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes tr-fade-after { 0%, 34% { opacity: 0; } 50%, 84% { opacity: 1; } 100% { opacity: 0; } }
+/* While it fades, the switch lights Before or After in step, so you always know which maps you are looking at, and the
+   heading of the maps on screen is in the accent colour (user, 2026-12-07: slower and more clearly marked). */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .trade-identity-fade[data-fade="auto"] .tr-fade-switch > button[data-trade-fade="before"] { animation: tr-fade-lit-before calc(var(--gm-motion-scene) * 12) var(--gm-ease) infinite; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .trade-identity-fade[data-fade="auto"] .tr-fade-switch > button[data-trade-fade="after"] { animation: tr-fade-lit-after calc(var(--gm-motion-scene) * 12) var(--gm-ease) infinite; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-effect-body .trade-identity-fade .trade-identity-comparison > section > h4 { color: var(--gm-accent) !important; font-size: var(--gm-size-section) !important; }
+@keyframes tr-fade-lit-before { 0%, 34% { background: var(--gm-glass-tile-hover); color: var(--gm-ink); } 50%, 84% { background: transparent; color: var(--gm-ink-2); } 100% { background: var(--gm-glass-tile-hover); color: var(--gm-ink); } }
+@keyframes tr-fade-lit-after { 0%, 34% { background: transparent; color: var(--gm-ink-2); } 50%, 84% { background: var(--gm-glass-tile-hover); color: var(--gm-ink); } 100% { background: transparent; color: var(--gm-ink-2); } }
 @media (prefers-reduced-motion: reduce) {
   html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .trade-identity-fade[data-fade="auto"] .trade-identity-comparison > section.is-before { animation: none; opacity: 0; }
   html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .trade-identity-fade[data-fade="auto"] .trade-identity-comparison > section.is-after { animation: none; opacity: 1; }
@@ -1010,3 +1026,10 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-side-head .trade-partner-navigation,
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-side-head .trade-partner-field { min-width: 0 !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder.tr-page-deal .tr-side-head button.glass-select { width: 96px !important; min-width: 0 !important; }
+
+
+/* Trade offers and talks: the contract column is wide enough for "$21.5M × 1 + team option" on two lines, never cut off
+   (user, 2026-12-07). */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers .tr-tile:not(:has(.tr-tile-remove)) { grid-template-columns: 40px minmax(110px, 1fr) minmax(90px, 112px) 96px 30px 124px !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers .tr-tile .tr-tile-contract { min-width: 0; overflow: visible !important; white-space: normal !important; text-align: center; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers .tr-tile .tr-tile-contract .contract-span { white-space: normal !important; }

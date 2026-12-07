@@ -53,13 +53,13 @@
 
   // A slider can't sit inside a button, so the button is the face and the name; the line for the view sits under it.
   function starterTile(row, index, seasons, editable) {
-    return `<li class="depth-starter-tile"><button type="button" class="depth-starter" data-dashboard-player-card="${escapeAttr(row.id)}">
+    return `<li class="depth-starter-tile" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-starter" data-dashboard-player-card="${escapeAttr(row.id)}">
       <span class="depth-slot">${SLOTS[index] || esc(row.position)}</span>
       <span class="depth-photo">${playerHeadshotMarkup(row, "depth-headshot")}</span>
       ${name(row)}</button><span class="depth-lines">${lines(row, seasons, editable)}</span></li>`;
   }
   // A bench row: face and name at the left, the view's line at the right, both centred on the row.
-  const benchRow = (row, seasons, editable) => `<li class="depth-row"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.id)}">
+  const benchRow = (row, seasons, editable) => `<li class="depth-row" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.id)}">
       ${playerHeadshotMarkup(row, "depth-headshot")}${name(row)}</button><span class="depth-lines">${lines(row, seasons, editable)}</span></li>`;
 
   // Two-way players come from the roster screen's data (players-table.js loads it in season). Their own fields:
@@ -114,9 +114,41 @@
       const view = event.target.closest?.("[data-depth-view-go]");
       if (view) { choose(view.dataset.depthViewGo); return; }
       if (event.target.closest?.("[data-depth-edit]")) globalThis.CardPages?.go?.("players");
-      if (event.target.closest?.("[data-hstaff-go]")) globalThis.CardPages?.go?.("staff");
+      if (event.target.closest?.("[data-hstaff-go]") && typeof openStaffRoomModal === "function") openStaffRoomModal();
     });
   }
 
-  globalThis.HomeDepth = Object.freeze({markup, choose, current, VIEWS});
+  // During a sim (app-sim.js hands over each day's minutes and health): redraw the chart, slide each player from where
+  // he was to where he is now, and sweep a red band across a player who just got hurt, a green one across a player
+  // who is back (user, 2026-12-07).
+  function refresh() {
+    if (typeof document === "undefined") return;
+    const panel = document.querySelector(".season-depth-panel");
+    const rows = typeof rosterRows === "function" ? rosterRows(state.data.dashboard || {}) : [];
+    if (!panel || !rows.length) return;
+    const before = new Map([...panel.querySelectorAll("[data-depth-id]")].map((node) => [node.dataset.depthId, {box: node.getBoundingClientRect(), out: node.dataset.depthOut}]));
+    const editable = !state.simulationRunning && typeof userTeam === "function" && typeof teamLabel === "function" && teamLabel(state.data.dashboard?.team || userTeam()) === userTeam();
+    panel.innerHTML = markup(rows, editable);
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    for (const node of panel.querySelectorAll("[data-depth-id]")) {
+      const was = before.get(node.dataset.depthId);
+      if (!was) continue;
+      const box = node.getBoundingClientRect();
+      const dx = was.box.left - box.left, dy = was.box.top - box.top;
+      if (!still && (Math.abs(dx) > 1 || Math.abs(dy) > 1) && node.animate) {
+        node.animate([{transform: `translate(${dx}px, ${dy}px)`}, {transform: "none"}], {duration: 700, easing: "cubic-bezier(.2, .8, .2, 1)"});
+      }
+      if (was.out !== node.dataset.depthOut) {
+        const hurt = node.dataset.depthOut === "1";
+        const band = document.createElement("span");
+        band.className = `depth-flash ${hurt ? "is-hurt" : "is-healed"}`;
+        band.innerHTML = `<b>${hurt ? "Injured" : "Back"}</b>`;
+        band.setAttribute("aria-hidden", "true");
+        node.append(band);
+        setTimeout(() => band.remove(), 2600);
+      }
+    }
+  }
+
+  globalThis.HomeDepth = Object.freeze({markup, choose, current, refresh, VIEWS});
 })();

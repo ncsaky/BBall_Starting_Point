@@ -602,66 +602,66 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-week-panel img { filter: none !important; opacity: 1 !important; }
 
 /* ---------- Team > Staff: your staff on the left, the available staff on the right, rows sharing the height. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-panel { display: flex !important; flex-direction: column; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-management {
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-panel { display: flex !important; flex-direction: column; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-management {
   display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; column-gap: var(--gm-space-5) !important; grid-template-rows: minmax(0, 1fr) !important; align-items: stretch; flex: 1 1 0; min-height: 0 !important;
   width: auto !important; height: auto !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: transparent !important;
 }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.season-staff-current, .season-staff-market) {
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) :is(.season-staff-current, .season-staff-market) {
   display: flex !important; flex-direction: column; min-width: 0; min-height: 0; height: auto !important; margin: 0 !important; padding: 0 !important;
   border: 0 !important; background: transparent !important; overflow: hidden !important;
 }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-summary { flex: 0 0 auto; height: 34px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; display: flex !important; align-items: center; background: transparent !important; border: 0 !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-summary > span { display: block !important; margin: 0 !important; padding: 0 !important; background: transparent !important; text-align: left !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-summary strong { color: var(--gm-ink) !important; text-transform: none !important; letter-spacing: 0 !important; font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-market-head {
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-summary { flex: 0 0 auto; height: 34px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; display: flex !important; align-items: center; background: transparent !important; border: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-summary > span { display: block !important; margin: 0 !important; padding: 0 !important; background: transparent !important; text-align: left !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-summary strong { color: var(--gm-ink) !important; text-transform: none !important; letter-spacing: 0 !important; font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-market-head {
   flex: 0 0 auto; display: flex !important; align-items: center; justify-content: space-between; gap: var(--gm-space-3);
   height: 34px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important;
 }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-market-head h3 { margin: 0 !important; color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-market-head .glass-select {
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-market-head h3 { margin: 0 !important; color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-market-head .glass-select {
   display: inline-flex !important; align-items: center; justify-content: space-between; gap: var(--gm-space-2); width: auto !important; min-width: 0 !important; height: 26px !important; min-height: 0 !important; padding: 0 var(--gm-space-3) !important;
   border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; border: 1px solid rgba(255, 255, 255, .22) !important; box-shadow: none !important;
   color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font) !important;
 }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-market-head .glass-select:hover { background: var(--gm-glass-tile-hover) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-market-head .glass-select-value { font: inherit !important; color: inherit !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.season-staff-table, .season-staff-market-list) {
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-market-head .glass-select:hover { background: var(--gm-glass-tile-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-market-head .glass-select-value { font: inherit !important; color: inherit !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) :is(.season-staff-table, .season-staff-market-list) {
   --full-row: var(--gm-row-h); flex: 0 1 auto; min-height: 0 !important; display: grid !important; grid-template-columns: minmax(0, 1fr) !important;
   grid-template-rows: var(--full-head) !important; grid-auto-rows: minmax(0, var(--full-row)) !important; align-content: start;
   padding: 0 !important; border: 0 !important; overflow: hidden !important;
 }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.season-staff-head, .season-staff-row) {
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) :is(.season-staff-head, .season-staff-row) {
   display: grid !important; column-gap: var(--gm-space-2) !important; grid-template-columns: minmax(0, 1fr) 100px 100px 90px !important;
   background: transparent !important; box-shadow: none !important; position: static !important;
   -webkit-backdrop-filter: none !important; backdrop-filter: none !important; text-align: center;
 }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-head > .house-th { justify-content: center; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-head > .house-th:first-child { justify-content: flex-start; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-row:hover { background: var(--gm-glass-tile) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-person {
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-head > .house-th { justify-content: center; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-head > .house-th:first-child { justify-content: flex-start; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-row:hover { background: var(--gm-glass-tile) !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-person {
   display: flex !important; align-items: center; align-self: stretch; gap: var(--gm-space-2) !important; width: 100% !important; min-width: 0; height: auto !important; min-height: 0 !important;
   padding: 0 !important; margin: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important;
   -webkit-backdrop-filter: none !important; backdrop-filter: none !important; text-align: left; cursor: pointer; overflow: hidden;
 }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-person:hover:not(:disabled) { background: transparent !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-portrait { position: static !important; flex: 0 0 auto; align-self: flex-end; width: 34px !important; height: calc(100% - 2px) !important; max-height: 40px; min-height: 0 !important; margin: 0 !important; overflow: hidden !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-portrait img { display: block !important; width: 100% !important; height: 100% !important; object-fit: cover !important; object-position: center top !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-person > span:not(.season-staff-portrait) { display: flex !important; flex-direction: column; justify-content: center; gap: 1px !important; min-width: 0; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-person strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font) !important; text-align: left !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-person small { display: block; white-space: nowrap; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; text-align: left !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-grade { display: grid !important; grid-template-columns: 24px 40px !important; justify-content: center; align-items: center; gap: var(--gm-space-2) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-grade > em { text-align: right; color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font) !important; font-variant-numeric: tabular-nums; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-contract, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-contract strong { display: block; text-align: center !important; white-space: nowrap; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; font-variant-numeric: tabular-nums; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-action {
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-person:hover:not(:disabled) { background: transparent !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-portrait { position: static !important; flex: 0 0 auto; align-self: flex-end; width: 34px !important; height: calc(100% - 2px) !important; max-height: 40px; min-height: 0 !important; margin: 0 !important; overflow: hidden !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-portrait img { display: block !important; width: 100% !important; height: 100% !important; object-fit: cover !important; object-position: center top !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-person > span:not(.season-staff-portrait) { display: flex !important; flex-direction: column; justify-content: center; gap: 1px !important; min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-person strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font) !important; text-align: left !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-person small { display: block; white-space: nowrap; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; text-align: left !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-grade { display: grid !important; grid-template-columns: 24px 40px !important; justify-content: center; align-items: center; gap: var(--gm-space-2) !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-grade > em { text-align: right; color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font) !important; font-variant-numeric: tabular-nums; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-contract, html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-contract strong { display: block; text-align: center !important; white-space: nowrap; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; font-variant-numeric: tabular-nums; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-action {
   justify-self: center; display: inline-flex !important; align-items: center; justify-content: center; width: auto !important; min-width: 70px; height: 26px !important; min-height: 0 !important; padding: 0 var(--gm-space-3) !important;
   border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; border: 1px solid rgba(255, 255, 255, .22) !important; box-shadow: none !important;
   color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important;
 }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-action:hover:not(:disabled) { background: var(--gm-glass-tile-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-action:hover:not(:disabled) { background: var(--gm-glass-tile-hover) !important; }
 /* Available staff are many (about thirty): this one list scrolls (user, 2026-11-26: an exception to "nothing scrolls",
    like the trade room's asset list). Its headings stay at the top while the rows move under them. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-staff-market-list {
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-market-list {
   flex: 1 1 0 !important; display: block !important; overflow-x: hidden !important; overflow-y: auto !important; overscroll-behavior: contain;
   scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent;
 }

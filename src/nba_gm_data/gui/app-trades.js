@@ -1395,9 +1395,10 @@ async function applyCandidate(candidate, source) {
     showToast(result.notes || result.result?.notes || `Trade not completed: ${rowLabel(result.status)}`, true);
     return;
   }
-  showToast("Trade completed");
+  // In the trade room the deal is sealed with the handshake while the room clears behind it (user, 2026-12-07).
+  const celebration = state.modal?.kind === "tradeRoom" ? tradeDealCelebration() : null;
+  if (!celebration) { showToast("Trade completed"); tradeResponseEffect("accepted"); }
   globalThis.ContractTalks?.afterTrade?.(result);
-  tradeResponseEffect("accepted");
   state.tradeCounterChain = null;
   state.selectedFrom = [];
   state.selectedTo = [];
@@ -1414,6 +1415,33 @@ async function applyCandidate(candidate, source) {
     await loadTradeAssets();
     renderTradeRoom();
   }
+  if (celebration) await celebration.finish();
+}
+
+// The handshake and a check mark over the trade room, then the empty builder comes up from under it.
+function tradeDealCelebration() {
+  const shell = els.modalRoot?.querySelector(".modal-shell.modal-trade-room");
+  if (!shell || typeof staffHandshakeArt !== "function") return null;
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const layer = document.createElement("div");
+  layer.className = "tr-deal-done staff-outcome--accepted";
+  layer.setAttribute("role", "status");
+  layer.innerHTML = `<div class="staff-result-art" aria-hidden="true">${staffHandshakeArt()}<svg class="staff-result-mark" viewBox="0 0 240 240" aria-hidden="true"><circle class="staff-result-halo" cx="120" cy="120" r="101"/><path class="staff-result-check" pathLength="1" d="m56 121 43 43 86-91"/></svg></div><h2>Deal done</h2>`;
+  // On the page itself, over the window: redrawing the trade room underneath replaces the window.
+  const box = shell.getBoundingClientRect();
+  Object.assign(layer.style, {left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, borderRadius: getComputedStyle(shell).borderRadius});
+  document.body.append(layer);
+  const shown = new Promise((resolve) => setTimeout(resolve, still ? 500 : 2700));
+  return {
+    async finish() {
+      await shown;
+      const room = els.modalRoot?.querySelector(".modal-shell.modal-trade-room #tradeBody");
+      layer.classList.add("is-leaving");
+      room?.animate?.([{opacity: 0, transform: "translateY(10px)"}, {opacity: 1, transform: "none"}], {duration: still ? 1 : 500, easing: "cubic-bezier(.2, .8, .2, 1)"});
+      await new Promise((resolve) => setTimeout(resolve, still ? 1 : 450));
+      layer.remove();
+    },
+  };
 }
 
 function renderOffers() {

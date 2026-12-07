@@ -66,6 +66,13 @@ function renderStaff(target = els.content) {
   });
 }
 
+// Hire and fire as a pop-up from Home's staff card (user, 2026-12-07): the Team > Staff room, grown out of the card.
+async function openStaffRoomModal() {
+  state.modal = {kind: "staffRoom", title: "Hire and fire", subtitle: "", body: `<section class="season-command-panel season-staff-panel season-staff-expanded" data-staff-room-modal></section>`, flyFrom: ".season-home-staff-panel"};
+  renderModal();
+  standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, state.modal.flyFrom);
+}
+
 async function setStaffCardExpanded(expanded, card) {
   if (!card) return;
   card.classList.toggle("season-staff-expanded", expanded);
@@ -279,10 +286,9 @@ async function submitDashboardStaffNegotiation() {
   }
 }
 
-function staffNegotiationOutcomeMarkup(outcome) {
-  const accepted = outcome.kind === "accepted";
-  const pending = outcome.kind === "pending";
-  const handshake = `<svg class="staff-result-handshake" viewBox="0 0 400 240" aria-hidden="true">
+// The handshake that marks a done deal: a hired coach, and a completed trade (app-trades.js).
+function staffHandshakeArt() {
+  return `<svg class="staff-result-handshake" viewBox="0 0 400 240" aria-hidden="true">
     <g class="staff-handshake-shake" stroke="#495968" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
       <g class="staff-hand staff-hand-left">
         <path class="staff-hand-sleeve" d="M24 113 86 79 121 140 59 175Z"/><path class="staff-hand-cuff" d="m86 79 21-11 35 61-21 11Z"/>
@@ -296,6 +302,12 @@ function staffNegotiationOutcomeMarkup(outcome) {
       </g>
     </g>
   </svg>`;
+}
+
+function staffNegotiationOutcomeMarkup(outcome) {
+  const accepted = outcome.kind === "accepted";
+  const pending = outcome.kind === "pending";
+  const handshake = staffHandshakeArt();
   const mark = `<svg class="staff-result-mark" viewBox="0 0 240 240" aria-hidden="true">${accepted
     ? '<circle class="staff-result-halo" cx="120" cy="120" r="101"/><path class="staff-result-check" pathLength="1" d="m56 121 43 43 86-91"/>'
     : '<path class="staff-result-cross staff-result-cross-first" pathLength="1" d="m32 32 176 176"/><path class="staff-result-cross staff-result-cross-second" pathLength="1" d="m208 32-176 176"/>'}</svg>`;

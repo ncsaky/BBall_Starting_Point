@@ -771,6 +771,18 @@ function applyStandingsGameProgress(event) {
 
 function updateRotationDuringSimulation(rotation) {
   const updates = Array.isArray(rotation) ? rotation : [];
+  // Home's depth chart reads the roster rows: give them today's health and minutes, then let it redraw.
+  if (teamLabel(state.data.dashboard?.team || state.dashboardTeam || userTeam()) === userTeam()) {
+    const byId = new Map(rosterRows(state.data.dashboard || {}).map((row) => [String(row.id), row]));
+    for (const update of updates) {
+      const row = byId.get(String(update.id || ""));
+      if (!row) continue;
+      row.health = update.health;
+      row.minutes_projection = update.minutes_projection;
+      row.rotation_target_minutes = update.rotation_target_minutes;
+      row.rotation_user_set = update.rotation_user_set;
+    }
+  }
   const table = document.querySelector('[data-board-window="minutes"] .season-minutes-table');
   const cardRows = table ? [...table.querySelectorAll(":scope > .season-minute-row")] : [];
   for (const update of updates) {
@@ -811,6 +823,7 @@ function updateRotationDuringSimulation(rotation) {
     syncRotationInputs(table);
     normalizeMinutesDomOrder(table);
   }
+  globalThis.HomeDepth?.refresh?.();
 }
 
 function updateTeamSignalsDuringSimulation(identity) {
