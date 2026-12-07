@@ -1,6 +1,6 @@
 # PLAYOFF-TRANSLATE: playoff translatability from the playoff engine, and a "performing under pressure" rating
 
-Progress: 5/6 - playstyle test done; proposed playoff rules wait for the user
+Progress: 6/8 - playoff style rules built and tuned; translatability now repeats; next: a stable measure and the card rating
 
 Owner: Claude (TEAM-FIT session, branch `claude/interesting-leakey-1cc19d`). User 2026-12-07.
 
@@ -129,6 +129,33 @@ sized so Stage 2's group effects match the table above:
 
 Then measure each player's playoff change in Stage 2 again (`s2_player_playoff_change.py`): it should now repeat
 between seed halves and follow style. That number becomes the card's playoff rating and the AI's playoff value.
+
+## Step 5 built: playoff style rules in Stage 2 (user 2026-12-07: "Yes, build them")
+
+`stage2/game.py` (new loop terms, 0 in the regular season) and `stage2/playoffs.py` (SHIFTS):
+
+- **Defenses key on the main options:** in playoff games a shooter's make log-odds fall by 0.8 per point of his share
+  of his five's shots above an even fifth (a player at 30% of the shots: -0.08; below a fifth gains a little).
+- **Tighter whistle on contact:** shooting fouls on drives and post-ups -0.1 log-odds, and 60% of a heavy
+  foul-drawer's own shooting-foul edge taken back.
+
+Tuned on two Azure rounds (`s2_player_playoff_change.py --shifts`, `s2_style_effects.py`): heavy ball users now lose
+0.7 points of true shooting per style step (real 0.5) and 1.7% of their scoring (real 3.0%); free-throw drawers lose
+0.16 points of true shooting (real 0.67: the whistle alone cannot reproduce the rest, probably tougher finishing at the
+rim). League-wide playoff true shooting -1.2 (real -1.3); free throws per shot stay slightly up, as in real playoffs.
+Not reproduced: the real three-point-share effect. Regular-season games unchanged (the terms are skipped at 0).
+
+**Result: translatability now exists and repeats.** Full measurement again (8 seeds, every 2025-26 game both ways):
+odd against even seeds r = 0.28 (was 0.00), full-sample reliability about 0.44. Share of Game Score kept in playoff
+games, 410 players: Anunoby 96.6% (340th, worst first), Jokić 95.4%, Draymond 94.8%, Butler 93.6%, Harden 89.8% (118th),
+Curry 89.1%, Giannis 89.0%, Gilgeous-Alexander 88.9%, Brunson 88.7%, Edwards 87.8%, Chris Paul 86.5%, Dončić 86.2%
+(38th). Harden: below average, as his style predicts and his real record shows.
+
+**Next (proposed):** run about 40 seeds (reliability about 0.8; about 20 Azure minutes); fit the card's "playoff"
+rating (`playoff_translation`) to that engine-measured share kept from the player's skill and tendency inputs (as the
+other trait recipes are fitted), so it is live for every player, generated and developing ones included; the AI's
+playoff value follows it. The first engine also reads this rating (18% of player impact), so the scorecards are
+checked before merging.
 
 ## Resume state
 
