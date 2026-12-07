@@ -3,6 +3,12 @@
 _Written 2026-11-30 by Claude Code from the board, git and the planning chats. The board (`BOARD.md`) still holds the
 full detail; this page is the short version to come back to. Update it when a chat finishes or a decision is made._
 
+**Servers (2026-12-07; the only two, replacing 8765/8767/8768/8770/8771/8772/8775/8781 setups):**
+- **Final, port 8766** (`final` in `.claude/launch.json`): the game as merged on main, from the copy `../BBall_final`;
+  saves in `output/saves-final`. `scripts/update_final.sh` moves it to the latest main; then restart it.
+- **Work, port 8781** (`work`): this checkout's game (8765, behind the scenes) with the annotation Notes bar in front;
+  saves in `output/saves-work`, notes in `output/ui-notes`. UI edits happen here and go to main now and then.
+
 **TL;DR** (updated the morning of 2026-12-01, after the overnight run)
 - Merged overnight: free-agent prices and cap-room planning, players as people part 3, Hall of Fame with send-offs and
   arena banners, four small fixes, the owner/job/reputation build (Stage 2 only), and trade talks as a conversation.
