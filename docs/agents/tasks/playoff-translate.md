@@ -1,6 +1,6 @@
 # PLAYOFF-TRANSLATE: playoff translatability from the playoff engine, and a "performing under pressure" rating
 
-Progress: 1/6 - plan written; research on pressure started; studying how Stage 2 plays a playoff game
+Progress: 3/6 - every 2025-26 game played both ways with 8 seeds on Azure (four pieces); research on pressure running
 
 Owner: Claude (TEAM-FIT session, branch `claude/interesting-leakey-1cc19d`). User 2026-12-07.
 
