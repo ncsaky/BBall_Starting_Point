@@ -70,6 +70,10 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room button.tr-text-button.tr-text-button:active {
   background: transparent !important; border-color: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
 }
+/* Keyboard focus on a text button is an underline, not a ring drawn round it (user, 2026-12-07). */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room button.tr-text-button.tr-text-button:focus-visible {
+  outline: none !important; text-decoration: underline !important; text-underline-offset: 3px;
+}
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .glass-select {
   font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font) !important;
   background: var(--gm-glass-tile) !important;
@@ -1033,3 +1037,18 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers .tr-tile:not(:has(.tr-tile-remove)) { grid-template-columns: 40px minmax(110px, 1fr) minmax(90px, 112px) 96px 30px 124px !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers .tr-tile .tr-tile-contract { min-width: 0; overflow: visible !important; white-space: normal !important; text-align: center; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-offers .tr-tile .tr-tile-contract .contract-span { white-space: normal !important; }
+
+/* A pick's or swap right's meaning under its name in the builder's lists (user, 2026-12-07): what you would get. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room table.tr-table .trade-ledger-pick th.tr-col-name strong { display: block; }
+/* A pick's player columns are empty, so its meaning runs on across them. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room table.tr-table .trade-ledger-pick th.tr-col-name { overflow: visible !important; position: relative; z-index: 1; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room table.tr-table .trade-ledger-pick .tr-pick-meaning {
+  display: block; margin-top: 2px; font: var(--gm-weight-semibold) var(--gm-size-small)/1.2 var(--gm-font) !important; color: var(--gm-accent) !important; text-transform: none !important; letter-spacing: 0 !important;
+  white-space: nowrap; overflow: visible !important; text-overflow: clip !important; width: max-content; max-width: none !important;
+}
+
+/* The pinned column headings of the room's lists cover the rows scrolling under them (user, 2026-12-07): a frosted
+   fill, so a scrolled-past row never shows through the headings. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room table.tr-table thead th {
+  background: var(--gm-glass-popup) !important; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}

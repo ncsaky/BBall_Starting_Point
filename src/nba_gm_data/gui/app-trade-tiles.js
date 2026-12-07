@@ -373,7 +373,8 @@ function tradeAssetRow(asset, {side, removeSide, routeFrom, sortKey = ""} = {}) 
     const rule=(side || removeSide) ? (state.tradePickRules || []).find(r=>r.pick_id===id && r.enabled!==false) : null;
     const authored = rule ? rule.type==='pick_swap' ? `${rule.benefit==='worse'?'Less':'More'} favorable swap right` : `Picks ${rule.from}–${rule.through} protected` : '';
     const kind = asset.kind === "pick_swap" || rule?.type==='pick_swap' ? "Swap right" : "Draft pick";
-    return `<tr class="trade-ledger-pick${selected ? " is-selected" : ""}"${rowAttrs}>${control}${route}<td class="trade-ledger-portrait">${draftAssetGlyph(asset, true, true)}</td><th scope="row" class="tr-col-name${sortKey === "name" ? " is-sorted" : ""}"${pick.full ? ` title="${escapeAttr(pick.full)}"` : ""}><strong>${escapeHtml(pick.short)}</strong></th><td class="tr-col-pos"></td><td class="tr-col-age"></td><td class="tr-col-ht"></td><td class="tr-col-roles tr-col-notes">${escapeHtml([kind === "Swap right" ? "Swap right" : "", authored || pick.note || ""].filter(Boolean).join(" · ") || pick.full || "")}</td><td class="tr-col-rating"></td><td class="tr-col-rating"></td><td class="tr-col-rating"></td><td class="tr-col-runway"></td><td class="tr-col-injury"></td><td class="tr-col-contract"></td>${cell("value", "trade-ledger-value tr-col-value", tradeValueBar(tradeKnownNumber(asset.trade_value)))}</tr>`;
+    const meaning = tradePickMeaning(asset, (side || removeSide) === "to");
+    return `<tr class="trade-ledger-pick${selected ? " is-selected" : ""}"${rowAttrs}>${control}${route}<td class="trade-ledger-portrait">${draftAssetGlyph(asset, true, true)}</td><th scope="row" class="tr-col-name${sortKey === "name" ? " is-sorted" : ""}"${pick.full ? ` title="${escapeAttr(pick.full)}"` : ""}><strong>${escapeHtml(pick.short)}</strong>${meaning ? `<small class="tr-pick-meaning">${escapeHtml(meaning)}</small>` : ""}</th><td class="tr-col-pos"></td><td class="tr-col-age"></td><td class="tr-col-ht"></td><td class="tr-col-roles tr-col-notes">${escapeHtml([kind === "Swap right" ? "Swap right" : "", authored || pick.note || ""].filter(Boolean).join(" · ") || pick.full || "")}</td><td class="tr-col-rating"></td><td class="tr-col-rating"></td><td class="tr-col-rating"></td><td class="tr-col-runway"></td><td class="tr-col-injury"></td><td class="tr-col-contract"></td>${cell("value", "trade-ledger-value tr-col-value", tradeValueBar(tradeKnownNumber(asset.trade_value)))}</tr>`;
   // Round 5: a pick's row is its name, then its notes (protection, swap) across the row, then its value; no "Pick"
   // in the position column and no empty dashes.
   }
@@ -410,6 +411,28 @@ function tradeCandidateInsights(candidate, key) {
   return `<details class="incoming-offer-evaluation" ${state.tradeOfferPages?.[key] != null ? "open" : ""}><summary>Trade analysis</summary>${tradeInsightPager(["Team value", "Payroll impact"], page, key)}${page === 0 ? `<div class="trade-team-decisions">${(candidate.evaluations || []).map(tradeEvaluationPanel).join("")}</div>${tradeSegmentedValueBoard(candidate, proposal.from_assets || [], proposal.to_assets || [], teamLabel(proposal.from_team_id || proposal.from_team), teamLabel(proposal.to_team_id || proposal.to_team))}` : `<div class="trade-candidate-finances">${Object.entries(candidate.team_finances || {}).map(([team, row]) => `<section><h4>${escapeHtml(teamLabel(team))}</h4><dl><div><dt>Current payroll</dt><dd>${row.cap?.salary_total_millions == null ? "—" : money(row.cap.salary_total_millions)}</dd></div><div><dt>Outgoing salary</dt><dd>${row.outgoing_salary_millions == null ? "—" : money(row.outgoing_salary_millions)}</dd></div><div><dt>Incoming salary</dt><dd>${row.incoming_salary_millions == null ? "—" : money(row.incoming_salary_millions)}</dd></div><div><dt>After trade</dt><dd>${row.payroll_after_millions == null ? "—" : money(row.payroll_after_millions)}</dd></div></dl></section>`).join("") || '<div class="trade-package-empty">Payroll details unavailable</div>'}</div>`}</details>`;
 }
 
+// "2027 R1 best of HOU, BKN" -> "Best of HOU, BKN": a pick's shared conditions without its year and round.
+function tradePickViewWords(view) {
+  const words = String(view || "").replace(/^\d{4} R\d\s+/, "").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : "";
+}
+
+// What a pick or swap right in the builder's lists means for the team looking at it (user, 2026-12-07): the other
+// team's picks say what you would get ("You'd get the worst of HOU, BKN"), yours what you hold now. A pick and the
+// swap right on it are separate assets, so the two read differently.
+function tradePickMeaning(asset, incoming) {
+  const view = incoming ? asset.user_view || asset.holder_view : asset.holder_view;
+  const words = tradePickViewWords(view);
+  if (!words) return asset.kind === "pick_swap" ? "Swap right" : "";
+  const lead = words[0].toLowerCase() + words.slice(1);
+  const phrase = /^the\b/.test(lead) ? lead : `the ${lead}`;
+  const mine = incoming ? Boolean(asset.user_view) : asset.current_owner_team_abbrev === (typeof userTeam === "function" ? userTeam() : "");
+  const who = mine ? "you" : asset.current_owner_team_abbrev || "the holder";
+  // A swap right is no pick of its own: it changes which pick its holder ends up with.
+  if (asset.kind === "pick_swap") return `Swap right · ${mine ? "your" : `${who}'s`} pick ${incoming ? "becomes" : "is"} ${phrase}`;
+  return incoming && mine ? `You'd get ${phrase}` : `${mine ? "You get" : `${who} gets`} ${phrase}`;
+}
+
 // A draft asset in a few words ("2027 R1 NOP · top-4 protected"); the full terms go in the hover text.
 function tradePickText(asset) {
   const label = String(asset.label || asset.name || asset.id || "Draft pick");
@@ -420,7 +443,9 @@ function tradePickText(asset) {
   const protection = String(asset.protection_summary || "").trim();
   const condition = String(asset.condition_summary || "").trim();
   const plainProtection = protection && !/^unprotected[.\s]*$/i.test(protection) && !short.toLowerCase().includes(protection.toLowerCase()) ? protection : "";
-  const note = plainProtection || (!protection && condition && !/^unprotected[.\s]*$/i.test(condition) ? (condition.length > 40 ? "Conditions" : condition) : "");
+  // Shared conditions in a few words for whoever holds or receives it ("Best of HOU, BKN"), never a bare
+  // "Conditions" (user, 2026-12-07); the full wording stays behind Details.
+  const viewWords = tradePickViewWords(asset.receiver_view || asset.holder_view);
   const fuller = [asset.pick_presentation?.label, condition, label].map(text => String(text || "").trim()).sort((a, b) => b.length - a.length)[0];
   // A shared set of conditions lists every team's result ("2028 R1:" then one "NYK: worst of ..." line each).
   // Only the holder's own line matters to whoever is looking at the pick (user, 2026-12-05).
@@ -428,6 +453,9 @@ function tradePickText(asset) {
   // An offer's picks carry only the holder's id ("team_nyk").
   const holder = String(asset.current_owner_team_abbrev || String(asset.current_owner_team_id || "").replace(/^team_/, "").toUpperCase() || asset.original_team_abbrev || "");
   const line = pool && holder ? pool[3].split("\n").map(text => text.trim()).find(text => text.startsWith(`${holder}:`)) : "";
+  // A swap right goes over whole, so the holder's line is what the receiver gets too; a pick's line need not be.
+  const lineWords = line && asset.kind === "pick_swap" ? tradePickViewWords(line.replace(/^[A-Z]{2,4}:\s*/, "")) : "";
+  const note = plainProtection || viewWords || lineWords || (!protection && condition && !/^unprotected[.\s]*$/i.test(condition) && condition.length <= 40 ? condition : "");
   // The game words it for the team receiving it where it can; that beats anything pieced together here.
   const full = asset.receiver_view ? `${asset.receiver_team} receives ${asset.receiver_view}` : asset.holder_view ? asset.holder_view
     : line ? `${pool[1]} R${pool[2]} ${line}` : fuller && fuller.length > `${short} ${note}`.length + 12 ? fuller : "";

@@ -134,3 +134,7 @@ body.unified-terminal-ui #modalRoot .settings-skip:hover { background: var(--gm-
 /* Hover must not brighten the divider below a sidebar task. */
 html[data-layout="pages"][data-glass] body.unified-terminal-ui #app .pages-progress .progress-todo button.progress-job:hover { border-bottom-color: var(--gm-line-row) !important; box-shadow: none !important; }
 
+
+/* The release job's button is gone while its own screen (the players table's Keep / Waive / Buy out view) is open:
+   it only led there (user, 2026-12-07). */
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages:has([data-pages-page="players"]:not([hidden]) .season-minutes-panel[data-players-view="twoway"]) .pages-dock .card-board-phase-actions > button.progress-go.is-blocked[data-pages-go="roster-moves"] { display: none !important; }

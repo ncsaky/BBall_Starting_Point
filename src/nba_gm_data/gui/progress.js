@@ -119,7 +119,7 @@
 
     // Required first: these stop the clock.
     if (Number(pending.staff || 0) > 0) add("must", "Keep or replace your coach", plural(Number(pending.staff), "decision"), {page: "staff-retention"});
-    if (Number(pending.cutdowns || 0) > 0) add("must", `Cut ${plural(Number(pending.cutdowns), "player")}`, rosterCount(c), {page: "roster-moves"});
+    if (Number(pending.cutdowns || 0) > 0) add("must", `Release ${plural(Number(pending.cutdowns), "player")}`, rosterCount(c), {page: "roster-moves"});
     // The game's pending figure only says the roster is short (1 or 0); how many short comes from the roster itself.
     // PLAYERS-AS-PEOPLE: a trade request must be answered before the season goes on.
     if (Number(pending.trade_requests || 0) > 0) add("must", Number(pending.trade_requests) === 1 ? "Answer a trade request" : `Answer ${Number(pending.trade_requests)} trade requests`, "", {run: "locker-room"});
