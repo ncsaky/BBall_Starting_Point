@@ -29,7 +29,7 @@ payment while it is pending (slice 3, ``offer_sheets``), so the same room or exc
 from __future__ import annotations
 
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Callable
 
 from .cap_rules import (
     AVERAGE_SALARY_CAP_SHARE,
@@ -906,6 +906,37 @@ def quote(active: dict[str, Any], save: dict[str, Any], team_id: str, player: di
                cap_room_after=lines["salary_cap"] - cap_after(charge),
                apron_after=apron_now + charge)
     return out
+
+
+def largest_accepted(accepts: Callable[[float], bool], low: float, high: float) -> float | None:
+    """The largest salary from ``low`` to ``high`` that ``accepts`` (to within $1,000, never above the limit), or None
+    when even ``low`` is refused. For signing rules, where every salary below an accepted one is accepted too."""
+    if accepts(high):
+        return high
+    if not accepts(low):
+        return None
+    while high - low > 1_000:
+        middle = (low + high) / 2
+        if accepts(middle):
+            low = middle
+        else:
+            high = middle
+    return low
+
+
+def most_payable(active: dict[str, Any], save: dict[str, Any], team_id: str, player: dict[str, Any], *, season: str,
+                 bird: dict[str, Any] | None, payroll: dict[str, Any], team_abbrev: str | None = None) -> float | None:
+    """The largest first-year salary some legal way of paying accepts for him (``quote``'s own answer at one or two
+    seasons, which every route allows), or None when not even his minimum fits."""
+    service = years_of_service(player, season)
+    previous = float((bird or {}).get("previous_salary") or 0.0) or player_previous_salary(active, save, player, season)
+
+    def accepts(salary: float) -> bool:
+        return any(quote(active, save, team_id, player, salary, years, season=season, bird=bird, payroll=payroll,
+                         team_abbrev=team_abbrev)["ok"] for years in (2, 1))
+
+    return largest_accepted(accepts, float(minimum_salary(season, service)),
+                            float(true_max_salary(season, service, previous)))
 
 
 def no_route_message(results: list[dict[str, Any]], team_label: str) -> str:

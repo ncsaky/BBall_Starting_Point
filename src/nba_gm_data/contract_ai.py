@@ -23,7 +23,7 @@ from .schema import (
     TransactionLog,
     to_plain,
 )
-from .spatial import spatial_fit_delta
+from .spatial import spatial_fit_batch, spatial_fit_delta
 from .transactions import (
     compact_player,
     contract_active_season,
@@ -333,30 +333,32 @@ def build_free_agent_candidates(
     market_profiles = market_profiles or build_player_contract_market_profiles(canonical, config)
     profiles = {profile.player_id: profile for profile in market_profiles}
     output: list[FreeAgentCandidate] = []
-    for player in canonical.get("players", []):
-        contract = contract_for_player(canonical, player["id"]) or {}
-        free_agency_type = free_agency_type_for_contract(player, contract)
-        if free_agency_type == "not_projected_2026_free_agent":
-            continue
-        profile = profiles[player["id"]]
-        manual = contract_needs_manual_review(contract)
-        suitors = likely_suitors_for_player(canonical, player, profile, limit=6)
-        output.append(
-            FreeAgentCandidate(
-                id=stable_id("free_agent_candidate", player["id"]),
-                player_id=player["id"],
-                current_team_id=player["team_id"],
-                free_agency_type=free_agency_type,
-                market_tier=profile.role_tier,
-                projected_aav=profile.expected_aav,
-                projected_years=profile.preferred_years,
-                likely_suitors=[team["id"] for team in suitors],
-                manual_review_required=manual,
-                confidence=round(min(profile.confidence, 0.72), 3),
-                source_ids=["src_contract_market_config_v1", *list(contract.get("source_ids") or [])],
-                notes="Projected 2026 free-agent candidate from expiring/options-style contract signals. Restricted FA and exact cap holds are deferred.",
+    # Nothing below edits the league view, so each team's court-zone grids are built once, not once per candidate.
+    with spatial_fit_batch(canonical):
+        for player in canonical.get("players", []):
+            contract = contract_for_player(canonical, player["id"]) or {}
+            free_agency_type = free_agency_type_for_contract(player, contract)
+            if free_agency_type == "not_projected_2026_free_agent":
+                continue
+            profile = profiles[player["id"]]
+            manual = contract_needs_manual_review(contract)
+            suitors = likely_suitors_for_player(canonical, player, profile, limit=6)
+            output.append(
+                FreeAgentCandidate(
+                    id=stable_id("free_agent_candidate", player["id"]),
+                    player_id=player["id"],
+                    current_team_id=player["team_id"],
+                    free_agency_type=free_agency_type,
+                    market_tier=profile.role_tier,
+                    projected_aav=profile.expected_aav,
+                    projected_years=profile.preferred_years,
+                    likely_suitors=[team["id"] for team in suitors],
+                    manual_review_required=manual,
+                    confidence=round(min(profile.confidence, 0.72), 3),
+                    source_ids=["src_contract_market_config_v1", *list(contract.get("source_ids") or [])],
+                    notes="Projected 2026 free-agent candidate from expiring/options-style contract signals. Restricted FA and exact cap holds are deferred.",
+                )
             )
-        )
     return sorted(output, key=lambda item: (item.projected_aav, item.player_id), reverse=True)
 
 

@@ -99,10 +99,19 @@ class ContractImportSeparationTests(unittest.TestCase):
         # Creating a save estimates roles for 2026+ draftees from their ratings (role_estimate.py, 2026-11-22) and writes
         # them onto the passed-in player records. Those estimates follow each universe's own ratings, so they are not
         # import differences: compare players with the estimated role fields set aside.
+        # The same goes for the defensive role re-estimated for a veteran whose imported label is implausible
+        # (def_role_source; John Tonje's flips between two close neighbour votes when defensive skills move).
         from nba_gm_data.role_estimate import ROLE_SOURCE
         def without_estimates(rows):
             fields = ("primary_off_role", "primary_def_role", "role_source")
-            return [{k: v for k, v in row.items() if k not in fields} if row.get("role_source") == ROLE_SOURCE else row for row in rows]
+            out = []
+            for row in rows:
+                if row.get("role_source") == ROLE_SOURCE:
+                    row = {k: v for k, v in row.items() if k not in fields}
+                if row.get("def_role_source") == ROLE_SOURCE:
+                    row = {k: v for k, v in row.items() if k not in ("primary_def_role", "def_role_source")}
+                out.append(row)
+            return out
         self.assertEqual(without_estimates(filled_measurements(self.old["players"], self.canonical["players"])),
                          without_estimates(self.canonical["players"]), "players")
         self.assertEqual([r for r in self.old["traits"] if r["player_id"] not in calibrated],

@@ -55,6 +55,94 @@ class CorrectionFileTest(unittest.TestCase):
         self.assertGreater(data["players"][BANCHERO]["offense_shift"], 3)
         self.assertLess(data["players"][SUGGS]["offense_shift"], -5)
 
+    def test_firm_defensive_claims_bound_the_defensive_shift(self):
+        """STAR-DEFENSE-1206: the even defensive shift never takes a skill an analyst praised below the praise's league
+        band (or a criticised one above the criticism's band); where that binds, offense carries the overall target."""
+        from nba_gm_data import analyst_evidence as ae
+        data = json.loads((ROOT / rm.CORRECTIONS_FILE).read_text())
+        raw = rm._load_raw_keyed(ROOT)[1]
+        defense = data["input_sets"]["defense"]
+        pools = {iid: sorted(float(doc[iid]["value"]["grade"]) for doc in raw.values() if iid in doc) for iid in defense}
+        checked = 0
+        for claim in ae.load_claims(ROOT):
+            pid = claim.get("player_id")
+            entry = data["players"].get(pid)
+            if (not entry or claim.get("not_applied") or claim.get("level") not in ae.LEVELS
+                    or ae.claim_strength(claim) < data["claim_strength"]):
+                continue
+            band_lo, band_hi, _ = ae.LEVELS[claim["level"]]
+            for iid in (i for i in ae.claim_inputs(claim) if i in defense):
+                before = float(raw[pid][iid]["value"]["grade"])
+                after = before + entry["defense_shift"]
+                if band_lo > 0:
+                    self.assertGreaterEqual(after, min(before, ae._quantile(pools[iid], band_lo)) - 1e-3, (pid, iid))
+                if band_hi < 100:
+                    self.assertLessEqual(after, max(before, ae._quantile(pools[iid], band_hi)) + 1e-3, (pid, iid))
+                checked += 1
+        self.assertGreater(checked, 20)
+        # Jokic: the defender list would raise his defense, but the analysts' rim-protection and containment
+        # criticism holds those skills where they are.
+        self.assertIn("claim_limit", data["players"]["player_den-nikola-jokic"])
+        self.assertEqual(data["players"]["player_den-nikola-jokic"]["defense_shift"], 0.0)
+
+    def test_a_side_held_at_its_limit_leaves_the_overall_to_the_other(self):
+        """When one side is held (MAX_SHIFT or the claims), the other side carries the overall target if it can."""
+        data = json.loads((ROOT / rm.CORRECTIONS_FILE).read_text())
+        carried = [e for e in data["players"].values() if e.get("carried_by")]
+        self.assertGreater(len(carried), 10)
+        for entry in carried:
+            side = entry["carried_by"]
+            if abs(entry[f"{side}_shift"]) >= data["max_shift"] - 1e-6:
+                continue      # the carrying side ran out too
+            self.assertAlmostEqual(entry["reached"]["offense"] + entry["reached"]["defense"],
+                                   entry["gap"]["offense"] + entry["gap"]["defense"], places=3, msg=entry["name"])
+
+
+class DefenderListTest(unittest.TestCase):
+    """STAR-DEFENSE-1206: the offense/defense split of the analysts' target follows an analyst defender ranking."""
+
+    def test_every_listed_defender_is_a_player(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "scripts" / "research"))
+        from ratings_consensus import norm, strip_suffix
+        doc = json.loads((ROOT / "data/research/analyst_defense_rankings_2026.json").read_text())
+        self.assertEqual([r["rank"] for r in doc["ranks"]], list(range(1, 101)))
+        self.assertTrue(doc["source"]["author"] and doc["source"]["published"] and doc["source"]["urls"])
+        names = set()
+        for p in load_app_canonical(ROOT)["players"]:
+            names |= {norm(p["name"]), strip_suffix(norm(p["name"]))}
+        for row in doc["ranks"]:
+            key = norm(row.get("game_name") or row["name"])
+            self.assertTrue(key in names or strip_suffix(key) in names, row["name"])
+
+    def test_split_follows_the_list_and_keeps_the_overall(self):
+        anchors = json.loads((ROOT / iv.ANCHOR_FILE).read_text())
+        players = anchors["players"]
+        giannis, jokic = players["player_mia-giannis-antetokounmpo"], players["player_den-nikola-jokic"]
+        self.assertEqual(giannis["defense_rank"], 19)
+        self.assertIsNone(jokic["defense_rank"])          # left out of the top 100
+        # The defender list moves defense toward Antetokounmpo's ranking and away from Jokic's impact numbers.
+        self.assertGreater(giannis["defense"], giannis["split_from_lebron"][1])
+        self.assertLess(jokic["defense"], jokic["split_from_lebron"][1])
+        for entry in players.values():
+            if "split_from_lebron" in entry:                 # analyst-ranked: only the split changes
+                self.assertAlmostEqual(entry["offense"] + entry["defense"], sum(entry["split_from_lebron"]), places=3)
+
+    def test_jokic_defends_below_antetokounmpo_on_opening_day(self):
+        canonical = _league()
+        fit = iv.load_fit(ROOT)
+        from nba_gm_data.offense import offensive_profile
+        from nba_gm_data.save import trait_values_by_player
+        traits = trait_values_by_player(canonical)
+        players = {p["id"]: p for p in canonical["players"]}
+
+        def defense(pid):
+            inputs = rm.effective_inputs(canonical, pid)
+            profile = offensive_profile(canonical, players[pid], traits[pid])
+            return iv.predict(fit, traits[pid], players[pid], profile, inputs)["defense"]
+
+        self.assertGreater(defense("player_mia-giannis-antetokounmpo") - defense("player_den-nikola-jokic"), 0.5)
+
 
 class StartingSkillsTest(unittest.TestCase):
     @classmethod

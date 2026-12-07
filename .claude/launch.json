@@ -2,68 +2,30 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "game",
+      "name": "final",
       "runtimeExecutable": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.venv/bin/python",
       "runtimeArgs": [
         "-m",
         "nba_gm_data.app_server",
         "--root",
-        ".",
+        "/Users/noahtyler/Developer/BBall_data/BBall_final",
+        "--save-dir",
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/output/saves-final",
         "--port",
         "8766"
       ],
       "env": {
-        "PYTHONPATH": "src"
+        "PYTHONPATH": "/Users/noahtyler/Developer/BBall_data/BBall_final/src"
       },
       "port": 8766
     },
     {
-      "name": "gui-preview",
-      "runtimeExecutable": "/Users/noahtyler/Documents/BBall_data/BBall_Starting_Point/.venv/bin/python",
+      "name": "work",
+      "runtimeExecutable": "/bin/sh",
       "runtimeArgs": [
-        "-m",
-        "nba_gm_data.app_server",
-        "--root",
-        ".",
-        "--save-dir",
-        "/private/tmp/claude-501/-Users-noahtyler-Documents-BBall-data-BBall-Starting-Point/ed515120-bf7f-4744-ab04-e5b050bcf6a7/scratchpad/gui_saves",
-        "--port",
-        "8765"
+        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/scripts/work_server.sh"
       ],
-      "env": {
-        "PYTHONPATH": "src"
-      },
-      "port": 8765
-    },
-    {
-      "name": "card-mockup",
-      "runtimeExecutable": "/Users/noahtyler/Documents/BBall_data/BBall_Starting_Point/.venv/bin/python",
-      "runtimeArgs": [
-        "-m",
-        "http.server",
-        "8790",
-        "--directory",
-        "design_concepts/new_player_card"
-      ],
-      "port": 8790
-    },
-    {
-      "name": "polish-preview",
-      "runtimeExecutable": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.venv/bin/python",
-      "runtimeArgs": [
-        "-m",
-        "nba_gm_data.app_server",
-        "--root",
-        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/ui-polish-stage-a-1a8e03",
-        "--save-dir",
-        "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/ui-polish-stage-a-1a8e03/output/ui-polish/saves",
-        "--port",
-        "8775"
-      ],
-      "env": {
-        "PYTHONPATH": "/Users/noahtyler/Developer/BBall_data/BBall_Starting_Point/.claude/worktrees/ui-polish-stage-a-1a8e03/src"
-      },
-      "port": 8775
+      "port": 8781
     }
   ]
 }

@@ -4,7 +4,8 @@ The rules (2023 CBA Art. II §§3(r)-(s), 11(h), Art. VII §4(k), Art. XXIX, Exh
 ``docs/agents/tasks/fa-realism-research.md``):
 
 - **Exhibit 10** is a camp contract: one season at the player's minimum salary, not guaranteed. A team may carry six at
-  once, within the 21-player offseason maximum (two-ways count toward the 21). Before opening day the team may convert
+  once, within the 21-player offseason maximum (two-ways count toward the 21). Only a player without a real market
+  takes one (``refusal``; the user's invites and the AI's use the same answer; two-way signings too). Before opening day the team may convert
   it to a two-way contract. If the team waives him before opening day and he joins its G League affiliate (and stays
   60 days), he earns a bonus of up to about $91,000 (2026-27; grown with the cap after). The game records the bonus
   when he clears waivers and joins the affiliate (modelled simply: no 60-day check).
@@ -47,8 +48,12 @@ RULES = {
     # OFF (0): 60 generated players a summer made every market day about 50% slower (each league view copies them);
     # camp deals and two-ways come from the existing free-agent pool instead. See the slice-4 report.
     "undrafted_class_size": 0,
-    # Candidates: fringe free agents (a rotation player waits for a real offer).
+    # Who takes a camp deal or a free-agent two-way (``refusal``): a player projected under this many minutes (a rotation player waits for a
+    # real offer), asking at most this many times the minimum the deal would pay him, with no standard offer out to him.
+    # Twice the minimum keeps the real camp pool (undrafted and G League players ask up to about that early in July).
     "invite_max_minutes": 15.0,
+    "invite_max_ask_multiple": 2.0,
+    # AI teams also only look at players this young (a team preference, not the player's answer).
     "invite_max_age": 32.0,
     # At the cutdown a camp deal stays on the standard roster only if he is among the team's best N players (the same
     # deal made an opening standard roster 0-1 times a year: Horton-Tucker 2024, Diawara 2025).
@@ -171,6 +176,36 @@ def camp_open(save: dict[str, Any], when: str | None = None) -> bool:
 # ---------------------------------------------------------------------------------------------------------------------
 # Signing a camp deal
 
+def refusal(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], team_id: str | None = None, *,
+            asking_words: str | None = None) -> str:
+    """Why he turns down a camp deal from this team (plain words), or "" when he would take it. A camp deal pays his
+    minimum with nothing guaranteed, so a player with a real market says no: another team has a standard offer out to
+    him, his asking price is well above that minimum, or he projects as a rotation player. ``team_id`` None: any team's
+    offer counts. Two-way deals use the same test (two_way.refusal) with their own ``asking_words`` for the price."""
+    from .cap_ledger import minimum_salary, years_of_service
+    from .play import canonical_free_agent_market_by_id, free_agency_initial_ask
+    from .save import display_minutes_projection
+    pid = str(player.get("id"))
+    bidders = {o.get("team_id") for o in save.get("free_agent_offers", []) or []
+               if o.get("player_id") == pid and o.get("status") == "active" and o.get("team_id") != team_id}
+    if bidders:
+        who = "another team has" if len(bidders) == 1 else f"{len(bidders)} other teams have"
+        return f"He turns it down: {who} offered him a standard contract."
+    season = _season(save)
+    pay = minimum_salary(season, years_of_service(player, season)) / 1e6
+    # The asking price the free-agency screen shows and judges standard offers against (play.user_offer_market_terms).
+    ask = float(((save.get("free_agency_state") or {}).get("player_asks_millions") or {}).get(pid)
+                or free_agency_initial_ask(player, canonical_free_agent_market_by_id(active).get(pid) or {}))
+    if ask > float(RULES["invite_max_ask_multiple"]) * pay + 1e-9:
+        compare = asking_words or f"and a camp deal pays only his ${pay:.1f}M minimum, not guaranteed"
+        return f"He turns it down: he's asking ${ask:.1f}M a season, {compare}."
+    minutes = display_minutes_projection(player)
+    if minutes >= float(RULES["invite_max_minutes"]):
+        return (f"He turns it down: he projects for {minutes:.0f} minutes a game, and a rotation player waits for a "
+                "standard contract.")
+    return ""
+
+
 def invite_quote(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], team_id: str,
                  when: str | None = None) -> dict[str, Any]:
     """Can this team sign him to a camp deal today? {ok, reason, payment, bonus}."""
@@ -187,6 +222,9 @@ def invite_quote(active: dict[str, Any], save: dict[str, Any], player: dict[str,
         return {"ok": False, "reason": "He is on waivers."}
     if pid in set(restricted_player_ids(save)) or pid in two_way.restricted_two_way_ids(save):
         return {"ok": False, "reason": "He is a restricted free agent; his team holds his rights."}
+    refused = refusal(active, save, player, team_id)
+    if refused:
+        return {"ok": False, "reason": refused}
     if len(camp_deal_ids(save, team_id)) >= EXHIBIT_10_MAXIMUM:
         return {"ok": False, "reason": f"A team may carry {EXHIBIT_10_MAXIMUM} camp deals at once."}
     room = two_way.standard_room(active, save, team_id, when)
@@ -337,7 +375,7 @@ def _value(active: dict[str, Any], player_id: str) -> float:
 def invite_candidates(active: dict[str, Any], save: dict[str, Any]) -> list[dict[str, Any]]:
     from .waivers import pending_ids
     from .offseason_decisions import restricted_player_ids
-    from .save import display_minutes_projection, players_by_id_index
+    from .save import players_by_id_index
     from . import two_way
     players = players_by_id_index(active)
     blocked = pending_ids(save) | set(restricted_player_ids(save)) | two_way.restricted_two_way_ids(save)
@@ -348,7 +386,7 @@ def invite_candidates(active: dict[str, Any], save: dict[str, Any]) -> list[dict
         if not player or pid in blocked or player.get("_inactive_player"):
             continue
         age = float(player.get("display_age", player.get("age")) or 27.0)
-        if age > float(RULES["invite_max_age"]) or display_minutes_projection(player) >= float(RULES["invite_max_minutes"]):
+        if age > float(RULES["invite_max_age"]) or refusal(active, save, player):
             continue
         rows.append(player)
     return rows
