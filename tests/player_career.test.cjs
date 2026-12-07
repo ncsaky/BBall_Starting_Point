@@ -164,12 +164,13 @@ test('the Storylines page lists every storyline, filters them, and shows the cho
   front.board.filter = 'all'; front.board.key = '';
 });
 
-test('the Storylines page is a League tab, and a storyline on Home opens it there', () => {
-  assert.match(read('card-pages.js'), /\{id: "storylines", group: "league", label: "Storylines", layout: \(\) => \(\{full: \{fits: \[1100, 600\], roomy: \[1500, 900\]\}, \.\.\.row\(card\("storylines", \{bare: true, fill: true\}\)\)\}\)\}/);
-  assert.match(read('card-board.js'), /\["storylines", "\.season-stories-panel", "Storylines"\]/);
-  assert.match(require('./app_source.cjs')(), /season-stories-panel">\$\{globalThis\.CardPages\?\.enabled\?\.\(\) \? globalThis\.HomeFront\?\.storiesPage\?\.\(\)/);
+test('Storylines have no page: the heading and a storyline on Home open them in a pop-up', () => {
+  assert.doesNotMatch(read('card-pages.js'), /\{id: "storylines"/);
+  assert.match(read('card-pages.js'), /new Set\(\["opponent", "standings", "week", "storylines",/);
+  assert.match(require('./app_source.cjs')(), /function openStorylinesModal\(\) \{[\s\S]*?kind: "storylines"[\s\S]*?flyFrom: "\.season-front-panel \.front-stories"/);
   const source = read('home-front.js');
   assert.match(source, /const action = `data-front-story="\$\{esc\(entry\.key\)\}" data-story-news=/);
-  assert.match(source, /board\.key = story\.dataset\.frontStory; globalThis\.CardPages\?\.go\?\.\("storylines"\); paintStories\(\);/);
+  assert.match(source, /board\.key = story\.dataset\.frontStory; call\("openStorylinesModal"\);/);
+  assert.match(source, /else if \(go\?\.dataset\.frontGo === "storylines"\) call\("openStorylinesModal"\);/);
   assert.match(source, /<h2><button type="button" data-front-go="storylines">Storylines<\/button><\/h2>/);
 });

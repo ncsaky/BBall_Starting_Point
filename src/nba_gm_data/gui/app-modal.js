@@ -45,8 +45,10 @@ function renderModal() {
         ? " modal-box-score modal-trade-deadline"
       : state.modal.kind === "standings"
         ? " modal-standings"
+      : state.modal.kind === "storylines"
+        ? " modal-storylines"
         : "";
-  const closeLabel = ["standings", "teamWants", "waivers", "playerFinder", "leagueLeaders", "dashboardSettings", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows"].includes(state.modal.kind) ? state.modal.title : state.modal.kind === "tradeDeadline" ? "Trade Deadline" : state.modal.kind === "tradeRoom"
+  const closeLabel = ["standings", "storylines", "teamWants", "waivers", "playerFinder", "leagueLeaders", "dashboardSettings", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows"].includes(state.modal.kind) ? state.modal.title : state.modal.kind === "tradeDeadline" ? "Trade Deadline" : state.modal.kind === "tradeRoom"
     ? "Trade Room"
     : state.modal.kind === "dashboardStaff"
       ? "Coach Card"
@@ -64,7 +66,7 @@ function renderModal() {
       ? "Trade Offers"
       : state.modal.title || "";
   const isBoxScore = ["boxScore", "playoffBoxScore"].includes(state.modal.kind);
-  const hasClipboardTitlebar = isBoxScore || ["standings", "teamWants", "waivers", "playerFinder", "leagueLeaders", "tradeRoom", "tradeDeadline", "postseason", "champion", "staffNegotiation", "dashboardSettings", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows", "tradeOffers", "humanTradeOffers"].includes(state.modal.kind);
+  const hasClipboardTitlebar = isBoxScore || ["standings", "storylines", "teamWants", "waivers", "playerFinder", "leagueLeaders", "tradeRoom", "tradeDeadline", "postseason", "champion", "staffNegotiation", "dashboardSettings", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows", "tradeOffers", "humanTradeOffers"].includes(state.modal.kind);
   const closeControl = hasClipboardTitlebar
     ? `<button type="button" class="modal-close-icon card-board-control card-board-close" data-close-modal aria-label="Close ${closeLabel}" title="Close"><img src="/assets/window-icons/x.svg" alt="" aria-hidden="true"></button>`
     : `<button type="button" class="modal-close-icon" data-close-modal aria-label="Close ${escapeAttr(closeLabel)}" title="Close">×</button>`;

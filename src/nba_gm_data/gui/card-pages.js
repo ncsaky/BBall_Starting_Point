@@ -151,7 +151,6 @@
     // News: the league's feed as a page (news-page.js adds the headline list and the filters beside the posts).
     {id: "news", group: "league", label: "News", layout: () => ({full: {fits: [1180, 620], roomy: [1500, 900]}, ...row(card("league-wire", {expanded: true, bare: true, fill: true}))})},
     // Storylines: every thread the game is following, and the whole history of the one you pick (home-front.js).
-    {id: "storylines", group: "league", label: "Storylines", layout: () => ({full: {fits: [1100, 600], roomy: [1500, 900]}, ...row(card("storylines", {bare: true, fill: true}))})},
     {id: "trade-history", group: "league", label: "Trades", layout: () => ({full: {fits: [1100, 600], roomy: [1500, 900]}, ...row(card("trade-history", {bare: true, fill: true}))})},  // trade-history.js
     {id: "awards", group: "league", label: "Awards", controls: "awards", layout: () => ({full: {fits: [1120, 560], roomy: [1500, 900]}, ...row(
       // Each race lists its ten candidates on a page (four in a board window), so the cards are taller here.
@@ -179,10 +178,11 @@
   // screen. share: a column's width in screens; the strip is as wide as the columns add up to. Where you leave it is
   // kept through redraws and sims.
   function homeLayout() {
-    // Home is one page that scrolls sideways (user, 2026-12-07): the front page, then your team's depth chart.
+    // Home is one page that scrolls sideways (user, 2026-12-07): the front page, your team's depth chart, your staff.
     return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(
       colOf({share: 1}, card("front", {bare: true, fill: true})),
-      colOf({share: .78}, card("depth", {bare: true, fill: true})))};
+      colOf({share: .78}, card("depth", {bare: true, fill: true})),
+      colOf({share: .5}, card("home-staff", {bare: true, fill: true})))};
   }
 
 
@@ -218,7 +218,7 @@
   // "opponent", "standings", "roster", "stats" and "contracts" are on no page now (the last three are views of the
   // Players table), nor "week" (the month on Today took its place); listed here so they wait out of sight instead of
   // floating over one.
-  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "roster", "stats", "contracts", "league-wire", "picks", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
+  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "roster", "stats", "contracts", "league-wire", "picks", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
   for (const page of PAGES) if (page.layout) layoutIds(page.layout({available: () => false}), []).forEach(id => PAGE_CARD_IDS.add(id));
 
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));

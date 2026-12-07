@@ -461,7 +461,7 @@
       <article class="stories-detail" aria-live="polite">${detail}</article>
     </div>`;
   }
-  const paintStories = () => { if (typeof document !== "undefined") for (const panel of document.querySelectorAll(".season-stories-panel")) panel.innerHTML = storiesPage(); };
+  const paintStories = () => { if (typeof document !== "undefined") for (const panel of document.querySelectorAll(".season-stories-panel, #modalRoot .modal-stories")) panel.innerHTML = storiesPage(); };
 
   // ---------- The box score of your most recent game, both teams (the game's own box_score view, asked for once
   // per game). Standout lines are marked lightly: 30+ points, 15+ rebounds, 12+ assists, 5+ steals or blocks, and
@@ -867,7 +867,7 @@
       const row = hit("data-story-key");
       if (row) { board.key = row.dataset.storyKey; paintStories(); return; }
       const story = hit("data-front-story");
-      if (story) { board.filter = "all"; board.key = story.dataset.frontStory; globalThis.CardPages?.go?.("storylines"); paintStories(); return; }
+      if (story) { board.filter = "all"; board.key = story.dataset.frontStory; call("openStorylinesModal"); return; }
       const head = hit("data-box-sort");
       const shown = box.shown;
       if (head && shown) {
@@ -887,7 +887,10 @@
       const player = hit("data-front-player");
       if (player) { call("dashboardPlayerCard", player.dataset.frontPlayer); return; }
       const go = hit("data-front-go");
+      // A link inside the Storylines pop-up leaves it first.
+      if ((go || player) && event.target.closest?.("#modalRoot .modal-stories") && go?.dataset.frontGo !== "storylines") { const st = app(); if (st?.modal) st.modal.leaving = true; call("closeModal"); }
       if (go?.dataset.frontGo === "standings") call("openStandingsModal");
+      else if (go?.dataset.frontGo === "storylines") call("openStorylinesModal");
       else if (go) globalThis.CardPages?.go?.(go.dataset.frontGo);
     });
     let frame = 0;

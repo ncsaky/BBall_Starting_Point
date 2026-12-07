@@ -72,6 +72,7 @@
     ["award-dpoy", ".season-awards-grid > section:nth-child(2)", "DPOY"],
     ["award-roty", ".season-awards-grid > section:nth-child(3)", "ROTY"],
     ["staff", ".season-staff-panel", "Coaching Staff"],
+    ["home-staff", ".season-home-staff-panel", "Staff"],
     ["league-wire", ".season-league-wire", "League Wire"],
     ["front", ".season-front-panel", "Today"],
     ["storylines", ".season-stories-panel", "Storylines"],

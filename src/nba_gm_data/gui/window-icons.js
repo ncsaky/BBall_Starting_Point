@@ -23,6 +23,7 @@
 
   // Drawings (24 x 24, stroke only unless a shape sets fill="currentColor").
   const GLYPHS = {
+    staff_group: '<circle cx="12" cy="7" r="3"/><path d="M6.5 20v-1.5a5.5 5.5 0 0 1 11 0V20"/><circle cx="4.5" cy="10" r="2"/><circle cx="19.5" cy="10" r="2"/><path d="M1.5 19a3.5 3.5 0 0 1 4-3.4M22.5 19a3.5 3.5 0 0 0-4-3.4"/>',
     depth_chart: '<circle cx="5.5" cy="6" r="2.2"/><circle cx="12" cy="6" r="2.2"/><circle cx="18.5" cy="6" r="2.2"/><path d="M4 13h16M4 17h16M4 21h10"/>',
     window: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M6.5 6.5h.01M9.5 6.5h.01"/>',
     checklist: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="M3.5 6l1.5 1.5 2.5-3M3.5 12l1.5 1.5 2.5-3M3.5 18l1.5 1.5 2.5-3"/>',
@@ -102,6 +103,7 @@
     opponent: ["season", "versus"],
     minutes: ["season", "stopwatch"],
     depth: ["season", "depth_chart"],
+    "home-staff": ["season", "staff_group"],
     development: ["season", "trend_up"],
     efficiency: ["season", "line_chart"],
     prospects: ["scouting", "magnifier"],
@@ -161,11 +163,12 @@
     "modal:photoCredits": ["fallback", "sliders"],
     "modal:champion": ["playoffs", "trophy"],
     "modal:standings": ["season", "ranked"],
+    "modal:storylines": ["league", "thread"],
   };
   const FALLBACK = ["fallback", "window"];
   const NAMES = {
     identity: "Team Identity", signals: "Team Signals", morale: "Morale", factors: "Four Factors", offense: "Offense", defense: "Defense",
-    standings: "Standings", week: "Calendar", opponent: "Next Opponent", minutes: "Minutes + Availability", depth: "Your team", development: "Player Development",
+    standings: "Standings", week: "Calendar", opponent: "Next Opponent", minutes: "Minutes + Availability", depth: "Your team", "home-staff": "Staff", development: "Player Development",
     efficiency: "Weekly Efficiency", prospects: "Upcoming Prospects", "award-mvp": "MVP", "award-dpoy": "DPOY", "award-roty": "ROTY",
     staff: "Coaching Staff", roster: "Roster", stats: "Stats", contracts: "Contracts", payroll: "Four-Year Payroll Share", picks: "Draft Assets",
     "league-block": "League Block", "team-block": "Team Block", "team-wants": "Team Wants", "league-wire": "League Wire",
@@ -183,7 +186,7 @@
     "card:freeAgent": "Free-Agent Card", "card:extension": "Contract Extension",
     "modal:boxScore": "Box Score", "modal:playoffBoxScore": "Playoff Box Score", "modal:leagueLeaders": "League Leaders",
     "modal:playerFinder": "Player Finder", "modal:dashboardSettings": "Settings", "modal:issueReport": "Report a Problem", "modal:photoCredits": "Photo Credits",
-    "modal:champion": "Champion", "modal:standings": "Full Standings",
+    "modal:champion": "Champion", "modal:standings": "Full Standings", "modal:storylines": "Storylines",
   };
   const GROUP_NAMES = {
     team: "Team & Identity", season: "Season", scouting: "Scouting & Awards", "front-office": "Front Office", league: "League Activity",

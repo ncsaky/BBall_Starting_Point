@@ -375,7 +375,8 @@ function syncRotationInputs(root = els.content) {
     if (reset) reset.hidden = !state.rotationLockedPlayerIds.has(playerId);
     const fill = input.closest(".season-minute-slider")?.querySelector(".season-minute-fill");
     if (fill) fill.style.width = `${(value / 48 * 100).toFixed(2)}%`;
-    const output = Array.from(root.querySelectorAll("[data-minute-output]")).find((node) => node.dataset.minuteOutput === playerId)
+    const output = input.closest(".season-minute-control")?.querySelector("[data-minute-output]")
+      || Array.from(root.querySelectorAll("[data-minute-output]")).find((node) => node.dataset.minuteOutput === playerId)
       || input.closest(".rotation-row")?.querySelector("output");
     if (output) output.textContent = String(value);
   });
@@ -918,6 +919,15 @@ function openStandingsModal() {
   };
   renderModal();
   standingsFlight(els.modalRoot?.querySelector(".modal-standings"), false);
+}
+
+// Storylines open as a pop-up grown out of Home's Storylines heading (user, 2026-12-07); they no longer have a page.
+function openStorylinesModal() {
+  const stories = globalThis.HomeFront?.storiesPage?.();
+  if (!stories) return;
+  state.modal = {kind: "storylines", title: "Storylines", subtitle: "", body: `<div class="modal-stories">${stories}</div>`, flyFrom: ".season-front-panel .front-stories"};
+  renderModal();
+  standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, state.modal.flyFrom);
 }
 
 function wireStandingsPopup(root) {

@@ -55,7 +55,7 @@ function seasonCommandDashboardMarkup(rows, dash, editable, viewedTeam) {
       </div>
       <div class="season-operations-row">
         <section class="season-command-panel season-minutes-panel" data-players-view="${globalThis.CardPages?.enabled?.() ? globalThis.PlayersTable?.current?.() || "minutes" : "minutes"}">${seasonMinutesCard(rows, editable)}</section>
-        ${globalThis.CardPages?.enabled?.() ? homeDepthPanel(rows) : ""}
+        ${globalThis.CardPages?.enabled?.() ? homeDepthPanel(rows, editable) + homeStaffPanel(dash) : ""}
         <section class="season-command-panel season-development-panel">${seasonDevelopmentCard(rows)}</section>
         <div class="season-intelligence-grid">
           <section class="season-command-panel season-efficiency-panel">${seasonEfficiencyCard(dash)}</section>
@@ -822,6 +822,7 @@ const HOUSE_TABLE_COLUMNS = {
     movement: {col: 3}, season: {col: 3}, month: {col: 3},
   },
   staff: {role: {first: "asc", col: 1}, grade: {col: 2}, contract: {col: 3}},
+  "home-staff": {role: {first: "asc", col: 1}, name: {type: "text", col: 2}, grade: {col: 3}, contract: {col: 4}},
   standings: {seed: {first: "asc", col: 1}, team: {type: "text", col: 2}, record: {col: 3}, pct: {col: 4}, gb: {first: "asc", col: 5}},
   opponent: {
     player: {type: "text", col: 1}, overall: {col: 2}, offense: {col: 3}, defense: {col: 4},
@@ -832,6 +833,7 @@ const HOUSE_TABLE_DEFAULT_SORTS = {
   minutes: {key: "minutes", direction: "desc"},
   development: {key: "movement", direction: "desc"},
   staff: {key: "role", direction: "asc"},
+  "home-staff": {key: "role", direction: "asc"},
   "staff-market": {key: "grade", direction: "desc"},
   standings: {key: "seed", direction: "asc"},
   opponent: {key: "overall", direction: "desc"},
@@ -1666,12 +1668,41 @@ function staffRoleLabel(role) {
   })[String(role || "").toLowerCase()] || rowLabel(role || "Staff");
 }
 
+// Your staff on Home's sideways page (user, 2026-12-07): the job is its own column, the face is large, the grade is a
+// bar. Hiring and firing stay on Team > Staff, one click away.
+function homeStaffPanel(dash) {
+  const roles = ["Head Coach", "Offensive Coordinator", "Defensive Coordinator", "Performance Lead", "Development Lead", "Scouting Lead"];
+  const rows = [...staffRows(dash)].sort((a, b) => {
+    const order = (row) => { const index = roles.indexOf(staffRoleLabel(row.slot || row.role)); return index < 0 ? roles.length : index; };
+    return order(a) - order(b);
+  });
+  const portraits = coachPortraitAssignments(rows);
+  const payroll = staffBudgetSummary(rows, dash);
+  const body = rows.map((row, order) => {
+    const name = staffName(row), role = staffRoleLabel(row.slot || row.role);
+    const grade = Number(staffGrade(row) || 0), salary = staffAav(row), years = staffYears(row);
+    const rank = roles.indexOf(role);
+    return `<button type="button" class="hstaff-row" data-dashboard-staff-card="${escapeAttr(staffIdentity(row))}" data-house-row data-house-order="${order}"${order % 2 ? " data-house-alt" : ""} data-sort-role="${rank < 0 ? 6 : rank}" data-sort-name="${escapeAttr(name)}" data-sort-grade="${grade.toFixed(2)}" data-sort-contract="${salary ? Number(salary).toFixed(3) : ""}" aria-label="Open coach card for ${escapeAttr(name)}">
+      <span class="hstaff-job">${escapeHtml(role)}</span>
+      <span class="hstaff-person">${staffPortraitMarkup(row, portraits.get(staffIdentity(row)), "hstaff-face")}<b>${escapeHtml(name)}</b></span>
+      <span class="hstaff-grade"><em>${grade.toFixed(0)}</em><i><b style="${performanceBarStyle(grade)}"></b></i></span>
+      <span class="hstaff-contract">${salary ? escapeHtml(money(salary)) : "—"}<small>× ${escapeHtml(years || "—")}</small></span></button>`;
+  }).join("");
+  const pay = payroll.max > 0 ? `<b>${escapeHtml(money(payroll.used))}</b> of ${escapeHtml(money(payroll.max))}` : `<b>${escapeHtml(money(payroll.used))}</b>`;
+  return `<section class="season-command-panel season-home-staff-panel"><div class="hstaff">
+    <header class="hstaff-head"><h2><span>Staff</span></h2><span class="hstaff-pay">Staff payroll ${pay}</span><button type="button" class="hstaff-go" data-hstaff-go>Hire and fire</button></header>
+    <div class="hstaff-table" data-house-table="home-staff">
+      <div class="hstaff-tr hstaff-th" data-house-head>${houseHeader("home-staff", "role", "Job", {title: "Sort by job, head coach first"})}${houseHeader("home-staff", "name", "Staff member")}${houseHeader("home-staff", "grade", "Grade")}${houseHeader("home-staff", "contract", "Contract", {title: "Sort by salary per season"})}</div>
+      ${body || `<div class="empty">No staff loaded.</div>`}
+    </div></div></section>`;
+}
+
 // Home's sideways page shows your team as a depth chart (home-depth.js; user, 2026-12-07). The two-way players in it
 // come from the roster screen's data, read when Home is drawn in season.
-function homeDepthPanel(rows) {
+function homeDepthPanel(rows, editable) {
   if (!globalThis.HomeDepth) return "";
   globalThis.PlayersTable?.load?.();
-  return `<section class="season-command-panel season-depth-panel">${globalThis.HomeDepth.markup(rows)}</section>`;
+  return `<section class="season-command-panel season-depth-panel">${globalThis.HomeDepth.markup(rows, editable)}</section>`;
 }
 
 function seasonMinutesCard(rows, editable) {
