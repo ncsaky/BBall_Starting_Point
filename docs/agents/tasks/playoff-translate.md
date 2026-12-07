@@ -1,6 +1,6 @@
 # PLAYOFF-TRANSLATE: playoff translatability from the playoff engine, and a "performing under pressure" rating
 
-Progress: 8/10 - more playoff rules built; the card rating can't come from a player's own skills alone (role on his team decides); waiting for the user
+Progress: 10/10 - team-aware Playoff level built, tested and merged (user: "Build team-aware level", "merge it once the rating is fitted")
 
 Owner: Claude (TEAM-FIT session, branch `claude/interesting-leakey-1cc19d`). User 2026-12-07.
 
@@ -227,6 +227,24 @@ A. A team-aware Playoff level: his overall times a share kept from his style and
 B. Merge the playoff rules and the label now; the card's Playoff level stays the current evidence-based rating (real
    playoff production and Basketball Index playoff grades) until A is built.
 
+## Step 9 built: team-aware Playoff level (user 2026-12-07: "Build team-aware level") - merged
+
+`src/nba_gm_data/playoff_level.py`, fitted by `scripts/fit_playoff_level.py` to the 40-seed measure
+(`output/playoff-translate/players_final.json`): the share of his game a player keeps under the playoff rules is
+predicted from his Stage 2 card (foul-drawing edge, three-point tendency, offensive-rebound crashing, passing,
+transition, rebounding) and his share of his team's shots (his usage against his top-9 rotation teammates').
+Out-of-fold r 0.80 against the measure's own reliability 0.91 (skills alone reached 0.56-0.69).
+
+- **Card:** Playoff level = 40 + (overall - 40) x kept / league-average kept. Jokić 94.3 -> 88.2, SGA 93.4 -> 86.9,
+  Wembanyama 95.4 -> 91.6, Curry 84.9 -> 79.9, Brunson 84.5 -> 80.9, Harden 80.0 -> 77.1, Anunoby 82.8 -> 83.6,
+  Draymond 76.4 -> 77.9. It moves when a player is traded or his role changes.
+- **AI:** the trade market's playoff value follows the same order, placed by rank on the old playoff rating's scale
+  so the AI's playoff rules keep their meaning (`transactions.PLAYOFF_LEVEL_VALUES`). Costs about 0.03 s per
+  valuation pass.
+- Unchanged: the `playoff_translation` rating itself and the first engine that reads it; both scorecards (regular
+  season, first engine) don't read the new value.
+
 ## Resume state
 
-Started 2026-12-07.
+Started 2026-12-07. Done 2026-12-07: steps 1-9 merged to main. The pressure rating was researched and not built
+(big-game performance doesn't repeat; see `pressure-rating-research.md`).

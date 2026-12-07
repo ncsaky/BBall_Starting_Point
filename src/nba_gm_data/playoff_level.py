@@ -34,6 +34,10 @@ KEPT_FIT: dict[str, float] = {
     "trans_pref": 0.1261, "off_reb": 0.04589, "def_reb": 0.02377, "share_x_ast": 0.10033,
 }
 LEAGUE_KEPT = 0.9187
+# A player with no team (a free agent, a retired player) is measured against an average rotation: the minutes-weighted
+# mean of usage ** usage_power over every team's top-9 rotation (same seed-7 save). Measured once so his card doesn't
+# depend on which other teamless players a league view happens to hold.
+LEAGUE_MATE_WEIGHT = 0.1598
 KEPT_RANGE = (0.70, 1.05)
 
 
@@ -70,6 +74,9 @@ def team_share(canonical: dict[str, Any], player: Mapping[str, Any], cards: Mapp
     if me is None:
         return 0.2
     gamma = _usage_power()
+    own = me.usage ** gamma
+    if not player.get("team_id"):
+        return own / (own + 4.0 * LEAGUE_MATE_WEIGHT)
     weights = total = 0.0
     for mate in _rotation(canonical, player.get("team_id")):
         if mate.get("id") == player.get("id"):
@@ -80,7 +87,6 @@ def team_share(canonical: dict[str, Any], player: Mapping[str, Any], cards: Mapp
             continue
         weights += w * c.usage ** gamma
         total += w
-    own = me.usage ** gamma
     mean = weights / total if total else own
     return own / (own + 4.0 * mean)
 

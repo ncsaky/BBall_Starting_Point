@@ -71,8 +71,9 @@ hot-seat story from coach reviews; two birth dates. Later: starters' shifts foll
 6. **Stage 2 fix order** after the star lines: the squeezed league and blowouts, the injury count, the MVP vote,
    later-season minutes, memory (`tasks/ten-season-s2.md`).
 7. ~~Team importance tiers~~ judged and fixed (2026-12-01); the core list, re-signing, extensions and front-office
-   strategies all use them (merged Dec 6). Open: the Knicks rate 14th and Harden's playoff value looks high, both from
-   the AI's player values (a player-value task).
+   strategies all use them (merged Dec 6). The Knicks/Harden question became playoff translatability (merged Dec 7):
+   Stage 2 playoffs now hit ball-dominant first options, foul-drawers and three-point and offensive-rebound gains
+   harder, as real playoffs do; the card's "Playoff level" and the AI's playoff value come from that, team-aware.
 
 ## 3. Up next (agreed 2026-11-29)
 

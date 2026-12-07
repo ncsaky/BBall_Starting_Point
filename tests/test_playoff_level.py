@@ -58,6 +58,17 @@ class LevelTest(unittest.TestCase):
         CARDS.clear()
         self.assertLess(crowded, alone)
 
+    def test_a_player_without_a_team_is_measured_against_an_average_rotation(self):
+        # A free agent's or retired player's share doesn't depend on which other teamless players a league view holds.
+        free = {"id": "fa", "name": "fa", "team_id": None, "minutes_projection": 0.0}
+        others = [{"id": f"x{i}", "name": f"x{i}", "team_id": None, "minutes_projection": 30.0} for i in range(5)]
+        cards = {"fa": fake_card(usage=1.2), **{o["id"]: fake_card(usage=2.0) for o in others}}
+        alone = pl.team_share({"players": [free]}, free, cards)
+        crowded = pl.team_share({"players": [free, *others]}, free, cards)
+        self.assertEqual(alone, crowded)
+        own = 1.2 ** pl._usage_power()
+        self.assertAlmostEqual(alone, own / (own + 4 * pl.LEAGUE_MATE_WEIGHT))
+
     def test_ai_values_keep_the_rating_scale_and_follow_the_level(self):
         canonical = league()
         on_court = {p["id"]: 70.0 - 2 * int(p["id"].split("p")[-1]) for p in canonical["players"]}
