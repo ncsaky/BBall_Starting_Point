@@ -334,6 +334,19 @@ close to his asking price, how many years), and who it will move. The re-signing
 the contract-pricing session (STAR-FA-PRICES: `contract_ai.py`, AI extensions in `save.py`), so this task supplies
 the tier and that code reads it; the trade side (who a team will move) is in this task's files.
 
+## Step 4c: champion strategy rule removed (user 2026-12-07: "Take it out")
+
+The user: "we don't blanket-wide want teams being called contenders just because they performed well last year, any
+list of things could change their condition: major injuries, best players on the team getting very old or even
+retiring". Removed the strategy rule that made last season's champion "go for another title" (act as a contender)
+whatever its projection. Kept: a new league still records the real 2025-26 champion, so the title promise the user
+chose on 2026-11-27 (a champion keeps its core through the next June 30) applies to the Knicks as to any champion. In
+a new save the Knicks now choose "push back in patiently" (Towns still has years at his best).
+
+Also fixed: a strategy never names a franchise icon as a player it would trade (Golden State, now reading
+"rebuilding" on today's main with Butler and Porziņģis injured, said it "would trade Stephen Curry"; the trade logic
+already refused to shop him).
+
 ## Step 4b built: the strategies drive the trade AI (user: "Wire them in", 2026-12-01)
 
 - **Trade phase.** A computer team past its peak or in the middle now acts on its strategy
