@@ -1,6 +1,6 @@
 # KNICKS-HARDEN-VALUES: are the Knicks underrated and Harden's playoff value too high?
 
-Progress: 5/5 - findings corrected after reading RATINGS-PLAYTEST-1202; two questions for the user
+Progress: 5/5 - done: champion rule taken out; the playoff question became PLAYOFF-TRANSLATE (merged 2026-12-07)
 
 Owner: Claude (TEAM-FIT session; user 2026-12-06: "look into the Knicks and Harden player values next"). Investigation
 only so far; nothing in the engine or the ratings was changed. Probes in the scratchpad.
