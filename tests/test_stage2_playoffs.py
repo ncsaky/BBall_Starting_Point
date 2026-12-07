@@ -15,11 +15,19 @@ class PlayoffLoopTest(unittest.TestCase):
         loop = playoffs.playoff_loop()
         self.assertGreater(loop["hc_mean"], LOOP["hc_mean"])           # slower
         self.assertLess(loop["trans_dreb"], LOOP["trans_dreb"])        # fewer fast breaks
-        self.assertLess(loop["make_level"], LOOP["make_level"])        # worse shooting
+        # Worse shooting comes through the style terms (PLAYOFF-TRANSLATE): tougher closeouts on threes, defenses keying
+        # on the main options, drawers finishing worse; the league-wide shift offsets part of them.
+        self.assertGreater(loop["po_three"], 0.0)
+        self.assertGreater(loop["po_key"], 0.0)
+        self.assertGreater(loop["po_draw_make"], 0.0)
+        self.assertGreater(loop["po_crash"], 0.0)                     # crashers boxed out
+        self.assertLess(loop["po_drive_foul"], 0.0)                   # tighter whistle on contact plays
         self.assertLess(loop["ft_level"], 0.0)
         self.assertGreater(loop["ns_per_poss"], LOOP["ns_per_poss"])   # more fouls called away from the shot
         self.assertLess(loop["ast_scale"], LOOP["ast_scale"])
         self.assertEqual(LOOP["ft_level"], 0.0)
+        for key in ("po_key", "po_drive_foul", "po_draw_foul", "po_crash", "po_three", "po_draw_make"):
+            self.assertEqual(LOOP[key], 0.0)                           # off in the regular season
 
     def test_overrides_are_kept_and_moved(self):
         loop = playoffs.playoff_loop({"hc_mean": 20.0, "k_pace": 2.0})

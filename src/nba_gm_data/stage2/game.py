@@ -97,6 +97,10 @@ LOOP = {
     # ... and the share of a foul-drawer's own edge on shooting fouls (Card.foul_s, when positive) the playoff whistle
     # takes back (real playoffs: heavy free-throw drawers lose shooting efficiency, playoff_style_effects.py).
     "po_draw_foul": 0.0,
+    # More playoff style terms (PLAYOFF-TRANSLATE step 7): offensive rebounds move away from heavy crashers to their
+    # teammates (team total unchanged: playoff defenses box the crashers out), a make log-odds penalty on three-point
+    # shots (tougher closeouts), and a make penalty on drives and post-ups per point of the shooter's foul-drawing edge.
+    "po_crash": 0.0, "po_three": 0.0, "po_draw_make": 0.0,
     # Shooting fouls: action terms on top of the foul kernel's zone base (log-odds). FITTED (S2-TOTALS-MATCHUPS,
     # scripts/research/s2_foul_fit.py: expected free throws per field-goal attempt from every shot try in replayed games,
     # fit half of the players vs real 2025-26, league free throws per 100 held at the real level; held-out half: error
@@ -907,6 +911,15 @@ class Game:
 
     def _rebound(self, off: TeamState, de: TeamState, miss: str, shooter: int) -> tuple[bool, int]:
         probs = R.rebound_probabilities(off.reb, de.reb, off.guards_vs, miss, shooter, self.rc)
+        pc = self.L["po_crash"]
+        if pc and miss != "ft":
+            # Playoffs: the defense boxes out the crashers; the offense's share of rebounds is unchanged.
+            crash = [prof.crash for prof in off.reb_prof]
+            mean = sum(crash) / 5.0
+            moved = [p * math.exp(-pc * (c - mean)) for p, c in zip(probs[:5], crash)]
+            before, after = sum(probs[:5]), sum(moved)
+            if after > 0.0:
+                probs = [m * before / after for m in moved] + list(probs[5:])
         u = self.rng.random()
         acc = 0.0
         k = 9
@@ -1219,6 +1232,10 @@ class Game:
             z -= L["k_rim"] * de.rim
         if off.key_z is not None and kind != HEAVE:
             z -= off.key_z[slot]
+        if L["po_three"] and kind in THREE_KINDS:
+            z -= L["po_three"]
+        if L["po_draw_make"] and (kind in DRIVE_KINDS or kind == HOOK) and card.foul_s > 0.0:
+            z -= L["po_draw_make"] * card.foul_s
         p_make = _sig(z)
         # Shooting foul: the foul kernel's zone base, the shooter's and contester's terms, plus the action.
         if kind != HEAVE:

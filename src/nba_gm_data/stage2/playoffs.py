@@ -45,20 +45,25 @@ TRANSITION_KEYS = ("trans_dreb", "trans_steal", "trans_made", "trans_dead")
 SHIFTS: dict[str, tuple[str, float]] = {
     "hc_mean": ("add", 0.35),          # seconds on the half-court mean: slower, set play
     **{k: ("mul", 0.85) for k in TRANSITION_KEYS},   # fewer fast breaks
-    "make_level": ("add", -0.035),     # shot-making (make log-odds, every shot)
+    "make_level": ("add", 0.05),       # shot-making (make log-odds, every shot; -0.035 before the style terms, which
+                                       # take their own share: po_three, po_key, po_draw_make)
     "ft_level": ("add", -0.015),       # free-throw make chance
     "ns_per_poss": ("mul", 1.45),      # non-shooting fouls called
     "ast_scale": ("mul", 0.93),        # assisted share of made baskets
     # Style terms (PLAYOFF-TRANSLATE, user 2026-12-07): kinds of players change differently in real playoffs
     # (scripts/research/playoff_style_effects.py: 783 player-seasons 2013-14 to 2025-26, style from other seasons, held
-    # out by season). Set with s2_player_playoff_change.py + s2_style_effects.py so Stage 2's group effects come near
-    # the real ones (per standard step of the style; engine / real):
-    #   heavy ball use: true shooting -0.70 / -0.51 points, points -1.7% / -3.0%, Game Score -0.30 / -0.63
-    #   free-throw drawing: true shooting -0.16 / -0.67 points (the rest of the real drop is not reproduced)
-    #   league free throws per shot +.003 (real +.005 over 13 seasons), league true shooting -1.2 (real -1.3)
-    "po_key": ("add", 0.8),            # make log-odds per point of shot share above an even fifth: defenses key on stars
+    # out by season). Set with s2_player_playoff_change.py + s2_style_effects.py (three Azure rounds) so Stage 2's group
+    # effects come near the real ones (per standard step of the style, Game Score per 36; engine / real):
+    #   heavy ball use -0.46 / -0.63 (scoring -2.9% / -3.0%); offensive rebounding -0.33 / -0.47;
+    #   three-point share -0.28 / -0.38; free-throw drawing -0.14 / -0.31 (true shooting -0.38 / -0.67);
+    #   passing -0.07 / +0.17 (not reproduced: no clean mechanism). make_level above is moved with po_three so league
+    #   playoff shooting stays at the real level.
+    "po_key": ("add", 1.6),            # make log-odds per point of shot share above an even fifth: defenses key on stars
     "po_drive_foul": ("add", -0.1),    # shooting fouls on drives and post-ups (log-odds): a tighter whistle on contact
     "po_draw_foul": ("add", 0.6),      # share of a foul-drawer's own shooting-foul edge the playoff whistle takes back
+    "po_crash": ("add", 2.75),         # offensive rebounds moved away from heavy crashers (team total unchanged)
+    "po_three": ("add", 0.18),         # tougher closeouts: make log-odds on three-point shots
+    "po_draw_make": ("add", 0.6),      # drives and post-ups: make log-odds per point of the shooter's foul-drawing edge
 }
 
 
