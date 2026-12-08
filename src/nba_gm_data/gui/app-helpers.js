@@ -54,12 +54,15 @@ function sortDraftBoardRows(rows, sort) {
   const key = sort?.key || "rank";
   const direction = sort?.direction === "desc" ? -1 : 1;
   const numeric = new Set(["rank", "consensus", "age", "now", "potential", "fit", "scouted"]);
-  const field = {consensus: "consensusRank", scouted: "scoutedPct", type: "developmentLabel"};
+  const field = {consensus: "consensusRank", scouted: "scoutedPct", type: "developmentLabel", from: "sourceTeam"};
+  // The outlook columns sort on the same scouts' numbers they show.
+  const outlook = new Set(["now", "potential", "ceiling", "floor"]);
   return [...rows].sort((left, right) => {
     let comparison = 0;
-    if (numeric.has(key)) {
-      const leftValue = Number(left[field[key] || key]);
-      const rightValue = Number(right[field[key] || key]);
+    if (numeric.has(key) || outlook.has(key)) {
+      const value = (row) => Number(outlook.has(key) ? row.scout?.[key] ?? row[key] : row[field[key] || key]);
+      const leftValue = value(left);
+      const rightValue = value(right);
       comparison = (Number.isFinite(leftValue) ? leftValue : -Infinity) - (Number.isFinite(rightValue) ? rightValue : -Infinity);
     } else if (key === "height") {
       comparison = heightToInches(left.height) - heightToInches(right.height);

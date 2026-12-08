@@ -36,16 +36,22 @@ _RATINGS_CACHE = {}
 _RATINGS_CACHE_LIMIT = 512   # a few classes' worth of scouting reads
 
 
-def _rookie_ratings(canonical, preview, projected, traits, slot):
-    """His card ratings as a rookie with these scouted numbers: the 94-input estimate signed rookies get."""
+def _unsigned_rookie(preview, projected, traits, slot):
+    """The player record and trait rows he would have as a rookie with these scouted numbers."""
     from .draft import rookie_player_record, rookie_trait_records
-    from .ratings_model import MODEL_KEY, estimate_prospect
-    from .save import player_display_attribute_summary
 
     onboarding = {'draft_year': projected.get('draft_year'), 'overall_pick': slot, 'name': projected.get('name')}
     player = {**rookie_player_record(onboarding, projected, {}, SimpleNamespace(id=None)), **preview,
               'source_kind': 'generated_prospect'}
-    rows = rookie_trait_records(player, projected, traits)
+    return player, rookie_trait_records(player, projected, traits)
+
+
+def _rookie_ratings(canonical, preview, projected, traits, slot):
+    """His card ratings as a rookie with these scouted numbers: the 94-input estimate signed rookies get."""
+    from .ratings_model import MODEL_KEY, estimate_prospect
+    from .save import player_display_attribute_summary
+
+    player, rows = _unsigned_rookie(preview, projected, traits, slot)
     model = canonical[MODEL_KEY]
     key = (tuple(model['fitted_key']), json.dumps([player, [(row['trait_key'], row['value']) for row in rows]],
                                                   sort_keys=True, default=str))
@@ -58,14 +64,11 @@ def _rookie_ratings(canonical, preview, projected, traits, slot):
     return dict(_RATINGS_CACHE[key])
 
 
-def prospect_rating_projection(canonical, prospect, report, coverage, save=None):
-    from .draft import draft_traits_for_prospect, generated_class_for_context, primary_position_label, rookie_rotation_projection, rookie_trait_records
-    from .save import player_display_attribute_summary
-    from .ratings_model import uses_inputs_model
+def _scouted_view(canonical, prospect, report, save):
+    """What this team knows about him: his record, the numbers and traits its scouts read, and a preview player."""
+    from .draft import draft_traits_for_prospect, generated_class_for_context, primary_position_label, rookie_rotation_projection
     from .real_prospects import real_entry_for
     from .talent import modeled
-
-    save = save or {}
     identity = prospect.get('id') or prospect.get('prospect_id')
     full = next((p for p in canonical.get('draft_prospects', []) if p.get('id') == identity), {})
     saved_class = (save.get('draft_state') or {}).get('draft') or {}
@@ -105,6 +108,57 @@ def prospect_rating_projection(canonical, prospect, report, coverage, save=None)
     minutes, _ = rookie_rotation_projection(projected, slot, talent_model=modeled(projected))
     player = {'id': f'prospect-preview:{identity}', 'position': primary_position_label(full.get('position')),
               'minutes_projection': minutes, 'source_ids': projected.get('source_ids', [])}
+    return full, projected, traits, selected, slot, player
+
+
+# Which scouting reads open each part of the card's ratings page (the scouts reveal traits in a fixed order).
+PROFILE_GROUP_TRAITS = {
+    'Shooting': {'shooting'}, 'Creation & handle': {'shot_creation'}, 'Defense': {'defense'}, 'Passing': {'passing'},
+    'Finishing': {'rim_pressure', 'athleticism'}, 'Post': {'rim_pressure'}, 'Rebounding': {'rebounding'},
+    'Off-ball & screens': {'feel'},
+}
+PROFILE_LAYER_TRAITS = {'physical': {'athleticism'}, 'tendencies': {'feel'}}
+
+
+def prospect_inputs_profile(canonical, prospect, report, visible, save=None):
+    """A prospect's ratings page: the same layers as a signed player's, estimated from what this team's scouts read.
+
+    ``visible`` is the set of scouting traits revealed so far; anything that depends on more is sent as locked, with no
+    values in it. None without the 94-input model or a scouting report."""
+    from .player_profile import player_profile
+    from .ratings_model import MODEL_KEY, estimate_prospect, uses_inputs_model
+
+    if not uses_inputs_model(canonical) or not report.get('trait_estimates'):
+        return None
+    _, projected, traits, _, slot, preview = _scouted_view(canonical, prospect, report, save or {})
+    player, rows = _unsigned_rookie(preview, projected, traits, slot)
+    context = {'meta': canonical.get('meta', {}), 'players': [player], 'traits': rows}
+    profile = estimate_prospect(canonical, context, lambda: player_profile(context, player['id']))
+    if not profile:
+        return None
+
+    def locked(group):
+        return {'name': group['name'], 'locked': True, 'entries': [], **({'pairs': []} if 'pairs' in group else {})}
+
+    for layer in profile['layers']:
+        needed = PROFILE_LAYER_TRAITS.get(layer['key'])
+        layer['groups'] = [
+            locked(group) if not (needed or PROFILE_GROUP_TRAITS.get(group['name'], set())) <= visible else group
+            for group in layer['groups']]
+    # No coach decides anything about him yet; only the measurements the physical rows print are kept.
+    profile['coach'] = {key: profile['coach'].get(key) for key in ('weight_lbs', 'height_inches')}
+    profile['prospect'] = True
+    profile.pop('header', None)
+    return profile
+
+
+def prospect_rating_projection(canonical, prospect, report, coverage, save=None):
+    from .draft import rookie_trait_records
+    from .save import player_display_attribute_summary
+    from .ratings_model import uses_inputs_model
+
+    save = save or {}
+    full, projected, traits, selected, slot, player = _scouted_view(canonical, prospect, report, save)
     # OVR / OFF / DEF on the one display scale the league's players use (OVERALL-SCALE, 2026-11-21).
     if uses_inputs_model(canonical):
         ratings = _rookie_ratings(canonical, player, projected, traits, slot)

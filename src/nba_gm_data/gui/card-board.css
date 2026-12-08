@@ -1227,14 +1227,14 @@ body .has-card-board .card-board-gallery-group-toggle:focus-visible {
    hover, every header sorts, centred columns except the player, same-size greyscale faces bottom-aligned in the row,
    coloured rating numbers, and one mini box plot of draft ranks per player. The header line, header text and
    sorted-column shading come from table-style.css. */
-body .has-card-board [data-board-window="prospects"] .season-prospects-panel {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospects-panel {
   display:grid;
   grid-template-columns:minmax(0,1fr);
   grid-template-rows:minmax(0,1fr);
   overflow:hidden;
   position:relative;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-list {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-list {
   box-sizing:border-box;
   height:100%;
   min-height:0;
@@ -1242,8 +1242,8 @@ body .has-card-board [data-board-window="prospects"] .season-prospect-list {
   overflow:hidden;
   padding:0;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-list-expanded { overflow:auto; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-table {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-list-expanded { overflow:auto; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-table {
   border-collapse:collapse;
   border-spacing:0;
   height:100%;
@@ -1251,8 +1251,8 @@ body .has-card-board [data-board-window="prospects"] .season-prospect-table {
   table-layout:auto;
   width:100%;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-list-expanded .season-prospect-table { height:auto; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-table :is(th,td) {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-list-expanded .season-prospect-table { height:auto; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-table :is(th,td) {
   border-bottom:1px solid var(--season-soft-line, #d5dde3);
   box-sizing:border-box;
   color:var(--season-text);
@@ -1265,10 +1265,10 @@ body .has-card-board [data-board-window="prospects"] .season-prospect-table :is(
   vertical-align:middle;
   white-space:nowrap;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-table :is(th,td):first-child { padding-left:0; text-align:left; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-table td:first-child { vertical-align:bottom; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-table tbody tr:last-child > td { border-bottom:0; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-table thead th {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-table :is(th,td):first-child { padding-left:0; text-align:left; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-table td:first-child { vertical-align:bottom; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-table tbody tr:last-child > td { border-bottom:0; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-table thead th {
   background-color:var(--season-panel, #fff);
   height:24px;
   padding-bottom:3px;
@@ -1277,8 +1277,8 @@ body .has-card-board [data-board-window="prospects"] .season-prospect-table thea
   top:0;
   z-index:2;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-table thead th:first-child { padding-left:8px; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-table thead th button {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-table thead th:first-child { padding-left:8px; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-table thead th button {
   appearance:none;
   background:transparent !important;
   border:0 !important;
@@ -1295,26 +1295,26 @@ body .has-card-board [data-board-window="prospects"] .season-prospect-table thea
   text-decoration:none;
   transform:none !important;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-table thead th button:hover { background:transparent !important; color:inherit !important; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-sort-arrow { font-size:6px; font-style:normal; line-height:1; text-decoration:none; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-sort-divider { color:var(--season-muted); font-style:normal; margin:0 3px; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-table thead th button:hover { background:transparent !important; color:inherit !important; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-sort-arrow { font-size:6px; font-style:normal; line-height:1; text-decoration:none; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-sort-divider { color:var(--season-muted); font-style:normal; margin:0 3px; }
 /* Rows: medium height, white and light-grey stripes, the whole row lights on hover (every cell, sorted one too). */
-body .has-card-board [data-board-window="prospects"] .season-prospect-table tbody tr { cursor:pointer; height:28px; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-list-expanded .season-prospect-table tbody tr { height:30px; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-table tbody tr > td { background-color:#fff; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-table tbody tr:nth-child(even) > td { background-color:#eef1f3; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-table tbody tr:is(:hover,:focus-within) > td { background-color:#dce8f2; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-table tbody tr:focus-within { outline:1px solid #42667a; outline-offset:-1px; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-table tbody tr { cursor:pointer; height:28px; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-list-expanded .season-prospect-table tbody tr { height:30px; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-table tbody tr > td { background-color:#fff; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-table tbody tr:nth-child(even) > td { background-color:#eef1f3; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-table tbody tr:is(:hover,:focus-within) > td { background-color:#dce8f2; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-table tbody tr:focus-within { outline:1px solid #42667a; outline-offset:-1px; }
 /* Player cell: face, origin logo or flag, name, injury mark. */
-body .has-card-board [data-board-window="prospects"] .season-prospect-name {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-name {
   align-items:center;
   display:flex;
   gap:5px;
   height:28px;
   min-width:0;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-list-expanded :is(.season-prospect-name,.season-prospect-face) { height:30px; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-face {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-list-expanded :is(.season-prospect-name,.season-prospect-face) { height:30px; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-face {
   align-self:flex-end;
   display:block;
   flex:0 0 30px;
@@ -1322,7 +1322,7 @@ body .has-card-board [data-board-window="prospects"] .season-prospect-face {
   overflow:hidden;
   width:30px;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-face img {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-face img {
   display:block;
   filter:saturate(.45) contrast(1.05);
   height:100%;
@@ -1331,7 +1331,7 @@ body .has-card-board [data-board-window="prospects"] .season-prospect-face img {
   object-position:center bottom;
   width:100%;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-origin {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-origin {
   align-items:center;
   display:inline-flex;
   flex:0 0 18px;
@@ -1339,13 +1339,13 @@ body .has-card-board [data-board-window="prospects"] .season-prospect-origin {
   justify-content:center;
   width:18px;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-college-logo { object-fit:contain; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-flag {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-college-logo { object-fit:contain; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-flag {
   font-family:"Apple Color Emoji","Segoe UI Emoji",sans-serif;
   font-size:15px;
   line-height:1;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-source-fallback {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-source-fallback {
   background:var(--season-raised);
   border:1px solid var(--season-line);
   border-radius:50%;
@@ -1353,7 +1353,7 @@ body .has-card-board [data-board-window="prospects"] .season-prospect-source-fal
   color:var(--season-muted);
   font:var(--gm-weight-bold) 7px Tahoma,Arial,sans-serif;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-open {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-open {
   appearance:none;
   background:transparent !important;
   border:0 !important;
@@ -1372,32 +1372,32 @@ body .has-card-board [data-board-window="prospects"] .season-prospect-open {
   transform:none !important;
   white-space:nowrap;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-open:hover { background:transparent !important; color:var(--season-text) !important; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-open:hover { background:transparent !important; color:var(--season-text) !important; }
 /* Ratings as coloured numbers (red low to blue high), darkened a touch so the light middle colours stay readable. */
-body .has-card-board [data-board-window="prospects"] .season-prospect-rating {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-rating {
   color:color-mix(in srgb, var(--bar-color, #5b86b8) 80%, #000);
   font-size:11px;
   font-weight:var(--gm-weight-bold);
 }
 /* Draft range: the shown rank, then the box plot (no track; faint guides every 5 or 10 ranks). */
-body .has-card-board [data-board-window="prospects"] .season-prospect-range {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-range {
   align-items:center;
   display:grid;
   gap:6px;
   grid-template-columns:20px minmax(56px,1fr);
   min-width:96px;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-range-number { font-size:11px; font-weight:var(--gm-weight-regular); text-align:right; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-range-number.is-ours { color:#2f6fae; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-range-plot {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-range-number { font-size:11px; font-weight:var(--gm-weight-regular); text-align:right; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-range-number.is-ours { color:#2f6fae; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-range-plot {
   display:block;
   height:14px;
   margin:0 4px;
   position:relative;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-range-plot > i { display:block; position:absolute; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-range-guide { background:rgba(29,42,51,.12); bottom:0; top:0; width:1px; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-range-whisker {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-range-plot > i { display:block; position:absolute; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-range-guide { background:rgba(29,42,51,.12); bottom:0; top:0; width:1px; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-range-whisker {
   border-left:1px solid #5d6b77;
   border-right:1px solid #5d6b77;
   box-sizing:border-box;
@@ -1406,7 +1406,7 @@ body .has-card-board [data-board-window="prospects"] .season-prospect-range-whis
   top:3px;
   background:linear-gradient(#5d6b77,#5d6b77) center / 100% 1px no-repeat;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-range-box {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-range-box {
   background:#c9d8e6;
   border:1px solid #7d93a8;
   box-sizing:border-box;
@@ -1414,14 +1414,14 @@ body .has-card-board [data-board-window="prospects"] .season-prospect-range-box 
   min-width:3px;
   top:2px;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-range-median {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-range-median {
   background:#1d2a33;
   height:14px;
   margin-left:-1px;
   top:0;
   width:2px;
 }
-body .has-card-board [data-board-window="prospects"] :is(.season-prospect-range-ours,.season-prospect-ours-key) {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) :is(.season-prospect-range-ours,.season-prospect-ours-key) {
   background:#2f6fae;
   border:1px solid #fff;
   border-radius:50%;
@@ -1429,33 +1429,33 @@ body .has-card-board [data-board-window="prospects"] :is(.season-prospect-range-
   height:8px;
   width:8px;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospect-range-ours { margin-left:-4px; top:3px; z-index:1; }
-body .has-card-board [data-board-window="prospects"] .season-prospect-ours-key { border:0; display:inline-block; height:6px; margin-right:2px; width:6px; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-range-ours { margin-left:-4px; top:3px; z-index:1; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-ours-key { border:0; display:inline-block; height:6px; margin-right:2px; width:6px; }
 /* Scouted: bar without a track, then the percentage. */
-body .has-card-board [data-board-window="prospects"] .season-scouted {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-scouted {
   align-items:center;
   display:grid;
   gap:5px;
   grid-template-columns:minmax(24px,1fr) 28px;
   min-width:62px;
 }
-body .has-card-board [data-board-window="prospects"] .season-scouted > i { background:transparent !important; height:6px; }
-body .has-card-board [data-board-window="prospects"] .season-scouted strong { font-size:11px; font-weight:var(--gm-weight-regular); text-align:right; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-scouted > i { background:transparent !important; height:6px; }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-scouted strong { font-size:11px; font-weight:var(--gm-weight-regular); text-align:right; }
 /* Expanded window: the whole class, scrolling under a sticky header. */
-body .has-card-board [data-board-window="prospects"].season-prospects-expanded {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]).season-prospects-expanded {
   background:var(--season-panel);
   display:block;
   overflow:hidden;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospects-expanded-body,
-body .has-card-board [data-board-window="prospects"] .season-prospects-expanded-loading {
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospects-expanded-body,
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospects-expanded-loading {
   box-sizing:border-box;
   height:100%;
   min-height:0;
   overflow:hidden;
   padding:0;
 }
-body .has-card-board [data-board-window="prospects"] .season-prospects-expanded-loading { align-content:center; display:grid; color:var(--season-muted); }
+body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospects-expanded-loading { align-content:center; display:grid; color:var(--season-muted); }
 
 /* Staff roster: payroll strip above a compact, role-led contract table. */
 body .has-card-board [data-board-window="staff"] .season-staff-panel.card-board-headerless {
@@ -2180,7 +2180,7 @@ body.unified-terminal-ui .has-card-board [data-board-window="development"] .seas
 /* Let the four compact tables use the full card body height. */
 body.unified-terminal-ui .has-card-board [data-board-window="minutes"] .season-minutes-panel,
 body.unified-terminal-ui .has-card-board [data-board-window="staff"] .season-staff-panel,
-body.unified-terminal-ui .has-card-board [data-board-window="prospects"] .season-prospects-panel,
+body.unified-terminal-ui .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospects-panel,
 body.unified-terminal-ui .has-card-board [data-board-window="standings"] .season-standings-panel {
   box-sizing:border-box;
   height:100%;
@@ -2205,7 +2205,7 @@ body.unified-terminal-ui .has-card-board [data-board-window="standings"] .season
 }
 body.unified-terminal-ui .has-card-board [data-board-window="minutes"] .season-minute-row:last-child,
 body.unified-terminal-ui .has-card-board [data-board-window="staff"] .season-staff-row:last-child,
-body.unified-terminal-ui .has-card-board [data-board-window="prospects"] .season-prospect-row:last-child,
+body.unified-terminal-ui .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-row:last-child,
 body.unified-terminal-ui .has-card-board [data-board-window="standings"] .season-standing-row:last-child {
   border-bottom:0 !important;
 }
@@ -5257,16 +5257,26 @@ body.unified-terminal-ui .draft-board-table.draft-prospect-table thead th { font
 .draft-board-table td.draft-col-fit, .draft-board-table th.draft-col-fit { text-align:right; padding-right:12px; }
 .draft-board-table .available-badge, .draft-board-table .drafted-badge { font-size:9px; padding:2px 5px; border-radius:2px; }
 .draft-board-table .selected-badge { background:#3d82c5; border-color:#3d82c5; color:#fff; }
-.draft-board-table tbody tr.is-fresh { animation:draft-row-picked 1100ms ease-out; }
-.draft-board-table .drafted-badge.is-fresh { animation:draft-badge-stamp 380ms cubic-bezier(.2,.8,.25,1) both; }
-@keyframes draft-row-picked { 0% { background-color:#ffe7a3; } }
+/* The pick going through: an accent wash sweeps across the row, his name nudges forward and the pick is stamped on.
+   The wash is its own layer because the page's table rules fix every cell's background. */
+.draft-board-table tbody tr.is-fresh td { position:relative; }
+.draft-board-table tbody tr.is-fresh td::after { content:""; position:absolute; inset:0; pointer-events:none; background:var(--gm-accent, #7cc0ff); opacity:0; animation:draft-row-wash 1.5s ease-out both; }
+.draft-board-table tbody tr.is-fresh td:nth-child(2)::after { animation-delay:40ms; }
+.draft-board-table tbody tr.is-fresh td:nth-child(n+3)::after { animation-delay:90ms; }
+.draft-board-table tbody tr.is-fresh td:nth-child(n+7)::after { animation-delay:150ms; }
+.draft-board-table tbody tr.is-fresh .season-prospect-name { animation:draft-row-nudge .6s cubic-bezier(.2,.8,.2,1) both; }
+.draft-board-table tbody tr.is-fresh.is-leaving td > * { animation:draft-row-leave .45s ease-in 1.4s forwards; }
+.draft-board-table .drafted-badge.is-fresh { display:inline-block; animation:draft-badge-stamp 380ms cubic-bezier(.2,.8,.25,1) both; }
+@keyframes draft-row-wash { 0% { opacity:0; } 15% { opacity:.55; } 100% { opacity:.08; } }
+@keyframes draft-row-nudge { 0% { transform:translateX(0); } 45% { transform:translateX(14px); } 100% { transform:translateX(0); } }
+@keyframes draft-row-leave { to { opacity:0; transform:translateX(28px); } }
 @keyframes draft-badge-stamp { 0% { opacity:0; transform:scale(1.7); } 100% { opacity:1; transform:scale(1); } }
 .draft-order-ledger-panel .draft-ledger-row.is-revealing { animation:draft-pick-reveal-flash 700ms ease-out both; }
 @media (prefers-reduced-motion:reduce) {
   .draft-pick-reveal.is-fresh, .draft-pick-reveal.is-fresh .draft-team-logo,
-  .draft-board-table tbody tr.is-fresh, .draft-board-table .drafted-badge.is-fresh,
+  .draft-board-table tbody tr.is-fresh td::after, .draft-board-table tbody tr.is-fresh td > *, .draft-board-table .drafted-badge.is-fresh,
   .draft-order-ledger-panel .draft-ledger-row.is-revealing { animation:none !important; }
-  .draft-board-table tbody tr.is-fresh { background-color:#fff3cf; }
+  .draft-board-table tbody tr.is-fresh td::after { opacity:.14; }
 }
 .seasonal-clipboard-card .draft-night-board { width:100%; height:100%; }
 

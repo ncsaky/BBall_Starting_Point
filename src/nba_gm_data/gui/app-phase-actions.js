@@ -121,7 +121,7 @@ function wireDashboardPhaseWorkspace(kind, root = els.content) {
     root.querySelectorAll("[data-draft-sort]").forEach((button) => button.addEventListener("click", () => {
       const key = button.dataset.draftSort || "rank";
       const current = state.draftBoardSort || { key: "consensus", direction: "asc" };
-      const highFirst = ["now", "potential", "fit", "scouted"].includes(key);
+      const highFirst = ["now", "potential", "ceiling", "floor", "scouted"].includes(key);
       state.draftBoardSort = {
         key,
         direction: current.key === key ? (current.direction === "asc" ? "desc" : "asc") : (highFirst ? "desc" : "asc"),

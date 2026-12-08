@@ -18,6 +18,12 @@ full detail; this page is the short version to come back to. Update it when a ch
   earlier stay on the first engine, so start a new save to play it. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
+**Your UI notes, 3am Dec 8 (merged):** the draft-night board is now the same table as Home's Upcoming Prospects, and a
+picked row lights up and slides out. A prospect's Ratings page matches a signed player's (range bars), built only from
+what your scouts have read; unscouted parts say so. A list you click keeps the scroll wheel until Esc or a click
+elsewhere. Draft-night trades show under Home's Storylines. Bench rows on the depth chart are about half as tall.
+The draft board no longer has the "Fit for us" and "Scouts' read" columns.
+
 **Your UI notes, evening of Dec 7 (merged):** Home's depth chart keeps its shape with any boxes ticked and scrolls;
 minute sliders are no longer laggy; the rest menu matches the other drop-downs; a new **Auto minutes** box with a
 **Win now / Youth** slider and a **Reset** button (it previews first; unticking brings your own minutes back); starting

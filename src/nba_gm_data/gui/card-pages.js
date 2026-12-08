@@ -634,9 +634,16 @@
             return false;
           };
           holder.addEventListener("wheel", (event) => {
-            const list = listUnder(event.target);
             const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-            if (!sideways && list?.classList.contains("is-scroll-on") && overflows(list)) return;
+            // A clicked list keeps the wheel wherever the mouse goes, until Escape or a click elsewhere
+            // (user, 2026-12-08): the strip holds still and an up-and-down wheel scrolls that list.
+            const held = holder.querySelector(".is-scroll-on");
+            if (held && overflows(held)) {
+              if (sideways ? widerThanItsBox(event.target) : held.contains(event.target)) return;
+              if (!sideways) held.scrollTop += event.deltaY;
+              event.preventDefault();
+              return;
+            }
             if (sideways && widerThanItsBox(event.target)) return;
             holder.scrollLeft += sideways ? event.deltaX : event.deltaY;
             event.preventDefault();
@@ -646,7 +653,6 @@
             holder.querySelectorAll(".is-scroll-on").forEach((node) => { if (node !== list) node.classList.remove("is-scroll-on"); });
             if (!list || list.classList.contains("is-scroll-on")) return;
             list.classList.add("is-scroll-on");
-            list.addEventListener("pointerleave", () => list.classList.remove("is-scroll-on"), {once: true});
           });
         }
       }

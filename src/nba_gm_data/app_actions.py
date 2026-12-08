@@ -192,14 +192,23 @@ PROSPECT_CARD_RATING_DEPENDENCIES = {
 }
 
 
+def prospect_visible_traits(coverage: Any) -> set[str]:
+    """The scouting traits revealed at this much coverage."""
+    try:
+        coverage = float(coverage or 0)
+    except (TypeError, ValueError):
+        coverage = 0
+    count = 12 if coverage >= 100 else 11 if coverage >= 90 else 9 if coverage >= 75 else 7 if coverage >= 60 else 5 if coverage >= 45 else 3 if coverage >= 20 else 0
+    return set(PROSPECT_SCOUT_TRAIT_ORDER[:count])
+
+
 def prospect_card_ratings(prospect: dict[str, Any], scout: dict[str, Any], report: dict[str, Any]) -> dict[str, Any]:
     """Return only player-card ratings supported by this team's revealed scout traits."""
     try:
         coverage = float(scout.get("scouted_pct") or 0)
     except (TypeError, ValueError):
         coverage = 0
-    trait_count = 12 if coverage >= 100 else 11 if coverage >= 90 else 9 if coverage >= 75 else 7 if coverage >= 60 else 5 if coverage >= 45 else 3 if coverage >= 20 else 0
-    visible = set(PROSPECT_SCOUT_TRAIT_ORDER[:trait_count])
+    visible = prospect_visible_traits(coverage)
     if not visible:
         return {"ratings": {}, "ratings_revealed": 0, "ratings_total": len(PROSPECT_CARD_RATING_DEPENDENCIES)}
 
@@ -1532,7 +1541,11 @@ def league_activity_payload(canonical: dict[str, Any], save_path: Path, prepared
             return {**profiles[pid], "team": team_label(team_id or player.get("team_id"))}
         return {"kind": "pick", "name": asset.get("label") or "Draft pick", "team": team_label(asset.get("original_team_id") or team_id), "season": asset.get("season"), "round": asset.get("round")}
 
+    # Trades made on a draft day are news for the whole league (Home's storylines list them).
+    draft_days = {str(item.get("date") or "") for item in (save.get("draft_state") or {}).get("ai_draft_trade_history") or []}
     for event in feed.get("events", []):
+        if event.get("kind") == "trade" and str(event.get("date") or "") in draft_days:
+            event["draft_night"] = True
         details = event.get("details") or {}
         groups = []
         if details.get('transfers'):
@@ -2154,7 +2167,7 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
 def prospect_card_payload(canonical: dict[str, Any], save_path: Path, prospect_id: str, year: str = "") -> dict[str, Any]:
     from .play import prospect_scout_display, scouting_report_for
     from .college_season import FIRST_PLAYED_SEASON, label as season_label, real_prospect_seasons
-    from .prospect_cards import college_production
+    from .prospect_cards import college_production, prospect_inputs_profile
     from .spatial import prospect_spatial_profile
 
     context = dashboard_read_context(canonical, save_path)
@@ -2172,6 +2185,7 @@ def prospect_card_payload(canonical: dict[str, Any], save_path: Path, prospect_i
     scout = prospect_scout_display(active, prospect, team['id'], save)
     report = scouting_report_for(active, prospect_id, team['id'], prospect=prospect)
     visible = prospect_card_ratings(prospect, scout, report)
+    profile = prospect_inputs_profile(active, prospect, report, prospect_visible_traits(scout.get('scouted_pct')), save)
     boards = prospect_two_boards(active, team, prospect, year or current_draft_year(save))
     from .real_prospects import college_card, real_entry_for, scouting_card
     from .faces import prospect_headshot_url
@@ -2208,6 +2222,7 @@ def prospect_card_payload(canonical: dict[str, Any], save_path: Path, prospect_i
         'height': height_label(prospect), 'draft_year': prospect.get('draft_year'),
         'source_team': prospect.get('source_team'), 'overall': scout.get('now'),
         'ratings': visible['ratings'], 'scouting_coverage': scout.get('scouted_pct', 0),
+        'inputs_profile': profile,
         'upside_unlocked': upside_unlocked,
         'upside_remaining': round(max(0, min(5, growth / 22 * 5)), 1) if upside_unlocked else None,
         'board_rank': boards.get('consensus_rank') or prospect.get('rank'),

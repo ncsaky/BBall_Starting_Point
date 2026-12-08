@@ -629,7 +629,9 @@ function pc4GroupHead(group, ratings = {}) {
   return `<h4 class="pc4-gh" role="button" tabindex="0" data-pc4-group="${escapeAttr(group.name)}" aria-expanded="${!pc4IsClosed(group.name)}"><span class="pc4-gn">${escapeHtml(group.name)}</span>${value}<svg class="pc4-gc" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></h4>`;
 }
 function pc4Group(group, coach, ratings = {}) {
-  const rows = group.pairs ? pc4PassingRows(group.pairs) : group.entries.map(row => pc4Entry(row, coach)).join("");
+  // A prospect's group his scouts have not read yet arrives with nothing in it.
+  const rows = group.locked ? `<p class="pc4-locked">Unlock through scouting</p>`
+    : group.pairs ? pc4PassingRows(group.pairs) : group.entries.map(row => pc4Entry(row, coach)).join("");
   // Round 6: no counts or captions ("how often", "each bar adds to 100%") beside group headers.
   return `<div class="pc4-group${pc4IsClosed(group.name) ? " is-closed" : ""}">${pc4GroupHead(group, ratings)}${rows}</div>`;
 }
@@ -677,6 +679,7 @@ function inputsProfilePage(profile, chosen = globalThis.state?.pc4Page, ratings 
   // A group the engine adds later still shows: unknown offense-side groups go with Offense, the rest with Defense.
   const extra = technique.groups.filter(group => !known.includes(group.name) && !group.pairs);
   const passing = technique.groups.filter(group => group.pairs).map(group => {
+    if (group.locked) return pc4Group(group, coach, ratings);
     const per = Math.ceil(group.pairs.length / 2);
     const chunks = [0, 1].map(index => group.pairs.slice(index * per, index * per + per)).filter(chunk => chunk.length);
     return `<div class="pc4-group is-pairs${pc4IsClosed(group.name) ? " is-closed" : ""}">${pc4GroupHead(group, ratings)}<div class="pc4-pass-cols">${chunks.map(chunk => `<div>${pc4PassingRows(chunk)}</div>`).join("")}</div></div>`;
@@ -702,7 +705,7 @@ function inputsProfilePage(profile, chosen = globalThis.state?.pc4Page, ratings 
     <div class="pc4-pages">
       ${sub("offense", `<div class="pc4-grid"><div>${some(["Shooting", "Finishing"])}</div><div>${some(["Creation & handle", "Post", "Off-ball & screens"])}${extra.map(group => pc4Group(group, coach, ratings)).join("")}</div></div>${passing ? `<div class="pc4-pass-band">${passing}</div>` : ""}`)}
       ${sub("defense", `<div class="pc4-grid"><div>${some(["Defense"])}</div><div>${some(["Rebounding"])}</div></div>`)}
-      ${sub("physical", `<div class="pc4-grid"><section class="pc4-layer"><header><h2>${escapeHtml(physical.title)}<i class="pc4-info" tabindex="0" title="${tip(physical)}" aria-label="${tip(physical)}">i</i></h2></header><div class="pc4-body">${physical.groups.map(group => pc4Group({ ...group, note: "" }, coach).replace(/<h4 class="pc4-gh".*?<\/h4>/, "")).join("")}</div></section>${pc4CoachLayer(profile)}</div>`)}
+      ${sub("physical", `<div class="pc4-grid"><section class="pc4-layer"><header><h2>${escapeHtml(physical.title)}<i class="pc4-info" tabindex="0" title="${tip(physical)}" aria-label="${tip(physical)}">i</i></h2></header><div class="pc4-body">${physical.groups.map(group => pc4Group({ ...group, note: "" }, coach).replace(/<h4 class="pc4-gh".*?<\/h4>/, "")).join("")}</div></section>${profile.prospect ? "" : pc4CoachLayer(profile)}</div>`)}
       ${sub("tendencies", `<div class="pc4-grid pc4-tend">${tendencies.groups.map(group => pc4Group(group, coach, ratings)).join("")}</div>`)}
     </div></div>`;
 }

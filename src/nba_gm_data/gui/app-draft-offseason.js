@@ -261,32 +261,26 @@ function finishLotteryReveal() {
 // Two boards side by side (draft-boards plan): the league consensus (median of the 30 teams' scouting, with the
 // range of team ranks) and your scouts' board (talent only, with the change since last month). "Fit for us" is the
 // GM's need and roster fit, kept apart from the scouts' talent read. Now/Pot are your scouts' estimates.
-// Draft-night layout follows the expanded Upcoming Prospects card (rank, origin logo + name, Now -> Pot, your board,
-// scouted bar), enlarged, on the shared table style. Columns: [key, label, width, sort keys].
+// The draft-night table is Home's Upcoming Prospects table (UI notes Dec 8): your scouts' overall today, expected
+// peak, ceiling and floor, the league-board range bar, your scouts' rank and how much they have seen, plus the pick
+// that took him. Columns: [key, label, width, sort key].
 const DRAFT_BOARD_HEADINGS = [
-  ["consensus", "Consensus", 70, ["consensus"]], ["name", "Prospect", 196, ["name"]], ["position", "Pos", 46, ["position"]],
-  ["age", "Age", 38, ["age"]], ["height", "Ht", 42, ["height"]], ["nowpot", "Now → Pot", 82, ["now", "potential"]],
-  ["rank", "Your board", 72, ["rank"]], ["type", "Scouts' read", 150, ["type"]], ["scouted", "Scouted", 108, ["scouted"]],
-  ["fit", "Fit for us", 56, ["fit"]], ["injury", "Injury", 80, ["injury"]], ["status", "Status", 86, ["status"]],
+  ["name", "Prospect", 196, "name"], ["from", "From", 128, "from"], ["now", "Today", 58, "now"],
+  ["potential", "Expected peak", 94, "potential"], ["ceiling", "Ceiling", 60, "ceiling"], ["floor", "Floor", 52, "floor"],
+  ["range", "League boards", 210, "consensus"], ["yours", "Your scouts", 90, "rank"], ["scouted", "Scouted", 100, "scouted"],
+  ["status", "Status", 82, "status"],
 ];
 const DRAFT_BOARD_TIPS = {
-  consensus: "League consensus: the median of all 30 teams' scouting reports. The small range is where most teams (the middle half) rank him.",
-  name: "Prospect and where he plays now. Click a name for the full scouting report.",
-  injury: "Injury history, any current injury, and projected injury risk from his medical file.",
+  consensus: "League consensus: the median of all 30 teams' scouting. Bar: whiskers every team, box the middle half, tick the league, dot your scouts.",
+  name: "Click a name for the full scouting report.",
   status: "Available, your selection, or the pick that took him.",
-  rank: "Your scouts' board: talent only (current level, upside, age, risk), no team fit. The arrow is the change since last month's update.",
-  now: "Your scouts' estimate of his current level on the overall scale.",
-  potential: "Your scouts' estimate of his realistic peak. Not his hidden true rating.",
-  type: "Your scouts' read: raw with upside, ready now, or some of both.",
-  scouted: "How much of him your scouts have seen. More coverage means tighter estimates.",
-  fit: "Fit for us: your positional need and roster fit (the GM's view). Your scouts' board ignores it.",
+  rank: "Your scouts' board: talent only, no team fit. The arrow is how far above or below the league they have him.",
+  now: "Your scouts' estimate of his overall today",
+  potential: "The overall your scouts expect him to reach. His true potential stays hidden",
+  ceiling: "Your scouts' overall for him if he develops very well",
+  floor: "Your scouts' overall for him if he develops poorly",
+  scouted: "How much of him your scouts have seen",
 };
-
-function draftRankMove(change) {
-  const value = Number(change);
-  if (change == null || !Number.isFinite(value) || value === 0) return "";
-  return `<span class="draft-rank-move ${value > 0 ? "is-up" : "is-down"}" title="${value > 0 ? "Up" : "Down"} ${Math.abs(value)} since last month">${value > 0 ? "▲" : "▼"}${Math.abs(value)}</span>`;
-}
 
 function draftBoardSortHeader(key, label) {
   const sort = state.draftBoardSort || {};
@@ -297,40 +291,43 @@ function draftBoardSortHeader(key, label) {
 
 function draftProspectBoard(rows, selectable = false, selectedId = "", freshPick = 0) {
   const sort = state.draftBoardSort || {};
-  const sortedColumn = DRAFT_BOARD_HEADINGS.find(([, , , keys]) => keys.includes(sort.key))?.[0] || "";
-  const sortedClass = (key) => (sortedColumn === key ? " is-sorted" : "");
-  const head = DRAFT_BOARD_HEADINGS.map(([key, label, , keys]) => {
+  const sortedColumn = DRAFT_BOARD_HEADINGS.find(([, , , sortKey]) => sortKey === sort.key)?.[0] || "";
+  const columnClass = (key) => `draft-col-${key} season-prospect-col-${key}${sortedColumn === key ? " is-sorted" : ""}`;
+  const head = DRAFT_BOARD_HEADINGS.map(([key, label, , sortKey]) => {
     const ariaSort = sortedColumn === key ? (sort.direction === "desc" ? "descending" : "ascending") : "none";
-    const content = key === "nowpot"
-      ? `<span class="draft-nowpot-sorts">${draftBoardSortHeader("now", "Now")}<i aria-hidden="true">→</i>${draftBoardSortHeader("potential", "Pot")}</span>`
-      : draftBoardSortHeader(keys[0], label);
-    return `<th scope="col" class="draft-col-${escapeAttr(key)}${sortedClass(key)}" aria-sort="${ariaSort}">${content}</th>`;
+    return `<th scope="col" class="${columnClass(key)}" aria-sort="${ariaSort}">${draftBoardSortHeader(sortKey, label)}</th>`;
   }).join("");
+  const ranks = rows.flatMap((row) => [row.consensusWorst, row.draftRangeHigh, row.consensusRank, row.rank]).map(Number).filter(Number.isFinite);
+  const maxRank = Math.max(10, Math.ceil(Math.max(1, ...ranks) / 5) * 5);
+  const leaving = state.draftBoardFilter !== "all";
   const body = rows.map((row) => {
     const available = row.status !== "drafted";
     const selected = available && String(row.id) === String(selectedId || "");
     const fresh = !available && Number(freshPick) > 0 && Number(row.selectedPick) === Number(freshPick);
-    const spread = row.draftRangeLow != null && row.draftRangeHigh != null ? `<small class="draft-rank-spread" title="Most teams (the middle half) rank him #${escapeAttr(row.draftRangeLow)} to #${escapeAttr(row.draftRangeHigh)}; every team: #${escapeAttr(row.consensusBest ?? row.draftRangeLow)} to #${escapeAttr(row.consensusWorst ?? row.draftRangeHigh)}">${row.draftRangeLow === row.draftRangeHigh ? `#${escapeHtml(row.draftRangeLow)}` : `${escapeHtml(row.draftRangeLow)}–${escapeHtml(row.draftRangeHigh)}`}</small>` : "";
-    const consensus = Number(row.consensusRank);
     const scouted = Number(row.scoutedPct);
-    const now = Number(row.now), potential = Number(row.potential), fit = Number(row.fit);
+    const ahead = Number(row.consensusRank) - Number(row.rank);
+    const tag = Number.isFinite(ahead) && ahead ? `<small class="ss-rank-diff ${ahead > 0 ? "is-up" : "is-down"}">${ahead > 0 ? "▲" : "▼"}${Math.abs(ahead)}</small>` : "";
     const cells = {
-      consensus: `<span class="draft-board-rank">${Number.isFinite(consensus) ? String(consensus).padStart(2, "0") : "—"}</span>${spread}`,
-      name: `<span class="draft-board-name">${prospectFaceMarkup(row)}${prospectOriginMarkup(row.sourceTeam)}<button type="button" class="draft-prospect-name" data-draft-prospect-card="${escapeAttr(row.id)}" title="${escapeAttr(`Open scouting report for ${row.name || "this prospect"}${row.scoutsDiffer ? `. Your scouts are ${row.scoutsDiffer} than the league.` : ""}`)}">${escapeHtml(row.name || "Unknown")}</button></span>`,
-      position: escapeHtml(row.position || "—"), age: escapeHtml(row.age ?? "—"), height: escapeHtml(row.height || "—"),
-      nowpot: `<span class="draft-board-nowpot" title="Your scouts' estimates: current level ${Number.isFinite(now) ? now.toFixed(1) : "unknown"}, realistic peak ${Number.isFinite(potential) ? potential.toFixed(1) : "unknown"}"><strong>${Number.isFinite(now) ? now.toFixed(0) : "—"}</strong><i aria-hidden="true">→</i><b>${Number.isFinite(potential) ? potential.toFixed(0) : "—"}</b></span>`,
-      rank: `<span class="draft-board-yours"><strong>#${escapeHtml(row.rank ?? "—")}</strong>${draftRankMove(row.rankChange)}</span>`,
-      type: `<span class="draft-scout-read draft-scout-read-${escapeAttr(row.developmentKey || "balanced")}" title="${escapeAttr(row.developmentTimeline || row.developmentLabel || "")}">${escapeHtml(row.developmentLabel || "—")}</span>`,
-      scouted: Number.isFinite(scouted) ? `<span class="season-scouted draft-board-scouted" aria-label="Scouted ${scouted.toFixed(0)} percent"><i><b style="${performanceBarStyle(scouted)}"></b></i><strong>${scouted.toFixed(0)}%</strong></span>` : "—",
-      fit: Number.isFinite(fit) ? `<span title="${escapeAttr(DRAFT_BOARD_TIPS.fit)}">${fit.toFixed(0)}</span>` : "—",
-      injury: prospectInjuryMarkup(row.injuryReport) || `<span class="muted" title="No medical file">—</span>`,
+      name: `<span class="season-prospect-name">${seasonProspectFace(row)}<span class="season-prospect-id"><button type="button" class="draft-prospect-name" data-draft-prospect-card="${escapeAttr(row.id)}" title="${escapeAttr(`Open scouting report for ${row.name || "this prospect"}`)}">${escapeHtml(row.name || "Unknown")}</button><small>${escapeHtml([row.position, row.age === "" || row.age == null ? "" : row.age].filter(Boolean).join(" · "))}</small></span>${prospectInjuryMarkup(row.injuryReport, {compact: true})}</span>`,
+      from: `<span class="ss-school">${prospectOriginMarkup(row.sourceTeam)}<span>${escapeHtml(row.sourceTeam || "—")}</span></span>`,
+      now: seasonProspectOutlook(row.scout?.now), potential: seasonProspectOutlook(row.scout?.potential),
+      ceiling: seasonProspectOutlook(row.scout?.ceiling), floor: seasonProspectOutlook(row.scout?.floor),
+      range: seasonProspectRankRange(row, maxRank, "rank"),
+      yours: row.rank == null || row.rank === "" ? "—" : `<span class="ss-your-rank"><b>#${escapeHtml(row.rank)}</b>${tag}</span>`,
+      scouted: Number.isFinite(scouted) ? `<span class="ss-scouted" aria-label="Scouted ${scouted.toFixed(0)} percent"><i><b style="width:${scouted.toFixed(0)}%"></b></i><strong>${scouted.toFixed(0)}%</strong></span>` : "—",
       status: row.status === "drafted" ? `<span class="drafted-badge${fresh ? " is-fresh" : ""}">#${escapeHtml(row.selectedPick)} ${escapeHtml(teamLabel(row.selectedTeam))}</span>` : selected ? `<span class="available-badge selected-badge">Selected</span>` : `<span class="available-badge">Available</span>`,
     };
-    const rowLabel = selectable && available ? ` aria-label="${escapeAttr(`${row.name || "Prospect"}, consensus ${Number.isFinite(consensus) ? `#${consensus}` : "unranked"}${selected ? ", selected" : ""}. Press Enter to choose.`)}"` : "";
-    return `<tr class="${row.status === "drafted" ? "is-drafted" : ""}${selected ? " is-selected" : ""}${fresh ? " is-fresh" : ""}${selectable && available ? " is-selectable" : ""}" ${selectable && available ? `data-draft-prospect="${escapeAttr(row.id)}" tabindex="0"` : ""}${rowLabel}>${DRAFT_BOARD_HEADINGS.map(([key]) => `<td class="draft-col-${escapeAttr(key)}${key === "injury" ? " draft-prospect-injury" : ""}${sortedClass(key)}">${cells[key]}</td>`).join("")}</tr>`;
+    const rowLabel = selectable && available ? ` aria-label="${escapeAttr(`${row.name || "Prospect"}, consensus ${row.consensusRank != null ? `#${row.consensusRank}` : "unranked"}${selected ? ", selected" : ""}. Press Enter to choose.`)}"` : "";
+    return `<tr class="${available ? "" : "is-drafted"}${selected ? " is-selected" : ""}${fresh ? ` is-fresh${leaving ? " is-leaving" : ""}` : ""}${selectable && available ? " is-selectable" : ""}" ${selectable && available ? `data-draft-prospect="${escapeAttr(row.id)}" tabindex="0"` : ""}${rowLabel}>${DRAFT_BOARD_HEADINGS.map(([key]) => `<td class="${columnClass(key)}">${cells[key]}</td>`).join("")}</tr>`;
   }).join("");
-  return `<div class="draft-prospect-scroll" data-draft-board-scroll><table class="draft-prospect-table draft-two-boards draft-board-table" aria-label="Prospect board"><colgroup>${DRAFT_BOARD_HEADINGS.map(([key, , width]) => `<col class="draft-col-${escapeAttr(key)}" style="width:${width}px">`).join("")}</colgroup><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${DRAFT_BOARD_HEADINGS.length}" class="empty">No prospects match this view.</td></tr>`}</tbody></table></div>`;
+  return `<div class="draft-prospect-scroll" data-draft-board-scroll><table class="draft-prospect-table draft-two-boards draft-board-table season-prospect-table" aria-label="Prospect board"><colgroup>${DRAFT_BOARD_HEADINGS.map(([key, , width]) => `<col class="draft-col-${key}" style="width:${width}px">`).join("")}</colgroup><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${DRAFT_BOARD_HEADINGS.length}" class="empty">No prospects match this view.</td></tr>`}</tbody></table></div>
+    <div class="season-prospect-legend" aria-label="How to read League boards"><span><i class="is-box"></i>Middle half of teams</span><span><i class="is-whisker"></i>Every team</span><span><i class="is-median"></i>League consensus</span><span><i class="season-prospect-ours-key"></i>Your scouts</span></div>`;
 }
+
+// On the Available view the player just taken is shown going, then leaves the list.
+globalThis.document?.addEventListener?.("animationend", (event) => {
+  if (event.animationName === "draft-row-leave") event.target.closest?.("tr")?.remove();
+});
 
 function draftPickTimeline(rows, freshPick = 0) {
   return `<div class="draft-ledger-scroll" data-draft-ledger>${rows.map((row) => {

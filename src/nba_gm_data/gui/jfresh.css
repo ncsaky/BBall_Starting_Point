@@ -367,27 +367,27 @@ html[data-glass="clear"] body.unified-terminal-ui .card-board-window[data-board-
 html[data-glass="clear"] body.unified-terminal-ui .card-board-window[data-board-window="contracts"] td { white-space: nowrap; }
 /* Upcoming Prospects: names as plain bold text (no pill); headshot, school logo and name centred in the row; a longer
    scouted bar; the League rank range drawn in light, high-contrast marks with a key under the table. */
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-name { display: flex !important; align-items: center !important; gap: 8px; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-name > * { align-self: center !important; margin-block: 0 !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-open { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; color: #fff !important; font-weight: var(--gm-weight-bold) !important; border-radius: 0 !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-open:hover { text-decoration: underline; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] td.season-prospect-col-scouted { width: 150px; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-scouted { grid-template-columns: minmax(0, 1fr) 34px !important; width: 140px; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-scouted > i { height: 6px !important; border-radius: 3px; background: rgba(255, 255, 255, .14) !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-scouted strong { color: #fff !important; font-size: 12px !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-range-guide { background: rgba(255, 255, 255, .16) !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] :is(.season-prospect-range-whisker, .season-prospect-legend .is-whisker) { border-color: #dfe8f0 !important; background: linear-gradient(#dfe8f0, #dfe8f0) center / 100% 1px no-repeat !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] :is(.season-prospect-range-box, .season-prospect-legend .is-box) { background: rgba(124, 192, 255, .55) !important; border: 1px solid #a9d6ff !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] :is(.season-prospect-range-median, .season-prospect-legend .is-median) { background: #fff !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] :is(.season-prospect-range-ours, .season-prospect-ours-key) { background: #ffd27a !important; border-color: #0b1520 !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-range-number { color: #fff !important; font-weight: var(--gm-weight-semibold) !important; font-size: 12px !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; padding: 8px 10px 4px; font-size: 11px; color: #d5e1ea; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-legend > span { display: inline-flex; align-items: center; gap: 6px; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-legend i { display: inline-block; position: relative; flex: none; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-legend .is-box { width: 16px; height: 9px; box-sizing: border-box; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-legend .is-whisker { width: 18px; height: 8px; border-left: 1px solid; border-right: 1px solid; box-sizing: border-box; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-legend .is-median { width: 2px; height: 12px; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-legend .season-prospect-ours-key { width: 8px; height: 8px; border-radius: 50%; border: 1px solid; box-sizing: border-box; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-name { display: flex !important; align-items: center !important; gap: 8px; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-name > * { align-self: center !important; margin-block: 0 !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-open { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; color: #fff !important; font-weight: var(--gm-weight-bold) !important; border-radius: 0 !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-open:hover { text-decoration: underline; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) td.season-prospect-col-scouted { width: 150px; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-scouted { grid-template-columns: minmax(0, 1fr) 34px !important; width: 140px; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-scouted > i { height: 6px !important; border-radius: 3px; background: rgba(255, 255, 255, .14) !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-scouted strong { color: #fff !important; font-size: 12px !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-range-guide { background: rgba(255, 255, 255, .16) !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) :is(.season-prospect-range-whisker, .season-prospect-legend .is-whisker) { border-color: #dfe8f0 !important; background: linear-gradient(#dfe8f0, #dfe8f0) center / 100% 1px no-repeat !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) :is(.season-prospect-range-box, .season-prospect-legend .is-box) { background: rgba(124, 192, 255, .55) !important; border: 1px solid #a9d6ff !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) :is(.season-prospect-range-median, .season-prospect-legend .is-median) { background: #fff !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) :is(.season-prospect-range-ours, .season-prospect-ours-key) { background: #ffd27a !important; border-color: #0b1520 !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-range-number { color: #fff !important; font-weight: var(--gm-weight-semibold) !important; font-size: 12px !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; padding: 8px 10px 4px; font-size: 11px; color: #d5e1ea; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-legend i { display: inline-block; position: relative; flex: none; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-legend .is-box { width: 16px; height: 9px; box-sizing: border-box; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-legend .is-whisker { width: 18px; height: 8px; border-left: 1px solid; border-right: 1px solid; box-sizing: border-box; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-legend .is-median { width: 2px; height: 12px; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-legend .season-prospect-ours-key { width: 8px; height: 8px; border-radius: 50%; border: 1px solid; box-sizing: border-box; }
 /* Award windows: the trophy bare (no gold box around it); wider (340px) so names are not cut. */
 /* Round 14: the gold ring is back; the trophy itself is a cut-out (transparent PNG), so no white box shows in it. */
 html[data-glass="clear"] body .has-card-board .season-award-trophy { background: rgba(255, 255, 255, .06) !important; }
@@ -544,28 +544,28 @@ html[data-glass="clear"] body.unified-terminal-ui :is(.card-board-window, #modal
 /* ---------- Upcoming Prospects (round 14): the Prospect watch slide's look. Bigger photos with the name over position
    and age, school logo + name, the league-board range (its number hidden: the # column has it), your scouts' rank with
    the difference arrow, a slim scouted bar; everything centred in the row. */
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] tbody td { vertical-align: middle !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-face { width: 38px !important; height: 38px !important; border-radius: 50% !important; overflow: hidden; flex: none; background: rgba(255, 255, 255, .08); }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-face img { width: 100% !important; height: 100% !important; object-fit: cover; object-position: top; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] :is(.season-prospect-name, .season-prospect-list-expanded .season-prospect-name) { height: auto !important; min-height: 42px; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-id { display: grid; gap: 1px; min-width: 0; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-id > b { color: #fff; font-weight: var(--gm-weight-bold); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: transparent !important; border: 0 !important; padding: 0 !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-id > small { color: #c9d5e0; font-size: 11px; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .ss-school { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .ss-school img { width: 20px; height: 20px; object-fit: contain; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .ss-your-rank { display: inline-flex; align-items: baseline; gap: 5px; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .ss-your-rank b { color: #fff; font-weight: var(--gm-weight-bold); }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .ss-rank-diff { font-size: 11px; font-weight: var(--gm-weight-bold); }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .ss-rank-diff.is-up { color: #86e0a2; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .ss-rank-diff.is-down { color: #ffb3b3; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .ss-scouted { display: grid; grid-template-columns: 80px auto; align-items: center; gap: 8px; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .ss-scouted > i { display: block; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .14); overflow: hidden; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .ss-scouted > i > b { display: block; height: 100%; background: #7cc0ff; border-radius: 3px; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .ss-scouted strong { color: #fff; font-size: 12px; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-range { grid-template-columns: minmax(120px, 1fr) !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] .season-prospect-range-number { display: none !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] thead th { border: 0 !important; outline: 0 !important; }
-html[data-glass="clear"] body .has-card-board [data-board-window="prospects"] thead th > button { background: transparent !important; border: 0 !important; box-shadow: none !important; color: #fff !important; font-weight: var(--gm-weight-bold) !important; padding: 0 !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) tbody td { vertical-align: middle !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-face { width: 38px !important; height: 38px !important; border-radius: 50% !important; overflow: hidden; flex: none; background: rgba(255, 255, 255, .08); }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-face img { width: 100% !important; height: 100% !important; object-fit: cover; object-position: top; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) :is(.season-prospect-name, .season-prospect-list-expanded .season-prospect-name) { height: auto !important; min-height: 42px; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-id { display: grid; gap: 1px; min-width: 0; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-id > b { color: #fff; font-weight: var(--gm-weight-bold); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: transparent !important; border: 0 !important; padding: 0 !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-id > small { color: #c9d5e0; font-size: 11px; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .ss-school { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .ss-school img { width: 20px; height: 20px; object-fit: contain; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .ss-your-rank { display: inline-flex; align-items: baseline; gap: 5px; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .ss-your-rank b { color: #fff; font-weight: var(--gm-weight-bold); }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .ss-rank-diff { font-size: 11px; font-weight: var(--gm-weight-bold); }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .ss-rank-diff.is-up { color: #86e0a2; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .ss-rank-diff.is-down { color: #ffb3b3; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .ss-scouted { display: grid; grid-template-columns: 80px auto; align-items: center; gap: 8px; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .ss-scouted > i { display: block; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .14); overflow: hidden; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .ss-scouted > i > b { display: block; height: 100%; background: #7cc0ff; border-radius: 3px; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .ss-scouted strong { color: #fff; font-size: 12px; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-range { grid-template-columns: minmax(120px, 1fr) !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) .season-prospect-range-number { display: none !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) thead th { border: 0 !important; outline: 0 !important; }
+html[data-glass="clear"] body .has-card-board :is([data-board-window="prospects"], [data-board-window="phase-draft-board"]) thead th > button { background: transparent !important; border: 0 !important; box-shadow: none !important; color: #fff !important; font-weight: var(--gm-weight-bold) !important; padding: 0 !important; }
 
 /* ---------- Trade room (round 14). "Add" (beside Add a team), "Back to results" and "Choose from …'s list" are plain
    text links, no boxes. */

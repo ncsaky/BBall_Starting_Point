@@ -211,22 +211,23 @@
         if (entry) entry.steps.push({type: "signed", date: event.date, text: `Signed with ${team(details.team_id || (event.team_ids || [])[0])}`});
       }
     }
-    // Your own trades are always a storyline, whether or not anything led up to them.
+    // Your own trades are always a storyline, whether or not anything led up to them, and so is every draft-night trade.
     for (const event of events) {
       const groups = event.kind === "trade" ? event.activity_groups || [] : [];
       const got = groups.find((group) => group.team === mine)?.subjects || [];
       const others = groups.filter((group) => group.team !== mine);
       const sent = others.flatMap((group) => group.subjects || []);
-      if (!mine || (!got.length && !sent.length) || !(event.team_ids || []).map(team).includes(mine)) continue;
+      const yours = Boolean(mine) && Boolean(got.length || sent.length) && (event.team_ids || []).map(team).includes(mine);
+      if (!yours && !(event.draft_night && groups.some((group) => (group.subjects || []).length))) continue;
       const partners = [...new Set((event.team_ids || []).map(team).filter((club) => club && club !== mine))];
       const words = (subjects) => {
         const names = subjects.map((subject) => (subject.kind === "pick" ? `a ${subject.season} ${Number(subject.round) === 1 ? "first" : "second"}` : subject.name)).filter(Boolean);
         return names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] || "nothing";
       };
-      const star = [...got, ...sent].filter((subject) => subject.kind === "player").sort((a, b) => Number(b.overall || 0) - Number(a.overall || 0))[0];
+      const star = groups.flatMap((group) => group.subjects || []).filter((subject) => subject.kind === "player").sort((a, b) => Number(b.overall || 0) - Number(a.overall || 0))[0];
       const key = `deal:${event.id || `${event.date}:${partners.join("-")}:${star?.id || ""}`}`;
-      threads.set(key, {key, kind: "deal", deal: true, name: `Trade with ${partners.join(" and ")}`, team: mine, face: star?.headshot_url || "",
-        steps: [{type: "traded", date: event.date, text: `Got ${words(got)} for ${words(sent)}`}]});
+      threads.set(key, {key, kind: "deal", deal: true, name: yours ? `Trade with ${partners.join(" and ")}` : `${partners.length > 2 ? `${partners.slice(0, -1).join(", ")} and ${partners.at(-1)}` : partners.join(" and ")} trade`, team: yours ? mine : partners[0], face: star?.headshot_url || "",
+        steps: [{type: "traded", date: event.date, text: yours ? `Got ${words(got)} for ${words(sent)}` : groups.filter((group) => (group.subjects || []).length).map((group) => `${group.team} gets ${words(group.subjects)}`).join("; ")}]});
     }
     // 2. Coaches: a firing, then the hire for the same job.
     for (const event of events) {

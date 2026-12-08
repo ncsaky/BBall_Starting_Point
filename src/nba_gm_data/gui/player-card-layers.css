@@ -144,3 +144,5 @@ html[data-glass="clear"] .pc4-legend-range .pc4-key.dot.is-prior::before { box-s
 .pc4 .pc4-group.is-closed > :not(h4.pc4-gh) { display: none !important; }
 .pc4 h4.pc4-gh:hover, .pc4 h4.pc4-gh:focus-visible { color: var(--gm-ink, #fff); }
 .pc4 h4.pc4-gh:focus-visible { outline: 2px solid var(--gm-accent, #7cc0ff); outline-offset: 1px; }
+/* A prospect's unscouted group: the header stays, the ratings are not there yet. */
+.pc4 .pc4-locked { margin: 0; padding: 10px 0; color: var(--gm-muted, #b6c2cf); font-size: var(--gm-text-sm, .85em); }
