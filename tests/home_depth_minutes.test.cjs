@@ -53,7 +53,7 @@ test('changes are waiting only when a slider really differs from what is saved',
 
 test('only the depth chart waits: its sliders do not save on release, and Set also moves the starters', () => {
   const blocks = read('app-dashboard-blocks.js');
-  assert.match(blocks, /closest\("\.season-depth-panel"\) && globalThis\.HomeDepth\?\.touched\) \{ globalThis\.HomeDepth\.touched\(\); return; \}/);
+  assert.match(blocks, /closest\("\.season-depth-panel, \[data-depth-mini\]"\) && globalThis\.HomeDepth\?\.touched\) \{ globalThis\.HomeDepth\.touched\(\); return; \}/);
   assert.match(blocks, /update_starters: options\.starters === true/);
   assert.match(read('home-depth.js'), /saveRotationMinutes\(\{quiet: true, light: true, starters: true\}\)/);
 });

@@ -933,7 +933,7 @@ function openStandingsModal() {
 function openStorylinesModal() {
   const stories = globalThis.HomeFront?.storiesPage?.();
   if (!stories) return;
-  state.modal = {kind: "storylines", title: "Storylines", subtitle: "", body: `<div class="modal-stories">${stories}</div>`, flyFrom: ".season-front-panel .front-stories"};
+  state.modal = {kind: "storylines", title: "Storylines", subtitle: "", body: `<div class="modal-stories">${stories}</div>`, flyFrom: ".season-home-stories-panel .front-stories"};
   renderModal();
   standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, state.modal.flyFrom);
 }
@@ -1844,12 +1844,12 @@ function wireRotationMinuteInputs(root = els.content) {
       autofillRotationDraft(rosterRows(state.data.dashboard || {}));
       // Home's depth chart moves only its own sliders while you drag: also rewriting the hidden full table restyled the
       // whole page at every step, about 45 ms (UI notes Dec 7). The others catch up when the slider is let go.
-      syncRotationInputs(input.closest(".season-depth-panel") || root);
+      syncRotationInputs(input.closest(".season-depth-panel, [data-depth-mini]") || root);
     });
     input.addEventListener("change", async () => {
       endDrag();
       // Home's depth chart waits for "Set minutes" (home-depth.js).
-      if (input.closest(".season-depth-panel") && globalThis.HomeDepth?.touched) { globalThis.HomeDepth.touched(); return; }
+      if (input.closest(".season-depth-panel, [data-depth-mini]") && globalThis.HomeDepth?.touched) { globalThis.HomeDepth.touched(); return; }
       try {
         await saveRotationMinutes({ quiet: true });
         normalizeMinutesDomOrder(input.closest(".season-minutes-table"));
@@ -1864,7 +1864,7 @@ function wireRotationMinuteInputs(root = els.content) {
   });
   root.querySelectorAll("[data-minute-reset-player]").forEach((button) => {
     button.addEventListener("click", () => {
-      if (button.closest(".season-depth-panel") && globalThis.HomeDepth?.release) globalThis.HomeDepth.release(button.dataset.minuteResetPlayer);
+      if (button.closest(".season-depth-panel, [data-depth-mini]") && globalThis.HomeDepth?.release) globalThis.HomeDepth.release(button.dataset.minuteResetPlayer);
       else resetRotationMinutes(button.dataset.minuteResetPlayer);
     });
   });

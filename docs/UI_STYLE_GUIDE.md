@@ -349,6 +349,31 @@ its sections share the page's width and height. The rules live in `gui/full-page
 - A phase that has its own room (the draft, the offseason checklist, free agency, the playoffs) takes Home's first
   tab while it is on, and Home opens there.
 
+## Home's six screens (2026-12-08)
+- Home is one sideways strip of **six screens, each exactly one page wide**: Today, Roster, Trades, League, Prospects,
+  Office (`card-pages.js` `homeLayout`; a screen is one `screen("name", ...)` column and its parts nest inside it).
+  Trades, the award races and Prospects are left out while they have nothing to show.
+- **The picker** (the pill row left of the date, `gui/home-desk.js`) names the screens; a click glides there and the
+  pressed one follows the scrolling. New screens get a one-word name there.
+- **Today is the essentials**: the last game's box score, the Rotation (minute sliders, who is out and for how long,
+  points / rebounds / assists), the standings, and the month under the last two. The Rotation's sliders are the depth
+  chart's own (same pending "Set minutes"), and its heading opens the Roster screen. In the offseason: payroll strip,
+  biggest deals, who can be extended, the rotation.
+- **Trades**: "Your assets" on the left (every player and pick by value, sortable, an **Add / On block** button per
+  row), the block, the wants and "On the market" on the right. A list longer than its room scrolls on click.
+- **Recommended** (a starred button at the right of the block's and the wants' headings): opens what a front office
+  in your place would publish, every row ticked, with its reason in plain words; "Use this block" / "Use these wants"
+  accepts it. The block comes from the same score computer teams use for theirs (`team_block_recommendation`); when
+  nobody qualifies it says so and offers nothing. Any future "do it for me" follows this pattern: show, then one click.
+- **League**: Storylines is a band across the top (filters on the heading's line, stories in columns), the three
+  award races full width below.
+- **Depth chart boxes**: Ratings is OVR / OFF / DEF together; Roles is its own box. With two or more boxes ticked, a
+  starter tile turns into a small sheet: face beside the name, then one labelled row per box. One box keeps the big face.
+- **The sidebar's Tools list** holds things that open a pop-up from anywhere (Find a player, Trade Finder, Trade
+  Builder, Trade Market, Payroll, Seasons ahead, Draft picks, League leaders). Information goes on Home; a new tool
+  goes in this list, not on a page. Trade tools stay listed, switched off, while trading is closed.
+- Home's own style sheet is `gui/home-pass.css` (loads after `card-pages.css`).
+
 ## The trade room's steps (user, 2026-11-26)
 - A deal is three steps, each its own page: 1 Pick assets (only the lists, both teams side by side), 2 The deal
   (each side's box takes the height: room for a dozen assets and more without scrolling; the salary check; the other

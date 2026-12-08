@@ -680,8 +680,7 @@
       if (!result || monthOf(app()) !== month) return;
       calendar.key = key;
       calendar.games = result.games || [];
-      const front = document.querySelector(".season-front-panel");
-      if (front && !app()?.simulationRunning) front.innerHTML = markup();
+      if (!app()?.simulationRunning) repaint();
     }).catch(() => { calendar.key = key; }).finally(() => { calendar.asking = false; });
   }
   // Smooth while simming: the page is redrawn each day, so each change is animated from how it looked before: the
@@ -776,20 +775,47 @@
     const league = table(st);
     // The standings are this column all season. There is no "Coming up" list (user, 2026-12-07): the calendar
     // already shows the games ahead.
+    // Today is the essentials (user, 2026-12-08): the last game, a small rotation (minutes, injuries, season
+    // stats), the table and the month. Storylines have their own column beside the award races (storiesPanel).
     const summer = offseason(st);
     const cols = (!summer
-      ? [boxScore(st, mine), stories(st, mine), standings(league, mine)]
-      : [stories(st, mine), moves(st), eligible(st)]).filter(Boolean);
-    return `<div class="front${summer ? " is-summer" : ""}">
+      ? [boxScore(st, mine), rotation(st), standings(league, mine)]
+      : [moves(st), eligible(st), rotation(st)]).filter(Boolean);
+    return `<div class="front is-today${summer ? " is-summer" : ""}">
       ${hero(st, league, mine)}
       <div class="front-cols" data-front-cols="${cols.length}">${cols.map((col) => `<div class="front-col">${col}</div>`).join("")}${summer ? "" : `<div class="front-col front-col-cal">${miniCalendar(st, mine)}</div>`}</div>
     </div>`;
+  }
+  // Your rotation, small (home-depth.js draws it: the sliders are the depth chart's).
+  function rotation(st) {
+    const rows = call("rosterRows", st?.data?.dashboard || {}) || [];
+    const yours = call("teamLabel", st?.data?.dashboard?.team || call("userTeam")) === call("userTeam");
+    return globalThis.HomeDepth?.mini?.(rows, !st?.simulationRunning && yours) || "";
+  }
+  // Storylines as their own column of Home's strip.
+  function storiesPanel() {
+    const st = app();
+    if (!st?.home?.save) return "";
+    const mine = abbrevOf(st.home.save.user_team?.abbrev || call("userTeam") || "");
+    return `<div class="front is-solo">${stories(st, mine)}</div>`;
+  }
+  // Draw Today and the storylines column again (an answer arrived: the box score, the ratings, the month, the market).
+  function repaint() {
+    if (typeof document === "undefined") return;
+    const front = document.querySelector(".season-front-panel");
+    if (front) {
+      front.innerHTML = markup();
+      const mini = front.querySelector("[data-depth-mini]");
+      if (mini) call("wireRotationMinuteInputs", mini);
+    }
+    const side = document.querySelector(".season-home-stories-panel");
+    if (side) side.innerHTML = storiesPanel();
   }
 
   // The market is its own request: ask once a game day, when the front page is on screen, and fill its list in.
   function refreshMarket() {
     const st = app();
-    const page = typeof document !== "undefined" ? document.querySelector(".season-front-panel .front") : null;
+    const page = typeof document !== "undefined" ? document.querySelector(".season-front-panel .front, .season-home-stories-panel .front") : null;
     if (!st?.home?.save || !page) return;
     const day = `${st.currentSave || ""}|${st.home.save.current_date || ""}`;
     // Asked once a day, and again if the answer has since been thrown away: a sim empties the loaded rooms after the
@@ -801,14 +827,12 @@
       const now = app();
       if (!result || !now?.data || `${now.currentSave || ""}|${now.home?.save?.current_date || ""}` !== day) return;
       now.data.homeStories = result;
-      const front = document.querySelector(".season-front-panel");
-      if (front) front.innerHTML = markup();
+      repaint();
       paintStories();
     }).catch(() => {});
     Promise.resolve(call("loadTradeMarket", true)).then(() => {
       // The market's rows are steps of the storylines too.
-      const front = document.querySelector(".season-front-panel");
-      if (front && app()?.data?.tradeMarket) front.innerHTML = markup();
+      if (app()?.data?.tradeMarket) repaint();
     }).catch(() => { marketDay = ""; }).finally(() => { marketAsking = false; });
   }
 
@@ -823,8 +847,7 @@
     Promise.resolve(call("action", "box_score", {...call("savePayload"), game_id: id})).then((result) => {
       if (gameKey(app()) !== key || !result) return;
       box.data = result;
-      const front = document.querySelector(".season-front-panel");
-      if (front) front.innerHTML = markup();
+      repaint();
     }).catch(() => { box.key = ""; box.seen = null; }).finally(() => { box.asking = false; });
   }
 
@@ -839,8 +862,7 @@
       if (!result?.rows || app()?.currentSave !== st.currentSave) return;
       ratings.key = key;
       ratings.map = new Map(result.rows.map((row) => [String(row.id), (row.display_ratings || row.ratings || {}).overall]));
-      const front = document.querySelector(".season-front-panel");
-      if (front) front.innerHTML = markup();
+      repaint();
     }).catch(() => { ratings.key = key; }).finally(() => { ratings.asking = false; });
   }
 
@@ -873,7 +895,7 @@
       const homeFilter = hit("data-front-filter");
       if (homeFilter) {
         homeStories.filter = homeFilter.dataset.frontFilter;
-        const st = app(), section = document.querySelector(".season-front-panel .front-stories");
+        const st = app(), section = homeFilter.closest(".front-stories");
         if (st?.home?.save && section) section.outerHTML = stories(st, abbrevOf(st.home.save.user_team?.abbrev || call("userTeam") || ""));
         return;
       }
@@ -901,6 +923,8 @@
       if (open) { call("openBoxScore", open.dataset.frontBox, {flyFrom: ".season-front-panel .front-box"}); return; }
       const player = hit("data-front-player");
       if (player) { call("dashboardPlayerCard", player.dataset.frontPlayer); return; }
+      const jump = hit("data-home-jump");
+      if (jump) { globalThis.HomeDesk?.jump?.(jump.dataset.homeJump); return; }
       const go = hit("data-front-go");
       // A link inside the Storylines pop-up leaves it first.
       if ((go || player) && event.target.closest?.("#modalRoot .modal-stories") && go?.dataset.frontGo !== "storylines") { const st = app(); if (st?.modal) st.modal.leaving = true; call("closeModal"); }
@@ -914,5 +938,5 @@
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
 
-  if (typeof window !== "undefined") window.HomeFront = Object.freeze({markup, table, surprises, storylines, moves, storiesPage, board, box, boxScore, standout, liveGame});
+  if (typeof window !== "undefined") window.HomeFront = Object.freeze({markup, storiesPanel, repaint, table, surprises, storylines, moves, storiesPage, board, box, boxScore, standout, liveGame});
 })();

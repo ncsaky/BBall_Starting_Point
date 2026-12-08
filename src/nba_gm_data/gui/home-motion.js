@@ -76,7 +76,7 @@
       memory.box = {sig, node: section, copy};
     }
     for (const spec of LISTS) {
-      const list = front.querySelector(spec.list);
+      const list = listOf(spec);
       if (!spec.ready()) continue;
       const rows = list ? [...list.querySelectorAll(spec.row)].map((el) => ({el, key: spec.key(el), mark: spec.mark(el)})) : [];
       const tops = new Map(rows.map((row) => [row.key, row.el.offsetTop - list.offsetTop]));
@@ -123,7 +123,7 @@
   }
 
   function paintList(front, fx, at, playing) {
-    const list = front.querySelector(fx.spec.list);
+    const list = listOf(fx.spec);
     if (!list) return [];
     const fresh = new Set(fx.fresh);
     const made = [];
@@ -160,7 +160,9 @@
   // ---- The drift. A redraw replaces the lists, so each one's place is kept here and put back.
   const feeds = {};
   const feed = (name) => (feeds[name] ||= {pos: 0, until: 0, back: null, node: null});
-  const listOf = (spec) => document.querySelector(`.season-front-panel ${spec.list}`);
+  // Storylines sit in their own column of Home's strip now (2026-12-08): a list is looked for in both panels.
+  const PANELS = ":is(.season-front-panel, .season-home-stories-panel)";
+  function listOf(spec) { return document.querySelector(`${PANELS} ${spec.list}`); }
   function toTop(spec, now) {
     const s = feed(spec.name);
     Object.assign(s, {back: {from: s.pos, start: now}, atEnd: false, until: now + GLOW});
@@ -227,7 +229,7 @@
 
   // Our own additions (the old box score on its way out, the glow) are not a redraw.
   const ours = (node) => node.nodeType === 1 && (node.classList.contains("front-box-ghost") || node.classList.contains("front-flash"));
-  const redraws = (record) => record.target.closest?.(".season-front-panel") || [...record.addedNodes].some((node) => node.nodeType === 1 && (node.matches?.(".season-front-panel") || node.querySelector?.(".season-front-panel")));
+  const redraws = (record) => record.target.closest?.(PANELS) || [...record.addedNodes].some((node) => node.nodeType === 1 && (node.matches?.(PANELS) || node.querySelector?.(PANELS)));
   const watch = new MutationObserver((records) => {
     // Called before the browser paints, so the new page is never shown for a frame ahead of its entrance.
     const real = records.filter((record) => ![...record.addedNodes, ...record.removedNodes].every(ours));

@@ -156,22 +156,41 @@
   // screen. share: a column's width in screens; the strip is as wide as the columns add up to. Where you leave it is
   // kept through redraws and sims.
   const AWARD_SIZE = [396, 400];   // the leader and the next three in the voting
+  const STORY_BAND = 258;          // the storylines band over the award races: its heading and one row of stories
   function homeLayout(ctx) {
     // Home is one page that scrolls sideways (user, 2026-12-07): the front page, your team's depth chart, your staff,
     // your trade block with what teams want, and the upcoming prospects. The block and the prospects are the same
     // cards as on Front Office (a card can sit on more than one page).
+    // Regrouped 2026-12-08 (user: things "should be next to different items"). A screen is one subject, and `screen`
+    // names where each one starts, for the picker in Home's header (home-desk.js):
+    //   Today      the last game, a small rotation, the table and the month
+    //   Team       the depth chart
+    //   Trades     your assets by value, your block and what you want
+    //   League     storylines beside the award races
+    //   Prospects  the board
+    //   Office     your staff beside your job and the league's general managers
     const has = (id) => !ctx?.available || ctx.available(id);
+    // Every screen is one column a screen wide (the strip's gaps fall between screens, layoutPage), so a screen's
+    // parts sit side by side inside it.
+    const screen = (name, ...items) => colOf({share: 1, screen: name}, ...items);
+    const side = (part, ...items) => colOf({share: part}, ...items);
     const columns = [
-      colOf({share: 1}, card("front", {bare: true, fill: true})),
-      colOf({share: 1}, card("depth", {bare: true, fill: true})),
-      colOf({share: .5}, card("home-staff", {bare: true, fill: true})),
+      screen("today", card("front", {bare: true, fill: true})),
+      screen("team", card("depth", {bare: true, fill: true})),
     ];
-    if (has("team-block")) columns.push(colOf({share: .62}, "team-block", card("team-wants", {fill: true})));
-    if (has("prospects")) columns.push(colOf({share: 1}, card("prospects", {expanded: true, fill: true})));  // a full screen: the board has the outlook columns
-    // Last on the strip (user, 2026-12-08): the award races and your job with the league's general managers. Their
-    // League tabs are gone.
-    if (has("award-mvp")) columns.push(colOf({share: 1}, rowOf({fill: true}, ...["mvp", "dpoy", "roty"].map((id) => card(`award-${id}`, {fill: true, natural: "fit", size: AWARD_SIZE})))));
-    if (has("executives")) columns.push(colOf({share: 1}, card("executives", {bare: true, fill: true})));
+    if (has("team-block")) columns.push(screen("trades", rowOf({fill: true},
+      side(.42, card("home-assets", {bare: true, fill: true})),
+      side(.58, card("team-block", {title: "Trade block"}), card("team-wants", {title: "Wants"}),
+        // Who the other teams are shopping, under what you are shopping and looking for (it had no page since the
+        // Trades page went).
+        card("league-block", {fill: true, title: "On the market"})))));
+    // The award races need the screen's whole width to be read, so the storylines run across the top as a band.
+    const awards = has("award-mvp") ? [rowOf({fill: true}, ...["mvp", "dpoy", "roty"].map((id) => card(`award-${id}`, {fill: true, natural: "fit", size: AWARD_SIZE})))] : [];
+    columns.push(screen("league", card("home-stories", awards.length ? {bare: true, basis: STORY_BAND} : {bare: true, fill: true}), ...awards));
+    if (has("prospects")) columns.push(screen("prospects", card("prospects", {expanded: true, fill: true})));  // a full screen: the board has the outlook columns
+    columns.push(screen("office", rowOf({fill: true},
+      side(.5, card("home-staff", {bare: true, fill: true})),
+      ...(has("executives") ? [side(.5, card("executives", {bare: true, fill: true}))] : []))));
     return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(...columns)};
   }
 
@@ -199,7 +218,7 @@
   // "opponent", "standings", "minutes", "roster", "stats" and "contracts" are on no page now (Home's depth chart took
   // the last four's place), nor "week" (the month on Today took its place); listed here so they wait out of sight instead of
   // floating over one.
-  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "minutes", "roster", "stats", "contracts", "payroll", "league-block", "team-block", "team-wants", "phase-cutdown-decision", "award-mvp", "award-dpoy", "award-roty", "executives", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
+  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "home-stories", "home-assets", "minutes", "roster", "stats", "contracts", "payroll", "league-block", "team-block", "team-wants", "phase-cutdown-decision", "award-mvp", "award-dpoy", "award-roty", "executives", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
   for (const page of PAGES) if (page.layout) layoutIds(page.layout({available: () => false}), []).forEach(id => PAGE_CARD_IDS.add(id));
 
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -276,7 +295,39 @@
     progressEl.innerHTML = `<aside class="progress-rail"></aside>`;
     club.after(progressEl);
     progressEl.after(nav);
-    if (finder) nav.after(finder);
+    // Tools (user, 2026-12-08: with the pages' displays moved to Home, the sidebar holds tools): each opens a pop-up
+    // from any page. The trade tools were buttons over the trade block; the rest were buttons spread over Home.
+    const tools = document.createElement("section");
+    tools.className = "pages-tools";
+    tools.setAttribute("aria-label", "Tools");
+    const toolIcon = (paths) => `<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+    const TOOLS = [
+      ['data-pages-trade="finder"', `<circle cx="8" cy="8" r="5.6"/><circle cx="8" cy="8" r="1.7"/><path d="M8 1v2.2M8 12.8V15M1 8h2.2M12.8 8H15"/>`, "Trade Finder"],
+      ['data-pages-trade="builder"', `<path d="M3 5.4h9.6M10 2.8l2.6 2.6L10 8M13 10.6H3.4M6 8l-2.6 2.6L6 13.2"/>`, "Trade Builder"],
+      ['data-pages-trade="market"', `<path d="M2.4 8.4V2.8h5.4l6 6-5.4 5.4Z"/><circle cx="5.4" cy="5.8" r=".9"/>`, "Trade Market"],
+      ['data-pages-tool="payroll"', `<path d="M3 13.2V8.4M6.4 13.2V3.6M9.8 13.2V9.8M13.2 13.2V6"/>`, "Payroll"],
+      ['data-pages-tool="ahead"', `<path d="M1.8 12.6 5.6 8l2.8 2.4 5.6-6.6M10.6 3.6H14V7"/>`, "Seasons ahead"],
+      ['data-pages-tool="picks"', `<rect x="2.2" y="2.6" width="11.6" height="10.8" rx="1.6"/><path d="M5 6h6M5 8.6h6M5 11.2h3.4"/>`, "Draft picks"],
+      ['data-pages-tool="leaders"', `<path d="M2.4 13.4V9.6H6v3.8M6 13.4V5.4h4v8M10 13.4V7.8h3.6v5.6M1.6 13.4h12.8"/>`, "League leaders"],
+    ];
+    tools.innerHTML = `<h3>Tools</h3>${TOOLS.map(([attr, icon, label]) => `<button type="button" class="pages-tool" ${attr}>${toolIcon(icon)}<span>${label}</span></button>`).join("")}`;
+    nav.after(tools);
+    if (finder) tools.querySelector("h3").after(finder);
+    // The trade tools stay in their places while trading is closed, dimmed, so the list never jumps.
+    const syncTools = () => tools.querySelectorAll("[data-pages-trade]").forEach((button) => {
+      const open = tradingNow();
+      button.disabled = !open;
+      button.title = open ? "" : "Trading is closed";
+    });
+    const runTool = (id) => {
+      const fail = (error) => { if (typeof showToast === "function") showToast(error?.message || String(error), true); };
+      try {
+        if (id === "payroll") globalThis.HomeDepth?.openPayroll?.();
+        else if (id === "ahead") globalThis.HomeDepth?.openAhead?.();
+        else if (id === "picks") Promise.resolve(globalThis.openDraftPicksModal?.()).catch(fail);
+        else if (id === "leaders" && typeof openLeagueLeadersModal === "function") Promise.resolve(openLeagueLeadersModal()).catch(fail);
+      } catch (error) { fail(error); }
+    };
     // Season slideshows are reachable at any time from the sidebar, above Settings (they were in Settings).
     const slideshowsButton = document.createElement("button");
     slideshowsButton.type = "button";
@@ -365,7 +416,7 @@
     const share = (el, item, full) => {
       if (!full) return;
       if (item.basis) el.style.flex = `0 0 ${item.basis}px`;
-      else if (item.share) { el.style.flex = `${item.share} 1 0`; el.dataset.share = String(item.share); }
+      else if (item.share) { el.style.flex = `${item.share} 1 0`; el.dataset.share = String(item.share); if (item.screen) el.dataset.homeScreen = item.screen; }
       else if (item.fill) el.classList.add("is-fill");
     };
 
@@ -389,13 +440,15 @@
           head.innerHTML = `<span class="pages-slot-name">${item.link
             ? `<button type="button" class="pages-slot-link" data-pages-go="${esc(item.link)}">${title}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`
             : `<h2>${title}</h2>`}${info}</span>`;
-          // The trade tools, over your trade block while trading is open (they were on the Trades page).
-          if (item.id === "team-block" && page.id === "home" && tradingNow()) {
-            const tools = document.createElement("span");
-            tools.className = "pages-trade-tools";
-            tools.innerHTML = [["finder", "Trade Finder"], ["builder", "Trade Builder"], ["market", "Trade Market"]]
-              .map(([id, label]) => `<button type="button" class="pages-draft-picks" data-pages-trade="${id}">${label}</button>`).join("");
-            head.append(tools);
+          // "Recommended" (user, 2026-12-08): the block and the wants a front office in your place would publish,
+          // shown first and accepted in one click (home-desk.js). The trade tools that sat here are in the sidebar.
+          if ((item.id === "team-block" || item.id === "team-wants") && page.id === "home") {
+            const recommend = document.createElement("button");
+            recommend.type = "button";
+            recommend.className = "pages-draft-picks pages-recommend";
+            recommend.dataset.homeRecommend = item.id === "team-block" ? "block" : "wants";
+            recommend.textContent = "Recommended";
+            head.append(recommend);
           }
           // The league's stat leaders, beside the last award race (the button was on League > Awards).
           if (item.id === "award-roty" && typeof openLeagueLeadersModal === "function") {
@@ -594,15 +647,18 @@
       height = Math.max(200, height);
       const {fits, roomy} = stage.pagesFull;
       // A strip page: as wide as its columns' shares add up to (in screens), only the columns that have a section.
-      const strip = stage.pagesFull.strip ? [...stage.querySelectorAll(":scope > .pages-row > [data-share]")]
-        .filter((column) => column.querySelector(".pages-slot")).reduce((sum, column) => sum + Number(column.dataset.share), 0) || 1 : 1;
+      const stripColumns = stage.pagesFull.strip ? [...stage.querySelectorAll(":scope > .pages-row > [data-share]")].filter((column) => column.querySelector(".pages-slot")) : [];
+      const strip = stripColumns.reduce((sum, column) => sum + Number(column.dataset.share), 0) || 1;
+      // The gaps between a strip's columns are added on top, so a column of share 1 is exactly a screen wide and the
+      // next one starts just past the edge (it used to peek in, or leave a blank edge, by a share of the gaps).
+      const stripGaps = stripColumns.length > 1 ? (stripColumns.length - 1) * (parseFloat(getComputedStyle(stripColumns[0].parentElement).columnGap) || 0) : 0;
       const small = Math.min(width / fits[0], height / fits[1]);
       const large = Math.min(width / roomy[0], height / roomy[1]);
       const scale = Math.max(MIN_SCALE, Math.min(FULL_MAX_SCALE, small < 1 ? small : large > 1 ? large : 1));
       // A strip page: as many screens wide as it has panels; the holder scrolls sideways and keeps its place.
       const stripId = stage.closest("[data-pages-page]")?.dataset.pagesPage;
       holder.classList.toggle("is-strip", strip > 1);
-      stage.style.width = `${Math.floor(width * strip / scale)}px`;
+      stage.style.width = `${Math.floor(width * strip / scale) + stripGaps}px`;
       stage.style.height = `${Math.floor(height / scale)}px`;
       stage.style.transform = scale === 1 ? "none" : `scale(${scale})`;
       holder.style.width = `${width}px`;
@@ -862,6 +918,8 @@
     const tabKey = (group) => `${saveKey}:${group}`;
     function renderNav() {
       syncSlideshowsButton();
+      syncTools();
+      globalThis.HomeDesk?.sync?.();   // Home's screen picker shows on Home only
       const shown = groupOf(PAGES.find(page => page.id === shownPageId()));
       nav.innerHTML = GROUPS.map(([group, label]) => {
         const items = groupPages(group);
@@ -1093,6 +1151,8 @@
         Promise.resolve(openLeagueLeadersModal()).catch(error => typeof showToast === "function" && showToast(error.message || String(error), true));
         return;
       }
+      const tool = event.target.closest("[data-pages-tool]");
+      if (tool) { runTool(tool.dataset.pagesTool); return; }
       const trade = event.target.closest("[data-pages-trade]");
       if (trade && !trade.disabled) {
         const action = trade.dataset.pagesTrade;

@@ -16,7 +16,7 @@
 (() => {
   "use strict";
 
-  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"], ["outlook", "Outlook"], ["moves", "Roster moves"]];
+  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["roles", "Roles"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"], ["outlook", "Outlook"], ["moves", "Roster moves"]];
   const GROUPS = [["Guards", ["PG", "SG", "G"]], ["Wings", ["SF", "GF", "F", "SG-SF", "G-F"]], ["Bigs", ["PF", "C", "FC", "F-C"]]];
   const SLOTS = ["PG", "SG", "SF", "PF", "C"];
   const esc = (value) => escapeHtml(value ?? "");
@@ -44,7 +44,16 @@
     return Math.max(0, GROUPS.findIndex(([, list]) => list.includes(first)));
   };
 
-  const ratingsLine = (row) => `${seasonMinuteOverall(row)}${seasonMinuteRoleLine(row)}`;
+  // Ratings are the overall with offense and defense beside it; roles are a line of their own (user, 2026-12-08).
+  // The overall keeps the rating colours; offense and defense are plain bold (style guide), each with any injury drop.
+  function ratingsLine(row) {
+    const part = (label, key) => {
+      const value = Number(rating(row, key));
+      return `<span class="depth-rate"><small>${label}</small>${Number.isFinite(value) && value > 0 ? `<b>${value.toFixed(0)}</b>` : `<b>—</b>`}</span>`;
+    };
+    return `<span class="depth-rate is-overall"><small>OVR</small>${seasonMinuteOverall(row) || "<b>—</b>"}</span>${part("OFF", "offense")}${part("DEF", "defense")}`;
+  }
+  const rolesLine = (row) => seasonMinuteRoleLine(row) || `<small>—</small>`;
   // Minutes are set here with the same sliders as the full table (user, 2026-12-07: the depth chart is to replace it):
   // app-dashboard-blocks.js wires every [data-minute-player] on the page and keeps their values in step.
   // UI notes Dec 7 (9th batch): with each slider, his fatigue meter and the blue zZ that rests him (as in the full table).
@@ -191,14 +200,17 @@
     standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, state.modal.flyFrom);
   }
 
+  // Each line carries its name: with two or more ticked the cell reads as labelled rows (home-pass.css).
   function lines(row, seasons, editable) {
-    return `<span class="depth-line" data-depth-show="minutes">${minutesLine(row, editable)}</span>`
-      + `<span class="depth-line" data-depth-show="ratings">${ratingsLine(row)}</span>`
-      + `<span class="depth-line" data-depth-show="contracts">${contractLine(row, seasons)}</span>`
-      + `<span class="depth-line" data-depth-show="stats">${statsLine(row)}</span>`
-      + `<span class="depth-line" data-depth-show="morale">${moraleLine(row)}</span>`
-      + `<span class="depth-line" data-depth-show="outlook">${outlookLine(row)}</span>`
-      + (movesOpen() ? `<span class="depth-line" data-depth-show="moves">${moveLine(row)}</span>` : "");
+    const line = (id, label, body) => `<span class="depth-line" data-depth-show="${id}" data-depth-label="${label}">${body}</span>`;
+    return line("minutes", "Minutes", minutesLine(row, editable))
+      + line("ratings", "Ratings", ratingsLine(row))
+      + line("roles", "Roles", rolesLine(row))
+      + line("contracts", "Contract", contractLine(row, seasons))
+      + line("stats", "Stats", statsLine(row))
+      + line("morale", "Morale", moraleLine(row))
+      + line("outlook", "Outlook", outlookLine(row))
+      + (movesOpen() ? line("moves", "Roster", moveLine(row)) : "");
   }
   const name = (row) => `<span class="depth-name">${esc(row.name || "Unknown")}${playerInjuryStatusMarkup(row)}</span>`;
 
@@ -303,6 +315,48 @@
       </div>
       ${movesBar()}
     </div>`;
+  }
+
+  // ---- Today's small rotation (user, 2026-12-08: "a smaller version of just assigning minutes and seeing injuries",
+  // with some stats). The same sliders as the chart, so a change here waits for "Set minutes" too; the injured sit at
+  // the bottom with what is wrong and how long.
+  function mini(rows, editable = false) {
+    if (!rows?.length) return "";
+    const slidable = editable && !plan();
+    const order = [...rows].sort((a, b) => Number(isPlayerInjured(b.health) ? 0 : 1) - Number(isPlayerInjured(a.health) ? 0 : 1)
+      || orderMinutes(b) - orderMinutes(a) || Number(rating(b, "overall") || 0) - Number(rating(a, "overall") || 0));
+    const stat = (row, key) => Number(row.games) > 0 ? one(row[key]) : "—";
+    const body = order.map((row) => {
+      const hurt = isPlayerInjured(row.health);
+      const games = hurt ? injuryGamesRemaining(row) : 0;
+      const injury = hurt ? String(row.health?.diagnosis || row.health?.body_part || "Injured") : "";
+      const note = hurt ? `${injury.charAt(0).toUpperCase() + injury.slice(1)}: ${games ? `about ${games} game${games === 1 ? "" : "s"}` : "day to day"}` : "";
+      const min = hurt ? `<b class="depth-out" title="${escapeAttr(note)}">Out</b>`
+        : playerIsResting(row) ? `<b class="depth-out is-rest">Rest</b>` : minutesSlider(row, slidable);
+      return `<div class="front-rot-row${hurt ? " is-out" : ""}${row.is_starting_five && !hurt ? " is-starter" : ""}" role="row" data-rot-id="${escapeAttr(row.id)}">
+        <button type="button" class="front-rot-name" data-dashboard-player-card="${escapeAttr(row.id)}"${note ? ` title="${escapeAttr(note)}"` : ""}>${name(row)}</button>
+        <span class="front-rot-pos">${esc(String(row.position || "").split(/[^A-Za-z]+/)[0] || "")}</span>
+        <span class="front-rot-min">${min}</span>
+        <span>${stat(row, "points_per_game")}</span><span>${stat(row, "rebounds_per_game")}</span><span>${stat(row, "assists_per_game")}</span></div>`;
+    }).join("");
+    return `<section class="front-block front-rot" data-depth-mini><h2><button type="button" data-home-jump="depth">Rotation</button>
+        <span class="depth-pending front-rot-pending"${pending() ? "" : " hidden"}><button type="button" data-depth-minutes="discard">Discard</button><button type="button" data-depth-minutes="save">Set minutes</button></span></h2>
+      <div class="front-rot-cols" role="row"><span>Player</span><span>Pos</span><span>Min</span><span>PTS</span><span>REB</span><span>AST</span></div>
+      <div class="front-rot-rows">${body}</div></section>`;
+  }
+  // Redraw it in place (after minutes are set or discarded, and each sim day).
+  function refreshMini() {
+    if (typeof document === "undefined") return;
+    const section = document.querySelector(".season-front-panel [data-depth-mini]");
+    const rows = rosterNow();
+    if (!section || !rows.length) return;
+    const editable = !state.simulationRunning && mine();
+    const top = section.querySelector(".front-rot-rows")?.scrollTop || 0;
+    section.outerHTML = mini(rows, editable);
+    const next = document.querySelector(".season-front-panel [data-depth-mini]");
+    if (!next) return;
+    next.querySelector(".front-rot-rows").scrollTop = top;
+    if (typeof wireRotationMinuteInputs === "function") wireRotationMinuteInputs(next);
   }
 
   const still = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -469,6 +523,7 @@
     // A new starting five also belongs on the other pages: they are drawn again when you leave this one.
     if (five() !== before) state.depthStartersMoved = true;
     syncPending();
+    refreshMini();
     return true;
   }
   let asking = null;
@@ -617,6 +672,7 @@
     panel.innerHTML = markup(rows, editable);
     if (typeof wireRotationMinuteInputs === "function") wireRotationMinuteInputs(panel);
     wire(panel.parentElement || document);
+    refreshMini();
     glide(panel, before);
     for (const node of panel.querySelectorAll("[data-depth-id]")) {
       const was = before.get(node.dataset.depthId);
@@ -632,5 +688,5 @@
     }
   }
 
-  globalThis.HomeDepth = Object.freeze({markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, wire});
+  globalThis.HomeDepth = Object.freeze({markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini});
 })();

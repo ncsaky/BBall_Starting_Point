@@ -39,7 +39,10 @@ function loadOpenedAssetsCard(target,id) {
   const currentDashboard=state.data.dashboard;
   const focusedId=document.activeElement?.closest('[data-board-window]')?.dataset.boardWindow;
   const refresh=()=>{
-    if(state.view!=='dashboard'||state.data.dashboard!==currentDashboard||!target.isConnected)return;
+    if(state.view!=='dashboard'||state.data.dashboard!==currentDashboard)return;
+    // The page was redrawn while the read was out (the old root is gone): redraw with what arrived, or the cards
+    // sat on "Loading…" until something else redrew them.
+    if(!target.isConnected){refreshAssetsSurface();return;}
     refreshAssetsSurface(target);
     if(focusedId&&!state.modal) {
       const frame=target.querySelector(`[data-board-window="${focusedId}"]`);
@@ -499,6 +502,7 @@ function refreshAssetsSurface(target = null) {
     if(tableScroll) tableScroll.scrollTop=scroll;
     wireAssetsCards(card.parentElement,rows,seasons);
   }
+  globalThis.HomeDesk?.refreshAssets?.();   // Home's "Your assets" list reads the same payload
 }
 // A group is one screenful: six rows in a board window; on a page it fills the height (user, 2026-11-26: the top
 // sixteen, and each team's whole list up to sixteen).

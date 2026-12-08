@@ -62,10 +62,10 @@ test('pages are the default layout and the choice is remembered', () => {
   assert.equal(html.dataset.layout, 'board');
 });
 
-test('the pages stylesheet loads last and the module right after the board', () => {
+test('the pages stylesheet loads last (with Home\'s own sheet after it) and the module right after the board', () => {
   const html = read('index.html');
   const sheets = [...html.matchAll(/href="\/([^"?]+\.css)/g)].map((match) => match[1]);
-  assert.equal(sheets.at(-1), 'card-pages.css');
+  assert.deepEqual(sheets.slice(-2), ['card-pages.css', 'home-pass.css']);
   const scripts = [...html.matchAll(/src="\/([^"?]+\.js)/g)].map((match) => match[1]);
   assert.equal(scripts.indexOf('card-pages.js'), scripts.indexOf('card-board.js') + 1);
 });
@@ -304,12 +304,16 @@ test('Home in season: Today is the front page; your players are on the depth cha
   const {pages} = load();
   const layout = pages.PAGES.find((page) => page.id === 'home').layout({available: () => true});
   assert.ok(layout.full, 'laid out at real sizes, not scaled as one picture');
-  // Home scrolls sideways: the front page, your team's depth chart, your staff, the trade block with what teams want,
-  // and the upcoming prospects (user, 2026-12-07). The block and the prospects only when they are on offer.
+  // Home scrolls sideways, one screen at a time (2026-12-08): Today, Roster (the depth chart), Trades (your assets
+  // beside the block, the wants and what is on the market), League (storylines over the award races), Prospects and
+  // Office (staff beside your job). Trades, the award races and the prospects only when they are on offer.
   assert.ok(layout.full.strip, 'Home is a sideways strip');
-  assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'depth', 'home-staff', 'team-block', 'team-wants', 'prospects', 'award-mvp', 'award-dpoy', 'award-roty', 'executives']);
+  assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'depth', 'home-assets', 'team-block', 'team-wants', 'league-block', 'home-stories', 'award-mvp', 'award-dpoy', 'award-roty', 'prospects', 'home-staff', 'executives']);
+  assert.deepEqual(Array.from(layout.items, (column) => column.screen), ['today', 'team', 'trades', 'league', 'prospects', 'office'], 'each screen is one column of the strip, named for the picker beside the date');
+  assert.ok(layout.items.every((column) => column.share === 1), 'every screen is exactly one page wide');
   const bare = pages.PAGES.find((page) => page.id === 'home').layout({available: () => false});
-  assert.deepEqual(cardsOf(bare).map((card) => card.id), ['front', 'depth', 'home-staff']);
+  assert.deepEqual(cardsOf(bare).map((card) => card.id), ['front', 'depth', 'home-stories', 'home-staff']);
+  assert.deepEqual(Array.from(bare.items, (column) => column.screen), ['today', 'team', 'league', 'office']);
   assert.match(read('card-board.js'), /\["front", "\.season-front-panel", "Today"\]/);
   assert.match(require('./app_source.cjs')(), /season-front-panel">\$\{globalThis\.CardPages\?\.enabled\?\.\(\) \? globalThis\.HomeFront\?\.markup/);
 });

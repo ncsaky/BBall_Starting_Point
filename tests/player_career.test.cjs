@@ -167,7 +167,7 @@ test('the Storylines page lists every storyline, filters them, and shows the cho
 test('Storylines have no page: the heading and a storyline on Home open them in a pop-up', () => {
   assert.doesNotMatch(read('card-pages.js'), /\{id: "storylines"/);
   assert.match(read('card-pages.js'), /new Set\(\["opponent", "standings", "week", "storylines",/);
-  assert.match(require('./app_source.cjs')(), /function openStorylinesModal\(\) \{[\s\S]*?kind: "storylines"[\s\S]*?flyFrom: "\.season-front-panel \.front-stories"/);
+  assert.match(require('./app_source.cjs')(), /function openStorylinesModal\(\) \{[\s\S]*?kind: "storylines"[\s\S]*?flyFrom: "\.season-home-stories-panel \.front-stories"/);
   const source = read('home-front.js');
   assert.match(source, /const action = `data-front-story="\$\{esc\(entry\.key\)\}" data-story-news=/);
   assert.match(source, /board\.key = story\.dataset\.frontStory; call\("openStorylinesModal"\);/);

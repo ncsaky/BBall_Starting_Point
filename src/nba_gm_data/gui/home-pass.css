@@ -1,0 +1,215 @@
+/* home-pass.css: the Dec 8 tidy-up of Home's sideways page (home-desk.js, home-depth.js, home-front.js). Loaded last.
+   Every value comes from tokens.css. Home is six screens: Today, Roster, Trades, League, Prospects, Office.
+   1. The screen picker beside the date, and the Tools list in the sidebar.
+   2. Today: the last game, a small rotation with minute sliders and the injured, the table, the month.
+   3. The depth chart's cells: overall with offense and defense; roles on their own line; with two or more boxes
+      ticked every line is a labelled row.
+   4. Trades: your assets by value beside the block and the wants; the Recommended pop-up.
+   5. Storylines as their own column beside the award races. */
+
+/* ---------- 1. The screen picker: a pill tray like a page's tabs, in the free left third of the date row. */
+.day-clock > .home-screens { grid-area: 1 / 1 / span 2; justify-self: start; align-self: center; }
+html[data-layout="pages"] .pages-sheet > .home-screens.is-row { margin: var(--gm-space-3) 0 0 var(--gm-space-5); justify-self: start; }
+html[data-layout="pages"] .home-screens {
+  display: inline-flex; align-items: stretch; height: 30px; max-width: 100%; padding: 0; box-sizing: border-box; overflow-x: auto; scrollbar-width: none;
+  background: var(--gm-glass-tile); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-pill);
+}
+html[data-layout="pages"] .home-screens::-webkit-scrollbar { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui .home-screens > button {
+  display: inline-flex !important; align-items: center; justify-content: center; height: auto !important; min-height: 0 !important; min-width: 0 !important;
+  margin: 0 !important; padding: 0 var(--gm-space-3) !important; border: 0 !important; border-radius: var(--gm-radius-pill) !important;
+  background: transparent !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font) !important; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--gm-motion-quick) var(--gm-ease), color var(--gm-motion-quick) var(--gm-ease);
+}
+html[data-layout="pages"] body.unified-terminal-ui .home-screens > button:hover { color: var(--gm-ink) !important; background: var(--gm-glass-tile) !important; }
+html[data-layout="pages"] body.unified-terminal-ui .home-screens > button[aria-pressed="true"] { color: var(--gm-ink) !important; background: var(--gm-glass-button) !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22) !important; }
+html[data-layout="pages"] body.unified-terminal-ui .home-screens > button:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: -2px; }
+.day-clock[data-state="sim"] > .home-screens { visibility: visible; }
+@media (max-width: 1180px) { .day-clock > .home-screens { display: none; } }
+
+/* The sidebar's Tools: a small heading like "To do", the search field, then a tool a line. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-tools { display: flex; flex-direction: column; gap: 1px; min-height: 0; margin: var(--gm-space-2) 0 0; overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-tools > h3 { margin: 0 0 var(--gm-space-1); padding: 0 2px; color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important; letter-spacing: .14em; text-transform: uppercase; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-tools > .pages-tool {
+  display: flex !important; align-items: center; gap: 9px; justify-content: flex-start; flex: 0 0 auto;
+  width: 100%; height: 30px !important; min-height: 0 !important; padding: 0 10px !important; margin: 0 !important;
+  background: transparent !important; border: 0 !important; border-radius: 9px !important; box-shadow: none !important;
+  color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font) !important; text-align: left; cursor: pointer;
+  transition: background-color var(--gm-motion-quick) var(--gm-ease), color var(--gm-motion-quick) var(--gm-ease);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-tools > .pages-tool > svg { width: 15px; height: 15px; flex: 0 0 auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-tools > .pages-tool:hover:not(:disabled) { color: var(--gm-ink) !important; background: rgba(255, 255, 255, .08) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-tools > .pages-tool:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: -2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-tools > .pages-tool:disabled { color: var(--gm-ink-3) !important; opacity: .6; cursor: default; }
+@media (max-height: 800px) { html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-tools > .pages-tool { height: 26px !important; } }
+
+/* ---------- 2. Today. The last game | the rotation | the table; the month under the last two. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today .front-cols:has(.front-box) { grid-template-columns: minmax(0, 610px) minmax(0, 410px) 224px; column-gap: var(--gm-space-6); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today.is-summer .front-cols { grid-template-columns: minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 410px); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot { flex: 1 1 0; --front-rot-cols: minmax(0, 1fr) 28px 126px 36px 36px 36px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-cols { flex: 0 0 auto; display: grid; grid-template-columns: var(--front-rot-cols); align-items: end; height: 24px; border-bottom: 1.5px solid var(--gm-line-strong); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-cols > span { padding-bottom: 3px; text-align: center; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-cols > span:first-child { text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-rows { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-rows::-webkit-scrollbar { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-row { display: grid; grid-template-columns: var(--front-rot-cols); align-items: center; height: 26px; box-shadow: inset 0 -1px var(--gm-line-row); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-row:nth-child(even) { background: rgba(255, 255, 255, .03); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-row:hover { background: var(--gm-glass-tile); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-row > span { text-align: center; white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-row > .front-rot-pos { color: var(--gm-ink-2); font-size: var(--gm-size-small); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-rot-row > .front-rot-name { display: flex !important; align-items: center; gap: var(--gm-space-1); min-width: 0; padding: 0 var(--gm-space-2) 0 0 !important; overflow: hidden; white-space: nowrap; font-weight: var(--gm-weight-semibold) !important; border-radius: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-rot-row > .front-rot-name:hover { background: transparent !important; text-decoration: underline; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-row .depth-name { display: inline-flex; align-items: center; gap: var(--gm-space-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-row.is-starter > .front-rot-name { font-weight: var(--gm-weight-bold) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-row.is-out > .front-rot-name, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-row.is-out > span { color: var(--gm-ink-2) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-rot-row .depth-out { color: var(--gm-bad) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); letter-spacing: .04em; text-transform: uppercase; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-rot-row .depth-out.is-rest { color: var(--gm-accent) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-min { display: flex; align-items: center; justify-content: flex-end; padding-right: var(--gm-space-2); box-sizing: border-box; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-min > .depth-out { margin: 0 auto; }
+/* The sliders are the depth chart's own (home-depth.css styles them inside the chart only). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot .depth-minutes { display: grid !important; grid-template-columns: 76px 22px !important; position: relative; align-items: center; gap: var(--gm-space-1) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot .depth-minutes .season-minute-slider { position: relative; display: block; height: 14px; min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot .depth-minutes .season-minute-slider > i { position: absolute; left: 0; right: 0; top: 5px; height: 4px; overflow: hidden; border-radius: var(--gm-radius-pill); background: var(--gm-line-strong) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot .depth-minutes .season-minute-slider > i > b { display: block; height: 100%; background: var(--gm-ink-2) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot .depth-minutes .season-minute-slider.user-locked > i > b { background: var(--gm-accent) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot .depth-minutes input[type="range"] { position: absolute; inset: 0; width: 100%; height: 14px !important; min-height: 0 !important; margin: 0; padding: 0; border: 0 !important; background: transparent !important; appearance: none; -webkit-appearance: none; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot .depth-minutes input[type="range"]::-webkit-slider-runnable-track { height: 14px; background: transparent; border: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot .depth-minutes input[type="range"]::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 12px !important; height: 12px !important; margin-top: 1px !important; border-radius: 50% !important; border: 0 !important; background: var(--gm-ink) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot .depth-minutes input[type="range"]:disabled { cursor: default; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot .depth-minutes input[type="range"]:disabled::-webkit-slider-thumb { background: var(--gm-ink-3) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot .depth-minutes output { color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font); text-align: right; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot .depth-minutes output[data-v]::after { content: attr(data-v); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-rot .depth-minutes .depth-release { position: absolute; right: 100%; top: 0; margin-right: 2px !important; display: block !important; width: 14px; padding: 0 !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-bold) 15px/14px var(--gm-font) !important; text-align: center; border-radius: var(--gm-radius-pill) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-rot .depth-minutes .depth-release[hidden] { visibility: hidden; }
+/* Discard and Set minutes appear in the heading while a change waits. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-pending { margin-left: auto; display: flex; gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-pending[hidden] { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-rot-pending > button { display: inline-flex !important; align-items: center; height: 24px !important; padding: 0 var(--gm-space-3) !important; border-radius: var(--gm-radius-pill) !important; border: 1px solid var(--gm-line) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-rot-pending > button:hover { background: var(--gm-glass-tile-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-rot-pending > button[data-depth-minutes="save"] { background: var(--gm-glass-button) !important; border-color: var(--gm-accent) !important; font-weight: var(--gm-weight-bold) !important; }
+
+/* ---------- 3. The depth chart's cells. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="roles"] .depth-line[data-depth-show="roles"] { display: flex; animation: depth-line-in var(--gm-motion-move) var(--gm-ease); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="roles"] .season-minute-roles { min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="roles"] .role-text { font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
+/* Overall, offense, defense: three small labelled figures in a row; the overall keeps its colour. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="ratings"] { align-items: baseline; flex-wrap: nowrap; gap: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile .depth-line[data-depth-show="ratings"] { flex-direction: row; justify-content: center; align-items: baseline; gap: var(--gm-space-4); text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="ratings"] .depth-row .depth-line[data-depth-show="ratings"] { display: flex; align-items: baseline; justify-content: flex-end; gap: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-rate { display: inline-flex; align-items: baseline; gap: var(--gm-space-1); white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-rate > small { color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); letter-spacing: .04em; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-rate > b { margin: 0; color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-rate.is-overall > :not(small) { font-size: var(--gm-size-button) !important; font-weight: var(--gm-weight-bold) !important; line-height: 1 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth:not([data-depth-stacked]) .depth-starter-tile .depth-rate.is-overall > :not(small) { font-size: var(--gm-size-figure) !important; }
+
+/* Two or more boxes ticked: a starter's tile is his face beside his name, then a labelled row a line. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile { align-items: stretch; padding: var(--gm-space-3) var(--gm-space-3) var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter { display: grid !important; grid-template-columns: 52px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: var(--gm-space-3); row-gap: 2px; align-items: center; text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter > .depth-photo { grid-column: 1; grid-row: 1 / 3; width: 52px; height: 52px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter > .depth-slot { grid-column: 2; grid-row: 1; align-self: end; text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter > .depth-name { grid-column: 2; grid-row: 2; align-self: start; justify-content: flex-start; font-size: var(--gm-size-button); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-lines { gap: 0; margin-top: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-label] { position: relative; min-height: 28px; box-sizing: border-box; padding: 5px 0 5px 64px; justify-content: flex-start; align-items: center; text-align: left; box-shadow: inset 0 1px var(--gm-line-row); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-line[data-depth-label]::before { content: attr(data-depth-label); position: absolute; left: 0; top: 50%; transform: translateY(-50%); color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); letter-spacing: .04em; white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-show="ratings"] { justify-content: flex-start; gap: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .season-minute-roles { align-items: flex-start; text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-show="outlook"] { justify-content: space-between; gap: var(--gm-space-1); }
+/* The slider needs no label: it is the first row, full width. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-show="minutes"] { padding-left: 0; justify-content: center; box-shadow: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-show="minutes"]::before { content: none; }
+/* A reserve: his overall, offense and defense stay beside his name; every other line is a labelled row under it. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-label] { position: relative; min-height: 20px; padding-left: calc(34px + var(--gm-space-2) + 64px); align-items: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-label]::before { left: calc(34px + var(--gm-space-2)); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth.depth[data-depth-stacked][data-depth-views~="ratings"] .depth-row .depth-line[data-depth-show="ratings"] { padding-left: 0; min-height: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth.depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="ratings"]::before { content: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth.depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="outlook"]::before { content: attr(data-depth-label); color: var(--gm-ink-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="roles"] .season-minute-roles { order: 0; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 var(--gm-space-3); max-width: none; text-align: left; }
+
+/* ---------- 4. Trades: your assets, then the block over the wants. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-assets-panel, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel { display: flex !important; flex-direction: column; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-solo { flex: 1 1 0; min-height: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-assets > h2 > small { margin-left: auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-table { min-height: 0; display: flex; flex-direction: column; --desk-cols: 30px minmax(0, 1fr) 40px 34px 64px 92px 76px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-table.is-players { flex: 1.7 1 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-table.is-picks { flex: 1 1 0; margin-top: var(--gm-space-4); --desk-cols: 30px minmax(0, 1fr) 92px 76px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-cols { flex: 0 0 auto; display: grid; grid-template-columns: var(--desk-cols); align-items: end; height: 26px; border-bottom: 1.5px solid var(--gm-line-strong); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-cols > span { padding-bottom: 3px; text-align: center; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-cols > span:nth-child(2) { text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-cols > span > button { all: unset !important; display: block !important; width: 100% !important; cursor: pointer !important; text-align: inherit !important; white-space: nowrap !important; font: inherit !important; color: var(--gm-ink) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-cols > span > button:hover { text-decoration: underline !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-cols > span > button:focus-visible { outline: 2px solid var(--gm-accent) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-cols > span[aria-sort] > button::after { content: "▼"; margin-left: 3px; font-size: calc(var(--gm-size-small) * .65); vertical-align: middle; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-cols > span[aria-sort="ascending"] > button::after { content: "▲"; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-rows { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 22px), transparent); mask-image: linear-gradient(to bottom, black calc(100% - 22px), transparent); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-rows::-webkit-scrollbar { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row { display: grid; grid-template-columns: var(--desk-cols); align-items: center; height: 30px; box-shadow: inset 0 -1px var(--gm-line-row); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row:nth-child(even) { background: rgba(255, 255, 255, .03); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row:hover { background: var(--gm-glass-tile); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row.is-listed { background: color-mix(in srgb, var(--gm-accent) 13%, transparent); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row.is-listed:hover { background: color-mix(in srgb, var(--gm-accent) 19%, transparent); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row > span { text-align: center; white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row > .desk-face { align-self: end; display: grid; place-items: end center; width: 30px; height: 30px; overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row > .desk-face img { display: block; width: 30px !important; height: 30px !important; max-width: none !important; object-fit: cover; object-position: top center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row > .desk-pick-art { align-self: center; place-items: center; overflow: visible; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-row > .desk-name { min-width: 0; padding: 0 var(--gm-space-2) !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: var(--gm-weight-semibold) !important; border-radius: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-row > button.desk-name:hover { background: transparent !important; text-decoration: underline; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row > .desk-rating, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row > .desk-value { display: flex; align-items: center; justify-content: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-row > .desk-toggle { justify-self: center; display: inline-flex !important; align-items: center; justify-content: center; width: 68px; height: 22px !important; padding: 0 !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; text-align: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-row > .desk-toggle:hover:not(:disabled) { background: var(--gm-glass-button) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-row > .desk-toggle.is-on { background: var(--gm-accent) !important; border-color: var(--gm-accent) !important; color: #06182b !important; font-weight: var(--gm-weight-bold) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-row > .desk-toggle.is-on:hover:not(:disabled) { background: #a9d6ff !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-row > .desk-toggle:disabled { opacity: .45; cursor: default; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row > .desk-on { color: var(--gm-accent); font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); text-align: center; }
+
+/* "Recommended" in a section's heading: a button with a small star, set to the right. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .pages-slot-head > .pages-recommend { position: static; transform: none; margin-left: auto !important; white-space: nowrap; }
+/* The block and the wants are headed like "Your assets" beside them: the name, then one firm line. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="team-block"] > .pages-slot-head, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="team-wants"] > .pages-slot-head, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="league-block"] > .pages-slot-head { height: 32px; padding: 0; box-sizing: border-box; align-items: flex-start; border-bottom: 1.5px solid var(--gm-line-strong); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="team-block"] > .pages-slot-head h2, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="team-wants"] > .pages-slot-head h2, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="league-block"] > .pages-slot-head h2 { line-height: 24px !important; }
+/* The league's block under them: whole rows at their own height; the list scrolls once clicked. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="league-block"] .assets-block .assets-block-table { grid-auto-rows: var(--gm-row-h) !important; overflow-y: auto !important; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 22px), transparent); mask-image: linear-gradient(to bottom, black calc(100% - 22px), transparent); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="league-block"] .assets-block .assets-block-table::-webkit-scrollbar { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="league-block"] .assets-block .assets-block-head { position: sticky; top: 0; z-index: 1; }
+/* The wants are as tall as what is in them (the league's block takes the rest of the column). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="team-wants"] .assets-wants > .assets-panel-body { flex: 0 0 auto; }
+/* The block lists what is on it. The six empty rows of drop-downs are gone from Home: "Your assets" adds to it. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .assets-team-block .team-block-row.is-empty-row { display: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .assets-team-block .team-block-table:not(:has(.team-block-row:not(.is-empty-row)))::after { content: "Nothing on your block yet. Add from your assets, or use Recommended."; display: block; grid-column: 1 / -1; padding: var(--gm-space-3) var(--gm-space-1); color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-row)/1.3 var(--gm-font); white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .pages-slot-head > .pages-recommend::before { content: "★"; margin-right: 6px; color: var(--gm-warn); font-size: 11px; }
+
+/* The Recommended pop-up: a row a suggestion (tick, who, why, value), then one button that accepts it. */
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec { display: flex; flex-direction: column; gap: var(--gm-space-4); min-width: 520px; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.3 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-rows { display: grid; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-row { display: grid; grid-template-columns: 18px 40px minmax(150px, .8fr) minmax(0, 1.2fr) 92px; align-items: center; column-gap: var(--gm-space-3); min-height: 48px; padding: var(--gm-space-1) var(--gm-space-2); box-shadow: inset 0 -1px var(--gm-line-row); cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-row:nth-child(even) { background: rgba(255, 255, 255, .03); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-row:hover { background: var(--gm-glass-tile); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-row.is-want { grid-template-columns: 18px minmax(0, 1fr); min-height: 44px; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-row > input { width: 16px; height: 16px; margin: 0; accent-color: var(--gm-accent); cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-row > .desk-face { align-self: end; display: grid; place-items: end center; width: 40px; height: 40px; overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-row > .desk-face img { display: block; width: 40px !important; height: 40px !important; max-width: none !important; object-fit: cover; object-position: top center; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-who { display: grid; row-gap: 2px; min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-who > b { font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-who > small { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-why { color: var(--gm-ink-2); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-row > .desk-value { display: flex; justify-content: flex-end; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-none { margin: 0; padding: var(--gm-space-4) 0; color: var(--gm-ink-2); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-foot > [role="alert"] { color: var(--gm-bad); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-foot > [role="alert"]:empty { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-note { margin-right: auto; color: var(--gm-ink-2); font-size: var(--gm-size-small); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-foot > button { display: inline-flex !important; align-items: center; gap: var(--gm-space-2); height: 34px !important; min-height: 0 !important; margin: 0 !important; padding: 0 var(--gm-space-4) !important; border-radius: var(--gm-radius-pill) !important; border: 1px solid var(--gm-line-strong) !important; box-shadow: none !important; font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font) !important; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-foot > button.desk-rec-no { background: var(--gm-glass-tile) !important; border-color: var(--gm-line) !important; color: var(--gm-ink-2) !important; font-weight: var(--gm-weight-semibold) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-foot > button.desk-rec-no:hover { background: var(--gm-glass-tile-hover) !important; color: var(--gm-ink) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-foot > button.desk-rec-go { background: var(--gm-accent) !important; border-color: var(--gm-accent) !important; color: #06182b !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-foot > button.desk-rec-go:hover:not(:disabled) { background: #a9d6ff !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-foot > button:disabled { opacity: .5; cursor: progress; }
+
+/* ---------- 5. Storylines: a band across the League screen, over the award races. The heading and the kinds share
+   one line; the stories run in columns like a newspaper, whole stories only (what does not fit is in the pop-up). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel .front-stories { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 32px minmax(0, 1fr); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel .front-stories > h2 { grid-column: 1; grid-row: 1; padding-right: var(--gm-space-5); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel .front-stories > .front-story-filters { grid-column: 2; grid-row: 1; flex-wrap: nowrap; align-items: center; justify-content: flex-start; height: 32px; padding: 0; box-sizing: border-box; border-bottom: 1.5px solid var(--gm-line-strong); overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel .front-stories > .front-none { grid-column: 1 / -1; grid-row: 2; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel .front-storylist { grid-column: 1 / -1; grid-row: 2; display: block; height: 100%; padding-top: var(--gm-space-2); box-sizing: border-box; column-width: 290px; column-gap: var(--gm-space-6); column-fill: auto; column-rule: 1px solid var(--gm-line-row); overflow: hidden; -webkit-mask-image: none; mask-image: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel .front-storylist > .front-story { break-inside: avoid; box-shadow: none !important; }

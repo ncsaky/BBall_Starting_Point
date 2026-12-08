@@ -1878,6 +1878,46 @@ def team_wants_action(canonical, save_path, payload, action="team_wants"):
     return result
 
 
+# The trade-block reasons (transactions.trade_block_score) in the words the Recommended button shows.
+BLOCK_REASON_WORDS = {
+    "older_than_team_timeline": "Older than the group you are building around",
+    "upgradeable_expensive_rotation_slot": "Paid like a starter, plays like a reserve",
+    "negative_contract_value": "His contract costs more than his play is worth",
+    "position_surplus": "You are deep at his position",
+    "health_risk_for_win_now_team": "An injury risk for a team trying to win now",
+    "blocked_prospect": "A young player with no minutes here",
+}
+BLOCK_RECOMMENDATION_MIN_SCORE = 28.0   # the score at which a computer team lists a player (build_trade_block_entries)
+
+
+def team_block_recommendation(active: dict[str, Any], team_id: str, limit: int = 6) -> list[dict[str, Any]]:
+    """The players a computer front office would list for this team, best case first (the Recommended button on your
+    trade block). The same scoring computer teams use for their own blocks, with nobody listed by hand: a read only,
+    nothing is saved until the user accepts it (set_team_block). Core players and LeBron James are never suggested."""
+    from types import SimpleNamespace
+    from .transactions import fallback_asset_valuation, goat_exception_player, trade_block_score
+    state = next((row for row in active.get("team_strategic_states", []) if row.get("team_id") == team_id), None)
+    if not state:
+        return []
+    values = {row.get("player_id"): row for row in active.get("player_asset_valuations", [])}
+    plan = (active.get("team_plans") or {}).get(team_id) or {}
+    core = set(plan.get("core_ids") or state.get("core_candidates") or [])
+    reading = SimpleNamespace(team_id=team_id, phase=state.get("phase"), excesses=list(state.get("excesses") or []))
+    neutral = {"player_value": 0.0, "on_court_value": 0.0, "contract_surplus": 0.0, "health_risk": 0.0, "development_upside": 0.0}
+    rows = []
+    for player in active.get("players", []):
+        if player.get("team_id") != team_id or player.get("_inactive_player") or player["id"] in core or goat_exception_player(player):
+            continue
+        valuation = values.get(player["id"]) or fallback_asset_valuation(player)
+        score, reasons, _preferred = trade_block_score(active, player, SimpleNamespace(**{**neutral, **valuation}), reading)
+        words = [BLOCK_REASON_WORDS[reason] for reason in reasons if reason in BLOCK_REASON_WORDS]
+        if score < BLOCK_RECOMMENDATION_MIN_SCORE or not words:
+            continue
+        rows.append({"player_id": player["id"], "name": player.get("name"), "score": round(float(score), 1), "reasons": words})
+    rows.sort(key=lambda row: (row["score"], str(row["player_id"])), reverse=True)
+    return rows[:limit]
+
+
 def set_team_block_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, save)
@@ -2158,6 +2198,8 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
         "team_block_player_ids": [player_id for player_id in save.get("team_trade_blocks", {}).get(team["id"], []) if any(p["id"] == player_id for p in players)],
         "team_block_pick_ids": [pick_id for pick_id in save.get("team_trade_block_picks", {}).get(team["id"], []) if any(p["id"] == pick_id for p in picks)],
         "wants": wants_for_display(active, wants_payload(active, save, team['id'])),
+        # Your own team only: who a front office in your place would list (the Recommended button).
+        "block_recommendation": team_block_recommendation(active, team["id"]) if team["id"] == user_team_id else [],
         "assets": [*players, *picks, *swaps],
     }
     context["team_assets"][team["id"]] = result

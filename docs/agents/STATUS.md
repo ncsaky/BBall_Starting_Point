@@ -22,6 +22,17 @@ full detail; this page is the short version to come back to. Update it when a ch
 the bench. The ten best bench scorers now average 14.6-15.5 points (real 14.7). Still high: 13-17 players at 26+
 minutes off the bench (real 9). Details in `tasks/bench-scoring.md`.
 
+**Home tidy-up while you were out, Dec 8 afternoon (merged):** Home is now six screens, each a full page wide, with a
+picker beside the date: **Today** (last game, a small Rotation with minute sliders, injuries and stats, standings, the
+month), **Roster** (the depth chart), **Trades** (all your assets by value with Add / On block buttons, beside the
+block, the wants and what is on the market), **League** (storylines over the award races), **Prospects**, **Office**
+(staff beside your job). The block and the wants each have a **Recommended** button: it shows what a front office in
+your place would list, and one click accepts it. On the depth chart, Ratings is OVR / OFF / DEF and **Roles is its own
+box**; with several boxes ticked each starter tile becomes labelled rows. The sidebar has a **Tools** list (Find a
+player, the three trade tools, Payroll, Seasons ahead, Draft picks, League leaders). Also fixed: the Trades cards could
+stick on "Loading…". Left for you to decide: the Team and League sidebar pages are still there; preseason Today has an
+empty "Last game" column; Office's lower half is empty. Details: `tasks/ui-predictive-pass-1208.md`.
+
 **Your UI notes, 1pm Dec 8 (merged):** the award races (leader and next three) and your job / general managers are now
 the last two screens on Home (their League tabs are gone; League Leaders is beside the award races). The **Opening Roster**, **Payroll** and **Trades**
 pages are gone, and Front Office with them: the depth chart has a **Roster moves** tick (preseason and season) with

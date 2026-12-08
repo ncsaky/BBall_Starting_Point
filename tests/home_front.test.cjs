@@ -79,8 +79,22 @@ test('the page: your team now, then the league, the table and the market; text i
   assert.doesNotMatch(html, /Against expectation/, 'taken off Home');
   assert.doesNotMatch(html, /Trade talk|front-market/, 'trade talk is off Home');
   assert.doesNotMatch(html, /front-leaders/, 'no leaders on Home');
-  // In the season: Last game, Storylines (even empty), then the table (user, 2026-12-07).
-  assert.match(html, /data-front-cols="3"/);
+  // In the season Today is the essentials (user, 2026-12-08): Last game, your rotation (home-depth.js draws it), the
+  // table, and the month. Storylines are their own block on the League screen (storiesPanel).
+  assert.match(html, /class="front is-today"/);
+  assert.match(html, /data-front-cols="2"/, 'no depth chart module here, so the rotation column is left out');
+  assert.doesNotMatch(html, /front-stories/, 'storylines are off Today');
+  const state = season();
+  const context = {window: {}, state};
+  vm.createContext(context);
+  context.HomeDepth = {mini: (rows, editable) => `<section class="front-block front-rot" data-rows="${rows.length}" data-editable="${editable}"></section>`};
+  context.rosterRows = () => [{id: 'p1'}, {id: 'p2'}];
+  context.teamLabel = (value) => value;
+  context.userTeam = () => 'OKC';
+  vm.runInContext(read('home-front.js'), context);
+  const withRotation = context.window.HomeFront.markup();
+  assert.match(withRotation, /data-front-cols="3"/, 'last game, rotation, table');
+  assert.match(withRotation, /front-box[\s\S]*front-rot" data-rows="2" data-editable="true"[\s\S]*data-front-go="standings"/, 'the rotation sits between the last game and the table');
 });
 
 test('with no table yet the standings column is left out; there is never a "Coming up" list (the calendar shows the games ahead)', () => {
@@ -93,10 +107,10 @@ test('with no table yet the standings column is left out; there is never a "Comi
   state.data.statusDashboard.next_games = [];
   state.data.statusDashboard.last_games = [];
   html = load(state).markup();
-  // Last game and Storylines stay, empty (user, 2026-12-07: "even if there is nothing to show").
-  assert.match(html, /data-front-cols="2"/);
+  // Last game stays, empty (user, 2026-12-07: "even if there is nothing to show"); so does the Storylines block.
+  assert.match(html, /data-front-cols="1"/);
   assert.match(html, /No games yet\./);
-  assert.match(html, /Nothing yet\. Storylines start once the season gets going\./);
+  assert.match(load(state).storiesPanel(), /Nothing yet\. Storylines start once the season gets going\./);
 });
 
 test('the front page is wired in, and its numbers come from the game', () => {
@@ -183,17 +197,18 @@ test('storylines: routine things alone are not stories; your own players come fi
 
 test('storylines on the page: dated steps, escaped names, a decision date only while it is ahead', () => {
   const state = storyState();
-  const html = load(state).markup();
+  const html = load(state).storiesPanel();
+  assert.match(html, /^<div class="front is-solo"><section class="front-block front-stories">/, 'its own block on Home, off Today');
   assert.match(html, /<h2><button type="button" data-front-go="storylines">Storylines<\/button><\/h2>/, 'the heading opens the Storylines page');
   assert.match(html, /Jaylen &lt;b&gt;Brown&lt;\/b&gt;/);
   assert.match(html, /<time>Now<\/time><span>Wants a bigger role/);
   // The bidding war is older than the half Home shows; League > Storylines keeps every one.
   assert.ok(Array.from(load(state).storylines(state, 'OKC')).some((entry) => entry.steps.some((step) => step.text === 'Bidding war, 4 teams' && step.until === '2026-12-30')));
   state.home.save.current_date = '2027-01-05';
-  assert.doesNotMatch(load(state).markup(), /decision by/);
+  assert.doesNotMatch(load(state).storiesPanel(), /decision by/);
   const empty = season();
   empty.data.tradeMarket = {shopped: []};
-  assert.match(load(empty).markup(), /front-stories[\s\S]*Nothing yet\./, 'the block stays, empty, when there is no story');
+  assert.match(load(empty).storiesPanel(), /front-stories[\s\S]*Nothing yet\./, 'the block stays, empty, when there is no story');
 });
 
 // ---------- Storylines from the home_storylines action: trade talks that reveal more each round, bidding, streaks,
@@ -286,7 +301,7 @@ test('the block holds the newest half of the storylines, each once', () => {
   const state = quiet();
   state.data.homeStories = {date: '2026-12-25', hot_seats: ['SAC', 'ORL', 'MIL', 'DEN'].map((team, index) => ({team, name: `Coach ${index}`, games: 30, wins_vs_expected_per_82: -20 + index})),
     streaks: [{team: 'MIN', result: 'W', length: 14, since: '2026-11-26'}]};
-  const html = load(state).markup();
+  const html = load(state).storiesPanel();
   assert.equal((html.match(/Hot seat/g) || []).length, 3, 'five storylines: the newest three');
   assert.doesNotMatch(html, /14 straight wins/, 'a streak that began in November is older than what is happening now');
 });
@@ -304,7 +319,7 @@ test('in the offseason the front page leads with the payroll and the roster, and
   vm.createContext(context);
   vm.runInContext(read('home-front.js'), context);
   const html = context.window.HomeFront.markup();
-  assert.match(html, /class="front is-summer"/);
+  assert.match(html, /class="front is-today is-summer"/);
   assert.match(html, /front-hero is-offseason/);
   assert.match(html, /Payroll<\/small><span class="front-score">\$222\.0M<\/span><span class="front-versus front-loss">\$14\.5M over the tax line/);
   assert.match(html, /Roster<\/small><span class="front-score">2 players<\/span><span class="front-versus ">2 open spots/);
@@ -312,7 +327,7 @@ test('in the offseason the front page leads with the payroll and the roster, and
   assert.ok(html.indexOf('Tyrese Haliburton') < html.indexOf('Ty Jerome'), 'largest first');
   assert.match(html, /Can be extended[\s\S]*Derrick White[\s\S]*2 years left/);
   assert.doesNotMatch(html, /Last game|Scores <small>|Against expectation/, 'nothing about games that are not being played');
-  assert.match(read('card-pages.js'), /function homeLayout\(ctx\) \{[\s\S]*?const columns = \[\n\s+colOf\(\{share: 1\}, card\("front", \{bare: true, fill: true\}\)\)[\s\S]*?return \{full: \{fits: \[1180, 660\], roomy: \[1500, 900\], strip: true\}, \.\.\.row\(\.\.\.columns\)\}/, 'Today is the front page all year');
+  assert.match(read('card-pages.js'), /function homeLayout\(ctx\) \{[\s\S]*?const columns = \[\n\s+screen\("today", card\("front", \{bare: true, fill: true\}\)\)[\s\S]*?return \{full: \{fits: \[1180, 660\], roomy: \[1500, 900\], strip: true\}, \.\.\.row\(\.\.\.columns\)\}/, 'Today is the front page all year');
 });
 
 test('the storyline data is gathered by a display-only action: stored things only, nothing saved', () => {
@@ -357,7 +372,7 @@ test('the box score: both teams, who played, standout lines marked, text escaped
   assert.equal((html.match(/is-big/g) || []).length, 1 + 3, 'the 31 and the three triple-double numbers, and not the role player');
   assert.match(html, /data-front-box="g9"/, 'the heading opens the full box score');
   assert.match(html, /11\/20/);
-  assert.match(html, /data-front-cols="3"/);
+  assert.match(html, /data-front-cols="2"/);
   assert.match(html, /<div class="front-box-teams"><div class="front-box-team is-mine"/, 'your team is always the top table');
 });
 

@@ -75,6 +75,8 @@
     ["home-staff", ".season-home-staff-panel", "Staff"],
     ["league-wire", ".season-league-wire", "League Wire"],
     ["front", ".season-front-panel", "Today"],
+    ["home-stories", ".season-home-stories-panel", "Storylines"],
+    ["home-assets", ".season-home-assets-panel", "Your assets"],
     ["storylines", ".season-stories-panel", "Storylines"],
     ["trade-history", ".trade-history-panel", "Trade History"],
     ["record-book", ".season-record-panel", "Record Book"],

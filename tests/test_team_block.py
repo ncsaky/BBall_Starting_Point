@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
 
-from nba_gm_data.app_actions import AppActionError, set_team_block_action
+from nba_gm_data.app_actions import AppActionError, set_team_block_action, team_block_recommendation
 from nba_gm_data.transactions import build_trade_block_entries
 
 
@@ -57,3 +57,51 @@ class TeamBlockTests(unittest.TestCase):
             entries = build_trade_block_entries(canonical, states, values)
         self.assertEqual({entry.player_id for entry in entries}, {"chosen", "ai"})
         self.assertIn("gm_listed", next(entry for entry in entries if entry.player_id == "chosen").reasons)
+
+
+class TeamBlockRecommendationTests(unittest.TestCase):
+    """The Recommended button on your trade block: the players a computer front office would list in your place."""
+
+    def league(self, phase="rebuilding"):
+        value = lambda player_id, worth, surplus=0.0: {"player_id": player_id, "player_value": worth, "on_court_value": worth, "contract_surplus": surplus, "health_risk": 0.0, "development_upside": 0.0}
+        return {
+            "_human_team_ids": ["team_was"],
+            "team_strategic_states": [{"team_id": "team_was", "phase": phase, "excesses": [], "core_candidates": ["core"]}],
+            "team_plans": {},
+            "players": [
+                {"id": "vet", "name": "Old Scorer", "team_id": "team_was", "age": 32, "position": "SG"},
+                {"id": "overpaid", "name": "Big Contract", "team_id": "team_was", "age": 27, "position": "C"},
+                {"id": "kid", "name": "Young Guard", "team_id": "team_was", "age": 21, "position": "PG"},
+                {"id": "core", "name": "Franchise Player", "team_id": "team_was", "age": 31, "position": "SF"},
+                {"id": "lebron", "name": "LeBron James", "team_id": "team_was", "age": 42, "position": "SF"},
+                {"id": "gone", "name": "Retired Vet", "team_id": "team_was", "age": 36, "position": "PF", "_inactive_player": True},
+                {"id": "other", "name": "Other Team Vet", "team_id": "team_bos", "age": 33, "position": "SG"},
+            ],
+            "player_asset_valuations": [value("vet", 40), value("overpaid", 30, -20), value("kid", 30), value("core", 60),
+                                        value("lebron", 50), value("gone", 40), value("other", 40)],
+        }
+
+    def test_a_rebuilding_team_is_told_to_shop_its_older_players_with_the_reason_in_plain_words(self):
+        rows = team_block_recommendation(self.league(), "team_was")
+        self.assertEqual([row["player_id"] for row in rows], ["vet", "overpaid"], "strongest case first")
+        self.assertEqual(rows[0]["reasons"], ["Older than the group you are building around"])
+        self.assertEqual(rows[1]["reasons"], ["His contract costs more than his play is worth"])
+        self.assertEqual(rows[0]["name"], "Old Scorer")
+
+    def test_core_players_lebron_and_other_rosters_are_never_suggested(self):
+        ids = {row["player_id"] for row in team_block_recommendation(self.league(), "team_was")}
+        self.assertFalse(ids & {"core", "lebron", "gone", "other", "kid"})
+
+    def test_a_team_with_nobody_to_shop_gets_an_empty_list_and_the_list_is_capped(self):
+        league = self.league(phase="contending")
+        league["player_asset_valuations"] = [dict(row, contract_surplus=0.0) for row in league["player_asset_valuations"]]
+        self.assertEqual(team_block_recommendation(league, "team_was"), [])
+        self.assertEqual(team_block_recommendation(self.league(), "team_nobody"), [])
+        self.assertEqual(len(team_block_recommendation(self.league(), "team_was", limit=1)), 1)
+
+    def test_nothing_in_the_league_is_changed(self):
+        import copy
+        league = self.league()
+        before = copy.deepcopy(league)
+        team_block_recommendation(league, "team_was")
+        self.assertEqual(league, before)
