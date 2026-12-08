@@ -3068,9 +3068,9 @@ def canonical_with_pending_pick_terms(canonical: dict[str, Any], terms: list[dic
     if cache is not None:
         fields = ('_active_season', '_obligations', '_protection_value_factor',
                   '_obligation_locked', 'protection_summary', '_nested_entitlement',
-                  '_nested_leaf_picks', '_ranked_entitlement', '_ranked_leaf_picks')
+                  '_nested_leaf_picks', '_ranked_entitlement', '_ranked_leaf_picks', '_tied_pick')
         mutable_fields = {'_obligations', '_nested_entitlement', '_nested_leaf_picks',
-                          '_ranked_entitlement', '_ranked_leaf_picks'}
+                          '_ranked_entitlement', '_ranked_leaf_picks', '_tied_pick'}
         changes = {}
         for index, (before, after) in enumerate(zip(canonical['draft_picks'], working['draft_picks'])):
             if before == after and mutable_fields.isdisjoint(after):
@@ -3361,6 +3361,7 @@ def annotate_pick_obligation_context(canonical: dict[str, Any]) -> None:
         pick.pop("_nested_leaf_picks", None)
         pick.pop("_ranked_entitlement", None)
         pick.pop("_ranked_leaf_picks", None)
+        pick.pop("_tied_pick", None)
     # Ranked pools read only owners and terms, never the nested annotations written below, so they can be
     # computed first. That lets the leaf snapshots copy just the picks an entitlement refers to.
     ranked = ranked_pool_entitlements(canonical)
@@ -3375,6 +3376,59 @@ def annotate_pick_obligation_context(canonical: dict[str, Any]) -> None:
         pick = next(row for row in canonical["draft_picks"] if row["id"] == pid)
         pick["_ranked_entitlement"] = entitlement
         pick["_ranked_leaf_picks"] = {leaf: snapshots[leaf] for leaf in entitlement["pool_pick_ids"]}
+    annotate_tied_picks(canonical, obligations)
+
+
+def annotate_tied_picks(canonical: dict[str, Any], obligations: list[dict[str, Any]]) -> None:
+    """Mark the other side of each plain two-pick swap right. The holder's own pick keeps its price (the right is its
+    own asset); the other pick can only ever pay what the right leaves behind, so it is priced as that."""
+    swaps = [term for term in obligations if term.get("type") == "pick_swap" and not any(
+        term.get(key) for key in ("allocation_comparison", "comparison_pool_pick_ids", "nested_input", "subject_protected_top_n"))]
+    if not swaps:
+        return
+    picks = {pick.get("id"): pick for pick in canonical.get("draft_picks", [])}
+    for term in swaps:
+        pair = [picks.get(term.get("team_a_pick_id") or term.get("primary_pick_id")),
+                picks.get(term.get("team_b_pick_id") or term.get("counterparty_pick_id"))]
+        if not all(pair) or pair[0] is pair[1]:
+            continue
+        # Any other condition on either pick is left to its own pricing.
+        if any(len(pick.get("_obligations") or []) != 1 or pick.get("_ranked_entitlement")
+               or pick.get("_nested_entitlement") or pick.get("_obligation_locked") for pick in pair):
+            continue
+        holder = (term.get("current_rights_holder_team_id") or term.get("original_rights_holder_team_id")
+                  or term.get("receiver_team_id"))
+        held = [pick.get("current_owner_team_id") == holder for pick in pair]
+        if held[0] == held[1]:
+            continue
+        own, other = pair if held[0] else pair[::-1]
+        other["_tied_pick"] = {"partner": {key: value for key, value in own.items() if key != "_tied_pick"},
+                               "better": pick_swap_benefit(term) == "worse"}
+
+
+def tied_pick_asset_value(pick: dict[str, Any], phase: str) -> float:
+    """The worse of the two picks (the better, when the right takes the worse one), never outside what either pick
+    alone allows."""
+    better = pick["_tied_pick"]["better"]
+    own = {**pick, "_tied_pick": None}
+    partner = {**pick["_tied_pick"]["partner"], "_active_season": pick.get("_active_season")}
+    bound = max if better else min
+    limit = bound(pick_asset_value(own, phase), pick_asset_value(partner, phase))
+    odds, partner_odds = pick_position_odds(own), pick_position_odds(partner)
+    if odds is None or partner_odds is None:
+        return limit
+    return bound(limit, odds_pick_value(own, selected_odds(odds, partner_odds, better), phase))
+
+
+def odds_pick_value(pick: dict[str, Any], odds: tuple[float, ...], phase: str) -> float:
+    """A pick priced from where it can land."""
+    round_no = int(pick.get("round") or 2)
+    distance = pick_years_ahead(pick)
+    slot_extra = tvs.forecast_taper(distance) if round_no == 1 else 0.0   # as pick_asset_value: the slot premium
+    estimate = sum(chance * (position_value(round_no, position, distance) + slot_extra * tvs.slot_premium(float(position)))
+                   for position, chance in enumerate(odds, start=1))
+    cap = KNOWN_TOP_PICK_CEILING if round_no == 1 else 96.0
+    return round(clamp(estimate * pick_phase_multiplier(phase), 1.0, cap), 2)
 
 
 def pick_obligation_label(obligation: dict[str, Any]) -> str:
@@ -3437,8 +3491,8 @@ def pick_swap_asset_value(canonical: dict[str, Any], obligation: dict[str, Any],
     pick_b = pick_by_id(canonical, obligation.get("team_b_pick_id") or obligation.get("counterparty_pick_id"))
     if not pick_a or not pick_b:
         return 0.0
-    value_a = pick_asset_value(pick_a, phase)
-    value_b = pick_asset_value(pick_b, phase)
+    value_a = pick_asset_value({**pick_a, "_tied_pick": None}, phase)
+    value_b = pick_asset_value({**pick_b, "_tied_pick": None}, phase)
     if value_a <= 0 or value_b <= 0:
         return 0.0
     worse = pick_swap_benefit(obligation) == "worse"
@@ -4742,7 +4796,7 @@ def _protection_quote_view(canonical, primary, terms):
                                 for field in ('nested_input', 'nested_other_input'))
             for row in canonical.get('pick_obligations', []))
         annotations = ('_obligations', '_obligation_locked', '_nested_entitlement', '_nested_leaf_picks',
-                       '_ranked_entitlement', '_ranked_leaf_picks', '_unsupported_pick_condition_simplified')
+                       '_ranked_entitlement', '_ranked_leaf_picks', '_tied_pick', '_unsupported_pick_condition_simplified')
         if (len(picks) == len(ids) and not connected
                 and not ids.intersection(canonical.get('locked_pick_assets') or [])
                 and not any(pick.get(field) for pick in picks for field in annotations)):
@@ -5807,6 +5861,7 @@ def trade_legality(canonical: dict[str, Any], proposal: TradeProposal, config: d
     manual.extend(salary_legality["manual_review"])
     issues.extend(stepien_guardrail_issues(canonical, proposal))
     issues.extend(swapped_back_pick_issues(canonical, proposal))
+    issues.extend(split_swap_right_issues(canonical, proposal))
     if issues:
         status = "illegal"
     elif manual and config.get("decision", {}).get("manual_review_blocks_execution", True):
@@ -7393,6 +7448,50 @@ def swapped_back_pick_issues(canonical: dict[str, Any], proposal: TradeProposal)
     return issues
 
 
+def split_swap_right_issues(canonical: dict[str, Any], proposal: TradeProposal) -> list[str]:
+    """A swap right is paid for with its holder's own pick of the pair: at the draft the holder takes the target and
+    the target's owner gets the holder's pick back. A trade that leaves the holder with the right but neither pick
+    would make the draft take a pick away from whoever bought the holder's side, so the right must go with the pick."""
+    pick_moves = {asset["id"]: leg["to_team_id"]
+                  for leg in trade_transfers(proposal) for asset in leg["assets"] if asset.get("kind") == "pick"}
+    right_moves = {asset["id"]: leg["to_team_id"]
+                   for leg in trade_transfers(proposal) for asset in leg["assets"] if asset.get("kind") == "pick_swap"}
+    if not pick_moves and not right_moves:
+        return []
+    split = []
+    for term in active_pick_obligations(canonical):
+        if term.get("type") != "pick_swap" or any(
+                term.get(key) for key in ("allocation_comparison", "comparison_pool_pick_ids", "nested_input")):
+            continue
+        pair = [term.get("team_a_pick_id") or term.get("primary_pick_id"),
+                term.get("team_b_pick_id") or term.get("counterparty_pick_id")]
+        if term.get("id") not in right_moves and not any(pid in pick_moves for pid in pair):
+            continue
+        picks = [pick_by_id(canonical, pid) for pid in pair]
+        if not all(picks):
+            continue
+        holder = right_moves.get(term.get("id")) or (term.get("current_rights_holder_team_id")
+                                                     or term.get("original_rights_holder_team_id")
+                                                     or term.get("receiver_team_id"))
+        owners = [pick_moves.get(pid) or pick.get("current_owner_team_id") for pid, pick in zip(pair, picks)]
+        if holder and holder not in owners:
+            split.append((term, holder, picks))
+    if not split:
+        return []
+    # A nested entitlement moves its rights with its pick (execute_trade's transfer_entitlement).
+    from .pick_presentation import nested_entitlements
+    bundled = {oid for item in nested_entitlements(canonical).values() for oid in item["obligation_ids"]}
+    issues = []
+    for term, holder, picks in split:
+        if term.get("id") in bundled:
+            continue
+        names = [team_by_id(canonical, pick["original_team_id"])["abbrev"] for pick in picks]
+        round_word = "firsts" if int(picks[0].get("round") or 0) == 1 else "seconds"
+        issues.append(f"{team_by_id(canonical, holder)['abbrev']} would hold the swap right on the {picks[0].get('season')} "
+                      f"{names[0]} and {names[1]} {round_word} without owning either pick: trade the right with the pick.")
+    return issues
+
+
 def duplicate_trade_assets(assets: list[dict[str, Any]]) -> set[str]:
     seen = set()
     dupes = set()
@@ -7482,13 +7581,7 @@ def nested_pick_asset_value(pick: dict[str, Any], phase: str) -> float:
             if node["type"] == "pick":
                 return leaf_odds[node["pick_id"]]
             return selected_odds(outcome(node["left"]), outcome(node["right"]), node["benefit"] == "better")
-        round_no = int(pick.get("round") or 2)
-        distance = pick_years_ahead(pick)
-        slot_extra = tvs.forecast_taper(distance) if round_no == 1 else 0.0   # as pick_asset_value: the slot premium
-        estimate = sum(chance * (position_value(round_no, position, distance) + slot_extra * tvs.slot_premium(float(position)))
-                       for position, chance in enumerate(outcome(pick["_nested_entitlement"]["tree"]), start=1))
-        cap = KNOWN_TOP_PICK_CEILING if round_no == 1 else 96.0
-        return round(clamp(estimate * pick_phase_multiplier(phase), 1.0, cap), 2)
+        return odds_pick_value(pick, outcome(pick["_nested_entitlement"]["tree"]), phase)
     values = {pid: pick_asset_value({**row, "_active_season": pick.get("_active_season") or row.get("_active_season")}, phase) for pid, row in leaves.items()}
     active = season_start_from_label(str(pick.get("_active_season") or CANONICAL_SEASON))
     distance = max(0, (pick_season_start(pick) or active) - active)
@@ -7520,6 +7613,8 @@ def pick_asset_value(pick: dict[str, Any], phase: str) -> float:
         return ranked_pick_asset_value(pick, phase)
     if pick.get("_nested_entitlement"):
         return nested_pick_asset_value(pick, phase)
+    if pick.get("_tied_pick"):
+        return tied_pick_asset_value(pick, phase)
     round_no = int(pick.get("round") or 2)
     slot = pick.get("overall_pick") or pick.get("projected_pick_slot")
     try:

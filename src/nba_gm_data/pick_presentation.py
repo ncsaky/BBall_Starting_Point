@@ -242,6 +242,12 @@ def receiver_view(canonical: dict[str, Any], kind: str, asset_id: str, team_id: 
             owners.update({pid: team_id for pid in swap.get("allocation_slot_pick_ids", []) if owners.get(pid) == _holder(swap)})
         else:
             ordered = [{**row, "current_rights_holder_team_id": team_id} if row is swap else row for row in ordered]
+            # A right only pays with one of its two picks, so a team holding neither gets the holder's pick with it
+            # (trades refuse the right without it: transactions.split_swap_right_issues).
+            pair = [pid for pid in _subjects(swap)[:2] if pid in owners]
+            plain = not (swap.get("comparison_pool_pick_ids") or swap.get("nested_input"))
+            if plain and team_id not in {owners[pid] for pid in pair}:
+                owners.update({pid: team_id for pid in pair if owners[pid] == _holder(swap)})
     names = [_team(canonical, picks[pid].get("original_team_id")) for pid in ids]
     first = picks[ids[0]]
     season, round_no = str(first.get("season")), int(first.get("round") or 0)

@@ -40,8 +40,10 @@ Last batch: injured players show every ticked line; the Team "Development" and F
 the trade finder's chart keeps its size and the column scrolls; the trade lists' views are tick boxes that never
 reorder the list; the deadline is marked on the calendar and asks "pause or sim through"; trading the two picks of one
 swap right for each other is refused (it changed nothing).
-Open: a pick that sits under someone's swap right is still priced as if it were free (CHI's 2029 first shows worth more
-than the better pick of the pair).
+Not merged yet: a pick under someone's swap right is now priced as what it can still pay (the worse of the two).
+Not merged yet: a swap right has to go with its holder's pick. A trade that would leave the holder with the right
+but neither pick is refused, and at the draft a right whose holder owns neither pick lapses instead of taking a
+pick away from whoever bought it.
 
 ## 1. Working right now (overnight Dec 1-2; plan `tasks/overnight-2026-12-02.md`, questions `tasks/overnight-questions-2026-12-02.md`)
 

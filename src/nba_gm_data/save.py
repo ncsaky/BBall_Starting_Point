@@ -4845,6 +4845,22 @@ def resolve_pick_obligations_for_year(save: dict[str, Any], order: dict[str, Any
                 continue
             owner_a = save.get("draft_pick_overrides", {}).get(pick_a_id) or row_a.get("current_owner_team_id") or row_a.get("owner_team_id")
             owner_b = save.get("draft_pick_overrides", {}).get(pick_b_id) or row_b.get("current_owner_team_id") or row_b.get("owner_team_id")
+            if not nested_input and not pool and rights_holder not in {owner_a, owner_b}:
+                # The holder pays for the target with its own pick of the pair. Holding neither, it has nothing to
+                # give, and exercising would take a pick from whoever owns its old side. Trades refuse this split
+                # (split_swap_right_issues); a right that got here anyway lapses.
+                obligation["status"] = "resolved_swap_lapsed_holder_owns_neither"
+                obligation["resolved_date"] = save.get("state", {}).get("current_date")
+                add_league_event(
+                    save,
+                    "pick_swap",
+                    f"{team_id_to_abbrev(rights_holder)}'s swap right lapses: it no longer owns either pick.",
+                    date_value=save.get("state", {}).get("current_date"),
+                    team_ids=sorted({rights_holder, owner_a, owner_b} - {None}),
+                    importance=0.4,
+                    details={"obligation_id": obligation.get("id"), "exercised": False},
+                )
+                continue
             overall_a = int(row_a.get("overall_pick") or 999)
             overall_b = int(row_b.get("overall_pick") or 999)
             if overall_a <= overall_b:
