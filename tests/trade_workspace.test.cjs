@@ -121,11 +121,11 @@ test('switching modes on the same loaded partner is immediate and does not fetch
   assert.equal(s.selectedFrom[0].id,'own');
 });
 
-test('a crowded builder package is preserved when the finder seeds its two-asset search',async()=>{
+test('a crowded builder package is preserved when the finder seeds its five-asset search',async()=>{
   const f=fixture(),s=f.context.state;
-  s.modal={kind:'tradeRoom'};s.selectedFrom=[player('one','BKN'),player('two','BKN'),player('three','BKN')];
-  await f.context.switchTradeWorkspace('finder');assert.equal(s.selectedFrom.length,2);
-  await f.context.switchTradeWorkspace('builder');assert.equal(s.selectedFrom.length,3);
+  s.modal={kind:'tradeRoom'};s.selectedFrom=['one','two','three','four','five','six'].map(id=>player(id,'BKN'));
+  await f.context.switchTradeWorkspace('finder');assert.equal(s.selectedFrom.length,5);
+  await f.context.switchTradeWorkspace('builder');assert.equal(s.selectedFrom.length,6);
   assert.match(f.messages[0],/full builder package is saved/);
 });
 
@@ -139,12 +139,13 @@ test('shopping sends the selected buyer scope; acquiring sends the seller withou
   assert.equal(f.calls[1].payload.buyer_team,undefined);assert.equal(f.calls[1].payload.seller_team,'ATL');
 });
 
-test('finder selection keeps full player evidence and caps both modes at two assets',()=>{
+test('finder selection keeps full player evidence and caps both modes at five assets',()=>{
   const f=fixture(),s=f.context.state;
-  s.tradeTab='finder';s.data.tradePartner={assets:[player('first','ATL'),player('second','ATL'),player('third','ATL')]};
-  f.context.toggleAsset('to','player','first');f.context.toggleAsset('to','player','second');f.context.toggleAsset('to','player','third');
-  assert.equal(s.selectedTo.length,2);assert.equal(s.selectedTo[0].headshot_url,'/first.png');assert.equal(s.selectedTo[0].upside_remaining,3.1);assert.equal(s.selectedTo[0].contract,'$12.0M × 3');
-  assert.match(f.messages[0],/two assets/);
+  const ids=['first','second','third','fourth','fifth','sixth'];
+  s.tradeTab='finder';s.data.tradePartner={assets:ids.map(id=>player(id,'ATL'))};
+  for(const id of ids) f.context.toggleAsset('to','player',id);
+  assert.equal(s.selectedTo.length,5);assert.equal(s.selectedTo[0].headshot_url,'/first.png');assert.equal(s.selectedTo[0].upside_remaining,3.1);assert.equal(s.selectedTo[0].contract,'$12.0M × 3');
+  assert.match(f.messages[0],/five assets/);
 });
 
 test('empty and crowded lists retain all assets; player marks are headshots and evidence stays readable',()=>{
@@ -298,4 +299,21 @@ test('three-team payroll routes incoming salary to its actual recipient and cons
   assert.equal(charts.length,6);
   const after=[charts[1],charts[3],charts[5]].map(chart=>chart.payrollByYear['2026-27']);
   assert.deepEqual(after,[100,97,103]);assert.equal(after.reduce((a,b)=>a+b,0),300);
+});
+
+test('a three-team finder result opens with every team and each asset routed to its team',async()=>{
+  const f=fixture(),c=f.context,s=c.state;
+  s.tradeTab='finder';s.modal={kind:'tradeRoom'};
+  s.tradeResults=[{proposal:{transfers:[
+    {from_team_id:'BKN',to_team_id:'CHI',assets:[{kind:'player',id:'own'}]},
+    {from_team_id:'CHI',to_team_id:'BKN',assets:[{kind:'player',id:'target'}]},
+    {from_team_id:'ATL',to_team_id:'CHI',assets:[{kind:'player',id:'other'}]},
+  ]}}];
+  await c.inspectFinderTrade(0);
+  assert.equal(s.tradeTab,'builder');assert.equal(s.tradePartner,'CHI');
+  assert.deepEqual([...s.tradeAdditionalTeams],['ATL']);
+  assert.equal(s.selectedFrom[0].id,'own');assert.equal(s.selectedTo[0].id,'target');
+  assert.equal(s.tradeExtraSelections.ATL[0].id,'other');
+  assert.equal(s.tradeAssetRoutes['ATL:player:other'],'CHI');
+  assert.equal(c.tradeAssetDestination('ATL',s.tradeExtraSelections.ATL[0]),'CHI');
 });

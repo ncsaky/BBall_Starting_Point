@@ -646,6 +646,38 @@ def payment_picks(canonical, payer_id, absorber_id, need, used, *, allow_first):
     return None
 
 
+SPLIT_PAYMENT_PICKS = 4
+HUMAN_PIECE_FLOOR = 0.8   # the human team's piece is paid at least this share of his league value
+
+
+def split_payment(canonical, payers, receiver_id, need, used):
+    """Picks the receiver values at ``need``, paid by ``payers`` ([(team id, most it can spare)]) in order: each team
+    pays at most what it can spare (plus the prescreen's tolerance), the smallest pick that covers its part, else its
+    largest that fits and keep going; at most SPLIT_PAYMENT_PICKS in all. Returns [(payer id, picks)] or None."""
+    from . import trade_targets as tt
+    state = next((s for s in canonical.get('team_strategic_states', []) if s.get('team_id') == receiver_id), {})
+    phase = state.get('phase', 'balanced')
+    left, count, out = need, 0, []
+    for tid, spare in payers:
+        pool = sorted(((tx.pick_asset_value(p, phase), p['id'], p) for p in tx.tradeable_picks_for_team(canonical, tid)
+                       if f"pick:{p['id']}" not in used), key=lambda item: item[:2])
+        paid, chosen = 0.0, []
+        while left > 0 and count < SPLIT_PAYMENT_PICKS:
+            room = spare + tt.PRESCREEN_TOLERANCE - paid
+            fits = [item for item in pool if item[0] <= room]
+            if not fits:
+                break
+            part = min(left, room)
+            item = next((x for x in fits if x[0] >= part), fits[-1])
+            pool.remove(item)
+            chosen.append(item[2])
+            paid += item[0]
+            left -= item[0]
+            count += 1
+        out.append((tid, chosen))
+    return out if left <= 0 else None
+
+
 def _evaluate(canonical, legs, rules, seed, date, diag):
     diag['multi_team_evaluations'] = diag.get('multi_team_evaluations', 0) + 1
     try:
@@ -800,11 +832,14 @@ def repair_routes(canonical, candidate, config, *, human_absorber=False, joiners
 PIECE_CANDIDATES = 4
 
 
-def piece_routes(canonical, legs, short_id, gap, config, excluded, joiners, scale=1.0):
+def piece_routes(canonical, legs, short_id, gap, config, excluded, joiners, scale=1.0, *, human_piece=False):
     """The missing piece: a third team sends the short team a player it is looking for, and the other main team pays
     the third team in picks (Detroit / Chicago / Minnesota, 2026: Chicago turned Huerter into the younger Ivey while
     Minnesota paid to clear salary). The piece must fit one of the short team's own targets (trade step 2), and the
-    third team must be willing: he is not a young player it builds around, and it is paid at least its own price."""
+    third team must be willing: he is not a young player it builds around, and it is paid at least its own price.
+
+    ``human_piece`` (THREE-TEAM-USER): the third team is the human team instead, asked for one of its players and paid
+    at least what an AI team would ask for him; whether to say yes is the user's call."""
     from . import trade_targets as tt
     from .team_planning import core_commitment
     human = set(canonical.get('_human_team_ids') or [])
@@ -820,18 +855,21 @@ def piece_routes(canonical, legs, short_id, gap, config, excluded, joiners, scal
     if not targets:
         return []
     season = str(canonical.get('meta', {}).get('active_season') or tx.CANONICAL_SEASON)
-    room = tx.cap_lines_for_season(season)['tax_line'] - _season_payroll(canonical, short_id)
+    # An AI piece keeps the short team under the tax. A piece from the human team may take it as far as the second
+    # apron: the full check still charges the team for any tax it adds, and the human team is asked, not told.
+    lines = tx.cap_lines_for_season(season)
+    room = (lines['second_apron'] if human_piece else lines['tax_line']) - _season_payroll(canonical, short_id)
     options = []
     for row in tt.player_rows(canonical).values():
         third = row['team_id']
-        if third in teams or third in human or row['id'] in excluded or row['salary'] > max(room, 0.0) + 1.0:
+        if third in teams or (third in human) != human_piece or row['id'] in excluded or row['salary'] > max(room, 0.0) + 1.0:
             continue
         if not any(tt.target_match(t, row) is not None for t in targets):
             continue
         stance = tt.team_stance(tt._state(canonical, third))
         reasons = tt.team_sell_reasons(canonical, third).get(row['id'], [])
         if (core_commitment(canonical, third, row['id']) or tx.effectively_untouchable(canonical, row['player'])
-                or (tt.young_piece_kept(row, stance) and not tt.exposing_reasons(reasons))):
+                or (not human_piece and tt.young_piece_kept(row, stance) and not tt.exposing_reasons(reasons))):
             continue
         gain = tt.quick_net(canonical, short_id, incoming + [{'kind': 'player', 'id': row['id']}], outgoing, config) - base
         if gain < -gap:
@@ -843,23 +881,47 @@ def piece_routes(canonical, legs, short_id, gap, config, excluded, joiners, scal
         {**leg, 'assets': [{'kind': a['kind'], 'id': a['value']} for a in leg['assets']]} for leg in legs]}})
     routes = []
     for _, row, gain, ask in options[:PIECE_CANDIDATES]:
-        picks = payment_picks(canonical, payer_id, row['team_id'], max(ask, 1.0), used, allow_first=ask >= 25.0)
-        if not picks:
-            continue
-        new = deepcopy(legs) + [
-            {'from_team_id': row['team_id'], 'to_team_id': short_id, 'assets': [{'kind': 'player', 'value': row['id']}]},
-            {'from_team_id': payer_id, 'to_team_id': row['team_id'], 'assets': [{'kind': 'pick', 'value': p['id']} for p in picks]}]
+        if human_piece:
+            # Both AI teams pay the human team: the short team gains most from him (TRADE-VALUE-SCALE prices a young
+            # player far above what one team's seconds or one first can cover).
+            payer_spare = (tt.quick_net(canonical, payer_id, *flows[payer_id], config)
+                           - tx.acceptance_threshold(canonical, payer_id, config))
+            # The human team is paid what the deal can afford, up to its own asking price, and never less than
+            # HUMAN_PIECE_FLOOR of his league value (an AI team's own ask runs far above what others pay; whether
+            # the price is enough is the user's call).
+            seller = tx.team_by_id(canonical, row['team_id'])
+            market = tx.asset_package_value(canonical, tx.normalize_assets(canonical, seller, [{'kind': 'player', 'id': row['id']}]))
+            need = min(ask, gain + gap + max(0.0, payer_spare))
+            if need < max(1.0, HUMAN_PIECE_FLOOR * market):
+                continue
+            paid = split_payment(canonical, [(short_id, gain + gap), (payer_id, max(0.0, payer_spare))],
+                                 row['team_id'], need, used)
+            if not paid:
+                continue
+            picks = [p for _, rows in paid for p in rows]
+            new = deepcopy(legs) + [
+                {'from_team_id': row['team_id'], 'to_team_id': short_id, 'assets': [{'kind': 'player', 'value': row['id']}]}
+            ] + [{'from_team_id': tid, 'to_team_id': row['team_id'], 'assets': [{'kind': 'pick', 'value': p['id']} for p in rows]}
+                 for tid, rows in paid if rows]
+        else:
+            picks = payment_picks(canonical, payer_id, row['team_id'], max(ask, 1.0), used, allow_first=ask >= 25.0)
+            if not picks:
+                continue
+            new = deepcopy(legs) + [
+                {'from_team_id': row['team_id'], 'to_team_id': short_id, 'assets': [{'kind': 'player', 'value': row['id']}]},
+                {'from_team_id': payer_id, 'to_team_id': row['team_id'], 'assets': [{'kind': 'pick', 'value': p['id']} for p in picks]}]
         quick = {tid: tt.quick_net(canonical, tid, inc, out, config) - tx.acceptance_threshold(canonical, tid, config)
                  for tid, (inc, out) in _flows(new).items() if tid not in human}
         main = [v for tid, v in quick.items() if tid != row['team_id'] and tid not in (joiners or ())]
-        if (quick[row['team_id']] < -tt.PRESCREEN_TOLERANCE
+        if (quick.get(row['team_id'], 0.0) < -tt.PRESCREEN_TOLERANCE
                 or any(quick.get(j, 0.0) < -tt.PRESCREEN_TOLERANCE for j in (joiners or ()))
                 or min(main) < (-9.0 - tt.PRESCREEN_TOLERANCE) * scale
                 or sum(main) < (-2.0 - tt.PRESCREEN_TOLERANCE) * scale):
             continue
         routes.append({'legs': new, 'rules': [], 'picks': picks, 'absorber_id': row['team_id'], 'payer_id': payer_id,
-                       'mover_id': row['id'], 'sender_id': row['team_id'], 'returned': None, 'kind': 'piece',
-                       'gain': gain, 'short_id': short_id, 'quick': quick, 'absorber_quick': quick[row['team_id']],
+                       'mover_id': row['id'], 'sender_id': row['team_id'], 'returned': None,
+                       'kind': 'piece_user' if human_piece else 'piece',
+                       'gain': gain, 'short_id': short_id, 'quick': quick, 'absorber_quick': quick.get(row['team_id'], 0.0),
                        'score': min(main)})
     return routes
 
@@ -880,7 +942,12 @@ def multi_team_reasons(canonical, route, base_reasons):
     paid_text = ' and '.join(paid) if paid else 'nothing'
     absorber = route['absorber_id']
     stance = tt.stance_words(canonical, absorber)
-    if route['kind'] == 'piece':
+    if route['kind'] == 'piece_user':
+        age = tx.maybe_float(mover.get('display_age', mover.get('age'))) or 0
+        why = (f"{ab(route['short_id'])} wants more than {ab(route['payer_id'])} has to offer and is looking for a "
+               f"player like {mover.get('name')} ({age:.0f}); {ab(route['payer_id'])} would pay {ab(absorber)} "
+               f"{paid_text} to send him to {ab(route['short_id'])}")
+    elif route['kind'] == 'piece':
         age = tx.maybe_float(mover.get('display_age', mover.get('age'))) or 0
         why = (f"{ab(route['short_id'])} wanted more than {ab(route['payer_id'])} had to offer, so {ab(absorber)} "
                f"({stance}) sent it {mover.get('name')} ({age:.0f}) and {ab(route['payer_id'])} paid {ab(absorber)} "
@@ -902,11 +969,12 @@ def multi_team_reasons(canonical, route, base_reasons):
                f"{ab(absorber)} ({stance}) had room under the tax and took him for {paid_text}")
     text = (base_reasons or {}).get('text') or ''
     text = (text.rstrip('.') + '; ' if text else '') + why + '.'
-    role = (f"sold {mover.get('name')} for {paid_text}" if route['kind'] == 'piece'
+    role = (f"sold {mover.get('name')} for {paid_text}" if route['kind'] in {'piece', 'piece_user'}
             else f"absorbed salary for {paid_text}")
     teams = {**((base_reasons or {}).get('teams') or {}), ab(absorber): role}
     key = 'four_team' if len({leg[k] for leg in route['legs'] for k in ('from_team_id', 'to_team_id')}) >= 4 else {
-        'reroute': 'three_team_absorber', 'shed': 'three_team_tax_shed', 'piece': 'three_team_piece'}[route['kind']]
+        'reroute': 'three_team_absorber', 'shed': 'three_team_tax_shed', 'piece': 'three_team_piece',
+        'piece_user': 'three_team_piece'}[route['kind']]
     return {**(base_reasons or {}), 'text': text, 'teams': teams, 'target_key': key,
             'base_target_key': (base_reasons or {}).get('target_key'), 'absorber_team_id': absorber,
             'absorbed_player_id': route['mover_id'], 'absorber_payment': [p['id'] for p in picks]}
@@ -960,6 +1028,99 @@ def multi_team_repairs(canonical, near_misses, *, seed, date, config, depth, dia
                 if (len(set(tx.trade_team_ids(result))) < MAX_TEAMS and near_miss(canonical, result)
                         and all(e.get('accepted') for e in result['evaluations'] if e['perspective_team_id'] in joined)):
                     frontier.append((result, why, joined))
+    return found
+
+
+USER_PIECE_EVALUATIONS = 6              # full checks a day spent asking the human team for the missing piece
+USER_REPAIR_EVALUATIONS = 6             # full checks spent on three-team versions of the human team's near misses
+USER_REPAIRS_KEPT = 2
+
+
+def _route_signature(route):
+    return tuple(sorted(tx.proposal_asset_identity_keys({'proposal': {'transfers': [
+        {**leg, 'assets': [{'kind': a['kind'], 'id': a['value']} for a in leg['assets']]} for leg in route['legs']]}})))
+
+
+def user_deal_repairs(canonical, candidates, *, seed, date, config, limit=USER_REPAIRS_KEPT,
+                      budget=USER_REPAIR_EVALUATIONS, diagnostics=None):
+    """Three-team versions of two-team deals with the human team that an AI team narrowly refused (THREE-TEAM-USER,
+    user 2026-12-07: "more 3 team deals ... where it makes sense 3 ways").
+
+    The same repair the AI-only market makes for its near misses (``multi_team_repairs``): the short AI team sends a
+    contract it would rather not take, or one of its own spare contracts, to a team with room, paid in picks by the
+    team that sent it (the human team, when it sent him). The two main AI teams accept under the same bounded rule
+    as every AI three-team deal, the joining team strictly; the human team decides. Marked
+    ``bounded_ai_acceptance`` so the re-check when the user accepts uses the same rule. Used by the trade finder and
+    by the search for offers to the human team."""
+    diag = diagnostics if diagnostics is not None else {}
+    human = set(canonical.get('_human_team_ids') or [])
+    if not human:
+        return []
+    def fair_to_user(candidate):
+        # Inside the window the finder shows the human team (an offer it could sensibly take), so the budget is not
+        # spent on deals that were already bad for it.
+        return all(tx.user_facing_trade_candidate_issue(canonical, candidate, uid) in {None, 'refused'}
+                   for uid in human & set(tx.trade_team_ids(candidate)))
+
+    misses = []
+    for candidate in candidates:
+        if (candidate.get('proposal') or {}).get('transfers') or not human & set(tx.trade_team_ids(candidate)):
+            continue
+        if not near_miss(canonical, candidate) or not fair_to_user(candidate):
+            continue
+        user_net = min(float(e.get('net_value') or 0.0) for e in candidate.get('evaluations') or []
+                       if e.get('perspective_team_id') in human)
+        misses.append((user_net, _short_teams(candidate, human)[0][1], len(misses), candidate))
+    misses.sort(key=lambda item: (-(item[0] + item[1]), item[2]))  # best for the user and least short first
+    excluded = _unmovable(canonical)
+    found, tried, spent, deals = [], set(), 0, set()
+    for _, short_gap, _, candidate in misses:
+        if len(found) >= limit or spent >= budget:
+            break
+        deal = tuple(sorted(tx.proposal_asset_identity_keys(candidate)))
+        if deal in deals:
+            continue
+        deals.add(deal)
+        short_id = _short_teams(candidate, human)[0][0]
+        # A third team with the piece the short team is looking for, paid by the other side (the human team when
+        # the short team is its partner), or a third team taking the contract that kept the deal from closing.
+        routes = piece_routes(canonical, legs_from_candidate(candidate), short_id, short_gap, config, excluded, None,
+                              scale=_deal_scale(candidate))[:2]
+        routes += repair_routes(canonical, candidate, config)[:2]
+        routes.sort(key=lambda r: (-(r['score'] + min(r.get('absorber_quick', 0.0), 6.0)), r['absorber_id'], r['mover_id']))
+        for route in routes[:2]:
+            if spent >= budget:
+                break
+            signature = _route_signature(route)
+            if signature in tried:
+                continue
+            tried.add(signature)
+            spent += 1
+            diag['user_repair_evaluations'] = diag.get('user_repair_evaluations', 0) + 1
+            result = _evaluate(canonical, route['legs'], route['rules'], seed, date, diag)
+            if result is None or (result.get('legality') or {}).get('status') != 'legal':
+                continue
+            joined = {route['absorber_id']}
+            if not bounded_multi_team_accept(canonical, result, joined):
+                continue
+            if not all(tx.user_facing_trade_candidate_issue(canonical, result, uid) in {None, 'refused'}
+                       for uid in human & set(tx.trade_team_ids(result))):
+                continue  # fixed for the AI teams, but now too costly for the human team
+            result = json.loads(json.dumps(result))
+            result['accepted_by_all'] = True
+            result['bounded_ai_acceptance'] = True
+            result['joiner_team_ids'] = sorted(joined)
+            for evaluation in result['evaluations']:
+                if evaluation['perspective_team_id'] not in human and not evaluation.get('accepted'):
+                    evaluation['accepted'] = True
+                    evaluation['decision'] = 'accept_bounded_ai_discretion'
+                    evaluation.setdefault('reasons', []).append('bounded_ai_discretion')
+            result['search_route'] = 'multi_team_user_' + route['kind']
+            result['target_source'] = 'multi_team_user'
+            result['trade_reasons'] = multi_team_reasons(canonical, route, candidate.get('trade_reasons'))
+            found.append(result)
+            diag['user_repair_agreements'] = diag.get('user_repair_agreements', 0) + 1
+            break
     return found
 
 
@@ -1071,5 +1232,62 @@ def user_absorber_offers(canonical, near_misses, *, seed, date, config, limit=2,
                                        'payer_team_id': route['payer_id']}
             offers.append(result)
             seen.add(route['mover_id'])
+            break
+    return offers
+
+
+def user_piece_offers(canonical, near_misses, *, seed, date, config, limit=1, diagnostics=None):
+    """Incoming three-team offers in which the human team supplies the missing piece (THREE-TEAM-USER, user
+    2026-12-07: "teams coming to the user to act as a facilitator or just general 3 team player swaps").
+
+    Two AI teams almost agreed a deal (a near miss); the short one is looking for a player the human team has. The
+    human team is asked to send him to the short team, and the other main team pays it in picks, at least what an AI
+    team would ask for him. The two AI teams accept under the same bounded rule as every AI three-team deal; the
+    human team decides. Offered, never automatic."""
+    diag = diagnostics if diagnostics is not None else {}
+    human = set(canonical.get('_human_team_ids') or [])
+    if not human:
+        return []
+    excluded = _unmovable(canonical)
+    offers, movers = [], set()
+    for item in near_misses:
+        if len(offers) >= limit or diag.get('user_piece_evaluations', 0) >= USER_PIECE_EVALUATIONS:
+            break
+        candidate = item['candidate']
+        if human & set(tx.trade_team_ids(candidate)):
+            continue
+        shorts = _short_teams(candidate, human)
+        if not shorts:
+            continue
+        short_id, gap = shorts[0]
+        for route in piece_routes(canonical, legs_from_candidate(candidate), short_id, gap, config, excluded, None,
+                                  scale=_deal_scale(candidate), human_piece=True)[:2]:
+            if diag.get('user_piece_evaluations', 0) >= USER_PIECE_EVALUATIONS:
+                break
+            if route['mover_id'] in movers:
+                continue
+            diag['user_piece_evaluations'] = diag.get('user_piece_evaluations', 0) + 1
+            result = _evaluate(canonical, route['legs'], route['rules'], seed, date, diag)
+            if result is None or (result.get('legality') or {}).get('status') != 'legal':
+                continue
+            if tx.multi_team_participation_issues(canonical, result) or not bounded_multi_team_accept(canonical, result, set()):
+                continue
+            result = json.loads(json.dumps(result))
+            result['accepted_by_all'] = True
+            result['bounded_ai_acceptance'] = True
+            for evaluation in result['evaluations']:
+                if evaluation['perspective_team_id'] not in human and not evaluation.get('accepted'):
+                    evaluation['accepted'] = True
+                    evaluation['decision'] = 'accept_bounded_ai_discretion'
+                    evaluation.setdefault('reasons', []).append('bounded_ai_discretion')
+            result['search_route'] = 'multi_team_user_piece'
+            result['target_source'] = 'multi_team_user_piece'
+            result['trade_reasons'] = multi_team_reasons(canonical, route, item.get('trade_reasons'))
+            result['offer_context'] = {'kind': 'piece_for_picks', 'piece_player_id': route['mover_id'],
+                                       'payment_pick_ids': [p['id'] for p in route['picks']],
+                                       'payer_team_id': route['payer_id'], 'short_team_id': short_id}
+            offers.append(result)
+            movers.add(route['mover_id'])
+            diag['user_piece_agreements'] = diag.get('user_piece_agreements', 0) + 1
             break
     return offers

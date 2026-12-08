@@ -33,6 +33,9 @@ from . import trade_value_scale as tvs
 OFFERS_PER_PARTNER = 1   # one call a day from the same front office
 WANT_RANK = 0            # the human team's stated wants are pursued with every team's first target
 CALL_REST_DAYS = 7       # a front office that just called about a player does not call about him again for a week
+THREE_TEAM_MISSES_KEPT = 8   # narrowly refused deals kept for a third team to complete (THREE-TEAM-USER)
+THREE_TEAM_CHECKS = 4        # full three-team checks a day
+THREE_TEAM_NEAR_CHECKS = 3   # closest quick-screen misses given the full two-team check, for a third team to complete
 
 
 def _seller_allows(canonical: dict[str, Any], target: dict[str, Any], row: dict[str, Any], reasons: list[str],
@@ -318,7 +321,7 @@ def target_driven_user_offers(canonical: dict[str, Any], from_date: str, through
     pairings = user_offer_pairings(canonical, sorted(user_ids), excluded, depth, config, rng)
     diagnostics["pairings"] = len(pairings)
     diagnostics["pairings_wanted"] = sum(1 for p in pairings if p["direction"] == "wanted")
-    proposals, snapshots = [], {}
+    proposals, snapshots, misses, near = [], {}, [], []
     players_done, partner_calls = set(), Counter()
     for pairing in pairings:
         if len(proposals) >= wanted:
@@ -344,7 +347,7 @@ def target_driven_user_offers(canonical: dict[str, Any], from_date: str, through
             allow_new_pick_swaps=True, intent=intent, repair_options=None,
             seller_view_outgoing=[{"kind": "player", "id": player["id"]}])
         # Every package that clears the two-sided price screen, fairest first; the usual number go to the full check.
-        packages = tt.ranked_packages(canonical, pairing, options, config, len(options), plan_exempt=human)
+        packages = tt.ranked_packages(canonical, pairing, options, config, len(options), near=near, plan_exempt=human)
         diagnostics["prescreened_out"] += len(options) - len(packages)
         if not packages:
             # Packages aimed at the seller's asking price keep the buyer from sending much value, which leaves no
@@ -355,7 +358,7 @@ def target_driven_user_offers(canonical: dict[str, Any], from_date: str, through
                 max_player_options=9 if depth > 1 else 6, allow_new_pick_swaps=True, financial_search=True,
                 date=through_date, config=config)
             packages = tt.ranked_packages(canonical, pairing, market_options, config, len(market_options),
-                                          plan_exempt=human)
+                                          near=near, plan_exempt=human)
             diagnostics["market_value_builds"] = diagnostics.get("market_value_builds", 0) + 1
             diagnostics["prescreened_out"] += len(market_options) - len(packages)
         checks_left = tt.PACKAGES_EVALUATED[depth]
@@ -383,6 +386,8 @@ def target_driven_user_offers(canonical: dict[str, Any], from_date: str, through
                 continue
             if not tx.ai_trade_candidate_accepted(canonical, candidate):
                 diagnostics["declined"] += 1
+                if len(misses) < THREE_TEAM_MISSES_KEPT:
+                    misses.append({**candidate, "trade_reasons": offer_reasons(canonical, pairing)})
                 if pick_count and any(e.get("decision") == "reject_pick_investment"
                                       for e in candidate.get("evaluations") or []):
                     # "Too much draft capital for the role he would play": the same answer waits for every package
@@ -401,6 +406,30 @@ def target_driven_user_offers(canonical: dict[str, Any], from_date: str, through
             players_done.add(row["id"])
             partner_calls[partner] += 1
             break
+    # THREE-TEAM-USER (user 2026-12-07: "more 3 team deals ... teams coming to the user"): a deal an AI team narrowly
+    # refused may close with a third team (the piece it wanted, or a team taking a contract). At most one a day, and
+    # it takes the last place, so the day's offers include it.
+    # Pairings whose packages all missed the quick price screen: their closest misses get the full check, so a
+    # third team can be tried on the ones that really are close.
+    for item in sorted(near, key=lambda n: -min(n["nets"].values()))[:THREE_TEAM_NEAR_CHECKS]:
+        seller = tx.team_by_id(canonical, item["seller_id"])
+        buyer = tx.team_by_id(canonical, item["buyer_id"])
+        report = tx.evaluate_trade_decision(
+            canonical, seller["abbrev"], buyer["abbrev"], [{"kind": "player", "value": item["target"][0]["id"]}],
+            [{"kind": a["kind"], "value": a["id"]} for a in item["assets"]], seed=seed, date=through_date,
+            config=config, context_ready=True)  # every team's full verdict: the repair needs who is short, by how much
+        candidate = tx.candidate_from_decision(report)
+        diagnostics["three_team_near_checks"] = diagnostics.get("three_team_near_checks", 0) + 1
+        if (candidate.get("legality") or {}).get("status") == "legal" and not tx.ai_trade_candidate_accepted(canonical, candidate):
+            misses.append({**candidate, "trade_reasons": offer_reasons(canonical, item["pairing"])})
+    open_misses = [m for m in misses
+                   if not tx.proposal_asset_identity_keys(m) & set().union(*(tx.proposal_asset_identity_keys(p) for p in proposals))]
+    if open_misses:
+        from .multi_team_trades import user_deal_repairs
+        for repaired in user_deal_repairs(canonical, open_misses, seed=seed, date=through_date, config=config, limit=1,
+                                          budget=THREE_TEAM_CHECKS, diagnostics=diagnostics):
+            proposals = proposals[:max(0, wanted - 1)] + [repaired]
+            snapshots[repaired["proposal"]["id"]] = canonical
     proposals = tx.prepare_retained_offers(canonical, proposals, snapshots, diagnostics, seed=seed, date=through_date,
                                            config=config)
     from .front_office import with_market_reasons

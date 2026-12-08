@@ -465,3 +465,19 @@ class MultiTeamTradeTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SplitPaymentTests(unittest.TestCase):
+    """THREE-TEAM-USER: the human team's piece is paid by both AI teams, each at most what it can spare."""
+
+    def test_each_payer_pays_within_what_it_can_spare(self):
+        from unittest import mock
+        from nba_gm_data import multi_team_trades as mt
+        picks = {"short": [{"id": "s1", "v": 10.0}, {"id": "s2", "v": 25.0}],
+                 "payer": [{"id": "p1", "v": 6.0}, {"id": "p2", "v": 40.0}]}
+        with mock.patch.object(mt.tx, "tradeable_picks_for_team", lambda league, tid: picks[tid]), \
+                mock.patch.object(mt.tx, "pick_asset_value", lambda pick, phase: pick["v"]):
+            paid = mt.split_payment({"team_strategic_states": []}, [("short", 30.0), ("payer", 8.0)], "user", 31.0, set())
+            self.assertEqual([(tid, [p["id"] for p in rows]) for tid, rows in paid], [("short", ["s2"]), ("payer", ["p1"])])
+            # Not enough to spare between them: no payment.
+            self.assertIsNone(mt.split_payment({"team_strategic_states": []}, [("short", 5.0), ("payer", 2.0)], "user", 31.0, set()))

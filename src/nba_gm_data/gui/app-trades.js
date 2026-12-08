@@ -232,9 +232,9 @@ function restoreTradeWorkspace(tab) {
     if (tab === "finder") {
       state.tradeFinderTargetTeam = null;
       state.tradeFinderScope = "";
-      if (state.selectedFrom.length > 2) {
-        state.selectedFrom = state.selectedFrom.slice(0, 2);
-        showToast("Trade Finder starts with the first two selected assets. Your full builder package is saved.");
+      if (state.selectedFrom.length > 5) {
+        state.selectedFrom = state.selectedFrom.slice(0, 5);
+        showToast("Trade Finder starts with the first five selected assets. Your full builder package is saved.");
       }
       state.selectedTo = [];
       state.tradeResults = [];
@@ -1236,7 +1236,7 @@ function renderTradeFinder(root) {
         ${assetColumn(`${finderTeam} ${targetMode ? "target" : "available"} assets`, userAssets, side, finderTeam)}
         <section class="trade-finder-brief tr-finder-brief" data-trade-scroll="finder-brief" ${teamBrandStyle(userTeam())}>
           <header class="tr-side-head"><span class="tr-side-team">${teamLogoSrc(finderTeam) ? `<img src="${escapeAttr(teamLogoSrc(finderTeam))}" alt="" />` : ""}<strong>${targetMode ? `Get from ${escapeHtml(finderTeam)}` : `Shop to ${escapeHtml(scopeName)}`}</strong></span><span class="trade-selection-count">${selection.length} of 2</span></header>
-          <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}">${selection.length ? selection.map(asset => tradeDealTile(asset, {removeSide: side, fresh: fresh === `${side}:${asset.kind}:${asset.id}`})).join("") : `<li class="tr-tiles-empty"><span>Choose up to two assets from the list</span></li>`}</ul>
+          <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}">${selection.length ? selection.map(asset => tradeDealTile(asset, {removeSide: side, fresh: fresh === `${side}:${asset.kind}:${asset.id}`})).join("") : `<li class="tr-tiles-empty"><span>Choose up to five assets from the list</span></li>`}</ul>
           ${selection.some(asset => asset.kind !== "player") || (state.tradePickRules || []).length ? tradePickTermsMarkup() : ""}
           <div class="trade-finder-cap"><header>${teamLogoSrc(userTeam()) ? `<img src="${escapeAttr(teamLogoSrc(userTeam()))}" alt="" />` : ""}<span>${escapeHtml(userTeam())} payroll, next four seasons</span></header>${tradeFinderPayrollChart(targetMode, selection) || tradeCapDeltaChart(capRows)}</div>
         </section>
@@ -1287,6 +1287,7 @@ async function inspectFinderTrade(index) {
   const proposal = candidate?.proposal || {};
   if (!candidate) return;
   rememberTradeWorkspace();
+  if (proposal.transfers?.length) return inspectFinderMultiTeam(candidate, proposal.transfers);
   const fromTeam = teamLabel(proposal.from_team_id || proposal.from_team || "");
   const toTeam = teamLabel(proposal.to_team_id || proposal.to_team || "");
   const userIsFrom = fromTeam === userTeam();
@@ -1300,6 +1301,34 @@ async function inspectFinderTrade(index) {
   state.selectedFrom = hydrateTradeSelection(originals(userIsFrom ? proposal.from_assets : proposal.to_assets), state.data.tradeUser);
   state.selectedTo = hydrateTradeSelection(originals(userIsFrom ? proposal.to_assets : proposal.from_assets), state.data.tradePartner);
   state.tradePickRules = (candidate.ui_pick_rules || []).map((rule,i)=>({...rule,key:`condition-${i+1}`,enabled:true,fallback_pick_ids:[...(rule.fallback_pick_ids || [])]}));
+  state.tradeCandidate = candidate;
+  state.tradeTab = "builder";
+  renderTradeRoom();
+}
+
+// A three-team deal from the finder (user, 2026-12-07) opens with every team in the builder: the user's main partner
+// is the team the user sends to, the rest join as extra teams, and each asset keeps the team it goes to.
+async function inspectFinderMultiTeam(candidate, legs) {
+  const user = userTeam();
+  const assetOf = spec => ({kind: spec.kind, id: spec.id ?? spec.value});
+  const teams = [...new Set(legs.flatMap(leg => [teamLabel(leg.from_team_id), teamLabel(leg.to_team_id)]))];
+  const firstTo = legs.find(leg => teamLabel(leg.from_team_id) === user)?.to_team_id;
+  state.tradePartner = firstTo ? teamLabel(firstTo) : teams.find(team => team !== user);
+  state.tradeAdditionalTeams = teams.filter(team => team !== user && team !== state.tradePartner);
+  state.tradeExtraSelections = {};
+  state.tradeAssetRoutes = {};
+  state.selectedFrom = [];
+  state.selectedTo = [];
+  if (!await loadTradeRoomAssets()) return;
+  const sent = (team, payload) => hydrateTradeSelection(
+    legs.filter(leg => teamLabel(leg.from_team_id) === team).flatMap(leg => leg.assets.map(assetOf)), payload);
+  state.selectedFrom = sent(user, state.data.tradeUser);
+  state.selectedTo = sent(state.tradePartner, state.data.tradePartner);
+  for (const team of state.tradeAdditionalTeams) state.tradeExtraSelections[team] = sent(team, state.data.tradeAdditionalAssets?.[team]);
+  for (const leg of legs) for (const spec of leg.assets) {
+    state.tradeAssetRoutes[tradeRouteKey(teamLabel(leg.from_team_id), assetOf(spec))] = teamLabel(leg.to_team_id);
+  }
+  state.tradePickRules = [];
   state.tradeCandidate = candidate;
   state.tradeTab = "builder";
   renderTradeRoom();

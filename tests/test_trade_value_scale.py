@@ -227,10 +227,20 @@ class FinderListTests(unittest.TestCase):
         offers = [self.offer("a", -90.0, accepted=False), self.offer("b", -90.0, legal=False), self.offer("c", 400.0), self.offer("d", 45.0)]
         self.assertEqual(self.shown(offers), [])
 
-    def test_the_list_is_not_padded_when_the_user_is_buying_or_asks_for_fewer(self):
+    def test_the_list_is_not_padded_past_sense_when_the_user_is_buying_or_asks_for_fewer(self):
         offers = [self.offer("a", -90.0), self.offer("b", -120.0)]
         self.assertEqual(self.shown(offers, selling=False), [])
         self.assertEqual(len(self.shown(offers, limit=1)), 1)
+
+    def test_a_buyer_with_nothing_fair_sees_the_cheapest_prices_the_seller_takes(self):
+        # FINDER-BUY (user 2026-12-07): talks priced from the finder named no price at all.
+        offers = [self.offer("a", -25.0), self.offer("a", -40.0), self.offer("b", -30.0), self.offer("c", -60.0),
+                  self.offer("d", -30.0, accepted=False)]
+        result = self.shown(offers, selling=False)
+        self.assertEqual([o["evaluations"][0]["net_value"] for o in result], [-25.0, -30.0, -40.0])
+        self.assertTrue(all(o.get("above_value") and not o.get("below_asking") for o in result))
+        # A bigger deal may cost more before it is past sense.
+        self.assertEqual(len(self.shown([self.offer("e", -60.0, scale=2.0)], selling=False)), 1)
 
 
 if __name__ == "__main__":

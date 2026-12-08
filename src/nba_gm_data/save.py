@@ -7245,7 +7245,14 @@ def queue_ai_recommendations(
                 if human_team_ids.intersection(trade_team_ids(proposal))
             ][:market['offer_slots']]
             # Trade step 4: AI teams may offer the user's team picks to take salary in a deal they almost made.
-            user_offers += (payload.get('user_absorber_offers') or [])[:max(0, market['offer_slots'] - len(user_offers))]
+            absorbers = payload.get('user_absorber_offers') or []
+            room = max(0, market['offer_slots'] - len(user_offers))
+            if (absorbers and not room and market['offer_slots']
+                    and not any((p.get('proposal') or {}).get('transfers') for p in user_offers)):
+                # THREE-TEAM-USER (user 2026-12-07): a three-team offer gets a place on a day it exists, not only
+                # the room two-team offers leave.
+                user_offers, room = user_offers[:market['offer_slots'] - 1], 1
+            user_offers += absorbers[:room]
             if user_offers:
                 from .transactions import with_transaction_context
                 queue_user_trade_offers(save, user_offers, through_date,

@@ -96,7 +96,7 @@ function toggleAsset(side, kind, id) {
   const existing = list.findIndex((item) => item.id === id);
   if (existing >= 0) list.splice(existing, 1);
   else {
-    if (state.tradeTab === "finder" && list.length >= 2) return showToast("Trade Finder can search up to two assets at once.", true);
+    if (state.tradeTab === "finder" && list.length >= 5) return showToast("Trade Finder can search up to five assets at once.", true);
     state.tradeFreshAsset = `${side}:${asset.kind}:${asset.id}`;
     if (state.tradeTab !== "finder" && asset.kind === "pick" && globalThis.TradePickTerms?.eligible(asset)) state.tradePickTermsFor = asset.id;
     list.push({
@@ -234,7 +234,7 @@ function tradeCounterOffer(counter, closed) {
 function tradeResultCards(results) {
   if (!results.length) return state.tradeSearchCompleted
     ? `<div class="trade-results-empty"><strong>No matching offers</strong><p>No legal, approved trades matched this package and team. Try another team or adjust the selected assets.</p></div>`
-    : `<div class="trade-results-empty"><strong>Select assets to find trades</strong><p>Choose up to two players or draft assets, then search. You can review each returned offer in the builder.</p></div>`;
+    : `<div class="trade-results-empty"><strong>Select assets to find trades</strong><p>Choose up to five players or draft assets, then search. You can review each returned offer in the builder.</p></div>`;
   return results.map((result, index) => tradeCandidateCard(result, index, "finder")).join("");
 }
 
