@@ -368,7 +368,9 @@ def recap_awards_slide(ctx: dict[str, Any]) -> dict[str, Any]:
             singles.append({"award": code, "label": AWARD_LABELS[code], "criteria": AWARD_CRITERIA[code],
                             "player": _player_ref(ctx["active"], row["player_id"], row.get("player_name")),
                             "team_abbrev": row.get("team_abbrev"), "stat_line": row.get("stat_line"),
-                            "detail": award_detail(row)})
+                            "previous_points": row.get("previous_points"), "detail": award_detail(row),
+                            "runners_up": [{**item, "player": _player_ref(ctx["active"], item["player_id"], item.get("player_name"))}
+                                           for item in row.get("runners_up") or []]})
         else:
             singles.append({"award": code, "label": AWARD_LABELS[code], "criteria": AWARD_CRITERIA[code], "player": None,
                             "detail": "No player met this award's rules this season."})
@@ -401,7 +403,8 @@ def recap_more_awards_slide(ctx: dict[str, Any]) -> dict[str, Any]:
     coach = None
     if coach_row:
         coach = {"name": coach_row.get("coach_name"), "headshot_url": coach_row.get("coach_headshot_url"),
-                 "team": _team_ref(ctx["teams"], coach_row.get("team_id")), "detail": award_detail(coach_row)}
+                 "team": _team_ref(ctx["teams"], coach_row.get("team_id")), "detail": award_detail(coach_row),
+                 **{key: coach_row.get(key) for key in ("wins", "losses", "expected_wins")}}
     return {"key": "more_awards", "title": "More awards", "kicker": f"{ctx['season']} season awards",
             "coach": coach, "coach_label": AWARD_LABELS["COY"], "coach_criteria": AWARD_CRITERIA["COY"],
             "teams": [{"criteria": AWARD_CRITERIA["ALL_DEF"], "rows": award_team_rows(ctx, rows, "ALL_DEF", 2)},

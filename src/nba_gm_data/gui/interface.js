@@ -366,6 +366,9 @@ const GameInterface = (() => {
         th.addEventListener('click', () => sortAutoTable(th));
         th.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); sortAutoTable(th); } });
       });
+      // A table that arrives already ordered says so on its heading, so the triangle shows and a click flips it.
+      const sorted = heads.find(th => th.dataset?.sorted);
+      if (sorted) { sorted.setAttribute('aria-sort', sorted.dataset.sorted); syncSortedTable(table); }
     });
   }
 

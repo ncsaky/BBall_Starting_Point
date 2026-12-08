@@ -223,7 +223,6 @@ function renderModal() {
       closeAllModals();
     });
   }
-  if (state.modal.kind === 'champion') els.modalRoot.querySelector('[data-champion-bracket]')?.addEventListener('click',()=>window.CardBoard?.open('phase-playoffs-bracket'));
   if (state.modal.kind === "freeAgentPlayer") {
     els.modalRoot.querySelector("[data-fa-card-negotiate]")?.addEventListener("click", (event) => openFreeAgentNegotiation(event.currentTarget.dataset.faCardNegotiate || ""));
   }

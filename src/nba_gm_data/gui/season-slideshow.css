@@ -97,13 +97,13 @@
 .ss-source { margin: 0 0 8px; font-weight: var(--gm-weight-semibold); }
 .ss-empty { color: #3e4d59; font-size: 15px; }
 .ss-lead { font-size: 15px; font-weight: var(--gm-weight-semibold); margin: 6px 0 10px; }
-.ss-feature, .ss-award, .ss-trade, .ss-coach, .ss-story {
+.ss-feature, .ss-trade, .ss-coach, .ss-story {
   background: #f7f9fa;
   border: 1px solid #b7c2cb;
   box-shadow: 1px 1px 0 #fff inset;
   padding: 10px 12px;
 }
-.ss-feature h4, .ss-award h4, .ss-story h4, .ss-coach h4, .ss-two h4, .ss-split h4 { margin: 0 0 8px; font-size: 13px; font-weight: var(--gm-weight-bold); color: #17212a; }
+.ss-feature h4, .ss-story h4, .ss-coach h4, .ss-two h4, .ss-split h4 { margin: 0 0 8px; font-size: 13px; font-weight: var(--gm-weight-bold); color: #17212a; }
 .ss-feature p, .ss-story p, .ss-coach p { margin: 6px 0 0; line-height: 1.4; }
 
 .ss-logo { width: 20px; height: 20px; object-fit: contain; vertical-align: middle; }
@@ -177,17 +177,42 @@
 .ss-path li b:last-child { text-align: right; }
 
 /* Awards */
-.ss-awards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
-.ss-award { display: flex; flex-direction: column; gap: 4px; }
-.ss-award p { margin: 2px 0 0; font-size: 12px; line-height: 1.35; }
 .ss-criteria { margin: auto 0 0; color: #5a6874; font-size: 10.5px; line-height: 1.3; }
-.ss-allnba { margin-top: 12px; display: grid; gap: 8px; }
-.ss-allnba-row { display: grid; grid-template-columns: 150px 1fr; align-items: center; }
-.ss-allnba-row h5 { margin: 0; font-size: 12px; }
-.ss-allnba ul { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
-.ss-allnba li { display: flex; align-items: flex-end; gap: 6px; background: #f7f9fa; border: 1px solid #c8d1d8; }
-.ss-allnba li > span { display: flex; flex-direction: column; padding: 2px 4px 3px 0; min-width: 0; }
-.ss-allnba li b { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Awards, laid out like League > Awards: soft rounded cards, the winner centred, the vote under him. */
+.ss-races { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--gm-space-3); }
+.ss-races-coach { grid-template-columns: minmax(0, 340px); justify-content: center; }
+.ss-race { display: flex; flex-direction: column; gap: var(--gm-space-2); min-width: 0; padding: var(--gm-space-3) var(--gm-space-2); background: var(--gm-glass-tile); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-card); }
+.ss-card .ss-race h4 { margin: 0; font-size: var(--gm-size-section); font-weight: var(--gm-weight-bold); text-align: center; }
+.ss-race-winner { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ss-race-hero { display: flex; align-items: flex-end; justify-content: center; gap: var(--gm-space-2); height: 86px; }
+.ss-race-trophy { height: 82px; width: auto; }
+.ss-race-hero .ss-headshot { width: 112px; height: 86px; }
+.ss-race-name { font-size: 15px; text-align: center; }
+.ss-race-winner dl { display: flex; justify-content: center; gap: var(--gm-space-3); margin: 4px 0 0; }
+.ss-race-winner dl > div { display: flex; flex-direction: column; align-items: center; }
+.ss-race-winner dt { font-size: var(--gm-size-small); font-weight: var(--gm-weight-bold); }
+.ss-race-winner dd { margin: 0; font-size: var(--gm-size-row); font-variant-numeric: tabular-nums; }
+.ss-card table.ss-table.ss-race-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.ss-card .ss-race-table th { padding: 2px; font-size: var(--gm-size-small); font-weight: var(--gm-weight-bold); text-align: center; border-bottom: 1.5px solid var(--gm-line-strong); }
+.ss-card .ss-race-table td { padding: 0 2px; height: 46px; font-size: var(--gm-size-row); text-align: center; vertical-align: middle; border-bottom: 1px solid var(--gm-line-row); font-variant-numeric: tabular-nums; }
+.ss-card .ss-race-table :is(th, td):nth-child(1) { width: 16px; }
+.ss-card .ss-race-table :is(th, td):nth-child(2) { width: auto; text-align: left; }
+.ss-card .ss-race-table :is(th, td):nth-child(3) { width: 34px; }
+.ss-card .ss-race-table :is(th, td):nth-child(n+4) { width: 38px; }
+.ss-race-table .ss-player { align-items: flex-end; gap: 4px; min-height: 45px; vertical-align: bottom; }
+.ss-race-table .ss-headshot { width: 32px; height: 32px; }
+.ss-race-table .ss-headshot img { object-fit: cover; }
+.ss-race-table .ss-player > span:last-child { align-self: center; padding: 0; line-height: 1.15; }
+.ss-race-table td:nth-child(2) { vertical-align: bottom; }
+.ss-allnba { margin-top: var(--gm-space-4); display: grid; }
+.ss-allnba-row { display: grid; grid-template-columns: 170px 1fr; align-items: center; border-bottom: 1px solid var(--gm-line-row); }
+.ss-card .ss-allnba-row h5 { margin: 0; font-size: var(--gm-size-row); font-weight: var(--gm-weight-bold); }
+.ss-allnba ul { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--gm-space-3); margin: 0; padding: 0; list-style: none; }
+.ss-allnba li { display: flex; align-items: flex-end; gap: 6px; padding-top: 8px; min-width: 0; }
+.ss-allnba li > span:last-child { display: flex; flex-direction: column; justify-content: center; align-self: center; min-width: 0; }
+.ss-allnba li b { font-size: var(--gm-size-row); line-height: 1.15; }
+.ss-allnba small { display: flex; align-items: center; gap: 4px; }
+.ss-allnba small .ss-logo { width: 14px; height: 14px; }
 
 /* Your season / generic */
 .ss-big { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; }
@@ -241,7 +266,6 @@
 .settings-slideshows > span { font-weight: var(--gm-weight-bold); margin-right: 4px; }
 
 @media (max-width: 1100px) {
-  .ss-awards { grid-template-columns: repeat(3, 1fr); }
   .ss-grid-3 { grid-template-columns: 1fr 1fr; }
   .ss-allnba ul { grid-template-columns: repeat(3, 1fr); }
   .ss-continuity-cols { grid-template-columns: 1fr; }
@@ -250,7 +274,7 @@
 
 @media (max-width: 760px) {
   .ss-two, .ss-split, .ss-champion { grid-template-columns: 1fr; }
-  .ss-awards, .ss-grid-3 { grid-template-columns: 1fr 1fr; }
+  .ss-grid-3 { grid-template-columns: 1fr 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -652,3 +676,8 @@ html body.unified-terminal-ui #seasonSlideshow .ss-actions :is(.ss-skip, .ss-bac
 /* Prospect watch: the box's own edge closes the table (no second line), and League boards sits over its bars. */
 #seasonSlideshow .ss-prospects .ss-table tbody tr:last-child > td { border-bottom: 0 !important; }
 #seasonSlideshow .ss-prospects .ss-table thead th.ss-range-col { text-align: center !important; justify-content: center; }
+
+/* The shared slide-table rules pad and clip every cell; these narrow columns keep their numbers whole. */
+#seasonSlideshow .ss-card table.ss-race-table :is(th, td) { padding-left: 1px !important; padding-right: 1px !important; overflow: visible !important; text-overflow: clip !important; }
+#seasonSlideshow .ss-card table.ss-race-table :is(th, td):nth-child(2) { text-align: left !important; padding-left: 4px !important; }
+#seasonSlideshow .ss-card table.ss-race-table td:nth-child(2) .ss-player > span:last-child { text-align: left; }

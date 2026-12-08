@@ -11277,7 +11277,7 @@ AWARD_CRITERIA = {
     "DPOY": "Defensive and rim-protection ratings, defensive effort and screen navigation, blocks and steals per game, team winning. 65-game rule.",
     "ROTY": "First-season players only: points, assists and rebounds per game, on-court value and minutes. The league's 65-game rule does not apply to this award; 35 games and 650 minutes are needed.",
     "SMOY": "Came off the bench in more games than he started (box scores record the starting five): bench scoring first, then playmaking, rebounding, on-court value and team winning. 65-game rule.",
-    "MIP": "The largest rise in production per game (points + 0.4 x rebounds + 0.7 x assists + steals + 0.7 x blocks) over last season, which needs 25+ games last season and 10+ production per game now. 65-game rule.",
+    "MIP": "The largest rise in production per game (points + 0.4 x rebounds + 0.7 x assists + steals + 0.7 x blocks) over last season, which needs 25+ games last season and 10+ production per game now. Not for veterans (over 28) or players who were already stars: no past MVP, All-NBA pick or Most Improved winner, and under 28 production per game last season. 65-game rule.",
     "FMVP": "The champion's player with the highest total Game Score across the NBA Finals (points, shooting efficiency, rebounds, assists, steals, blocks and turnovers; fouls are not recorded).",
     "ALL_NBA": "Fifteen players, no positions (as in the real vote since 2024), ranked by the same score as MVP without the repeat-winner fatigue: First Team 1-5, Second 6-10, Third 11-15. 65-game rule.",
     "COY": "The head coach whose team most beat the wins expected of its healthy roster before the season (allowing for injuries to its best players), with credit for a winning record and for improving on last season. He must have run the team from the start of the season.",
@@ -11297,6 +11297,25 @@ def award_qualifying_games(totals: dict[str, Any]) -> int:
     if "games_20_min" not in totals and "games_15_min" not in totals:
         return int(totals.get("games") or 0)
     return int(totals.get("games_20_min") or 0) + min(2, int(totals.get("games_15_min") or 0))
+
+
+# Most Improved goes to a player who made a leap, never to one who was already a star.
+MIP_STAR_PRODUCTION = 28.0
+# Nor to a veteran getting his minutes back: real winners are young players.
+MIP_MAX_AGE = 28
+
+
+def already_a_star(player: dict[str, Any], save: dict[str, Any], season: str, previous_production: float) -> bool:
+    """Whether Most Improved voters would pass him over: past 28, last season already at star level, or a past MVP, All-NBA
+    pick or Most Improved win (real ones, or earlier seasons of this save)."""
+    from .hall_of_fame import real_awards
+
+    if float(player.get("age") or 0) > MIP_MAX_AGE or previous_production >= MIP_STAR_PRODUCTION:
+        return True
+    codes = set(real_awards(player))
+    codes.update(str(row.get("award") or "") for row in save.get("league_awards") or []
+                 if row.get("player_id") == player.get("id") and str(row.get("season") or "") < season)
+    return any(code in ("MVP", "MIP") or code.startswith("ALL_NBA") for code in codes)
 
 
 def award_production_per_game(totals: dict[str, Any]) -> float:
@@ -11379,6 +11398,7 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
                 "production": round(award_production_per_game(totals), 2),
                 "previous_games": int(prior.get("games") or 0),
                 "previous_production": round(award_production_per_game(prior), 2) if prior else None,
+                "previous_points_per_game": per_game_stat(prior, "points") if prior else None,
                 "overall": float(attrs.get("overall") or 50.0),
                 "defense": float(attrs.get("defense") or 50.0),
                 "rim_deterrence": float(attrs.get("rim_deterrence") or 50.0),
@@ -11468,7 +11488,8 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
         "DPOY": (eligible, dpoy_score),
         "SMOY": ([row for row in eligible if row["bench_known"] and row["bench_games"] > row["top_minutes_games"]], sixth_man_score),
         "MIP": ([row for row in eligible if row["previous_production"] is not None and row["previous_games"] >= 25 and row["production"] >= 10.0
-                 and row["production"] > float(row["previous_production"])], improved_score),
+                 and row["production"] > float(row["previous_production"])
+                 and not already_a_star(players[row["player_id"]], save, season, float(row["previous_production"]))], improved_score),
     }
     end_date = save.get("state", {}).get("current_date") or f"{season_end_year(season)}-06-30"
 
@@ -11497,6 +11518,13 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
             "notes": "Award vote proxy from saved season stats, team success, games played (65-game rule) and the player's ratings.",
         }
 
+    def runner_up(row: dict[str, Any], award_name: str) -> dict[str, Any]:
+        entry = {key: row[key] for key in ("player_id", "player_name", "team_id", "team_abbrev")}
+        entry["stat_line"] = record(award_name, row, 0.0)["stat_line"]
+        if award_name == "MIP":
+            entry["previous_points"] = row["previous_points_per_game"]
+        return entry
+
     awards: list[dict[str, Any]] = []
     for award_name, (pool, score_fn) in pools.items():
         if not pool:
@@ -11507,9 +11535,13 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
             extra = {"bench_games": winner["bench_games"], "top_minutes_games": winner["top_minutes_games"],
                      "bench_basis": winner.get("bench_basis", "top_minutes")}
         if award_name == "MIP":
-            extra = {"production": winner["production"], "previous_production": winner["previous_production"]}
+            extra = {"production": winner["production"], "previous_production": winner["previous_production"],
+                     "previous_points": winner["previous_points_per_game"]}
         if award_name == "MVP":
             extra = {"game_score": winner["game_score"], "voter_fatigue": round(winner["mvp_fatigue"], 2)}
+        # The next four in the vote, for the recap's awards slide.
+        chasers = sorted((row for row in pool if row is not winner), key=lambda row: (-score_fn(row), row["player_id"]))[:4]
+        extra = {**(extra or {}), "runners_up": [runner_up(row, award_name) for row in chasers]}
         awards.append(record(award_name, winner, score_fn(winner), extra=extra))
         add_news(save, "award", f"{winner['player_name']} wins {AWARD_LABELS[award_name]} for {season} ({winner['team_abbrev']}).", date_value=end_date)
     # Award teams of five, no positions: All-NBA (three teams), All-Defensive and All-Rookie (two each).

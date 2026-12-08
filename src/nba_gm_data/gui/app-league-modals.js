@@ -410,9 +410,12 @@ function boxScorePlayerTable(players) {
   // Screen assists (screens that directly led to a teammate's basket) exist only in new-ratings games.
   const screens = players.some((row) => row.screen_assists !== undefined && row.screen_assists !== null);
   const headers = ["Player", "MIN", "PTS", "REB", "AST", ...(screens ? ["SAST"] : []), "STL", "BLK", "TO", "FG", "3PT", "FTM/FTA", "PF", "+/-"];
+  // Opens ordered by points; players who did not play stay at the bottom.
+  const played = (row) => !(row.minutes !== null && row.minutes !== undefined && Number(row.minutes) === 0);
+  const ordered = [...players].sort((a, b) => played(b) - played(a) || Number(b.points || 0) - Number(a.points || 0));
   return `<div class="box-score-player-table-wrap"><table class="box-score-player-table">
-    <thead><tr>${headers.map((header) => `<th>${header}</th>`).join("")}</tr></thead>
-    <tbody>${players.map((row) => row.minutes !== null && row.minutes !== undefined && Number(row.minutes) === 0
+    <thead><tr>${headers.map((header) => `<th${header === "PTS" ? ' data-sorted="descending"' : ""}>${header}</th>`).join("")}</tr></thead>
+    <tbody>${ordered.map((row) => row.minutes !== null && row.minutes !== undefined && Number(row.minutes) === 0
       ? `<tr class="box-score-dnp"><td>${escapeHtml(row.player_name || "Unknown")}</td><td class="box-score-dnp-cell" colspan="${headers.length - 1}"><span class="box-score-dnp-label">DNP</span></td></tr>`
       : `<tr>
       <td>${escapeHtml(row.player_name || "Unknown")}</td>

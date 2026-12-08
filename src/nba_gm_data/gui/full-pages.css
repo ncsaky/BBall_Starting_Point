@@ -1311,7 +1311,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .dr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-recap-item > small { color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; }
 /* The lottery (a picture): the glass look for its boxes, and the movement marks as coloured text, not light-green boxes. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="phase-draft-lottery"] :is(.draft-odds-row, .draft-reveal-row) { background: var(--gm-glass-tile) !important; border: 1px solid var(--gm-line) !important; border-radius: var(--gm-radius-tile) !important; box-shadow: none !important; color: var(--gm-ink) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="phase-draft-lottery"] .draft-reveal-row em { background: transparent !important; border: 0 !important; box-shadow: none !important; color: var(--gm-ink-2) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="phase-draft-lottery"] .draft-reveal-row em { text-align: right !important; background: transparent !important; border: 0 !important; box-shadow: none !important; color: var(--gm-ink-2) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="phase-draft-lottery"] .draft-reveal-row em.up { color: var(--gm-good) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="phase-draft-lottery"] .draft-reveal-row em.down { color: var(--gm-bad) !important; }
 

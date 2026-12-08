@@ -11,6 +11,7 @@ from nba_gm_data.app_actions import load_app_canonical
 from nba_gm_data.save import (
     AWARD_CRITERIA,
     AWARD_LABELS,
+    already_a_star,
     award_base_code,
     canonical_with_save,
     create_league_save,
@@ -187,6 +188,15 @@ class MissingAwardsTests(unittest.TestCase):
         self.assertEqual([len(row["players"]) for row in defense["rows"]], [5, 5])
         self.assertEqual([row["label"] for row in rookies["rows"]], [AWARD_LABELS["ALL_ROOKIE_1"], AWARD_LABELS["ALL_ROOKIE_2"]])
         self.assertIn("COY", AWARD_ORDER)   # next preseason's "award winners" list includes the coach
+
+    def test_most_improved_passes_over_players_who_were_already_stars(self):
+        save = {"league_awards": [{"award": "ALL_NBA_2", "player_id": "made_up_star", "season": "2026-27"}]}
+        self.assertTrue(already_a_star({"id": "p1", "name": "Giannis Antetokounmpo"}, {}, SEASON, 20.0))   # real honours
+        self.assertTrue(already_a_star({"id": "p2", "name": "Nobody Real"}, {}, SEASON, 30.0))             # star numbers
+        self.assertTrue(already_a_star({"id": "made_up_star", "name": "Nobody Real"}, save, "2027-28", 20.0))
+        self.assertFalse(already_a_star({"id": "made_up_star", "name": "Nobody Real"}, save, SEASON, 20.0))  # not yet earned
+        self.assertFalse(already_a_star({"id": "p3", "name": "Nobody Real", "age": 24}, {}, SEASON, 14.0))
+        self.assertTrue(already_a_star({"id": "p4", "name": "Nobody Real", "age": 37}, {}, SEASON, 14.0))           # veteran
 
 
 if __name__ == "__main__":

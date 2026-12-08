@@ -179,7 +179,33 @@
   const playerCell = (player, extra = "", label = `<b>${esc(player?.name || "—")}</b>`) => `<span class="ss-player">${headshot(player)}<span>${label}${extra ? `<small>${extra}</small>` : ""}</span></span>`;
   const note = (text) => text ? `<p class="ss-note">${esc(text)}</p>` : "";
   // An award's teams of five (All-NBA, All-Defensive, All-Rookie): one row per team, players in vote order.
-  const awardTeams = (teams, criteria) => `<section class="ss-allnba" title="${attr(criteria)}">${(teams || []).map((team) => `<div class="ss-allnba-row"><h5>${esc(team.label)}</h5><ul>${(team.players || []).map((p) => `<li>${headshot(p)}<span><b>${esc(p.name)}</b><small>${esc(p.team_abbrev)}</small></span></li>`).join("")}</ul></div>`).join("")}</section>`;
+  const awardTeams = (teams) => `<section class="ss-allnba">${(teams || []).map((team) => `<div class="ss-allnba-row"><h5>${esc(team.label)}</h5><ul>${(team.players || []).map((p) => `<li>${headshot(p)}<span><b>${esc(p.name)}</b><small>${logo(p.team_abbrev)}${esc(p.team_abbrev)}</small></span></li>`).join("")}</ul></div>`).join("")}</section>`;
+  // An award laid out like League > Awards: the trophy and winner centred with a labelled stat line, then the next
+  // four in the vote as a small table.
+  const AWARD_TROPHIES = {MVP: "/assets/trophies/mvp.png", DPOY: "/assets/trophies/dpoy.png", ROTY: "/assets/trophies/roty.png"};
+  const whole = (value) => (value == null || !Number.isFinite(Number(value)) ? "—" : String(Math.round(Number(value))));
+  const gain = (now, before) => (before == null ? "—" : `${Number(now) >= Number(before) ? "+" : "−"}${Math.abs(Number(now) - Number(before)).toFixed(1)}`);
+  // [heading, value]: the winner shows every column, the chasers the first two.
+  const awardStats = (code, row) => {
+    const line = row.stat_line || {};
+    const columns = code === "DPOY" ? [["BLK", "blk"], ["STL", "stl"], ["REB", "reb"]] : [["PTS", "pts"], ["REB", "reb"], ["AST", "ast"]];
+    if (code === "MIP") return [["PTS", num(line.pts)], ["Gain", gain(line.pts, row.previous_points)], ["REB", num(line.reb)], ["AST", num(line.ast)], ["G", whole(line.gp)]];
+    return [...columns.map(([label, key]) => [label, num(line[key])]), ["G", whole(line.gp)]];
+  };
+  const awardWinner = (player, team, stats, trophy = "") => `<div class="ss-race-winner">
+      <span class="ss-race-hero">${trophy ? `<img class="ss-race-trophy" src="${attr(trophy)}" alt="">` : ""}${headshot(player)}</span>
+      <b class="ss-race-name">${esc(player?.name || "—")}</b>
+      <span class="ss-team">${logo(team)}<b>${esc(team || "—")}</b></span>
+      <dl>${stats.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl></div>`;
+  const awardRace = (award) => {
+    if (!award.player) return `<section class="ss-race"><h4>${esc(award.label)}</h4><p class="ss-muted">No player qualified.</p></section>`;
+    const chasers = award.runners_up || [];
+    const heads = awardStats(award.award, award).slice(0, 2).map(([label]) => label);
+    return `<section class="ss-race"><h4>${esc(award.label)}</h4>
+      ${awardWinner(award.player, award.team_abbrev, awardStats(award.award, award), AWARD_TROPHIES[award.award])}
+      ${chasers.length ? `<table class="ss-table ss-race-table"><thead><tr><th>#</th><th>Player</th><th>Team</th>${heads.map((label) => `<th>${esc(label)}</th>`).join("")}</tr></thead><tbody>${chasers.map((row, index) => `<tr><td>${index + 2}</td><td>${playerCell(row.player || {name: row.player_name})}</td><td>${logo(row.team_abbrev)}</td>${awardStats(award.award, row).slice(0, 2).map(([, value]) => `<td>${esc(value)}</td>`).join("")}</tr>`).join("")}</tbody></table>` : ""}
+    </section>`;
+  };
 
   // ------------------------------------------------------------------ recap slides
   const RENDER = {
@@ -207,18 +233,15 @@
       return `<div class="ss-two">${conf("East")}${conf("West")}</div>`;
     },
     awards(slide) {
-      const cards = (slide.awards || []).map((award) => `<section class="ss-award" title="${attr(award.criteria)}"><h4>${esc(award.label)}</h4>
-        ${award.player ? `${playerCell(award.player, esc(`${award.team_abbrev || ""} · ${statLine(award.stat_line)}`))}${award.detail ? `<p class="ss-muted">${esc(award.detail)}</p>` : ""}` : `<p class="ss-muted">${esc(award.detail)}</p>`}
-        <p class="ss-criteria">${esc(award.criteria)}</p></section>`).join("");
-      return `<div class="ss-awards">${cards}</div>${awardTeams(slide.all_nba, slide.all_nba_criteria)}`;
+      return `<div class="ss-races">${(slide.awards || []).map(awardRace).join("")}</div>${awardTeams(slide.all_nba)}`;
     },
     // Coach of the Year, then the All-Defensive and All-Rookie teams in the All-NBA rows' layout (MISSING-AWARDS).
     more_awards(slide) {
       const c = slide.coach;
-      const coach = `<section class="ss-coach ss-coy" title="${attr(slide.coach_criteria)}">${c ? logo(c.team?.abbrev, "ss-logo-lg") : ""}<div><h4>${esc(slide.coach_label)}</h4>
-        ${c ? `${playerCell(c, esc(c.team?.name || ""))}<p class="ss-muted">${esc(c.detail)}</p>` : `<p class="ss-muted">No head coach met this award's rules this season.</p>`}
-        <p class="ss-criteria">${esc(slide.coach_criteria)}</p></div></section>`;
-      return coach + (slide.teams || []).map((group) => awardTeams(group.rows, group.criteria)).join("");
+      const coach = c ? awardWinner(c, c.team?.abbrev, [["W", c.wins ?? "—"], ["L", c.losses ?? "—"], ["Expected W", c.expected_wins == null ? "—" : Math.round(c.expected_wins)]])
+        : `<p class="ss-muted">No head coach qualified.</p>`;
+      return `<div class="ss-races ss-races-coach"><section class="ss-race"><h4>${esc(slide.coach_label)}</h4>${coach}</section></div>`
+        + (slide.teams || []).map((group) => awardTeams(group.rows)).join("");
     },
     // HALL-OF-FAME: the summer's class (recap) and one retiring great (the Farewells), drawn by send-off.js.
     hall_of_fame(slide) {

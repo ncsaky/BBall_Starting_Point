@@ -3315,12 +3315,6 @@ body.unified-terminal-ui .modal-champion .modal-head .card-board-control {
 body.unified-terminal-ui .modal-champion > .modal-body {
   flex:1 1 auto; min-height:0; padding:0; border:1px solid var(--season-line); border-top:0; overflow:auto;
 }
-body.unified-terminal-ui .modal-champion .champion-celebration > .ui-command {
-  background:#f8f9fa; border:1px solid #8e9aa5; box-shadow:0 1px 1px #18304435; color:#17212a;
-}
-body.unified-terminal-ui .modal-champion .champion-celebration > .ui-command:hover:not(:disabled) {
-  background:#dce8f2 !important; border-color:#175788 !important; color:#17212a !important;
-}
 body.unified-terminal-ui .trade-inbox-summary {
   display:flex; align-items:center; gap:18px; padding:7px 9px;
   background:var(--ui-header); border:1px solid var(--ui-line);

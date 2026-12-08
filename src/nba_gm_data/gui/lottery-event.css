@@ -48,7 +48,7 @@ body.unified-terminal-ui .lottery-event .draft-lottery-card :is(strong, em, .dra
   font-size: 15px;
   font-weight: var(--gm-weight-semibold, 600);
 }
-body.unified-terminal-ui .lottery-event .draft-lottery-card em { font-variant-numeric: tabular-nums; text-align: right; font-style: normal; }
+body.unified-terminal-ui .lottery-event .draft-lottery-card em { font-variant-numeric: tabular-nums; text-align: right !important; font-style: normal; }
 body.unified-terminal-ui .lottery-event .draft-lottery-card .draft-reveal-row small { color: var(--gm-ink-2, #d5e1ea); font-size: 11px; }
 body.unified-terminal-ui .lottery-event .draft-lottery-card .is-unrevealed strong { color: var(--gm-ink-3, #a8b9c7); font-size: 13px; }
 body.unified-terminal-ui .lottery-event .draft-lottery-card .draft-reveal-row em.up { color: var(--gm-good, #86e0a2); background: transparent; border: 0; padding: 0; }

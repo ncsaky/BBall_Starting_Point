@@ -40,10 +40,13 @@ Last batch: injured players show every ticked line; the Team "Development" and F
 the trade finder's chart keeps its size and the column scrolls; the trade lists' views are tick boxes that never
 reorder the list; the deadline is marked on the calendar and asks "pause or sim through"; trading the two picks of one
 swap right for each other is refused (it changed nothing).
-Not merged yet: a pick under someone's swap right is now priced as what it can still pay (the worse of the two).
-Not merged yet: a swap right has to go with its holder's pick. A trade that would leave the holder with the right
-but neither pick is refused, and at the draft a right whose holder owns neither pick lapses instead of taking a
-pick away from whoever bought it.
+Merged Dec 8: a pick under someone's swap right is priced as what it can still pay, and a swap right has to go with
+its holder's pick.
+
+**Your UI notes, early Dec 8 (merged):** box scores open sorted by points and no number or heading is cut off; lottery
+up/down marks line up; the champion pop-up lost its View Bracket button (the X closes it); the recap's award slides look
+like League > Awards (winner plus the next four, no paragraphs); Most Improved no longer goes to stars or players over 28.
+Seasons already finished keep the awards they gave.
 
 ## 1. Working right now (overnight Dec 1-2; plan `tasks/overnight-2026-12-02.md`, questions `tasks/overnight-questions-2026-12-02.md`)
 
