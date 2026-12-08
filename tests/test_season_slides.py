@@ -152,7 +152,7 @@ class LeagueAwardTests(unittest.TestCase):
         reid = self.player("naz reid")
         stats = {
             jokic["id"]: season_line(games=70, points=2100, rebounds=850, assists=700, team_id=jokic["team_id"]),
-            # Huge numbers, but only 60 games of 20+ minutes: not eligible for MVP, DPOY, Sixth Man, MIP or All-NBA.
+            # Huge numbers, but only 60 games of 20+ minutes: not eligible for MVP, DPOY, MIP or All-NBA.
             sga["id"]: season_line(games=64, g20=60, g15=4, points=2300, team_id=sga["team_id"]),
             brunson["id"]: season_line(games=75, points=1900, team_id=brunson["team_id"]),
             # Off the bench in most games (outside his team's top five in minutes): the Sixth Man pool.
@@ -195,6 +195,13 @@ class LeagueAwardTests(unittest.TestCase):
         rows = {row["award"]: row for row in generate_league_awards(self.canonical, save, "2025-26", seed=3)}
         self.assertEqual(rows.get("ROTY", {}).get("player_id"), rookie["id"])
         self.assertNotIn("MVP", rows)
+
+    def test_sixth_man_is_exempt_from_the_65_game_rule(self):
+        reid = self.player("naz reid")
+        stats = {reid["id"]: season_line(games=62, g20=55, minutes=1700, points=900, top=8, bench=54, team_id=reid["team_id"])}
+        awards = self.awards_for(stats)
+        self.assertEqual(awards["SMOY"]["player_id"], reid["id"])
+        self.assertNotIn("MVP", awards)
 
     def test_most_improved_compares_with_last_season(self):
         risen, steady = self.player("naz reid"), self.player("jalen brunson")

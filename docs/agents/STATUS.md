@@ -47,6 +47,8 @@ its holder's pick.
 up/down marks line up; the champion pop-up lost its View Bracket button (the X closes it); the recap's award slides look
 like League > Awards (winner plus the next four, no paragraphs); Most Improved no longer goes to stars or players over 28.
 Seasons already finished keep the awards they gave.
+Then: Sixth Man no longer needs 65 games (the real rule exempts it). Noticed, not fixed: bench scoring looks low in
+the sim (in one finished season the best bench scorer averaged 13.9 points; real leaders are around 18-20).
 
 ## 1. Working right now (overnight Dec 1-2; plan `tasks/overnight-2026-12-02.md`, questions `tasks/overnight-questions-2026-12-02.md`)
 

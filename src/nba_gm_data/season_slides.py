@@ -377,7 +377,7 @@ def recap_awards_slide(ctx: dict[str, Any]) -> dict[str, Any]:
     all_nba = award_team_rows(ctx, rows, "ALL_NBA", 3)
     return {"key": "awards", "title": "Awards", "kicker": f"{ctx['season']} season awards", "awards": singles,
             "all_nba": all_nba, "all_nba_criteria": AWARD_CRITERIA["ALL_NBA"],
-            "note": "Season awards need 65 games of 20+ minutes (two games of 15-20 minutes also count); Rookie of the Year is exempt, as in the real rule."}
+            "note": "Season awards need 65 games of 20+ minutes (two games of 15-20 minutes also count); Sixth Man and Rookie of the Year are exempt, as in the real rule."}
 
 
 def award_team_rows(ctx: dict[str, Any], rows: list[dict[str, Any]], prefix: str, team_count: int) -> list[dict[str, Any]]:

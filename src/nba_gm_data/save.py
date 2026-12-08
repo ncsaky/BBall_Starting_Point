@@ -11276,7 +11276,7 @@ AWARD_CRITERIA = {
     "MVP": "This season's production with efficiency (Game Score per game: points and made shots, minus misses and turnovers, plus rebounds, assists, steals and blocks), on a winning team (a star on a losing team rarely wins; among good teams the better player does) and games played. Voters tire of a repeat: a defending MVP whose production fell, or one going for a third straight, loses ground. 65-game rule.",
     "DPOY": "Defensive and rim-protection ratings, defensive effort and screen navigation, blocks and steals per game, team winning. 65-game rule.",
     "ROTY": "First-season players only: points, assists and rebounds per game, on-court value and minutes. The league's 65-game rule does not apply to this award; 35 games and 650 minutes are needed.",
-    "SMOY": "Came off the bench in more games than he started (box scores record the starting five): bench scoring first, then playmaking, rebounding, on-court value and team winning. 65-game rule.",
+    "SMOY": "Came off the bench in more games than he started (box scores record the starting five): bench scoring first, then playmaking, rebounding, on-court value and team winning. The league's 65-game rule does not apply to this award; 35 games and 650 minutes are needed.",
     "MIP": "The largest rise in production per game (points + 0.4 x rebounds + 0.7 x assists + steals + 0.7 x blocks) over last season, which needs 25+ games last season and 10+ production per game now. Not for veterans (over 28) or players who were already stars: no past MVP, All-NBA pick or Most Improved winner, and under 28 production per game last season. 65-game rule.",
     "FMVP": "The champion's player with the highest total Game Score across the NBA Finals (points, shooting efficiency, rebounds, assists, steals, blocks and turnovers; fouls are not recorded).",
     "ALL_NBA": "Fifteen players, no positions (as in the real vote since 2024), ranked by the same score as MVP without the repeat-winner fatigue: First Team 1-5, Second 6-10, Third 11-15. 65-game rule.",
@@ -11486,7 +11486,7 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
         "MVP": (eligible, mvp_score),
         "ROTY": ([row for row in candidates if row["rookie"]], rookie_score),
         "DPOY": (eligible, dpoy_score),
-        "SMOY": ([row for row in eligible if row["bench_known"] and row["bench_games"] > row["top_minutes_games"]], sixth_man_score),
+        "SMOY": ([row for row in candidates if row["bench_known"] and row["bench_games"] > row["top_minutes_games"]], sixth_man_score),
         "MIP": ([row for row in eligible if row["previous_production"] is not None and row["previous_games"] >= 25 and row["production"] >= 10.0
                  and row["production"] > float(row["previous_production"])
                  and not already_a_star(players[row["player_id"]], save, season, float(row["previous_production"]))], improved_score),
