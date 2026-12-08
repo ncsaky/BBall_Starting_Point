@@ -788,6 +788,7 @@ async function loadSaves() {
   updateStartupSaveControls();
   try {
     await refreshHome();
+    globalThis.maybeShowTradeDeadline?.();
   } catch (error) {
     // A component can disappear after listing, including during automatic resume.
     const failedSave = state.saves.find((save) => save.path === state.currentSave);
@@ -845,6 +846,7 @@ async function loadStartupSave() {
   state.dashboardTeam = "";
   try {
     await refreshHome();
+    globalThis.maybeShowTradeDeadline?.();
   } catch (error) {
     state.currentSave = "";
     state.home = null;

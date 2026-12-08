@@ -5806,6 +5806,7 @@ def trade_legality(canonical: dict[str, Any], proposal: TradeProposal, config: d
     issues.extend(salary_legality["issues"])
     manual.extend(salary_legality["manual_review"])
     issues.extend(stepien_guardrail_issues(canonical, proposal))
+    issues.extend(swapped_back_pick_issues(canonical, proposal))
     if issues:
         status = "illegal"
     elif manual and config.get("decision", {}).get("manual_review_blocks_execution", True):
@@ -7352,6 +7353,43 @@ def stepien_guardrail_issues(canonical: dict[str, Any], proposal: TradeProposal)
         for previous, current in zip(outgoing_first_years, outgoing_first_years[1:], strict=False):
             if current == previous + 1:
                 issues.append(f"{team_by_id(canonical, team_id)['abbrev']} trips simple Stepien guardrail by trading consecutive firsts.")
+    return issues
+
+
+def swapped_back_pick_issues(canonical: dict[str, Any], proposal: TradeProposal) -> list[str]:
+    """Two teams trading each other the two picks of one swap right change nothing: the right hands the better pick
+    straight back to its holder, whatever the finishing order."""
+    moves = {asset["id"]: (leg["from_team_id"], leg["to_team_id"])
+             for leg in trade_transfers(proposal) for asset in leg["assets"] if asset.get("kind") == "pick"}
+    if len(moves) < 2:
+        return []
+    moved_rights = {asset.get("id") for asset in trade_assets(proposal) if asset.get("kind") == "pick_swap"}
+    live = active_pick_obligations(canonical)
+    subjects = [{term.get(key) for key in ("primary_pick_id", "counterparty_pick_id", "team_a_pick_id", "team_b_pick_id")}
+                | set(term.get("comparison_pool_pick_ids") or []) for term in live]
+    issues = []
+    for term in live:
+        if term.get("type") != "pick_swap" or term.get("id") in moved_rights or any(
+                term.get(key) for key in ("allocation_comparison", "comparison_pool_pick_ids", "nested_input", "subject_protected_top_n")):
+            continue
+        first = term.get("team_a_pick_id") or term.get("primary_pick_id")
+        second = term.get("team_b_pick_id") or term.get("counterparty_pick_id")
+        holder = (term.get("current_rights_holder_team_id") or term.get("original_rights_holder_team_id")
+                  or term.get("receiver_team_id"))
+        if first == second or first not in moves or second not in moves:
+            continue
+        if moves[first] != moves[second][::-1] or holder not in moves[first]:
+            continue
+        # Another condition on either pick could make the exchange matter.
+        if sum(1 for ids in subjects if first in ids or second in ids) > 1:
+            continue
+        picks = [pick_by_id(canonical, pid) for pid in (first, second)]
+        if not all(picks):
+            continue
+        names = [team_by_id(canonical, pick["original_team_id"])["abbrev"] for pick in picks]
+        round_word = "firsts" if int(picks[0].get("round") or 0) == 1 else "seconds"
+        issues.append(f"{team_by_id(canonical, holder)['abbrev']}'s swap right ties the {picks[0].get('season')} "
+                      f"{names[0]} and {names[1]} {round_word} together: trading one for the other changes nothing.")
     return issues
 
 

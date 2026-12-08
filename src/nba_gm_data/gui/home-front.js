@@ -647,6 +647,7 @@
     if (!cells.length) return "";
     const today = String(st.home.save.current_date || "").slice(0, 10);
     const games = monthGames(st, mine, month);
+    const deadline = st.home.trade_deadline?.date || "";
     const title = new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-US", {month: "long", timeZone: "UTC"});
     const day = (cell) => {
       if (!cell.date) return `<span class="front-cal-day is-blank"></span>`;
@@ -654,9 +655,9 @@
       const home = game && abbrevOf(game.home || game.home_team), away = game && abbrevOf(game.away || game.away_team);
       const rival = game ? (home === mine ? away : home) : "";
       const score = game && scoreFor(game, mine);
-      const cls = `front-cal-day${cell.date === today ? " is-today" : ""}${cell.date < today ? " is-past" : ""}${score ? (score.result === "W" ? " is-win" : " is-loss") : ""}${game ? " has-game" : ""}`;
+      const cls = `front-cal-day${cell.date === today ? " is-today" : ""}${cell.date < today ? " is-past" : ""}${score ? (score.result === "W" ? " is-win" : " is-loss") : ""}${game ? " has-game" : ""}${cell.date === deadline ? " is-deadline" : ""}`;
       const where = game ? (home === mine ? "vs" : "at") : "";
-      const inner = `<small>${Number(cell.date.slice(-2))}</small>${rival ? `<span class="front-cal-game">${logoImg(rival)}<span>${where === "at" ? "@" : ""}${esc(rival)}</span></span>` : ""}${score ? `<b>${score.result} ${score.us}–${score.them}</b>` : ""}`;
+      const inner = `<small>${Number(cell.date.slice(-2))}</small>${rival ? `<span class="front-cal-game">${logoImg(rival)}<span>${where === "at" ? "@" : ""}${esc(rival)}</span></span>` : ""}${score ? `<b>${score.result} ${score.us}–${score.them}</b>` : ""}${cell.date === deadline ? `<em class="front-cal-deadline" title="Trade deadline: the last day to trade">Deadline</em>` : ""}`;
       const id = game && (game.game_id || game.id);
       if (id && score) return `<button type="button" class="${cls}" data-cal-day="${cell.date}" data-front-box="${esc(id)}" title="${esc(`${where} ${rival}: ${score.result} ${score.us}–${score.them}. Open the box score`)}">${inner}</button>`;
       // A day still ahead offers to sim through it (user, 2026-12-07).

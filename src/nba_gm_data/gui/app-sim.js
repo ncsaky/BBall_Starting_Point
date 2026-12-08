@@ -392,6 +392,7 @@ async function advanceSave(payload, simulationId, opts = {}) {
     // A recap on its way says where the sim got to; a message would only cover it.
     showToast(`Advanced to ${formatDashboardShortDate(state.home?.save?.current_date) || "the next date"}`);
   }
+  if (!result.trade_deadline_checkpoint) setTimeout(maybeShowTradeDeadline, 0);
   if (quiet) {
     // An injury shows its notice but doesn't stop the clock: it pauses only for talks and decisions (user 2026-12-03).
     const held = result.lottery_checkpoint || result.status === "draft_lottery" ? "lottery" : result.trade_deadline_checkpoint ? "deadline"
@@ -1250,9 +1251,9 @@ function showTradeDeadlinePrompt(checkpoint = {}, payload = {}) {
   if (!checkpoint.date && state.modal?.kind === "tradeDeadline") return;
   const deadline = checkpoint.date || tradeDeadlineDate();
   if (hasAcknowledgedTradeDeadline(deadline)) return;
-  // Pages layout: no pause window. The sim has stopped on Home, whose list carries the deadline and whose button
-  // reads "Sim past the deadline".
-  if (firstRunLayout()) return landHomeForStop("The sim stopped: today is the trade deadline.");
+  // Home first, then the window (user, 2026-12-07: it should ask, not just stop).
+  if (firstRunLayout()) { globalThis.CardPages?.landHome?.(); globalThis.GameSound?.play("must"); }
+  state.tradeDeadlineAsked = `${state.currentSave}|${deadline}`;
   const followingDay = new Date(`${deadline}T00:00:00Z`);
   followingDay.setUTCDate(followingDay.getUTCDate() + 1);
   const target = checkpoint.requested_to_date > deadline ? checkpoint.requested_to_date : followingDay.toISOString().slice(0, 10);
@@ -1260,9 +1261,18 @@ function showTradeDeadlinePrompt(checkpoint = {}, payload = {}) {
   delete resume.days;
   state.modal = {
     kind:"tradeDeadline", title:"Trade Deadline", subtitle:"", deadlineResume:resume,
-    body:`<section class="trade-deadline-prompt"><strong class="trade-deadline-prompt-date">${escapeHtml(formatWrittenDate(deadline))}</strong><p>The sim is paused. This is the last day to trade before the deadline closes.</p><p>Enter the deadline to make deals, or continue simming to ${escapeHtml(formatWrittenDate(target))}.</p><div class="trade-deadline-prompt-actions"><button type="button" class="ui-command" data-enter-trade-deadline>Enter Trade Deadline</button><button type="button" class="ui-command" data-sim-through-deadline>Sim Through Deadline</button></div></section>`,
+    body:`<section class="trade-deadline-prompt"><strong class="trade-deadline-prompt-date">${escapeHtml(formatWrittenDate(deadline))}</strong><h3>Today is the trade deadline</h3><p>Last chance to deal this season.</p><div class="trade-deadline-prompt-actions"><button type="button" class="ui-command" data-enter-trade-deadline>Pause and trade</button><button type="button" class="ui-command" data-sim-through-deadline>Sim through</button></div></section>`,
   };
   renderModal();
+}
+
+// A sim that ends on deadline day (or a save opened on it) has no stop to report, so the question is asked here, once.
+function maybeShowTradeDeadline() {
+  const deadline = tradeDeadlineDate();
+  const save = state.home?.save;
+  if (state.modal || state.simulationRunning || save?.phase !== "regular_season" || save.current_date !== deadline) return;
+  if (state.tradeDeadlineAsked === `${state.currentSave}|${deadline}` || state.multiplayer?.league?.status === "active") return;
+  showTradeDeadlinePrompt();
 }
 
 function postseasonBoundaryDate() {

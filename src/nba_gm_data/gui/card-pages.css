@@ -473,3 +473,9 @@ html[data-layout="pages"] body .season-command-dashboard.is-pages > .card-popup-
 html[data-layout="pages"] body .season-command-dashboard.is-pages.has-popup-card > .season-command-grid.card-board-scroll { z-index: 1350; }
 /* The page's finished entry animation (styles.css) held its own layer, which stopped the blur reaching what was behind. */
 html[data-layout="pages"] body.unified-terminal-ui .content:has(.season-command-dashboard.has-popup-card) { animation-fill-mode: backwards; }
+
+/* The white wash over an area that takes the wheel only once clicked (card-pages.js clickToScroll). It never takes the
+   pointer itself, so the wheel still moves the strip underneath. */
+.scroll-veil { position: fixed; z-index: 8000; pointer-events: none; display: flex; align-items: center; justify-content: center; border-radius: var(--gm-radius-tile); background: rgba(255, 255, 255, .09); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); animation: scroll-veil-in var(--gm-motion-quick) var(--gm-ease); }
+.scroll-veil > b { padding: var(--gm-space-2) var(--gm-space-4); border-radius: var(--gm-radius-pill); background: rgba(245, 248, 251, .95); color: #14202b; font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font); box-shadow: 0 6px 18px rgba(0, 0, 0, .4); }
+@keyframes scroll-veil-in { from { opacity: 0; } to { opacity: 1; } }

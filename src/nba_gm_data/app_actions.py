@@ -702,6 +702,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
     if action == "job_skip_ahead":
         from .job_market import skip_ahead
         return skip_ahead(root, canonical, save_path, dispatch_save_action, int(payload.get("seed") or 1))
+    if action == "team_outlook":
+        return team_outlook_payload(canonical, save_path, [str(value) for value in payload.get("player_ids") or []])
     if action == "player_outlook":
         return player_outlook_payload(canonical, save_path, str(payload.get("player_id") or ""))
     if action == "dashboard_trends":
@@ -1980,6 +1982,9 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
                 "rpg": round(float(totals.get("rebounds") or 0.0) / games, 1) if totals else 0.0,
                 "apg": round(float(totals.get("assists") or 0.0) / games, 1) if totals else 0.0,
                 "gp": int(totals.get("games") or 0),
+                "season_mpg": round(float(totals.get("minutes") or 0.0) / games, 1) if totals else 0.0,
+                "fg_pct": round(float(totals.get("fgm") or 0) / float(totals["fga"]) * 100, 1) if totals.get("fga") else None,
+                "fg3_pct": round(float(totals.get("fg3m") or 0) / float(totals["fg3a"]) * 100, 1) if totals.get("fg3a") else None,
                 "team_games": team_games,
                 "health": health_label(health.get(player["id"]), current_date),
                 "ties": people_ties.get(str(player["id"]), []),
@@ -2938,6 +2943,23 @@ def player_outlook_payload(canonical: dict[str, Any], save_path: Path, player_id
     if player is None or not player.get("team_id") or player.get("_inactive_player"):
         return {"player_id": player_id, "start_season": start, "projection": []}
     return {"player_id": player_id, "start_season": start, "projection": ability_projection(active, player, start, start + 5)}
+
+
+def team_outlook_payload(canonical: dict[str, Any], save_path: Path, player_ids: list[str]) -> dict[str, Any]:
+    """Display only (the trade picker's Outlook view): player_outlook_payload's forecast over this season and the next
+    four, for a team's players at once (about a tenth of a second each). Read-only."""
+    from .extension_analysis import ability_projection
+
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    active = canonical_with_save(canonical, save)
+    players = {row.get("id"): row for row in active.get("players", [])}
+    start = int(str((save.get("meta") or {}).get("season") or CANONICAL_SEASON)[:4])
+    result = {}
+    for player_id in player_ids[:60]:
+        player = players.get(player_id)
+        if player and player.get("team_id") and not player.get("_inactive_player"):
+            result[player_id] = ability_projection(active, player, start, start + 4)
+    return {"start_season": start, "players": result}
 
 
 def owner_job_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:

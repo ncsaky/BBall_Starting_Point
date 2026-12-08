@@ -1063,3 +1063,68 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-effect-money .tr-payroll-layer .salary-horizon-legend { left: 0 !important; right: 0 !important; bottom: -14px !important; width: auto !important; display: flex !important; flex-wrap: nowrap; white-space: nowrap; justify-content: center; gap: 2px 8px !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-effect-money .tr-payroll-layer .salary-horizon-legend > * { font: var(--gm-weight-regular) calc(var(--gm-size-small) / var(--tr-chart-k, 1))/1.2 var(--gm-font) !important; margin: 0 !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-effect-money .tr-payroll-stage { margin-bottom: calc(16px * var(--tr-chart-k)); }
+
+/* UI notes Dec 7: the picker's second row (Ratings, Stats, Contracts, Outlook) and its columns. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-views { flex: 0 0 auto; display: flex; padding: var(--gm-space-2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger.is-view-ratings .tr-col-contract { display: none !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger .tr-col-view { width: 84px !important; text-align: center; white-space: nowrap; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger td.tr-col-view .tr-change { display: block; color: var(--gm-ink-2); font-size: var(--gm-size-small); line-height: 1.2; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger td.tr-col-view .tr-change.is-up { color: var(--gm-good); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger td.tr-col-view .tr-change.is-down { color: var(--gm-bad); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger td.tr-col-view .contract-option-words { margin: 0; }
+/* The finder's payroll chart keeps one good size: adding players pushes it down and the column scrolls. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-finder-brief > .trade-finder-cap { flex: 0 0 auto; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-finder-brief .trade-finder-cap > .tr-finder-payroll { height: 460px; grid-template-rows: minmax(0, 1fr) auto; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-finder-brief .tr-finder-payroll > .salary-horizon-chart { width: min(420px, 100%) !important; height: 100% !important; max-height: 460px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger td.tr-col-view .contract-option-words .tr-change { color: inherit; }
+/* The Builder's two lists sit side by side: narrower columns, so Value stays inside the card. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder .tr-picker table.trade-ledger:not(.is-view-ratings) .tr-col-view { width: 54px !important; padding-left: 2px !important; padding-right: 2px !important; font-size: var(--gm-size-small); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder .tr-picker table.trade-ledger:not(.is-view-ratings) .tr-col-view .tr-rating { font-size: var(--gm-size-small); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder .tr-picker table.trade-ledger:not(.is-view-ratings) .tr-col-value { width: 92px !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder .tr-picker table.trade-ledger:not(.is-view-ratings) .tr-col-pos { width: 30px !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-builder .tr-picker table.trade-ledger:not(.is-view-ratings) .tr-col-age { width: 30px !important; }
+
+/* More than one box ticked: the extra ones run as a line each under the player's name, across the row. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger.is-stacked tbody th,
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger.is-stacked tbody td { vertical-align: top !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger.is-stacked tbody th.tr-col-name { overflow: visible !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger .tr-view-lines { width: 0; overflow: visible; white-space: nowrap; padding-top: var(--gm-space-1); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger .tr-view-line { display: flex; align-items: baseline; gap: var(--gm-space-2); height: 18px; font-size: var(--gm-size-small); font-weight: var(--gm-weight-regular); color: var(--gm-ink); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger .tr-view-line em { width: 62px; flex: 0 0 auto; font-style: normal; color: var(--gm-ink-2) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger .tr-view-line small { margin-right: 3px; font-size: var(--gm-size-small); color: var(--gm-ink-2) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger .tr-view-line .tr-rating { font-size: var(--gm-size-small); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger .tr-view-line .tr-change { display: inline; margin-left: 2px; }
+
+/* Your draft picks (UI notes, 2026-12-07): a row per draft, a column per round, every cell the same size. */
+#modalRoot .modal-shell.modal-draft-picks { width: min(760px, 94vw); height: auto; max-height: 92vh; }
+#modalRoot .modal-draft-picks .draft-picks-wait { margin: var(--gm-space-4); color: var(--gm-ink-2); }
+#modalRoot .modal-draft-picks .draft-picks-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+#modalRoot .modal-draft-picks .draft-picks-table thead th:first-child { width: 90px; }
+#modalRoot .modal-draft-picks .draft-picks-table tbody th, #modalRoot .modal-draft-picks .draft-picks-table tbody td { height: 60px; padding: 0 var(--gm-space-2); text-align: center; vertical-align: middle; border-bottom: 1px solid var(--gm-line-row); }
+#modalRoot .modal-draft-picks .draft-picks-table tbody td { border-left: 1px solid var(--gm-line-row); }
+#modalRoot .modal-draft-picks .draft-picks-table tbody tr:nth-child(even) { background: var(--gm-glass-tile); }
+#modalRoot .modal-draft-picks .draft-picks-table tbody tr:hover { background: var(--gm-glass-button); }
+#modalRoot .modal-draft-picks .draft-picks-table td > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--gm-space-3); }
+#modalRoot .modal-draft-picks .draft-picks-table td span { color: var(--gm-ink-2); }
+#modalRoot .modal-draft-picks .draft-picks-table td .draft-asset-glyph { zoom: 1.5; padding: 0; border: 0; background: transparent; box-shadow: none; }
+#modalRoot .modal-draft-picks .draft-picks-table td .draft-asset-glyph .draft-asset-swap, #modalRoot .modal-draft-picks .draft-picks-table td .draft-asset-glyph .draft-asset-condition { color: var(--gm-ink) !important; }
+#modalRoot .modal-draft-picks .draft-picks-key { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gm-space-4); margin: var(--gm-space-3) 0 0; color: var(--gm-ink-2); font-size: var(--gm-size-small); }
+#modalRoot .modal-draft-picks .draft-picks-key i { display: inline-block; width: 9px; height: 9px; border: 1px solid var(--gm-ink-2); border-radius: 50%; }
+
+/* Seasons ahead (UI notes, 2026-12-07): the preseason rating chart for your team, smaller. */
+#modalRoot .modal-shell.modal-team-outlook { width: min(1200px, 94vw); height: min(760px, 90vh); }
+#modalRoot .modal-team-outlook .modal-body { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+#modalRoot .modal-team-outlook .depth-seasons { flex: 1 1 0; min-height: 0; }
+#modalRoot .modal-team-outlook .depth-seasons .ss-spread { min-height: 0; height: 100%; }
+#modalRoot .modal-team-outlook .depth-seasons-note { flex: 0 0 auto; margin: var(--gm-space-2) 0 0; text-align: center; color: var(--gm-ink-2); font-size: var(--gm-size-small); }
+
+/* Trade deadline day (user, 2026-12-07): the window drops in and its date pulses. */
+#modalRoot .modal-shell.modal-trade-deadline { animation: deadline-in 420ms cubic-bezier(.2, 1.3, .4, 1) both; }
+#modalRoot .modal-trade-deadline .trade-deadline-prompt { text-align: center; }
+#modalRoot .modal-trade-deadline .trade-deadline-prompt h3 { margin: var(--gm-space-3) 0 var(--gm-space-1); font-size: var(--gm-size-section); color: var(--gm-ink); }
+#modalRoot .modal-trade-deadline .trade-deadline-prompt p { margin: 0; color: var(--gm-ink-2); }
+#modalRoot .modal-trade-deadline .trade-deadline-prompt-date { display: block; padding: var(--gm-space-3); border: 1px solid var(--gm-warn) !important; border-radius: var(--gm-radius-tile); background: transparent !important; color: var(--gm-warn) !important; font-size: var(--gm-size-section); animation: deadline-pulse 1.1s ease-in-out 420ms 3; }
+#modalRoot .modal-trade-deadline .trade-deadline-prompt-actions { justify-content: center; gap: var(--gm-space-3); }
+@keyframes deadline-in { from { opacity: 0; transform: translateY(-36px) scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes deadline-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(245, 199, 106, 0); } 50% { box-shadow: 0 0 0 7px rgba(245, 199, 106, .45); } }
+@media (prefers-reduced-motion: reduce) { #modalRoot .modal-shell.modal-trade-deadline, #modalRoot .modal-trade-deadline .trade-deadline-prompt-date { animation: none; } }

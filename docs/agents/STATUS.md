@@ -24,6 +24,25 @@ minute sliders are no longer laggy; the rest menu matches the other drop-downs; 
 five follows your minutes; coach card pop-up with range graphs; two-way and injured tables. After a merge that changes
 the game code, restart "work" before the new controls appear.
 
+**Your UI notes, late Dec 7 (merged):** on Home's depth chart, an × beside a slider
+you set hands that player back to the coach; morale is a red-to-green face; starters show their age; the chart takes
+the scroll wheel only after you click it (Esc lets go). Morale now differs far more
+between players (was nearly all 50-64).
+Next batch: a hover "Click to scroll" cover on lists that wait for a click (the first click opens
+nothing); the trade room loses its "What it does ›" button, its player lists get Ratings / Stats / Contracts /
+Outlook views, contract options no longer run into Value, and the finder's payroll chart is bigger.
+Third batch: "Click to scroll" also covers the team chart and short storyline lists, and a sideways
+swipe can no longer get stuck there; the prospect board drops "Scouts' read", centres its title and has a "Your draft
+picks" popup; the hiring list has a Role column; coach cards have a symbol key.
+Then: the team chart has an Outlook view (now, peak, floor, ceiling) and a "Seasons ahead" button that opens the
+preseason rating chart for your team.
+Last batch: injured players show every ticked line; the Team "Development" and Front Office "Draft" pages are gone;
+the trade finder's chart keeps its size and the column scrolls; the trade lists' views are tick boxes that never
+reorder the list; the deadline is marked on the calendar and asks "pause or sim through"; trading the two picks of one
+swap right for each other is refused (it changed nothing).
+Open: a pick that sits under someone's swap right is still priced as if it were free (CHI's 2029 first shows worth more
+than the better pick of the pair).
+
 ## 1. Working right now (overnight Dec 1-2; plan `tasks/overnight-2026-12-02.md`, questions `tasks/overnight-questions-2026-12-02.md`)
 
 Merged overnight, in three combined merges (each with the full suite on GitHub, 0 failures at the end: 3,392 tests):

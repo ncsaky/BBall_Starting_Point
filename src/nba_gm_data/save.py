@@ -6489,6 +6489,7 @@ def morale_report(
         team = resolve_team(canonical, team_query)
         active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
         player_ids = {player["id"] for player in active.get("players", []) if player["team_id"] == team["id"]}
+        from .player_people import mood_score
         return {
             "team": team,
             "team_morale": save.get("team_morale", {}).get(team["id"]),
@@ -6499,7 +6500,7 @@ def morale_report(
                 [
                     {
                         "player": next((player for player in canonical.get("players", []) if player["id"] == player_id), {"id": player_id}),
-                        "morale": morale,
+                        "morale": {**morale, "overall": mood_score(save, player_id)},
                     }
                     for player_id, morale in save.get("player_morale", {}).items()
                     if player_id in player_ids

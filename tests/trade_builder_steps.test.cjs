@@ -17,7 +17,7 @@ test('three numbered steps; the second and third open only once something is in 
   assert.match(builder, /\$\{target !== "pick" && empty \? "disabled" : ""\}/);
   assert.match(builder, /const view = empty \? "pick" : state\.tradeView;/);
   assert.match(builder, /data-trade-view="deal" \$\{empty \? "disabled" : ""\}>The deal ›/, 'the way on from step 1');
-  assert.match(builder, /data-trade-view="effect">What it does ›/, 'the way on from step 2');
+  assert.doesNotMatch(builder, /data-trade-view="effect">What it does ›/, 'step 3 is its tab: no second button');
 });
 
 test('step 1 is only the lists: both teams side by side, nothing else to scroll past', () => {

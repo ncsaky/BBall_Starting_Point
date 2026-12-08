@@ -1,6 +1,6 @@
 /* home-depth.js: your team on Home's sideways page (user, 2026-12-07). One picture of the roster in place of the player
    tables: the starting five as large tiles, the rest as a depth chart (guards, wings, bigs, most minutes first), and the
-   two-way and injured players in two small tables under it. The buttons are checkboxes: each adds its line to every
+   injured players as rows under it, then the two-way players in a small table. The buttons are checkboxes: each adds its line to every
    player (minutes, ratings and roles, contracts, this season's stats, morale). Every player carries every line; the
    panel's data-depth-views shows the checked ones (home-depth.css), so ticking one redraws nothing. With two or more
    ticked the chart keeps its shape and the rows grow, each line under the name (data-depth-stacked).
@@ -13,11 +13,12 @@
 (() => {
   "use strict";
 
-  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"]];
+  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"], ["outlook", "Outlook"]];
   const GROUPS = [["Guards", ["PG", "SG", "G"]], ["Wings", ["SF", "GF", "F", "SG-SF", "G-F"]], ["Bigs", ["PF", "C", "FC", "F-C"]]];
   const SLOTS = ["PG", "SG", "SF", "PF", "C"];
   const esc = (value) => escapeHtml(value ?? "");
   const current = () => VIEWS.map(([id]) => id).filter((id) => (state.depthViews || ["minutes"]).includes(id));
+  let held = false;   // the chart has been clicked, so the wheel scrolls it
 
   const today = () => state.data.dashboard?.current_date || "";
   // A change of rule that is on screen but not yet set. A new day drops it.
@@ -46,8 +47,10 @@
   }
   function minutesSlider(row, editable) {
     const value = Math.max(0, Math.min(48, Math.round(minutes(row))));
-    const locked = state.rotationLockedPlayerIds?.has?.(row.id) || row.rotation_user_set;
-    return `<span class="season-minute-control depth-minutes"><label class="season-minute-slider${locked ? " user-locked" : ""}"><i><b class="season-minute-fill" style="width:${(value / 48 * 100).toFixed(2)}%"></b></i><input type="range" min="0" max="48" step="1" value="${value}" data-minute-player="${escapeAttr(row.id)}" aria-label="Minutes for ${escapeAttr(row.name || "player")}" ${editable ? "" : "disabled"} /></label><output data-minute-output="${escapeAttr(row.id)}" data-v="${value}" aria-live="off"></output></span>`;
+    // While changes wait, only the draft says who is held: a released player is still "user set" in the save.
+    const locked = Boolean(state.rotationLockedPlayerIds?.has?.(row.id) || (!state.depthMinutesPending && row.rotation_user_set));
+    const release = `Take back your minutes for ${row.name || "player"}: the coach sets them`;
+    return `<span class="season-minute-control depth-minutes"><label class="season-minute-slider${locked ? " user-locked" : ""}"><i><b class="season-minute-fill" style="width:${(value / 48 * 100).toFixed(2)}%"></b></i><input type="range" min="0" max="48" step="1" value="${value}" data-minute-player="${escapeAttr(row.id)}" aria-label="Minutes for ${escapeAttr(row.name || "player")}" ${editable ? "" : "disabled"} /></label><output data-minute-output="${escapeAttr(row.id)}" data-v="${value}" aria-live="off"></output><button type="button" class="depth-release" data-minute-reset-player="${escapeAttr(row.id)}" aria-label="${escapeAttr(release)}" title="${escapeAttr(release)}"${locked ? "" : " hidden"}${editable ? "" : " disabled"}>×</button></span>`;
   }
   function contractLine(row, seasons) {
     const paid = Object.entries(row.salary_by_year || {}).filter(([season, value]) => season >= seasons[0] && Number(value) > 0).sort();
@@ -62,15 +65,85 @@
     ? `<b>${one(row.points_per_game)}</b><small>pts</small><b>${one(row.rebounds_per_game)}</b><small>reb</small><b>${one(row.assists_per_game)}</b><small>ast</small>`
     : `<small>No games yet</small>`;
 
-  // Morale (user, 2026-12-07): his morale out of 100, a word when something is wrong, and who he is at odds with.
+  // Morale (user, 2026-12-07): a face from angry (red) to beaming (green), a word when something is wrong, and who he is
+  // at odds with. The number is player_people.mood_score.
+  const FACES = [
+    [30, "angry", "Angry", "M7.5 17q4.500-4 9 0", "M6.500 7.500l4 2M17.500 7.500l-4 2"],
+    [45, "down", "Unhappy", "M8 16.500q4-3 8 0", ""],
+    [60, "flat", "So-so", "M8 15.500h8", ""],
+    [75, "good", "Content", "M8 14.500q4 3 8 0", ""],
+    [Infinity, "great", "Happy", "M7 13.500q5 7 10 0z", ""],
+  ];
+  function moraleFace(value) {
+    const [, kind, word, mouth, brows] = FACES.find(([below]) => value < below);
+    const label = `${word}: morale ${Math.round(value)} out of 100`;
+    return `<span class="depth-face is-${kind}" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M8.500 10v.5M15.500 10v.5${brows}${mouth}"/></svg></span>`;
+  }
   function moraleLine(row) {
     const found = (state.data.dashboardMorale?.players || []).find((item) => String(item.player?.id) === String(row.id));
     const value = Number(found?.morale?.overall);
     const mood = row.mood && row.mood.stage && row.mood.stage !== "content" ? row.mood : null;
-    const number = Number.isFinite(value) ? `<b class="depth-morale ${value >= 67 ? "is-good" : value >= 45 ? "is-mid" : "is-bad"}" title="Morale ${Math.round(value)} out of 100">${Math.round(value)}</b><small>morale</small>` : "";
+    const number = Number.isFinite(value) ? moraleFace(Math.round(value)) : "";
     const word = mood ? `<span class="depth-mood is-${escapeAttr(mood.stage)}" title="${escapeAttr([mood.word, mood.reason].filter(Boolean).join(": "))}">${esc(mood.word)}</span>` : "";
     const ties = (row.ties || []).map((tie) => `<span class="depth-tie is-${tie.kind === "good" ? "good" : "bad"}">${globalThis.playerTiesMarkup?.([tie]) || ""}${esc(String(tie.other || "").split(" ").slice(1).join(" ") || tie.other)}</span>`).join("");
     return `${number}${word}${ties}` || `<small>—</small>`;
+  }
+
+  // Where each player is headed (user, 2026-12-07): the trade builder's forecast, asked for once for the whole roster.
+  let forecast = {key: "", players: null, asked: null};
+  const forecastKey = () => `${state.currentSave || ""}|${today()}|${rosterNow().map((row) => row.id).join()}`;
+  function loadForecast() {
+    const key = forecastKey();
+    if (forecast.key !== key) forecast = {key, players: null, asked: null};
+    const mine = forecast;
+    mine.asked ||= action("team_outlook", {...savePayload(), player_ids: rosterNow().map((row) => row.id)})
+      .then((result) => (mine.players = result.players || {}))
+      .catch(() => { mine.asked = null; return null; });
+    return mine.asked;
+  }
+  const rated = (value) => `<b style="color:${ratingInkColor(Math.max(0, Math.min(100, (value - 60) / 38 * 100)))}">${Number(value).toFixed(1)}</b>`;
+  function outlookLine(row) {
+    const players = forecast.key === forecastKey() ? forecast.players : null;
+    const ahead = players?.[row.id]?.length ? tradeOutlookSummary(players[row.id]) : null;
+    if (!ahead) return `<small>${players ? "—" : "…"}</small>`;
+    const peak = ahead.past ? "Peak: this season" : `Peak: age ${ahead.peakAge}`;
+    return [["Now", ahead.now, "This season"], ["Peak", ahead.peak, `${peak}, the best expected season through four seasons on`],
+      ["Floor", ahead.low, "Two seasons from now, if things go badly"], ["Ceiling", ahead.high, "Two seasons from now, if things go well"]]
+      .map(([label, value, title]) => `<span class="depth-forecast" title="${escapeAttr(title)}"><small>${label}</small>${rated(value)}</span>`).join("");
+  }
+  function fillOutlook() {
+    if (!current().includes("outlook")) return;
+    loadForecast().then(() => document.querySelectorAll('.depth .depth-line[data-depth-show="outlook"]').forEach((line) => {
+      line.innerHTML = outlookLine({id: line.closest("[data-depth-id]")?.dataset.depthId});
+    }));
+  }
+
+  // The preseason slide's seasons-ahead chart, for your team alone, as a pop-up (user, 2026-12-07).
+  function openAhead() {
+    state.modal = {kind: "teamOutlook", title: "Seasons ahead", subtitle: "", flyFrom: ".depth-ahead-open",
+      body: `<div class="depth-seasons"><div class="ss-spread"></div></div><p class="depth-seasons-note">Shading: how far better or worse minutes, coaching and health could take each player. Point at a name to pick him out.</p>`};
+    renderModal();
+    standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, state.modal.flyFrom);
+  }
+  function drawAhead(root) {
+    const el = root?.querySelector(".depth-seasons .ss-spread");
+    if (!el) return;
+    el.classList.add("is-waiting");
+    loadForecast().then((found) => {
+      if (!el.isConnected) return;
+      const first = Number(String(state.home?.save?.season || "").slice(0, 4));
+      const seasons = [0, 1, 2, 3].map((year) => `${first + year}-${String(first + year + 1).slice(2)}`);
+      const rows = rosterNow().filter((row) => (found?.[row.id]?.length || 0) >= seasons.length);
+      el.classList.remove("is-waiting");
+      if (!rows.length) { el.textContent = "The forecast could not be worked out."; return; }
+      const team = Object.fromEntries(rows.map((row) => [row.id, found[row.id].slice(0, seasons.length).map(({low, overall, high}) => ({low, overall, high}))]));
+      const paths = Object.fromEntries(rows.map((row) => [row.id, team[row.id].map((year) => year.overall)]));
+      const slide = {players: rows.map((row) => ({id: row.id, name: row.name, headshot_url: row.headshot_url, overall: paths[row.id][0]})),
+        mine: [], span: Object.values(team).flatMap((years) => years.flatMap((year) => [year.low, year.high]))};
+      const chart = RatingSpread.mount(el, slide, {color: (value) => ratingInkColor(Math.max(0, Math.min(100, (value - 60) / 38 * 100)))});
+      chart.outlook({seasons, paths, team}, "team", {animate: false});
+      chart.outlook(null, "ranges", {animate: true});
+    });
   }
 
   function lines(row, seasons, editable) {
@@ -78,14 +151,15 @@
       + `<span class="depth-line" data-depth-show="ratings">${ratingsLine(row)}</span>`
       + `<span class="depth-line" data-depth-show="contracts">${contractLine(row, seasons)}</span>`
       + `<span class="depth-line" data-depth-show="stats">${statsLine(row)}</span>`
-      + `<span class="depth-line" data-depth-show="morale">${moraleLine(row)}</span>`;
+      + `<span class="depth-line" data-depth-show="morale">${moraleLine(row)}</span>`
+      + `<span class="depth-line" data-depth-show="outlook">${outlookLine(row)}</span>`;
   }
   const name = (row) => `<span class="depth-name">${esc(row.name || "Unknown")}${playerInjuryStatusMarkup(row)}</span>`;
 
   // A slider can't sit inside a button, so the button is the face and the name; the line for the view sits under it.
   function starterTile(row, index, seasons, editable) {
     return `<li class="depth-starter-tile" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-starter" data-dashboard-player-card="${escapeAttr(row.id)}">
-      <span class="depth-slot">${SLOTS[index] || esc(row.position)}</span>
+      <span class="depth-slot">${SLOTS[index] || esc(row.position)}${Number(row.age) > 0 ? `<small> · Age ${Math.floor(Number(row.age))}</small>` : ""}</span>
       <span class="depth-photo">${playerHeadshotMarkup(row, "depth-headshot")}</span>
       ${name(row)}</button><span class="depth-lines">${lines(row, seasons, editable)}</span></li>`;
   }
@@ -93,7 +167,7 @@
   const benchRow = (row, seasons, editable) => `<li class="depth-row" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.id)}">
       ${playerHeadshotMarkup(row, "depth-headshot")}${name(row)}</button><span class="depth-lines">${lines(row, seasons, editable)}</span></li>`;
 
-  // The two-way and the injured players: two small tables side by side, a row each (user, 2026-12-07).
+  // The two-way players: a small table, a row each (user, 2026-12-07).
   // Two-way players come from the roster screen's data (players-table.js loads it in season).
   const face = (row) => playerHeadshotMarkup(row, "depth-headshot") || playerHeadshotMarkup({is_prospect: true}, "depth-headshot");
   const person = (row, id, mark = "") => `<td><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(id)}">${face(row)}<span class="depth-name">${esc(row.name || "Unknown")}${mark}</span></button></td>`;
@@ -107,13 +181,15 @@
       return `<tr>${person(row, row.player_id)}${overallCell(Number(row.overall))}<td>${seasonMinuteRoleLine(row)}</td><td data-sort-value="${Number(row.active_games) || 0}">${esc(games)}</td><td data-sort-value="${Number(pay?.salary_millions) || 0}">${pay ? esc(money(pay.salary_millions)) : "—"}</td></tr>`;
     }).join(""));
   }
-  function injuredTable(list) {
+  // The injured are rows like the bench's, so every ticked view shows for them too (user, 2026-12-07).
+  function injuredGroup(list, seasons, editable) {
     if (!list.length) return "";
-    return smallTable("injured", "Injured players", ["Injured", "OVR", "Injury", "Out"], list.map((row) => {
+    return `<section class="depth-hurt"><h3>Injured</h3><ol>${list.map((row) => {
       const games = injuryGamesRemaining(row);
       const injury = String(row.health?.diagnosis || row.health?.body_part || "Injured");
-      return `<tr data-depth-id="${escapeAttr(row.id)}" data-depth-out="1">${person(row, row.id)}${overallCell(Math.round(Number(rating(row, "overall"))))}<td>${esc(injury.charAt(0).toUpperCase() + injury.slice(1))}</td><td class="depth-out" data-sort-value="${games || 0}">${games ? `${games} game${games === 1 ? "" : "s"}` : "Day to day"}</td></tr>`;
-    }).join(""));
+      const note = `${injury.charAt(0).toUpperCase() + injury.slice(1)} · ${games ? `${games} game${games === 1 ? "" : "s"}` : "Day to day"}`;
+      return `<li class="depth-row" data-depth-id="${escapeAttr(row.id)}" data-depth-out="1"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.id)}">${face(row)}<span class="depth-who">${name(row)}<small title="${escapeAttr(note)}">${esc(note)}</small></span></button><span class="depth-lines">${lines(row, seasons, editable)}</span></li>`;
+    }).join("")}</ol></section>`;
   }
 
   function ruleControls(editable) {
@@ -144,22 +220,25 @@
     const bench = byMinutes.filter((row) => !starters.includes(row) && !hurt.includes(row));
     const twoWays = state.data.cutdown?.roster?.two_ways || [];
     const shown = current();
+    if (shown.includes("outlook") && typeof setTimeout === "function") setTimeout(fillOutlook, 0);
     // The minute sliders are held while a rule is being previewed.
     const slidable = editable && !plan();
     const columns = GROUPS.map(([label], index) => {
       const list = bench.filter((row) => groupOf(row) === index);
       return `<section class="depth-group"><h3>${label}</h3><ol>${list.map((row) => benchRow(row, seasons, slidable)).join("") || `<li class="depth-none">—</li>`}</ol></section>`;
     }).join("");
-    return `<div class="depth" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${shown.length > 1 ? " data-depth-stacked" : ""}${pending() ? " data-editing" : ""}>
+    return `<div class="depth" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${shown.length > 1 ? " data-depth-stacked" : ""}${pending() ? " data-editing" : ""}${held ? " data-scrolling" : ""}>
       <header class="depth-head"><h2><span>Your team</span></h2>
         <div class="depth-views" role="group" aria-label="Show with each player">${VIEWS.map(([id, label]) => `<button type="button" data-depth-view-go="${id}" aria-pressed="${shown.includes(id)}">${label}</button>`).join("")}</div>
+        <button type="button" class="depth-ahead-open" data-depth-ahead title="Open a chart of your players over this season and the next three"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13 6 8l3 2 5-7"/></svg>Seasons ahead<i aria-hidden="true">↗</i></button>
         <span class="depth-pending"${pending() ? "" : " hidden"}><button type="button" data-depth-minutes="discard">Discard</button><button type="button" data-depth-minutes="save">Set minutes</button></span>
         ${ruleControls(editable)}
       </header>
       <div class="depth-body">
       <ol class="depth-starters">${starters.map((row, index) => starterTile(row, index, seasons, slidable)).join("")}</ol>
       <div class="depth-groups">${columns}</div>
-      <div class="depth-foot">${twoWayTable(twoWays)}${injuredTable(hurt)}</div>
+      ${injuredGroup(hurt, seasons, slidable)}
+      <div class="depth-foot">${twoWayTable(twoWays)}</div>
       </div>
     </div>`;
   }
@@ -192,6 +271,7 @@
     const shown = current();
     const adding = !shown.includes(view);
     state.depthViews = adding ? [...shown, view] : shown.filter((id) => id !== view);
+    if (adding && view === "outlook") fillOutlook();
     const apply = () => document.querySelectorAll(".depth").forEach((chart) => {
       const panel = chart.parentElement;
       const before = places(panel);
@@ -213,7 +293,8 @@
   function pending() {
     if (plan()) return true;
     if (!state.depthMinutesPending) return false;
-    return rosterNow().some((row) => state.rotationDraft?.[row.id] !== undefined && Math.round(state.rotationDraft[row.id]) !== savedMinutes(row));
+    return rosterNow().some((row) => (state.rotationDraft?.[row.id] !== undefined && Math.round(state.rotationDraft[row.id]) !== savedMinutes(row))
+      || (row.rotation_user_set && !out(row) && state.rotationLockedPlayerIds && !state.rotationLockedPlayerIds.has(row.id)));
   }
   const syncPending = () => {
     const waiting = pending();
@@ -240,6 +321,21 @@
       ensureRotationDraft(rosterNow());
     }
     syncPending();
+  }
+  // The × beside a slider: that player goes back to the coach, and like any change here it waits for "Set minutes".
+  function release(playerId) {
+    if (state.simulationRunning || plan()) return;
+    const rows = rosterNow();
+    ensureRotationDraft(rows);
+    if (!state.rotationLockedPlayerIds.delete(String(playerId))) return;
+    // Only your unsaved drag is being undone: everyone goes back to the saved minutes.
+    const saved = rows.filter((row) => row.rotation_user_set && !out(row)).map((row) => String(row.id));
+    const locks = state.rotationLockedPlayerIds;
+    if (saved.length === locks.size && saved.every((id) => locks.has(id))) { discard(); return; }
+    autofillRotationDraft(rows);
+    const panel = document.querySelector(".season-depth-panel");
+    if (panel) syncRotationInputs(panel);
+    touched();
   }
   // Show what a rule (or "off", or "reset") would do. Only the latest request is drawn.
   let asked = 0;
@@ -357,6 +453,7 @@
     document.addEventListener("click", (event) => {
       const view = event.target.closest?.("[data-depth-view-go]");
       if (view) { choose(view.dataset.depthViewGo); return; }
+      if (event.target.closest?.("[data-depth-ahead]")) { openAhead(); return; }
       if (event.target.closest?.("[data-depth-reset]")) { previewPlan("reset", Number(state.depthYouth ?? DEFAULT_YOUTH)); return; }
       const answer = event.target.closest?.("[data-depth-minutes]");
       if (answer) { if (answer.dataset.depthMinutes === "save") save(); else discard(); return; }
@@ -383,20 +480,33 @@
         setTimeout(() => { if (state.view === "dashboard") renderDashboard(); }, 0);
       }
     }, true);
-    // A chart taller than the page scrolls up and down under the pointer (card-pages.js would otherwise turn the wheel
-    // sideways). A sideways swipe still moves the strip, and so does a fresh turn of the wheel once the chart is at its
-    // end; the same turn stops there instead of jumping to the next page.
-    let scrolling = 0;
+    // The wheel moves the sideways strip until you click the chart (user, 2026-12-07). Then it only scrolls the chart up
+    // and down, and nothing slides sideways, until Escape or a click elsewhere.
+    const hold = (on) => {
+      held = on;
+      document.querySelectorAll(".depth").forEach((chart) => chart.toggleAttribute("data-scrolling", on));
+    };
+    window.addEventListener("pointerdown", (event) => {
+      // A pop-up or menu opened from the chart is not "elsewhere".
+      if (event.target.closest?.("#modalRoot, [role='menu'], .ask-confirm-root")) return;
+      hold(Boolean(event.target.closest?.(".season-depth-panel .depth")));
+    }, true);
+    window.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !held || state.modal) return;
+      event.preventDefault();
+      hold(false);
+    }, true);
     window.addEventListener("wheel", (event) => {
-      const chart = event.target.closest?.(".depth")?.querySelector(".depth-body");
-      if (!chart || chart.scrollHeight <= chart.clientHeight + 1) return;
-      if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-      const room = event.deltaY > 0 ? chart.scrollHeight - chart.clientHeight - chart.scrollTop > 1 : chart.scrollTop > 0;
-      const now = performance.now();
-      if (!room && now - scrolling > 250) return;
-      scrolling = now;
+      if (!held) return;
+      const chart = event.target.closest?.(".depth");
+      const body = chart?.querySelector(".depth-body");
+      if (!body || body.scrollHeight <= body.clientHeight + 1) return;
       event.stopImmediatePropagation();
-    }, {capture: true, passive: true});
+      const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      if (!sideways && body.contains(event.target)) return;   // the browser scrolls it
+      event.preventDefault();
+      if (!sideways) body.scrollTop += event.deltaY;
+    }, {capture: true, passive: false});
     // The sideways strip holds still while changes wait; a real swipe away asks.
     window.addEventListener("wheel", (event) => {
       const holder = event.target.closest?.(".pages-full-holder.is-strip");
@@ -438,5 +548,5 @@
     }
   }
 
-  globalThis.HomeDepth = Object.freeze({markup, choose, current, refresh, VIEWS, pending, touched, guard});
+  globalThis.HomeDepth = Object.freeze({markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead});
 })();

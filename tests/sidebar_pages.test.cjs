@@ -213,7 +213,7 @@ test('deadline day: the list warns and the button says what it closes', () => {
   assert.equal(progress.heading(context).title, 'Trade deadline');
   assert.equal(progress.jobs(context)[0].kind, 'warn');
   assert.equal(progress.dock(context).main.label, 'Sim past the deadline');
-  assert.match(require('./app_source.cjs')(), /if \(firstRunLayout\(\)\) return landHomeForStop\("The sim stopped: today is the trade deadline\."\);/);
+  assert.match(require('./app_source.cjs')(), /<h3>Today is the trade deadline<\/h3>/);
 });
 
 test('closed actions show as closed rows, from the save\'s own legal actions', () => {
@@ -234,8 +234,8 @@ test('the sidebar carries the phase and the to-do list; Home lands first, and st
   // Home: the phase's own tabs first (listed only in their phase), then Today, the Players table's views and Schedule.
   assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency-checklist', 'free-agency', 'home-playoffs', 'home', 'players']);  // Schedule and the One page preview are gone: Home itself scrolls sideways (2026-12-07)
   assert.match(read('card-pages.js'), /const homeId = \(\) => visiblePages\(\)\.find\(page => page\.phaseHome/, 'Home lands on the phase tab while one is on');
-  assert.deepEqual(tabs('team'), ['development', 'identity', 'profile']);
-  assert.deepEqual(tabs('office'), ['payroll', 'trades', 'scouting']);
+  assert.deepEqual(tabs('team'), ['identity', 'profile']);
+  assert.deepEqual(tabs('office'), ['payroll', 'trades']);
   for (const id of ['news', 'awards', 'playoffs', 'playoff-stats']) assert.ok(tabs('league').includes(id), id);
   const source = read('card-pages.js');
   assert.match(source, /progressEl\.className = "pages-progress";/);
@@ -332,7 +332,6 @@ test('roster, stats, contracts and two-way places are views of that table; payro
   assert.ok(payroll.full);
   assert.deepEqual(cardsOf(payroll).map((card) => card.id), ['payroll']);
   assert.equal(cardsOf(payroll)[0].natural, 'fit', 'the payroll chart is enlarged as one piece, never stretched');
-  assert.ok(cardsOf(pages.PAGES.find((page) => page.id === 'scouting').layout({available: () => true})).some((card) => card.id === 'picks'), 'the Draft tab keeps the draft assets');
   assert.ok(pages.PAGES.find((page) => page.id === 'trades').layout({available: () => true}).full);
   assert.deepEqual(cardsOf(pages.PAGES.find((page) => page.id === 'trades').layout({available: () => true})).map((card) => card.id), ['league-block', 'team-block', 'team-wants']);
   assert.match(read('assets-desktop.js'), /function leagueBlockGroupSize\(\) \{ return globalThis\.CardPages\?\.enabled\?\.\(\) \? 16 : 6; \}/, 'a page shows sixteen targets a group');
@@ -368,16 +367,6 @@ test('the year strip runs across the top of the page: segments as long as their 
   assert.match(read('progress.js'), /index < step \? 1 : index > step \? 0 : Math\.max\(\.04, Math\.min\(1, spans\[index\]\.through\)\)/);
 });
 
-test('Development is a full-size tab holding its one card', () => {
-  const {pages} = load();
-  for (const [id, card] of [['development', 'development']]) {
-    const layout = pages.PAGES.find((page) => page.id === id).layout({available: () => true});
-    assert.ok(layout.full, `${id} is laid out at real sizes`);
-    assert.deepEqual(Array.from(cardsOf(layout), (node) => node.id), [card]);
-    assert.equal(cardsOf(layout)[0].natural, undefined, `${id} is not scaled as a picture`);
-  }
-});
-
 test('Identity and Profile are full-size tabs; the heat maps and charts keep their proportions', () => {
   const {pages} = load();
   for (const [id, cards] of [['identity', ['identity', 'signals', 'morale']], ['profile', ['team-profile']]]) {
@@ -391,17 +380,14 @@ test('Identity and Profile are full-size tabs; the heat maps and charts keep the
   assert.equal(picture('profile', 'team-profile').natural, undefined);
 });
 
-test('Draft, News and Awards are full-size tabs; the pictures keep their proportions', () => {
+test('News and Awards are full-size tabs; the pictures keep their proportions', () => {
   const {pages} = load();
   const layoutOf = (id) => pages.PAGES.find((page) => page.id === id).layout({available: () => true});
-  for (const [id, cards] of [['scouting', ['prospects', 'picks']], ['news', ['league-wire']], ['awards', ['award-mvp', 'award-dpoy', 'award-roty']]]) {
+  for (const [id, cards] of [['news', ['league-wire']], ['awards', ['award-mvp', 'award-dpoy', 'award-roty']]]) {
     const layout = layoutOf(id);
     assert.ok(layout.full, `${id} is laid out at real sizes`);
     assert.deepEqual(Array.from(cardsOf(layout), (node) => node.id), cards);
   }
-  const draft = cardsOf(layoutOf('scouting'));
-  assert.equal(draft[0].natural, undefined, 'the prospect board is laid out at real sizes');
-  assert.equal(draft[1].natural, 'fit', 'the draft-assets grid keeps its proportions');
   for (const node of cardsOf(layoutOf('awards'))) assert.equal(node.natural, 'fit', node.id);
   // News is laid out at real sizes: a feed with a headline list beside it (news-page.js), not one enlarged post.
   for (const node of cardsOf(layoutOf('news'))) assert.equal(node.natural, undefined, node.id);

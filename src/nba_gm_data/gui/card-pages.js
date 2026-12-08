@@ -125,8 +125,8 @@
       colOf({fill: true}, card("minutes", {fill: true})))})},
     // The Schedule page is gone (user, 2026-12-07): the month calendar is on Today.
 
-    // Team. (Your players' stats are a view of Home > Players.)
-    {id: "development", group: "team", label: "Development", layout: () => ({full: {fits: [1120, 620], roomy: [1500, 900]}, ...row(card("development", {expanded: true, bare: true, fill: true}))})},
+    // Team. (Your players' stats are a view of Home > Players. Development and Front Office > Draft are gone, user
+    // 2026-12-07: Home's team chart and prospect board say it.)
     {id: "identity", group: "team", label: "Identity", layout: () => ({full: {fits: [1120, 640], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("identity", {title: "Heat Maps", fill: true, natural: "fit", size: [529, 370]})),
       colOf({basis: 340}, "signals", "morale"))})},
@@ -134,16 +134,13 @@
     {id: "profile", group: "team", label: "Profile", layout: () => ({full: {fits: [1180, 700], roomy: [1500, 900]}, ...row(card("team-profile", {bare: true, fill: true}))})},
 
     // Front office. Payroll: the chart and this season's figures (the contracts table is a view of Home > Players;
-    // the draft assets live on the Draft tab). Trades: the league's targets the height of the page, your block and what
+    // the draft picks open from Home's prospect board). Trades: the league's targets the height of the page, your block and what
     // teams want beside them.
     {id: "payroll", group: "office", label: "Payroll", layout: () => ({full: {fits: [900, 640], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("payroll", {fill: true, natural: "fit"})))})},
     {id: "trades", group: "office", label: "Trades", controls: "trades", when: () => typeof tradingOpen !== "function" || tradingOpen(), layout: () => ({full: {fits: [1200, 620], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("league-block", {fill: true})),
       colOf({basis: 470}, "team-block", card("team-wants", {fill: true})))})},
-    {id: "scouting", group: "office", label: "Draft", layout: () => ({full: {fits: [1120, 640], roomy: [1500, 900]}, ...col(
-      rowOf({fill: true}, card("prospects", {expanded: true, fill: true})),
-      rowOf({basis: 290}, card("picks", {fill: true, natural: "fit"})))})},
 
     // League. The playoff tabs are listed while the playoffs are on. The bracket gets a tab of its own (it is as wide
     // as the screen). Both playoff tables are wider than their board windows were: the page gives them their width.
@@ -224,7 +221,7 @@
   // "opponent", "standings", "roster", "stats" and "contracts" are on no page now (the last three are views of the
   // Players table), nor "week" (the month on Today took its place); listed here so they wait out of sight instead of
   // floating over one.
-  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "roster", "stats", "contracts", "league-wire", "picks", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
+  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "roster", "stats", "contracts", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
   for (const page of PAGES) if (page.layout) layoutIds(page.layout({available: () => false}), []).forEach(id => PAGE_CARD_IDS.add(id));
 
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -411,6 +408,14 @@
           head.innerHTML = `<span class="pages-slot-name">${item.link
             ? `<button type="button" class="pages-slot-link" data-pages-go="${esc(item.link)}">${title}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`
             : `<h2>${title}</h2>`}${info}</span>`;
+          if (item.id === "prospects") {
+            const picks = document.createElement("button");
+            picks.type = "button";
+            picks.className = "pages-draft-picks";
+            picks.textContent = "Your draft picks";
+            picks.addEventListener("click", () => globalThis.openDraftPicksModal?.());
+            head.append(picks);
+          }
           slot.append(head);
         }
         const body = document.createElement("div");
@@ -611,18 +616,28 @@
           holder.addEventListener("scroll", () => { if (!holder.pagesLaying) stripLeft.set(stripId, holder.scrollLeft); }, {passive: true});
           // A mouse wheel or a sideways swipe moves the strip, wherever the pointer is (UI notes Dec 7, 8th batch: a
           // list under the pointer used to catch the wheel and stop the strip). A list that scrolls up and down takes
-          // the wheel only once it is clicked, and lets go when the pointer leaves it.
+          // the wheel only once it is clicked, and lets go when the pointer leaves it. A box with nothing to scroll never
+          // takes it: its sideways swipe used to be swallowed there, stranding you on the page (user, 2026-12-07).
+          const overflows = (node) => node.scrollHeight > node.clientHeight + 1;
           const listUnder = (target) => {
             for (let node = target; node && node !== holder; node = node.parentElement) {
-              if (node.scrollHeight > node.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
+              if (node.classList.contains("depth-body")) continue;   // home-depth.js has its own click-to-scroll
+              if (node.classList.contains("front-storylist")) return node;   // always click-to-scroll, long or short
+              if (overflows(node) && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
             }
             return null;
           };
+          const widerThanItsBox = (target) => {
+            for (let node = target; node && node !== holder; node = node.parentElement) {
+              if (node.scrollWidth > node.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowX)) return true;
+            }
+            return false;
+          };
           holder.addEventListener("wheel", (event) => {
             const list = listUnder(event.target);
-            if (list?.classList.contains("is-scroll-on")) return;
             const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-            if (sideways && !list) return;
+            if (!sideways && list?.classList.contains("is-scroll-on") && overflows(list)) return;
+            if (sideways && widerThanItsBox(event.target)) return;
             holder.scrollLeft += sideways ? event.deltaX : event.deltaY;
             event.preventDefault();
           }, {passive: false});
@@ -1227,6 +1242,57 @@
   const go = (pageId) => Boolean(attached?.showPage(pageId));
 
   const goFirstJob = () => Boolean(attached?.goFirstJob());
+
+  // "Click to scroll" (user, 2026-12-07): wherever the wheel moves the strip until you click (the lists above, and Home's
+  // depth chart), hovering washes the area white and says so, and that first click only takes the wheel: it opens
+  // nothing. Sliders, boxes and menus work at once.
+  function clickToScroll() {
+    if (typeof document === "undefined" || !document.addEventListener) return;
+    const DIRECT = "input, select, label, .season-minute-rest, .depth-release";
+    const waiting = (target) => {
+      const holder = target.closest?.(".pages-full-holder.is-strip");
+      if (!holder || target.closest(DIRECT)) return null;
+      const chart = target.closest(".season-depth-panel .depth-body");
+      // The team chart and Home's storylines ask for the click whether or not they are long enough to scroll today.
+      if (chart) return chart.closest(".depth").hasAttribute("data-scrolling") ? null : chart;
+      const stories = target.closest(".front-storylist");
+      if (stories) return stories.classList.contains("is-scroll-on") ? null : stories;
+      for (let node = target; node && node !== holder; node = node.parentElement) {
+        if (node.scrollHeight > node.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node.classList.contains("is-scroll-on") ? null : node;
+      }
+      return null;
+    };
+    let veil = null, over = null, taking = false;
+    const hide = () => { veil?.remove(); veil = null; over = null; };
+    const show = (area) => {
+      if (area === over) return;
+      hide();
+      over = area;
+      const box = area.getBoundingClientRect();
+      veil = document.createElement("div");
+      veil.className = "scroll-veil";
+      veil.setAttribute("aria-hidden", "true");
+      veil.innerHTML = "<b>Click to scroll</b>";
+      Object.assign(veil.style, {left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`});
+      document.body.appendChild(veil);
+    };
+    window.addEventListener("pointermove", (event) => { const area = waiting(event.target); if (area) show(area); else hide(); }, {capture: true, passive: true});
+    window.addEventListener("wheel", hide, {capture: true, passive: true});
+    document.documentElement.addEventListener("pointerleave", hide);
+    // Noted before the click handlers that take the wheel run, so the click that follows can be held back.
+    window.addEventListener("pointerdown", (event) => { taking = Boolean(waiting(event.target)); }, true);
+    window.addEventListener("click", (event) => {
+      if (!taking) return;
+      taking = false;
+      hide();
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") document.querySelectorAll(".pages-full-holder.is-strip .is-scroll-on").forEach((node) => node.classList.remove("is-scroll-on"));
+    });
+  }
+  clickToScroll();
 
   window.CardPages = Object.freeze({enabled, setMode, attach, landHome, go, goFirstJob, PAGES, GROUPS, PAGE_CARD_IDS});
   enabled();

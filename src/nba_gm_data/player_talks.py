@@ -89,7 +89,7 @@ REQUEST_ANSWERS = {
 TALK_DOWN_PREFIX = "Talk him down: "
 HOLDOUT_GAMES = 5                # a difficult player who has been turned down sits out this many games each month
 INDEFINITE_GAMES = 82            # ... and the most difficult refuses to play until traded or the situation changes
-EXTREME_MOOD = 40.0              # "the most difficult": difficult, outspoken, and his overall mood this low or lower
+EXTREME_MOOD = 22.0              # "the most difficult": difficult, outspoken, and his overall mood this low or lower
 PAY_SHARE_PER_GAME = 1.0 / 110.0  # a suspended (or docked) player forfeits 1/110 of his season's salary per game
 SUSPENSION_GAMES = 7             # Miami's first suspension of Butler (January 2025)
 TOXIC_TEAM_MORALE = -2.0         # each month he is a distraction (team morale, spread to chemistry and confidence)
@@ -459,7 +459,8 @@ def _turn_toxic(canonical: Mapping[str, Any], save: dict[str, Any], row: dict[st
     row["toxic"] = today
     row["public"] = True
     person = personality(pid)
-    mood = float(((save.get("player_morale") or {}).get(pid) or {}).get("overall", 56.0))
+    from .player_people import mood_score
+    mood = mood_score(save, pid)
     extreme = person["voice"] == "outspoken" and mood <= EXTREME_MOOD
     row["holdout"] = "indefinite" if extreme else "monthly"
     _sit(save, pid, team_id, INDEFINITE_GAMES if extreme else HOLDOUT_GAMES, "holdout", "refusing to play: wants a trade", today)

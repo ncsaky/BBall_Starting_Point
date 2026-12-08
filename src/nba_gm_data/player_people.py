@@ -286,6 +286,14 @@ COACH_BUY_IN = 2.5               # a role complaint is about the coach when his 
 NEW_WORDS_A_MONTH = 2            # at most this many of the user's players move up in one month; the rest wait
 EVENTS_KEPT = 1500
 
+# The morale shown (mood_score). A player with an ordinary role, ordinary faith in the team and an ordinary contract sits
+# at MOOD_MIDDLE; on three saves at the start of February 2027 the middle 80% of players ran about 40 to 85.
+MOOD_MIDDLE = 57.0
+MOOD_PARTS = {"role_satisfaction": (58.0, 1.6), "team_confidence": (54.0, 1.6), "contract_satisfaction": (55.0, 1.0)}
+MOOD_STAGE_COST = {"restless": 8.0, "unhappy": 16.0, "wants_out": 24.0}
+HAPPY_MOOD = 75.0
+MOOD_ROLE_SHORTFALL = {"star": 1.0, "rotation": 0.8, "bench": 0.4}   # how hard a smaller role than he earns hits
+
 PRIVATE_LINES = {
     "role": "{name}'s agent called. He wants a bigger role.",
     "contract": "{name}'s agent called about his contract.",
@@ -366,8 +374,24 @@ def mood_word(save: Mapping[str, Any], player_id: str) -> str:
     stage = row.get("stage") or "content"
     if stage != "content":
         return STAGE_WORDS[stage]
+    return "Happy" if mood_score(save, player_id) >= HAPPY_MOOD else "Fine"
+
+
+def mood_score(save: Mapping[str, Any], player_id: str) -> float:
+    """His morale, 0-100: the one number the screens show and the mood rules read (user, 2026-12-07: spread it out).
+
+    The stored "overall" alone barely left 50-64. This starts from it (results, trades, feuds and signings move it) and
+    adds, magnified, how far his role, his confidence in the team and his contract are from ordinary, less a step for
+    each rung of complaint he is on. Nothing is stored and the complaint ladder still reads the three parts as before."""
     morale = (save.get("player_morale") or {}).get(str(player_id)) or {}
-    return "Happy" if float(morale.get("overall", 56.0)) >= 62.0 else "Fine"
+    stage = (((save.get(STORE_KEY) or {}).get("ladder") or {}).get(str(player_id)) or {}).get("stage") or "content"
+    value = MOOD_MIDDLE + float(morale.get("overall", 56.0)) - 56.0 - MOOD_STAGE_COST.get(stage, 0.0)
+    for field, (ordinary, weight) in MOOD_PARTS.items():
+        part = weight * (float(morale.get(field, ordinary)) - ordinary)
+        if field == "role_satisfaction" and part < 0:      # lesser players know their place (user, 2026-11-30)
+            part *= MOOD_ROLE_SHORTFALL[standing(expected_minutes(save, player_id))]
+        value += part
+    return round(min(100.0, max(0.0, value)), 2)
 
 
 def mood_summary(save: Mapping[str, Any], player_id: str) -> dict[str, Any] | None:

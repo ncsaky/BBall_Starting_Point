@@ -900,7 +900,7 @@ document.addEventListener('click',event=>{
 // A coach card is as tall as its longer column: a head coach has two more working-style rows than the others.
 function coachCardHeight(card) {
   const rows = [...(card?.querySelectorAll?.(".coach-profile-traits > div") || [])].map(list => list.children.length);
-  return 252 + Math.max(0, Math.max(3, ...rows) - 3) * 26;
+  return 282 + Math.max(0, Math.max(3, ...rows) - 3) * 26;   // 30 of it is the symbol key
 }
 
 function clipboardPlayerCardWindows(cardId = null, initialPage = null) {
@@ -997,7 +997,7 @@ async function openPlayerCardOnClipboard({key, title, body, kind = "player", con
   if (!entry && kind === "extension") entry = state.clipboardPlayerCards.find(item => item.saveId === saveId && item.key === `dashboard:${context?.selectedPlayerId}`);
   if (!entry) {
     state.clipboardPlayerCardSequence += 1;
-    entry = {id:`player-card-${state.clipboardPlayerCardSequence}`, saveId, key, title, body, kind, width:kind === "coach" ? 900 : kind === "fantasy" ? 1120 : kind === "extension" || kind === "signing" ? 1530 : 2100, height:kind === "coach" ? 252 : kind === "fantasy" ? 700 : kind === "extension" || kind === "signing" ? 900 : 1270, sizeRevision:kind === "extension" || kind === "signing" ? 9 : 6};
+    entry = {id:`player-card-${state.clipboardPlayerCardSequence}`, saveId, key, title, body, kind, width:kind === "coach" ? 900 : kind === "fantasy" ? 1120 : kind === "extension" || kind === "signing" ? 1530 : 2100, height:kind === "coach" ? 282 : kind === "fantasy" ? 700 : kind === "extension" || kind === "signing" ? 900 : 1270, sizeRevision:kind === "extension" || kind === "signing" ? 9 : 6};
     state.clipboardPlayerCards.push(entry);
   } else {
     const extensionSizeUpdate = kind === "extension" && (Number(entry.sizeRevision) || 0) < 9

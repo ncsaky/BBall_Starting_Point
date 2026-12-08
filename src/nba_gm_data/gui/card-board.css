@@ -4733,6 +4733,7 @@ body.unified-terminal-ui .staff-negotiation-swap { display:flex; align-items:cen
 body.unified-terminal-ui .staff-negotiation-swap svg { display:block; width:48px; height:42px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 body.unified-terminal-ui .staff-negotiation-profiles > section { min-width:0; }
 body.unified-terminal-ui .staff-negotiation-profiles .coach-profile-card { height:auto; }
+body.unified-terminal-ui .coach-profile-card .coach-profile-key { justify-content:center; border:0; background:transparent; padding:0; font-size:12px; }
 body.unified-terminal-ui .staff-negotiation-profiles .coach-profile-identity { grid-template-columns:112px repeat(3,minmax(0,1fr)); }
 body.unified-terminal-ui .staff-negotiation-profiles .coach-profile-contract {
   display:flex; align-items:center; justify-content:center; gap:6px; padding:0; border:0; white-space:nowrap;

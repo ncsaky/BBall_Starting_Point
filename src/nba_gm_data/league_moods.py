@@ -34,7 +34,7 @@ from typing import Any, Mapping
 KEY = "league"
 SUSPENSION_GAMES = 7
 SUSPENSIONS_A_SEASON = 3
-EXTREME_MOOD = 40.0               # "the most difficult" as for your own players (player_talks.EXTREME_MOOD): difficult,
+EXTREME_MOOD = 22.0               # "the most difficult" as for your own players (player_talks.EXTREME_MOOD): difficult,
                                   # outspoken, and his overall mood this low or lower
 REFUSE_AFTER_DAYS = 56            # a public request this old, still on the team: the most difficult refuse to play
                                   # (tuned from 28 and any difficult player: three refusals in one season, target 0-1)
@@ -165,7 +165,7 @@ def take_off_list(save: dict[str, Any], player_id: str) -> None:
 def ai_month(canonical: Mapping[str, Any], save: dict[str, Any], day: str) -> dict[str, Any]:
     """The AI front offices' monthly answers (first call in a new month, after player_people.monthly_moods; nothing
     in the playoffs). Returns a short count of what happened."""
-    from .player_people import STORE_KEY, _current_team, _place, personality
+    from .player_people import STORE_KEY, _current_team, _place, mood_score, personality
     from .save import add_news, human_controlled_team_ids, phase_for_date, players_by_id_index
     book = _book(save)
     day = str(day)[:10]
@@ -257,7 +257,7 @@ def ai_month(canonical: Mapping[str, Any], save: dict[str, Any], day: str) -> di
         person = personality(pid)
         if (phase == "regular_season" and stage == "wants_out" and row.get("public") and person["ego"] == "difficult"
                 and person["voice"] == "outspoken"
-                and float(((save.get("player_morale") or {}).get(pid) or {}).get("overall", 56.0)) <= EXTREME_MOOD
+                and mood_score(save, pid) <= EXTREME_MOOD
                 and _days(row["public_on"], day) >= REFUSE_AFTER_DAYS):
             served = row.setdefault("suspensions", {})
             if int(served.get(season_key) or 0) < SUSPENSIONS_A_SEASON:

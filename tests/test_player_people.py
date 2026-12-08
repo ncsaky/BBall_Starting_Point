@@ -165,6 +165,16 @@ class MoodLadderTests(unittest.TestCase):
         summary = self.pp.mood_summary(self.save, "star")
         self.assertEqual((summary["word"], summary["reason"], summary["public"]), ("Wants out", "wants a bigger role", True))
 
+    def test_the_morale_shown_spreads_with_role_team_and_complaints(self):
+        ordinary = self.pp.mood_score(self.save, "star")
+        self.save["player_morale"]["star"].update(role_satisfaction=34.0, team_confidence=44.0)
+        benched = self.pp.mood_score(self.save, "star")
+        self.assertGreater(ordinary - benched, 40.0)          # far wider than the stored number moves
+        self.save["player_people"]["ladder"] = {"star": {"team_id": "t_me", "stage": "unhappy"}}
+        self.assertEqual(self.pp.mood_score(self.save, "star"), max(0.0, round(benched - 16.0, 2)))
+        self.save["player_morale"]["bench"].update(role_satisfaction=66.0, team_confidence=70.0)
+        self.assertGreaterEqual(self.pp.mood_score(self.save, "bench"), self.pp.HAPPY_MOOD)
+
     def test_a_bench_player_knows_his_place(self):
         self.save["player_morale"]["bench"]["role_satisfaction"] = 20.0
         for day in ("2026-11-01", "2026-12-01", "2027-01-01", "2027-02-01", "2027-03-01", "2027-04-01"):

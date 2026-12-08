@@ -165,6 +165,8 @@
     "modal:standings": ["season", "ranked"],
     "modal:storylines": ["league", "thread"],
     "modal:staffRoom": ["season", "staff_group"],
+    "modal:teamOutlook": ["season", "ranked"],
+    "modal:draftPicks": ["front-office", "ticket"],
   };
   const FALLBACK = ["fallback", "window"];
   const NAMES = {
@@ -187,7 +189,7 @@
     "card:freeAgent": "Free-Agent Card", "card:extension": "Contract Extension",
     "modal:boxScore": "Box Score", "modal:playoffBoxScore": "Playoff Box Score", "modal:leagueLeaders": "League Leaders",
     "modal:playerFinder": "Player Finder", "modal:dashboardSettings": "Settings", "modal:issueReport": "Report a Problem", "modal:photoCredits": "Photo Credits",
-    "modal:champion": "Champion", "modal:standings": "Full Standings", "modal:storylines": "Storylines", "modal:staffRoom": "Hire and fire",
+    "modal:champion": "Champion", "modal:standings": "Full Standings", "modal:storylines": "Storylines", "modal:staffRoom": "Hire and fire", "modal:draftPicks": "Your draft picks", "modal:teamOutlook": "Seasons ahead",
   };
   const GROUP_NAMES = {
     team: "Team & Identity", season: "Season", scouting: "Scouting & Awards", "front-office": "Front Office", league: "League Activity",

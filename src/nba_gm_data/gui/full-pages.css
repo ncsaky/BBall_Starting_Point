@@ -632,7 +632,7 @@ html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full
   padding: 0 !important; border: 0 !important; overflow: hidden !important;
 }
 html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) :is(.season-staff-head, .season-staff-row) {
-  display: grid !important; column-gap: var(--gm-space-2) !important; grid-template-columns: minmax(0, 1fr) 100px 100px 90px !important;
+  display: grid !important; column-gap: var(--gm-space-2) !important; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 100px 100px 90px !important;
   background: transparent !important; box-shadow: none !important; position: static !important;
   -webkit-backdrop-filter: none !important; backdrop-filter: none !important; text-align: center;
 }
@@ -697,16 +697,15 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
 /* The sorted heading carries only its triangle, no filled box. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table thead th > button[aria-pressed="true"] { background: transparent !important; }
 /* Ten columns (the outlook numbers, UI notes Dec 7): shares of the width, the prospect taking what is left. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-from { width: 11.5%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-now { width: 6%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-potential { width: 9%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-ceiling { width: 6.5%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-floor { width: 6%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-read { width: 12.5%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-range { width: 15%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-yours { width: 8%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-scouted { width: 9%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table td:is(.season-prospect-col-from, .season-prospect-col-read) { white-space: normal; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-from { width: 13.5%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-now { width: 7%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-potential { width: 10.5%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-ceiling { width: 7.5%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-floor { width: 7%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-range { width: 18%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-yours { width: 9%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-scouted { width: 10%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table td.season-prospect-col-from { white-space: normal; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table .ss-school > span { white-space: normal; text-align: left; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table .ss-scouted { grid-template-columns: minmax(0, 1fr) auto !important; width: 100%; box-sizing: border-box; padding-right: var(--gm-space-1); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table thead th.is-name-col { text-align: left; padding-left: var(--gm-space-2) !important; }
@@ -1674,3 +1673,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-st
 /* UI notes Dec 7 (8th batch): waive vs buy out, one short paragraph each under the roster rules. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-details .cutdown-rule-kinds { display: block; margin-top: var(--gm-space-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .cutdown-details .cutdown-rule-kinds > b { font-weight: var(--gm-weight-bold); }
+
+html[data-layout="pages"] .pages-stage.is-full .pages-slot[data-pages-slot="prospects"] > .pages-slot-head { position: relative; justify-content: center; }
+html[data-layout="pages"] body.unified-terminal-ui :is(#app .pages-stage.is-full, #modalRoot .modal-staff-room) .season-staff-row .season-staff-role { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; text-align: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .pages-draft-picks { position: absolute; right: 0; top: 50%; transform: translateY(-50%); height: 26px !important; min-height: 0 !important; padding: 0 var(--gm-space-3) !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .pages-draft-picks:hover { background: var(--gm-glass-tile) !important; border-color: var(--gm-ink-2) !important; }

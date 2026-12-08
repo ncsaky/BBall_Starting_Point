@@ -3,9 +3,12 @@
    data-depth-views lists the lines that show with each player. */
 
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-depth-panel { display: flex !important; flex-direction: column; background: transparent !important; border: 0 !important; box-shadow: none !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gm-space-4); color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.25 var(--gm-font); font-variant-numeric: tabular-nums; overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gm-space-4); color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.25 var(--gm-font); font-variant-numeric: tabular-nums; overflow: hidden; padding: var(--gm-space-1) var(--gm-space-2); }
 /* Under the heading, the chart scrolls when the ticked lines no longer fit; the heading and Set minutes stay put. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gm-space-4); overflow: hidden auto; overscroll-behavior: contain; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gm-space-4); overflow: hidden; }
+/* Once clicked the chart takes the wheel (home-depth.js), marked by a thin outline; Escape lets go. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-scrolling] .depth-body { overflow-y: auto; overscroll-behavior: contain; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-scrolling] { outline: 1px solid color-mix(in srgb, var(--gm-accent) 55%, transparent); outline-offset: -1px; border-radius: var(--gm-radius-tile); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-body > * { flex-shrink: 0; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth button {
   appearance: none; margin: 0 !important; min-height: 0 !important; height: auto !important; background: transparent !important; border: 0 !important; border-radius: var(--gm-radius-tile) !important;
@@ -29,7 +32,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="ratings"] .depth-line[data-depth-show="ratings"],
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="contracts"] .depth-line[data-depth-show="contracts"],
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="stats"] .depth-line[data-depth-show="stats"],
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="morale"] .depth-line[data-depth-show="morale"] { display: flex; animation: depth-line-in var(--gm-motion-move) var(--gm-ease); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="morale"] .depth-line[data-depth-show="morale"],
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="outlook"] .depth-line[data-depth-show="outlook"] { display: flex; animation: depth-line-in var(--gm-motion-move) var(--gm-ease); }
 @keyframes depth-line-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-line { align-items: baseline; flex-wrap: wrap; gap: 3px var(--gm-space-1); min-width: 0; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-line > b { color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-row)/1.1 var(--gm-font); }
@@ -55,8 +59,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-starter-tile .depth-line { justify-content: center; text-align: center; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-starter-tile .depth-line[data-depth-show="ratings"] { flex-direction: column; align-items: center; gap: 2px; }
 /* With three or more views the faces shrink and the overall sits beside the roles, so the tiles stay short. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth:is([data-depth-count="3"], [data-depth-count="4"], [data-depth-count="5"]) .depth-photo { width: 56px; height: 56px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth:is([data-depth-count="3"], [data-depth-count="4"], [data-depth-count="5"]) .depth-starter-tile .depth-line[data-depth-show="ratings"] { flex-direction: row; justify-content: center; gap: var(--gm-space-2); text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth:is([data-depth-count="3"], [data-depth-count="4"], [data-depth-count="5"], [data-depth-count="6"]) .depth-photo { width: 56px; height: 56px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth:is([data-depth-count="3"], [data-depth-count="4"], [data-depth-count="5"], [data-depth-count="6"]) .depth-starter-tile .depth-line[data-depth-show="ratings"] { flex-direction: row; justify-content: center; gap: var(--gm-space-2); text-align: left; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-starter-tile .season-minute-roles { align-items: center; text-align: center; }
 /* The overall sits on the centre line, not pushed right as in the tables. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .season-minute-ovr { margin: 0 !important; padding: 0 !important; justify-content: center !important; }
@@ -82,8 +86,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-none { color: var(--gm-ink-3); padding: var(--gm-space-1); text-align: center; }
 
 /* Minutes: the full table's slider, sized for the chart. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes { display: grid !important; grid-template-columns: 96px 22px !important; align-items: center; gap: var(--gm-space-2) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile .depth-minutes { grid-template-columns: 120px 22px !important; justify-content: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes { display: grid !important; grid-template-columns: 96px 22px 14px !important; align-items: center; gap: var(--gm-space-1) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile .depth-minutes { grid-template-columns: 120px 22px 14px !important; justify-content: center; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile .depth-line[data-depth-show="minutes"] { align-self: stretch; flex-wrap: wrap; align-items: center; align-content: center; row-gap: var(--gm-space-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile .depth-line[data-depth-show="minutes"] > .season-fatigue { order: 1; flex: 0 0 100%; justify-content: center; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes .season-minute-slider { position: relative; display: block; height: 14px; min-width: 0; }
@@ -108,11 +112,18 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="ratings"] { grid-template-columns: 48px minmax(0, 1fr); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth.is-moving .depth-groups { overflow: visible; }
 
-/* Morale: the number in good, middling or bad colour, the word when something is wrong, and who he is at odds with. */
+/* Morale: a face from red to green, the word when something is wrong, and who he is at odds with. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="morale"] { align-items: center; gap: var(--gm-space-2); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line > b.depth-morale.is-good { color: var(--gm-good); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line > b.depth-morale.is-mid { color: var(--gm-ink); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line > b.depth-morale.is-bad { color: var(--gm-bad); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-face { display: inline-block; width: 20px; height: 20px; flex: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-face svg { display: block; width: 100%; height: 100%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-face circle { fill: currentColor; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-face path { fill: none; stroke: #14202b; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-face.is-great path { fill: #14202b; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-face.is-angry { color: #ff7b7b !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-face.is-down { color: #f5a268 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-face.is-flat { color: #f2d36d !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-face.is-good { color: #bfe58c !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-face.is-great { color: #6fdc95 !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-mood { color: var(--gm-warn, #f2c25e); font-weight: var(--gm-weight-semibold); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-mood:is(.is-unhappy, .is-wants_out) { color: var(--gm-bad); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-tie { display: inline-flex; align-items: center; gap: 2px; color: var(--gm-ink); white-space: nowrap; }
@@ -144,7 +155,14 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-busy] { cursor: progress; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-busy] .depth-pending > button[data-depth-minutes="save"] { opacity: .5; cursor: progress; }
 
-/* The two-way and injured tables, side by side, a row a player. */
+/* The injured: the bench's rows under the chart, three across, with what is wrong under each name. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-hurt { flex: 0 0 auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-hurt > h3 { margin: 0 0 var(--gm-space-1); padding-bottom: var(--gm-space-1); border-bottom: 1px solid var(--gm-line); color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); letter-spacing: 0; text-align: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-hurt > ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--gm-space-5); align-items: start; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-who { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-who > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-bad) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.2 var(--gm-font); }
+
+/* The two-way table, half the chart wide, a row a player. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-foot { flex: 0 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gm-space-5); align-items: start; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-table { width: 100%; border-collapse: collapse; table-layout: fixed; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-small)/1.15 var(--gm-font); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-table th { height: 20px; padding: 0 var(--gm-space-2); border-bottom: 1.5px solid var(--gm-line-strong); background: transparent !important; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; text-align: left; text-transform: none; white-space: nowrap; cursor: pointer; }
@@ -156,8 +174,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-table th:nth-child(2) { width: 12%; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-table.is-two-way th:nth-child(3) { width: 24%; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-table.is-two-way th:nth-child(4) { width: 17%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-table.is-injured th:nth-child(3) { width: 34%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-table td.depth-out { color: var(--gm-bad); font-weight: var(--gm-weight-semibold); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-table .depth-player { grid-template-columns: 26px minmax(0, 1fr); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-table .depth-player :is(.player-headshot-frame, img.depth-headshot) { width: 26px; height: 26px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-table .depth-name { font-size: var(--gm-size-small); }
@@ -236,7 +252,7 @@ html[data-glass="clear"] body.unified-terminal-ui > .tr-deal-done > h2 { margin:
 /* UI notes Dec 7 (9th batch): each minutes line also carries his fatigue (five small steps and the number) and the blue
    zZ that rests him, as in the full table. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="minutes"] { flex-wrap: nowrap; align-items: center; gap: var(--gm-space-2); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row .depth-minutes { grid-template-columns: 84px 22px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row .depth-minutes { grid-template-columns: 72px 22px 14px !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-fatigue { display: inline-flex !important; flex-direction: row; align-items: center; gap: 4px !important; flex: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-fatigue > .fatigue-steps { grid-template-columns: repeat(5, 6px); gap: 2px; height: 8px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-fatigue > em { min-width: 16px; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font) !important; text-align: left; }
@@ -244,3 +260,20 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-minute-rest:hover:not(:disabled), html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-minute-rest.active { color: #b9dbff !important; text-decoration: underline; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-minute-rest:disabled { opacity: .35; cursor: default; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes output[data-v]::after { content: attr(data-v); }
+/* The × beside a slider you have set: hands that player back to the coach. It keeps its place when hidden. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes .depth-release { display: block !important; width: 14px; padding: 0 !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-bold) 15px/14px var(--gm-font) !important; text-align: center; border-radius: var(--gm-radius-pill) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes .depth-release:hover:not(:disabled) { color: var(--gm-ink) !important; background: var(--gm-glass-tile-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes .depth-release[hidden] { visibility: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes .depth-release:disabled { opacity: .35; cursor: default; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-slot > small { color: var(--gm-ink-2); font-weight: var(--gm-weight-regular); font-size: inherit; }
+
+/* Outlook: now, peak, floor and ceiling, each number under its word. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="outlook"] { align-items: flex-end; flex-wrap: nowrap; gap: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-forecast { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-forecast > b { font: var(--gm-weight-bold) var(--gm-size-row)/1.1 var(--gm-font); }
+/* "Seasons ahead" opens a chart instead of changing this one, so it is drawn unlike the view buttons: accent outline, a
+   line-chart mark and an outward arrow. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-ahead-open { display: inline-flex !important; align-items: center; gap: 6px; height: 26px !important; min-height: 0 !important; padding: 0 var(--gm-space-3) !important; border: 1px solid var(--gm-accent) !important; border-radius: var(--gm-radius-tile) !important; background: color-mix(in srgb, var(--gm-accent) 14%, transparent) !important; color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; white-space: nowrap; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-ahead-open:hover { background: color-mix(in srgb, var(--gm-accent) 30%, transparent) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-ahead-open svg { width: 14px; height: 14px; fill: none; stroke: var(--gm-accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-ahead-open i { font-style: normal; color: var(--gm-accent); }

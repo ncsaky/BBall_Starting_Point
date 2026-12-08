@@ -289,3 +289,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front button.front-cal-day { cursor: pointer; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front button.front-cal-day:hover { filter: brightness(1.25); border-color: var(--gm-line-strong) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cal-ring { position: absolute; box-sizing: border-box; border: 1px solid var(--gm-accent); border-radius: 6px; pointer-events: none; }
+
+/* The trade deadline's day: a gold frame and tag. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-cal-day.is-deadline { border: 2px solid var(--gm-warn) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-cal-day > .front-cal-deadline { position: absolute; top: 1px; right: 2px; padding: 1px 4px; border-radius: 4px; background: var(--gm-warn); color: black !important; font: var(--gm-weight-bold) var(--gm-size-small)/1.1 var(--gm-font); font-style: normal; }

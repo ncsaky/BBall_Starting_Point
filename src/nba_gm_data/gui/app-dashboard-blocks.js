@@ -938,6 +938,37 @@ function openStorylinesModal() {
   standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, state.modal.flyFrom);
 }
 
+// The team's draft picks, grown out of the button on the prospect board (user, 2026-12-07): a row per draft, a column
+// per round, with the same pick icons, marks and hover text as everywhere else.
+async function openDraftPicksModal() {
+  const team = userTeam(), save = state.currentSave;
+  state.modal = {kind: "draftPicks", title: "Your draft picks", subtitle: "", body: `<p class="draft-picks-wait">Loading…</p>`, flyFrom: ".pages-draft-picks"};
+  renderModal();
+  standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, state.modal.flyFrom);
+  const modal = state.modal;
+  try {
+    const payload = await action("team_assets", {...savePayload(), team});
+    if (state.modal !== modal || state.currentSave !== save) return;
+    modal.body = draftPicksTable(payload.draft_assets || [...(payload.picks || []), ...(payload.pick_swaps || [])]);
+  } catch (error) {
+    if (state.modal !== modal) return;
+    modal.body = `<p class="draft-picks-wait">${escapeHtml(error.message || "Draft picks could not be loaded.")}</p>`;
+  }
+  renderModal();
+  const shell = els.modalRoot?.querySelector(".modal-shell");
+  if (shell) shell.style.animation = "none";   // it has already arrived
+}
+
+function draftPicksTable(picks) {
+  const seasonStart = Number(String(state.home?.save?.season || "").match(/^(\d{4})/)?.[1]);
+  const first = seasonStart > 1900 ? seasonStart + 1 : Math.min(...picks.map((pick) => Number(pick.season)).filter((year) => year > 1900));
+  const years = Array.from({length: 7}, (_, index) => first + index);
+  const cell = (year, round) => `<td><div>${picks.filter((pick) => Number(pick.season) === year && Number(pick.round) === round).map((pick) => draftAssetGlyph(pick)).join("") || "<span>—</span>"}</div></td>`;
+  return `<table class="draft-picks-table"><thead><tr><th scope="col">Draft</th><th scope="col">Round 1</th><th scope="col">Round 2</th></tr></thead>
+      <tbody>${years.map((year) => `<tr><th scope="row">${year}</th>${cell(year, 1)}${cell(year, 2)}</tr>`).join("")}</tbody></table>
+    <p class="draft-picks-key"><span><b>✱</b> Protected</span><span><b>⇄</b> Swap or shared terms</span><span><i></i> Small logo: who owns it</span></p>`;
+}
+
 function wireStandingsPopup(root) {
   wireHouseTables(root);
   // A team row leaves the pop-up before it opens that team.
@@ -1832,7 +1863,10 @@ function wireRotationMinuteInputs(root = els.content) {
     });
   });
   root.querySelectorAll("[data-minute-reset-player]").forEach((button) => {
-    button.addEventListener("click", () => resetRotationMinutes(button.dataset.minuteResetPlayer));
+    button.addEventListener("click", () => {
+      if (button.closest(".season-depth-panel") && globalThis.HomeDepth?.release) globalThis.HomeDepth.release(button.dataset.minuteResetPlayer);
+      else resetRotationMinutes(button.dataset.minuteResetPlayer);
+    });
   });
   root.querySelectorAll("[data-minute-rest-player]").forEach((button) => {
     button.addEventListener("click", (event) => {

@@ -38,7 +38,8 @@
   // Where every dot, band and label goes for a chart of this size. Pure, so it can be tested.
   function layout(slide, width, height) {
     const players = slide.players || [];
-    const values = COLUMNS.flatMap(([key]) => players.map((p) => p[key]).filter(rated).map(Number));
+    // `span` stretches the scale to values drawn later (a range that reaches past every rating on the chart).
+    const values = [...(slide.span || []), ...COLUMNS.flatMap(([key]) => players.map((p) => p[key]).filter(rated).map(Number))];
     const low = Math.floor(Math.min(...values) / 5) * 5, high = Math.ceil(Math.max(...values) / 5) * 5;
     const y = (value) => TOP + (high - value) / Math.max(STEP, high - low) * (height - TOP - BOTTOM);
     const columns = COLUMNS.map(([key, title]) => {

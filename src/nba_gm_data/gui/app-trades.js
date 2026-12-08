@@ -534,7 +534,7 @@ function renderTradeBuilder(root) {
   const step = (target, number, label) => `<button type="button" data-trade-view="${target}" ${view === target ? 'aria-current="step"' : ""} ${target !== "pick" && empty ? "disabled" : ""}><i>${number}</i>${label}</button>`;
   const counts = participants.map(row => `<span><b>${escapeHtml(row.team)}</b> ${row.selected.length ? `gives ${row.selected.length}` : "nothing yet"}</span>`).join("");
   const onward = view === "pick" ? `<span class="tr-steps-count">${counts}</span><button type="button" class="tr-button is-primary" data-trade-view="deal" ${empty ? "disabled" : ""}>The deal ›</button>`
-    : view === "deal" ? `<button type="button" class="tr-button is-primary" data-trade-view="effect">What it does ›</button>` : "";
+    : "";
   const steps = `<nav class="tr-steps" aria-label="Trade steps">${step("pick", 1, "Pick assets")}${step("deal", 2, "The deal")}${step("effect", 3, "What it does")}<span class="tr-steps-onward">${onward}</span></nav>`;
   // Two teams: both lists side by side. More teams: one list at a time, chosen from the strip.
   const lists = multi
@@ -1129,7 +1129,9 @@ const TRADE_ASSET_SORTS = {
 const TRADE_ASSET_ASCENDING = new Set(["name", "pos", "roles", "injury"]);
 
 function sortTradeAssets(assets, sort) {
-  const read = TRADE_ASSET_SORTS[sort?.key];
+  // The Stats, Contracts and Outlook columns carry their own reader.
+  const view = typeof tradeSortView === "function" ? tradeSortView(sort?.key) : "";
+  const read = TRADE_ASSET_SORTS[sort?.key] || (view && tradeViewColumns(view, assets).find(column => column.key === sort.key)?.read);
   if (!read) return assets;
   const direction = sort.dir === "asc" ? 1 : -1;
   return [...assets].sort((a, b) => {
@@ -1154,6 +1156,8 @@ function assetColumn(title, payload, side, team, options = {}) {
   // Round 6 ("I never like scrolling"): the list shows the rows that fit, with pages, instead of a scrolling list.
   // All rows are rendered; fitTradeAssetPages() hides the ones off the current page and fills in the pager.
   const sorted = sortTradeAssets(assets, sort);
+  const shown = tradeShownViews();
+  const views = filter === "all" || filter === "players" ? `<div class="tr-views"><div class="tr-filter" role="group" aria-label="What to show for each player">${TRADE_ASSET_VIEWS.map(([value, label]) => `<button type="button" data-trade-columns="${value}" aria-pressed="${shown.includes(value)}" class="${shown.includes(value) ? "active" : ""}">${label}</button>`).join("")}</div></div>` : "";
   return `
     <section class="trade-asset-column tr-picker" ${teamBrandStyle(team)}>
       <header class="tr-picker-head">
@@ -1161,9 +1165,10 @@ function assetColumn(title, payload, side, team, options = {}) {
         <div class="tr-filter" role="group" aria-label="${escapeAttr(title)} filter">${filters.map(([value, label]) => `<button type="button" data-asset-filter-side="${escapeAttr(side)}" data-asset-filter="${value}" aria-pressed="${filter === value}" class="${filter === value ? "active" : ""}">${label}</button>`).join("")}</div>
         <nav class="tr-pager" data-asset-pager="${escapeAttr(side)}" aria-label="${escapeAttr(title)} pages" hidden></nav>
       </header>
+      ${views}
       ${typeof tradeWantsStrip === 'function' ? tradeWantsStrip(payload) : ''}
       <div class="trade-asset-list is-paged" data-trade-scroll="catalog-${escapeAttr(side)}" data-trade-fit-side="${escapeAttr(side)}" aria-label="${escapeAttr(title)}">
-        ${assets.length ? tradeAssetTable(sorted, {side, label: title, sort}) : `<div class="trade-list-empty">No ${filter === "all" ? "tradeable assets" : escapeHtml(filter)} available for ${escapeHtml(team)}.</div>`}
+        ${assets.length ? tradeAssetTable(sorted, {side, label: title, sort, views: shown}) : `<div class="trade-list-empty">No ${filter === "all" ? "tradeable assets" : escapeHtml(filter)} available for ${escapeHtml(team)}.</div>`}
       </div>
     </section>`;
 }
@@ -1177,7 +1182,8 @@ function fitTradeAssetPages(root) {
     const pager = root.querySelector(`[data-asset-pager="${CSS.escape(side)}"]`);
     if (!rows.length || !pager) return;
     rows.forEach(row => { row.hidden = false; });
-    const rowHeight = rows[0].offsetHeight || 34;
+    // With lines under the players, picks are shorter than players: size the page by the tallest row.
+    const rowHeight = (list.querySelector("table.is-stacked") ? Math.max(...rows.map(row => row.offsetHeight)) : rows[0].offsetHeight) || 34;
     if (!list.clientHeight) return;
     const room = list.clientHeight - (list.querySelector("thead")?.offsetHeight || 0) - 2;
     const size = Math.max(4, Math.floor(room / rowHeight));
