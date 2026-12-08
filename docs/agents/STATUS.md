@@ -18,6 +18,10 @@ full detail; this page is the short version to come back to. Update it when a ch
   earlier stay on the first engine, so start a new save to play it. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
+**Sixth man (merged Dec 8):** computer coaches keep a starting five for the season and about 6 in 10 bring a scorer off
+the bench. The ten best bench scorers now average 14.6-15.5 points (real 14.7). Still high: 13-17 players at 26+
+minutes off the bench (real 9). Details in `tasks/bench-scoring.md`.
+
 **Your UI notes, 5am Dec 8 (merged):** the **Set Minutes** page is gone; Home's depth chart is where you set minutes.
 Old links (Extensions, Roster) land on it. Eligible players get an **Extend** button there, and in season a
 **Releases and two-way places** button. The gap before "zZ" is closed. The overlapping salary buttons went with the page.
