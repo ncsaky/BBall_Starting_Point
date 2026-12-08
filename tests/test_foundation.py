@@ -3412,7 +3412,10 @@ class DataFoundationTests(unittest.TestCase):
                         "id": "swap_retrade",
                         "from_team_id": "team_bos",
                         "to_team_id": "team_nyk",
-                        "from_assets": [{"kind": "pick_swap", "id": "test_swap_right", "label": pick_swap_display_label(active, swap)}],
+                        # The right goes with BOS's own pick of the pair: a holder with neither pick has nothing to swap
+                        # (transactions.split_swap_right_issues).
+                        "from_assets": [{"kind": "pick_swap", "id": "test_swap_right", "label": pick_swap_display_label(active, swap)},
+                                        {"kind": "pick", "id": bos_pick["id"]}],
                         "to_assets": [],
                     },
                     "legality": {"status": "legal"},
@@ -3547,8 +3550,10 @@ class DataFoundationTests(unittest.TestCase):
             save["pick_obligations"].append(swap)
             order = {
                 "draft_order": [
-                    {"id": gsw_pick["id"], "round": 1, "overall_pick": 18, "current_owner_team_id": "team_gsw", "original_team_id": "team_gsw"},
-                    {"id": bos_pick["id"], "round": 1, "overall_pick": 4, "current_owner_team_id": "team_bos", "original_team_id": "team_bos"},
+                    # BOS's pick here is LAC's top-16-protected first: it has to land past 16 to reach BOS, or BOS
+                    # holds the right with neither pick and it lapses.
+                    {"id": gsw_pick["id"], "round": 1, "overall_pick": 25, "current_owner_team_id": "team_gsw", "original_team_id": "team_gsw"},
+                    {"id": bos_pick["id"], "round": 1, "overall_pick": 20, "current_owner_team_id": "team_bos", "original_team_id": "team_bos"},
                 ]
             }
             resolve_pick_obligations_for_year(save, order, str(gsw_pick["season"]))
