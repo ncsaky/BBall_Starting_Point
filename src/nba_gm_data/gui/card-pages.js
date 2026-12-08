@@ -187,7 +187,7 @@
       colOf({share: .5}, card("home-staff", {bare: true, fill: true})),
     ];
     if (has("team-block")) columns.push(colOf({share: .62}, "team-block", card("team-wants", {fill: true})));
-    if (has("prospects")) columns.push(colOf({share: .72}, card("prospects", {expanded: true, fill: true})));
+    if (has("prospects")) columns.push(colOf({share: 1}, card("prospects", {expanded: true, fill: true})));  // a full screen: the board has the outlook columns
     return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(...columns)};
   }
 
@@ -1106,6 +1106,8 @@
     const onKey = (event) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (document.querySelector("#modalRoot [role=dialog]") || window.SeasonSlideshow?.isOpen?.()) return;
+      // A pop-up card is up: Escape closes it (interface.js), and the page behind it stays where it is.
+      if (dashboard.classList?.contains("has-popup-card")) return;
       if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
       if (event.key === "Escape" && currentPage === DETAIL) { event.preventDefault(); goBack(); return; }
       // [ and ] step through the pages in sidebar order.

@@ -14,12 +14,39 @@
     return option ? option.textContent.trim() : "";
   };
 
+  // Team pickers show each team's logo (UI notes Dec 7). A menu is a team picker when every choice that has a value
+  // is a team code; a "All teams" or "Add a team" line has no value and no logo. Other menus are left alone.
+  const logoFor = (value) => (typeof teamLogoSrc === "function" ? teamLogoSrc(value) : "");
+  const isTeamSelect = (select) => {
+    const values = [...select.options].map((option) => option.value).filter(Boolean);
+    return values.length > 0 && values.every((value) => logoFor(value));
+  };
+  const logoImage = (src) => {
+    const image = document.createElement("img");
+    image.className = "glass-select-logo";
+    image.src = src;
+    image.alt = "";
+    return image;
+  };
+  // Where the page already draws the chosen team's logo next to the control, the control does not repeat it.
+  const LOGO_BESIDE = ".trade-partner-navigation, .tr-tile-route, .identity-club-mark";
+  const closedLogo = (select) => {
+    if (!isTeamSelect(select) || select.closest(LOGO_BESIDE)?.querySelector('img[src*="team_logos/"]')) return "";
+    return logoFor(select.value);
+  };
+
   function sync(select) {
     const button = select.nextElementSibling;
     if (!button || !button.classList.contains("glass-select")) return;
     const text = optionLabel(select);
     const value = button.querySelector(".glass-select-value");
-    if (value && value.textContent !== text) value.textContent = text;
+    const logo = closedLogo(select);
+    // Only redraw on a change: this runs on every change to the page, including its own.
+    if (value && (value.textContent !== text || (value.dataset.logo || "") !== logo)) {
+      value.textContent = text;
+      if (logo) value.prepend(logoImage(logo));
+      value.dataset.logo = logo;
+    }
     button.disabled = select.disabled;
   }
 
@@ -62,6 +89,7 @@
     const columns = Math.min(4, Math.max(1, Math.ceil(items.length / ROWS_PER_COLUMN)));
     list.style.setProperty("--columns", String(columns));
     list.style.setProperty("--rows", String(Math.ceil(items.length / columns)));
+    const teams = isTeamSelect(select);
     for (const item of items) {
       if (item.group !== undefined) {
         const head = document.createElement("div");
@@ -78,6 +106,11 @@
       entry.setAttribute("aria-selected", String(option.selected));
       entry.disabled = option.disabled;
       entry.textContent = option.textContent.trim();
+      const logo = teams ? logoFor(option.value) : "";
+      if (logo) {
+        entry.classList.add("has-team-logo");
+        entry.prepend(logoImage(logo));
+      }
       entry.addEventListener("click", (event) => {
         event.stopPropagation();
         close(true);
@@ -160,7 +193,8 @@
       if (current && !current.list.contains(event.target) && event.target !== current.button && !current.button.contains(event.target)) close(false);
     }, true);
     addEventListener("resize", () => close(false));
-    document.addEventListener("scroll", (event) => { if (current && !current.list.contains(event.target)) close(false); }, true);
+    // Only a scroll that moves the control shuts its menu: Home's Storylines scroll on their own and used to close it.
+    document.addEventListener("scroll", (event) => { if (current && event.target.contains?.(current.button)) close(false); }, true);
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();

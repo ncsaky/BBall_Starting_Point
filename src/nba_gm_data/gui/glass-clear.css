@@ -546,6 +546,10 @@ body.unified-terminal-ui .glass-select-list > .glass-select-option:is(:hover, :f
 body.unified-terminal-ui .glass-select-list > .glass-select-option[aria-selected="true"] { background: rgba(120, 180, 255, .22); color: #fff; font-weight: var(--gm-weight-bold); }
 body.unified-terminal-ui .glass-select-list > .glass-select-option:disabled { color: #8d9aa8; cursor: default; background: transparent; }
 .glass-select-group { padding: 6px 12px 2px; color: #c9d5e0; font: var(--gm-weight-bold) 10.5px/1 var(--ui-font, inherit); font-variant: small-caps; letter-spacing: .02em; }
+/* Team pickers (UI notes Dec 7): the logo beside the code, in the open list and in the closed control. */
+body.unified-terminal-ui .glass-select-list > .glass-select-option.has-team-logo { display: flex; align-items: center; gap: 8px; }
+img.glass-select-logo { flex: none; width: 18px !important; height: 18px !important; object-fit: contain; margin: 0 !important; }
+button.glass-select .glass-select-value > img.glass-select-logo { width: 16px !important; height: 16px !important; margin: -2px 6px -2px 0 !important; vertical-align: middle; }
 
 /* Pop-up title bars (round 6: "white borders around the top of the window bar"): the trade room's old bar drew a
    1px blue-grey frame and a white inner highlight. One hairline under the bar only. */

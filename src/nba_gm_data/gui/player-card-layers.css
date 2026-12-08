@@ -64,7 +64,8 @@
 
 /* Round 4: every rating as a range bar (league range whisker, middle-half box, median tick, position-average mark,
    his dot coloured by league percentile, hollow when estimated; a faint strip of his likely range). */
-.pc4 { --pc4-rg-line: #5b6976; --pc4-rg-box: rgba(91, 105, 118, .22); --pc4-rg-median: #24323e; --pc4-rg-avg: #8a5a12; --pc4-rg-ring: #fff; }
+/* The coach card draws the same graph (2026-12-07). */
+.pc4, .coach-profile-card { --pc4-rg-line: #5b6976; --pc4-rg-box: rgba(91, 105, 118, .22); --pc4-rg-median: #24323e; --pc4-rg-avg: #8a5a12; --pc4-rg-ring: #fff; }
 .pc4-rg { position: relative; height: 14px; }
 .pc4-rg > i { position: absolute; display: block; }
 .pc4-rg-whisker { top: 6.5px; height: 1px; background: var(--pc4-rg-line); }
@@ -84,7 +85,7 @@
 .pc4-legend-range .pc4-key.dot::before { content: ""; position: absolute; left: 4px; top: 1px; width: 10px; height: 10px; border-radius: 50%; background: #3f7fc1; }
 .pc4-legend-range .pc4-key.dot.is-prior::before { background: transparent; box-shadow: inset 0 0 0 2px #3f7fc1; }
 /* On the clear glass: light lines, a light box, white median; the dot keeps its percentile colour. */
-html[data-glass="clear"] .pc4 { --pc4-rg-line: rgba(255, 255, 255, .45); --pc4-rg-box: rgba(255, 255, 255, .16); --pc4-rg-median: #fff; --pc4-rg-avg: #f2c46d; --pc4-rg-ring: rgba(10, 18, 28, .9);
+html[data-glass="clear"] :is(.pc4, .coach-profile-card) { --pc4-rg-line: rgba(255, 255, 255, .45); --pc4-rg-box: rgba(255, 255, 255, .16); --pc4-rg-median: #fff; --pc4-rg-avg: #f2c46d; --pc4-rg-ring: rgba(10, 18, 28, .9);
   --pc4-line: rgba(255, 255, 255, .22); --pc4-soft: rgba(255, 255, 255, .10); --pc4-head: transparent; --pc4-panel: transparent; --pc4-muted: #c9d5e0; --pc4-text: #f3f7fb; }
 html[data-glass="clear"] .pc4-legend-range .pc4-key.dot::before { background: #8fc4ff; }
 html[data-glass="clear"] .pc4-legend-range .pc4-key.dot.is-prior::before { box-shadow: inset 0 0 0 2px #8fc4ff; }

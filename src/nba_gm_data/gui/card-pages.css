@@ -461,3 +461,15 @@ html[data-layout="pages"] .pages-head.is-home > .pages-controls { grid-column: 3
 html[data-layout="pages"] .pages-head.is-bare { display: none !important; }
 /* With the clock showing the date, the team name stands alone beside the logo: centre it on it. */
 html[data-layout="pages"] body:has(.day-clock) .pages-sidebar .season-command-club > span { grid-row: 1 / span 2; align-self: center; }
+
+/* A floating card (a coach card) is a pop-up (user, 2026-12-07): the whole game behind it blurs, as behind the other
+   pop-ups, and the card sits above the sidebar too. */
+html[data-layout="pages"] body .season-command-dashboard.is-pages > .card-popup-scrim {
+  position: fixed !important; inset: 0; z-index: 1300; overscroll-behavior: contain; touch-action: none;
+  background: rgba(3, 8, 14, .28);
+  -webkit-backdrop-filter: blur(14px) saturate(120%); backdrop-filter: blur(14px) saturate(120%);
+}
+html[data-layout="pages"] body .season-command-dashboard.is-pages > .card-popup-scrim[hidden] { display: none !important; }
+html[data-layout="pages"] body .season-command-dashboard.is-pages.has-popup-card > .season-command-grid.card-board-scroll { z-index: 1350; }
+/* The page's finished entry animation (styles.css) held its own layer, which stopped the blur reaching what was behind. */
+html[data-layout="pages"] body.unified-terminal-ui .content:has(.season-command-dashboard.has-popup-card) { animation-fill-mode: backwards; }

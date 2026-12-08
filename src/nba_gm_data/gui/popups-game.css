@@ -146,3 +146,9 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-bo
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-box-score .box-score-comparison-row h4 { grid-column:2 !important; grid-row:1 !important; margin:0 !important; text-align:center !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-box-score .box-score-comparison-bars { grid-column:2 !important; grid-row:2 !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-box-score .box-score-comparison-scale { grid-column:2 !important; grid-row:3 !important; height:6px !important; overflow:hidden !important; }
+
+/* Hire and fire (user, 2026-12-07): only who can be hired, under the money line, using the whole width. Its headings
+   stay put while the list scrolls. */
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-staff-room .season-staff-management.is-hiring-only { grid-template-columns:minmax(0, 1fr) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-staff-room .is-hiring-only :is(.season-staff-head, .season-staff-row) { grid-template-columns:minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, .6fr) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-staff-room .is-hiring-only .season-staff-market-list > [data-house-head] { position:sticky !important; top:0; z-index:1; background:rgb(9, 18, 32) !important; }

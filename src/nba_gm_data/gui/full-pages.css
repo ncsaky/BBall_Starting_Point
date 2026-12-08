@@ -694,10 +694,21 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
   font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important;
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-sort-arrow { font-size: calc(var(--gm-size-small) * .72) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-from { width: 170px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-range { width: 230px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-yours { width: 130px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-scouted { width: 210px; }
+/* The sorted heading carries only its triangle, no filled box. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table thead th > button[aria-pressed="true"] { background: transparent !important; }
+/* Ten columns (the outlook numbers, UI notes Dec 7): shares of the width, the prospect taking what is left. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-from { width: 11.5%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-now { width: 6%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-potential { width: 9%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-ceiling { width: 6.5%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-floor { width: 6%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-read { width: 12.5%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-range { width: 15%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-yours { width: 8%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-scouted { width: 9%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table td:is(.season-prospect-col-from, .season-prospect-col-read) { white-space: normal; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table .ss-school > span { white-space: normal; text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table .ss-scouted { grid-template-columns: minmax(0, 1fr) auto !important; width: 100%; box-sizing: border-box; padding-right: var(--gm-space-1); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table thead th.is-name-col { text-align: left; padding-left: var(--gm-space-2) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table tbody tr { height: var(--prospect-row, var(--gm-row-h)) !important; cursor: pointer; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table tbody td {

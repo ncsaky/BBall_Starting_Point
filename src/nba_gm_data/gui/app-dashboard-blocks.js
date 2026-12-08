@@ -248,6 +248,7 @@ function ensureRotationDraft(rows) {
   if (currentDate && state.rotationDraftDate !== currentDate) {
     state.rotationDraft = {};
     state.rotationLockedPlayerIds.clear();
+    state.depthMinutesPending = false;
     state.rotationDraftDate = currentDate;
   }
   const rosterIds = new Set(rows.map(row => row.id));
@@ -372,7 +373,8 @@ function syncRotationInputs(root = els.content) {
     input.classList.toggle("user-locked", state.rotationLockedPlayerIds.has(playerId));
     input.closest(".season-minute-slider")?.classList.toggle("user-locked", state.rotationLockedPlayerIds.has(playerId));
     const reset = input.closest(".season-minute-control")?.querySelector("[data-minute-reset-player]");
-    if (reset) reset.hidden = !state.rotationLockedPlayerIds.has(playerId);
+    // Written only when it changes: writing the same value still counted as a change and restyled the page.
+    if (reset && reset.hidden !== !state.rotationLockedPlayerIds.has(playerId)) reset.hidden = !state.rotationLockedPlayerIds.has(playerId);
     const fill = input.closest(".season-minute-slider")?.querySelector(".season-minute-fill");
     if (fill) fill.style.width = `${(value / 48 * 100).toFixed(2)}%`;
     const output = input.closest(".season-minute-control")?.querySelector("[data-minute-output]")
@@ -1809,12 +1811,16 @@ function wireRotationMinuteInputs(root = els.content) {
       state.rotationDraft[playerId] = value;
       state.rotationLockedPlayerIds.add(playerId);
       autofillRotationDraft(rosterRows(state.data.dashboard || {}));
-      syncRotationInputs(root);
+      // Home's depth chart moves only its own sliders while you drag: also rewriting the hidden full table restyled the
+      // whole page at every step, about 45 ms (UI notes Dec 7). The others catch up when the slider is let go.
+      syncRotationInputs(input.closest(".season-depth-panel") || root);
     });
     input.addEventListener("change", async () => {
       endDrag();
+      // Home's depth chart waits for "Set minutes" (home-depth.js).
+      if (input.closest(".season-depth-panel") && globalThis.HomeDepth?.touched) { globalThis.HomeDepth.touched(); return; }
       try {
-        await saveRotationMinutes({ quiet: true, light: Boolean(input.closest(".season-depth-panel")) });
+        await saveRotationMinutes({ quiet: true });
         normalizeMinutesDomOrder(input.closest(".season-minutes-table"));
         document.querySelectorAll(".season-minutes-table").forEach((table) => { if (!table.getClientRects().length) normalizeMinutesDomOrder(table); });
       } catch (error) {
@@ -2238,6 +2244,7 @@ async function saveRotationMinutes(options = {}) {
     team: userTeam(),
     minutes,
     locked_player_ids: lockedPlayerIds,
+    update_starters: options.starters === true,
   });
   if (result.status === "blocked") {
     if (options.quiet) throw new Error(result.reason || "Rotation update blocked.");
@@ -2248,14 +2255,15 @@ async function saveRotationMinutes(options = {}) {
   if (JSON.stringify(state.rotationDraft) === JSON.stringify(minutes)) {
     state.rotationDraft = {};
     state.rotationLockedPlayerIds.clear();
+    state.depthMinutesPending = false;
   }
   if (options.quiet) {
-    // A slider let go on Home's depth chart (UI notes Dec 7, 9th batch): only the chart is drawn again, not the whole
+    // Minutes set on Home's depth chart (UI notes Dec 7, 9th batch): only the chart is drawn again, not the whole
     // dashboard (about 2.5 s). The other minute sliders already moved with the drag.
     const panel = options.light && state.view === "dashboard" ? document.querySelector(".season-depth-panel") : null;
     if (panel && globalThis.HomeDepth?.refresh) {
+      ensureRotationDraft(rosterRows(state.data.dashboard || {}));
       globalThis.HomeDepth.refresh();
-      wireRotationMinuteInputs(panel);
       return;
     }
     if (state.view === "dashboard") {

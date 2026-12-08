@@ -77,6 +77,7 @@ TEAM_MUTATIONS = {
     "respond_user_trade_offer",
     "resolve_staff_retention",
     "set_rotation_minutes",
+    "set_minutes_plan",
     "set_starting_five",
     "submit_free_agent_offer",
     "renounce_cap_hold",
@@ -122,6 +123,7 @@ LEGACY_ACTOR_READ_ACTIONS = {
     # The compatibility wrapper supplies the requesting manager's team while
     # preserving the shared save's canonical host identity afterward.
     "calendar",
+    "preview_minutes_plan",
     "roster_cutdown",
 }
 

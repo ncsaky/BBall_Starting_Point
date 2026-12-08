@@ -1,13 +1,17 @@
 /* app-staff.js: the staff room: hiring, firing, negotiations, budget. Split out of app.js (2026-11-30); loads after it, in index.html order. */
-function expandedStaffMarkup(report, slots, market) {
+function expandedStaffMarkup(report, slots, market, {popup = false} = {}) {
   const portraits = coachPortraitAssignments(market);
   // Use the dashboard's raw slots, not the room's separate derived grades.
   const currentSlots = report.dashboard_staff_slots || slots.map(({grade, ...slot}) => slot);
   const dash = {...(state.data.dashboard || {}), staff:currentSlots, staff_slots:currentSlots, staff_budget:report.budget, staff_action_permissions:report.staff_action_permissions};
   state.data.dashboard = dash;
-  return `<div class="season-staff-management">
-    <section class="season-staff-current" aria-label="Current coaching staff">${seasonStaffCard(dash, false, {actions:true, available:report.budget?.available_millions ?? null})}</section>
+  // The Hire and fire pop-up lists only who can be hired, under the money line (user, 2026-12-07); your own staff are
+  // fired from their coach cards on Home.
+  const available = report.budget?.available_millions ?? null;
+  return `<div class="season-staff-management${popup ? " is-hiring-only" : ""}">
+    ${popup ? "" : `<section class="season-staff-current" aria-label="Current coaching staff">${seasonStaffCard(dash, false, {actions:true, available})}</section>`}
     <section class="season-staff-market" aria-label="Available coaching staff">
+      ${popup ? staffPayrollLine(dash, available) : ""}
       <header class="season-staff-market-head"><h3>Available Staff</h3><select id="staffSlot" aria-label="Filter available staff by role"><option value="">All roles</option>${["head_coach", "offensive_coordinator", "defensive_coordinator", "performance_lead", "development_lead", "scouting_lead"].map(slot => `<option value="${slot}" ${slot === state.staffSlot ? "selected" : ""}>${staffRoleLabel(slot)}</option>`).join("")}</select></header>
       <div class="season-staff-market-list" data-house-table="staff-market"><div class="season-staff-head" data-house-head>${houseHeader("staff-market", "role", "Staff Member", {title:"Sort by role, head coach first"})}${houseHeader("staff-market", "grade", "Grade")}${houseHeader("staff-market", "contract", "Asking Contract", {title:"Sort by asking salary per season"})}<span aria-hidden="true"></span></div>${market.map((row, order) => seasonStaffRowMarkup(row, portraits.get(staffIdentity(row)), {actions:true, candidate:true, permissions:report.staff_action_permissions, order})).join("") || '<div class="empty">No available staff for this role.</div>'}</div>
     </section>
@@ -35,7 +39,7 @@ function renderStaff(target = els.content) {
   const report = room.team_report || {};
   const slots = report.gameplay_staff_slots || [];
   const market = [...(room.market?.candidates || [])].sort((a,b)=>Number(b.grade||0)-Number(a.grade||0));
-  target.innerHTML = target.classList.contains("season-staff-expanded") ? expandedStaffMarkup(report, slots, market) : `
+  target.innerHTML = target.classList.contains("season-staff-expanded") ? expandedStaffMarkup(report, slots, market, {popup:Boolean(target.matches?.("[data-staff-room-modal]"))}) : `
     <div class="staff-workspace">
       <section class="section featured">
         <div class="section-head"><h3>Coaching Staff</h3><span>${money(report.budget?.annual_spend_millions)} / ${money(report.budget?.annual_budget_millions)}</span><span class="pill">${signedMoney(report.budget?.available_millions)} available</span></div>
@@ -351,13 +355,15 @@ function mountStaffNegotiationOutcome(modal) {
   (dismiss || overlay).focus({preventScroll:true});
 }
 
-async function fireDashboardStaff(slot, name) {
-  const permission = staffActionPermission(slot);
+async function fireDashboardStaff(slot, name, onFired) {
+  const permission = staffActionPermission(slot, state.data.dashboard?.staff_action_permissions);
   if (permission.can_fire === false) return showToast(permission.fire_reason, true);
-  if (!await askConfirm(`Fire ${name}? An interim ${rowLabel(slot)} will take over immediately.`)) return;
+  if (!await askConfirm(`Fire ${name}? An interim ${staffRoleLabel(slot)} will take over immediately.`)) return;
   try {
     const result = await action("fire_staff", { ...savePayload(), team: userTeam(), slot, reason: "user decision" });
     showToast(result.status === "applied" ? `${name} fired. An interim has been appointed.` : result.result?.notes || `Staff move: ${result.status}`, result.status !== "applied");
+    if (result.room) state.data.staff = result.room;
+    if (result.status === "applied") onFired?.();
     await refreshHome();
   } catch (error) {
     showToast(error.message || "Staff firing failed.", true);

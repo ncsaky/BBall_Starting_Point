@@ -713,6 +713,11 @@
     const frames = new Map();
     // The window's own icon on its title-bar tab and in the window switcher (window-icons.js; easy to swap there).
     const windowIcon = (id, node = nodes.get(id)) => window.WindowIcons?.svg(id, {kind: node?.iconKind || "", className: "window-icon"}) || "";
+    // Without pin and minimize (pages mode) the title bar's hint names only what still works.
+    const plainMoveHint = (move, title) => {
+      move?.setAttribute("aria-keyshortcuts", "Escape");
+      if (move) move.title = `Move ${title}; Esc closes`;
+    };
     const createWindowFrame = (id, node) => {
       const {card, title, assets} = node;
       const safeId = escapeHtml(id);
@@ -721,7 +726,11 @@
       frame.className = "card-board-window";
       frame.dataset.boardWindow = id;
       frame.setAttribute("aria-label", `${title || "Card"} window`);
-      frame.innerHTML = `<header class="card-board-titlebar"><button type="button" class="card-board-move" data-board-move="${safeId}" aria-label="Move ${safeTitle}" aria-keyshortcuts="Escape Shift+Escape M P Space" title="Move ${safeTitle}; Esc closes, Shift+Esc minimizes or restores; M minimizes or restores, P pins, Space expands or collapses"><span class="card-board-window-mark" aria-hidden="true"></span><span>${safeTitle}</span></button><div class="card-board-window-controls">${EXPANDABLE_CARDS.has(id) ? `<button type="button" class="card-board-control" data-board-expand="${safeId}" aria-label="Expand ${safeTitle}" title="Expand ${safeTitle}" aria-pressed="false">${icon("plus")}</button>` : ""}<button type="button" class="card-board-control" data-board-pin="${safeId}" aria-label="Pin ${safeTitle}" title="Pin ${safeTitle}" aria-pressed="false">${icon("pin")}</button><button type="button" class="card-board-control" data-board-minimize="${safeId}" aria-label="Minimize ${safeTitle}" title="Minimize ${safeTitle}" aria-expanded="true">${icon("minus")}</button><button type="button" class="card-board-control card-board-close" data-board-close="${safeId}" aria-label="Close ${safeTitle}" title="Close ${safeTitle}">${icon("x")}</button></div><div class="card-board-actions" hidden></div></header><button type="button" class="card-board-resize-handle card-board-resize-handle--left" data-board-resize="${safeId}" data-board-resize-edge="left" aria-label="Resize ${safeTitle} from bottom left" title="Resize ${safeTitle} from bottom left"></button><button type="button" class="card-board-resize-handle card-board-resize-handle--right" data-board-resize="${safeId}" data-board-resize-edge="right" aria-label="Resize ${safeTitle} from bottom right" title="Resize ${safeTitle} from bottom right"></button>`;
+      // Pages mode: a floating window is a pop-up. It closes; it does not pin or shrink (user, 2026-12-07).
+      const pinControl = pagesMode ? "" : `<button type="button" class="card-board-control" data-board-pin="${safeId}" aria-label="Pin ${safeTitle}" title="Pin ${safeTitle}" aria-pressed="false">${icon("pin")}</button>`;
+      const minimizeControl = pagesMode ? "" : `<button type="button" class="card-board-control" data-board-minimize="${safeId}" aria-label="Minimize ${safeTitle}" title="Minimize ${safeTitle}" aria-expanded="true">${icon("minus")}</button>`;
+      frame.innerHTML = `<header class="card-board-titlebar"><button type="button" class="card-board-move" data-board-move="${safeId}" aria-label="Move ${safeTitle}" aria-keyshortcuts="Escape Shift+Escape M P Space" title="Move ${safeTitle}; Esc closes, Shift+Esc minimizes or restores; M minimizes or restores, P pins, Space expands or collapses"><span class="card-board-window-mark" aria-hidden="true"></span><span>${safeTitle}</span></button><div class="card-board-window-controls">${EXPANDABLE_CARDS.has(id) ? `<button type="button" class="card-board-control" data-board-expand="${safeId}" aria-label="Expand ${safeTitle}" title="Expand ${safeTitle}" aria-pressed="false">${icon("plus")}</button>` : ""}${pinControl}${minimizeControl}<button type="button" class="card-board-control card-board-close" data-board-close="${safeId}" aria-label="Close ${safeTitle}" title="Close ${safeTitle}">${icon("x")}</button></div><div class="card-board-actions" hidden></div></header><button type="button" class="card-board-resize-handle card-board-resize-handle--left" data-board-resize="${safeId}" data-board-resize-edge="left" aria-label="Resize ${safeTitle} from bottom left" title="Resize ${safeTitle} from bottom left"></button><button type="button" class="card-board-resize-handle card-board-resize-handle--right" data-board-resize="${safeId}" data-board-resize-edge="right" aria-label="Resize ${safeTitle} from bottom right" title="Resize ${safeTitle} from bottom right"></button>`;
+      if (pagesMode) plainMoveHint(frame.querySelector?.("[data-board-move]"), title || "Card");
       const body = document.createElement("div");
       body.className = `card-board-body${assets ? " assets-desktop" : ""}${card.matches("[data-assets-trade]") ? " assets-trade-tools" : ""}`;
       body.append(card);
@@ -782,6 +791,27 @@
       canvas.style.width = `${extent.width}px`;
       canvas.style.height = `${extent.height}px`;
     };
+    // Pages mode: a floating window (a coach card) is a pop-up (user, 2026-12-07). The game behind it blurs and can't be
+    // scrolled, clicked or tabbed into until it is closed; clicking outside it closes it. Cards that are part of a page,
+    // a player's page included, are not pop-ups. The tutorial points at windows itself and gets no backdrop.
+    const popupScrim = pagesMode ? document.createElement("div") : null;
+    const popupIds = () => !popupScrim || globalThis.state?.tutorial ? [] : [...nodes.keys()].filter(id =>
+      !pages?.owns(id) && !isPlayerPage(id) && !nodes.get(id).required && layout[id]?.visible && frames.get(id)?.hidden === false);
+    const syncPopup = () => {
+      if (!popupScrim) return;
+      const open = popupIds().length > 0;
+      popupScrim.hidden = !open;
+      dashboard.classList.toggle("has-popup-card", open);
+      for (const behind of dashboard.querySelectorAll(":scope > .pages-shell, :scope > .pages-sidebar")) behind.inert = open;
+    };
+    if (popupScrim) {
+      popupScrim.className = "card-popup-scrim";
+      popupScrim.hidden = true;
+      popupScrim.addEventListener("click", () => popupIds().forEach(id => closeWindow(id)));
+      popupScrim.addEventListener("wheel", event => event.preventDefault(), {passive:false});
+      popupScrim.addEventListener("touchmove", event => event.preventDefault(), {passive:false});
+      dashboard.append(popupScrim);
+    }
     const parkedActions = new Map();
     const syncActions = (id) => {
       const frame = frames.get(id), card = nodes.get(id).card;
@@ -810,6 +840,8 @@
       if (pages?.owns(id)) return pages.paint(id);
       const item = layout[id];
       const frame = frames.get(id);
+      // A layout saved while pages mode still had these buttons must not leave a window stuck pinned or folded.
+      if (pagesMode) { item.pinned = false; item.minimized = false; }
       frame.hidden = !item.visible;
       if (id === 'team-wants' && item.visible && !item.minimized) {
         const card = nodes.get(id).card;
@@ -828,21 +860,25 @@
       Object.assign(nodes.get(id).card.style, { width: `${item.width}px`, height: `${item.height}px` });
       if (id === "staff") nodes.get(id).card.style.setProperty("--staff-compact-height", `${item.compactSize?.height || item.height}px`);
       const pin = frame.querySelector("[data-board-pin]");
-      pin.setAttribute("aria-pressed", String(item.pinned));
-      pin.setAttribute("aria-label", `${item.pinned ? "Unpin" : "Pin"} ${nodes.get(id).title}`);
-      pin.title = pin.getAttribute("aria-label");
-      pin.querySelector("img").src = `/assets/window-icons/${item.pinned ? "pin-off" : "pin"}.svg`;
+      if (pin) {
+        pin.setAttribute("aria-pressed", String(item.pinned));
+        pin.setAttribute("aria-label", `${item.pinned ? "Unpin" : "Pin"} ${nodes.get(id).title}`);
+        pin.title = pin.getAttribute("aria-label");
+        pin.querySelector("img").src = `/assets/window-icons/${item.pinned ? "pin-off" : "pin"}.svg`;
+      }
       frame.querySelector("[data-board-move]").setAttribute("aria-disabled", String(item.pinned));
       const minimize = frame.querySelector("[data-board-minimize]");
-      minimize.hidden = locked(id) || Boolean(nodes.get(id).required);
-      minimize.disabled = minimize.hidden;
+      if (minimize) {
+        minimize.hidden = locked(id) || Boolean(nodes.get(id).required);
+        minimize.disabled = minimize.hidden;
+        minimize.setAttribute("aria-label", `${item.minimized ? "Restore" : "Minimize"} ${nodes.get(id).title}`);
+        minimize.title = minimize.getAttribute("aria-label");
+        minimize.setAttribute("aria-expanded", String(!item.minimized));
+        minimize.querySelector("img").src = `/assets/window-icons/${item.minimized ? "square" : "minus"}.svg`;
+      }
       const close = frame.querySelector("[data-board-close]");
       close.hidden = Boolean(nodes.get(id).required);
       close.disabled = close.hidden;
-      minimize.setAttribute("aria-label", `${item.minimized ? "Restore" : "Minimize"} ${nodes.get(id).title}`);
-      minimize.title = minimize.getAttribute("aria-label");
-      minimize.setAttribute("aria-expanded", String(!item.minimized));
-      minimize.querySelector("img").src = `/assets/window-icons/${item.minimized ? "square" : "minus"}.svg`;
       const expand = frame.querySelector("[data-board-expand]");
       if (expand) {
         expand.setAttribute("aria-pressed", String(Boolean(item.expanded)));
@@ -854,6 +890,7 @@
         resizeHandle.hidden = item.minimized || locked(id);
         resizeHandle.disabled = resizeHandle.hidden;
       }
+      syncPopup();
     };
     const raise = (id) => {
       if (pages?.owns(id)) return;
@@ -1078,7 +1115,8 @@
       sizeCanvas();
       save();
       if (galleryOpen) refreshGallery();
-      const nextId = focusNext ? frontmostVisibleWindow(layout, [...nodes.keys()], id) : null;
+      // Only another floating window takes over: a card that belongs to a page would switch the page behind (pages mode).
+      const nextId = focusNext ? frontmostVisibleWindow(layout, [...nodes.keys()].filter(other => !pages?.owns(other) && !isPlayerPage(other)), id) : null;
       if (nextId) {
         raise(nextId);
         reveal(nextId);
@@ -1088,7 +1126,7 @@
       return true;
     };
     const toggleWindowMinimized = (id, focusControl = false) => {
-      if (pages?.owns(id)) return false;
+      if (pagesMode || pages?.owns(id)) return false;
       if (!id || !layout[id]?.visible || locked(id) || nodes.get(id)?.required) return false;
       layout[id].minimized = !layout[id].minimized;
       paint(id);
@@ -1116,7 +1154,7 @@
     const closeActiveWindow = () => closeWindow(selectedWindow(), true);
     const toggleActiveWindowMinimized = () => toggleWindowMinimized(selectedWindow(), true);
     const toggleActiveWindowPinned = () => {
-      if (galleryOpen) return false;
+      if (pagesMode || galleryOpen) return false;
       const id = selectedWindow();
       if (!id || !layout[id]?.visible) return false;
       layout[id].pinned = !layout[id].pinned;
@@ -1192,6 +1230,7 @@
         move.querySelector("span:last-child").textContent = node.title;
         move.setAttribute("aria-label", `Move ${node.title}`);
         move.title = `Move ${node.title}; Esc closes, Shift+Esc minimizes or restores; M minimizes or restores, P pins, Space expands or collapses`;
+        if (pagesMode) plainMoveHint(move, node.title);
         for (const control of frame.querySelectorAll("[data-board-pin],[data-board-minimize],[data-board-close]")) {
           const label = control.matches("[data-board-pin]") && layout[id].pinned ? "Unpin" : control.matches("[data-board-pin]") ? "Pin" : control.matches("[data-board-minimize]") ? "Minimize" : "Close";
           control.setAttribute("aria-label", `${label} ${node.title}`);

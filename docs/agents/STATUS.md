@@ -18,6 +18,12 @@ full detail; this page is the short version to come back to. Update it when a ch
   earlier stay on the first engine, so start a new save to play it. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
+**Your UI notes, evening of Dec 7 (merged):** Home's depth chart keeps its shape with any boxes ticked and scrolls;
+minute sliders are no longer laggy; the rest menu matches the other drop-downs; a new **Auto minutes** box with a
+**Win now / Youth** slider and a **Reset** button (it previews first; unticking brings your own minutes back); starting
+five follows your minutes; coach card pop-up with range graphs; two-way and injured tables. After a merge that changes
+the game code, restart "work" before the new controls appear.
+
 ## 1. Working right now (overnight Dec 1-2; plan `tasks/overnight-2026-12-02.md`, questions `tasks/overnight-questions-2026-12-02.md`)
 
 Merged overnight, in three combined merges (each with the full suite on GitHub, 0 failures at the end: 3,392 tests):

@@ -18,7 +18,7 @@
     "draft_apply_current", "draft_reveal_lottery", "draft_sim_all", "draft_sim_to_user", "fantasy_draft_pick", "fantasy_draft_sim_one",
     "fantasy_draft_sim_all", "fantasy_draft_sim_to_user", "fantasy_draft_watchlist", "fire_staff", "hire_staff", "negotiate_staff",
     "process_ai_actions", "respond_user_trade_offer", "resolve_staff_retention", "waive_player", "buyout_player", "claim_waiver",
-    "set_rotation_minutes", "set_player_rest", "set_rest_override", "set_team_block", "set_team_wants", "acknowledge_team_wants",
+    "set_rotation_minutes", "set_minutes_plan", "set_player_rest", "set_rest_override", "set_team_block", "set_team_wants", "acknowledge_team_wants",
     "set_starting_five", "simulate_playoff_all", "simulate_playoff_game", "simulate_playoff_round", "submit_free_agent_offer",
     "renounce_cap_hold", "decide_option", "qualifying_offer", "offer_sheet_decision", "update_game_settings", "season_slideshow",
     "season_slideshow_seen", "create_save", "restore_save", "recover_save",

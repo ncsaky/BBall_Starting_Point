@@ -323,6 +323,8 @@ function wireSeasonProspectSort(root) {
   root.querySelectorAll("[data-season-prospect-sort]").forEach(button => button.addEventListener("click", () => {
     state.dashboardProspectSort = nextSeasonProspectSort(button.dataset.seasonProspectSort);
     const panel = button.closest(".season-prospects-panel");
+    // The full board (the card's panel, expanded) is redrawn as the full board, not cut back to the six-row card.
+    if (panel?.classList.contains("season-prospects-expanded")) return renderProspectBoard(panel, {clipboard:true});
     if (panel) {
       panel.innerHTML = seasonProspectsCard();
       wireSeasonProspectSort(panel);

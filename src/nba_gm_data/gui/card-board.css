@@ -5401,3 +5401,12 @@ body.unified-terminal-ui .modal-shell.modal-settings.modal-photo-credits { width
 .settings-board-theme { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .settings-board-theme > span { font-weight: var(--gm-weight-bold); margin-right: 4px; }
 body.unified-terminal-ui .settings-board-theme button[aria-pressed="true"] { background: #dfe8f0 !important; color: #1f3346 !important; box-shadow: inset 0 -2px #50799c; }
+
+/* Coach card (2026-12-07): firing is done here. A quiet pill under the job title. */
+body.unified-terminal-ui .coach-profile-card .coach-profile-bio .coach-profile-fire {
+  display:inline-flex; align-items:center; justify-content:center; margin-top:var(--gm-space-3); min-width:70px; height:26px; min-height:26px; padding:0 var(--gm-space-3);
+  border-radius:var(--gm-radius-pill) !important; background:var(--gm-glass-tile) !important; border:1px solid var(--gm-line-strong) !important; box-shadow:none !important;
+  color:var(--gm-ink) !important; font:var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; cursor:pointer;
+}
+body.unified-terminal-ui .coach-profile-card .coach-profile-bio .coach-profile-fire:hover:not(:disabled) { background:var(--gm-glass-tile-hover) !important; }
+body.unified-terminal-ui .coach-profile-card .coach-profile-bio .coach-profile-fire:disabled { color:var(--gm-ink-3) !important; cursor:not-allowed; }

@@ -56,8 +56,8 @@ def clear_human_settings(save: dict[str, Any], team_id: str) -> dict[str, int]:
     """Everything a human leaves on a team that would stop the AI from running it (the proof script's findings)."""
     import json
     removed: dict[str, int] = {}
-    for key in ("rotation_overrides", "rotation_locked_player_ids", "starting_lineups", "team_trade_wants",
-                "team_trade_blocks"):
+    for key in ("rotation_overrides", "rotation_locked_player_ids", "starting_lineups", "minutes_rules",
+                "team_trade_wants", "team_trade_blocks"):
         if team_id in (save.get(key) or {}):
             save[key].pop(team_id, None)
             removed[key] = 1

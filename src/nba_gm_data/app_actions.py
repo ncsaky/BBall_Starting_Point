@@ -27,6 +27,7 @@ from .contract_ai import (
     with_contract_context,
     with_extension_context,
 )
+from .minutes_rule import apply_plan, clean_youth, release_rule, rule_for
 from .draft import draft_board_report, generate_draft_order, whole_prospect_age
 from .diagnostics import diagnostic_runtime
 from .extension_analysis import extension_analysis_payload
@@ -105,7 +106,9 @@ from .save import (
     season_start_year_from_date,
     simulate_next_playoff_game,
     simulate_playoff_round,
+    starting_five_after_minutes,
     starting_lineup_slots,
+    unavailable_player_ids_for_starting_five,
     social_feed_view,
     run_draft_lottery,
     set_save_date_phase,
@@ -311,7 +314,7 @@ def dispatch_app_action(
 
 # Team-control actions refused while the user is between jobs (job_market.py).
 BETWEEN_JOBS_BLOCKED = {
-    "set_rotation_minutes", "set_starting_five", "set_player_rest", "set_rest_override", "apply_trade", "apply_trade_candidate",
+    "set_rotation_minutes", "set_minutes_plan", "set_starting_five", "set_player_rest", "set_rest_override", "apply_trade", "apply_trade_candidate",
     "submit_free_agent_offer", "submit_extension_offer", "contract_talks_act", "waive_player", "buyout_player",
     "claim_waiver", "decide_option", "qualifying_offer", "offer_sheet_decision", "hire_staff", "fire_staff",
     "negotiate_staff", "resolve_staff_retention", "set_team_block", "two_way_sign", "two_way_release",
@@ -352,6 +355,7 @@ MUTATING_ACTIONS = {
     "buyout_player",
     "claim_waiver",
     "set_rotation_minutes",
+    "set_minutes_plan",
     "set_player_rest",
     "set_rest_override",
     "set_team_block",
@@ -476,6 +480,8 @@ def runtime_status(root: Path, save_dir: Path) -> dict[str, Any]:
                 "claim_waiver",
                 "waiver_room",
                 "set_rotation_minutes",
+                "preview_minutes_plan",
+                "set_minutes_plan",
                 "set_player_rest",
                 "set_rest_override",
                 "set_team_block",
@@ -1091,6 +1097,10 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return set_starting_five_action(root, canonical, save_path, payload)
     if action == "set_rotation_minutes":
         return set_rotation_minutes_action(root, canonical, save_path, payload)
+    if action == "preview_minutes_plan":
+        return minutes_plan_action(root, canonical, save_path, payload, apply=False)
+    if action == "set_minutes_plan":
+        return minutes_plan_action(root, canonical, save_path, payload, apply=True)
     if action == "set_player_rest":
         return set_player_rest_action(root, canonical, save_path, payload)
     if action == "set_rest_override":
@@ -3590,6 +3600,7 @@ def set_starting_five_action(root: Path, canonical: dict[str, Any], save_path: P
     team = resolve_team(active, str(payload.get("team") or user_team_abbrev(canonical, save_path)))
     if team.get("id") != save.get("meta", {}).get("user_team_id"):
         return {"status": "blocked", "reason": "Only the user team's Starting 5 can be edited."}
+    release_rule(active, save, team["id"])
     if payload.get("auto"):
         save.setdefault("starting_lineups", {}).pop(team["id"], None)
         starting_lineup_slots(active, save, team["id"], persist=True)
@@ -3660,6 +3671,13 @@ def set_rotation_minutes_action(root: Path, canonical: dict[str, Any], save_path
     if not isinstance(locked_ids, list) or any(player_id not in roster for player_id in locked_ids):
         raise AppActionError("Locked minutes must reference players on your team.")
     locked_ids = list(dict.fromkeys(player_id for player_id in locked_ids if player_id not in injured_ids))
+    # Minutes set by hand switch the win-now / youth rule off; the five it was starting carries over.
+    ruled_five = None
+    if rule_for(save, team["id"]):
+        ruled_five = starting_lineup_slots(active, save, team["id"], persist=False)
+        ruled_minutes = team_rotation_projection(active, save, team["id"], integer=True)
+        save["minutes_rules"].pop(team["id"], None)
+        save.setdefault("starting_lineups", {})[team["id"]] = {"slots": ruled_five, "source": "user"}
     if not locked_ids:
         save.setdefault("rotation_overrides", {}).pop(team["id"], None)
         save.setdefault("rotation_locked_player_ids", {})[team["id"]] = []
@@ -3678,6 +3696,10 @@ def set_rotation_minutes_action(root: Path, canonical: dict[str, Any], save_path
             "total_minutes": automatic_total,
             "dashboard": team_dashboard(root, canonical, save_path, team["abbrev"]),
         }
+    promote = bool(payload.get("update_starters"))
+    if promote:
+        minutes_before = ruled_minutes if ruled_five else team_rotation_projection(active, save, team["id"], integer=True)
+        five_before = ruled_five or starting_lineup_slots(active, save, team["id"], persist=False)
     save.setdefault("rotation_overrides", {})[team["id"]] = {
         player_id: cleaned.get(player_id, 0)
         for player_id in roster
@@ -3704,12 +3726,55 @@ def set_rotation_minutes_action(root: Path, canonical: dict[str, Any], save_path
     save.setdefault("rotation_locked_player_ids", {})[team["id"]] = locked_ids
     for player_id in roster:
         recommendations.pop(player_id, None)
+    if promote:
+        five = starting_five_after_minutes(
+            active, five_before, minutes_before, team_rotation_projection(active, save, team["id"], integer=True),
+            unavailable_player_ids_for_starting_five(save),
+        )
+        if five != five_before:
+            save.setdefault("starting_lineups", {})[team["id"]] = {
+                "slots": five, "source": "user", "updated_date": save.get("state", {}).get("current_date"),
+            }
     write_save(save_path, save)
     return {
         "status": "updated",
         "total_minutes": redistributed_total,
         "dashboard": team_dashboard(root, canonical, save_path, team["abbrev"]),
     }
+
+
+def minutes_plan_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any], *,
+                        apply: bool) -> dict[str, Any]:
+    """Home's win-now / youth slider and its Reset button (minutes_rule.py). Previewing changes nothing."""
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    active = canonical_with_save(canonical, save)
+    team = resolve_team(active, str(payload.get("team") or user_team_abbrev(canonical, save_path)))
+    if team.get("id") != save.get("meta", {}).get("user_team_id"):
+        return {"status": "blocked", "reason": "Only the user team's rotation can be edited."}
+    mode = str(payload.get("mode") or "")
+    if mode not in {"rule", "off", "reset"}:
+        raise AppActionError("Choose rule, off or reset.")
+    if mode == "rule":
+        try:
+            clean_youth(payload.get("youth"))
+        except (TypeError, ValueError):
+            raise AppActionError("The youth setting is a number from 0 to 100.") from None
+    plan = save if apply else dict(save)   # apply_plan replaces the dictionaries it changes, never edits them
+    apply_plan(active, plan, team["id"], mode, payload.get("youth"))
+    minutes = team_rotation_projection(active, plan, team["id"], integer=True)
+    if sum(minutes.values()) != 240:
+        return {"status": "blocked", "reason": "There are not enough healthy players to assign all 240 minutes."}
+    if apply:
+        recommendations = save.setdefault("rotation_recommendations", {})
+        for player_id in minutes:
+            recommendations.pop(player_id, None)
+        starting_lineup_slots(active, save, team["id"], persist=True)
+        write_save(save_path, save)
+        return {"status": "updated", "dashboard": team_dashboard(root, canonical, save_path, team["abbrev"])}
+    plan = {**plan, "starting_lineups": dict(plan.get("starting_lineups") or {})}
+    five = starting_lineup_slots(active, plan, team["id"], persist=False)
+    return {"status": "preview", "minutes": {player_id: int(value) for player_id, value in minutes.items()},
+            "starting_five": five}
 
 
 USER_REST_MAX_GAMES = 5

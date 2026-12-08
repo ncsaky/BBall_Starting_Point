@@ -1,20 +1,35 @@
 /* home-depth.js: your team on Home's sideways page (user, 2026-12-07). One picture of the roster in place of the player
    tables: the starting five as large tiles, the rest as a depth chart (guards, wings, bigs, most minutes first), and the
-   two-way players under it with a mark. Buttons switch what shows with each player: minutes, ratings and roles,
-   contracts and options, or this season's stats. Every player carries every view's line; the panel's data-depth-view
-   shows one (home-depth.css), so switching redraws nothing. The full table (Set Minutes) is where minutes and roster
-   moves are made. */
+   two-way and injured players in two small tables under it. The buttons are checkboxes: each adds its line to every
+   player (minutes, ratings and roles, contracts, this season's stats, morale). Every player carries every line; the
+   panel's data-depth-views shows the checked ones (home-depth.css), so ticking one redraws nothing. With two or more
+   ticked the chart keeps its shape and the rows grow, each line under the name (data-depth-stacked).
+   Minute changes made here wait for "Set minutes" (user, 2026-12-07): then they are saved, a starter who now plays
+   less than a reserve at his position gives him the spot, and both slide to their new places. Leaving the chart or
+   simming first asks you to save or discard them.
+   The right of the heading holds the minutes rule (user, 2026-12-07; minutes_rule.py): tick "Auto minutes" and slide
+   between "Win now" and "Youth". The chart shows what the rule would do, and nothing changes until "Set minutes".
+   Unticking brings your own minutes back; "Reset" hands them back to the coach. */
 (() => {
   "use strict";
 
-  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["contracts", "Contracts"], ["stats", "Stats"]];
+  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"]];
   const GROUPS = [["Guards", ["PG", "SG", "G"]], ["Wings", ["SF", "GF", "F", "SG-SF", "G-F"]], ["Bigs", ["PF", "C", "FC", "F-C"]]];
   const SLOTS = ["PG", "SG", "SF", "PF", "C"];
   const esc = (value) => escapeHtml(value ?? "");
-  const current = () => VIEWS.some(([id]) => id === state.depthView) ? state.depthView : "minutes";
+  const current = () => VIEWS.map(([id]) => id).filter((id) => (state.depthViews || ["minutes"]).includes(id));
 
+  const today = () => state.data.dashboard?.current_date || "";
+  // A change of rule that is on screen but not yet set. A new day drops it.
+  const plan = () => state.depthPlan && state.depthPlan.date === today() ? state.depthPlan : null;
+  const savedRule = () => state.data.dashboard?.minutes_rule || null;
+  const DEFAULT_YOUTH = 50;
   const out = (row) => isPlayerInjured(row.health) || playerIsResting(row);
   const minutes = (row) => out(row) ? 0 : Number(state.rotationDraft?.[row.id] ?? row.rotation_target_minutes ?? row.minutes_projection ?? 0);
+  // What is saved: the chart's order follows this, so nobody moves until the change is set.
+  const savedMinutes = (row) => out(row) ? 0 : Math.round(Number(row.rotation_target_minutes ?? row.coach_minutes_projection ?? row.minutes_projection ?? 0));
+  // The chart is ordered by what is saved, or by the previewed rule so its five and bench can be seen.
+  const orderMinutes = (row) => plan()?.minutes ? (out(row) ? 0 : Number(plan().minutes[row.id] || 0)) : savedMinutes(row);
   const groupOf = (row) => {
     const first = String(row.position || "").toUpperCase().split(/[^A-Z]+/).filter(Boolean)[0] || "F";
     return Math.max(0, GROUPS.findIndex(([, list]) => list.includes(first)));
@@ -47,11 +62,23 @@
     ? `<b>${one(row.points_per_game)}</b><small>pts</small><b>${one(row.rebounds_per_game)}</b><small>reb</small><b>${one(row.assists_per_game)}</b><small>ast</small>`
     : `<small>No games yet</small>`;
 
+  // Morale (user, 2026-12-07): his morale out of 100, a word when something is wrong, and who he is at odds with.
+  function moraleLine(row) {
+    const found = (state.data.dashboardMorale?.players || []).find((item) => String(item.player?.id) === String(row.id));
+    const value = Number(found?.morale?.overall);
+    const mood = row.mood && row.mood.stage && row.mood.stage !== "content" ? row.mood : null;
+    const number = Number.isFinite(value) ? `<b class="depth-morale ${value >= 67 ? "is-good" : value >= 45 ? "is-mid" : "is-bad"}" title="Morale ${Math.round(value)} out of 100">${Math.round(value)}</b><small>morale</small>` : "";
+    const word = mood ? `<span class="depth-mood is-${escapeAttr(mood.stage)}" title="${escapeAttr([mood.word, mood.reason].filter(Boolean).join(": "))}">${esc(mood.word)}</span>` : "";
+    const ties = (row.ties || []).map((tie) => `<span class="depth-tie is-${tie.kind === "good" ? "good" : "bad"}">${globalThis.playerTiesMarkup?.([tie]) || ""}${esc(String(tie.other || "").split(" ").slice(1).join(" ") || tie.other)}</span>`).join("");
+    return `${number}${word}${ties}` || `<small>—</small>`;
+  }
+
   function lines(row, seasons, editable) {
     return `<span class="depth-line" data-depth-show="minutes">${minutesLine(row, editable)}</span>`
       + `<span class="depth-line" data-depth-show="ratings">${ratingsLine(row)}</span>`
       + `<span class="depth-line" data-depth-show="contracts">${contractLine(row, seasons)}</span>`
-      + `<span class="depth-line" data-depth-show="stats">${statsLine(row)}</span>`;
+      + `<span class="depth-line" data-depth-show="stats">${statsLine(row)}</span>`
+      + `<span class="depth-line" data-depth-show="morale">${moraleLine(row)}</span>`;
   }
   const name = (row) => `<span class="depth-name">${esc(row.name || "Unknown")}${playerInjuryStatusMarkup(row)}</span>`;
 
@@ -66,59 +93,322 @@
   const benchRow = (row, seasons, editable) => `<li class="depth-row" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.id)}">
       ${playerHeadshotMarkup(row, "depth-headshot")}${name(row)}</button><span class="depth-lines">${lines(row, seasons, editable)}</span></li>`;
 
-  // Two-way players come from the roster screen's data (players-table.js loads it in season). Their own fields:
-  // overall, roles, a two-way contract, NBA games left.
-  function twoWayRow(row) {
-    const id = row.player_id;
-    const overall = Number(row.overall);
-    const roles = seasonMinuteRoleLine(row);
-    const pay = (row.seasons || [])[0];
-    const games = Number(row.active_limit) ? `${Number(row.active_games) || 0} of ${Number(row.active_limit)} NBA games` : "";
-    const show = (view, markup) => `<span class="depth-line" data-depth-show="${view}">${markup}</span>`;
-    return `<li class="depth-row is-two-way"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(id)}">
-      ${playerHeadshotMarkup(row, "depth-headshot") || playerHeadshotMarkup({is_prospect: true}, "depth-headshot")}
-      <span class="depth-name">${esc(row.name)}<i class="depth-two-way" title="Two-way contract: outside your 15 spots and the cap, up to ${esc(row.active_limit || 50)} NBA games">2W</i></span></button>
-      <span class="depth-lines">${show("minutes", games ? `<small>${esc(games)}</small>` : "")}
-      ${show("ratings", `${Number.isFinite(overall) ? overallTodayMarkup({healthy: overall, drop: 0, out: false, today: overall}, "season-minute-ovr") : ""}${roles}`)}
-      ${show("contracts", pay ? `<b>${esc(money(pay.salary_millions))}</b><small>two-way</small>` : `<small>two-way</small>`)}
-      ${show("stats", games ? `<small>${esc(games)}</small>` : "")}</span></li>`;
+  // The two-way and the injured players: two small tables side by side, a row each (user, 2026-12-07).
+  // Two-way players come from the roster screen's data (players-table.js loads it in season).
+  const face = (row) => playerHeadshotMarkup(row, "depth-headshot") || playerHeadshotMarkup({is_prospect: true}, "depth-headshot");
+  const person = (row, id, mark = "") => `<td><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(id)}">${face(row)}<span class="depth-name">${esc(row.name || "Unknown")}${mark}</span></button></td>`;
+  const overallCell = (value) => `<td data-sort-value="${Number.isFinite(value) ? value : -1}">${Number.isFinite(value) ? overallTodayMarkup({healthy: value, drop: 0, out: false, today: value}, "season-minute-ovr") : "—"}</td>`;
+  const smallTable = (kind, label, heads, rows) => `<table class="depth-table is-${kind}" aria-label="${label}"><thead><tr>${heads.map((head) => `<th scope="col">${head}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
+  function twoWayTable(list) {
+    if (!list.length) return "";
+    return smallTable("two-way", "Two-way players", ["Two-way", "OVR", "Role", "NBA games", "Pay"], list.map((row) => {
+      const pay = (row.seasons || [])[0];
+      const games = Number(row.active_limit) ? `${Number(row.active_games) || 0} of ${Number(row.active_limit)}` : "—";
+      return `<tr>${person(row, row.player_id)}${overallCell(Number(row.overall))}<td>${seasonMinuteRoleLine(row)}</td><td data-sort-value="${Number(row.active_games) || 0}">${esc(games)}</td><td data-sort-value="${Number(pay?.salary_millions) || 0}">${pay ? esc(money(pay.salary_millions)) : "—"}</td></tr>`;
+    }).join(""));
+  }
+  function injuredTable(list) {
+    if (!list.length) return "";
+    return smallTable("injured", "Injured players", ["Injured", "OVR", "Injury", "Out"], list.map((row) => {
+      const games = injuryGamesRemaining(row);
+      const injury = String(row.health?.diagnosis || row.health?.body_part || "Injured");
+      return `<tr data-depth-id="${escapeAttr(row.id)}" data-depth-out="1">${person(row, row.id)}${overallCell(Math.round(Number(rating(row, "overall"))))}<td>${esc(injury.charAt(0).toUpperCase() + injury.slice(1))}</td><td class="depth-out" data-sort-value="${games || 0}">${games ? `${games} game${games === 1 ? "" : "s"}` : "Day to day"}</td></tr>`;
+    }).join(""));
+  }
+
+  function ruleControls(editable) {
+    // A game server started before the rule existed sends no "minutes_rule": show nothing it cannot do.
+    if (state.data.dashboard?.minutes_rule === undefined) return "";
+    const waiting = plan();
+    const saved = savedRule();
+    const on = waiting ? waiting.mode === "rule" : Boolean(saved);
+    const youth = Number(waiting?.youth ?? saved?.youth ?? state.depthYouth ?? DEFAULT_YOUTH);
+    const canReset = editable && !waiting && (saved || state.data.dashboard?.minutes_set_by_you);
+    return `<span class="depth-rule${on ? " is-on" : ""}">
+        ${canReset ? `<button type="button" class="depth-reset" data-depth-reset title="Hand your minutes and starting five back to the coach.">Reset</button>` : ""}
+        <label class="depth-rule-switch" title="Let a rule set the minutes and the starting five. Untick it to get your own back."><input type="checkbox" data-depth-rule-on${on ? " checked" : ""}${editable ? "" : " disabled"}> Auto minutes</label>
+        <span class="depth-rule-scale" title="Left: the best players today. Right: the young players, by where they are headed."><small>Win now</small><input type="range" min="0" max="100" step="5" value="${youth}" data-depth-rule aria-label="Win now to youth"${on && editable ? "" : " disabled"}><small>Youth</small></span>
+      </span>`;
   }
 
   function markup(rows, editable = false) {
     if (!rows?.length) return `<div class="empty">No roster loaded.</div>`;
     const seasons = contractSeasons(rows);
-    const bySlot = rows.filter((row) => row.is_starting_five).sort((a, b) => Number(a.starting_slot || 9) - Number(b.starting_slot || 9));
-    const byMinutes = [...rows].sort((a, b) => minutes(b) - minutes(a) || Number(rating(b, "overall") || 0) - Number(rating(a, "overall") || 0));
+    const preview = plan()?.five;
+    const bySlot = preview
+      ? Object.keys(preview).sort().map((slot) => rows.find((row) => String(row.id) === String(preview[slot]))).filter(Boolean)
+      : rows.filter((row) => row.is_starting_five).sort((a, b) => Number(a.starting_slot || 9) - Number(b.starting_slot || 9));
+    const byMinutes = [...rows].sort((a, b) => orderMinutes(b) - orderMinutes(a) || Number(rating(b, "overall") || 0) - Number(rating(a, "overall") || 0));
     const starters = bySlot.length >= 5 ? bySlot.slice(0, 5) : byMinutes.filter((row) => !out(row)).slice(0, 5);
-    const bench = byMinutes.filter((row) => !starters.includes(row));
+    const hurt = byMinutes.filter((row) => !starters.includes(row) && isPlayerInjured(row.health));
+    const bench = byMinutes.filter((row) => !starters.includes(row) && !hurt.includes(row));
     const twoWays = state.data.cutdown?.roster?.two_ways || [];
     const shown = current();
+    // The minute sliders are held while a rule is being previewed.
+    const slidable = editable && !plan();
     const columns = GROUPS.map(([label], index) => {
       const list = bench.filter((row) => groupOf(row) === index);
-      return `<section class="depth-group"><h3>${label}</h3><ol>${list.map((row) => benchRow(row, seasons, editable)).join("") || `<li class="depth-none">—</li>`}</ol></section>`;
+      return `<section class="depth-group"><h3>${label}</h3><ol>${list.map((row) => benchRow(row, seasons, slidable)).join("") || `<li class="depth-none">—</li>`}</ol></section>`;
     }).join("");
-    return `<div class="depth" data-depth-view="${shown}">
+    return `<div class="depth" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${shown.length > 1 ? " data-depth-stacked" : ""}${pending() ? " data-editing" : ""}>
       <header class="depth-head"><h2><span>Your team</span></h2>
-        <div class="depth-views" role="group" aria-label="Show with each player">${VIEWS.map(([id, label]) => `<button type="button" data-depth-view-go="${id}" aria-pressed="${id === shown}">${label}</button>`).join("")}</div>
-</header>
-      <ol class="depth-starters">${starters.map((row, index) => starterTile(row, index, seasons, editable)).join("")}</ol>
+        <div class="depth-views" role="group" aria-label="Show with each player">${VIEWS.map(([id, label]) => `<button type="button" data-depth-view-go="${id}" aria-pressed="${shown.includes(id)}">${label}</button>`).join("")}</div>
+        <span class="depth-pending"${pending() ? "" : " hidden"}><button type="button" data-depth-minutes="discard">Discard</button><button type="button" data-depth-minutes="save">Set minutes</button></span>
+        ${ruleControls(editable)}
+      </header>
+      <div class="depth-body">
+      <ol class="depth-starters">${starters.map((row, index) => starterTile(row, index, seasons, slidable)).join("")}</ol>
       <div class="depth-groups">${columns}</div>
-      ${twoWays.length ? `<section class="depth-group depth-two-ways"><h3>Two-way</h3><ol>${twoWays.map(twoWayRow).join("")}</ol></section>` : ""}
+      <div class="depth-foot">${twoWayTable(twoWays)}${injuredTable(hurt)}</div>
+      </div>
     </div>`;
   }
 
-  function choose(view) {
-    state.depthView = VIEWS.some(([id]) => id === view) ? view : "minutes";
-    document.querySelectorAll(".depth").forEach((panel) => { panel.dataset.depthView = state.depthView; });
-    document.querySelectorAll("[data-depth-view-go]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.depthViewGo === state.depthView)));
+  const still = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const places = (panel) => new Map([...panel.querySelectorAll("[data-depth-id]")].map((node) => [node.dataset.depthId, {box: node.getBoundingClientRect(), out: node.dataset.depthOut}]));
+  // Slide each player from where he was to where he is now. The chart may be drawn scaled, so distances are divided back.
+  function glide(panel, before) {
+    if (still()) return;
+    const chart = panel.querySelector(".depth") || panel;
+    let moved = false;
+    for (const node of panel.querySelectorAll("[data-depth-id]")) {
+      const was = before.get(node.dataset.depthId);
+      if (!was || !node.animate) continue;
+      const box = node.getBoundingClientRect();
+      const scale = node.offsetWidth ? box.width / node.offsetWidth : 1;
+      const dx = (was.box.left - box.left) / scale, dy = (was.box.top - box.top) / scale;
+      if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) continue;
+      moved = true;
+      node.animate([{transform: `translate(${dx}px, ${dy}px)`, zIndex: 3}, {transform: "none", zIndex: 3}], {duration: 700, easing: "cubic-bezier(.2, .8, .2, 1)"});
+    }
+    if (!moved) return;
+    chart.classList.add("is-moving");
+    setTimeout(() => chart.classList.remove("is-moving"), 750);
   }
+
+  // Tick or untick one view: its line fades in or out and everyone slides to make room.
+  function choose(view) {
+    if (!VIEWS.some(([id]) => id === view)) return;
+    const shown = current();
+    const adding = !shown.includes(view);
+    state.depthViews = adding ? [...shown, view] : shown.filter((id) => id !== view);
+    const apply = () => document.querySelectorAll(".depth").forEach((chart) => {
+      const panel = chart.parentElement;
+      const before = places(panel);
+      const list = current();
+      chart.dataset.depthViews = list.join(" ");
+      chart.dataset.depthCount = String(list.length);
+      chart.toggleAttribute("data-depth-stacked", list.length > 1);
+      glide(panel, before);
+    });
+    document.querySelectorAll("[data-depth-view-go]").forEach((button) => button.setAttribute("aria-pressed", String(current().includes(button.dataset.depthViewGo))));
+    const leaving = adding || still() ? [] : [...document.querySelectorAll(`.depth .depth-line[data-depth-show="${view}"]`)].filter((line) => line.animate);
+    if (!leaving.length) { apply(); return; }
+    const fades = leaving.map((line) => line.animate([{opacity: 1}, {opacity: 0}], {duration: 140, fill: "forwards"}));
+    setTimeout(() => { apply(); fades.forEach((fade) => fade.cancel()); }, 140);
+  }
+
+  // ---- Minute changes waiting to be set.
+  const rosterNow = () => (typeof rosterRows === "function" ? rosterRows(state.data.dashboard || {}) : []);
+  function pending() {
+    if (plan()) return true;
+    if (!state.depthMinutesPending) return false;
+    return rosterNow().some((row) => state.rotationDraft?.[row.id] !== undefined && Math.round(state.rotationDraft[row.id]) !== savedMinutes(row));
+  }
+  const syncPending = () => {
+    const waiting = pending();
+    document.querySelectorAll(".depth-pending").forEach((node) => { node.hidden = !waiting; });
+    // The day clock does not redraw or tick over a change that is being made.
+    document.querySelectorAll(".depth").forEach((chart) => chart.toggleAttribute("data-editing", waiting));
+  };
+  function discard() {
+    state.depthPlan = null;
+    state.depthMinutesPending = false;
+    state.rotationDraft = {};
+    state.rotationLockedPlayerIds.clear();
+    ensureRotationDraft(rosterNow());
+    refresh();
+  }
+  // A slider was let go (app-dashboard-blocks.js): the sliders elsewhere on the page catch up once.
+  function touched() {
+    if (typeof syncRotationInputs === "function") setTimeout(() => syncRotationInputs(), 0);
+    state.depthMinutesPending = true;
+    if (!pending()) {
+      state.depthMinutesPending = false;
+      state.rotationDraft = {};
+      state.rotationLockedPlayerIds.clear();
+      ensureRotationDraft(rosterNow());
+    }
+    syncPending();
+  }
+  // Show what a rule (or "off", or "reset") would do. Only the latest request is drawn.
+  let asked = 0;
+  async function previewPlan(mode, youth) {
+    const mine = ++asked;
+    const date = today();
+    state.depthPlan = {mode, youth, date, minutes: plan()?.minutes, five: plan()?.five};
+    state.depthMinutesPending = false;
+    document.querySelectorAll(".depth").forEach((chart) => chart.setAttribute("data-busy", ""));
+    syncPending();
+    let result;
+    try {
+      result = await action("preview_minutes_plan", {...savePayload(), team: userTeam(), mode, youth});
+      if (result.status === "blocked") throw new Error(result.reason);
+    } catch (error) {
+      if (mine !== asked) return;
+      showToast(`Could not work out the minutes. ${error.message || String(error)}`, true);
+      discard();
+      return;
+    }
+    if (mine !== asked || !plan()) return;
+    state.depthPlan = {mode, youth, date, minutes: result.minutes, five: result.starting_five};
+    state.rotationDraft = {...result.minutes};
+    state.rotationLockedPlayerIds.clear();
+    refresh();
+  }
+  function switchRule(on) {
+    const youth = Number(savedRule()?.youth ?? state.depthYouth ?? DEFAULT_YOUTH);
+    if (on) return previewPlan("rule", youth);
+    if (savedRule()) return previewPlan("off", youth);
+    asked += 1;
+    discard();   // it was only being looked at
+  }
+  async function savePlan(waiting) {
+    try {
+      const result = await action("set_minutes_plan", {...savePayload(), team: userTeam(), mode: waiting.mode, youth: waiting.youth});
+      if (result.status === "blocked") throw new Error(result.reason);
+      state.data.dashboard = result.dashboard;
+      state.data.statusDashboard = result.dashboard;
+    } catch (error) {
+      showToast(`Minutes were not saved. ${error.message || String(error)}`, true);
+      return false;
+    }
+    state.depthPlan = null;
+    state.depthMinutesPending = false;
+    state.rotationDraft = {};
+    state.rotationLockedPlayerIds.clear();
+    ensureRotationDraft(rosterNow());
+    state.depthStartersMoved = true;
+    refresh();
+    return true;
+  }
+  async function save() {
+    const waiting = plan();
+    if (waiting) return waiting.minutes ? savePlan(waiting) : false;
+    const five = () => rosterNow().filter((row) => row.is_starting_five).map((row) => `${row.starting_slot}:${row.id}`).sort().join();
+    const before = five();
+    try {
+      await saveRotationMinutes({quiet: true, light: true, starters: true});
+    } catch (error) {
+      showToast(`Minutes were not saved. ${error.message || String(error)}`, true);
+      return false;
+    }
+    state.depthMinutesPending = false;
+    // A new starting five also belongs on the other pages: they are drawn again when you leave this one.
+    if (five() !== before) state.depthStartersMoved = true;
+    syncPending();
+    return true;
+  }
+  let asking = null;
+  function ask() {
+    if (asking) return asking;
+    asking = new Promise((resolve) => {
+      const root = document.createElement("div");
+      root.className = "ask-confirm-root depth-ask";
+      root.innerHTML = `<div class="ask-confirm" role="alertdialog" aria-modal="true" aria-labelledby="depthAskTitle">
+          <header><h3 id="depthAskTitle">Unsaved minute changes</h3></header>
+          <p>Save them or discard them before you move on.</p>
+          <footer><button type="button" class="ui-command" data-answer="discard">Discard</button><button type="button" class="ui-command ask-confirm-ok" data-answer="save">Save</button></footer>
+        </div>`;
+      const finish = (answer) => {
+        document.removeEventListener("keydown", onKey, true);
+        root.remove();
+        asking = null;
+        resolve(answer);
+      };
+      // Escape or a click outside stays on the chart with the changes still waiting.
+      const onKey = (event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); finish(""); } };
+      root.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-answer]");
+        if (button) finish(button.dataset.answer);
+        else if (event.target === root) finish("");
+      });
+      root.addEventListener("wheel", (event) => event.preventDefault(), {passive: false});
+      document.addEventListener("keydown", onKey, true);
+      document.body.appendChild(root);
+      root.querySelector(".ask-confirm-ok").focus();
+    });
+    return asking;
+  }
+  // True when there is nothing waiting, or once it has been saved or discarded.
+  async function guard() {
+    if (!pending()) return true;
+    const answer = await ask();
+    if (answer === "save") return save();
+    if (answer === "discard") { discard(); return true; }
+    return false;
+  }
+
+  // How far a swipe or wheel must travel before it counts as leaving: a brush of the trackpad stays well under it.
+  const LEAVE_AFTER = 320;
+  let travel = 0, lastWheel = 0;
 
   if (typeof document !== "undefined") {
     document.addEventListener("click", (event) => {
       const view = event.target.closest?.("[data-depth-view-go]");
       if (view) { choose(view.dataset.depthViewGo); return; }
+      if (event.target.closest?.("[data-depth-reset]")) { previewPlan("reset", Number(state.depthYouth ?? DEFAULT_YOUTH)); return; }
+      const answer = event.target.closest?.("[data-depth-minutes]");
+      if (answer) { if (answer.dataset.depthMinutes === "save") save(); else discard(); return; }
       if (event.target.closest?.("[data-hstaff-go]") && typeof openStaffRoomModal === "function") openStaffRoomModal();
     });
+    // The rule's checkbox and slider; the slider asks once it is let go.
+    document.addEventListener("change", (event) => {
+      if (event.target.matches?.("[data-depth-rule-on]")) switchRule(event.target.checked);
+      else if (event.target.matches?.("[data-depth-rule]")) {
+        state.depthYouth = Number(event.target.value);
+        previewPlan("rule", state.depthYouth);
+      }
+    });
+    // Another page: ask first.
+    window.addEventListener("click", (event) => {
+      const away = event.target.closest?.("[data-pages-go], [data-pages-slideshows], [data-pages-trade], [data-pages-leaders]");
+      if (!away) return;
+      if (pending()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        guard().then((clear) => { if (clear) away.click(); });
+      } else if (state.depthStartersMoved) {
+        state.depthStartersMoved = false;
+        setTimeout(() => { if (state.view === "dashboard") renderDashboard(); }, 0);
+      }
+    }, true);
+    // A chart taller than the page scrolls up and down under the pointer (card-pages.js would otherwise turn the wheel
+    // sideways). A sideways swipe still moves the strip, and so does a fresh turn of the wheel once the chart is at its
+    // end; the same turn stops there instead of jumping to the next page.
+    let scrolling = 0;
+    window.addEventListener("wheel", (event) => {
+      const chart = event.target.closest?.(".depth")?.querySelector(".depth-body");
+      if (!chart || chart.scrollHeight <= chart.clientHeight + 1) return;
+      if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+      const room = event.deltaY > 0 ? chart.scrollHeight - chart.clientHeight - chart.scrollTop > 1 : chart.scrollTop > 0;
+      const now = performance.now();
+      if (!room && now - scrolling > 250) return;
+      scrolling = now;
+      event.stopImmediatePropagation();
+    }, {capture: true, passive: true});
+    // The sideways strip holds still while changes wait; a real swipe away asks.
+    window.addEventListener("wheel", (event) => {
+      const holder = event.target.closest?.(".pages-full-holder.is-strip");
+      if (!holder?.querySelector(".season-depth-panel") || !pending()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const now = performance.now();
+      if (now - lastWheel > 250) travel = 0;
+      lastWheel = now;
+      travel += Math.abs(Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY);
+      if (travel > LEAVE_AFTER) { travel = 0; guard(); }
+    }, {capture: true, passive: false});
   }
 
   // During a sim (app-sim.js hands over each day's minutes and health): redraw the chart, slide each player from where
@@ -129,19 +419,14 @@
     const panel = document.querySelector(".season-depth-panel");
     const rows = typeof rosterRows === "function" ? rosterRows(state.data.dashboard || {}) : [];
     if (!panel || !rows.length) return;
-    const before = new Map([...panel.querySelectorAll("[data-depth-id]")].map((node) => [node.dataset.depthId, {box: node.getBoundingClientRect(), out: node.dataset.depthOut}]));
+    const before = places(panel);
     const editable = !state.simulationRunning && typeof userTeam === "function" && typeof teamLabel === "function" && teamLabel(state.data.dashboard?.team || userTeam()) === userTeam();
     panel.innerHTML = markup(rows, editable);
-    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (typeof wireRotationMinuteInputs === "function") wireRotationMinuteInputs(panel);
+    glide(panel, before);
     for (const node of panel.querySelectorAll("[data-depth-id]")) {
       const was = before.get(node.dataset.depthId);
-      if (!was) continue;
-      const box = node.getBoundingClientRect();
-      const dx = was.box.left - box.left, dy = was.box.top - box.top;
-      if (!still && (Math.abs(dx) > 1 || Math.abs(dy) > 1) && node.animate) {
-        node.animate([{transform: `translate(${dx}px, ${dy}px)`}, {transform: "none"}], {duration: 700, easing: "cubic-bezier(.2, .8, .2, 1)"});
-      }
-      if (was.out !== node.dataset.depthOut) {
+      if (was && was.out !== node.dataset.depthOut) {
         const hurt = node.dataset.depthOut === "1";
         const band = document.createElement("span");
         band.className = `depth-flash ${hurt ? "is-hurt" : "is-healed"}`;
@@ -153,5 +438,5 @@
     }
   }
 
-  globalThis.HomeDepth = Object.freeze({markup, choose, current, refresh, VIEWS});
+  globalThis.HomeDepth = Object.freeze({markup, choose, current, refresh, VIEWS, pending, touched, guard});
 })();

@@ -27,6 +27,7 @@ from itertools import permutations
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
+from .minutes_rule import refresh_rule_lineups, rule_for, rule_minutes, rule_starting_five
 from .health import add_box_score_fatigue, advance_development, simulate_health
 from .injury_model import injury_phrase
 from .simulation_progress import emit_progress, progress_listener_active, simulation_stop_requested
@@ -2590,6 +2591,8 @@ def simulation_rotation_progress(active: dict[str, Any], save: dict[str, Any], *
     health_by_player = {state.get("player_id"): state for state in save.get("health_states", [])}
     rotation_override = (save.get("rotation_overrides") or {}).get(team_id, {})
     locked_ids = set((save.get("rotation_locked_player_ids") or {}).get(team_id, list(rotation_override)))
+    if rule_for(save, team_id):
+        locked_ids = set()
     current_date = save.get("state", {}).get("current_date")
     team_days = remaining_injury_schedule(root, active, save, team_id) if root is not None else None
     return [
@@ -2788,6 +2791,7 @@ def play_day_games(root: Path, canonical: dict[str, Any], save: dict[str, Any], 
     context["indices"] = build_sim_indices(context)
     context["indices"]["coach_by_team"] = save_coach_ratings(runtime_canonical, save)
     context["indices"]["rotation_depth_by_team"] = save_rotation_depths(runtime_canonical, save)
+    refresh_rule_lineups(runtime_canonical, save)
     context["starting_lineups"] = saved_starting_lineups(save)
     simulated_game_ids = set(save.get("schedule_state", {}).get("simulated_game_ids", []))
     todays = [game for game in games
@@ -3813,6 +3817,11 @@ def unavailable_player_ids_for_starting_five(save: dict[str, Any]) -> set[str]:
 
 def starting_lineup_slots(canonical: dict[str, Any], save: dict[str, Any], team_id: str, persist: bool = True) -> dict[str, str]:
     save.setdefault("starting_lineups", {})
+    if rule_for(save, team_id):
+        ruled = rule_starting_five(canonical, save, team_id)
+        if persist and ruled:
+            save["starting_lineups"][team_id] = {"slots": ruled, "source": "rule"}
+        return ruled
     roster_ids = {player.get("id") for player in canonical.get("players", []) if player.get("team_id") == team_id}
     unavailable_ids = unavailable_player_ids_for_starting_five(save)
     available_roster_ids = roster_ids - unavailable_ids
@@ -3854,6 +3863,37 @@ def starting_lineup_slots(canonical: dict[str, Any], save: dict[str, Any], team_
         if not existing or (isinstance(existing, dict) and existing.get("slots") != stored_slots):
             save["starting_lineups"][team_id] = {"slots": stored_slots, "source": source}
     return slots
+
+
+def starting_five_after_minutes(
+    canonical: dict[str, Any], slots: dict[str, str], before: dict[str, float], after: dict[str, float],
+    unavailable_ids: set[str],
+) -> dict[str, str]:
+    """The five after the GM sets new minutes: a starter gives up his spot to a bench player at his position who now
+    has more minutes, if this change is what put him behind (his minutes went down or the other's went up). A five
+    where a starter already played less than a reserve is left alone."""
+    players = {player.get("id"): player for player in canonical.get("players", [])}
+    five = dict(slots)
+    for slot in sorted(five, key=int):
+        starter = five[slot]
+        own = after.get(starter, 0)
+        options = []
+        for player_id, minutes in after.items():
+            player = players.get(player_id)
+            if not player or player_id in unavailable_ids or player_id in five.values() or minutes <= own:
+                continue
+            if own >= before.get(starter, 0) and minutes <= before.get(player_id, 0):
+                continue
+            tokens = player_position_tokens(player)
+            fit = max(STARTING_FIVE_SLOT_FITS.get(slot, {}).get(token, 0.0) for token in tokens)
+            if "G" in tokens and slot in {"1", "2"} or "F" in tokens and slot in {"3", "4"}:
+                fit = max(fit, 8.0)
+            if fit < 5.0 or starting_slot_hard_violation(slot, player_height_inches(player), tokens):
+                continue
+            options.append((minutes, fit, str(player.get("name") or ""), player_id))
+        if options:
+            five[slot] = max(options)[3]
+    return five
 
 
 def saved_starting_lineups(save: dict[str, Any]) -> dict[str, list[str]]:
@@ -5065,6 +5105,7 @@ def simulate_playoff_game(
     context["indices"] = build_sim_indices(context)
     context["indices"]["coach_by_team"] = save_coach_ratings(active, save)
     context["indices"]["rotation_depth_by_team"] = save_rotation_depths(active, save)
+    refresh_rule_lineups(active, save)
     context["starting_lineups"] = saved_starting_lineups(save)
     result = play_save_game(context, game_id, seed, save)
     record_playoff_game_result(save, game, result)
@@ -5510,6 +5551,7 @@ def team_dashboard(
     automatic_locks = dict(save.get("rotation_locked_player_ids") or {})
     automatic_locks.pop(team["id"], None)
     automatic_save["rotation_locked_player_ids"] = automatic_locks
+    automatic_save["minutes_rules"] = {}
     automatic_rotation_projection = team_rotation_projection(active, automatic_save, team["id"], integer=True)
     lineup_before = json.dumps(save.setdefault("starting_lineups", {}).get(team["id"], {}), sort_keys=True)
     starting_slots = starting_lineup_slots(active, save, team["id"], persist=persist_repairs)
@@ -5549,6 +5591,7 @@ def team_dashboard(
         team_games = int(record.get("wins", 0)) + int(record.get("losses", 0))
     recommendations = save.get("rotation_recommendations") or {}
     rotation_override = (save.get("rotation_overrides") or {}).get(team["id"], {})
+    minutes_rule = rule_for(save, team["id"])
     from .contract_ai import extension_contract_window
 
     contracts_by_player = {
@@ -5631,7 +5674,8 @@ def team_dashboard(
                     else float(rotation_projection.get(player["id"], display_minutes_projection(player)))
                 ),
                 "rotation_user_set": (
-                    not player_unavailable_for_rotation(health_by_player.get(player["id"]))
+                    not minutes_rule
+                    and not player_unavailable_for_rotation(health_by_player.get(player["id"]))
                     and player["id"] in save.get("rotation_locked_player_ids", {}).get(team["id"], list(rotation_override))
                 ),
                 # The minutes target a player the GM is resting returns to (None: the coach's automatic minutes).
@@ -5691,6 +5735,9 @@ def team_dashboard(
         "health_summary": health_summary(health),
         "stats_context": stats_context,
         "starting_five": starting_five_rows(active, save, team["id"], persist=persist_repairs),
+        # The win-now / youth rule, and whether the GM has minutes of their own to reset (Home's depth chart).
+        "minutes_rule": {"youth": minutes_rule["youth"]} if minutes_rule else None,
+        "minutes_set_by_you": bool((save.get("rotation_locked_player_ids") or {}).get(team["id"])),
         "staff_slots": team_staff_slots,
         "staff_action_permissions": staff_action_permissions(save, team["id"]),
         "staff_budget": {
@@ -8975,6 +9022,9 @@ def team_rotation_projection(canonical: dict[str, Any], save: dict[str, Any], te
         return {}
     health_by_player = (_health_by_player if _health_by_player is not None
                         else {state.get("player_id"): state for state in save.get("health_states", [])})
+    if rule_for(save, team_id):   # the GM's win-now / youth rule replaces the minutes while it is on
+        ruled = rule_minutes(canonical, save, team_id, roster, health_by_player)
+        return ruled if integer else {player_id: float(value) for player_id, value in ruled.items()}
     user_override = (save.get("rotation_overrides") or {}).get(team_id)
     if isinstance(user_override, dict) and user_override:
         projection = user_rotation_override_projection(roster, health_by_player, user_override,

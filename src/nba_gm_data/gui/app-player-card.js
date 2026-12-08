@@ -897,6 +897,12 @@ document.addEventListener('click',event=>{
   });
 });
 
+// A coach card is as tall as its longer column: a head coach has two more working-style rows than the others.
+function coachCardHeight(card) {
+  const rows = [...(card?.querySelectorAll?.(".coach-profile-traits > div") || [])].map(list => list.children.length);
+  return 252 + Math.max(0, Math.max(3, ...rows) - 3) * 26;
+}
+
 function clipboardPlayerCardWindows(cardId = null, initialPage = null) {
   const saveId = String(state.currentSave || "");
   return (state.clipboardPlayerCards || []).filter(entry => entry.saveId === saveId && (!cardId || entry.id === cardId)).map(entry => {
@@ -910,6 +916,12 @@ function clipboardPlayerCardWindows(cardId = null, initialPage = null) {
     if (entry.context?.tradeReturn) {
       card.addEventListener("click", event => {
         if (event.target.closest('[data-player-return-trade]')) returnToPlayerTradeContext(entry.context.tradeReturn);
+      });
+    }
+    if (entry.kind === "coach") {
+      card.addEventListener("click", event => {
+        const fire = event.target.closest("[data-coach-fire]");
+        if (fire) fireDashboardStaff(fire.dataset.coachFire, fire.dataset.coachName, closeCoachCards);
       });
     }
     if (entry.kind === "extension") {
@@ -951,7 +963,7 @@ function clipboardPlayerCardWindows(cardId = null, initialPage = null) {
       card,
       // Round 7 ("make it wholesale larger", no scrolling): player cards are 2100 x 1270 (round 8: larger again, ratings on one line) and shown at 65%, not 70%.
       width:isExtensionCard ? (sizeRevision >= 8 && entry.width ? entry.width : 1530) : sizeRevision >= 6 && entry.width ? entry.width : isFantasyCard ? 1120 : entry.kind === "coach" ? 900 : 2100,
-      height:sizeRevision >= 6 && entry.height ? entry.height : isFantasyCard ? 700 : entry.kind === "coach" ? 252 : 1270,
+      height:entry.kind === "coach" ? coachCardHeight(card) : sizeRevision >= 6 && entry.height ? entry.height : isFantasyCard ? 700 : 1270,
       initialScale:isExtensionCard ? .626166 : isFantasyCard || entry.kind === "coach" ? 1 : .65,
       minScale:isExtensionCard ? .5 : undefined,
       sizeRevision:isExtensionCard ? 9 : 6,

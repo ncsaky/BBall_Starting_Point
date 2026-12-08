@@ -67,10 +67,14 @@ def coach_card_details(staff, league_staff):
                 'grade': displayed_staff_grade(row), 'morale': row.get('morale'), 'job_security': row.get('job_security')}
     metrics = values(staff)
     peer_values = [values(row) for row in peers]
-    averages = {}
+    averages, spreads, peer_series = {}, {}, {}
     for key in metrics:
-        series = [float(row[key]) for row in peer_values if isinstance(row.get(key), (int, float)) and isfinite(row[key])]
+        series = sorted(float(row[key]) for row in peer_values if isinstance(row.get(key), (int, float)) and isfinite(row[key]))
         averages[key] = round(sum(series) / len(series), 2) if series else None
+        if series:
+            # The player card's range graph: lowest, quarter, middle, three-quarter and highest among this role.
+            spreads[key] = [round(series[int(round(q * (len(series) - 1)))], 2) for q in (0, .25, .5, .75, 1)]
+            peer_series[key] = [round(value, 2) for value in series]
     grade = displayed_staff_grade(staff)
     descriptions = dict(TRAIT_HELP)
     if role == 'head_coach':
@@ -83,4 +87,5 @@ def coach_card_details(staff, league_staff):
         descriptions['star_workload'] = f"{star_workload_text(coach_star_workload(staff))} {TRAIT_HELP['star_workload']}"
         descriptions['rotation_depth'] = f"{rotation_depth_text(coach_rotation_depth(staff))} {TRAIT_HELP['rotation_depth']}"
     return {'staff': {**staff, 'grade': round(grade, 2) if grade is not None else None},
-            'averages': averages, 'peer_count': len(peers), 'descriptions': descriptions}
+            'averages': averages, 'spreads': spreads, 'peer_values': peer_series,
+            'peer_count': len(peers), 'descriptions': descriptions}

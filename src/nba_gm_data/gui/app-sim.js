@@ -212,6 +212,11 @@ async function waitForSimulationIdle(timeoutMs = 60000) {
 // opts.quiet: the real-time clock's own calls (day-clock.js). Same path, but nothing on screen is switched into
 // simulation mode, no recap or toast, no page change; the answer says whether the clock must hold ({held: why}).
 async function advance(payload, opts = {}) {
+  // Minute changes still waiting on Home are saved or discarded before any day is played (home-depth.js).
+  if (globalThis.HomeDepth?.pending?.()) {
+    if (opts.quiet) { globalThis.HomeDepth.guard(); return {held: "minutes"}; }
+    if (!await globalThis.HomeDepth.guard()) return;
+  }
   if (opts.quiet) {
     if (state.simulationRunning || state.busy || state.lotteryRevealRunning) return {held: "busy"};
     const outcome = await advanceSave(payload, globalThis.crypto?.randomUUID?.() || `clock-${Date.now()}`, opts);
