@@ -880,8 +880,9 @@ def sim_game_with_context(context: dict[str, Any], game_id: str, mode: str = "re
         home_players = return_ramped_player_pool(home_players, coach_by_team.get(home_team["id"]))
         away_players = return_ramped_player_pool(away_players, coach_by_team.get(away_team["id"]))
     lineups = context.get("starting_lineups") or {}
-    starter_ids = (game_starters(home_players, lineups.get(home_team["id"]), mode)
-                   | game_starters(away_players, lineups.get(away_team["id"]), mode))
+    sixth_men = context.get("sixth_men") or frozenset()
+    starter_ids = (game_starters(home_players, lineups.get(home_team["id"]), mode, sixth_men)
+                   | game_starters(away_players, lineups.get(away_team["id"]), mode, sixth_men))
     if mode == "sandbox-sim":
         if "_human_team_ids" in canonical:
             depths = context.get("indices", {}).get("rotation_depth_by_team") or {}
@@ -1136,19 +1137,21 @@ def return_ramped_player_pool(pool: list[dict[str, Any]], coach: CoachRating | N
     return normalize_minutes(adjusted, exact=True)
 
 
-def game_starters(pool: list[dict[str, Any]], lineup: list[str] | None, mode: str) -> set[str]:
+def game_starters(pool: list[dict[str, Any]], lineup: list[str] | None, mode: str,
+                  sixth_men: set[str] | frozenset[str] = frozenset()) -> set[str]:
     """The five who start tonight (recorded in the box score as `starter`).
 
     Replayed games: the real box score's starters. Generated games: the coach's starting five (the save's stored lineup,
     slot order) among tonight's available players; any open spot goes to the healthy player with the most planned
-    minutes tonight (the coach's next man up). Without a stored lineup the coach's five biggest planned minutes start."""
+    minutes tonight (the coach's next man up), a computer coach's sixth man staying on the bench unless nobody else is left
+    (coach_lineups). Without a stored lineup the five biggest planned minutes start."""
     playing = [item for item in pool if float(item.get("minutes") or 0.0) > 0]
     if mode == "replay-real-minutes" and any(item.get("actual") for item in playing):
         return {item["player"]["id"] for item in playing if (item.get("actual") or {}).get("starter")}
     available = {item["player"]["id"] for item in playing}
     starters = [pid for pid in (lineup or []) if pid in available][:5]
     rest = sorted((item for item in playing if item["player"]["id"] not in starters),
-                  key=lambda item: (-float(item.get("minutes") or 0.0), str(item["player"]["id"])))
+                  key=lambda item: (item["player"]["id"] in sixth_men, -float(item.get("minutes") or 0.0), str(item["player"]["id"])))
     starters += [item["player"]["id"] for item in rest[:5 - len(starters)]]
     return set(starters)
 

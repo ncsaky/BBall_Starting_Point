@@ -27,6 +27,7 @@ from itertools import permutations
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
+from .coach_lineups import coach_lineup, is_computer_team, refresh_coach_lineups, tonight_five
 from .minutes_rule import refresh_rule_lineups, rule_for, rule_minutes, rule_starting_five
 from .health import add_box_score_fatigue, advance_development, simulate_health
 from .injury_model import injury_phrase
@@ -2792,6 +2793,7 @@ def play_day_games(root: Path, canonical: dict[str, Any], save: dict[str, Any], 
     context["indices"]["coach_by_team"] = save_coach_ratings(runtime_canonical, save)
     context["indices"]["rotation_depth_by_team"] = save_rotation_depths(runtime_canonical, save)
     refresh_rule_lineups(runtime_canonical, save)
+    context["sixth_men"] = refresh_coach_lineups(runtime_canonical, save)
     context["starting_lineups"] = saved_starting_lineups(save)
     simulated_game_ids = set(save.get("schedule_state", {}).get("simulated_game_ids", []))
     todays = [game for game in games
@@ -3733,9 +3735,13 @@ def starting_slot_hard_violation(slot: str, height: float, tokens: list[str]) ->
     return False
 
 
-def auto_starting_five(canonical: dict[str, Any], save: dict[str, Any], team_id: str) -> dict[str, str]:
-    projection = team_rotation_projection(canonical, save, team_id, integer=False)
-    unavailable_ids = unavailable_player_ids_for_starting_five(save)
+def auto_starting_five(canonical: dict[str, Any], save: dict[str, Any], team_id: str, *,
+                       projection: dict[str, float] | None = None, unavailable_ids: set[str] | None = None,
+                       must_start: set[str] | frozenset[str] = frozenset()) -> dict[str, str]:
+    if projection is None:
+        projection = team_rotation_projection(canonical, save, team_id, integer=False)
+    if unavailable_ids is None:
+        unavailable_ids = unavailable_player_ids_for_starting_five(save)
     roster = [
         player for player in canonical.get("players", [])
         if player.get("team_id") == team_id and player.get("id") not in unavailable_ids
@@ -3749,11 +3755,13 @@ def auto_starting_five(canonical: dict[str, Any], save: dict[str, Any], team_id:
         attrs = player_attribute_summary(canonical, player_id)
         base = minutes * 1.3 + float(attrs.get("overall") or 50.0) * 0.5
         candidate_rows.append((base, minutes, player.get("name") or "", player, attrs))
-    candidate_rows = sorted(candidate_rows, key=lambda item: (item[0], item[1], item[2]), reverse=True)[:9]
+    candidate_rows = sorted(candidate_rows, key=lambda item: (item[3].get("id") in must_start, item[0], item[1], item[2]),
+                            reverse=True)[:9]
     slots = ["1", "2", "3", "4", "5"][: min(5, len(candidate_rows))]
     # Scores depend on the player and slot, not the other four assignments.
     scores = [
-        [starting_slot_score(row[3], slot, row[1], row[4]) for row in candidate_rows]
+        [starting_slot_score(row[3], slot, row[1], row[4]) + (500.0 if row[3].get("id") in must_start else 0.0)
+         for row in candidate_rows]
         for slot in slots
     ]
     best_score = -1_000_000.0
@@ -3826,6 +3834,14 @@ def starting_lineup_slots(canonical: dict[str, Any], save: dict[str, Any], team_
     unavailable_ids = unavailable_player_ids_for_starting_five(save)
     available_roster_ids = roster_ids - unavailable_ids
     stored = save["starting_lineups"].get(team_id) or {}
+    if is_computer_team(save, team_id) and roster_ids:
+        # The computer coach's five for the season; tonight's fill-ins are never saved over it.
+        view = save if persist else {**save, "starting_lineups": dict(save["starting_lineups"])}
+        entry = coach_lineup(canonical, view, team_id, roster_ids)
+        return tonight_five(canonical, save, team_id, entry, unavailable_ids)
+    if isinstance(stored, dict) and stored.get("source") == "coach":
+        stored = {}   # a GM took this team over
+        save["starting_lineups"].pop(team_id, None)
     raw_slots = stored.get("slots") if isinstance(stored, dict) else {}
     raw_slots = raw_slots if isinstance(raw_slots, dict) else {}
     cleaned_raw_slots: dict[str, str] = {}
@@ -5122,6 +5138,7 @@ def simulate_playoff_game(
     context["indices"]["coach_by_team"] = save_coach_ratings(active, save)
     context["indices"]["rotation_depth_by_team"] = save_rotation_depths(active, save)
     refresh_rule_lineups(active, save)
+    context["sixth_men"] = refresh_coach_lineups(active, save)
     context["starting_lineups"] = saved_starting_lineups(save)
     result = play_save_game(context, game_id, seed, save)
     record_playoff_game_result(save, game, result)

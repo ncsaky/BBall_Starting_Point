@@ -263,8 +263,9 @@ def play_stage2_game(context: dict[str, Any], game: dict[str, Any], home_team: d
     home_players, away_players, coach_by_team = _prepare_pools(context, game, home_team, away_team, home_players,
                                                                away_players, mode, seed, game_id)
     lineups = context.get("starting_lineups") or {}
-    starters = (game_starters(home_players, lineups.get(home_team["id"]), mode)
-                | game_starters(away_players, lineups.get(away_team["id"]), mode))
+    sixth_men = context.get("sixth_men") or frozenset()
+    starters = (game_starters(home_players, lineups.get(home_team["id"]), mode, sixth_men)
+                | game_starters(away_players, lineups.get(away_team["id"]), mode, sixth_men))
     home_ctx = game_context_for_team(context, game, home_team)
     away_ctx = game_context_for_team(context, game, away_team)
     if mode == "sandbox-sim":
