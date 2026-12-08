@@ -23,7 +23,7 @@ the bench. The ten best bench scorers now average 14.6-15.5 points (real 14.7). 
 minutes off the bench (real 9). Details in `tasks/bench-scoring.md`.
 
 **Your UI notes, 1pm Dec 8 (merged):** the award races (leader and next three) and your job / general managers are now
-the last two screens on Home (they are also still under League). The **Opening Roster**, **Payroll** and **Trades**
+the last two screens on Home (their League tabs are gone; League Leaders is beside the award races). The **Opening Roster**, **Payroll** and **Trades**
 pages are gone, and Front Office with them: the depth chart has a **Roster moves** tick (preseason and season) with
 guarantees, release costs, Keep / Waive / Buy out and the two-way buttons, and a **Payroll** button that opens the chart;
 Trade Finder, Builder and Market sit over the trade block on Home.

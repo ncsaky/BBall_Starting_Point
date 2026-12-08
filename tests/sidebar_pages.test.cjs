@@ -46,8 +46,8 @@ test('pages have unique ids, a sidebar group and a label', () => {
     assert.ok(page.label, page.id);
     assert.ok(page.layout || page.slideshow, page.id);
   }
-  for (const id of ['home', 'awards', 'executives', 'outlook']) assert.ok(ids.includes(id), id);
-  for (const id of ['roster-moves', 'payroll', 'trades']) assert.ok(!ids.includes(id), `${id} is a place on Home, not a page`);
+  for (const id of ['home', 'news', 'record-book', 'outlook']) assert.ok(ids.includes(id), id);
+  for (const id of ['roster-moves', 'payroll', 'trades', 'awards', 'executives']) assert.ok(!ids.includes(id), `${id} is a place on Home, not a page`);
 });
 
 test('pages are the default layout and the choice is remembered', () => {
@@ -236,7 +236,7 @@ test('the sidebar carries the phase and the to-do list; Home lands first, and st
   assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency-checklist', 'free-agency', 'home-playoffs', 'home']);  // Schedule and the One page preview are gone: Home itself scrolls sideways (2026-12-07)
   assert.match(read('card-pages.js'), /const homeId = \(\) => visiblePages\(\)\.find\(page => page\.phaseHome/, 'Home lands on the phase tab while one is on');
   assert.deepEqual(tabs('team'), ['identity', 'profile']);
-  for (const id of ['news', 'awards', 'playoffs', 'playoff-stats']) assert.ok(tabs('league').includes(id), id);
+  for (const id of ['news', 'record-book', 'playoffs', 'playoff-stats']) assert.ok(tabs('league').includes(id), id);
   const source = read('card-pages.js');
   assert.match(source, /progressEl\.className = "pages-progress";/);
   assert.match(source, /progressEl\.querySelector\("\.progress-rail"\)\.innerHTML = progress\(\)\.listMarkup\(/, 'the to-do list is in the sidebar, on every page');
@@ -376,17 +376,15 @@ test('Identity and Profile are full-size tabs; the heat maps and charts keep the
   assert.equal(picture('profile', 'team-profile').natural, undefined);
 });
 
-test('News and Awards are full-size tabs; the pictures keep their proportions', () => {
+test('News is a full-size tab; the award races and executives are on Home, with League Leaders beside them', () => {
   const {pages} = load();
   const layoutOf = (id) => pages.PAGES.find((page) => page.id === id).layout({available: () => true});
-  for (const [id, cards] of [['news', ['league-wire']], ['awards', ['award-mvp', 'award-dpoy', 'award-roty']]]) {
-    const layout = layoutOf(id);
-    assert.ok(layout.full, `${id} is laid out at real sizes`);
-    assert.deepEqual(Array.from(cardsOf(layout), (node) => node.id), cards);
-  }
-  for (const node of cardsOf(layoutOf('awards'))) assert.equal(node.natural, 'fit', node.id);
+  assert.ok(layoutOf('news').full);
   // News is laid out at real sizes: a feed with a headline list beside it (news-page.js), not one enlarged post.
   for (const node of cardsOf(layoutOf('news'))) assert.equal(node.natural, undefined, node.id);
+  for (const node of cardsOf(layoutOf('home')).filter((node) => node.id.startsWith('award-'))) assert.equal(node.natural, 'fit', node.id);
+  for (const id of ['award-mvp', 'award-dpoy', 'award-roty', 'executives']) assert.ok(pages.PAGE_CARD_IDS.has(id), id);
+  assert.match(read('card-pages.js'), /item\.id === "award-roty"[\s\S]{0,260}dataset\.pagesLeaders/);
 });
 
 test('Playoff Stats and Playoffs are full-size tabs; the bracket keeps its proportions', () => {

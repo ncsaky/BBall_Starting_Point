@@ -135,16 +135,12 @@
     {id: "news", group: "league", label: "News", layout: () => ({full: {fits: [1180, 620], roomy: [1500, 900]}, ...row(card("league-wire", {expanded: true, bare: true, fill: true}))})},
     // Storylines: every thread the game is following, and the whole history of the one you pick (home-front.js).
     {id: "trade-history", group: "league", label: "Trades", layout: () => ({full: {fits: [1100, 600], roomy: [1500, 900]}, ...row(card("trade-history", {bare: true, fill: true}))})},  // trade-history.js
-    {id: "awards", group: "league", label: "Awards", controls: "awards", layout: () => ({full: {fits: [1120, 560], roomy: [1500, 900]}, ...row(
-      card("award-mvp", {fill: true, natural: "fit", size: AWARD_SIZE}), card("award-dpoy", {fill: true, natural: "fit", size: AWARD_SIZE}), card("award-roty", {fill: true, natural: "fit", size: AWARD_SIZE}))})},
     {id: "playoffs", group: "league", label: "Playoffs", layout: () => ({full: {fits: [1100, 480], roomy: [1500, 900]}, ...row(card("phase-playoffs-bracket", {bare: true, fill: true, natural: "fit", size: [1424, 484]}))})},
     {id: "playoff-stats", group: "league", label: "Playoff Stats", layout: () => ({full: {fits: [1220, 580], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("phase-playoffs-leaders", {fill: true})),
       colOf({basis: 540}, card("phase-playoffs-injuries", {fill: true})))})},
     // Record Book: champions, awards, franchises, league records and your résumé from the finished seasons (record-book.js).
     {id: "record-book", group: "league", label: "Record Book", layout: () => ({full: {fits: [1180, 620], roomy: [1500, 900]}, ...row(card("record-book", {bare: true, fill: true}))})},
-    // Executives: the league's general managers as people, candidates, changes, Executive of the Year (executives.js).
-    {id: "executives", group: "league", label: "Executives", layout: () => ({full: {fits: [1180, 620], roomy: [1500, 900]}, ...row(card("executives", {bare: true, fill: true}))})},
   ];
 
   const phaseHasGames = () => {
@@ -172,7 +168,8 @@
     ];
     if (has("team-block")) columns.push(colOf({share: .62}, "team-block", card("team-wants", {fill: true})));
     if (has("prospects")) columns.push(colOf({share: 1}, card("prospects", {expanded: true, fill: true})));  // a full screen: the board has the outlook columns
-    // Last on the strip (user, 2026-12-08): the award races and your job with the league's general managers.
+    // Last on the strip (user, 2026-12-08): the award races and your job with the league's general managers. Their
+    // League tabs are gone.
     if (has("award-mvp")) columns.push(colOf({share: 1}, rowOf({fill: true}, ...["mvp", "dpoy", "roty"].map((id) => card(`award-${id}`, {fill: true, natural: "fit", size: AWARD_SIZE})))));
     if (has("executives")) columns.push(colOf({share: 1}, card("executives", {bare: true, fill: true})));
     return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(...columns)};
@@ -202,7 +199,7 @@
   // "opponent", "standings", "minutes", "roster", "stats" and "contracts" are on no page now (Home's depth chart took
   // the last four's place), nor "week" (the month on Today took its place); listed here so they wait out of sight instead of
   // floating over one.
-  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "minutes", "roster", "stats", "contracts", "payroll", "league-block", "team-block", "team-wants", "phase-cutdown-decision", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
+  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "minutes", "roster", "stats", "contracts", "payroll", "league-block", "team-block", "team-wants", "phase-cutdown-decision", "award-mvp", "award-dpoy", "award-roty", "executives", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
   for (const page of PAGES) if (page.layout) layoutIds(page.layout({available: () => false}), []).forEach(id => PAGE_CARD_IDS.add(id));
 
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -399,6 +396,15 @@
             tools.innerHTML = [["finder", "Trade Finder"], ["builder", "Trade Builder"], ["market", "Trade Market"]]
               .map(([id, label]) => `<button type="button" class="pages-draft-picks" data-pages-trade="${id}">${label}</button>`).join("");
             head.append(tools);
+          }
+          // The league's stat leaders, beside the last award race (the button was on League > Awards).
+          if (item.id === "award-roty" && typeof openLeagueLeadersModal === "function") {
+            const leaders = document.createElement("button");
+            leaders.type = "button";
+            leaders.className = "pages-draft-picks";
+            leaders.dataset.pagesLeaders = "";
+            leaders.textContent = "League Leaders";
+            head.append(leaders);
           }
           if (item.id === "prospects") {
             const picks = document.createElement("button");
@@ -897,9 +903,6 @@
       const pageIds = page?.layout ? layoutIds(pageLayout(page)).filter(available) : [];
       const allLocked = pageIds.length > 0 && pageIds.every(isLocked);
       const lockNote = allLocked ? `<span class="pages-note">Not available right now</span>` : "";
-      if (page?.controls === "awards" && typeof openLeagueLeadersModal === "function") {
-        controlsEl.innerHTML = `<button type="button" class="pages-control" data-pages-leaders>League Leaders</button>`;
-      }
       if (lockNote) controlsEl.insertAdjacentHTML("afterbegin", lockNote);
       if (page && isStep(page) && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="home"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</button>`);
     }
