@@ -27,8 +27,8 @@ test('trading and signings are open only while the game lists them', () => {
 });
 
 test('closed: no trade buttons, no Find column, no free agency tab', () => {
-  assert.match(pages, /id: "trades", [^\n]*when: \(\) => typeof tradingOpen !== "function" \|\| tradingOpen\(\)/);
-  assert.match(pages, /controlsEl\.innerHTML = tradingClosed \|\| options\.toolbarActions\?\.tradeDisabled \? lockNote : `<button/);
+  // The trade tools over Home's trade block are only drawn while trading is open.
+  assert.match(pages, /if \(item\.id === "team-block" && page\.id === "home" && tradingNow\(\)\)/);
   assert.match(pages, /id: "free-agency", [^\n]*when: \(\) => typeof signingsOpen !== "function" \|\| signingsOpen\(\)/);
   assert.match(app, /\["find","Find",58\]\]\.filter\(\(\[key\]\)=>key!=="find" \|\| typeof tradingOpen!=="function" \|\| tradingOpen\(\)\);/);
   assert.match(read('card-pages.css'), /\.pages-slot\.is-locked :is\(\.block-find-trade, \[data-want-add\][^{]*\{ visibility: hidden !important; \}/);

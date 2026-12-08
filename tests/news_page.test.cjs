@@ -40,8 +40,8 @@ test('the News and Awards sheet touches only full-size pages and reads the share
   assert.doesNotMatch(css.replace(/rgba?\([^)]*\)/g, ''), /font-size\s*:\s*\d|font:\s*[^;]*\b\d+px|font-style\s*:\s*italic|font-weight\s*:\s*\d/);
 });
 
-test('an award race lists ten candidates on a page and four in a board window', () => {
-  assert.match(require('./app_source.cjs')(), /leaders\.slice\(0, globalThis\.CardPages\?\.enabled\?\.\(\) \? 10 : 4\)/);
+test('an award race lists the leader and the next three in the voting', () => {
+  assert.match(require('./app_source.cjs')(), /leaders\.slice\(0, 4\)/);
   // The chasers have column headings on a page (user: "it should have field headers"), and the leader's band is rounded.
   assert.match(require('./app_source.cjs')(), /globalThis\.CardPages\?\.enabled\?\.\(\) \? seasonAwardColumns\(stats\) : ""/);
   assert.match(require('./app_source.cjs')(), /<span>#<\/span><span><\/span><span class="is-name">Player<\/span><span>Team<\/span>/);

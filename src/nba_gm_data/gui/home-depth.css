@@ -164,9 +164,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .depth-extend { margin-left: var(--gm-space-2) !important; padding: 2px var(--gm-space-2) !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .depth-extend:hover { background: var(--gm-glass-tile-hover) !important; border-color: var(--gm-accent) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-moves { grid-column: 2; justify-self: end; padding: var(--gm-space-1) var(--gm-space-3) !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.4 var(--gm-font) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-moves > i { margin-left: var(--gm-space-1); font-style: normal; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-moves:hover { background: var(--gm-glass-tile-hover) !important; border-color: var(--gm-accent) !important; }
 
 /* The two-way table, half the chart wide, a row a player. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-foot { flex: 0 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gm-space-5); align-items: start; }
@@ -296,3 +293,30 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="outlook"] { align-items: baseline; justify-content: flex-start; flex-wrap: wrap; gap: 2px var(--gm-space-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="outlook"]::before { content: "•"; color: var(--gm-ink-3); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-forecast { flex-direction: row; align-items: baseline; gap: 3px; }
+
+/* Roster moves (user, 2026-12-08: the Opening Roster page lives here now). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="moves"] { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-line[data-depth-show="moves"] { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--gm-space-3); animation: depth-line-in var(--gm-motion-move) var(--gm-ease); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-starter-tile .depth-line[data-depth-show="moves"] { flex-direction: column; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-row .depth-line[data-depth-show="moves"] { justify-content: flex-start; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-move-fact { display: inline-flex; align-items: baseline; gap: 4px; color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1.3 var(--gm-font); white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-move-fact > small { color: var(--gm-ink-2); font-weight: var(--gm-weight-regular); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-move-fact .cutdown-guarantee small { margin-left: 4px; color: var(--gm-ink-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-cuts { flex: 0 0 auto; height: auto; display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-cuts { display: block; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-table.is-only-candidates { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-table tr.is-candidate { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-table.is-only-candidates { display: table; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-table tr.is-candidate { display: table-row; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-table.is-two-way .depth-tw-move, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-table.is-two-way th:nth-child(6) { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-foot { grid-template-columns: minmax(0, 1fr); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-table.is-two-way :is(.depth-tw-move, th:nth-child(6)) { display: table-cell; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-table.is-two-way th:nth-child(1) { width: 24%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-table.is-two-way th:nth-child(2) { width: 8%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-table.is-two-way th:nth-child(3) { width: 20%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-table.is-two-way th:nth-child(4) { width: 13%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-table.is-two-way th:nth-child(5) { width: 9%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-table.is-two-way th:nth-child(6) { width: 26%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-tw-move button { margin-right: var(--gm-space-2); padding: 1px var(--gm-space-3) !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.5 var(--gm-font) !important; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-tw-move button:hover:not(:disabled) { border-color: var(--gm-accent) !important; background: var(--gm-glass-tile-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-tw-move button:disabled { opacity: .45; cursor: default; }

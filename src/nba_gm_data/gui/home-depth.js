@@ -9,15 +9,23 @@
    simming first asks you to save or discard them.
    The right of the heading holds the minutes rule (user, 2026-12-07; minutes_rule.py): tick "Auto minutes" and slide
    between "Win now" and "Youth". The chart shows what the rule would do, and nothing changes until "Set minutes".
-   Unticking brings your own minutes back; "Reset" hands them back to the coach. */
+   Unticking brings your own minutes back; "Reset" hands them back to the coach.
+   "Roster moves" (user, 2026-12-08: it replaced the Opening Roster page) is there only while your roster can be changed:
+   each player's guarantee, cost to release and Keep / Waive / Buy out, the two-way places' buttons, and the bar that
+   applies them (app-cutdown.js has the figures and the actions). "Payroll" opens the four-season chart. */
 (() => {
   "use strict";
 
-  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"], ["outlook", "Outlook"]];
+  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"], ["outlook", "Outlook"], ["moves", "Roster moves"]];
   const GROUPS = [["Guards", ["PG", "SG", "G"]], ["Wings", ["SF", "GF", "F", "SG-SF", "G-F"]], ["Bigs", ["PF", "C", "FC", "F-C"]]];
   const SLOTS = ["PG", "SG", "SF", "PF", "C"];
   const esc = (value) => escapeHtml(value ?? "");
-  const current = () => VIEWS.map(([id]) => id).filter((id) => (state.depthViews || ["minutes"]).includes(id));
+  const offered = () => VIEWS.filter(([id]) => id !== "moves" || movesOpen());
+  const current = () => offered().map(([id]) => id).filter((id) => (state.depthViews || ["minutes"]).includes(id));
+  // The preseason and the season, plus any time a cut or a signing is holding up the games.
+  const movesOpen = () => mine() && ((typeof preseasonRosterViewOpen === "function" && preseasonRosterViewOpen())
+    || Number(state.home?.save?.pending_counts?.cutdowns || 0) > 0 || Number(state.home?.save?.pending_counts?.roster_minimum || 0) > 0);
+  const stacked = (shown) => shown.length > 1 || shown.includes("moves");
   let held = false;   // the chart has been clicked, so the wheel scrolls it
 
   const today = () => state.data.dashboard?.current_date || "";
@@ -63,9 +71,30 @@
   const mine = () => typeof userTeam === "function" && typeof teamLabel === "function" && teamLabel(state.data.dashboard?.team || userTeam()) === userTeam();
   const extendButton = (row) => row.extension_eligible && state.data.dashboard?.extension_window_open && mine()
     ? `<button type="button" class="depth-extend" data-depth-extend="${escapeAttr(row.id)}" title="Negotiate an extension with ${escapeAttr(row.name || "this player")}">Extend</button>` : "";
-  // Releases and two-way places in season (before opening night they are a step of their own).
-  const movesButton = () => String(state.home?.save?.phase || "") === "regular_season" && mine()
-    ? `<button type="button" class="depth-moves" data-depth-moves title="Sign or release two-way players, waive or buy out a player">Releases and two-way places<i aria-hidden="true">›</i></button>` : "";
+  // ---- Roster moves.
+  const room = () => state.data.cutdown || null;
+  // The home screen is reloaded without it after a move (and in some phases never has it): ask when it is missing.
+  let roomLoading = false;
+  function loadRoom() {
+    if (roomLoading || !movesOpen() || room() || state.hydrating || state.simulationRunning) return;
+    roomLoading = true;
+    const save = state.currentSave;
+    action("roster_cutdown", savePayload())
+      .then((result) => { if (result && state.currentSave === save) { state.data.cutdown = result; refresh(); } })
+      .catch((error) => showToast(error.message || "Could not load the roster.", true))
+      .finally(() => { roomLoading = false; });
+  }
+  const movable = () => !state.hydrating && !state.simulationRunning;
+  function moveLine(row) {
+    const found = (room()?.players || []).find((item) => String(item.player_id) === String(row.id));
+    if (!found) return `<small>${room() ? "—" : "…"}</small>`;
+    const choices = cutdownChoicesFor(room());
+    const choice = choices[String(found.player_id)] || "keep";
+    return `<span class="depth-move-fact" title="This season's guarantee"><small>Guaranteed</small>${cutdownGuaranteeText(found)}</span>`
+      + `<span class="depth-move-fact" title="What releasing him costs"><small>To release</small>${cutdownReleaseText(found, choice)}</span>`
+      + (movable() ? cutdownDecisionCell(found, choices) : "");
+  }
+  const movesBar = () => movesOpen() && room() ? `<div class="cutdown-workspace depth-cuts">${cutdownFootMarkup(room())}</div>` : "";
   const one = (value) => Number.isFinite(Number(value)) ? Number(value).toFixed(1) : "—";
   const statsLine = (row) => Number(row.games) > 0
     ? `<b>${one(row.points_per_game)}</b><small>pts</small><b>${one(row.rebounds_per_game)}</b><small>reb</small><b>${one(row.assists_per_game)}</b><small>ast</small>`
@@ -152,13 +181,24 @@
     });
   }
 
+  // The four-season payroll chart and this season's figures, as a pop-up (user, 2026-12-08: it was a page).
+  function openPayroll() {
+    const dash = state.data.dashboard || {}, rows = rosterNow(), seasons = contractSeasons(rows).slice(0, 4);
+    if (!rows.length) return;
+    state.modal = {kind: "teamPayroll", title: "Payroll", subtitle: "", flyFrom: ".depth-payroll-open",
+      body: `<div class="depth-payroll">${summaryContractChart(rows, seasons, dash)}${payrollFiguresTable(dash, seasons)}</div>`};
+    renderModal();
+    standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, state.modal.flyFrom);
+  }
+
   function lines(row, seasons, editable) {
     return `<span class="depth-line" data-depth-show="minutes">${minutesLine(row, editable)}</span>`
       + `<span class="depth-line" data-depth-show="ratings">${ratingsLine(row)}</span>`
       + `<span class="depth-line" data-depth-show="contracts">${contractLine(row, seasons)}</span>`
       + `<span class="depth-line" data-depth-show="stats">${statsLine(row)}</span>`
       + `<span class="depth-line" data-depth-show="morale">${moraleLine(row)}</span>`
-      + `<span class="depth-line" data-depth-show="outlook">${outlookLine(row)}</span>`;
+      + `<span class="depth-line" data-depth-show="outlook">${outlookLine(row)}</span>`
+      + (movesOpen() ? `<span class="depth-line" data-depth-show="moves">${moveLine(row)}</span>` : "");
   }
   const name = (row) => `<span class="depth-name">${esc(row.name || "Unknown")}${playerInjuryStatusMarkup(row)}</span>`;
 
@@ -179,13 +219,26 @@
   const person = (row, id, mark = "") => `<td><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(id)}">${face(row)}<span class="depth-name">${esc(row.name || "Unknown")}${mark}</span></button></td>`;
   const overallCell = (value) => `<td data-sort-value="${Number.isFinite(value) ? value : -1}">${Number.isFinite(value) ? overallTodayMarkup({healthy: value, drop: 0, out: false, today: value}, "season-minute-ovr") : "—"}</td>`;
   const smallTable = (kind, label, heads, rows) => `<table class="depth-table is-${kind}" aria-label="${label}"><thead><tr>${heads.map((head) => `<th scope="col">${head}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
+  // With roster moves ticked: Make standard / Release on each, and who could be signed into an open place.
   function twoWayTable(list) {
-    if (!list.length) return "";
-    return smallTable("two-way", "Two-way players", ["Two-way", "OVR", "Role", "NBA games", "Pay"], list.map((row) => {
+    const moves = movesOpen();
+    const limit = Number(room()?.roster?.two_way_limit || 3);
+    const candidates = moves && list.length < limit ? room()?.two_way_candidates || [] : [];
+    if (!list.length && !candidates.length) return "";
+    const button = (attr, id, label, title, off = false) => `<button type="button" data-two-way-${attr}="${escapeAttr(id)}" title="${escapeAttr(title)}"${off ? " disabled" : ""}>${label}</button>`;
+    const cell = (buttons) => moves ? `<td class="depth-tw-move">${movable() ? buttons : ""}</td>` : "";
+    const filled = list.map((row) => {
       const pay = (row.seasons || [])[0];
       const games = Number(row.active_limit) ? `${Number(row.active_games) || 0} of ${Number(row.active_limit)}` : "—";
-      return `<tr>${person(row, row.player_id)}${overallCell(Number(row.overall))}<td>${seasonMinuteRoleLine(row)}</td><td data-sort-value="${Number(row.active_games) || 0}">${esc(games)}</td><td data-sort-value="${Number(pay?.salary_millions) || 0}">${pay ? esc(money(pay.salary_millions)) : "—"}</td></tr>`;
-    }).join(""));
+      const convert = row.convert || {};
+      return `<tr>${person(row, row.player_id)}${overallCell(Number(row.overall))}<td>${seasonMinuteRoleLine(row)}</td><td data-sort-value="${Number(row.active_games) || 0}">${esc(games)}</td><td data-sort-value="${Number(pay?.salary_millions) || 0}">${pay ? esc(money(pay.salary_millions)) : "—"}</td>${cell(
+        button("convert", row.player_id, "Make standard", convert.ok ? `Convert to a standard minimum contract (${money(convert.salary_millions)} this season): he can play every game and in the playoffs.` : (convert.reason || ""), !convert.ok)
+        + button("release", row.player_id, "Release", "Two-way pay sits outside the cap: releasing him costs nothing and opens the place."))}</tr>`;
+    }).join("");
+    const open = candidates.map((row) => `<tr class="is-candidate">${person(row, row.player_id)}${overallCell(Number(row.overall))}<td>${seasonMinuteRoleLine(row)}</td><td>Free agent</td><td data-sort-value="${Number(row.pay_millions) || 0}">${esc(money(row.pay_millions))}</td>${cell(
+      button("sign", row.player_id, "Sign two-way", `Sign ${row.name || "him"} to a one-season two-way contract: outside the cap and your 15 spots, up to 50 NBA games`))}</tr>`).join("");
+    const heads = ["Two-way", "OVR", "Role", "NBA games", "Pay", ...(moves ? ["Move"] : [])];
+    return smallTable(`two-way${list.length ? "" : " is-only-candidates"}`, "Two-way players", heads, filled + open);
   }
   // The injured are rows like the bench's, so every ticked view shows for them too (user, 2026-12-07).
   function injuredGroup(list, seasons, editable) {
@@ -227,16 +280,18 @@
     const twoWays = state.data.cutdown?.roster?.two_ways || [];
     const shown = current();
     if (shown.includes("outlook") && typeof setTimeout === "function") setTimeout(fillOutlook, 0);
+    if (!room() && typeof setTimeout === "function") setTimeout(loadRoom, 0);
     // The minute sliders are held while a rule is being previewed.
     const slidable = editable && !plan();
     const columns = GROUPS.map(([label], index) => {
       const list = bench.filter((row) => groupOf(row) === index);
       return `<section class="depth-group"><h3>${label}</h3><ol>${list.map((row) => benchRow(row, seasons, slidable)).join("") || `<li class="depth-none">—</li>`}</ol></section>`;
     }).join("");
-    return `<div class="depth" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${shown.length > 1 ? " data-depth-stacked" : ""}${pending() ? " data-editing" : ""}${held ? " data-scrolling" : ""}>
+    return `<div class="depth" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${stacked(shown) ? " data-depth-stacked" : ""}${pending() ? " data-editing" : ""}${held ? " data-scrolling" : ""}>
       <header class="depth-head"><h2><span>Your team</span></h2>
-        <div class="depth-views" role="group" aria-label="Show with each player">${VIEWS.map(([id, label]) => `<button type="button" data-depth-view-go="${id}" aria-pressed="${shown.includes(id)}">${label}</button>`).join("")}</div>
+        <div class="depth-views" role="group" aria-label="Show with each player">${offered().map(([id, label]) => `<button type="button" data-depth-view-go="${id}" aria-pressed="${shown.includes(id)}">${label}</button>`).join("")}</div>
         <button type="button" class="depth-ahead-open" data-depth-ahead title="Open a chart of your players over this season and the next three"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13 6 8l3 2 5-7"/></svg>Seasons ahead<i aria-hidden="true">↗</i></button>
+        ${mine() ? `<button type="button" class="depth-ahead-open depth-payroll-open" data-depth-payroll title="Open your payroll for this season and the next three"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 14V8M8 14V3M13 14v-4"/></svg>Payroll<i aria-hidden="true">↗</i></button>` : ""}
         <span class="depth-pending"${pending() ? "" : " hidden"}><button type="button" data-depth-minutes="discard">Discard</button><button type="button" data-depth-minutes="save">Set minutes</button></span>
         ${ruleControls(editable)}
       </header>
@@ -244,8 +299,9 @@
       <ol class="depth-starters">${starters.map((row, index) => starterTile(row, index, seasons, slidable)).join("")}</ol>
       <div class="depth-groups">${columns}</div>
       ${injuredGroup(hurt, seasons, slidable)}
-      <div class="depth-foot">${twoWayTable(twoWays)}${movesButton()}</div>
+      <div class="depth-foot">${twoWayTable(twoWays)}</div>
       </div>
+      ${movesBar()}
     </div>`;
   }
 
@@ -273,18 +329,19 @@
 
   // Tick or untick one view: its line fades in or out and everyone slides to make room.
   function choose(view) {
-    if (!VIEWS.some(([id]) => id === view)) return;
+    if (!offered().some(([id]) => id === view)) return;
     const shown = current();
     const adding = !shown.includes(view);
     state.depthViews = adding ? [...shown, view] : shown.filter((id) => id !== view);
     if (adding && view === "outlook") fillOutlook();
+    if (adding && view === "moves") loadRoom();
     const apply = () => document.querySelectorAll(".depth").forEach((chart) => {
       const panel = chart.parentElement;
       const before = places(panel);
       const list = current();
       chart.dataset.depthViews = list.join(" ");
       chart.dataset.depthCount = String(list.length);
-      chart.toggleAttribute("data-depth-stacked", list.length > 1);
+      chart.toggleAttribute("data-depth-stacked", stacked(list));
       glide(panel, before);
     });
     document.querySelectorAll("[data-depth-view-go]").forEach((button) => button.setAttribute("aria-pressed", String(current().includes(button.dataset.depthViewGo))));
@@ -463,9 +520,9 @@
       const view = event.target.closest?.("[data-depth-view-go]");
       if (view) { choose(view.dataset.depthViewGo); return; }
       if (event.target.closest?.("[data-depth-ahead]")) { openAhead(); return; }
+      if (event.target.closest?.("[data-depth-payroll]")) { openPayroll(); return; }
       const extend = event.target.closest?.("[data-depth-extend]");
       if (extend) { openExtensionNegotiation(extend.dataset.depthExtend); return; }
-      if (event.target.closest?.("[data-depth-moves]")) { guard().then((clear) => { if (clear) globalThis.CardPages?.go?.("roster-moves"); }); return; }
       if (event.target.closest?.("[data-depth-reset]")) { previewPlan("reset", Number(state.depthYouth ?? DEFAULT_YOUTH)); return; }
       const answer = event.target.closest?.("[data-depth-minutes]");
       if (answer) { if (answer.dataset.depthMinutes === "save") save(); else discard(); return; }
@@ -533,6 +590,20 @@
     }, {capture: true, passive: false});
   }
 
+  // The roster-move buttons, wired after every draw of the chart.
+  function wire(root = document) {
+    const panel = root.querySelector?.(".season-depth-panel");
+    if (!panel || typeof wireCutdownControls !== "function") return;
+    wireCutdownControls(panel, (focus, slide) => {
+      const top = panel.querySelector(".depth-body")?.scrollTop || 0;
+      refresh();
+      const body = panel.querySelector(".depth-body");
+      if (body) body.scrollTop = top;
+      if (focus) panel.querySelector(focus)?.focus({preventScroll: true});
+      slideCutdownThumb(panel, slide);
+    });
+  }
+
   // During a sim (app-sim.js hands over each day's minutes and health): redraw the chart, slide each player from where
   // he was to where he is now, and sweep a red band across a player who just got hurt, a green one across a player
   // who is back (user, 2026-12-07).
@@ -545,6 +616,7 @@
     const editable = !state.simulationRunning && typeof userTeam === "function" && typeof teamLabel === "function" && teamLabel(state.data.dashboard?.team || userTeam()) === userTeam();
     panel.innerHTML = markup(rows, editable);
     if (typeof wireRotationMinuteInputs === "function") wireRotationMinuteInputs(panel);
+    wire(panel.parentElement || document);
     glide(panel, before);
     for (const node of panel.querySelectorAll("[data-depth-id]")) {
       const was = before.get(node.dataset.depthId);
@@ -560,5 +632,5 @@
     }
   }
 
-  globalThis.HomeDepth = Object.freeze({markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show});
+  globalThis.HomeDepth = Object.freeze({markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, wire});
 })();

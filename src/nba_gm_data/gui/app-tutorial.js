@@ -78,7 +78,7 @@ const PAGE_SECTION_TIPS = {
   staff: "Coaching Staff sits beside Player Development: review coaches, roles, grades and payroll, and hire from the available staff below. Coaching is part of your team context, alongside the players and their deployment.",
   week: "The calendar keeps played games and upcoming dates together; open a game for its result and box score. Schedule shows the whole month.",
   efficiency: "Weekly Efficiency compares your offense and defense with the league average, then shows the net difference. Use it to diagnose where the team is gaining or giving up ground beyond the win-loss record.",
-  "league-block": "The Trades page holds the league's trading block, your own block and what teams want; its buttons open the trade finder, builder and the market; offers waiting for you are in To Do on the left. The finder suggests packages to evaluate; it does not execute them.",
+  "league-block": "The league's players on the block. The trade tools sit over your trade block on Home; offers waiting for you are in To Do on the left.",
 };
 
 function firstRunLayout() { return Boolean(globalThis.CardPages?.enabled?.() && globalThis.GameProgress); }

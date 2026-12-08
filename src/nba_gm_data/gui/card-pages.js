@@ -12,11 +12,11 @@
    footer, which is one piece with the sidebar (the league wire ticker beside it).
 
    The sidebar is the game's spine (user, 2026-11-26): the phase, the to-do list (progress.js), then only a few pages
-   (the year strip runs across the top of every page): Home, Team, Front Office, League. Each of those is a short row of tabs at its title, and a tab shows one
+   (the year strip runs across the top of every page): Home, Team, League. Each of those is a short row of tabs at its title, and a tab shows one
    thing (or a couple that belong together) at full size, instead of many cards forced onto one page. The bottom-right
    button only moves time; when a job blocks it, it names the job and opens it.
 
-   Step screens (the opening roster, Set The Roster, the draft, free agency...) are not listed in the sidebar (user,
+   Step screens (Set The Roster, the draft, free agency...) are not listed in the sidebar (user,
    2026-11-24): they open from Home's to-do list and lead back to it.
 
    card-board.js still builds every window frame and keeps the pop-ups (player cards, extension cards) as windows; this
@@ -32,7 +32,6 @@
   const FULL_MAX_SCALE = 1.25;   // a full-size page on a large screen grows this much, no further
   const lastTab = new Map();         // per save and sidebar page: the tab last open on it
   const lastPage = new Map();        // per save, this session only: a save always opens on Home
-  const rosterReturn = new Map();    // preserve the opening roster's source through dashboard redraws
   const lastBlocking = new Map();    // per save: the jobs that were blocking the clock at the last render
   let homeCalled = false;            // the game stopped by itself (deadline day, season end): the next render lands on Home
   let attached = null;
@@ -87,7 +86,6 @@
   const GROUPS = [
     ["home", "Home"],
     ["team", "Team"],
-    ["office", "Front Office"],
     ["league", "League"],
   ];
 
@@ -108,7 +106,6 @@
     {id: "free-agency", group: "home", phaseHome: true, label: "Free Agency", when: () => typeof signingsOpen !== "function" || signingsOpen(), layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("phase-free_agency-market", {fill: true})),
       colOf({basis: 308}, card("phase-free_agency-wire", {fill: true})))})},
-    {id: "roster-moves", group: "now", step: true, label: () => rosterMovesLabel(), layout: () => ({full: {fits: [1220, 640], roomy: [1500, 900]}, ...row(card("phase-cutdown-decision", {bare: true, fill: true}))})},
     {id: "set-roster", group: "now", step: true, label: "Set The Roster", layout: () => ({full: {fits: [1220, 600], roomy: [1500, 900]}, ...row(card("phase-set_roster-checklist", {bare: true, fill: true}))})},
     // Slideshows open by themselves when they are due (and from Settings).
     {id: "outlook", group: "now", label: "Preseason Outlook", slideshow: "outlook"},
@@ -118,7 +115,7 @@
     {id: "home-playoffs", group: "home", phaseHome: true, label: "Playoffs", when: () => ["play_in", "playoffs"].includes(String(appState()?.home?.save?.phase || "")), layout: () => ({full: {fits: [1100, 480], roomy: [1500, 900]}, ...row(card("phase-playoffs-bracket", {bare: true, fill: true, natural: "fit", size: [1424, 484]}))})},
     {id: "home", group: "home", label: "Today", layout: homeLayout},
     // The Set Minutes table is gone (user, 2026-12-08): Home's depth chart is where your players are, and links to the
-    // old table land on it (TEAM_VIEWS below). Releases and two-way places are the roster-moves screen all year.
+    // old table land on it (TEAM_VIEWS below). Releases and two-way places are the chart's "Roster moves" line.
     // The Schedule page is gone (user, 2026-12-07): the month calendar is on Today.
 
     // Team. (Your players' stats are a line on Home's depth chart. Development and Front Office > Draft are gone, user
@@ -129,14 +126,8 @@
     // Profile: one page read top to bottom (team-profile.js): who the team is, how it plays, its best and worst, its core, its weekly form.
     {id: "profile", group: "team", label: "Profile", layout: () => ({full: {fits: [1180, 700], roomy: [1500, 900]}, ...row(card("team-profile", {bare: true, fill: true}))})},
 
-    // Front office. Payroll: the chart and this season's figures (the contracts table is a view of Home > Players;
-    // the draft picks open from Home's prospect board). Trades: the league's targets the height of the page, your block and what
-    // teams want beside them.
-    {id: "payroll", group: "office", label: "Payroll", layout: () => ({full: {fits: [900, 640], roomy: [1500, 900]}, ...row(
-      colOf({fill: true}, card("payroll", {fill: true, natural: "fit"})))})},
-    {id: "trades", group: "office", label: "Trades", controls: "trades", when: () => typeof tradingOpen !== "function" || tradingOpen(), layout: () => ({full: {fits: [1200, 620], roomy: [1500, 900]}, ...row(
-      colOf({fill: true}, card("league-block", {fill: true})),
-      colOf({basis: 470}, "team-block", card("team-wants", {fill: true})))})},
+    // Front Office is gone (user, 2026-12-08): your payroll opens over Home's depth chart, roster moves are a line on
+    // it, and the trade tools sit over Home's trade block (the block and what teams want were already there).
 
     // League. The playoff tabs are listed while the playoffs are on. The bracket gets a tab of its own (it is as wide
     // as the screen). Both playoff tables are wider than their board windows were: the page gives them their width.
@@ -145,8 +136,7 @@
     // Storylines: every thread the game is following, and the whole history of the one you pick (home-front.js).
     {id: "trade-history", group: "league", label: "Trades", layout: () => ({full: {fits: [1100, 600], roomy: [1500, 900]}, ...row(card("trade-history", {bare: true, fill: true}))})},  // trade-history.js
     {id: "awards", group: "league", label: "Awards", controls: "awards", layout: () => ({full: {fits: [1120, 560], roomy: [1500, 900]}, ...row(
-      // Each race lists its ten candidates on a page (four in a board window), so the cards are taller here.
-      card("award-mvp", {fill: true, natural: "fit", size: [396, 590]}), card("award-dpoy", {fill: true, natural: "fit", size: [396, 590]}), card("award-roty", {fill: true, natural: "fit", size: [396, 590]}))})},
+      card("award-mvp", {fill: true, natural: "fit", size: AWARD_SIZE}), card("award-dpoy", {fill: true, natural: "fit", size: AWARD_SIZE}), card("award-roty", {fill: true, natural: "fit", size: AWARD_SIZE}))})},
     {id: "playoffs", group: "league", label: "Playoffs", layout: () => ({full: {fits: [1100, 480], roomy: [1500, 900]}, ...row(card("phase-playoffs-bracket", {bare: true, fill: true, natural: "fit", size: [1424, 484]}))})},
     {id: "playoff-stats", group: "league", label: "Playoff Stats", layout: () => ({full: {fits: [1220, 580], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("phase-playoffs-leaders", {fill: true})),
@@ -169,6 +159,7 @@
   // fills the screen, then each Players table (Minutes, Roster, Stats, Contracts, Two-way) at about two thirds of a
   // screen. share: a column's width in screens; the strip is as wide as the columns add up to. Where you leave it is
   // kept through redraws and sims.
+  const AWARD_SIZE = [396, 400];   // the leader and the next three in the voting
   function homeLayout(ctx) {
     // Home is one page that scrolls sideways (user, 2026-12-07): the front page, your team's depth chart, your staff,
     // your trade block with what teams want, and the upcoming prospects. The block and the prospects are the same
@@ -181,6 +172,9 @@
     ];
     if (has("team-block")) columns.push(colOf({share: .62}, "team-block", card("team-wants", {fill: true})));
     if (has("prospects")) columns.push(colOf({share: 1}, card("prospects", {expanded: true, fill: true})));  // a full screen: the board has the outlook columns
+    // Last on the strip (user, 2026-12-08): the award races and your job with the league's general managers.
+    if (has("award-mvp")) columns.push(colOf({share: 1}, rowOf({fill: true}, ...["mvp", "dpoy", "roty"].map((id) => card(`award-${id}`, {fill: true, natural: "fit", size: AWARD_SIZE})))));
+    if (has("executives")) columns.push(colOf({share: 1}, card("executives", {bare: true, fill: true})));
     return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(...columns)};
   }
 
@@ -198,15 +192,6 @@
       colOf({basis: 260}, card("phase-draft-order", {fill: true, quiet: true})))};
   }
 
-  function rosterMovesLabel() {
-    const save = appState()?.home?.save;
-    const phase = String(save?.phase || "");
-    const pending = save?.pending_counts || {};
-    if (Number(pending.cutdowns || 0) > 0) return "Roster Cutdown";
-    if (Number(pending.roster_minimum || 0) > 0) return "Sign Players";
-    return phase === "regular_season" ? "Two-Way Places" : "Opening Roster";
-  }
-
   const layoutIds = (node, out = []) => {
     if (!node) return out;
     if (node.type === "card") out.push(node.id);
@@ -217,7 +202,7 @@
   // "opponent", "standings", "minutes", "roster", "stats" and "contracts" are on no page now (Home's depth chart took
   // the last four's place), nor "week" (the month on Today took its place); listed here so they wait out of sight instead of
   // floating over one.
-  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "minutes", "roster", "stats", "contracts", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
+  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "minutes", "roster", "stats", "contracts", "payroll", "league-block", "team-block", "team-wants", "phase-cutdown-decision", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
   for (const page of PAGES) if (page.layout) layoutIds(page.layout({available: () => false}), []).forEach(id => PAGE_CARD_IDS.add(id));
 
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -237,11 +222,9 @@
     let returnPage = null;
     const node = (id) => nodes.get(id);
     const isLocked = (id) => Boolean(ctx.locked(id));
-    const rosterViewOpen = () => typeof preseasonRosterViewOpen === "function" && preseasonRosterViewOpen();
     const available = (id) => {
       const entry = node(id);
       if (!entry) return false;
-      if (id === "phase-cutdown-decision") return Boolean(entry.required) || entry.galleryVisible !== false || rosterViewOpen();
       return entry.galleryVisible !== false;
     };
     const slideshowRow = (kind) => (typeof seasonSlideshowsAvailable === "function" ? seasonSlideshowsAvailable() : []).find(row => row.kind === kind);
@@ -263,17 +246,17 @@
       return ids.some(available);
     };
     const pageLabel = (page) => typeof page.label === "function" ? page.label() : page.label;
-    // During the season the roster-moves screen (two-way places) is a page to visit, not a step.
-    const inSeason = () => String(appState()?.home?.save?.phase || "") === "regular_season";
-    const isStep = (page) => Boolean(page.step) && !(page.id === "roster-moves" && inSeason());
-    // In season the roster-moves screen is under no tab: Home's depth chart and the to-do list open it.
-    const groupOf = (page) => !page || isStep(page) || page.id === "roster-moves" ? null : page.group;
+    const isStep = (page) => Boolean(page.step);
+    const groupOf = (page) => !page || isStep(page) ? null : page.group;
     const groupPages = (group) => visiblePages().filter(page => groupOf(page) === group && !page.hiddenTab);
     const groupLabel = (group) => GROUPS.find(([id]) => id === group)?.[1] || "";
     const stepPages = () => visiblePages().filter(isStep);
     // Old page names that are now lines on Home's depth chart (to-do links, Home's blocks, windows other code opens).
     const TEAM_VIEWS = {minutes: "minutes", roster: "ratings", stats: "stats", contracts: "contracts", morale: "morale"};
     const teamViewFor = (id) => Object.hasOwn(TEAM_VIEWS, id) ? TEAM_VIEWS[id] : null;
+    // The old Opening Roster, Payroll and Trades pages are places on Home now.
+    const MOVED = new Set(["roster-moves", "payroll", "trades"]);
+    const onHome = (id) => Boolean(teamViewFor(id)) || MOVED.has(id);
 
     // ---- The sidebar: the old top bar turned on its side (its buttons keep their wiring).
     const header = dashboard.querySelector(".season-command-header");
@@ -376,6 +359,11 @@
     const slotsByPage = new Map();
     const visiblePages = () => PAGES.filter(pageAvailable);
 
+    const tradingNow = () => {
+      const legal = typeof clipboardLegalActions === "function" ? clipboardLegalActions() : null;
+      return !options.toolbarActions?.tradeDisabled && (!legal || !legal.size || legal.has("trades") || legal.has("draft_trades"));
+    };
+
     // In a full-size page a section or a column takes a fixed share (basis) or what is left (fill).
     const share = (el, item, full) => {
       if (!full) return;
@@ -404,6 +392,14 @@
           head.innerHTML = `<span class="pages-slot-name">${item.link
             ? `<button type="button" class="pages-slot-link" data-pages-go="${esc(item.link)}">${title}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`
             : `<h2>${title}</h2>`}${info}</span>`;
+          // The trade tools, over your trade block while trading is open (they were on the Trades page).
+          if (item.id === "team-block" && page.id === "home" && tradingNow()) {
+            const tools = document.createElement("span");
+            tools.className = "pages-trade-tools";
+            tools.innerHTML = [["finder", "Trade Finder"], ["builder", "Trade Builder"], ["market", "Trade Market"]]
+              .map(([id, label]) => `<button type="button" class="pages-draft-picks" data-pages-trade="${id}">${label}</button>`).join("");
+            head.append(tools);
+          }
           if (item.id === "prospects") {
             const picks = document.createElement("button");
             picks.type = "button";
@@ -499,7 +495,7 @@
       if (!progress()) { progressEl.hidden = true; return; }
       // The year strip runs across the top of the page (user, 2026-11-26), not in the sidebar.
       shell.querySelector(".pages-year").innerHTML = progress().yearMarkup();
-      progressEl.querySelector(".progress-rail").innerHTML = progress().listMarkup((pageId) => pageEls.has(teamViewFor(pageId) ? "home" : pageId));
+      progressEl.querySelector(".progress-rail").innerHTML = progress().listMarkup((pageId) => pageEls.has(onHome(pageId) ? "home" : pageId));
     }
 
     const firstSlot = (id) => {
@@ -900,22 +896,12 @@
       // Every card on the page locked (trading closed, no staff changes now): say so where the page's controls live.
       const pageIds = page?.layout ? layoutIds(pageLayout(page)).filter(available) : [];
       const allLocked = pageIds.length > 0 && pageIds.every(isLocked);
-      const legal = typeof clipboardLegalActions === "function" ? clipboardLegalActions() : null;
-      const tradingClosed = page?.id === "trades" && legal && !["trades", "draft_trades"].some(action => legal.has(action));
-      const lockNote = tradingClosed ? `<span class="pages-note">Trading is closed right now</span>`
-        : allLocked ? `<span class="pages-note">Not available right now</span>` : "";
+      const lockNote = allLocked ? `<span class="pages-note">Not available right now</span>` : "";
       if (page?.controls === "awards" && typeof openLeagueLeadersModal === "function") {
         controlsEl.innerHTML = `<button type="button" class="pages-control" data-pages-leaders>League Leaders</button>`;
       }
-      if (lockNote && page?.controls !== "trades") controlsEl.insertAdjacentHTML("afterbegin", lockNote);
-      // Opening Roster returns to Set The Roster when opened from that checklist; other steps return Home.
-      const back = page?.id === "roster-moves" && rosterReturn.get(saveKey) === "set-roster" && pageEls.has("set-roster") ? "set-roster" : "home";
-      if (page && (isStep(page) || page.hiddenTab || page.id === "roster-moves") && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="${back}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${back === "set-roster" ? "Set The Roster" : "Home"}</button>`);
-      if (page?.controls === "trades") {
-        // Closed: the buttons that open the trade room are not shown at all (user, 2026-11-27).
-        const disabled = "";
-        controlsEl.innerHTML = tradingClosed || options.toolbarActions?.tradeDisabled ? lockNote : `<button type="button" class="pages-control" data-pages-trade="finder"${disabled}>Trade Finder</button><button type="button" class="pages-control" data-pages-trade="builder"${disabled}>Trade Builder</button><button type="button" class="pages-control" data-pages-trade="market"${disabled}>Trade Market</button>`;
-      }
+      if (lockNote) controlsEl.insertAdjacentHTML("afterbegin", lockNote);
+      if (page && isStep(page) && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="home"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</button>`);
     }
 
     // Moving between the tabs at the top slides the new screen in from the side its tab is on.
@@ -930,6 +916,9 @@
 
     function showPage(pageId, {focus = false, fromNav = false, keepSlideshow = false} = {}) {
       if (teamViewFor(pageId)) return showTeam(teamViewFor(pageId));
+      if (pageId === "roster-moves") return showTeam("moves");
+      if (pageId === "trades") return showColumn("team-block");
+      if (pageId === "payroll") { const shown = showColumn("depth"); if (shown) globalThis.HomeDepth?.openPayroll?.(); return shown; }
       const page = PAGES.find(item => item.id === pageId);
       if (page?.slideshow) {
         openSlideshow(page);
@@ -939,7 +928,6 @@
       if (!keepSlideshow) closeSlideshowFor();
       if (currentPage === DETAIL) leaveDetails();
       const previous = currentPage;
-      if (pageId === "roster-moves" && previous && previous !== pageId) rosterReturn.set(saveKey, previous === "set-roster" ? "set-roster" : "home");
       currentPage = pageId;
       if (previous !== pageId) announcePage(pageId);
       // While a save is still loading only Home exists: don't let that overwrite the page you were on.
@@ -977,14 +965,19 @@
       return true;
     }
 
-    // Home, slid along to your team's depth chart, with the line asked for ticked.
-    function showTeam(view) {
+    // Home, slid along to one of its columns.
+    function showColumn(id) {
       if (!showPage("home", {fromNav: currentPage !== "home"})) return false;
-      globalThis.HomeDepth?.show?.(view);
-      const slot = slotOn("home", "depth");
+      const slot = slotOn("home", id);
       const holder = slot?.closest(".pages-full-holder");
       const slide = () => { holder.scrollLeft += slot.getBoundingClientRect().left - holder.getBoundingClientRect().left; };
       if (holder) { slide(); window.requestAnimationFrame?.(slide); }
+      return true;
+    }
+    // Your team's depth chart, with the line asked for ticked.
+    function showTeam(view) {
+      if (!showColumn("depth")) return false;
+      globalThis.HomeDepth?.show?.(view);
       return true;
     }
 
@@ -1032,6 +1025,9 @@
 
     function show(id, opts = {}) {
       if (teamViewFor(id)) return showPage(id);
+      if (id === "phase-cutdown-decision") return showPage("roster-moves");
+      if (id === "payroll") return showPage("payroll");
+      if (id === "league-block") return showPage("trades");
       const pageId = pageFor(id, opts);
       if (!pageId) return false;
       const changed = pageId !== currentPage;
