@@ -58,8 +58,14 @@
     const options = paid.map(([season]) => contractOptionFor(row, season)).filter(Boolean);
     const signed = paid.length - options.length;
     const optionText = options.map((option) => `<span class="contract-option-words is-${option.who}-option" title="${escapeAttr(contractOptionMeaning(option, row.salary_by_year?.[option.season]))}">${option.who === "player" ? "PO" : "TO"} ${esc(shortSeasonLabel(option.season))}</span>`).join("");
-    return `<b>${esc(money(paid[0][1]))}</b><small>× ${signed}</small>${optionText}`;
+    return `<b>${esc(money(paid[0][1]))}</b><small>× ${signed}</small>${optionText}${extendButton(row)}`;
   }
+  const mine = () => typeof userTeam === "function" && typeof teamLabel === "function" && teamLabel(state.data.dashboard?.team || userTeam()) === userTeam();
+  const extendButton = (row) => row.extension_eligible && state.data.dashboard?.extension_window_open && mine()
+    ? `<button type="button" class="depth-extend" data-depth-extend="${escapeAttr(row.id)}" title="Negotiate an extension with ${escapeAttr(row.name || "this player")}">Extend</button>` : "";
+  // Releases and two-way places in season (before opening night they are a step of their own).
+  const movesButton = () => String(state.home?.save?.phase || "") === "regular_season" && mine()
+    ? `<button type="button" class="depth-moves" data-depth-moves title="Sign or release two-way players, waive or buy out a player">Releases and two-way places<i aria-hidden="true">›</i></button>` : "";
   const one = (value) => Number.isFinite(Number(value)) ? Number(value).toFixed(1) : "—";
   const statsLine = (row) => Number(row.games) > 0
     ? `<b>${one(row.points_per_game)}</b><small>pts</small><b>${one(row.rebounds_per_game)}</b><small>reb</small><b>${one(row.assists_per_game)}</b><small>ast</small>`
@@ -238,7 +244,7 @@
       <ol class="depth-starters">${starters.map((row, index) => starterTile(row, index, seasons, slidable)).join("")}</ol>
       <div class="depth-groups">${columns}</div>
       ${injuredGroup(hurt, seasons, slidable)}
-      <div class="depth-foot">${twoWayTable(twoWays)}</div>
+      <div class="depth-foot">${twoWayTable(twoWays)}${movesButton()}</div>
       </div>
     </div>`;
   }
@@ -287,6 +293,9 @@
     const fades = leaving.map((line) => line.animate([{opacity: 1}, {opacity: 0}], {duration: 140, fill: "forwards"}));
     setTimeout(() => { apply(); fades.forEach((fade) => fade.cancel()); }, 140);
   }
+
+  // A link to your players asks for one line: tick it if it isn't.
+  const show = (view) => { if (!current().includes(view)) choose(view); };
 
   // ---- Minute changes waiting to be set.
   const rosterNow = () => (typeof rosterRows === "function" ? rosterRows(state.data.dashboard || {}) : []);
@@ -454,6 +463,9 @@
       const view = event.target.closest?.("[data-depth-view-go]");
       if (view) { choose(view.dataset.depthViewGo); return; }
       if (event.target.closest?.("[data-depth-ahead]")) { openAhead(); return; }
+      const extend = event.target.closest?.("[data-depth-extend]");
+      if (extend) { openExtensionNegotiation(extend.dataset.depthExtend); return; }
+      if (event.target.closest?.("[data-depth-moves]")) { guard().then((clear) => { if (clear) globalThis.CardPages?.go?.("roster-moves"); }); return; }
       if (event.target.closest?.("[data-depth-reset]")) { previewPlan("reset", Number(state.depthYouth ?? DEFAULT_YOUTH)); return; }
       const answer = event.target.closest?.("[data-depth-minutes]");
       if (answer) { if (answer.dataset.depthMinutes === "save") save(); else discard(); return; }
@@ -548,5 +560,5 @@
     }
   }
 
-  globalThis.HomeDepth = Object.freeze({markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead});
+  globalThis.HomeDepth = Object.freeze({markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show});
 })();

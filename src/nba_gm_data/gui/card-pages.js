@@ -114,18 +114,14 @@
     {id: "outlook", group: "now", label: "Preseason Outlook", slideshow: "outlook"},
     {id: "recap", group: "now", label: "Year-End Recap", slideshow: "recap"},
 
-    // Home: what is happening. Its tabs: today (the front page: home-front.js), your players, and the calendar.
-    // Players is one table: Minutes, Roster, Stats, Contracts and Two-way are views of it that swap columns in place
-    // (players-table.js; user, 2026-12-05). The buttons for them sit beside the tabs.
+    // Home: what is happening.
     {id: "home-playoffs", group: "home", phaseHome: true, label: "Playoffs", when: () => ["play_in", "playoffs"].includes(String(appState()?.home?.save?.phase || "")), layout: () => ({full: {fits: [1100, 480], roomy: [1500, 900]}, ...row(card("phase-playoffs-bracket", {bare: true, fill: true, natural: "fit", size: [1424, 484]}))})},
     {id: "home", group: "home", label: "Today", layout: homeLayout},
-    // Players is not a tab any more (user, 2026-12-07): Home is one page, with your team's depth chart in its strip.
-    // The full table stays as the place to set minutes and make roster moves; the depth chart and the to-do list open it.
-    {id: "players", group: "home", hiddenTab: true, label: "Set Minutes", layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
-      colOf({fill: true}, card("minutes", {fill: true})))})},
+    // The Set Minutes table is gone (user, 2026-12-08): Home's depth chart is where your players are, and links to the
+    // old table land on it (TEAM_VIEWS below). Releases and two-way places are the roster-moves screen all year.
     // The Schedule page is gone (user, 2026-12-07): the month calendar is on Today.
 
-    // Team. (Your players' stats are a view of Home > Players. Development and Front Office > Draft are gone, user
+    // Team. (Your players' stats are a line on Home's depth chart. Development and Front Office > Draft are gone, user
     // 2026-12-07: Home's team chart and prospect board say it.)
     {id: "identity", group: "team", label: "Identity", layout: () => ({full: {fits: [1120, 640], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("identity", {title: "Heat Maps", fill: true, natural: "fit", size: [529, 370]})),
@@ -218,10 +214,10 @@
     return out;
   };
   // Every id any page can show (whatever the phase): these frames belong to the pages, not the board.
-  // "opponent", "standings", "roster", "stats" and "contracts" are on no page now (the last three are views of the
-  // Players table), nor "week" (the month on Today took its place); listed here so they wait out of sight instead of
+  // "opponent", "standings", "minutes", "roster", "stats" and "contracts" are on no page now (Home's depth chart took
+  // the last four's place), nor "week" (the month on Today took its place); listed here so they wait out of sight instead of
   // floating over one.
-  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "roster", "stats", "contracts", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
+  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "minutes", "roster", "stats", "contracts", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
   for (const page of PAGES) if (page.layout) layoutIds(page.layout({available: () => false}), []).forEach(id => PAGE_CARD_IDS.add(id));
 
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -270,14 +266,14 @@
     // During the season the roster-moves screen (two-way places) is a page to visit, not a step.
     const inSeason = () => String(appState()?.home?.save?.phase || "") === "regular_season";
     const isStep = (page) => Boolean(page.step) && !(page.id === "roster-moves" && inSeason());
-    // In season the roster-moves screen is not a page of its own: it is the Players table's Two-way view.
+    // In season the roster-moves screen is under no tab: Home's depth chart and the to-do list open it.
     const groupOf = (page) => !page || isStep(page) || page.id === "roster-moves" ? null : page.group;
     const groupPages = (group) => visiblePages().filter(page => groupOf(page) === group && !page.hiddenTab);
     const groupLabel = (group) => GROUPS.find(([id]) => id === group)?.[1] || "";
     const stepPages = () => visiblePages().filter(isStep);
-    // Old page names that are now views of the Players table (to-do links, Home's blocks, windows other code opens).
-    const playersViewFor = (id) => ["minutes", "roster", "stats", "contracts"].includes(id) ? id
-      : id === "roster-moves" && inSeason() ? "twoway" : null;
+    // Old page names that are now lines on Home's depth chart (to-do links, Home's blocks, windows other code opens).
+    const TEAM_VIEWS = {minutes: "minutes", roster: "ratings", stats: "stats", contracts: "contracts", morale: "morale"};
+    const teamViewFor = (id) => Object.hasOwn(TEAM_VIEWS, id) ? TEAM_VIEWS[id] : null;
 
     // ---- The sidebar: the old top bar turned on its side (its buttons keep their wiring).
     const header = dashboard.querySelector(".season-command-header");
@@ -503,7 +499,7 @@
       if (!progress()) { progressEl.hidden = true; return; }
       // The year strip runs across the top of the page (user, 2026-11-26), not in the sidebar.
       shell.querySelector(".pages-year").innerHTML = progress().yearMarkup();
-      progressEl.querySelector(".progress-rail").innerHTML = progress().listMarkup((pageId) => pageEls.has(playersViewFor(pageId) ? "players" : pageId));
+      progressEl.querySelector(".progress-rail").innerHTML = progress().listMarkup((pageId) => pageEls.has(teamViewFor(pageId) ? "home" : pageId));
     }
 
     const firstSlot = (id) => {
@@ -912,13 +908,9 @@
         controlsEl.innerHTML = `<button type="button" class="pages-control" data-pages-leaders>League Leaders</button>`;
       }
       if (lockNote && page?.controls !== "trades") controlsEl.insertAdjacentHTML("afterbegin", lockNote);
-      if (page?.id === "players" && globalThis.PlayersTable) {
-        const shown = globalThis.PlayersTable.current();
-        controlsEl.insertAdjacentHTML("beforeend", `<div class="pages-views" role="group" aria-label="Player table">${globalThis.PlayersTable.views().map(view => `<button type="button" class="pages-control" data-players-view-go="${view.id}" aria-pressed="${view.id === shown}">${esc(view.label)}</button>`).join("")}</div>`);
-      }
       // Opening Roster returns to Set The Roster when opened from that checklist; other steps return Home.
       const back = page?.id === "roster-moves" && rosterReturn.get(saveKey) === "set-roster" && pageEls.has("set-roster") ? "set-roster" : "home";
-      if (page && (isStep(page) || page.hiddenTab) && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="${back}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${back === "set-roster" ? "Set The Roster" : "Home"}</button>`);
+      if (page && (isStep(page) || page.hiddenTab || page.id === "roster-moves") && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="${back}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${back === "set-roster" ? "Set The Roster" : "Home"}</button>`);
       if (page?.controls === "trades") {
         // Closed: the buttons that open the trade room are not shown at all (user, 2026-11-27).
         const disabled = "";
@@ -937,11 +929,7 @@
     }
 
     function showPage(pageId, {focus = false, fromNav = false, keepSlideshow = false} = {}) {
-      const view = playersViewFor(pageId);
-      if (view) {
-        globalThis.PlayersTable?.choose(view);
-        pageId = "players";
-      }
+      if (teamViewFor(pageId)) return showTeam(teamViewFor(pageId));
       const page = PAGES.find(item => item.id === pageId);
       if (page?.slideshow) {
         openSlideshow(page);
@@ -965,10 +953,6 @@
       titleEl.closest(".pages-head")?.classList.toggle("is-bare", group === "home" && !page.hiddenTab && groupPages(group).length < 2);
       renderTabs(page);
       renderControls(page);
-      if (pageId === "players") {
-        globalThis.PlayersTable?.choose(globalThis.PlayersTable.current());
-        if (options.phaseContext != null) globalThis.PlayersTable?.load();
-      }
       // Move the page's cards in (a card can sit on more than one page), in the form this page wants.
       const slots = slotsByPage.get(pageId) || [];
       for (const slot of slots) {
@@ -990,6 +974,17 @@
       renderNav();
       if (fromNav) { viewport.scrollTo?.(0, 0); slideIn(pageEls.get(pageId), previous, pageId); }
       if (focus) titleEl.focus?.({preventScroll: true});
+      return true;
+    }
+
+    // Home, slid along to your team's depth chart, with the line asked for ticked.
+    function showTeam(view) {
+      if (!showPage("home", {fromNav: currentPage !== "home"})) return false;
+      globalThis.HomeDepth?.show?.(view);
+      const slot = slotOn("home", "depth");
+      const holder = slot?.closest(".pages-full-holder");
+      const slide = () => { holder.scrollLeft += slot.getBoundingClientRect().left - holder.getBoundingClientRect().left; };
+      if (holder) { slide(); window.requestAnimationFrame?.(slide); }
       return true;
     }
 
@@ -1036,7 +1031,7 @@
     }
 
     function show(id, opts = {}) {
-      if (playersViewFor(id)) return showPage(id);
+      if (teamViewFor(id)) return showPage(id);
       const pageId = pageFor(id, opts);
       if (!pageId) return false;
       const changed = pageId !== currentPage;
@@ -1074,12 +1069,6 @@
       if (event.target.closest("[data-pages-detail-back]")) {
         event.preventDefault();
         goBack();
-        return;
-      }
-      const playersView = event.target.closest("[data-players-view-go]");
-      if (playersView) {
-        event.preventDefault();
-        globalThis.PlayersTable?.choose(playersView.dataset.playersViewGo);
         return;
       }
       const cardTab = event.target.closest("[data-pages-card-page]");

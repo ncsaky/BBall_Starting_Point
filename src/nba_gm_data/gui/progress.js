@@ -208,7 +208,7 @@
     if (["offseason", "training_camp"].includes(c.phase)) add("open", "Roster", rosterCount(c), {page: "roster"});
     // PLAYERS-AS-PEOPLE: players of yours who have said something (their mood word is on the roster).
     const speaking = Number(c.dash.locker_room_open || 0);
-    if (speaking > 0) add("open", "Locker room", `${plural(speaking, "player")} unhappy`, (c.dash.locker_room_waiting || []).length ? {run: "locker-room"} : {page: "roster"});
+    if (speaking > 0) add("open", "Locker room", `${plural(speaking, "player")} unhappy`, (c.dash.locker_room_waiting || []).length ? {run: "locker-room"} : {page: "morale"});
     if (["play_in", "playoffs"].includes(c.phase)) add("shut", "Signings", "closed until the offseason");
     if (["draft", "draft_lottery"].includes(c.phase)) add("shut", "Signings", c.dates.market_opens && c.today < c.dates.market_opens ? `from ${day(c.dates.market_opens)}` : "closed");
 

@@ -18,6 +18,10 @@ full detail; this page is the short version to come back to. Update it when a ch
   earlier stay on the first engine, so start a new save to play it. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
+**Your UI notes, 5am Dec 8 (merged):** the **Set Minutes** page is gone; Home's depth chart is where you set minutes.
+Old links (Extensions, Roster) land on it. Eligible players get an **Extend** button there, and in season a
+**Releases and two-way places** button. The gap before "zZ" is closed. The overlapping salary buttons went with the page.
+
 **Your UI notes, 3am Dec 8 (merged):** the draft-night board is now the same table as Home's Upcoming Prospects, and a
 picked row lights up and slides out. A prospect's Ratings page matches a signed player's (range bars), built only from
 what your scouts have read; unscouted parts say so. A list you click keeps the scroll wheel until Esc or a click

@@ -86,8 +86,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-none { color: var(--gm-ink-3); padding: var(--gm-space-1); text-align: center; }
 
 /* Minutes: the full table's slider, sized for the chart. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes { display: grid !important; grid-template-columns: 96px 22px 14px !important; align-items: center; gap: var(--gm-space-1) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile .depth-minutes { grid-template-columns: 120px 22px 14px !important; justify-content: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes { display: grid !important; grid-template-columns: 96px 22px !important; position: relative; align-items: center; gap: var(--gm-space-1) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile .depth-minutes { grid-template-columns: 120px 22px !important; justify-content: center; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile .depth-line[data-depth-show="minutes"] { align-self: stretch; flex-wrap: wrap; align-items: center; align-content: center; row-gap: var(--gm-space-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile .depth-line[data-depth-show="minutes"] > .season-fatigue { order: 1; flex: 0 0 100%; justify-content: center; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes .season-minute-slider { position: relative; display: block; height: 14px; min-width: 0; }
@@ -161,6 +161,12 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-hurt > ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--gm-space-5); align-items: start; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-who { display: flex; flex-direction: column; min-width: 0; text-align: left; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-who > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-bad) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.2 var(--gm-font); }
+
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .depth-extend { margin-left: var(--gm-space-2) !important; padding: 2px var(--gm-space-2) !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .depth-extend:hover { background: var(--gm-glass-tile-hover) !important; border-color: var(--gm-accent) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-moves { grid-column: 2; justify-self: end; padding: var(--gm-space-1) var(--gm-space-3) !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.4 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-moves > i { margin-left: var(--gm-space-1); font-style: normal; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-moves:hover { background: var(--gm-glass-tile-hover) !important; border-color: var(--gm-accent) !important; }
 
 /* The two-way table, half the chart wide, a row a player. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-foot { flex: 0 0 auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gm-space-5); align-items: start; }
@@ -252,7 +258,7 @@ html[data-glass="clear"] body.unified-terminal-ui > .tr-deal-done > h2 { margin:
 /* UI notes Dec 7 (9th batch): each minutes line also carries his fatigue (five small steps and the number) and the blue
    zZ that rests him, as in the full table. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="minutes"] { flex-wrap: nowrap; align-items: center; gap: var(--gm-space-2); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row .depth-minutes { grid-template-columns: 72px 22px 14px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row .depth-minutes { grid-template-columns: 72px 22px !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-fatigue { display: inline-flex !important; flex-direction: row; align-items: center; gap: 4px !important; flex: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-fatigue > .fatigue-steps { grid-template-columns: repeat(5, 6px); gap: 2px; height: 8px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-fatigue > em { min-width: 16px; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font) !important; text-align: left; }
@@ -260,8 +266,9 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-minute-rest:hover:not(:disabled), html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-minute-rest.active { color: #b9dbff !important; text-decoration: underline; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-minute-rest:disabled { opacity: .35; cursor: default; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes output[data-v]::after { content: attr(data-v); }
-/* The × beside a slider you have set: hands that player back to the coach. It keeps its place when hidden. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes .depth-release { display: block !important; width: 14px; padding: 0 !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-bold) 15px/14px var(--gm-font) !important; text-align: center; border-radius: var(--gm-radius-pill) !important; }
+/* The × beside a slider you have set: hands that player back to the coach. It hangs left of the slider, so no empty
+   place is left between the number and the zZ (user, 2026-12-08). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes .depth-release { position: absolute; right: 100%; top: 0; margin-right: 2px !important; display: block !important; width: 14px; padding: 0 !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-bold) 15px/14px var(--gm-font) !important; text-align: center; border-radius: var(--gm-radius-pill) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes .depth-release:hover:not(:disabled) { color: var(--gm-ink) !important; background: var(--gm-glass-tile-hover) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes .depth-release[hidden] { visibility: hidden; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes .depth-release:disabled { opacity: .35; cursor: default; }
