@@ -1,6 +1,6 @@
 # FINDER-BUY and THREE-TEAM-USER (2026-12-07)
 
-Progress: 6/7 - full suite on GitHub Actions
+Progress: 7/7 - merged; full suite passed (3,636 Python tests, 91 browser files)
 
 User, 2026-12-07: "a team's offer to you is their best offer immediately, there is basically no point in trying to
 negotiate"; then "build it, and look at the empty search too", "trade finder on up to 4 or 5 assets", "more 3 team
