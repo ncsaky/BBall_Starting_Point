@@ -139,12 +139,16 @@
   const RENDER = {stretch_team: teamSlide, stretch_stars: starsSlide, stretch_highs: highsSlide, stretch_streaks: streaksSlide, stretch_milestones: milestonesSlide};
 
   // ---------- The recap as one small window (user, 2026-12-07): your team only, in a few pages you can flip through:
-  // the games, your players over the stretch, their best games and new highs, and your injuries. The record and the
+  // the games, your players' best games and new highs, and your injuries. The record and the
   // table place stay at the top. It opens and closes with a short animation.
   const pop = {el: null, closing: false, page: 0};
   const slideOf = (recap, key) => (recap.slides || []).find((slide) => slide.key === key) || null;
   const link = (row) => (row?.id ? `<button type="button" class="sr-pop-name" data-sr-player="${attr(row.id)}">${esc(row.name)}</button>` : `<b>${esc(row?.name || "")}</b>`);
-  const line = (row, text, extra = "") => `<li class="sr-pop-line">${face(row || {})}<span>${link(row)}<em>${text}</em></span>${extra}</li>`;
+  // A line about one game opens its box score; the name still opens the player.
+  const line = (row, text, extra = "") => {
+    const box = row?.game?.game_id;
+    return `<li class="sr-pop-line${box ? " is-game" : ""}"${box ? ` data-sr-box="${attr(box)}" tabindex="0" title="Open the box score"` : ""}>${face(row || {})}<span>${link(row)}<em>${text}</em></span>${extra}</li>`;
+  };
   const versus = (game) => (game?.opponent ? `${game.home ? "vs" : "at"} ${esc(game.opponent.abbrev)}` : "");
   const mine = (rows) => (rows || []).filter((row) => row.user);
 
@@ -156,14 +160,6 @@
         <strong>${won ? "W" : "L"} ${Number(game.points)}–${Number(game.opponent_points)}</strong></button></li>`;
     }).join("");
     return rows ? `<ol class="sr-pop-gamelist">${rows}</ol>` : "";
-  }
-  function playersPage(team) {
-    const rows = (team.players || []).map((row) => {
-      const change = row.points_before == null ? null : Number(row.points) - Number(row.points_before);
-      const trend = change == null || Math.abs(change) < 0.5 ? "" : `<i class="${change > 0 ? "sr-win" : "sr-loss"}" title="Points a game before these games: ${number(row.points_before)}">${change > 0 ? "▲" : "▼"} ${Math.abs(change).toFixed(1)}</i>`;
-      return line(row, `${number(row.points)} PTS · ${number(row.rebounds)} REB · ${number(row.assists)} AST · ${number(row.minutes)} MIN`, trend ? `<span class="sr-pop-trend">${trend}</span>` : "");
-    });
-    return rows.length ? `<ul class="sr-pop-lines">${rows.join("")}</ul>` : "";
   }
   function standoutsPage(recap, team) {
     const lines = [];
@@ -192,7 +188,7 @@
     const place = team.place ? `<span class="sr-pop-place">${moved ? `${ordinal(team.place_before)} <i class="${better ? "sr-win" : "sr-loss"}">${better ? "▲" : "▼"}</i> ` : ""}<b>${ordinal(team.place)}</b> ${esc(team.conference || "")}</span>` : "";
     const runs = mine(slideOf(recap, "stretch_streaks")?.teams).slice(0, 1)
       .map((row) => `<span class="sr-pop-run ${row.result === "W" ? "sr-win" : "sr-loss"}">${row.length} straight ${row.result === "W" ? "wins" : "losses"}</span>`).join("");
-    const pages = [["Games", gamesPage(team)], ["Players", playersPage(team)], ["Best games", standoutsPage(recap, team)], ["Injuries", injuriesPage(recap)]]
+    const pages = [["Games", gamesPage(team)], ["Best games", standoutsPage(recap, team)], ["Injuries", injuriesPage(recap)]]
       .filter(([, body]) => body);
     pop.page = 0;
     return `<div class="sr-pop-card" role="dialog" aria-modal="false" aria-label="Recap ${attr(period)}">
@@ -267,7 +263,9 @@
     });
     document.addEventListener("keydown", (event) => {
       if (!pop.el) return;
-      if (event.key === "Escape") closePop();
+      const row = event.key === "Enter" && event.target.matches?.(".sr-pop-line[data-sr-box]") ? event.target : null;
+      if (row) { event.preventDefault(); row.click(); }
+      else if (event.key === "Escape") closePop();
       else if (event.key === "ArrowRight") goPage(pop.page + 1);
       else if (event.key === "ArrowLeft") goPage(pop.page - 1);
     });

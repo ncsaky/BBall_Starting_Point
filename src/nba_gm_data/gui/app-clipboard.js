@@ -263,6 +263,8 @@ async function openClipboardWindow(view) {
     window.CardBoard?.open(phaseCard);
     return;
   }
+  // Staff has no page of its own: hiring and firing is a pop-up (user, 2026-12-07).
+  if (view === "staff" && document.documentElement?.dataset?.layout === "pages") return openStaffRoomModal();
   const cardId = {"staff":"staff", "draft":"prospects"}[view];
   if (cardId) {
     window.CardBoard?.open(cardId);

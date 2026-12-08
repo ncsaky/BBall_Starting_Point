@@ -190,7 +190,11 @@
   function outlookTable(points) {
     const best = (key) => points.reduce((top, row) => (Number(row[key] ?? row.overall) > Number(top[key] ?? top.overall) ? row : top), points[0]);
     const peak = best("overall"), high = best("high"), low = best("low");
-    const cell = (value) => `<td>${Number(value).toFixed(1)}</td>`;
+    // Overalls take the game's rating colours (60 red to 98 blue).
+    const cell = (value) => {
+      const ink = call("ratingInkColor", Math.max(0, Math.min(100, (Number(value) - 60) / 38 * 100)));
+      return `<td>${ink ? `<b style="color:${esc(ink)}">${Number(value).toFixed(1)}</b>` : Number(value).toFixed(1)}</td>`;
+    };
     return `<table class="pp-career-table pp-outlook-table" data-no-sort aria-label="Projection summary"><thead><tr><th>Today</th><th>Expected peak</th><th>Peak age</th><th>Ceiling</th><th>Floor</th></tr></thead>`
       + `<tbody><tr>${cell(points[0].overall)}${cell(peak.overall)}<td>${esc(peak.age)}</td>${cell(high.high ?? high.overall)}${cell(low.low ?? low.overall)}</tr></tbody></table>`;
   }

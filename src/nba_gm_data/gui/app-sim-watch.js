@@ -70,10 +70,17 @@ function clearSimNotices() {
   renderSimNotices();
 }
 
-// New offers from a progress update, newest first.
+// New offers from a progress update. Each goes under the ones already up, so none moves while you reach for its ×.
 function showSimOfferNotices(offers) {
   if (simNotices.save !== state.currentSave) { clearSimNotices(); simNotices.save = state.currentSave; }
-  simNotices.offers = [...offers.slice().reverse(), ...simNotices.offers];
+  simNotices.offers = [...simNotices.offers, ...offers];
+  renderSimNotices();
+}
+
+// Your offers are on screen (however you got there): their notices have done their job.
+function seenSimOfferNotices() {
+  if (!simNotices.offers.length) return;
+  simNotices.offers = [];
   renderSimNotices();
 }
 

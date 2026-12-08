@@ -109,6 +109,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboar
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock button.simulation-stop-control.simulation-stop-control.simulation-stop-control:hover:not(:disabled) { background: rgba(255, 93, 93, .44) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock button.simulation-stop-control.simulation-stop-control.simulation-stop-control:disabled { opacity: .7; cursor: default; }
+.simulation-stop-control > * { pointer-events: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .simulation-stop-control > b { font: var(--gm-weight-bold) var(--gm-size-button)/1.15 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .simulation-stop-control > small { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.15 var(--gm-font); }
 html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock .card-board-phase-actions > button.progress-more {

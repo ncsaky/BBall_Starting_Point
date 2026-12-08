@@ -328,7 +328,7 @@ async function advanceSave(payload, simulationId, opts = {}) {
     // interactive: the game stops for a required answer, such as a player's trade request (PLAYERS-AS-PEOPLE).
     // Quiet: the same stream, but only offers and the user's own final score are taken from it (day-clock.js).
     result = await action("advance_save", { ...savePayload(), ...payload, interactive: true },
-      quiet ? {progress: quietSimulationProgress, simulationId, quiet: true} : {progress:displaySimulationProgress, simulationId});
+      quiet ? {progress: quietSimulationProgress, simulationId, quiet: true} : {progress:displaySimulationProgress, simulationId, paced: true});
   } catch (error) {
     if (quiet) { showToast(error.message || "The clock could not play the day.", true); return {held: "error"}; }
     state.home = originalHome;
@@ -563,7 +563,21 @@ function processSimulationTradeOffers(event) {
 // does in large type, the day the sim has reached under it.
 function simulationStopLabel(button, date) {
   const stopping = Boolean(state.simulationStopRequested);
-  button.innerHTML = `<b>${stopping ? "Stopping…" : "Stop sim"}</b><small>${date ? `Simulating · ${escapeHtml(formatWrittenDate(date))}` : "Starting…"}</small>`;
+  // The two lines are written only when they change and never replaced: a line swapped out between the press and the
+  // release of the mouse swallows the click.
+  if (!button.firstElementChild) button.innerHTML = "<b></b><small></small>";
+  const [title, detail] = button.children;
+  const words = [stopping ? "Stopping…" : "Stop sim", date ? `Simulating · ${formatWrittenDate(date)}` : "Starting…"];
+  if (title.textContent !== words[0]) title.textContent = words[0];
+  if (detail.textContent !== words[1]) detail.textContent = words[1];
+}
+
+// Tells the server which day is on screen, so it computes no further than the next one (Stop then stops there).
+async function reportSimulationDayShown(date) {
+  try {
+    await fetch("/api/action", {method: "POST", mode: "same-origin", headers: await apiHeaders("simulation_day_shown"),
+      body: JSON.stringify({action: "simulation_day_shown", payload: {simulation_id: state.simulationId, date}})});
+  } catch { /* the server carries on by itself after a few seconds */ }
 }
 
 async function displaySimulationProgress(event) {
@@ -594,6 +608,7 @@ async function displaySimulationProgress(event) {
   const dateChanged = event.date !== previousDate;
   state.simulationLastDate = event.date;
   state.home.save.current_date = event.date;
+  if (dateChanged && state.simulationId) reportSimulationDayShown(event.date);
   if (dateChanged) state.calendarMonth = event.date.slice(0,7);
   globalThis.DayClock?.simDay(event);
   if (dateChanged) globalThis.GameProgress?.moveYear?.(event.date);
@@ -667,7 +682,8 @@ async function displaySimulationProgress(event) {
   const opponentFrame = document.querySelector('[data-board-window="opponent"]');
   const resultVisible = event.kind === "game" && isUserGame && opponentFrame
     && !opponentFrame.classList.contains("is-minimized") && opponentFrame.getClientRects().length > 0;
-  if (boxShown && !state.simulationStopRequested && !GameSimulation.reducedMotion()) await GameSimulation.wait(1200);
+  if (state.simulationStopRequested) return;   // what is already computed plays out at once
+  if (boxShown && !GameSimulation.reducedMotion()) await GameSimulation.wait(1200);
   else if (event.kind==='game' && (event.playoffs || isUserGame)) await GameSimulation.wait(GameSimulation.reducedMotion()?25:resultVisible?480:180);
   else if (event.kind==='game' && standingsMoved && !GameSimulation.reducedMotion()) await GameSimulation.wait(28);
   else if (dateChanged) await GameSimulation.wait(GameSimulation.reducedMotion()?0:70);

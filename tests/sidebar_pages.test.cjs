@@ -29,7 +29,8 @@ test('every card the board can float has a page', () => {
   const {pages} = load();
   // The four profile cards (radars, factors, weekly efficiency) are drawn inside the Profile page (team-profile.js);
   // the standings are a pop-up opened from Home; the week calendar gave way to the month on Today (2026-12-07).
-  const folded = new Set(['offense', 'defense', 'factors', 'efficiency', 'standings', 'week']);
+  // The staff room is the Hire and fire pop-up on Home (2026-12-07).
+  const folded = new Set(['offense', 'defense', 'factors', 'efficiency', 'standings', 'week', 'staff']);
   for (const id of ids) assert.ok(folded.has(id) || pages.PAGE_CARD_IDS.has(id), `${id} is on a page`);
   for (const id of ['phase-cutdown-decision', 'phase-set_roster-checklist', 'phase-playoffs-bracket', 'phase-draft-board', 'phase-free_agency-market', 'phase-fantasy_draft-board']) {
     assert.ok(pages.PAGE_CARD_IDS.has(id), `${id} is on a page`);
@@ -233,7 +234,7 @@ test('the sidebar carries the phase and the to-do list; Home lands first, and st
   // Home: the phase's own tabs first (listed only in their phase), then Today, the Players table's views and Schedule.
   assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency-checklist', 'free-agency', 'home-playoffs', 'home', 'players']);  // Schedule and the One page preview are gone: Home itself scrolls sideways (2026-12-07)
   assert.match(read('card-pages.js'), /const homeId = \(\) => visiblePages\(\)\.find\(page => page\.phaseHome/, 'Home lands on the phase tab while one is on');
-  for (const id of ['development', 'staff', 'identity', 'profile']) assert.ok(tabs('team').includes(id), id);
+  assert.deepEqual(tabs('team'), ['development', 'identity', 'profile']);
   assert.deepEqual(tabs('office'), ['payroll', 'trades', 'scouting']);
   for (const id of ['news', 'awards', 'playoffs', 'playoff-stats']) assert.ok(tabs('league').includes(id), id);
   const source = read('card-pages.js');
@@ -377,9 +378,9 @@ test('Development is a full-size tab holding its one card', () => {
   }
 });
 
-test('Staff, Identity and Profile are full-size tabs; the heat maps and charts keep their proportions', () => {
+test('Identity and Profile are full-size tabs; the heat maps and charts keep their proportions', () => {
   const {pages} = load();
-  for (const [id, cards] of [['staff', ['staff']], ['identity', ['identity', 'signals', 'morale']], ['profile', ['team-profile']]]) {
+  for (const [id, cards] of [['identity', ['identity', 'signals', 'morale']], ['profile', ['team-profile']]]) {
     const layout = pages.PAGES.find((page) => page.id === id).layout({available: () => true});
     assert.ok(layout.full, `${id} is laid out at real sizes`);
     assert.deepEqual(Array.from(cardsOf(layout), (node) => node.id), cards);

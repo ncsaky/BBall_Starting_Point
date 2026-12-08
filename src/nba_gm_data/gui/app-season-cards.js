@@ -1668,8 +1668,8 @@ function staffRoleLabel(role) {
   })[String(role || "").toLowerCase()] || rowLabel(role || "Staff");
 }
 
-// Your staff on Home's sideways page (user, 2026-12-07): the job is its own column, the face is large, the grade is a
-// bar. Hiring and firing stay on Team > Staff, one click away.
+// Your staff on Home's sideways page (user, 2026-12-07): a tile each, like the starting five. Hire and fire opens the
+// staff room as a pop-up.
 function homeStaffPanel(dash) {
   const roles = ["Head Coach", "Offensive Coordinator", "Defensive Coordinator", "Performance Lead", "Development Lead", "Scouting Lead"];
   const rows = [...staffRows(dash)].sort((a, b) => {
@@ -1678,23 +1678,20 @@ function homeStaffPanel(dash) {
   });
   const portraits = coachPortraitAssignments(rows);
   const payroll = staffBudgetSummary(rows, dash);
-  const body = rows.map((row, order) => {
+  const body = rows.map((row) => {
     const name = staffName(row), role = staffRoleLabel(row.slot || row.role);
     const grade = Number(staffGrade(row) || 0), salary = staffAav(row), years = staffYears(row);
-    const rank = roles.indexOf(role);
-    return `<button type="button" class="hstaff-row" data-dashboard-staff-card="${escapeAttr(staffIdentity(row))}" data-house-row data-house-order="${order}"${order % 2 ? " data-house-alt" : ""} data-sort-role="${rank < 0 ? 6 : rank}" data-sort-name="${escapeAttr(name)}" data-sort-grade="${grade.toFixed(2)}" data-sort-contract="${salary ? Number(salary).toFixed(3) : ""}" aria-label="Open coach card for ${escapeAttr(name)}">
+    return `<button type="button" class="hstaff-tile" data-dashboard-staff-card="${escapeAttr(staffIdentity(row))}" aria-label="Open coach card for ${escapeAttr(name)}">
       <span class="hstaff-job">${escapeHtml(role)}</span>
-      <span class="hstaff-person">${staffPortraitMarkup(row, portraits.get(staffIdentity(row)), "hstaff-face")}<b>${escapeHtml(name)}</b></span>
+      <span class="hstaff-photo">${staffPortraitMarkup(row, portraits.get(staffIdentity(row)), "hstaff-face")}</span>
+      <span class="hstaff-name">${escapeHtml(name)}</span>
       <span class="hstaff-grade"><em>${grade.toFixed(0)}</em><i><b style="${performanceBarStyle(grade)}"></b></i></span>
       <span class="hstaff-contract">${salary ? escapeHtml(money(salary)) : "—"}<small>× ${escapeHtml(years || "—")}</small></span></button>`;
   }).join("");
   const pay = payroll.max > 0 ? `<b>${escapeHtml(money(payroll.used))}</b> of ${escapeHtml(money(payroll.max))}` : `<b>${escapeHtml(money(payroll.used))}</b>`;
   return `<section class="season-command-panel season-home-staff-panel"><div class="hstaff">
     <header class="hstaff-head"><h2><span>Staff</span></h2><span class="hstaff-pay">Staff payroll ${pay}</span><button type="button" class="hstaff-go" data-hstaff-go>Hire and fire</button></header>
-    <div class="hstaff-table" data-house-table="home-staff">
-      <div class="hstaff-tr hstaff-th" data-house-head>${houseHeader("home-staff", "role", "Job", {title: "Sort by job, head coach first"})}${houseHeader("home-staff", "name", "Staff member")}${houseHeader("home-staff", "grade", "Grade")}${houseHeader("home-staff", "contract", "Contract", {title: "Sort by salary per season"})}</div>
-      ${body || `<div class="empty">No staff loaded.</div>`}
-    </div></div></section>`;
+    <div class="hstaff-tiles">${body || `<div class="empty">No staff loaded.</div>`}</div></div></section>`;
 }
 
 // Home's sideways page shows your team as a depth chart (home-depth.js; user, 2026-12-07). The two-way players in it

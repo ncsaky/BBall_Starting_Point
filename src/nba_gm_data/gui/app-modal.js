@@ -123,6 +123,7 @@ function renderModal() {
   if (state.modal.kind === "tradeRoom") {
     wireTradeRoom();
   }
+  if (state.modal.kind === "tradeOffers" && typeof seenSimOfferNotices === "function") seenSimOfferNotices();
   if (state.modal.kind === "standings") wireStandingsPopup(els.modalRoot);
   // The staff room fills itself in (and again on coming back from a negotiation).
   if (state.modal.kind === "staffRoom") setStaffCardExpanded(true, els.modalRoot.querySelector("[data-staff-room-modal]"));

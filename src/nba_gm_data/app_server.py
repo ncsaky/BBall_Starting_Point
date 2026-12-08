@@ -155,6 +155,37 @@ def make_gui_server(
     return server
 
 
+class SimulationPace:
+    """Keeps a watched sim about a day ahead of the screen. The days compute far faster than the browser plays them
+    back, so without this the whole week is already played by the time Stop is pressed."""
+
+    # A browser that stops reporting (closed tab, one in the background) never holds a day up for longer than this.
+    TIMEOUT_SECONDS = 4.0
+
+    def __init__(self, stop_event: threading.Event) -> None:
+        self.stop_event = stop_event
+        self.changed = threading.Condition()
+        self.sent = ""
+        self.shown = ""
+
+    def day_shown(self, date: str) -> None:
+        with self.changed:
+            self.shown = max(self.shown, date)
+            self.changed.notify_all()
+
+    def wake(self) -> None:
+        with self.changed:
+            self.changed.notify_all()
+
+    def before_sending(self, date: str) -> None:
+        with self.changed:
+            if not date or date <= self.sent:
+                return
+            previous = self.sent
+            self.changed.wait_for(lambda: self.stop_event.is_set() or self.shown >= previous, self.TIMEOUT_SECONDS)
+            self.sent = date
+
+
 class GuiThreadingHTTPServer(ThreadingHTTPServer):
     # The page asks for ~60 files (stylesheets, scripts, logos) at once. The standard-library default
     # waiting line of 5 connections overflows on a busy Mac, and the browser then gets "connection reset"
@@ -166,6 +197,15 @@ class GuiThreadingHTTPServer(ThreadingHTTPServer):
     bind_host: str
     simulation_control_lock: threading.Lock
     active_simulation: tuple[str, threading.Event] | None
+    simulation_pace: SimulationPace | None = None
+
+    def simulation_day_shown(self, simulation_id: str, date: str) -> dict[str, str]:
+        with self.simulation_control_lock:
+            active, pace = self.active_simulation, self.simulation_pace
+        if not pace or not active or not secrets.compare_digest(active[0], simulation_id):
+            return {"status": "not_running"}
+        pace.day_shown(date)
+        return {"status": "noted"}
 
     def request_simulation_stop(self, simulation_id: str) -> dict[str, str]:
         with self.simulation_control_lock:
@@ -173,6 +213,8 @@ class GuiThreadingHTTPServer(ThreadingHTTPServer):
             if not active or not secrets.compare_digest(active[0], simulation_id):
                 return {"status": "not_running"}
             active[1].set()
+            if self.simulation_pace:
+                self.simulation_pace.wake()
             return {"status": "stop_requested"}
 
     def server_bind(self) -> None:
@@ -418,7 +460,13 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                     raise AppActionError("Only simulation advancement supports progress streaming.")
                 if self.app_public_multiplayer_only:
                     raise MultiplayerAuthorizationError("Local simulation is unavailable on this server.")
-                self.stream_simulation(action_payload, payload.get("simulation_id"), action)
+                self.stream_simulation(action_payload, payload.get("simulation_id"), action, paced=payload.get("paced") is True)
+                return
+            if parsed.path == "/api/action" and action == "simulation_day_shown":
+                if self.app_public_multiplayer_only:
+                    raise MultiplayerAuthorizationError("Local simulation is unavailable on this server.")
+                self.write_json({"ok": True, "result": self.server.simulation_day_shown(
+                    str(action_payload.get("simulation_id") or "")[:128], str(action_payload.get("date") or "")[:10])})
                 return
             if parsed.path == "/api/action" and action == "cancel_simulation":
                 if self.app_public_multiplayer_only:
@@ -474,7 +522,8 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                 error["current_revision"] = exc.current_revision
             self.write_json(error, status=status)
 
-    def stream_simulation(self, payload: dict[str, Any], simulation_id: Any, action: str = "advance_save") -> None:
+    def stream_simulation(self, payload: dict[str, Any], simulation_id: Any, action: str = "advance_save",
+                          *, paced: bool = False) -> None:
         simulation_id = str(simulation_id or "")
         if not simulation_id or len(simulation_id) > 128:
             self.write_json({"ok": False, "error": "A valid simulation id is required.", "error_type": "AppActionError"}, status=400)
@@ -485,6 +534,7 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                 self.write_json({"ok": False, "error": "A simulation is already running.", "error_type": "AppActionError"}, status=409)
                 return
             self.server.active_simulation = (simulation_id, stop_event)
+            pace = self.server.simulation_pace = SimulationPace(stop_event) if paced else None
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
@@ -505,9 +555,14 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
             except (OSError, TimeoutError):
                 connected = False
 
+        def progress(event):
+            if pace and connected:
+                pace.before_sending(str(event.get("date") or ""))
+            send({"type":"progress", "event":event})
+
         send({"type":"progress", "event":{"kind":"start"}})
         try:
-            with progress_listener(lambda event:send({"type":"progress", "event":event}), stop_event=stop_event):
+            with progress_listener(progress, stop_event=stop_event):
                 result = dispatch_app_action(action, payload, root=self.app_root,
                                              save_dir=self.app_save_dir, canonical=self.app_canonical)
             send({"type":"result", "result":result})
@@ -518,6 +573,7 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                 active = self.server.active_simulation
                 if active and active[0] == simulation_id:
                     self.server.active_simulation = None
+                    self.server.simulation_pace = None
 
     def read_payload(self) -> tuple[dict[str, Any], int]:
         if (len(self.headers.get_all("Content-Type", [])) != 1

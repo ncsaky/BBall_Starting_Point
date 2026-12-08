@@ -658,7 +658,7 @@ async function action(name, payload = {}, options = {}) {
       method: "POST",
       mode: "same-origin",
       headers: await apiHeaders(name),
-      body: JSON.stringify({ action: name, payload, ...(options.simulationId ? {simulation_id:options.simulationId} : {}) }),
+      body: JSON.stringify({ action: name, payload, ...(options.simulationId ? {simulation_id:options.simulationId} : {}), ...(options.paced ? {paced:true} : {}) }),
     });
     if (options.progress) {
       const result = await GameSimulation.readStream(response, options.progress);

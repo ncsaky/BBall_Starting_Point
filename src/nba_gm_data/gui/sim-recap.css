@@ -150,7 +150,7 @@
 .sim-notices { position: fixed; top: 76px; right: 20px; z-index: 21000; display: grid; gap: var(--gm-space-3); width: min(360px, calc(100vw - 32px)); max-height: calc(100vh - 180px); overflow: auto; }
 .sim-notices[hidden], body.season-slideshow-open .sim-notices { display: none; }   /* the recap holds the screen; they wait */
 body:has(#modalRoot:not([hidden]) .modal-shell, .ask-confirm-root, .command-menu:not([hidden])) .sim-notices { display: none; }   /* so does any pop-up */
-html body .sim-notices .sim-notice { position: relative; display: flex; align-items: flex-start; gap: var(--gm-space-3); padding: var(--gm-space-3) var(--gm-space-6) var(--gm-space-3) var(--gm-space-3); background: var(--gm-glass-popup) !important; -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%); border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-card, 16px); box-shadow: 0 14px 34px rgba(0, 0, 0, .4); color: var(--gm-ink); font-size: var(--gm-size-row); animation: sim-notice-in var(--gm-motion-open, .17s) var(--gm-ease, ease) both; }
+html body .sim-notices .sim-notice { position: relative; display: flex; align-items: flex-start; gap: var(--gm-space-3); padding: var(--gm-space-3) 50px var(--gm-space-3) var(--gm-space-3); background: var(--gm-glass-popup) !important; -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%); border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-card, 16px); box-shadow: 0 14px 34px rgba(0, 0, 0, .4); color: var(--gm-ink); font-size: var(--gm-size-row); animation: sim-notice-in var(--gm-motion-open, .17s) var(--gm-ease, ease) both; }
 html body .sim-notices .sim-notice.is-injury { border-color: var(--gm-must) !important; }
 @keyframes sim-notice-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 .sim-notice-art { flex: none; width: 64px; height: 48px; display: flex; align-items: flex-end; justify-content: center; }
@@ -166,7 +166,7 @@ html body .sim-notices .sim-notice-body h4 { margin: 0; color: var(--gm-ink); fo
 html body.unified-terminal-ui .sim-notices button.sim-notice-action { height: 28px; min-height: 28px; padding: 0 14px; background: rgba(255, 255, 255, .18) !important; border: 1px solid rgba(255, 255, 255, .40) !important; border-radius: var(--gm-radius-pill, 999px) !important; color: #fff !important; font-size: var(--gm-size-row); font-weight: var(--gm-weight-bold); box-shadow: none !important; cursor: pointer; }
 html body.unified-terminal-ui .sim-notices button.sim-notice-action:hover:not(:disabled) { background: rgba(255, 255, 255, .28) !important; }
 html body.unified-terminal-ui .sim-notices button.sim-notice-action:disabled { opacity: .7; cursor: default; }
-html body.unified-terminal-ui .sim-notices button.sim-notice-close { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; min-height: 24px; padding: 0; background: rgba(255, 255, 255, .08) !important; border: 1px solid rgba(255, 255, 255, .24) !important; border-radius: 50% !important; color: #fff !important; font-size: 15px; line-height: 1; box-shadow: none !important; cursor: pointer; }
+html body.unified-terminal-ui .sim-notices button.sim-notice-close { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; min-height: 36px; padding: 0; background: rgba(255, 255, 255, .12) !important; border: 1px solid rgba(255, 255, 255, .32) !important; border-radius: 50% !important; color: #fff !important; font-size: 21px; line-height: 1; box-shadow: none !important; cursor: pointer; }
 html body.unified-terminal-ui .sim-notices button.sim-notice-close:hover { background: rgba(255, 255, 255, .22) !important; }
 .sim-notices button:focus-visible { outline: 2px solid var(--gm-focus, #7cc0ff); outline-offset: 2px; }
 html body .sim-notices .sim-notice-more { justify-self: end; margin: 0; padding: var(--gm-space-1) var(--gm-space-3); background: var(--gm-glass-popup); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-pill, 999px); color: var(--gm-ink-2); font-size: var(--gm-size-small); }
@@ -211,6 +211,8 @@ html body .sr-pop .sr-pop-close:hover, html body .sr-pop .sr-pop-close:focus-vis
 .sr-pop-lines { margin: 14px 0 0; padding: 0; list-style: none; display: grid; }
 .sr-pop-line { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; column-gap: 10px; align-items: center; padding: 5px 0; box-shadow: inset 0 -1px var(--gm-line-row); }
 .sr-pop-line:last-child { box-shadow: none; }
+.sr-pop-line.is-game { cursor: pointer; }
+.sr-pop-line.is-game:hover, .sr-pop-line.is-game:focus-visible { background: var(--gm-glass-tile-hover); }
 .sr-pop-line .ss-headshot { width: 34px; height: 34px; overflow: hidden; border-radius: var(--gm-radius-tile); display: grid; place-items: end center; }
 .sr-pop-line .ss-headshot img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
 .sr-pop-line > span { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
@@ -230,7 +232,7 @@ html body .sr-pop .sr-pop-game:hover, html body .sr-pop .sr-pop-game:focus-visib
 .sr-pop-game > strong { font-weight: var(--gm-weight-bold); }
 .sr-pop-game.is-win > strong { color: var(--gm-good); }
 .sr-pop-game.is-loss > strong { color: var(--gm-bad); }
-.sr-pop-trend > i, .sr-pop-injury { font-style: normal; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); white-space: nowrap; }
+.sr-pop-injury { font-style: normal; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); white-space: nowrap; }
 .sr-pop-injury { padding: 3px 8px; border-radius: var(--gm-radius-pill); }
 .sr-pop-injury.is-new { background: color-mix(in srgb, var(--gm-bad) 24%, transparent); color: var(--gm-bad); }
 .sr-pop-injury.is-out { background: var(--gm-glass-tile); color: var(--gm-ink-2); }

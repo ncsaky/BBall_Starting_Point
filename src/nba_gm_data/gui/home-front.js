@@ -211,6 +211,23 @@
         if (entry) entry.steps.push({type: "signed", date: event.date, text: `Signed with ${team(details.team_id || (event.team_ids || [])[0])}`});
       }
     }
+    // Your own trades are always a storyline, whether or not anything led up to them.
+    for (const event of events) {
+      const groups = event.kind === "trade" ? event.activity_groups || [] : [];
+      const got = groups.find((group) => group.team === mine)?.subjects || [];
+      const others = groups.filter((group) => group.team !== mine);
+      const sent = others.flatMap((group) => group.subjects || []);
+      if (!mine || (!got.length && !sent.length) || !(event.team_ids || []).map(team).includes(mine)) continue;
+      const partners = [...new Set((event.team_ids || []).map(team).filter((club) => club && club !== mine))];
+      const words = (subjects) => {
+        const names = subjects.map((subject) => (subject.kind === "pick" ? `a ${subject.season} ${Number(subject.round) === 1 ? "first" : "second"}` : subject.name)).filter(Boolean);
+        return names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] || "nothing";
+      };
+      const star = [...got, ...sent].filter((subject) => subject.kind === "player").sort((a, b) => Number(b.overall || 0) - Number(a.overall || 0))[0];
+      const key = `deal:${event.id || `${event.date}:${partners.join("-")}:${star?.id || ""}`}`;
+      threads.set(key, {key, kind: "deal", deal: true, name: `Trade with ${partners.join(" and ")}`, team: mine, face: star?.headshot_url || "",
+        steps: [{type: "traded", date: event.date, text: `Got ${words(got)} for ${words(sent)}`}]});
+    }
     // 2. Coaches: a firing, then the hire for the same job.
     for (const event of events) {
       const details = event.details || {};
@@ -368,7 +385,7 @@
       entry.family = family[lead.type] || "other";
       // A lone "talks stalled" or "on the market" is routine (the market has its own list on this page); it is a
       // storyline once something else happened to him too.
-      if (top <= weight.market && entry.steps.length < 2 && family[last.type] !== "injury") continue;
+      if (!entry.deal && top <= weight.market && entry.steps.length < 2 && family[last.type] !== "injury") continue;
       // An injury is a storyline when it is long, when he has just come back, or when it is your player.
       if (family[last.type] === "injury" && !entry.mine && !(entry.missed >= 15 || last.type === "returned") && entry.steps.every((step) => family[step.type] === "injury")) continue;
       // More to it when it is long (a streak), costly (an injury) or far off the pace (a coach).

@@ -127,7 +127,6 @@
 
     // Team. (Your players' stats are a view of Home > Players.)
     {id: "development", group: "team", label: "Development", layout: () => ({full: {fits: [1120, 620], roomy: [1500, 900]}, ...row(card("development", {expanded: true, bare: true, fill: true}))})},
-    {id: "staff", group: "team", label: "Staff", layout: () => ({full: {fits: [1120, 560], roomy: [1500, 900]}, ...row(card("staff", {expanded: true, bare: true, fill: true}))})},
     {id: "identity", group: "team", label: "Identity", layout: () => ({full: {fits: [1120, 640], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("identity", {title: "Heat Maps", fill: true, natural: "fit", size: [529, 370]})),
       colOf({basis: 340}, "signals", "morale"))})},
