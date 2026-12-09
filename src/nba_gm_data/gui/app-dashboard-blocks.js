@@ -942,7 +942,7 @@ function openStorylinesModal() {
 // per round, with the same pick icons, marks and hover text as everywhere else.
 async function openDraftPicksModal() {
   const team = userTeam(), save = state.currentSave;
-  state.modal = {kind: "draftPicks", title: "Your draft picks", subtitle: "", body: `<p class="draft-picks-wait">Loading…</p>`, flyFrom: ".pages-draft-picks"};
+  state.modal = {kind: "draftPicks", title: "Your draft picks", subtitle: "", body: `<p class="draft-picks-wait">Loading…</p>`, flyFrom: ".pages-draft-picks, [data-hpros-picks]"};
   renderModal();
   standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, state.modal.flyFrom);
   const modal = state.modal;

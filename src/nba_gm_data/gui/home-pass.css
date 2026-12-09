@@ -387,3 +387,30 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-race .desk-race-pills.aw-pills > button { appearance: none; flex: 0 0 auto !important; display: inline-flex !important; align-items: center; justify-content: center; width: auto !important; min-width: 0 !important; height: 18px !important; min-height: 0 !important; margin: 0 !important; padding: 0 var(--gm-space-2) !important; border: 0 !important; border-radius: var(--gm-radius-pill) !important; background: transparent !important; box-shadow: none !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; cursor: pointer; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-race .desk-race-pills.aw-pills > button:hover { color: var(--gm-ink) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-race .desk-race-pills.aw-pills > button[aria-pressed="true"] { background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; }
+
+/* A heading row centres everything in it on the title's line (user, 2026-12-09: the Secure pill and the General managers
+   button "don't look aligned"). The title keeps its place at the top of the 32px band; the padding makes the centring
+   box the title's own height, so the pill, the caption and the button sit on its middle. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-block > h2 { align-items: center; padding-bottom: 8px; box-sizing: border-box; }
+
+/* Today: the month on top, the rotation and the table under it (user, 2026-12-09). The box score keeps the first column. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today:not(.is-summer) .front-cols:has(.front-box) { grid-template-rows: auto minmax(0, 1fr); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today:not(.is-summer) .front-cols:has(.front-box) > .front-col-cal { grid-column: 2 / 4; grid-row: 1; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today:not(.is-summer) .front-cols:has(.front-box) > .front-col:not(:first-child):not(.front-col-cal) { grid-row: 2; }
+
+/* The prospects column beside the staff (user, 2026-12-09): the staff cell's own grid, so the two columns line up row for
+   row. The sort pills take the place of the payroll line (24px and its margins are the same 33px), the four scouting
+   numbers the place of the contract line. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospects-panel:has(> .hpros) { display: flex !important; flex-direction: column; background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hpros-sorts { flex: 0 0 auto; display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; height: 24px; margin: 4px 0 5px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .hpros-sorts > button { display: inline-flex !important; align-items: center; gap: 3px; height: 24px !important; min-height: 0 !important; padding: 0 var(--gm-space-2) !important; border-radius: var(--gm-radius-pill) !important; border: 1px solid transparent !important; background: transparent !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .hpros-sorts > button:hover { color: var(--gm-ink) !important; background: var(--gm-glass-tile) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .hpros-sorts > button[aria-pressed="true"] { background: var(--gm-glass-button) !important; border-color: var(--gm-line-strong) !important; color: var(--gm-ink) !important; font-weight: var(--gm-weight-bold) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hpros-sorts .season-prospect-sort-arrow { font-size: 7px; font-style: normal; line-height: 1; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hpros .hstaff-face img { filter: saturate(.45) contrast(1.05); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hpros .hstaff-grade > em.is-ours { color: var(--gm-accent); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hpros .hpros-stats { grid-column: 2; display: flex; justify-content: space-between; gap: var(--gm-space-2); min-width: 0; white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hpros .hpros-stats > span { display: inline-flex; align-items: baseline; gap: 3px; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hpros .hpros-stats > span > small { font: inherit; color: var(--gm-ink-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hpros .hpros-stats > span > b { font-weight: var(--gm-weight-bold); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hpros .hpros-stats > span.is-sorted > small { color: var(--gm-ink); font-weight: var(--gm-weight-bold); }

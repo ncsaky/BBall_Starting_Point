@@ -950,7 +950,7 @@
       if ((go || player) && event.target.closest?.("#modalRoot .modal-stories") && go?.dataset.frontGo !== "storylines") { const st = app(); if (st?.modal) st.modal.leaving = true; call("closeModal"); }
       if (go?.dataset.frontGo === "standings") call("openStandingsModal");
       else if (go?.dataset.frontGo === "storylines") call("openStorylinesModal");
-      else if (go?.dataset.frontGo === "office") globalThis.HomeDesk?.jump?.("office");   // the meters: your job is on the Office screen
+      else if (go?.dataset.frontGo === "office") globalThis.HomeDesk?.jump?.("team");   // the meters: your staff is on the Roster screen
       else if (go) globalThis.CardPages?.go?.(go.dataset.frontGo);
     });
     let frame = 0;

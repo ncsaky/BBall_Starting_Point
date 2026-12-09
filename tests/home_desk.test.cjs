@@ -102,7 +102,7 @@ test('the block and the wants are tools: the sidebar opens them, and Recommended
   const {desk} = load();
   assert.equal(typeof desk.openTool, 'function');
   assert.deepEqual({...desk.TOOLS}, {block: 'Trade block', wants: 'Trade wants'});
-  assert.deepEqual({...desk.SCREENS}, {today: 'Today', team: 'Roster', league: 'League', office: 'Office'}, 'Home is four screens');
+  assert.deepEqual({...desk.SCREENS}, {today: 'Today', team: 'Roster', league: 'League'}, 'Home is three screens (the Office joined Roster on 2026-12-09)');
   assert.match(desk.wantsMarkup(), /class="desk-button is-star" data-home-recommend="wants">Recommended</);
   const pages = read('card-pages.js');
   assert.doesNotMatch(pages, /pages-recommend/, 'no Recommended buttons in page headings');

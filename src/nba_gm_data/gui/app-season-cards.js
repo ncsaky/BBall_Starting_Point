@@ -1428,6 +1428,80 @@ function seasonProspectsCard(options = {}) {
     </div>`;
 }
 
+// The draft class on Home's Roster screen, beside the staff (user, 2026-12-09: "make this into the structure of the cells
+// with the starting 5 ... do the top 6, provide different ways to sort by, make it a column next to the staff, keep the
+// Your draft picks button somewhere"). The best six under the sort you chose, each a cell built like a staff cell: his
+// face, name, position, age and school; the rank as the figure with the boards' spread beside it (the staff grades' own
+// symbols: every team, the middle half, the consensus, and your scouts as the dot); and your scouts' four numbers.
+const HOME_PROSPECT_SORTS = Object.freeze([
+  ["rank", "League", "Where the 30 teams' boards put him, best first"],
+  ["yours", "Yours", "Your scouts' own board, best first"],
+  ["now", "Today", "Your scouts' estimate of his overall today"],
+  ["potential", "Peak", "The overall your scouts expect him to reach"],
+  ["ceiling", "Ceiling", "Your scouts' overall for him if he develops very well"],
+  ["floor", "Floor", "Your scouts' overall for him if he develops poorly"],
+]);
+const HOME_PROSPECT_STATS = Object.freeze([["now", "Today"], ["potential", "Peak"], ["ceiling", "Ceiling"], ["floor", "Floor"]]);
+
+function homeProspectsPanel(rows) {
+  const stored = state.dashboardProspectSort || {};
+  const sort = HOME_PROSPECT_SORTS.some(([key]) => key === stored.key) ? stored : {key: "rank", direction: "asc"};
+  const top = sortSeasonProspectRows(rows || [], sort).slice(0, 6);
+  // One rank scale for the six, so one cell's spread reads against another's.
+  const marks = top.flatMap((row) => [row.consensusWorst, row.draftRangeHigh, row.consensusRank, row.rank]).map(Number).filter(Number.isFinite);
+  const maxRank = Math.max(10, Math.ceil(Math.max(1, ...marks) / 5) * 5);
+  const place = (value) => clampNumber((Number(value) - 1) / Math.max(1, maxRank - 1) * 100, 0, 100).toFixed(1);
+  const rank = (value) => (value == null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value));
+  const chips = HOME_PROSPECT_SORTS.map(([key, label, tip]) => {
+    const on = sort.key === key;
+    return `<button type="button" data-season-prospect-sort="${key}" aria-pressed="${on}" title="${escapeAttr(tip)}">${label}${on ? `<i class="season-prospect-sort-arrow" aria-hidden="true">${sort.direction === "desc" ? "▼" : "▲"}</i>` : ""}</button>`;
+  }).join("");
+  const cells = top.map((row) => {
+    const consensus = rank(row.consensusRank), ours = rank(row.rank);
+    const low = rank(row.draftRangeLow), high = rank(row.draftRangeHigh);
+    const best = rank(row.consensusBest) ?? low, worst = rank(row.consensusWorst) ?? high;
+    const shown = sort.key === "yours" ? ours : consensus ?? ours;
+    const move = Number(row.rankChange);
+    const title = [
+      consensus != null ? `League consensus: #${consensus}` : "",
+      low != null && high != null ? `Most teams (the middle half): #${low} to #${high}` : "",
+      best != null && worst != null ? `Every team: #${best} to #${worst}` : "",
+      ours != null ? `Your scouts: #${ours}${Number.isFinite(move) && move ? ` (${move > 0 ? "up" : "down"} ${Math.abs(move)} since last month)` : ""}` : "",
+    ].filter(Boolean).join("\n");
+    const range = `<span class="hstaff-range" role="img" aria-label="${escapeAttr(title.replace(/\n/g, ". "))}" title="${escapeAttr(title)}">`
+      + (best != null && worst != null ? `<i class="hstaff-whisker" style="left:${place(best)}%;width:${(place(worst) - place(best)).toFixed(1)}%"></i>` : "")
+      + (low != null && high != null ? `<i class="hstaff-box" style="left:${place(low)}%;width:${(place(high) - place(low)).toFixed(1)}%"></i>` : "")
+      + (consensus != null ? `<i class="hstaff-median" style="left:${place(consensus)}%"></i>` : "")
+      + (ours != null ? `<b class="hstaff-dot" style="left:${place(ours)}%"></b>` : "") + `</span>`;
+    const stats = HOME_PROSPECT_STATS.map(([key, label]) => {
+      const number = Number(row.scout?.[key]);
+      const known = row.scout?.[key] != null && row.scout?.[key] !== "" && Number.isFinite(number);
+      const ink = known ? ` style="color:${ratingInkColor(Math.max(0, Math.min(100, (number - 60) / 38 * 100)))}"` : "";
+      return `<span${sort.key === key ? ' class="is-sorted"' : ""}><small>${label}</small><b${ink}>${known ? number.toFixed(1) : "—"}</b></span>`;
+    }).join("");
+    const face = String(row?.prospect?.headshot_url || row?.headshot_url || "").trim();
+    const where = [row.position, row.age === "" || row.age == null ? "" : row.age, row.sourceTeam].filter(Boolean).join(" · ");
+    return `<li><button type="button" class="hstaff-cell hpros-cell" data-draft-prospect-card="${escapeAttr(row.id)}" aria-label="Open scouting report for ${escapeAttr(row.name || "prospect")}">
+      <span class="hstaff-photo"><span class="hstaff-face">${face ? `<img src="${escapeAttr(face)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` : ""}</span></span>
+      <span class="hstaff-who"><b class="hstaff-name">${escapeHtml(row.name || "Unknown")}</b><small class="hstaff-job">${escapeHtml(where)}</small></span>
+      <span class="hstaff-grade"><em class="${sort.key === "yours" ? "is-ours" : ""}">${shown == null ? "—" : `#${shown}`}</em>${range}</span>
+      <span class="hpros-stats">${stats}</span></button></li>`;
+  }).join("");
+  // The staff key's own two lines (the symbols, then the colour scale), so the two columns end at the same height and
+  // their cells line up row for row: the colours are the scouts' overall on the game's rating scale (60 to 98).
+  const spot = (number) => (((number - 60) / 38) * 100).toFixed(1);
+  const ramp = [60, 70, 80, 90, 98].map((number) => `${ratingInkColor(Math.max(0, Math.min(100, (number - 60) / 38 * 100)))} ${spot(number)}%`);
+  const tick = (number) => `<span style="left:${spot(number)}%">${number}</span>`;
+  const key = `<div class="hstaff-key" role="group" aria-label="How to read a rank">
+    <div class="hstaff-key-marks"><span><i class="hstaff-key-line"></i>Every team</span><span><i class="hstaff-key-box"></i>Middle half</span><span><i class="hstaff-key-tick"></i>Consensus</span><span><i class="hstaff-key-dot"></i>Your scouts</span></div>
+    <div class="hstaff-key-scale"><span>Overall</span><span class="hstaff-key-ramp" style="background-image:linear-gradient(to right, ${ramp.join(", ")}) !important" aria-hidden="true">${tick(70)}${tick(80)}${tick(90)}</span></div>
+  </div>`;
+  return `<div class="front is-solo hstaff hpros"><section class="front-block">
+    <h2><span>Upcoming Prospects</span><button type="button" class="desk-button hpros-picks" data-hpros-picks>Your draft picks</button></h2>
+    <div class="hpros-sorts" role="group" aria-label="Sort prospects by">${chips}</div>
+    <ol class="hstaff-cells">${cells || `<li class="front-none">Prospect board unavailable.</li>`}</ol>${key}</section></div>`;
+}
+
 function regularSeasonProgressSlot(totalSlots = 26) {
   const currentText = String(state.home?.save?.current_date || "").slice(0, 10);
   const current = new Date(`${currentText || "2026-10-01"}T00:00:00Z`);

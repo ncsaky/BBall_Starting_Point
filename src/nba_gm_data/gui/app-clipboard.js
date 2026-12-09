@@ -249,7 +249,8 @@ function renderProspectBoard(target = els.content, options = {}) {
   const draft = state.data.draft || {};
   const rows = draftBoardRows(draft.draft_board);
   target.classList.toggle("season-prospects-expanded", Boolean(options.clipboard));
-  target.innerHTML = options.clipboard
+  const home = Boolean(options.clipboard && globalThis.CardPages?.enabled?.());
+  target.innerHTML = home ? homeProspectsPanel(rows) : options.clipboard
     ? `<div class="season-prospects-expanded-body">${seasonProspectsCard({rows, expanded:true})}</div>`
     : `<section class="section prospect-preview">${sectionHead("Upcoming Prospects", draft.year || "")}${draftProspectBoard(sortDraftBoardRows(rows, state.draftBoardSort))}</section>`;
   if (options.clipboard) {
@@ -293,6 +294,12 @@ async function setProspectsCardExpanded(expanded, card) {
 
 function wireSeasonProspectSort(root) {
   wireDashboardProspectCards(root);
+  // Home's prospect cells keep the Your draft picks button in their heading.
+  root.querySelectorAll("[data-hpros-picks]").forEach(button => {
+    if (button.dataset.picksWired) return;
+    button.dataset.picksWired = "true";
+    button.addEventListener("click", () => openDraftPicksModal());
+  });
   root.querySelectorAll("[data-season-prospect-sort]").forEach(button => button.addEventListener("click", () => {
     state.dashboardProspectSort = nextSeasonProspectSort(button.dataset.seasonProspectSort);
     const panel = button.closest(".season-prospects-panel");

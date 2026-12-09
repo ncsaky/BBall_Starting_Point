@@ -135,8 +135,8 @@
   // fills the screen, then each Players table (Minutes, Roster, Stats, Contracts, Two-way) at about two thirds of a
   // screen. share: a column's width in screens; the strip is as wide as the columns add up to. Where you leave it is
   // kept through redraws and sims.
-  // Home is four screens (user, 2026-12-08, evening notes: "think hard about the optimal way to organize game
-  // functions"): Today, Roster, League, Office. Each shows things once, at Today's density; what completes an action
+  // Home is three screens (user, 2026-12-08, evening notes: "think hard about the optimal way to organize game
+  // functions"; the fourth, Office, joined Roster on 2026-12-09): Today, Roster, League. Each shows things once, at Today's density; what completes an action
   // (the trade block, the wants, the trade tools) is a tool in the sidebar, not a screen.
   function homeLayout(ctx) {
     const has = (id) => ctx.available(id);
@@ -146,15 +146,15 @@
     const side = (part, ...items) => colOf({share: part}, ...items);
     const columns = [
       screen("today", 1, card("front", {bare: true, fill: true})),
-      // Roster: the depth chart at a page's width, your staff as a column of cells beside it.
-      screen("team", 1.26, rowOf({fill: true},
+      // Roster: the depth chart at a page's width, then two columns of cells beside it: your staff, and the best of the
+      // coming draft class (user, 2026-12-09: "a column next to the staff").
+      screen("team", 1.52, rowOf({fill: true},
         side(1, card("depth", {bare: true, fill: true})),
-        ...(has("home-staff") ? [side(.26, card("home-staff", {bare: true, fill: true}))] : []))),
+        ...(has("home-staff") ? [side(.26, card("home-staff", {bare: true, fill: true}))] : []),
+        ...(has("prospects") ? [side(.26, card("prospects", {bare: true, expanded: true, fill: true}))] : []))),
       // League: the storylines, whose Awards tab holds every award race (home-desk.js; user, 2026-12-09).
       screen("league", .4, card("home-stories", {bare: true, fill: true})),
     ];
-    // Office: the coming draft class.
-    if (has("prospects")) columns.push(screen("office", .85, card("prospects", {expanded: true, fill: true})));
     return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(...columns)};
   }
 

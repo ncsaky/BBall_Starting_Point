@@ -14,6 +14,10 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-job .ex-body { flex: 0 0 auto; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); column-gap: var(--gm-space-5); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-job .ex-left { min-width: 0; display: flex; flex-direction: column; gap: var(--gm-space-3); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-job .ex-body > .ex-moved { contain: size; }
+/* On Home the plan stands over "What moved it" (user, 2026-12-09: "not beside it"): one column, the list four rows tall before it scrolls. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-job .ex-body { grid-template-columns: minmax(0, 1fr); row-gap: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-job .ex-body > .ex-moved { contain: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-job .ex-events { flex: 0 0 auto; max-height: calc(26px * 4); }
 /* Where you stand: a word in the stage's colour beside the heading, and the meter under it. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-stage { align-self: center; padding: 3px var(--gm-space-2); border-radius: var(--gm-radius-pill); background: color-mix(in srgb, var(--gm-good) 22%, transparent); color: var(--gm-good); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); font-style: normal; white-space: nowrap; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-stage.is-review { background: color-mix(in srgb, var(--gm-warn) 22%, transparent); color: var(--gm-warn); }

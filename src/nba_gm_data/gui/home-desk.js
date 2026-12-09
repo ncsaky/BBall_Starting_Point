@@ -19,7 +19,7 @@
   const BLOCK_ROOM = 6;   // players and picks together (set_team_block)
 
   // ---- 1. The sideways page.
-  const SCREENS = {today: "Today", team: "Roster", league: "League", office: "Office"};
+  const SCREENS = {today: "Today", team: "Roster", league: "League"};
   const homePage = () => document.querySelector('[data-pages-page="home"]:not([hidden])');
   const holderOf = () => homePage()?.querySelector(".pages-full-holder.is-strip") || null;
   const columnsOf = (box) => [...(box?.querySelectorAll("[data-home-screen]") || [])].filter((column) => column.querySelector(".pages-slot"));
