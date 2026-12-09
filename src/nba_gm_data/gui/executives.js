@@ -167,7 +167,10 @@
   }
   const head = (stage = "", extra = "") => `<h2><span>Your job</span>${stage}${extra}
       <button type="button" class="desk-button" data-ex-league>General managers</button></h2>`;
-  function jobView() {
+  // On Today only the meter shows; the owner's plan and what moved it sit under "Details" (user, 2026-12-09). It starts
+  // open while the owner's choice of plan is waiting, and then stays as it was left.
+  let detailsPref = null;
+  function jobView(inline = false) {
     if (!job) return `${head()}<p class="rb-none">${asking ? "Asking the owner…" : ""}</p>`;
     if (!job.enabled) return `${head()}<p class="rb-none">Owner and job security is off for this save.</p>`;
     if (job.between_jobs) return `${head(`<em class="ex-stage is-fired">Between jobs</em>`)}<div class="rb-cols">${betweenJobs(job)}</div>`;
@@ -176,9 +179,16 @@
       return `<li><b title="${esc(row.date)}">${esc(shortDate(row.date))}</b><span title="${esc(row.reason)}">${esc(row.reason)}</span><em class="${delta > 0 ? "is-up" : delta < 0 ? "is-down" : ""}">${delta > 0 ? "+" : ""}${delta.toFixed(1)}</em></li>`;
     }).join("");
     const ultimatum = job.ultimatum ? `<p class="ex-ultimatum">Ultimatum: ${esc(job.ultimatum.target)} in ${esc(job.ultimatum.season)}, or the owner makes a change.</p>` : "";
-    return `${head(`<em class="ex-stage is-${esc(job.stage)}">${esc(STAGES[job.stage] || job.stage)}</em>`, job.protected ? `<small>First season, protected</small>` : "")}
-      <div class="ex-body"><div class="ex-left">${meterBar(job)}${ultimatum}${planBlock(job.plan)}</div>
-        <div class="ex-moved"><h3><span>What moved it</span></h3>${events ? `<ul class="ex-events">${events}</ul>` : `<p class="rb-none">Nothing yet.</p>`}</div></div>`;
+    const title = head(`<em class="ex-stage is-${esc(job.stage)}">${esc(STAGES[job.stage] || job.stage)}</em>`, job.protected ? `<small>First season, protected</small>` : "");
+    const moved = `<div class="ex-moved"><h3><span>What moved it</span></h3>${events ? `<ul class="ex-events">${events}</ul>` : `<p class="rb-none">Nothing yet.</p>`}</div>`;
+    if (inline) {
+      const choosing = job.plan && job.plan.chosen_by !== "user" && (!job.plan.choose_by || String(app()?.home?.save?.current_date || "") <= job.plan.choose_by);
+      return `${title}<div class="ex-meter-row">${meterBar(job)}${ultimatum}</div>
+        <details class="ex-details"${(detailsPref ?? Boolean(choosing)) ? " open" : ""}><summary>Details</summary>
+          <div class="ex-body"><div class="ex-left">${planBlock(job.plan)}</div>${moved}</div></details>`;
+    }
+    return `${title}
+      <div class="ex-body"><div class="ex-left">${meterBar(job)}${ultimatum}${planBlock(job.plan)}</div>${moved}</div>`;
   }
 
   // Today draws it above the last game (user, 2026-12-08, night): inline, with no wrapper of a page of its own, and
@@ -190,7 +200,7 @@
     // Today keeps the last answer on screen while a new day's is asked for, so the block does not blink during a sim.
     const waiting = !data || (!inline && dataKey !== key);
     if (inline && !waiting && job && !job.enabled) return "";
-    const body = waiting ? `${head()}<p class="rb-none">${asking ? "Asking the owner…" : ""}</p>` : jobView();
+    const body = waiting ? `${head()}<p class="rb-none">${asking ? "Asking the owner…" : ""}</p>` : jobView(inline);
     return inline ? `<div class="ex ex-inline"><section class="front-block ex-job">${body}</section></div>`
       : `<div class="front is-solo ex"><section class="front-block ex-job">${body}</section></div>`;
   }
@@ -259,6 +269,8 @@
   }
 
   if (typeof document !== "undefined") {
+    // Where the Details box was left stays through the day's redraws (the toggle event does not bubble: capture it).
+    document.addEventListener("toggle", (event) => { if (event.target?.matches?.(".ex-details")) detailsPref = event.target.open; }, true);
     document.addEventListener("click", (event) => {
       const hit = (name) => event.target.closest?.(`.ex [${name}]`);
       if (hit("data-ex-league")) { openLeague(); return; }

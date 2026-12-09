@@ -111,3 +111,17 @@ html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-s
 .ex-standing.is-cool > i { background: #9fb6c8; }
 .ex-standing.is-strained > i { background: var(--gm-warn, #f2c46d); }
 .ex-standing.is-poor > i { background: #e0605a; }
+
+/* Today shows the job-security meter alone; the owner's plan and what moved it sit under a Details button (user, 2026-12-09). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-meter-row { flex: 0 0 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-details { flex: 0 0 auto; min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-details > summary {
+  display: inline-flex; align-items: center; gap: var(--gm-space-2); height: 24px; padding: 0 var(--gm-space-3); border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-pill);
+  background: var(--gm-glass-tile); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); list-style: none; cursor: pointer; user-select: none; transition: background-color var(--gm-motion-quick) var(--gm-ease);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-details > summary::-webkit-details-marker { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-details > summary::after { content: ""; width: 6px; height: 6px; margin: -3px 0 0 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform var(--gm-motion-quick) var(--gm-ease); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-details[open] > summary::after { margin-top: 3px; transform: rotate(-135deg); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-details > summary:hover { background: var(--gm-glass-button); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-details > summary:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 1px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-details[open] > summary { margin-bottom: var(--gm-space-3); }

@@ -1484,7 +1484,7 @@ function renderOffers() {
 }
 
 function tradeOffersList(offers) {
-  return `<div class="trade-offers-list">${globalThis.TradeTalks?.offMarketMarkup?.() || ""}${offers.length ? offers.map((offer, index) => offerCard(offer, index)).join("") : `<div class="trade-offers-empty"><strong>Your desk is clear.</strong><span>No active AI offers to your team.</span></div>`}</div>`;
+  return `<div class="trade-offers-list">${offers.length ? offerViewsBar() : ""}${globalThis.TradeTalks?.offMarketMarkup?.() || ""}${offers.length ? offers.map((offer, index) => offerCard(offer, index)).join("") : `<div class="trade-offers-empty"><strong>Your desk is clear.</strong><span>No active AI offers to your team.</span></div>`}</div>`;
 }
 
 function tradeOffersModalBody(offers) {
@@ -1502,8 +1502,9 @@ async function openTradeOffersModal() {
     title: "AI Trade Offers To You",
     subtitle: "",
     offers,
-    body: tradeOffersModalBody(offers),
+    body: "",
   };
+  state.modal.body = tradeOffersModalBody(offers);   // after the modal is set: the tiles check which pop-up they are in
   renderModal();
 }
 
@@ -1550,6 +1551,7 @@ function returnToPlayerTradeContext(context) {
 
 function wireOfferButtons(root, offers) {
   wireDashboardPlayerCards(root);
+  root.querySelectorAll("[data-offer-view]").forEach(button => button.addEventListener("click", () => chooseOfferView(button.dataset.offerView)));
   wireTradeInsightPagers(root);
   globalThis.TradeTalks?.wire(root, offers);
   root.querySelectorAll("[data-offer-accept]").forEach((button) => {

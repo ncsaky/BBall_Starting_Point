@@ -298,20 +298,20 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hs
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-cells > li { min-height: 0; display: flex; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-cell {
   appearance: none; flex: 1 1 auto; display: grid !important; grid-template-columns: 48px minmax(0, 1fr); grid-template-rows: auto auto auto; column-gap: var(--gm-space-3); row-gap: var(--gm-space-1);
-  align-content: center; width: 100%; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: var(--gm-space-2) var(--gm-space-3) !important;
+  align-content: center; width: 100%; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 10px var(--gm-space-3) 8px !important;
   border: 0 !important; border-radius: var(--gm-radius-tile) !important; background: var(--gm-glass-tile) !important; color: var(--gm-ink) !important; text-align: left; cursor: pointer;
   font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; transition: background-color var(--gm-motion-quick) var(--gm-ease);
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-cell:hover { background: var(--gm-glass-tile-hover) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-cell:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: -2px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-photo { grid-row: 1 / 3; align-self: end; display: block; width: 48px; height: 48px; overflow: hidden; border-radius: var(--gm-radius-tile); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-photo { grid-row: 1 / 3; align-self: end; display: block; width: 48px; height: 44px; overflow: hidden; border-radius: var(--gm-radius-tile); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-face { position: static !important; display: block; width: 100% !important; height: 100% !important; margin: 0 !important; border-radius: 0 !important; overflow: hidden; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-face img { display: block !important; width: 100% !important; height: 100% !important; object-fit: cover; object-position: top center; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-who { align-self: end; display: grid; row-gap: 1px; min-width: 0; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-job { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-grade { grid-column: 1 / -1; display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: var(--gm-space-3); align-items: center; margin-top: var(--gm-space-1); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-grade > em { text-align: center; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); font-style: normal; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-grade { grid-column: 1 / -1; display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: var(--gm-space-3); align-items: center; margin-top: 2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-grade > em { text-align: center; color: color-mix(in srgb, var(--bar-color, var(--gm-ink)) 90%, #fff); font: var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); font-style: normal; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-deal { grid-column: 2; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); white-space: nowrap; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-deal > b { color: var(--gm-ink); font-weight: var(--gm-weight-semibold); }
 /* The grade among the league's people in the job: a thin line to the lowest and highest, a box for the middle half, a tick for the middle one, a dot for him. */
@@ -324,6 +324,19 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hs
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-range.is-plain { height: 5px; align-self: center; overflow: hidden; border-radius: var(--gm-radius-pill); background: rgba(255, 255, 255, .14); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-fill { width: var(--fill, 0%) !important; height: 100%; position: static; background: var(--bar-color, var(--gm-ink-2)) !important; }
 
+/* The key under the staff cells: the four marks of a range, then the colour scale the grades and dots share. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key { flex: 0 0 auto; display: grid; row-gap: var(--gm-space-2); margin-top: var(--gm-space-3); padding-top: var(--gm-space-2); border-top: 1px solid var(--gm-line-row); color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-marks { display: flex; flex-wrap: wrap; column-gap: var(--gm-space-3); row-gap: var(--gm-space-1); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-marks > span { display: inline-flex; align-items: center; gap: var(--gm-space-1); white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key i { display: inline-block; flex: 0 0 auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-line { width: 16px; height: 1px; background: var(--gm-ink-2); opacity: .8; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-box { width: 14px; height: 10px; border: 1px solid color-mix(in srgb, var(--gm-accent) 70%, transparent); border-radius: 2px; background: color-mix(in srgb, var(--gm-accent) 32%, transparent); box-sizing: border-box; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-tick { width: 2px; height: 12px; background: var(--gm-ink); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--gm-ink); background: var(--gm-warn); box-sizing: border-box; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-scale { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-ramp { position: relative; display: block; height: 10px; margin-bottom: 12px; border-radius: var(--gm-radius-pill); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-ramp > span { position: absolute; top: 12px; transform: translateX(-50%); font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); }
+
 /* The coming draft class, on Home: headed like the blocks beside it, the best ten of the board in rows at Today's
    density, with all four outlook numbers (today, expected peak, ceiling, floor; user, 2026-12-08, night). */
 html[data-layout="pages"] .pages-full-holder.is-strip .pages-stage.is-full .pages-slot[data-pages-slot="prospects"] > .pages-slot-head { justify-content: flex-start; height: 32px; box-sizing: border-box; align-items: flex-start; }
@@ -331,3 +344,46 @@ html[data-layout="pages"] .pages-full-holder.is-strip .pages-stage.is-full .page
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .pages-slot[data-pages-slot="prospects"] .pages-draft-picks { top: 0; transform: none; height: 24px !important; background: var(--gm-glass-tile) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .pages-slot[data-pages-slot="prospects"] .pages-draft-picks:hover { background: var(--gm-glass-button) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table { --prospect-row: 32px; }
+
+/* ---------- The Awards tab of Home's storylines (user, 2026-12-09): a line for each award (its name, its leader), and under a
+   drop-down the next three as bullets; the all-league teams hold their five. Names, teams and numbers keep their columns. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-stories.is-awards { min-height: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-head { flex: 0 0 auto; display: flex; align-items: center; gap: var(--gm-space-3); min-height: 34px; padding: var(--gm-space-2) 0; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-lines { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: block; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-lines::-webkit-scrollbar { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-race, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-line { border-bottom: 1px solid var(--gm-line-row); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-race > summary, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-line { display: grid; grid-template-columns: 108px minmax(0, 1fr) 14px; align-items: center; column-gap: var(--gm-space-3); height: 36px; padding: 0 var(--gm-space-2); box-sizing: border-box; list-style: none; cursor: pointer; user-select: none; transition: background-color var(--gm-motion-quick) var(--gm-ease); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-line { cursor: default; grid-template-columns: 108px minmax(0, 1fr); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-race > summary::-webkit-details-marker { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-race > summary:hover { background: var(--gm-glass-tile); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-race > summary:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: -2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-race > summary::after { content: ""; width: 6px; height: 6px; margin: -3px 0 0 2px; border: solid var(--gm-ink-2); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform var(--gm-motion-quick) var(--gm-ease); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-race[open] > summary::after { margin-top: 3px; transform: rotate(-135deg); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-none { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-lead { appearance: none; display: flex !important; align-items: center; gap: var(--gm-space-2); min-width: 0; height: 100% !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--gm-ink) !important; text-align: left; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-lead.is-plain { cursor: inherit; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-lead:not(.is-plain):hover .aw-who { text-decoration: underline; text-underline-offset: 2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-who { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-who > em, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-lead em { margin-left: var(--gm-space-1); color: var(--gm-accent); font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); font-style: normal; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-face { flex: 0 0 auto; align-self: flex-end; display: block; width: 28px; height: 28px; overflow: hidden; border-radius: var(--gm-radius-tile); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-face.is-logo img { object-fit: contain; padding: 2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-team { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-team img { display: block; width: 18px; height: 18px; object-fit: contain; }
+/* The next ones: bulleted, indented under the leader, their numbers in columns of their own. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-list { margin: 0; padding: var(--gm-space-1) 0 var(--gm-space-2) calc(108px + var(--gm-space-3) + var(--gm-space-2) + 28px + var(--gm-space-2)); list-style: disc; color: var(--gm-ink-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-list > li { min-height: 26px; padding-right: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-list > li::marker { font-size: 11px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-row { appearance: none; display: grid !important; grid-template-columns: minmax(0, 1fr) 22px repeat(3, 46px); align-items: center; column-gap: var(--gm-space-2); width: 100% !important; height: 26px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--gm-ink) !important; text-align: left; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full button.aw-row { cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full button.aw-row:hover .aw-who { text-decoration: underline; text-underline-offset: 2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-race.is-team .aw-row { grid-template-columns: minmax(0, 1fr) 22px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-stat { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-stat > b { font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-stat > small { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-list > li.aw-none { list-style: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-pills { margin: var(--gm-space-2) 0 0 calc(108px + var(--gm-space-3) + var(--gm-space-2)); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-race .desk-race-pills.aw-pills > button { appearance: none; flex: 0 0 auto !important; display: inline-flex !important; align-items: center; justify-content: center; width: auto !important; min-width: 0 !important; height: 18px !important; min-height: 0 !important; margin: 0 !important; padding: 0 var(--gm-space-2) !important; border: 0 !important; border-radius: var(--gm-radius-pill) !important; background: transparent !important; box-shadow: none !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-race .desk-race-pills.aw-pills > button:hover { color: var(--gm-ink) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw-race .desk-race-pills.aw-pills > button[aria-pressed="true"] { background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; }

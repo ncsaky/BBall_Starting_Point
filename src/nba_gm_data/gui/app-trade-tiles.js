@@ -273,6 +273,97 @@ function tradeKnownNumber(value) {
   return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
 }
 
+// The offers pop-up's tick boxes (user, 2026-12-09): the lines Home's depth chart can show under a player, under every
+// player in an offer, so he can be read without opening his card. Any number at once, none to keep the tiles compact.
+// Morale is left out: other teams' players keep it to themselves.
+const OFFER_VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["roles", "Roles"], ["contracts", "Contracts"], ["stats", "Stats"], ["outlook", "Outlook"]];
+const offerShownViews = () => OFFER_VIEWS.map(([id]) => id).filter(id => (state.offerViews || ["ratings", "stats"]).includes(id));
+
+function offerViewsBar() {
+  const shown = offerShownViews();
+  return `<div class="trade-offers-views"><span>Show for each player</span><div class="tr-filter" role="group" aria-label="What to show for each player">${OFFER_VIEWS.map(([id, label]) => `<button type="button" data-offer-view="${id}" aria-pressed="${shown.includes(id)}" class="${shown.includes(id) ? "active" : ""}">${label}</button>`).join("")}</div></div>`;
+}
+
+// The projected overalls, asked for once a day for whoever is on screen, then drawn into their lines.
+let offerOutlookWait = null;
+function offerOutlookStore() {
+  const key = `${state.currentSave || ""}|${state.data?.dashboard?.current_date || ""}`;
+  if (state.offerOutlook?.key !== key) state.offerOutlook = {key, players: {}, asked: new Set()};
+  return state.offerOutlook;
+}
+function offerOutlookCell(id) {
+  const store = offerOutlookStore();
+  const ahead = tradeOutlookSummary(store.players[id]);
+  if (ahead) {
+    const rated = value => `<b style="color:${tradeRatingColor(value)}">${Number(value).toFixed(1)}</b>`;
+    return [["Now", ahead.now, "This season"], ["Peak", ahead.peak, ahead.past ? "Peak: this season" : `Peak: age ${ahead.peakAge}`],
+      ["Floor", ahead.low, "Two seasons from now, if things go badly"], ["Ceiling", ahead.high, "Two seasons from now, if things go well"]]
+      .map(([label, value, title]) => `<span class="tr-ro-pair" title="${escapeAttr(title)}"><small>${label}</small>${rated(value)}</span>`).join("");
+  }
+  if (store.players[id]) return `<small>—</small>`;
+  if (!store.asked.has(id)) {
+    store.asked.add(id);
+    (offerOutlookWait ||= new Set()).add(id);
+    setTimeout(() => {
+      const ids = [...(offerOutlookWait || [])];
+      offerOutlookWait = null;
+      if (!ids.length) return;
+      action("team_outlook", {...savePayload(), player_ids: ids}).then(result => ids.forEach(one => { store.players[one] = result.players?.[one] || []; }))
+        .catch(() => ids.forEach(one => { store.players[one] = []; }))
+        .finally(() => ids.forEach(one => document.querySelectorAll(`.tr-tile-readout[data-offer-asset="${CSS.escape(one)}"] [data-offer-show="outlook"] .tr-ro-body`).forEach(body => { body.innerHTML = offerOutlookCell(one); })));
+    }, 0);
+  }
+  return `<small>…</small>`;
+}
+
+function offerReadoutLines(asset) {
+  const one = value => Number.isFinite(Number(value)) ? Number(value).toFixed(1) : "—";
+  const rate = (label, value) => {
+    const number = Number(value);
+    return `<span class="tr-ro-pair"><small>${label}</small>${Number.isFinite(number) && number > 0 ? `<b style="color:${tradeRatingColor(number)}">${number.toFixed(0)}</b>` : "<b>—</b>"}</span>`;
+  };
+  const body = {
+    minutes: () => { const minutes = Number(asset.minutes_projection ?? asset.mpg); return minutes > 0 ? `<b>${minutes.toFixed(0)}</b><small>min a game</small>` : "<small>—</small>"; },
+    ratings: () => rate("OVR", asset.overall ?? asset.ratings?.overall) + rate("OFF", asset.ratings?.offense) + rate("DEF", asset.ratings?.defense),
+    roles: () => [asset.primary_off_role, asset.primary_def_role].filter(Boolean).map(role => { const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[role]) || [role, "unknown"]; return `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`; }).join("") || "<small>—</small>",
+    contracts: () => {
+      const paid = Object.entries(asset.salary_by_year || {}).filter(([, value]) => Number(value) > 0).sort(([a], [b]) => a.localeCompare(b));
+      if (!paid.length) return `<small>${escapeHtml(asset.contract || "No contract")}</small>`;
+      return paid.map(([season, value]) => {
+        const option = typeof contractOptionFor === "function" ? contractOptionFor(asset, season) : null;
+        return `<span class="tr-ro-pair"><small>${escapeHtml(shortSeasonLabel(season))}</small><b>${escapeHtml(money(value))}</b>${option ? `<em class="contract-option-words is-${option.who}-option" title="${escapeAttr(contractOptionMeaning(option, value))}">${option.who === "player" ? "PO" : "TO"}</em>` : ""}</span>`;
+      }).join("");
+    },
+    stats: () => Number(asset.games) > 0
+      ? `<b>${one(asset.points_per_game)}</b><small>pts</small><b>${one(asset.rebounds_per_game)}</b><small>reb</small><b>${one(asset.assists_per_game)}</b><small>ast</small>`
+      : "<small>No games yet</small>",
+    outlook: () => offerOutlookCell(asset.id),
+  };
+  return offerShownViews().map(id => `<span class="tr-ro-line" data-offer-show="${id}"><small class="tr-ro-label">${OFFER_VIEWS.find(([view]) => view === id)[1]}</small><span class="tr-ro-body">${body[id]()}</span></span>`).join("");
+}
+
+// The box under a player's tile in an offer. It is always drawn (empty when nothing is ticked), so a tick can fill it in place.
+function offerReadout(asset) {
+  state.offerAssets ||= new Map();
+  state.offerAssets.set(String(asset.id), asset);
+  return `<span class="tr-tile-readout" data-offer-asset="${escapeAttr(asset.id)}">${offerReadoutLines(asset)}</span>`;
+}
+
+function chooseOfferView(view) {
+  if (!OFFER_VIEWS.some(([id]) => id === view)) return;
+  const shown = offerShownViews();
+  state.offerViews = shown.includes(view) ? shown.filter(id => id !== view) : [...shown, view];
+  document.querySelectorAll("[data-offer-view]").forEach(button => {
+    const on = state.offerViews.includes(button.dataset.offerView);
+    button.setAttribute("aria-pressed", String(on));
+    button.classList.toggle("active", on);
+  });
+  document.querySelectorAll(".tr-tile-readout[data-offer-asset]").forEach(box => {
+    const asset = state.offerAssets?.get(box.dataset.offerAsset);
+    if (asset) box.innerHTML = offerReadoutLines(asset);
+  });
+}
+
 function tradeInsightPager(labels, page, key) {
   return `<nav class="trade-insight-pager" aria-label="Trade detail pages"><strong>${escapeHtml(labels[page])}</strong><span>${page + 1} / ${labels.length}</span><button type="button" class="ui-command trade-icon-button" data-trade-insight-step="-1" data-trade-insight-key="${escapeAttr(key)}" data-trade-insight-count="${labels.length}" aria-label="Previous trade detail page" title="Previous page" ${page === 0 ? "disabled" : ""}>&larr;</button><button type="button" class="ui-command trade-icon-button" data-trade-insight-step="1" data-trade-insight-key="${escapeAttr(key)}" data-trade-insight-count="${labels.length}" aria-label="Next trade detail page" title="Next page" ${page === labels.length - 1 ? "disabled" : ""}>&rarr;</button></nav>`;
 }
@@ -643,7 +734,7 @@ function tradeDealTile(asset, {removeSide = "", routeFrom = "", fresh = false, c
   const contract = Object.keys(asset.salary_by_year || {}).length || asset.contract_terms?.length || asset.contract ? tradeAssetContract(asset) : "—";
   void roles;
   const roleField = `<span class="tr-tile-roles">${[asset.primary_off_role, asset.primary_def_role].filter(Boolean).map(role => { const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[role]) || [role, "unknown"]; return `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`; }).join("") || "—"}</span>`;
-  return `<li class="tr-tile${fresh ? " is-new" : ""}"><span class="tr-tile-face">${playerHeadshotMarkup(asset, "trade-player-headshot") || ""}</span><span class="tr-tile-main"><span class="tr-tile-top"><button type="button" class="trade-player-link tr-tile-name" data-dashboard-player-card="${escapeAttr(id)}">${playerNameWithInjuryMarkup(asset, name)}</button>${sub ? `<span class="tr-tile-meta">${sub}</span>` : ""}</span></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}${roleField}${valueCell}<span class="tr-tile-ovr" title="Overall rating">${overall === null ? "—" : `<b style="color:${tradeRatingColor(overall)}">${overall.toFixed(0)}</b>`}</span><span class="tr-tile-contract">${contract}</span>${remove}</li>`;
+  return `<li class="tr-tile${fresh ? " is-new" : ""}"><span class="tr-tile-face">${playerHeadshotMarkup(asset, "trade-player-headshot") || ""}</span><span class="tr-tile-main"><span class="tr-tile-top"><button type="button" class="trade-player-link tr-tile-name" data-dashboard-player-card="${escapeAttr(id)}">${playerNameWithInjuryMarkup(asset, name)}</button>${sub ? `<span class="tr-tile-meta">${sub}</span>` : ""}</span></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}${roleField}${valueCell}<span class="tr-tile-ovr" title="Overall rating">${overall === null ? "—" : `<b style="color:${tradeRatingColor(overall)}">${overall.toFixed(0)}</b>`}</span><span class="tr-tile-contract">${contract}</span>${remove}${state.modal?.kind === "tradeOffers" ? offerReadout(asset) : ""}</li>`;
 }
 
 function incomingOfferAsset(asset) {

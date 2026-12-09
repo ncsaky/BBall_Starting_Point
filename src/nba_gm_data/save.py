@@ -2598,9 +2598,16 @@ def simulation_rotation_progress(active: dict[str, Any], save: dict[str, Any], *
         locked_ids = set()
     current_date = save.get("state", {}).get("current_date")
     team_days = remaining_injury_schedule(root, active, save, team_id) if root is not None else None
+    # The season line each player shows on Home, kept moving as the days go by (user, 2026-12-09).
+    in_postseason = save.get("state", {}).get("phase") in {"play_in", "playoffs"}
+    season_stats = save.get("playoff_player_stats", {}) if in_postseason else save.get("player_season_stats", {})
     return [
         {
             "id": player["id"],
+            "games": int((season_stats.get(player["id"]) or {}).get("games") or 0),
+            "points_per_game": per_game_stat(season_stats.get(player["id"], {}), "points"),
+            "rebounds_per_game": per_game_stat(season_stats.get(player["id"], {}), "rebounds"),
+            "assists_per_game": per_game_stat(season_stats.get(player["id"], {}), "assists"),
             "minutes_projection": float(projection.get(player["id"], display_minutes_projection(player))),
             "rotation_target_minutes": (
                 0.0 if player_unavailable_for_rotation(health_by_player.get(player["id"]))

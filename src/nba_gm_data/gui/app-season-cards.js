@@ -1747,14 +1747,27 @@ function homeStaffPanel(dash) {
     return `<li><button type="button" class="hstaff-cell" data-dashboard-staff-card="${escapeAttr(staffIdentity(row))}" aria-label="Open coach card for ${escapeAttr(name)}">
       <span class="hstaff-photo">${staffPortraitMarkup(row, portraits.get(staffIdentity(row)), "hstaff-face")}</span>
       <span class="hstaff-who"><b class="hstaff-name">${escapeHtml(name)}</b><small class="hstaff-job">${escapeHtml(role)}</small></span>
-      <span class="hstaff-grade"><em>${grade.toFixed(0)}</em>${range}</span>
+      <span class="hstaff-grade"><em style="${performanceBarStyle(grade)}">${grade.toFixed(0)}</em>${range}</span>
       <span class="hstaff-deal"><b>${salary ? escapeHtml(money(salary)) : "—"}</b>${years ? ` · ${escapeHtml(years)} year${String(years) === "1" ? "" : "s"}` : ""}</span></button></li>`;
   }).join("");
   const pay = payroll.max > 0 ? `<b>${escapeHtml(money(payroll.used))}</b> of ${escapeHtml(money(payroll.max))}` : `<b>${escapeHtml(money(payroll.used))}</b>`;
   return `<section class="season-command-panel season-home-staff-panel"><div class="front is-solo hstaff"><section class="front-block">
     <h2><span>Staff</span><button type="button" class="desk-button hstaff-go" data-hstaff-go>Hire and fire</button></h2>
     <p class="hstaff-pay">Payroll ${pay}</p>
-    <ol class="hstaff-cells">${body || `<li class="front-none">No staff loaded.</li>`}</ol></section></div></section>`;
+    <ol class="hstaff-cells">${body || `<li class="front-none">No staff loaded.</li>`}</ol>${staffKeyMarkup()}</section></div></section>`;
+}
+
+// What the symbols and colours on a staff cell mean (user, 2026-12-09). The colour is the grade's: the number and the dot
+// share it, and the ramp shows the same scale.
+function staffKeyMarkup() {
+  const from = 30, to = 100;
+  const ramp = [];
+  for (let grade = from; grade <= to; grade += 10) ramp.push(`${performanceBarColor(grade)} ${(((grade - from) / (to - from)) * 100).toFixed(0)}%`);
+  const tick = (grade) => `<span style="left:${(((grade - from) / (to - from)) * 100).toFixed(1)}%">${grade}</span>`;
+  return `<div class="hstaff-key" role="group" aria-label="How to read a grade">
+    <div class="hstaff-key-marks"><span><i class="hstaff-key-line"></i>Whole league</span><span><i class="hstaff-key-box"></i>Middle half</span><span><i class="hstaff-key-tick"></i>Middle one</span><span><i class="hstaff-key-dot"></i>Him</span></div>
+    <div class="hstaff-key-scale"><span>Grade</span><span class="hstaff-key-ramp" style="background-image:linear-gradient(to right, ${ramp.join(", ")}) !important" aria-hidden="true">${tick(40)}${tick(60)}${tick(80)}</span></div>
+  </div>`;
 }
 
 // Home's sideways page shows your team as a depth chart (home-depth.js; user, 2026-12-07). The two-way players in it

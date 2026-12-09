@@ -7142,6 +7142,13 @@ def enhance_trade_candidate(
                         "option_by_year": player_option_table(canonical, player),
                         "salary_millions": round(salary / 1_000_000, 2) if salary is not None else None,
                         "trade_value": round(market_trade_target_value(player, valuation), 1),
+                        # What the offers pop-up's tick boxes show under a player: his roles and this season's line.
+                        "primary_off_role": player.get("primary_off_role"), "primary_def_role": player.get("primary_def_role"),
+                        "minutes_projection": display_minutes_projection(player),
+                        "games": int((save.get("player_season_stats", {}).get(asset_id) or {}).get("games") or 0),
+                        "points_per_game": per_game_stat(save.get("player_season_stats", {}).get(asset_id, {}), "points"),
+                        "rebounds_per_game": per_game_stat(save.get("player_season_stats", {}).get(asset_id, {}), "rebounds"),
+                        "assists_per_game": per_game_stat(save.get("player_season_stats", {}).get(asset_id, {}), "assists"),
                     }
                     context["player_evidence"][asset_id] = evidence
                 # Returned offers must never share mutable evidence with the cache.

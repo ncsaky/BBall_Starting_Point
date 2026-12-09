@@ -442,6 +442,8 @@
     // there even when there is nothing to tell yet (user, 2026-12-07).
     const list = all.filter((entry) => inFilter(entry, homeStories.filter)).slice(0, Math.max(1, Math.ceil(all.length / 2)));
     const chips = `<div class="front-story-filters" role="group" aria-label="Kind of storyline">${FAMILIES.map(([id, label]) => `<button type="button" data-front-filter="${id}" aria-pressed="${id === homeStories.filter}">${label}</button>`).join("")}</div>`;
+    // The Awards tab is the award races: a line for each with its leader (home-desk.js).
+    if (homeStories.filter === "award" && globalThis.HomeDesk?.awardLinesMarkup) return `<section class="front-block front-stories is-awards"><h2><button type="button" data-front-go="storylines">Storylines</button></h2>${chips}${globalThis.HomeDesk.awardLinesMarkup()}</section>`;
     if (!list.length) return `<section class="front-block front-stories"><h2><button type="button" data-front-go="storylines">Storylines</button></h2>${chips}
       <p class="front-none">${all.length ? "Nothing of this kind right now." : "Nothing yet. Storylines start once the season gets going."}</p></section>`;
     return `<section class="front-block front-stories"><h2><button type="button" data-front-go="storylines">Storylines</button></h2>${chips}
@@ -823,7 +825,7 @@
       if (mini) call("wireRotationMinuteInputs", mini);
     }
     const side = document.querySelector(".season-home-stories-panel");
-    if (side) side.innerHTML = storiesPanel();
+    if (side) { side.innerHTML = storiesPanel(); call("wireDashboardPlayerCards", side); }
   }
 
   // The market is its own request: ask once a game day, when the front page is on screen, and fill its list in.
@@ -910,7 +912,11 @@
       if (homeFilter) {
         homeStories.filter = homeFilter.dataset.frontFilter;
         const st = app(), section = homeFilter.closest(".front-stories");
-        if (st?.home?.save && section) section.outerHTML = stories(st, abbrevOf(st.home.save.user_team?.abbrev || call("userTeam") || ""));
+        if (st?.home?.save && section) {
+          const panel = section.parentElement;
+          section.outerHTML = stories(st, abbrevOf(st.home.save.user_team?.abbrev || call("userTeam") || ""));
+          call("wireDashboardPlayerCards", panel);   // the Awards tab's names open their cards
+        }
         return;
       }
       const filter = hit("data-story-filter");

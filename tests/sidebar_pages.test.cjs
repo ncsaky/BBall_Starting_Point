@@ -309,14 +309,14 @@ test('Home in season: Today is the front page; your players are on the depth cha
   const layout = pages.PAGES.find((page) => page.id === 'home').layout({available: () => true});
   assert.ok(layout.full, 'laid out at real sizes, not scaled as one picture');
   // Home scrolls sideways, one screen at a time (2026-12-08, evening): Today, Roster (the depth chart), League
-  // (storylines beside every award race) and Office (the draft class beside your job and your staff). The trade
+  // (the storylines, whose Awards tab holds every award race) and Office (the draft class beside your job and your staff). The trade
   // block and the wants are tools in the sidebar, not a screen.
   assert.ok(layout.full.strip, 'Home is a sideways strip');
-  assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'depth', 'home-staff', 'home-stories', 'home-awards', 'prospects']);
+  assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'depth', 'home-staff', 'home-stories', 'prospects']);
   assert.deepEqual(Array.from(layout.items, (column) => column.screen), ['today', 'team', 'league', 'office'], 'each screen is one column of the strip, named for the jump');
-  assert.deepEqual(Array.from(layout.items, (column) => column.share), [1, 1.26, 1, .85], 'Roster is a page and a quarter (the staff beside the chart), Office a little under a page; Home does not snap to them');
+  assert.deepEqual(Array.from(layout.items, (column) => column.share), [1, 1.26, .4, .85], 'Roster is a page and a quarter (the staff beside the chart), League the storylines alone, Office a little under a page; Home does not snap to them');
   const bare = pages.PAGES.find((page) => page.id === 'home').layout({available: () => false});
-  assert.deepEqual(cardsOf(bare).map((card) => card.id), ['front', 'depth', 'home-stories', 'home-awards']);
+  assert.deepEqual(cardsOf(bare).map((card) => card.id), ['front', 'depth', 'home-stories']);
   assert.deepEqual(Array.from(bare.items, (column) => column.screen), ['today', 'team', 'league']);
   for (const id of ['team-block', 'team-wants', 'league-block', 'award-mvp']) assert.ok(pages.PAGE_CARD_IDS.has(id), `${id} waits out of sight`);
   assert.match(read('card-board.js'), /\["front", "\.season-front-panel", "Today"\]/);

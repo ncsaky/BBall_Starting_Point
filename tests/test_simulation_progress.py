@@ -140,6 +140,23 @@ class SimulationProgressTests(unittest.TestCase):
         self.assertEqual(active,before_active)
         self.assertEqual(saved,before_saved)
 
+    def test_rotation_snapshot_carries_the_season_line_so_home_stats_move_with_the_days(self):
+        # The depth chart's "14.2 pts 2.5 reb 2.7 ast" has to move while days are simmed (user, 2026-12-09).
+        active = {'players':[{'id':'player_1','team_id':'team_A','name':'One','minutes_projection':24},
+                             {'id':'player_2','team_id':'team_A','name':'Two','minutes_projection':10}]}
+        saved = {
+            'meta':{'user_team_id':'team_A'},
+            'state':{'current_date':'2027-01-02','phase':'regular_season'},
+            'player_season_stats':{'player_1':{'games':4,'points':58,'rebounds':10,'assists':11}},
+            'playoff_player_stats':{'player_1':{'games':1,'points':40,'rebounds':3,'assists':2}},
+        }
+        rows = {row['id']: row for row in simulation_rotation_progress(active, saved)}
+        self.assertEqual((rows['player_1']['games'], rows['player_1']['points_per_game'], rows['player_1']['rebounds_per_game'], rows['player_1']['assists_per_game']),
+                         (4, 14.5, 2.5, 2.8))
+        self.assertEqual((rows['player_2']['games'], rows['player_2']['points_per_game']), (0, 0.0), 'no games yet is a zero line')
+        saved['state']['phase'] = 'playoffs'
+        self.assertEqual(simulation_rotation_progress(active, saved)[0]['points_per_game'], 40.0, 'the postseason shows the playoff line, as the dashboard does')
+
 
 if __name__ == '__main__':
     unittest.main()

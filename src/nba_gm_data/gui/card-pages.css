@@ -146,6 +146,11 @@ html[data-layout="pages"] .pages-sheet {
   position: relative;
   isolation: isolate;
 }
+/* The three rows keep their places when the title row is hidden (Home): without this the page fell into the second, auto-sized
+   row and stopped short of the card's bottom, leaving a blank band under the screens (user, 2026-12-09). */
+html[data-layout="pages"] .pages-sheet > .pages-year { grid-row: 1; }
+html[data-layout="pages"] .pages-sheet > .pages-head { grid-row: 2; }
+html[data-layout="pages"] .pages-sheet > .pages-viewport { grid-row: 3; }
 /* The frost is drawn by a layer behind the sheet: a backdrop filter on the sheet itself would turn it into the frame for
    every fixed-position menu inside it (the sim menu opened off screen). */
 html[data-layout="pages"] .pages-sheet::before {

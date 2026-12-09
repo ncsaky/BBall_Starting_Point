@@ -803,6 +803,10 @@ function updateRotationDuringSimulation(rotation) {
       row.minutes_projection = update.minutes_projection;
       row.rotation_target_minutes = update.rotation_target_minutes;
       row.rotation_user_set = update.rotation_user_set;
+      // The season line (points, rebounds, assists) moves with every day simmed.
+      for (const key of ["games", "points_per_game", "rebounds_per_game", "assists_per_game"]) {
+        if (update[key] !== undefined && update[key] !== null) row[key] = update[key];
+      }
     }
   }
   const table = document.querySelector('[data-board-window="minutes"] .season-minutes-table');

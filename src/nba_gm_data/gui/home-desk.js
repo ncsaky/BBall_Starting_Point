@@ -456,10 +456,84 @@
   }
   function refreshAwards() {
     const panel = document.querySelector(".season-home-awards-panel");
-    if (!panel) return;
-    panel.innerHTML = awardsMarkup();
-    if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(panel);
+    if (panel) {
+      panel.innerHTML = awardsMarkup();
+      if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(panel);
+    }
+    // The Awards tab of Home's storylines shows the same races.
+    const side = document.querySelector(".season-home-stories-panel");
+    if (side && globalThis.HomeFront?.storiesPanel) {
+      side.innerHTML = globalThis.HomeFront.storiesPanel();
+      if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(side);
+    }
   }
+
+  // ---- The Awards tab of Home's storylines (user, 2026-12-09): one line for each award with its leader, and under a
+  // drop-down the next three (the five of a team for the All-NBA, All-Defense and All-Rookie), bulleted. The numbers
+  // are the same server rows the League screen's tables used; nothing is worked out here.
+  const NEXT = 3;
+  const openAwards = () => (state.homeAwardOpen ||= new Set());
+  const statWords = {points: "pts", rebounds: "reb", assists: "ast", steals: "stl", blocks: "blk", defense: "DEF"};
+  const statText = (row, stats) => stats.map(([key, , rating]) => {
+    const number = Number(row.stats?.[key]);
+    return Number.isFinite(number) ? `<span class="aw-stat"${rating ? ` style="color:${ink(number)}"` : ""}><b>${number.toFixed(rating ? 0 : 1)}</b><small>${esc(statWords[key] || key)}</small></span>` : `<span class="aw-stat"><b>—</b></span>`;
+  }).join("");
+  const awardFace = (row) => {
+    const src = row.headshot_url || (typeof teamLogoSrc === "function" ? teamLogoSrc(row.team_abbrev || "") : "");
+    return `<span class="aw-face${row.headshot_url ? "" : " is-logo"}" aria-hidden="true">${src ? `<img src="${attr(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ""}</span>`;
+  };
+  const awardTeam = (row) => {
+    const src = typeof teamLogoSrc === "function" ? teamLogoSrc(row.team_abbrev || "") : "";
+    return `<span class="aw-team" title="${attr(row.team_abbrev || "")}">${src ? `<img src="${attr(src)}" alt="${attr(row.team_abbrev || "")}" loading="lazy" decoding="async">` : esc(row.team_abbrev || "")}</span>`;
+  };
+  const awardOpen = (code) => openAwards().has(code) ? " open" : "";
+  // A player's race: the leader on the line, the next three as bullets.
+  function awardPlayerLine([code, short, long, stats], rows) {
+    const list = rows || [];
+    if (!list.length) return `<div class="aw-line is-empty" data-award="${attr(code)}"><span class="aw-name" title="${attr(long)}">${esc(short)}</span><span class="aw-none">${leaders() ? "Starts with the season's first games" : "Loading…"}</span></div>`;
+    const [first, ...rest] = list;
+    const bullets = rest.slice(0, NEXT).map((row) => `<li><button type="button" class="aw-row" data-dashboard-player-card="${attr(row.player_id)}" title="${attr(`${raceName(row)}, ${row.team_abbrev || ""}`)}"><span class="aw-who">${esc(raceName(row))}</span>${awardTeam(row)}${statText(row, stats)}</button></li>`).join("");
+    return `<details class="aw-race" data-award="${attr(code)}"${awardOpen(code)}>
+      <summary><span class="aw-name" title="${attr(long)}">${esc(short)}</span><button type="button" class="aw-lead" data-dashboard-player-card="${attr(first.player_id)}" title="${attr(`${raceName(first)}, ${first.team_abbrev || ""}`)}">${awardFace(first)}<span class="aw-who">${esc(raceName(first))}</span>${awardTeam(first)}</button></summary>
+      <ul class="aw-list">${bullets || `<li class="aw-none">Nobody else yet</li>`}</ul></details>`;
+  }
+  // Coach and Executive of the Year: the leader's record on the line; the next ones with theirs.
+  function awardStaffLine([code, short, long], rows) {
+    const list = rows || [];
+    if (!list.length) return `<div class="aw-line is-empty" data-award="${attr(code)}"><span class="aw-name" title="${attr(long)}">${esc(short)}</span><span class="aw-none">${leaders() ? "Starts with the season's first games" : "Loading…"}</span></div>`;
+    const record = (row) => { const stats = row.stats || {}; return stats.wins != null && stats.losses != null ? `${Number(stats.wins).toFixed(0)}–${Number(stats.losses).toFixed(0)}` : "—"; };
+    const [first, ...rest] = list;
+    const bullets = rest.slice(0, NEXT).map((row) => `<li><span class="aw-row${row.is_user ? " is-mine" : ""}"><span class="aw-who">${esc(raceName(row))}${row.is_user ? ` <em>You</em>` : ""}</span>${awardTeam(row)}<span class="aw-stat"><b>${esc(record(row))}</b></span></span></li>`).join("");
+    return `<details class="aw-race" data-award="${attr(code)}"${awardOpen(code)}>
+      <summary><span class="aw-name" title="${attr(long)}">${esc(short)}</span><span class="aw-lead is-plain${first.is_user ? " is-mine" : ""}">${awardFace(first)}<span class="aw-who">${esc(raceName(first))}${first.is_user ? ` <em>You</em>` : ""}</span>${awardTeam(first)}</span></summary>
+      <ul class="aw-list">${bullets || `<li class="aw-none">Nobody else yet</li>`}</ul></details>`;
+  }
+  // An all-league team: five bullets, with the 1st, 2nd and 3rd teams to pick between.
+  function awardTeamLine([code, label], teams) {
+    const list = teams || [];
+    if (!list.length) return `<div class="aw-line is-empty" data-award="${attr(code)}"><span class="aw-name">${esc(label)}</span><span class="aw-none">${leaders() ? "Starts with the season's first games" : "Loading…"}</span></div>`;
+    const count = Math.max(1, list.length);
+    const picked = Math.min(Number(state.homeAwardTeam?.[code]) || 0, count - 1);
+    const pills = count > 1 ? `<span class="desk-race-pills aw-pills" role="group" aria-label="${attr(label)} team">${Array.from({length: count}, (_, index) => `<button type="button" data-desk-team="${attr(code)}:${index}" aria-pressed="${index === picked}">${ORDINALS[index] || index + 1}</button>`).join("")}</span>` : "";
+    const bullets = (list[picked] || []).map((row) => `<li><button type="button" class="aw-row" data-dashboard-player-card="${attr(row.player_id)}" title="${attr(`${raceName(row)}, ${row.team_abbrev || ""}`)}"><span class="aw-who">${esc(raceName(row))}</span>${awardTeam(row)}</button></li>`).join("");
+    return `<details class="aw-race is-team" data-award="${attr(code)}"${awardOpen(code)}>
+      <summary><span class="aw-name">${esc(label)}</span><span class="aw-lead is-plain"><span class="aw-who">${ORDINALS[picked] || picked + 1} team</span></span></summary>
+      ${pills}<ul class="aw-list">${bullets || `<li class="aw-none">Nobody yet</li>`}</ul></details>`;
+  }
+  function awardLinesMarkup() {
+    const data = leaders() || {}, races = data.award_races || {}, teams = data.award_teams || {};
+    const listed = RACES.filter(([code]) => ["MVP", "DPOY", "ROTY"].includes(code) || Array.isArray(races[code]));
+    const staff = STAFF_RACES.filter(([code]) => Array.isArray(races[code]));
+    const teamList = TEAMS.filter(([code]) => Array.isArray(teams[code]));
+    return `<div class="aw-head"><span>If the votes were counted today</span><button type="button" class="desk-button" data-pages-leaders>League leaders</button></div>
+      <div class="aw-lines">${listed.map((race) => awardPlayerLine(race, races[race[0]])).join("")}${staff.map((race) => awardStaffLine(race, races[race[0]])).join("")}${teamList.map((team) => awardTeamLine(team, teams[team[0]])).join("")}</div>`;
+  }
+  // Where each drop-down was left stays through redraws (the toggle event does not bubble: capture it).
+  document.addEventListener("toggle", (event) => {
+    const box = event.target;
+    if (!(box instanceof Element) || !box.matches(".aw-race")) return;
+    if (box.open) openAwards().add(box.dataset.award); else openAwards().delete(box.dataset.award);
+  }, true);
 
   // ---- Clicks (one listener for the picker, the assets list and the Recommended buttons).
   document.addEventListener("click", (event) => {
@@ -493,5 +567,5 @@
     }
   });
 
-  globalThis.HomeDesk = Object.freeze({jump, step, sync, mark, openTool, assetsMarkup, wantsMarkup, refreshAssets, openRecommended, blockBody, wantsBody, awardsMarkup, refreshAwards, SCREENS, TOOLS});
+  globalThis.HomeDesk = Object.freeze({jump, step, sync, mark, openTool, assetsMarkup, wantsMarkup, refreshAssets, openRecommended, blockBody, wantsBody, awardsMarkup, awardLinesMarkup, refreshAwards, SCREENS, TOOLS});
 })();

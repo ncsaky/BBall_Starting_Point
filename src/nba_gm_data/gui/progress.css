@@ -12,7 +12,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .progress-phase h2 {
 html[data-layout="pages"] .progress-phase p { margin: 2px 0 0; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-row)/1.3 var(--gm-font); }
 /* The year strip, across the top of every page: each segment as long as its part of the year (flex-grow is its
    days), filled as far as today. A short part keeps room for its name. */
-html[data-layout="pages"] .pages-year { padding: var(--gm-space-3) 22px 0 var(--gm-space-5); min-width: 0; }
+html[data-layout="pages"] .pages-year { padding: 22px 22px 0 var(--gm-space-5); min-width: 0; }   /* the bar has room above it (user, 2026-12-09) */
 html[data-layout="pages"] .pages-year:empty, html[data-layout="pages"] .pages-shell.is-detail .pages-year { display: none; }
 html[data-layout="pages"] .progress-year { display: flex; gap: 3px; min-width: 0; margin: 0; padding: 0; list-style: none; }
 html[data-layout="pages"] .progress-year li { position: relative; flex: 1 1 0; min-width: 78px; }

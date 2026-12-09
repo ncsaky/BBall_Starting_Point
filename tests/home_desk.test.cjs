@@ -162,6 +162,47 @@ test('the award races: every race as a small table, the coach and the executive,
   assert.equal((old.match(/<section class="desk-race/g) || []).length, 3);
 });
 
+test('the Awards tab of the storylines: a line for each award, the next three bulleted under a drop-down, five for a team (user, 2026-12-09)', () => {
+  const row = (id, name, more = {}) => ({player_id: id, player_name: name, team_abbrev: 'OKC', rank: 1, headshot_url: '', stats: {overall: 90, defense: 88, points: 30.12, rebounds: 8.4, assists: 5.1, steals: 1.2, blocks: 0.8}, ...more});
+  const staff = (name, more = {}) => ({player_id: null, player_name: name, name, team_abbrev: 'DET', stats: {wins: 38, losses: 12, wins_above_expected: 23.29}, ...more});
+  const {desk, state} = load();
+  assert.match(desk.awardLinesMarkup(), /Loading…/, 'before the data arrives');
+  state.data.dashboardSummaryLeaders = {
+    award_races: {
+      MVP: ['a', 'b', 'c', 'd', 'e', 'f'].map((id, index) => row(id, `Player ${id.toUpperCase()}`, {rank: index + 1})),
+      DPOY: [row('w', 'Victor Wembanyama')], ROTY: [],
+      COTY: [staff('J.B. Bickerstaff'), staff('Mark Daigneault'), staff('Third Coach'), staff('Fourth Coach'), staff('Fifth Coach')],
+    },
+    award_teams: {ALL_NBA: [['a', 'b', 'c', 'd', 'e'].map((id) => row(id, `Name ${id}`)), [row('f', 'Second Teamer')], []], ALL_DEF: [[row('w', 'Victor Wembanyama')]]},
+  };
+  const html = desk.awardLinesMarkup();
+  const lines = (code) => html.split(`data-award="${code}"`)[1].split(/<\/details>|<\/div>/)[0];
+  const mvp = lines('MVP');
+  assert.match(html, /<details class="aw-race" data-award="MVP"/, 'a drop-down');
+  assert.match(mvp, /<summary>[\s\S]*Player A/, 'the leader is on the line');
+  assert.equal((mvp.match(/<li>/g) || []).length, 3, 'the next three, not the whole top five');
+  assert.match(mvp, /Player B[\s\S]*Player C[\s\S]*Player D/);
+  assert.doesNotMatch(mvp, /Player E/);
+  assert.match(mvp, /<b>30\.1<\/b><small>pts<\/small>/, 'with the numbers the award is judged on');
+  assert.match(lines('DPOY'), /Nobody else yet/, 'a race with one name still draws');
+  assert.match(html.split('data-award="ROTY"')[1].split('</div>')[0], /Starts with the season's first games/);
+  assert.equal((lines('COTY').match(/<li>/g) || []).length, 3, 'a coach race: the leader, then three');
+  assert.match(lines('COTY'), /38–12/);
+  const team = lines('ALL_NBA');
+  assert.equal((team.match(/<li>/g) || []).length, 5, 'a team is five bullets');
+  assert.equal((team.match(/data-desk-team="ALL_NBA:\d"/g) || []).length, 3, 'with the 1st, 2nd and 3rd teams to pick');
+  assert.match(team, /1st team/);
+  state.homeAwardTeam = {ALL_NBA: 1};
+  assert.match(desk.awardLinesMarkup().split('data-award="ALL_NBA"')[1], /2nd team[\s\S]*Second Teamer/);
+  assert.doesNotMatch(lines('ALL_DEF'), /data-desk-team/, 'one team needs no picker');
+  assert.match(html, /data-pages-leaders>League leaders</, 'the League leaders button moved with the races');
+  // Where a drop-down was left stays through redraws.
+  state.homeAwardOpen = new Set(['MVP']);
+  assert.match(desk.awardLinesMarkup().split('data-award="MVP"')[1].split('>')[0], /open/);
+  const front = read('home-front.js');
+  assert.match(front, /homeStories\.filter === "award" && globalThis\.HomeDesk\?\.awardLinesMarkup/, 'the Awards tab draws the races, not an empty list');
+});
+
 test('Home is one page that scrolls sideways: no screen buttons and no snapping (user, 2026-12-08, night)', () => {
   const desk = read('home-desk.js');
   assert.doesNotMatch(desk, /data-home-jump/, 'the Today / Roster / League / Office buttons are gone');

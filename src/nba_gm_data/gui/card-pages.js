@@ -150,10 +150,8 @@
       screen("team", 1.26, rowOf({fill: true},
         side(1, card("depth", {bare: true, fill: true})),
         ...(has("home-staff") ? [side(.26, card("home-staff", {bare: true, fill: true}))] : []))),
-      // League: the storylines beside every award race (home-desk.js draws the races as small tables).
-      screen("league", 1, rowOf({fill: true},
-        side(.32, card("home-stories", {bare: true, fill: true})),
-        side(.68, card("home-awards", {bare: true, fill: true})))),
+      // League: the storylines, whose Awards tab holds every award race (home-desk.js; user, 2026-12-09).
+      screen("league", .4, card("home-stories", {bare: true, fill: true})),
     ];
     // Office: the coming draft class.
     if (has("prospects")) columns.push(screen("office", .85, card("prospects", {expanded: true, fill: true})));
