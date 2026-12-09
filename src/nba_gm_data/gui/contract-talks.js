@@ -56,9 +56,9 @@
    waiting.untilDate, hold.untilDate/reason, waitingCall, minutes.coach, brief.byYears[].reason, comeBack[].met,
    thread[].tag, deadline, moves (the moves allowed now), maxAavByPath (legal first-year maximum), ending.
    In real mode the room also returns `panels` = {candidate, offer_rules, deadline}: the old Contract Extension tab's
-   row. The Cap and Analysis options of the picker draw the game's own extension functions (app.js globals
-   extensionOfferPreview, extensionCapTableMarkup, extensionAnalysisPanel, wireExtensionAnalysis) from it, for the
-   offer in the builder. Those functions need no price fields, and none are sent or read.
+   row. An extension draws no tabs (user, 2026-12-08): its four-year payroll chart sits in "Your move" with the offer
+   in the builder (fillPayroll); the candidate's start_season says where the new seasons begin. A free agent's Paid,
+   Cap and Other tabs draw the game's own signing functions from `panels`. No price fields are sent or read.
    FREE AGENTS: the same room answers for your own free agents in the June window (kind "re_signing") and for
    unrestricted free agents on the open market (kind "free_agent"); `use_signing_page` means the game's old signing page
    keeps him (it is swapped in place). Extra talks fields: kind, kindLabel, rivals [{team, interest}], notToday,
@@ -392,9 +392,6 @@
       return `<div class="ct-prio${known ? "" : " is-unknown"}" data-ct-prio="${esc(pr.key)}"><span class="ct-prio-name">${esc(pr.label)}</span><span class="ct-prio-bar"><i data-ct-to="width:${known ? pct(pr.value) : "0%"}" style="width:${pct(from)}"></i></span><span class="ct-prio-q${known ? "" : " is-on"}" aria-hidden="${known}">?</span></div>`;
     }).join("");
     const also = t.also?.length ? `<div class="ct-also"><span>Also represents</span>${t.also.map((a) => face(a)).join("")}</div>` : "";
-    const live = t.kind === "free_agent" && t.rivals?.length ? t.rivals : null;
-    const names = live ? live.map((r) => r.team) : t.interested;
-    const teams = names.map((a, i) => logo(a) ? `<img class="ct-logo${prev && !(prev.rivals?.length ? prev.rivals.map((r) => r.team) : prev.interested).includes(a) ? " is-new" : ""}" style="--i:${i}" src="${esc(logo(a))}" alt="${esc(a)}" title="${esc(a)}${live ? `: ${INTEREST[live[i].interest] || ""}` : " is interested"}">` : "").join("");
     return `<section class="ct-col ct-read" aria-label="The read">
       <h4 class="ct-h">The read</h4>
       <div class="ct-relrow ct-agencyrow"><span>Agency</span><b class="ct-status" title="${esc(`${t.agency.name}: ${String(t.agency.style || "").toLowerCase()} first`)}">${esc(t.agency.name)}</b></div>
@@ -403,14 +400,13 @@
       <h4 class="ct-h">What matters to him</h4>
       <div class="ct-prios">${fills}</div>
       ${leverageMarkup(t, g, p)}
-      ${teams ? `<div class="ct-tug-under"><div class="ct-teams">${teams}</div></div>` : ""}
     </section>`;
   }
 
   function moodMarkup(t, prev) {
     const steps = MOODS.map((m, i) => `<span class="ct-step${i === t.mood ? " is-now" : ""}" style="--tint:${MOOD_COLORS[i]}"><i></i><em>${m}</em></span>`).join("");
     const worse = prev && t.mood > prev.mood;
-    return `<div class="ct-patience"><span class="ct-patience-title">His patience</span><div class="ct-mood${worse ? " is-worse" : ""}${t.mood >= 3 ? " is-hot" : ""}" style="--now:${MOOD_COLORS[t.mood]}" role="img" aria-label="His patience: ${MOODS[t.mood]}">
+    return `<div class="ct-patience"><div class="ct-subrow"><h4 class="ct-sub">His patience</h4></div><div class="ct-mood${worse ? " is-worse" : ""}${t.mood >= 3 ? " is-hot" : ""}" style="--now:${MOOD_COLORS[t.mood]}" role="img" aria-label="His patience: ${MOODS[t.mood]}">
       <b class="ct-mood-dot" data-ct-to="left:${moodSpot(t)}" style="left:${moodSpot(prev || t)}"></b>${steps}</div></div>`;
   }
 
@@ -424,7 +420,7 @@
       rows[r] = c.at; deepest = Math.max(deepest, r);
       return `<span class="ct-cal-dot is-${esc(c.tone)}${c.at < 10 ? " is-first" : c.at > 90 ? " is-last" : ""}${r ? ` is-row${r}` : ""}" role="listitem" style="left:${Number(c.at)}%">${c.tone === "today" ? `<u>Today</u>` : ""}<i></i><em>${esc(c.label)}</em></span>`;
     }).join("");
-    return `<div class="ct-cal${deepest ? ` has-row${deepest}` : ""}" role="list" aria-label="Dates"><span class="ct-cal-line"></span>${dots}</div>`;
+    return `<div class="ct-dates"><div class="ct-subrow"><h4 class="ct-sub">Key dates</h4></div><div class="ct-cal${deepest ? ` has-row${deepest}` : ""}" role="list" aria-label="Dates"><span class="ct-cal-line"></span>${dots}</div></div>`;
   }
 
   // Where are we: one plain headline, then the table (you, the gap, him).
@@ -566,11 +562,6 @@
     };
   }
 
-  function capMarkup(t) {
-    const cell = (v) => (v == null ? "—" : money(v));
-    return `<table class="ct-cap"><thead><tr><th>Season</th><th>Payroll</th><th>His salary</th><th>Tax room</th></tr></thead><tbody>${t.capRows.map((r) => `<tr><td>${esc(r.season)}</td><td>${cell(r.payroll)}</td><td>${cell(r.salary)}</td><td class="${r.taxRoom < 0 ? "is-neg" : ""}">${r.taxRoom == null ? "—" : `${r.taxRoom < 0 ? "−" : "+"}$${Math.abs(r.taxRoom).toFixed(1)}M`}</td></tr>`).join("")}</tbody></table>`;
-  }
-
   // A move the page keeps a copy of for the bottom-right action area (talk-dock.js): where it sits there, what it
   // costs or gains (the hover title), and one tiny line under the main one.
   const dock = (kind, hints) => `data-dock="${kind}" data-dock-hint="${esc(hints.join(". "))}" data-dock-sub="${esc(hints[0] || "")}"`;
@@ -619,18 +610,20 @@
     const ended = t.status === "signed" || t.status === "on-hold" || t.status === "over";
     const wideTabs = Boolean(ui.real && ui.panels);
     const fa = isFA(t);
-    const TABS = wideTabs ? (fa ? [["offer", "Offer"], ["paid", "Paid"], ["cap", "Cap"], ["other", "Other"]] : [["offer", "Offer"], ["cap", "Cap"], ["analysis", "Analysis"]]) : [["offer", "Offer"], ["cap", "Cap"]];
-    const tabs = ended ? "" : `<div class="ct-long${wideTabs ? (fa ? " is-four" : " is-three") : ""}" data-ct-long="${TABS.length}" style="--n:${TABS.length};--k:${Math.max(0, TABS.findIndex(([k]) => k === ui.tab))}"><i class="ct-thumb"></i>${TABS.map(([k, label]) => `<button type="button" role="tab" data-ct-tab="${k}" aria-selected="${ui.tab === k}">${label}</button>`).join("")}</div>`;
+    // An extension has no tabs (user, 2026-12-08: no Offer, Cap or Analysis); a free agent keeps Offer, Paid, Cap and Other.
+    const TABS = wideTabs && fa ? [["offer", "Offer"], ["paid", "Paid"], ["cap", "Cap"], ["other", "Other"]] : [["offer", "Offer"]];
+    const tabs = ended || TABS.length < 2 ? "" : `<div class="ct-long is-four" data-ct-long="${TABS.length}" style="--n:${TABS.length};--k:${Math.max(0, TABS.findIndex(([k]) => k === ui.tab))}"><i class="ct-thumb"></i>${TABS.map(([k, label]) => `<button type="button" role="tab" data-ct-tab="${k}" aria-selected="${ui.tab === k}">${label}</button>`).join("")}</div>`;
     const head = `<div class="ct-head"><h4 class="ct-h">${t.status === "signed" ? "The deal" : "Your move"}</h4>${tabs}</div>`;
     // UI notes Dec 7 (8th batch): the GM's one-line note is gone; its place at the foot of "Your move" holds the talk's
     // buttons (talk-dock.js draws them here instead of the bottom-right action area).
     const gm = `<div class="ct-dock-slot" data-talk-dock-slot></div>`;
-    const cap = ended || wideTabs ? "" : `<div class="ct-pane" data-ct-pane="cap"${ui.tab === "cap" ? "" : " hidden"}>${capMarkup(t)}</div>`;
-    const wide = wideTabs && !ended ? `<div class="ct-wide" data-ct-wide hidden></div>` : "";
+    const wide = wideTabs && fa && !ended ? `<div class="ct-wide" data-ct-wide hidden></div>` : "";
+    // An extension's four-year payroll chart sits in "Your move", with the deal being built in it (fillPayroll).
+    const live = wideTabs && !fa && !ended ? `<div class="ct-live" data-ct-live-payroll hidden></div>` : "";
     let offer = "", formless = true;
     if (t.status === "signed") {
       const b = bannerMarkup(t);
-      return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer">${b.deal}<div class="ct-signed-lower">${payrollMarkup(t)}${b.morale}</div></div>${gm}<div class="ct-signed-back"><button type="button" class="ct-main" data-pages-detail-back>Back</button></div></section>`;
+      return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer">${b.deal}<div class="ct-live is-signed"><div class="ct-subrow"><h4 class="ct-sub">Payroll</h4></div>${payrollMarkup(t)}</div></div>${gm}<div class="ct-signed-back"><button type="button" class="ct-main" data-pages-detail-back>Back</button></div></section>`;
     }
     if (t.status === "over" && t.ending === "signed_elsewhere" && t.signedWith) {
       const sw = t.signedWith;
@@ -682,7 +675,7 @@
     }
     // Marks for the action-area layout (contract-talks.css): no offer form on the page, or nothing at all.
     const mark = `${formless ? " is-formless" : ""}${t.status === "on-hold" ? " is-empty" : ""}`;
-    return `<section class="ct-col ct-move${mark}">${head}<div class="ct-pane" data-ct-pane="offer"${ui.tab !== "offer" ? " hidden" : ""}>${offer}</div>${cap}${wide}${(t.status === "over" && (t.comeBack?.length || t.ending === "tests_market" || t.ending === "signed_elsewhere")) || t.status === "on-hold" ? "" : gm}</section>`;
+    return `<section class="ct-col ct-move${mark}">${head}<div class="ct-pane" data-ct-pane="offer"${ui.tab !== "offer" ? " hidden" : ""}>${offer}</div>${wide}${live}${(t.status === "over" && (t.comeBack?.length || t.ending === "tests_market" || t.ending === "signed_elsewhere")) || t.status === "on-hold" ? "" : gm}</section>`;
   }
 
   function shell(t, prev, ui, logo, typing) {
@@ -690,20 +683,18 @@
     // The banner's entrance plays when the deal is struck here, not each time the page is drawn again afterwards.
     if (signed && prev && prev.status !== "signed") signed.centre = signed.centre.replace('class="ct-banner ', 'class="ct-banner is-arriving ');
     const isWide = Boolean(ui.real && ui.panels && ui.tab !== "offer" && !["signed", "on-hold", "over"].includes(t.status));
-    return `<div class="ct${isWide ? " is-wide" : ""}" data-ct-status="${esc(t.status)}" data-ct-stage="${esc(t.stage || "")}">
+    return `<div class="ct${isWide ? " is-wide" : ""}" data-ct-status="${esc(t.status)}" data-ct-stage="${esc(t.stage || "")}"${ui.real && !isFA(t) ? " data-ct-nosim" : ""}>
       ${readMarkup(t, prev, logo)}
-      <section class="ct-col ct-talks" aria-label="The talks"><div class="ct-title"><h4 class="ct-h">The talks</h4>${isFA(t) ? `<span class="ct-kind" data-ct-kind="${esc(t.kind)}">${esc(t.kindLabel || "")}${t.market?.day ? ` · Day ${esc(t.market.day)} of ${esc(t.market.dayCount)}` : ""}</span>` : ""}<span class="ct-moodnow" style="--c:${MOOD_TEXT[t.mood]}"><i aria-hidden="true"></i>${MOODS[t.mood]}</span></div>
+      <section class="ct-col ct-talks" aria-label="The talks"><div class="ct-title"><h4 class="ct-h">The talks</h4>${isFA(t) ? `<span class="ct-kind" data-ct-kind="${esc(t.kind)}">${esc(t.kindLabel || "")}${t.market?.day ? ` · Day ${esc(t.market.day)} of ${esc(t.market.dayCount)}` : ""}</span>` : ""}</div>
         ${statusMarkup(t)}
-        ${calendarMarkup(t)}
-        ${signed ? `<div class="ct-signed">${signed.centre}</div>` : `<div class="ct-thread" data-ct-thread>${threadMarkup(t, prev, logo, ui.view, typing)}</div>`}
-        ${moodMarkup(t, prev)}</section>
+        ${signed ? `<div class="ct-signed">${signed.centre}</div>${signed.morale}` : `<div class="ct-thread" data-ct-thread>${threadMarkup(t, prev, logo, ui.view, typing)}</div>${moodMarkup(t, prev)}${calendarMarkup(t)}`}</section>
       ${moveMarkup(t, prev, ui, logo)}</div>`;
   }
 
   /* ---------- mount ---------- */
   function mount(el, talks, handlers, options = {}) {
     const logo = options.logo || (typeof teamLogoSrc === "function" ? teamLogoSrc : () => "");
-    const inst = {talks: null, panels: options.panels || null, analysisState: {analysisTab: "ability"}, ui: {tab: "offer", stance: "none", draft: null, view: "latest", real: Boolean(options.real), panels: Boolean(options.panels), touched: false, quote: null, routes: options.payment?.quote?.routes || []}, busy: false, quoteTimer: 0, quoteKey: ""};
+    const inst = {talks: null, panels: options.panels || null, ui: {tab: "offer", stance: "none", draft: null, view: "latest", real: Boolean(options.real), panels: Boolean(options.panels), touched: false, quote: null, routes: options.payment?.quote?.routes || []}, busy: false, quoteTimer: 0, quoteKey: ""};
     // The offer the Cap and Analysis panels draw: the builder's draft; before any draft, his preferred length and
     // the middle of the range for it.
     function panelDraft() {
@@ -737,34 +728,45 @@
       const box = el.querySelector("[data-ct-wide]");
       if (!box) return;
       const ui = inst.ui;
-      if (!ui.panels || ui.tab === "offer") { box.hidden = true; box.innerHTML = ""; return; }
+      if (!ui.panels || ui.tab === "offer" || !isFA(inst.talks)) { box.hidden = true; box.innerHTML = ""; return; }
       const g = globalThis, cand = inst.panels?.candidate;
       let html = "";
-      if (isFA(inst.talks)) {
-        try {
-          if (!cand || typeof g.freeAgencyOfferPreview !== "function") throw new Error("These panels are not available.");
-          html = faHtml(g, cand);
-        } catch (error) { html = `<p class="ct-blocked">${esc(error?.message || "That panel could not be drawn.")}</p>`; }
-        box.innerHTML = `<div class="player-card-page player-card-page--extension player-card-page--signing clipboard-player-card--extension"><div class="extension-page-impact" data-signing-open="${esc(ui.tab)}">${html}</div></div>`;
-        box.hidden = false;
-        wireFaPanel(box, cand);
-        return;
-      }
       try {
-        if (!cand || typeof g.extensionOfferPreview !== "function") throw new Error("The cap and analysis panels are not available.");
-        const d = panelDraft();
-        const preview = g.extensionOfferPreview(cand, {offer_rules: inst.panels.offer_rules || {}}, {years: d.years, aav: d.aav, guaranteed: true, path: "flat", option: d.option});
-        html = ui.tab === "cap"
-          ? `<section class="approved-card-panel fa-offer-cap ext-cap" data-extension-cap>${g.extensionCapTableMarkup(preview, cand)}</section>`
-          : `<div data-extension-analysis-slot>${g.extensionAnalysisPanel(cand, d.years, d.aav)}</div>`;
-      } catch (error) {
-        html = `<p class="ct-blocked">${esc(error?.message || "That panel could not be drawn.")}</p>`;
-      }
-      // The old tab's styles are scoped to its own section class; the wrapper carries it so the charts look the same.
-      box.innerHTML = `<div class="player-card-page player-card-page--extension clipboard-player-card--extension"><div class="extension-page-impact">${html}</div></div>`;
+        if (!cand || typeof g.freeAgencyOfferPreview !== "function") throw new Error("These panels are not available.");
+        html = faHtml(g, cand);
+      } catch (error) { html = `<p class="ct-blocked">${esc(error?.message || "That panel could not be drawn.")}</p>`; }
+      box.innerHTML = `<div class="player-card-page player-card-page--extension player-card-page--signing clipboard-player-card--extension"><div class="extension-page-impact" data-signing-open="${esc(ui.tab)}">${html}</div></div>`;
       box.hidden = false;
-      const slot = box.querySelector("[data-extension-analysis-slot]");
-      if (slot && typeof g.wireExtensionAnalysis === "function") { try { g.wireExtensionAnalysis(slot, inst.analysisState, cand); } catch { /* the first view stays */ } }
+      wireFaPanel(box, cand);
+    }
+    // An extension's four-year payroll chart, in "Your move": the payroll with the deal being built, his new seasons
+    // outlined, and one short line saying which deal that is. Before any offer it assumes his preferred length at the
+    // middle of his range (panelDraft). It follows the salary and length as they change (update).
+    function fillPayroll() {
+      const box = el.querySelector("[data-ct-live-payroll]");
+      if (!box) return;
+      const t = inst.talks, cand = inst.panels?.candidate;
+      let base = null;
+      try { base = cand && typeof options.payroll === "function" ? options.payroll(t) : null; } catch { base = null; }
+      const start = Number.parseInt(cand?.start_season, 10);
+      if (!base || !Number.isFinite(start)) { box.hidden = true; box.innerHTML = ""; return; }
+      const d = panelDraft(), p = clone(base);
+      let row = p.rows.find((r) => String(r.id) === String(p.changedId));
+      if (!row) { row = {id: p.changedId, name: t.player.name, salary_by_year: {}}; p.rows.push(row); }
+      row.salary_by_year = {...row.salary_by_year};
+      row.option_by_year = {...row.option_by_year};
+      p.seasons.forEach((season) => {
+        const year = Number.parseInt(season, 10);
+        if (!(year >= start && year < start + d.years)) return;
+        const old = Number(row.salary_by_year[season] || 0);
+        row.salary_by_year[season] = d.aav;
+        delete row.option_by_year[season];
+        if (d.option === "player" && year === start + d.years - 1) row.option_by_year[season] = "player_option";
+        p.payrollByYear[season] = Math.max(0, Number(p.payrollByYear[season] || 0) - old + d.aav);
+      });
+      p.scaleMaximum = Math.max(1, ...p.seasons.map((x) => Math.max(Number(p.payrollByYear[x] || 0), Number(p.capByYear[x]?.tax_line_millions || 0), Number(p.capByYear[x]?.hard_cap_millions || 0)))) * 1.06;
+      box.innerHTML = `<div class="ct-subrow"><h4 class="ct-sub">Payroll</h4><span class="ct-live-note">with ${esc(contract(d.aav, d.years))}</span></div>${payrollMarkup({payroll: p})}`;
+      box.hidden = false;
     }
     // The Other view's buttons (two-way, camp, sign-and-trade) and the cap sheet's Renounce, through the game's own functions.
     function wireFaPanel(box, cand) {
@@ -822,6 +824,7 @@
         el.querySelectorAll(".ct-morale b").forEach((b) => b.classList.add("is-grown"));
       }));
       fillWide();
+      fillPayroll();
       if (isFA(t) && !inst.ui.quote) requestQuote(true);
     }
     function render(t, prev) {
@@ -942,6 +945,7 @@
       if (box && document.activeElement !== box) box.value = d.aav.toFixed(1);
       if (range) range.value = d.aav;
       const total = el.querySelector("[data-ct-total]"); if (total) total.textContent = contract(d.aav, d.years);
+      fillPayroll();
       const l = el.querySelector("[data-ct-lands] .ct-land");
       if (l) { l.className = `ct-land is-${land.tone}`; l.querySelector("b").textContent = land.label; }
       if (moveBand) {

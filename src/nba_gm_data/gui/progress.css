@@ -136,6 +136,16 @@ body.unified-terminal-ui #modalRoot .settings-skip:hover { background: var(--gm-
 html[data-layout="pages"][data-glass] body.unified-terminal-ui #app .pages-progress .progress-todo button.progress-job:hover { border-bottom-color: var(--gm-line-row) !important; box-shadow: none !important; }
 
 
+/* The to-do row whose page is open (user, 2026-12-08: "more clearly highlighted that this is where the user is"): a
+   brighter tile, an accent bar down its left edge and its name in full white. */
+html[data-layout="pages"] body.unified-terminal-ui #app .progress-todo button.progress-job.is-here {
+  background: var(--gm-glass-tile-hover) !important; box-shadow: inset 4px 0 0 var(--gm-accent) !important;
+  padding-left: 10px !important; border-radius: var(--gm-radius-row) !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .progress-todo button.progress-job.is-here > b { font-weight: var(--gm-weight-bold) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .progress-todo button.progress-job.is-here > svg { color: var(--gm-accent); }
+html[data-layout="pages"][data-glass] body.unified-terminal-ui #app .pages-progress .progress-todo button.progress-job.is-here:hover { box-shadow: inset 4px 0 0 var(--gm-accent) !important; }
+
 /* The release job's button is gone while its own screen (the players table's Keep / Waive / Buy out view) is open:
    it only led there (user, 2026-12-07). */
 html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages:has([data-pages-page="players"]:not([hidden]) .season-minutes-panel[data-players-view="twoway"]) .pages-dock .card-board-phase-actions > button.progress-go.is-blocked[data-pages-go="roster-moves"] { display: none !important; }

@@ -492,7 +492,7 @@ function wireEvents() {
         'fa-day':()=>advanceFreeAgency('day'), 'fa-end':()=>advanceFreeAgency('end'), 'fa-next':()=>advanceFreeAgency('end'),
         'fantasy-pick':fantasyDraftPick, 'fantasy-one':()=>fantasyDraftSim('fantasy_draft_sim_one'),
         'fantasy-user':()=>fantasyDraftSim('fantasy_draft_sim_to_user'), 'fantasy-all':fantasyDraftFinish,
-        'preseason-roster':()=>window.CardBoard?.open('phase-set_roster-checklist'), 'preseason-start':()=>advance({ next_event: true }),
+        'preseason-roster':()=>window.CardBoard?.open('phase-set_roster-checklist'), 'preseason-start':async()=>{ const fromRoster=window.CardPages?.current?.()==='set-roster'; await advance({ next_event: true }); if(fromRoster) window.CardPages?.landHome?.(); },
         'offseason-next':()=>advance({ next_event: true }),
       };
       const run = handlers[command.dataset.phaseCommand];

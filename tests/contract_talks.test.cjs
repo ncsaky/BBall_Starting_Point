@@ -39,11 +39,19 @@ for (const [state, hook] of Object.entries(hooks)) {
   });
 }
 
-test("every state has a calendar strip and a mood scale; before has the brief; signed has the deal", () => {
+test("every open state has a headed calendar strip and a mood scale; before has the brief; signed has the deal", () => {
   for (const state of Object.keys(hooks)) {
     const html = load(`?talksdemo=1&talks=${state}`).pageMarkup(detail);
+    if (/^signed/.test(state)) {
+      // A signed deal has nothing left to wait for: no patience meter or dates, the morale bars take their place.
+      assert.ok(!/class="ct-cal"/.test(html) && !/His patience/.test(html), `${state} has no calendar or patience`);
+      assert.match(html, /Morale/, `${state} morale`);
+      continue;
+    }
     assert.match(html, /class="ct-cal"/, `${state} calendar`);
     assert.match(html, /class="ct-mood/, `${state} mood`);
+    assert.match(html, /His patience/, `${state} patience heading`);
+    assert.match(html, /Key dates/, `${state} dates heading`);
   }
   const before = load("?talksdemo=1&talks=before").pageMarkup(detail);
   assert.match(before, /What he'd sign for/);
@@ -54,7 +62,7 @@ test("every state has a calendar strip and a mood scale; before has the brief; s
   for (const state of Object.keys(hooks)) {
     const html = load(`?talksdemo=1&talks=${state}`).pageMarkup(detail);
     assert.ok(!/Starting role|30\+ minutes/.test(html), `${state} has no old promises`);
-    assert.match(html, /His patience/);
+    if (!/^signed/.test(state)) assert.match(html, /His patience/);
     assert.match(html, /Relationship/);
   }
   assert.match(load("?talksdemo=1&talks=signed-happy").pageMarkup(detail), /ct-deal-row/);
@@ -221,15 +229,15 @@ function mountWithPanels(stubs) {
   sandbox.ContractTalks.mount(el, talks, {}, {real: true, panels: PANELS});
   return {el, wide, sandbox, calls};
 }
-test("the picker has three options when panels exist, and a wide holder for the panels", () => {
+test("an extension has no tabs and no wide panel: the payroll chart sits in Your move", () => {
   const {el} = mountWithPanels({});
-  assert.match(el.innerHTML, /data-ct-tab="offer"/);
-  assert.match(el.innerHTML, /data-ct-tab="cap"/);
-  assert.match(el.innerHTML, /data-ct-tab="analysis"/);
-  assert.match(el.innerHTML, /data-ct-wide/);
+  assert.ok(!/data-ct-tab=/.test(el.innerHTML), "no Offer, Cap or Analysis buttons");
+  assert.ok(!/data-ct-wide/.test(el.innerHTML), "no wide holder for a cap or analysis page");
+  assert.match(el.innerHTML, /data-ct-live-payroll/, "a holder for the four-year chart");
+  assert.match(el.innerHTML, /data-ct-nosim/, "the page asks for the sim buttons to be put away");
   assert.ok(!/class="ct-pane" data-ct-pane="cap"/.test(el.innerHTML), "no sample cap table in real mode");
 });
-test("cap and analysis draw from the stubbed game functions without throwing", () => {
+test("mounting with the game's cap and analysis functions present does not throw", () => {
   const seen = [];
   const {wide} = mountWithPanels({
     extensionOfferPreview: (cand, room, draft) => { seen.push(draft); return {seasons: [], years: draft.years, aav: draft.aav}; },

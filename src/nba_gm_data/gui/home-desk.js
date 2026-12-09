@@ -86,7 +86,9 @@
     const box = holderOf(), columns = columnsOf(box);
     const sheet = document.querySelector(".pages-sheet");
     const away = awayFromHome();
-    if (!sheet || (!away && columns.length < 2)) { picker?.remove(); return; }
+    // Set The Roster has no Home button (user, 2026-12-08): its bottom-right button lands on Home once the season starts.
+    const onRoster = document.querySelector("[data-pages-page]:not([hidden])")?.dataset.pagesPage === "set-roster";
+    if (!sheet || onRoster || (!away && columns.length < 2)) { picker?.remove(); return; }
     if (!picker) {
       picker = document.createElement("nav");
       picker.className = "home-screens";

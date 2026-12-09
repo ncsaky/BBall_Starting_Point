@@ -514,6 +514,20 @@
       // The year strip runs across the top of the page (user, 2026-11-26), not in the sidebar.
       shell.querySelector(".pages-year").innerHTML = progress().yearMarkup();
       progressEl.querySelector(".progress-rail").innerHTML = progress().listMarkup((pageId) => pageEls.has(onHome(pageId) ? "home" : pageId));
+      markJobs();
+    }
+
+    // The to-do row whose page is open stands out (user, 2026-12-08). Several rows can lead to one page (the rookie
+    // extension and the rookie options both open Set The Roster): the one you pressed is the one marked.
+    let openedJob = -1;
+    function markJobs() {
+      const rows = [...progressEl.querySelectorAll(".progress-todo button.progress-job[data-pages-go]")];
+      const here = rows.filter(row => row.dataset.pagesGo === currentPage);
+      const pick = here.includes(rows[openedJob]) ? rows[openedJob] : here[0] || null;
+      for (const row of rows) {
+        row.classList.toggle("is-here", row === pick);
+        if (row === pick) row.setAttribute("aria-current", "page"); else row.removeAttribute("aria-current");
+      }
     }
 
     const firstSlot = (id) => {
@@ -915,7 +929,8 @@
       const allLocked = pageIds.length > 0 && pageIds.every(isLocked);
       const lockNote = allLocked ? `<span class="pages-note">Not available right now</span>` : "";
       if (lockNote) controlsEl.insertAdjacentHTML("afterbegin", lockNote);
-      if (page && isStep(page) && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="home"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</button>`);
+      // Set The Roster has no Home button (user, 2026-12-08): its bottom-right button lands on Home once the season starts.
+      if (page && isStep(page) && page.id !== "set-roster" && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="home"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</button>`);
     }
 
     // Moving between the tabs at the top slides the new screen in from the side its tab is on.
@@ -975,6 +990,7 @@
         shownCards.add(id);
       }
       renderNav();
+      markJobs();
       if (fromNav) { viewport.scrollTo?.(0, 0); slideIn(pageEls.get(pageId), previous, pageId); }
       if (focus) titleEl.focus?.({preventScroll: true});
       return true;
@@ -1094,6 +1110,7 @@
       const go = event.target.closest("[data-pages-go]");
       if (go && dashboard.contains(go)) {
         event.preventDefault();
+        openedJob = go.matches(".progress-todo .progress-job") ? [...progressEl.querySelectorAll(".progress-todo button.progress-job[data-pages-go]")].indexOf(go) : -1;
         showPage(go.dataset.pagesGo, {fromNav: true});
         return;
       }
@@ -1299,6 +1316,6 @@
   }
   clickToScroll();
 
-  window.CardPages = Object.freeze({enabled, setMode, attach, landHome, go, goFirstJob, PAGES, GROUPS, PAGE_CARD_IDS});
+  window.CardPages = Object.freeze({enabled, setMode, attach, landHome, go, goFirstJob, current: () => attached?.current?.() ?? null, PAGES, GROUPS, PAGE_CARD_IDS});
   enabled();
 })();

@@ -35,9 +35,10 @@
     }));
   }
 
-  function buttonMarkup(m, i) {
+  // In the page's own slot (a grid of equal buttons) every move carries its one-line effect; in the action area only the main one does.
+  function buttonMarkup(m, i, inSlot) {
     const hint = m.hint ? `${m.label}. ${m.hint}` : m.label;
-    return `<button type="button" class="ui-command talk-${m.main ? "main is-primary" : "more"}" data-dock-i="${i}" title="${esc(m.hint || m.label)}" aria-label="${esc(hint)}"${m.source.disabled ? " disabled" : ""}><b>${esc(m.label)}</b>${m.main && m.sub ? `<small>${esc(m.sub)}</small>` : ""}</button>`;
+    return `<button type="button" class="ui-command talk-${m.main ? "main is-primary" : "more"}" data-dock-i="${i}" title="${esc(m.hint || m.label)}" aria-label="${esc(hint)}"${m.source.disabled ? " disabled" : ""}><b>${esc(m.label)}</b>${(m.main || inSlot) && m.sub ? `<small>${esc(m.sub)}</small>` : ""}</button>`;
   }
 
   // Only touch the class when it changes: a write of the same value still wakes the observer below.
@@ -59,9 +60,21 @@
     if (m?.source?.isConnected && !m.source.disabled) m.source.click();
   }
 
+  // An extension talk takes the bottom-right sim buttons away while it is the open page (user, 2026-12-08): the page
+  // marks itself with data-ct-nosim, and the stylesheet hides the buttons. Free-agent talks keep them (time moves there).
+  let simQuiet = false;
+  function quietSim(host) {
+    const on = Boolean(host && typeof host.querySelector === "function" && host.querySelector("[data-ct-nosim]"));
+    if (on === simQuiet) return;
+    simQuiet = on;
+    if (on) document.documentElement.setAttribute("data-talk-nosim", "");
+    else document.documentElement.removeAttribute("data-talk-nosim");
+  }
+
   function sync() {
     if (typeof document === "undefined") return;
     const host = visibleHost();
+    quietSim(host);
     // A talk page with a place of its own for its buttons (contract talks: the foot of "Your move", UI notes Dec 7)
     // gets them there and the action area keeps its sim buttons; otherwise they take over the action area.
     const slot = typeof host?.querySelector === "function" ? host.querySelector("[data-talk-dock-slot]") : null;
@@ -90,7 +103,7 @@
       const focused = ours.contains(document.activeElement) ? document.activeElement.querySelector("b")?.textContent : null;
       current.key = key;
       current.moves = list;
-      ours.innerHTML = list.map(buttonMarkup).join("");
+      ours.innerHTML = list.map((m, i) => buttonMarkup(m, i, Boolean(slot))).join("");
       if (focused != null) [...ours.querySelectorAll("button")].find((b) => b.querySelector("b")?.textContent === focused)?.focus();
     } else {
       current.moves = list;

@@ -177,3 +177,16 @@ test("wiring: the script is loaded after the pages it serves, the pages' own cop
   assert.match(read("sound.js"), /closest\("\.is-docked"\) && button\.dataset\.dock != null\) return;/);
   assert.ok(!/window\./.test(dockSource.replace(/\/\*[\s\S]*?\*\//, "")), "bare-vm safe: globalThis, not window");
 });
+
+test("an extension talk marks the page so the sim buttons are hidden, and the mark goes with the page", () => {
+  const w = world();
+  w.host.querySelector = (sel) => (sel === "[data-ct-nosim]" ? {} : null);
+  w.dock.sync();
+  assert.ok(w.attrs.has("data-talk-nosim"), "marked while the extension talk is open");
+  w.host.offsetParent = null;
+  w.dock.sync();
+  assert.ok(!w.attrs.has("data-talk-nosim"), "the buttons come back when the page goes");
+  const free = world();
+  free.dock.sync();
+  assert.ok(!free.attrs.has("data-talk-nosim"), "a talk without the mark (a free agent) keeps the sim buttons");
+});
