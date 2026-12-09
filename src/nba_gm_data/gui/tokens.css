@@ -73,7 +73,7 @@
   --gm-ease: cubic-bezier(.2, .8, .2, 1);
   /* The arena behind the glass only (user, 2026-11-26): a change of picture or page, and its slow drift. */
   --gm-motion-scene: 1.2s;
-  --gm-motion-drift: 90s;
+  --gm-motion-drift: 40s;
 }
 
 /* The computer asks for less motion: every transition that reads these values stops. */

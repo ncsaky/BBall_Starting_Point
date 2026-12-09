@@ -50,6 +50,7 @@
     book: '<path d="M4 4.5h6.5A1.5 1.5 0 0 1 12 6v14a1.5 1.5 0 0 0-1.5-1.5H4zM20 4.5h-6.5A1.5 1.5 0 0 0 12 6v14a1.5 1.5 0 0 1 1.5-1.5H20z"/><path d="M6.5 8.5h3M6.5 11.5h3M14.5 8.5h3"/>',
     headline: '<path d="M4 5h16M4 10h10M4 15h16M4 20h7"/><circle cx="18.5" cy="10" r="1.6"/>',
     stack: '<path d="m12 3.5 8.5 4.2L12 12 3.5 7.7zM3.5 12 12 16.3l8.5-4.3M3.5 16.2 12 20.5l8.5-4.3"/>',
+    laurel: '<path d="M7 4c-3 3-3.6 8-.6 12M17 4c3 3 3.6 8 .6 12M6.4 16c1.4 2 3.4 3 5.6 3s4.2-1 5.6-3M12 7.5l1.3 2.6 2.9.4-2.1 2 .5 2.9-2.6-1.4-2.6 1.4.5-2.9-2.1-2 2.9-.4z"/>',
     thread: '<path d="M6 4v16M6 6h9M6 12h12M6 18h7"/><circle cx="6" cy="6" r="1.6"/><circle cx="6" cy="12" r="1.6"/><circle cx="6" cy="18" r="1.6"/>',
     group: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 20c.4-3.6 2.8-5.8 6-5.8s5.6 2.2 6 5.8"/><circle cx="17" cy="9" r="2.5"/><path d="M16.2 14.3c2.6.2 4.4 2 4.8 5.2"/>',
     table: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14.5h18M9 4v16"/>',
@@ -107,7 +108,7 @@
     depth: ["season", "depth_chart"],
     "home-staff": ["season", "staff_group"],
     "home-stories": ["league", "headline"],
-    "home-assets": ["front-office", "stack"],
+    "home-awards": ["league", "laurel"],
     development: ["season", "trend_up"],
     efficiency: ["season", "line_chart"],
     prospects: ["scouting", "magnifier"],
@@ -176,7 +177,7 @@
   const FALLBACK = ["fallback", "window"];
   const NAMES = {
     identity: "Team Identity", signals: "Team Signals", morale: "Morale", factors: "Four Factors", offense: "Offense", defense: "Defense",
-    standings: "Standings", week: "Calendar", opponent: "Next Opponent", minutes: "Minutes + Availability", depth: "Your team", "home-staff": "Staff", "home-stories": "Storylines", "home-assets": "Your assets", development: "Player Development",
+    standings: "Standings", week: "Calendar", opponent: "Next Opponent", minutes: "Minutes + Availability", depth: "Your team", "home-staff": "Staff", "home-stories": "Storylines", "home-awards": "Award races", development: "Player Development",
     efficiency: "Weekly Efficiency", prospects: "Upcoming Prospects", "award-mvp": "MVP", "award-dpoy": "DPOY", "award-roty": "ROTY",
     staff: "Coaching Staff", roster: "Roster", stats: "Stats", contracts: "Contracts", payroll: "Four-Year Payroll Share", picks: "Draft Assets",
     "league-block": "League Block", "team-block": "Team Block", "team-wants": "Team Wants", "league-wire": "League Wire",

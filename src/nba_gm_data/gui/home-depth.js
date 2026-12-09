@@ -1,6 +1,6 @@
 /* home-depth.js: your team on Home's sideways page (user, 2026-12-07). One picture of the roster in place of the player
    tables: the starting five as large tiles, the rest as a depth chart (guards, wings, bigs, most minutes first), and the
-   injured players as rows under it, then the two-way players in a small table. The buttons are checkboxes: each adds its line to every
+   injured players and the two-way players in a band under it (rows like the bench's). The buttons are checkboxes: each adds its line to every
    player (minutes, ratings and roles, contracts, this season's stats, morale). Every player carries every line; the
    panel's data-depth-views shows the checked ones (home-depth.css), so ticking one redraws nothing. With two or more
    ticked the chart keeps its shape and the rows grow, each line under the name (data-depth-stacked).
@@ -45,11 +45,12 @@
   };
 
   // Ratings are the overall with offense and defense beside it; roles are a line of their own (user, 2026-12-08).
-  // The overall keeps the rating colours; offense and defense are plain bold (style guide), each with any injury drop.
+  // The overall keeps the rating colours in bold; offense and defense take the same colours in regular weight.
   function ratingsLine(row) {
     const part = (label, key) => {
       const value = Number(rating(row, key));
-      return `<span class="depth-rate"><small>${label}</small>${Number.isFinite(value) && value > 0 ? `<b>${value.toFixed(0)}</b>` : `<b>—</b>`}</span>`;
+      // The same colour scale as the overall's number (its --rating-ink), in regular weight: the overall is the strong one.
+      return `<span class="depth-rate"><small>${label}</small>${Number.isFinite(value) && value > 0 ? `<b style="${playerRatingBarStyle(value)}">${value.toFixed(0)}</b>` : `<b>—</b>`}</span>`;
     };
     return `<span class="depth-rate is-overall"><small>OVR</small>${seasonMinuteOverall(row) || "<b>—</b>"}</span>${part("OFF", "offense")}${part("DEF", "defense")}`;
   }
@@ -99,11 +100,22 @@
     if (!found) return `<small>${room() ? "—" : "…"}</small>`;
     const choices = cutdownChoicesFor(room());
     const choice = choices[String(found.player_id)] || "keep";
-    return `<span class="depth-move-fact" title="This season's guarantee"><small>Guaranteed</small>${cutdownGuaranteeText(found)}</span>`
-      + `<span class="depth-move-fact" title="What releasing him costs"><small>To release</small>${cutdownReleaseText(found, choice)}</span>`
-      + (movable() ? cutdownDecisionCell(found, choices) : "");
+    // The Keep / Waive / Buy out control beside its label, then the two facts it turns on: what is guaranteed and
+    // what a release costs (after the control where there is room, under it in a narrow tile).
+    return (movable() ? cutdownDecisionCell(found, choices) : "")
+      + `<span class="depth-move-facts"><span class="depth-move-fact" title="This season's guarantee"><small>Guaranteed</small>${cutdownGuaranteeText(found)}</span>`
+      + `<span class="depth-move-fact" title="What releasing him costs"><small>Release</small>${cutdownReleaseText(found, choice)}</span></span>`;
   }
-  const movesBar = () => movesOpen() && room() ? `<div class="cutdown-workspace depth-cuts">${cutdownFootMarkup(room())}</div>` : "";
+  // The bar (count, rules, "Roster set") shows with the "Roster moves" box ticked, and by itself while the roster needs
+  // you: over a limit, short of players, a move marked, or the opening roster still to be set (user, 2026-12-08).
+  function needsAttention(found) {
+    if (found.status === "short") return true;
+    const summary = cutdownSelectionSummary(found, cutdownChoicesFor(found));
+    const view = found.roster || {};
+    return summary.required > 0 || summary.releasing > 0 || summary.moving > 0
+      || (view.in_season_limits === false && found.phase === "preseason" && !view.submitted);
+  }
+  const movesBar = () => movesOpen() && room() ? `<div class="cutdown-workspace depth-cuts"${needsAttention(room()) ? " data-attention" : ""}>${cutdownFootMarkup(room())}</div>` : "";
   const one = (value) => Number.isFinite(Number(value)) ? Number(value).toFixed(1) : "—";
   const statsLine = (row) => Number(row.games) > 0
     ? `<b>${one(row.points_per_game)}</b><small>pts</small><b>${one(row.rebounds_per_game)}</b><small>reb</small><b>${one(row.assists_per_game)}</b><small>ast</small>`
@@ -201,9 +213,10 @@
   }
 
   // Each line carries its name: with two or more ticked the cell reads as labelled rows (home-pass.css).
-  function lines(row, seasons, editable) {
+  // An injured player has no minutes to set, so he has no Minutes line (his row says "Out" once, under his name).
+  function lines(row, seasons, editable, hurt = false) {
     const line = (id, label, body) => `<span class="depth-line" data-depth-show="${id}" data-depth-label="${label}">${body}</span>`;
-    return line("minutes", "Minutes", minutesLine(row, editable))
+    return (hurt ? "" : line("minutes", "Minutes", minutesLine(row, editable)))
       + line("ratings", "Ratings", ratingsLine(row))
       + line("roles", "Roles", rolesLine(row))
       + line("contracts", "Contract", contractLine(row, seasons))
@@ -212,54 +225,67 @@
       + line("outlook", "Outlook", outlookLine(row))
       + (movesOpen() ? line("moves", "Roster", moveLine(row)) : "");
   }
+  // Whole-year age and height as the player card shows them, for the line under a name ("SF · 27 · 6'8\"").
+  function facts(row, withPosition = true) {
+    const age = Number(row.age) > 0 ? String(Math.floor(Number(row.age))) : "";
+    const pos = withPosition ? (typeof compactPos === "function" ? compactPos(row.position) : String(row.position || "")) : "";
+    return [pos, age, typeof heightFromRow === "function" ? heightFromRow(row) : ""].filter(Boolean).join(" · ");
+  }
   const name = (row) => `<span class="depth-name">${esc(row.name || "Unknown")}${playerInjuryStatusMarkup(row)}</span>`;
 
   // A slider can't sit inside a button, so the button is the face and the name; the line for the view sits under it.
   function starterTile(row, index, seasons, editable) {
     return `<li class="depth-starter-tile" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-starter" data-dashboard-player-card="${escapeAttr(row.id)}">
-      <span class="depth-slot">${SLOTS[index] || esc(row.position)}${Number(row.age) > 0 ? `<small> · Age ${Math.floor(Number(row.age))}</small>` : ""}</span>
+      <span class="depth-slot">${SLOTS[index] || esc(row.position)}${facts(row, false) ? `<small> · ${esc(facts(row, false))}</small>` : ""}</span>
       <span class="depth-photo">${playerHeadshotMarkup(row, "depth-headshot")}</span>
       ${name(row)}</button><span class="depth-lines">${lines(row, seasons, editable)}</span></li>`;
   }
-  // A bench row: face and name at the left, the view's line at the right, both centred on the row.
+  // A bench row: face, name and "SF · 27 · 6'8"" at the left, the view's line at the right, both centred on the row.
+  // With two or more boxes ticked every box is a labelled row under the name, Ratings included.
   const benchRow = (row, seasons, editable) => `<li class="depth-row" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.id)}">
-      ${playerHeadshotMarkup(row, "depth-headshot")}${name(row)}</button><span class="depth-lines">${lines(row, seasons, editable)}</span></li>`;
+      ${playerHeadshotMarkup(row, "depth-headshot")}<span class="depth-who">${name(row)}${facts(row) ? `<small class="depth-sub">${esc(facts(row))}</small>` : ""}</span></button><span class="depth-lines">${lines(row, seasons, editable)}</span></li>`;
 
-  // The two-way players: a small table, a row each (user, 2026-12-07).
-  // Two-way players come from the roster screen's data (players-table.js loads it in season).
+  // The two-way players are rows like the bench's (user, 2026-12-08), under the injured: face, name, his overall in the
+  // rating colour, and his games and pay as small facts. Two-way players come from the roster screen's data (players-table.js
+  // loads it in season). With "Roster moves" ticked each row gets Make standard / Release, and who could be signed into an
+  // open place is listed too.
   const face = (row) => playerHeadshotMarkup(row, "depth-headshot") || playerHeadshotMarkup({is_prospect: true}, "depth-headshot");
-  const person = (row, id, mark = "") => `<td><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(id)}">${face(row)}<span class="depth-name">${esc(row.name || "Unknown")}${mark}</span></button></td>`;
-  const overallCell = (value) => `<td data-sort-value="${Number.isFinite(value) ? value : -1}">${Number.isFinite(value) ? overallTodayMarkup({healthy: value, drop: 0, out: false, today: value}, "season-minute-ovr") : "—"}</td>`;
-  const smallTable = (kind, label, heads, rows) => `<table class="depth-table is-${kind}" aria-label="${label}"><thead><tr>${heads.map((head) => `<th scope="col">${head}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>`;
-  // With roster moves ticked: Make standard / Release on each, and who could be signed into an open place.
-  function twoWayTable(list) {
+  const overallOf = (value) => Number.isFinite(value) ? `<span class="depth-rate is-overall"><small>OVR</small>${overallTodayMarkup({healthy: value, drop: 0, out: false, today: value}, "season-minute-ovr")}</span>` : "";
+  function twoWayGroup(list) {
     const moves = movesOpen();
     const limit = Number(room()?.roster?.two_way_limit || 3);
     const candidates = moves && list.length < limit ? room()?.two_way_candidates || [] : [];
     if (!list.length && !candidates.length) return "";
     const button = (attr, id, label, title, off = false) => `<button type="button" data-two-way-${attr}="${escapeAttr(id)}" title="${escapeAttr(title)}"${off ? " disabled" : ""}>${label}</button>`;
-    const cell = (buttons) => moves ? `<td class="depth-tw-move">${movable() ? buttons : ""}</td>` : "";
+    const rowOf = (row, subtext, buttons, candidate) => {
+      const roles = seasonMinuteRoleLine(row);
+      const who = `<span class="depth-who"><span class="depth-name">${esc(row.name || "Unknown")}</span>${subtext ? `<small class="depth-sub">${esc(subtext)}</small>` : ""}</span>`;
+      return `<li class="depth-row is-two-way${candidate ? " is-candidate" : ""}"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.player_id)}">${face(row)}${who}</button>${overallOf(Number(row.overall))}<span class="depth-lines">`
+        + `<span class="depth-line" data-depth-show="roles" data-depth-label="Roles">${roles || "<small>—</small>"}</span>`
+        + (moves ? `<span class="depth-line" data-depth-show="moves" data-depth-label="Roster"><span class="depth-tw-move">${movable() ? buttons : ""}</span></span>` : "")
+        + `</span></li>`;
+    };
     const filled = list.map((row) => {
       const pay = (row.seasons || [])[0];
-      const games = Number(row.active_limit) ? `${Number(row.active_games) || 0} of ${Number(row.active_limit)}` : "—";
+      const games = Number(row.active_limit) ? `${Number(row.active_games) || 0} of ${Number(row.active_limit)} NBA games` : "";
       const convert = row.convert || {};
-      return `<tr>${person(row, row.player_id)}${overallCell(Number(row.overall))}<td>${seasonMinuteRoleLine(row)}</td><td data-sort-value="${Number(row.active_games) || 0}">${esc(games)}</td><td data-sort-value="${Number(pay?.salary_millions) || 0}">${pay ? esc(money(pay.salary_millions)) : "—"}</td>${cell(
+      return rowOf(row, [games, pay ? money(pay.salary_millions) : ""].filter(Boolean).join(" · "),
         button("convert", row.player_id, "Make standard", convert.ok ? `Convert to a standard minimum contract (${money(convert.salary_millions)} this season): he can play every game and in the playoffs.` : (convert.reason || ""), !convert.ok)
-        + button("release", row.player_id, "Release", "Two-way pay sits outside the cap: releasing him costs nothing and opens the place."))}</tr>`;
+        + button("release", row.player_id, "Release", "Two-way pay sits outside the cap: releasing him costs nothing and opens the place."), false);
     }).join("");
-    const open = candidates.map((row) => `<tr class="is-candidate">${person(row, row.player_id)}${overallCell(Number(row.overall))}<td>${seasonMinuteRoleLine(row)}</td><td>Free agent</td><td data-sort-value="${Number(row.pay_millions) || 0}">${esc(money(row.pay_millions))}</td>${cell(
-      button("sign", row.player_id, "Sign two-way", `Sign ${row.name || "him"} to a one-season two-way contract: outside the cap and your 15 spots, up to 50 NBA games`))}</tr>`).join("");
-    const heads = ["Two-way", "OVR", "Role", "NBA games", "Pay", ...(moves ? ["Move"] : [])];
-    return smallTable(`two-way${list.length ? "" : " is-only-candidates"}`, "Two-way players", heads, filled + open);
+    const open = candidates.map((row) => rowOf(row, `Free agent · ${money(row.pay_millions)}`,
+      button("sign", row.player_id, "Sign two-way", `Sign ${row.name || "him"} to a one-season two-way contract: outside the cap and your 15 spots, up to 50 NBA games`), true)).join("");
+    return `<section class="depth-two${list.length ? "" : " is-only-candidates"}"><h3>Two-way</h3><ol>${filled}${open}</ol></section>`;
   }
-  // The injured are rows like the bench's, so every ticked view shows for them too (user, 2026-12-07).
+  // The injured are rows like the bench's, so every ticked view shows for them too (user, 2026-12-07), except minutes:
+  // "Out" is said once, with what is wrong and for how long.
   function injuredGroup(list, seasons, editable) {
     if (!list.length) return "";
     return `<section class="depth-hurt"><h3>Injured</h3><ol>${list.map((row) => {
       const games = injuryGamesRemaining(row);
       const injury = String(row.health?.diagnosis || row.health?.body_part || "Injured");
-      const note = `${injury.charAt(0).toUpperCase() + injury.slice(1)} · ${games ? `${games} game${games === 1 ? "" : "s"}` : "Day to day"}`;
-      return `<li class="depth-row" data-depth-id="${escapeAttr(row.id)}" data-depth-out="1"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.id)}">${face(row)}<span class="depth-who">${name(row)}<small title="${escapeAttr(note)}">${esc(note)}</small></span></button><span class="depth-lines">${lines(row, seasons, editable)}</span></li>`;
+      const note = `Out · ${injury.charAt(0).toUpperCase() + injury.slice(1)} · ${games ? `${games} game${games === 1 ? "" : "s"}` : "day to day"}`;
+      return `<li class="depth-row is-hurt" data-depth-id="${escapeAttr(row.id)}" data-depth-out="1"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.id)}">${face(row)}<span class="depth-who">${name(row)}<small class="depth-sub is-injury" title="${escapeAttr(note)}">${esc(note)}</small></span></button><span class="depth-lines">${lines(row, seasons, editable, true)}</span></li>`;
     }).join("")}</ol></section>`;
   }
 
@@ -299,6 +325,9 @@
       const list = bench.filter((row) => groupOf(row) === index);
       return `<section class="depth-group"><h3>${label}</h3><ol>${list.map((row) => benchRow(row, seasons, slidable)).join("") || `<li class="depth-none">—</li>`}</ol></section>`;
     }).join("");
+    // Injured on the first two columns of the bench's grid, two-way on the third (all three when nobody is hurt).
+    const hurtBlock = injuredGroup(hurt, seasons, slidable), twoBlock = twoWayGroup(twoWays);
+    const band = hurtBlock || twoBlock ? `<div class="depth-band${hurtBlock && twoBlock ? "" : hurtBlock ? " is-hurt-only" : " is-two-only"}">${hurtBlock}${twoBlock}</div>` : "";
     return `<div class="depth" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${stacked(shown) ? " data-depth-stacked" : ""}${pending() ? " data-editing" : ""}${held ? " data-scrolling" : ""}>
       <header class="depth-head"><h2><span>Your team</span></h2>
         <div class="depth-views" role="group" aria-label="Show with each player">${offered().map(([id, label]) => `<button type="button" data-depth-view-go="${id}" aria-pressed="${shown.includes(id)}">${label}</button>`).join("")}</div>
@@ -310,8 +339,7 @@
       <div class="depth-body">
       <ol class="depth-starters">${starters.map((row, index) => starterTile(row, index, seasons, slidable)).join("")}</ol>
       <div class="depth-groups">${columns}</div>
-      ${injuredGroup(hurt, seasons, slidable)}
-      <div class="depth-foot">${twoWayTable(twoWays)}</div>
+      ${band}
       </div>
       ${movesBar()}
     </div>`;

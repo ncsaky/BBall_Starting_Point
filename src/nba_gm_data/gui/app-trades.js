@@ -16,7 +16,7 @@ function tradeRoomModalBody() {
   return `
     <div class="trade-room-toolbar tr-toolbar">
       <div class="trade-room-mode">
-        <div class="tabs tr-tabs" aria-label="Trade tools"><button type="button" data-trade-tab="builder" ${tab(!finder && !market)}>Builder</button><button type="button" data-trade-tab="finder" ${tab(finder)}>Finder</button><button type="button" data-trade-tab="market" ${tab(market)}>Market</button></div>
+        <div class="tabs tr-tabs" aria-label="Trade tools"><button type="button" data-trade-tab="builder" ${tab(!finder && !market)}>Builder</button><button type="button" data-trade-tab="finder" ${tab(finder)}>Finder</button></div>
         ${!finder && !market && state.tradeWorkspaceDrafts?.finder ? '<button type="button" class="tr-text-button" data-back-finder>‹ Back to results</button>' : ""}
       </div>
       ${finder ? `
@@ -400,12 +400,6 @@ function wireTradeRoom() {
   root.querySelector(".tabs")?.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-trade-tab]");
     if (!button) return;
-    if (button.dataset.tradeTab === "market") {
-      state.tradeMarketOpen = true;
-      renderTradeRoom();
-      handle(loadTradeMarket(true));
-      return;
-    }
     const wasMarket = state.tradeMarketOpen;
     state.tradeMarketOpen = false;
     if (wasMarket && button.dataset.tradeTab === state.tradeTab) return renderTradeRoom();

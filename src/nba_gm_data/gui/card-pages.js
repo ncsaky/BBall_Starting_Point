@@ -41,12 +41,9 @@
   const root = () => (typeof document !== "undefined" ? document.documentElement : null);
   const enabled = () => {
     const html = root();
-    let mode = html?.dataset.layout;
-    if (!mode) {
-      try { mode = localStorage.getItem(MODE_KEY) || "pages"; } catch { mode = "pages"; }
-      if (html) html.dataset.layout = mode;
-    }
-    return mode !== "board";
+    // Pages is the only layout (user, 2026-12-08): a stored "board" choice is ignored.
+    if (html && html.dataset.layout !== "pages") html.dataset.layout = "pages";
+    return true;
   };
   const setMode = (mode) => {
     const value = mode === "board" ? "board" : "pages";
@@ -155,42 +152,29 @@
   // fills the screen, then each Players table (Minutes, Roster, Stats, Contracts, Two-way) at about two thirds of a
   // screen. share: a column's width in screens; the strip is as wide as the columns add up to. Where you leave it is
   // kept through redraws and sims.
-  const AWARD_SIZE = [396, 400];   // the leader and the next three in the voting
-  const STORY_BAND = 258;          // the storylines band over the award races: its heading and one row of stories
+  // Home is four screens (user, 2026-12-08, evening notes: "think hard about the optimal way to organize game
+  // functions"): Today, Roster, League, Office. Each shows things once, at Today's density; what completes an action
+  // (the trade block, the wants, the trade tools) is a tool in the sidebar, not a screen.
+  const JOB_BAND = 372;            // Your job over the staff, on the Office screen: the meter, the plan, six events
   function homeLayout(ctx) {
-    // Home is one page that scrolls sideways (user, 2026-12-07): the front page, your team's depth chart, your staff,
-    // your trade block with what teams want, and the upcoming prospects. The block and the prospects are the same
-    // cards as on Front Office (a card can sit on more than one page).
-    // Regrouped 2026-12-08 (user: things "should be next to different items"). A screen is one subject, and `screen`
-    // names where each one starts, for the picker in Home's header (home-desk.js):
-    //   Today      the last game, a small rotation, the table and the month
-    //   Team       the depth chart
-    //   Trades     your assets by value, your block and what you want
-    //   League     storylines beside the award races
-    //   Prospects  the board
-    //   Office     your staff beside your job and the league's general managers
-    const has = (id) => !ctx?.available || ctx.available(id);
-    // Every screen is one column a screen wide (the strip's gaps fall between screens, layoutPage), so a screen's
-    // parts sit side by side inside it.
+    const has = (id) => ctx.available(id);
+    // A screen is one column of the strip, exactly a page wide (the picker in home-desk.js names them); what stands
+    // side by side inside one is a row of parts.
     const screen = (name, ...items) => colOf({share: 1, screen: name}, ...items);
     const side = (part, ...items) => colOf({share: part}, ...items);
     const columns = [
       screen("today", card("front", {bare: true, fill: true})),
       screen("team", card("depth", {bare: true, fill: true})),
+      // League: the storylines beside every award race (home-desk.js draws the races as small tables).
+      screen("league", rowOf({fill: true},
+        side(.32, card("home-stories", {bare: true, fill: true})),
+        side(.68, card("home-awards", {bare: true, fill: true})))),
     ];
-    if (has("team-block")) columns.push(screen("trades", rowOf({fill: true},
-      side(.42, card("home-assets", {bare: true, fill: true})),
-      side(.58, card("team-block", {title: "Trade block"}), card("team-wants", {title: "Wants"}),
-        // Who the other teams are shopping, under what you are shopping and looking for (it had no page since the
-        // Trades page went).
-        card("league-block", {fill: true, title: "On the market"})))));
-    // The award races need the screen's whole width to be read, so the storylines run across the top as a band.
-    const awards = has("award-mvp") ? [rowOf({fill: true}, ...["mvp", "dpoy", "roty"].map((id) => card(`award-${id}`, {fill: true, natural: "fit", size: AWARD_SIZE})))] : [];
-    columns.push(screen("league", card("home-stories", awards.length ? {bare: true, basis: STORY_BAND} : {bare: true, fill: true}), ...awards));
-    if (has("prospects")) columns.push(screen("prospects", card("prospects", {expanded: true, fill: true})));  // a full screen: the board has the outlook columns
+    // Office: the coming draft class beside your job and your staff.
+    const job = has("executives") ? [card("executives", {bare: true, basis: JOB_BAND})] : [];
     columns.push(screen("office", rowOf({fill: true},
-      side(.5, card("home-staff", {bare: true, fill: true})),
-      ...(has("executives") ? [side(.5, card("executives", {bare: true, fill: true}))] : []))));
+      ...(has("prospects") ? [side(.56, card("prospects", {expanded: true, fill: true}))] : []),
+      side(has("prospects") ? .44 : 1, ...job, card("home-staff", {bare: true, fill: true})))));
     return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(...columns)};
   }
 
@@ -218,7 +202,7 @@
   // "opponent", "standings", "minutes", "roster", "stats" and "contracts" are on no page now (Home's depth chart took
   // the last four's place), nor "week" (the month on Today took its place); listed here so they wait out of sight instead of
   // floating over one.
-  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "home-stories", "home-assets", "minutes", "roster", "stats", "contracts", "payroll", "league-block", "team-block", "team-wants", "phase-cutdown-decision", "award-mvp", "award-dpoy", "award-roty", "executives", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
+  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "home-stories", "home-awards", "minutes", "roster", "stats", "contracts", "payroll", "league-block", "team-block", "team-wants", "phase-cutdown-decision", "award-mvp", "award-dpoy", "award-roty", "executives", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
   for (const page of PAGES) if (page.layout) layoutIds(page.layout({available: () => false}), []).forEach(id => PAGE_CARD_IDS.add(id));
 
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -304,39 +288,42 @@
     const TOOLS = [
       ['data-pages-trade="finder"', `<circle cx="8" cy="8" r="5.6"/><circle cx="8" cy="8" r="1.7"/><path d="M8 1v2.2M8 12.8V15M1 8h2.2M12.8 8H15"/>`, "Trade Finder"],
       ['data-pages-trade="builder"', `<path d="M3 5.4h9.6M10 2.8l2.6 2.6L10 8M13 10.6H3.4M6 8l-2.6 2.6L6 13.2"/>`, "Trade Builder"],
-      ['data-pages-trade="market"', `<path d="M2.4 8.4V2.8h5.4l6 6-5.4 5.4Z"/><circle cx="5.4" cy="5.8" r=".9"/>`, "Trade Market"],
-      ['data-pages-tool="payroll"', `<path d="M3 13.2V8.4M6.4 13.2V3.6M9.8 13.2V9.8M13.2 13.2V6"/>`, "Payroll"],
-      ['data-pages-tool="ahead"', `<path d="M1.8 12.6 5.6 8l2.8 2.4 5.6-6.6M10.6 3.6H14V7"/>`, "Seasons ahead"],
-      ['data-pages-tool="picks"', `<rect x="2.2" y="2.6" width="11.6" height="10.8" rx="1.6"/><path d="M5 6h6M5 8.6h6M5 11.2h3.4"/>`, "Draft picks"],
-      ['data-pages-tool="leaders"', `<path d="M2.4 13.4V9.6H6v3.8M6 13.4V5.4h4v8M10 13.4V7.8h3.6v5.6M1.6 13.4h12.8"/>`, "League leaders"],
+      ['data-pages-tool="block"', `<path d="M2.4 8.4V2.8h5.4l6 6-5.4 5.4Z"/><circle cx="5.4" cy="5.8" r=".9"/>`, "Trade block"],
+      ['data-pages-tool="wants"', `<path d="M8 2.2 9.7 6l4.1.4-3.1 2.7.9 4-3.6-2.1-3.6 2.1.9-4L2.2 6.4 6.3 6Z"/>`, "Trade wants"],
+      ['data-pages-tool="rest"', `<path d="M12.6 9.6A5.2 5.2 0 0 1 6.4 3.4a5.2 5.2 0 1 0 6.2 6.2Z"/>`, "Coach rest"],
+      ['data-pages-tool="hurt"', `<path d="M8 1.8 14 13.4H2Z"/><path d="M8 6.4v3.2M8 11.4v.1"/>`, "Stop when hurt"],
     ];
-    tools.innerHTML = `<h3>Tools</h3>${TOOLS.map(([attr, icon, label]) => `<button type="button" class="pages-tool" ${attr}>${toolIcon(icon)}<span>${label}</span></button>`).join("")}`;
+    // Coach rest and Stop when hurt show their choice at the right edge; a click opens the choice (openGameTool).
+    const toolState = (id) => {
+      if (id === "rest") return typeof coachRestsPlayers === "function" && coachRestsPlayers() ? "On" : "Off";
+      if (id === "hurt") return ({starters: "Starters", chosen: "My list"})[globalThis.state?.home?.game_settings?.injury_stop] || "Off";
+      return "";
+    };
+    tools.innerHTML = `<h3>Tools</h3>${TOOLS.map(([attr, icon, label]) => {
+      const id = /data-pages-tool="(\w+)"/.exec(attr)?.[1];
+      const status = id === "rest" || id === "hurt" ? `<small class="pages-tool-state" data-tool-state="${id}"></small>` : "";
+      return `<button type="button" class="pages-tool" ${attr}>${toolIcon(icon)}<span>${label}</span>${status}</button>`;
+    }).join("")}`;
     nav.after(tools);
     if (finder) tools.querySelector("h3").after(finder);
     // The trade tools stay in their places while trading is closed, dimmed, so the list never jumps.
-    const syncTools = () => tools.querySelectorAll("[data-pages-trade]").forEach((button) => {
-      const open = tradingNow();
-      button.disabled = !open;
-      button.title = open ? "" : "Trading is closed";
-    });
+    const syncTools = () => {
+      tools.querySelectorAll('[data-pages-trade], [data-pages-tool="block"], [data-pages-tool="wants"]').forEach((button) => {
+        const open = tradingNow();
+        button.disabled = !open;
+        button.title = open ? "" : "Trading is closed";
+      });
+      tools.querySelectorAll("[data-tool-state]").forEach((el) => { el.textContent = toolState(el.dataset.toolState); });
+    };
+    document.addEventListener("game-tool-changed", syncTools);
     const runTool = (id) => {
       const fail = (error) => { if (typeof showToast === "function") showToast(error?.message || String(error), true); };
       try {
-        if (id === "payroll") globalThis.HomeDepth?.openPayroll?.();
-        else if (id === "ahead") globalThis.HomeDepth?.openAhead?.();
-        else if (id === "picks") Promise.resolve(globalThis.openDraftPicksModal?.()).catch(fail);
-        else if (id === "leaders" && typeof openLeagueLeadersModal === "function") Promise.resolve(openLeagueLeadersModal()).catch(fail);
+        if (id === "block" || id === "wants") globalThis.HomeDesk?.openTool?.(id);
+        else if ((id === "rest" || id === "hurt") && typeof openGameTool === "function") openGameTool(id);
       } catch (error) { fail(error); }
     };
-    // Season slideshows are reachable at any time from the sidebar, above Settings (they were in Settings).
-    const slideshowsButton = document.createElement("button");
-    slideshowsButton.type = "button";
-    slideshowsButton.className = "pages-slideshows";
-    slideshowsButton.dataset.pagesSlideshows = "";
-    slideshowsButton.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="3" width="12.4" height="8.4" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 14h6M8 11.4V14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>Slideshows</span>`;
-    slideshowsButton.hidden = false;
-    if (settings) settings.before(slideshowsButton); else actions?.append(slideshowsButton);
-    // The manual (manual.js): contract terms, league rules and the game's own ideas, open at any time, beside Slideshows.
+    // The manual (manual.js): contract terms, league rules and the game's own ideas, open at any time, above Settings.
     const manualButton = document.createElement("button");
     manualButton.type = "button";
     manualButton.className = "pages-slideshows pages-manual";
@@ -344,8 +331,6 @@
     manualButton.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.2c1.9-.5 3.7-.3 5.5.8 1.8-1.1 3.6-1.3 5.5-.8v9c-1.9-.5-3.7-.3-5.5.8-1.8-1.1-3.6-1.3-5.5-.8Z M8 4v9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span>Manual</span>`;
     manualButton.addEventListener("click", () => globalThis.Manual?.open());
     if (settings) settings.before(manualButton); else actions?.append(manualButton);
-    const syncSlideshowsButton = () => { slideshowsButton.hidden = false; };   // the Welcome is always in the list
-    syncSlideshowsButton();
     if (settings) {
       settings.classList.add("pages-settings");
       settings.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 5.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Zm5.6 3.3-.1-1.8 1.3-1-1.3-2.3-1.6.5-1.5-.9L10 1.8H7.4L6.9 3.4l-1.5.9-1.6-.5L2.5 6.1l1.3 1-.1 1.8-1.2 1 1.3 2.3 1.6-.5 1.5.9.5 1.6H10l.4-1.6 1.5-.9 1.6.5 1.3-2.3Z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg><span>Settings</span>`;
@@ -440,16 +425,6 @@
           head.innerHTML = `<span class="pages-slot-name">${item.link
             ? `<button type="button" class="pages-slot-link" data-pages-go="${esc(item.link)}">${title}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`
             : `<h2>${title}</h2>`}${info}</span>`;
-          // "Recommended" (user, 2026-12-08): the block and the wants a front office in your place would publish,
-          // shown first and accepted in one click (home-desk.js). The trade tools that sat here are in the sidebar.
-          if ((item.id === "team-block" || item.id === "team-wants") && page.id === "home") {
-            const recommend = document.createElement("button");
-            recommend.type = "button";
-            recommend.className = "pages-draft-picks pages-recommend";
-            recommend.dataset.homeRecommend = item.id === "team-block" ? "block" : "wants";
-            recommend.textContent = "Recommended";
-            head.append(recommend);
-          }
           // The league's stat leaders, beside the last award race (the button was on League > Awards).
           if (item.id === "award-roty" && typeof openLeagueLeadersModal === "function") {
             const leaders = document.createElement("button");
@@ -917,18 +892,12 @@
     // The sidebar lists the few pages; each opens on the tab last used there. The tabs sit at the page's title.
     const tabKey = (group) => `${saveKey}:${group}`;
     function renderNav() {
-      syncSlideshowsButton();
       syncTools();
       globalThis.HomeDesk?.sync?.();   // Home's screen picker shows on Home only
-      const shown = groupOf(PAGES.find(page => page.id === shownPageId()));
-      nav.innerHTML = GROUPS.map(([group, label]) => {
-        const items = groupPages(group);
-        if (!items.length) return "";
-        const remembered = lastTab.get(tabKey(group));
-        const target = items.find(page => page.id === remembered) || items[0];
-        const current = shown === group;
-        return `<button type="button" class="pages-nav-item${current ? " is-current" : ""}" data-pages-group="${group}" data-pages-go="${target.id}"${current ? ' aria-current="page"' : ""}><span>${esc(label)}</span>${items.map(badgeFor).find(Boolean) || ""}</button>`;
-      }).join("");
+      // The Home / Team / League buttons are gone (user, 2026-12-08: the player lives on Home); pages open from the
+      // to-do list and from links, and CardPages.go(id) still opens any of them.
+      nav.hidden = true;
+      nav.innerHTML = "";
     }
     function renderTabs(page) {
       const group = groupOf(page);
@@ -978,7 +947,8 @@
     function showPage(pageId, {focus = false, fromNav = false, keepSlideshow = false} = {}) {
       if (teamViewFor(pageId)) return showTeam(teamViewFor(pageId));
       if (pageId === "roster-moves") return showTeam("moves");
-      if (pageId === "trades") return showColumn("team-block");
+      // The trade block is a sidebar tool now (user, 2026-12-08, evening): an old link to it lands on Home and opens it.
+      if (pageId === "trades") { const shown = showPage("home"); globalThis.HomeDesk?.openTool?.("block"); return shown; }
       if (pageId === "payroll") { const shown = showColumn("depth"); if (shown) globalThis.HomeDepth?.openPayroll?.(); return shown; }
       const page = PAGES.find(item => item.id === pageId);
       if (page?.slideshow) {
@@ -1088,7 +1058,8 @@
       if (teamViewFor(id)) return showPage(id);
       if (id === "phase-cutdown-decision") return showPage("roster-moves");
       if (id === "payroll") return showPage("payroll");
-      if (id === "league-block") return showPage("trades");
+      if (id === "league-block" || id === "team-block") return showPage("trades");
+      if (id === "team-wants") { const shown = showPage("home"); globalThis.HomeDesk?.openTool?.("wants"); return shown; }
       const pageId = pageFor(id, opts);
       if (!pageId) return false;
       const changed = pageId !== currentPage;
@@ -1142,11 +1113,6 @@
         showPage(go.dataset.pagesGo, {fromNav: true});
         return;
       }
-      if (event.target.closest("[data-pages-slideshows]")) {
-        event.preventDefault();
-        if (typeof openSeasonSlideshowsModal === "function") openSeasonSlideshowsModal();
-        return;
-      }
       if (event.target.closest("[data-pages-leaders]") && typeof openLeagueLeadersModal === "function") {
         Promise.resolve(openLeagueLeadersModal()).catch(error => typeof showToast === "function" && showToast(error.message || String(error), true));
         return;
@@ -1156,8 +1122,7 @@
       const trade = event.target.closest("[data-pages-trade]");
       if (trade && !trade.disabled) {
         const action = trade.dataset.pagesTrade;
-        if (action === "market" && typeof openTradeMarketBoard === "function") openTradeMarketBoard();
-        else options.onTradeMenuAction?.(action);
+        options.onTradeMenuAction?.(action);
       }
     };
     dashboard.addEventListener("click", onClick);
@@ -1257,6 +1222,10 @@
         if (previewReturn && previewReturn !== currentPage) showPage(previewReturn);
         previewReturn = null;
       },
+      // The pages that are not Home's (the sidebar's page buttons are gone): Home's picker lists them under "More".
+      otherPages() {
+        return GROUPS.filter(([group]) => group !== "home").flatMap(([group, label]) => groupPages(group).map((page) => ({id: page.id, label: pageLabel(page), group: label})));
+      },
       ready() {
         // A player page open before a refresh (or restored with the save) opens again over its page.
         const open = [...nodes.keys()].filter(id => id.startsWith("player-card-") && layout[id]?.visible && !node(id).card.classList.contains("clipboard-player-card--coach"));
@@ -1294,6 +1263,7 @@
 
   // Open a tab by its id (the to-do list's jobs, scripts).
   const go = (pageId) => Boolean(attached?.showPage(pageId));
+  const otherPages = () => attached?.otherPages?.() || [];
 
   const goFirstJob = () => Boolean(attached?.goFirstJob());
 
@@ -1348,6 +1318,6 @@
   }
   clickToScroll();
 
-  window.CardPages = Object.freeze({enabled, setMode, attach, landHome, go, goFirstJob, PAGES, GROUPS, PAGE_CARD_IDS});
+  window.CardPages = Object.freeze({enabled, setMode, attach, landHome, go, goFirstJob, otherPages, PAGES, GROUPS, PAGE_CARD_IDS});
   enabled();
 })();

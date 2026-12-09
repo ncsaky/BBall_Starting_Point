@@ -21,7 +21,8 @@ class DayClockTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "clock.json"
             saved = engine.create_league_save(ROOT, canonical, "GSW", path, seed=17)
-            self.assertTrue(engine.ensure_game_settings(saved)["real_time_clock"])
+            self.assertFalse(engine.ensure_game_settings(saved)["real_time_clock"])   # off by default (user, 2026-12-08)
+            saved["game_settings"]["real_time_clock"] = True
             engine.set_save_date_phase(saved, "2026-11-03")
             saved["lifecycle_state"] = {"through_date": "2026-11-03", "health_game_ids": []}
             engine.write_save(path, saved)

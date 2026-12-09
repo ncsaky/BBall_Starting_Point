@@ -160,7 +160,16 @@ def build_award_baselines(active: dict[str, Any], save: dict[str, Any]) -> dict[
 AWARD_CARD_STATS = ("points", "rebounds", "assists", "steals", "blocks")
 
 
-def award_watch_payload(rows: list[dict[str, Any]], save: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+def award_watch_payload(rows: list[dict[str, Any]], save: dict[str, Any],
+                        active: dict[str, Any] | None = None) -> dict[str, list[dict[str, Any]]]:
+    """The award races "if the vote were today": MVP, DPOY and ROTY (with last week's ranks), and Sixth Man, Most
+    Improved, Coach and Executive of the Year (see vote_races_payload; the last three need `active`)."""
+    races = _award_watch_core(rows, save)
+    races.update(vote_races_payload(rows, save, active))
+    return races
+
+
+def _award_watch_core(rows: list[dict[str, Any]], save: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     season = str((save.get("meta") or {}).get("season") or "")
     baselines = (save.get("award_preseason_baselines") or {}).get(season, {})
     records = save.get("team_records") or {}
@@ -276,3 +285,238 @@ def _award_ranks_as_of(
         scored.append((player_id, score))
     scored.sort(key=lambda item: (-item[1], item[0]))
     return {player_id: index + 1 for index, (player_id, _score) in enumerate(scored)}
+
+
+# ---- The other award races and the award teams (MISSING-AWARD-RACES, 2026-12-08) --------------------------------------
+# "If the vote were today" for every award the end-of-season vote (save.generate_league_awards) decides. Each list uses
+# the vote's own score without its small seeded noise (the MVP race's relationship to the vote), and the vote's games
+# minimums pro-rated to the share of the season the player's team has played (35 games and 650 minutes to be considered
+# at all; the 65-game rule for MVP-type awards). All-NBA and All-Rookie are pulled toward the preseason MVP and ROTY
+# rankings as those races are; the others have no preseason ranking and start with the season.
+SEASON_GAMES = 82
+
+
+def _season_share(team_games: int) -> float:
+    return min(1.0, max(0, int(team_games)) / SEASON_GAMES)
+
+
+def _vote_rows(rows: list[dict[str, Any]], save: dict[str, Any],
+               previous: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """Each player who has played, as generate_league_awards' candidate row (same keys and rounding), plus
+    `candidate` / `eligible`: the vote's 35-game, 650-minute and 65-game rules pro-rated to his team's games so far."""
+    from .save import (AWARD_MIN_GAMES, award_production_per_game, award_qualifying_games, per_game_stat,
+                       sixth_man_bench_counts)
+
+    stats = save.get("player_season_stats") or {}
+    records = save.get("team_records") or {}
+    previous = previous or {}
+    out = []
+    for row in rows:
+        totals = stats.get(row["player_id"]) or {}
+        games = int(totals.get("games") or 0)
+        if not games:
+            continue
+        attrs = row.get("award_ratings") or row.get("values") or {}
+        team_id = totals.get("team_id") or row["team_id"]
+        record = records.get(team_id, {})
+        played = int(record.get("wins", 0)) + int(record.get("losses", 0))
+        share = _season_share(played)
+        minutes_total = float(totals.get("minutes") or 0.0)
+        prior = previous.get(row["player_id"]) or {}
+        candidate = games >= 35 * share and minutes_total >= 650 * share
+        vote_row = {
+            "row": row, "player_id": row["player_id"], "games": games, "team_games": played,
+            **sixth_man_bench_counts(totals),
+            "minutes_per_game": round(minutes_total / max(1, games), 1),
+            "points_per_game": per_game_stat(totals, "points"),
+            "rebounds_per_game": per_game_stat(totals, "rebounds"),
+            "assists_per_game": per_game_stat(totals, "assists"),
+            "steals_per_game": per_game_stat(totals, "steals"),
+            "blocks_per_game": per_game_stat(totals, "blocks"),
+            "production": round(award_production_per_game(totals), 2),
+            "previous_games": int(prior.get("games") or 0),
+            "previous_production": round(award_production_per_game(prior), 2) if prior else None,
+            "win_pct": round(float(record.get("wins", 0)) / max(1, played), 3),
+            "rookie": bool(row.get("rookie")),
+            "candidate": candidate,
+            "eligible": candidate and award_qualifying_games(totals) >= AWARD_MIN_GAMES * share,
+        }
+        for key in ("overall", "defense", "rim_deterrence", "def_effort", "screen_nav", "steal", "block",
+                    "lateral_agility", "scheme_iq"):
+            vote_row[key] = float(attrs.get(key) or 50.0)
+        out.append(vote_row)
+    return out
+
+
+def _race_row(row: dict[str, Any], score: float, rank: int, *, played: bool = True, season_start_rank: int | None = None,
+              detail: dict[str, Any] | None = None) -> dict[str, Any]:
+    """A player row in the award races' shape (per-game stats once he has played). No last-week rank for these lists."""
+    values = row.get("values") or {}
+    out = {key: row.get(key) for key in ("player_id", "player_name", "headshot_url", "team_id", "team_abbrev")}
+    out.update(
+        score=round(float(score), 3), rank=rank, previous_week_rank=None, rank_change=None,
+        season_start_rank=season_start_rank,
+        stats={"overall": values.get("overall"), "defense": values.get("defense"),
+               **({key: values.get(key) for key in AWARD_CARD_STATS} if played else {})},
+    )
+    if detail:
+        out["detail"] = detail
+    return out
+
+
+def _ranked(scored: list[tuple[float, dict[str, Any]]]) -> list[tuple[float, dict[str, Any]]]:
+    return sorted(scored, key=lambda item: (-item[0], item[1]["player_id"]))
+
+
+def vote_races_payload(rows: list[dict[str, Any]], save: dict[str, Any],
+                       active: dict[str, Any] | None = None) -> dict[str, list[dict[str, Any]]]:
+    """Sixth Man (SMOY), Most Improved (MIP), Coach (COTY) and Executive of the Year (EOY), ten rows each, empty until
+    the season's first game. MIP, COTY and EOY need `active` (canonical_with_save) and are empty without it."""
+    from .save import CANONICAL_SEASON, already_a_star, improved_base_score, improved_qualifies, previous_season_totals, \
+        sixth_man_base_score, sixth_man_qualifies
+
+    out: dict[str, list[dict[str, Any]]] = {"SMOY": [], "MIP": [], "COTY": [], "EOY": []}
+    stats = save.get("player_season_stats") or {}
+    if not any(int(item.get("games") or 0) for item in stats.values()):
+        return out
+    season = str((save.get("meta") or {}).get("season") or CANONICAL_SEASON)
+    previous = previous_season_totals(active, save, season) if active is not None else {}
+    vote_rows = _vote_rows(rows, save, previous)
+    smoy = _ranked([(sixth_man_base_score(v), v) for v in vote_rows if v["candidate"] and sixth_man_qualifies(v)])
+    out["SMOY"] = [_race_row(v["row"], score, rank, detail={"bench_games": v["bench_games"], "starts": v["top_minutes_games"]})
+                   for rank, (score, v) in enumerate(smoy[:10], 1)]
+    if active is None:
+        return out
+    players = {player["id"]: player for player in active.get("players", [])}
+    mip = _ranked([(improved_base_score(v), v) for v in vote_rows
+                   if v["eligible"] and improved_qualifies(v) and v["production"] > float(v["previous_production"])
+                   and v["player_id"] in players
+                   and not already_a_star(players[v["player_id"]], save, season, float(v["previous_production"]))])
+    out["MIP"] = [_race_row(v["row"], score, rank, detail={"production": v["production"], "previous_production": v["previous_production"]})
+                  for rank, (score, v) in enumerate(mip[:10], 1)]
+    out["COTY"] = _coach_race(active, save, season)
+    out["EOY"] = _executive_race(active, save, season)
+    return out
+
+
+def _staff_row(name: Any, person_id: Any, headshot: Any, team_id: str, team_abbrev: Any, score: float, rank: int,
+               stats: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    return {"player_id": None, "player_name": name, "name": name, "person_id": person_id, "headshot_url": headshot,
+            "team_id": team_id, "team_abbrev": team_abbrev, "score": round(float(score), 3), "rank": rank,
+            "previous_week_rank": None, "rank_change": None, "season_start_rank": None, "stats": stats, **extra}
+
+
+def _coach_race(active: dict[str, Any], save: dict[str, Any], season: str) -> list[dict[str, Any]]:
+    """Coach of the Year: the vote's own scoring (save.coach_of_the_year_candidates) without its noise; the vote's
+    50-game minimum pro-rated to the most games any team has played."""
+    from .save import COY_MIN_GAMES, coach_of_the_year_candidates
+    from .staff_lifecycle import staff_person_id
+
+    league_games = max((int(r.get("wins") or 0) + int(r.get("losses") or 0) for r in (save.get("team_records") or {}).values()), default=0)
+    if not league_games:
+        return []
+    teams = {team["id"]: team for team in active.get("teams", [])}
+    found = coach_of_the_year_candidates(active, save, season, min_games=COY_MIN_GAMES * _season_share(league_games))
+    found.sort(key=lambda item: (item[0], item[1]), reverse=True)   # the vote's max(): a tie goes to the later team id
+    return [
+        _staff_row(head.get("name"), staff_person_id(head), head.get("headshot_url"), team_id, teams.get(team_id, {}).get("abbrev"),
+                   score, rank, {"wins": review["wins"], "losses": review["losses"], "expected_wins": review["expected_wins"],
+                                 "wins_above_expected": review["gap"],
+                                 "previous_wins": round(before, 1) if before is not None else None})
+        for rank, (score, team_id, head, review, before) in enumerate(found[:10], 1)
+    ]
+
+
+def _executive_race(active: dict[str, Any], save: dict[str, Any], season: str) -> list[dict[str, Any]]:
+    """Executive of the Year (reputation.executive_of_the_year): wins per 82 above the roster's expectation (the same
+    review the summer's general-manager review records), 1.5 per playoff series won, and 0.15 per win of improvement on
+    his last season with the team. Mid-season the improvement uses the team's current pace per 82 games."""
+    from .coach_review import lost_wins_by_team, team_review
+    from .general_managers import USER_PERSON_ID, store
+
+    value = store(save)
+    if value is None:
+        return []
+    expectations = (save.get("staff_preseason_expectations") or {}).get(season) or {}
+    losses = lost_wins_by_team(save)
+    playoffs = save.get("playoff_state") or {}
+    series_wins: dict[str, int] = {}
+    if str(playoffs.get("season") or season) == season:
+        for row in playoffs.get("series", []) or []:
+            if row.get("winner_team_id"):
+                series_wins[row["winner_team_id"]] = series_wins.get(row["winner_team_id"], 0) + 1
+    teams = {team["id"]: team for team in active.get("teams", [])}
+    scored = []
+    for team_id, person_id in sorted(value["teams"].items()):
+        person = value["people"].get(person_id)
+        if not person:
+            continue
+        review = team_review(active, save, team_id, float(expectations.get(team_id, 0.5)), losses)
+        if not review:
+            continue
+        prior = [r for r in person.get("record") or [] if r.get("team_id") == team_id and r.get("season") < season]
+        pace = 82.0 * review["wins"] / review["games"]
+        improvement = (pace - float(prior[-1]["wins"])) if prior else 0.0
+        score = float(review["gap"]) + 1.5 * series_wins.get(team_id, 0) + 0.15 * improvement
+        scored.append((score, person["id"], person, team_id, review, prior))
+    scored.sort(key=lambda item: (-item[0], item[1]))   # the vote: a tie goes to the lower person id
+    return [
+        _staff_row(person.get("name"), person["id"], None, team_id, teams.get(team_id, {}).get("abbrev"), score, rank,
+                   {"wins": review["wins"], "losses": review["losses"], "expected_wins": review["expected_wins"],
+                    "wins_above_expected": review["gap"], "series_wins": series_wins.get(team_id, 0),
+                    "previous_wins": prior[-1]["wins"] if prior else None},
+                   is_user=person["id"] == USER_PERSON_ID)
+        for rank, (score, _pid, person, team_id, review, prior) in enumerate(scored[:10], 1)
+    ]
+
+
+def award_teams_payload(rows: list[dict[str, Any]], save: dict[str, Any],
+                        dpoy_ranking: list[str] | tuple[str, ...] = ()) -> dict[str, list[list[dict[str, Any]]]]:
+    """All-NBA (three teams of five), All-Defensive and All-Rookie (two each), positionless as in the vote, `rank`
+    being the order of selection (1-15 or 1-10). `dpoy_ranking`: the DPOY race's player ids in order; the best of
+    them eligible for All-Defense is put on the First Team, as the vote does with its DPOY winner.
+    Before the first game: the stored preseason MVP, DPOY and ROTY rankings."""
+    from .save import CANONICAL_SEASON, all_defense_base_score, rookie_base_score
+
+    season = str((save.get("meta") or {}).get("season") or CANONICAL_SEASON)
+    baselines = (save.get("award_preseason_baselines") or {}).get(season, {})
+    stats = save.get("player_season_stats") or {}
+    plan = (("ALL_NBA", "MVP", 3), ("ALL_DEF", "DPOY", 2), ("ALL_ROOKIE", "ROTY", 2))
+
+    def split(ranked: list[dict[str, Any]], count: int) -> list[list[dict[str, Any]]]:
+        return [ranked[index * 5:(index + 1) * 5] for index in range(count)]
+
+    by_id = {row["player_id"]: row for row in rows}
+    if not any(int(item.get("games") or 0) for item in stats.values()):
+        out = {}
+        for key, award, count in plan:
+            base = baselines.get(award, {})
+            ids = sorted((pid for pid in base if pid in by_id and (award != "ROTY" or by_id[pid].get("rookie"))),
+                         key=lambda pid: (int(base[pid].get("rank") or 0), pid))[:5 * count]
+            out[key] = split([_race_row(by_id[pid], float(base[pid].get("score") or 0.0), rank, played=False,
+                                        season_start_rank=base[pid].get("rank"))
+                              for rank, pid in enumerate(ids, 1)], count)
+        return out
+
+    vote_rows = _vote_rows(rows, save)
+
+    def start(award: str, player_id: str) -> dict[str, Any]:
+        return baselines.get(award, {}).get(player_id) or {}
+
+    # All-NBA: the vote's all_nba_score (the MVP score without voter fatigue), pulled toward the preseason MVP
+    # ranking exactly as the MVP race is.
+    nba = _ranked([(blend_with_preseason(mvp_base_score(stats[v["player_id"]], v["win_pct"]), start("MVP", v["player_id"]).get("score"),
+                                         v["team_games"]), v) for v in vote_rows if v["eligible"]])
+    defense = _ranked([(all_defense_base_score(v), v) for v in vote_rows if v["eligible"]])
+    eligible_def = {v["player_id"] for _score, v in defense}
+    leader = next((pid for pid in dpoy_ranking if pid in eligible_def), None)
+    at = next((index for index, (_score, v) in enumerate(defense) if v["player_id"] == leader), None)
+    if at is not None and at >= 5:
+        defense.insert(4, defense.pop(at))
+    rookies = _ranked([(blend_with_preseason(rookie_base_score(v), start("ROTY", v["player_id"]).get("score"), v["team_games"]), v)
+                       for v in vote_rows if v["rookie"] and v["candidate"]])
+    out = {}
+    for (key, award, count), ranked in zip(plan, (nba, defense, rookies)):
+        out[key] = split([_race_row(v["row"], score, rank, season_start_rank=start(award, v["player_id"]).get("rank") if award != "DPOY" else None)
+                          for rank, (score, v) in enumerate(ranked[:5 * count], 1)], count)
+    return out

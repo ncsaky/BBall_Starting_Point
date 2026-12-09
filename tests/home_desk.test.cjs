@@ -1,4 +1,4 @@
-// Home's Trades screen (2026-12-08): "Your assets" beside the block, and the Recommended block and wants.
+// Home's pieces (2026-12-08): the Trade block and Trade wants tools with their Recommended lists, and the award races.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -33,11 +33,13 @@ function load(data = assets(), more = {}) {
 }
 const names = (html) => [...html.matchAll(/class="desk-name" data-dashboard-player-card="(\w+)"/g)].map((match) => match[1]);
 
-test('your assets: most valuable first, each with a button that puts it on the block or takes it off', () => {
+test('the Trade block tool: your assets, most valuable first, each with a button that puts it on the block or takes it off', () => {
   const {desk, state} = load();
   let html = desk.assetsMarkup();
   assert.deepEqual(names(html), ['p2', 'p3', 'p1'], 'by trade value');
-  assert.match(html, /<h2><span>Your assets<\/span><small>1 of 6 on the block<\/small><\/h2>/);
+  assert.match(html, /<span class="desk-count"><b>1<\/b> of 6 on your block<\/span>/);
+  assert.match(html, /class="desk-button is-star" data-home-recommend="block">Recommended</, 'Recommended opens from the tool');
+  assert.match(html, /data-block-find-trade="p3" data-block-kind="player" data-block-team="OKC"[^>]*>Find</, 'a listed asset can be shopped from here');
   assert.match(html, /Low &lt;Value&gt;/, 'escaped');
   assert.match(html, /class="desk-row is-listed"[\s\S]*?data-desk-block="p3" data-desk-kind="player" data-desk-remove aria-pressed="true"[^>]*>On block</);
   assert.match(html, /data-desk-block="p2" data-desk-kind="player" aria-pressed="false" title="Put Top Asset on your block">Add</);
@@ -53,14 +55,13 @@ test('a full block switches the Add buttons off; a sim or another team leaves no
   const full = assets({team_block_player_ids: ['p1', 'p2', 'p3'], team_block_pick_ids: ['k1', 'k2', 'k3']});
   full.picks.push({id: 'k4', season: 2029, round: 2, trade_value: 3, label: '2029 second'});
   let html = load(full).desk.assetsMarkup();
-  assert.match(html, /6 of 6 on the block/);
+  assert.match(html, /<b>6<\/b> of 6 on your block/);
   assert.match(html, /data-desk-block="k4" data-desk-kind="pick" aria-pressed="false" disabled title="Your block holds 6">Add</);
   html = load(assets(), {simulationRunning: true}).desk.assetsMarkup();
   assert.doesNotMatch(html, /data-desk-block=/);
   assert.match(html, /<b class="desk-on">On block<\/b>/, 'what is listed still says so');
   html = load(assets({team: 'BOS'})).desk.assetsMarkup();
-  assert.match(html, /<span>BOS assets<\/span>/);
-  assert.doesNotMatch(html, /data-desk-block=/);
+  assert.doesNotMatch(html, /data-desk-block=|data-home-recommend=/, 'another team\'s assets are read only');
   assert.match(load(null).desk.assetsMarkup(), /Loading…/);
 });
 
@@ -97,11 +98,66 @@ test('the recommended wants: a plain headline over the exact terms', () => {
   assert.match(desk.wantsBody({suggestions: []}), /No wants to suggest right now\./);
 });
 
-test('the Recommended buttons and the Tools list are drawn by the pages module', () => {
+test('the block and the wants are tools: the sidebar opens them, and Recommended is inside each', () => {
+  const {desk} = load();
+  assert.equal(typeof desk.openTool, 'function');
+  assert.deepEqual({...desk.TOOLS}, {block: 'Trade block', wants: 'Trade wants'});
+  assert.deepEqual({...desk.SCREENS}, {today: 'Today', team: 'Roster', league: 'League', office: 'Office'}, 'Home is four screens');
+  assert.match(desk.wantsMarkup(), /class="desk-button is-star" data-home-recommend="wants">Recommended</);
   const pages = read('card-pages.js');
-  assert.match(pages, /if \(\(item\.id === "team-block" \|\| item\.id === "team-wants"\) && page\.id === "home"\) \{[\s\S]*?recommend\.dataset\.homeRecommend = item\.id === "team-block" \? "block" : "wants";/);
-  for (const tool of ['data-pages-trade="finder"', 'data-pages-trade="builder"', 'data-pages-trade="market"', 'data-pages-tool="payroll"', 'data-pages-tool="ahead"', 'data-pages-tool="picks"', 'data-pages-tool="leaders"']) assert.ok(pages.includes(tool), tool);
+  assert.doesNotMatch(pages, /pages-recommend/, 'no Recommended buttons in page headings');
+  for (const tool of ['data-pages-trade="finder"', 'data-pages-trade="builder"', 'data-pages-tool="block"', 'data-pages-tool="wants"', 'data-pages-tool="rest"', 'data-pages-tool="hurt"']) assert.ok(pages.includes(tool), tool);
+  for (const gone of ['data-pages-trade="market"', 'data-pages-tool="payroll"', 'data-pages-tool="ahead"', 'data-pages-tool="picks"', 'data-pages-tool="leaders"']) assert.ok(!pages.includes(gone), gone);
+  assert.match(pages, /HomeDesk\?\.openTool\?\.\(/, 'the sidebar rows open the tools');
   const html = read('index.html');
   assert.match(html, /<script src="\/home-desk\.js\?v=[\w.-]+" defer><\/script>/);
   assert.match(html, /<link rel="stylesheet" href="\/home-pass\.css\?v=[\w.-]+"/);
+});
+
+test('the award races: every race as a small table, the coach and the executive, and the award teams', () => {
+  const row = (id, name, more = {}) => ({player_id: id, player_name: name, team_abbrev: 'OKC', rank: 1, rank_change: null, previous_week_rank: null, stats: {overall: 90, defense: 88, points: 30.12, rebounds: 5, assists: 6.4, steals: 1.2, blocks: 0.8}, ...more});
+  const staff = (name, more = {}) => ({player_id: null, player_name: name, name, team_abbrev: 'DET', stats: {wins: 38, losses: 12, wins_above_expected: 23.29}, ...more});
+  const {desk, state} = load();
+  assert.match(desk.awardsMarkup(), /Loading…/, 'before the data arrives');
+  state.data.dashboardSummaryLeaders = {
+    award_races: {
+      MVP: [row('a', 'Shai Gilgeous-Alexander', {rank_change: 2, previous_week_rank: 3}), row('b', 'Nikola Jokić', {rank_change: -1, previous_week_rank: 1}), ...['c', 'd', 'e', 'f'].map((id) => row(id, `Player ${id}`))],
+      DPOY: [row('w', 'Victor Wembanyama')], ROTY: [], SMOY: [row('s', 'Kel\'el Ware')], MIP: [row('m', 'Bones Hyland')],
+      COTY: [staff('J.B. Bickerstaff'), staff('Mark Daigneault'), staff('Third Coach')],
+      EOY: [staff('Trajan Langdon'), staff('User <GM>', {is_user: true, stats: {wins: 20, losses: 30, wins_above_expected: -4.6}})],
+    },
+    award_teams: {ALL_NBA: [[row('a', 'Shai Gilgeous-Alexander')], [row('b', 'Nikola Jokić')], []], ALL_DEF: [[row('w', 'Victor Wembanyama')], []], ALL_ROOKIE: [[], []]},
+  };
+  const html = desk.awardsMarkup();
+  for (const race of ['MVP', 'DPOY', 'ROTY', 'SMOY', 'MIP', 'COTY', 'EOY', 'ALL_NBA', 'ALL_DEF', 'ALL_ROOKIE']) assert.ok(html.includes(`data-race="${race}"`), race);
+  const mvp = html.split('data-race="MVP"')[1].split('</section>')[0];
+  assert.equal((mvp.match(/class="desk-race-row/g) || []).length, 5, 'the top five');
+  assert.match(mvp, /class="desk-race-row is-leader" data-dashboard-player-card="a" title="Shai Gilgeous-Alexander, OKC">/);
+  assert.match(mvp, /<span class="desk-race-name">Gilgeous-Alexander<\/span>/, 'a surname in the narrow table, the full name as the tip');
+  assert.match(mvp, /<span>PTS<\/span><span>REB<\/span><span>AST<\/span>/);
+  assert.match(mvp, /title="PTS">30\.1</);
+  assert.match(mvp, /class="desk-race-move is-up" title="Up 2 since last week">▲2</);
+  assert.match(mvp, /class="desk-race-move is-down" title="Down 1 since last week">▼1</);
+  const sixth = html.split('data-race="SMOY"')[0].split('<section').at(-1);
+  assert.doesNotMatch(sixth, /has-moves/, 'no move column where the race keeps no weekly ranks');
+  assert.match(html.split('data-race="ROTY"')[1].split('</section>')[0], /Starts with the season's first games\./);
+  const coach = html.split('data-race="COTY"')[1].split('</section>')[0];
+  assert.equal((coach.match(/class="desk-race-row/g) || []).length, 2, 'the top two');
+  assert.match(coach, /<span class="desk-race-stat is-record">38–12<\/span><span class="desk-race-stat is-gap is-up" title="On pace for 23 more wins than expected">\+23</);
+  assert.doesNotMatch(coach, /<button/, 'a coach has no player card');
+  const executive = html.split('data-race="EOY"')[1].split('</section>')[0];
+  assert.match(executive, /class="desk-race-row is-mine"[^>]*>[\s\S]*?User &lt;GM&gt;<em>You<\/em>/);
+  assert.match(executive, /is-gap is-down" title="On pace for 5 fewer wins than expected">−5</);
+  // A team: five names, and a pill for the second and third teams.
+  const allNba = html.split('data-race="ALL_NBA"')[1].split('</section>')[0];
+  assert.equal((allNba.match(/data-desk-team="ALL_NBA:\d"/g) || []).length, 3);
+  assert.match(allNba, /data-desk-team="ALL_NBA:0" aria-pressed="true">1st</);
+  assert.match(allNba, /<span class="desk-race-name">Shai Gilgeous-Alexander<\/span>/, 'full names here');
+  state.homeAwardTeam = {ALL_NBA: 1};
+  assert.match(desk.awardsMarkup().split('data-race="ALL_NBA"')[1].split('</section>')[0], /aria-pressed="true">2nd<[\s\S]*Nikola Jokić/);
+  assert.match(html, /data-pages-leaders>League leaders</);
+  // Older data (the three first races only) still draws.
+  state.data.dashboardSummaryLeaders = {award_races: {MVP: [row('a', 'A B')], DPOY: [], ROTY: []}};
+  const old = desk.awardsMarkup();
+  assert.equal((old.match(/<section class="desk-race/g) || []).length, 3);
 });

@@ -300,9 +300,10 @@ these cannot be swapped blind).
   `output/ui-polish/bg/build_all.py` from the photos in the main checkout's `output/ui-workbench/arena`). Eleven teams
   have one photo and keep it all year. New photos are downloads: ask the user first.
 - **It moves, a little** (user: "a more alive background so it feels less static"): one fixed layer behind the game
-  (`gui/arena.js`, `gui/arena.css`) drifts slowly (`--gm-motion-drift`, 90s there and back), cross-fades when the
-  picture changes and leans a little toward a different side for each sidebar page (`--gm-motion-scene`, 1.2s). This
-  is the one exception to "nothing loops". Settings > Look > Background movement turns it off; so does the computer's
+  (`gui/arena.js`, `gui/arena.css`) pushes in nine percent and slides over forty seconds, then back
+  (`--gm-motion-drift`; user, 2026-12-08: at 4.5% over 90s "I genuinely never see any background movement"),
+  cross-fades when the picture changes and slides sideways as you cross Home's screens (`--gm-motion-scene`, 1.2s).
+  This is the one exception to "nothing loops". Settings > Look > Background movement turns it off; so does the computer's
   reduced-motion setting. Tables and text never move.
 - Rebuilt pictures need a new `VERSION` in `arena.js`, or browsers keep the old ones.
 
@@ -349,29 +350,47 @@ its sections share the page's width and height. The rules live in `gui/full-page
 - A phase that has its own room (the draft, the offseason checklist, free agency, the playoffs) takes Home's first
   tab while it is on, and Home opens there.
 
-## Home's six screens (2026-12-08)
-- Home is one sideways strip of **six screens, each exactly one page wide**: Today, Roster, Trades, League, Prospects,
-  Office (`card-pages.js` `homeLayout`; a screen is one `screen("name", ...)` column and its parts nest inside it).
-  Trades, the award races and Prospects are left out while they have nothing to show.
+## Home's four screens (2026-12-08, evening)
+- Home is one sideways strip of **four screens, each exactly one page wide**: Today, Roster, League, Office
+  (`card-pages.js` `homeLayout`; a screen is one `screen("name", ...)` column and its parts nest inside it). The strip
+  settles on a whole screen: it never rests half-scrolled.
 - **The picker** (the pill row left of the date, `gui/home-desk.js`) names the screens; a click glides there and the
-  pressed one follows the scrolling. New screens get a one-word name there.
+  pressed one follows the scrolling. The sidebar has **no page buttons** (user: "the user will just be on home all the
+  time"). The picker's last button, **More**, lists the few pages Home does not hold (team Identity and Profile, News,
+  the league's Trades log, the Record Book, the playoff pages); on one of those the picker is a single **Home** button.
+- **Everything on Home is at Today's density** (user, on the first award races and prospects screens: "amateurish
+  because of how comically large it is"): 11–13px text, 22–34px rows, no hero cards, no tile grids. A block that
+  needs more room than its share is a pop-up, not a bigger block.
 - **Today is the essentials**: the last game's box score, the Rotation (minute sliders, who is out and for how long,
   points / rebounds / assists), the standings, and the month under the last two. The Rotation's sliders are the depth
   chart's own (same pending "Set minutes"), and its heading opens the Roster screen. In the offseason: payroll strip,
   biggest deals, who can be extended, the rotation.
-- **Trades**: "Your assets" on the left (every player and pick by value, sortable, an **Add / On block** button per
-  row), the block, the wants and "On the market" on the right. A list longer than its room scrolls on click.
-- **Recommended** (a starred button at the right of the block's and the wants' headings): opens what a front office
-  in your place would publish, every row ticked, with its reason in plain words; "Use this block" / "Use these wants"
-  accepts it. The block comes from the same score computer teams use for theirs (`team_block_recommendation`); when
-  nobody qualifies it says so and offers nothing. Any future "do it for me" follows this pattern: show, then one click.
-- **League**: Storylines is a band across the top (filters on the heading's line, stories in columns), the three
-  award races full width below.
-- **Depth chart boxes**: Ratings is OVR / OFF / DEF together; Roles is its own box. With two or more boxes ticked, a
-  starter tile turns into a small sheet: face beside the name, then one labelled row per box. One box keeps the big face.
-- **The sidebar's Tools list** holds things that open a pop-up from anywhere (Find a player, Trade Finder, Trade
-  Builder, Trade Market, Payroll, Seasons ahead, Draft picks, League leaders). Information goes on Home; a new tool
-  goes in this list, not on a page. Trade tools stay listed, switched off, while trading is closed.
+- **League**: Storylines down the left third (filters on one line under the heading), every award race on the right
+  as small tables in a three-by-three block: MVP, Defensive Player, Rookie; Sixth Man, Most Improved, Coach over
+  Executive; All-NBA, All-Defense, All-Rookie (a 1st / 2nd / 3rd pill group picks the team). Five rows a race, two for
+  the coach and the executive. A weekly move arrow only where the race keeps weekly ranks.
+- **Office**: the draft class as a compact table on the left (its "Your draft picks" button opens the picks pop-up);
+  Your job over the Staff list on the right. Your job has no tabs: the meter, the owner's plan, what moved it. The
+  league's general managers are a pop-up from its heading. A general manager fired, hired or under pressure is a
+  storyline, not a list on a page.
+- **Depth chart boxes**: Ratings is OVR / OFF / DEF together (OVR bold, all three coloured); Roles is its own box.
+  With two or more boxes ticked every player is a small sheet: face beside the name, age and height under it, then
+  one labelled row per box. Roster moves is a row like the others: the Keep / Waive / Buy out control beside its
+  label, what is guaranteed and what a release costs after it. The roster-count bar shows only with Roster moves
+  ticked or while the roster needs you.
+- **The sidebar's Tools list holds things that do something**, each in a pop-up from anywhere: Find a player, Trade
+  Finder, Trade Builder, Trade block, Trade wants, Coach rest, Stop when hurt (the last two show their current choice
+  on the row). A button that only opens a chart or a table is not a tool: it sits on the heading of the block it
+  belongs to (Payroll and Seasons ahead on the depth chart, Draft picks on the prospects, League leaders on the award
+  races). A choice that changes how the game plays is a tool, not a Settings row; Settings keeps look, sound and help.
+- **Trade block tool**: every player and pick by value, sortable, an **Add / On block** button per row and a "Find"
+  button on what is listed. **Trade wants tool**: the wants list with its editor.
+- **Recommended** (a starred button inside each of those two tools): opens what a front office in your place would
+  publish, every row ticked, with its reason in plain words; "Use this block" / "Use these wants" accepts it. The
+  block comes from the same score computer teams use for theirs (`team_block_recommendation`); when nobody qualifies
+  it says so and offers nothing. Any future "do it for me" follows this pattern: show, then one click.
+- Small pill groups inside a block use `role="group"` with `aria-pressed` buttons, not `role="tablist"`: the look
+  sheet restyles every tab list as the large house tab tray.
 - Home's own style sheet is `gui/home-pass.css` (loads after `card-pages.css`).
 
 ## The trade room's steps (user, 2026-11-26)

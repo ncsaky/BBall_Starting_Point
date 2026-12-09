@@ -22,6 +22,20 @@ full detail; this page is the short version to come back to. Update it when a ch
 the bench. The ten best bench scorers now average 14.6-15.5 points (real 14.7). Still high: 13-17 players at 26+
 minutes off the bench (real 9). Details in `tasks/bench-scoring.md`.
 
+**Your UI notes, evening of Dec 8 (merged; 31 notes):** Home is now **four screens**: Today, Roster, League, Office.
+The Trades screen is gone: **Trade block** and **Trade wants** are tools in the sidebar (pop-ups, each with its
+Recommended button). **League** is storylines beside every award race as small tables: MVP, Defensive Player, Rookie,
+Sixth Man, Most Improved, Coach, Executive, and the All-NBA, All-Defense and All-Rookie teams. **Office** is the draft
+class as a compact table beside Your job (no tabs) and a staff list; the league's general managers are a pop-up, and a
+general manager fired or under pressure is a storyline. The sidebar's Home / Team / League buttons and the Slideshows
+button are gone; a small **More** button at the end of the screen picker reaches the few pages Home does not hold.
+Tools are only things that act (Find a player, the trade tools, **Coach rest**, **Stop when hurt**); Payroll, Seasons
+ahead, Draft picks and League leaders are buttons on the blocks they belong to. Settings lost Layout, Board background
+and the two game choices that became tools; the trade room lost its Market tab. New saves start with the real-time
+clock and the recap off, and choose "Players speak up" when the save is made. The background now moves enough to see.
+Depth chart: OFF and DEF coloured, age and height under each name, tidier Injured and Two-way rows and Roster-moves
+row. For you to decide: keep or drop "More". Details: `tasks/ui-notes-1208-evening.md`.
+
 **Home tidy-up while you were out, Dec 8 afternoon (merged):** Home is now six screens, each a full page wide, with a
 picker beside the date: **Today** (last game, a small Rotation with minute sliders, injuries and stats, standings, the
 month), **Roster** (the depth chart), **Trades** (all your assets by value with Add / On block buttons, beside the

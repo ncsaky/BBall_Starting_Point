@@ -1,16 +1,20 @@
-/* League › Executives (OWNER-JOB-REPUTATION, build steps 2 and 3; design docs/agents/tasks/owner-job-reputation-design.md).
+/* Your job (Home's Office screen) and the league's general managers (OWNER-JOB-REPUTATION; design
+   docs/agents/tasks/owner-job-reputation-design.md).
 
-   The league's general managers as people: every one in a job, ranked by reputation, with his years in charge, his
-   record against what his rosters were expected to do, playoff series and titles, and what he is known for (the same
-   traits the trade engine uses). Pick one to see his career. Beside it: candidates waiting for a job, the recent
-   changes, and each season's Executive of the Year. Stage 2 saves only; other saves see a one-line note.
+   On the Office screen: one compact block, no tabs (user, 2026-12-08: the five-tab version looked "unfinished and
+   sloppy"). Where you stand with the owner (a stage and a meter), the owner's plan for the season with its three
+   goals as buttons, and what moved the meter. Between jobs it shows the offers instead.
 
-   Data: the general_managers action (general_managers.py, reputation.py), asked for when the page is on screen and
-   again only when the save, season or phase changes, never during a sim. Table look: the Record Book's (.rb-table). */
+   "General managers" in its heading opens the league's GMs as a pop-up: every one in a job, ranked by reputation, with
+   his record against what his rosters were expected to do and how he feels about dealing with you. Pick one to see his
+   career. The old Candidates, Changes and Executive of the Year tabs are gone: a firing and the man who replaces him
+   are storylines (home-front.js), and Executive of the Year is one of the award races (home-desk.js).
+
+   Data: the general_managers and owner_job actions, asked for when the block is on screen and again only when the
+   save, season, phase or date changes, never during a sim. Table look: the Record Book's (.rb-table). */
 (() => {
   "use strict";
-  const VIEWS = [["job", "Your Job"], ["league", "General Managers"], ["candidates", "Candidates"], ["changes", "Changes"], ["awards", "Executive of the Year"]];
-  const ui = {view: "job", person: "", sorts: {}};
+  const ui = {person: "", sorts: {}};
   let job = null;
   let skipping = "";
   let data = null;
@@ -24,6 +28,8 @@
   const logo = (abbrev) => { const src = abbrev ? call("teamLogoSrc", abbrev) : ""; return src ? `<img class="rb-logo" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : ""; };
   const team = (abbrev) => (abbrev ? `<span class="rb-team">${logo(abbrev)}<span>${esc(abbrev)}</span></span>` : "—");
   const signed = (value) => (value === null || value === undefined ? "—" : `${value > 0 ? "+" : ""}${Number(value).toFixed(1)}`);
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const shortDate = (iso) => { const text = String(iso || ""); return /^\d{4}-\d{2}-\d{2}/.test(text) ? `${MONTHS[Number(text.slice(5, 7)) - 1]} ${Number(text.slice(8, 10))}` : text; };
   const record = (career) => (career && career.seasons ? `${career.wins}–${career.losses}` : "—");
 
   function sortRows(rows, column, direction) {
@@ -76,16 +82,8 @@
       repCol,
       standingCol,
     ],
-    candidates: () => [
-      nameCol,
-      {key: "origin", label: "Background", type: "text", value: (row) => row.origin, cell: (row) => esc(row.origin === "assistant" ? "Assistant" : row.last_team ? `Formerly ${row.last_team}` : "Former GM"), width: 150},
-      {key: "record", label: "Record", value: (row) => row.career?.wins, cell: (row) => record(row.career), width: 76},
-      {key: "gap", label: "Vs exp.", value: (row) => row.career?.gap_per_season, cell: (row) => signed(row.career?.gap_per_season), width: 64},
-      repCol,
-    ],
   };
 
-  const pills = (options, chosen) => `<div class="rb-pill" role="tablist">${options.map(([id, label]) => `<button type="button" role="tab" data-ex-view="${esc(id)}" aria-selected="${id === chosen}">${esc(label)}</button>`).join("")}</div>`;
   const section = (title, inner, extra = "") => `<section class="rb-section${extra}">${title ? `<h3>${esc(title)}</h3>` : ""}${inner}</section>`;
 
   function detail(row) {
@@ -115,15 +113,6 @@
       ${section("", detail(chosen), " is-side")}
     </div>`;
   }
-  const candidatesView = () => section("", (data.candidates || []).length
-    ? table("candidates", TABLES.candidates(), data.candidates, {sort: {key: "reputation", direction: "desc"}})
-    : `<p class="rb-none">No candidates waiting.</p>`, " is-fill is-scroll");
-  const changesView = () => section("", (data.changes || []).length
-    ? `<ul class="ex-list">${data.changes.map((row) => `<li>${logo(String(row.team_id || "").replace("team_", "").toUpperCase())}<span><b>${esc(row.date || row.season)}</b> ${esc(row.headline || `${row.name}: ${row.reason}`)}</span></li>`).join("")}</ul>`
-    : `<p class="rb-none">No general manager has lost his job yet.</p>`, " is-fill is-scroll");
-  const awardsView = () => section("", (data.executives_of_the_year || []).length
-    ? `<ul class="ex-list">${data.executives_of_the_year.map((row) => `<li>${logo(String(row.team_id || "").replace("team_", "").toUpperCase())}<span><b>${esc(row.season)}</b> ${esc(row.name)}, ${esc(row.wins)}–${esc(row.losses)} with a roster expected to win ${Number(row.expected).toFixed(0)}</span></li>`).join("")}</ul>`
-    : `<p class="rb-none">Chosen when the first playoffs end.</p>`, " is-fill is-scroll");
   // ---------- Your job: the owner's plan, the meter and its stages, what moved it; between jobs, the offers.
   const STAGES = {secure: "Secure", review: "Under review", ultimatum: "Ultimatum", fired: "Fired"};
   function meterBar(view) {
@@ -133,23 +122,31 @@
       <div class="ex-meter-track"><i class="ex-meter-fill is-${esc(view.stage)}" style="width:${Math.max(0, Math.min(100, value))}%"></i>
         <b class="ex-meter-mark" style="left:${marks.review}%" title="Ultimatum below ${marks.review}"></b>
         <b class="ex-meter-mark" style="left:${marks.secure}%" title="Under review below ${marks.secure}"></b></div>
-      <div class="ex-meter-legend"><span>Ultimatum</span><span>Under review</span><span>Secure</span></div>
+      <div class="ex-meter-legend" style="grid-template-columns:${marks.review}fr ${Math.max(1, marks.secure - marks.review)}fr ${Math.max(1, 100 - marks.secure)}fr"><span>Ultimatum</span><span>Under review</span><span>Secure</span></div>
     </div>`;
   }
+  // The owner's plan: what this roster is expected to win, then the three goals as a row of buttons (yours is marked).
   function planBlock(plan) {
-    if (!plan) return `<p class="rb-none">The owner sets out this season's plan when its expectations are set (opening week).</p>`;
+    if (!plan) return `<p class="rb-none">The owner sets this season's plan in opening week.</p>`;
     const today = String(app()?.home?.save?.current_date || "");
     const open = plan.chosen_by !== "user" && (!plan.choose_by || today <= plan.choose_by);
-    const options = (plan.options || []).map((option) => {
-      const chosen = option.id === plan.chosen;
-      return `<li class="${chosen ? "is-chosen" : ""}"><span>${esc(option.label)}</span>${open && !chosen
-        ? `<button type="button" class="ui-command" data-ex-plan="${esc(option.id)}">Choose</button>` : chosen ? "<em>Your plan</em>" : ""}</li>`;
-    }).join("");
-    const result = plan.result ? `<p class="ex-verdict">${plan.result.champion ? "Champions." : plan.result.met ? "Plan met." : "Plan missed."}</p>` : "";
-    return `<p>Expected wins for this roster: <b>${Number(plan.expected_wins).toFixed(0)}</b>.${open ? ` Choose by ${esc(plan.choose_by)}.` : ""}</p>
-      <ul class="ex-plans">${options}</ul>
-      ${plan.money_line ? `<p>Money line: ${esc(plan.money_line.label)}.</p>` : ""}
-      ${plan.ask ? `<p>The owner asks: ${esc(plan.ask.label)} (${esc(plan.ask.why)}).</p>` : ""}${result}`;
+    // While the choice is open the goals are a row of buttons; once it is made, your goal is one of the facts.
+    const options = open ? (plan.options || []).map((option) => (option.id === plan.chosen
+      ? `<span class="ex-goal is-chosen">${esc(option.label)}<em>Your plan</em></span>`
+      : `<button type="button" class="ex-goal" data-ex-plan="${esc(option.id)}">${esc(option.label)}</button>`)).join("") : "";
+    const goal = (plan.options || []).find((option) => option.id === plan.chosen);
+    const result = plan.result ? `<b class="ex-verdict">${plan.result.champion ? "Champions" : plan.result.met ? "Plan met" : "Plan missed"}</b>` : "";
+    const facts = [
+      !open && goal ? `<span class="is-goal"><small>Your goal</small><b>${esc(goal.label)}</b></span>` : "",
+      `<span><small>Expected wins</small><b>${Number(plan.expected_wins).toFixed(0)}</b></span>`,
+      plan.money_line ? `<span><small>Money line</small><b>${esc(plan.money_line.label)}</b></span>` : "",
+      plan.ask ? `<span title="${esc(plan.ask.why || "")}"><small>The owner asks</small><b>${esc(plan.ask.label)}</b></span>` : "",
+    ].join("");
+    return `<div class="ex-plan">
+      <h3><span>The owner's plan</span>${open ? `<small>Choose by ${esc(shortDate(plan.choose_by))}</small>` : ""}${result}</h3>
+      ${options ? `<div class="ex-goals">${options}</div>` : ""}
+      <div class="ex-facts">${facts}</div>
+    </div>`;
   }
   function betweenJobs(view) {
     const out = view.between_jobs || {};
@@ -168,33 +165,48 @@
         <button type="button" class="ui-command" data-ex-skip>${skipping ? "Stop" : "Skip ahead"}</button>`, " is-side")}
       ${section("Offers", offers ? `<ul class="ex-offers">${offers}</ul>` : `<p class="rb-none">No offers yet. Jobs open when general managers are fired or retire, mostly from April to June.</p>`, " is-fill is-scroll")}`;
   }
+  const head = (stage = "", extra = "") => `<h2><span>Your job</span>${stage}${extra}
+      <button type="button" class="desk-button" data-ex-league>General managers</button></h2>`;
   function jobView() {
-    if (!job) return `<p class="rb-none">${asking ? "Asking the owner…" : ""}</p>`;
-    if (!job.enabled) return `<p class="rb-none">Owner and job security is off for this save.</p>`;
-    if (job.between_jobs) return `<div class="rb-cols">${betweenJobs(job)}</div>`;
-    const events = (job.events || []).map((row) => `<li><span><b>${esc(row.date)}</b> ${row.delta > 0 ? "+" : ""}${Number(row.delta ?? 0).toFixed(1)} · ${esc(row.reason)}</span></li>`).join("");
+    if (!job) return `${head()}<p class="rb-none">${asking ? "Asking the owner…" : ""}</p>`;
+    if (!job.enabled) return `${head()}<p class="rb-none">Owner and job security is off for this save.</p>`;
+    if (job.between_jobs) return `${head(`<em class="ex-stage is-fired">Between jobs</em>`)}<div class="rb-cols">${betweenJobs(job)}</div>`;
+    const events = (job.events || []).map((row) => {
+      const delta = Number(row.delta ?? 0);
+      return `<li><b title="${esc(row.date)}">${esc(shortDate(row.date))}</b><span title="${esc(row.reason)}">${esc(row.reason)}</span><em class="${delta > 0 ? "is-up" : delta < 0 ? "is-down" : ""}">${delta > 0 ? "+" : ""}${delta.toFixed(1)}</em></li>`;
+    }).join("");
     const ultimatum = job.ultimatum ? `<p class="ex-ultimatum">Ultimatum: ${esc(job.ultimatum.target)} in ${esc(job.ultimatum.season)}, or the owner makes a change.</p>` : "";
-    return `<div class="rb-cols">
-      ${section(`Job security: ${STAGES[job.stage] || job.stage}${job.protected ? " (first season, protected)" : ""}`, `${meterBar(job)}${ultimatum}${section("The owner's plan", planBlock(job.plan))}`, " is-fill")}
-      ${section("What moved it", events ? `<ul class="ex-list">${events}</ul>` : `<p class="rb-none">Nothing yet.</p>`, " is-side is-scroll")}
-    </div>`;
+    return `${head(`<em class="ex-stage is-${esc(job.stage)}">${esc(STAGES[job.stage] || job.stage)}</em>`, job.protected ? `<small>First season, protected</small>` : "")}
+      ${meterBar(job)}${ultimatum}
+      ${planBlock(job.plan)}
+      <div class="ex-moved"><h3><span>What moved it</span></h3>${events ? `<ul class="ex-events">${events}</ul>` : `<p class="rb-none">Nothing yet.</p>`}</div>`;
   }
-
-  const VIEW_MARKUP = {job: jobView, league: leagueView, candidates: candidatesView, changes: changesView, awards: awardsView};
 
   function markup() {
     const st = app();
     if (!st?.home?.save) return "";
     const key = keyOf(st);
-    if (!data || dataKey !== key) return `<div class="rb ex is-waiting"><p class="rb-none">${asking ? "Opening the front offices…" : ""}</p></div>`;
-    if (!data.enabled && ui.view !== "job") return `<div class="rb ex is-empty"><p class="rb-none">General managers as people come with the Stage 2 engine.</p></div>`;
-    if (!VIEW_MARKUP[ui.view]) ui.view = "league";
-    return `<div class="rb ex" data-ex-current="${esc(ui.view)}">
-      <div class="rb-bar is-views">${pills(VIEWS, ui.view)}</div>
-      <div class="rb-body">${VIEW_MARKUP[ui.view]()}</div>
-    </div>`;
+    const waiting = !data || dataKey !== key;
+    return `<div class="front is-solo ex"><section class="front-block ex-job">${waiting ? `${head()}<p class="rb-none">${asking ? "Asking the owner…" : ""}</p>` : jobView()}</section></div>`;
   }
-  const paint = () => { if (typeof document !== "undefined") for (const panel of document.querySelectorAll(".season-executives-panel")) panel.innerHTML = markup(); };
+  // The league's general managers, as a pop-up from the block's heading.
+  function leagueBody() {
+    if (!data?.enabled) return `<div class="rb ex ex-league is-empty"><p class="rb-none">General managers as people come with the Stage 2 engine.</p></div>`;
+    return `<div class="rb ex ex-league">${leagueView()}</div>`;
+  }
+  function openLeague() {
+    const st = app();
+    if (!st || !data) return;
+    st.modal = {kind: "teamWants", title: "General managers", subtitle: "", body: leagueBody(), exLeague: true, flyFrom: ".ex [data-ex-league]"};
+    call("renderModal");
+    call("standingsFlight", document.querySelector("#modalRoot .modal-shell"), false, st.modal.flyFrom);
+  }
+  const paint = () => {
+    if (typeof document === "undefined") return;
+    for (const panel of document.querySelectorAll(".season-executives-panel")) panel.innerHTML = markup();
+    const open = app()?.modal?.exLeague && document.querySelector("#modalRoot .ex-league");
+    if (open) { const scroll = open.querySelector(".is-scroll")?.scrollTop || 0; open.outerHTML = leagueBody(); const list = document.querySelector("#modalRoot .ex-league .is-scroll"); if (list) list.scrollTop = scroll; }
+  };
 
   const keyOf = (st) => `${st?.currentSave || ""}|${st?.home?.save?.season || ""}|${st?.home?.save?.phase || ""}|${st?.home?.save?.current_date || ""}`;
   function refresh() {
@@ -243,8 +255,7 @@
   if (typeof document !== "undefined") {
     document.addEventListener("click", (event) => {
       const hit = (name) => event.target.closest?.(`.ex [${name}]`);
-      const view = hit("data-ex-view");
-      if (view) { ui.view = view.dataset.exView; paint(); return; }
+      if (hit("data-ex-league")) { openLeague(); return; }
       const sort = hit("data-ex-sort");
       if (sort) { const [id, key] = sort.dataset.exSort.split(":"); resort(id, key); paint(); return; }
       const person = hit("data-ex-person");
@@ -265,5 +276,5 @@
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
 
-  if (typeof window !== "undefined") window.Executives = Object.freeze({markup, paint, refresh, ui, TABLES, set: (value, key = "") => { data = value; dataKey = key; }});
+  if (typeof window !== "undefined") window.Executives = Object.freeze({markup, paint, refresh, openLeague, ui, TABLES, set: (value, key = "") => { data = value; dataKey = key; }});
 })();

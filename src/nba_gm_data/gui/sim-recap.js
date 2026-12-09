@@ -271,7 +271,7 @@
     });
   }
 
-  const enabled = () => state.home?.game_settings?.sim_recap !== false;
+  const enabled = () => state.home?.game_settings?.sim_recap === true;
   const days = (from, through) => Math.round((Date.parse(`${through}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 
   // Called with the finished step's result and the request that made it. A sim stopped on the way (the Stop button, a

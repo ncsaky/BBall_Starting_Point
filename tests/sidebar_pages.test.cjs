@@ -50,16 +50,13 @@ test('pages have unique ids, a sidebar group and a label', () => {
   for (const id of ['roster-moves', 'payroll', 'trades', 'awards', 'executives']) assert.ok(!ids.includes(id), `${id} is a place on Home, not a page`);
 });
 
-test('pages are the default layout and the choice is remembered', () => {
+test('pages are the only layout: a stored board choice is ignored', () => {
   let {pages, html} = load();
   assert.equal(pages.enabled(), true);
   assert.equal(html.dataset.layout, 'pages');
-  pages.setMode('board');
-  assert.equal(html.dataset.layout, 'board');
-  assert.equal(pages.enabled(), false);
   ({pages, html} = load({nbaGmLayoutMode: 'board'}));
-  assert.equal(pages.enabled(), false);
-  assert.equal(html.dataset.layout, 'board');
+  assert.equal(pages.enabled(), true);
+  assert.equal(html.dataset.layout, 'pages');
 });
 
 test('the pages stylesheet loads last (with Home\'s own sheet after it) and the module right after the board', () => {
@@ -304,16 +301,17 @@ test('Home in season: Today is the front page; your players are on the depth cha
   const {pages} = load();
   const layout = pages.PAGES.find((page) => page.id === 'home').layout({available: () => true});
   assert.ok(layout.full, 'laid out at real sizes, not scaled as one picture');
-  // Home scrolls sideways, one screen at a time (2026-12-08): Today, Roster (the depth chart), Trades (your assets
-  // beside the block, the wants and what is on the market), League (storylines over the award races), Prospects and
-  // Office (staff beside your job). Trades, the award races and the prospects only when they are on offer.
+  // Home scrolls sideways, one screen at a time (2026-12-08, evening): Today, Roster (the depth chart), League
+  // (storylines beside every award race) and Office (the draft class beside your job and your staff). The trade
+  // block and the wants are tools in the sidebar, not a screen.
   assert.ok(layout.full.strip, 'Home is a sideways strip');
-  assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'depth', 'home-assets', 'team-block', 'team-wants', 'league-block', 'home-stories', 'award-mvp', 'award-dpoy', 'award-roty', 'prospects', 'home-staff', 'executives']);
-  assert.deepEqual(Array.from(layout.items, (column) => column.screen), ['today', 'team', 'trades', 'league', 'prospects', 'office'], 'each screen is one column of the strip, named for the picker beside the date');
+  assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'depth', 'home-stories', 'home-awards', 'prospects', 'executives', 'home-staff']);
+  assert.deepEqual(Array.from(layout.items, (column) => column.screen), ['today', 'team', 'league', 'office'], 'each screen is one column of the strip, named for the picker beside the date');
   assert.ok(layout.items.every((column) => column.share === 1), 'every screen is exactly one page wide');
   const bare = pages.PAGES.find((page) => page.id === 'home').layout({available: () => false});
-  assert.deepEqual(cardsOf(bare).map((card) => card.id), ['front', 'depth', 'home-stories', 'home-staff']);
+  assert.deepEqual(cardsOf(bare).map((card) => card.id), ['front', 'depth', 'home-stories', 'home-awards', 'home-staff']);
   assert.deepEqual(Array.from(bare.items, (column) => column.screen), ['today', 'team', 'league', 'office']);
+  for (const id of ['team-block', 'team-wants', 'league-block', 'award-mvp']) assert.ok(pages.PAGE_CARD_IDS.has(id), `${id} waits out of sight`);
   assert.match(read('card-board.js'), /\["front", "\.season-front-panel", "Today"\]/);
   assert.match(require('./app_source.cjs')(), /season-front-panel">\$\{globalThis\.CardPages\?\.enabled\?\.\(\) \? globalThis\.HomeFront\?\.markup/);
 });
@@ -325,7 +323,7 @@ test('the Set Minutes, Opening Roster, Payroll and Trades pages are gone; old li
   assert.match(source, /const TEAM_VIEWS = \{minutes: "minutes", roster: "ratings", stats: "stats", contracts: "contracts", morale: "morale"\};/);
   assert.match(source, /if \(teamViewFor\(pageId\)\) return showTeam\(teamViewFor\(pageId\)\);/);
   assert.match(source, /if \(pageId === "roster-moves"\) return showTeam\("moves"\);/);
-  assert.match(source, /if \(pageId === "trades"\) return showColumn\("team-block"\);/);
+  assert.match(source, /if \(pageId === "trades"\) \{ const shown = showPage\("home"\); globalThis\.HomeDesk\?\.openTool\?\.\("block"\); return shown; \}/, 'the trade block is a tool now');
   assert.match(source, /HomeDepth\?\.openPayroll\?\.\(\)/);
   for (const id of ['minutes', 'payroll', 'league-block', 'phase-cutdown-decision']) assert.ok(pages.PAGE_CARD_IDS.has(id), `${id} waits out of sight instead of floating over a page`);
   // What only those pages could do is on Home's depth chart: extensions, roster moves and the payroll chart.

@@ -199,5 +199,113 @@ class MissingAwardsTests(unittest.TestCase):
         self.assertTrue(already_a_star({"id": "p4", "name": "Nobody Real", "age": 37}, {}, SEASON, 14.0))           # veteran
 
 
+    # MISSING-AWARD-RACES: Home's award watch ranks every award "if the vote were today" with the vote's own scores
+    # (without its small seeded noise) and its games minimums pro-rated to the season so far.
+    def watch(self, save):
+        from nba_gm_data.app_actions import dashboard_summary_leaders_payload
+        from nba_gm_data.save import ensure_league_save_defaults
+
+        if not hasattr(type(self), "ready"):   # the general managers and preseason award rankings a loaded save has
+            type(self).ready = ensure_league_save_defaults(deepcopy(self.base), self.canonical)
+        for key in ("general_managers", "award_preseason_baselines"):
+            save.setdefault(key, deepcopy(self.ready.get(key)))
+        active = canonical_with_save(self.canonical, save)
+        payload = dashboard_summary_leaders_payload(self.canonical, Path(self.tmp.name) / "awards.json",
+                                                    prepared_save=save, prepared_active=active)
+        return payload["award_races"], payload["award_teams"]
+
+    def full_season_save(self):
+        save = deepcopy(self.base)
+        save["team_records"] = {team["id"]: {"wins": 50, "losses": 32} for team in self.active["teams"]}
+        stats = {}
+        for name in ["rudy gobert", "chet holmgren", "evan mobley", "jarrett allen", "bam adebayo", "dyson daniels",
+                     "amen thompson", "ausar thompson", "luguentz dort", "derrick white", "alex caruso", "jalen suggs",
+                     "stephen curry", "nikola jokic", "luka doncic", "jayson tatum"]:
+            player = self.player(name)
+            stats[player["id"]] = season_line(team_id=player["team_id"], blocks=90 + 3 * len(stats), points=900 + 60 * len(stats))
+        rookies = [p for p in self.active["players"] if p.get("team_id") and is_rookie_for_awards(p, SEASON, save)][:12]
+        for index, rookie in enumerate(rookies):
+            stats[rookie["id"]] = season_line(games=70, minutes=1800 + 30 * index, points=700 + 40 * index, team_id=rookie["team_id"])
+        for index, name in enumerate(["tj mcconnell", "naz reid", "payton pritchard"]):
+            player = self.player(name)
+            line = season_line(games=70, minutes=1900, points=900 + 300 * index, team_id=player["team_id"])
+            line.update(games_top_minutes=5, games_bench=65)
+            stats[player["id"]] = line
+        save["player_season_stats"] = stats
+        return save
+
+    def test_award_watch_uses_the_votes_own_scores(self):
+        save = self.full_season_save()
+        races, teams = self.watch(save)
+        awards = self.run_awards(deepcopy(save))
+        for prefix, noise in (("ALL_NBA", 0.45), ("ALL_DEF", 0.9), ("ALL_ROOKIE", 0.9)):
+            watch = {row["player_id"]: row for team in teams[prefix] for row in team}
+            self.assertEqual([len(team) for team in teams[prefix]], [5] * len(teams[prefix]))
+            self.assertEqual([row["rank"] for team in teams[prefix] for row in team], list(range(1, 5 * len(teams[prefix]) + 1)))
+            for vote in (row for row in awards if row["award"].startswith(prefix) and row["player_id"] in watch):
+                # The same score up to the vote's noise (the DPOY winner's move to the First Team aside).
+                self.assertLessEqual(abs(watch[vote["player_id"]]["score"] - vote["score"]), noise + 0.001, (prefix, vote["player_name"]))
+        smoy = next(row for row in awards if row["award"] == "SMOY")
+        self.assertEqual(races["SMOY"][0]["player_id"], smoy["player_id"])
+        self.assertLessEqual(abs(races["SMOY"][0]["score"] - smoy["score"]), 0.901)
+        self.assertEqual(races["SMOY"][0]["detail"], {"bench_games": 65, "starts": 5})
+        self.assertEqual({row["player_id"] for row in races["SMOY"]},
+                         {self.player(name)["id"] for name in ["tj mcconnell", "naz reid", "payton pritchard"]})
+
+    def test_award_watch_prorates_the_games_rules_mid_season(self):
+        save = deepcopy(self.base)
+        save["team_records"] = {team["id"]: {"wins": 20, "losses": 21} for team in self.active["teams"]}   # half a season
+        jokic, curry = self.player("nikola jokic"), self.player("stephen curry")
+        save["player_season_stats"] = {
+            jokic["id"]: season_line(games=38, minutes=1300, points=1000, team_id=jokic["team_id"]),
+            # 25 of 41 games is a pace short of the 65-game rule: off All-NBA, though still in the MVP race.
+            curry["id"]: season_line(games=25, minutes=850, points=800, team_id=curry["team_id"]),
+        }
+        races, teams = self.watch(save)
+        chosen = {row["player_id"] for team in teams["ALL_NBA"] for row in team}
+        self.assertIn(jokic["id"], chosen)
+        self.assertNotIn(curry["id"], chosen)
+        self.assertIn(curry["id"], {row["player_id"] for row in races["MVP"]})
+
+    def test_award_watch_before_the_first_game(self):
+        save = deepcopy(self.base)
+        save["player_season_stats"] = {}
+        races, teams = self.watch(save)
+        for key in ("SMOY", "MIP", "COTY", "EOY"):
+            self.assertEqual(races[key], [], key)
+        baselines = save["award_preseason_baselines"][SEASON]
+        self.assertEqual(teams["ALL_NBA"][0][0]["player_id"], min(baselines["MVP"], key=lambda pid: baselines["MVP"][pid]["rank"]))
+        self.assertEqual(teams["ALL_ROOKIE"][0][0]["player_id"], races["ROTY"][0]["player_id"])
+        self.assertEqual(len(teams["ALL_DEF"]), 2)
+
+    def test_coach_and_executive_races_follow_their_votes(self):
+        from nba_gm_data.coach_review import lost_wins_by_team, team_review
+        from nba_gm_data.general_managers import USER_PERSON_ID, store
+        from nba_gm_data.reputation import executive_of_the_year
+
+        save, teams = self.coach_save({"BOS": 56, "OKC": 64, "WAS": 30, "GSW": 55}, {"BOS": 40, "OKC": 63, "WAS": 18, "GSW": 50})
+        races, _teams = self.watch(save)
+        coy = next(row for row in self.run_awards(deepcopy(save)) if row["award"] == "COY")
+        self.assertEqual(races["COTY"][0]["team_id"], coy["team_id"])
+        self.assertEqual(races["COTY"][0]["name"], coy["coach_name"])
+        self.assertLessEqual(abs(races["COTY"][0]["score"] - coy["score"]), 0.751)
+        self.assertEqual(races["COTY"][0]["stats"]["wins"], 56)
+        value = store(save)
+        self.assertIsNotNone(value)
+        # The summer's review records each general manager's season; the vote then picks from those records.
+        losses = lost_wins_by_team(save)
+        for team_id, person_id in value["teams"].items():
+            review = team_review(self.active, save, team_id, save["staff_preseason_expectations"][SEASON][team_id], losses)
+            value["people"][person_id].setdefault("record", []).append(
+                {"season": SEASON, "team_id": team_id, "wins": review["wins"], "losses": review["losses"],
+                 "expected": review["expected_wins"], "gap": review["gap"], "series_wins": 0})
+        winner = executive_of_the_year(deepcopy(save), SEASON)
+        races_after, _ = self.watch(save)   # this season's records are not "last season": the same ranking
+        self.assertEqual(races["EOY"][0]["person_id"], winner["person_id"])
+        self.assertEqual([row["person_id"] for row in races_after["EOY"]], [row["person_id"] for row in races["EOY"]])
+        user = [row for row in races["EOY"] if row["is_user"]]
+        self.assertEqual([row["team_id"] for row in user], [teams["GSW"]])
+        self.assertEqual(value["teams"][teams["GSW"]], USER_PERSON_ID)
+
 if __name__ == "__main__":
     unittest.main()

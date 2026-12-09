@@ -16,10 +16,12 @@
   will-change: transform, opacity;
 }
 #arenaBackdrop > .arena-layer.is-on { opacity: 1; }
-/* The drift: a slow push in and a small slide, there and back. It adds to the lean (individual transform properties). */
+/* The drift: a push in and a slide, there and back, strong enough to see at a glance (user, 2026-12-08: "I genuinely
+   never see any background movement"; it was 4.5% over a minute and a half). It adds to the lean (individual
+   transform properties). The picture is 5% larger than the screen on every side: lean (2.4%) and slide (1.6%) fit. */
 @keyframes arena-drift {
-  from { scale: 1; translate: -.6% .3%; }
-  to { scale: 1.045; translate: .6% -.4%; }
+  from { scale: 1; translate: -1.6% .8%; }
+  to { scale: 1.09; translate: 1.6% -1%; }
 }
 /* Movement off (Settings > Look, or the computer asks for less motion): the picture stands still and changes by a cut. */
 html[data-ui-motion="off"] #arenaBackdrop > .arena-layer { animation: none; transform: none; transition: none; }

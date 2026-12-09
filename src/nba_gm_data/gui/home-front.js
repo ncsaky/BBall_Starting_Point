@@ -357,6 +357,19 @@
       entry.face ||= seat.headshot_url || ""; entry.gap = Math.abs(Number(seat.wins_vs_expected_per_82) || 0);
       if (!entry.steps.some((step) => step.type === "fired")) entry.steps.push({type: "hot", date: "", text: `${seat.name}: on pace for ${entry.gap.toFixed(0)} fewer wins than expected, ${seat.games} games in`});
     }
+    // General managers: one under pressure, one who lost his job and the man who took it.
+    for (const seat of extra.gm_hot_seats || []) {
+      const entry = thread(`gm:${seat.team}`, {kind: "staff", team: seat.team, name: `${seat.team} general manager`});
+      const gap = Math.abs(Number(seat.wins_vs_expected) || 0);
+      entry.gap = gap;
+      entry.steps.push({type: "hot", date: seat.since || "", text: `${seat.name}: ${gap.toFixed(0)} wins behind what the roster was expected to do`});
+    }
+    for (const change of extra.gm_changes || []) {
+      const entry = thread(`gm:${change.team}`, {kind: "staff", team: change.team, name: `${change.team} general manager`});
+      const reason = change.reason ? ` (${String(change.reason).replace(/\.$/, "")})` : "";
+      entry.steps.push({type: "fired", date: change.date, text: change.how === "fired" ? `Fired ${change.name}${reason}` : `${change.name} ${String(change.reason || "steps down").replace(/\.$/, "")}`});
+      if (change.hired_name) entry.steps.push({type: "hired", date: change.date, text: `Hired ${change.hired_name}`});
+    }
     // Who it is, where it stands, and how much it matters.
     const weight = {demand: 100, final: 92, offer: 86, bidding: 85, bid: 84, target: 82, collapsed: 80, hint: 78, unhappy: 70, restless: 64, talks: 66, snapped: 62, fired: 60, returned: 56, lead: 55, streak: 54, hot: 52, market: 50, injured: 48, due: 48, hired: 40, traded: 40, signed: 30, stalled: 15};
     const closing = new Set(["traded", "signed", "hired", "collapsed", "snapped", "returned"]);

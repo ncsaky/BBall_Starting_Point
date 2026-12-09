@@ -117,7 +117,23 @@ class HomeStorylinesTests(DisplayPayloadTests):
     def test_a_quiet_save_has_nothing_to_tell(self):
         result = home_storylines_payload(self.canonical, self.path)
         self.assertEqual(result, {"date": self.today, "talks": [], "shopped": [], "streaks": [],
-                                  "injuries": [], "hot_seats": []})
+                                  "injuries": [], "hot_seats": [], "gm_changes": [], "gm_hot_seats": []})
+
+    def test_general_managers_fired_lately_and_under_pressure_are_stories(self):
+        other = next(team["id"] for team in self.canonical["teams"] if team["id"] != self.mine["team_id"])
+        abbrev = next(team["abbrev"] for team in self.canonical["teams"] if team["id"] == other)
+        managers = {"people": {"gm_old": {"name": "Old Boss"}, "gm_new": {"name": "New Boss"}, "gm_mine": {"name": "Me"}},
+                    "changes": [{"team_id": other, "person_id": "gm_old", "name": "Old Boss", "how": "fired", "reason": "three losing seasons",
+                                 "date": self.day(10), "hired": "gm_new"},
+                                {"team_id": other, "person_id": "gm_x", "name": "Long Ago", "how": "fired", "date": self.day(90)},
+                                {"team_id": self.mine["team_id"], "person_id": "gm_mine", "name": "Me", "how": "fired", "date": self.day(5)}],
+                    "hot_seats": {other: {"person_id": "gm_new", "since": self.day(3), "gap": -6.5},
+                                  self.mine["team_id"]: {"person_id": "gm_mine", "since": self.day(3), "gap": -9.0}}}
+        result = home_storylines_payload(self.canonical, self.with_save(general_managers=managers))
+        self.assertEqual(result["gm_changes"], [{"team": abbrev, "name": "Old Boss", "how": "fired", "reason": "three losing seasons",
+                                                 "date": self.day(10), "hired_name": "New Boss"}],
+                         "the last two months, and never your own team")
+        self.assertEqual(result["gm_hot_seats"], [{"team": abbrev, "name": "New Boss", "since": self.day(3), "wins_vs_expected": -6.5}])
 
     def test_talks_and_shopped_players_leave_out_your_own_and_old_ones(self):
         market = {

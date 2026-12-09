@@ -480,3 +480,15 @@ html[data-layout="pages"] body.unified-terminal-ui .content:has(.season-command-
 .scroll-veil > b { padding: var(--gm-space-2) var(--gm-space-4); border-radius: var(--gm-radius-pill); background: rgba(245, 248, 251, .95); color: #14202b; font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font); box-shadow: 0 6px 18px rgba(0, 0, 0, .4); }
 .pages-full-holder.is-strip .is-scroll-on, .pages-full-holder.is-strip .is-scroll-on * { overscroll-behavior: contain; }
 @keyframes scroll-veil-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Sidebar tools that show their current choice (Coach rest, Stop when hurt): the choice sits at the right edge, like the
+   status text on the To-do rows. */
+html[data-layout="pages"] body.unified-terminal-ui .pages-sidebar .pages-tools > .pages-tool > .pages-tool-state {
+  margin-left: auto; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); text-align: right;
+}
+html[data-layout="pages"] body.unified-terminal-ui .pages-sidebar .pages-tools > .pages-tool:hover > .pages-tool-state { color: var(--gm-ink); }
+/* The small pop-up for those two tools: the control, then one plain sentence. */
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-settings.modal-game-tool.modal-game-tool { width: min(460px, calc(100vw - 32px)) !important; height: auto !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-game-tool .game-tool { display: flex; flex-direction: column; gap: var(--gm-space-4); padding: var(--gm-space-3) var(--gm-space-4) var(--gm-space-4); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-game-tool .game-tool-note { margin: 0; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-body)/1.45 var(--gm-font); }
+html[data-layout="pages"] .pages-nav[hidden] { display: none; }

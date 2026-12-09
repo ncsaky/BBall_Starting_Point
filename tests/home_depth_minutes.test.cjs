@@ -85,7 +85,7 @@ test('the chart draws with starters, bench and the rule controls', () => {
     state, rosterRows: () => rows, escapeHtml: String, escapeAttr: String, contractSeasons: () => ['2026-27'], rating: () => 70,
     isPlayerInjured: () => false, playerIsResting: () => false, playerHeadshotMarkup: blank, playerInjuryStatusMarkup: blank,
     seasonMinuteOverall: blank, seasonMinuteRoleLine: blank, playerRestButtonMarkup: blank, seasonFatigueCell: blank,
-    contractOptionFor: () => null,
+    contractOptionFor: () => null, playerRatingBarStyle: blank,
   });
   vm.runInContext(read('home-depth.js'), scope);
   const html = scope.HomeDepth.markup(rows, true);

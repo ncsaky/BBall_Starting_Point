@@ -1,9 +1,10 @@
 /* The arena behind the glass, alive (UI polish pass, 2026-11-26; user: "a more alive background so it feels less
    static"). One fixed layer behind the whole game holds the team's arena picture:
-     - it drifts very slowly (a few percent over a minute and a half, then back);
+     - it drifts slowly (pushes in nine percent and slides over forty seconds, then back);
      - it cross-fades when the picture changes (a new phase of the year shows a different spot of the arena, where
        the team has more than one photo: assets/arenas/phases.json);
-     - it leans a little to a different side for each sidebar page, so changing page moves you through the building.
+     - it slides sideways as you move across Home's screens (Today at one end, Office at the other), so changing
+       screen moves you through the building; any other page leans it up a little.
    Settings > Look > Background movement switches the drift and the lean off; so does the computer's own
    reduced-motion setting (the cross-fade then becomes a cut). The tables and text never move.
    Your team's championship banners hang in the picture (arena-banners.js: real titles and those won in the save);
@@ -12,10 +13,10 @@
   "use strict";
   const SEASON = new Set(["fantasy_draft", "preseason", "regular_season"]);
   const PLAYOFFS = new Set(["play_in", "playoffs"]);
-  // Where the picture leans for each sidebar page: [x, y] in percent of the screen.
-  const LEAN = {home: [0, 0], team: [-1.4, .5], office: [1.4, -.5], league: [0, -1.2]};
+  // How far the picture slides from Home's first screen to its last, and where it leans on any other page: percent.
+  const SLIDE = 2.4, AWAY = [0, -1.2];
   const VERSION = "3";   // bump when the pictures in assets/arenas/ are rebuilt: browsers keep the old ones otherwise
-  let phases = null, layer = null, shown = "", front = 0, last = null;
+  let phases = null, layer = null, shown = "", front = 0, last = null, placed = "";
 
   // Which of a team's pictures a phase shows: its playoff or offseason photo when it has one, else the season's.
   function fileFor(team, phase, table = phases) {
@@ -71,11 +72,16 @@
     if (layer) for (const item of layer.children) item.classList.remove("is-on");
   }
 
-  // Lean toward the side of the sidebar page that is open.
+  // Slide with Home's screens (home-desk.js calls this when the screen on show changes); lean on any other page.
   function place() {
     if (!layer) return;
-    const group = document.querySelector(".pages-nav-item.is-current")?.dataset.pagesGroup || "home";
-    const [x, y] = LEAN[group] || LEAN.home;
+    const screens = [...document.querySelectorAll(".home-screens [data-home-jump]")];
+    const at = screens.findIndex((button) => button.getAttribute("aria-pressed") === "true");
+    const away = Boolean(document.querySelector(".home-screens.is-away"));
+    const [x, y] = away ? AWAY : screens.length > 1 && at >= 0 ? [SLIDE - 2 * SLIDE * at / (screens.length - 1), 0] : [0, 0];
+    const spot = `${x}%,${y}%`;
+    if (spot === placed) return;      // asked on every scroll of Home's strip
+    placed = spot;
     layer.style.setProperty("--arena-x", `${x}%`);
     layer.style.setProperty("--arena-y", `${y}%`);
   }

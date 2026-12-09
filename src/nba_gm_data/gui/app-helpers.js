@@ -216,7 +216,8 @@ function syncAssistantGMPhone() {
       if (message.target === "trade-deadline") {
         showTradeDeadlinePrompt();
       } else if (message.target === "trade-market") {
-        await openTradeMarketBoard();
+        // The Market page is gone (user, 2026-12-08): the block on Home shows who is being shopped.
+        if (globalThis.HomeDesk?.openTool) globalThis.HomeDesk.openTool("block"); else await openTradeRoomModal("builder");
       } else if (message.target === "option-decisions") {
         // CONTRACT-TERMS: open the offseason checklist on its Option Decisions card.
         state.view = "dashboard";

@@ -27,6 +27,8 @@ function renderModal() {
         ? " modal-settings modal-photo-credits"
       : state.modal.kind === "injuryStop"
         ? " modal-settings modal-injury-stop"
+      : state.modal.kind === "gameTool"
+        ? " modal-settings modal-game-tool"
       : ["dashboardSettings", "issueReport", "seasonSlideshows"].includes(state.modal.kind)
         ? " modal-settings modal-slideshows"
       : state.modal.kind === "playerTalk"
@@ -56,7 +58,7 @@ function renderModal() {
       : state.modal.kind === "teamPayroll"
         ? " modal-team-payroll"
         : "";
-  const closeLabel = ["standings", "storylines", "staffRoom", "draftPicks", "teamOutlook", "teamPayroll", "teamWants", "waivers", "playerFinder", "leagueLeaders", "dashboardSettings", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows"].includes(state.modal.kind) ? state.modal.title : state.modal.kind === "tradeDeadline" ? "Trade Deadline" : state.modal.kind === "tradeRoom"
+  const closeLabel = ["standings", "storylines", "staffRoom", "draftPicks", "teamOutlook", "teamPayroll", "teamWants", "waivers", "playerFinder", "leagueLeaders", "dashboardSettings", "gameTool", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows"].includes(state.modal.kind) ? state.modal.title : state.modal.kind === "tradeDeadline" ? "Trade Deadline" : state.modal.kind === "tradeRoom"
     ? "Trade Room"
     : state.modal.kind === "dashboardStaff"
       ? "Coach Card"
@@ -74,7 +76,7 @@ function renderModal() {
       ? "Trade Offers"
       : state.modal.title || "";
   const isBoxScore = ["boxScore", "playoffBoxScore"].includes(state.modal.kind);
-  const hasClipboardTitlebar = isBoxScore || ["standings", "storylines", "staffRoom", "draftPicks", "teamOutlook", "teamPayroll", "teamWants", "waivers", "playerFinder", "leagueLeaders", "tradeRoom", "tradeDeadline", "postseason", "champion", "staffNegotiation", "dashboardSettings", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows", "tradeOffers", "humanTradeOffers"].includes(state.modal.kind);
+  const hasClipboardTitlebar = isBoxScore || ["standings", "storylines", "staffRoom", "draftPicks", "teamOutlook", "teamPayroll", "teamWants", "waivers", "playerFinder", "leagueLeaders", "tradeRoom", "tradeDeadline", "postseason", "champion", "staffNegotiation", "dashboardSettings", "gameTool", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows", "tradeOffers", "humanTradeOffers"].includes(state.modal.kind);
   const closeControl = hasClipboardTitlebar
     ? `<button type="button" class="modal-close-icon card-board-control card-board-close" data-close-modal aria-label="Close ${closeLabel}" title="Close"><img src="/assets/window-icons/x.svg" alt="" aria-hidden="true"></button>`
     : `<button type="button" class="modal-close-icon" data-close-modal aria-label="Close ${escapeAttr(closeLabel)}" title="Close">×</button>`;
@@ -134,29 +136,23 @@ function renderModal() {
   if (state.modal.kind === "teamOutlook") globalThis.HomeDepth?.drawAhead(els.modalRoot);
   // The staff room fills itself in (and again on coming back from a negotiation).
   if (state.modal.kind === "staffRoom") setStaffCardExpanded(true, els.modalRoot.querySelector("[data-staff-room-modal]"));
-  if (state.modal.kind === "dashboardSettings") {
-    wireCoachRestToggles(els.modalRoot);
-    els.modalRoot.querySelectorAll("[data-coach-rest-choice]").forEach(button => button.addEventListener("click", () => {
+  if (state.modal.kind === "gameTool") {
+    els.modalRoot.querySelectorAll("[data-coach-rest-choice]").forEach(button => button.addEventListener("click", async () => {
       const on = button.dataset.coachRestChoice === "on";
       button.parentElement.querySelectorAll("[data-coach-rest-choice]").forEach(other => other.setAttribute("aria-pressed", String(other === button)));
-      setCoachRestsPlayers(on);
+      await setCoachRestsPlayers(on);
+      document.dispatchEvent(new Event("game-tool-changed"));
     }));
-    els.modalRoot.querySelectorAll("[data-speak-choice]").forEach(button => button.addEventListener("click", async () => {
-      const on = button.dataset.speakChoice === "on";
-      button.parentElement.querySelectorAll("[data-speak-choice]").forEach(other => other.setAttribute("aria-pressed", String(other === button)));
-      try {
-        const result = await action("update_game_settings", { ...savePayload(), settings: { players_speak_up: on } });
-        if (state.home) state.home.game_settings = result.game_settings || { ...(state.home.game_settings || {}), players_speak_up: on };
-        showToast(on ? "Your players will speak up" : "Your players will keep it to themselves");
-      } catch (error) {
-        showToast(`Setting not saved. ${error.message || String(error)}`, true);
-      }
-    }));
+    wireSimWatchSettings(els.modalRoot);
+  }
+  if (state.modal.kind === "dashboardSettings") {
+    wireCoachRestToggles(els.modalRoot);
     wireSimWatchSettings(els.modalRoot);
     globalThis.DayClock?.wireSettings(els.modalRoot);
     els.modalRoot.querySelector("[data-report-issue]")?.addEventListener("click", openIssueReport);
     els.modalRoot.querySelector("[data-photo-credits]")?.addEventListener("click", openPhotoCreditsModal);
     els.modalRoot.querySelector("[data-return-save-selection]")?.addEventListener("click", returnToSaveSelection);
+    els.modalRoot.querySelector("[data-settings-slideshows]")?.addEventListener("click", () => openSeasonSlideshowsModal());
     els.modalRoot.querySelector("[data-welcome-open]")?.addEventListener("click", () => {
       state.modal = null;
       renderModal();

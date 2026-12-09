@@ -72,7 +72,7 @@ test('the read has no numbers and says when there is no read yet', () => {
 });
 
 test('the Trade Market tab, board and assistant link are wired', () => {
-  assert.match(app, /data-trade-tab="market"/);
+  assert.doesNotMatch(app, /data-trade-tab="market"/, 'the Market tab is gone from the trade room');
   assert.match(app, /action\("trade_market", savePayload\(\)\)/);
   assert.match(app, /message\.target === "trade-market"/);
   assert.match(app, /async function openTradeMarketBoard/);

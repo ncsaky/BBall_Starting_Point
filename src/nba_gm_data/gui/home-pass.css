@@ -1,11 +1,12 @@
 /* home-pass.css: the Dec 8 tidy-up of Home's sideways page (home-desk.js, home-depth.js, home-front.js). Loaded last.
-   Every value comes from tokens.css. Home is six screens: Today, Roster, Trades, League, Prospects, Office.
-   1. The screen picker beside the date, and the Tools list in the sidebar.
+   Every value comes from tokens.css. Home is four screens: Today, Roster, League, Office.
+   1. The screen picker beside the date (one "Home" button on any other page), and the Tools list in the sidebar.
    2. Today: the last game, a small rotation with minute sliders and the injured, the table, the month.
    3. The depth chart's cells: overall with offense and defense; roles on their own line; with two or more boxes
       ticked every line is a labelled row.
-   4. Trades: your assets by value beside the block and the wants; the Recommended pop-up.
-   5. Storylines as their own column beside the award races. */
+   4. The two trade tools (pop-ups from the sidebar): your block and your wants; the Recommended pop-up.
+   5. League: the storylines as a column beside the award races (nine small tables).
+   6. Office: the coming draft class beside Your job (executives.css) and the staff list. */
 
 /* ---------- 1. The screen picker: a pill tray like a page's tabs, in the free left third of the date row. */
 .day-clock > .home-screens { grid-area: 1 / 1 / span 2; justify-self: start; align-self: center; }
@@ -26,6 +27,20 @@ html[data-layout="pages"] body.unified-terminal-ui .home-screens > button:hover 
 html[data-layout="pages"] body.unified-terminal-ui .home-screens > button[aria-pressed="true"] { color: var(--gm-ink) !important; background: var(--gm-glass-button) !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22) !important; }
 html[data-layout="pages"] body.unified-terminal-ui .home-screens > button:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: -2px; }
 .day-clock[data-state="sim"] > .home-screens { visibility: visible; }
+/* "More" closes the tray, after a thin divider: it is not a screen, it lists the other pages. */
+html[data-layout="pages"] body.unified-terminal-ui .home-screens > button.home-more { margin-left: 5px !important; position: relative; overflow: visible; }
+html[data-layout="pages"] body.unified-terminal-ui .home-screens > button.home-more::before { content: ""; position: absolute; left: -3px; top: 7px; bottom: 7px; width: 1px; background: var(--gm-line-strong); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-team-wants:has(.desk-more) { width: min(420px, calc(100vw - 48px)) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-more { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--gm-space-5); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-more > section { display: grid; align-content: start; gap: var(--gm-space-1); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-more h3 { margin: 0 0 var(--gm-space-1); padding-bottom: var(--gm-space-1); border-bottom: 1.5px solid var(--gm-line-strong); color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-more button { appearance: none; display: flex !important; align-items: center; justify-content: flex-start; width: 100%; height: 32px !important; min-height: 0 !important; margin: 0 !important; padding: 0 var(--gm-space-3) !important; border: 1px solid var(--gm-line) !important; border-radius: var(--gm-radius-tile) !important; background: var(--gm-glass-tile) !important; box-shadow: none !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font) !important; text-align: left; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-more button:hover { background: var(--gm-glass-button) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-more button:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 1px; }
+/* On any other page the picker is one button that leads back to Home: it keeps the pressed look, so it reads as a button. */
+html[data-layout="pages"] body.unified-terminal-ui .home-screens.is-away > button { gap: 6px; padding: 0 var(--gm-space-4) 0 var(--gm-space-3) !important; color: var(--gm-ink) !important; background: var(--gm-glass-button) !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22) !important; }
+html[data-layout="pages"] body.unified-terminal-ui .home-screens.is-away > button:hover { background: var(--gm-glass-button-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui .home-screens.is-away > button > svg { width: 12px; height: 12px; flex: 0 0 auto; }
 @media (max-width: 1180px) { .day-clock > .home-screens { display: none; } }
 
 /* The sidebar's Tools: a small heading like "To do", the search field, then a tool a line. */
@@ -99,7 +114,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="ratings"] .depth-row .depth-line[data-depth-show="ratings"] { display: flex; align-items: baseline; justify-content: flex-end; gap: var(--gm-space-3); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-rate { display: inline-flex; align-items: baseline; gap: var(--gm-space-1); white-space: nowrap; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-rate > small { color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); letter-spacing: .04em; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-rate > b { margin: 0; color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); }
+/* Offense and defense wear the overall's colour scale (--rating-ink from playerRatingBarStyle) in regular weight; the overall stays the bold one. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-rate > b { margin: 0; color: var(--rating-ink, var(--gm-ink)); font: var(--gm-weight-regular) var(--gm-size-row)/1 var(--gm-font); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-rate.is-overall > :not(small) { font-size: var(--gm-size-button) !important; font-weight: var(--gm-weight-bold) !important; line-height: 1 !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth:not([data-depth-stacked]) .depth-starter-tile .depth-rate.is-overall > :not(small) { font-size: var(--gm-size-figure) !important; }
 
@@ -110,73 +126,87 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter > .depth-slot { grid-column: 2; grid-row: 1; align-self: end; text-align: left; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter > .depth-name { grid-column: 2; grid-row: 2; align-self: start; justify-content: flex-start; font-size: var(--gm-size-button); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-lines { gap: 0; margin-top: var(--gm-space-2); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-label] { position: relative; min-height: 28px; box-sizing: border-box; padding: 5px 0 5px 64px; justify-content: flex-start; align-items: center; text-align: left; box-shadow: inset 0 1px var(--gm-line-row); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-label] { position: relative; min-height: 28px; box-sizing: border-box; padding: 5px 0 5px 58px; justify-content: flex-start; align-items: center; text-align: left; box-shadow: inset 0 1px var(--gm-line-row); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-line[data-depth-label]::before { content: attr(data-depth-label); position: absolute; left: 0; top: 50%; transform: translateY(-50%); color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); letter-spacing: .04em; white-space: nowrap; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-show="ratings"] { justify-content: flex-start; gap: var(--gm-space-3); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .season-minute-roles { align-items: flex-start; text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-show="moves"] { align-items: flex-start; justify-content: center; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-show="outlook"] { justify-content: space-between; gap: var(--gm-space-1); }
 /* The slider needs no label: it is the first row, full width. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-show="minutes"] { padding-left: 0; justify-content: center; box-shadow: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-show="minutes"]::before { content: none; }
-/* A reserve: his overall, offense and defense stay beside his name; every other line is a labelled row under it. */
+/* A reserve with two or more boxes ticked: every box is a labelled row under his name, Ratings too, so the labels share one column and the values another. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-label] { position: relative; min-height: 20px; padding-left: calc(34px + var(--gm-space-2) + 64px); align-items: center; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-label]::before { left: calc(34px + var(--gm-space-2)); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth.depth[data-depth-stacked][data-depth-views~="ratings"] .depth-row .depth-line[data-depth-show="ratings"] { padding-left: 0; min-height: 0; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth.depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="ratings"]::before { content: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="ratings"] { display: flex; justify-content: flex-start; gap: var(--gm-space-4); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth.depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="outlook"]::before { content: attr(data-depth-label); color: var(--gm-ink-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="roles"] .season-minute-roles { order: 0; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 var(--gm-space-3); max-width: none; text-align: left; }
 
-/* ---------- 4. Trades: your assets, then the block over the wants. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-assets-panel, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel { display: flex !important; flex-direction: column; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+/* ---------- 4. The trade tools. Bare panels on Home's screens share one look: no card, the block's own heading. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.season-home-stories-panel, .season-home-awards-panel) { display: flex !important; flex-direction: column; background: transparent !important; border: 0 !important; box-shadow: none !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-solo { flex: 1 1 0; min-height: 0; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-assets > h2 > small { margin-left: auto; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-table { min-height: 0; display: flex; flex-direction: column; --desk-cols: 30px minmax(0, 1fr) 40px 34px 64px 92px 76px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-table.is-players { flex: 1.7 1 0; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-table.is-picks { flex: 1 1 0; margin-top: var(--gm-space-4); --desk-cols: 30px minmax(0, 1fr) 92px 76px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-cols { flex: 0 0 auto; display: grid; grid-template-columns: var(--desk-cols); align-items: end; height: 26px; border-bottom: 1.5px solid var(--gm-line-strong); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-cols > span { padding-bottom: 3px; text-align: center; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); white-space: nowrap; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-cols > span:nth-child(2) { text-align: left; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-cols > span > button { all: unset !important; display: block !important; width: 100% !important; cursor: pointer !important; text-align: inherit !important; white-space: nowrap !important; font: inherit !important; color: var(--gm-ink) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-cols > span > button:hover { text-decoration: underline !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-cols > span > button:focus-visible { outline: 2px solid var(--gm-accent) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-cols > span[aria-sort] > button::after { content: "▼"; margin-left: 3px; font-size: calc(var(--gm-size-small) * .65); vertical-align: middle; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-cols > span[aria-sort="ascending"] > button::after { content: "▲"; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-rows { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 22px), transparent); mask-image: linear-gradient(to bottom, black calc(100% - 22px), transparent); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-rows::-webkit-scrollbar { display: none; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row { display: grid; grid-template-columns: var(--desk-cols); align-items: center; height: 30px; box-shadow: inset 0 -1px var(--gm-line-row); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row:nth-child(even) { background: rgba(255, 255, 255, .03); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row:hover { background: var(--gm-glass-tile); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row.is-listed { background: color-mix(in srgb, var(--gm-accent) 13%, transparent); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row.is-listed:hover { background: color-mix(in srgb, var(--gm-accent) 19%, transparent); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row > span { text-align: center; white-space: nowrap; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row > .desk-face { align-self: end; display: grid; place-items: end center; width: 30px; height: 30px; overflow: hidden; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row > .desk-face img { display: block; width: 30px !important; height: 30px !important; max-width: none !important; object-fit: cover; object-position: top center; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row > .desk-pick-art { align-self: center; place-items: center; overflow: visible; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-row > .desk-name { min-width: 0; padding: 0 var(--gm-space-2) !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: var(--gm-weight-semibold) !important; border-radius: 0 !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-row > button.desk-name:hover { background: transparent !important; text-decoration: underline; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row > .desk-rating, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row > .desk-value { display: flex; align-items: center; justify-content: center; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-row > .desk-toggle { justify-self: center; display: inline-flex !important; align-items: center; justify-content: center; width: 68px; height: 22px !important; padding: 0 !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; text-align: center; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-row > .desk-toggle:hover:not(:disabled) { background: var(--gm-glass-button) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-row > .desk-toggle.is-on { background: var(--gm-accent) !important; border-color: var(--gm-accent) !important; color: #06182b !important; font-weight: var(--gm-weight-bold) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-row > .desk-toggle.is-on:hover:not(:disabled) { background: #a9d6ff !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-row > .desk-toggle:disabled { opacity: .45; cursor: default; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-row > .desk-on { color: var(--gm-accent); font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); text-align: center; }
+/* A small button in a heading or a tool's top line ("Recommended", "League leaders", "General managers", "Hire and
+   fire"): a pill with a firm edge, so it reads as a button and not as part of the heading. */
+:is(html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full, html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell) .desk-button {
+  appearance: none; display: inline-flex !important; align-items: center; justify-content: center; align-self: center; flex: 0 0 auto; width: auto !important; height: 24px !important; min-height: 0 !important;
+  margin: 0 0 0 auto !important; padding: 0 var(--gm-space-3) !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important;
+  background: var(--gm-glass-tile) !important; box-shadow: none !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important;
+  letter-spacing: 0 !important; text-transform: none !important; white-space: nowrap; cursor: pointer; transition: background-color var(--gm-motion-quick) var(--gm-ease);
+}
+:is(html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full, html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell) .desk-button::after { content: none !important; }
+:is(html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full, html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell) .desk-button:hover { background: var(--gm-glass-button) !important; }
+:is(html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full, html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell) .desk-button:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 1px; }
+:is(html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full, html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell) .desk-button.is-star::before { content: "★"; margin-right: 6px; color: var(--gm-warn); font-size: 11px; }
+:is(html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full, html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell) .desk-button + .desk-button { margin-left: var(--gm-space-2) !important; }
 
-/* "Recommended" in a section's heading: a button with a small star, set to the right. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .pages-slot-head > .pages-recommend { position: static; transform: none; margin-left: auto !important; white-space: nowrap; }
-/* The block and the wants are headed like "Your assets" beside them: the name, then one firm line. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="team-block"] > .pages-slot-head, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="team-wants"] > .pages-slot-head, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="league-block"] > .pages-slot-head { height: 32px; padding: 0; box-sizing: border-box; align-items: flex-start; border-bottom: 1.5px solid var(--gm-line-strong); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="team-block"] > .pages-slot-head h2, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="team-wants"] > .pages-slot-head h2, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="league-block"] > .pages-slot-head h2 { line-height: 24px !important; }
-/* The league's block under them: whole rows at their own height; the list scrolls once clicked. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="league-block"] .assets-block .assets-block-table { grid-auto-rows: var(--gm-row-h) !important; overflow-y: auto !important; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, black calc(100% - 22px), transparent); mask-image: linear-gradient(to bottom, black calc(100% - 22px), transparent); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="league-block"] .assets-block .assets-block-table::-webkit-scrollbar { display: none; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="league-block"] .assets-block .assets-block-head { position: sticky; top: 0; z-index: 1; }
-/* The wants are as tall as what is in them (the league's block takes the rest of the column). */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="team-wants"] .assets-wants > .assets-panel-body { flex: 0 0 auto; }
-/* The block lists what is on it. The six empty rows of drop-downs are gone from Home: "Your assets" adds to it. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .assets-team-block .team-block-row.is-empty-row { display: none !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .assets-team-block .team-block-table:not(:has(.team-block-row:not(.is-empty-row)))::after { content: "Nothing on your block yet. Add from your assets, or use Recommended."; display: block; grid-column: 1 / -1; padding: var(--gm-space-3) var(--gm-space-1); color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-row)/1.3 var(--gm-font); white-space: nowrap; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .pages-slot-head > .pages-recommend::before { content: "★"; margin-right: 6px; color: var(--gm-warn); font-size: 11px; }
+/* A tool is a pop-up: a top line (where things stand, Recommended), then its list. */
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-team-wants:has(.desk-tool) { width: min(660px, calc(100vw - 48px)) !important; max-width: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-tool { display: flex; flex-direction: column; min-height: 0; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.3 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-assets { height: min(640px, calc(100vh - 190px)); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-tool-head { flex: 0 0 auto; display: flex; align-items: center; gap: var(--gm-space-3); min-height: 30px; margin-bottom: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-count { color: var(--gm-ink-2); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-count > b { color: var(--gm-ink); font-weight: var(--gm-weight-bold); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-tool .front-none { margin: 0; padding: var(--gm-space-3) 0; color: var(--gm-ink-2); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-table { min-height: 0; display: flex; flex-direction: column; --desk-cols: 30px minmax(0, 1fr) 40px 34px 64px 92px 122px; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-table.is-players { flex: 1.7 1 0; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-table.is-picks { flex: 1 1 0; margin-top: var(--gm-space-4); --desk-cols: 30px minmax(0, 1fr) 92px 122px; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-cols { flex: 0 0 auto; display: grid; grid-template-columns: var(--desk-cols); align-items: end; height: 26px; border-bottom: 1.5px solid var(--gm-line-strong); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-cols > span { padding-bottom: 3px; text-align: center; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-cols > span:nth-child(2) { text-align: left; padding-left: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-cols > span > button { all: unset !important; display: block !important; width: 100% !important; cursor: pointer !important; text-align: inherit !important; white-space: nowrap !important; font: inherit !important; color: var(--gm-ink) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-cols > span > button:hover { text-decoration: underline !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-cols > span > button:focus-visible { outline: 2px solid var(--gm-accent) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-cols > span[aria-sort] > button::after { content: "▼"; margin-left: 3px; font-size: calc(var(--gm-size-small) * .65); vertical-align: middle; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-cols > span[aria-sort="ascending"] > button::after { content: "▲"; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rows { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row { display: grid; grid-template-columns: var(--desk-cols); align-items: center; height: 30px; box-shadow: inset 0 -1px var(--gm-line-row); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row:nth-child(even) { background: rgba(255, 255, 255, .03); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row:hover { background: var(--gm-glass-tile); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row.is-listed { background: color-mix(in srgb, var(--gm-accent) 13%, transparent); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row.is-listed:hover { background: color-mix(in srgb, var(--gm-accent) 19%, transparent); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > span { text-align: center; white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-face { align-self: end; display: grid; place-items: end center; width: 30px; height: 30px; overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-face img { display: block; width: 30px !important; height: 30px !important; max-width: none !important; object-fit: cover; object-position: top center; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-pick-art { align-self: center; place-items: center; overflow: visible; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-name { all: unset; min-width: 0; padding: 0 var(--gm-space-2) !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > button.desk-name { cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > button.desk-name:hover { text-decoration: underline; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > button.desk-name:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: -2px; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > :is(.desk-rating, .desk-value) { display: flex; align-items: center; justify-content: center; }
+/* The last column: "Add", or "Find" (trades for him) beside "On block" once he is listed. */
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-listed { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; padding-right: 2px; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row :is(.desk-toggle, .desk-find) { appearance: none; justify-self: end; display: inline-flex !important; align-items: center; justify-content: center; width: 68px; height: 22px !important; min-height: 0 !important; margin: 0 2px 0 0 !important; padding: 0 !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; box-shadow: none !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; text-align: center; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row .desk-find { width: 44px; margin: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row .desk-listed > .desk-toggle { margin: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row :is(.desk-toggle, .desk-find):hover:not(:disabled) { background: var(--gm-glass-button) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row .desk-toggle.is-on { background: var(--gm-accent) !important; border-color: var(--gm-accent) !important; color: #06182b !important; font-weight: var(--gm-weight-bold) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row .desk-toggle.is-on:hover:not(:disabled) { background: #a9d6ff !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row .desk-toggle:disabled { opacity: .45; cursor: default; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-on { color: var(--gm-accent); font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); text-align: center; }
+/* The wants tool: the wants list as it is. Recommended shares the line with its team picker and Add button. */
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants > .desk-tool-head { margin-bottom: -30px; pointer-events: none; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants > .desk-tool-head > .desk-button { margin-left: 0 !important; pointer-events: auto; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants .team-wants-toolbar { justify-content: flex-end; min-height: 30px; align-items: center; }
 
 /* The Recommended pop-up: a row a suggestion (tick, who, why, value), then one button that accepts it. */
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec { display: flex; flex-direction: column; gap: var(--gm-space-4); min-width: 520px; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.3 var(--gm-font); }
@@ -205,11 +235,87 @@ html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-s
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-foot > button.desk-rec-go:hover:not(:disabled) { background: #a9d6ff !important; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec-foot > button:disabled { opacity: .5; cursor: progress; }
 
-/* ---------- 5. Storylines: a band across the League screen, over the award races. The heading and the kinds share
-   one line; the stories run in columns like a newspaper, whole stories only (what does not fit is in the pop-up). */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel .front-stories { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 32px minmax(0, 1fr); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel .front-stories > h2 { grid-column: 1; grid-row: 1; padding-right: var(--gm-space-5); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel .front-stories > .front-story-filters { grid-column: 2; grid-row: 1; flex-wrap: nowrap; align-items: center; justify-content: flex-start; height: 32px; padding: 0; box-sizing: border-box; border-bottom: 1.5px solid var(--gm-line-strong); overflow: hidden; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel .front-stories > .front-none { grid-column: 1 / -1; grid-row: 2; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel .front-storylist { grid-column: 1 / -1; grid-row: 2; display: block; height: 100%; padding-top: var(--gm-space-2); box-sizing: border-box; column-width: 290px; column-gap: var(--gm-space-6); column-fill: auto; column-rule: 1px solid var(--gm-line-row); overflow: hidden; -webkit-mask-image: none; mask-image: none; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel .front-storylist > .front-story { break-inside: avoid; box-shadow: none !important; }
+/* ---------- 5. League: the storylines as a column beside the award races. The kinds sit on one line under the
+   heading; the stories run down the column, and the list scrolls (every story is also in the pop-up). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel .front-stories { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-stories-panel .front-stories > .front-story-filters { flex: 0 0 auto; flex-wrap: nowrap; align-items: center; height: 34px; padding: 0; box-sizing: border-box; overflow: hidden; }
+
+/* The award races: nine small tables, three across and three down. A table's name is its header's first cell, so
+   the stat labels sit on the one firm line with it. Rows share the block's height (22 to 30px each). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-awards > h2 > small { margin-left: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-races { flex: 1 1 0; min-height: 0; max-height: 640px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: var(--gm-space-4) var(--gm-space-5); padding-top: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race { min-width: 0; min-height: 0; display: flex; flex-direction: column; --race-cols: 26px minmax(0, 1fr) 20px repeat(var(--race-stats, 3), 30px); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race.has-moves { --race-cols: 26px minmax(0, 1fr) 20px repeat(var(--race-stats, 3), 30px) 22px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race.is-team { --race-cols: 26px minmax(0, 1fr) 20px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race.is-staff { --race-cols: 26px minmax(0, 1fr) 20px 46px 32px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-pair { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-pair > .desk-race { flex: 1 1 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-head { flex: 0 0 24px; display: grid; grid-template-columns: var(--race-cols); align-items: end; column-gap: 2px; box-sizing: border-box; border-bottom: 1.5px solid var(--gm-line-strong); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-head > h3 { grid-column: 1 / span 3; margin: 0; padding: 0 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font) !important; letter-spacing: 0; text-transform: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race.is-team .desk-race-head { display: flex; align-items: center; gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race.is-team .desk-race-head > h3 { flex: 0 0 auto; padding: 0; overflow: visible; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-head > span { padding-bottom: 4px; text-align: center; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-race-row { appearance: none; flex: 1 1 0; display: grid !important; grid-template-columns: var(--race-cols); align-items: center; column-gap: 2px; width: 100%; min-width: 0; height: auto !important; min-height: 22px !important; max-height: 30px; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: inset 0 -1px var(--gm-line-row) !important; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; font-variant-numeric: tabular-nums; text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front button.desk-race-row { cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-race-row:nth-of-type(even) { background: rgba(255, 255, 255, .03) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-race-row:hover { background: var(--gm-glass-tile) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front button.desk-race-row:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: -2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-face { align-self: end; display: grid; place-items: end center; width: 26px; height: 100%; max-height: 26px; overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-face > img { display: block; width: 26px; height: 100%; max-height: 26px; object-fit: cover; object-position: top center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-face.is-logo { align-self: center; place-items: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-face.is-logo > img { width: 18px; height: 18px; object-fit: contain; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-name { min-width: 0; padding-left: var(--gm-space-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--gm-weight-semibold); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-row.is-leader > .desk-race-name { font-weight: var(--gm-weight-bold); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-name > em { margin-left: 6px; padding: 1px 6px; border-radius: var(--gm-radius-pill); background: var(--gm-accent); color: #06182b; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); font-style: normal; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-row.is-mine > .desk-race-name { color: var(--gm-accent); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-team { display: grid; place-items: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-team > img { display: block; width: 18px; height: 18px; object-fit: contain; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-stat { text-align: center; white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-race-row > :is(.desk-race-stat, .desk-race-move).is-up { color: var(--gm-good) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-race-row > :is(.desk-race-stat, .desk-race-move).is-down { color: var(--gm-bad) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-move { text-align: right; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race > .front-none { padding: var(--gm-space-2) 0; }
+/* 1st, 2nd, 3rd: a small pill tray at the right of a team's heading. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .desk-race-pills { display: inline-flex; flex: 0 0 auto; margin-left: auto; padding: 1px; border: 1px solid var(--gm-line); border-radius: var(--gm-radius-pill); background: var(--gm-glass-tile); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-race .desk-race-pills > button { appearance: none; flex: 0 0 auto !important; display: inline-flex !important; align-items: center; justify-content: center; width: auto !important; min-width: 0 !important; height: 18px !important; min-height: 0 !important; margin: 0 !important; padding: 0 var(--gm-space-2) !important; border: 0 !important; border-radius: var(--gm-radius-pill) !important; background: transparent !important; box-shadow: none !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-race .desk-race-pills > button:hover { color: var(--gm-ink) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-race .desk-race-pills > button[aria-pressed="true"] { background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; }
+
+/* ---------- 6. Office: the staff as a list at Today's density (a row a job; the row opens the coach's card). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-staff-panel { display: flex !important; flex-direction: column; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff { --hstaff-cols: 30px minmax(0, 1.1fr) minmax(0, 1fr) 96px 58px 44px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-pay { margin-left: 0; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-pay > b { color: var(--gm-ink); font-weight: var(--gm-weight-bold); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-cols { flex: 0 0 auto; display: grid; grid-template-columns: var(--hstaff-cols); align-items: end; column-gap: var(--gm-space-2); height: 24px; border-bottom: 1.5px solid var(--gm-line-strong); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-cols > span { padding-bottom: 3px; text-align: center; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-cols > span.is-left { text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-rows { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-row { appearance: none; flex: 1 1 0; display: grid !important; grid-template-columns: var(--hstaff-cols); align-items: center; column-gap: var(--gm-space-2); width: 100%; height: auto !important; min-height: 24px !important; max-height: 34px; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: inset 0 -1px var(--gm-line-row) !important; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-row:nth-child(even) { background: rgba(255, 255, 255, .03) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-row:hover { background: var(--gm-glass-tile) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-row:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: -2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-photo { align-self: end; display: block; width: 30px; height: 100%; max-height: 30px; overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-face { position: static !important; display: block; width: 100% !important; height: 100% !important; margin: 0 !important; border-radius: 0 !important; overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-face img { display: block !important; width: 100% !important; height: 100% !important; object-fit: cover; object-position: top center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--gm-weight-semibold); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-job { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-ink-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-grade { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; column-gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-grade > em { text-align: right; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font); font-style: normal; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-grade > i { display: block; height: 5px; overflow: hidden; border-radius: var(--gm-radius-pill); background: rgba(255, 255, 255, .14); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-grade > i > b { display: block; width: var(--fill, 0%) !important; height: 100%; background: var(--bar-color, var(--gm-ink-2)) !important; border-radius: inherit; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.hstaff-salary, .hstaff-years) { text-align: center; white-space: nowrap; }
+
+/* The coming draft class, on Home: headed like the blocks beside it, rows at Today's density, and the two outlook
+   numbers that matter at a glance (today, expected peak); ceiling and floor are in a prospect's scouting report. */
+html[data-layout="pages"] .pages-full-holder.is-strip .pages-stage.is-full .pages-slot[data-pages-slot="prospects"] > .pages-slot-head { justify-content: flex-start; height: 32px; box-sizing: border-box; align-items: flex-start; }
+html[data-layout="pages"] .pages-full-holder.is-strip .pages-stage.is-full .pages-slot[data-pages-slot="prospects"] > .pages-slot-head h2 { line-height: 24px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .pages-slot[data-pages-slot="prospects"] .pages-draft-picks { top: 0; transform: none; height: 24px !important; background: var(--gm-glass-tile) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .pages-slot[data-pages-slot="prospects"] .pages-draft-picks:hover { background: var(--gm-glass-button) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table { --prospect-row: 32px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table :is(th, td):is(.season-prospect-col-ceiling, .season-prospect-col-floor) { display: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table th.season-prospect-col-from { width: 17%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table th.season-prospect-col-now { width: 8%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table th.season-prospect-col-potential { width: 13%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table th.season-prospect-col-range { width: 19%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table th.season-prospect-col-yours { width: 12%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table th.season-prospect-col-scouted { width: 11%; }

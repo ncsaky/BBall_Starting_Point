@@ -39,7 +39,7 @@ function seasonCommandDashboardMarkup(rows, dash, editable, viewedTeam) {
     <main class="season-command-grid">
       <section class="season-command-panel season-front-panel">${globalThis.CardPages?.enabled?.() ? globalThis.HomeFront?.markup?.() || "" : ""}</section>
       <section class="season-command-panel season-home-stories-panel">${globalThis.CardPages?.enabled?.() ? globalThis.HomeFront?.storiesPanel?.() || "" : ""}</section>
-      <section class="season-command-panel season-home-assets-panel">${globalThis.CardPages?.enabled?.() ? globalThis.HomeDesk?.assetsMarkup?.() || "" : ""}</section>
+      <section class="season-command-panel season-home-awards-panel">${globalThis.CardPages?.enabled?.() ? globalThis.HomeDesk?.awardsMarkup?.() || "" : ""}</section>
       <section class="season-command-panel season-stories-panel">${globalThis.CardPages?.enabled?.() ? globalThis.HomeFront?.storiesPage?.() || "" : ""}</section>
       <section class="season-command-panel trade-history-panel">${globalThis.CardPages?.enabled?.() ? globalThis.TradeHistory?.markup?.() || "" : ""}</section>
       <section class="season-command-panel season-record-panel">${globalThis.CardPages?.enabled?.() ? globalThis.RecordBook?.markup?.() || "" : ""}</section>
@@ -1717,8 +1717,8 @@ function staffRoleLabel(role) {
   })[String(role || "").toLowerCase()] || rowLabel(role || "Staff");
 }
 
-// Your staff on Home's sideways page (user, 2026-12-07): a tile each, like the starting five. Hire and fire opens the
-// staff room as a pop-up.
+// Your staff on Home's Office screen: a row each at Today's density (user, 2026-12-08: the big tiles "feel unfinished
+// and weird"). A row opens the coach's card; Hire and fire opens the staff room as a pop-up.
 function homeStaffPanel(dash) {
   const roles = ["Head Coach", "Offensive Coordinator", "Defensive Coordinator", "Performance Lead", "Development Lead", "Scouting Lead"];
   const rows = [...staffRows(dash)].sort((a, b) => {
@@ -1730,17 +1730,19 @@ function homeStaffPanel(dash) {
   const body = rows.map((row) => {
     const name = staffName(row), role = staffRoleLabel(row.slot || row.role);
     const grade = Number(staffGrade(row) || 0), salary = staffAav(row), years = staffYears(row);
-    return `<button type="button" class="hstaff-tile" data-dashboard-staff-card="${escapeAttr(staffIdentity(row))}" aria-label="Open coach card for ${escapeAttr(name)}">
-      <span class="hstaff-job">${escapeHtml(role)}</span>
+    return `<button type="button" class="hstaff-row" data-dashboard-staff-card="${escapeAttr(staffIdentity(row))}" aria-label="Open coach card for ${escapeAttr(name)}">
       <span class="hstaff-photo">${staffPortraitMarkup(row, portraits.get(staffIdentity(row)), "hstaff-face")}</span>
       <span class="hstaff-name">${escapeHtml(name)}</span>
+      <span class="hstaff-job">${escapeHtml(role)}</span>
       <span class="hstaff-grade"><em>${grade.toFixed(0)}</em><i><b style="${performanceBarStyle(grade)}"></b></i></span>
-      <span class="hstaff-contract">${salary ? escapeHtml(money(salary)) : "—"}<small>× ${escapeHtml(years || "—")}</small></span></button>`;
+      <span class="hstaff-salary">${salary ? escapeHtml(money(salary)) : "—"}</span>
+      <span class="hstaff-years">${escapeHtml(years || "—")}</span></button>`;
   }).join("");
   const pay = payroll.max > 0 ? `<b>${escapeHtml(money(payroll.used))}</b> of ${escapeHtml(money(payroll.max))}` : `<b>${escapeHtml(money(payroll.used))}</b>`;
-  return `<section class="season-command-panel season-home-staff-panel"><div class="hstaff">
-    <header class="hstaff-head"><h2><span>Staff</span></h2><span class="hstaff-pay">Staff payroll ${pay}</span><button type="button" class="hstaff-go" data-hstaff-go>Hire and fire</button></header>
-    <div class="hstaff-tiles">${body || `<div class="empty">No staff loaded.</div>`}</div></div></section>`;
+  return `<section class="season-command-panel season-home-staff-panel"><div class="front is-solo hstaff"><section class="front-block">
+    <h2><span>Staff</span><small class="hstaff-pay">Payroll ${pay}</small><button type="button" class="desk-button hstaff-go" data-hstaff-go>Hire and fire</button></h2>
+    <div class="hstaff-cols" role="row"><span></span><span class="is-left">Name</span><span class="is-left">Job</span><span>Grade</span><span>Salary</span><span>Years</span></div>
+    <div class="hstaff-rows">${body || `<p class="front-none">No staff loaded.</p>`}</div></section></div></section>`;
 }
 
 // Home's sideways page shows your team as a depth chart (home-depth.js; user, 2026-12-07). The two-way players in it

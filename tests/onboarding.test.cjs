@@ -155,7 +155,8 @@ test('the Welcome, tour and tips can be reached again, and tips have a switch', 
   assert.match(app, /label:"Welcome slideshow"/);
   assert.match(app, /label:"Quick tour"/);
   const pages = fs.readFileSync(path.join(gui, 'card-pages.js'), 'utf8');
-  assert.match(pages, /slideshowsButton\.hidden = false/, 'the Slideshows button is always there');
+  assert.match(league, /data-settings-slideshows>Slideshows/, 'Slideshows are replayed from Settings > Help');
+  assert.doesNotMatch(pages, /slideshowsButton/, 'the sidebar no longer has a Slideshows button');
   const slideshow = fs.readFileSync(path.join(gui, 'season-slideshow.js'), 'utf8');
   assert.match(slideshow, /welcome: "WELCOME"/);
 });

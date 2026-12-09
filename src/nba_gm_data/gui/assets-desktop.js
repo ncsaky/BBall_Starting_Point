@@ -485,7 +485,7 @@ async function updateTeamBlock(playerId, remove=false, kind='player') {
 }
 function refreshAssetsSurface(target = null) {
   if(state.view!=='dashboard') return;
-  if(!target?.isConnected) { renderDashboard(); return; }
+  if(!target?.isConnected) { renderDashboard(); globalThis.HomeDesk?.refreshAssets?.(); return; }
   const {rows,seasons,markup}=assetsDesktopCards();
   const seed=document.createElement('div');
   seed.innerHTML=markup;
@@ -502,7 +502,7 @@ function refreshAssetsSurface(target = null) {
     if(tableScroll) tableScroll.scrollTop=scroll;
     wireAssetsCards(card.parentElement,rows,seasons);
   }
-  globalThis.HomeDesk?.refreshAssets?.();   // Home's "Your assets" list reads the same payload
+  globalThis.HomeDesk?.refreshAssets?.();   // the Trade block and Trade wants tools read the same payload
 }
 // A group is one screenful: six rows in a board window; on a page it fills the height (user, 2026-11-26: the top
 // sixteen, and each team's whole list up to sixteen).

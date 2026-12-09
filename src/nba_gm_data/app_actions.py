@@ -621,6 +621,9 @@ def _create_save_action_at_path(root: Path, canonical: dict[str, Any], save_path
         save["meta"]["gm_name"] = str(payload["gm_name"]).strip()[:40]
     if "owner_job" in payload:
         save["game_settings"]["owner_job"] = bool(payload.get("owner_job"))
+    # Chosen at creation (user, 2026-12-08): update_game_settings no longer changes it from the GUI.
+    if "players_speak_up" in payload:
+        save["game_settings"]["players_speak_up"] = bool(payload.get("players_speak_up"))
     if save.get("general_managers") and save["meta"].get("gm_name"):
         save["general_managers"]["people"]["gm_user"]["name"] = save["meta"]["gm_name"]
     if (save.get("fantasy_draft_state") or {}).get("status") == "in_progress":
@@ -2697,7 +2700,7 @@ def dashboard_summary_leaders_payload(
     prepared_active: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     from . import leader_rule
-    from .dashboard_metrics import award_watch_payload
+    from .dashboard_metrics import award_teams_payload, award_watch_payload
 
     save = prepared_save if prepared_save is not None else ensure_league_save_defaults(load_save(save_path), canonical)
     active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
@@ -2814,7 +2817,7 @@ def dashboard_summary_leaders_payload(
         "as_of_date": save.get("state", {}).get("current_date"),
         "limit": max(1, int(limit)),
         "fields": payload_fields,
-        "award_races": award_watch_payload(rows, {
+        "award_races": (award_races := award_watch_payload(rows, {
             **save,
             "player_game_logs": [
                 *load_history_records(
@@ -2823,7 +2826,9 @@ def dashboard_summary_leaders_payload(
                 ),
                 *save.get("player_game_logs", []),
             ],
-        }),
+        }, active)),
+        # All-NBA, All-Defensive and All-Rookie "if the vote were today" (the DPOY race's leader makes All-Defense First Team).
+        "award_teams": award_teams_payload(rows, save, [row["player_id"] for row in award_races.get("DPOY", [])]),
         "rookies": [
             {
                 "player_id": item.get("player_id"),
@@ -3253,7 +3258,22 @@ def home_storylines_payload(canonical: dict[str, Any], save_path: Path) -> dict[
         hot_seats.append({"team": abbrev(team_id), "staff_id": head.get("id"), "name": head.get("name"), "headshot_url": head.get("headshot_url"),
                           "games": games, "wins_vs_expected_per_82": round(gap, 1)})
 
-    return {"date": today, "talks": talks, "shopped": shopped, "streaks": streaks, "injuries": injuries, "hot_seats": hot_seats}
+    # General managers: who lost his job lately and who replaced him, and who is under pressure now (the save's own
+    # record of both; the Office's "Changes" list used to show the first, user 2026-12-08: "more storylines stuff").
+    managers = save.get("general_managers") or {}
+    gm_people = managers.get("people") or {}
+    since = days_back(60)
+    gm_changes = [{"team": abbrev(row.get("team_id")), "name": row.get("name"), "how": row.get("how"), "reason": row.get("reason"),
+                   "date": str(row.get("date") or "")[:10], "hired_name": (gm_people.get(row.get("hired") or "") or {}).get("name")}
+                  for row in managers.get("changes") or []
+                  if row.get("team_id") not in humans and since and str(row.get("date") or "")[:10] >= since]
+    gm_hot_seats = [{"team": abbrev(team_id), "name": (gm_people.get(seat.get("person_id") or "") or {}).get("name"),
+                     "since": str(seat.get("since") or "")[:10], "wins_vs_expected": seat.get("gap")}
+                    for team_id, seat in sorted((managers.get("hot_seats") or {}).items())
+                    if team_id not in humans and (gm_people.get(seat.get("person_id") or "") or {}).get("name")]
+
+    return {"date": today, "talks": talks, "shopped": shopped, "streaks": streaks, "injuries": injuries, "hot_seats": hot_seats,
+            "gm_changes": gm_changes, "gm_hot_seats": gm_hot_seats}
 
 
 def league_efficiency_average(save: dict[str, Any]) -> float:
@@ -7731,7 +7751,7 @@ def sim_recap_action(canonical: dict[str, Any], save_path: Path, payload: dict[s
         raise AppActionError("The recap needs the first and last day of the stretch.") from exc
     context = dashboard_read_context(canonical, save_path)
     save = context["save"]
-    if not (save.get("game_settings") or {}).get("sim_recap", True):
+    if not (save.get("game_settings") or {}).get("sim_recap", False):
         return {"recap": None}
     return {"recap": build_sim_recap(context["active"], save, save_path, from_date, through_date)}
 

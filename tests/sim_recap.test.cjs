@@ -27,7 +27,7 @@ const SLIDES = {
                        triple_doubles: [{...person('Maestro'), points: 32, rebounds: 13, assists: 10, steals: 5, blocks: 0, count: 2, season_count: 5, game}]},
 };
 
-function load({settings = {}, recap = null, modal = null} = {}) {
+function load({settings = {sim_recap: true}, recap = null, modal = null} = {}) {
   const calls = {actions: [], presented: [], toasts: []};
   const window = {SeasonSlideshow: {RENDER: {}, isOpen: () => false, present: (data) => { calls.presented.push(data); return true; }}};
   const state = {currentSave: 'save', home: {game_settings: settings}, modal, multiplayer: {}};
@@ -81,6 +81,7 @@ test('only a finished sim of several days asks for a recap', () => {
   ]) assert.equal(recap.afterStep(response, payload), false, JSON.stringify([response, payload]));
   assert.equal(recap.afterStep(step({status: 'trade_deadline'}), {}), true);   // the sim ran to the deadline
   assert.equal(load({settings: {sim_recap: false}}).recap.afterStep(step(), {days: 7}), false);
+  assert.equal(load({settings: {}}).recap.afterStep(step(), {days: 7}), false, 'off when never switched on');
 });
 
 test('the recap is asked for once, and waits while a window is open', async () => {
@@ -151,16 +152,23 @@ test('an injury notice and the stop message say who is hurt', () => {
   assert.equal(context.simStopMessage([{name: 'A'}, {name: 'B'}], '2026-11-05'), 'Stopped Nov 5: A and B are hurt.');
 });
 
-test('settings offer the recap switch and the three stop choices, off by default', () => {
-  const {context, state} = watch();
+test('settings offer the recap switch (off by default); the stop choices are the Stop when hurt tool', () => {
+  const {context, state} = watch({coachRestsPlayers: () => false, renderModal() {}});
   const onOff = (attr, on) => `<span ${attr}="${on ? 'on' : 'off'}"></span>`;
   let html = context.simWatchSettingsRows(onOff);
-  assert.match(html, /data-sim-recap-choice="on"/);
+  assert.match(html, /data-sim-recap-choice="off"/);
+  assert.doesNotMatch(html, /data-injury-stop-choice/);
+  context.openGameTool('hurt');
+  html = state.modal.body;
+  assert.equal(state.modal.kind, 'gameTool');
   assert.match(html, /data-injury-stop-choice="off" aria-pressed="true"/);
   assert.match(html, /data-injury-stop-pick hidden/);
+  assert.match(html, /class="game-tool-note"/);
   state.home.game_settings = {injury_stop: 'chosen', injury_stop_player_ids: ['a', 'b']};
-  html = context.simWatchSettingsRows(onOff);
-  assert.match(html, /data-injury-stop-pick>2 players/);
+  context.openGameTool('hurt');
+  assert.match(state.modal.body, /data-injury-stop-pick>2 players/);
+  context.openGameTool('rest');
+  assert.match(state.modal.body, /data-coach-rest-choice="off"/);
 });
 
 test('progress updates move the offer count and show each new offer once', () => {

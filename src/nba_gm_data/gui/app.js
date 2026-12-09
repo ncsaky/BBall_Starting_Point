@@ -227,6 +227,7 @@ document.addEventListener("DOMContentLoaded", () => {
     "saveName",
     "gmName",
     "ownerJobSelect",
+    "speakUpSelect",
     "createSave",
     "nav",
     "startupScreen",
@@ -327,23 +328,6 @@ function wireEvents() {
     graph.picked = box.checked ? [...new Set([...(graph.picked || []), id])] : (graph.picked || []).filter((item) => item !== id);
     if (!graph.picked.length) graph.picked = [id];
     rerenderDevelopmentGraph();
-  });
-  // Settings > Board background (delegated, like the slideshow buttons below).
-  document.addEventListener("click", (event) => {
-    const button = event.target.closest?.("[data-board-theme-choice]");
-    if (!button) return;
-    const theme = button.dataset.boardThemeChoice;
-    try { localStorage.setItem(BOARD_THEME_KEY, theme); } catch {}
-    applyBoardTheme(theme);
-    button.parentElement.querySelectorAll("[data-board-theme-choice]").forEach(other => other.setAttribute("aria-pressed", String(other === button)));
-  });
-  // Settings > Layout: pages or the board (re-renders behind the open Settings window).
-  document.addEventListener("click", (event) => {
-    const button = event.target.closest?.("[data-layout-mode-choice]");
-    if (!button || !globalThis.CardPages) return;
-    globalThis.CardPages.setMode(button.dataset.layoutModeChoice);
-    button.parentElement.querySelectorAll("[data-layout-mode-choice]").forEach(other => other.setAttribute("aria-pressed", String(other === button)));
-    const modal = state.modal; render(); state.modal = modal; renderModal();
   });
   // Settings > Sound: the switches apply at once; the slider plays a sample when let go.
   document.addEventListener("click", (event) => {
@@ -990,6 +974,7 @@ async function createSave() {
       save_name: saveName || undefined,
       gm_name: els.gmName?.value.trim() || undefined,
       owner_job: (els.ownerJobSelect?.value || "on") !== "off",
+      players_speak_up: (els.speakUpSelect?.value || "on") !== "off",
     });
   } finally {
     button.textContent = idleLabel;

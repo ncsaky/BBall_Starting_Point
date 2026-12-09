@@ -522,22 +522,18 @@ function openSettingsModal() {
     body: `
       ${state.currentSave ? `<section class="settings-group settings-game">
         <h4>Game</h4>
-        ${settingsRow("Coach rests my players", onOff("data-coach-rest-choice", typeof coachRestsPlayers === "function" && coachRestsPlayers()), "Off (default): you set the minutes and nobody is rested automatically; the blue zZ shows when your coach would rest a player. On: your coach rests players by the same rules as the AI coaches.")}
-        ${settingsRow("Players speak up", onOff("data-speak-choice", game.players_speak_up !== false), "On (default): your players complain about their role, contract or the team's direction, and can ask to be traded. Off: they keep it to themselves.")}
         ${typeof simWatchSettingsRows === "function" ? simWatchSettingsRows(onOff) : ""}
         ${globalThis.DayClock?.settingsRows ? globalThis.DayClock.settingsRows(onOff) : ""}
       </section>` : ""}
       <section class="settings-group">
         <h4>Look</h4>
-        ${layoutModeMenuMarkup()}
-        ${boardThemeMenuMarkup()}
         ${typeof cardTransparencyMenuMarkup === "function" ? cardTransparencyMenuMarkup() : ""}
         ${typeof uiLookMenuMarkup === "function" ? uiLookMenuMarkup("font") + uiLookMenuMarkup("buttons") + uiLookMenuMarkup("motion") : ""}
       </section>
       ${soundMenuMarkup(onOff)}
       <section class="settings-group">
         <h4>Help</h4>
-        <div class="settings-actions"><button type="button" data-welcome-open>Welcome</button><button type="button" data-replay-tutorial>Quick tour</button><button type="button" data-interface-shortcuts>Keyboard shortcuts</button><button type="button" class="ui-command" data-report-issue>Report a Problem</button></div>
+        <div class="settings-actions"><button type="button" data-welcome-open>Welcome</button><button type="button" data-settings-slideshows>Slideshows</button><button type="button" data-replay-tutorial>Quick tour</button><button type="button" data-interface-shortcuts>Keyboard shortcuts</button><button type="button" class="ui-command" data-report-issue>Report a Problem</button></div>
         ${settingsRow("Page tips", onOff("data-tips-choice", typeof tipsOn === "function" ? tipsOn() : true), "A short note the first time you open Trades, Minutes, Free agency, Contracts or Draft in a save.")}
         <div class="settings-actions"><button type="button" data-tips-reset>Show page tips again</button></div>
       </section>
@@ -665,21 +661,6 @@ function settingsRow(label, control, info = "") {
 
 function settingsPill(label, buttons) {
   return `<div class="settings-pill" role="group"${label ? ` aria-label="${label}"` : ""}>${buttons}</div>`;
-}
-
-// Settings > Layout (branch sidebar-pages): the sidebar of pages (default) or the free-floating card board.
-function layoutModeMenuMarkup() {
-  const pages = globalThis.CardPages;
-  if (!pages) return "";
-  const current = pages.enabled() ? "pages" : "board";
-  const buttons = [["pages", "Pages"], ["board", "Board"]].map(([key, label]) => `<button type="button" data-layout-mode-choice="${key}" aria-pressed="${key === current}">${label}</button>`);
-  return settingsRow("Layout", settingsPill("Layout", buttons.join("")), "Pages: a sidebar of pages, each filling the screen. Board: the free-floating windows.");
-}
-
-function boardThemeMenuMarkup() {
-  const current = boardTheme();
-  const buttons = BOARD_THEMES.map(([key, label]) => `<button type="button" data-board-theme-choice="${key}" aria-pressed="${key === current}">${label}</button>`);
-  return settingsRow("Board background", settingsPill("Board background", buttons.join("")));
 }
 
 function cardTransparencyMenuMarkup() {

@@ -50,7 +50,10 @@ test('the layer drifts and cross-fades on the shared timings, and stands still w
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ #arenaBackdrop > \.arena-layer \{ animation: none;/);
   const tokens = read('tokens.css');
   assert.match(tokens, /--gm-motion-scene: 1\.2s;/);
-  assert.match(tokens, /--gm-motion-drift: 90s;/);
+  assert.match(tokens, /--gm-motion-drift: 40s;/);
+  assert.match(css, /to \{ scale: 1\.09; translate: 1\.6% -1%; \}/, 'a drift you can see (user, 2026-12-08)');
+  assert.match(read('arena.js'), /const SLIDE = 2\.4, AWAY = \[0, -1\.2\];/, 'the picture slides with Home\'s screens');
+  assert.match(read('home-desk.js'), /globalThis\.ArenaBackdrop\?\.place\?\.\(\);/);
   const app = require('./app_source.cjs')();
   assert.match(app, /motion: \{ key: "nbaGmBackgroundMotion", label: "Background movement", fallback: "on"/);
   assert.match(app, /uiLookMenuMarkup\("motion"\)/);

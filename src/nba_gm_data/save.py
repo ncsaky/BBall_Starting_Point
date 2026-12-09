@@ -282,7 +282,8 @@ def _create_league_save(
         "game_settings": {
             "press_conferences_enabled": False,
             "coach_rests_players": False,
-            "real_time_clock": True,
+            "real_time_clock": False,
+            "sim_recap": False,
         },
         "narrative_settings": default_narrative_settings(),
         "narrative_cache": {"version": NARRATIVE_PROMPT_VERSION, "social": {}, "press": {}},
@@ -6018,13 +6019,14 @@ def ensure_game_settings(save: dict[str, Any]) -> dict[str, Any]:
     settings.setdefault("coach_rests_players", False)
     # PLAYERS-AS-PEOPLE: your players speak up (complaints, trade requests). On by default (user, 2026-11-30).
     settings.setdefault("players_speak_up", True)
-    # AFTER-SIM-RECAP: the recap after a week or longer, and the players whose injury stops a sim (sim_watch.py).
-    settings.setdefault("sim_recap", True)
+    # AFTER-SIM-RECAP: the recap after a week or longer (off by default, user 2026-12-08), and the players whose injury
+    # stops a sim (sim_watch.py).
+    settings.setdefault("sim_recap", False)
     settings.setdefault("injury_stop", "off")
     settings.setdefault("injury_stop_player_ids", [])
     # OWNER-JOB-REPUTATION: your owner's plan, the job-security meter and firing (Stage 2 saves; owner.py). On by default.
     settings.setdefault("owner_job", True)
-    # REAL-TIME-CLOCK: days pass by themselves (day_clock.py). On for new saves (default_save), off in older ones.
+    # REAL-TIME-CLOCK: days pass by themselves (day_clock.py). Off by default (user, 2026-12-08: too laggy).
     settings.setdefault("real_time_clock", False)
     settings.setdefault("day_seconds", 120)
     return settings
@@ -11370,6 +11372,46 @@ def previous_season_totals(canonical: dict[str, Any], save: dict[str, Any], seas
     return out
 
 
+# The vote's scores before its small seeded noise, shared with the award watch on Home (dashboard_metrics). A row holds
+# the keys generate_league_awards builds for each candidate (per-game stats, ratings, win_pct, production...).
+def all_defense_base_score(row: dict[str, Any]) -> float:
+    # MISSING-AWARDS: positionless, like the real vote since 2024, yet not ten centres. Each player is judged on
+    # the defensive job he does: a big on rim protection and blocking, a guard or wing on staying in front,
+    # getting through screens and taking the ball. The better of the two counts most, so an elite stopper at
+    # either end of the floor can make it. Minutes matter (voters pick starters who defend the best players).
+    interior = row["rim_deterrence"] * 0.62 + row["block"] * 0.38
+    perimeter = row["lateral_agility"] * 0.36 + row["screen_nav"] * 0.32 + row["steal"] * 0.32
+    role = max(interior, perimeter) * 0.75 + min(interior, perimeter) * 0.25
+    return (row["defense"] * 0.45 + role * 0.55 + row["def_effort"] * 0.18 + row["scheme_iq"] * 0.08
+            + min(row["blocks_per_game"], 3.5) * 1.6 + min(row["steals_per_game"], 2.2) * 2.2
+            + min(row["minutes_per_game"], 34.0) * 0.25 + row["win_pct"] * 5.0)
+
+
+def rookie_base_score(row: dict[str, Any]) -> float:
+    return (row["points_per_game"] * 1.18 + row["assists_per_game"] * 0.92 + row["rebounds_per_game"] * 0.72 + row["overall"] * 0.48
+            + row["minutes_per_game"] * 0.18)
+
+
+def sixth_man_base_score(row: dict[str, Any]) -> float:
+    return (row["points_per_game"] * 1.0 + row["assists_per_game"] * 0.5 + row["rebounds_per_game"] * 0.4 + row["overall"] * 0.25
+            + row["win_pct"] * 6.0)
+
+
+def sixth_man_qualifies(row: dict[str, Any]) -> bool:
+    """Off the bench in more games than he started (sixth_man_bench_counts)."""
+    return bool(row["bench_known"]) and row["bench_games"] > row["top_minutes_games"]
+
+
+def improved_base_score(row: dict[str, Any]) -> float:
+    return row["production"] - float(row["previous_production"] or 0.0)
+
+
+def improved_qualifies(row: dict[str, Any]) -> bool:
+    """Most Improved's stat rules: 25+ games last season and 10+ production per game now (the star and age rule is
+    already_a_star; the rise itself is production above last season's)."""
+    return row["previous_production"] is not None and row["previous_games"] >= 25 and row["production"] >= 10.0
+
+
 def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], season: str, seed: int = 1) -> list[dict[str, Any]]:
     existing = [award for award in save.get("league_awards", []) if award.get("season") == season]
     if existing:
@@ -11475,37 +11517,24 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
         return row["mvp_base"] - row["mvp_fatigue"]
 
     def all_defense_score(row: dict[str, Any]) -> float:
-        # MISSING-AWARDS: positionless, like the real vote since 2024, yet not ten centres. Each player is judged on
-        # the defensive job he does: a big on rim protection and blocking, a guard or wing on staying in front,
-        # getting through screens and taking the ball. The better of the two counts most, so an elite stopper at
-        # either end of the floor can make it. Minutes matter (voters pick starters who defend the best players).
-        interior = row["rim_deterrence"] * 0.62 + row["block"] * 0.38
-        perimeter = row["lateral_agility"] * 0.36 + row["screen_nav"] * 0.32 + row["steal"] * 0.32
-        role = max(interior, perimeter) * 0.75 + min(interior, perimeter) * 0.25
-        return (row["defense"] * 0.45 + role * 0.55 + row["def_effort"] * 0.18 + row["scheme_iq"] * 0.08
-                + min(row["blocks_per_game"], 3.5) * 1.6 + min(row["steals_per_game"], 2.2) * 2.2
-                + min(row["minutes_per_game"], 34.0) * 0.25 + row["win_pct"] * 5.0
-                + small_noise(row["player_id"], "ALL_DEF"))
+        return all_defense_base_score(row) + small_noise(row["player_id"], "ALL_DEF")
 
     def rookie_score(row: dict[str, Any]) -> float:
-        return (row["points_per_game"] * 1.18 + row["assists_per_game"] * 0.92 + row["rebounds_per_game"] * 0.72 + row["overall"] * 0.48
-                + row["minutes_per_game"] * 0.18 + small_noise(row["player_id"], "ROTY"))
+        return rookie_base_score(row) + small_noise(row["player_id"], "ROTY")
 
     def sixth_man_score(row: dict[str, Any]) -> float:
-        return (row["points_per_game"] * 1.0 + row["assists_per_game"] * 0.5 + row["rebounds_per_game"] * 0.4 + row["overall"] * 0.25
-                + row["win_pct"] * 6.0 + small_noise(row["player_id"], "SMOY"))
+        return sixth_man_base_score(row) + small_noise(row["player_id"], "SMOY")
 
     def improved_score(row: dict[str, Any]) -> float:
-        return row["production"] - float(row["previous_production"] or 0.0) + small_noise(row["player_id"], "MIP") * 0.2
+        return improved_base_score(row) + small_noise(row["player_id"], "MIP") * 0.2
 
     eligible = [row for row in candidates if row["eligible"]]
     pools = {
         "MVP": (eligible, mvp_score),
         "ROTY": ([row for row in candidates if row["rookie"]], rookie_score),
         "DPOY": (eligible, dpoy_score),
-        "SMOY": ([row for row in candidates if row["bench_known"] and row["bench_games"] > row["top_minutes_games"]], sixth_man_score),
-        "MIP": ([row for row in eligible if row["previous_production"] is not None and row["previous_games"] >= 25 and row["production"] >= 10.0
-                 and row["production"] > float(row["previous_production"])
+        "SMOY": ([row for row in candidates if sixth_man_qualifies(row)], sixth_man_score),
+        "MIP": ([row for row in eligible if improved_qualifies(row) and row["production"] > float(row["previous_production"])
                  and not already_a_star(players[row["player_id"]], save, season, float(row["previous_production"]))], improved_score),
     }
     end_date = save.get("state", {}).get("current_date") or f"{season_end_year(season)}-06-30"
@@ -11625,14 +11654,15 @@ def previous_season_wins(active: dict[str, Any], save: dict[str, Any], season: s
     return out
 
 
-def coach_of_the_year_award(active: dict[str, Any], save: dict[str, Any], season: str, seed: int = 1) -> dict[str, Any] | None:
-    """MISSING-AWARDS: the head coach whose team most beat what its roster was expected to do. Real voters reward
-    three things, and recent winners show all three (Atkinson 2025: 64 wins, 16 more than the year before;
-    Daigneault 2024: 57 wins from a 40-win team; Mike Brown 2023: 48 wins from a team expected to miss the playoffs):
-    wins above the preseason expectation (allowing for injuries to the team's best players, as when coaches are
-    reviewed), a winning record, and improvement on last season. A coach hired after the season began is not eligible."""
+COY_MIN_GAMES = 50
+
+
+def coach_of_the_year_candidates(active: dict[str, Any], save: dict[str, Any], season: str, *,
+                                 min_games: float = COY_MIN_GAMES) -> list[tuple[float, str, dict[str, Any], dict[str, Any], float | None]]:
+    """Every eligible head coach's Coach of the Year score before the vote's seeded noise, as
+    (score, team_id, head coach slot, team_review, last season's wins per 82). The award watch on Home passes a
+    games minimum pro-rated to the games played so far."""
     from .coach_review import lost_wins_by_team, team_review
-    from .staff_lifecycle import staff_person_id
 
     expectations = (save.get("staff_preseason_expectations") or {}).get(season) or {}
     records = save.get("team_records") or {}
@@ -11648,17 +11678,32 @@ def coach_of_the_year_award(active: dict[str, Any], save: dict[str, Any], season
         if str(head.get("staff_hired_on") or "")[:10] > opener:
             continue
         review = team_review(active, save, team_id, float(expectations.get(team_id, 0.5)), losses_by_team)
-        if not review or review["games"] < 50:
+        if not review or review["games"] < min_games:
             continue
         wins_82 = 82.0 * review["wins"] / review["games"]
         before = previous.get(team_id)
         improvement = wins_82 - before if before is not None else 0.0
+        rows.append((review["gap"] + (wins_82 - 41.0) * 0.45 + improvement * 0.30, team_id, head, review, before))
+    return rows
+
+
+def coach_of_the_year_award(active: dict[str, Any], save: dict[str, Any], season: str, seed: int = 1) -> dict[str, Any] | None:
+    """MISSING-AWARDS: the head coach whose team most beat what its roster was expected to do. Real voters reward
+    three things, and recent winners show all three (Atkinson 2025: 64 wins, 16 more than the year before;
+    Daigneault 2024: 57 wins from a 40-win team; Mike Brown 2023: 48 wins from a team expected to miss the playoffs):
+    wins above the preseason expectation (allowing for injuries to the team's best players, as when coaches are
+    reviewed), a winning record, and improvement on last season. A coach hired after the season began is not eligible."""
+    from .staff_lifecycle import staff_person_id
+
+    rows = []
+    for base, team_id, head, review, before in coach_of_the_year_candidates(active, save, season):
         digest = hashlib.sha256(f"{seed}:{season}:COY:{team_id}".encode("utf-8")).hexdigest()
         noise = (int(digest[:8], 16) / 0xFFFFFFFF - 0.5) * 1.5
-        score = review["gap"] + (wins_82 - 41.0) * 0.45 + improvement * 0.30 + noise
+        score = base + noise
         rows.append((score, team_id, head, review, before))
     if not rows:
         return None
+    teams = {team["id"]: team for team in active.get("teams", [])}
     score, team_id, head, review, before = max(rows, key=lambda row: (row[0], row[1]))
     return {
         "id": stable_id("league_award", season, "COY"),

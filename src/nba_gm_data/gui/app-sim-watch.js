@@ -191,7 +191,7 @@ function onSimNoticeClick(event) {
   }
 }
 
-// Settings > Game: the recap, and whose injury stops a sim.
+// Settings > Game: the recap. Whose injury stops a sim is the sidebar's Stop when hurt tool.
 const INJURY_STOP_LABELS = [["off", "Off"], ["starters", "Starters"], ["chosen", "My list"]];
 
 function injuryStopChoice() {
@@ -200,17 +200,37 @@ function injuryStopChoice() {
 
 function simWatchSettingsRows(onOff) {
   const game = state.home?.game_settings || {};
-  const choice = injuryStopChoice();
-  const buttons = INJURY_STOP_LABELS.map(([key, label]) => `<button type="button" data-injury-stop-choice="${key}" aria-pressed="${key === choice}">${label}</button>`).join("");
-  const count = (game.injury_stop_player_ids || []).length;
-  return `${settingsRow("Recap after a sim", onOff("data-sim-recap-choice", game.sim_recap !== false), "A few slides after a week or longer: your games, the best performances, streaks and milestones.")}
-        ${settingsRow("Stop when hurt", `<div class="settings-injury-stop">${settingsPill("Stop when hurt", buttons)}<button type="button" class="ui-command" data-injury-stop-pick${choice === "chosen" ? "" : " hidden"}>${count} ${count === 1 ? "player" : "players"}</button></div>`, "The sim stops at the end of the day one of these players gets an injury that costs games.")}`;
+  return settingsRow("Recap after a sim", onOff("data-sim-recap-choice", game.sim_recap === true), "A few slides after a week or longer: your games, the best performances, streaks and milestones.");
+}
+
+// The sidebar's Coach rest and Stop when hurt tools (user, 2026-12-08: they were Settings rows). A small pop-up holds
+// the same control the row had, with its one-line explanation under it; the sidebar row shows the current choice.
+function openGameTool(id) {
+  if (state.tutorial || !state.currentSave) return;
+  const onOff = (attr, on) => settingsPill("", [["off", "Off"], ["on", "On"]].map(([key, label]) => `<button type="button" ${attr}="${key}" aria-pressed="${(key === "on") === Boolean(on)}">${label}</button>`).join(""));
+  let title, control, note;
+  if (id === "rest") {
+    title = "Coach rest";
+    control = onOff("data-coach-rest-choice", typeof coachRestsPlayers === "function" && coachRestsPlayers());
+    note = "Off: you set the minutes and nobody is rested automatically; the blue zZ shows when your coach would rest a player. On: your coach rests players by the same rules as the AI coaches.";
+  } else {
+    const game = state.home?.game_settings || {};
+    const choice = injuryStopChoice();
+    const count = (game.injury_stop_player_ids || []).length;
+    const buttons = INJURY_STOP_LABELS.map(([key, label]) => `<button type="button" data-injury-stop-choice="${key}" aria-pressed="${key === choice}">${label}</button>`).join("");
+    title = "Stop when hurt";
+    control = `<div class="settings-injury-stop">${settingsPill("Stop when hurt", buttons)}<button type="button" class="ui-command" data-injury-stop-pick${choice === "chosen" ? "" : " hidden"}>${count} ${count === 1 ? "player" : "players"}</button></div>`;
+    note = "The sim stops at the end of the day one of these players gets an injury that costs games.";
+  }
+  state.modal = {kind: "gameTool", title, subtitle: "", body: `<div class="game-tool"><div class="game-tool-control">${control}</div><p class="game-tool-note">${note}</p></div>`};
+  renderModal();
 }
 
 async function saveSimSetting(settings, message) {
   const result = await action("update_game_settings", {...savePayload(), settings});
   if (state.home) state.home.game_settings = result.game_settings || {...(state.home.game_settings || {}), ...settings};
   if (message) showToast(message);
+  document.dispatchEvent(new Event("game-tool-changed"));
 }
 
 function wireSimWatchSettings(root) {
@@ -278,6 +298,7 @@ function wireInjuryStopPicker(root) {
       await saveSimSetting({injury_stop: "chosen", injury_stop_player_ids: ids}, ids.length ? `The sim will stop for ${ids.length} ${ids.length === 1 ? "player" : "players"}` : "No one picked: injuries will not stop the sim");
       closeModal();
       if (state.modal?.kind === "dashboardSettings") openSettingsModal();
+      else if (!state.modal) openGameTool("hurt");   // the picker opens from the sidebar's tool
     } catch (error) {
       showToast(`List not saved. ${error.message || String(error)}`, true);
     }
