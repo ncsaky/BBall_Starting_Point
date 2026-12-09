@@ -1,6 +1,6 @@
 # UI notes, evening of Dec 8 (31 notes on the Home tidy-up)
 
-Progress: 8/8 - done: reviewed, browser tests green, committed and pushed
+Progress: 8/8 - done: second commit removes the "More" button and the leftover pages; browser tests green
 
 **Source:** `output/ui-notes/batch-20261208-210940/notes.md` (31 notes with screenshots), sent after the user looked at
 the Home tidy-up (`ui-predictive-pass-1208.md`).
@@ -23,9 +23,11 @@ the Home tidy-up (`ui-predictive-pass-1208.md`).
 - Office: prospects (compact table) beside Your job and Staff, all at Today's density. Executives loses Candidates,
   Changes and Executive of the Year tabs (the last joins the award races; the general managers list is a pop-up).
 - The strip snaps to a screen, so a screen never rests half-scrolled.
-- With the page buttons gone, the few pages Home does not hold (team Identity and Profile, News, the league's
-  Trades log, Record Book, playoff pages) are behind a "More" button at the end of the screen picker; on one of those
-  pages the picker is a single "Home" button.
+- With the page buttons gone, the lead first kept the leftover pages behind a "More" button on the picker. The user
+  then said "Remove those pages" (late Dec 8): Identity, Profile, News, the trade log and the Record Book are gone,
+  with `news-page.js`, `trade-history.js/.css`, `record-book.js` and `team-profile.js/.css` and their browser tests.
+  `record-book.css` stays: Your job is built from its `.rb-*` parts. The playoff tables are a Home tab during the
+  playoffs. On a step screen the picker is a single "Home" button.
 
 ## Boundaries
 - Test only on port 8790 (`ui-test`, saves in `output/ui-workbench/pass_saves`); never the user's 8781 / 8766 tabs.
@@ -42,5 +44,9 @@ the Home tidy-up (`ui-predictive-pass-1208.md`).
   `test_day_clock`, `test_sim_recap`, `test_sim_watch`, `test_display_payloads` pass. The full Python suite was not run.
 - Not done, by choice: existing saves keep their stored clock and recap settings (new defaults apply to new saves);
   the old award hero cards and the block / wants / market cards still exist in the code, off every page.
-- Open for the user: keep or drop the "More" button; whether MVP / DPOY / ROTY races should apply the games rule the
-  award teams do (a player can lead a race and miss All-NBA today).
+- Second commit (late Dec 8): the "More" button and the five pages removed. Server code is untouched (the save still
+  records trades and their grades, champions, awards, Hall of Fame classes; `record_book` and `trade_history` actions
+  still answer). To bring a view back, restore its module from the commit before this one and open it as a pop-up.
+  `[` and `]` now step through Home's screens. The tour's first two steps point at the screens and the tools.
+- Open for the user: whether MVP / DPOY / ROTY races should apply the games rule the award teams do (a player can lead
+  a race and miss All-NBA today); whether any of the removed history should return as a pop-up on Home.

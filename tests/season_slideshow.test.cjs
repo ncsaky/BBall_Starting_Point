@@ -21,6 +21,17 @@ function load({reduced = false} = {}) {
 const team = (abbrev) => ({id: `team_${abbrev.toLowerCase()}`, abbrev, name: `${abbrev} Team`});
 const player = (name) => ({id: name, name, overall: 70.1, position: 'G', headshot_url: '', age: 25});
 
+test('the preseason radar draws every part with its league rank and four rings', () => {
+  const radar = load().curvedRadar;
+  assert.equal(typeof radar, 'function');
+  const labels = ['Shooting', 'Shot creation', 'Playmaking', 'Ball handling', 'Rim pressure', 'Athleticism', 'Off. rebounding', 'Basketball IQ'];
+  const html = radar(labels.map((label, index) => ({key: label, label, side: 'offense', rank: index === 0 ? 4 : 20 + index})), 30);
+  assert.equal((html.match(/class="ss-radar-label"/g) || []).length, 8);
+  assert.match(html, /<tspan class="ss-radar-rank" dx="4">4th<\/tspan>/);
+  assert.equal((html.match(/class="ss-radar-ring"/g) || []).length, 4);
+  assert.match(html, /class="ss-radar-offense"/);
+});
+
 test('every recap and outlook slide renders its data', () => {
   const {RENDER} = load();
   const slides = {

@@ -355,9 +355,12 @@ its sections share the page's width and height. The rules live in `gui/full-page
   (`card-pages.js` `homeLayout`; a screen is one `screen("name", ...)` column and its parts nest inside it). The strip
   settles on a whole screen: it never rests half-scrolled.
 - **The picker** (the pill row left of the date, `gui/home-desk.js`) names the screens; a click glides there and the
-  pressed one follows the scrolling. The sidebar has **no page buttons** (user: "the user will just be on home all the
-  time"). The picker's last button, **More**, lists the few pages Home does not hold (team Identity and Profile, News,
-  the league's Trades log, the Record Book, the playoff pages); on one of those the picker is a single **Home** button.
+  pressed one follows the scrolling; `[` and `]` step through them. **Home is the only place** (user: "the user will
+  just be on home all the time"): the sidebar has no page buttons, and the Team pages (Identity, Profile) and League
+  pages (News, Trades, Record Book) are gone with the code that drew them (user, 2026-12-08: "Remove those pages").
+  Do not add a page: new information is a block on one of Home's screens or a pop-up from one. A phase with a room of
+  its own (the draft, free agency, the playoffs with their tables) is a tab of Home while it is on; a step screen
+  (keep or replace your coach, set the roster) shows a single **Home** button where the picker is.
 - **Everything on Home is at Today's density** (user, on the first award races and prospects screens: "amateurish
   because of how comically large it is"): 11–13px text, 22–34px rows, no hero cards, no tile grids. A block that
   needs more room than its share is a pop-up, not a bigger block.

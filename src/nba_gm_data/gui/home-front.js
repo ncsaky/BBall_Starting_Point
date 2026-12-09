@@ -77,7 +77,7 @@
       ["Fans", number(morale.fan_confidence)],
     ].filter(([, value]) => Number.isFinite(value));
     const tone = (value) => (value >= 67 ? "is-good" : value >= 45 ? "is-mid" : "is-bad");
-    const meterBlock = meters.length ? `<button type="button" class="front-meters" data-front-go="identity">${meters.map(([label, value, stageTone]) => `<span class="front-meter ${stageTone || tone(value)}"><small>${label}</small><b>${Math.round(value)}</b></span>`).join("")}</button>` : "";
+    const meterBlock = meters.length ? `<button type="button" class="front-meters" data-front-go="office" title="Your job and your staff">${meters.map(([label, value, stageTone]) => `<span class="front-meter ${stageTone || tone(value)}"><small>${label}</small><b>${Math.round(value)}</b></span>`).join("")}</button>` : "";
     const upset = (dash.rotation || []).filter((row) => ["restless", "unhappy", "wants_out"].includes(row.mood?.stage));
     const upsetChips = upset.slice(0, 2).map((row) => chip(row, `<u class="front-mood is-${esc(row.mood.stage)}" aria-hidden="true"></u>`, "is-upset", [row.name, row.mood.word, row.mood.reason].filter(Boolean).join(": "))).join("") + (upset.length > 2 ? `<em>+${upset.length - 2}</em>` : "");
     return `<div class="front-status">${injuryLine}<div class="front-line is-mood">${meterBlock}${upsetChips}</div></div>`;
@@ -138,7 +138,7 @@
     }
     if (!rows.length) return "";
     rows.sort((a, b) => b.yearly * Math.max(1, b.years) - a.yearly * Math.max(1, a.years));
-    return `<section class="front-block front-moves"><h2><button type="button" data-front-go="news">Biggest deals</button></h2>
+    return `<section class="front-block front-moves"><h2><span>Biggest deals</span></h2>
       <div class="front-list front-movelist">${rows.slice(0, 14).map((row) => `<button type="button" class="front-move" data-front-player="${esc(row.id)}" title="${esc(`${shortDate(row.date)}: ${row.kind === "Signed" ? "signed with" : "extended by"} ${row.team}`)}">
         <span class="front-face">${row.face ? `<img src="${esc(row.face)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : logoImg(row.team)}</span>
         <b>${esc(row.name)}</b><span title="${esc(`${row.kind === "Signed" ? "Signed with" : "Extended by"} ${row.team}`)}">${logoImg(row.team)}</span><i>$${row.yearly.toFixed(1)}M${row.years ? ` × ${row.years}` : ""}</i></button>`).join("")}</div></section>`;
@@ -479,8 +479,7 @@
         <span class="stories-row-last"><time>${esc(when(last.date))}</time>${esc(last.text)}</span></button>`;
     }).join("");
     const open = chosen && (chosen.kind === "player" && chosen.id ? `<button type="button" class="stories-open" data-front-player="${esc(chosen.id)}">His page</button>`
-      : chosen.kind === "team" ? `<button type="button" class="stories-open" data-front-go="standings">Standings</button>`
-      : `<button type="button" class="stories-open" data-front-go="news">League news</button>`);
+      : chosen.kind === "team" ? `<button type="button" class="stories-open" data-front-go="standings">Standings</button>` : "");
     const detail = chosen ? `<header class="stories-detail-head">${face(chosen)}<div><h2>${esc(chosen.name)}</h2><p>${chosen.kind === "player" && chosen.team ? `${logoImg(chosen.team)}<span>${esc(chosen.team)}</span>` : ""}<em class="${chosen.closed ? "is-closed" : ""}">${esc(chosen.status)}</em></p></div>${open}</header>
       <ol class="stories-steps">${chosen.steps.map((step, index) => `<li class="${index === chosen.steps.length - 1 ? "is-latest" : ""}${step.type === "due" ? " is-ahead" : ""}"><time>${esc(when(step.date))}</time><span>${esc(step.text)}${step.until && step.until >= today ? `, decision by ${esc(when(step.until))}` : ""}</span></li>`).join("")}</ol>`
       : `<p class="front-none">No storylines right now. They start when something happens: talks open, a streak builds, a coach falls behind his pace.</p>`;
@@ -943,6 +942,7 @@
       if ((go || player) && event.target.closest?.("#modalRoot .modal-stories") && go?.dataset.frontGo !== "storylines") { const st = app(); if (st?.modal) st.modal.leaving = true; call("closeModal"); }
       if (go?.dataset.frontGo === "standings") call("openStandingsModal");
       else if (go?.dataset.frontGo === "storylines") call("openStorylinesModal");
+      else if (go?.dataset.frontGo === "office") globalThis.HomeDesk?.jump?.("office");   // the meters: your job is on the Office screen
       else if (go) globalThis.CardPages?.go?.(go.dataset.frontGo);
     });
     let frame = 0;

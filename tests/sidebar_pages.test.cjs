@@ -37,16 +37,24 @@ test('every card the board can float has a page', () => {
   }
 });
 
-test('pages have unique ids, a sidebar group and a label', () => {
+test('pages have unique ids, a group and a label; Home is the only place', () => {
   const {pages} = load();
   const ids = pages.PAGES.map((page) => page.id);
   assert.equal(new Set(ids).size, ids.length);
   for (const page of pages.PAGES) {
-    assert.ok(['now', 'home', 'team', 'league'].includes(page.group), page.id);
+    assert.ok(['now', 'home'].includes(page.group), page.id);
     assert.ok(page.label, page.id);
     assert.ok(page.layout || page.slideshow, page.id);
   }
-  for (const id of ['home', 'news', 'record-book', 'outlook']) assert.ok(ids.includes(id), id);
+  for (const id of ['home', 'outlook']) assert.ok(ids.includes(id), id);
+  // The Team and League pages are gone (user, 2026-12-08: "Remove those pages"), with the modules that drew them.
+  for (const id of ['identity', 'profile', 'news', 'trade-history', 'record-book', 'playoffs']) assert.ok(!ids.includes(id), `${id} is gone`);
+  for (const file of ['news-page.js', 'trade-history.js', 'record-book.js', 'team-profile.js']) {
+    assert.ok(!fs.existsSync(path.join(gui, file)), file);
+    assert.ok(!read('index.html').includes(`/${file}`), `${file} is not loaded`);
+  }
+  assert.equal(pages.otherPages, undefined, 'no list of other pages');
+  assert.doesNotMatch(read('home-desk.js'), /data-home-more|openMore/, 'no More button on the picker');
   for (const id of ['roster-moves', 'payroll', 'trades', 'awards', 'executives']) assert.ok(!ids.includes(id), `${id} is a place on Home, not a page`);
 });
 
@@ -226,14 +234,13 @@ test('closed actions show as closed rows, from the save\'s own legal actions', (
 
 test('the sidebar carries the phase and the to-do list; Home lands first, and step screens lead back to it', () => {
   const {pages} = load();
-  // Only a few pages in the sidebar (user, 2026-11-26); everything else is a tab of one of them.
-  assert.deepEqual(Array.from(pages.GROUPS, ([id]) => id), ['home', 'team', 'league']);
+  // Home is the only place (user, 2026-12-08); a phase's room and the playoff tables are tabs of it.
+  assert.deepEqual(Array.from(pages.GROUPS, ([id]) => id), ['home']);
   const tabs = (group) => Array.from(pages.PAGES).filter((page) => page.group === group).map((page) => page.id);
   // Home: the phase's own tabs first (listed only in their phase), then Today.
-  assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency-checklist', 'free-agency', 'home-playoffs', 'home']);  // Schedule and the One page preview are gone: Home itself scrolls sideways (2026-12-07)
+  assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency-checklist', 'free-agency', 'home-playoffs', 'playoff-stats', 'home']);  // Schedule and the One page preview are gone: Home itself scrolls sideways (2026-12-07)
   assert.match(read('card-pages.js'), /const homeId = \(\) => visiblePages\(\)\.find\(page => page\.phaseHome/, 'Home lands on the phase tab while one is on');
-  assert.deepEqual(tabs('team'), ['identity', 'profile']);
-  for (const id of ['news', 'record-book', 'playoffs', 'playoff-stats']) assert.ok(tabs('league').includes(id), id);
+  assert.deepEqual([...tabs('team'), ...tabs('league')], []);
   const source = read('card-pages.js');
   assert.match(source, /progressEl\.className = "pages-progress";/);
   assert.match(source, /progressEl\.querySelector\("\.progress-rail"\)\.innerHTML = progress\(\)\.listMarkup\(/, 'the to-do list is in the sidebar, on every page');
@@ -365,39 +372,22 @@ test('the year strip runs across the top of the page: segments as long as their 
   assert.match(read('progress.js'), /index < step \? 1 : index > step \? 0 : Math\.max\(\.04, Math\.min\(1, spans\[index\]\.through\)\)/);
 });
 
-test('Identity and Profile are full-size tabs; the heat maps and charts keep their proportions', () => {
+test('the cards of the pages that are gone wait out of sight; the old award cards too', () => {
   const {pages} = load();
-  for (const [id, cards] of [['identity', ['identity', 'signals', 'morale']], ['profile', ['team-profile']]]) {
-    const layout = pages.PAGES.find((page) => page.id === id).layout({available: () => true});
-    assert.ok(layout.full, `${id} is laid out at real sizes`);
-    assert.deepEqual(Array.from(cardsOf(layout), (node) => node.id), cards);
-  }
-  const picture = (id, card) => cardsOf(pages.PAGES.find((page) => page.id === id).layout({available: () => true})).find((node) => node.id === card);
-  assert.equal(picture('identity', 'identity').natural, 'fit');
-  // The profile is one page of its own drawing (team-profile.js), not a set of picture cards.
-  assert.equal(picture('profile', 'team-profile').natural, undefined);
+  for (const id of ['identity', 'signals', 'morale', 'league-wire', 'award-mvp', 'award-dpoy', 'award-roty', 'executives']) assert.ok(pages.PAGE_CARD_IDS.has(id), id);
 });
 
-test('News is a full-size tab; the award races and executives are on Home, with League Leaders beside them', () => {
+test('the playoffs: the bracket is Home\'s first tab and the playoff tables the next, only while they are on', () => {
   const {pages} = load();
   const layoutOf = (id) => pages.PAGES.find((page) => page.id === id).layout({available: () => true});
-  assert.ok(layoutOf('news').full);
-  // News is laid out at real sizes: a feed with a headline list beside it (news-page.js), not one enlarged post.
-  for (const node of cardsOf(layoutOf('news'))) assert.equal(node.natural, undefined, node.id);
-  for (const node of cardsOf(layoutOf('home')).filter((node) => node.id.startsWith('award-'))) assert.equal(node.natural, 'fit', node.id);
-  for (const id of ['award-mvp', 'award-dpoy', 'award-roty', 'executives']) assert.ok(pages.PAGE_CARD_IDS.has(id), id);
-  assert.match(read('card-pages.js'), /item\.id === "award-roty"[\s\S]{0,260}dataset\.pagesLeaders/);
-});
-
-test('Playoff Stats and Playoffs are full-size tabs; the bracket keeps its proportions', () => {
-  const {pages} = load();
-  const layoutOf = (id) => pages.PAGES.find((page) => page.id === id).layout({available: () => true});
-  for (const [id, cards] of [['playoff-stats', ['phase-playoffs-leaders', 'phase-playoffs-injuries']], ['playoffs', ['phase-playoffs-bracket']]]) {
-    const layout = layoutOf(id);
-    assert.ok(layout.full, `${id} is laid out at real sizes`);
-    assert.deepEqual(Array.from(cardsOf(layout), (node) => node.id), cards);
+  for (const [id, cards] of [['playoff-stats', ['phase-playoffs-leaders', 'phase-playoffs-injuries']], ['home-playoffs', ['phase-playoffs-bracket']]]) {
+    const page = pages.PAGES.find((item) => item.id === id);
+    assert.equal(page.group, 'home', id);
+    assert.equal(typeof page.when, 'function', `${id} is listed only in the playoffs`);
+    assert.ok(layoutOf(id).full, `${id} is laid out at real sizes`);
+    assert.deepEqual(Array.from(cardsOf(layoutOf(id)), (node) => node.id), cards);
   }
-  assert.equal(cardsOf(layoutOf('playoffs'))[0].natural, 'fit', 'the bracket is enlarged as one picture');
+  assert.equal(cardsOf(layoutOf('home-playoffs'))[0].natural, 'fit', 'the bracket is enlarged as one picture');
 });
 
 test('Set The Roster and the Offseason Checklist are full-size step screens', () => {

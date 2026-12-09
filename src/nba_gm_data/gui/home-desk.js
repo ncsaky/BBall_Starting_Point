@@ -37,6 +37,14 @@
     return true;
   }
 
+  // One screen back or on ([ and ] on the keyboard). False at either end.
+  function step(by) {
+    const box = holderOf(), buttons = picker?.isConnected ? [...picker.querySelectorAll("[data-home-jump]")] : [];
+    const at = buttons.findIndex((button) => button.getAttribute("aria-pressed") === "true");
+    const next = buttons[at + by];
+    return Boolean(box && at >= 0 && next) && jump(next.dataset.homeJump);
+  }
+
   function mark() {
     const box = holderOf();
     if (!box || !picker?.isConnected) return;
@@ -49,6 +57,7 @@
   }
 
   // The page on screen, and whether it is one of Home's own (Today, or the draft, free agency... while they are on).
+  // The only others are the step screens (keep or replace your coach, set the roster): the picker is a Home button there.
   function awayFromHome() {
     const id = document.querySelector("[data-pages-page]:not([hidden])")?.dataset.pagesPage || "";
     const page = (globalThis.CardPages?.PAGES || []).find((item) => item.id === id);
@@ -93,8 +102,7 @@
       picker.dataset.ids = ids;
       picker.innerHTML = away
         ? `<button type="button" data-home-back><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</button>`
-        : ids.split(",").map((id) => `<button type="button" data-home-jump="${attr(id)}" aria-pressed="false">${esc(SCREENS[id] || id)}</button>`).join("")
-          + `<button type="button" class="home-more" data-home-more aria-haspopup="dialog" title="The team's and the league's other pages">More</button>`;
+        : ids.split(",").map((id) => `<button type="button" data-home-jump="${attr(id)}" aria-pressed="false">${esc(SCREENS[id] || id)}</button>`).join("");
     }
     // The clock mounts after the first page is drawn: move in beside the date when it does.
     if (!sheet.homeDeskWatch) {
@@ -114,19 +122,6 @@
       }, {passive: true});
     }
     mark();
-  }
-
-  // "More": the pages that are not one of Home's screens (the team's profile and identity, the league's news, trades,
-  // playoffs and record book), as a short list. The sidebar's Home / Team / League buttons are gone (user, 2026-12-08).
-  function openMore() {
-    const pages = globalThis.CardPages?.otherPages?.() || [];
-    if (!pages.length) return;
-    const groups = [...new Set(pages.map((page) => page.group))];
-    const body = `<div class="desk-more">${groups.map((group) => `<section><h3>${esc(group)}</h3>
-      ${pages.filter((page) => page.group === group).map((page) => `<button type="button" data-home-page="${attr(page.id)}">${esc(page.label)}</button>`).join("")}</section>`).join("")}</div>`;
-    state.modal = {kind: "teamWants", title: "More pages", subtitle: "", body, flyFrom: ".home-screens [data-home-more]"};
-    renderModal();
-    if (typeof standingsFlight === "function") standingsFlight(toolRoot()?.querySelector(".modal-shell"), false, state.modal.flyFrom);
   }
 
   // ---- 2. The trade block tool: your assets, each with its place on the block.
@@ -477,9 +472,6 @@
     const jumpButton = target.closest(".home-screens [data-home-jump]");
     if (jumpButton) { jump(jumpButton.dataset.homeJump); return; }
     if (target.closest(".home-screens [data-home-back]")) { globalThis.CardPages?.go?.("home"); return; }
-    if (target.closest(".home-screens [data-home-more]")) { openMore(); return; }
-    const page = target.closest(".desk-more [data-home-page]");
-    if (page) { closeModal(); globalThis.CardPages?.go?.(page.dataset.homePage); return; }
     const teamPill = target.closest("[data-desk-team]");
     if (teamPill) {
       const [code, index] = teamPill.dataset.deskTeam.split(":");
@@ -507,5 +499,5 @@
     }
   });
 
-  globalThis.HomeDesk = Object.freeze({jump, sync, mark, openTool, assetsMarkup, wantsMarkup, refreshAssets, openRecommended, blockBody, wantsBody, awardsMarkup, refreshAwards, SCREENS, TOOLS});
+  globalThis.HomeDesk = Object.freeze({jump, step, sync, mark, openTool, assetsMarkup, wantsMarkup, refreshAssets, openRecommended, blockBody, wantsBody, awardsMarkup, refreshAwards, SCREENS, TOOLS});
 })();

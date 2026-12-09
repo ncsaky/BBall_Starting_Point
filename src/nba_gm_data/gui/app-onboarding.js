@@ -18,14 +18,14 @@ const RATINGS_BLURB = [
 
 // The tour walks the glass display. It teaches the controls, never a game rule (rules come with the page tips).
 const TOUR_STEPS = [
-  {title: "Pages", target: [".pages-nav"], body: "The sidebar switches pages."},
-  // Home has no tabs of its own worth showing: the step opens a Team page to point at them.
-  {title: "Tabs", page: "roster", target: [".pages-tabs", ".pages-head"], body: "The tabs across the top of a page switch its views."},
+  // Home is the whole game (user, 2026-12-08): the tour points at its screens and the tools, not at pages.
+  {title: "Screens", target: [".home-screens", ".pages-sheet"], body: "Home is four screens side by side. These buttons switch between them; so does a sideways scroll."},
+  {title: "Tools", target: [".pages-tools", ".pages-sidebar"], body: "Things you can do from any screen: find a player, build a trade, set your trade block."},
   {title: "To do", target: [".pages-progress", ".progress-rail"], body: "Your jobs. Red rows must be done before you can sim. Click a row to open it."},
   {title: "The year", target: [".pages-year", ".pages-sheet"], body: "Where you are in the season. It fills in as you sim."},
   {title: "The sim button", target: [".pages-dock", ".card-board-phase-actions"], body: "Bottom right. It moves time forward. If a job blocks it, it names the job and opens it."},
-  {title: "Names and pop-ups", target: [".pages-finder", ".pages-nav"], body: "Click any player or team name to open it; Back returns. Pop-ups close with Esc. A small i explains a section."},
-  {title: "Help", target: [".pages-settings", ".pages-nav"], body: "Press ? for shortcuts. Settings can replay this tour, the Welcome and the page tips."},
+  {title: "Names and pop-ups", target: [".pages-finder", ".pages-sidebar"], body: "Click any player or team name to open it; Back returns. Pop-ups close with Esc. A small i explains a section."},
+  {title: "Help", target: [".pages-settings", ".pages-sidebar"], body: "Press ? for shortcuts. Settings can replay this tour, the Welcome and the page tips."},
 ];
 
 // Page tips: one short, true line each (they name the page themselves), shown once per save the first time the page is opened.

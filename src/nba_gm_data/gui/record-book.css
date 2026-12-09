@@ -1,3 +1,5 @@
+/* The Record Book page is gone (user, 2026-12-08: "Remove those pages"). This sheet stays for its shared parts: the
+   .rb-section, .rb-cols, .rb-team and .rb-none pieces that Your job (executives.js) is built from. */
 /* League › Record Book (record-book.js). A full-size page: the view picker (the standard long pill), then the view.
    Tables follow the house rules of full-pages.css: 11px bold headings on one solid line, 13px rows on hairlines, a
    whole-row hover, a small triangle beside the sorted heading, headshots standing on the row's line. Long lists

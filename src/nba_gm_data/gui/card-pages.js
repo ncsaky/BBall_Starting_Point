@@ -78,12 +78,11 @@
   // app.js keeps its state in a top-level binding (not a window property).
   const appState = () => (typeof state !== "undefined" ? state : null);
 
-  // The sidebar's pages. A page here is a tab of one of them. The "now" group (step screens and slideshows) has no
-  // place in the sidebar: step screens open from the to-do list.
+  // Home is the only place (user, 2026-12-08: the Team and League pages are gone; "the user will just be on home all
+  // the time"). A page here is a tab of Home: Today all year, and a room of its own while a phase has one. The "now"
+  // group (step screens and slideshows) opens from the to-do list.
   const GROUPS = [
     ["home", "Home"],
-    ["team", "Team"],
-    ["league", "League"],
   ];
 
   const PAGES = [
@@ -110,34 +109,17 @@
 
     // Home: what is happening.
     {id: "home-playoffs", group: "home", phaseHome: true, label: "Playoffs", when: () => ["play_in", "playoffs"].includes(String(appState()?.home?.save?.phase || "")), layout: () => ({full: {fits: [1100, 480], roomy: [1500, 900]}, ...row(card("phase-playoffs-bracket", {bare: true, fill: true, natural: "fit", size: [1424, 484]}))})},
+    // The playoff tables (leaders, injuries) are a Home tab beside the bracket while the playoffs are on.
+    {id: "playoff-stats", group: "home", label: "Playoff Stats", when: () => ["play_in", "playoffs"].includes(String(appState()?.home?.save?.phase || "")), layout: () => ({full: {fits: [1220, 580], roomy: [1500, 900]}, ...row(
+      colOf({fill: true}, card("phase-playoffs-leaders", {fill: true})),
+      colOf({basis: 540}, card("phase-playoffs-injuries", {fill: true})))})},
     {id: "home", group: "home", label: "Today", layout: homeLayout},
     // The Set Minutes table is gone (user, 2026-12-08): Home's depth chart is where your players are, and links to the
     // old table land on it (TEAM_VIEWS below). Releases and two-way places are the chart's "Roster moves" line.
     // The Schedule page is gone (user, 2026-12-07): the month calendar is on Today.
 
-    // Team. (Your players' stats are a line on Home's depth chart. Development and Front Office > Draft are gone, user
-    // 2026-12-07: Home's team chart and prospect board say it.)
-    {id: "identity", group: "team", label: "Identity", layout: () => ({full: {fits: [1120, 640], roomy: [1500, 900]}, ...row(
-      colOf({fill: true}, card("identity", {title: "Heat Maps", fill: true, natural: "fit", size: [529, 370]})),
-      colOf({basis: 340}, "signals", "morale"))})},
-    // Profile: one page read top to bottom (team-profile.js): who the team is, how it plays, its best and worst, its core, its weekly form.
-    {id: "profile", group: "team", label: "Profile", layout: () => ({full: {fits: [1180, 700], roomy: [1500, 900]}, ...row(card("team-profile", {bare: true, fill: true}))})},
-
-    // Front Office is gone (user, 2026-12-08): your payroll opens over Home's depth chart, roster moves are a line on
-    // it, and the trade tools sit over Home's trade block (the block and what teams want were already there).
-
-    // League. The playoff tabs are listed while the playoffs are on. The bracket gets a tab of its own (it is as wide
-    // as the screen). Both playoff tables are wider than their board windows were: the page gives them their width.
-    // News: the league's feed as a page (news-page.js adds the headline list and the filters beside the posts).
-    {id: "news", group: "league", label: "News", layout: () => ({full: {fits: [1180, 620], roomy: [1500, 900]}, ...row(card("league-wire", {expanded: true, bare: true, fill: true}))})},
-    // Storylines: every thread the game is following, and the whole history of the one you pick (home-front.js).
-    {id: "trade-history", group: "league", label: "Trades", layout: () => ({full: {fits: [1100, 600], roomy: [1500, 900]}, ...row(card("trade-history", {bare: true, fill: true}))})},  // trade-history.js
-    {id: "playoffs", group: "league", label: "Playoffs", layout: () => ({full: {fits: [1100, 480], roomy: [1500, 900]}, ...row(card("phase-playoffs-bracket", {bare: true, fill: true, natural: "fit", size: [1424, 484]}))})},
-    {id: "playoff-stats", group: "league", label: "Playoff Stats", layout: () => ({full: {fits: [1220, 580], roomy: [1500, 900]}, ...row(
-      colOf({fill: true}, card("phase-playoffs-leaders", {fill: true})),
-      colOf({basis: 540}, card("phase-playoffs-injuries", {fill: true})))})},
-    // Record Book: champions, awards, franchises, league records and your résumé from the finished seasons (record-book.js).
-    {id: "record-book", group: "league", label: "Record Book", layout: () => ({full: {fits: [1180, 620], roomy: [1500, 900]}, ...row(card("record-book", {bare: true, fill: true}))})},
+    // The Team pages (Identity, Profile) and the League pages (News, Trades, Record Book) are gone (user, 2026-12-08,
+    // late: "Remove those pages"). The Set Minutes, Schedule, Development, Draft and Front Office pages went earlier.
   ];
 
   const phaseHasGames = () => {
@@ -202,7 +184,9 @@
   // "opponent", "standings", "minutes", "roster", "stats" and "contracts" are on no page now (Home's depth chart took
   // the last four's place), nor "week" (the month on Today took its place); listed here so they wait out of sight instead of
   // floating over one.
-  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "home-stories", "home-awards", "minutes", "roster", "stats", "contracts", "payroll", "league-block", "team-block", "team-wants", "phase-cutdown-decision", "award-mvp", "award-dpoy", "award-roty", "executives", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order"]);
+  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "home-stories", "home-awards", "minutes", "roster", "stats", "contracts", "payroll", "league-block", "team-block", "team-wants", "phase-cutdown-decision", "award-mvp", "award-dpoy", "award-roty", "executives", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order",
+    // The cards of the pages that are gone (the team's heat maps, signals and morale): out of sight too.
+    "identity", "signals", "morale"]);
   for (const page of PAGES) if (page.layout) layoutIds(page.layout({available: () => false}), []).forEach(id => PAGE_CARD_IDS.add(id));
 
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
@@ -1144,9 +1128,11 @@
       if (dashboard.classList?.contains("has-popup-card")) return;
       if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
       if (event.key === "Escape" && currentPage === DETAIL) { event.preventDefault(); goBack(); return; }
-      // [ and ] step through the pages in sidebar order.
+      // [ and ] step through Home's screens, then through the pages when there are others (a phase's room, a step).
       if (event.key !== "[" && event.key !== "]") return;
+      if (currentPage === "home" && globalThis.HomeDesk?.step?.(event.key === "]" ? 1 : -1)) { event.preventDefault(); return; }
       const pages = visiblePages().filter(page => !page.slideshow);
+      if (pages.length < 2) return;
       const index = pages.findIndex(page => page.id === currentPage);
       const next = pages[(index + (event.key === "]" ? 1 : -1) + pages.length) % pages.length];
       if (next) { event.preventDefault(); showPage(next.id, {fromNav: true}); }
@@ -1222,10 +1208,6 @@
         if (previewReturn && previewReturn !== currentPage) showPage(previewReturn);
         previewReturn = null;
       },
-      // The pages that are not Home's (the sidebar's page buttons are gone): Home's picker lists them under "More".
-      otherPages() {
-        return GROUPS.filter(([group]) => group !== "home").flatMap(([group, label]) => groupPages(group).map((page) => ({id: page.id, label: pageLabel(page), group: label})));
-      },
       ready() {
         // A player page open before a refresh (or restored with the save) opens again over its page.
         const open = [...nodes.keys()].filter(id => id.startsWith("player-card-") && layout[id]?.visible && !node(id).card.classList.contains("clipboard-player-card--coach"));
@@ -1263,7 +1245,6 @@
 
   // Open a tab by its id (the to-do list's jobs, scripts).
   const go = (pageId) => Boolean(attached?.showPage(pageId));
-  const otherPages = () => attached?.otherPages?.() || [];
 
   const goFirstJob = () => Boolean(attached?.goFirstJob());
 
@@ -1318,6 +1299,6 @@
   }
   clickToScroll();
 
-  window.CardPages = Object.freeze({enabled, setMode, attach, landHome, go, goFirstJob, otherPages, PAGES, GROUPS, PAGE_CARD_IDS});
+  window.CardPages = Object.freeze({enabled, setMode, attach, landHome, go, goFirstJob, PAGES, GROUPS, PAGE_CARD_IDS});
   enabled();
 })();

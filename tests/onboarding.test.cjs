@@ -135,11 +135,12 @@ test('a tip waits for the Welcome and for open windows', () => {
   assert.equal(fresh.api.guideRead().tips, undefined, 'a tip that did not show is not marked seen');
 });
 
-test('tips cover Trades, Minutes, Free agency, Contracts and Draft; the tour has seven short steps', () => {
+test('tips cover Trades, Minutes, Free agency, Contracts and Draft; the tour has seven short steps that stay on Home', () => {
   const {api} = load();
   for (const id of ['trades', 'minutes', 'free-agency', 'contracts', 'draft-room']) assert.ok(api.PAGE_TIPS[id], id);
   assert.equal(api.TOUR_STEPS.length, 7);
-  assert.deepEqual([api.TOUR_STEPS[1].title, api.TOUR_STEPS[1].page, api.TOUR_STEPS[1].target[0]], ['Tabs', 'roster', '.pages-tabs'], 'the tabs are pointed at, not just mentioned');
+  assert.deepEqual(Array.from(api.TOUR_STEPS.slice(0, 2), (step) => [step.title, step.target[0]]), [['Screens', '.home-screens'], ['Tools', '.pages-tools']], 'Home\'s screens and the tools, not pages');
+  for (const step of api.TOUR_STEPS) { assert.equal(step.page, undefined, `${step.title} opens no page`); assert.ok(!step.target.includes('.pages-nav'), `${step.title} points at something on screen`); }
   for (const step of api.TOUR_STEPS) assert.ok(step.body.length < 130, `${step.title} stays short`);
   for (const tip of Object.values(api.PAGE_TIPS)) assert.ok(tip.length < 130);
 });

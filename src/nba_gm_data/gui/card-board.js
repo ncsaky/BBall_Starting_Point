@@ -78,10 +78,7 @@
     ["home-stories", ".season-home-stories-panel", "Storylines"],
     ["home-awards", ".season-home-awards-panel", "Award races"],
     ["storylines", ".season-stories-panel", "Storylines"],
-    ["trade-history", ".trade-history-panel", "Trade History"],
-    ["record-book", ".season-record-panel", "Record Book"],
     ["executives", ".season-executives-panel", "Executives"],
-    ["team-profile", ".season-profile-panel", "Team Profile"],
   ];
   const ASSET_CARDS = [
     ["roster", ".assets-roster", "Roster"],
@@ -112,7 +109,7 @@
     if (id.startsWith("phase-draft-")) return "draft";
     if (id.startsWith("phase-free_agency-")) return "free-agency";
     if (id.startsWith("phase-fantasy_draft-")) return "fantasy-draft";
-    if (["identity", "signals", "morale", "factors", "offense", "defense", "team-profile"].includes(id)) return "team";
+    if (["identity", "signals", "morale", "factors", "offense", "defense"].includes(id)) return "team";
     if (["standings", "week", "opponent", "minutes", "development", "efficiency"].includes(id)) return "season";
     if (["prospects", "award-mvp", "award-dpoy", "award-roty"].includes(id)) return "scouting";
     if (["staff", "roster", "stats", "contracts", "payroll", "picks", "league-block", "team-block", "team-wants"].includes(id) || id.startsWith("trade-")) return "front-office";

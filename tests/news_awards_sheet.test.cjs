@@ -1,36 +1,11 @@
-// League › News as a page and League › Awards with ten candidates (UI polish pass, 2026-11-26).
+// The news and awards style sheet (UI polish pass, 2026-11-26). The News page itself is gone (user, 2026-12-08).
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const vm = require('node:vm');
 
 const gui = path.join(__dirname, '../src/nba_gm_data/gui');
 const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
-
-test('news kinds fall into the filters, and a kind reads as a plain label', () => {
-  const context = {window: {}};
-  vm.createContext(context);
-  vm.runInContext(read('news-page.js'), context);
-  const news = context.window.NewsPage;
-  assert.equal(news.groupOf('trade'), 'trade');
-  assert.equal(news.groupOf('extension'), 'contract');
-  assert.equal(news.groupOf('option_decision'), 'contract');
-  assert.equal(news.groupOf('staff_fire'), 'staff');
-  assert.equal(news.groupOf('injury'), 'other');
-  assert.equal(news.kindLabel('option_decision'), 'Option');
-  assert.equal(news.kindLabel('draft_pick'), 'Draft pick');
-});
-
-test('the headline list is built from the same events as the posts, and a headline leads to its post', () => {
-  const source = read('news-page.js');
-  assert.match(source, /st\?\.home\?\.league_events\?\.events/);
-  assert.match(source, /normalizeLeagueEvent\(event\)/);
-  assert.match(source, /post\.scrollIntoView\(\{block: "start", behavior: "smooth"\}\)/);
-  assert.match(source, /post\.hidden = filter !== "all" && !keep\.has\(post\.dataset\.leagueEventId \|\| ""\)/, 'a filter narrows the feed too');
-  assert.match(read('index.html'), /<script src="\/news-page\.js\?v=[^"]+" defer><\/script>/);
-  assert.match(read('index.html'), /href="\/news-awards\.css\?v=/);
-});
 
 test('the News and Awards sheet touches only full-size pages and reads the shared values', () => {
   const css = read('news-awards.css');

@@ -60,34 +60,6 @@ test('a plaque shows at most three honours and opens the farewell from the recor
   assert.doesNotMatch(window.SendOff.plaque(career(), {button: false}), /data-so-open/);
 });
 
-test('record book: the Hall of Fame view lists classes newest first, farewells by summer, and who is waiting', () => {
-  const st = {currentSave: 'save_1', home: {save: {season: '2034-35', phase: 'regular_season'}}};
-  const context = load(['send-off.js', 'record-book.js'], {state: st});
-  const page = context.window.RecordBook;
-  const hall = {
-    classes: [{year: 2034, members: [career()]}, {year: 2032, members: [career({player_id: 'p_two', name: 'Bo Two'})]}],
-    members: 2, send_offs: [career({left: '2030-31'}), career({player_id: 'p_two', name: 'Bo Two', left: '2028-29'})],
-    waiting: [career({player_id: 'p_wait', name: 'Cy Wait', eligible: 2036})], rules: {wait_seasons: 3},
-  };
-  page.set({seasons: ['2033-34'], champions: [], titles: [], awards: [], award_types: [], franchises: [], league: {}, resume: {}, user_team_id: '', hall_of_fame: hall}, page.keyOf(st));
-  page.ui.view = 'hall';
-  let html = page.markup();
-  assert.match(html, /data-rb-view="hall" aria-selected="true"/);
-  assert.ok(html.indexOf('Class of 2034') < html.indexOf('Class of 2032'));
-  assert.equal((html.match(/class="so-plaque"/g) || []).length, 2);
-  page.ui.hall = 'farewells';
-  html = page.markup();
-  assert.ok(html.indexOf('Summer 2031') < html.indexOf('Summer 2029'));
-  page.ui.hall = 'waiting';
-  html = page.markup();
-  assert.match(html, /data-rb-table="hall-waiting"/);
-  assert.match(html, /Cy Wait/);
-  assert.match(html, />2036</);
-  page.set({...page, seasons: ['2033-34'], champions: [], titles: [], awards: [], award_types: [], franchises: [], league: {}, resume: {}, hall_of_fame: {classes: [], send_offs: [], waiting: [], rules: {wait_seasons: 3}}}, page.keyOf(st));
-  page.ui.hall = 'members';
-  assert.match(page.markup(), /No one has been inducted yet/);
-});
-
 test('the slideshow draws the Hall of Fame class and a farewell', () => {
   const source = read('season-slideshow.js');
   assert.match(source, /farewell: "FAREWELLS"/);
