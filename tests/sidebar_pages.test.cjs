@@ -32,7 +32,7 @@ test('every card the board can float has a page', () => {
   // The staff room is the Hire and fire pop-up on Home (2026-12-07).
   const folded = new Set(['offense', 'defense', 'factors', 'efficiency', 'standings', 'week', 'staff']);
   for (const id of ids) assert.ok(folded.has(id) || pages.PAGE_CARD_IDS.has(id), `${id} is on a page`);
-  for (const id of ['phase-cutdown-decision', 'phase-set_roster-checklist', 'phase-playoffs-bracket', 'phase-draft-board', 'phase-free_agency-market', 'phase-fantasy_draft-board']) {
+  for (const id of ['phase-cutdown-decision', 'phase-playoffs-bracket', 'phase-draft-board', 'phase-free_agency-market', 'phase-fantasy_draft-board']) {
     assert.ok(pages.PAGE_CARD_IDS.has(id), `${id} is on a page`);
   }
 });
@@ -86,7 +86,7 @@ test('the board keeps its pop-ups inside the page area and hands page cards to t
 test('step screens stay out of the sidebar and the footer sits outside the page', () => {
   const {pages} = load();
   const steps = pages.PAGES.filter((page) => page.step).map((page) => page.id);
-  assert.equal(steps.at(-1), 'set-roster', 'the preseason ends on Set The Roster');
+  assert.equal(pages.PAGES.find((page) => page.id === 'set-roster'), undefined, 'Set The Roster is not a page: its decisions are on Home\'s contract lines');
   // The draft, the checklist and free agency are Home tabs while they are on (user, 2026-11-26), not step screens.
   for (const id of ['draft-room', 'free-agency', 'free-agency-checklist']) {
     const page = pages.PAGES.find((item) => item.id === id);
@@ -185,7 +185,7 @@ test('preseason groups rookie jobs by kind and uses the earliest open deadline',
   ];
   const progress = loadProgress(save, {data: {setRoster: {items}}});
   const context = progress.context();
-  const jobs = progress.jobs(context).filter(job => job.go?.page === 'set-roster').sort((a, b) => b.label.localeCompare(a.label));
+  const jobs = progress.jobs(context).filter(job => job.go?.page === 'contracts').sort((a, b) => b.label.localeCompare(a.label));
   assert.equal(jobs.length, 2);
   assert.equal(jobs[0].label, 'Rookie options: 2');
   assert.equal(jobs[0].kind, 'open', 'options are due Nov 2: they do not hold the season');
@@ -312,12 +312,12 @@ test('Home in season: Today is the front page; your players are on the depth cha
   // (storylines beside every award race) and Office (the draft class beside your job and your staff). The trade
   // block and the wants are tools in the sidebar, not a screen.
   assert.ok(layout.full.strip, 'Home is a sideways strip');
-  assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'depth', 'home-stories', 'home-awards', 'prospects', 'executives', 'home-staff']);
-  assert.deepEqual(Array.from(layout.items, (column) => column.screen), ['today', 'team', 'league', 'office'], 'each screen is one column of the strip, named for the picker beside the date');
-  assert.ok(layout.items.every((column) => column.share === 1), 'every screen is exactly one page wide');
+  assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'depth', 'home-staff', 'home-stories', 'home-awards', 'prospects']);
+  assert.deepEqual(Array.from(layout.items, (column) => column.screen), ['today', 'team', 'league', 'office'], 'each screen is one column of the strip, named for the jump');
+  assert.deepEqual(Array.from(layout.items, (column) => column.share), [1, 1.26, 1, .85], 'Roster is a page and a quarter (the staff beside the chart), Office a little under a page; Home does not snap to them');
   const bare = pages.PAGES.find((page) => page.id === 'home').layout({available: () => false});
-  assert.deepEqual(cardsOf(bare).map((card) => card.id), ['front', 'depth', 'home-stories', 'home-awards', 'home-staff']);
-  assert.deepEqual(Array.from(bare.items, (column) => column.screen), ['today', 'team', 'league', 'office']);
+  assert.deepEqual(cardsOf(bare).map((card) => card.id), ['front', 'depth', 'home-stories', 'home-awards']);
+  assert.deepEqual(Array.from(bare.items, (column) => column.screen), ['today', 'team', 'league']);
   for (const id of ['team-block', 'team-wants', 'league-block', 'award-mvp']) assert.ok(pages.PAGE_CARD_IDS.has(id), `${id} waits out of sight`);
   assert.match(read('card-board.js'), /\["front", "\.season-front-panel", "Today"\]/);
   assert.match(require('./app_source.cjs')(), /season-front-panel">\$\{globalThis\.CardPages\?\.enabled\?\.\(\) \? globalThis\.HomeFront\?\.markup/);
@@ -390,10 +390,10 @@ test('the playoffs: the bracket is Home\'s first tab and the playoff tables the 
   assert.equal(cardsOf(layoutOf('home-playoffs'))[0].natural, 'fit', 'the bracket is enlarged as one picture');
 });
 
-test('Set The Roster and the Offseason Checklist are full-size step screens', () => {
+test('the Offseason Checklist is a full-size step screen', () => {
   const {pages} = load();
   const layoutOf = (id) => pages.PAGES.find((page) => page.id === id).layout({available: () => true});
-  for (const [id, cards] of [['set-roster', ['phase-set_roster-checklist']], ['free-agency-checklist', ['phase-free_agency-checklist']]]) {
+  for (const [id, cards] of [['free-agency-checklist', ['phase-free_agency-checklist']]]) {
     const layout = layoutOf(id);
     assert.ok(layout.full, `${id} is laid out at real sizes`);
     assert.deepEqual(Array.from(cardsOf(layout), (node) => node.id), cards);
@@ -429,4 +429,12 @@ test('year strip places available deadlines in their calendar segments', () => {
   assert.match(segments[3], /Options and qualifying offers deadline · Jun 29/);
   assert.match(segments[4], /Qualifying offer withdrawal deadline · Jul 13/);
   assert.doesNotMatch(markup, /Qualifying offers expire/, 'next year is outside the strip');
+});
+
+test('the to-do rows for trades open the Trade Builder; the rookie decisions open the Contracts view on Home', () => {
+  const source = read('progress.js');
+  assert.match(source, /add\("open", "Trade offers", c\.offers \? `\$\{c\.offers\} waiting` : "none", c\.offers \? \{run: "offers"\} : \{run: "builder"\}\);/, 'no offers: the row opens the builder (user, 2026-12-08, night)');
+  assert.match(source, /add\("warn", "Trade deadline", "today", \{run: "builder"\}\)/);
+  assert.match(source, /progressRun === "builder"\) document\.querySelector\('\[data-pages-trade="builder"\]:not\(:disabled\)'\)\?\.click\(\)/);
+  assert.match(source, /\$\{label\}\$\{total === 1 \? "" : "s"\}: \$\{total\}`, due, \{page: "contracts"\}\)/, 'rookie options and extensions are decided on the depth chart\'s Contracts view');
 });

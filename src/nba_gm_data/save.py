@@ -61,6 +61,7 @@ from .staff import (
     simulate_ai_staff_changes, staff_action_permissions, staff_budget_for_team, staff_budget_salary,
     staff_contract, staff_grade,
 )
+from .coach_cards import league_grade_spreads
 from .staff_lifecycle import roll_staff_lifecycle, staff_win_expectations
 from .utils import clamp, copy_plain, maybe_float, normalize_name, stable_id
 from .baselines import baseline_for_save
@@ -5773,6 +5774,8 @@ def team_dashboard(
         "minutes_rule": {"youth": minutes_rule["youth"]} if minutes_rule else None,
         "minutes_set_by_you": bool((save.get("rotation_locked_player_ids") or {}).get(team["id"])),
         "staff_slots": team_staff_slots,
+        # Where each job's grade sits among the league's staff (lowest, quarter, middle, three-quarter, highest): Home's staff cells.
+        "staff_grade_spreads": league_grade_spreads(save.get("staff_slots", [])),
         "staff_action_permissions": staff_action_permissions(save, team["id"]),
         "staff_budget": {
             "annual_spend_millions": round(staff_budget_spend, 2),

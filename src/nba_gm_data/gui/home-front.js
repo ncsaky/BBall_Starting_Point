@@ -790,9 +790,11 @@
     // Today is the essentials (user, 2026-12-08): the last game, a small rotation (minutes, injuries, season
     // stats), the table and the month. Storylines have their own column beside the award races (storiesPanel).
     const summer = offseason(st);
+    // Your job sits above the last game (user, 2026-12-08, night); the box score gives up rows, not row sizes.
+    const job = `<div class="ex-home">${globalThis.Executives?.inline?.() || ""}</div>`;
     const cols = (!summer
-      ? [boxScore(st, mine), rotation(st), standings(league, mine)]
-      : [moves(st), eligible(st), rotation(st)]).filter(Boolean);
+      ? [job + boxScore(st, mine), rotation(st), standings(league, mine)]
+      : [job + (moves(st) || ""), eligible(st), rotation(st)]).filter(Boolean);
     return `<div class="front is-today${summer ? " is-summer" : ""}">
       ${hero(st, league, mine)}
       <div class="front-cols" data-front-cols="${cols.length}">${cols.map((col) => `<div class="front-col">${col}</div>`).join("")}${summer ? "" : `<div class="front-col front-col-cal">${miniCalendar(st, mine)}</div>`}</div>

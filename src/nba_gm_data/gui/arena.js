@@ -72,17 +72,18 @@
     if (layer) for (const item of layer.children) item.classList.remove("is-on");
   }
 
-  // Slide with Home's screens (home-desk.js calls this when the screen on show changes); lean on any other page.
+  // Slide with Home's sideways scroll (home-desk.js calls this as it moves); lean on any other page.
   function place() {
     if (!layer) return;
-    const screens = [...document.querySelectorAll(".home-screens [data-home-jump]")];
-    const at = screens.findIndex((button) => button.getAttribute("aria-pressed") === "true");
+    const box = document.querySelector('[data-pages-page="home"]:not([hidden]) .pages-full-holder.is-strip');
     const away = Boolean(document.querySelector(".home-screens.is-away"));
-    const [x, y] = away ? AWAY : screens.length > 1 && at >= 0 ? [SLIDE - 2 * SLIDE * at / (screens.length - 1), 0] : [0, 0];
-    const spot = `${x}%,${y}%`;
+    const reach = box ? box.scrollWidth - box.clientWidth : 0;
+    const along = reach > 0 ? Math.max(0, Math.min(1, box.scrollLeft / reach)) : 0;
+    const [x, y] = away ? AWAY : reach > 0 ? [SLIDE - 2 * SLIDE * along, 0] : [0, 0];
+    const spot = `${x.toFixed(2)}%,${y}%`;
     if (spot === placed) return;      // asked on every scroll of Home's strip
     placed = spot;
-    layer.style.setProperty("--arena-x", `${x}%`);
+    layer.style.setProperty("--arena-x", `${x.toFixed(2)}%`);
     layer.style.setProperty("--arena-y", `${y}%`);
   }
 

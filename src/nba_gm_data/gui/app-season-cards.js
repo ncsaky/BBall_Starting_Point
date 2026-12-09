@@ -1392,7 +1392,8 @@ function seasonProspectsCard(options = {}) {
   const sort = known ? stored : {key:"rank", direction:"asc"};
   const sourceRows = options.rows || draftBoardRows(state.data.dashboardProspects || {});
   const sortedRows = sortSeasonProspectRows(sourceRows, sort);
-  const rows = options.expanded ? sortedRows : sortedRows.slice(0, 6);
+  // The expanded board shows its best ten on Home (user, 2026-12-08, night: "I don't need 19 rows"); a caller can ask for more.
+  const rows = options.expanded ? sortedRows.slice(0, options.limit || 10) : sortedRows.slice(0, 6);
   const ranks = rows.flatMap((row) => [row.consensusWorst, row.draftRangeHigh, row.consensusRank, row.rank]).map(Number).filter(Number.isFinite);
   const maxRank = Math.max(10, Math.ceil(Math.max(1, ...ranks) / 5) * 5);
   const arrow = (key) => (sort.key === key ? `<i class="season-prospect-sort-arrow" aria-hidden="true">${sort.direction === "desc" ? "▼" : "▲"}</i>` : "");
@@ -1714,8 +1715,10 @@ function staffRoleLabel(role) {
   })[String(role || "").toLowerCase()] || rowLabel(role || "Staff");
 }
 
-// Your staff on Home's Office screen: a row each at Today's density (user, 2026-12-08: the big tiles "feel unfinished
-// and weird"). A row opens the coach's card; Hire and fire opens the staff room as a pop-up.
+// Your staff on Home's Roster screen, beside the depth chart: a column of cells like the starting five's, each with
+// the person's grade drawn as where it sits among the league's people in that job (the middle half of them, the
+// median, the lowest and the highest; user, 2026-12-08, night). A cell opens the coach's card; Hire and fire opens
+// the staff room as a pop-up.
 function homeStaffPanel(dash) {
   const roles = ["Head Coach", "Offensive Coordinator", "Defensive Coordinator", "Performance Lead", "Development Lead", "Scouting Lead"];
   const rows = [...staffRows(dash)].sort((a, b) => {
@@ -1724,22 +1727,34 @@ function homeStaffPanel(dash) {
   });
   const portraits = coachPortraitAssignments(rows);
   const payroll = staffBudgetSummary(rows, dash);
+  const spreads = dash.staff_grade_spreads || {};
+  // One scale for every cell, so a coach's range and a scouting lead's can be read against each other.
+  const marks = [...rows.map((row) => Number(staffGrade(row))), ...Object.values(spreads).flat()].filter(Number.isFinite);
+  const low = Math.max(0, Math.floor((Math.min(...marks, 100) - 3) / 5) * 5), high = Math.min(100, Math.ceil((Math.max(...marks, 0) + 3) / 5) * 5);
+  const place = (value) => (Math.max(0, Math.min(1, (Number(value) - low) / Math.max(1, high - low))) * 100).toFixed(1);
   const body = rows.map((row) => {
-    const name = staffName(row), role = staffRoleLabel(row.slot || row.role);
+    const slot = String(row.slot || row.role || "");
+    const name = staffName(row), role = staffRoleLabel(slot);
     const grade = Number(staffGrade(row) || 0), salary = staffAav(row), years = staffYears(row);
-    return `<button type="button" class="hstaff-row" data-dashboard-staff-card="${escapeAttr(staffIdentity(row))}" aria-label="Open coach card for ${escapeAttr(name)}">
+    const spread = Array.isArray(spreads[slot]) && spreads[slot].length === 5 ? spreads[slot] : null;
+    const range = spread
+      ? `<span class="hstaff-range" role="img" aria-label="${escapeAttr(`Grade ${grade.toFixed(0)}. The middle half of the league's ${role.toLowerCase()}s: ${spread[1].toFixed(0)} to ${spread[3].toFixed(0)}`)}" title="${escapeAttr(`The middle half of the league's ${role.toLowerCase()}s grade ${spread[1].toFixed(0)} to ${spread[3].toFixed(0)}; the middle one ${spread[2].toFixed(0)}; every one ${spread[0].toFixed(0)} to ${spread[4].toFixed(0)}`)}">`
+        + `<i class="hstaff-whisker" style="left:${place(spread[0])}%;width:${(place(spread[4]) - place(spread[0])).toFixed(1)}%"></i>`
+        + `<i class="hstaff-box" style="left:${place(spread[1])}%;width:${(place(spread[3]) - place(spread[1])).toFixed(1)}%"></i>`
+        + `<i class="hstaff-median" style="left:${place(spread[2])}%"></i>`
+        + `<b class="hstaff-dot" style="${performanceBarStyle(grade)};left:${place(grade)}%"></b></span>`
+      : `<span class="hstaff-range is-plain"><i class="hstaff-fill" style="${performanceBarStyle(grade)}"></i></span>`;
+    return `<li><button type="button" class="hstaff-cell" data-dashboard-staff-card="${escapeAttr(staffIdentity(row))}" aria-label="Open coach card for ${escapeAttr(name)}">
       <span class="hstaff-photo">${staffPortraitMarkup(row, portraits.get(staffIdentity(row)), "hstaff-face")}</span>
-      <span class="hstaff-name">${escapeHtml(name)}</span>
-      <span class="hstaff-job">${escapeHtml(role)}</span>
-      <span class="hstaff-grade"><em>${grade.toFixed(0)}</em><i><b style="${performanceBarStyle(grade)}"></b></i></span>
-      <span class="hstaff-salary">${salary ? escapeHtml(money(salary)) : "—"}</span>
-      <span class="hstaff-years">${escapeHtml(years || "—")}</span></button>`;
+      <span class="hstaff-who"><b class="hstaff-name">${escapeHtml(name)}</b><small class="hstaff-job">${escapeHtml(role)}</small></span>
+      <span class="hstaff-grade"><em>${grade.toFixed(0)}</em>${range}</span>
+      <span class="hstaff-deal"><b>${salary ? escapeHtml(money(salary)) : "—"}</b>${years ? ` · ${escapeHtml(years)} year${String(years) === "1" ? "" : "s"}` : ""}</span></button></li>`;
   }).join("");
   const pay = payroll.max > 0 ? `<b>${escapeHtml(money(payroll.used))}</b> of ${escapeHtml(money(payroll.max))}` : `<b>${escapeHtml(money(payroll.used))}</b>`;
   return `<section class="season-command-panel season-home-staff-panel"><div class="front is-solo hstaff"><section class="front-block">
-    <h2><span>Staff</span><small class="hstaff-pay">Payroll ${pay}</small><button type="button" class="desk-button hstaff-go" data-hstaff-go>Hire and fire</button></h2>
-    <div class="hstaff-cols" role="row"><span></span><span class="is-left">Name</span><span class="is-left">Job</span><span>Grade</span><span>Salary</span><span>Years</span></div>
-    <div class="hstaff-rows">${body || `<p class="front-none">No staff loaded.</p>`}</div></section></div></section>`;
+    <h2><span>Staff</span><button type="button" class="desk-button hstaff-go" data-hstaff-go>Hire and fire</button></h2>
+    <p class="hstaff-pay">Payroll ${pay}</p>
+    <ol class="hstaff-cells">${body || `<li class="front-none">No staff loaded.</li>`}</ol></section></div></section>`;
 }
 
 // Home's sideways page shows your team as a depth chart (home-depth.js; user, 2026-12-07). The two-way players in it

@@ -193,35 +193,8 @@ function seasonalClipboardCards(dashboard) {
     }
     seed.remove();
   }
-  const setRoster = setRosterClipboardCard();
-  if (setRoster) cards.push(setRoster);
+  // Set The Roster is not a window any more: its options and extensions are on Home's depth chart (home-depth.js).
   return cards;
-}
-
-// Stop 4 (set the roster): a window in preseason (and until the rookie-option deadline when one is still open).
-function setRosterClipboardCard() {
-  const list = state.data.setRoster;
-  if (state.hydrating || !list || !(list.items || []).length) return null;
-  const card = document.createElement("div");
-  card.className = "seasonal-clipboard-card";
-  card.innerHTML = `<div class="unified-phase-dashboard" data-seasonal-context>${setRosterChecklistPanel(list)}</div>`;
-  const rows = (list.items || []).length;
-  return {id: "phase-set_roster-checklist", title: "Set The Roster", card, width: 1120,
-          height: Math.min(720, Math.max(560, 260 + rows * 48)), sizingKey: "set-roster-v3", locked: false, galleryVisible: true,
-          mandatory: false, required: false, measured: true, phaseActive: true};
-}
-
-function maybeOpenSetRosterWindow() {
-  const list = state.data.setRoster;
-  if (!list || !(list.items || []).length || !window.CardBoard) return;
-  // Pages layout: Home's to-do list carries these jobs; nothing opens by itself.
-  if (globalThis.CardPages?.enabled?.() && globalThis.GameProgress) return;
-  const key = `nbaGmSetRosterSeen:${state.currentSave}:${list.season}:${list.pending_count ? "pending" : "open"}`;
-  try {
-    if (localStorage.getItem(key)) return;
-    localStorage.setItem(key, "1");
-  } catch { /* storage may be unavailable */ }
-  window.CardBoard.open("phase-set_roster-checklist");
 }
 
 function clipboardLockedCards() {

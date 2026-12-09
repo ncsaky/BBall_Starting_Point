@@ -223,7 +223,7 @@ function syncAssistantGMPhone() {
         state.view = "dashboard";
         await loadDashboardSnapshot(userTeam());
         render();
-        window.CardBoard?.open(state.data.freeagency ? "phase-free_agency-checklist" : "phase-set_roster-checklist");
+        if (state.data.freeagency) window.CardBoard?.open("phase-free_agency-checklist"); else window.CardPages?.go?.("contracts");
         document.querySelector("[data-option-decisions]")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
       } else if (message.target === "offer-sheet") {
         // FA-REAL slice 3: open the room on the Match or Pass decision.

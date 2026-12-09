@@ -1,14 +1,14 @@
 /* home-pass.css: the Dec 8 tidy-up of Home's sideways page (home-desk.js, home-depth.js, home-front.js). Loaded last.
-   Every value comes from tokens.css. Home is four screens: Today, Roster, League, Office.
-   1. The screen picker beside the date (one "Home" button on any other page), and the Tools list in the sidebar.
+   Every value comes from tokens.css. Home is one page that scrolls sideways: Today, Roster, League, Office (no buttons for them).
+   1. The one "Home" button beside the date on any other page, and the Tools list in the sidebar.
    2. Today: the last game, a small rotation with minute sliders and the injured, the table, the month.
    3. The depth chart's cells: overall with offense and defense; roles on their own line; with two or more boxes
       ticked every line is a labelled row.
    4. The two trade tools (pop-ups from the sidebar): your block and your wants; the Recommended pop-up.
    5. League: the storylines as a column beside the award races (nine small tables).
-   6. Office: the coming draft class beside Your job (executives.css) and the staff list. */
+   6. Roster's staff cells beside the depth chart; Office: the coming draft class (Your job is on Today, executives.css). */
 
-/* ---------- 1. The screen picker: a pill tray like a page's tabs, in the free left third of the date row. */
+/* ---------- 1. The "Home" button that stands where the date row's left third is free (on any page but Home). */
 .day-clock > .home-screens { grid-area: 1 / 1 / span 2; justify-self: start; align-self: center; }
 html[data-layout="pages"] .pages-sheet > .home-screens.is-row { margin: var(--gm-space-3) 0 0 var(--gm-space-5); justify-self: start; }
 html[data-layout="pages"] .home-screens {
@@ -271,41 +271,44 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-race .desk-race-pills > button:hover { color: var(--gm-ink) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .desk-race .desk-race-pills > button[aria-pressed="true"] { background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; }
 
-/* ---------- 6. Office: the staff as a list at Today's density (a row a job; the row opens the coach's card). */
+/* ---------- 6. Roster: the staff as a column of cells like the starting five's (a cell a job; the cell opens the coach's card). */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-home-staff-panel { display: flex !important; flex-direction: column; background: transparent !important; border: 0 !important; box-shadow: none !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff { --hstaff-cols: 30px minmax(0, 1.1fr) minmax(0, 1fr) 96px 58px 44px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-pay { margin-left: 0; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-pay { flex: 0 0 auto; margin: var(--gm-space-2) 0 var(--gm-space-3); color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-pay > b { color: var(--gm-ink); font-weight: var(--gm-weight-bold); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-cols { flex: 0 0 auto; display: grid; grid-template-columns: var(--hstaff-cols); align-items: end; column-gap: var(--gm-space-2); height: 24px; border-bottom: 1.5px solid var(--gm-line-strong); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-cols > span { padding-bottom: 3px; text-align: center; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); white-space: nowrap; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-cols > span.is-left { text-align: left; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-rows { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-row { appearance: none; flex: 1 1 0; display: grid !important; grid-template-columns: var(--hstaff-cols); align-items: center; column-gap: var(--gm-space-2); width: 100%; height: auto !important; min-height: 24px !important; max-height: 34px; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; box-shadow: inset 0 -1px var(--gm-line-row) !important; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-row:nth-child(even) { background: rgba(255, 255, 255, .03) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-row:hover { background: var(--gm-glass-tile) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-row:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: -2px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-photo { align-self: end; display: block; width: 30px; height: 100%; max-height: 30px; overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-cells { flex: 1 1 0; min-height: 0; margin: 0; padding: 0; list-style: none; display: grid; grid-template-rows: repeat(6, minmax(0, 112px)); gap: var(--gm-space-2); align-content: start; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-cells > li { min-height: 0; display: flex; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-cell {
+  appearance: none; flex: 1 1 auto; display: grid !important; grid-template-columns: 48px minmax(0, 1fr); grid-template-rows: auto auto auto; column-gap: var(--gm-space-3); row-gap: var(--gm-space-1);
+  align-content: center; width: 100%; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: var(--gm-space-2) var(--gm-space-3) !important;
+  border: 0 !important; border-radius: var(--gm-radius-tile) !important; background: var(--gm-glass-tile) !important; color: var(--gm-ink) !important; text-align: left; cursor: pointer;
+  font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; transition: background-color var(--gm-motion-quick) var(--gm-ease);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-cell:hover { background: var(--gm-glass-tile-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-cell:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: -2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-photo { grid-row: 1 / 3; align-self: end; display: block; width: 48px; height: 48px; overflow: hidden; border-radius: var(--gm-radius-tile); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-face { position: static !important; display: block; width: 100% !important; height: 100% !important; margin: 0 !important; border-radius: 0 !important; overflow: hidden; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff .hstaff-face img { display: block !important; width: 100% !important; height: 100% !important; object-fit: cover; object-position: top center; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--gm-weight-semibold); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-job { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-ink-2); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-grade { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; column-gap: var(--gm-space-2); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-grade > em { text-align: right; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font); font-style: normal; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-grade > i { display: block; height: 5px; overflow: hidden; border-radius: var(--gm-radius-pill); background: rgba(255, 255, 255, .14); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-grade > i > b { display: block; width: var(--fill, 0%) !important; height: 100%; background: var(--bar-color, var(--gm-ink-2)) !important; border-radius: inherit; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.hstaff-salary, .hstaff-years) { text-align: center; white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-who { align-self: end; display: grid; row-gap: 1px; min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-job { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-grade { grid-column: 1 / -1; display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: var(--gm-space-3); align-items: center; margin-top: var(--gm-space-1); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-grade > em { text-align: center; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); font-style: normal; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-deal { grid-column: 2; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-deal > b { color: var(--gm-ink); font-weight: var(--gm-weight-semibold); }
+/* The grade among the league's people in the job: a thin line to the lowest and highest, a box for the middle half, a tick for the middle one, a dot for him. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-range { position: relative; display: block; height: 16px; min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-range > i, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-range > b { position: absolute; display: block; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-whisker { top: 50%; height: 1px; background: var(--gm-ink-2); opacity: .8; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-box { top: 3px; bottom: 3px; border: 1px solid color-mix(in srgb, var(--gm-accent) 70%, transparent); border-radius: 2px; background: color-mix(in srgb, var(--gm-accent) 32%, transparent); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-median { top: 2px; bottom: 2px; width: 2px; margin-left: -1px; background: var(--gm-ink); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-dot { top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--bar-color, var(--gm-warn)); border: 1.5px solid var(--gm-ink); box-sizing: border-box; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-range.is-plain { height: 5px; align-self: center; overflow: hidden; border-radius: var(--gm-radius-pill); background: rgba(255, 255, 255, .14); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-fill { width: var(--fill, 0%) !important; height: 100%; position: static; background: var(--bar-color, var(--gm-ink-2)) !important; }
 
-/* The coming draft class, on Home: headed like the blocks beside it, rows at Today's density, and the two outlook
-   numbers that matter at a glance (today, expected peak); ceiling and floor are in a prospect's scouting report. */
+/* The coming draft class, on Home: headed like the blocks beside it, the best ten of the board in rows at Today's
+   density, with all four outlook numbers (today, expected peak, ceiling, floor; user, 2026-12-08, night). */
 html[data-layout="pages"] .pages-full-holder.is-strip .pages-stage.is-full .pages-slot[data-pages-slot="prospects"] > .pages-slot-head { justify-content: flex-start; height: 32px; box-sizing: border-box; align-items: flex-start; }
 html[data-layout="pages"] .pages-full-holder.is-strip .pages-stage.is-full .pages-slot[data-pages-slot="prospects"] > .pages-slot-head h2 { line-height: 24px !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .pages-slot[data-pages-slot="prospects"] .pages-draft-picks { top: 0; transform: none; height: 24px !important; background: var(--gm-glass-tile) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .pages-slot[data-pages-slot="prospects"] .pages-draft-picks:hover { background: var(--gm-glass-button) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table { --prospect-row: 32px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table :is(th, td):is(.season-prospect-col-ceiling, .season-prospect-col-floor) { display: none !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table th.season-prospect-col-from { width: 17%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table th.season-prospect-col-now { width: 8%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table th.season-prospect-col-potential { width: 13%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table th.season-prospect-col-range { width: 19%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table th.season-prospect-col-yours { width: 12%; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-full-holder.is-strip .pages-stage.is-full .season-prospect-table th.season-prospect-col-scouted { width: 11%; }

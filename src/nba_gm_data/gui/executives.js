@@ -177,17 +177,22 @@
     }).join("");
     const ultimatum = job.ultimatum ? `<p class="ex-ultimatum">Ultimatum: ${esc(job.ultimatum.target)} in ${esc(job.ultimatum.season)}, or the owner makes a change.</p>` : "";
     return `${head(`<em class="ex-stage is-${esc(job.stage)}">${esc(STAGES[job.stage] || job.stage)}</em>`, job.protected ? `<small>First season, protected</small>` : "")}
-      ${meterBar(job)}${ultimatum}
-      ${planBlock(job.plan)}
-      <div class="ex-moved"><h3><span>What moved it</span></h3>${events ? `<ul class="ex-events">${events}</ul>` : `<p class="rb-none">Nothing yet.</p>`}</div>`;
+      <div class="ex-body"><div class="ex-left">${meterBar(job)}${ultimatum}${planBlock(job.plan)}</div>
+        <div class="ex-moved"><h3><span>What moved it</span></h3>${events ? `<ul class="ex-events">${events}</ul>` : `<p class="rb-none">Nothing yet.</p>`}</div></div>`;
   }
 
-  function markup() {
+  // Today draws it above the last game (user, 2026-12-08, night): inline, with no wrapper of a page of its own, and
+  // nothing at all for a save with the owner feature off.
+  function markup(inline = false) {
     const st = app();
     if (!st?.home?.save) return "";
     const key = keyOf(st);
-    const waiting = !data || dataKey !== key;
-    return `<div class="front is-solo ex"><section class="front-block ex-job">${waiting ? `${head()}<p class="rb-none">${asking ? "Asking the owner…" : ""}</p>` : jobView()}</section></div>`;
+    // Today keeps the last answer on screen while a new day's is asked for, so the block does not blink during a sim.
+    const waiting = !data || (!inline && dataKey !== key);
+    if (inline && !waiting && job && !job.enabled) return "";
+    const body = waiting ? `${head()}<p class="rb-none">${asking ? "Asking the owner…" : ""}</p>` : jobView();
+    return inline ? `<div class="ex ex-inline"><section class="front-block ex-job">${body}</section></div>`
+      : `<div class="front is-solo ex"><section class="front-block ex-job">${body}</section></div>`;
   }
   // The league's general managers, as a pop-up from the block's heading.
   function leagueBody() {
@@ -204,6 +209,7 @@
   const paint = () => {
     if (typeof document === "undefined") return;
     for (const panel of document.querySelectorAll(".season-executives-panel")) panel.innerHTML = markup();
+    for (const slot of document.querySelectorAll(".ex-home")) slot.innerHTML = markup(true);
     const open = app()?.modal?.exLeague && document.querySelector("#modalRoot .ex-league");
     if (open) { const scroll = open.querySelector(".is-scroll")?.scrollTop || 0; open.outerHTML = leagueBody(); const list = document.querySelector("#modalRoot .ex-league .is-scroll"); if (list) list.scrollTop = scroll; }
   };
@@ -212,7 +218,7 @@
   function refresh() {
     const st = app();
     if (typeof document === "undefined" || !st?.home?.save || asking || st.simulationRunning || st.busy) return;
-    const panel = document.querySelector(".season-executives-panel");
+    const panel = document.querySelector(".ex-home") || document.querySelector(".season-executives-panel");
     const page = panel?.closest(".pages-page");
     if (!panel || !page || page.hidden) return;
     const key = keyOf(st);
@@ -276,5 +282,5 @@
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
 
-  if (typeof window !== "undefined") window.Executives = Object.freeze({markup, paint, refresh, openLeague, ui, TABLES, set: (value, key = "") => { data = value; dataKey = key; }});
+  if (typeof window !== "undefined") window.Executives = Object.freeze({markup, inline: () => markup(true), paint, refresh, openLeague, ui, TABLES, set: (value, key = "") => { data = value; dataKey = key; }});
 })();

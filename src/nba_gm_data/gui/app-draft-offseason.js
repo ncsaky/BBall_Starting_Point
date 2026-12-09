@@ -391,7 +391,7 @@ function freeAgencyDashboardWorkspace() {
 }
 
 // Preseason (taste deck round 2: "once the roster is set there should be one clear button"): while decisions are
-// waiting, one button opens Set The Roster; once none are, one button starts the season. No Sim menu here.
+// waiting, one button takes you to the roster moves on Home; once none are, one button starts the season. No Sim menu here.
 function preseasonPhaseCommands(button) {
   const list = state.data.setRoster;
   if (!list) return "";
@@ -792,32 +792,6 @@ function offseasonChecklistPanel(room = state.data.freeagency || {}) {
       <div class="offseason-cap">${list.cap_room_millions != null ? `<span class="fa-cap-chip${Number(list.cap_room_millions) < 0 ? " is-over" : ""}"><small>Cap room</small><strong>${escapeHtml(signedMoney(list.cap_room_millions))}</strong></span>` : ""}${list.holds_millions ? `<span class="fa-cap-chip"><small>Cap holds</small><strong>${escapeHtml(money(list.holds_millions))}</strong></span>` : ""}</div>
     </header>
     <div class="offseason-scroll"${notes[stop] ? ` title="${escapeAttr(notes[stop])}"` : ""}>${offerSheetDecisionMarkup(room)}${stop === "finalize" ? signingDayRecap(room) : ""}${optionDecisionsMarkup(list.option_decisions, editable)}${offseasonChecklistTable(list.option_decisions ? items.filter((item) => !OPTION_ITEM_KINDS.has(item.kind)) : items, editable)}</div>
-  </section>`;
-}
-
-function setRosterChecklistPanel(list = state.data.setRoster || {}) {
-  const dates = list.calendar || {};
-  const items = list.items || [];
-  const pending = items.filter((item) => item.status === "pending").length;
-  // No four-stop offseason timeline here: the preseason card is just the decisions, each with its own due date
-  // (taste deck 2026-11-23: the offseason stops felt forced into this card).
-  void dates; void pending;
-  // Round 3 ("too bare"): beside the decisions, what they are for: the next four seasons' payroll and this
-  // season's room under the tax and the hard cap.
-  const dash = state.data.dashboard || {};
-  const rows = rosterRows(dash);
-  const seasons = contractSeasons(rows).slice(0, 4);
-  const cap = (dash.cap_by_year || {})[seasons[0]] || {};
-  const payroll = Number(cap.salary_total_millions), tax = Number(cap.tax_line_millions), hard = Number(cap.hard_cap_millions);
-  const room = (line) => Number.isFinite(payroll) && Number.isFinite(line) && line > 0 ? `<b class="${payroll > line ? "is-over" : "is-under"}">${money(Math.abs(line - payroll))}</b> ${payroll > line ? "over" : "under"}` : "—";
-  const outlook = rows.length && seasons.length ? `<aside class="set-roster-outlook">
-      <h4>Payroll, next four seasons</h4>
-      <div class="set-roster-chart">${summaryContractChart(rows, seasons, dash)}</div>
-      <dl class="set-roster-room"><div><dt>Payroll ${escapeHtml(shortSeasonLabel(seasons[0]))}</dt><dd>${Number.isFinite(payroll) ? money(payroll) : "—"}</dd></div><div><dt>Tax line</dt><dd>${room(tax)}</dd></div><div><dt>Hard cap</dt><dd>${room(hard)}</dd></div><div><dt>Roster</dt><dd>${rows.length} players</dd></div></dl>
-    </aside>` : "";
-  return `<section class="fa-panel offseason-checklist has-outlook" data-set-roster-checklist aria-label="Set the roster">
-    <div class="offseason-scroll">${optionDecisionsMarkup(list.option_decisions, !state.hydrating)}${offseasonChecklistTable(list.option_decisions ? items.filter((item) => !OPTION_ITEM_KINDS.has(item.kind)) : items, !state.hydrating)}</div>
-    ${outlook}
   </section>`;
 }
 

@@ -98,5 +98,16 @@ class TonightTests(unittest.TestCase):
         self.assertGreater(sum(played["deep"][7:12]), sum(played["short"][7:12]))
 
 
+class StaffGradeSpreadTests(unittest.TestCase):
+    def test_spread_is_per_job_over_staff_teams_employ(self):
+        rows = [{"id": f"h{i}", "slot": "head_coach", "team_id": "t", "grade": g} for i, g in enumerate([50, 60, 70, 80, 90])]
+        rows += [{"id": "free", "slot": "head_coach", "team_id": "", "grade": 99},
+                 {"id": "gone", "slot": "head_coach", "team_id": "t", "grade": 1, "market_status": "fired"},
+                 {"id": "s1", "slot": "scouting_lead", "team_id": "t", "grade": 61}]
+        spreads = coach_cards.league_grade_spreads(rows)
+        self.assertEqual(spreads["head_coach"], [50.0, 60.0, 70.0, 80.0, 90.0])
+        self.assertEqual(spreads["scouting_lead"], [61.0] * 5)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1071,10 +1071,10 @@ test('the opening roster shows a loading line while it is on its way, never "Ava
   const cards = (extra) => {
     const scope = {state:{data:{}, hydrating:false, home:{save:{phase:'preseason'}}}, window:{innerWidth:1200},
       document:{createElement:element}, CLIPBOARD_FIXED_CARD_SIZES:{}, dashboardPhaseKind:()=>'', requiredClipboardDecision:()=>'',
-      preseasonRosterViewOpen:()=>true, clipboardLegalActions:()=>new Set(), setRosterClipboardCard:()=>null,
+      preseasonRosterViewOpen:()=>true, clipboardLegalActions:()=>new Set(),
       escapeHtml:String, rowLabel:()=>'Cutdown', ...extra};
     vm.createContext(scope);
-    vm.runInContext(app.slice(app.indexOf('function seasonalClipboardCards('), app.indexOf('// Stop 4 (set the roster)')), scope);
+    vm.runInContext(app.slice(app.indexOf('function seasonalClipboardCards('), app.indexOf('function clipboardLockedCards(')), scope);
     return scope.seasonalClipboardCards(element()).find((entry) => entry.id === 'phase-cutdown-decision').card.innerHTML;
   };
   // Preseason from the snapshot: the roster is not loaded yet.

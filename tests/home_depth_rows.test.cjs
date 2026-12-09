@@ -13,10 +13,10 @@ const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
 const player = (id, extra = {}) => ({id, name: `Player ${id}`, position: 'SF', age: 27.4, height_inches: 80, is_starting_five: false,
   rotation_target_minutes: 20, overall: 75, offense: 79, defense: 70, health: {}, ...extra});
 
-function chart({views, room, rows}) {
+function chart({views, room, rows, data = {}}) {
   const roster = rows || [...'abcde'].map((id, i) => player(id, {is_starting_five: true, starting_slot: i + 1, rotation_target_minutes: 30}))
     .concat([player('f'), player('g', {health: {status: 'injured', games_remaining: 12, diagnosis: 'sprained ankle'}})]);
-  const state = {depthViews: views, data: {dashboard: {}, cutdown: room || null}, home: {save: {pending_counts: {}}}, rotationDraft: {}};
+  const state = {depthViews: views, data: {dashboard: {}, cutdown: room || null, ...data}, home: {save: {pending_counts: {}}}, rotationDraft: {}};
   const scope = vm.createContext({
     state, escapeHtml: (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'),
     escapeAttr: (v) => String(v ?? '').replace(/"/g, '&quot;'),
@@ -25,7 +25,7 @@ function chart({views, room, rows}) {
     playerHeadshotMarkup: () => '<img>', seasonMinuteOverall: (row) => `<span class="season-minute-ovr"><em>${row.overall}</em></span>`,
     overallTodayMarkup: ({today}) => `<span class="season-minute-ovr"><em>${today}</em></span>`,
     playerRatingBarStyle: (value) => `--rating-ink:ink${value}`, seasonMinuteRoleLine: () => '', seasonFatigueCell: () => '',
-    playerRestButtonMarkup: () => '', contractSeasons: () => ['2026-27'], contractOptionFor: () => null, money: (v) => `$${v}M`,
+    playerRestButtonMarkup: () => '', shortSeasonLabel: (v) => String(v).slice(2), contractSeasons: () => ['2026-27'], contractOptionFor: () => null, money: (v) => `$${v}M`,
     compactPos: (v) => String(v).toUpperCase(), heightFromRow: (row) => (row.height_inches ? `${Math.floor(row.height_inches / 12)}'${row.height_inches % 12}"` : ''),
     userTeam: () => 'SAS', teamLabel: () => 'SAS', preseasonRosterViewOpen: () => true,
     cutdownChoicesFor: () => ({}), cutdownSelectionSummary: (r) => ({required: r.required || 0, releasing: 0, moving: 0}),
@@ -55,7 +55,7 @@ test('an injured player has no Minutes row and says Out once', () => {
   assert.doesNotMatch(hurt, /data-depth-show="minutes"/);
   assert.match(hurt, /data-depth-show="ratings"/);
   assert.equal((hurt.match(/>Out · /g) || []).length, 1);
-  assert.match(html, /<div class="depth-band is-hurt-only">/);
+  assert.match(html, /<div class="depth-rest"><section class="depth-group">[\s\S]*<section class="depth-hurt">/, 'the injured sit under the last bench column');
 });
 
 test('two-way players are rows beside the injured, with games, pay and an overall', () => {
@@ -66,7 +66,7 @@ test('two-way players are rows beside the injured, with games, pay and an overal
   assert.match(block, /<h3>Two-way<\/h3>/);
   assert.match(block, /0 of 50 NBA games · \$0\.7M/);
   assert.match(block, /<small>OVR<\/small><span class="season-minute-ovr"><em>52<\/em>/);
-  assert.match(html, /<div class="depth-band">/);
+  assert.match(html, /<section class="depth-hurt">[\s\S]*<\/section><section class="depth-two">/, 'Injured above Two-way, one under the other (user, 2026-12-08, night)');
 });
 
 test('the roster bar shows with the Roster moves box or when the roster needs attention', () => {
@@ -77,4 +77,22 @@ test('the roster bar shows with the Roster moves box or when the roster needs at
   assert.doesNotMatch(quiet, /data-attention/);
   const over = chart({views: ['minutes'], room: {players: [], roster: {in_season_limits: true}, status: 'ok', required: 2}});
   assert.match(over, /depth-cuts" data-attention/);
+});
+
+test('a contract line is plain text unless something can be done about it: then the text is one button that opens a card', () => {
+  const rows = [
+    player('a', {is_starting_five: true, starting_slot: 1, salary_by_year: {'2026-27': 12}}),
+    player('b', {salary_by_year: {'2026-27': 5}, extension_eligible: true}),
+    player('c', {salary_by_year: {'2026-27': 3}}),
+  ];
+  const html = chart({views: ['contracts'], rows, data: {dashboard: {extension_window_open: true}, setRoster: {option_decisions: {season: '2027-28',
+    yours: [{player_id: 'c', kind: 'rookie_option', status: 'pending', season: '2027-28', salary_millions: 6.1, deadline: '2026-11-02'}]}}}});
+  assert.deepEqual([...html.matchAll(/data-depth-deal="(\w)"/g)].map((match) => match[1]).sort(), ['b', 'c'], 'only a pending option or an extension makes the text a button');
+  assert.match(html, /<button type="button" class="depth-deal is-waiting" data-depth-deal="c"/, 'a waiting option is marked');
+  assert.match(html, /<b>\$12M<\/b><small>× 1<\/small><\/span>/, 'a deal with nothing to decide stays text');
+  assert.doesNotMatch(html, /class="depth-extend"/, 'no pill button on a second line any more');
+  const css = read('home-depth.css'), js = read('home-depth.js');
+  assert.match(js, /data-depth-option="keep"[\s\S]*data-depth-option="decline"[\s\S]*data-depth-extend=/, 'the card holds Keep him, Decline and Extend');
+  assert.match(js, /decideOffseasonOption\(option\.dataset\.playerId, option\.dataset\.depthOption === "keep"\)/, 'the same decision the old table made');
+  assert.match(css, /\.depth-deal-pop \{ position: fixed;/);
 });

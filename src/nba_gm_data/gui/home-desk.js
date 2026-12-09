@@ -1,8 +1,8 @@
 /* home-desk.js: the pieces that tie Home's sideways page together.
-   1. The screen picker. Home is four screens side by side (card-pages.js homeLayout names where each starts): Today,
-      Roster, League, Office. The picker sits left of the date; a click glides the strip there, the chosen one follows
-      the scrolling, and the strip always comes to rest on a whole screen. On any other page the picker is one button
-      that leads back to Home (the sidebar has no page buttons, user 2026-12-08).
+   1. Home is one page that scrolls sideways (card-pages.js homeLayout): Today, Roster, League, Office side by side.
+      It has no buttons of its own and does not snap (user, 2026-12-08, night: "I want just the one page that scrolls
+      horizontally"). The arena behind the glass slides with the scroll. On any other page one button leads back to
+      Home (the sidebar has no page buttons, user 2026-12-08); [ and ] still move a screen at a time.
    2. Two tools that open from the sidebar (user, 2026-12-08: the block and the wants "are tools rather than things to
       put on the home page"): "Trade block" lists every player and pick you could trade, most valuable first, each
       with a button that puts it on your block or takes it off; "Trade wants" is the wants list with its editor.
@@ -18,7 +18,7 @@
   const attr = (value) => escapeAttr(value ?? "");
   const BLOCK_ROOM = 6;   // players and picks together (set_team_block)
 
-  // ---- 1. The screen picker.
+  // ---- 1. The sideways page.
   const SCREENS = {today: "Today", team: "Roster", league: "League", office: "Office"};
   const homePage = () => document.querySelector('[data-pages-page="home"]:not([hidden])');
   const holderOf = () => homePage()?.querySelector(".pages-full-holder.is-strip") || null;
@@ -26,7 +26,7 @@
   const reduced = () => Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
   let picker = null;
 
-  // Slide Home to a screen ("trades") or to the column holding a section ("team-block").
+  // Slide Home to a screen ("office") or to the column holding a section ("team-block").
   function jump(target, {smooth = true} = {}) {
     let box = holderOf();
     if (!box) { globalThis.CardPages?.go?.("home"); box = holderOf(); }
@@ -37,87 +37,66 @@
     return true;
   }
 
+  // The screen most in view: the last one whose left edge is past the two-fifths line; the last when scrolled to the end.
+  function chosenIndex(box, columns) {
+    const line = box.getBoundingClientRect().left + box.clientWidth * .4;
+    let at = 0;
+    columns.forEach((column, index) => { if (column.getBoundingClientRect().left <= line) at = index; });
+    if (box.scrollLeft + box.clientWidth >= box.scrollWidth - 4) at = columns.length - 1;
+    return at;
+  }
+
   // One screen back or on ([ and ] on the keyboard). False at either end.
   function step(by) {
-    const box = holderOf(), buttons = picker?.isConnected ? [...picker.querySelectorAll("[data-home-jump]")] : [];
-    const at = buttons.findIndex((button) => button.getAttribute("aria-pressed") === "true");
-    const next = buttons[at + by];
-    return Boolean(box && at >= 0 && next) && jump(next.dataset.homeJump);
+    const box = holderOf(), columns = columnsOf(box);
+    if (!box || columns.length < 2) return false;
+    const next = columns[chosenIndex(box, columns) + by];
+    return Boolean(next) && jump(next.dataset.homeScreen);
   }
 
-  function mark() {
-    const box = holderOf();
-    if (!box || !picker?.isConnected) return;
-    const columns = columnsOf(box), line = box.getBoundingClientRect().left + box.clientWidth * .4;
-    let chosen = columns[0];
-    for (const column of columns) if (column.getBoundingClientRect().left <= line) chosen = column;
-    if (box.scrollLeft + box.clientWidth >= box.scrollWidth - 4) chosen = columns.at(-1);
-    for (const button of picker.querySelectorAll("[data-home-jump]")) button.setAttribute("aria-pressed", String(button.dataset.homeJump === chosen?.dataset.homeScreen));
-    globalThis.ArenaBackdrop?.place?.();   // the arena behind the glass slides with the screens (arena.js)
-  }
+  // The arena behind the glass slides with the scroll (arena.js).
+  const mark = () => globalThis.ArenaBackdrop?.place?.();
 
   // The page on screen, and whether it is one of Home's own (Today, or the draft, free agency... while they are on).
-  // The only others are the step screens (keep or replace your coach, set the roster): the picker is a Home button there.
+  // The only others are the step screens (keep or replace your coach): the picker is a Home button there.
   function awayFromHome() {
     const id = document.querySelector("[data-pages-page]:not([hidden])")?.dataset.pagesPage || "";
     const page = (globalThis.CardPages?.PAGES || []).find((item) => item.id === id);
     return Boolean(page) && page.group !== "home";
   }
 
-  // The strip comes to rest on a whole screen (user, 2026-12-08: a half-scrolled screen "looks amateurish"). A push
-  // of an eighth of a screen is enough to move on to the next one; less falls back.
-  let settled = 0, resting = 0;
-  function rest(box) {
-    const columns = columnsOf(box);
-    if (columns.length < 2 || box.pagesLaying) return;
-    const base = box.getBoundingClientRect().left - box.scrollLeft;
-    const lefts = columns.map((column) => column.getBoundingClientRect().left - base);
-    const from = lefts[Math.min(settled, lefts.length - 1)], moved = box.scrollLeft - from;
-    let target = lefts.reduce((best, left, index) => (Math.abs(left - box.scrollLeft) < Math.abs(lefts[best] - box.scrollLeft) ? index : best), 0);
-    const step = (lefts[1] - lefts[0]) || box.clientWidth;
-    if (target === settled && Math.abs(moved) > step * .125) target = Math.max(0, Math.min(lefts.length - 1, settled + Math.sign(moved)));
-    settled = target;
-    const left = Math.min(Math.round(lefts[target]), box.scrollWidth - box.clientWidth);
-    if (Math.abs(left - box.scrollLeft) > 1) box.scrollTo({left, behavior: reduced() ? "auto" : "smooth"});
-  }
-
   // Called whenever the page changes or is laid out again (card-pages.js).
   function sync() {
-    const box = holderOf(), columns = columnsOf(box);
+    const box = holderOf();
     const sheet = document.querySelector(".pages-sheet");
     const away = awayFromHome();
-    // Set The Roster has no Home button (user, 2026-12-08): its bottom-right button lands on Home once the season starts.
-    const onRoster = document.querySelector("[data-pages-page]:not([hidden])")?.dataset.pagesPage === "set-roster";
-    if (!sheet || onRoster || (!away && columns.length < 2)) { picker?.remove(); return; }
-    if (!picker) {
-      picker = document.createElement("nav");
-      picker.className = "home-screens";
-      picker.setAttribute("aria-label", "Home screens");
+    if (!sheet || !away) picker?.remove();
+    if (!sheet) return;
+    if (away) {
+      if (!picker) {
+        picker = document.createElement("nav");
+        picker.className = "home-screens";
+        picker.setAttribute("aria-label", "Home");
+        picker.innerHTML = `<button type="button" data-home-back><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</button>`;
+      }
+      // Beside the date when the clock is up (its left third is free); otherwise a row of its own above the page.
+      const clock = sheet.querySelector(":scope > .day-clock");
+      if (clock ? picker.parentNode !== clock : picker.parentNode !== sheet) (clock || sheet).prepend(picker);
+      picker.classList.toggle("is-row", !clock);
+      picker.classList.add("is-away");
+      // The clock mounts after the first page is drawn: move in beside the date when it does.
+      if (!sheet.homeDeskWatch) {
+        sheet.homeDeskWatch = true;
+        new MutationObserver(() => { if (picker?.isConnected && picker.parentNode === sheet && sheet.querySelector(":scope > .day-clock")) sync(); }).observe(sheet, {childList: true});
+      }
+      globalThis.ArenaBackdrop?.place?.();
+      return;
     }
-    // Beside the date when the clock is up (its left third is free); otherwise a row of its own above the page.
-    const clock = sheet.querySelector(":scope > .day-clock");
-    if (clock ? picker.parentNode !== clock : picker.parentNode !== sheet) (clock || sheet).prepend(picker);
-    picker.classList.toggle("is-row", !clock);
-    picker.classList.toggle("is-away", away);
-    const ids = away ? "@home" : columns.map((column) => column.dataset.homeScreen).join(",");
-    if (picker.dataset.ids !== ids) {
-      picker.dataset.ids = ids;
-      picker.innerHTML = away
-        ? `<button type="button" data-home-back><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</button>`
-        : ids.split(",").map((id) => `<button type="button" data-home-jump="${attr(id)}" aria-pressed="false">${esc(SCREENS[id] || id)}</button>`).join("");
-    }
-    // The clock mounts after the first page is drawn: move in beside the date when it does.
-    if (!sheet.homeDeskWatch) {
-      sheet.homeDeskWatch = true;
-      new MutationObserver(() => { if (picker?.isConnected && picker.parentNode === sheet && sheet.querySelector(":scope > .day-clock")) sync(); }).observe(sheet, {childList: true});
-    }
-    if (away || !box) { globalThis.ArenaBackdrop?.place?.(); return; }
+    if (!box) { globalThis.ArenaBackdrop?.place?.(); return; }
     if (!box.homeDeskWatch) {
       box.homeDeskWatch = true;
       let queued = false;
       box.addEventListener("scroll", () => {
-        clearTimeout(resting);
-        resting = setTimeout(() => rest(box), 140);
         if (queued) return;
         queued = true;
         requestAnimationFrame(() => { queued = false; mark(); });
@@ -471,8 +450,6 @@
   document.addEventListener("click", (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
-    const jumpButton = target.closest(".home-screens [data-home-jump]");
-    if (jumpButton) { jump(jumpButton.dataset.homeJump); return; }
     if (target.closest(".home-screens [data-home-back]")) { globalThis.CardPages?.go?.("home"); return; }
     const teamPill = target.closest("[data-desk-team]");
     if (teamPill) {

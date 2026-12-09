@@ -495,10 +495,6 @@ function renderDashboardTab(rows) {
     globalThis.PlayersTable?.wire?.(target);
     globalThis.HomeDepth?.wire?.(target);
     if (!phaseKind && state.data.freeagency) wireFreeAgencyMarket(target);
-    if (!phaseKind && state.data.setRoster) {
-      target.querySelectorAll("[data-set-roster-checklist]").forEach(wireOffseasonChecklist);
-      maybeOpenSetRosterWindow();
-    }
     if (phaseKind === "fantasy_draft") restoreFantasyBoardScroll();
     if (state.clipboardRequestedView) {
       const view = state.clipboardRequestedView;

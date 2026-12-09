@@ -70,17 +70,55 @@
     const release = `Take back your minutes for ${row.name || "player"}: the coach sets them`;
     return `<span class="season-minute-control depth-minutes"><label class="season-minute-slider${locked ? " user-locked" : ""}"><i><b class="season-minute-fill" style="width:${(value / 48 * 100).toFixed(2)}%"></b></i><input type="range" min="0" max="48" step="1" value="${value}" data-minute-player="${escapeAttr(row.id)}" aria-label="Minutes for ${escapeAttr(row.name || "player")}" ${editable ? "" : "disabled"} /></label><output data-minute-output="${escapeAttr(row.id)}" data-v="${value}" aria-live="off"></output><button type="button" class="depth-release" data-minute-reset-player="${escapeAttr(row.id)}" aria-label="${escapeAttr(release)}" title="${escapeAttr(release)}"${locked ? "" : " hidden"}${editable ? "" : " disabled"}>×</button></span>`;
   }
+  // The contract line is plain text. When something can be done about the deal (a team option to keep or decline, or an
+  // extension), the text is one button with a small arrow that opens a little card of those choices (user,
+  // 2026-12-08, night: "make the text clickable... smaller icon"), not a pill button on a second line.
+  const mine = () => typeof userTeam === "function" && typeof teamLabel === "function" && teamLabel(state.data.dashboard?.team || userTeam()) === userTeam();
+  const pendingOption = (row) => mine() ? (state.data.setRoster?.option_decisions?.yours || []).find((item) => String(item.player_id) === String(row.id)
+    && item.status === "pending" && ["team_option", "rookie_option"].includes(item.kind)) || null : null;
+  const canExtend = (row) => Boolean(row.extension_eligible && state.data.dashboard?.extension_window_open && mine());
   function contractLine(row, seasons) {
     const paid = Object.entries(row.salary_by_year || {}).filter(([season, value]) => season >= seasons[0] && Number(value) > 0).sort();
     if (!paid.length) return `<small>No contract</small>`;
     const options = paid.map(([season]) => contractOptionFor(row, season)).filter(Boolean);
     const signed = paid.length - options.length;
     const optionText = options.map((option) => `<span class="contract-option-words is-${option.who}-option" title="${escapeAttr(contractOptionMeaning(option, row.salary_by_year?.[option.season]))}">${option.who === "player" ? "PO" : "TO"} ${esc(shortSeasonLabel(option.season))}</span>`).join("");
-    return `<b>${esc(money(paid[0][1]))}</b><small>× ${signed}</small>${optionText}${extendButton(row)}`;
+    const text = `<b>${esc(money(paid[0][1]))}</b><small>× ${signed}</small>${optionText}`;
+    const waiting = pendingOption(row), extend = canExtend(row);
+    if (!waiting && !extend) return text;
+    const title = waiting ? `${row.name || "He"}: keep or decline his ${shortSeasonLabel(waiting.season || "")} option${extend ? ", or extend him" : ""}` : `Negotiate an extension with ${row.name || "this player"}`;
+    return `<button type="button" class="depth-deal${waiting ? " is-waiting" : ""}" data-depth-deal="${escapeAttr(row.id)}" aria-haspopup="dialog" title="${escapeAttr(title)}">${text}<svg class="depth-deal-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 8 10.5l4-4"/></svg></button>`;
   }
-  const mine = () => typeof userTeam === "function" && typeof teamLabel === "function" && teamLabel(state.data.dashboard?.team || userTeam()) === userTeam();
-  const extendButton = (row) => row.extension_eligible && state.data.dashboard?.extension_window_open && mine()
-    ? `<button type="button" class="depth-extend" data-depth-extend="${escapeAttr(row.id)}" title="Negotiate an extension with ${escapeAttr(row.name || "this player")}">Extend</button>` : "";
+  const closeDeal = () => document.querySelector(".depth-deal-pop")?.remove();
+  function openDeal(button) {
+    const row = rosterNow().find((item) => String(item.id) === String(button.dataset.depthDeal));
+    if (!row) return;
+    const waiting = pendingOption(row), extend = canExtend(row);
+    if (!waiting && !extend) return;
+    closeDeal();
+    const id = escapeAttr(row.id);
+    const view = state.data.setRoster?.option_decisions || {};
+    const season = shortSeasonLabel(waiting?.season || view.season || "");
+    const kind = waiting ? (waiting.kind === "rookie_option" ? "Rookie option" : "Team option") : "";
+    const terms = waiting ? optionTermsText({...waiting, season: waiting.season || view.season}) : "";
+    const keep = waiting ? `Keep him: ${season} is guaranteed at ${money(waiting.salary_millions)}.` : "";
+    const decline = terms.match(/Decline: [^.]*\./)?.[0] || "";
+    const pop = document.createElement("div");
+    pop.className = "depth-deal-pop";
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", `${row.name || "Player"}'s contract`);
+    pop.innerHTML = `<b class="depth-deal-name">${esc(row.name || "Player")}</b>
+      ${waiting ? `<p class="depth-deal-what"><span>${esc(kind)} · ${esc(season)}</span><b>${esc(money(waiting.salary_millions))}</b>${waiting.deadline ? `<small>by ${esc(shortDate(waiting.deadline))}</small>` : ""}</p>
+        <span class="depth-deal-buttons"><button type="button" class="ui-command" data-depth-option="keep" data-player-id="${id}" title="${escapeAttr(keep)}">Keep him</button>
+        <button type="button" data-depth-option="decline" data-player-id="${id}" title="${escapeAttr(decline)}">Decline</button></span>` : ""}
+      ${extend ? `<span class="depth-deal-buttons"><button type="button"${waiting ? "" : ' class="ui-command"'} data-depth-extend="${id}" title="Negotiate an extension with ${escapeAttr(row.name || "this player")}">Extend…</button></span>` : ""}`;
+    document.body.append(pop);
+    const at = button.getBoundingClientRect(), box = pop.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(window.innerWidth - box.width - 8, at.left))}px`;
+    pop.style.top = `${at.bottom + box.height + 12 > window.innerHeight ? Math.max(8, at.top - box.height - 6) : at.bottom + 6}px`;
+    requestAnimationFrame(() => pop.classList.add("is-open"));
+    pop.querySelector("button")?.focus({preventScroll: true});
+  }
   // ---- Roster moves.
   const room = () => state.data.cutdown || null;
   // The home screen is reloaded without it after a move (and in some phases never has it): ask when it is missing.
@@ -321,13 +359,14 @@
     if (!room() && typeof setTimeout === "function") setTimeout(loadRoom, 0);
     // The minute sliders are held while a rule is being previewed.
     const slidable = editable && !plan();
+    // Injured, then Two-way, sit one under the other in the bench's last column, under its list, so both tables are the
+    // same width (user, 2026-12-08, night).
+    const hurtBlock = injuredGroup(hurt, seasons, slidable), twoBlock = twoWayGroup(twoWays);
     const columns = GROUPS.map(([label], index) => {
       const list = bench.filter((row) => groupOf(row) === index);
-      return `<section class="depth-group"><h3>${label}</h3><ol>${list.map((row) => benchRow(row, seasons, slidable)).join("") || `<li class="depth-none">—</li>`}</ol></section>`;
+      const group = `<section class="depth-group"><h3>${label}</h3><ol>${list.map((row) => benchRow(row, seasons, slidable)).join("") || `<li class="depth-none">—</li>`}</ol></section>`;
+      return index === GROUPS.length - 1 && (hurtBlock || twoBlock) ? `<div class="depth-rest">${group}${hurtBlock}${twoBlock}</div>` : group;
     }).join("");
-    // Injured on the first two columns of the bench's grid, two-way on the third (all three when nobody is hurt).
-    const hurtBlock = injuredGroup(hurt, seasons, slidable), twoBlock = twoWayGroup(twoWays);
-    const band = hurtBlock || twoBlock ? `<div class="depth-band${hurtBlock && twoBlock ? "" : hurtBlock ? " is-hurt-only" : " is-two-only"}">${hurtBlock}${twoBlock}</div>` : "";
     return `<div class="depth" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${stacked(shown) ? " data-depth-stacked" : ""}${pending() ? " data-editing" : ""}${held ? " data-scrolling" : ""}>
       <header class="depth-head"><h2><span>Your team</span></h2>
         <div class="depth-views" role="group" aria-label="Show with each player">${offered().map(([id, label]) => `<button type="button" data-depth-view-go="${id}" aria-pressed="${shown.includes(id)}">${label}</button>`).join("")}</div>
@@ -339,7 +378,6 @@
       <div class="depth-body">
       <ol class="depth-starters">${starters.map((row, index) => starterTile(row, index, seasons, slidable)).join("")}</ol>
       <div class="depth-groups">${columns}</div>
-      ${band}
       </div>
       ${movesBar()}
     </div>`;
@@ -604,8 +642,13 @@
       if (view) { choose(view.dataset.depthViewGo); return; }
       if (event.target.closest?.("[data-depth-ahead]")) { openAhead(); return; }
       if (event.target.closest?.("[data-depth-payroll]")) { openPayroll(); return; }
+      const deal = event.target.closest?.("[data-depth-deal]");
+      if (deal) { const wasOpen = document.querySelector(".depth-deal-pop"); closeDeal(); if (!wasOpen || wasOpen.dataset.for !== deal.dataset.depthDeal) { openDeal(deal); document.querySelector(".depth-deal-pop")?.setAttribute("data-for", deal.dataset.depthDeal); } return; }
       const extend = event.target.closest?.("[data-depth-extend]");
-      if (extend) { openExtensionNegotiation(extend.dataset.depthExtend); return; }
+      if (extend) { closeDeal(); openExtensionNegotiation(extend.dataset.depthExtend); return; }
+      const option = event.target.closest?.("[data-depth-option]");
+      if (option) { closeDeal(); decideOffseasonOption(option.dataset.playerId, option.dataset.depthOption === "keep"); return; }
+      if (!event.target.closest?.(".depth-deal-pop")) closeDeal();
       if (event.target.closest?.("[data-depth-reset]")) { previewPlan("reset", Number(state.depthYouth ?? DEFAULT_YOUTH)); return; }
       const answer = event.target.closest?.("[data-depth-minutes]");
       if (answer) { if (answer.dataset.depthMinutes === "save") save(); else discard(); return; }
@@ -643,6 +686,9 @@
       if (event.target.closest?.("#modalRoot, [role='menu'], .ask-confirm-root")) return;
       hold(Boolean(event.target.closest?.(".season-depth-panel .depth")));
     }, true);
+    // The contract card closes with Escape or when the chart scrolls away from it.
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeDeal(); });
+    document.addEventListener("scroll", (event) => { if (!event.target.closest?.(".depth-deal-pop")) closeDeal(); }, true);
     window.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || !held || state.modal) return;
       event.preventDefault();

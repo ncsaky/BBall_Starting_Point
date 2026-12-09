@@ -160,7 +160,7 @@
           const label = option ? "Rookie option" : "Rookie extension";
           // Neither stops the season: options are due Nov 2 and the sim stops only when that day arrives (a warning
           // then); extensions are optional.
-          add(open.length ? (option && deadline && deadline <= c.today ? "warn" : "open") : "done", `${label}${total === 1 ? "" : "s"}: ${total}`, due, {page: "set-roster"});
+          add(open.length ? (option && deadline && deadline <= c.today ? "warn" : "open") : "done", `${label}${total === 1 ? "" : "s"}: ${total}`, due, {page: "contracts"});
         }
       }
     }
@@ -197,8 +197,8 @@
 
     // Open all year where the game allows it; shown as closed where it does not.
     const trading = c.legal.has("trades") || c.legal.has("draft_trades");
-    if (c.phase === "regular_season" && c.deadline && c.today === c.deadline) add("warn", "Trade deadline", "today", {page: "trades"});
-    if (trading) add("open", "Trade offers", c.offers ? `${c.offers} waiting` : "none", c.offers ? {run: "offers"} : {page: "trades"});
+    if (c.phase === "regular_season" && c.deadline && c.today === c.deadline) add("warn", "Trade deadline", "today", {run: "builder"});
+    if (trading) add("open", "Trade offers", c.offers ? `${c.offers} waiting` : "none", c.offers ? {run: "offers"} : {run: "builder"});
     else add("shut", "Trades", c.phase === "regular_season" ? "closed after the deadline" : "closed");
     if (c.legal.has("extensions") && c.dash.extension_window_open) {
       const eligible = (typeof rosterRows === "function" ? rosterRows(c.dash) : []).filter((row) => row.extension_eligible).length;
@@ -455,6 +455,8 @@
     if (run) {
       if (run.dataset.progressRun === "offers" && typeof openTradeOffersModal === "function") openTradeOffersModal();
       if (run.dataset.progressRun === "locker-room") globalThis.PlayerTalk?.openNext?.();   // PLAYERS-AS-PEOPLE
+      // With no offers waiting, the row opens the Trade Builder, the sidebar tool of the same name (user, 2026-12-08, night).
+      if (run.dataset.progressRun === "builder") document.querySelector('[data-pages-trade="builder"]:not(:disabled)')?.click();
       return;
     }
     const card = event.target.closest?.("[data-progress-card]");

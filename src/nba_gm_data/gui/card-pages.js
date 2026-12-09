@@ -102,7 +102,8 @@
     {id: "free-agency", group: "home", phaseHome: true, label: "Free Agency", when: () => typeof signingsOpen !== "function" || signingsOpen(), layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("phase-free_agency-market", {fill: true})),
       colOf({basis: 308}, card("phase-free_agency-wire", {fill: true})))})},
-    {id: "set-roster", group: "now", step: true, label: "Set The Roster", layout: () => ({full: {fits: [1220, 600], roomy: [1500, 900]}, ...row(card("phase-set_roster-checklist", {bare: true, fill: true}))})},
+    // Set The Roster is gone (user, 2026-12-08, night: "done on the home page somehow, not have its own page"): the rookie
+    // options and extensions are on the depth chart's contract lines (home-depth.js); its to-do rows open that view.
     // Slideshows open by themselves when they are due (and from Settings).
     {id: "outlook", group: "now", label: "Preseason Outlook", slideshow: "outlook"},
     {id: "recap", group: "now", label: "Year-End Recap", slideshow: "recap"},
@@ -137,26 +138,25 @@
   // Home is four screens (user, 2026-12-08, evening notes: "think hard about the optimal way to organize game
   // functions"): Today, Roster, League, Office. Each shows things once, at Today's density; what completes an action
   // (the trade block, the wants, the trade tools) is a tool in the sidebar, not a screen.
-  const JOB_BAND = 372;            // Your job over the staff, on the Office screen: the meter, the plan, six events
   function homeLayout(ctx) {
     const has = (id) => ctx.available(id);
-    // A screen is one column of the strip, exactly a page wide (the picker in home-desk.js names them); what stands
-    // side by side inside one is a row of parts.
-    const screen = (name, ...items) => colOf({share: 1, screen: name}, ...items);
+    // A screen is a column of the strip; its share is its width in pages (home-desk.js scrolls to one by name). Home does
+    // not snap to them: it is one page that scrolls sideways. What stands side by side inside a screen is a row of parts.
+    const screen = (name, share, ...items) => colOf({share, screen: name}, ...items);
     const side = (part, ...items) => colOf({share: part}, ...items);
     const columns = [
-      screen("today", card("front", {bare: true, fill: true})),
-      screen("team", card("depth", {bare: true, fill: true})),
+      screen("today", 1, card("front", {bare: true, fill: true})),
+      // Roster: the depth chart at a page's width, your staff as a column of cells beside it.
+      screen("team", 1.26, rowOf({fill: true},
+        side(1, card("depth", {bare: true, fill: true})),
+        ...(has("home-staff") ? [side(.26, card("home-staff", {bare: true, fill: true}))] : []))),
       // League: the storylines beside every award race (home-desk.js draws the races as small tables).
-      screen("league", rowOf({fill: true},
+      screen("league", 1, rowOf({fill: true},
         side(.32, card("home-stories", {bare: true, fill: true})),
         side(.68, card("home-awards", {bare: true, fill: true})))),
     ];
-    // Office: the coming draft class beside your job and your staff.
-    const job = has("executives") ? [card("executives", {bare: true, basis: JOB_BAND})] : [];
-    columns.push(screen("office", rowOf({fill: true},
-      ...(has("prospects") ? [side(.56, card("prospects", {expanded: true, fill: true}))] : []),
-      side(has("prospects") ? .44 : 1, ...job, card("home-staff", {bare: true, fill: true})))));
+    // Office: the coming draft class.
+    if (has("prospects")) columns.push(screen("office", .85, card("prospects", {expanded: true, fill: true})));
     return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(...columns)};
   }
 
@@ -184,7 +184,7 @@
   // "opponent", "standings", "minutes", "roster", "stats" and "contracts" are on no page now (Home's depth chart took
   // the last four's place), nor "week" (the month on Today took its place); listed here so they wait out of sight instead of
   // floating over one.
-  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "home-stories", "home-awards", "minutes", "roster", "stats", "contracts", "payroll", "league-block", "team-block", "team-wants", "phase-cutdown-decision", "award-mvp", "award-dpoy", "award-roty", "executives", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order",
+  const PAGE_CARD_IDS = new Set(["opponent", "standings", "week", "storylines", "home-stories", "home-awards", "minutes", "roster", "stats", "contracts", "payroll", "league-block", "team-block", "team-wants", "phase-cutdown-decision", "award-mvp", "award-dpoy", "award-roty", "executives", "home-staff", "league-wire", "picks", "prospects", "development", "phase-draft-lottery", "phase-draft-summary", "phase-draft-trades", "phase-draft-board", "phase-draft-order",
     // The cards of the pages that are gone (the team's heat maps, signals and morale): out of sight too.
     "identity", "signals", "morale"]);
   for (const page of PAGES) if (page.layout) layoutIds(page.layout({available: () => false}), []).forEach(id => PAGE_CARD_IDS.add(id));
@@ -518,7 +518,7 @@
     }
 
     // The to-do row whose page is open stands out (user, 2026-12-08). Several rows can lead to one page (the rookie
-    // extension and the rookie options both open Set The Roster): the one you pressed is the one marked.
+    // extension and the rookie options both open the Contracts view): the one you pressed is the one marked.
     let openedJob = -1;
     function markJobs() {
       const rows = [...progressEl.querySelectorAll(".progress-todo button.progress-job[data-pages-go]")];
@@ -929,8 +929,7 @@
       const allLocked = pageIds.length > 0 && pageIds.every(isLocked);
       const lockNote = allLocked ? `<span class="pages-note">Not available right now</span>` : "";
       if (lockNote) controlsEl.insertAdjacentHTML("afterbegin", lockNote);
-      // Set The Roster has no Home button (user, 2026-12-08): its bottom-right button lands on Home once the season starts.
-      if (page && isStep(page) && page.id !== "set-roster" && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="home"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</button>`);
+      if (page && isStep(page) && pageEls.has("home")) controlsEl.insertAdjacentHTML("afterbegin", `<button type="button" class="pages-control pages-step-home" data-pages-go="home"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2.5 4 6l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Home</button>`);
     }
 
     // Moving between the tabs at the top slides the new screen in from the side its tab is on.
@@ -1036,10 +1035,10 @@
       const preseason = save?.phase === "preseason" && ["outlook", "welcome"].includes(outlook?.kind);
       if (outlook?.season === save?.season && (preseason || (outlook?.completed && outlook.kind === "outlook"))) goFirstJob();
     };
-    // Your to-do page: Set The Roster in the preseason (its list holds the day's jobs), otherwise the top job's page.
+    // Your to-do page: the top job's.
     function goFirstJob() {
       const job = progressEl.querySelector(".progress-todo button.progress-job[data-pages-go]:not(:disabled, .is-done, .is-shut)");
-      const target = appState()?.home?.save?.phase === "preseason" && pageEls.has("set-roster") ? "set-roster" : job?.dataset.pagesGo;
+      const target = job?.dataset.pagesGo;
       if (!target || !showPage(target, {fromNav: true})) return false;
       for (const el of shell.querySelectorAll("*")) if (el.scrollTop) el.scrollTop = 0;
       return true;

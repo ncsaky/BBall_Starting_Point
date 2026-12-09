@@ -19,7 +19,7 @@ const RATINGS_BLURB = [
 // The tour walks the glass display. It teaches the controls, never a game rule (rules come with the page tips).
 const TOUR_STEPS = [
   // Home is the whole game (user, 2026-12-08): the tour points at its screens and the tools, not at pages.
-  {title: "Screens", target: [".home-screens", ".pages-sheet"], body: "Home is four screens side by side. These buttons switch between them; so does a sideways scroll."},
+  {title: "Home", target: [".pages-full-holder.is-strip", ".pages-sheet"], body: "Home is one page that scrolls sideways: Today, your Roster, the League and the Office. Scroll, or press [ and ] to move along it."},
   {title: "Tools", target: [".pages-tools", ".pages-sidebar"], body: "Things you can do from any screen: find a player, build a trade, set your trade block."},
   {title: "To do", target: [".pages-progress", ".progress-rail"], body: "Your jobs. Red rows must be done before you can sim. Click a row to open it."},
   {title: "The year", target: [".pages-year", ".pages-sheet"], body: "Where you are in the season. It fills in as you sim."},

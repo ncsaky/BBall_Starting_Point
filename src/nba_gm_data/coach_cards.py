@@ -56,6 +56,23 @@ def with_star_workload(staff):
     return {**staff, 'personality_traits': traits}
 
 
+def league_grade_spreads(league_staff):
+    """For each staff job: the grade of the lowest, the quarter mark, the middle, the three-quarter mark and the highest
+    among the staff teams employ (the coach card's range graph; Home's staff cells draw the middle half)."""
+    grades = {}
+    for row in league_staff:
+        row = with_star_workload(row)
+        role = row.get('slot') or row.get('role')
+        grade = displayed_staff_grade(row)
+        if role and grade is not None and row.get('team_id') and row.get('market_status') not in {'fired', 'free_agent'}:
+            grades.setdefault(role, []).append(float(grade))
+    spreads = {}
+    for role, series in grades.items():
+        series.sort()
+        spreads[role] = [round(series[int(round(q * (len(series) - 1)))], 2) for q in (0, .25, .5, .75, 1)]
+    return spreads
+
+
 def coach_card_details(staff, league_staff):
     staff = with_star_workload(staff)
     league_staff = [with_star_workload(row) for row in league_staff]

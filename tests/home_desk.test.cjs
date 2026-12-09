@@ -161,3 +161,22 @@ test('the award races: every race as a small table, the coach and the executive,
   const old = desk.awardsMarkup();
   assert.equal((old.match(/<section class="desk-race/g) || []).length, 3);
 });
+
+test('Home is one page that scrolls sideways: no screen buttons and no snapping (user, 2026-12-08, night)', () => {
+  const desk = read('home-desk.js');
+  assert.doesNotMatch(desk, /data-home-jump/, 'the Today / Roster / League / Office buttons are gone');
+  assert.doesNotMatch(desk, /scroll-snap|snapTo|\brest\(/, 'nothing pulls the strip to a screen');
+});
+
+test('Home\'s staff are a column of cells with the grade drawn as a range; Your job sits above Last game on Today', () => {
+  const cards = read('app-season-cards.js');
+  assert.match(cards, /<li><button type="button" class="hstaff-cell" data-dashboard-staff-card=/);
+  assert.match(cards, /dash\.staff_grade_spreads/, 'the league range comes with the dashboard');
+  assert.match(cards, /hstaff-box[\s\S]*hstaff-median[\s\S]*hstaff-dot/, 'middle half, middle one, and him');
+  const sv = fs.readFileSync(path.join(gui, '../save.py'), 'utf8');
+  assert.match(sv, /"staff_grade_spreads": league_grade_spreads\(save\.get\("staff_slots", \[\]\)\)/);
+  assert.match(read('home-front.js'), /\[job \+ boxScore\(st, mine\), rotation\(st\), standings\(league, mine\)\]/);
+  assert.match(read('executives.js'), /inline \? `<div class="ex ex-inline">/);
+  assert.match(read('card-pages.js'), /card\("home-staff", \{bare: true, fill: true\}\)/);
+  assert.ok(require('./app_source.cjs')().includes('sortedRows.slice(0, options.limit || 10)'), 'the board shows its best ten on Home');
+});

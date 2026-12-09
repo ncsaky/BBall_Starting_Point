@@ -1,9 +1,19 @@
-/* Your job (Home's Office screen) and the general managers pop-up (executives.js). Every value from tokens.css.
+/* Your job (on Home's Today screen, above the last game) and the general managers pop-up (executives.js). Every value from tokens.css.
    The block is headed like the others on Home; its small buttons are home-pass.css's .desk-button. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-executives-panel { display: flex !important; flex-direction: column; background: transparent !important; border: 0 !important; box-shadow: none !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-job { gap: var(--gm-space-3); color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.35 var(--gm-font); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-job > h2 > small { margin-left: 0; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-job .rb-none { margin: 0; padding: var(--gm-space-2) 0; color: var(--gm-ink-2); text-align: left; }
+/* On Today it is a block above the last game: the meter and the plan on the left, what moved it on the right. Its height
+   is the left side's (the goals take room while the owner's choice is open, less after); the events scroll beside it.
+   The box score under it gives up rows, never row sizes. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-home { display: contents; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline { flex: 0 0 auto; min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-job { display: flex; flex-direction: column; min-height: 150px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-job:has(.rb-cols) { height: 380px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-job .ex-body { flex: 0 0 auto; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); column-gap: var(--gm-space-5); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-job .ex-left { min-width: 0; display: flex; flex-direction: column; gap: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-job .ex-body > .ex-moved { contain: size; }
 /* Where you stand: a word in the stage's colour beside the heading, and the meter under it. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-stage { align-self: center; padding: 3px var(--gm-space-2); border-radius: var(--gm-radius-pill); background: color-mix(in srgb, var(--gm-good) 22%, transparent); color: var(--gm-good); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); font-style: normal; white-space: nowrap; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-stage.is-review { background: color-mix(in srgb, var(--gm-warn) 22%, transparent); color: var(--gm-warn); }
