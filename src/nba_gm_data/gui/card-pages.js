@@ -109,11 +109,12 @@
     {id: "recap", group: "now", label: "Year-End Recap", slideshow: "recap"},
 
     // Home: what is happening.
-    {id: "home-playoffs", group: "home", phaseHome: true, label: "Playoffs", when: () => ["play_in", "playoffs"].includes(String(appState()?.home?.save?.phase || "")), layout: () => ({full: {fits: [1100, 480], roomy: [1500, 900]}, ...row(card("phase-playoffs-bracket", {bare: true, fill: true, natural: "fit", size: [1424, 484]}))})},
-    // The playoff tables (leaders, injuries) are a Home tab beside the bracket while the playoffs are on.
-    {id: "playoff-stats", group: "home", label: "Playoff Stats", when: () => ["play_in", "playoffs"].includes(String(appState()?.home?.save?.phase || "")), layout: () => ({full: {fits: [1220, 580], roomy: [1500, 900]}, ...row(
-      colOf({fill: true}, card("phase-playoffs-leaders", {fill: true})),
-      colOf({basis: 540}, card("phase-playoffs-injuries", {fill: true})))})},
+    // The bracket, with the playoff stats and injuries under it; the page scrolls (user, 2026-12-09: "put those tables
+    // under the bracket"). The tables are filled before Game 1 and move while days are simmed (app-sim.js).
+    {id: "home-playoffs", group: "home", phaseHome: true, label: "Playoffs", when: () => ["play_in", "playoffs"].includes(String(appState()?.home?.save?.phase || "")), layout: () => ({full: {fits: [1100, 480], roomy: [1500, 900], tall: 1120}, ...col(
+      colOf({basis: 500}, card("phase-playoffs-bracket", {bare: true, fill: true, natural: "fit", size: [1424, 484]})),
+      rowOf({basis: 560}, colOf({fill: true}, card("phase-playoffs-leaders", {fill: true})),
+        colOf({basis: 640}, card("phase-playoffs-injuries", {fill: true}))))})},
     {id: "home", group: "home", label: "Today", layout: homeLayout},
     // The Set Minutes table is gone (user, 2026-12-08): Home's depth chart is where your players are, and links to the
     // old table land on it (TEAM_VIEWS below). Releases and two-way places are the chart's "Roster moves" line.
@@ -630,8 +631,11 @@
       const stripId = stage.closest("[data-pages-page]")?.dataset.pagesPage;
       holder.classList.toggle("is-strip", strip > 1);
       stage.style.width = `${Math.floor(width * strip / scale) + stripGaps}px`;
-      stage.style.height = `${Math.floor(height / scale)}px`;
+      // A tall page (the playoffs: the bracket with its tables under it) is taller than the screen and scrolls up and down.
+      const tall = Math.max(Math.floor(height / scale), stage.pagesFull.tall || 0);
+      stage.style.height = `${tall}px`;
       stage.style.transform = scale === 1 ? "none" : `scale(${scale})`;
+      holder.classList.toggle("is-tall", tall * scale > height + 1);
       holder.style.width = `${width}px`;
       holder.style.height = `${height}px`;
       if (strip > 1) {

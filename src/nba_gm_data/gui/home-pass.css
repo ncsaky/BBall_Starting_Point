@@ -176,7 +176,7 @@ html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-s
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row.is-listed:hover { background: color-mix(in srgb, var(--gm-accent) 19%, transparent); }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > span { text-align: center; white-space: nowrap; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-face { align-self: end; display: grid; place-items: end center; width: 30px; height: 30px; overflow: hidden; }
-html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-face img { display: block; width: 30px !important; height: 30px !important; max-width: none !important; object-fit: cover; object-position: top center; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-face:not(.desk-pick-art) img { display: block; width: 30px !important; height: 30px !important; max-width: none !important; object-fit: cover; object-position: top center; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-pick-art { align-self: center; place-items: center; overflow: visible; }
 /* A pick's badge: one team's, or a swap's first two overlapped; both sit inside the 30px picture column. */
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-pick-art .desk-pick-glyph { --pick-logo-height: 19px; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; min-width: 0; margin: 0; }

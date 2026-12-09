@@ -315,8 +315,59 @@ def promise_lines_for_marks(save: Mapping[str, Any], team_id: str) -> dict[str, 
 
 
 # ------------------------------------------------------------------------------------------------------ answering
+MORALE_PARTS = (("overall", "Morale"), ("role_satisfaction", "Happy with his role"),
+                ("team_confidence", "Belief in the team"), ("contract_satisfaction", "Happy with his contract"))
+TEAM_MORALE_PARTS = (("overall", "Team morale"), ("chemistry", "Chemistry"), ("confidence", "Confidence"))
+
+
 def answer(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str, key: str,
            minutes: int | None = None) -> dict[str, Any]:
+    """Apply the user's answer; returns the room afterwards, with what the answer did to morale (UI notes Dec 9: show the
+    effect of a reply): every player whose morale moved, the team's morale and his mood word before and after."""
+    morale_before = {pid: dict(row) for pid, row in (save.get("player_morale") or {}).items()}
+    team_before = {tid: dict(row) for tid, row in (save.get("team_morale") or {}).items()}
+    try:
+        mood_before = (talk_room(canonical, save, player_id).get("mood") or {}).get("word")
+    except Exception:  # noqa: BLE001 - the effect line is extra; the answer itself must not fail over it
+        mood_before = None
+    result = _answer(canonical, save, player_id, key, minutes)
+    result["effect"] = answer_effect(canonical, save, morale_before, team_before, mood_before, result, player_id)
+    return result
+
+
+def answer_effect(canonical: Mapping[str, Any], save: Mapping[str, Any], morale_before: Mapping[str, Mapping[str, Any]],
+                  team_before: Mapping[str, Mapping[str, Any]], mood_before: str | None, room: Mapping[str, Any],
+                  player_id: str) -> dict[str, Any]:
+    """Each morale number that moved (player first, then anyone else, then teams), before and after, rounded."""
+    names = {str(p.get("id")): p.get("name") or "A player" for p in canonical.get("players", []) or []}
+    def moved(before: Mapping[str, Any], after: Mapping[str, Any], parts: tuple[tuple[str, str], ...]) -> list[dict[str, Any]]:
+        out = []
+        for field, label in parts:
+            if field not in after:
+                continue
+            old, new = float(before.get(field, after[field])), float(after[field])
+            if abs(new - old) >= 0.05:
+                out.append({"field": field, "label": label, "before": round(old, 1), "after": round(new, 1)})
+        return out
+    players = []
+    for pid, after in (save.get("player_morale") or {}).items():
+        changes = moved(morale_before.get(pid) or {}, after, MORALE_PARTS)
+        if changes:
+            players.append({"id": pid, "name": names.get(str(pid), "A player"), "changes": changes})
+    players.sort(key=lambda row: (row["id"] != str(player_id), row["name"]))
+    abbrevs = {str(t.get("id")): t.get("abbrev") or str(t.get("id")).replace("team_", "").upper() for t in canonical.get("teams", []) or []}
+    teams = []
+    for tid, after in (save.get("team_morale") or {}).items():
+        changes = moved(team_before.get(tid) or {}, after, TEAM_MORALE_PARTS)
+        if changes:
+            teams.append({"id": tid, "abbrev": abbrevs.get(str(tid), str(tid)), "changes": changes})
+    mood_after = (room.get("mood") or {}).get("word")
+    return {"players": players, "teams": teams,
+            "mood": [mood_before, mood_after] if mood_before and mood_after and mood_before != mood_after else None}
+
+
+def _answer(canonical: Mapping[str, Any], save: dict[str, Any], player_id: str, key: str,
+            minutes: int | None = None) -> dict[str, Any]:
     """Apply the user's answer; returns the room afterwards. Raises ValueError for an answer that is not on offer."""
     from .save import human_controlled_team_ids
     if str(key).startswith("feud_"):              # slice 5: a tension or feud with a teammate

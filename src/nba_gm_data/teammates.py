@@ -517,7 +517,20 @@ def _news(save: dict[str, Any], headline: str, day: str) -> None:
 # ------------------------------------------------------------------------------------------------- reading
 def live_feuds(save: Mapping[str, Any], team_ids: set[str] | None = None) -> list[dict[str, Any]]:
     rows = [row for row in ((save.get(STORE_KEY) or {}).get("friction") or {}).values() if row.get("stage") in LIVE]
-    return [row for row in rows if team_ids is None or row.get("team_id") in team_ids]
+    rows = [row for row in rows if team_ids is None or row.get("team_id") in team_ids]
+    return [row for row in rows if _still_teammates(save, row)] if rows else rows
+
+
+def _still_teammates(save: Mapping[str, Any], row: Mapping[str, Any]) -> bool:
+    """Both players are still on the team the feud is about. A trade, release or retirement ends it at once for
+    everything that reads it (UI notes Dec 9: Sarr still "not getting along with Anthony Davis" after Davis was traded);
+    the monthly check then closes the row and writes the news. A player the save has never moved is still on his
+    starting team, which is the feud's team."""
+    gone = (set(save.get("free_agent_player_ids") or []) | set(save.get("retired_player_ids") or [])
+            | set(save.get("league_exit_player_ids") or []))
+    overrides = save.get("roster_overrides") or {}
+    return all(pid not in gone and (pid not in overrides or (overrides[pid] or None) == row.get("team_id"))
+               for pid in (row.get("a"), row.get("b")))
 
 
 def feud_for(save: Mapping[str, Any], player_id: str) -> dict[str, Any] | None:

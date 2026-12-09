@@ -238,7 +238,7 @@ test('the sidebar carries the phase and the to-do list; Home lands first, and st
   assert.deepEqual(Array.from(pages.GROUPS, ([id]) => id), ['home']);
   const tabs = (group) => Array.from(pages.PAGES).filter((page) => page.group === group).map((page) => page.id);
   // Home: the phase's own tabs first (listed only in their phase), then Today.
-  assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency-checklist', 'free-agency', 'home-playoffs', 'playoff-stats', 'home']);  // Schedule and the One page preview are gone: Home itself scrolls sideways (2026-12-07)
+  assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency-checklist', 'free-agency', 'home-playoffs', 'home']);  // Schedule and the One page preview are gone: Home itself scrolls sideways (2026-12-07)
   assert.match(read('card-pages.js'), /const homeId = \(\) => visiblePages\(\)\.find\(page => page\.phaseHome/, 'Home lands on the phase tab while one is on');
   assert.deepEqual([...tabs('team'), ...tabs('league')], []);
   const source = read('card-pages.js');
@@ -377,17 +377,18 @@ test('the cards of the pages that are gone wait out of sight; the old award card
   for (const id of ['identity', 'signals', 'morale', 'league-wire', 'award-mvp', 'award-dpoy', 'award-roty', 'executives']) assert.ok(pages.PAGE_CARD_IDS.has(id), id);
 });
 
-test('the playoffs: the bracket is Home\'s first tab and the playoff tables the next, only while they are on', () => {
+test('the playoffs: one Home tab, the bracket with the playoff tables under it, a page that scrolls, only while they are on', () => {
   const {pages} = load();
   const layoutOf = (id) => pages.PAGES.find((page) => page.id === id).layout({available: () => true});
-  for (const [id, cards] of [['playoff-stats', ['phase-playoffs-leaders', 'phase-playoffs-injuries']], ['home-playoffs', ['phase-playoffs-bracket']]]) {
-    const page = pages.PAGES.find((item) => item.id === id);
-    assert.equal(page.group, 'home', id);
-    assert.equal(typeof page.when, 'function', `${id} is listed only in the playoffs`);
-    assert.ok(layoutOf(id).full, `${id} is laid out at real sizes`);
-    assert.deepEqual(Array.from(cardsOf(layoutOf(id)), (node) => node.id), cards);
-  }
-  assert.equal(cardsOf(layoutOf('home-playoffs'))[0].natural, 'fit', 'the bracket is enlarged as one picture');
+  assert.equal(pages.PAGES.find((item) => item.id === 'playoff-stats'), undefined, 'no separate Playoff Stats tab');
+  const page = pages.PAGES.find((item) => item.id === 'home-playoffs');
+  assert.equal(page.group, 'home');
+  assert.equal(typeof page.when, 'function', 'listed only in the playoffs');
+  const layout = layoutOf('home-playoffs');
+  assert.ok(layout.full, 'laid out at real sizes');
+  assert.ok(layout.full.tall > 900, 'taller than the screen, so it scrolls');
+  assert.deepEqual(Array.from(cardsOf(layout), (node) => node.id), ['phase-playoffs-bracket', 'phase-playoffs-leaders', 'phase-playoffs-injuries']);
+  assert.equal(cardsOf(layout)[0].natural, 'fit', 'the bracket is enlarged as one picture');
 });
 
 test('the Offseason Checklist is a full-size step screen', () => {

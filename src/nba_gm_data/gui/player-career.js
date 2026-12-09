@@ -136,6 +136,7 @@
       if (thread.kind !== "player" || thread.id !== id) continue;
       for (const step of thread.steps) items.push({tone: thread.closed ? "" : "is-live", when: step.date ? date(step.date) : "Now", text: step.text});
     }
+    if (detail.reputation && !detail.is_prospect) items.push({tone: "", when: "History", text: detail.reputation});
     const paid = (detail.salary_seasons || []).filter((row) => row.salary_millions != null && Number.isFinite(Number(row.salary_millions)));
     // Option years are a choice still, not signed seasons (user, 2026-12-06): the last signed season is the one that
     // counts, and each option says whose choice it is.
@@ -258,5 +259,5 @@
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
 
-  if (typeof window !== "undefined") window.PlayerCareer = Object.freeze({page, careerRows, careerTable, watch, outlookChart, view});
+  if (typeof window !== "undefined") window.PlayerCareer = Object.freeze({page, careerRows, careerTable, careerBlock, watch, outlookChart, view});
 })();

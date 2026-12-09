@@ -215,3 +215,36 @@ test('season slideshows open from Settings > Help, one button for each kind in e
   assert.match(modals, /data-settings-slideshows>Slideshows/);
   assert.match(app, /window\.SeasonSlideshow\.close\(\);   \/\/ opened from the sidebar over another slideshow/);
 });
+
+test('the Champion slide: logo beside the trophy, a row per series with clickable game cells, the MVP trophy and game line', () => {
+  const art = {trophy: (kind) => `<svg class="tr-art tr-${kind.toLowerCase()}"></svg>`};
+  const {window} = (() => {
+    const w = {matchMedia: () => ({matches: false}), addEventListener() {}, dispatchEvent() {}};
+    const document = {readyState: 'complete', getElementById: () => null, addEventListener() {}, body: {classList: {add() {}, remove() {}}}};
+    const context = vm.createContext({window: w, document, requestAnimationFrame: (fn) => fn(), CustomEvent: class {}, TrophyArt: art, teamLogoSrc: (a) => `/logos/${a}.png`});
+    vm.runInContext(source, context);
+    return {window: w};
+  })();
+  const game = (id, won, score, opp) => ({game_id: id, won, score, opp_score: opp});
+  const html = window.SeasonSlideshow.RENDER.champion({
+    champion: {...team('DET'), conference: 'East'}, champion_seed: 3, runner_up: team('OKC'), series_result: '4-2', regular_season_record: '57-25',
+    path: [
+      {round: 'first_round', opponent: team('ATL'), opponent_seed: 6, result: '4-1', games: [game('g1', true, 113, 90), game('g2', true, 119, 108), game('g3', false, 117, 118), game('g4', true, 104, 99), game('g5', true, 110, 89)]},
+      {round: 'finals', opponent: team('OKC'), opponent_seed: 1, result: '4-2', games: [1, 2, 3, 4, 5, 6].map((n) => game(`f${n}`, n !== 4, 100 + n, 98))},
+    ],
+    finals_mvp: {...player('Hero'), team_abbrev: 'DET', finals_line: {pts: 20, reb: 5, ast: 3, gp: 6},
+      finals_games: [1, 2, 3, 4, 5, 6].map((n) => ({game_id: `f${n}`, pts: n === 2 ? 31 : 18, reb: 5, ast: 3}))},
+  });
+  assert.match(html, /ss-champion-head[^]*ss-logo-xl[^]*tr-title/, 'the team mark sits beside the championship trophy');
+  assert.match(html, /East No\. 3 seed/);
+  assert.match(html, /No\. 6 seed/);
+  assert.equal((html.match(/<tbody>/g) || []).length, 2);
+  assert.equal((html.match(/data-ss-box="g\d"/g) || []).length, 5, 'a first-round game each, as a button');
+  assert.equal((html.match(/class="ss-game-btn (is-win|is-loss)"/g) || []).length, 11);
+  assert.match(html, /data-ss-box="f1" data-ss-box-ids="f1\|f2\|f3\|f4\|f5\|f6" data-ss-box-index="0"/);
+  assert.match(html, /<i>L<\/i> 117-118/);
+  assert.match(html, /Game 6<\/th>/);
+  assert.match(html, /ss-mvp-hero"><svg class="tr-art tr-fmvp"/, 'the Finals MVP trophy beside his headshot');
+  assert.equal((html.match(/<td class="is-best">/g) || []).length, 3, 'his best Finals game is highlighted in every line');
+  assert.match(css, /\.ss-champion-head/);
+});

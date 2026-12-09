@@ -20,6 +20,7 @@ from nba_gm_data.save import (
     update_playoff_player_stats,
 )
 from nba_gm_data.season_slides import (
+    recap_champion_slide,
     available_slideshows,
     build_preseason_outlook,
     coaching_changes,
@@ -96,6 +97,27 @@ class AwardRuleTests(unittest.TestCase):
         self.assertEqual(award["player_id"], "hero")
         self.assertEqual(award["finals_line"]["gp"], 6)
         self.assertEqual(save["finals_mvp"]["source"], "nba_finals_game_score")
+
+
+class ChampionSlideTests(unittest.TestCase):
+    def test_each_series_carries_its_games_scores_and_seeds(self):
+        teams = [{"id": f"team_{c}", "abbrev": c.upper(), "name": c.upper(), "conference": "East"} for c in ("a", "b", "c", "d", "e", "f", "g", "h")]
+        records = {f"team_{c}": {"wins": 60 - 5 * i, "losses": 22 + 5 * i} for i, c in enumerate("abcdefgh")}
+        results = [{"game_id": f"g{n}", "home_team_id": "team_c" if n % 2 else "team_h", "away_team_id": "team_h" if n % 2 else "team_c",
+                    "home_score": 100 + n if n % 2 else 90, "away_score": 90 if n % 2 else 100 + n, "player_lines": []} for n in range(1, 5)]
+        state = {"champion_team_id": "team_c", "play_in": {"East": {"seed_8_team_id": "team_h"}}, "games": [{"externalGameId": f"g{n}", "gameDate": f"2027-04-{20 + n}"} for n in range(1, 5)],
+                 "series": [{"round": "first_round", "team_ids": ["team_c", "team_h"], "wins": {"team_c": 4, "team_h": 0}, "game_ids": [f"g{n}" for n in range(1, 5)]}]}
+        ctx = {"active": {"teams": teams}, "teams": {t["id"]: t for t in teams}, "season": "2026-27", "user": "team_x", "save_path": None,
+               "save": {"playoff_state": state, "team_records": records, "game_results": results}}
+        slide = recap_champion_slide(ctx)
+        self.assertEqual(slide["champion_seed"], 3)
+        step = slide["path"][0]
+        self.assertEqual(step["opponent_seed"], 8)  # a play-in winner takes seed 7 or 8
+        self.assertEqual([g["game_id"] for g in step["games"]], ["g1", "g2", "g3", "g4"])
+        self.assertTrue(all(g["won"] for g in step["games"]))
+        self.assertEqual((step["games"][0]["score"], step["games"][0]["opp_score"], step["games"][0]["home"]), (101, 90, True))
+        self.assertEqual((step["games"][1]["score"], step["games"][1]["opp_score"], step["games"][1]["home"]), (102, 90, False))
+        self.assertIsNone(slide["finals_mvp"])
 
 
 class LeagueAwardTests(unittest.TestCase):

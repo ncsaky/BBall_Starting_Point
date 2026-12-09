@@ -31,3 +31,15 @@
 .pt-mate { margin-left: auto; display: grid; justify-items: center; gap: 2px; color: var(--gm-ink-2); font-size: var(--gm-size-small); }
 .pt-face.is-small { width: 36px; height: 36px; }
 .pt-trades { display: flex; flex-wrap: wrap; gap: var(--gm-space-2); }
+/* What your answer did (UI notes Dec 9, night): who, then each morale number that moved, before → after and the change. */
+.pt-effect { display: grid; gap: var(--gm-space-2); padding-top: var(--gm-space-2); border-top: 1px solid var(--gm-line); }
+.pt-effect h4 { margin: 0; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); }
+.pt-effect p { margin: 0; color: var(--gm-ink-2); font-size: var(--gm-size-small); }
+.pt-effect-who { display: grid; grid-template-columns: 140px minmax(0, 1fr); align-items: baseline; gap: var(--gm-space-2); }
+.pt-effect-who > b { color: var(--gm-ink); font-weight: var(--gm-weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pt-effect-who ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.pt-effect-who li { display: grid; grid-template-columns: minmax(0, 1fr) 72px 44px; align-items: baseline; gap: var(--gm-space-2); color: var(--gm-ink); font-size: var(--gm-size-small); }
+.pt-effect-who li b { font-weight: var(--gm-weight-semibold); text-align: right; font-variant-numeric: tabular-nums; }
+.pt-effect-who li em { font-style: normal; font-weight: var(--gm-weight-bold); text-align: right; font-variant-numeric: tabular-nums; }
+.pt-effect-who li em.is-up { color: var(--gm-good); }
+.pt-effect-who li em.is-down { color: var(--gm-bad); }

@@ -38,6 +38,17 @@ def run_view(**kwargs):
 
 
 class PlayoffStatsViewTests(unittest.TestCase):
+    def test_players_on_playoff_teams_are_listed_with_zero_lines_before_their_first_game(self):
+        canonical = {**CANONICAL, "teams": [{"id": "t3", "abbrev": "CCC"}]}
+        extra = [{"id": "p3", "name": "Charlie Three", "team_id": "t3"}, {"id": "p1", "name": "Alpha One", "team_id": "t1"}]
+        with mock.patch.object(sv, "load_save", return_value=SAVE), \
+                mock.patch.object(sv, "ensure_league_save_defaults", side_effect=lambda save, c: save):
+            view = sv.playoff_leaders(canonical, "unused.json", limit=50, include_players=extra)
+        self.assertEqual([row["player_id"] for row in view["leaders"]], ["p1", "p2", "p3"])
+        zero = view["leaders"][2]
+        self.assertEqual((zero["games"], zero["points_per_game"], zero["team_abbrev"]), (0, 0.0, "CCC"))
+        self.assertIsNone(zero["fg_pct"])
+
     def test_rows_carry_full_playoff_line_with_playoff_game_denominators(self):
         view = run_view(stat="points", limit=50)
         self.assertEqual([row["player_id"] for row in view["leaders"]], ["p1", "p2"])

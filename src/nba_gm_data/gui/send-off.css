@@ -2,9 +2,10 @@
    (tokens.css): white text, soft second ink, faint tiles, gold (--gm-warn) only for titles. Shared by the season
    slideshow and the record book. */
 
-.so-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "hero numbers" "won won" "arc arc" "best best";
-  grid-template-rows: auto auto minmax(150px, 1fr) auto; height: 100%; box-sizing: border-box;
+.so-card { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-areas: "hero numbers" "career career";
+  grid-template-rows: auto minmax(0, 1fr); height: 100%; box-sizing: border-box;
   gap: var(--gm-space-4) var(--gm-space-6); color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.25 var(--gm-font); font-variant-numeric: tabular-nums; }
+.so-card.has-case { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-areas: "hero numbers" "career case"; }
 .so-card h4 { margin: 0 0 var(--gm-space-2); padding-bottom: var(--gm-space-1); border-bottom: 1.5px solid var(--gm-line-strong);
   color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); letter-spacing: .06em; text-transform: uppercase; }
 
@@ -13,6 +14,7 @@
 .so-hero-text { display: flex; flex-direction: column; gap: var(--gm-space-3); min-width: 0; padding-bottom: var(--gm-space-2); }
 .so-span { margin: 0; display: flex; align-items: baseline; gap: var(--gm-space-3); font: var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); color: var(--gm-ink); }
 .so-span span { font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); color: var(--gm-ink-2); }
+.so-span .so-age { color: var(--gm-ink); font-weight: var(--gm-weight-bold); }
 .so-face { display: inline-flex; align-items: flex-end; justify-content: center; overflow: hidden; flex: none; }
 .so-face img { width: 100%; height: 100%; object-fit: contain; object-position: center bottom; display: block; filter: saturate(.55) contrast(1.05); }
 .so-face-xl { width: 196px; height: 150px; border-bottom: 1.5px solid var(--gm-line-strong); }
@@ -25,7 +27,6 @@
 .so-teams li > span { display: flex; align-items: baseline; gap: 5px; }
 .so-teams b { font-weight: var(--gm-weight-bold); }
 .so-teams small { color: var(--gm-ink-2); font-size: var(--gm-size-small); font-weight: var(--gm-weight-semibold); }
-.so-teams small::after { content: " yrs"; }
 
 /* Career totals and per game: big numbers, small labels. */
 .so-numbers { grid-area: numbers; display: grid; grid-template-columns: 4fr 3fr; gap: var(--gm-space-4); align-self: end; }
@@ -35,31 +36,10 @@
 .so-tiles b { font: var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); color: var(--gm-ink); white-space: nowrap; }
 .so-tiles span, .so-honours span { color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1.15 var(--gm-font); text-align: center; }
 
-/* What he won: titles in gold (set inline on the number: the clear-glass sheet resets text colour otherwise), then
-   awards. */
-.so-won { grid-area: won; }
 .so-honours { grid-auto-columns: minmax(0, 1fr); }
 .so-honours b { font: var(--gm-weight-bold) var(--gm-size-lead)/1 var(--gm-font); color: var(--gm-ink); }
 .so-honours li.is-title { border-color: color-mix(in srgb, var(--gm-warn) 55%, transparent); background: color-mix(in srgb, var(--gm-warn) 12%, transparent); }
 .so-honours li.is-title b, .so-plaque .so-honours li.is-title b { color: var(--gm-warn) !important; }
-
-/* Season by season. */
-.so-arc-wrap { grid-area: arc; display: flex; flex-direction: column; min-height: 0; }
-.so-arc-box { flex: 1 1 auto; min-height: 120px; display: flex; flex-direction: column; }
-.so-arc { display: block; width: 100%; flex: 1 1 auto; min-height: 96px; overflow: visible; }
-.so-arc-years { display: flex; justify-content: space-between; padding-top: 4px; color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); }
-.so-arc-base { stroke: var(--gm-line-strong); stroke-width: 1; }
-.so-arc-bar { fill: color-mix(in srgb, var(--gm-accent) 46%, transparent); }
-.so-arc-bar.is-best { fill: var(--gm-accent); }
-.so-arc-title { fill: var(--gm-warn); }
-.so-arc g:hover .so-arc-bar { fill: var(--gm-ink); }
-
-/* The best season: one table row. */
-.so-best { grid-area: best; width: 100%; border-collapse: collapse; table-layout: fixed; }
-.so-best th { height: 26px; padding: 0 4px; text-align: center; border-bottom: 1.5px solid var(--gm-line-strong); color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); }
-.so-best td { height: 34px; padding: 0 4px; text-align: center; }
-.so-best :is(th, td).is-name { text-align: left; }
-.so-best th:nth-child(1) { width: 110px; } .so-best th:nth-child(2) { width: 84px; } .so-best th:is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) { width: 56px; }
 .so-team { display: inline-flex; align-items: center; gap: 5px; }
 
 /* A Hall of Fame plaque. */
@@ -81,3 +61,49 @@ button.so-plaque:hover { background: var(--gm-glass-tile-hover); }
 .so-plaque.is-tall .so-plaque-teams .so-logo { width: 28px; height: 28px; }
 .so-plaque.is-tall .so-honours, .so-plaque.is-tall .so-tiles { width: 100%; }
 .so-plaque.is-tall .so-honours b { font-size: var(--gm-size-lead); }
+
+/* The career table: the player card's own (player-career.js), drawn here with the same look. */
+.so-career { grid-area: career; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.so-card:not(.has-case) .so-career { grid-column: 1 / -1; }
+.so-card .pp-career { min-width: 0; min-height: 0; display: flex; flex-direction: column; flex: 1 1 0; }
+.so-card .pp-career > header { flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: var(--gm-space-2) var(--gm-space-3); margin-bottom: var(--gm-space-2); padding-bottom: var(--gm-space-1); border-bottom: 1.5px solid var(--gm-line-strong); }
+.so-card .pp-career > header > h4 { margin: 0 auto 0 0; padding: 0; border: 0; white-space: nowrap; }
+.so-card .pp-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--gm-radius-pill); background: var(--gm-glass-tile); }
+.so-card .pp-tabs > button { height: 26px; min-height: 0; margin: 0; padding: 0 var(--gm-space-3); border-radius: var(--gm-radius-pill); background: transparent; border: 1px solid transparent; box-shadow: none; color: var(--gm-ink-2); cursor: pointer; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); }
+.so-card .pp-tabs > button:hover { color: var(--gm-ink); }
+.so-card .pp-tabs > button[aria-selected="true"] { background: var(--gm-glass-button); border-color: var(--gm-line-strong); color: var(--gm-ink); font-weight: var(--gm-weight-bold); }
+.so-card .pp-career-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--gm-line-strong) transparent; }
+.so-card .pp-career-table { width: 100%; border-collapse: collapse; border-spacing: 0; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font); font-variant-numeric: tabular-nums; }
+.so-card .pp-career-table thead th { position: sticky; top: 0; z-index: 1; padding: 0 var(--gm-space-1) var(--gm-space-1); text-align: right; white-space: nowrap; background: rgba(13, 22, 34, .92); border: 0; border-bottom: 1.5px solid var(--gm-line-strong); color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); }
+.so-card .pp-career-table .pp-career-sort { height: auto; min-height: 0; padding: 0; background: transparent; border: 0; box-shadow: none; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+.so-card .pp-career-table .sort-tri { margin-left: 3px; font-size: 8px; }
+.so-card .pp-career-table thead th:nth-child(-n+2), .so-card .pp-career-table tbody th, .so-card .pp-career-table td.pp-team, .so-card .pp-career-table td.pp-none { text-align: left; }
+.so-card .pp-career-table tbody th, .so-card .pp-career-table tbody td { height: 28px; padding: 0 var(--gm-space-1); text-align: right; white-space: nowrap; background: transparent; border: 0; border-bottom: 1px solid var(--gm-line-row); color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font); }
+.so-card .pp-career-table tbody tr:nth-child(even) > * { background: color-mix(in srgb, var(--gm-glass-tile) 55%, transparent); }
+.so-card .pp-career-table tbody th { font-weight: var(--gm-weight-semibold); }
+.so-card .pp-career-table td.pp-team > img { width: 18px; height: 18px; object-fit: contain; vertical-align: -4px; margin-right: var(--gm-space-2); }
+.so-card .pp-career-table td.pp-team > img:has(+ img) { margin-right: 4px; }
+.so-card .pp-career-table td.is-lead { font-weight: var(--gm-weight-bold); }
+.so-card .pp-career-table tr.is-career > * { border-top: 1.5px solid var(--gm-line-strong); border-bottom: 0; font-weight: var(--gm-weight-bold); }
+.so-card .pp-career-table tbody tr:hover > * { background: var(--gm-glass-tile-hover); }
+.so-card .pp-career-table td.pp-none { color: var(--gm-ink-2); }
+
+/* The trophy case: a dark cabinet, one shelf per kind of honour, trophies piled on it. */
+.so-case { grid-area: case; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.so-shelves { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--gm-line-strong) transparent; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: var(--gm-space-4) var(--gm-space-4);
+  padding: var(--gm-space-3) var(--gm-space-3) var(--gm-space-2); background: rgba(6, 11, 18, .5); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-tile); box-shadow: inset 0 0 28px rgba(0, 0, 0, .45); }
+.so-shelf { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+.so-shelf.is-title { grid-column: 1 / -1; }
+.so-pile { display: flex; flex-direction: column; align-items: center; }
+.so-pile-row { display: flex; justify-content: center; }
+.so-pile-row + .so-pile-row { margin-top: calc(var(--tr-w) * -.42); }
+.so-trophy { display: block; width: var(--tr-w); margin: 0 calc(var(--tr-w) * -.08); transform: rotate(var(--tilt, 0deg)); transform-origin: 50% 100%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .5)); }
+.so-trophy .tr-art { display: block; width: 100%; height: auto; }
+.so-board { height: 6px; margin-top: -2px; border-radius: 2px; background: linear-gradient(#6f7f92, #3b4757); box-shadow: 0 3px 5px rgba(0, 0, 0, .5); position: relative; }
+.so-shelf-label { margin: 5px 0 0; text-align: center; color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1.2 var(--gm-font); }
+.so-shelf-label b { color: var(--gm-ink); font-weight: var(--gm-weight-bold); font-size: var(--gm-size-row); }
+.so-shelf.is-title .so-shelf-label b { color: var(--gm-warn); }
+
+/* The clear-glass sheet blanks the background of every div inside a slide; the cabinet and its shelves keep theirs. */
+html[data-glass="clear"] body.unified-terminal-ui .season-slideshow .so-shelves { background: rgba(6, 11, 18, .55) !important; border: 1px solid var(--gm-line) !important; box-shadow: inset 0 0 28px rgba(0, 0, 0, .45) !important; }
+html[data-glass="clear"] body.unified-terminal-ui .season-slideshow .so-board { background: linear-gradient(#8091a5, #46556a) !important; box-shadow: 0 3px 5px rgba(0, 0, 0, .5) !important; }

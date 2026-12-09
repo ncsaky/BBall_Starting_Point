@@ -82,6 +82,19 @@ class PlayerTalkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.answer("promise_start")
 
+    def test_an_answer_reports_what_it_did_to_morale(self):
+        # UI notes Dec 9: show the effect of a reply on morale.
+        room = self.answer("earn_it")
+        mine = room["effect"]["players"][0]
+        self.assertEqual(mine["id"], "a")
+        self.assertEqual([(c["label"], c["before"], c["after"]) for c in mine["changes"]], [("Happy with his role", 40.0, 38.0)])
+
+    def test_an_answer_that_moves_nothing_says_so(self):
+        self.save["player_season_stats"]["a"]["minutes"] = 560.0
+        room = self.answer("earn_it")
+        self.assertEqual(room["effect"]["players"], [])
+        self.assertEqual(room["effect"]["teams"], [])
+
     def test_an_unfair_complaint_costs_nothing_to_turn_down(self):
         self.save["player_season_stats"]["a"]["minutes"] = 560.0      # 28 a game against 30 earned
         self.assertFalse(self.room()["fair"]["fair"])

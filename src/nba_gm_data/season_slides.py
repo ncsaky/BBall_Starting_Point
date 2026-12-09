@@ -135,14 +135,38 @@ def farewell_seasons(save: dict[str, Any]) -> list[str]:
     return sorted({str(row.get("left")) for row in retirees if row.get("send_off") and row.get("left")}, reverse=True)
 
 
-def build_farewells(save: dict[str, Any], season: str) -> dict[str, Any] | None:
-    """One slide for each great who retired in the summer after ``season``, best careers first."""
+def retiree_career_seasons(canonical: dict[str, Any] | None, save: dict[str, Any], save_path: str | Path | None, player_id: str) -> list[dict[str, Any]]:
+    """His season-by-season lines in the player card's own shape (career_stats.player_career_seasons), so the farewell
+    can show the same career table. Empty when his record is gone."""
+    if canonical is None:
+        return []
+    from .career_stats import player_career_seasons, season_summary
+    from .save import canonical_with_save, player_past_or_present
+    try:
+        active = canonical_with_save(canonical, save)
+        player = player_past_or_present(active, player_id)
+        if not player:
+            return []
+        label = str((save.get("meta") or {}).get("season") or "")
+        counts = [int(r.get("wins") or 0) + int(r.get("losses") or 0) for r in (save.get("team_records") or {}).values()]
+        current = season_summary((save.get("player_season_stats") or {}).get(player_id, {}), label, max(counts, default=None))
+        return [row for row in player_career_seasons(player, save, current, save_path) if int(row.get("games") or 0) > 0 or (row.get("playoffs") or {}).get("games")]
+    except Exception as exc:  # a missing career file leaves the card without the table
+        LOG.warning("farewell career table unavailable: %s", exc)
+        return []
+
+
+def build_farewells(save: dict[str, Any], season: str, canonical: dict[str, Any] | None = None,
+                    save_path: str | Path | None = None) -> dict[str, Any] | None:
+    """One slide for each great who retired in the summer after ``season``, best careers first. With the league
+    (``canonical``) each also carries his season-by-season lines for the career table."""
     from .hall_of_fame import season_send_offs
     cards = season_send_offs(save, season)
     if not cards:
         return None
     return {"kind": "farewell", "season": season, "title": f"{season} Farewells",
-            "slides": [{"key": "send_off", "title": card["name"], **card} for card in cards]}
+            "slides": [{"key": "send_off", "title": card["name"], **card,
+                        "career_seasons": retiree_career_seasons(canonical, save, save_path, card["player_id"])} for card in cards]}
 
 
 def mark_seen(save: dict[str, Any], kind: str, season: str) -> None:
@@ -297,6 +321,41 @@ def recap_hall_of_fame_slide(ctx: dict[str, Any]) -> dict[str, Any] | None:
     return {"key": "hall_of_fame", "title": f"Hall of Fame class of {year}", "members": members}
 
 
+def playoff_seeds(ctx: dict[str, Any]) -> dict[str, int]:
+    """Each playoff team's conference seed: regular-season record order, with 7 and 8 to the play-in winners."""
+    save, teams = ctx["save"], ctx["teams"]
+    rows = _record_rows(ctx["active"], save.get("team_records") or {})
+    seeds: dict[str, int] = {}
+    for conference in ("East", "West"):
+        ranked = _rank_by_record([row for row in rows if row["conference"] == conference], teams)
+        for index, row in enumerate(ranked[:6]):
+            seeds[row["team_id"]] = index + 1
+    for block in ((save.get("playoff_state") or {}).get("play_in") or {}).values():
+        for seed_no in (7, 8):
+            if block.get(f"seed_{seed_no}_team_id"):
+                seeds[block[f"seed_{seed_no}_team_id"]] = seed_no
+    return seeds
+
+
+def champion_game_rows(ctx: dict[str, Any], game_ids: list[str]) -> dict[str, dict[str, Any]]:
+    """Full results (scores, player lines) of the champion's playoff games, from the save or its history file."""
+    from .history_store import load_history_records
+    save, save_path = ctx["save"], ctx["save_path"]
+    wanted = set(game_ids)
+    found = {str(row.get("game_id")): row for row in list(save.get("game_results") or []) + list(((save.get("_history_to_archive") or {}).get("game_results")) or [])
+             if isinstance(row, dict) and str(row.get("game_id")) in wanted}
+    if save_path is not None and save.get("history_store"):
+        for game_id in wanted - set(found):
+            try:
+                row = next(iter(load_history_records(save_path, save, "game_results", game_id=game_id, limit=1)), None)
+            except Exception as exc:  # a missing history file leaves the series results without game cells
+                LOG.warning("champion game row unavailable: %s", exc)
+                row = None
+            if row:
+                found[game_id] = row
+    return found
+
+
 def recap_champion_slide(ctx: dict[str, Any]) -> dict[str, Any]:
     save, teams = ctx["save"], ctx["teams"]
     state = save.get("playoff_state") or {}
@@ -304,22 +363,43 @@ def recap_champion_slide(ctx: dict[str, Any]) -> dict[str, Any]:
     finals = next((row for row in state.get("series") or [] if row.get("round") == "finals"), {})
     opponent = next((team for team in finals.get("team_ids") or [] if team != champion), None)
     wins = finals.get("wins") or {}
-    path = []
-    for series in sorted((row for row in state.get("series") or [] if champion in (row.get("team_ids") or [])),
-                         key=lambda row: ROUND_RANK.get(row.get("round"), 0)):
-        other = next((team for team in series.get("team_ids") or [] if team != champion), None)
-        path.append({"round": series.get("round"), "opponent": _team_ref(teams, other),
-                     "result": f"{int(wins_of(series, champion))}-{int(wins_of(series, other))}"})
+    seeds = playoff_seeds(ctx)
+    played = {str(game.get("externalGameId")): str(game.get("gameDate") or "") for game in state.get("games") or []}
+    series_list = sorted((row for row in state.get("series") or [] if champion in (row.get("team_ids") or [])),
+                         key=lambda row: ROUND_RANK.get(row.get("round"), 0))
+    results = champion_game_rows(ctx, [str(gid) for row in series_list for gid in row.get("game_ids") or []])
     mvp = save.get("finals_mvp") or {}
+    path = []
+    finals_games: list[dict[str, Any]] = []
+    for series in series_list:
+        other = next((team for team in series.get("team_ids") or [] if team != champion), None)
+        games = []
+        for game_id in sorted({str(gid) for gid in series.get("game_ids") or []}, key=lambda gid: (played.get(gid, ""), gid)):
+            result = results.get(game_id)
+            if not result:
+                continue
+            home = result.get("home_team_id") == champion
+            ours, theirs = (result.get("home_score"), result.get("away_score")) if home else (result.get("away_score"), result.get("home_score"))
+            games.append({"game_id": game_id, "date": played.get(game_id), "home": home, "score": int(ours or 0), "opp_score": int(theirs or 0),
+                          "won": int(ours or 0) > int(theirs or 0)})
+            if series.get("round") == "finals" and mvp.get("player_id"):
+                line = next((row for row in result.get("player_lines") or [] if row.get("player_id") == mvp["player_id"]), None)
+                if line:
+                    finals_games.append({"game_id": game_id, "pts": int(line.get("points") or 0), "reb": int(line.get("rebounds") or 0),
+                                         "ast": int(line.get("assists") or 0), "stl": int(line.get("steals") or 0),
+                                         "blk": int(line.get("blocks") or 0), "min": round(float(line.get("minutes") or 0)), "won": games[-1]["won"]})
+        path.append({"round": series.get("round"), "opponent": _team_ref(teams, other), "opponent_seed": seeds.get(other),
+                     "result": f"{int(wins_of(series, champion))}-{int(wins_of(series, other))}", "games": games})
     record = (save.get("team_records") or {}).get(champion) or {}
     return {
         "key": "champion", "title": "Champion", "kicker": f"{ctx['season']} NBA Finals",
         "champion": _team_ref(teams, champion), "runner_up": _team_ref(teams, opponent),
+        "champion_seed": seeds.get(champion),
         "series_result": f"{int(wins.get(champion) or 0)}-{int(wins.get(opponent) or 0)}",
         "regular_season_record": f"{int(record.get('wins') or 0)}-{int(record.get('losses') or 0)}",
         "path": path,
         "finals_mvp": ({**_player_ref(ctx["active"], mvp["player_id"], mvp.get("player_name")),
-                        "team_abbrev": mvp.get("team_abbrev"), "finals_line": mvp.get("finals_line"),
+                        "team_abbrev": mvp.get("team_abbrev"), "finals_line": mvp.get("finals_line"), "finals_games": finals_games,
                         "why": "Highest total Game Score for the champion across the Finals."} if mvp.get("player_id") else None),
         "user_won": champion == ctx["user"],
     }

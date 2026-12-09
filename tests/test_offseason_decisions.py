@@ -216,5 +216,27 @@ class Restricted(unittest.TestCase):
         bench = player("b", draft_year=2023, minutes=8)
         self.assertFalse(od.ai_tender_choice(bench, {"amount": 5e6}, 6e6, prior_minutes=200, injured=True)[0])
 
+class RowReadouts(unittest.TestCase):
+    def test_rows_carry_the_lines_the_show_for_each_player_boxes_read(self):
+        active = {"players": [{"id": "p1", "name": "P1", "headshot_url": "h.png", "primary_off_role": "spacer",
+                               "primary_def_role": "wing_stopper", "minutes_projection": 24.0, "age": 25}]}
+        save = {"player_season_stats": {"p1": {"games": 10, "points": 150, "rebounds": 50, "assists": 30}}}
+        shown = {"overall": 74.2, "offense": 71.0, "defense": 69.5, "shooting": 80}
+        with patch("nba_gm_data.save.player_display_attribute_summary", return_value=shown), \
+                patch("nba_gm_data.save.player_salary_table", return_value={"2027-28": 5.0}), \
+                patch("nba_gm_data.save.player_option_table", return_value={"2027-28": "team_option"}):
+            rows = od._with_faces([{"player_id": "p1"}, {"player_id": "ghost"}], active, save)
+            bare = od._with_faces([{"player_id": "p1"}], active)
+        self.assertEqual(rows[0]["overall"], 74.2)
+        asset = rows[0]["asset"]
+        self.assertEqual(asset["ratings"], {"overall": 74.2, "offense": 71.0, "defense": 69.5})
+        self.assertEqual((asset["primary_off_role"], asset["primary_def_role"]), ("spacer", "wing_stopper"))
+        self.assertEqual(asset["salary_by_year"], {"2027-28": 5.0})
+        self.assertEqual(asset["option_by_year"], {"2027-28": "team_option"})
+        self.assertEqual((asset["games"], asset["points_per_game"], asset["rebounds_per_game"], asset["assists_per_game"]), (10, 15.0, 5.0, 3.0))
+        self.assertNotIn("asset", rows[1])
+        self.assertNotIn("asset", bare[0])
+
+
 if __name__ == "__main__":
     unittest.main()

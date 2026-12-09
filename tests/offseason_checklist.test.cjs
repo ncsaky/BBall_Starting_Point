@@ -31,13 +31,20 @@ function context() {
     playerHeadshotMarkup: (row) => (row.headshot_url ? `<span class="player-headshot-frame"><img src="${row.headshot_url}"></span>` : ''),
     compactRatingBar: (value) => `<span class="player-rating-bar">${value}</span>`,
     teamLogoSrc: (abbrev) => (abbrev ? `/${abbrev}.png` : ''),
+    // The offers pop-up's pieces the page's tick boxes borrow (app-trade-tiles.js): the line builder reads state.offerViews.
+    OFFER_VIEWS: [['minutes', 'Minutes'], ['ratings', 'Ratings'], ['roles', 'Roles'], ['contracts', 'Contracts'], ['stats', 'Stats'], ['outlook', 'Outlook']],
+    offerReadoutLines: (asset) => (ctx.state.offerViews || []).map((id) => `<span class="tr-ro-line" data-offer-show="${id}">${id}:${asset.id}</span>`).join(''),
+    offerOutlookCell: () => '…',
+    userTeam: () => 'WAS',
+    summaryContractChart: (rows, seasons) => `<chart ${seasons.join(',')} ${rows.length}>`,
   };
   vm.createContext(ctx);
   const names = ['shortDate', 'offseasonStopTimeline', 'offseasonItemStatus', 'offseasonItemMoney', 'offseasonItemActions',
     'offseasonChecklistTable', 'signingDayRecap', 'offseasonChecklistPanel', 'offerSheetStillOpen', 'offerSheetStatusWords',
     'offerSheetDecisionMarkup', 'shortSeasonLabel', 'optionDecisionWords', 'optionDecisionWho', 'optionDecisionsMarkup', 'offseasonPlayerCell', 'statusMarkMarkup', 'contractLabel', 'offseasonCurrentDeal',
+    'checklistViewsBar', 'checklistMoraleLine', 'checklistReadoutLines', 'checklistReadoutRow', 'settleChecklistOutlook', 'offseasonPayrollMarkup',
     'offseasonRosterRow', 'optionTermsText', 'contractOptionFor', 'contractOptionMeaning', 'contractSpan', 'contractSpanMarkup'];
-  vm.runInContext(`${extract('OFFSEASON_STOPS', 'const')}\n${extract('OFFSEASON_ITEM_LABELS', 'const')}\n${extract('OPTION_ITEM_KINDS', 'const')}\n${extract('offseasonColumns', 'const')}\n${extract('STATUS_MARK_TONES', 'const')}\n${extract('CONTRACT_OPTION_KINDS', 'const')}\n${names.map((n) => extract(n)).join('\n')}
+  vm.runInContext(`${extract('OFFSEASON_STOPS', 'const')}\n${extract('OFFSEASON_ITEM_LABELS', 'const')}\n${extract('OPTION_ITEM_KINDS', 'const')}\n${extract('checklistViewList', 'const')}\n${extract('checklistShownViews', 'const')}\n${extract('offseasonColumns', 'const')}\n${extract('STATUS_MARK_TONES', 'const')}\n${extract('CONTRACT_OPTION_KINDS', 'const')}\n${names.map((n) => extract(n)).join('\n')}
 this.offseasonChecklistPanel = offseasonChecklistPanel; this.shortDate = shortDate;`, ctx);
   return ctx;
 }
@@ -184,4 +191,34 @@ test('your option shows the deal he is on now, and the two-way places sit under 
   assert.match(html, /Opening roster<small class="offseason-under">Two-way places 3 \/ 3<\/small>/);
   assert.equal((html.match(/data-offseason-cutdown/g) || []).length, 1);
   assert.doesNotMatch(html, /data-compare-open/);
+});
+
+// The page's "show for each player" boxes (user, 2026-12-09): one bar, a row under each player in every table, morale only for
+// your own, and the payroll chart beside the tables.
+test('the tick boxes fill a row under each player, morale is yours only, and the payroll chart sits beside the tables', () => {
+  const ctx = context();
+  ctx.state.home.save.season = '2026-27';
+  ctx.state.data.dashboard = {players: [{id: 'a'}]};
+  ctx.state.data.dashboardMorale = {players: [{player: {id: 'a'}, morale: {overall: 52}}]};
+  const asset = {ratings: {overall: 70}};
+  const withAsset = {...room, offseason_checklist: {...room.offseason_checklist,
+    items: room.offseason_checklist.items.map((item) => ({...item, asset})),
+    option_decisions: {season: '2027-28', yours: [{player_id: 'a', name: 'Dunn', kind: 'team_option', salary_millions: 5, status: 'pending', deadline: '2027-06-29', asset}],
+      league: [{player_id: 'z', name: 'Star', team_abbrev: 'DEN', kind: 'player_option', salary_millions: 60, status: 'exercised', decided_by: 'player', asset}]}}};
+  ctx.state.checklistViews = ['ratings', 'morale'];
+  const html = ctx.offseasonChecklistPanel(withAsset);
+  assert.match(html, /<button type="button" data-ck-view="morale" aria-pressed="true" class="active">Morale<\/button>/);
+  assert.match(html, /data-ck-view="stats" aria-pressed="false"/);
+  assert.ok(html.indexOf('data-ck-view="morale"') < html.indexOf('data-ck-view="outlook"'), 'Morale sits before Outlook, as on the depth chart');
+  assert.match(html, /<tr class="offseason-readout"><td colspan="8"><span class="ck-readout" data-ck-asset="a" data-ck-own="1">/);
+  assert.match(html, /data-ck-asset="z" data-ck-own="0"/);
+  assert.match(html, /data-ck-asset="a" data-ck-own="1">[^]*?data-offer-show="morale"[^]*?<b class="ck-morale is-warn"[^>]*>52<\/b><small>So-so<\/small>/);
+  const league = html.match(/<span class="ck-readout" data-ck-asset="z"[^]*?<\/span><\/td>/)[0];
+  assert.doesNotMatch(league, /morale/, 'other teams keep their players\' morale to themselves');
+  assert.match(html, /<aside class="set-roster-outlook offseason-payroll"><h4>WAS payroll, next four seasons<\/h4><div class="set-roster-chart"><chart 2027-28,2028-29,2029-30,2030-31 1>/);
+  // Nothing ticked: the rows stay, empty, so a tick can fill them in place.
+  ctx.state.checklistViews = [];
+  assert.match(ctx.offseasonChecklistPanel(withAsset), /data-ck-own="1"><\/span>/);
+  // A row without the server's facts draws no readout row.
+  assert.doesNotMatch(ctx.offseasonChecklistPanel(room), /offseason-readout/);
 });

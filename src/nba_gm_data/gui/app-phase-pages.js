@@ -592,6 +592,49 @@ function playoffDashboardWorkspace() {
     </div>`;
 }
 
+// The playoff tables move while days are simmed (user, 2026-12-09): the end-of-day event carries each player's playoff
+// line and the injury report's health lines (save.py emit_progress -> app_actions.playoff_progress_tables).
+function updatePlayoffTablesDuringSimulation(tables) {
+  if (!tables) return;
+  const leaders = state.data.playoffLeaders?.leaders;
+  if (leaders) {
+    const byId = new Map(leaders.map((row) => [String(row.player_id), row]));
+    for (const line of tables.stats || []) {
+      const row = byId.get(String(line.player_id));
+      if (row) Object.assign(row, line);
+    }
+  }
+  const report = state.data.playoffInjuries;
+  if (report?.roster) {
+    const alive = new Set(tables.teams_alive || report.teams_alive || []);
+    const rows = [];
+    for (const line of tables.health || []) {
+      const who = report.roster[line.player_id];
+      if (who && alive.has(who.team_id)) rows.push({ ...who, ...line });
+    }
+    rows.sort((a, b) => Number(b.overall || 0) - Number(a.overall || 0) || String(a.name || "").localeCompare(String(b.name || "")));
+    report.players = rows;
+    report.teams_alive = [...alive];
+    report.round = tables.round || report.round;
+  }
+  for (const panel of document.querySelectorAll("[data-playoff-stats]")) {
+    const scroll = panel.querySelector(".playoff-stats-scroll");
+    const top = scroll?.scrollTop || 0, left = scroll?.scrollLeft || 0;
+    panel.innerHTML = playoffStatsTable(leaders || [], state.playoffStatsSort);
+    const next = panel.querySelector(".playoff-stats-scroll");
+    if (next) { next.scrollTop = top; next.scrollLeft = left; }
+    wirePlayoffStatsTable(panel.parentElement || panel);
+  }
+  for (const panel of document.querySelectorAll("[data-playoff-injuries]")) {
+    const scroll = panel.querySelector(".playoff-stats-scroll");
+    const top = scroll?.scrollTop || 0;
+    panel.innerHTML = playoffInjuriesCard(report);
+    const next = panel.querySelector(".playoff-stats-scroll");
+    if (next) next.scrollTop = top;
+    wireDashboardPlayerCards(panel);
+  }
+}
+
 // Playoff Stats card: every player's playoff line (playoff games only), sortable by any column.
 const PLAYOFF_STATS_LIMIT = 500;
 const PLAYOFF_STATS_DEFAULT_SORT = { key: "points_per_game", direction: "desc" };

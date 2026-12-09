@@ -74,7 +74,10 @@ test('Outlook asks for each player once and shows the forecast when it arrives',
 
 test('the tile carries the box only inside the offers pop-up, and the server sends the facts it shows', () => {
   const tiles = read('app-trade-tiles.js');
-  assert.match(tiles, /state\.modal\?\.kind === "tradeOffers" \? offerReadout\(asset\) : ""/);
+  assert.match(tiles, /state\.modal\?\.kind === "tradeOffers" \|\| \(state\.modal\?\.kind === "tradeRoom" && state\.tradeTab !== "finder" && state\.tradeView === "deal"\) \? offerReadout\(asset\) : ""/,
+    'offers, and the Trade Room\'s deal page (UI notes Dec 9, night)');
+  const trades = fs.readFileSync(path.join(gui, 'app-trades.js'), 'utf8');
+  assert.match(trades, /view === "deal" && typeof offerViewsBar === "function" \? offerViewsBar\(\)/, 'the toggles sit in the deal page\'s steps row');
   assert.match(read('app-trades.js'), /return `<div class="trade-offers-list">\$\{offers\.length \? offerViewsBar\(\) : ""\}/);
   const py = fs.readFileSync(path.join(gui, '../app_actions.py'), 'utf8');
   for (const key of ['"primary_off_role": player.get("primary_off_role")', '"points_per_game": per_game_stat(save.get("player_season_stats", {}).get(asset_id, {}), "points")', '"minutes_projection": display_minutes_projection(player)'])

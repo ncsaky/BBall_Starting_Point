@@ -31,11 +31,29 @@
     let foot = "";
     if (room.status === "content") foot = `<p class="pt-quiet">${(room.promises || []).length ? "He'll wait and see." : "He's fine for now."}</p>`;
     else if (room.answered) foot = `<p class="pt-quiet">${(room.promises || []).length ? "He'll wait and see." : "He's heard you."}</p>`;
+    // What the reply did (UI notes Dec 9, night): each morale number that moved, before and after, shown right after
+    // answering. The server reports it with the answer (player_talks.answer_effect).
+    const effect = effectMarkup(room.effect);
     return `<div class="pt-room" data-pt-player="${esc(room.player_id)}">
       <header class="pt-head">${face}<div><b>${esc(room.name)}</b><span class="pt-mood is-${esc(room.stage || "content")}">${esc(word)}</span></div>${mate}</header>
       <div class="pt-thread">${thread}</div>${fair}${promises}
-      ${answers ? `<div class="pt-answers">${answers}</div>` : ""}${trades ? `<div class="pt-trades">${trades}</div>` : ""}${foot}
+      ${answers ? `<div class="pt-answers">${answers}</div>` : ""}${trades ? `<div class="pt-trades">${trades}</div>` : ""}${foot}${effect}
     </div>`;
+  }
+
+  function effectMarkup(effect) {
+    if (!effect) return "";
+    const change = (item) => {
+      const delta = Number(item.after) - Number(item.before);
+      const sign = delta > 0 ? "+" : "−";
+      return `<li><span>${esc(item.label)}</span><b>${esc(Math.round(item.before))} → ${esc(Math.round(item.after))}</b><em class="${delta > 0 ? "is-up" : "is-down"}">${sign}${esc(Math.abs(delta).toFixed(1))}</em></li>`;
+    };
+    const rows = [
+      ...(effect.mood ? [`<div class="pt-effect-who"><b>Mood</b><ul><li><span>${esc(effect.mood[0])} → ${esc(effect.mood[1])}</span></li></ul></div>`] : []),
+      ...(effect.players || []).map((row) => `<div class="pt-effect-who"><b>${esc(row.name)}</b><ul>${row.changes.map(change).join("")}</ul></div>`),
+      ...(effect.teams || []).map((row) => `<div class="pt-effect-who"><b>${esc(row.abbrev)}</b><ul>${row.changes.map(change).join("")}</ul></div>`),
+    ];
+    return `<section class="pt-effect"><h4>What your answer did</h4>${rows.length ? rows.join("") : `<p>No one's morale moved.</p>`}</section>`;
   }
 
   function show(room) {

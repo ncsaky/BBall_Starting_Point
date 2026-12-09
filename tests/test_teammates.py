@@ -195,6 +195,23 @@ class TeammateTests(unittest.TestCase):
         self.assertIsNone(self.pair("a", "b"))
         self.assertEqual(self.save["news_items"][-1]["headline"], "Bob Reid's exit ends his feud with Ann Ames.")
 
+    def test_a_trade_ends_a_feud_at_once_for_everything_that_reads_it(self):
+        # UI notes Dec 9: the locker room still said "not getting along with Anthony Davis" after he was traded,
+        # until the next monthly check closed the row.
+        self.egos.update(a="difficult", b="difficult")
+        self.swap_minutes()
+        self.check("2026-11-01")
+        self.check("2026-12-01")
+        self.assertIsNotNone(self.tm.feud_for(self.save, "a"))
+        self.save["roster_overrides"]["b"] = "t_ai"
+        self.assertIsNone(self.tm.feud_for(self.save, "a"))
+        self.assertIsNone(self.tm.feud_for(self.save, "b"))
+        self.assertFalse(self.tm.live_feuds(self.save))
+        self.save["roster_overrides"]["b"] = "t_me"
+        self.assertIsNotNone(self.tm.feud_for(self.save, "a"), "back on the team, the row still stands until the monthly check")
+        self.save["free_agent_player_ids"] = ["b"]
+        self.assertIsNone(self.tm.feud_for(self.save, "a"), "a released player's feud ends too")
+
     def test_a_feud_ends_after_two_quiet_months(self):
         self.egos.update(a="difficult", b="difficult")
         self.swap_minutes()

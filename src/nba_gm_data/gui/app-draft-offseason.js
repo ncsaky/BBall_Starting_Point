@@ -547,6 +547,97 @@ function offseasonItemActions(item, editable) {
 // the league are listed below yours. Every row is a record the engine wrote (offseason_decisions.option_decisions_view).
 const OPTION_ITEM_KINDS = new Set(["team_option", "rookie_option", "player_option_result"]);
 
+// The page's "show for each player" tick boxes (user, 2026-12-09): the same lines as the offers pop-up and Home's depth
+// chart (OFFER_VIEWS and offerReadoutLines, app-trade-tiles.js), plus Morale for your own players, shown in a row under
+// each player in every table on the page. One choice for the whole page (state.checklistViews).
+const checklistViewList = () => {
+  const list = [...OFFER_VIEWS];
+  list.splice(list.findIndex(([id]) => id === "outlook"), 0, ["morale", "Morale"]);
+  return list;
+};
+const checklistShownViews = () => checklistViewList().map(([id]) => id).filter((id) => (state.checklistViews || ["ratings", "stats"]).includes(id));
+
+function checklistViewsBar() {
+  const shown = checklistShownViews();
+  return `<div class="tr-filter offseason-views" role="group" aria-label="What to show for each player">${checklistViewList().map(([id, label]) => `<button type="button" data-ck-view="${id}" aria-pressed="${shown.includes(id)}" class="${shown.includes(id) ? "active" : ""}">${label}</button>`).join("")}</div>`;
+}
+
+// His morale (the 0-100 number the depth chart's face shows), for your own players only.
+function checklistMoraleLine(playerId) {
+  const found = (state.data.dashboardMorale?.players || []).find((item) => String(item.player?.id) === String(playerId));
+  const value = Number(found?.morale?.overall);
+  if (!Number.isFinite(value)) return "<small>—</small>";
+  const [word, tone] = value < 30 ? ["Angry", "bad"] : value < 45 ? ["Unhappy", "bad"] : value < 60 ? ["So-so", "warn"] : value < 75 ? ["Content", "good"] : ["Happy", "good"];
+  return `<b class="ck-morale is-${tone}" title="Morale ${Math.round(value)} out of 100">${Math.round(value)}</b><small>${word}</small>`;
+}
+
+// The lines for one player. The offers' own line builder reads its ticks from state.offerViews, so it is handed this
+// page's ticks for the moment it runs; Morale (not in the offers) is added here.
+function checklistReadoutLines(asset, own) {
+  const shown = checklistShownViews();
+  const saved = state.offerViews;
+  state.offerViews = shown.filter((id) => id !== "morale");
+  let lines = "";
+  try { lines = offerReadoutLines(asset); } finally { state.offerViews = saved; }
+  if (own && shown.includes("morale")) {
+    const line = `<span class="tr-ro-line" data-offer-show="morale"><small class="tr-ro-label">Morale</small><span class="tr-ro-body">${checklistMoraleLine(asset.id)}</span></span>`;
+    // In the order of the tick boxes: before Outlook, after everything else.
+    const at = lines.indexOf('data-offer-show="outlook"');
+    lines = at < 0 ? lines + line : `${lines.slice(0, lines.lastIndexOf("<span", at))}${line}${lines.slice(lines.lastIndexOf("<span", at))}`;
+  }
+  return lines;
+}
+
+// A second row under the player's, spanning the table, holding whatever is ticked; empty (and hidden) when nothing is.
+function checklistReadoutRow(row, columns, own = true) {
+  if (!row?.asset || !row.player_id) return "";
+  const asset = {...row.asset, id: row.player_id};
+  (state.checklistAssets ||= new Map()).set(`${own ? "own" : "league"}:${row.player_id}`, asset);
+  return `<tr class="offseason-readout"><td colspan="${columns}"><span class="ck-readout" data-ck-asset="${escapeAttr(row.player_id)}" data-ck-own="${own ? 1 : 0}">${checklistReadoutLines(asset, own)}</span></td></tr>`;
+}
+
+// Projected ratings arrive a moment after they are first asked for (offerOutlookCell): draw them in when they do.
+function settleChecklistOutlook(panel, tries = 8) {
+  const waiting = [...panel.querySelectorAll('.ck-readout [data-offer-show="outlook"] .tr-ro-body')].filter((body) => /…/.test(body.textContent));
+  if (!waiting.length || tries <= 0) return;
+  setTimeout(() => {
+    panel.querySelectorAll(".ck-readout").forEach((box) => {
+      const body = box.querySelector('[data-offer-show="outlook"] .tr-ro-body');
+      if (body && /…/.test(body.textContent)) body.innerHTML = offerOutlookCell(box.dataset.ckAsset);
+    });
+    settleChecklistOutlook(panel, tries - 1);
+  }, 700);
+}
+
+function chooseChecklistView(panel, view) {
+  if (!checklistViewList().some(([id]) => id === view)) return;
+  const shown = checklistShownViews();
+  state.checklistViews = shown.includes(view) ? shown.filter((id) => id !== view) : [...shown, view];
+  panel.querySelectorAll("[data-ck-view]").forEach((button) => {
+    const on = state.checklistViews.includes(button.dataset.ckView);
+    button.setAttribute("aria-pressed", String(on));
+    button.classList.toggle("active", on);
+  });
+  panel.querySelectorAll(".ck-readout").forEach((box) => {
+    const own = box.dataset.ckOwn === "1";
+    const asset = state.checklistAssets?.get(`${own ? "own" : "league"}:${box.dataset.ckAsset}`);
+    if (asset) box.innerHTML = checklistReadoutLines(asset, own);
+  });
+  settleChecklistOutlook(panel);
+}
+
+// The payroll chart beside the tables: this team's next four seasons against the cap, tax and aprons (the Home payroll
+// pop-up's own chart). Before the new season starts that is next season on; the page redraws it after every decision.
+function offseasonPayrollMarkup(stop) {
+  const dash = state.data.dashboard || {};
+  const rows = rosterRows(dash);
+  if (!rows.length || typeof summaryContractChart !== "function") return "";
+  const first = Number(String(state.home?.save?.season || "").slice(0, 4)) + (stop === "decide_who_to_keep" ? 1 : 0);
+  if (!first) return "";
+  const seasons = [0, 1, 2, 3].map((year) => `${first + year}-${String(first + year + 1).slice(2)}`);
+  return `<aside class="set-roster-outlook offseason-payroll"><h4>${escapeHtml(userTeam())} payroll, next four seasons</h4><div class="set-roster-chart">${summaryContractChart(rows, seasons, dash)}</div></aside>`;
+}
+
 function optionDecisionWords(row) {
   if (row.status === "pending") return "Your decision";
   if (row.decided_by === "player") return row.status === "exercised" ? "Opted in" : "Opted out";
@@ -562,7 +653,7 @@ function optionDecisionWho(row) {
 }
 
 // Your options and your deadlines share one column set, so the two tables line up (playtest 2026-11-22).
-const offseasonColumns = (money) => `<colgroup><col style="width:230px"><col style="width:84px"><col style="width:190px"><col style="width:104px"><col style="width:104px"><col style="width:64px"><col style="width:110px"><col></colgroup>
+const offseasonColumns = (money) => `<colgroup><col style="width:200px"><col style="width:58px"><col style="width:140px"><col style="width:92px"><col style="width:84px"><col style="width:54px"><col style="width:98px"><col></colgroup>
       <thead><tr><th scope="col">Player</th><th scope="col">OVR</th><th scope="col">Decision</th><th scope="col">Current deal</th><th scope="col">${money}</th><th scope="col">Due</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>`;
 
 // The deal he is on now: this season's salary × his signed seasons, then any option years still to be decided, named
@@ -623,7 +714,7 @@ function optionDecisionsMarkup(view, editable) {
       <td class="offseason-due">${row.status === "pending" ? escapeHtml(shortDate(row.deadline)) : "—"}</td>
       <td class="offseason-status">${chip(row)}</td>
       <td class="offseason-actions">${actions(row)}</td>
-    </tr>`).join("");
+    </tr>${checklistReadoutRow(row, 8)}`).join("");
   const leagueRows = league.map((row) => `<tr>
       <th scope="row" class="offseason-player">${offseasonPlayerCell(row)}</th>
       <td>${teamLogoSrc(row.team_abbrev) ? `<span class="offseason-team"><img src="${escapeAttr(teamLogoSrc(row.team_abbrev))}" alt="" aria-hidden="true">${escapeHtml(row.team_abbrev || "")}</span>` : escapeHtml(row.team_abbrev || "")}</td>
@@ -631,14 +722,14 @@ function optionDecisionsMarkup(view, editable) {
       <td>${option(row)}</td>
       <td class="offseason-money">${row.salary_millions != null ? escapeHtml(contractLabel(row.salary_millions, 1)) : "—"}</td>
       <td class="offseason-status">${chip(row)}</td>
-    </tr>`).join("");
+    </tr>${checklistReadoutRow(row, 6, false)}`).join("");
   return `<section class="option-decisions" data-option-decisions aria-label="Option decisions">
     <h4>Options · ${escapeHtml(shortSeasonLabel(view.season || ""))}</h4>
     ${yours.length ? `<table class="offseason-table option-decisions-table" aria-label="Your team's option decisions">
       ${offseasonColumns("Option year")}
       <tbody>${yourRows}</tbody></table>` : `<p class="offseason-empty">No options on your team this time.</p>`}
     ${league.length ? `<h4>Around the league</h4><table class="offseason-table option-decisions-table" aria-label="Notable option decisions around the league">
-      <colgroup><col style="width:230px"><col style="width:84px"><col style="width:84px"><col style="width:160px"><col style="width:84px"><col style="width:110px"></colgroup>
+      <colgroup><col style="width:200px"><col style="width:58px"><col style="width:58px"><col style="width:140px"><col style="width:92px"><col></colgroup>
       <thead><tr><th scope="col">Player</th><th scope="col">Team</th><th scope="col">OVR</th><th scope="col">Option</th><th scope="col">Salary</th><th scope="col">Decision</th></tr></thead>
       <tbody>${leagueRows}</tbody></table>` : ""}
   </section>`;
@@ -671,7 +762,7 @@ function offseasonChecklistTable(items, editable) {
       <td class="offseason-due">${escapeHtml(shortDate(item.deadline))}</td>
       <td class="offseason-status">${statusMarkMarkup(item.status || "", offseasonItemStatus(item))}</td>
       <td class="offseason-actions">${offseasonItemActions(item, editable)}</td>
-    </tr>`;
+    </tr>${checklistReadoutRow(item, 8)}`;
   }).join("");
   return `<section class="offseason-deadlines"><h4>Deadlines</h4><table class="offseason-table" aria-label="Offseason decisions">
     ${offseasonColumns("Money")}
@@ -787,11 +878,13 @@ function offseasonChecklistPanel(room = state.data.freeagency || {}) {
   };
   // FA-REAL slice 3: a rival's offer sheet waiting for your Match or Pass is a decision too.
   const pending = items.filter((item) => item.status === "pending").length + (room.offer_sheets?.for_you || []).length;
-  return `<section class="fa-panel offseason-checklist" data-offseason-checklist aria-label="Offseason checklist">
+  return `<section class="fa-panel offseason-checklist has-payroll" data-offseason-checklist aria-label="Offseason checklist">
     <header class="offseason-head is-compact">
       <div class="offseason-cap">${list.cap_room_millions != null ? `<span class="fa-cap-chip${Number(list.cap_room_millions) < 0 ? " is-over" : ""}"><small>Cap room</small><strong>${escapeHtml(signedMoney(list.cap_room_millions))}</strong></span>` : ""}${list.holds_millions ? `<span class="fa-cap-chip"><small>Cap holds</small><strong>${escapeHtml(money(list.holds_millions))}</strong></span>` : ""}</div>
+      ${items.length || list.option_decisions ? checklistViewsBar() : ""}
     </header>
     <div class="offseason-scroll"${notes[stop] ? ` title="${escapeAttr(notes[stop])}"` : ""}>${offerSheetDecisionMarkup(room)}${stop === "finalize" ? signingDayRecap(room) : ""}${optionDecisionsMarkup(list.option_decisions, editable)}${offseasonChecklistTable(list.option_decisions ? items.filter((item) => !OPTION_ITEM_KINDS.has(item.kind)) : items, editable)}</div>
+    ${offseasonPayrollMarkup(stop)}
   </section>`;
 }
 
@@ -815,7 +908,7 @@ async function openRosterView() {
 // own block in that season's bar lights up in place, with its size (user, 2026-12-07: highlight the existing portion,
 // no shrinking and no new box dropping in).
 function previewOptionSalary(panel, playerId) {
-  const row = (state.data.setRoster?.option_decisions?.yours || []).find((r) => String(r.player_id) === String(playerId));
+  const row = [...(state.data.setRoster?.option_decisions?.yours || []), ...(state.data.freeagency?.offseason_checklist?.option_decisions?.yours || [])].find((r) => String(r.player_id) === String(playerId));
   const year = row && [...panel.querySelectorAll(".set-roster-chart .salary-horizon-year")]
     .find((node) => node.querySelector("span")?.textContent === shortSeasonLabel(row.season));
   const stack = year?.querySelector(".salary-horizon-stack");
@@ -834,6 +927,8 @@ function previewOptionSalary(panel, playerId) {
 }
 
 function wireOffseasonChecklist(panel) {
+  panel.querySelectorAll("[data-ck-view]").forEach((button) => button.addEventListener("click", () => chooseChecklistView(panel, button.dataset.ckView)));
+  settleChecklistOutlook(panel);
   panel.querySelectorAll('[data-offseason-option="exercise"]').forEach((button) => {
     let undo = null;
     const show = () => { undo ||= previewOptionSalary(panel, button.dataset.playerId || ""); };

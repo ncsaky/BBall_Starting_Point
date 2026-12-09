@@ -48,8 +48,19 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
   color: var(--gm-ink-2) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important; letter-spacing: 0 !important; text-transform: none !important;
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .player-header-fact > span, html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .player-header-fact .role-text {
-  font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; color: var(--gm-ink) !important;
+  font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important;
 }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .player-header-fact > span { color: var(--gm-ink) !important; }
+/* The roles keep their role colours here, as everywhere else (the colours come from glass-clear.css); a role has a small
+   "i" beside its label with what a role is and what his is (user, 2026-12-09). */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .player-header-fact .role-text { font-weight: var(--gm-weight-semibold) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .player-header-fact > small .role-info { margin-left: 6px; vertical-align: middle; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .role-info .ss-info-tip { top: 36px; left: auto; right: -12px; width: 340px; max-width: 340px; white-space: normal; text-align: left; z-index: 60; display: grid; gap: var(--gm-space-2); font: var(--gm-weight-regular) var(--gm-size-row)/1.4 var(--gm-font) !important; color: var(--gm-ink) !important; background: rgb(12, 22, 36) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .role-info .ss-info-tip b { font-weight: var(--gm-weight-bold); }
+
+/* The card's two actions (Compare, and Call for a player on another team) sit together at the very bottom (user, 2026-12-09). */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card [data-player-pages] { grid-template-rows: auto minmax(0, 1fr) auto !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card [data-player-pages] > .player-page-foot { display: flex; justify-content: flex-end; align-items: center; gap: var(--gm-space-3); padding-top: var(--gm-space-2); }
 
 /* ---------- Page 1, Season: the stat strip, then the two court maps as large as the page allows. */
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--overview { display: grid !important; grid-template-rows: auto minmax(0, 1fr) !important; gap: var(--gm-space-2) !important; }
@@ -388,3 +399,4 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .season-view-tabs > button[aria-selected="true"] { background: rgba(255, 255, 255, .2) !important; color: rgb(255, 255, 255) !important; }
 /* UI notes Dec 7 (8th batch): the prospect board's numbers under the projection chart, centred like a stat strip. */
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-outlook-table thead th, html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-outlook-table tbody td { position: static; text-align: center !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-foot > .ui-command { margin: 0 !important; justify-self: auto !important; width: auto !important; }

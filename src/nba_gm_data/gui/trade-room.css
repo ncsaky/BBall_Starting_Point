@@ -714,3 +714,16 @@ body.unified-terminal-ui #modalRoot .modal-trade-offers .tr-ro-body > small, bod
 body.unified-terminal-ui #modalRoot .modal-trade-offers .tr-ro-pair { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 body.unified-terminal-ui #modalRoot .modal-trade-offers .tr-ro-body b { font-weight: var(--gm-weight-bold); }
 body.unified-terminal-ui #modalRoot .modal-trade-offers .tr-ro-body em { font-style: normal; font-size: 10.5px; }
+/* The same toggles on the Trade Room's deal page (UI notes Dec 9, night): the bar sits in the steps row, the lines under each player. */
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-steps .trade-offers-views { display: flex; align-items: center; gap: 10px; color: var(--tr-muted); font-size: 11.5px; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-steps .trade-offers-views > .tr-filter { display: inline-flex; gap: 2px; }
+body.unified-terminal-ui #modalRoot#modalRoot .modal-trade-room .tr-page-deal .tr-tile:has(> .tr-tile-readout:not(:empty)) { height: auto !important; min-height: 40px; grid-template-rows: 40px auto; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-page-deal .tr-tile-readout { grid-column: 1 / -1; display: grid; row-gap: 2px; padding: 0 4px 6px 62px; min-width: 0; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-page-deal .tr-tile-readout:empty { display: none; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-page-deal .tr-ro-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; min-width: 0; color: var(--tr-ink); font-size: 11.5px; line-height: 1.3; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-page-deal .tr-ro-label { flex: 0 0 64px; color: var(--tr-muted); font-size: 10.5px; font-weight: var(--gm-weight-bold); letter-spacing: .03em; text-transform: uppercase; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-page-deal .tr-ro-body { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; min-width: 0; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-page-deal :is(.tr-ro-body > small, .tr-ro-pair > small) { color: var(--tr-muted); font-size: 10.5px; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-page-deal .tr-ro-pair { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-page-deal .tr-ro-body b { font-weight: var(--gm-weight-bold); }
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-page-deal .tr-ro-body em { font-style: normal; font-size: 10.5px; }

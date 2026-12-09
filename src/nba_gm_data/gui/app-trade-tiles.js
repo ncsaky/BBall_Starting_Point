@@ -344,8 +344,9 @@ function offerReadoutLines(asset) {
         return `<span class="tr-ro-pair"><small>${escapeHtml(shortSeasonLabel(season))}</small><b>${escapeHtml(money(value))}</b>${option ? `<em class="contract-option-words is-${option.who}-option" title="${escapeAttr(contractOptionMeaning(option, value))}">${option.who === "player" ? "PO" : "TO"}</em>` : ""}</span>`;
       }).join("");
     },
-    stats: () => Number(asset.games) > 0
-      ? `<b>${one(asset.points_per_game)}</b><small>pts</small><b>${one(asset.rebounds_per_game)}</b><small>reb</small><b>${one(asset.assists_per_game)}</b><small>ast</small>`
+    // Offers send games / points_per_game; the Trade Room's lists send gp / ppg (UI notes Dec 9, night: same lines there).
+    stats: () => Number(asset.games ?? asset.gp) > 0
+      ? `<b>${one(asset.points_per_game ?? asset.ppg)}</b><small>pts</small><b>${one(asset.rebounds_per_game ?? asset.rpg)}</b><small>reb</small><b>${one(asset.assists_per_game ?? asset.apg)}</b><small>ast</small>`
       : "<small>No games yet</small>",
     outlook: () => offerOutlookCell(asset.id),
   };
@@ -734,8 +735,16 @@ function tradeDealTile(asset, {removeSide = "", routeFrom = "", fresh = false, c
     const incoming = removeSide === "to" && !routeFrom && asset.user_view && !asset.receiver_view;
     const pick = tradePickText(incoming ? {...asset, receiver_view: asset.user_view, receiver_team: userTeam()} : asset);
     // Round 6: the pick's terms in its own field, with the full wording behind a Details drop-down (not a hover).
-    const terms = [asset.kind === "pick_swap" ? "Swap right" : "", pick.note || ""].filter(Boolean).join(" · ");
-    const details = pick.full ? `<details class="tr-tile-details"><summary>Details</summary><p>${escapeHtml(pick.full)}</p></details>` : "";
+    // A nested condition ("Best of WAS, [worst of BKN, PHX], [worst of POR, MIL]") doesn't fit the field: the field
+    // keeps the short kind and the wording moves into Details, spelled out (UI notes Dec 9, night).
+    const long = Boolean(pick.note) && (/\[/.test(pick.note) || pick.note.length > 30);
+    const terms = long ? (asset.kind === "pick_swap" ? "Swap right" : "Conditional pick")
+      : [asset.kind === "pick_swap" ? "Swap right" : "", pick.note || ""].filter(Boolean).join(" · ");
+    const choice = long ? pick.note.match(/^(best|worst) of (.+)$/i) : null;
+    const spelled = choice ? `${asset.kind === "pick_swap" ? "With the swap, the pick becomes" : "The pick is"} ${tradePickChoiceWords(choice[1].toLowerCase(), choice[2])}.` : long ? pick.note : "";
+    // The raw bracketed wording is dropped once it is spelled out.
+    const detailText = [spelled, choice && String(pick.full || "").includes(pick.note) ? "" : pick.full].filter(Boolean).filter((text, index, all) => all.indexOf(text) === index);
+    const details = detailText.length ? `<details class="tr-tile-details"><summary>Details</summary>${detailText.map(text => `<p>${escapeHtml(text)}</p>`).join("")}</details>` : "";
     return `<li class="tr-tile is-pick${fresh ? " is-new" : ""}"><span class="tr-tile-face">${typeof draftAssetGlyph === "function" ? draftAssetGlyph(incoming ? {...asset, receiver_view: asset.user_view, receiver_team: userTeam()} : asset, true, true) : ""}</span><span class="tr-tile-main"><strong class="tr-tile-name">${escapeHtml(pick.short)}</strong></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}<span class="tr-tile-roles tr-tile-terms">${terms ? `<span class="tr-tile-note">${escapeHtml(terms)}</span>` : ""}${removeSide && state.tradeTab !== "finder" && asset.kind === "pick" && globalThis.TradePickTerms?.eligible(asset) && typeof tradePickRuleSummary === "function" ? `<button type="button" class="tr-text-button tr-tile-conditions" data-pick-terms-open="${escapeAttr(id)}">${escapeHtml(tradePickRuleSummary(id) || "Add conditions")}</button>` : ""}</span>${valueCell}<span class="tr-tile-ovr"></span><span class="tr-tile-contract tr-tile-terms">${details}</span>${remove}</li>`;
   }
   const overall = tradeKnownNumber(asset.overall ?? asset.ratings?.overall);
@@ -744,7 +753,7 @@ function tradeDealTile(asset, {removeSide = "", routeFrom = "", fresh = false, c
   const contract = Object.keys(asset.salary_by_year || {}).length || asset.contract_terms?.length || asset.contract ? tradeAssetContract(asset) : "—";
   void roles;
   const roleField = `<span class="tr-tile-roles">${[asset.primary_off_role, asset.primary_def_role].filter(Boolean).map(role => { const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[role]) || [role, "unknown"]; return `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`; }).join("") || "—"}</span>`;
-  return `<li class="tr-tile${fresh ? " is-new" : ""}"><span class="tr-tile-face">${playerHeadshotMarkup(asset, "trade-player-headshot") || ""}</span><span class="tr-tile-main"><span class="tr-tile-top"><button type="button" class="trade-player-link tr-tile-name" data-dashboard-player-card="${escapeAttr(id)}">${playerNameWithInjuryMarkup(asset, name)}</button>${sub ? `<span class="tr-tile-meta">${sub}</span>` : ""}</span></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}${roleField}${valueCell}<span class="tr-tile-ovr" title="Overall rating">${overall === null ? "—" : `<b style="color:${tradeRatingColor(overall)}">${overall.toFixed(0)}</b>`}</span><span class="tr-tile-contract">${contract}</span>${remove}${state.modal?.kind === "tradeOffers" ? offerReadout(asset) : ""}</li>`;
+  return `<li class="tr-tile${fresh ? " is-new" : ""}"><span class="tr-tile-face">${playerHeadshotMarkup(asset, "trade-player-headshot") || ""}</span><span class="tr-tile-main"><span class="tr-tile-top"><button type="button" class="trade-player-link tr-tile-name" data-dashboard-player-card="${escapeAttr(id)}">${playerNameWithInjuryMarkup(asset, name)}</button>${sub ? `<span class="tr-tile-meta">${sub}</span>` : ""}</span></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}${roleField}${valueCell}<span class="tr-tile-ovr" title="Overall rating">${overall === null ? "—" : `<b style="color:${tradeRatingColor(overall)}">${overall.toFixed(0)}</b>`}</span><span class="tr-tile-contract">${contract}</span>${remove}${state.modal?.kind === "tradeOffers" || (state.modal?.kind === "tradeRoom" && state.tradeTab !== "finder" && state.tradeView === "deal") ? offerReadout(asset) : ""}</li>`;
 }
 
 function incomingOfferAsset(asset) {

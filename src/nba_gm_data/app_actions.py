@@ -87,6 +87,7 @@ from .save import (
     player_salary_table,
     player_unavailable_for_rotation,
     playoff_leaders,
+    playoff_stat_line,
     playoff_picture,
     postseason_exit_required,
     lottery_event_pending,
@@ -979,7 +980,7 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
     if action == "playoff_injuries":
         return playoff_injuries_payload(canonical, save_path)
     if action == "playoff_leaders":
-        return playoff_leaders(canonical, save_path, stat=str(payload.get("stat") or "points"), limit=int(payload.get("limit") or 10))
+        return playoff_leaders_payload(canonical, save_path, stat=str(payload.get("stat") or "points"), limit=int(payload.get("limit") or 10))
     if action == "simulate_playoff_all":
         return simulate_playoff_action(canonical, save_path, root, int(payload.get("seed") or 1), mode="all")
     if action == "simulate_playoff_game":
@@ -6996,11 +6997,48 @@ def postseason_team_ids(state: dict[str, Any]) -> tuple[set[str], set[str]]:
     return teams, alive
 
 
+def playoff_leaders_payload(canonical: dict[str, Any], save_path: Path, *, stat: str = "points", limit: int = 10) -> dict[str, Any]:
+    """The Playoff Stats table: every player on a postseason team is listed, with a zero line until his first playoff
+    game, so the table is full before Game 1."""
+    context = dashboard_read_context(canonical, save_path)
+    teams, _alive = postseason_team_ids(context["save"].get("playoff_state") or {})
+    roster = [player for player in context["active"].get("players", []) if player.get("team_id") in teams]
+    return playoff_leaders(canonical, save_path, stat=stat, limit=limit, include_players=roster)
+
+
+def playoff_health_row(health_state: dict[str, Any] | None, current_date: str | None) -> dict[str, Any] | None:
+    """One player's injury-report line (out, or back but rusty / on a minutes limit); None when he is fine. The same
+    fields the Minutes + Availability card and the player card show."""
+    from .sim import rust_display
+    if not health_state:
+        return None
+    out = str(health_state.get("availability_status") or "active") != "active"
+    label = player_health_label(health_state, current_date)
+    rust = {} if out else rust_display(health_state)
+    returning = not out and (float(rust.get("rust_penalty") or 0) >= 0.1 or float(rust.get("minutes_limit_pct") or 100) < 100)
+    if not out and not returning:
+        return None
+    days_left = label.get("days_left")
+    return {
+        "status": "out" if out else "returning",
+        "injury": (label.get("diagnosis") or str(label.get("severity") or "").replace("_", " ")) if out else None,
+        "severity": label.get("severity") if out else None,
+        "return_date": health_state.get("return_date") if out else None,
+        "days_left": days_left if out else None,
+        "games_estimate": max(1, round(days_left / 2.4)) if out and days_left is not None else None,
+        "games_missed": int(health_state.get("games_missed") or 0),
+        "rust_penalty": rust.get("rust_penalty"),
+        "rust_games": rust.get("rust_games"),
+        "minutes_limit_pct": rust.get("minutes_limit_pct"),
+        "minutes_limit_games": rust.get("minutes_limit_games"),
+    }
+
+
 def playoff_injuries_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
     """Playoff Injuries card: players on teams still in the postseason who are out injured, or back but still rusty
     or on a minutes limit. Only the engine's own health state (the same fields the Minutes + Availability card and
-    the player card show); ratings are the displayed OVR/OFF/DEF."""
-    from .sim import rust_display
+    the player card show); ratings are the displayed OVR/OFF/DEF. "roster" is who is on those teams (name, team,
+    ratings), so the browser can add a player to the report as the sim injures him."""
     context = dashboard_read_context(canonical, save_path)
     save, active = context["save"], context["active"]
     state = save.get("playoff_state") or {}
@@ -7010,20 +7048,13 @@ def playoff_injuries_payload(canonical: dict[str, Any], save_path: Path) -> dict
     teams = {team["id"]: team for team in active.get("teams", [])}
     health = {row.get("player_id"): row for row in save.get("health_states", [])}
     rows = []
+    roster = {}
     for player in active.get("players", []):
         team_id = player.get("team_id")
-        if team_id not in alive or player["id"] not in health:
-            continue
-        health_state = health[player["id"]]
-        out = str(health_state.get("availability_status") or "active") != "active"
-        label = player_health_label(health_state, current_date)
-        rust = {} if out else rust_display(health_state)
-        returning = not out and (float(rust.get("rust_penalty") or 0) >= 0.1 or float(rust.get("minutes_limit_pct") or 100) < 100)
-        if not out and not returning:
+        if team_id not in alive:
             continue
         attrs = player_display_attribute_summary(active, player["id"])
-        days_left = label.get("days_left")
-        rows.append({
+        identity = {
             "player_id": player["id"],
             "name": player.get("name"),
             "headshot_url": player.get("headshot_url"),
@@ -7033,19 +7064,12 @@ def playoff_injuries_payload(canonical: dict[str, Any], save_path: Path) -> dict
             "overall": attrs.get("overall"),
             "offense": attrs.get("offense"),
             "defense": attrs.get("defense"),
-            "status": "out" if out else "returning",
-            "injury": (label.get("diagnosis") or str(label.get("severity") or "").replace("_", " ")) if out else None,
-            "severity": label.get("severity") if out else None,
-            "return_date": health_state.get("return_date") if out else None,
-            "days_left": days_left if out else None,
-            "games_estimate": max(1, round(days_left / 2.4)) if out and days_left is not None else None,
-            "games_missed": int(health_state.get("games_missed") or 0),
-            "rust_penalty": rust.get("rust_penalty"),
-            "rust_games": rust.get("rust_games"),
-            "minutes_limit_pct": rust.get("minutes_limit_pct"),
-            "minutes_limit_games": rust.get("minutes_limit_games"),
             "user_team": team_id == user_team_id,
-        })
+        }
+        roster[player["id"]] = identity
+        line = playoff_health_row(health.get(player["id"]), current_date)
+        if line:
+            rows.append({**identity, **line})
     rows.sort(key=lambda row: (-(float(row.get("overall") or 0)), str(row.get("name") or "")))
     return {
         "as_of": current_date,
@@ -7053,7 +7077,24 @@ def playoff_injuries_payload(canonical: dict[str, Any], save_path: Path) -> dict
         "user_team_id": user_team_id,
         "teams_alive": sorted(alive),
         "players": rows,
+        "roster": roster,
     }
+
+
+def playoff_progress_tables(save: dict[str, Any]) -> dict[str, Any]:
+    """What the playoff tables need to move during a sim: each player's playoff line so far, the injury report's
+    health lines, and who is still alive. Sent with the end-of-day postseason event; never saved."""
+    state = save.get("playoff_state") or {}
+    _teams, alive = postseason_team_ids(state)
+    current_date = save.get("state", {}).get("current_date")
+    stats = [{"player_id": player_id, **playoff_stat_line(totals)}
+             for player_id, totals in (save.get("playoff_player_stats") or {}).items()]
+    health = []
+    for health_state in save.get("health_states", []):
+        line = playoff_health_row(health_state, current_date)
+        if line:
+            health.append({"player_id": health_state.get("player_id"), **line})
+    return {"stats": stats, "health": health, "teams_alive": sorted(alive), "round": state.get("round")}
 
 
 def simulate_playoff_action(canonical: dict[str, Any], save_path: Path, root: Path, seed: int, mode: str, *, hold_postseason: bool = False) -> dict[str, Any]:
@@ -7728,7 +7769,7 @@ def season_slideshow_action(canonical: dict[str, Any], save_path: Path, payload:
     season = str(payload.get("season") or current)
     if kind == "farewell":
         # HALL-OF-FAME: read from the retired greats' stored careers; nothing is built or saved.
-        data = build_farewells(save, season)
+        data = build_farewells(save, season, canonical, save_path)
         if data is None:
             raise AppActionError("That slideshow is not available yet.")
         return {"slideshow": data, "available": available_slideshows(save), "pending": pending_slideshow(save)}

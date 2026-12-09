@@ -29,27 +29,44 @@ const career = (over = {}) => ({
   ...over,
 });
 
-test('the farewell card: years, teams with their seasons, career numbers, titles in gold, the arc and the best season', () => {
-  const {window} = load(['send-off.js']);
-  const html = window.SendOff.card(career());
-  assert.match(html, /2014–2031<span>17 seasons<\/span>/);
-  assert.match(html, /\/logos\/BOS\.svg[^]*<b>BOS<\/b><small>12<\/small>/);
+const careerLines = [
+  {season: '2030-31', team_abbrevs: ['LAL'], games: 60, mpg: 30, ppg: 20, rpg: 5, apg: 6, spg: 1, bpg: .5, topg: 2, fg_pct: 48, fg3_pct: 36, ft_pct: 80},
+  {season: '2029-30', team_abbrevs: ['LAL'], games: 70, mpg: 33, ppg: 24, rpg: 5, apg: 6, spg: 1, bpg: .5, topg: 2, fg_pct: 50, fg3_pct: 37, ft_pct: 82},
+];
+const playerCareer = {careerBlock: (seasons) => `<section class="pp-career" data-pp-career="${seasons.length}"><table class="pp-career-table"></table></section>`};
+
+test('the farewell card: years and age, teams, career numbers, the player card career table and a trophy case', () => {
+  const {window} = load(['send-off.js'], {PlayerCareer: playerCareer});
+  const html = window.SendOff.card(career({age: 36.0, how: 'retired', career_seasons: careerLines}));
+  assert.match(html, /2014–2031<span>17 seasons<\/span><span class="so-age">Retired at 36<\/span>/);
+  assert.match(html, /\/logos\/BOS\.svg[^]*<b>BOS<\/b><small>12 yrs<\/small>/);
   assert.match(html, /<b>30,123<\/b><span>Points<\/span>/);
-  assert.match(html, /<li class="is-title"><b style="color:var\(--gm-warn\)">2<\/b><span>Titles<\/span>/, 'titles first, in gold');
-  assert.match(html, /<b>2<\/b><span>MVP<\/span>[^]*<b>9<\/b><span>All-NBA<\/span>/);
-  assert.equal((html.match(/class="so-arc-bar/g) || []).length, 5, 'one bar a season');
-  assert.equal((html.match(/class="so-arc-title"/g) || []).length, 2, 'a gold cap on each title season');
-  assert.match(html, /so-arc-bar is-best/);
-  assert.match(html, /so-arc-years"><span>2014-15<\/span><span>2030-31<\/span>/);
-  assert.match(html, /MVP · All-NBA First/);
+  assert.match(html, /class="so-career"><section class="pp-career" data-pp-career="2"/, 'the player card career table');
+  assert.doesNotMatch(html, /so-arc|so-best/, 'the bar chart and best-season row are gone');
   assert.match(html, /\/faces\/ada\.png/);
 });
 
-test('a career without honours or a picture still draws: no empty Won row, the team logo stands in', () => {
+test('the trophy case holds one trophy for every honour won, grouped by kind with a count label', () => {
+  const {window} = load(['send-off.js']);
+  const html = window.SendOff.card(career({
+    titles: ['a', 'b', 'c', 'd'], awards: [{code: 'MVP', count: 4}, {code: 'FMVP', count: 4}, {code: 'ALL_NBA', count: 21}, {code: 'ALL_DEF', count: 6}, {code: 'ROY', count: 1}],
+  }));
+  assert.equal((html.match(/class="so-trophy"/g) || []).length, 4 + 4 + 4 + 21 + 6 + 1, 'a trophy per honour');
+  assert.equal((html.match(/<svg class="tr-art/g) || []).length, 40);
+  assert.match(html, /<b>21<\/b> All-NBA/);
+  assert.match(html, /<b>4<\/b> Titles/);
+  assert.match(html, /<b>1<\/b> Rookie of the Year/);
+  assert.deepEqual(Array.from(window.SendOff.pyramid(21)), [6, 7, 8], '21 pile up as a pyramid');
+  assert.deepEqual(Array.from(window.SendOff.pyramid(3)), [3]);
+  assert.ok(html.indexOf('Titles') < html.indexOf('All-NBA'), 'titles come first');
+});
+
+test('a career without honours or a picture still draws: no trophy case at all, the team logo stands in', () => {
   const {window} = load(['send-off.js']);
   const html = window.SendOff.card(career({awards: [], titles: [], headshot_url: null}));
-  assert.doesNotMatch(html, /so-won/);
+  assert.doesNotMatch(html, /so-case|so-shelf/);
   assert.match(html, /so-face so-face-xl is-logo/);
+  assert.doesNotMatch(html, /so-age/, 'no age, no age line');
 });
 
 test('a plaque shows at most three honours and opens the farewell from the record book', () => {

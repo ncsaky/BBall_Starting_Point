@@ -22,6 +22,8 @@ function loadTable(stateOverrides = {}) {
       ? `<span class="player-headshot-frame prospect"><svg class="${className}"></svg></span>`
       : row.headshot_url ? `<span class="player-headshot-frame"><img class="${className}" src="${row.headshot_url}"></span>` : ''),
     wireDashboardPlayerCards: () => {},
+    playerRatingBarStyle: () => '',
+    rowLabel: (value) => String(value),
   };
   vm.createContext(scope);
   const start = app.indexOf('function playoffDashboardWorkspace()');
@@ -106,4 +108,17 @@ test('table styling follows the shared table preferences', () => {
   assert.match(block, /tbody tr:is\(:hover,:focus-within\) \{ background-color:#dce8f2; \}/, 'whole-row hover');
   assert.doesNotMatch(block, /tbody :is\(th,td\)\.is-sorted \{ background-color:/, 'no sorted column shading');
   assert.match(block, /\.player-headshot-frame \{[^}]*position:absolute; left:2px; bottom:0;[^}]*height:100%;/, 'portrait sits on the row bottom and fills its height');
+});
+
+test('the tables move with each simulated day: stats overwrite the row, injuries come from the roster list', () => {
+  const panels = {stats: {innerHTML: '', parentElement: null, querySelector: () => null, querySelectorAll: () => []}, injuries: {innerHTML: '', querySelector: () => null, querySelectorAll: () => []}};
+  const scope = loadTable({data: {playoffs: {series: [], play_in: {}}, playoffLeaders: {leaders: [{player_id: 'a', player_name: 'Ana Guard', team_abbrev: 'BOS', games: 0, points_per_game: 0}]},
+    playoffInjuries: {roster: {a: {player_id: 'a', name: 'Ana Guard', team_id: 't1', team_abbrev: 'BOS', overall: 80}, z: {player_id: 'z', name: 'Zed Gone', team_id: 't9', team_abbrev: 'NYK', overall: 70}}, players: [], teams_alive: ['t1']}}});
+  scope.document = {querySelectorAll: (selector) => selector === '[data-playoff-stats]' ? [panels.stats] : selector === '[data-playoff-injuries]' ? [panels.injuries] : []};
+  scope.updatePlayoffTablesDuringSimulation({stats: [{player_id: 'a', games: 2, points_per_game: 31.5}], teams_alive: ['t1'],
+    health: [{player_id: 'a', status: 'out', injury: 'Ankle sprain', days_left: 5}, {player_id: 'z', status: 'out', injury: 'Knee', days_left: 9}]});
+  assert.equal(scope.state.data.playoffLeaders.leaders[0].games, 2);
+  assert.match(panels.stats.innerHTML, /<td class="playoff-stats-col-points_per_game[^"]*">31\.5<\/td>/);
+  assert.deepEqual(Array.from(scope.state.data.playoffInjuries.players, (row) => row.player_id), ['a'], 'a player on a team that is out stays off the report');
+  assert.match(panels.injuries.innerHTML, /Ankle sprain/);
 });

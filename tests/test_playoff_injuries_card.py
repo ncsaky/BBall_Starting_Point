@@ -82,6 +82,21 @@ class PlayoffInjuriesCardTests(unittest.TestCase):
         _teams, alive = aa.postseason_team_ids(state)
         self.assertEqual(alive, {"a", "b", "d"})
 
+    def test_roster_lists_everyone_still_alive_so_the_sim_can_add_a_new_injury(self):
+        roster = payload()["roster"]
+        self.assertEqual(set(roster), {"out_star", "rusty", "healthy"})
+        self.assertEqual(roster["healthy"]["team_abbrev"], "T1")
+
+    def test_progress_tables_carry_stats_health_and_who_is_alive(self):
+        save = {**SAVE, "playoff_player_stats": {"healthy": {"games": 2, "points": 30, "team_abbrev": "T1"}}}
+        tables = aa.playoff_progress_tables(save)
+        self.assertEqual(tables["teams_alive"], ["t1", "t2", "t4"])
+        self.assertEqual(tables["stats"][0]["player_id"], "healthy")
+        self.assertEqual(tables["stats"][0]["points_per_game"], 15.0)
+        by_id = {row["player_id"]: row for row in tables["health"]}
+        self.assertEqual(by_id["out_star"]["status"], "out")
+        self.assertNotIn("healthy", by_id)
+
     def test_action_is_registered(self):
         status = aa.runtime_status(Path("."), Path("."))
         self.assertIn("playoff_injuries", status["actions"])

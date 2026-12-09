@@ -209,15 +209,36 @@
 
   // ------------------------------------------------------------------ recap slides
   const RENDER = {
+    // The Champion slide: the champion's mark beside the championship trophy, one row a series (first round to the
+    // Finals) with a clickable logo and final score for every game, then the Finals MVP with his game-by-game line.
     champion(slide) {
       const c = slide.champion || {};
       const mvp = slide.finals_mvp;
+      const trophy = (kind, label) => globalThis.TrophyArt?.trophy(kind, {label, cls: "ss-trophy"}) || "";
+      const path = slide.path || [];
+      const widest = Math.max(4, ...path.map((step) => (step.games || []).length));
+      const seed = (n) => (n ? `No. ${n} seed` : "");
+      const gameCell = (step, game, index) => {
+        const ids = (step.games || []).map((g) => g.game_id).join("|");
+        return `<td class="ss-game"><button type="button" class="ss-game-btn${game.won ? " is-win" : " is-loss"}" data-ss-box="${attr(game.game_id)}" data-ss-box-ids="${attr(ids)}" data-ss-box-index="${index}" title="${attr(`Game ${index + 1}: box score`)}" aria-label="${attr(`Game ${index + 1}, ${game.won ? "won" : "lost"} ${game.score}-${game.opp_score}. Open the box score`)}">${logo(step.opponent?.abbrev)}<span class="ss-game-score"><i>${game.won ? "W" : "L"}</i> ${esc(game.score)}-${esc(game.opp_score)}</span></button></td>`;
+      };
+      const rows = path.map((step) => `<tr><th scope="row" class="ss-left">${esc(roundWord[step.round] || step.round)}</th>
+        <td class="ss-left"><span class="ss-opp">${logo(step.opponent?.abbrev)}<span><b>${esc(step.opponent?.abbrev || "")}</b>${step.opponent_seed ? `<small>${esc(seed(step.opponent_seed))}</small>` : ""}</span></span></td>
+        <td class="ss-left ss-series-result"><b>${esc(step.result)}</b></td>
+        ${Array.from({length: widest}, (_, i) => ((step.games || [])[i] ? gameCell(step, step.games[i], i) : `<td class="ss-game"></td>`)).join("")}</tr>`).join("");
+      const table = path.length ? `<table class="ss-table ss-series-table"><thead><tr><th scope="col" class="ss-left">Round</th><th scope="col" class="ss-left">Opponent</th><th scope="col" class="ss-left">Series</th>${Array.from({length: widest}, (_, i) => `<th scope="col" class="ss-left">Game ${i + 1}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table>` : "";
+      const finalsGames = mvp?.finals_games || [];
+      const bestPts = Math.max(0, ...finalsGames.map((g) => g.pts));
+      const finals = path.find((step) => step.round === "finals");
+      const mvpGames = finalsGames.length ? `<table class="ss-table ss-mvp-games"><thead><tr><th scope="col" class="ss-left">Finals game</th>${finalsGames.map((g, i) => `<th scope="col"${g.pts === bestPts ? ' class="is-best"' : ""}>G${i + 1}</th>`).join("")}</tr></thead><tbody>
+        ${[["PTS", "pts"], ["REB", "reb"], ["AST", "ast"]].map(([label, key]) => `<tr><th scope="row" class="ss-left">${label}</th>${finalsGames.map((g) => `<td${g.pts === bestPts ? ' class="is-best"' : ""}><button type="button" class="ss-game-btn ss-line-btn${key === "pts" ? " is-pts" : ""}" data-ss-box="${attr(g.game_id)}" data-ss-box-ids="${attr((finals?.games || []).map((x) => x.game_id).join("|"))}" data-ss-box-index="${(finals?.games || []).findIndex((x) => x.game_id === g.game_id)}" title="Open the box score">${esc(g[key])}</button></td>`).join("")}</tr>`).join("")}</tbody></table>` : "";
       return `<div class="ss-champion">
-        <div class="ss-champion-team">${logo(c.abbrev, "ss-logo-xl")}<div><h3>${esc(c.name)}</h3>
-          <p>Beat the ${esc(slide.runner_up?.name)} <b>${esc(slide.series_result)}</b> in the Finals${slide.user_won ? " — your team!" : ""}</p>
-          <p class="ss-muted">Regular season ${esc(slide.regular_season_record)}</p></div></div>
-        <ol class="ss-path">${(slide.path || []).map((step) => `<li><span>${esc(roundWord[step.round] || step.round)}</span>${teamCell(step.opponent)}<b>${esc(step.result)}</b></li>`).join("")}</ol>
-        ${mvp ? `<section class="ss-feature"><h4>Finals MVP</h4>${playerCell(mvp, esc(`${mvp.team_abbrev || ""} · ${statLine(mvp.finals_line)}`))}<p class="ss-muted">${esc(mvp.why)}</p></section>` : ""}
+        <header class="ss-champion-head">${logo(c.abbrev, "ss-logo-xl")}${trophy("TITLE", "NBA championship trophy")}
+          <div class="ss-champion-name"><h3>${esc(c.name)}</h3>
+            <p class="ss-muted">${esc(slide.regular_season_record)}${slide.champion_seed ? ` · ${esc(c.conference || "")} No. ${esc(slide.champion_seed)} seed` : ""}${slide.user_won ? " · your team" : ""}</p></div></header>
+        ${table}
+        ${mvp ? `<section class="ss-mvp"><div class="ss-mvp-who"><span class="ss-mvp-hero">${trophy("FMVP", "Finals MVP trophy")}${headshot(mvp)}</span>
+            <div><h4>Finals MVP</h4><b class="ss-mvp-name">${name({player_id: mvp.id, name: mvp.name})}</b><small>${esc(mvp.team_abbrev || "")} · ${esc(statLine(mvp.finals_line))}</small></div></div>${mvpGames}</section>` : ""}
       </div>`;
     },
     standings(slide) {
@@ -784,6 +805,15 @@
     }
   }
 
+  // A game's logo or score opens that game's box score (the one the schedule and playoffs pages use), with the series'
+  // other games a step away. It sits above the slideshow; closing it returns here.
+  function openBox(button) {
+    if (typeof openBoxScore !== "function") return;
+    const gameIds = String(button.dataset.ssBoxIds || "").split("|").filter(Boolean);
+    const gameIndex = Number(button.dataset.ssBoxIndex);
+    return openBoxScore(button.dataset.ssBox, gameIds.length ? {gameIds, gameIndex: Number.isInteger(gameIndex) && gameIndex >= 0 ? gameIndex : 0} : {});
+  }
+
   async function openProspect(button) {
     const prospectId = button.dataset.ssProspect;
     const prospect = show.data.slides[show.index]?.prospects?.find((p) => p.id === prospectId);
@@ -919,6 +949,8 @@
       if (healthButton) return openPlayer(healthButton.dataset.ssHealthPlayer, {initialPage: "health", returnFocus: healthButton});
       const playerLink = event.target.closest("[data-ss-player]") || event.target.closest("[data-ss-tile-player]");
       if (playerLink) return openPlayer(playerLink.dataset.ssPlayer || playerLink.dataset.ssTilePlayer);
+      const boxButton = event.target.closest("[data-ss-box]");
+      if (boxButton) return openBox(boxButton);
       const button = event.target.closest("[data-ss-action]");
       if (!button) return;
       const name = button.dataset.ssAction;

@@ -84,6 +84,13 @@ def emit_progress(save, kind, *, game=None, series_id=None, rotation=None, team_
         event["series_id"] = series_id
     if save.get("playoff_state"):
         event["playoffs"] = deepcopy(save["playoff_state"])
+        if kind == "postseason":
+            # The playoff stats and injury tables move with the day (their lines, not a second request).
+            try:
+                from .app_actions import playoff_progress_tables
+                event["playoff_tables"] = playoff_progress_tables(save)
+            except Exception:
+                pass
     try:
         callback(event)
     except Exception:

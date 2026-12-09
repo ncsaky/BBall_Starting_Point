@@ -166,15 +166,57 @@
 .ss-table tr.ss-user td:first-child { box-shadow: inset 3px 0 0 var(--house-active-mark, #3d82c5); }
 .ss-table small { display: block; }
 
-/* Champion */
-.ss-champion { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px 22px; }
-.ss-champion-team { display: flex; gap: 18px; align-items: center; grid-column: 1 / -1; }
-.ss-champion-team h3 { margin: 0; font-size: 30px; }
-.ss-champion-team p { margin: 6px 0 0; font-size: 15px; }
-.ss-path { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-.ss-path li { display: grid; grid-template-columns: 150px 1fr 50px; align-items: center; padding: 6px 10px; background: #f7f9fa; border: 1px solid #c8d1d8; }
-.ss-path li:nth-child(even) { background: #eef1f3; }
-.ss-path li b:last-child { text-align: right; }
+/* Champion: the mark beside the trophy, a table of every series' games centred, the Finals MVP with his game line. */
+.ss-champion { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--gm-space-5); min-height: 100%; }
+.ss-champion-head { display: flex; align-items: flex-end; justify-content: center; gap: var(--gm-space-6); }
+.ss-champion-head .ss-logo-xl { width: 104px; height: 104px; }
+.ss-champion-head .ss-trophy { height: 112px; width: auto; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .45)); }
+.ss-champion-name { align-self: center; }
+.ss-champion-name h3 { margin: 0; font-size: 30px; line-height: 1.1; }
+.ss-champion-name p { margin: 4px 0 0; font-size: 14px; }
+.ss-series-table { width: auto; min-width: 70%; }
+.ss-series-table :is(th, td) { text-align: left; }
+.ss-series-table th { white-space: nowrap; }
+.ss-series-table td { padding: 4px 10px; height: 66px; }
+.ss-series-table { font-size: 13px; }
+html body.unified-terminal-ui #seasonSlideshow .ss-series-table tbody tr:nth-child(even) > * { background: color-mix(in srgb, var(--gm-glass-tile) 70%, transparent) !important; }
+html body.unified-terminal-ui #seasonSlideshow .ss-series-table tbody tr:hover > * { background: var(--gm-glass-tile-hover) !important; }
+html body.unified-terminal-ui #seasonSlideshow .ss-series-table thead th { border-bottom: 1.5px solid var(--gm-line-strong) !important; }
+html body.unified-terminal-ui #seasonSlideshow .ss-series-table tbody th { padding: 4px 10px; font-weight: var(--gm-weight-semibold); white-space: nowrap; text-align: left; vertical-align: middle !important; }
+.ss-opp { display: inline-flex; align-items: center; gap: 8px; }
+.ss-opp > span { display: flex; flex-direction: column; line-height: 1.15; }
+.ss-opp small, .ss-mvp small { color: var(--gm-ink-2); font-size: 11px; }
+.ss-series-result b { font-size: 15px; }
+.ss-series-table td.ss-game { padding: 2px 6px; min-width: 76px; }
+/* A game: its opponent's logo with the final score under it, one button. */
+.ss-game-btn { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 3px 8px; border: 1px solid var(--gm-line); border-radius: var(--gm-radius-tile); background: var(--gm-glass-tile); color: var(--gm-ink); cursor: pointer; font: inherit; text-align: left; }
+html body.unified-terminal-ui #seasonSlideshow .ss-game-btn:not(.ss-line-btn) { background: var(--gm-glass-tile) !important; border: 1px solid var(--gm-line) !important; color: var(--gm-ink) !important; }
+html body.unified-terminal-ui #seasonSlideshow .ss-game-btn:not(.ss-line-btn):hover { background: var(--gm-glass-tile-hover) !important; border-color: var(--gm-line-strong) !important; }
+.ss-game-btn .ss-logo { width: 32px; height: 32px; }
+.ss-game-score { font-size: 12.5px; font-weight: var(--gm-weight-semibold); white-space: nowrap; }
+.ss-game-score i { font-style: normal; font-weight: var(--gm-weight-bold); }
+.ss-game-btn.is-win .ss-game-score i { color: #86e0a2; }
+.ss-game-btn.is-loss .ss-game-score { color: var(--gm-ink-2); }
+.ss-game-btn.is-loss .ss-game-score i { color: #ff9a9a; }
+/* The Finals MVP. */
+.ss-mvp { display: flex; align-items: flex-end; justify-content: center; gap: var(--gm-space-6); padding: var(--gm-space-3) var(--gm-space-5); background: var(--gm-glass-tile); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-card); }
+.ss-mvp-who { display: flex; align-items: flex-end; gap: var(--gm-space-3); }
+.ss-mvp-hero { display: flex; align-items: flex-end; gap: var(--gm-space-2); height: 92px; }
+.ss-mvp-hero .ss-trophy { height: 88px; width: auto; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .45)); }
+.ss-mvp-hero .ss-headshot { width: 120px; height: 92px; }
+.ss-mvp h4 { margin: 0 0 4px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.ss-mvp-who > div { display: flex; flex-direction: column; padding-bottom: 4px; }
+.ss-mvp-name { font-size: 20px; }
+.ss-mvp-games { width: auto; min-width: 320px; }
+.ss-mvp-games :is(th, td) { text-align: center; padding: 3px 10px; }
+.ss-mvp-games td { height: 28px; }
+.ss-mvp-games .ss-line-btn { flex-direction: row; align-items: center; justify-content: center; width: 100%; padding: 1px 6px; font-weight: var(--gm-weight-regular); }
+.ss-mvp-games .ss-line-btn.is-pts { font-weight: var(--gm-weight-bold); font-size: 14px; }
+.ss-mvp-games .ss-line-btn { cursor: pointer; }
+html body.unified-terminal-ui #seasonSlideshow .ss-mvp-games :is(td, th).is-best { background: color-mix(in srgb, var(--gm-warn) 22%, transparent) !important; }
+html body.unified-terminal-ui #seasonSlideshow .ss-mvp-games td button.ss-line-btn { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+html body.unified-terminal-ui #seasonSlideshow .ss-mvp-games td button.ss-line-btn:hover { background: var(--gm-glass-tile-hover) !important; }
+.ss-mvp-games td.is-best .ss-line-btn { color: var(--gm-warn) !important; font-weight: var(--gm-weight-bold); }
 
 /* Awards */
 .ss-criteria { margin: auto 0 0; color: #5a6874; font-size: 10.5px; line-height: 1.3; }
@@ -273,7 +315,7 @@
 }
 
 @media (max-width: 760px) {
-  .ss-two, .ss-split, .ss-champion { grid-template-columns: 1fr; }
+  .ss-two, .ss-split { grid-template-columns: 1fr; }
   .ss-grid-3 { grid-template-columns: 1fr 1fr; }
 }
 

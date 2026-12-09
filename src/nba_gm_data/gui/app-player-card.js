@@ -85,6 +85,39 @@ function prospectLockIcon() {
   return `<svg class="prospect-lock-icon" viewBox="0 0 48 56" aria-hidden="true"><path d="M12 24v-9a12 12 0 0 1 24 0v9" fill="none" stroke="currentColor" stroke-width="5"/><rect x="4" y="22" width="40" height="31" rx="5" fill="currentColor"/><circle cx="24" cy="35" r="4" fill="var(--ui-panel)"/><path d="M24 35v8" stroke="var(--ui-panel)" stroke-width="4"/></svg>`;
 }
 
+// What a role means (note 15, 2026-12-09), written from how the engine uses roles: a role is a label for the job a
+// player does on one end of the floor. His ratings still decide how good he is at it (role_estimate.py: drafted
+// players get theirs from the veterans their ratings resemble); the coach leans on roles when handing out a missing
+// player's minutes (absence_fill.py: a like-for-like role gets a small edge), and development_trait_focus (health.py)
+// reads "shooter" and "big" in the offensive role when choosing what he works on.
+const PLAYER_ROLE_GENERAL = {
+  off: "An offensive role is the main job a player does when his team has the ball. It describes how he is used. It does not add to or take away from his ratings, which decide how well he does the job. When a player is out, the coach leans a little toward giving his minutes to someone with the same kind of role, and the shooter and big roles tilt which skills he works on as he develops.",
+  def: "A defensive role is the main job a player does when the other team has the ball. It describes how he is used. It does not add to or take away from his ratings, which decide how well he does the job. When a player is out, the coach leans a little toward giving his minutes to someone with the same kind of role.",
+};
+const PLAYER_ROLE_HELP = {
+  "Primary Ball Handler": "Runs the offense: brings the ball up, starts most possessions, and creates shots for himself and teammates, often through the pick-and-roll.",
+  "Secondary Ball Handler": "Handles and creates next to a primary handler. He takes over some possessions and runs the offense when the primary rests or a play breaks down.",
+  "Movement Ball Handler": "Creates on the move: off handoffs, screens and quick attacks after the catch, rather than dribbling the offense into action from a standstill.",
+  "Spot Up Shooter": "Stands where the defense leaves him room and shoots when the ball arrives. His value is the threat that keeps defenders from crowding the lane.",
+  "Movement Shooter": "Earns his shots by running off screens and cutting into space. He is a shooter who is always moving, not one who waits.",
+  "Connector": "Keeps the offense flowing with quick passes, cuts and screens, and takes few shots or dribbles. He fits next to ball-dominant stars.",
+  "Rollman": "Sets screens and dives to the rim for lobs and finishes. His offense comes from the pick-and-roll and from the paint.",
+  "Versatile Big": "A big who does several jobs: screens, rolls, pops out to shoot and passes from the top, instead of one fixed task.",
+  "On-Ball Guard": "Guards the opposing ball handler at the point of attack: stays in front, fights over screens and pressures the start of the possession.",
+  "Disruptor": "Defends by pressure and activity: chasing, deflecting passes and taking the ball away, accepting some risk for those gains.",
+  "Versatile Stopper": "A wing or forward who can guard several positions and is trusted with the other team's toughest perimeter scorer.",
+  "Mobile Forward": "A forward with the foot speed to switch and move with smaller players, while still defending bigger ones in the paint.",
+  "Hidden": "Not a strong defender, so the coach hides him on the opponent least likely to hurt the team and relies on teammates to help him.",
+  "Rim Protector": "Anchors the paint: guards the basket, contests shots at the rim, rebounds and is a deterrent that makes drivers think twice.",
+};
+function playerRoleInfoMark(side, key, label) {
+  const general = PLAYER_ROLE_GENERAL[side];
+  const own = PLAYER_ROLE_HELP[key];
+  const plain = `${general} ${label ? `${label}: ` : ""}${own || ""}`.trim();
+  const tip = `<span class="role-tip-general">${escapeHtml(general)}</span>${own ? `<span class="role-tip-own"><b>${escapeHtml(label)}.</b> ${escapeHtml(own)}</span>` : ""}`;
+  return `<span class="ss-info page-info role-info"><i class="g-info" tabindex="0" aria-label="${escapeAttr(plain)}">i</i><span class="ss-info-tip" aria-hidden="true">${tip}</span></span>`;
+}
+
 // Round 8: the card header shows plain facts (team, contract, roles, size) instead of injury risk, decline watch and
 // trade value (those stay on their own pages and in the trade room).
 function playerHeaderFacts(detail) {
@@ -92,7 +125,7 @@ function playerHeaderFacts(detail) {
   // (same font, size, colours and row spacing), so the header reads as one piece.
   const coach = detail.inputs_profile?.coach || {};
   const seasons = (detail.salary_seasons || []).filter(row => row.salary_millions !== null && Number.isFinite(Number(row.salary_millions)));
-  const row = (label, value, extra = "") => `<div class="player-header-fact is-${label === "Contract" ? "contract" : label === "Offensive role" ? "off" : "def"}"><small>${label}</small><span>${value}${extra}</span></div>`;
+  const row = (label, value, extra = "", info = "") => `<div class="player-header-fact is-${label === "Contract" ? "contract" : label === "Offensive role" ? "off" : "def"}"><small>${label}${info}</small><span>${value}${extra}</span></div>`;
   // Signed seasons, then any option years named in their colour (user, 2026-12-06).
   const contract = seasons.length
     ? row("Contract", contractSpanMarkup(playerCardContractRow(detail), seasons[0].season, {stacked: true}))
@@ -100,7 +133,7 @@ function playerHeaderFacts(detail) {
   const role = (key, side) => {
     if (!key) return "";
     const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[key]) || [rowLabel(key), "unknown"];
-    return row(side, `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`);
+    return row(side, `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`, "", playerRoleInfoMark(side === "Offensive role" ? "off" : "def", key, label));
   };
   return `<div class="player-header-facts">${contract}${role(coach.primary_off_role, "Offensive role")}${role(coach.primary_def_role, "Defensive role")}</div>`;
 }
@@ -735,7 +768,7 @@ function approvedPlayerCardBody(detail, options = {}) {
   const court = `<section class="approved-card-panel approved-player-spatial player-overview-court">${spatialHeatmapMarkup(detail.spatial_profile, { compact: true })}</section>`;
   return `<div class="approved-player-card approved-player-pages${detail.is_prospect ? " approved-prospect-pages" : ""}" data-player-pages>
     <div class="player-page-bar"><span data-player-page-title>${extension ? "Contract Extension" : signing ? freeAgencySigningTitle(signing.player, signing.room) : detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}</span><div class="player-page-nav"><button type="button" class="ui-command" data-player-page-step="-1" aria-label="Previous player card page" title="Previous page">‹</button><button type="button" class="ui-command" data-player-page-step="1" aria-label="Next player card page" title="Next page">›</button><span data-player-page-count aria-live="polite" aria-atomic="true">1/${(extension || talksReal || optionItem ? 1 : 0) + 2 + (detail.is_prospect ? 0 : 1) + careerShift}</span></div></div>
-    <section class="approved-player-identity player-page-identity"><div class="approved-player-profile-head"><span class="profile-headshot-wrap">${playerHeadshotMarkup(detail, "approved-profile-headshot")}${detail.team?.abbrev && typeof teamLogoSrc === "function" && teamLogoSrc(detail.team.abbrev) ? `<img class="profile-team-badge" src="${escapeAttr(teamLogoSrc(detail.team.abbrev))}" alt="${escapeAttr(detail.team.name || detail.team.abbrev)}" title="${escapeAttr(detail.team.name || detail.team.abbrev)}" />` : ""}</span><div class="approved-profile-name"><h3>${escapeHtml(detail.name || options.name || "Player")}</h3><p>${escapeHtml([detail.position, detail.age != null ? `${detail.age} years` : "", detail.height].filter(Boolean).join(" · "))}${globalThis.playerTiesMarkup?.(detail.ties) || ""}${globalThis.ContractTalks?.promiseMark?.(detail.player_id ?? detail.id) || ""}</p><p class="player-draft-details">${escapeHtml(detail.is_prospect ? [detail.college_profile ? detail.source_team : (detail.scouting_profile?.where || detail.source_team), detail.college_profile?.coach ? `Coach ${detail.college_profile.coach}` : "", `${detail.draft_year} draft class`].filter(Boolean).join(" · ") : detail.draft_position ? `${detail.draft_year || 'Draft'} · Pick #${detail.draft_position}` : detail.draft_status==='undrafted' ? `Undrafted${detail.draft_year?` · ${detail.draft_year}`:''}` : detail.draft_year ? `Draft year ${detail.draft_year}` : 'Draft details unavailable')}</p>${detail.reputation && !detail.is_prospect ? `<p class="player-draft-details player-reputation">${escapeHtml(detail.reputation)}</p>` : ""}${detail.mood?.word ? `<p class="player-draft-details player-mood is-${escapeAttr(detail.mood.stage || "content")}">${escapeHtml(detail.mood.reason ? `${detail.mood.word} · ${detail.mood.reason}` : `Mood: ${detail.mood.word}`)}</p>${detail.mood.stage && detail.mood.stage !== "content" ? `<button type="button" class="ui-command player-talk-open" data-pt-open="${escapeAttr(detail.player_id ?? detail.id)}">Talk to him</button>` : ""}` : ""}${detail.is_prospect ? "" : `<button type="button" class="ui-command player-compare-open" data-compare-open="${escapeAttr(detail.player_id ?? detail.id)}" title="Put him next to one or two of your players">Compare</button>`}</div>${playerSummaryRatings(detail)}</div>${typeof playerHeaderFacts === "function" ? playerHeaderFacts(detail) : playerCardEvidence(detail)}${options.actions || ""}</section>
+    <section class="approved-player-identity player-page-identity"><div class="approved-player-profile-head"><span class="profile-headshot-wrap">${playerHeadshotMarkup(detail, "approved-profile-headshot")}${detail.team?.abbrev && typeof teamLogoSrc === "function" && teamLogoSrc(detail.team.abbrev) ? `<img class="profile-team-badge" src="${escapeAttr(teamLogoSrc(detail.team.abbrev))}" alt="${escapeAttr(detail.team.name || detail.team.abbrev)}" title="${escapeAttr(detail.team.name || detail.team.abbrev)}" />` : ""}</span><div class="approved-profile-name"><h3>${escapeHtml(detail.name || options.name || "Player")}</h3><p>${escapeHtml([detail.position, detail.age != null ? `${detail.age} years` : "", detail.height].filter(Boolean).join(" · "))}${globalThis.playerTiesMarkup?.(detail.ties) || ""}${globalThis.ContractTalks?.promiseMark?.(detail.player_id ?? detail.id) || ""}</p><p class="player-draft-details">${escapeHtml(detail.is_prospect ? [detail.college_profile ? detail.source_team : (detail.scouting_profile?.where || detail.source_team), detail.college_profile?.coach ? `Coach ${detail.college_profile.coach}` : "", `${detail.draft_year} draft class`].filter(Boolean).join(" · ") : detail.draft_position ? `${detail.draft_year || 'Draft'} · Pick #${detail.draft_position}` : detail.draft_status==='undrafted' ? `Undrafted${detail.draft_year?` · ${detail.draft_year}`:''}` : detail.draft_year ? `Draft year ${detail.draft_year}` : 'Draft details unavailable')}</p>${detail.mood?.word ? `<p class="player-draft-details player-mood is-${escapeAttr(detail.mood.stage || "content")}">${escapeHtml(detail.mood.reason ? `${detail.mood.word} · ${detail.mood.reason}` : `Mood: ${detail.mood.word}`)}</p>${detail.mood.stage && detail.mood.stage !== "content" ? `<button type="button" class="ui-command player-talk-open" data-pt-open="${escapeAttr(detail.player_id ?? detail.id)}">Talk to him</button>` : ""}` : ""}</div>${playerSummaryRatings(detail)}</div>${typeof playerHeaderFacts === "function" ? playerHeaderFacts(detail) : playerCardEvidence(detail)}</section>
     ${extension ? extensionNegotiationPage(extension.room, extension.selectedPlayerId, extension.response, detail, extension.draft) : ""}
     ${talksReal ? `<section class="player-card-page player-card-page--talks" data-player-page="0" data-page-title="Contract talks" aria-label="Contract talks">${globalThis.ContractTalks.pageMarkup(detail, {real: true, signing: options.signing})}</section>` : ""}
     ${optionItem ? `<section class="player-card-page player-card-page--talks player-card-page--option" data-player-page="0" data-page-title="${escapeAttr(globalThis.OptionPage.label(optionItem))}" aria-label="${escapeAttr(globalThis.OptionPage.label(optionItem))} decision">${globalThis.OptionPage.pageMarkup(detail, optionItem)}</section>` : ""}
@@ -762,6 +795,12 @@ function approvedPlayerCardBody(detail, options = {}) {
     </section>
     ${detail.is_prospect ? "" : `<section class="player-card-page player-card-page--health" data-player-page="${pageOffset + 2 + careerShift}" data-page-title="Health & Injury Outlook" aria-label="Injury body map and outlook" hidden>${injuryBodyMapPanel(detail)}</section>`}
     ${globalThis.ContractTalks?.demoEnabled?.() && !detail.is_prospect && !extension && !signing ? `<section class="player-card-page player-card-page--talks" data-player-page="${pageOffset + 3 + careerShift}" data-page-title="Contract talks" aria-label="Contract talks" hidden>${globalThis.ContractTalks.pageMarkup(detail)}</section>` : ""}
+    ${(() => {
+      // The card's two actions sit together at the very bottom (user, 2026-12-09), not up in the name block.
+      const compare = detail.is_prospect ? "" : `<button type="button" class="ui-command player-compare-open" data-compare-open="${escapeAttr(detail.player_id ?? detail.id)}" title="Put him next to one or two of your players">Compare</button>`;
+      const actions = `${compare}${options.actions || ""}`;
+      return actions ? `<div class="player-page-foot">${actions}</div>` : "";
+    })()}
   </div>`;
 }
 

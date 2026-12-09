@@ -115,18 +115,20 @@ function tradeDealSide(row, participants, fresh = "", options = {}) {
     </div>` : `<button type="button" class="tr-side-team" data-trade-team-roster="${escapeAttr(team)}" title="${escapeAttr(`${team} roster · ${recordText}`)}">${logo}<strong>${escapeHtml(team)}</strong></button>`;
   const sideHead = options.plain ? `<button type="button" class="tr-side-team" data-trade-team-roster="${escapeAttr(team)}" title="${escapeAttr(`${team} roster · ${recordText}`)}">${logo}<strong>${escapeHtml(team)}</strong></button>` : partnerPicker;
   const remove = side.startsWith("extra:") ? `<button type="button" class="tr-text-button tr-side-remove" data-trade-remove-team="${escapeAttr(team)}" aria-label="Remove ${escapeAttr(team)} from trade" title="Remove ${escapeAttr(team)}">×</button>` : "";
-  const total = selectedTradeValue(selected);
+  const stakeList = multi ? [] : tradeSwapStakes(row, participants);
+  const counted = [...selected, ...stakeList.filter(stake => stake.value !== null).map(stake => ({name: stake.mine, trade_value: stake.value}))];
+  const total = selectedTradeValue(counted);
   const colorOf = (index) => TRADE_ASSET_COLORS[index % TRADE_ASSET_COLORS.length];
   // The shared comparison (player-compare.js): the players in this deal side by side, shown once, on the partner's side.
   const dealPlayers = participants.flatMap(item => item.selected || []).filter(asset => asset.kind === "player").map(asset => asset.id).slice(0, 3);
   const compare = side === "to" && dealPlayers.length >= 2 ? `<button type="button" class="tr-text-button tr-side-compare" data-compare-open="${escapeAttr(dealPlayers.join(","))}" title="Put the players in this deal side by side">Compare</button>` : "";
-  const stakes = multi ? "" : tradeSwapStakeTiles(row, participants);
+  const stakes = stakeList.map((stake, index) => tradeSwapStakeTile(stake, row, colorOf(selected.length + index))).join("");
   const tiles = selected.length || stakes
     ? selected.map((asset, index) => tradeDealTile(asset, {removeSide: side, routeFrom: multi ? team : "", fresh: fresh === `${side}:${asset.kind}:${asset.id}`, color: colorOf(index)})).join("") + stakes
     : options.plain ? `<li class="tr-tiles-empty"><span>Nothing yet. Tick players or picks in ${escapeHtml(team)}'s list.</span></li>`
     : `<li class="tr-tiles-empty"><button type="button" class="tr-text-button" data-trade-roster-side="${escapeAttr(side)}" data-trade-view="pick">Choose from ${escapeHtml(team)}'s list</button></li>`;
   return `<section class="tr-side${state.tradeRosterSide === side ? " is-picking" : ""}" data-tr-side="${escapeAttr(side)}" ${teamBrandStyle(team)}>
-    <header class="tr-side-head">${sideHead}<span class="tr-side-verb">gives</span>${selected.length ? tradeSideTotalBar(selected, total, participants, colorOf, team) : ""}${compare}${remove}</header>
+    <header class="tr-side-head">${sideHead}<span class="tr-side-verb">gives</span>${counted.length ? tradeSideTotalBar(counted, total, participants, colorOf, team) : ""}${compare}${remove}</header>
     <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}" aria-label="${escapeAttr(team)} gives">${selected.length || stakes ? `<li class="tr-tiles-head" aria-hidden="true"><span></span><span>Player</span>${participants.length > 2 ? "<span>To</span>" : ""}<span>Roles</span><span>Value</span><span>OVR</span><span>Contract</span>${remove || side ? "<span></span>" : ""}</li>` : ""}${tiles}</ul>
     ${tradeSalaryGauge(flow, {bars: false})}
     ${globalThis.ContractTalks?.promiseWarningMarkup?.(selected, participants.map(item => item.selected)) || ""}
@@ -135,34 +137,53 @@ function tradeDealSide(row, participants, fresh = "", options = {}) {
 
 // A swap right one team gives another is written on the giver's pick, but the receiver's own pick of that year and
 // round goes into it too: if the swap is used, the giver ends up with it. That pick shows on the receiver's side as a
-// tile of its own (UI notes Dec 9), with no value and no remove button: the swap right's value on the giver's side is
-// already what the swap is worth, and taking the swap off the giver's pick takes this tile away.
-function tradeSwapStakeTiles(row, participants) {
+// tile of its own (UI notes Dec 9), with no remove button: taking the swap off the giver's pick takes this tile away.
+// Its value (UI notes Dec 9, night): the giver's tile carries the giver's whole pick, so this one carries what the giver
+// gets back, the lower of the two picks on average: the giver's pick less what the engine says the swap is worth to
+// the receiver. The two sides then differ by exactly the swap's worth, as the engine counts it.
+function tradeSwapWorth(pickId) {
+  const proposal = state.tradeCandidate?.proposal || {};
+  const assets = [...(proposal.from_assets || []), ...(proposal.to_assets || []), ...(proposal.transfers || []).flatMap(leg => leg.assets || [])];
+  const swap = assets.find(asset => asset.kind === "pick_swap" && (asset.team_a_pick_id || asset.primary_pick_id) === pickId);
+  return swap ? tradeKnownNumber(swap.trade_value) : null;
+}
+
+function tradeSwapStakes(row, participants) {
   const rules = (state.tradePickRules || []).filter(rule => rule.enabled !== false && rule.type === "pick_swap" && rule.other_pick_id);
-  if (!rules.length) return "";
+  if (!rules.length) return [];
   const payload = row.payload || {};
   const own = [...(payload.picks || []), ...(payload.assets || []).filter(asset => asset.kind === "pick")];
   const short = asset => typeof tradePickText === "function" ? tradePickText(asset).short : asset.label || asset.id;
   return rules.map(rule => {
     const pick = own.find(asset => asset.id === rule.other_pick_id);
     const giver = participants.find(item => item.team !== row.team && (item.selected || []).some(asset => asset.kind === "pick" && asset.id === rule.pick_id));
-    if (!pick || !giver) return "";
-    const theirs = short(giver.selected.find(asset => asset.id === rule.pick_id)), mine = short(pick);
-    const full = rule.benefit === "worse"
-      ? `If ${mine} is the earlier pick, the two change hands: ${giver.team} gets ${mine} and ${row.team} gets ${theirs}. Otherwise each team keeps its own.`
-      : `If ${theirs} is the earlier pick, the two change hands: ${row.team} gets ${theirs} and ${giver.team} gets ${mine}. Otherwise each team keeps its own.`;
-    const glyph = typeof draftAssetGlyph === "function" ? draftAssetGlyph(pick, true, true) : "";
-    return `<li class="tr-tile is-pick is-swap-stake"><span class="tr-tile-face">${glyph}</span><span class="tr-tile-main"><strong class="tr-tile-name">${escapeHtml(mine)}</strong></span>`
-      + `<span class="tr-tile-roles tr-tile-terms"><span class="tr-tile-note">Swap · ${escapeHtml(giver.team)} may get it</span></span>`
-      + `<span class="tr-tile-value is-empty" title="${escapeAttr(`No value of its own: the swap right on ${giver.team}'s side is what the swap is worth`)}">—</span>`
-      + `<span class="tr-tile-ovr"></span><span class="tr-tile-contract tr-tile-terms"><details class="tr-tile-details"><summary>Details</summary><p>${escapeHtml(full)}</p></details></span></li>`;
-  }).join("");
+    if (!pick || !giver) return null;
+    const given = giver.selected.find(asset => asset.id === rule.pick_id);
+    const worth = tradeSwapWorth(rule.pick_id), listed = tradeKnownNumber(given.trade_value);
+    const value = worth === null || listed === null ? null : Math.max(0, listed - worth);
+    return {rule, pick, giver: giver.team, mine: short(pick), theirs: short(given), value, worth};
+  }).filter(Boolean);
+}
+
+function tradeSwapStakeTile(stake, row, color = "") {
+  const {rule, pick, giver, mine, theirs, value, worth} = stake;
+  const full = rule.benefit === "worse"
+    ? `If ${mine} is the earlier pick, the two change hands: ${giver} gets ${mine} and ${row.team} gets ${theirs}. Otherwise each team keeps its own.`
+    : `If ${theirs} is the earlier pick, the two change hands: ${row.team} gets ${theirs} and ${giver} gets ${mine}. Otherwise each team keeps its own.`;
+  const glyph = typeof draftAssetGlyph === "function" ? draftAssetGlyph(pick, true, true) : "";
+  const title = value === null ? "Worked out once the deal is checked"
+    : `What ${giver} gets back, on average the ${rule.benefit === "worse" ? "better" : "lower"} of the two picks: ${theirs} (${(value + worth).toFixed(1)}) less the swap's worth to ${row.team} (${worth.toFixed(1)})`;
+  const shown = value === null ? `<span class="tr-tile-value is-empty" title="${escapeAttr(title)}">…</span>`
+    : tradeValueBar(value, color).replace(/^<span class="tr-tile-value" title="[^"]*"/, `<span class="tr-tile-value" title="${escapeAttr(title)}"`);
+  return `<li class="tr-tile is-pick is-swap-stake"><span class="tr-tile-face">${glyph}</span><span class="tr-tile-main"><strong class="tr-tile-name">${escapeHtml(mine)}</strong></span>`
+    + `<span class="tr-tile-roles tr-tile-terms"><span class="tr-tile-note">Swap · ${escapeHtml(giver)} may get it</span></span>${shown}`
+    + `<span class="tr-tile-ovr"></span><span class="tr-tile-contract tr-tile-terms"><details class="tr-tile-details"><summary>Details</summary><p>${escapeHtml(full)}</p></details></span></li>`;
 }
 
 // The side's total listed value: the number, then one bar made of each asset's segment in that asset's colour. Every
 // side shares one scale (the larger of 120 and the biggest side), so the two bars compare at a glance.
 function tradeSideTotalBar(selected, total, participants, colorOf, team) {
-  const scale = Math.max(TRADE_VALUE_SCALE, ...participants.map(row => selectedTradeValue(row.selected || [])));
+  const scale = Math.max(TRADE_VALUE_SCALE, total, ...participants.map(row => selectedTradeValue(row.selected || [])));
   const segments = selected.map((asset, index) => {
     const value = Math.max(0, tradeKnownNumber(asset.trade_value) || 0);
     const name = asset.name || asset.label || "Asset";
@@ -397,6 +418,7 @@ function wireTradeRoom() {
   const root = els.modalRoot;
   // Round 9: "Add or change players" lives in the top bar, beside Add a team.
   root.querySelector("[data-trade-view-switch]")?.addEventListener("click", (event) => { state.tradeView = event.currentTarget.dataset.tradeViewSwitch; renderTradeRoom(); });
+  root.querySelectorAll(".tr-steps [data-offer-view]").forEach(button => button.addEventListener("click", () => chooseOfferView(button.dataset.offerView)));
   const partner = root.querySelector("#tradePartner");
   const handle = task => Promise.resolve(task).catch(error => showToast(error.message || String(error), true));
   root.querySelector("[data-trade-add-team]")?.addEventListener("click", () => handle(addTradeParticipant(root.querySelector("#tradeAddTeam")?.value)));
@@ -554,8 +576,9 @@ function renderTradeBuilder(root) {
   const strip = participants.map(row => `<button type="button" class="tr-strip-side${row.side === current.side ? " is-current" : ""}" data-trade-roster-side="${escapeAttr(row.side)}">${teamLogoSrc(row.team) ? `<img src="${escapeAttr(teamLogoSrc(row.team))}" alt="" />` : ""}<strong>${escapeHtml(row.team)}</strong><span>${row.selected.length ? row.selected.map(asset => escapeHtml(asset.kind === "player" ? (asset.name || "").split(" ").slice(-1)[0] : tradePickText(asset).short)).join(", ") : "nothing yet"}</span></button>`).join('<i aria-hidden="true">⇄</i>');
   const step = (target, number, label) => `<button type="button" data-trade-view="${target}" ${view === target ? 'aria-current="step"' : ""} ${target !== "pick" && empty ? "disabled" : ""}><i>${number}</i>${label}</button>`;
   const counts = participants.map(row => `<span><b>${escapeHtml(row.team)}</b> ${row.selected.length ? `gives ${row.selected.length}` : "nothing yet"}</span>`).join("");
+  // The deal page gets the game's "show for each player" toggles (UI notes Dec 9, night), shared with the offers pop-up.
   const onward = view === "pick" ? `<span class="tr-steps-count">${counts}</span><button type="button" class="tr-button is-primary" data-trade-view="deal" ${empty ? "disabled" : ""}>The deal ›</button>`
-    : "";
+    : view === "deal" && typeof offerViewsBar === "function" ? offerViewsBar() : "";
   const steps = `<nav class="tr-steps" aria-label="Trade steps">${step("pick", 1, "Pick assets")}${step("deal", 2, "The deal")}${step("effect", 3, "What it does")}<span class="tr-steps-onward">${onward}</span></nav>`;
   // Two teams: both lists side by side. More teams: one list at a time, chosen from the strip.
   const lists = multi

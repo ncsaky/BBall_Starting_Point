@@ -682,6 +682,7 @@ async function displaySimulationProgress(event) {
       changed?.classList.add('simulation-score-update');
       animatePlayoffFlights(shell,flights);
     }
+    if (event.playoff_tables) updatePlayoffTablesDuringSimulation(event.playoff_tables);
   }
   setBusy(true);
   const isUserGame = [event.game?.home_team_id,event.game?.away_team_id].includes(state.home.save.user_team?.id);

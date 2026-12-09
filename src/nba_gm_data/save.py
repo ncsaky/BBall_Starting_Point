@@ -3624,34 +3624,48 @@ def league_leaders(canonical: dict[str, Any] | Any, save_path: str | Path, stat:
     return {"stat": stat_key, "leaders": rows[:limit], "as_of_date": save.get("state", {}).get("current_date")}
 
 
-def playoff_leaders(canonical: dict[str, Any] | Any, save_path: str | Path, stat: str = "points", limit: int = 10) -> dict[str, Any]:
+def playoff_stat_line(totals: dict[str, Any] | None) -> dict[str, Any]:
+    """One player's playoff line: games, every box-score field as a playoff total and a per-playoff-game average, and
+    the shooting percentages. Denominators are playoff games only; regular-season games never enter. An empty line
+    (no playoff game yet) is all zeros."""
+    totals = totals or {}
+    games = max(1, int(totals.get("games") or 1))
+    row: dict[str, Any] = {"games": totals.get("games", 0)}
+    for field in STAT_FIELDS:
+        row[field] = round(float(totals.get(field) or 0), 2)
+        row[f"{field}_per_game"] = round(float(totals.get(field) or 0) / games, 2)
+    row["fg_pct"] = percentage_stat(totals, "fgm", "fga")
+    row["fg3_pct"] = percentage_stat(totals, "fg3m", "fg3a")
+    row["ft_pct"] = percentage_stat(totals, "ftm", "fta")
+    return row
+
+
+def playoff_leaders(canonical: dict[str, Any] | Any, save_path: str | Path, stat: str = "points", limit: int = 10,
+                    include_players: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Playoff stat rows, best first. include_players (the players on the postseason's teams) are listed with a zero
+    line until they play, so the table is full before Game 1."""
     canonical = to_plain(canonical)
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     stat_key = {"pts": "points", "reb": "rebounds", "ast": "assists", "stl": "steals", "blk": "blocks", "3pm": "fg3m"}.get(stat, stat)
     players = {player["id"]: player for player in canonical.get("players", [])}
+    stats = save.get("playoff_player_stats", {})
+    team_abbrevs = {team["id"]: team.get("abbrev") for team in canonical.get("teams", [])}
     rows = []
-    for player_id, totals in save.get("playoff_player_stats", {}).items():
-        games = max(1, int(totals.get("games") or 1))
-        player = players.get(player_id, {"id": player_id, "name": totals.get("player_name")})
+    entries = [(player_id, totals, None) for player_id, totals in stats.items()]
+    entries += [(player["id"], None, player) for player in include_players or [] if player["id"] not in stats]
+    for player_id, totals, listed in entries:
+        player = listed or players.get(player_id, {"id": player_id, "name": (totals or {}).get("player_name")})
         row = {
             "player": player,
             "player_id": player_id,
-            "player_name": player.get("name") or totals.get("player_name"),
+            "player_name": player.get("name") or (totals or {}).get("player_name"),
             "headshot_url": player.get("headshot_url"),
-            "team_id": totals.get("team_id"),
-            "team_abbrev": totals.get("team_abbrev"),
-            "games": totals.get("games", 0),
+            "team_id": (totals or {}).get("team_id") or player.get("team_id"),
+            "team_abbrev": (totals or {}).get("team_abbrev") or team_abbrevs.get(player.get("team_id")),
+            **playoff_stat_line(totals),
         }
-        # Every box-score field as a playoff total and a per-playoff-game average.
-        # Denominators are playoff games only; regular-season games never enter.
-        for field in STAT_FIELDS:
-            row[field] = round(float(totals.get(field) or 0), 2)
-            row[f"{field}_per_game"] = round(float(totals.get(field) or 0) / games, 2)
-        row["fg_pct"] = percentage_stat(totals, "fgm", "fga")
-        row["fg3_pct"] = percentage_stat(totals, "fg3m", "fg3a")
-        row["ft_pct"] = percentage_stat(totals, "ftm", "fta")
-        row[stat_key] = round(float(totals.get(stat_key, 0)), 2)
-        row[f"{stat_key}_per_game"] = round(float(totals.get(stat_key, 0)) / games, 2)
+        row[stat_key] = round(float((totals or {}).get(stat_key, 0)), 2)
+        row[f"{stat_key}_per_game"] = round(float((totals or {}).get(stat_key, 0)) / max(1, int((totals or {}).get("games") or 1)), 2)
         rows.append(row)
     rows.sort(key=lambda item: (-float(item.get(f"{stat_key}_per_game", 0)), -float(item.get(stat_key, 0)), item["player"].get("name") or ""))
     return {

@@ -569,20 +569,39 @@ def user_decide_option(canonical: dict[str, Any], save: dict[str, Any], player_i
     return {"ok": True, "option": saved}
 
 
-def _with_faces(rows: list[dict[str, Any]], active: dict[str, Any] | None) -> list[dict[str, Any]]:
+def _with_faces(rows: list[dict[str, Any]], active: dict[str, Any] | None,
+                save: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """Headshot and overall (the one display scale) on every row about a player, for the tables (playtest
-    2026-11-22: headshots and rating bars in every player table)."""
+    2026-11-22: headshots and rating bars in every player table). With `save`, each row also carries `asset`: the
+    lines the page's "show for each player" boxes read (ratings, roles, minutes, contract years, this season's stats),
+    in the same field names the offers pop-up uses (user, 2026-12-09)."""
     if not active:
         return rows
-    from .save import player_display_attribute_summary
+    from .save import (display_minutes_projection, per_game_stat, player_display_attribute_summary,
+                       player_option_table, player_salary_table)
     players = {p.get("id"): p for p in active.get("players", [])}
     for row in rows:
         player = players.get(row.get("player_id"))
         if not player:
             continue
         row.setdefault("headshot_url", player.get("headshot_url"))
-        overall = player_display_attribute_summary(active, player["id"]).get("overall")
+        shown = player_display_attribute_summary(active, player["id"])
+        overall = shown.get("overall")
         row["overall"] = round(float(overall), 1) if overall is not None else None
+        if save is not None:
+            totals = (save.get("player_season_stats") or {}).get(player["id"]) or {}
+            row["asset"] = {
+                "id": player["id"], "age": player.get("display_age", player.get("age")),
+                "ratings": {key: shown.get(key) for key in ("overall", "offense", "defense")},
+                "primary_off_role": player.get("primary_off_role"), "primary_def_role": player.get("primary_def_role"),
+                "minutes_projection": display_minutes_projection(player),
+                "salary_by_year": player_salary_table(active, player["id"]),
+                "option_by_year": player_option_table(active, player),
+                "games": int(totals.get("games") or 0),
+                "points_per_game": per_game_stat(totals, "points"),
+                "rebounds_per_game": per_game_stat(totals, "rebounds"),
+                "assists_per_game": per_game_stat(totals, "assists"),
+            }
     return rows
 
 
@@ -620,8 +639,8 @@ def option_decisions_view(canonical: dict[str, Any], save: dict[str, Any], team_
               "team_kept": sum(1 for r in records if r.get("decided_by") in {"team", "user"} and r["status"] == "exercised"),
               "team_declined": sum(1 for r in records if r.get("decided_by") in {"team", "user", "default"} and r["status"] == "declined")}
     return {"season": season, "today": today,
-            "yours": _with_faces([row(r) for r in sorted(yours, key=lambda r: (r.get("status") != "pending", -float(r.get("salary") or 0)))], active),
-            "league": _with_faces([row(r) for r in league[:12]], active), "counts": counts,
+            "yours": _with_faces([row(r) for r in sorted(yours, key=lambda r: (r.get("status") != "pending", -float(r.get("salary") or 0)))], active, save),
+            "league": _with_faces([row(r) for r in league[:12]], active, save), "counts": counts,
             "deadlines": {"summer": offseason_dates(start + 1, save)["decisions_deadline"] if start else None,
                           "rookie": rookie_option_deadline(start).isoformat() if start else None}}
 
@@ -1192,7 +1211,7 @@ def stop_one_checklist(canonical: dict[str, Any], save: dict[str, Any], team_id:
                                                         "player_option_result": 2, "own_free_agent": 3}.get(i["kind"], 4),
                               str(i.get("name") or "")))
     pending = sum(1 for i in items if i.get("status") == "pending")
-    _with_faces(items, active)
+    _with_faces(items, active, save)
     return {"season": season, "dates": dates, "items": items, "pending_count": pending, "departed": departed,
             "cap_room_millions": round(float(payroll.get("cap_room") or 0) / 1e6, 2),
             "holds_millions": round(sum(float(h["amount"]) for h in holds.values()) / 1e6, 2),
@@ -1241,7 +1260,7 @@ def stop_four_checklist(canonical: dict[str, Any], save: dict[str, Any], team_id
                           "salary_millions": round(record["salary"] / 1e6, 2), "season": record["season"],
                           "text": record.get("reason")})
     items.sort(key=lambda i: (i.get("deadline") or "", i["kind"]))
-    _with_faces(items, active)
+    _with_faces(items, active, save)
     return {"season": season, "items": items, "roster_deadline": deadline,
             "rookie_option_deadline": rookie_option_deadline(start).isoformat(),
             "pending_count": sum(1 for i in items if i.get("status") == "pending"),

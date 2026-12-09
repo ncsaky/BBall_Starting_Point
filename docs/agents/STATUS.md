@@ -22,7 +22,13 @@ full detail; this page is the short version to come back to. Update it when a ch
 the bench. The ten best bench scorers now average 14.6-15.5 points (real 14.7). Still high: 13-17 players at 26+
 minutes off the bench (real 9). Details in `tasks/bench-scoring.md`.
 
-**Your UI notes, night of Dec 9 (in review; 5 notes):** injured players stay in their own spot on the depth chart with a red
+**Your UI notes, late night of Dec 9 (in review; 18 notes):** the playoff stats and injuries sit **under the bracket**
+and fill in as games are simmed; the **Finals slide** is a table of every series (click a game for its box score) with the
+Finals MVP's games; **farewells** have a trophy case and the career table, and the retirement age; a **talk answer shows
+what it did to morale**; a trade ends a feud at once; the Trade Room's swap tile is worth what the engine counts; the
+offseason checklist has the tick boxes and the payroll chart.
+
+**Your UI notes, night of Dec 9 (merged; 5 notes):** injured players stay in their own spot on the depth chart with a red
 injury line; Two-way is a closed drop-down; a pick swap shows on both sides of a trade; the cut-down count is right; the Trade
 Finder has a **Just get rid of it** button that also shows offers worth less than what you are shopping.
 
