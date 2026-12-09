@@ -94,14 +94,24 @@ class PlayerOutlookTests(DisplayPayloadTests):
             self.assertGreaterEqual(row["high"], row["overall"] - 1e-9)
         self.assertEqual(rows[0]["low"], rows[0]["high"], "this season is known: no range")
 
-    def test_an_unknown_player_or_a_free_agent_has_no_projection(self):
+    def test_an_unknown_or_retired_player_has_no_projection(self):
         self.assertEqual(player_outlook_payload(self.canonical, self.path, "no-such-player"),
                          {"player_id": "no-such-player", "start_season": 2026, "projection": []})
+        retired = deepcopy(self.save)
+        retired["retired_player_ids"] = [self.mine["id"]]
+        path = Path(self.tmp.name) / "retired.json"
+        write_save(path, retired)
+        self.assertEqual(player_outlook_payload(self.canonical, path, self.mine["id"])["projection"], [])
+
+    def test_a_free_agent_is_projected_too_with_a_league_average_staff(self):
+        # User notes, 2026-12-09: "There needs to be the projection here even in the offseason."
         free = deepcopy(self.save)
         free.setdefault("roster_overrides", {})[self.mine["id"]] = None
         path = Path(self.tmp.name) / "free.json"
         write_save(path, free)
-        self.assertEqual(player_outlook_payload(self.canonical, path, self.mine["id"])["projection"], [])
+        rows = player_outlook_payload(self.canonical, path, self.mine["id"])["projection"]
+        self.assertEqual(len(rows), 6)
+        self.assertEqual(rows[0]["low"], rows[0]["high"])
 
     def test_it_writes_nothing(self):
         before = self.path.read_bytes()

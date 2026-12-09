@@ -119,6 +119,8 @@ async function loadDashboardSnapshot(team) {
 function applyDashboardSnapshot(snapshot, team) {
   state.home = snapshot.home || state.home;
   state.dashboardRevision = snapshot.revision || "";
+  // The offseason snapshot carries the morale numbers alone (the depth chart's faces, 2026-12-09).
+  if (snapshot.morale) state.data.dashboardMorale = snapshot.morale;
   if (snapshot.phase_only) return snapshot;
   state.data.dashboard = snapshot.dashboard;
   if (team === userTeam()) { state.data.statusDashboard = snapshot.dashboard; globalThis.ContractTalks?.loadPromises?.(); }
@@ -358,6 +360,7 @@ async function advanceSave(payload, simulationId, opts = {}) {
     if (result.dashboard_snapshot && !result.dashboard_snapshot.phase_only) {
       applyDashboardSnapshot(result.dashboard_snapshot, userTeam());
     } else {
+      if (result.dashboard_snapshot?.morale) state.data.dashboardMorale = result.dashboard_snapshot.morale;
       await ensureViewData(true);
     }
     syncDevelopmentAdvanceState(previousDevelopmentSignature);

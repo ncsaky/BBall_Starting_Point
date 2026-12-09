@@ -78,23 +78,13 @@ function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
   const compareMode = state.freeAgentCompareMode;
   const compared = state.freeAgentCompareIds.length;
   const compareLabel = !compareMode ? "Compare" : compared >= 2 ? `Compare ${compared}` : "Cancel compare";
-  const chip = (label, value, tone = "") => `<span class="fa-cap-chip${tone ? ` is-${tone}` : ""}"><small>${escapeHtml(label)}</small><strong>${escapeHtml(value)}</strong></span>`;
   return `<section class="fa-panel fa-market" data-free-agency-market-card aria-label="Free-agent market">
     <header class="fa-market-head">
       <div class="fa-market-title">
         ${logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(userTeam())} logo" />` : ""}
         <div><p>${escapeHtml(day)} · ${escapeHtml(rows.length)} of ${escapeHtml(total)} players</p><h3>${escapeHtml(title)}${pageInfoMark(note)}</h3></div>
       </div>
-      <div class="fa-cap-chips" aria-label="${escapeAttr(`${room.signing_season || "Next season"} cap position`)}" title="${escapeAttr(`Your ${room.signing_season || "next-season"} books, the season a new contract starts. Cap room counts cap holds and empty roster spots; the tax and the aprons count signed salaries only.`)}">
-        ${room.team_place ? `<span class="fa-cap-chip${teamPlaceTone(room.team_place) ? ` is-${teamPlaceTone(room.team_place)}` : ""}" title="${escapeAttr(teamPlaceTitle(room.team_place))}"><small>Place to play</small><strong>${escapeHtml(room.team_place.word)}</strong></span>` : ""}
-        ${chip("Roster", room.roster_count == null ? "—" : `${room.roster_count} / ${freeAgencyRosterMaximum(room)}`, Number(room.roster_count) >= freeAgencyRosterMaximum(room) ? "over" : "")}
-        ${chip("Payroll", money(cap.salary_total_millions) || "—")}
-        ${chip("Cap room", signedMoney(ledger.cap_room_millions ?? cap.cap_room_millions) || "—", Number(ledger.cap_room_millions) < 0 ? "over" : "")}
-        ${chip("Under tax", signedMoney(cap.tax_space_millions) || "—", Number(cap.tax_space_millions) < 0 ? "over" : "")}
-        ${chip("Under 1st apron", signedMoney(ledger.room_under_first_apron_millions) || "—", Number(ledger.room_under_first_apron_millions) < 0 ? "over" : "")}
-        ${ledger.hard_cap ? chip("Hard-capped", `${ledger.hard_cap.level === "first_apron" ? "1st" : "2nd"} apron`, "over") : chip("Largest offer", money(freeAgencyMaxOffer(room)))}
-        ${cap.tax_payout && cap.tax_payout.tax_bill_millions > 0 ? chip(`Tax bill ${shortSeasonLabel(cap.tax_payout.season)}`, signedMoney(-cap.tax_payout.tax_bill_millions), "over") : ""}
-      </div>
+      ${freeAgencyBooksTable(room, cap, ledger)}
     </header>
     <div class="fa-market-tools" role="group" aria-label="Filter and sort free agents">
       <div class="fa-scope" role="radiogroup" aria-label="Which players">${scopes.map(([scope, label, count]) => `<button type="button" role="radio" aria-checked="${state.freeAgentMarketScope === scope}" class="${state.freeAgentMarketScope === scope ? "is-active" : ""}" data-fa-market-scope="${scope}">${escapeHtml(label)} <b>${escapeHtml(count)}</b></button>`).join("")}</div>
@@ -105,10 +95,32 @@ function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
       <label class="fa-filter-check" title="${escapeAttr(`Only players who would sign a guaranteed offer from you that fits under your cap limit, while you have an open roster spot (${room.roster_count ?? "?"} of ${freeAgencyRosterMaximum(room)} used; rosters are cut to ${freeAgencyRosterMaximum(room)} before opening night)`)}"><input type="checkbox" data-fa-filter-afford ${filters.afford ? "checked" : ""} /> <span>Fits our room</span></label>
       <button type="button" class="ui-command" data-fa-filter-reset>Reset</button>
       <button type="button" class="ui-command${compareMode ? " is-active" : ""}" data-fa-compare-toggle aria-pressed="${compareMode}">${escapeHtml(compareLabel)}</button>
-      <span class="fa-market-links"><button type="button" class="ui-command" data-fa-open-roster>My Roster</button>${tradingOpen() ? `<button type="button" class="ui-command" data-fa-open-trade>Trade Room</button>` : ""}<button type="button" class="ui-command" data-open-waivers>Waivers</button></span>
+      <span class="fa-market-links"><button type="button" class="ui-command" data-fa-open-roster>My Roster</button><button type="button" class="ui-command" data-open-waivers>Waivers</button></span>
     </div>
     <div class="fa-market-scroll">${freeAgencyMarketTable(rows, room)}</div>
   </section>`;
+}
+
+// The cap position over the market, as a one-row table: a heading over each figure (user notes, 2026-12-09: "This
+// table should be presented in a table"; it was a row of tiles).
+function freeAgencyBooksTable(room, cap, ledger) {
+  const cells = [
+    room.team_place ? {label: "Place to play", value: room.team_place.word, tone: teamPlaceTone(room.team_place), title: teamPlaceTitle(room.team_place)} : null,
+    {label: "Roster", value: room.roster_count == null ? "—" : `${room.roster_count} / ${freeAgencyRosterMaximum(room)}`, tone: Number(room.roster_count) >= freeAgencyRosterMaximum(room) ? "over" : ""},
+    {label: "Payroll", value: money(cap.salary_total_millions) || "—"},
+    {label: "Cap room", value: signedMoney(ledger.cap_room_millions ?? cap.cap_room_millions) || "—", tone: Number(ledger.cap_room_millions) < 0 ? "over" : ""},
+    {label: "Under tax", value: signedMoney(cap.tax_space_millions) || "—", tone: Number(cap.tax_space_millions) < 0 ? "over" : ""},
+    {label: "Under 1st apron", value: signedMoney(ledger.room_under_first_apron_millions) || "—", tone: Number(ledger.room_under_first_apron_millions) < 0 ? "over" : ""},
+    ledger.hard_cap
+      ? {label: "Hard-capped", value: `${ledger.hard_cap.level === "first_apron" ? "1st" : "2nd"} apron`, tone: "over"}
+      : {label: "Largest offer", value: money(freeAgencyMaxOffer(room))},
+    cap.tax_payout && cap.tax_payout.tax_bill_millions > 0
+      ? {label: `Tax bill ${shortSeasonLabel(cap.tax_payout.season)}`, value: signedMoney(-cap.tax_payout.tax_bill_millions), tone: "over"} : null,
+  ].filter(Boolean);
+  const season = room.signing_season || "next season";
+  return `<table class="fa-books-table" data-no-sort aria-label="${escapeAttr(`${season} cap position`)}" title="${escapeAttr(`Your ${season} books, the season a new contract starts. Cap room counts cap holds and empty roster spots; the tax and the aprons count signed salaries only.`)}">`
+    + `<thead><tr>${cells.map((cell) => `<th scope="col">${escapeHtml(cell.label)}</th>`).join("")}</tr></thead>`
+    + `<tbody><tr>${cells.map((cell) => `<td${cell.tone ? ` class="is-${escapeAttr(cell.tone)}"` : ""}${cell.title ? ` title="${escapeAttr(cell.title)}"` : ""}>${escapeHtml(cell.value)}</td>`).join("")}</tr></tbody></table>`;
 }
 
 function freeAgencyMyOfferIds(room) {

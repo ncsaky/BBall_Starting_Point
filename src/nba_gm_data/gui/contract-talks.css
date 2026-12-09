@@ -548,7 +548,10 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-form.is-fa .ct-inline, html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-form.is-fa .ct-field.ct-years { grid-template-columns: 86px minmax(0, 1fr); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-form.is-fa .ct-label { white-space: nowrap; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-form.is-fa .ct-sched { margin: 2px 0 0 86px; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-form.is-fa .ct-locks { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* What the signing route allows wraps onto its own lines rather than ending in dots; the route's explanation sits under
+   the drop-down, in the value column, not squeezed into the label column (user notes, 2026-12-09). */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-form.is-fa .ct-locks { white-space: normal; overflow: visible; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-form.is-fa .ct-inline > .xh-what { grid-column: 2; margin: 0 !important; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-form.is-fa .ct-promises { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-form.is-fa .ct-promises .ct-toggle { height: 24px; padding: 0 var(--gm-space-3); font-size: var(--gm-size-small) !important; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-form.is-fa .ct-mins { flex: 1 1 100%; }

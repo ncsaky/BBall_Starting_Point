@@ -67,8 +67,9 @@ test('the wire has one row height and no dots; the pinned button survives a shor
   assert.match(short, /\.signing-view \{ flex: 0 0 auto !important; overflow: visible !important; \}/);
 });
 
-test('the free-agent list only offers the Trade Room while trading is open', () => {
-  assert.match(app, /\$\{tradingOpen\(\) \? `<button type="button" class="ui-command" data-fa-open-trade>Trade Room<\/button>` : ""\}/);
+test('the free-agent list has no Trade Room button: the sidebar has the trade tools (user notes, 2026-12-09)', () => {
+  assert.doesNotMatch(app, /data-fa-open-trade>Trade Room/);
+  assert.match(app, /<span class="fa-market-links"><button type="button" class="ui-command" data-fa-open-roster>My Roster<\/button><button type="button" class="ui-command" data-open-waivers>Waivers<\/button><\/span>/);
 });
 
 test('the page moves off terms the cap blocks, to the largest the game accepts, and stops when you touch it', () => {

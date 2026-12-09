@@ -22,7 +22,11 @@ full detail; this page is the short version to come back to. Update it when a ch
 the bench. The ten best bench scorers now average 14.6-15.5 points (real 14.7). Still high: 13-17 players at 26+
 minutes off the bench (real 9). Details in `tasks/bench-scoring.md`.
 
-**Record book back, Dec 10 (in review):** a **Record book** button on Today's Storylines heading opens it as a
+**UI notes, Dec 9 (in review):** free agents show their projected overall; the contract screen's Bird rights and cap
+notes wrap and sit under the drop-down; the depth chart's morale faces show in the offseason; the free-agent list lost
+its Trade Room button, and its cap position is a table.
+
+**Record book back, Dec 10 (merged):** a **Record book** button on Today's Storylines heading opens it as a
 pop-up: champions, awards, franchises, league records, the Hall of Fame (with farewells) and your résumé. Also: no
 last-game name is cut short at smaller windows, and Today in summer no longer leaves an empty column.
 

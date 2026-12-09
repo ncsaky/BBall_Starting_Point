@@ -1659,11 +1659,14 @@ def dashboard_snapshot_payload(
     )
     stat = save_path.stat()
     revision = f"{stat.st_mtime_ns:x}-{stat.st_size:x}"
+    team_query = str(payload.get("team") or save.get("meta", {}).get("user_team_abbrev") or "GSW")
     if phase_only:
-        result = {"revision": revision, "home": home, "phase_only": True}
+        # The offseason pages load their own data, but the depth chart's morale faces read this one (user notes,
+        # 2026-12-09: "Where are the smiley faces?"); it is a lookup, about a millisecond.
+        result = {"revision": revision, "home": home, "phase_only": True,
+                  "morale": morale_report(canonical, save_path, team_query, prepared_save=save, prepared_active=active)}
         context["snapshots"][cache_key] = result
         return result
-    team_query = str(payload.get("team") or save.get("meta", {}).get("user_team_abbrev") or "GSW")
     dashboard = team_dashboard(
         root,
         canonical,
@@ -2997,14 +3000,16 @@ def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payloa
 def player_outlook_payload(canonical: dict[str, Any], save_path: Path, player_id: str) -> dict[str, Any]:
     """Display only (a player's page, "Projected overall by age"): the same scenario model the extension page and the
     Player Development graph show (extension_analysis.ability_projection: the middle path and its range), for one
-    player over this season and the next five. Read-only; a player without a team has no projection."""
+    player over this season and the next five. Read-only; a free agent is projected with a league-average staff."""
     from .extension_analysis import ability_projection
 
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, save)
     player = next((row for row in active.get("players", []) if row.get("id") == player_id), None)
     start = int(str((save.get("meta") or {}).get("season") or CANONICAL_SEASON)[:4])
-    if player is None or not player.get("team_id") or player.get("_inactive_player"):
+    # A free agent is projected too, with a league-average development staff (no team's staff to read), so the
+    # projection is there in the offseason (user notes, 2026-12-09); a retired player has none.
+    if player is None or player.get("_inactive_player") or player_id in set(save.get("retired_player_ids") or []):
         return {"player_id": player_id, "start_season": start, "projection": []}
     return {"player_id": player_id, "start_season": start, "projection": ability_projection(active, player, start, start + 5)}
 

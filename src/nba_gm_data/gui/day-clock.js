@@ -402,7 +402,10 @@
     st.home = result.home || st.home;
     st.playerCardDetails = {};
     if (result.dashboard_snapshot && !result.dashboard_snapshot.phase_only) globalThis.applyDashboardSnapshot(result.dashboard_snapshot, globalThis.userTeam());
-    else await globalThis.ensureViewData(true);   // the playoffs and opening-roster pages load their own data
+    else {
+      if (result.dashboard_snapshot?.morale) st.data.dashboardMorale = result.dashboard_snapshot.morale;   // the depth chart's faces
+      await globalThis.ensureViewData(true);   // the playoffs and opening-roster pages load their own data
+    }
     globalThis.applyPhaseRouting?.();
     if (safeToRedraw()) redraw(); else { dc.pendingRender = true; dc.shown = ""; paint(); }
   }
