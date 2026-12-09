@@ -49,7 +49,8 @@ test('pages have unique ids, a group and a label; Home is the only place', () =>
   for (const id of ['home', 'outlook']) assert.ok(ids.includes(id), id);
   // The Team and League pages are gone (user, 2026-12-08: "Remove those pages"), with the modules that drew them.
   for (const id of ['identity', 'profile', 'news', 'trade-history', 'record-book', 'playoffs']) assert.ok(!ids.includes(id), `${id} is gone`);
-  for (const file of ['news-page.js', 'trade-history.js', 'record-book.js', 'team-profile.js']) {
+  // The record book came back as a pop-up from the Storylines heading (user, 2026-12-10), not as a page.
+  for (const file of ['news-page.js', 'trade-history.js', 'team-profile.js']) {
     assert.ok(!fs.existsSync(path.join(gui, file)), file);
     assert.ok(!read('index.html').includes(`/${file}`), `${file} is not loaded`);
   }

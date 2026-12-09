@@ -419,3 +419,16 @@ test('the bottom bar carries the latest day of final scores, and the league news
   assert.match(source, /season-league-wire is-scores/);
   assert.doesNotMatch(read('home-front.css'), /front-scoreline/);
 });
+
+test('a last-game name never ends cut short: it is fitted again when the window or font changes, and the size step really applies', () => {
+  const front = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/home-front.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/gui/home-pass.css'), 'utf8');
+  // The size is a custom property the stylesheet turns into the font size (a plain inline size lost to the table's rules).
+  assert.match(css, /\.front-box-name\[data-fit\]\[style\*="--fit"\] \{ font-size: calc\(var\(--gm-size-small\) \* var\(--fit\)\) !important; \}/);
+  assert.match(front, /name\.style\.setProperty\("--fit", "1"\)/);
+  assert.match(front, /window\.addEventListener\?\.\("resize", \(\) => \{ cancelAnimationFrame\(refitFrame\); refitFrame = requestAnimationFrame\(refitNames\); \}\);/);
+  assert.match(front, /document\.fonts\?\.ready\?\.then\(/);
+  // The last name alone comes before any smaller size, and a smaller size stops at 88% of the small size.
+  assert.match(front, /name\.textContent = parts\.slice\(1\)\.join\(" "\)/);
+  assert.match(front, /Math\.max\(\.88,/);
+});

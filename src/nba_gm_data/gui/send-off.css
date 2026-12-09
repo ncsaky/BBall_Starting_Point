@@ -53,7 +53,8 @@ button.so-plaque:hover { background: var(--gm-glass-tile-hover); }
 .so-plaque-years { color: var(--gm-ink-2); font-weight: var(--gm-weight-semibold); font-size: var(--gm-size-small); }
 .so-plaque-teams { display: flex; justify-content: center; gap: 6px; min-height: 22px; }
 .so-plaque .so-honours { width: 100%; }
-.so-plaque .so-honours li { padding: 6px 2px; }
+/* Numbers on one line across a plaque's honours, even when a label takes two lines ("Finals MVP"). */
+.so-plaque .so-honours li { justify-content: flex-start; padding: 6px 2px; }
 .so-plaque .so-honours b { font-size: var(--gm-size-figure); }
 .so-plaque.is-tall { justify-content: center; gap: var(--gm-space-3); padding: var(--gm-space-5) var(--gm-space-4); }
 .so-plaque.is-tall .so-plaque-name { font-size: var(--gm-size-figure); }

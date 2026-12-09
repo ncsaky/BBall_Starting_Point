@@ -357,7 +357,8 @@ its sections share the page's width and height. The rules live in `gui/full-page
 - **The picker** (the pill row left of the date, `gui/home-desk.js`) names the screens; a click glides there and the
   pressed one follows the scrolling; `[` and `]` step through them. **Home is the only place** (user: "the user will
   just be on home all the time"): the sidebar has no page buttons, and the Team pages (Identity, Profile) and League
-  pages (News, Trades, Record Book) are gone with the code that drew them (user, 2026-12-08: "Remove those pages").
+  pages (News, Trades, Record Book) are gone with the code that drew them (user, 2026-12-08: "Remove those pages");
+  the Record Book came back as a pop-up from a button on Today's Storylines heading (user, 2026-12-10).
   Do not add a page: new information is a block on one of Home's screens or a pop-up from one. A phase with a room of
   its own (the draft, free agency, the playoffs with their tables) is a tab of Home while it is on; a step screen
   (keep or replace your coach, set the roster) shows a single **Home** button where the picker is.

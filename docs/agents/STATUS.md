@@ -22,7 +22,11 @@ full detail; this page is the short version to come back to. Update it when a ch
 the bench. The ten best bench scorers now average 14.6-15.5 points (real 14.7). Still high: 13-17 players at 26+
 minutes off the bench (real 9). Details in `tasks/bench-scoring.md`.
 
-**Today, the sim and speed, Dec 10 (in review):** the storylines took the small rotation's place on Today (League is
+**Record book back, Dec 10 (in review):** a **Record book** button on Today's Storylines heading opens it as a
+pop-up: champions, awards, franchises, league records, the Hall of Fame (with farewells) and your résumé. Also: no
+last-game name is cut short at smaller windows, and Today in summer no longer leaves an empty column.
+
+**Today, the sim and speed, Dec 10 (merged):** the storylines took the small rotation's place on Today (League is
 no longer a Home screen); while a sim you started runs, nothing but Stop takes a click, scroll or key; and the page is
 much lighter: a week sim went from 28.6 s to 14.0 s on the test save, the page's own work during it from 22.7 s to 5.2 s,
 and idle work on Today fell by three quarters. Details in the board row HOME-STORIES-SIM-FREEZE-SPEED.
@@ -57,8 +61,8 @@ ahead, Draft picks and League leaders are buttons on the blocks they belong to. 
 and the two game choices that became tools; the trade room lost its Market tab. New saves start with the real-time
 clock and the recap off, and choose "Players speak up" when the save is made. The background now moves enough to see.
 Depth chart: OFF and DEF coloured, age and height under each name, tidier Injured and Two-way rows and Roster-moves
-row. No longer on any screen: the trade log with its grades and re-drafts, the Record Book's lists (champions,
-award winners, records, Hall of Fame classes), the news feed with filters, the team heat maps and profile. The game
+row. No longer on any screen: the trade log with its grades and re-drafts, the news feed with filters, the team heat
+maps and profile (the Record Book came back as a pop-up on Dec 10). The game
 still records all of it. Details: `tasks/ui-notes-1208-evening.md`.
 
 **Home tidy-up while you were out, Dec 8 afternoon (merged):** Home is now six screens, each a full page wide, with a

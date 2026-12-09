@@ -52,6 +52,9 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-to
 /* ---------- 2. Today. The last game | the rotation | the table; the month under the last two. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today .front-cols:has(.front-box) { grid-template-columns: minmax(0, 610px) minmax(0, 410px) 224px; column-gap: var(--gm-space-6); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today.is-summer .front-cols { grid-template-columns: minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 410px); }
+/* Without the extensions column the storylines take the second place at their usual width, so no empty column is left
+   on the right (2026-12-10). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today.is-summer .front-cols[data-front-cols="2"] { grid-template-columns: minmax(0, 1fr) minmax(0, 410px); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot { flex: 1 1 0; --front-rot-cols: minmax(0, 1fr) 28px 126px 36px 36px 36px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-cols { flex: 0 0 auto; display: grid; grid-template-columns: var(--front-rot-cols); align-items: end; height: 24px; border-bottom: 1.5px solid var(--gm-line-strong); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-rot-cols > span { padding-bottom: 3px; text-align: center; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); }
@@ -419,6 +422,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hp
    The kind of story is a drop-down on the heading's line; names and every step wrap (nothing ends in dots or fades out
    sideways); faces and logos keep their own room. The list still holds everything and drifts (home-motion.js). */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-stories > h2 { align-items: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-stories > h2 > .front-book { margin-left: auto !important; flex: 0 0 auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-stories > h2 > .front-book ~ button.glass-select { margin-left: var(--gm-space-2) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-stories > h2 > button.glass-select { margin-left: auto !important; flex: 0 0 auto; height: 26px !important; min-height: 0 !important; padding: 0 9px 0 12px !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-stories > h2 > button.glass-select::after { content: none !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-story { grid-template-columns: 34px minmax(0, 1fr); column-gap: var(--gm-space-3); padding: var(--gm-space-2) var(--gm-space-1) var(--gm-space-2) 0 !important; }
@@ -442,3 +447,4 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-story-steps > span > span { overflow: visible; white-space: normal; overflow-wrap: anywhere; -webkit-mask-image: none; mask-image: none; }
 /* The last game's names never end in dots: one too long for its row shows its first initial (home-front.js fitNames). */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-box-name { text-overflow: clip !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-box-name[data-fit][style*="--fit"] { font-size: calc(var(--gm-size-small) * var(--fit)) !important; }

@@ -443,7 +443,9 @@
     const list = all.filter((entry) => inFilter(entry, homeStories.filter)).slice(0, Math.max(1, Math.ceil(all.length / 2)));
     // The kind of story is a drop-down beside the heading (user, 2026-12-10: the card fits the rotation's old place).
     const pick = `<select class="front-story-pick" data-front-filter-pick aria-label="Kind of storyline">${FAMILIES.map(([id, label]) => `<option value="${id}"${id === homeStories.filter ? " selected" : ""}>${label}</option>`).join("")}</select>`;
-    const head = `<h2><button type="button" data-front-go="storylines">Storylines</button>${pick}</h2>`;
+    // The record book (record-book.js) is the league's past beside its present: a pop-up from the heading (user, 2026-12-10).
+    const book = globalThis.RecordBook ? `<button type="button" class="desk-button front-book" data-rb-open>Record book</button>` : "";
+    const head = `<h2><button type="button" data-front-go="storylines">Storylines</button>${book}${pick}</h2>`;
     // The Awards tab is the award races: a line for each with its leader (home-desk.js).
     if (homeStories.filter === "award" && globalThis.HomeDesk?.awardLinesMarkup) return `<section class="front-block front-stories is-awards">${head}${globalThis.HomeDesk.awardLinesMarkup()}</section>`;
     if (!list.length) return `<section class="front-block front-stories">${head}
@@ -829,27 +831,52 @@
   // A name is measured the first time it is drawn, and all new ones in one go (reading one, changing it, then reading
   // the next made the page lay itself out again for every name); after that it is drawn as it was fitted, unmeasured,
   // until the window changes size (the speed pass, 2026-12-10).
-  const fitted = new Map();   // full name -> {text, small}
-  if (typeof window !== "undefined") window.addEventListener?.("resize", () => fitted.clear());
+  // A window that changes size, or the game's font arriving after the first measure, fits every name again from its
+  // full form (2026-12-10: at 1280 wide "B. Carringto" was cut short after the first fit). The size is a custom
+  // property (--fit) that the stylesheet turns into the font size: a plain inline font size lost to the table's rules.
+  const fitted = new Map();   // full name -> {text, fit}
   function nameButton(row) {
     const name = row.player_name || "Unknown", fit = fitted.get(name);
-    return `<button type="button" class="front-box-name" data-front-player="${esc(row.player_id)}" title="${esc(name)}"${fit ? ` data-fit="1"${fit.small ? ` style="font-size:var(--gm-size-small)"` : ""}` : ""}>${esc(fit?.text || name)}</button>`;
+    return `<button type="button" class="front-box-name" data-front-player="${esc(row.player_id)}" title="${esc(name)}"${fit ? ` data-fit="1"${fit.fit ? ` style="--fit:${fit.fit}"` : ""}` : ""}>${esc(fit?.text || name)}</button>`;
   }
+  // Too long for its row: the first initial ("J. Champagnie"), then the small size for that team's list, then the last
+  // name alone, then a touch smaller again; never dots or a cut. Each step reads only the names it may change.
   function fitNames() {
     if (typeof document === "undefined") return;
-    const names = [...document.querySelectorAll(".season-front-panel .front-box-name:not([data-fit])")];
+    // A name not laid out yet (its card held off the page) is measured when it is.
+    const names = [...document.querySelectorAll(".season-front-panel .front-box-name:not([data-fit])")].filter((name) => name.clientWidth > 0);
     if (!names.length) return;
     const wide = (name) => name.scrollWidth > name.clientWidth + 1;
-    const full = names.map((name) => name.textContent);
-    const long = new Set(names.filter(wide));
+    const words = (name) => String(name.title || name.textContent).trim().split(/\s+/);
+    const full = names.map((name) => name.title || name.textContent);
+    const long = names.filter(wide);
     for (const name of names) name.dataset.fit = "1";
-    for (const name of long) {
-      const parts = name.textContent.trim().split(/\s+/);
-      if (parts.length > 1) name.textContent = `${parts[0][0]}. ${parts.slice(1).join(" ")}`;
+    for (const name of long) { const parts = words(name); if (parts.length > 1) name.textContent = `${parts[0][0]}. ${parts.slice(1).join(" ")}`; }
+    // One size down for the whole team's list, not a name here and there, so the column reads as one.
+    const tables = new Set(long.filter(wide).map((name) => name.closest(".front-box-team")));
+    const small = names.filter((name) => tables.has(name.closest(".front-box-team")));
+    for (const name of small) name.style.setProperty("--fit", "1");
+    const bare = small.filter(wide);
+    for (const name of bare) { const parts = words(name); if (parts.length > 1) name.textContent = parts.slice(1).join(" "); }
+    const tight = bare.filter(wide);
+    const ratios = tight.map((name) => Math.max(.88, (name.clientWidth - 1) / name.scrollWidth));
+    tight.forEach((name, i) => name.style.setProperty("--fit", ratios[i].toFixed(3)));
+    names.forEach((name, i) => fitted.set(full[i], {text: name.textContent, fit: name.style.getPropertyValue("--fit") || ""}));
+  }
+  function refitNames() {
+    if (typeof document === "undefined") return;
+    fitted.clear();
+    for (const name of document.querySelectorAll(".season-front-panel .front-box-name[data-fit]")) {
+      name.textContent = name.title || name.textContent;
+      name.style.removeProperty("--fit");
+      delete name.dataset.fit;
     }
-    const small = new Set([...long].filter(wide));
-    for (const name of small) name.style.fontSize = "var(--gm-size-small)";
-    names.forEach((name, i) => fitted.set(full[i], {text: name.textContent, small: small.has(name)}));
+    fitNames();
+  }
+  if (typeof window !== "undefined" && typeof document !== "undefined") {
+    let refitFrame = 0;
+    window.addEventListener?.("resize", () => { cancelAnimationFrame(refitFrame); refitFrame = requestAnimationFrame(refitNames); });
+    document.fonts?.ready?.then(() => requestAnimationFrame(refitNames));
   }
   const SIM_ASK_GAP = 8000;
   let marketAskedAt = 0;
