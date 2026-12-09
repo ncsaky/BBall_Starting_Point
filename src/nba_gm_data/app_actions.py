@@ -1011,6 +1011,7 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
             seed=int(payload.get("seed") or 1),
             buyer_team=str(payload["buyer_team"]) if payload.get("buyer_team") else None,
             three_team=not terms,  # a pick condition is written for a two-team deal
+            give_away=bool(payload.get("give_away")),  # "Just get rid of it": offers below the package's value too
         )
         if terms:
             report['candidates'] = [attach_compiled_rules(c,terms,rules,int(payload.get('seed') or 1)) for c in report.get('candidates',[])]

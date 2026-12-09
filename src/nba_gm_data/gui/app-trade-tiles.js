@@ -240,8 +240,18 @@ function tradeCounterOffer(counter, closed) {
 }
 
 function tradeResultCards(results) {
+  // Shopping your own assets, an empty search offers to look again for teams that would take them for less (UI notes
+  // Dec 9: "willing to just get rid of").
+  const blocked = state.tradeFinderBlocked || [];
+  const giveAway = !state.tradeFinderTargetTeam && !state.tradeFinderGaveAway && !blocked.length
+    ? `<button type="button" class="tr-button is-primary trade-give-away" data-finder-give-away title="Search again, allowing offers worth less than what you are shopping">Just get rid of it</button>` : "";
+  const names = blocked.length > 1 ? `${blocked.slice(0, -1).join(", ")} and ${blocked.at(-1)}` : blocked[0];
   if (!results.length) return state.tradeSearchCompleted
-    ? `<div class="trade-results-empty"><strong>No matching offers</strong><p>No legal, approved trades matched this package and team. Try another team or adjust the selected assets.</p></div>`
+    ? blocked.length
+      ? `<div class="trade-results-empty"><strong>Can't be traded yet</strong><p>${escapeHtml(names)} ${blocked.length > 1 ? "were" : "was"} traded or signed too recently to be moved again.</p></div>`
+    : state.tradeFinderGaveAway && !state.tradeFinderTargetTeam
+      ? `<div class="trade-results-empty"><strong>No takers</strong><p>No team would take this package, even for less. Adding a pick to it may help.</p></div>`
+      : `<div class="trade-results-empty"><strong>No matching offers</strong><p>No legal, approved trades matched this package and team. Try another team or adjust the selected assets.</p>${giveAway}</div>`
     : `<div class="trade-results-empty"><strong>Select assets to find trades</strong><p>Choose up to five players or draft assets, then search. You can review each returned offer in the builder.</p></div>`;
   return results.map((result, index) => tradeCandidateCard(result, index, "finder")).join("");
 }

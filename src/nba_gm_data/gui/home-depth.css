@@ -158,13 +158,19 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-busy] { cursor: progress; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-busy] .depth-pending > button[data-depth-minutes="save"] { opacity: .5; cursor: progress; }
 
-/* Injured above Two-way, one under the other in the bench's last column under its list, so both tables are the same
-   width (user, 2026-12-08, night), each under the small centred heading the bench's columns have. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-rest { display: flex; flex-direction: column; gap: var(--gm-space-3); min-width: 0; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-hurt > h3, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-two > h3 { margin: 0 0 var(--gm-space-1); padding-bottom: var(--gm-space-1); border-bottom: 1px solid var(--gm-line); color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); letter-spacing: 0; text-align: center; }
+/* Two-way (UI notes Dec 9): folded away under a button, under the three columns in the middle one's width, so it is
+   centred on the chart. Open, it is a list like the bench's. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-two { grid-column: 2; margin-top: var(--gm-space-3); min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-two > summary { display: flex; justify-content: center; list-style: none; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-two > summary::-webkit-details-marker { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-two-toggle { display: inline-flex; align-items: center; gap: var(--gm-space-2); height: 26px; padding: 0 var(--gm-space-3); border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-pill); background: var(--gm-glass-button); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); transition: background-color var(--gm-motion-quick) var(--gm-ease); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-two > summary:hover .depth-two-toggle { background: var(--gm-glass-tile-hover); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-two-toggle > b { color: var(--gm-ink-2); font-weight: var(--gm-weight-bold); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-two-toggle > svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--gm-motion-quick) var(--gm-ease); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-two[open] .depth-two-toggle > svg { transform: rotate(180deg); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-two[open] > ol { margin-top: var(--gm-space-2); padding-top: var(--gm-space-1); border-top: 1px solid var(--gm-line); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-who { display: flex; flex-direction: column; min-width: 0; text-align: left; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-who > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-who > small.is-injury { color: var(--gm-bad) !important; font-weight: var(--gm-weight-semibold); }
 
 /* The contract line is one button when something can be done about the deal (a team option to keep or decline, an
    extension): the same text on one line inside a thin outline, with a small arrow; it opens a little card. */
@@ -301,6 +307,13 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-row.is-two-way.is-candidate { display: grid; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-two.is-only-candidates { display: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-two.is-only-candidates { display: block; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row:is(.is-hurt, .is-two-way:not(.is-candidate)) { grid-template-columns: minmax(0, 1fr) auto; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row:is(.is-hurt, .is-two-way:not(.is-candidate)) { grid-template-columns: minmax(0, 1fr); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-two > ol > li + li, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-hurt > ol > li:nth-child(n+3) { border-top: 1px solid var(--gm-line); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row.is-two-way:not(.is-candidate) { grid-template-columns: minmax(0, 1fr) auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row.is-two-way:not(.is-candidate) { grid-template-columns: minmax(0, 1fr); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-two > ol > li + li { border-top: 1px solid var(--gm-line); }
+
+/* An injured player's cell is everyone else's plus one red line at the bottom: what is wrong and for how long (UI
+   notes Dec 9). Under a reserve's face and name it lines up with the name; with two or more boxes ticked it is a
+   labelled row like the rest. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line.depth-injury { display: flex; color: var(--gm-bad) !important; font-weight: var(--gm-weight-semibold); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth:not([data-depth-stacked]) .depth-row > .depth-injury { grid-column: 1 / -1; justify-content: flex-start; padding: 0 0 2px calc(34px + var(--gm-space-2)); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth:not([data-depth-stacked]) .depth-starter-tile > .depth-injury { justify-content: center; text-align: center; }

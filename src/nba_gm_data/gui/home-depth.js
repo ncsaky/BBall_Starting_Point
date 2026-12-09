@@ -1,6 +1,7 @@
 /* home-depth.js: your team on Home's sideways page (user, 2026-12-07). One picture of the roster in place of the player
-   tables: the starting five as large tiles, the rest as a depth chart (guards, wings, bigs, most minutes first), and the
-   injured players and the two-way players in a band under it (rows like the bench's). The buttons are checkboxes: each adds its line to every
+   tables: the starting five as large tiles, the rest as a depth chart (guards, wings, bigs, most minutes first; the
+   injured keep their place with one red line saying what is wrong), and the two-way players folded away under a
+   button below it (rows like the bench's). The buttons are checkboxes: each adds its line to every
    player (minutes, ratings and roles, contracts, this season's stats, morale). Every player carries every line; the
    panel's data-depth-views shows the checked ones (home-depth.css), so ticking one redraws nothing. With two or more
    ticked the chart keeps its shape and the rows grow, each line under the name (data-depth-stacked).
@@ -264,10 +265,10 @@
   }
 
   // Each line carries its name: with two or more ticked the cell reads as labelled rows (home-pass.css).
-  // An injured player has no minutes to set, so he has no Minutes line (his row says "Out" once, under his name).
-  function lines(row, seasons, editable, hurt = false, moves) {
+  // A two-way player is not in the rotation, so he has no Minutes line.
+  function lines(row, seasons, editable, noMinutes = false, moves) {
     const line = (id, label, body) => `<span class="depth-line" data-depth-show="${id}" data-depth-label="${label}">${body}</span>`;
-    return (hurt ? "" : line("minutes", "Minutes", minutesLine(row, editable)))
+    return (noMinutes ? "" : line("minutes", "Minutes", minutesLine(row, editable)))
       + line("ratings", "Ratings", ratingsLine(row))
       + line("roles", "Roles", rolesLine(row))
       + line("contracts", "Contract", contractLine(row, seasons))
@@ -283,20 +284,30 @@
     return [pos, age, typeof heightFromRow === "function" ? heightFromRow(row) : ""].filter(Boolean).join(" · ");
   }
   const name = (row) => `<span class="depth-name">${esc(row.name || "Unknown")}${playerInjuryStatusMarkup(row)}</span>`;
+  // An injured player stays in his place in the chart with a cell like everyone else's: the red cross by his name, and
+  // what is wrong and for how long as one more red line at the bottom (UI notes Dec 9: no separate Injured table).
+  function injuryLine(row) {
+    if (!isPlayerInjured(row.health)) return "";
+    const games = injuryGamesRemaining(row);
+    const injury = String(row.health?.diagnosis || row.health?.body_part || "Injured");
+    const note = `${injury.charAt(0).toUpperCase() + injury.slice(1)} · ${games ? `${games} game${games === 1 ? "" : "s"}` : "day to day"}`;
+    return `<span class="depth-line depth-injury" data-depth-label="Injury" title="${escapeAttr(`Out · ${note}`)}">${esc(note)}</span>`;
+  }
 
   // A slider can't sit inside a button, so the button is the face and the name; the line for the view sits under it.
   function starterTile(row, index, seasons, editable) {
     return `<li class="depth-starter-tile" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-starter" data-dashboard-player-card="${escapeAttr(row.id)}">
       <span class="depth-slot">${SLOTS[index] || esc(row.position)}${facts(row, false) ? `<small> · ${esc(facts(row, false))}</small>` : ""}</span>
       <span class="depth-photo">${playerHeadshotMarkup(row, "depth-headshot")}</span>
-      ${name(row)}</button><span class="depth-lines">${lines(row, seasons, editable)}</span></li>`;
+      ${name(row)}</button><span class="depth-lines">${lines(row, seasons, editable)}</span>${injuryLine(row)}</li>`;
   }
   // A bench row: face, name and "SF · 27 · 6'8"" at the left, the view's line at the right, both centred on the row.
   // With two or more boxes ticked every box is a labelled row under the name, Ratings included.
   const benchRow = (row, seasons, editable) => `<li class="depth-row" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.id)}">
-      ${playerHeadshotMarkup(row, "depth-headshot")}<span class="depth-who">${name(row)}${facts(row) ? `<small class="depth-sub">${esc(facts(row))}</small>` : ""}</span></button><span class="depth-lines">${lines(row, seasons, editable)}</span></li>`;
+      ${playerHeadshotMarkup(row, "depth-headshot")}<span class="depth-who">${name(row)}${facts(row) ? `<small class="depth-sub">${esc(facts(row))}</small>` : ""}</span></button><span class="depth-lines">${lines(row, seasons, editable)}</span>${injuryLine(row)}</li>`;
 
-  // The two-way players are rows like the bench's (user, 2026-12-08), under the injured: face, name, his overall in the
+  // The two-way players are rows like the bench's (user, 2026-12-08), in a closed drop-down under the bench (user,
+  // 2026-12-09): face, name, his overall in the
   // rating colour, and his games and pay as small facts. Two-way players come from the roster screen's data (players-table.js
   // loads it in season). With "Roster moves" ticked each row gets Make standard / Release, and who could be signed into an
   // open place is listed too.
@@ -331,18 +342,9 @@
     }).join("");
     const open = candidates.map((row) => rowOf(row, `Free agent · ${money(row.pay_millions)}`,
       button("sign", row.player_id, "Sign two-way", `Sign ${row.name || "him"} to a one-season two-way contract: outside the cap and your 15 spots, up to 50 NBA games`), true)).join("");
-    return `<section class="depth-two${list.length ? "" : " is-only-candidates"}"><h3>Two-way</h3><ol>${filled}${open}</ol></section>`;
-  }
-  // The injured are rows like the bench's, so every ticked view shows for them too (user, 2026-12-07), except minutes:
-  // "Out" is said once, with what is wrong and for how long.
-  function injuredGroup(list, seasons, editable) {
-    if (!list.length) return "";
-    return `<section class="depth-hurt"><h3>Injured</h3><ol>${list.map((row) => {
-      const games = injuryGamesRemaining(row);
-      const injury = String(row.health?.diagnosis || row.health?.body_part || "Injured");
-      const note = `Out · ${injury.charAt(0).toUpperCase() + injury.slice(1)} · ${games ? `${games} game${games === 1 ? "" : "s"}` : "day to day"}`;
-      return `<li class="depth-row is-hurt" data-depth-id="${escapeAttr(row.id)}" data-depth-out="1"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.id)}">${face(row)}<span class="depth-who">${name(row)}<small class="depth-sub is-injury" title="${escapeAttr(note)}">${esc(note)}</small></span></button><span class="depth-lines">${lines(row, seasons, editable, true)}</span></li>`;
-    }).join("")}</ol></section>`;
+    // Folded away until its button is pressed, centred under the chart (UI notes Dec 9). It stays open or shut across redraws.
+    const count = list.length ? `<b>${list.length}</b>` : "";
+    return `<details class="depth-two${list.length ? "" : " is-only-candidates"}"${state.depthTwoOpen ? " open" : ""}><summary><span class="depth-two-toggle">Two-way${count}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 8 10.5l4-4"/></svg></span></summary><ol>${filled}${open}</ol></details>`;
   }
 
   function ruleControls(editable) {
@@ -369,22 +371,19 @@
       : rows.filter((row) => row.is_starting_five).sort((a, b) => Number(a.starting_slot || 9) - Number(b.starting_slot || 9));
     const byMinutes = [...rows].sort((a, b) => orderMinutes(b) - orderMinutes(a) || Number(rating(b, "overall") || 0) - Number(rating(a, "overall") || 0));
     const starters = bySlot.length >= 5 ? bySlot.slice(0, 5) : byMinutes.filter((row) => !out(row)).slice(0, 5);
-    const hurt = byMinutes.filter((row) => !starters.includes(row) && isPlayerInjured(row.health));
-    const bench = byMinutes.filter((row) => !starters.includes(row) && !hurt.includes(row));
+    // The injured keep their place at their position (UI notes Dec 9); with no minutes they sit at the foot of it.
+    const bench = byMinutes.filter((row) => !starters.includes(row));
     const twoWays = state.data.cutdown?.roster?.two_ways || [];
     const shown = current();
     if (shown.includes("outlook") && typeof setTimeout === "function") setTimeout(fillOutlook, 0);
     if (!room() && typeof setTimeout === "function") setTimeout(loadRoom, 0);
     // The minute sliders are held while a rule is being previewed.
     const slidable = editable && !plan();
-    // Injured, then Two-way, sit one under the other in the bench's last column, under its list, so both tables are the
-    // same width (user, 2026-12-08, night).
-    const hurtBlock = injuredGroup(hurt, seasons, slidable), twoBlock = twoWayGroup(twoWays);
+    // Two-way sits under the three columns, in the middle one's width, so it is centred on the chart (UI notes Dec 9).
     const columns = GROUPS.map(([label], index) => {
       const list = bench.filter((row) => groupOf(row) === index);
-      const group = `<section class="depth-group"><h3>${label}</h3><ol>${list.map((row) => benchRow(row, seasons, slidable)).join("") || `<li class="depth-none">—</li>`}</ol></section>`;
-      return index === GROUPS.length - 1 && (hurtBlock || twoBlock) ? `<div class="depth-rest">${group}${hurtBlock}${twoBlock}</div>` : group;
-    }).join("");
+      return `<section class="depth-group"><h3>${label}</h3><ol>${list.map((row) => benchRow(row, seasons, slidable)).join("") || `<li class="depth-none">—</li>`}</ol></section>`;
+    }).join("") + twoWayGroup(twoWays);
     return `<div class="depth" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${stacked(shown) ? " data-depth-stacked" : ""}${pending() ? " data-editing" : ""}${held ? " data-scrolling" : ""}>
       <header class="depth-head"><h2><span>Your team</span></h2>
         <div class="depth-views" role="group" aria-label="Show with each player">${offered().map(([id, label]) => `<button type="button" data-depth-view-go="${id}" aria-pressed="${shown.includes(id)}">${label}</button>`).join("")}</div>
@@ -672,6 +671,10 @@
       if (answer) { if (answer.dataset.depthMinutes === "save") save(); else discard(); return; }
       if (event.target.closest?.("[data-hstaff-go]") && typeof openStaffRoomModal === "function") openStaffRoomModal();
     });
+    // The two-way section remembers whether it was opened, so a redraw does not fold it away again.
+    document.addEventListener("toggle", (event) => {
+      if (event.target.matches?.(".depth details.depth-two")) state.depthTwoOpen = event.target.open;
+    }, true);
     // The rule's checkbox and slider; the slider asks once it is let go.
     document.addEventListener("change", (event) => {
       if (event.target.matches?.("[data-depth-rule-on]")) switchRule(event.target.checked);

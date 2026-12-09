@@ -9604,6 +9604,8 @@ def pending_counts(save: dict[str, Any]) -> dict[str, int]:
         "staff": len([item for item in save.get("staff_retention_windows", []) if item.get("status") == "pending_user_decision"]),
         "user_trade_offers": len({group_key(item, user_id) for item in pending_user_offers}),
         "cutdowns": len(save.get("pending_roster_cutdowns", [])),
+        # How many players those cuts are (UI notes Dec 9: 17 of 15 read "Release 1 player").
+        "cutdown_players": sum(max(0, int(item.get("cut_required") or 0)) for item in save.get("pending_roster_cutdowns", [])),
         # FA-REAL slice 4: the user's team below the roster minimum (games wait; the roster window offers a fill).
         "roster_minimum": int(bool((save.get("pending_roster_minimum") or {}).get("blocking"))),
         # PLAYERS-AS-PEOPLE slice 4: trade requests waiting for an answer (the sim stops for them).

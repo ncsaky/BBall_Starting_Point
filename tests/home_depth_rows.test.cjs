@@ -1,6 +1,6 @@
 // The depth chart's rows (user notes, 2026-12-08): age and height under every name, ratings as a labelled row, offense and
-// defense in the overall's colour, an injured player without a Minutes row, two-way players as rows, and the roster bar
-// shown only when it is wanted.
+// defense in the overall's colour, an injured player in his own group with a red injury line (2026-12-09), two-way players
+// as rows in a drop-down, and the roster bar shown only when it is wanted.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -49,24 +49,28 @@ test('offense and defense take the overall\'s colour variable', () => {
   assert.match(html, /<small>DEF<\/small><b style="--rating-ink:ink70">70<\/b>/);
 });
 
-test('an injured player has no Minutes row and says Out once', () => {
+test('an injured player keeps his place in his position group: same cell, Minutes says Out, a red injury line last', () => {
   const html = chart({views: ['minutes', 'ratings']});
-  const hurt = html.slice(html.indexOf('depth-row is-hurt'), html.indexOf('</section>', html.indexOf('depth-row is-hurt')));
-  assert.doesNotMatch(hurt, /data-depth-show="minutes"/);
+  assert.doesNotMatch(html, /depth-hurt|<h3>Injured<\/h3>/, 'no separate Injured table (user, 2026-12-09)');
+  const start = html.indexOf('data-depth-id="g"');
+  const hurt = html.slice(start, html.indexOf('</li>', start));
+  assert.match(hurt, /data-depth-show="minutes"[^>]*>[\s\S]*<b class="depth-out">Out<\/b>/);
   assert.match(hurt, /data-depth-show="ratings"/);
-  assert.equal((hurt.match(/>Out · /g) || []).length, 1);
-  assert.match(html, /<div class="depth-rest"><section class="depth-group">[\s\S]*<section class="depth-hurt">/, 'the injured sit under the last bench column');
+  assert.match(hurt, /<\/span><span class="depth-line depth-injury" data-depth-label="Injury" title="Out · Sprained ankle · 12 games">Sprained ankle · 12 games<\/span>$/);
+  const healthy = html.slice(html.indexOf('data-depth-id="f"'), html.indexOf('</li>', html.indexOf('data-depth-id="f"')));
+  assert.doesNotMatch(healthy, /depth-injury/);
 });
 
-test('two-way players are rows beside the injured, with games, pay and an overall', () => {
+test('two-way players sit in a closed, centred drop-down under the bench, with games, pay and an overall', () => {
   const two = {player_id: 'tw1', name: 'Two Way', overall: 52, active_games: 0, active_limit: 50, seasons: [{salary_millions: 0.7}], position: 'SG'};
   const html = chart({views: ['minutes'], room: {players: [], roster: {two_way_limit: 3, two_ways: [two]}}});
   assert.doesNotMatch(html, /<table/);
-  const block = html.slice(html.indexOf('<section class="depth-two'));
-  assert.match(block, /<h3>Two-way<\/h3>/);
+  const block = html.slice(html.indexOf('<details class="depth-two'));
+  assert.match(block, /^<details class="depth-two"><summary><span class="depth-two-toggle">Two-way<b>1<\/b><svg/, 'closed until opened');
   assert.match(block, /0 of 50 NBA games · \$0\.7M/);
   assert.match(block, /<small>OVR<\/small><span class="season-minute-ovr"><em>52<\/em>/);
-  assert.match(html, /<section class="depth-hurt">[\s\S]*<\/section><section class="depth-two">/, 'Injured above Two-way, one under the other (user, 2026-12-08, night)');
+  const css = read('home-depth.css');
+  assert.match(css, /\.depth \.depth-two \{ grid-column: 2;/, 'the drop-down sits in the middle column');
 });
 
 test('the roster bar shows with the Roster moves box or when the roster needs attention', () => {

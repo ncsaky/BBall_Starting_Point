@@ -120,16 +120,43 @@ function tradeDealSide(row, participants, fresh = "", options = {}) {
   // The shared comparison (player-compare.js): the players in this deal side by side, shown once, on the partner's side.
   const dealPlayers = participants.flatMap(item => item.selected || []).filter(asset => asset.kind === "player").map(asset => asset.id).slice(0, 3);
   const compare = side === "to" && dealPlayers.length >= 2 ? `<button type="button" class="tr-text-button tr-side-compare" data-compare-open="${escapeAttr(dealPlayers.join(","))}" title="Put the players in this deal side by side">Compare</button>` : "";
-  const tiles = selected.length
-    ? selected.map((asset, index) => tradeDealTile(asset, {removeSide: side, routeFrom: multi ? team : "", fresh: fresh === `${side}:${asset.kind}:${asset.id}`, color: colorOf(index)})).join("")
+  const stakes = multi ? "" : tradeSwapStakeTiles(row, participants);
+  const tiles = selected.length || stakes
+    ? selected.map((asset, index) => tradeDealTile(asset, {removeSide: side, routeFrom: multi ? team : "", fresh: fresh === `${side}:${asset.kind}:${asset.id}`, color: colorOf(index)})).join("") + stakes
     : options.plain ? `<li class="tr-tiles-empty"><span>Nothing yet. Tick players or picks in ${escapeHtml(team)}'s list.</span></li>`
     : `<li class="tr-tiles-empty"><button type="button" class="tr-text-button" data-trade-roster-side="${escapeAttr(side)}" data-trade-view="pick">Choose from ${escapeHtml(team)}'s list</button></li>`;
   return `<section class="tr-side${state.tradeRosterSide === side ? " is-picking" : ""}" data-tr-side="${escapeAttr(side)}" ${teamBrandStyle(team)}>
     <header class="tr-side-head">${sideHead}<span class="tr-side-verb">gives</span>${selected.length ? tradeSideTotalBar(selected, total, participants, colorOf, team) : ""}${compare}${remove}</header>
-    <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}" aria-label="${escapeAttr(team)} gives">${selected.length ? `<li class="tr-tiles-head" aria-hidden="true"><span></span><span>Player</span>${participants.length > 2 ? "<span>To</span>" : ""}<span>Roles</span><span>Value</span><span>OVR</span><span>Contract</span>${remove || side ? "<span></span>" : ""}</li>` : ""}${tiles}</ul>
+    <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}" aria-label="${escapeAttr(team)} gives">${selected.length || stakes ? `<li class="tr-tiles-head" aria-hidden="true"><span></span><span>Player</span>${participants.length > 2 ? "<span>To</span>" : ""}<span>Roles</span><span>Value</span><span>OVR</span><span>Contract</span>${remove || side ? "<span></span>" : ""}</li>` : ""}${tiles}</ul>
     ${tradeSalaryGauge(flow, {bars: false})}
     ${globalThis.ContractTalks?.promiseWarningMarkup?.(selected, participants.map(item => item.selected)) || ""}
   </section>`;
+}
+
+// A swap right one team gives another is written on the giver's pick, but the receiver's own pick of that year and
+// round goes into it too: if the swap is used, the giver ends up with it. That pick shows on the receiver's side as a
+// tile of its own (UI notes Dec 9), with no value and no remove button: the swap right's value on the giver's side is
+// already what the swap is worth, and taking the swap off the giver's pick takes this tile away.
+function tradeSwapStakeTiles(row, participants) {
+  const rules = (state.tradePickRules || []).filter(rule => rule.enabled !== false && rule.type === "pick_swap" && rule.other_pick_id);
+  if (!rules.length) return "";
+  const payload = row.payload || {};
+  const own = [...(payload.picks || []), ...(payload.assets || []).filter(asset => asset.kind === "pick")];
+  const short = asset => typeof tradePickText === "function" ? tradePickText(asset).short : asset.label || asset.id;
+  return rules.map(rule => {
+    const pick = own.find(asset => asset.id === rule.other_pick_id);
+    const giver = participants.find(item => item.team !== row.team && (item.selected || []).some(asset => asset.kind === "pick" && asset.id === rule.pick_id));
+    if (!pick || !giver) return "";
+    const theirs = short(giver.selected.find(asset => asset.id === rule.pick_id)), mine = short(pick);
+    const full = rule.benefit === "worse"
+      ? `If ${mine} is the earlier pick, the two change hands: ${giver.team} gets ${mine} and ${row.team} gets ${theirs}. Otherwise each team keeps its own.`
+      : `If ${theirs} is the earlier pick, the two change hands: ${row.team} gets ${theirs} and ${giver.team} gets ${mine}. Otherwise each team keeps its own.`;
+    const glyph = typeof draftAssetGlyph === "function" ? draftAssetGlyph(pick, true, true) : "";
+    return `<li class="tr-tile is-pick is-swap-stake"><span class="tr-tile-face">${glyph}</span><span class="tr-tile-main"><strong class="tr-tile-name">${escapeHtml(mine)}</strong></span>`
+      + `<span class="tr-tile-roles tr-tile-terms"><span class="tr-tile-note">Swap · ${escapeHtml(giver.team)} may get it</span></span>`
+      + `<span class="tr-tile-value is-empty" title="${escapeAttr(`No value of its own: the swap right on ${giver.team}'s side is what the swap is worth`)}">—</span>`
+      + `<span class="tr-tile-ovr"></span><span class="tr-tile-contract tr-tile-terms"><details class="tr-tile-details"><summary>Details</summary><p>${escapeHtml(full)}</p></details></span></li>`;
+  }).join("");
 }
 
 // The side's total listed value: the number, then one bar made of each asset's segment in that asset's colour. Every
@@ -1252,6 +1279,14 @@ function renderTradeFinder(root) {
   wireTradeInsightPagers(body);
   body.querySelectorAll("[data-finder-view]").forEach(button => button.addEventListener("click", () => { state.tradeFinderView = button.dataset.finderView; renderTradeRoom(); }));
   body.querySelector("#runTrade")?.addEventListener("click", () => runTradeSearch().catch(error => showToast(error.message || String(error), true)));
+  // "Just get rid of it" (UI notes Dec 9): the same search again, with offers worth less than the package allowed.
+  body.querySelector("[data-finder-give-away]")?.addEventListener("click", async () => {
+    state.tradeFinderSearching = true;
+    renderTradeRoom();
+    try { await runTradeSearch({giveAway: true}); }
+    catch (error) { showToast(error.message || String(error), true); }
+    finally { if (state.tradeFinderSearching) { state.tradeFinderSearching = false; renderTradeRoom(); } }
+  });
   body.querySelector("#clearTradeMarket").addEventListener("click", () => {
     state.tradePickRules = [];
     state.selectedFrom = [];
@@ -1386,7 +1421,7 @@ function editCounterOffer() {
   renderTradeRoom();
 }
 
-async function runTradeSearch() {
+async function runTradeSearch({giveAway = false} = {}) {
   const selection = state.tradeFinderTargetTeam ? state.selectedTo : state.selectedFrom;
   if (!selection.length) return showToast("Select at least one asset.", true);
   if (tradePickRuleErrors().length) return showToast(tradePickRuleErrors()[0].message,true);
@@ -1401,6 +1436,7 @@ async function runTradeSearch() {
     pick_rules:tradePickRulesRequest(),
     limit: 12,
     seed: 7,
+    ...(giveAway && !state.tradeFinderTargetTeam ? {give_away: true} : {}),
   });
   if (save !== state.currentSave || target !== (state.tradeFinderTargetTeam || null) || scope !== (state.tradeFinderScope || "")) return;
   const currentSelection = state.tradeFinderTargetTeam ? state.selectedTo : state.selectedFrom;
@@ -1408,6 +1444,8 @@ async function runTradeSearch() {
   state.tradeFinderSearching = false;
   state.tradeResults = data.candidates || data.offers || [];
   state.tradeSearchCompleted = true;
+  state.tradeFinderGaveAway = Boolean(giveAway);
+  state.tradeFinderBlocked = data.unavailable || [];
   state.tradeFinderView = "results";
   renderTradeRoom();
 }

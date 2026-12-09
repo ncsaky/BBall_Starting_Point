@@ -22,6 +22,10 @@ full detail; this page is the short version to come back to. Update it when a ch
 the bench. The ten best bench scorers now average 14.6-15.5 points (real 14.7). Still high: 13-17 players at 26+
 minutes off the bench (real 9). Details in `tasks/bench-scoring.md`.
 
+**Your UI notes, night of Dec 9 (in review; 5 notes):** injured players stay in their own spot on the depth chart with a red
+injury line; Two-way is a closed drop-down; a pick swap shows on both sides of a trade; the cut-down count is right; the Trade
+Finder has a **Just get rid of it** button that also shows offers worth less than what you are shopping.
+
 **Your UI notes, evening of Dec 8 (merged; 31 notes):** Home is now **four screens**: Today, Roster, League, Office.
 The Trades screen is gone: **Trade block** and **Trade wants** are tools in the sidebar (pop-ups, each with its
 Recommended button). **League** is storylines beside every award race as small tables: MVP, Defensive Player, Rookie,

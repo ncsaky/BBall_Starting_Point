@@ -654,9 +654,14 @@ def find_trade_for_assets(
     buyer_team: str | None = None,
     ai_buyer: bool = False,
     three_team: bool = False,
+    give_away: bool = False,
 ) -> dict[str, Any]:
     """``three_team`` (the finder screen; THREE-TEAM-USER): also three-team versions of deals one AI team narrowly
-    refused, a third team taking the contract that kept it from closing (multi_team_trades.user_deal_repairs)."""
+    refused, a third team taking the contract that kept it from closing (multi_team_trades.user_deal_repairs).
+
+    ``give_away`` (the user selling, UI notes Dec 9: "willing to just get rid of"): the user will take less than the
+    package is worth, so buyers that accepted nothing are also asked for cheap packages (finder_give_away), and the
+    list fills to ``limit`` with offers below its value instead of stopping at FINDER_MINIMUM_OFFERS."""
     canonical = with_transaction_context(canonical, config)
     user_team = resolve_team(canonical, for_team)
     if not ai_buyer:
@@ -692,6 +697,7 @@ def find_trade_for_assets(
             retries: list[tuple[float, str, dict[str, Any], float]] = []
             empties: list[tuple[float, str, dict[str, Any], float]] = []
             seller_own_value = package_value_for_team(canonical, normalized_target, seller["id"])
+            asked: list[tuple[float, str, dict[str, Any], bool]] = []
             for buyer in buyer_teams_for_asset_package(canonical, seller, normalized_target):
                 if buyer["id"] == seller["id"]:
                     continue
@@ -703,6 +709,9 @@ def find_trade_for_assets(
                     report = evaluate_trade_decision(canonical, seller["abbrev"], buyer["abbrev"], target_specs, buyer_assets, seed=seed, context_ready=True)
                     batch.append(candidate_from_decision(report))
                 candidates += batch
+                asked.append((buyer_context_target_value, buyer["id"], buyer, any(
+                    (c.get("legality") or {}).get("status") == "legal" and _finder_side(c, buyer["id"]).get("accepted")
+                    for c in batch)))
                 overshoot = finder_overshoot(batch, buyer["id"])
                 if overshoot is not None:
                     retries.append((overshoot / max(1.0, buyer_context_target_value), buyer["id"], buyer, buyer_context_target_value - overshoot))
@@ -720,6 +729,9 @@ def find_trade_for_assets(
                                                 buyer_teams_for_asset_package(canonical, seller, normalized_target), seed,
                                                 only_buyer=selected_buyer)
             candidates = finder_sweetened(canonical, seller, target_specs, candidates, seed)
+            if give_away:
+                candidates += finder_give_away(canonical, seller, asked, normalized_target, seller_own_value, target_specs,
+                                               target_salary, seed, selected_player_ids, intent_for)
         mode = "shop_package"
     else:
         # FINDER-BUY (user 2026-12-07: calls about a shopped player came back "nothing on your roster jumps out"):
@@ -749,7 +761,7 @@ def find_trade_for_assets(
                                   config=config or default_transaction_model_config(),
                                   limit=FINDER_THREE_TEAM_KEPT, budget=FINDER_THREE_TEAM_CHECKS)
     candidates = finder_shown_offers(canonical, candidates + three, user_team["id"], limit,
-                                     selling=seller["id"] == user_team["id"])
+                                     selling=seller["id"] == user_team["id"], give_away=give_away)
     if three and not any((c.get("proposal") or {}).get("transfers") for c in candidates):
         # A three-team deal the window accepts always gets a place (user 2026-12-07: "more trade finder 3 way deals").
         fair = [c for c in three if user_facing_trade_candidate_issue(canonical, c, user_team["id"]) is None]
@@ -758,6 +770,14 @@ def find_trade_for_assets(
     candidates = [prepare_ai_trade_candidate(canonical, candidate, seed=seed,
                   date=(candidate.get('proposal') or {}).get('date'), config=config)
                   for candidate in candidates]
+    # Players in the package who cannot be traded yet (just traded or signed): the finder says so instead of a bare
+    # "no matching offers" (UI notes Dec 9).
+    blocked: list[str] = []
+    if not ai_buyer:
+        from .trade_finance_search import unavailable_players
+        held = unavailable_players(canonical, canonical.get('meta', {}).get('current_date') or CANONICAL_START_DATE)
+        blocked = [str(a.get("label") or a.get("name") or a["id"]) for a in normalized_target
+                   if a.get("kind") == "player" and a.get("id") in held]
     return {
         "player": package_report_subject(canonical, normalized_target, seller),
         "target_assets": normalized_target,
@@ -766,6 +786,7 @@ def find_trade_for_assets(
         "mode": mode,
         "candidate_count": len(candidates),
         "candidates": candidates,
+        "unavailable": blocked,
         "notes": "Package candidates are legal executable offers from the opposing GM perspective. User acceptance is still explicit.",
     }
 
@@ -940,6 +961,39 @@ def finder_overshoot(batch: list[dict[str, Any]], buyer_id: str) -> float | None
         if 0.0 < short <= FINDER_RETRY_MAX_SHARE * max(1.0, incoming) and (nearest is None or short < nearest):
             nearest = short
     return None if nearest is None else nearest + 1.0
+
+
+FINDER_GIVE_AWAY_BUYERS = 12          # buyers asked for a cheap package when the user will take less, keenest first
+FINDER_GIVE_AWAY_SHARES = (0.4, 0.1)  # ... aimed at these shares of the user's own value of what is being sold
+FINDER_GIVE_AWAY_PACKAGES = 4         # packages checked at each share
+
+
+def finder_give_away(canonical: dict[str, Any], seller: dict[str, Any], asked: list[tuple], outgoing: list[dict[str, Any]],
+                     seller_value: float, target_specs: list[dict[str, Any]], target_salary: float | None, seed: int,
+                     selected_player_ids: set[str], intent_for) -> list[dict[str, Any]]:
+    """The user will take less (UI notes Dec 9: "willing to just get rid of"). Each buyer that accepted nothing and
+    still wants what is being sold (``asked``: (its value of the package, id, buyer, accepted anything)) is asked for
+    cheap packages, aimed well under the user's own value of it. The search is the seller's-price one (FINDER-BUY):
+    the buyer's salary filler can always match the salary, so a cheap package need not be a picks-only one the
+    salary rules forbid. Every offer still has to pass the buyer's own check, so no team takes on a contract it
+    thinks hurts it; the user only sees offers worth less than the package."""
+    found: list[dict[str, Any]] = []
+    keen = sorted((row for row in asked if not row[3] and row[0] > 0), key=lambda row: (-row[0], row[1]))
+    for value, _, buyer, _ in keen[:FINDER_GIVE_AWAY_BUYERS]:
+        seen: set[str] = set()
+        for share in FINDER_GIVE_AWAY_SHARES:
+            packages = buyer_offer_packages_for_value(canonical, buyer, seller, max(1.0, seller_value) * share, target_salary,
+                                                      seed, selected_player_ids, intent=intent_for(buyer),
+                                                      seller_view_outgoing=outgoing)
+            for package in packages[:FINDER_GIVE_AWAY_PACKAGES]:
+                key = json.dumps(sorted(package, key=lambda a: (str(a.get("kind")), str(a.get("value")))), sort_keys=True, default=str)
+                if key in seen:
+                    continue
+                seen.add(key)
+                report = evaluate_trade_decision(canonical, seller["abbrev"], buyer["abbrev"], target_specs, package,
+                                                 seed=seed, context_ready=True)
+                found.append(candidate_from_decision(report))
+    return found
 
 
 FINDER_SWEETEN_BUYERS = 6    # buyers asked for more when they accepted an offer too low to show the user
@@ -5292,7 +5346,7 @@ FINDER_MINIMUM_OFFERS = 3
 
 
 def finder_shown_offers(canonical: dict[str, Any], candidates: list[dict[str, Any]], user_team_id: str, limit: int,
-                        selling: bool) -> list[dict[str, Any]]:
+                        selling: bool, give_away: bool = False) -> list[dict[str, Any]]:
     """The offers the finder shows, best first, at most ``limit``.
 
     First the offers inside the finder's window that meet a star's price (as before). When the user is selling and
@@ -5308,11 +5362,14 @@ def finder_shown_offers(canonical: dict[str, Any], candidates: list[dict[str, An
 
     The same holds when the user is buying (FINDER-BUY, user 2026-12-07): with nothing inside the window, the cheapest
     packages the seller accepts fill the list, marked ``above_value`` (they cost the user more than the engine thinks
-    the player is worth to it). Talks priced from the finder then name a price instead of "nothing works"."""
+    the player is worth to it). Talks priced from the finder then name a price instead of "nothing works".
+
+    ``give_away`` (the user selling and willing to take less): the offers below the window fill the list up to
+    ``limit``, not just to FINDER_MINIMUM_OFFERS."""
     inside = [c for c in candidates if user_facing_trade_candidate_issue(canonical, c, user_team_id) is None
               and not user_star_price_issue(canonical, c, user_team_id)]
     shown = sorted(inside, key=lambda item: candidate_sort_score(item, user_team_id), reverse=True)[:limit]
-    need = min(FINDER_MINIMUM_OFFERS, limit) - len(shown)
+    need = (limit if give_away and selling else min(FINDER_MINIMUM_OFFERS, limit)) - len(shown)
     if need <= 0:
         return shown
     kept = {id(c) for c in inside}
