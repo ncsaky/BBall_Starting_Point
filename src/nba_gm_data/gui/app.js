@@ -600,6 +600,27 @@ function soundForAction(name, result) {
   else if (["submit_extension_offer", "respond_user_trade_offer", "submit_free_agent_offer", "offer_sheet_decision"].includes(name)) { if (/accept|agree|signed|complet|execut|match/i.test(status)) sound.play("deal"); }
 }
 
+// Opening a save draws Today first (LOAD-SPEED). The game's server does one thing at a time at full speed, so the
+// rooms on Home's other screens (the draft board, trade wants, the roster room, the executives), asked for in the same
+// moment, pushed Today's own look-ups back by a second or more. While a save opens they wait until what Today asked
+// for has answered, and never more than a few seconds.
+// The hold lives on action() itself (as the in-flight list does), so action() stands on its own.
+function holdRoomsForToday() {
+  const gate = (action.todayFirst ||= {
+    later: new Set(["draft_room", "team_wants", "roster_cutdown", "general_managers", "owner_job"]),
+    held: false, open: 0, waiting: [], cap: null,
+    release() {
+      gate.held = false;
+      clearTimeout(gate.cap);
+      gate.waiting.splice(0).forEach((resume) => resume());
+    },
+  });
+  gate.held = true;
+  gate.open = 0;
+  clearTimeout(gate.cap);
+  gate.cap = setTimeout(gate.release, 4000);
+}
+
 async function action(name, payload = {}, options = {}) {
   if (state.tutorial) throw new Error("Finish the tutorial before using game actions.");
   if (state.draftPlaybackRunning && !["home", "team_dashboard"].includes(name)) throw new Error("Wait for the draft simulation to finish.");
@@ -623,6 +644,11 @@ async function action(name, payload = {}, options = {}) {
     readsInFlight.set(shareKey, asking);
     try { return await asking; } finally { readsInFlight.delete(shareKey); }
   }
+  const gate = action.todayFirst;
+  if (gate?.held && gate.later.has(name)) await new Promise((resume) => gate.waiting.push(resume));
+  // Today's look-ups: everything else asked once Home's data has arrived (the hold starts then).
+  const forToday = Boolean(gate?.held && !gate.later.has(name));
+  if (forToday) gate.open += 1;
   // quiet: the real-time clock's own calls leave the page as it is (nothing greyed out, so a field keeps its focus).
   // Only a request that changes the save counts as work (smooth.js): looking things up leaves every button alone, and
   // save-changing requests run one at a time, the pressed button showing its own mark while it waits or works.
@@ -670,6 +696,7 @@ async function action(name, payload = {}, options = {}) {
     globalThis.soundForAction?.(name, data.result);
     return data.result;
   } finally {
+    if (forToday) { gate.open -= 1; if (gate.held && !gate.open) gate.release(); }
     globalThis.GameFeedback?.recordAction(name, Date.now() - feedbackStarted, feedbackSucceeded);
     release?.();
     globalThis.Smooth?.finished(name);
@@ -1171,6 +1198,7 @@ async function refreshHome() {
     render();
     return;
   }
+  const opening = !state.home;
   state.hydrating = true;
   setBusy(true);
   try {
@@ -1181,6 +1209,12 @@ async function refreshHome() {
       syncDefaultPartner();
       applyPhaseRouting();
       if (snapshot.phase_only) await ensureViewData(true);
+      else if (opening) {
+        holdRoomsForToday();
+        globalThis.HomeFront?.askEarly?.();
+        // A request leaves only once the page is free; let these go before it spends half a second drawing Home.
+        await new Promise((resume) => setTimeout(resume, 0));
+      }
       return;
     }
     state.home = await action("home", savePayload());

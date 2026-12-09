@@ -277,6 +277,9 @@ async function setProspectsCardExpanded(expanded, card) {
   }
   if (!state.data.draft) {
     card.innerHTML = `<div class="season-prospects-expanded-loading">Loading prospect board...</div>`;
+    // While a save opens the team is not known yet and the loaded data is about to be cleared: Home is drawn again
+    // once the save is open, and the board asks then. Asking now made the server build it twice (LOAD-SPEED).
+    if (state.hydrating || !state.home) return;
     try {
       const currentSave = state.currentSave;
       state.data.draft = await action("draft_room", {...savePayload(), team:userTeam(), seed:7});

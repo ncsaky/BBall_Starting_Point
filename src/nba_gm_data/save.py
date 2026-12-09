@@ -16,6 +16,7 @@ import pickle
 import random
 import re
 import tempfile
+import threading
 import uuid
 from bisect import bisect_left
 from collections import Counter
@@ -406,6 +407,10 @@ def validate_save_document(save: Any) -> None:
 # for an offseason or playoff action, ~0.2 s of JSON parsing each). A save is only ever replaced by a rename, so
 # a new version always has a new inode and modification time; the stamp is taken before and after the read.
 _PARSED_SAVES: dict[str, tuple[tuple[int, ...], bytes]] = {}
+# One parse per file at a time (LOAD-SPEED): opening a save sends a dozen reads at once, and each parsed the same
+# file side by side. The others wait for the first parse and copy it.
+_PARSE_LOCKS: dict[str, threading.Lock] = {}
+_PARSE_LOCKS_GUARD = threading.Lock()
 
 
 def _file_stamp(path: str) -> tuple[int, ...]:
@@ -419,18 +424,25 @@ def _parse_save_file(path: str | Path) -> Any:
     cached = _PARSED_SAVES.get(key)
     if cached is not None and cached[0] == before:
         return pickle.loads(cached[1])
-    with open(key, "r", encoding="utf-8") as handle:
-        save = json.load(handle)
-    if _file_stamp(key) == before:
-        try:
-            blob = pickle.dumps(save, protocol=pickle.HIGHEST_PROTOCOL)
-        except (pickle.PicklingError, TypeError, AttributeError, RecursionError):
-            return save
-        _PARSED_SAVES.pop(key, None)
-        while len(_PARSED_SAVES) >= 4:
-            _PARSED_SAVES.pop(next(iter(_PARSED_SAVES)))
-        _PARSED_SAVES[key] = (before, blob)
-    return save
+    with _PARSE_LOCKS_GUARD:
+        lock = _PARSE_LOCKS.setdefault(key, threading.Lock())
+    with lock:
+        before = _file_stamp(key)
+        cached = _PARSED_SAVES.get(key)
+        if cached is not None and cached[0] == before:
+            return pickle.loads(cached[1])
+        with open(key, "r", encoding="utf-8") as handle:
+            save = json.load(handle)
+        if _file_stamp(key) == before:
+            try:
+                blob = pickle.dumps(save, protocol=pickle.HIGHEST_PROTOCOL)
+            except (pickle.PicklingError, TypeError, AttributeError, RecursionError):
+                return save
+            _PARSED_SAVES.pop(key, None)
+            while len(_PARSED_SAVES) >= 4:
+                _PARSED_SAVES.pop(next(iter(_PARSED_SAVES)))
+            _PARSED_SAVES[key] = (before, blob)
+        return save
 
 
 def load_save(path: str | Path, *, include_history: bool = False) -> dict[str, Any]:
@@ -3432,7 +3444,10 @@ def calendar_user_result(user_team_id: str | None, away_team_id: str | None, hom
 
 
 def box_score_view(canonical: dict[str, Any] | Any, save_path: str | Path, game_id: str) -> dict[str, Any]:
-    canonical = to_plain(canonical)
+    # Only read here (teams and players): a plain league is used as it is. Copying all of it first was most of a box
+    # score's time (LOAD-SPEED).
+    if not isinstance(canonical, dict):
+        canonical = to_plain(canonical)
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     result = next((item for item in save.get("game_results", []) if str(item.get("game_id")) == str(game_id)), None)
     if not result:
@@ -4802,13 +4817,17 @@ def lottery_pause_date(save: dict[str, Any], current: str, upto: str) -> str | N
     return day if str(current) < day <= str(upto) else None
 
 
-def annotate_lottery_odds_context(canonical: dict[str, Any], save: dict[str, Any], order: dict[str, Any]) -> None:
+def annotate_lottery_odds_context(canonical: dict[str, Any], save: dict[str, Any], order: dict[str, Any], *,
+                                  active: dict[str, Any] | None = None) -> None:
+    """Who owns each lottery team's pick and its protection, next to the odds. ``active``: the league with this save
+    already applied, when the caller has it (the draft room). Applying the save a second time on top of it rebuilt
+    every rating and trade value just to read pick owners and protections (LOAD-SPEED)."""
     lottery = order.get("lottery") or {}
     if not lottery.get("odds_by_team"):
         return
     from .transactions import pick_obligation_context_note, with_transaction_context
 
-    active = with_transaction_context(canonical_with_save(canonical, save))
+    active = with_transaction_context(active if active is not None else canonical_with_save(canonical, save))
     picks = {pick.get("id"): pick for pick in active.get("draft_picks", [])}
     context: dict[str, str] = {}
     for row in order.get("draft_order") or []:

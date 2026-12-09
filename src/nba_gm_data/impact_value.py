@@ -339,11 +339,20 @@ def _build_summary_tables(canonical: dict[str, Any], fit: Mapping[str, Any], key
     from .save import _uncached_player_attribute_summary, trait_values_by_player
     traits = trait_values_by_player(canonical)
     players = [p for p in canonical.get("players", []) if p.get("id") in traits]
+    # The scratch league these tables are built from keeps no internal caches, so each player's summary rebuilt the
+    # whole league's trait table: about 17,600 rebuilds, two seconds of a just-started server's first save
+    # (LOAD-SPEED). Nothing changes the traits during the build; hand it the table made above, then take it away.
+    held = canonical.get("_trait_values_by_player")
+    canonical["_trait_values_by_player"] = traits
     _BUILD_STATE.on = True
     try:
         summaries = {p["id"]: _uncached_player_attribute_summary(canonical, p["id"]) for p in players}
     finally:
         _BUILD_STATE.on = False
+        if held is None:
+            canonical.pop("_trait_values_by_player", None)
+        else:
+            canonical["_trait_values_by_player"] = held
     predictions = {p["id"]: predict(fit, traits[p["id"]], p, _profile(canonical, p, traits[p["id"]]), _inputs(canonical, p))
                    for p in players}
     scales = {k: unround([s[k] for s in summaries.values() if k in s]) for k in ("overall", "offense", "defense")}

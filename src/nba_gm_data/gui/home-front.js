@@ -684,9 +684,9 @@
     return `<section class="front-block front-cal"><h2><span>${esc(title)}</span></h2>
       <div class="front-cal-grid">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<i>${d}</i>`).join("")}${cells.map(day).join("")}</div></section>`;
   }
-  function refreshCalendar() {
+  function refreshCalendar(early = false) {
     const st = app();
-    if (!st?.home?.save || st.simulationRunning || calendar.asking || typeof document === "undefined" || !document.querySelector(".front-cal")) return;
+    if (!st?.home?.save || st.simulationRunning || calendar.asking || typeof document === "undefined" || (!early && !document.querySelector(".front-cal"))) return;
     const month = monthOf(st);
     const key = `${st.currentSave || ""}|${month}`;
     if (!month || calendar.key === key) return;
@@ -853,10 +853,10 @@
   }
   const SIM_ASK_GAP = 8000;
   let marketAskedAt = 0;
-  function refreshMarket() {
+  function refreshMarket(early = false) {
     const st = app();
     const page = typeof document !== "undefined" ? document.querySelector(".season-front-panel .front") : null;
-    if (!st?.home?.save || !page) return;
+    if (!st?.home?.save || (!page && !early)) return;
     const day = `${st.currentSave || ""}|${st.home.save.current_date || ""}`;
     // Asked once a day, and again if the answer has since been thrown away: a sim empties the loaded rooms after the
     // question was asked, which left "Checking the market…" on screen until the next day.
@@ -881,9 +881,9 @@
   }
 
   // The box score is its own request: once per game, when the front page is on screen (never during a sim).
-  function refreshBox() {
+  function refreshBox(early = false) {
     const st = app();
-    if (!st?.home?.save || st.simulationRunning || typeof document === "undefined" || !document.querySelector("[data-front-boxid]")) return;
+    if (!st?.home?.save || st.simulationRunning || typeof document === "undefined" || (!early && !document.querySelector("[data-front-boxid]"))) return;
     const key = gameKey(st);
     if (!key || (box.key === key && (box.asking || box.data))) return;
     box.key = key; box.data = null; box.asking = true;
@@ -895,9 +895,9 @@
     }).catch(() => { box.key = ""; box.seen = null; }).finally(() => { box.asking = false; });
   }
 
-  function refreshRatings() {
+  function refreshRatings(early = false) {
     const st = app();
-    if (!st?.home?.save || st.simulationRunning || typeof document === "undefined" || !document.querySelector("[data-front-boxid]")) return;
+    if (!st?.home?.save || st.simulationRunning || typeof document === "undefined" || (early ? !gameKey(st) : !document.querySelector("[data-front-boxid]"))) return;
     const key = `${st.currentSave || ""}|${st.home.save.current_date || ""}`;
     if (ratings.key === key || ratings.asking) return;
     if (ratings.save !== (st.currentSave || "")) { ratings.map = new Map(); ratings.save = st.currentSave || ""; }
@@ -1012,5 +1012,9 @@
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
 
-  if (typeof window !== "undefined") window.HomeFront = Object.freeze({markup, storiesPanel, repaint, table, surprises, storylines, moves, storiesPage, board, box, boxScore, standout, liveGame});
+  // A save opening: Today's look-ups go out the moment Home's data arrives, so the game answers them while the page is
+  // still drawing (about half a second), not after (LOAD-SPEED). The same questions the drawn page asks; it then finds
+  // them answered or on their way.
+  function askEarly() { refreshMarket(true); refreshBox(true); refreshRatings(true); refreshCalendar(true); }
+  if (typeof window !== "undefined") window.HomeFront = Object.freeze({markup, storiesPanel, repaint, table, surprises, storylines, moves, storiesPage, board, box, boxScore, standout, liveGame, askEarly});
 })();
