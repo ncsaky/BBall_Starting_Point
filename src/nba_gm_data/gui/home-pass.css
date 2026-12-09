@@ -414,3 +414,31 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hp
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hpros .hpros-stats > span > small { font: inherit; color: var(--gm-ink-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hpros .hpros-stats > span > b { font-weight: var(--gm-weight-bold); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hpros .hpros-stats > span.is-sorted > small { color: var(--gm-ink); font-weight: var(--gm-weight-bold); }
+
+/* ---------- Storylines on Today (user, 2026-12-10): they take the small rotation's place under the month, 410px wide.
+   The kind of story is a drop-down on the heading's line; names and every step wrap (nothing ends in dots or fades out
+   sideways); faces and logos keep their own room. The list still holds everything and drifts (home-motion.js). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-stories > h2 { align-items: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-stories > h2 > button.glass-select { margin-left: auto !important; flex: 0 0 auto; height: 26px !important; min-height: 0 !important; padding: 0 9px 0 12px !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-stories > h2 > button.glass-select::after { content: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-story { grid-template-columns: 34px minmax(0, 1fr); column-gap: var(--gm-space-3); padding: var(--gm-space-2) var(--gm-space-1) var(--gm-space-2) 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-story > .front-face { width: 34px; height: 34px; flex: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-story > .front-face > img.front-logo { width: 24px; height: 24px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-story-head { flex-wrap: wrap; align-items: center; row-gap: 2px; column-gap: var(--gm-space-2); white-space: normal; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-story-head > b { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-story-head > span { display: inline-flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-story-head > span > img { width: 16px; height: 16px; flex: none; object-fit: contain; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-story-head > em { flex: none; white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-story-steps > span { grid-template-columns: 48px minmax(0, 1fr); column-gap: var(--gm-space-2); }
+/* A step from an earlier year carries the year under its date, so the date column keeps one width. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-story-steps time > small { display: block; color: var(--gm-ink-3); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); }
+/* The Awards view in the same room: shorter rows and faces, names that wrap instead of ending in dots. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-stories.is-awards .aw-head { min-height: 30px; padding: var(--gm-space-1) 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-stories.is-awards :is(.aw-race > summary, .aw-line) { height: auto; min-height: 31px; grid-template-columns: 118px minmax(0, 1fr) 14px; column-gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-stories.is-awards .aw-line { grid-template-columns: 118px minmax(0, 1fr); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-stories.is-awards .aw-face { width: 24px; height: 24px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-stories.is-awards :is(.aw-name, .aw-who) { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-stories.is-awards .aw-list { padding-left: calc(118px + var(--gm-space-2) + var(--gm-space-2) + 24px + var(--gm-space-2)); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-front-panel .front-story-steps > span > span { overflow: visible; white-space: normal; overflow-wrap: anywhere; -webkit-mask-image: none; mask-image: none; }
+/* The last game's names never end in dots: one too long for its row shows its first initial (home-front.js fitNames). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-box-name { text-overflow: clip !important; }

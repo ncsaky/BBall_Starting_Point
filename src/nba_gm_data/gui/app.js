@@ -609,6 +609,20 @@ async function action(name, payload = {}, options = {}) {
     revealRequiredClipboardDecision();
     throw new Error("Resolve the required clipboard decision before advancing.");
   }
+  // The same look-up asked again while the first is still on its way gets a copy of the first one's answer instead of
+  // a second trip: three cards asking for the draft board at once had the game build it three times while the save was
+  // loading (the speed pass, 2026-12-10). Only for requests that change nothing (the server's own list, smooth.js).
+  const readsInFlight = (action.readsInFlight ||= new Map());
+  const shareKey = !options.unshared && !options.progress && !options.simulationId && !options.paced
+    && !["create_save", "export_save", "problem_report", "issue_report"].includes(name)
+    && !globalThis.Smooth?.changesSave(name) ? `${name}\n${JSON.stringify(payload)}` : "";
+  if (shareKey) {
+    const first = readsInFlight.get(shareKey);
+    if (first) { const result = await first; return typeof structuredClone === "function" && result && typeof result === "object" ? structuredClone(result) : result; }
+    const asking = action(name, payload, {...options, unshared: true});
+    readsInFlight.set(shareKey, asking);
+    try { return await asking; } finally { readsInFlight.delete(shareKey); }
+  }
   // quiet: the real-time clock's own calls leave the page as it is (nothing greyed out, so a field keeps its focus).
   // Only a request that changes the save counts as work (smooth.js): looking things up leaves every button alone, and
   // save-changing requests run one at a time, the pressed button showing its own mark while it waits or works.

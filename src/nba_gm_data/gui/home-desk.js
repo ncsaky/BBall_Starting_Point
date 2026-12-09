@@ -19,7 +19,7 @@
   const BLOCK_ROOM = 6;   // players and picks together (set_team_block)
 
   // ---- 1. The sideways page.
-  const SCREENS = {today: "Today", team: "Roster", league: "League"};
+  const SCREENS = {today: "Today", team: "Roster"};
   const homePage = () => document.querySelector('[data-pages-page="home"]:not([hidden])');
   const holderOf = () => homePage()?.querySelector(".pages-full-holder.is-strip") || null;
   const columnsOf = (box) => [...(box?.querySelectorAll("[data-home-screen]") || [])].filter((column) => column.querySelector(".pages-slot"));
@@ -460,12 +460,8 @@
       panel.innerHTML = awardsMarkup();
       if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(panel);
     }
-    // The Awards tab of Home's storylines shows the same races.
-    const side = document.querySelector(".season-home-stories-panel");
-    if (side && globalThis.HomeFront?.storiesPanel) {
-      side.innerHTML = globalThis.HomeFront.storiesPanel();
-      if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(side);
-    }
+    // The Awards tab of Today's storylines shows the same races.
+    if (document.querySelector(".season-front-panel .front-stories.is-awards")) globalThis.HomeFront?.repaint?.();
   }
 
   // ---- The Awards tab of Home's storylines (user, 2026-12-09): one line for each award with its leader, and under a

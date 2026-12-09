@@ -153,8 +153,7 @@
         side(1, card("depth", {bare: true, fill: true})),
         ...(has("home-staff") ? [side(.26, card("home-staff", {bare: true, fill: true}))] : []),
         ...(has("prospects") ? [side(.26, card("prospects", {bare: true, expanded: true, fill: true}))] : []))),
-      // League: the storylines, whose Awards tab holds every award race (home-desk.js; user, 2026-12-09).
-      screen("league", .4, card("home-stories", {bare: true, fill: true})),
+      // The League screen (the storylines) is gone: they took the rotation's place on Today (user, 2026-12-10).
     ];
     return {full: {fits: [1180, 660], roomy: [1500, 900], strip: true}, ...row(...columns)};
   }
@@ -1170,10 +1169,18 @@
     observer.observe(viewport);
     // A full-size page sizes itself from its contents (how many rows a table has): when a section's contents arrive
     // or change, lay the page out again.
-    let fullFrame = 0;
+    // During a sim the page changes many times a second; laying it out again each time (every size cleared, then the
+    // whole page measured) was a good part of the work the page did while simming, so it waits a second at most
+    // (the speed pass, 2026-12-10). The pages hold their sizes from one day to the next.
+    let fullFrame = 0, fullTimer = 0;
+    const layoutChanged = () => { fullFrame = 0; if (!disposed && pageEls.get(currentPage)?.classList.contains("is-full")) layoutPage(); };
     const fullWatch = new MutationObserver(() => {
+      if (appState()?.simulationRunning) {
+        if (!fullTimer) fullTimer = setTimeout(() => { fullTimer = 0; cancelAnimationFrame(fullFrame); fullFrame = requestAnimationFrame(layoutChanged); }, 1000);
+        return;
+      }
       cancelAnimationFrame(fullFrame);
-      fullFrame = requestAnimationFrame(() => { if (!disposed && pageEls.get(currentPage)?.classList.contains("is-full")) layoutPage(); });
+      fullFrame = requestAnimationFrame(layoutChanged);
     });
 
     buildPages();

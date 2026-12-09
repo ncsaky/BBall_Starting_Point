@@ -102,7 +102,7 @@ test('the block and the wants are tools: the sidebar opens them, and Recommended
   const {desk} = load();
   assert.equal(typeof desk.openTool, 'function');
   assert.deepEqual({...desk.TOOLS}, {block: 'Trade block', wants: 'Trade wants'});
-  assert.deepEqual({...desk.SCREENS}, {today: 'Today', team: 'Roster', league: 'League'}, 'Home is three screens (the Office joined Roster on 2026-12-09)');
+  assert.deepEqual({...desk.SCREENS}, {today: 'Today', team: 'Roster'}, 'Home is two screens (the Office joined Roster on 2026-12-09; the storylines moved onto Today on 2026-12-10)');
   assert.match(desk.wantsMarkup(), /class="desk-button is-star" data-home-recommend="wants">Recommended</);
   const pages = read('card-pages.js');
   assert.doesNotMatch(pages, /pages-recommend/, 'no Recommended buttons in page headings');
@@ -216,7 +216,7 @@ test('Home\'s staff are a column of cells with the grade drawn as a range; Your 
   assert.match(cards, /hstaff-box[\s\S]*hstaff-median[\s\S]*hstaff-dot/, 'middle half, middle one, and him');
   const sv = fs.readFileSync(path.join(gui, '../save.py'), 'utf8');
   assert.match(sv, /"staff_grade_spreads": league_grade_spreads\(save\.get\("staff_slots", \[\]\)\)/);
-  assert.match(read('home-front.js'), /\[job \+ boxScore\(st, mine\), rotation\(st\), standings\(league, mine\)\]/);
+  assert.match(read('home-front.js'), /\[job \+ boxScore\(st, mine\), stories\(st, mine\), standings\(league, mine\)\]/);
   assert.match(read('executives.js'), /inline \? `<div class="ex ex-inline">/);
   assert.match(read('card-pages.js'), /card\("home-staff", \{bare: true, fill: true\}\)/);
   assert.ok(require('./app_source.cjs')().includes('sortedRows.slice(0, options.limit || 10)'), 'the board shows its best ten on Home');

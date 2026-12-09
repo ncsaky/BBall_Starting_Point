@@ -449,11 +449,12 @@
     if (still()) return;
     const chart = panel.querySelector(".depth") || panel;
     let moved = false;
-    for (const node of panel.querySelectorAll("[data-depth-id]")) {
+    // Every place is read before any slide starts, so the chart is laid out once, not once a player.
+    const nodes = [...panel.querySelectorAll("[data-depth-id]")].filter((node) => before.get(node.dataset.depthId)?.box && node.animate);
+    const now = nodes.map((node) => ({node, box: node.getBoundingClientRect(), width: node.offsetWidth}));
+    for (const {node, box, width} of now) {
       const was = before.get(node.dataset.depthId);
-      if (!was || !node.animate) continue;
-      const box = node.getBoundingClientRect();
-      const scale = node.offsetWidth ? box.width / node.offsetWidth : 1;
+      const scale = width ? box.width / width : 1;
       const dx = (was.box.left - box.left) / scale, dy = (was.box.top - box.top) / scale;
       if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) continue;
       moved = true;
@@ -757,12 +758,20 @@
   // During a sim (app-sim.js hands over each day's minutes and health): redraw the chart, slide each player from where
   // he was to where he is now, and sweep a red band across a player who just got hurt, a green one across a player
   // who is back (user, 2026-12-07).
+  // Mostly out of view (Home is on another screen, or the card is held off the page): it is redrawn without the slide,
+  // which would measure every player twice for nothing to see (the speed pass, 2026-12-10).
+  function inView(panel) {
+    if (panel.closest("[hidden]")) return false;
+    const box = panel.getBoundingClientRect();
+    const seen = Math.min(box.right, window.innerWidth) - Math.max(box.left, 0);
+    return box.width > 0 && seen > box.width * .4 && box.bottom > 0 && box.top < window.innerHeight;
+  }
   function refresh() {
     if (typeof document === "undefined") return;
     const panel = document.querySelector(".season-depth-panel");
     const rows = typeof rosterRows === "function" ? rosterRows(state.data.dashboard || {}) : [];
     if (!panel || !rows.length) return;
-    const before = places(panel);
+    const before = inView(panel) ? places(panel) : new Map([...panel.querySelectorAll("[data-depth-id]")].map((node) => [node.dataset.depthId, {box: null, out: node.dataset.depthOut}]));
     const editable = !state.simulationRunning && typeof userTeam === "function" && typeof teamLabel === "function" && teamLabel(state.data.dashboard?.team || userTeam()) === userTeam();
     panel.innerHTML = markup(rows, editable);
     if (typeof wireRotationMinuteInputs === "function") wireRotationMinuteInputs(panel);

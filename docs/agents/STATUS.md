@@ -22,6 +22,11 @@ full detail; this page is the short version to come back to. Update it when a ch
 the bench. The ten best bench scorers now average 14.6-15.5 points (real 14.7). Still high: 13-17 players at 26+
 minutes off the bench (real 9). Details in `tasks/bench-scoring.md`.
 
+**Today, the sim and speed, Dec 10 (in review):** the storylines took the small rotation's place on Today (League is
+no longer a Home screen); while a sim you started runs, nothing but Stop takes a click, scroll or key; and the page is
+much lighter: a week sim went from 28.6 s to 14.0 s on the test save, the page's own work during it from 22.7 s to 5.2 s,
+and idle work on Today fell by three quarters. Details in the board row HOME-STORIES-SIM-FREEZE-SPEED.
+
 **Overnight UI pass, Dec 10 (in review): the box score is rebuilt.** Click any game: the score with both logos, the
 line score by quarter, a **lead tracker** of the whole game in team colours (largest leads and the biggest run marked;
 hover for the clock and score), the top performers with photos, the four factors against the league, **shots by area**

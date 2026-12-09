@@ -441,14 +441,16 @@
     // Home shows the newest half (user, 2026-12-05: half as long); League > Storylines keeps them all. The section is
     // there even when there is nothing to tell yet (user, 2026-12-07).
     const list = all.filter((entry) => inFilter(entry, homeStories.filter)).slice(0, Math.max(1, Math.ceil(all.length / 2)));
-    const chips = `<div class="front-story-filters" role="group" aria-label="Kind of storyline">${FAMILIES.map(([id, label]) => `<button type="button" data-front-filter="${id}" aria-pressed="${id === homeStories.filter}">${label}</button>`).join("")}</div>`;
+    // The kind of story is a drop-down beside the heading (user, 2026-12-10: the card fits the rotation's old place).
+    const pick = `<select class="front-story-pick" data-front-filter-pick aria-label="Kind of storyline">${FAMILIES.map(([id, label]) => `<option value="${id}"${id === homeStories.filter ? " selected" : ""}>${label}</option>`).join("")}</select>`;
+    const head = `<h2><button type="button" data-front-go="storylines">Storylines</button>${pick}</h2>`;
     // The Awards tab is the award races: a line for each with its leader (home-desk.js).
-    if (homeStories.filter === "award" && globalThis.HomeDesk?.awardLinesMarkup) return `<section class="front-block front-stories is-awards"><h2><button type="button" data-front-go="storylines">Storylines</button></h2>${chips}${globalThis.HomeDesk.awardLinesMarkup()}</section>`;
-    if (!list.length) return `<section class="front-block front-stories"><h2><button type="button" data-front-go="storylines">Storylines</button></h2>${chips}
+    if (homeStories.filter === "award" && globalThis.HomeDesk?.awardLinesMarkup) return `<section class="front-block front-stories is-awards">${head}${globalThis.HomeDesk.awardLinesMarkup()}</section>`;
+    if (!list.length) return `<section class="front-block front-stories">${head}
       <p class="front-none">${all.length ? "Nothing of this kind right now." : "Nothing yet. Storylines start once the season gets going."}</p></section>`;
-    return `<section class="front-block front-stories"><h2><button type="button" data-front-go="storylines">Storylines</button></h2>${chips}
+    return `<section class="front-block front-stories">${head}
       <div class="front-storylist">${list.map((entry) => {
-        const steps = entry.steps.slice(-3).map((step, index, shown) => `<span class="${index === shown.length - 1 ? "is-latest" : ""}"><time>${step.date ? esc(shortDate(step.date) + (today && step.date.slice(0, 4) !== today.slice(0, 4) ? ` ${step.date.slice(0, 4)}` : "")) : "Now"}</time><span>${esc(step.text)}${step.until && step.until >= today && index === shown.length - 1 ? `, decision by ${esc(shortDate(step.until))}` : ""}</span></span>`).join("");
+        const steps = entry.steps.slice(-2).map((step, index, shown) => `<span class="${index === shown.length - 1 ? "is-latest" : ""}"><time>${step.date ? `${esc(shortDate(step.date))}${today && step.date.slice(0, 4) !== today.slice(0, 4) ? `<small>${esc(step.date.slice(0, 4))}</small>` : ""}` : "Now"}</time><span>${esc(step.text)}${step.until && step.until >= today && index === shown.length - 1 ? `, decision by ${esc(shortDate(step.until))}` : ""}</span></span>`).join("");
         const action = `data-front-story="${esc(entry.key)}" data-story-news="${esc(`${latest(entry).type}|${latest(entry).date}`)}"`;
         return `<button type="button" class="front-story${entry.mine ? " is-mine" : ""}${entry.closed ? " is-closed" : ""}" ${action}>
           <span class="front-face">${entry.face ? `<img src="${esc(entry.face)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : logoImg(entry.team)}</span>
@@ -547,7 +549,7 @@
       const mark = standout(row);
       const cell = (key, value) => `<span${mark.flags.has(key) ? ' class="is-big"' : ""}>${esc(value ?? 0)}</span>`;
       return `<div class="front-box-row${mark.note ? " is-standout" : ""}" role="row"${mark.note ? ` title="${esc(mark.note)}"` : ""}>
-        <button type="button" class="front-box-name" data-front-player="${esc(row.player_id)}">${esc(row.player_name || "Unknown")}</button>
+        ${nameButton(row)}
         ${overallCell(row)}<span>${esc(Math.round(Number(row.minutes)))}</span>${cell("points", row.points)}${cell("rebounds", row.rebounds)}${cell("assists", row.assists)}${cell("steals", row.steals)}${cell("blocks", row.blocks)}<span>${esc(row.turnovers ?? 0)}</span>
         <span>${esc(made(row.fgm, row.fga))}</span><span>${esc(made(row.fg3m, row.fg3a))}</span><span>${esc(made(row.ftm, row.fta))}</span><span>${row.plus_minus === null || row.plus_minus === undefined ? "–" : esc(Number(row.plus_minus) > 0 ? `+${row.plus_minus}` : row.plus_minus)}</span></div>`;
     }).join("");
@@ -705,6 +707,9 @@
     const before = calendar.snap;
     const now = {grid, today: grid.querySelector(".is-today")?.dataset.calDay || "", cells: new Map()};
     for (const cell of grid.querySelectorAll("[data-cal-day]")) now.cells.set(cell.dataset.calDay, cell.className);
+    // The same grid as before: keep the places measured when it was drawn. Measuring every square on every change to the
+    // page made it lay itself out again and again during a sim (the speed pass, 2026-12-10).
+    if (before && before.grid === grid) { calendar.snap = {...now, rects: before.rects}; return; }
     calendar.snap = {...now, rects: new Map([...grid.querySelectorAll("[data-cal-day]")].map((cell) => [cell.dataset.calDay, cell.getBoundingClientRect()]))};
     if (!before || before.grid === grid || !grid.animate) return;
     if (matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
@@ -735,15 +740,19 @@
   function animateStandings() {
     const list = typeof document !== "undefined" && document.querySelector(".season-front-panel .front-standings");
     if (!list) { standingsSnap = null; return; }
-    const rows = [...list.querySelectorAll("[data-front-team]")];
     const before = standingsSnap;
-    standingsSnap = {list, rows: new Map(rows.map((row) => [row.dataset.frontTeam, {top: row.offsetTop, record: row.dataset.frontRecord}]))};
-    if (!before || before.list === list || !list.animate || matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    // The same table as before: nothing to measure (the speed pass, 2026-12-10). A new one is measured once, every row
+    // read before any row moves.
+    if (before && before.list === list) return;
+    const rows = [...list.querySelectorAll("[data-front-team]")];
+    const tops = rows.map((row) => row.offsetTop);
+    standingsSnap = {list, rows: new Map(rows.map((row, i) => [row.dataset.frontTeam, {top: tops[i], record: row.dataset.frontRecord}]))};
+    if (!before || !list.animate || matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
     const ease = "cubic-bezier(.2, .8, .2, 1)";
-    for (const row of rows) {
+    for (const [i, row] of rows.entries()) {
       const was = before.rows.get(row.dataset.frontTeam);
       if (!was) continue;
-      const shift = was.top - row.offsetTop;
+      const shift = was.top - tops[i];
       if (shift) {
         row.style.zIndex = shift > 0 ? "2" : "1";
         row.animate([{transform: `translateY(${shift}px)`}, {transform: "none"}], {duration: 700, easing: ease}).finished.finally(() => { row.style.zIndex = ""; });
@@ -789,56 +798,75 @@
     const league = table(st);
     // The standings are this column all season. There is no "Coming up" list (user, 2026-12-07): the calendar
     // already shows the games ahead.
-    // Today is the essentials (user, 2026-12-08): the last game, a small rotation (minutes, injuries, season
-    // stats), the table and the month. Storylines have their own column beside the award races (storiesPanel).
+    // Today is the essentials (user, 2026-12-08): the last game, the storylines, the table and the month. The
+    // storylines took the small rotation's place (user, 2026-12-10); the rotation lives on the Roster screen's depth chart.
     const summer = offseason(st);
     // Your job sits above the last game (user, 2026-12-08, night); the box score gives up rows, not row sizes.
     const job = `<div class="ex-home">${globalThis.Executives?.inline?.() || ""}</div>`;
     const cols = (!summer
-      ? [job + boxScore(st, mine), rotation(st), standings(league, mine)]
-      : [job + (moves(st) || ""), eligible(st), rotation(st)]).filter(Boolean);
+      ? [job + boxScore(st, mine), stories(st, mine), standings(league, mine)]
+      : [job + (moves(st) || ""), eligible(st), stories(st, mine)]).filter(Boolean);
     return `<div class="front is-today${summer ? " is-summer" : ""}">
       ${hero(st, league, mine)}
       <div class="front-cols" data-front-cols="${cols.length}">${cols.map((col) => `<div class="front-col">${col}</div>`).join("")}${summer ? "" : `<div class="front-col front-col-cal">${miniCalendar(st, mine)}</div>`}</div>
     </div>`;
   }
-  // Your rotation, small (home-depth.js draws it: the sliders are the depth chart's).
-  function rotation(st) {
-    const rows = call("rosterRows", st?.data?.dashboard || {}) || [];
-    const yours = call("teamLabel", st?.data?.dashboard?.team || call("userTeam")) === call("userTeam");
-    return globalThis.HomeDepth?.mini?.(rows, !st?.simulationRunning && yours) || "";
-  }
-  // Storylines as their own column of Home's strip.
+  // The storylines block on its own, as Today's middle column shows it (it was a column of Home's strip until 2026-12-10).
   function storiesPanel() {
     const st = app();
     if (!st?.home?.save) return "";
-    const mine = abbrevOf(st.home.save.user_team?.abbrev || call("userTeam") || "");
-    return `<div class="front is-solo">${stories(st, mine)}</div>`;
+    return stories(st, abbrevOf(st.home.save.user_team?.abbrev || call("userTeam") || ""));
   }
-  // Draw Today and the storylines column again (an answer arrived: the box score, the ratings, the month, the market).
+  // Draw Today again (an answer arrived: the box score, the ratings, the month, the market).
   function repaint() {
     if (typeof document === "undefined") return;
     const front = document.querySelector(".season-front-panel");
-    if (front) {
-      front.innerHTML = markup();
-      const mini = front.querySelector("[data-depth-mini]");
-      if (mini) call("wireRotationMinuteInputs", mini);
-    }
-    const side = document.querySelector(".season-home-stories-panel");
-    if (side) { side.innerHTML = storiesPanel(); call("wireDashboardPlayerCards", side); }
+    if (front) { front.innerHTML = markup(); call("wireDashboardPlayerCards", front); }
   }
 
   // The market is its own request: ask once a game day, when the front page is on screen, and fill its list in.
+  // A last-game name too long for its row shows its first initial ("J. Champagnie"), then the small size; never dots.
+  // A name is measured the first time it is drawn, and all new ones in one go (reading one, changing it, then reading
+  // the next made the page lay itself out again for every name); after that it is drawn as it was fitted, unmeasured,
+  // until the window changes size (the speed pass, 2026-12-10).
+  const fitted = new Map();   // full name -> {text, small}
+  if (typeof window !== "undefined") window.addEventListener?.("resize", () => fitted.clear());
+  function nameButton(row) {
+    const name = row.player_name || "Unknown", fit = fitted.get(name);
+    return `<button type="button" class="front-box-name" data-front-player="${esc(row.player_id)}" title="${esc(name)}"${fit ? ` data-fit="1"${fit.small ? ` style="font-size:var(--gm-size-small)"` : ""}` : ""}>${esc(fit?.text || name)}</button>`;
+  }
+  function fitNames() {
+    if (typeof document === "undefined") return;
+    const names = [...document.querySelectorAll(".season-front-panel .front-box-name:not([data-fit])")];
+    if (!names.length) return;
+    const wide = (name) => name.scrollWidth > name.clientWidth + 1;
+    const full = names.map((name) => name.textContent);
+    const long = new Set(names.filter(wide));
+    for (const name of names) name.dataset.fit = "1";
+    for (const name of long) {
+      const parts = name.textContent.trim().split(/\s+/);
+      if (parts.length > 1) name.textContent = `${parts[0][0]}. ${parts.slice(1).join(" ")}`;
+    }
+    const small = new Set([...long].filter(wide));
+    for (const name of small) name.style.fontSize = "var(--gm-size-small)";
+    names.forEach((name, i) => fitted.set(full[i], {text: name.textContent, small: small.has(name)}));
+  }
+  const SIM_ASK_GAP = 8000;
+  let marketAskedAt = 0;
   function refreshMarket() {
     const st = app();
-    const page = typeof document !== "undefined" ? document.querySelector(".season-front-panel .front, .season-home-stories-panel .front") : null;
+    const page = typeof document !== "undefined" ? document.querySelector(".season-front-panel .front") : null;
     if (!st?.home?.save || !page) return;
     const day = `${st.currentSave || ""}|${st.home.save.current_date || ""}`;
     // Asked once a day, and again if the answer has since been thrown away: a sim empties the loaded rooms after the
     // question was asked, which left "Checking the market…" on screen until the next day.
     if (marketDay === day && (marketAsking || st.data?.tradeMarket)) return;
+    // During a sim, at most once every few seconds, and once more as soon as it ends: each answer is real work for the
+    // game while it is simming, and asking every day slowed a week's sim by a third (the speed pass, 2026-12-10).
+    if (st.simulationRunning && (marketAsking || Date.now() - marketAskedAt < SIM_ASK_GAP)) return;
     marketDay = day;
     marketAsking = true;
+    marketAskedAt = Date.now();
     Promise.resolve(call("action", "home_storylines", call("savePayload"))).then((result) => {
       const now = app();
       if (!result || !now?.data || `${now.currentSave || ""}|${now.home?.save?.current_date || ""}` !== day) return;
@@ -888,23 +916,48 @@
     // It moves at one steady reading speed, however long it is (user, 2026-12-07: a fixed 48 s a pass raced a long
     // bar along at nearly 200 px a second).
     const WIRE_SPEED = 50;   // pixels a second
-    let wireAt = 0, wireLast = null, wireTrack = null;
-    const followWire = () => {
-      const track = document.querySelector(".pages-ticker .season-wire-track");
-      if (track && track !== wireTrack && track.scrollWidth) {
+    const TRACK = ".pages-ticker .season-wire-track";
+    let wireOrigin = null, wireTrack = null, wireAnimation = null;
+    // It never stops (hover keeps it running, card-board.css), so where it has got to follows from the clock. Nothing is
+    // read while it runs: asking for its animation every frame made the page restyle itself every frame, which slowed
+    // everything during a sim (the speed pass, 2026-12-10).
+    const placeWire = () => {
+      const track = document.querySelector(TRACK);
+      if (!track) return;
+      if (track !== wireTrack && track.scrollWidth) {
         wireTrack = track;
         track.style.animationDuration = `${Math.max(20, Math.round(track.scrollWidth / WIRE_SPEED))}s`;
       }
-      const animation = track?.getAnimations?.()[0];
-      if (animation && animation !== wireLast) { animation.currentTime = wireAt; wireLast = animation; }
-      else if (animation) wireAt = Number(animation.currentTime) || wireAt;
-      window.requestAnimationFrame?.(followWire);
+      const animation = track.getAnimations?.()[0];
+      if (!animation || animation === wireAnimation) return;
+      wireAnimation = animation;
+      const now = performance.now();
+      if (wireOrigin === null) wireOrigin = now - (Number(animation.currentTime) || 0);
+      else animation.currentTime = now - wireOrigin;
     };
-    window.requestAnimationFrame?.(followWire);
+    const holdsWire = (node) => node.nodeType === 1 && Boolean(node.matches?.(".season-wire-track, .pages-ticker") || node.querySelector?.(".season-wire-track"));
+    // A bar that is redrawn or moved is caught as it lands, before it is painted; one that restarts another way (shown
+    // again after being hidden) is caught when its animation starts.
+    new MutationObserver((records) => { if (records.some((record) => [...record.addedNodes].some(holdsWire))) placeWire(); })
+      .observe(document.documentElement, {childList: true, subtree: true});
+    document.addEventListener("animationstart", (event) => { if (event.target.matches?.(TRACK)) placeWire(); });
+    window.requestAnimationFrame?.(placeWire);
     // The scores bar at the bottom of every page: a game in it opens its box score.
     document.addEventListener("click", (event) => {
       const tick = event.target.closest?.("[data-wire-box]");
       if (tick) call("openBoxScore", tick.dataset.wireBox);
+    });
+    document.addEventListener("change", (event) => {
+      const pick = event.target.closest?.(".front [data-front-filter-pick]");
+      if (!pick) return;
+      homeStories.filter = pick.value;
+      const st = app(), section = pick.closest(".front-stories");
+      if (st?.home?.save && section) {
+        const panel = section.parentElement;
+        section.outerHTML = stories(st, abbrevOf(st.home.save.user_team?.abbrev || call("userTeam") || ""));
+        call("wireDashboardPlayerCards", panel);   // the Awards tab's names open their cards
+        panel.querySelector("[data-front-filter-pick]")?.focus({preventScroll: true});
+      }
     });
     document.addEventListener("click", (event) => {
       const hit = (name) => event.target.closest?.(`.front [${name}], .stories [${name}]`);
@@ -954,7 +1007,7 @@
       else if (go) globalThis.CardPages?.go?.(go.dataset.frontGo);
     });
     let frame = 0;
-    const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { refreshMarket(); refreshBox(); refreshRatings(); refreshCalendar(); animateCalendar(); animateStandings(); }); });
+    const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { refreshMarket(); refreshBox(); refreshRatings(); refreshCalendar(); animateCalendar(); animateStandings(); fitNames(); }); });
     const start = () => watch.observe(document.body, {childList: true, subtree: true});
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }

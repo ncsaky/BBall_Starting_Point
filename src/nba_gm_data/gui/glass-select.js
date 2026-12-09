@@ -47,7 +47,9 @@
       if (logo) value.prepend(logoImage(logo));
       value.dataset.logo = logo;
     }
-    button.disabled = select.disabled;
+    // Only when it differs: writing it again counts as a change to the page, which runs this again (a loop that kept
+    // the page busy about 170 times a second whenever a drop-down was switched off; the speed pass, 2026-12-10).
+    if (button.disabled !== select.disabled) button.disabled = select.disabled;
   }
 
   function close(focusButton) {

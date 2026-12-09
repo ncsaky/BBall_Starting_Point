@@ -14422,3 +14422,8 @@ body.unified-terminal-ui .draft-lottery-card .is-unrevealed strong { color:#5261
 .identity-club-mark small .identity-place { cursor: help; }
 .identity-club-mark small .identity-place.is-good { color: #8fd6a6; }
 .identity-club-mark small .identity-place.is-over { color: #f0a3a9; }
+
+/* While a sim the user started plays, the page holds still (user, 2026-12-10): nothing reacts to the pointer (no clicks,
+   no hover) except Stop and the sim's own notices. The wheel and keys are held in app-sim.js (holdPageForSimulation). */
+body.simulation-live * { pointer-events: none !important; }
+body.simulation-live :is([data-simulation-stop], [data-simulation-stop] *, #simNotices, #simNotices *) { pointer-events: auto !important; }

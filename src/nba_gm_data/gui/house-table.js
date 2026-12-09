@@ -79,70 +79,11 @@
     rows.filter((row) => !row.hidden).forEach((row, index) => row.toggleAttribute("data-house-alt", index % 2 === 1));
   }
 
-  // Place the sorted-column fill: the column's left edge and width inside a row (half the column gap added on each
-  // side), in the row's own unscaled pixels. Rows share one grid template, so the first row stands for all of them;
-  // the header row is measured on its own.
-  function measureRow(row, column) {
-    const cell = row?.children?.[column - 1];
-    if (!cell || typeof row.getBoundingClientRect !== "function") return null;
-    // Grid rows: place the fill from the column's grid track, not the cell's box, so a cell that doesn't fill its
-    // track (the Minutes slider cell) can't make the header and row fills differ (taste deck round 4).
-    const style = getComputedStyle(row);
-    const tracks = String(style.gridTemplateColumns || "").split(/\s+/).map(parseFloat);
-    if (String(style.display).includes("grid") && tracks.length === row.children.length && tracks.every(Number.isFinite)) {
-      const gap = parseFloat(style.columnGap) || 0;
-      const padLeft = parseFloat(style.paddingLeft) || 0;
-      const width = row.clientWidth || tracks.reduce((sum, value) => sum + value, 0);
-      let start = padLeft;
-      for (let index = 0; index < column - 1; index += 1) start += tracks[index] + gap;
-      const left = column === 1 ? 0 : Math.max(0, start - gap / 2);
-      const right = column === row.children.length ? width : Math.min(width, start + tracks[column - 1] + gap / 2);
-      return {left, width: Math.max(0, right - left)};
-    }
-    const rowBox = row.getBoundingClientRect();
-    const cellBox = cell.getBoundingClientRect();
-    if (!rowBox.width || !cellBox.width) return null;
-    const scale = row.offsetWidth ? rowBox.width / row.offsetWidth : 1;
-    const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-    const width = row.clientWidth || rowBox.width / scale;
-    const left = Math.max(0, (cellBox.left - rowBox.left) / scale - (row.clientLeft || 0) - gap / 2);
-    // The first and last columns run to the row's edges (past its padding), so the fill never stops a few pixels
-    // short of the card border (taste deck round 2: Development's Change column).
-    const last = column === row.children.length;
-    const right = last ? width : Math.min(width, (cellBox.right - rowBox.left) / scale - (row.clientLeft || 0) + gap / 2);
-    return {left: column === 1 ? 0 : left, width: Math.max(0, right - (column === 1 ? 0 : left))};
-  }
-
-  function measureSortColumn(table) {
-    if (!table || typeof getComputedStyle !== "function") return;
-    const column = Number(table.dataset.houseCol) || 0;
-    const head = table.querySelector(":scope > [data-house-head]");
-    if (!column) {
-      table.style.removeProperty("--house-sort-left");
-      table.style.removeProperty("--house-sort-width");
-      head?.style.removeProperty("--house-sort-left");
-      head?.style.removeProperty("--house-sort-width");
-      return;
-    }
-    const row = [...table.querySelectorAll(":scope > [data-house-row]")].find((item) => item.offsetParent !== null || item.getClientRects().length);
-    const body = measureRow(row, column);
-    if (body) {
-      table.style.setProperty("--house-sort-left", `${body.left.toFixed(1)}px`);
-      table.style.setProperty("--house-sort-width", `${body.width.toFixed(1)}px`);
-    }
-    const header = measureRow(head, column);
-    if (header && head) {
-      head.style.setProperty("--house-sort-left", `${header.left.toFixed(1)}px`);
-      head.style.setProperty("--house-sort-width", `${header.width.toFixed(1)}px`);
-    }
-  }
-
-  const observed = typeof WeakSet === "function" ? new WeakSet() : null;
-  function observe(table) {
-    if (!observed || observed.has(table) || typeof ResizeObserver !== "function") return;
-    observed.add(table);
-    new ResizeObserver(() => measureSortColumn(table)).observe(table);
-  }
+  // The sorted-column fill was measured here (the column's left edge and width, as --house-sort-left/width). The fill
+  // was taken out for a small triangle beside the sorted heading (playtest notes, 2026-11-24) and no sheet reads those
+  // values, so nothing is measured now: measuring every table on every resize forced the page to lay itself out
+  // again and again while a sim was running (the speed pass, 2026-12-10). Left as a name for callers.
+  function measureSortColumn() {}
 
   // Mark the header and column for the active sort. columnOf(key) returns the 1-based column index.
   function markSort(table, sort, columnOf) {
@@ -151,8 +92,6 @@
     const column = sort ? columnOf(sort.key) : 0;
     if (column) table.dataset.houseCol = String(column);
     else delete table.dataset.houseCol;
-    measureSortColumn(table);
-    observe(table);
     table.querySelectorAll("[data-house-header]").forEach((cell) => {
       const keys = cell.dataset.houseHeader.split(" ");
       const active = Boolean(sort) && keys.includes(sort.key);

@@ -933,7 +933,7 @@ function openStandingsModal() {
 function openStorylinesModal() {
   const stories = globalThis.HomeFront?.storiesPage?.();
   if (!stories) return;
-  state.modal = {kind: "storylines", title: "Storylines", subtitle: "", body: `<div class="modal-stories">${stories}</div>`, flyFrom: ".season-home-stories-panel .front-stories"};
+  state.modal = {kind: "storylines", title: "Storylines", subtitle: "", body: `<div class="modal-stories">${stories}</div>`, flyFrom: ".season-front-panel .front-stories"};
   renderModal();
   standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, state.modal.flyFrom);
 }

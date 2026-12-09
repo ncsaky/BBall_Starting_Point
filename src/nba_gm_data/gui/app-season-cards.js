@@ -38,7 +38,6 @@ function seasonCommandDashboardMarkup(rows, dash, editable, viewedTeam) {
     </header>
     <main class="season-command-grid">
       <section class="season-command-panel season-front-panel">${globalThis.CardPages?.enabled?.() ? globalThis.HomeFront?.markup?.() || "" : ""}</section>
-      <section class="season-command-panel season-home-stories-panel">${globalThis.CardPages?.enabled?.() ? globalThis.HomeFront?.storiesPanel?.() || "" : ""}</section>
       <section class="season-command-panel season-home-awards-panel">${globalThis.CardPages?.enabled?.() ? globalThis.HomeDesk?.awardsMarkup?.() || "" : ""}</section>
       <section class="season-command-panel season-stories-panel">${globalThis.CardPages?.enabled?.() ? globalThis.HomeFront?.storiesPage?.() || "" : ""}</section>
       <section class="season-command-panel season-executives-panel">${globalThis.CardPages?.enabled?.() ? globalThis.Executives?.markup?.() || "" : ""}</section>
@@ -1012,7 +1011,8 @@ function wireSeasonOpponentInjuryTicker(root = document) {
     const track = ticker.querySelector(".season-opponent-injury-track");
     if (!text || !copy || !track) return;
     const measure = () => {
-      if (!ticker.isConnected || ticker.clientWidth < 1) return;
+      // A card held off the page is not measured (each look made the page lay itself out; the speed pass, 2026-12-10).
+      if (!ticker.isConnected || ticker.closest("[hidden]") || ticker.clientWidth < 1) return;
       ticker.classList.remove("is-overflowing");
       copy.textContent = "";
       const padding = Number.parseFloat(getComputedStyle(text).paddingRight) || 0;
@@ -1194,6 +1194,7 @@ function wireSeasonEfficiencyChart() {
   plot.onkeydown = (event) => { if (event.key === "Escape") { popup.hidden = true; pinnedEvent = false; } if (["Enter", " "].includes(event.key)) { const target = event.target.closest("[data-efficiency-event]"); if (target) { event.preventDefault(); show(target); } } };
   let lastSize = "";
   const redraw = () => {
+    if (plot.closest("[hidden]")) return;   // held off the page: drawn when it is placed (the speed pass, 2026-12-10)
     const width = plot.clientWidth, height = plot.clientHeight;
     const size = `${width},${height}`;
     if (width <= 40 || height <= 40 || size === lastSize) return;

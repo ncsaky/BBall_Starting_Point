@@ -308,16 +308,17 @@ test('Home in season: Today is the front page; your players are on the depth cha
   const {pages} = load();
   const layout = pages.PAGES.find((page) => page.id === 'home').layout({available: () => true});
   assert.ok(layout.full, 'laid out at real sizes, not scaled as one picture');
-  // Home scrolls sideways, one screen at a time (2026-12-08, evening): Today, Roster (the depth chart), League
-  // (the storylines, whose Awards tab holds every award race). The draft class is a column of cells beside the staff on Roster
-  // (2026-12-09), so there is no Office screen. The trade block and the wants are tools in the sidebar, not a screen.
+  // Home scrolls sideways, one screen at a time (2026-12-08, evening): Today and Roster (the depth chart). The storylines
+  // (whose Awards tab holds every award race) took the small rotation's place on Today (2026-12-10), so there is no League
+  // screen. The draft class is a column of cells beside the staff on Roster (2026-12-09), so there is no Office screen.
+  // The trade block and the wants are tools in the sidebar, not a screen.
   assert.ok(layout.full.strip, 'Home is a sideways strip');
-  assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'depth', 'home-staff', 'prospects', 'home-stories']);
-  assert.deepEqual(Array.from(layout.items, (column) => column.screen), ['today', 'team', 'league'], 'each screen is one column of the strip, named for the jump');
-  assert.deepEqual(Array.from(layout.items, (column) => column.share), [1, 1.52, .4], 'Roster is a page and a half (the chart, then the staff and the prospects as columns of cells), League the storylines alone; Home does not snap to them');
+  assert.deepEqual(cardsOf(layout).map((card) => card.id), ['front', 'depth', 'home-staff', 'prospects']);
+  assert.deepEqual(Array.from(layout.items, (column) => column.screen), ['today', 'team'], 'each screen is one column of the strip, named for the jump');
+  assert.deepEqual(Array.from(layout.items, (column) => column.share), [1, 1.52], 'Roster is a page and a half (the chart, then the staff and the prospects as columns of cells); Home does not snap to them');
   const bare = pages.PAGES.find((page) => page.id === 'home').layout({available: () => false});
-  assert.deepEqual(cardsOf(bare).map((card) => card.id), ['front', 'depth', 'home-stories']);
-  assert.deepEqual(Array.from(bare.items, (column) => column.screen), ['today', 'team', 'league']);
+  assert.deepEqual(cardsOf(bare).map((card) => card.id), ['front', 'depth']);
+  assert.deepEqual(Array.from(bare.items, (column) => column.screen), ['today', 'team']);
   for (const id of ['team-block', 'team-wants', 'league-block', 'award-mvp']) assert.ok(pages.PAGE_CARD_IDS.has(id), `${id} waits out of sight`);
   assert.match(read('card-board.js'), /\["front", "\.season-front-panel", "Today"\]/);
   assert.match(require('./app_source.cjs')(), /season-front-panel">\$\{globalThis\.CardPages\?\.enabled\?\.\(\) \? globalThis\.HomeFront\?\.markup/);

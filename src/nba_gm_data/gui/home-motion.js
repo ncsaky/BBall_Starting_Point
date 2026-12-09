@@ -48,7 +48,8 @@
   const memory = {save: "", box: null, seen: {}, tops: {}};
   let effects = [];
   let timer = 0;
-  const reduced = () => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  const motionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const reduced = () => Boolean(motionQuery?.matches);
 
   function onScreen(el) {
     const rect = el.getBoundingClientRect();
@@ -56,6 +57,9 @@
   }
   // A window over Home (the sim recap, an offer, a slideshow) hides the change: hold it until the window closes.
   function covered(el) {
+    // During a sim the page is held still (nothing opens over Home), and with the pointer switched off everywhere the
+    // point test below would only ever find the page itself: Home counts as uncovered.
+    if (document.body.classList.contains("simulation-live")) return false;
     const rect = el.getBoundingClientRect();
     const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + Math.min(rect.height / 2, 200));
     return Boolean(hit) && !el.contains(hit);
@@ -128,15 +132,18 @@
     const fresh = new Set(fx.fresh);
     const made = [];
     let order = 0;
-    for (const row of list.querySelectorAll(fx.spec.row)) {
-      const key = fx.spec.key(row);
-      row.querySelector(":scope > .front-flash")?.remove();
+    const rows = [...list.querySelectorAll(fx.spec.row)];
+    for (const row of rows) row.querySelector(":scope > .front-flash")?.remove();
+    // Every place is read before anything moves, so the list is laid out once, not once a row (the speed pass, 2026-12-10).
+    const base = list.offsetTop;
+    const places = rows.map((row) => ({row, key: fx.spec.key(row), top: row.offsetTop - base, height: row.offsetHeight}));
+    for (const {row, key, top, height} of places) {
       const was = fx.from.get(key);
-      const shift = was === undefined ? 0 : was - (row.offsetTop - list.offsetTop);
+      const shift = was === undefined ? 0 : was - top;
       if (fresh.has(key)) {
         const delay = RETURN * .7 + Math.min(order, 5) * STAGGER;   // after the list is back at the top
         order += 1;
-        const rise = shift || -row.offsetHeight;
+        const rise = shift || -height;
         made.push(run(row, [{opacity: 0, transform: `translateY(${rise}px)`}, {opacity: 1, transform: "none"}], {duration: MOVE, delay}, at, playing));
         const flash = document.createElement("i");
         flash.className = "front-flash";
@@ -152,7 +159,11 @@
     return made;
   }
 
+  // What an effect is drawn on: the box score's tables, or a list's first row. A redraw that replaces them needs the
+  // effect drawn again; one that leaves them (a name shortened, a drop-down fitted) does not.
+  const targetOf = (front, fx) => fx.kind === "box" ? front.querySelector(".front-box > .front-box-teams") : listOf(fx.spec)?.querySelector(fx.spec.row) || null;
   function paint(front, fx, now, playing) {
+    fx.target = targetOf(front, fx);
     fx.made?.forEach((animation) => animation.cancel());
     fx.made = (fx.kind === "box" ? paintBox : paintList)(front, fx, fx.start === null ? 0 : now - fx.start, playing);
   }
@@ -160,8 +171,8 @@
   // ---- The drift. A redraw replaces the lists, so each one's place is kept here and put back.
   const feeds = {};
   const feed = (name) => (feeds[name] ||= {pos: 0, until: 0, back: null, node: null});
-  // Storylines sit in their own column of Home's strip now (2026-12-08): a list is looked for in both panels.
-  const PANELS = ":is(.season-front-panel, .season-home-stories-panel)";
+  // The storylines are on Today again (2026-12-10).
+  const PANELS = ".season-front-panel";
   function listOf(spec) { return document.querySelector(`${PANELS} ${spec.list}`); }
   function toTop(spec, now) {
     const s = feed(spec.name);
@@ -174,6 +185,15 @@
       if (node && node !== s.node && onScreen(node)) { s.node = node; node.scrollTop = s.pos; }
     }
   }
+  // Whether a list is in view, as an IntersectionObserver reports it: measuring each list every frame made the page lay
+  // itself out every frame while a sim was changing it (the speed pass, 2026-12-10).
+  const inView = new WeakMap();
+  const sight = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => { for (const entry of entries) inView.set(entry.target, entry.isIntersecting); }) : null;
+  function shown(node, s) {
+    if (!sight) return onScreen(node);
+    if (s.sighted !== node) { if (s.sighted) sight.unobserve(s.sighted); sight.observe(node); s.sighted = node; }
+    return inView.get(node) === true;
+  }
   let last = 0;
   function frame(now) {
     const dt = Math.min(.1, Math.max(0, (now - (last || now)) / 1000));
@@ -181,7 +201,7 @@
     restore();
     for (const spec of LISTS) {
       const node = listOf(spec), s = feed(spec.name);
-      if (!node || !onScreen(node)) continue;
+      if (!node || !shown(node, s)) continue;
       // Under the pointer, or with the keyboard in it, the list is yours: it waits, then carries on from there.
       if (!s.back && node.matches(":hover, :focus-within")) { Object.assign(s, {pos: node.scrollTop, until: now + HELD, atEnd: false}); continue; }
       if (reduced()) { s.pos = node.scrollTop; continue; }
@@ -194,7 +214,8 @@
           if (t >= 1) s.back = null;
         } else s.pos = 0;
         Object.assign(s, {until: now + REST, atEnd: false});
-        if (Math.abs(node.scrollTop - s.pos) >= .5) node.scrollTop = s.pos;
+        // Written only when it changes: reading or setting the place makes the page lay itself out.
+        if (s.put !== s.pos || s.putOn !== node) { node.scrollTop = s.pos; s.put = s.pos; s.putOn = node; }
         continue;
       }
       Object.assign(s, {atEnd: false}, drift(s, node.scrollHeight - node.clientHeight, now, dt));
@@ -208,7 +229,9 @@
     const front = document.querySelector(".season-front-panel .front");
     const save = app()?.currentSave || "";
     if (save !== memory.save) { Object.assign(memory, {save, box: null, seen: {}, tops: {}}); effects = []; for (const name of Object.keys(feeds)) delete feeds[name]; }
-    if (!save || !front || !onScreen(front)) return;
+    // In view, as the IntersectionObserver last reported it (measuring it on every change made the page lay itself out
+    // each time). Home on another screen holds its news until it is back, as a window over it does.
+    if (!save || !front || !(sight ? shown(front.closest(PANELS) || front, feed("front")) : onScreen(front))) return;
     restore();
     const known = new Set(effects);
     compare(front);
@@ -223,7 +246,7 @@
       const starting = fx.start === null && (!hidden || now - fx.since > PATIENCE);
       if (starting) fx.start = now;
       if (starting && fx.fresh?.length) toTop(fx.spec, now);
-      if (redrawn || starting || !known.has(fx)) paint(front, fx, now, fx.start !== null);
+      if (starting || !known.has(fx) || (redrawn && targetOf(front, fx) !== fx.target)) paint(front, fx, now, fx.start !== null);
     }
   }
 
@@ -232,14 +255,16 @@
   const redraws = (record) => record.target.closest?.(PANELS) || [...record.addedNodes].some((node) => node.nodeType === 1 && (node.matches?.(PANELS) || node.querySelector?.(PANELS)));
   const watch = new MutationObserver((records) => {
     // Called before the browser paints, so the new page is never shown for a frame ahead of its entrance.
+    // Changes elsewhere (the scores bar, the clock, the Stop button) cannot change what Home shows: they are left alone.
     const real = records.filter((record) => ![...record.addedNodes, ...record.removedNodes].every(ours));
-    if (real.length) check(real.some(redraws));
+    if (real.some(redraws)) check(true);
   });
   const start = () => {
     watch.observe(document.body, {childList: true, subtree: true});
     window.requestAnimationFrame(frame);
     // Coming back to Home or closing a window need not change any element: look again a few times a second.
-    if (!timer) timer = window.setInterval(() => check(false), 250);
+    // Not during a sim (the page is held still, so nothing opens or closes) or while the window is hidden.
+    if (!timer) timer = window.setInterval(() => { if (!document.hidden && !app()?.simulationRunning) check(false); }, 250);
   };
   if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   globalThis.HomeMotion = Object.freeze({changed, drift, _memory: memory});

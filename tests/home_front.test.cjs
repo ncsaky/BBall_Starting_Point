@@ -79,22 +79,13 @@ test('the page: your team now, then the league, the table and the market; text i
   assert.doesNotMatch(html, /Against expectation/, 'taken off Home');
   assert.doesNotMatch(html, /Trade talk|front-market/, 'trade talk is off Home');
   assert.doesNotMatch(html, /front-leaders/, 'no leaders on Home');
-  // In the season Today is the essentials (user, 2026-12-08): Last game, your rotation (home-depth.js draws it), the
-  // table, and the month. Storylines are their own block on the League screen (storiesPanel).
+  // In the season Today is the essentials (user, 2026-12-08): Last game, the storylines, the table, and the month. The
+  // storylines took the small rotation's place (user, 2026-12-10); the rotation is the Roster screen's depth chart.
   assert.match(html, /class="front is-today"/);
-  assert.match(html, /data-front-cols="2"/, 'no depth chart module here, so the rotation column is left out');
-  assert.doesNotMatch(html, /front-stories/, 'storylines are off Today');
-  const state = season();
-  const context = {window: {}, state};
-  vm.createContext(context);
-  context.HomeDepth = {mini: (rows, editable) => `<section class="front-block front-rot" data-rows="${rows.length}" data-editable="${editable}"></section>`};
-  context.rosterRows = () => [{id: 'p1'}, {id: 'p2'}];
-  context.teamLabel = (value) => value;
-  context.userTeam = () => 'OKC';
-  vm.runInContext(read('home-front.js'), context);
-  const withRotation = context.window.HomeFront.markup();
-  assert.match(withRotation, /data-front-cols="3"/, 'last game, rotation, table');
-  assert.match(withRotation, /front-box[\s\S]*front-rot" data-rows="2" data-editable="true"[\s\S]*data-front-go="standings"/, 'the rotation sits between the last game and the table');
+  assert.match(html, /data-front-cols="3"/, 'last game, storylines, table');
+  assert.match(html, /front-box[\s\S]*front-stories[\s\S]*data-front-go="standings"/, 'the storylines sit between the last game and the table');
+  assert.doesNotMatch(html, /front-rot|data-depth-mini/, 'no small rotation on Today');
+  assert.match(html, /<select class="front-story-pick" data-front-filter-pick aria-label="Kind of storyline">/, 'the kind of story is a drop-down on the heading line');
 });
 
 test('with no table yet the standings column is left out; there is never a "Coming up" list (the calendar shows the games ahead)', () => {
@@ -108,9 +99,9 @@ test('with no table yet the standings column is left out; there is never a "Comi
   state.data.statusDashboard.last_games = [];
   html = load(state).markup();
   // Last game stays, empty (user, 2026-12-07: "even if there is nothing to show"); so does the Storylines block.
-  assert.match(html, /data-front-cols="1"/);
+  assert.match(html, /data-front-cols="2"/);
   assert.match(html, /No games yet\./);
-  assert.match(load(state).storiesPanel(), /Nothing yet\. Storylines start once the season gets going\./);
+  assert.match(html, /Nothing yet\. Storylines start once the season gets going\./);
 });
 
 test('the front page is wired in, and its numbers come from the game', () => {
@@ -198,8 +189,9 @@ test('storylines: routine things alone are not stories; your own players come fi
 test('storylines on the page: dated steps, escaped names, a decision date only while it is ahead', () => {
   const state = storyState();
   const html = load(state).storiesPanel();
-  assert.match(html, /^<div class="front is-solo"><section class="front-block front-stories">/, 'its own block on Home, off Today');
-  assert.match(html, /<h2><button type="button" data-front-go="storylines">Storylines<\/button><\/h2>/, 'the heading opens the Storylines page');
+  assert.match(html, /^<section class="front-block front-stories">/, 'the block Today shows in its middle column');
+  assert.match(load(state).markup(), /<div class="front-col"><section class="front-block front-stories">/, 'and Today shows it');
+  assert.match(html, /<h2><button type="button" data-front-go="storylines">Storylines<\/button><select class="front-story-pick"/, 'the heading opens the Storylines page; the kind of story is picked beside it');
   assert.match(html, /Jaylen &lt;b&gt;Brown&lt;\/b&gt;/);
   assert.match(html, /<time>Now<\/time><span>Wants a bigger role/);
   // The bidding war is older than the half Home shows; League > Storylines keeps every one.
@@ -372,7 +364,8 @@ test('the box score: both teams, who played, standout lines marked, text escaped
   assert.equal((html.match(/is-big/g) || []).length, 1 + 3, 'the 31 and the three triple-double numbers, and not the role player');
   assert.match(html, /data-front-box="g9"/, 'the heading opens the full box score');
   assert.match(html, /11\/20/);
-  assert.match(html, /data-front-cols="2"/);
+  assert.match(html, /data-front-cols="3"/, 'the last game, the storylines and the table');
+  assert.match(html, /class="front-box-name" data-front-player="[^"]+" title="[^"]+"/, 'a name shortened to fit keeps the whole name on hover');
   assert.match(html, /<div class="front-box-teams"><div class="front-box-team is-mine"/, 'your team is always the top table');
 });
 

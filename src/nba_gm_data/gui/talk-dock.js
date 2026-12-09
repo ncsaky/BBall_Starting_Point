@@ -113,7 +113,11 @@
 
   if (typeof MutationObserver === "function" && typeof document !== "undefined") {
     const start = () => {
-      new MutationObserver(() => { try { sync(); } catch { /* the page keeps its own buttons */ } })
+      // At most once a frame (before it is painted): during a sim the page changes many times a frame, and each look
+      // went over the whole page (the speed pass, 2026-12-10).
+      let queued = 0;
+      const run = () => { queued = 0; try { sync(); } catch { /* the page keeps its own buttons */ } };
+      new MutationObserver(() => { if (typeof requestAnimationFrame !== "function") run(); else if (!queued) queued = requestAnimationFrame(run); })
         .observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class", "style", "inert", "disabled", "data-dock-hint", "data-dock-sub"]});
       sync();
     };

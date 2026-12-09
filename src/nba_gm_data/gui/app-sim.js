@@ -251,6 +251,7 @@ async function advance(payload, opts = {}) {
     state.simulationPendingOpponent = null;
     state.simulationUpcomingGames = null;
     document.body.classList.remove("simulation-live");
+    holdPageForSimulation(false);
     document.querySelector('[data-simulation-status]')?.remove();
     document.querySelectorAll('[data-minute-player]').forEach((input) => {
       input.disabled = Boolean(input.closest('.season-minute-row')?.classList.contains('injured'));
@@ -328,6 +329,7 @@ async function advanceSave(payload, simulationId, opts = {}) {
   try {
     if (!quiet) {
       document.body.classList.add("simulation-live");
+      holdPageForSimulation(true);
       window.AssistantGMPhone?.setSimulationPlaybackActive(true);
     }
     // interactive: the game stops for a required answer, such as a player's trade request (PLAYERS-AS-PEOPLE).
@@ -406,6 +408,25 @@ async function advanceSave(payload, simulationId, opts = {}) {
 function quietSimulationProgress(event) {
   processSimulationTradeOffers(event);
   globalThis.DayClock?.noteGame(event);
+}
+
+// While a sim the user started plays, the page holds still (user, 2026-12-10: "freeze scrolling and clicking while a sim is
+// running (other than the stop simming button)"). Clicks and hover are switched off in CSS (body.simulation-live in
+// styles.css); this stops the wheel, touch scrolling and keys. Stop, and the sim's own notices (whose button stops the sim
+// to look at an offer), stay live. The listeners exist only during the sim: a wheel listener that can cancel scrolling
+// makes the browser wait for the page on every scroll, so it is not left in place between sims.
+function holdSimulationInput(event) {
+  if (event.target?.closest?.("[data-simulation-stop], #simNotices")) return;
+  if (event.type === "keydown" && (event.metaKey || event.ctrlKey)) return;   // the browser's own shortcuts
+  event.preventDefault();
+  event.stopPropagation();
+}
+function holdPageForSimulation(on) {
+  for (const type of ["wheel", "touchmove", "keydown"]) {
+    if (on) window.addEventListener(type, holdSimulationInput, {capture: true, passive: false});
+    else window.removeEventListener(type, holdSimulationInput, {capture: true});
+  }
+  if (on && document.activeElement && !document.activeElement.closest?.("[data-simulation-stop]")) document.activeElement.blur?.();
 }
 
 async function requestSimulationStop() {
@@ -641,7 +662,7 @@ async function displaySimulationProgress(event) {
   }
   const week = document.querySelector('[data-board-window="week"] .season-week-panel');
   if (week) {
-    const oldBubble = week.querySelector('.season-week-day.today .season-week-node')?.getBoundingClientRect();
+    const oldBubble = week.closest('[hidden]') ? null : week.querySelector('.season-week-day.today .season-week-node')?.getBoundingClientRect();
     if (week.classList.contains('is-expanded')) renderCalendar(week, {team:userTeam(),dataKey:'dashboardCalendar'});
     else {
       week.innerHTML = seasonWeekCard(state.data.dashboard || {}, userTeam());
@@ -687,7 +708,7 @@ async function displaySimulationProgress(event) {
   setBusy(true);
   const isUserGame = [event.game?.home_team_id,event.game?.away_team_id].includes(state.home.save.user_team?.id);
   const opponentFrame = document.querySelector('[data-board-window="opponent"]');
-  const resultVisible = event.kind === "game" && isUserGame && opponentFrame
+  const resultVisible = event.kind === "game" && isUserGame && opponentFrame && !opponentFrame.closest("[hidden]")
     && !opponentFrame.classList.contains("is-minimized") && opponentFrame.getClientRects().length > 0;
   if (state.simulationStopRequested) return;   // what is already computed plays out at once
   if (boxShown && !GameSimulation.reducedMotion()) await GameSimulation.wait(1200);
@@ -757,6 +778,12 @@ function applyStandingsGameProgress(event) {
   const expanded = panel?.classList.contains("is-expanded") || false;
   state.data.dashboardStandings = update.snapshot;
   if (!panel) return false;
+  // Held off the page (the pages layout keeps unplaced cards in a hidden holder): redraw it, but measure and slide
+  // nothing. Each measurement made the page lay itself out again, once a row, for every game of every day simmed.
+  if (rankChanged && panel.closest("[hidden]")) {
+    setStandingsCardExpanded(expanded, panel);
+    return true;
+  }
   if (rankChanged) {
     const oldPositions = new Map(displayedRows.map((row) => [
       row.querySelector("[data-standing-team-id]")?.dataset.standingTeamId,
