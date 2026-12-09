@@ -743,6 +743,8 @@ class SimGameResult:
     source_ids: list[str]
     notes: str
     plus_minus_tracking: dict[str, Any] | None = None
+    # Stage 2 games: the score as it moved, pairs of (game second, points; + home, - away). See stage2/game.py Game.flow.
+    score_flow: list[int] | None = None
 
 
 @dataclass(frozen=True)

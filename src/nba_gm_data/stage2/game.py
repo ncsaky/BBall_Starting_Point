@@ -423,6 +423,9 @@ class TeamState:
         self.tempo = tempo
         self.points = 0
         self.possessions = 0
+        # Shots by area for the box score's shot chart: attempts and makes at the rim, in the short paint, from
+        # mid-range and from three (in that order, attempts then makes). Written only; nothing in the game reads it.
+        self.zones = [0] * 8
         self.league = league
         self.loop: dict | None = None     # the game's loop numbers (set by Game)
         self.lineup_dirty = True
@@ -591,6 +594,10 @@ class Game:
         self.period = 0
         self.t_left = QUARTER_S
         self.events = 0
+        # The score as it moved, for the box score's line score and lead tracker: pairs of (game second, points), the
+        # points signed + for the home team and - for the away team; a basket and its free throws in the same second
+        # are one entry. Written only; nothing in the game reads it, so results and random draws are unchanged.
+        self.flow: list[int] = []
         self.diag = [0] * (N_KINDS * 3)   # per shot kind: attempts (FGA), makes, shooting fouls
         self.lg_pace = home.league["pace_mean"]
         self.lg_trans = home.league["trans_mean"]
@@ -854,6 +861,11 @@ class Game:
     # ---- scoring helpers -----------------------------------------------------------------------------------------
     def _score(self, off: TeamState, de: TeamState, slot: int, pts: int) -> None:
         off.points += pts
+        second, signed, flow = math.ceil(self.elapsed()), (pts if off is self.home else -pts), self.flow
+        if flow and flow[-2] == second and (flow[-1] > 0) == (signed > 0):
+            flow[-1] += signed
+        else:
+            flow += (second, signed)
         off.stats[off.on[slot]][S_PTS] += pts
         for i in off.on:
             st = off.stats[i]
@@ -1272,6 +1284,7 @@ class Game:
                     rec[4] += 1
                     rec[5] += 1
                 st[S_FGA] += 1          # a made shot through a foul counts as an attempt (and-one)
+                off.zones[2 * zone] += 1
                 self.diag[3 * kind] += 1
                 self.diag[3 * kind + 1] += 1
                 if zone == 3:
@@ -1289,6 +1302,7 @@ class Game:
             made_ft = self._free_throws(off, de, slot, 3 if zone == 3 else 2)
             return "made" if made_ft else self._after_miss(off, de, "ft", slot)
         st[S_FGA] += 1
+        off.zones[2 * zone] += 1
         if SHOT_TRACE is not None:
             rec[1] += 1
         self.diag[3 * kind] += 1
@@ -1333,6 +1347,7 @@ class Game:
     def _record_make(self, off: TeamState, de: TeamState, slot: int, kind: int) -> None:
         st = off.stats[off.on[slot]]
         st[S_FGM] += 1
+        off.zones[2 * KZONE[kind] + 1] += 1
         pts = KPTS[kind]
         if pts == 3:
             st[S_3PM] += 1
@@ -1561,5 +1576,7 @@ def team_line(team: TeamState, lines: list[dict[str, Any]], opp: TeamState) -> d
         tl[k] = sum(int(line[k]) for line in lines)
     tl["possessions"] = float(team.possessions)
     tl["off_rating"] = round(100.0 * team.points / max(1, team.possessions), 2)
+    for index, area in enumerate(("rim", "short", "mid")):
+        tl[f"{area}_fga"], tl[f"{area}_fgm"] = team.zones[2 * index], team.zones[2 * index + 1]
     tl["engine"] = "stage2"
     return tl

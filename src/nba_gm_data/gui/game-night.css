@@ -1,0 +1,222 @@
+/* Game night: the box score pop-up (game-night.js). Every rule starts from #modalRoot and the pop-up's own class, and
+   uses the shared style values (tokens.css). Team colours arrive as --gn-away and --gn-home, already lifted to read on
+   the dark glass. */
+
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night { max-width:min(1480px, calc(100vw - 48px)) !important; width:min(1480px, calc(100vw - 48px)) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .modal-body { padding:0 var(--gm-space-4) var(--gm-space-4) !important; overflow:visible !important; max-height:none !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .modal-body.gn-tight { max-height:calc(100dvh - 72px) !important; overflow:auto !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn { color:var(--gm-ink); font:var(--gm-weight-regular) var(--gm-size-row)/1.3 var(--gm-font); font-variant-numeric:tabular-nums; display:flex; flex-direction:column; gap:var(--gm-space-3); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn img.gn-logo-sm { width:16px; height:16px; object-fit:contain; vertical-align:-3px; margin-right:5px; flex:none; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn h4 { margin:0 0 var(--gm-space-2); color:var(--gm-ink) !important; font:var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font) !important; display:flex; align-items:center; gap:6px; letter-spacing:0; text-transform:none; }
+
+/* ---- The header: logos, names, the score with a team-coloured underline, and the line score between them. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-head { display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); align-items:center; gap:var(--gm-space-5); padding:var(--gm-space-3) var(--gm-space-4); background:var(--gm-glass-tile) !important; border:1px solid var(--gm-line); border-radius:var(--gm-radius-card); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-team { display:flex; align-items:center; gap:var(--gm-space-4); min-width:0; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-team.is-home { flex-direction:row-reverse; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-team-logo { width:72px; height:72px; object-fit:contain; flex:none; filter:drop-shadow(0 2px 6px rgba(0, 0, 0, .35)); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-team-name { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 auto; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-team.is-home .gn-team-name { text-align:right; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-team-name b { font:var(--gm-weight-bold) var(--gm-size-section)/1.15 var(--gm-font); color:var(--gm-ink); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-team-name small { font:var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font); color:var(--gm-ink-2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-score { position:relative; flex:none; font:var(--gm-weight-bold) var(--gm-size-display)/1 var(--gm-font); letter-spacing:-.02em; color:var(--gm-ink-3); padding-bottom:9px; min-width:2.2ch; text-align:center; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-score::after { content:""; position:absolute; left:8%; right:8%; bottom:0; height:4px; border-radius:var(--gm-radius-pill); background:var(--gn-side); opacity:.55; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-team.is-away { --gn-side:var(--gn-away); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-team.is-home { --gn-side:var(--gn-home); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-team.is-winner .gn-score { color:var(--gm-ink); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-team.is-winner .gn-score::after { opacity:1; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-center { display:flex; flex-direction:column; align-items:center; gap:var(--gm-space-2); min-width:300px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-status { margin:0; display:flex; flex-direction:column; align-items:center; gap:2px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-status b { font:var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font); color:var(--gm-ink); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-status span,
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-series { margin:0; font:var(--gm-weight-semibold) var(--gm-size-small)/1.2 var(--gm-font); color:var(--gm-ink-2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-series { color:var(--gm-ink); font-weight:var(--gm-weight-bold); }
+
+/* The line score: a small table, one solid line under its headings. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-linescore { border-collapse:collapse; width:auto; min-width:0 !important; background:transparent !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-linescore :is(th, td) { background:transparent !important; border:0 !important; padding:0 8px !important; height:24px; text-align:center !important; color:var(--gm-ink-2) !important; font:var(--gm-weight-regular) var(--gm-size-row)/1 var(--gm-font) !important; min-width:26px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-linescore thead th { height:20px; color:var(--gm-ink) !important; font:var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; border-bottom:1.5px solid var(--gm-line-strong) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-linescore tbody th { text-align:left !important; color:var(--gm-ink) !important; font-weight:var(--gm-weight-semibold) !important; padding-left:0 !important; white-space:nowrap; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-linescore tbody tr + tr :is(th, td) { border-top:1px solid var(--gm-line-row) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-linescore td.gn-total { color:var(--gm-ink) !important; font-weight:var(--gm-weight-bold) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-linescore tbody tr:hover { background:transparent !important; }
+
+/* ---- The tabs: the standard long pill (glass-clear.css styles every [role="tablist"]), centred. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-tabs { align-self:center; min-width:280px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-page[hidden] { display:none !important; }
+
+/* ---- Summary: the lead tracker and the top performers on top; the four factors, shot diet and team stats under. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-summary { display:grid; grid-template-columns:repeat(12, minmax(0, 1fr)); gap:var(--gm-space-3); align-items:stretch; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-card { background:var(--gm-glass-tile) !important; border:1px solid var(--gm-line); border-radius:var(--gm-radius-card); padding:var(--gm-space-3) var(--gm-space-4); min-width:0; display:flex; flex-direction:column; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow { grid-column:span 8; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-stars { grid-column:span 4; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-factors { grid-column:span 4; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-shots { grid-column:span 4; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-team-stats { grid-column:span 4; }
+/* The lower row shares its width among the cards it has (a game before shots were kept by area has two). */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-summary[data-gn-lower="2"] :is(.gn-factors, .gn-shots, .gn-team-stats) { grid-column:span 6; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-summary[data-gn-lower="1"] :is(.gn-factors, .gn-shots, .gn-team-stats) { grid-column:1 / -1; }
+/* A game without its scoring record: the performers take the top row. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-summary:not(.has-flow) .gn-stars { grid-column:1 / -1; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-summary:not(.has-flow) .gn-star-list { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+/* The summary fills the pop-up when the box score tab is the taller page (cards stretch; their rows spread out). */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-page[data-gn-page="0"] { display:flex; flex-direction:column; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-page[data-gn-page="0"] > .gn-summary { flex:1 1 auto; }
+
+/* The lead tracker. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart { position:relative; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart svg { display:block; width:100%; height:auto; overflow:visible; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-grid { stroke:rgba(255, 255, 255, .09); stroke-width:1; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-period { stroke:rgba(255, 255, 255, .22); stroke-width:1; stroke-dasharray:3 4; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-zero { stroke:rgba(255, 255, 255, .55); stroke-width:1; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-axis { fill:var(--gm-ink-3); font:var(--gm-weight-regular) var(--gm-size-small) var(--gm-font); font-variant-numeric:tabular-nums; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-period-label { fill:var(--gm-ink-2); font-weight:var(--gm-weight-bold); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-area { opacity:.62; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-line { fill:none; stroke:rgba(255, 255, 255, .9); stroke-width:1.4; stroke-linejoin:round; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-peak { stroke:#fff; stroke-width:1.5; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-peak-label { fill:#fff; font:var(--gm-weight-bold) var(--gm-size-small) var(--gm-font); paint-order:stroke; stroke:rgba(8, 14, 24, .75); stroke-width:3px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-key { margin-left:auto; display:inline-flex; gap:var(--gm-space-4); font:var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); color:var(--gm-ink-2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-key span { display:inline-flex; align-items:center; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-key i { width:10px; height:10px; border-radius:3px; margin-right:6px; opacity:.85; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-key img.gn-logo-sm { margin-right:4px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-run { opacity:.16; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-run-label { fill:var(--gm-ink); font:var(--gm-weight-bold) var(--gm-size-small) var(--gm-font); paint-order:stroke; stroke:rgba(8, 14, 24, .7); stroke-width:3px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-cross { stroke:rgba(255, 255, 255, .8); stroke-width:1; pointer-events:none; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-hit { cursor:crosshair; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-tip { position:absolute; top:6px; z-index:2; display:flex; flex-direction:column; gap:2px; padding:6px 10px; pointer-events:none; white-space:nowrap; background:var(--gm-glass-popup); border:1px solid var(--gm-line); border-radius:var(--gm-radius-tile); box-shadow:0 6px 18px rgba(0, 0, 0, .35); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-tip[hidden] { display:none; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-tip b { font:var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); color:var(--gm-ink-2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-tip span { font:var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font); color:var(--gm-ink); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-tip em { font:var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); font-style:normal; color:var(--gm-ink); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-facts { display:flex; justify-content:center; gap:var(--gm-space-6); margin:var(--gm-space-2) 0 0; padding-top:var(--gm-space-2); border-top:1px solid var(--gm-line-row); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-facts div { display:flex; align-items:baseline; gap:var(--gm-space-2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-facts dt { color:var(--gm-ink-2); font:var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-facts dd { margin:0; display:inline-flex; align-items:center; color:var(--gm-ink); font:var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-facts dd img.gn-logo-sm { width:18px; height:18px; margin-right:4px; vertical-align:middle; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-facts .gn-sep { display:inline-block; width:var(--gm-space-4); }
+
+/* Top performers: a card per player, the face on a team-colour plate, the line in big figures. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-star-list { display:grid; grid-template-columns:minmax(0, 1fr); grid-auto-rows:1fr; gap:var(--gm-space-2); flex:1 1 auto; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night button.gn-star { all:unset; box-sizing:border-box; cursor:pointer; display:grid; grid-template-columns:64px minmax(0, 1fr); gap:var(--gm-space-3); align-items:stretch; min-height:64px; padding:0 var(--gm-space-2) 0 0; border-radius:var(--gm-radius-tile); background:rgba(255, 255, 255, .04); border:1px solid var(--gm-line-row); transition:background var(--gm-motion-quick) var(--gm-ease); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night button.gn-star:is(:hover, :focus-visible) { background:var(--gm-glass-tile-hover); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night button.gn-star:focus-visible { outline:2px solid var(--gm-focus); outline-offset:1px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-face { position:relative; display:flex; align-items:flex-end; justify-content:center; overflow:hidden; border-radius:var(--gm-radius-tile) 0 0 var(--gm-radius-tile); background:color-mix(in srgb, var(--gn-team) 42%, transparent); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-face .player-headshot-frame { display:flex; align-items:flex-end; justify-content:center; width:100%; height:100%; background:transparent !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; position:static !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-face img.gn-face-img { display:block !important; width:100% !important; height:100% !important; max-width:none !important; max-height:none !important; object-fit:cover !important; object-position:50% 100% !important; position:static !important; border-radius:0 !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-face img.gn-face-logo { width:40px; height:40px; margin:auto; object-fit:contain; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-star-text { display:flex; flex-direction:column; justify-content:center; gap:3px; min-width:0; padding:6px 0; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-star-name { display:flex; align-items:center; min-width:0; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-star-name b { font:var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font); color:var(--gm-ink); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-star-figures { display:flex; gap:var(--gm-space-4); align-items:baseline; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-star-figures span { display:inline-flex; align-items:baseline; gap:3px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-star-figures b { font:var(--gm-weight-bold) var(--gm-size-figure)/1 var(--gm-font); color:var(--gm-ink); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-star-figures small { font:var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); color:var(--gm-ink-2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-star-shooting { font:var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); color:var(--gm-ink-2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn :is(em, td).is-up { color:var(--gm-good) !important; font-style:normal; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn :is(em, td).is-down { color:var(--gm-bad) !important; font-style:normal; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn em { font-style:normal; }
+
+/* Four factors: both teams' dots on the league's spread of single games; right is better. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-factors { --gn-factor-cols:104px minmax(0, 1fr) 52px 52px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night :is(.gn-factor, .gn-factor-head) { display:grid; grid-template-columns:var(--gn-factor-cols); align-items:center; column-gap:var(--gm-space-3); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-factor-head { padding-bottom:4px; border-bottom:1.5px solid var(--gm-line-strong); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-factor-head span { display:inline-flex; align-items:center; justify-content:center; font:var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); color:var(--gm-ink); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-factor { flex:1 1 0; min-height:34px; border-bottom:1px solid var(--gm-line-row); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-factor:last-child { border-bottom:0; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-factor-label { font:var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font); color:var(--gm-ink); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-range { position:relative; display:block; height:18px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-range > span { position:absolute; top:50%; display:block; transform:translateY(-50%); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-range > .gn-whisker { height:7px; border-left:1px solid rgba(255, 255, 255, .45); border-right:1px solid rgba(255, 255, 255, .45); box-sizing:border-box; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-range > .gn-whisker::before { content:""; position:absolute; left:0; right:0; top:3px; height:1px; background:rgba(255, 255, 255, .45); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-range > .gn-iqr { height:9px; background:rgba(255, 255, 255, .16); border:1px solid rgba(255, 255, 255, .45); box-sizing:border-box; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-range > .gn-median { width:2px; height:9px; margin-left:-1px; background:#fff; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-range > .gn-dot { width:11px; height:11px; margin-left:-5.5px; border-radius:50%; box-shadow:0 0 0 1.5px rgba(10, 18, 28, .9); z-index:1; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-range > .gn-dot.is-up { transform:translateY(-95%); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-range > .gn-dot.is-down { transform:translateY(-5%); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-factor-value { display:inline-flex; align-items:center; justify-content:center; gap:5px; font:var(--gm-weight-regular) var(--gm-size-row)/1 var(--gm-font); color:var(--gm-ink-2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-factor-value i { width:7px; height:7px; border-radius:50%; flex:none; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-factor-value.is-better { color:var(--gm-ink); font-weight:var(--gm-weight-bold); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-info { position:relative; display:inline-flex; align-items:center; justify-content:center; width:15px; height:15px; border-radius:50%; border:1px solid var(--gm-line-strong); color:var(--gm-ink-2); font:var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); cursor:help; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-info-tip { position:absolute; left:50%; top:calc(100% + 6px); z-index:5; width:260px; transform:translateX(-50%); padding:8px 10px; background:var(--gm-glass-popup); border:1px solid var(--gm-line); border-radius:var(--gm-radius-tile); box-shadow:0 6px 18px rgba(0, 0, 0, .35); color:var(--gm-ink); font:var(--gm-weight-regular) var(--gm-size-small)/1.4 var(--gm-font); text-align:left; opacity:0; visibility:hidden; transition:opacity var(--gm-motion-quick) var(--gm-ease); pointer-events:none; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-info:is(:hover, :focus-visible) .gn-info-tip { opacity:1; visibility:visible; }
+
+/* Shot diet: one stacked bar per team, counts inside. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-shots { --gn-rim:#ff9466; --gn-short:#f5c862; --gn-mid:#b9a4ff; --gn-three:#6fb8ff; gap:var(--gm-space-2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-shots h4 { margin-bottom:0; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-diet-key { display:flex; gap:var(--gm-space-4); justify-content:center; font:var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); color:var(--gm-ink-2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-diet-key span { display:inline-flex; align-items:center; gap:5px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-diet-key i { width:10px; height:10px; border-radius:3px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-diet-key .gn-diet-key-total { display:none; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night :is(.gn-diet-key i, .gn-diet-bar > span, .gn-zones i).is-rim { background:var(--gn-rim); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night :is(.gn-diet-key i, .gn-diet-bar > span, .gn-zones i).is-short { background:var(--gn-short); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night :is(.gn-diet-key i, .gn-diet-bar > span, .gn-zones i).is-mid { background:var(--gn-mid); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night :is(.gn-diet-key i, .gn-diet-bar > span, .gn-zones i).is-three { background:var(--gn-three); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-diet-row { display:grid; grid-template-columns:62px minmax(0, 1fr) 30px; align-items:center; column-gap:var(--gm-space-2); min-height:30px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-diet-team { display:inline-flex; align-items:center; font:var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); color:var(--gm-ink); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-diet-bar { display:flex; gap:2px; height:22px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-diet-bar > span { display:flex; align-items:center; justify-content:center; min-width:0; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-diet-bar > span:first-child { border-radius:var(--gm-radius-pill) 0 0 var(--gm-radius-pill); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-diet-bar > span:last-child { border-radius:0 var(--gm-radius-pill) var(--gm-radius-pill) 0; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-diet-bar b { font:var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); color:#0c1620; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-diet-total { text-align:right; font:var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font); color:var(--gm-ink); }
+/* The makes by area under the bars: a small table, one solid line under its headings; the better rate in white. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-zones { width:100%; min-width:0 !important; margin-top:var(--gm-space-1); border-collapse:collapse; table-layout:fixed; background:transparent !important; flex:1 1 auto; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-zones :is(th, td) { background:transparent !important; border:0 !important; border-bottom:1px solid var(--gm-line-row) !important; padding:0 4px !important; height:24px; text-align:center !important; vertical-align:middle !important; color:var(--gm-ink-2) !important; font:var(--gm-weight-regular) var(--gm-size-row)/1 var(--gm-font) !important; font-variant-numeric:tabular-nums; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-zones thead th { height:22px; color:var(--gm-ink) !important; font:var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; border-bottom:1.5px solid var(--gm-line-strong) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-zones tbody tr:last-child :is(th, td) { border-bottom:0 !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-zones tbody th { text-align:left !important; color:var(--gm-ink) !important; font-weight:var(--gm-weight-semibold) !important; padding-left:var(--gm-space-2) !important; text-transform:none !important; letter-spacing:0 !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-zones tbody th i { display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:2px; vertical-align:0; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-zones td span { display:inline-block; min-width:4.2ch; text-align:right; margin-right:8px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-zones td b { display:inline-block; min-width:3.6ch; text-align:right; font-weight:var(--gm-weight-regular); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-zones td.is-better b { color:var(--gm-ink); font-weight:var(--gm-weight-bold); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-zones tbody tr:hover { background:transparent !important; }
+
+/* Team stats: a tug-of-war bar per stat, the better side's number white and bold. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-stat { display:grid; grid-template-columns:36px minmax(0, 1fr) 36px; align-items:center; column-gap:var(--gm-space-3); flex:1 1 0; min-height:26px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-stat > b { font:var(--gm-weight-regular) var(--gm-size-row)/1 var(--gm-font); color:var(--gm-ink-2); text-align:center; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-stat > b.is-better { color:var(--gm-ink); font-weight:var(--gm-weight-bold); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-stat-mid { display:flex; flex-direction:column; gap:3px; align-items:stretch; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-stat-mid > span:first-child { text-align:center; font:var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); color:var(--gm-ink-2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-tug { display:flex; gap:2px; height:6px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-tug i { display:block; height:100%; border-radius:var(--gm-radius-pill); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-tug i:last-child { flex:1 1 auto; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-pace { margin:var(--gm-space-2) 0 0; padding-top:var(--gm-space-2); border-top:1px solid var(--gm-line-row); display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:4px; font:var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); color:var(--gm-ink-2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-pace img.gn-logo-sm { margin-left:6px; margin-right:3px; }
+
+/* ---- Box score: both teams side by side, starters then bench, the team's totals under a solid line. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-sheets { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--gm-space-3); align-items:start; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-sheet { background:var(--gm-glass-tile) !important; border:1px solid var(--gm-line); border-radius:var(--gm-radius-card); padding:var(--gm-space-3) var(--gm-space-3) var(--gm-space-2); min-width:0; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-sheet h4 { padding-left:var(--gm-space-1); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-sheet h4 img.gn-logo-sm { width:20px; height:20px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box { width:100%; min-width:0 !important; table-layout:fixed; border-collapse:collapse; background:transparent !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box col.gn-col-name { width:26%; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box col.gn-col-minutes { width:9%; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box :is(col.gn-col-fg, col.gn-col-fg3, col.gn-col-ft) { width:8%; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box :is(th, td) { background:transparent !important; border:0 !important; border-bottom:1px solid var(--gm-line-row) !important; padding:0 2px !important; height:var(--gn-row-h, var(--gm-row-h-popup)); text-transform:none !important; letter-spacing:0 !important; text-align:center !important; vertical-align:middle !important; color:var(--gm-ink) !important; font:var(--gm-weight-regular) var(--gm-size-row)/1.15 var(--gm-font) !important; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:visible; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box thead th { height:26px !important; border-bottom:1.5px solid var(--gm-line-strong) !important; vertical-align:bottom !important; padding-bottom:5px !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box thead th button { all:unset; cursor:pointer; color:var(--gm-ink) !important; font:var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; white-space:nowrap; text-decoration:none !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box thead th button:focus-visible { outline:2px solid var(--gm-focus); outline-offset:2px; border-radius:3px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box .gn-tri { display:inline-block; margin-left:2px; font-style:normal; font-size:var(--gm-size-small); transform:scale(.72); transform-origin:left center; color:#fff; text-decoration:none; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box :is(thead th, tbody th, tfoot th):first-child { text-align:left !important; padding-left:var(--gm-space-2) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box tbody tr:not(.gn-group) { transition:background var(--gm-motion-quick) var(--gm-ease); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box tbody tr:not(.gn-group):nth-child(even) { background:rgba(255, 255, 255, .025) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box tbody tr:not(.gn-group):hover { background:var(--gm-glass-tile-hover) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box tbody tr.gn-group th { height:22px !important; text-transform:uppercase !important; padding:6px 0 2px var(--gm-space-2) !important; text-align:left !important; color:var(--gm-ink-2) !important; font:var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; text-transform:uppercase; letter-spacing:.06em; border-bottom:1px solid var(--gm-line) !important; vertical-align:bottom !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box tbody th { padding:0 !important; white-space:normal; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night button.gn-name { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:stretch; gap:8px; width:100%; min-height:var(--gn-row-h, var(--gm-row-h-popup)); padding-left:var(--gm-space-2); color:var(--gm-ink); text-transform:none; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box tr.gn-fill td { border-bottom:0 !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box tbody tr.gn-fill:hover { background:transparent !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night button.gn-name > span:last-child { align-self:center; padding:3px 0; font:var(--gm-weight-semibold) var(--gm-size-row)/1.15 var(--gm-font); overflow-wrap:anywhere; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night button.gn-name .gn-nm { display:block; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night button.gn-name .gn-pos { display:none; margin-top:2px; color:var(--gm-ink-3); font:var(--gm-weight-semibold) var(--gm-size-small)/1.1 var(--gm-font); letter-spacing:.02em; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-roomy button.gn-name .gn-pos { display:block; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night button.gn-name:focus-visible { outline:2px solid var(--gm-focus); outline-offset:-2px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night button.gn-name .player-headshot-frame { position:static !important; display:flex !important; align-items:flex-end; flex:0 0 calc(var(--gn-row-h, 30px) * 1.3); width:calc(var(--gn-row-h, 30px) * 1.3) !important; height:auto !important; min-height:var(--gn-row-h, var(--gm-row-h-popup)); overflow:hidden; background:transparent !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; margin:0 !important; left:auto !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night button.gn-name img.gn-row-face { display:block; width:100% !important; height:auto !important; max-height:none !important; object-fit:contain; object-position:bottom; position:static !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box td.gn-pts { font-weight:var(--gm-weight-bold) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box tr.gn-dnp td { color:var(--gm-ink-3) !important; font-size:var(--gm-size-small) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box tfoot :is(th, td) { border-top:1.5px solid var(--gm-line-strong) !important; border-bottom:0 !important; font-weight:var(--gm-weight-bold) !important; height:30px !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night table.gn-box tfoot th { color:var(--gm-ink) !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night :is(button.gn-star, table.gn-box tbody tr, .gn-info-tip) { transition:none !important; }
+}

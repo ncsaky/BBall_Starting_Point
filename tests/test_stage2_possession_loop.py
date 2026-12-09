@@ -61,6 +61,23 @@ class Stage2GamesTest(unittest.TestCase):
             self.assertLessEqual(home["steals"], away["turnovers"])
             self.assertLessEqual(away["steals"], home["turnovers"])
 
+    def test_score_flow_and_shot_areas_add_up(self):
+        # The box score's line score, lead tracker and shots-by-area card read these; nothing in the game does.
+        for res in self.results:
+            flow = res["score_flow"]
+            seconds, scored = flow[0::2], flow[1::2]
+            self.assertEqual(sum(p for p in scored if p > 0), res["home_score"])
+            self.assertEqual(-sum(p for p in scored if p < 0), res["away_score"])
+            self.assertEqual(seconds, sorted(seconds))
+            self.assertGreaterEqual(min(seconds), 1)
+            ot = res["team_lines"][0].get("overtime_periods", 0)
+            self.assertLessEqual(max(seconds), 2880 + 300 * ot)
+            for tl in res["team_lines"]:
+                areas = [(tl[f"{area}_fga"], tl[f"{area}_fgm"]) for area in ("rim", "short", "mid")] + [(tl["fg3a"], tl["fg3m"])]
+                self.assertEqual(sum(a for a, _ in areas), tl["fga"])
+                self.assertEqual(sum(m for _, m in areas), tl["fgm"])
+                self.assertTrue(all(0 <= m <= a for a, m in areas))
+
     def test_deterministic_for_a_seed(self):
         gid = self.ids[0]
         a = to_plain(sim.sim_game_with_context(self.context, gid, mode="replay-real-minutes", seed=3, engine="stage2"))

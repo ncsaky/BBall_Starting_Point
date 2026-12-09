@@ -321,4 +321,5 @@ def simulate_stage2_game(context: dict[str, Any], game: dict[str, Any], home_tea
         player_lines=home_lines + away_lines, team_lines=[home_tl, away_tl],
         source_ids=["src_player_skill_input_2025_26", "src_stage2_possession_loop_v1"], notes=notes,
         plus_minus_tracking={"status": "live", "version": "stage2_on_court_v1"},
+        score_flow=list(g.flow),
     )

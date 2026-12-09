@@ -445,11 +445,15 @@ async function openBoxScore(gameId, options = {}) {
     const resolvedIndex = gameIds.length
       ? (Number.isInteger(requestedIndex) && requestedIndex >= 0 ? requestedIndex : Math.max(0, gameIds.indexOf(String(gameId))))
       : -1;
+    // Game night (2026-12-10): the box score's summary and players tabs (game-night.js); the old two pages stay as
+    // the fallback if that file is missing.
+    const night = globalThis.GameNight;
     state.modal = {
       kind: gameIds.length ? "playoffBoxScore" : "boxScore",
-      title: `${teamLabel(box.away_team)} ${box.away_score} @ ${teamLabel(box.home_team)} ${box.home_score}`,
+      title: night ? "Box score" : `${teamLabel(box.away_team)} ${box.away_score} @ ${teamLabel(box.home_team)} ${box.home_score}`,
       subtitle: "",
-      body: boxScoreModalBody(box),
+      body: night ? night.body(box) : boxScoreModalBody(box),
+      box,
       boxScorePage: Number(options.page) === 1 ? 1 : 0,
       gameIds,
       gameIndex: resolvedIndex,

@@ -22,6 +22,13 @@ full detail; this page is the short version to come back to. Update it when a ch
 the bench. The ten best bench scorers now average 14.6-15.5 points (real 14.7). Still high: 13-17 players at 26+
 minutes off the bench (real 9). Details in `tasks/bench-scoring.md`.
 
+**Overnight UI pass, Dec 10 (in review): the box score is rebuilt.** Click any game: the score with both logos, the
+line score by quarter, a **lead tracker** of the whole game in team colours (largest leads and the biggest run marked;
+hover for the clock and score), the top performers with photos, the four factors against the league, **shots by area**
+with makes, and team stats; the second tab has both teams' players side by side with photos and positions. It scales to
+fit smaller windows instead of squeezing. Only games played from now on have the
+line score, lead tracker and shots by area (the engine now writes them down; results unchanged).
+
 **Your UI notes, late night of Dec 9 (in review; 18 notes):** the playoff stats and injuries sit **under the bracket**
 and fill in as games are simmed; the **Finals slide** is a table of every series (click a game for its box score) with the
 Finals MVP's games; **farewells** have a trophy case and the career table, and the retirement age; a **talk answer shows

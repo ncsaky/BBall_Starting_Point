@@ -40,7 +40,7 @@ function renderModal() {
       : state.modal.kind === "freeAgentNegotiation"
         ? " modal-free-agent-negotiation"
       : ["boxScore", "playoffBoxScore"].includes(state.modal.kind)
-        ? " modal-box-score"
+        ? (globalThis.GameNight ? " modal-box-score modal-game-night" : " modal-box-score")
       : state.modal.kind === "champion"
         ? " modal-champion"
       : ["tradeDeadline","postseason"].includes(state.modal.kind)
@@ -197,7 +197,7 @@ function renderModal() {
     els.modalRoot.querySelector("[data-staff-offer-years]")?.addEventListener("input", () => updateStaffOfferInterest());
   }
   if (state.modal.kind === "contractExtension") wireExtensionNegotiationModal();
-  if (isBoxScore) wireBoxScorePages(els.modalRoot, state.modal);
+  if (isBoxScore) (globalThis.GameNight ? globalThis.GameNight.wire : wireBoxScorePages)(els.modalRoot, state.modal);
   if (state.modal.kind === "tradeDeadline") {
     const resume = state.modal.deadlineResume;
     els.modalRoot.querySelector('[data-enter-trade-deadline]')?.addEventListener('click', async () => {

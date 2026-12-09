@@ -3522,9 +3522,29 @@ def box_score_view(canonical: dict[str, Any] | Any, save_path: str | Path, game_
                 "personal_fouls": 0,
                 "plus_minus": 0,
             })
+    # Game night (box score redesign, 2026-12-10): faces on the lines, the score's flow and where the game sat. A
+    # player without an NBA photo gets the same stand-in face the rest of the game shows him (faces.py, run on the
+    # league's players in the order canonical_with_save keeps them; the full merge is too slow for a box score).
+    people = [{"id": player.get("id"), "name": player.get("name"), "age": player.get("age"), "league": player.get("league"),
+               "headshot_url": player.get("headshot_url"), "position": player.get("position")}
+              for player in [*canonical.get("players", []), *save.get("generated_players", [])] if player.get("id")]
+    if any(not line.get("headshot_url") for line in player_lines):
+        from .faces import stage_player_headshots
+        stage_player_headshots(people)
+    by_id = {person["id"]: person for person in people}
+    for line in player_lines:
+        person = by_id.get(line.get("player_id")) or {}
+        if not line.get("headshot_url") and person.get("headshot_url"):
+            line["headshot_url"] = person["headshot_url"]
+        if not line.get("position") and person.get("position"):
+            line["position"] = person["position"]
+    overtime_periods = max([int(line.get("overtime_periods") or 0) for line in result.get("team_lines", [])], default=0)
     return {
         "game_id": result.get("game_id"),
         "game_date": game_date,
+        "flow": box_score_flow(result.get("score_flow"), overtime_periods),
+        "context": box_score_context(save, result, game_date),
+        "factors": box_score_factors(save, result),
         "mode": result.get("mode"),
         "seed": result.get("seed"),
         "away_team": teams.get(result.get("away_team_id"), {"abbrev": result.get("away_team_id")}),
@@ -3532,12 +3552,162 @@ def box_score_view(canonical: dict[str, Any] | Any, save_path: str | Path, game_
         "away_score": result.get("away_score"),
         "home_score": result.get("home_score"),
         "possessions": result.get("possessions"),
-        "overtime_periods": max([int(line.get("overtime_periods") or 0) for line in result.get("team_lines", [])], default=0),
+        "overtime_periods": overtime_periods,
         "team_lines": result.get("team_lines", []),
         "player_lines": player_lines,
         "plus_minus_tracking": result.get('plus_minus_tracking'),
         "notes": result.get("notes"),
     }
+
+
+BOX_SCORE_ROUNDS = {"first_round": "First round", "conference_semifinals": "Conference semifinals",
+                    "conference_finals": "Conference finals", "finals": "NBA Finals"}
+
+
+def box_score_flow(flow: list[int] | None, overtime_periods: int = 0) -> dict[str, Any] | None:
+    """The score as it moved (Stage 2 games record it: pairs of game second and points, + home, - away), read for the
+    box score: each period's points, every scoring moment with both scores, lead changes, ties and each side's largest
+    lead. None for a game that has no record of it (the first engine's games, and games played before it was kept)."""
+    if not flow or len(flow) < 2:
+        return None
+    periods: list[list[int]] = [[0, 0] for _ in range(4 + max(0, int(overtime_periods or 0)))]
+    points = [[0, 0, 0]]
+    away = home = leader = changes = ties = 0
+    largest = {"away": 0, "home": 0}
+    for second, scored in zip(flow[0::2], flow[1::2]):
+        second = max(1, int(second))
+        index = (second - 1) // 720 if second <= 2880 else 4 + (second - 2881) // 300
+        while len(periods) <= index:
+            periods.append([0, 0])
+        if scored > 0:
+            home += scored
+            periods[index][1] += scored
+        else:
+            away -= scored
+            periods[index][0] -= scored
+        margin = home - away
+        sign = (margin > 0) - (margin < 0)
+        if sign == 0 and leader:
+            ties += 1
+        elif sign and leader and sign != leader:
+            changes += 1
+        if sign:
+            leader = sign
+        largest["home"] = max(largest["home"], margin)
+        largest["away"] = max(largest["away"], -margin)
+        points.append([second, away, home])
+    return {"periods": periods, "points": points, "length": 2880 + 300 * max(0, len(periods) - 4),
+            "lead_changes": changes, "times_tied": ties, "largest_lead": largest}
+
+
+def game_four_factors(line: dict[str, Any], opponent: dict[str, Any]) -> dict[str, float] | None:
+    """One team's four factors in one game, as percentages, by the season card's formulas (app_actions
+    four_factor_payload): effective field-goal %, turnover %, offensive rebound % and free-throw rate (attempts per
+    shot). None when the line lacks shots or rebound splits."""
+    fga, fgm, fg3m = float(line.get("fga") or 0), float(line.get("fgm") or 0), float(line.get("fg3m") or 0)
+    fta, tov = float(line.get("fta") or 0), float(line.get("turnovers") or 0)
+    oreb, opp_dreb = line.get("offensive_rebounds"), opponent.get("defensive_rebounds")
+    if fga <= 0 or oreb is None or opp_dreb is None:
+        return None
+    return {"efg": round((fgm + 0.5 * fg3m) / fga * 100, 1),
+            "tov": round(tov / max(1.0, fga + 0.44 * fta + tov) * 100, 1),
+            "oreb": round(float(oreb) / max(1.0, float(oreb) + float(opp_dreb)) * 100, 1),
+            "ftr": round(fta / fga * 100, 1)}
+
+
+def box_score_factors(save: dict[str, Any], result: dict[str, Any]) -> dict[str, Any] | None:
+    """The game's four factors for both teams, and the league's spread of single-game values this season (from every
+    team game log of the game's season) for the range bars: 5th and 95th percentile, quartiles and median."""
+    lines = {line.get("team_id"): line for line in result.get("team_lines") or []}
+    home, away = lines.get(result.get("home_team_id")), lines.get(result.get("away_team_id"))
+    if not home or not away:
+        return None
+    teams = {"home": game_four_factors(home, away), "away": game_four_factors(away, home)}
+    if not teams["home"] or not teams["away"]:
+        return None
+    game_id = str(result.get("game_id") or "")
+    season = (game_id.split("-")[0].replace("sim_game_", "") if game_id.startswith("sim_game_")
+              else str((save.get("meta") or {}).get("season") or ""))
+    prefix = f"sim_game_{season}-"
+    by_game: dict[str, list[dict[str, Any]]] = {}
+    for row in save.get("team_game_logs") or []:
+        if str(row.get("game_id") or "").startswith(prefix):
+            by_game.setdefault(str(row["game_id"]), []).append(row)
+    columns: dict[str, list[float]] = {"efg": [], "tov": [], "oreb": [], "ftr": []}
+    for pair in by_game.values():
+        if len(pair) != 2:
+            continue
+        for line, opponent in ((pair[0], pair[1]), (pair[1], pair[0])):
+            factors = game_four_factors(line, opponent)
+            if factors:
+                for key, value in factors.items():
+                    columns[key].append(value)
+    league = None
+    if len(columns["efg"]) >= 40:
+        def spread(values: list[float]) -> dict[str, float]:
+            ordered = sorted(values)
+            def at(fraction: float) -> float:
+                position = fraction * (len(ordered) - 1)
+                low = int(position)
+                high = min(low + 1, len(ordered) - 1)
+                return round(ordered[low] + (ordered[high] - ordered[low]) * (position - low), 1)
+            return {"low": at(.05), "q1": at(.25), "median": at(.5), "q3": at(.75), "high": at(.95),
+                    "min": ordered[0], "max": ordered[-1]}
+        league = {key: spread(values) for key, values in columns.items()}
+    return {**teams, "league": league, "games": len(columns["efg"])}
+
+
+def box_score_context(save: dict[str, Any], result: dict[str, Any], game_date: str | None) -> dict[str, Any]:
+    """Where the game sat: a playoff game's round, game number and the series after it; a play-in game's stake; a
+    regular-season game's records after it (that season's games up to its date)."""
+    game_id = str(result.get("game_id") or "")
+    home_id, away_id = result.get("home_team_id"), result.get("away_team_id")
+    state = save.get("playoff_state") or {}
+    scores = {str(row.get("game_id")): row for row in [*save.get("game_result_summaries", []), *save.get("game_results", [])]}
+
+    def winner(gid: str) -> str | None:
+        row = scores.get(gid)
+        if not row or row.get("home_score") is None:
+            return None
+        return row.get("home_team_id") if row["home_score"] > row["away_score"] else row.get("away_team_id")
+
+    for series in state.get("series") or []:
+        ids = [str(gid) for gid in series.get("game_ids") or []]
+        if game_id not in ids:
+            continue
+        number = ids.index(game_id) + 1
+        wins = {team: 0 for team in series.get("team_ids") or [home_id, away_id]}
+        for gid in ids[:number]:
+            won = winner(gid)
+            if won in wins:
+                wins[won] += 1
+        return {"kind": "playoffs", "round": BOX_SCORE_ROUNDS.get(series.get("round"), str(series.get("round") or "").replace("_", " ").capitalize()),
+                "conference": series.get("conference") if series.get("round") != "finals" else None,
+                "game_number": number, "wins": wins}
+    for conference, block in (state.get("play_in") or {}).items():
+        if game_id in [str(gid) for gid in block.get("games") or []]:
+            stake = "for the No. 7 seed" if "-7v8-" in game_id else "to stay alive" if "-9v10-" in game_id else "for the No. 8 seed"
+            return {"kind": "play_in", "conference": conference, "stake": stake}
+    season = game_id.split("-")[0].replace("sim_game_", "") if game_id.startswith("sim_game_") else None
+    records = {home_id: [0, 0], away_id: [0, 0]}
+    if season and game_date:
+        prefix = f"sim_game_{season}-"
+        # The team game logs hold the season's every game with its date (the summaries lack the newest few).
+        for row in save.get("team_game_logs", []):
+            if (row.get("team_id") in records and str(row.get("game_id") or "").startswith(prefix)
+                    and row.get("date") and row["date"] <= game_date and row.get("result") in ("W", "L")):
+                records[row["team_id"]][0 if row["result"] == "W" else 1] += 1
+    if season and game_date and not any(sum(r) for r in records.values()):
+        for row in save.get("game_result_summaries", []):
+            if not str(row.get("game_id") or "").startswith(prefix) or not row.get("date") or row["date"] > game_date:
+                continue
+            if row.get("home_score") is None:
+                continue
+            won = row["home_team_id"] if row["home_score"] > row["away_score"] else row["away_team_id"]
+            for team in (row.get("home_team_id"), row.get("away_team_id")):
+                if team in records:
+                    records[team][0 if team == won else 1] += 1
+    return {"kind": "season", "records": records if any(sum(r) for r in records.values()) else None}
 
 
 def box_score_player_injured_on_date(
