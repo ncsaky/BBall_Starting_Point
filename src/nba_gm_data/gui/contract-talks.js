@@ -400,6 +400,7 @@
       <h4 class="ct-h">What matters to him</h4>
       <div class="ct-prios">${fills}</div>
       ${leverageMarkup(t, g, p)}
+      ${suitorsMarkup(t, logo)}
     </section>`;
   }
 
@@ -519,16 +520,18 @@
       <div class="ct-cplot">${grid}<span class="ct-cnow" style="left:${pos(x(b.now))}"><em>Now ${esc(money(b.now))}</em></span>${rowHtml}<div class="ct-caxis">${axis}</div></div></div>`;
   }
 
-  function briefMarkup(t, prev, logo) {
-    const b = t.brief;
-    const list = t.kind === "free_agent" && t.rivals?.length ? t.rivals : b.suitors;
-    const suitors = !list.length ? "" : `<div class="ct-subrow"><h4 class="ct-sub">Who else wants him</h4></div><div class="ct-suitors">${list.map((s) => `<span class="ct-suitor">${logo(s.team) ? `<img src="${esc(logo(s.team))}" alt="">` : ""}<span class="ct-suitor-text"><b>${esc(s.team)}</b><span class="ct-interest" role="img" aria-label="${esc(INTEREST[s.interest])}">${[1, 2, 3].map((n) => `<i class="${n <= s.interest ? "is-on" : ""}"></i>`).join("")}<em>${esc(INTEREST[s.interest])}</em></span></span></span>`).join("")}</div>`;
-    return `<div class="ct-brief">${chartMarkup(t)}${suitors}</div>`;
+  // The teams that also want him sit in the left column under Leverage, one under another (user, 2026-12-09).
+  function suitorsMarkup(t, logo) {
+    const list = t.kind === "free_agent" && t.rivals?.length ? t.rivals : (t.brief?.suitors || []);
+    return !list.length ? "" : `<h4 class="ct-h">Who else wants him</h4><div class="ct-suitors">${list.map((s) => `<span class="ct-suitor">${logo(s.team) ? `<img src="${esc(logo(s.team))}" alt="">` : ""}<span class="ct-suitor-text"><b>${esc(s.team)}</b><span class="ct-interest" role="img" aria-label="${esc(INTEREST[s.interest])}">${[1, 2, 3].map((n) => `<i class="${n <= s.interest ? "is-on" : ""}"></i>`).join("")}<em>${esc(INTEREST[s.interest])}</em></span></span></span>`).join("")}</div>`;
+  }
+  function briefMarkup(t) {
+    return `<div class="ct-brief">${chartMarkup(t)}</div>`;
   }
 
   // The whole conversation is in a scrolling box that opens at the latest message (user, 2026-12-07).
   function threadMarkup(t, prev, logo, view, typing) {
-    if (!t.thread.length && t.brief) return briefMarkup(t, prev, logo);
+    if (!t.thread.length && t.brief) return briefMarkup(t);
     const firstShown = 0;
     const showing = t.thread;
     const oldLen = prev ? prev.thread.length : t.thread.length;
@@ -541,6 +544,25 @@
     let foot = "";
     if (t.status === "waiting" && t.waiting) foot = `<div class="ct-e ct-wait ${prev ? "is-new" : ""}"><i aria-hidden="true"></i><span>Answer by ${esc(t.waiting.until)}</span></div>`;
     return `<div class="ct-thread-body${t.status === "on-hold" || t.status === "over" ? " is-dim" : ""}">${items.join("")}${typing ? typingMarkup(t) : ""}</div>${foot}`;
+  }
+
+  // The app's payroll catches up with a signing a moment after the signed page shows (afterSigning), so the chart puts
+  // the new years in itself: a season the deal covers takes the deal's salary (a no-op once the app has it).
+  function withSignedDeal(p, t) {
+    const rows = t?.deal?.rows;
+    if (!p || !rows?.length) return p;
+    const q = clone(p), row = q.rows.find((r) => r.id === q.changedId);
+    if (!row) return p;
+    row.salary_by_year = {...row.salary_by_year};
+    for (const s of q.seasons) {
+      const hit = rows.find((r) => r.season === String(s).slice(2));
+      if (!hit) continue;
+      const old = Number(row.salary_by_year[s] || 0), now = Number(hit.salary);
+      row.salary_by_year[s] = now;
+      q.payrollByYear[s] = Math.max(0, Number(q.payrollByYear[s] || 0) - old + now);
+    }
+    q.scaleMaximum = Math.max(1, ...q.seasons.map((s) => Math.max(q.payrollByYear[s], Number(q.capByYear[s]?.tax_line_millions || 0), Number(q.capByYear[s]?.hard_cap_millions || 0)))) * 1.06;
+    return q;
   }
 
   function payrollMarkup(t) {
@@ -623,7 +645,7 @@
     let offer = "", formless = true;
     if (t.status === "signed") {
       const b = bannerMarkup(t);
-      return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer">${b.deal}<div class="ct-live is-signed"><div class="ct-subrow"><h4 class="ct-sub">Payroll</h4></div>${payrollMarkup(t)}</div></div>${gm}<div class="ct-signed-back"><button type="button" class="ct-main" data-pages-detail-back>Back</button></div></section>`;
+      return `<section class="ct-col ct-move">${head}<div class="ct-pane" data-ct-pane="offer"><div class="ct-live is-signed"><div class="ct-subrow"><h4 class="ct-sub">Payroll</h4></div>${payrollMarkup(t)}</div>${b.deal}</div>${gm}</section>`;
     }
     if (t.status === "over" && t.ending === "signed_elsewhere" && t.signedWith) {
       const sw = t.signedWith;
@@ -675,7 +697,7 @@
     }
     // Marks for the action-area layout (contract-talks.css): no offer form on the page, or nothing at all.
     const mark = `${formless ? " is-formless" : ""}${t.status === "on-hold" ? " is-empty" : ""}`;
-    return `<section class="ct-col ct-move${mark}">${head}<div class="ct-pane" data-ct-pane="offer"${ui.tab !== "offer" ? " hidden" : ""}>${offer}</div>${wide}${live}${(t.status === "over" && (t.comeBack?.length || t.ending === "tests_market" || t.ending === "signed_elsewhere")) || t.status === "on-hold" ? "" : gm}</section>`;
+    return `<section class="ct-col ct-move${mark}">${head}<div class="ct-move-body"><div class="ct-pane" data-ct-pane="offer"${ui.tab !== "offer" ? " hidden" : ""}>${offer}</div>${wide}${live}${(t.status === "over" && (t.comeBack?.length || t.ending === "tests_market" || t.ending === "signed_elsewhere")) || t.status === "on-hold" ? "" : gm}</div></section>`;
   }
 
   function shell(t, prev, ui, logo, typing) {
@@ -813,7 +835,7 @@
     };
 
     function paint(t, prev, typing) {
-      if (t.status === "signed" && !t.payroll && options.payroll) { try { t.payroll = options.payroll(t); } catch { /* chart unavailable */ } }
+      if (t.status === "signed" && !t.payroll && options.payroll) { try { t.payroll = withSignedDeal(options.payroll(t), t); } catch { /* chart unavailable */ } }
       inst.talks = t;
       if (t.status !== "before" && inst.ui.stance === "none") inst.ui.stance = "offer";
       el.innerHTML = shell(t, prev, inst.ui, logo, typing);

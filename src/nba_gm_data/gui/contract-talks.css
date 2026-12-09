@@ -653,7 +653,6 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-banner.is-arriving .ct-headline { animation: ct-wipe var(--gm-motion-move) var(--gm-ease) var(--gm-motion-open) both; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-thread { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: var(--gm-space-1); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-mood-dot { transition: left var(--gm-motion-scene) var(--gm-ease); }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-signed-back .ct-main { padding: 0 var(--gm-space-5); } html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-signed-back { display: flex; justify-content: flex-end; margin-top: auto; padding-top: var(--gm-space-3); }
 
 /* ---- UI notes Dec 8 (night) ---------------------------------------------------------------------------------------
    An extension has no tabs, so "Your move" holds the four-year payroll chart (with the deal being built) above the
@@ -692,15 +691,23 @@ html body.unified-terminal-ui #app#app#app .player-card-page--talks .ct-dock-slo
 /* No sim buttons while an extension is the open page (talk-dock.js sets the mark). */
 html[data-talk-nosim][data-layout="pages"] body .season-command-dashboard.is-pages .pages-dock > :is(.card-board-phase-actions, .card-board-sim-control):not(.talk-dock):not(:has(.simulation-stop-control)) { display: none !important; }
 
-/* With the offer form open the column is full: a shorter chart, tighter fields and buttons. */
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move:not(.is-formless) .ct-live { margin-top: var(--gm-space-1); }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move:not(.is-formless) .ct-live .ct-payroll { height: 104px; margin-top: 0; }
+/* With the offer form open the column scrolls under "Your move" (salary, offer, chart, buttons) instead of squeezing the
+   payroll chart (user, 2026-12-09). The body only becomes its own scroller then; otherwise its children lay out in the column. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move-body { display: contents; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move:not(.is-formless) .ct-move-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: var(--gm-space-1); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move:not(.is-formless) .ct-move-body > * { flex: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move:not(.is-formless) .ct-live { margin-top: var(--gm-space-3); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move:not(.is-formless) .ct-live .ct-payroll { height: 210px; margin-top: var(--gm-space-1); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move:not(.is-formless) .ct-form { gap: 10px; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move:not(.is-formless) .ct-dock-slot { padding-top: var(--gm-space-2); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move:not(.is-formless) .ct-dock-slot { margin-top: var(--gm-space-3); padding-top: var(--gm-space-2); }
 html body.unified-terminal-ui #app#app#app .player-card-page--talks .ct-move:not(.is-formless) .ct-dock-slot .talk-dock > button:is(.talk-main, .talk-more) { height: 42px !important; min-height: 42px !important; }
-/* ...and no legend there (the full chart keeps it): the columns take the room. */
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move:not(.is-formless) .ct-live:not(.is-signed) .salary-horizon-legend { display: none; }
-html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move:not(.is-formless) .ct-live:not(.is-signed) .ct-payroll .salary-horizon-chart { padding-bottom: 2px !important; }
 /* A signed deal: the chart has the column to itself. */
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move .ct-live.is-signed { margin-top: var(--gm-space-2); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move .ct-live.is-signed .ct-payroll { height: 250px; margin-top: var(--gm-space-1); }
+
+/* Who else wants him: one team to a row in the left column, under Leverage (user, 2026-12-09). */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read .ct-suitors { grid-template-columns: minmax(0, 1fr); gap: var(--gm-space-2); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read .ct-suitor { display: flex; align-items: center; gap: var(--gm-space-2); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read .ct-suitor img { flex: none; width: 20px; height: 20px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read .ct-suitor .ct-interest { grid-column: auto; margin-left: auto; gap: 3px; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read .ct-suitor .ct-interest i { width: 6px; height: 6px; }

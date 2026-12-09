@@ -212,7 +212,7 @@ function openGameTool(id) {
   if (id === "rest") {
     title = "Coach rest";
     control = onOff("data-coach-rest-choice", typeof coachRestsPlayers === "function" && coachRestsPlayers());
-    note = "Off: you set the minutes and nobody is rested automatically; the blue zZ shows when your coach would rest a player. On: your coach rests players by the same rules as the AI coaches.";
+    note = "Off: you set the minutes and nobody is rested automatically; the blue zZ shows when your coach would rest a player.<br>On: your coach rests players by the same rules as the AI coaches.";
   } else {
     const game = state.home?.game_settings || {};
     const choice = injuryStopChoice();

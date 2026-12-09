@@ -82,7 +82,19 @@
     if (!paid.length) return `<small>No contract</small>`;
     const options = paid.map(([season]) => contractOptionFor(row, season)).filter(Boolean);
     const signed = paid.length - options.length;
-    const optionText = options.map((option) => `<span class="contract-option-words is-${option.who}-option" title="${escapeAttr(contractOptionMeaning(option, row.salary_by_year?.[option.season]))}">${option.who === "player" ? "PO" : "TO"} ${esc(shortSeasonLabel(option.season))}</span>`).join("");
+    // Option years in a row are one word ("TO 27-29", not "TO 27-28 TO 28-29"), so the line fits a starter's tile.
+    const spans = [];
+    for (const option of options) {
+      const last = spans[spans.length - 1];
+      if (last && last.kind === option.kind && paid.findIndex(([season]) => season === option.season) === paid.findIndex(([season]) => season === last.end.season) + 1) last.end = option;
+      else spans.push({kind: option.kind, who: option.who, start: option, end: option});
+    }
+    const optionText = spans.map((span) => {
+      const label = span.start === span.end ? shortSeasonLabel(span.start.season) : `${shortSeasonLabel(span.start.season).split("-")[0]}-${shortSeasonLabel(span.end.season).split("-")[1]}`;
+      const meaning = options.filter((option) => option.kind === span.kind && option.season >= span.start.season && option.season <= span.end.season)
+        .map((option) => contractOptionMeaning(option, row.salary_by_year?.[option.season])).join(" ");
+      return `<span class="contract-option-words is-${span.who}-option" title="${escapeAttr(meaning)}">${span.who === "player" ? "PO" : "TO"} ${esc(label)}</span>`;
+    }).join("");
     const text = `<b>${esc(money(paid[0][1]))}</b><small>× ${signed}</small>${optionText}`;
     const waiting = pendingOption(row), extend = canExtend(row);
     if (!waiting && !extend) return text;
@@ -185,12 +197,13 @@
 
   // Where each player is headed (user, 2026-12-07): the trade builder's forecast, asked for once for the whole roster.
   let forecast = {key: "", players: null, asked: null};
-  const forecastKey = () => `${state.currentSave || ""}|${today()}|${rosterNow().map((row) => row.id).join()}`;
+  const twoWayRows = () => (state.data.cutdown?.roster?.two_ways || []).map((row) => ({...row, id: row.player_id}));
+  const forecastKey = () => `${state.currentSave || ""}|${today()}|${[...rosterNow(), ...twoWayRows()].map((row) => row.id).join()}`;
   function loadForecast() {
     const key = forecastKey();
     if (forecast.key !== key) forecast = {key, players: null, asked: null};
     const mine = forecast;
-    mine.asked ||= action("team_outlook", {...savePayload(), player_ids: rosterNow().map((row) => row.id)})
+    mine.asked ||= action("team_outlook", {...savePayload(), player_ids: [...rosterNow(), ...twoWayRows()].map((row) => row.id)})
       .then((result) => (mine.players = result.players || {}))
       .catch(() => { mine.asked = null; return null; });
     return mine.asked;
@@ -252,7 +265,7 @@
 
   // Each line carries its name: with two or more ticked the cell reads as labelled rows (home-pass.css).
   // An injured player has no minutes to set, so he has no Minutes line (his row says "Out" once, under his name).
-  function lines(row, seasons, editable, hurt = false) {
+  function lines(row, seasons, editable, hurt = false, moves) {
     const line = (id, label, body) => `<span class="depth-line" data-depth-show="${id}" data-depth-label="${label}">${body}</span>`;
     return (hurt ? "" : line("minutes", "Minutes", minutesLine(row, editable)))
       + line("ratings", "Ratings", ratingsLine(row))
@@ -261,7 +274,7 @@
       + line("stats", "Stats", statsLine(row))
       + line("morale", "Morale", moraleLine(row))
       + line("outlook", "Outlook", outlookLine(row))
-      + (movesOpen() ? line("moves", "Roster", moveLine(row)) : "");
+      + (movesOpen() ? line("moves", "Roster", moves ?? moveLine(row)) : "");
   }
   // Whole-year age and height as the player card shows them, for the line under a name ("SF · 27 · 6'8\"").
   function facts(row, withPosition = true) {
@@ -296,11 +309,16 @@
     if (!list.length && !candidates.length) return "";
     const button = (attr, id, label, title, off = false) => `<button type="button" data-two-way-${attr}="${escapeAttr(id)}" title="${escapeAttr(title)}"${off ? " disabled" : ""}>${label}</button>`;
     const rowOf = (row, subtext, buttons, candidate) => {
-      const roles = seasonMinuteRoleLine(row);
       const who = `<span class="depth-who"><span class="depth-name">${esc(row.name || "Unknown")}</span>${subtext ? `<small class="depth-sub">${esc(subtext)}</small>` : ""}</span>`;
-      return `<li class="depth-row is-two-way${candidate ? " is-candidate" : ""}"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.player_id)}">${face(row)}${who}</button>${overallOf(Number(row.overall))}<span class="depth-lines">`
+      const head = `<button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.player_id)}">${face(row)}${who}</button>`;
+      const buttonsLine = `<span class="depth-tw-move">${movable() ? buttons : ""}</span>`;
+      // A signed two-way player gets every box the others get, bar Minutes (he is not in the rotation): the boxes ticked
+      // above show for him too (user, 2026-12-09). A free agent who could fill the place only shows his roles and the button.
+      if (!candidate) return `<li class="depth-row is-two-way" data-depth-id="${escapeAttr(row.player_id)}" data-depth-out="0">${head}<span class="depth-lines">${lines({...row, id: row.player_id}, contractSeasons(rosterNow()), false, true, buttonsLine)}</span></li>`;
+      const roles = seasonMinuteRoleLine(row);
+      return `<li class="depth-row is-two-way is-candidate">${head}${overallOf(Number(row.overall))}<span class="depth-lines">`
         + `<span class="depth-line" data-depth-show="roles" data-depth-label="Roles">${roles || "<small>—</small>"}</span>`
-        + (moves ? `<span class="depth-line" data-depth-show="moves" data-depth-label="Roster"><span class="depth-tw-move">${movable() ? buttons : ""}</span></span>` : "")
+        + (moves ? `<span class="depth-line" data-depth-show="moves" data-depth-label="Roster">${buttonsLine}</span>` : "")
         + `</span></li>`;
     };
     const filled = list.map((row) => {
@@ -746,6 +764,7 @@
     panel.innerHTML = markup(rows, editable);
     if (typeof wireRotationMinuteInputs === "function") wireRotationMinuteInputs(panel);
     wire(panel.parentElement || document);
+    if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(panel);   // the redrawn names open their cards
     refreshMini();
     glide(panel, before);
     for (const node of panel.querySelectorAll("[data-depth-id]")) {

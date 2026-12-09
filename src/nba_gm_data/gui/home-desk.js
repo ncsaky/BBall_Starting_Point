@@ -129,6 +129,21 @@
     return `<button type="button" class="desk-toggle" data-desk-block="${attr(id)}" data-desk-kind="${kind}" aria-pressed="false" ${full ? `disabled title="Your block holds ${BLOCK_ROOM}"` : `title="Put ${attr(label)} on your block"`}>Add</button>`;
   }
 
+  // A pick's picture in the block list: its team's badge, or for a swap the first two teams' badges overlapped (the label
+  // beside it names them all). The full swap glyph (every team, an arrow) is too wide for this column (user, 2026-12-09).
+  function pickArt(pick) {
+    if (typeof pickLogoMarkup !== "function") return "";
+    const view = pick.pick_presentation || {};
+    const swap = pick.kind === "pick_swap" || Boolean(view.is_swap) || Boolean(view.nested_entitlement);
+    const listed = pick.kind === "pick_swap" && !pick.display_only ? view.asset_team_abbrevs : view.team_abbrevs;
+    const named = pick.original_team_abbrevs || (pick.original_team_ids || []).map((id) => String(id).replace(/^team_/, "").toUpperCase());
+    const own = typeof pickTeamAbbrev === "function" ? pickTeamAbbrev(pick) : "";
+    let teams = [...new Set((listed?.length ? listed : swap && named.length ? named : [own]).filter(Boolean))];
+    if (view.front_team_abbrev && teams.includes(view.front_team_abbrev)) teams = [view.front_team_abbrev, ...teams.filter((team) => team !== view.front_team_abbrev)];
+    const shown = swap ? teams.slice(0, 2) : teams.slice(0, 1);
+    return `<span class="draft-asset-glyph desk-pick-glyph${shown.length > 1 ? " is-pair" : ""}"><span class="draft-asset-logos">${shown.map((team, index) => pickLogoMarkup(team, shown.length - index)).join("")}</span></span>`;
+  }
+
   function assetsMarkup() {
     const data = payload();
     const editable = mine(data) && !state.simulationRunning;
@@ -152,7 +167,7 @@
     const pickRows = picks.map((pick) => {
       const label = pick.label || `${pick.season} R${pick.round} ${pick.original_team_abbrev || ""}`;
       return `<div class="desk-row is-pick${listed.has(pick.id) ? " is-listed" : ""}" role="row" title="${attr(label)}">
-        <span class="desk-face desk-pick-art">${typeof teamBlockPickIcon === "function" ? teamBlockPickIcon(pick) : ""}</span>
+        <span class="desk-face desk-pick-art">${pickArt(pick)}</span>
         <span class="desk-name">${esc(typeof compactPickEntitlementLabel === "function" ? compactPickEntitlementLabel(pick) : label)}</span>
         <span class="desk-value">${blockValueBar(pick.trade_value)}</span>
         ${toggle(pick.id, "pick", listed.has(pick.id), full, editable, label)}

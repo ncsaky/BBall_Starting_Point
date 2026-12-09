@@ -3017,9 +3017,11 @@ def team_outlook_payload(canonical: dict[str, Any], save_path: Path, player_ids:
     players = {row.get("id"): row for row in active.get("players", [])}
     start = int(str((save.get("meta") or {}).get("season") or CANONICAL_SEASON)[:4])
     result = {}
+    from . import two_way
     for player_id in player_ids[:60]:
         player = players.get(player_id)
-        if player and player.get("team_id") and not player.get("_inactive_player"):
+        # A two-way player is on a team too (the depth chart's Outlook box asks for him with the roster).
+        if player and (player.get("team_id") and not player.get("_inactive_player") or two_way.is_two_way(save, player_id)):
             result[player_id] = ability_projection(active, player, start, start + 4)
     return {"start_season": start, "players": result}
 
@@ -4964,6 +4966,16 @@ def roster_cutdown_payload(canonical: dict[str, Any], save_path: Path) -> dict[s
         who = players_by_id.get(row["player_id"]) or {}
         row.setdefault("primary_off_role", who.get("primary_off_role"))
         row.setdefault("primary_def_role", who.get("primary_def_role"))
+        # What every other player's row carries, so the depth chart's boxes (ratings, contract, stats) work for him too.
+        totals = (save.get("player_season_stats") or {}).get(row["player_id"]) or {}
+        row.update({
+            "display_ratings": player_display_attribute_summary(active, row["player_id"]),
+            "salary_by_year": {str(item["season"]): item["salary_millions"] for item in row.get("seasons") or []},
+            "games": int(totals.get("games") or 0),
+            "points_per_game": per_game_stat(totals, "points"),
+            "rebounds_per_game": per_game_stat(totals, "rebounds"),
+            "assists_per_game": per_game_stat(totals, "assists"),
+        })
     status = "required" if pending else ("short" if short.get("blocking") else "clear")
     return {
         "two_way_candidates": two_way_candidates_view(active, save, str(team_id), season, today, open_places),

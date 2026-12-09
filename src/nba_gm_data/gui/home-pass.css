@@ -128,7 +128,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 /* A reserve with two or more boxes ticked: every box is a labelled row under his name, Ratings too, so the labels share one column and the values another. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-label] { position: relative; min-height: 20px; padding-left: calc(34px + var(--gm-space-2) + 64px); align-items: center; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-label]::before { left: calc(34px + var(--gm-space-2)); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="ratings"] { display: flex; justify-content: flex-start; gap: var(--gm-space-4); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="ratings"] { justify-content: flex-start; gap: var(--gm-space-4); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth.depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="outlook"]::before { content: attr(data-depth-label); color: var(--gm-ink-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="roles"] .season-minute-roles { order: 0; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 var(--gm-space-3); max-width: none; text-align: left; }
 
@@ -157,9 +157,9 @@ html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-s
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-count { color: var(--gm-ink-2); }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-count > b { color: var(--gm-ink); font-weight: var(--gm-weight-bold); }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-tool .front-none { margin: 0; padding: var(--gm-space-3) 0; color: var(--gm-ink-2); }
-html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-table { min-height: 0; display: flex; flex-direction: column; --desk-cols: 30px minmax(0, 1fr) 40px 34px 64px 92px 122px; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-table { min-height: 0; display: flex; flex-direction: column; --desk-cols: 30px minmax(0, 1fr) 40px 34px 64px 106px 122px; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-table.is-players { flex: 1.7 1 0; }
-html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-table.is-picks { flex: 1 1 0; margin-top: var(--gm-space-4); --desk-cols: 30px minmax(0, 1fr) 92px 122px; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-table.is-picks { flex: 1 1 0; margin-top: var(--gm-space-4); --desk-cols: 30px minmax(0, 1fr) 106px 122px; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-cols { flex: 0 0 auto; display: grid; grid-template-columns: var(--desk-cols); align-items: end; height: 26px; border-bottom: 1.5px solid var(--gm-line-strong); }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-cols > span { padding-bottom: 3px; text-align: center; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); white-space: nowrap; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-cols > span:nth-child(2) { text-align: left; padding-left: var(--gm-space-2); }
@@ -178,6 +178,13 @@ html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-s
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-face { align-self: end; display: grid; place-items: end center; width: 30px; height: 30px; overflow: hidden; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-face img { display: block; width: 30px !important; height: 30px !important; max-width: none !important; object-fit: cover; object-position: top center; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-pick-art { align-self: center; place-items: center; overflow: visible; }
+/* A pick's badge: one team's, or a swap's first two overlapped; both sit inside the 30px picture column. */
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-pick-art .desk-pick-glyph { --pick-logo-height: 19px; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; min-width: 0; margin: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-pick-art .desk-pick-glyph .draft-asset-logos { display: flex; align-items: center; gap: 0; width: max-content; margin: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-pick-art .desk-pick-glyph .draft-team-mark { flex: 0 0 26px; width: 26px; height: 26px; margin: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-pick-art .desk-pick-glyph.is-pair { --pick-logo-height: 14px; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-pick-art .desk-pick-glyph.is-pair .draft-team-mark { flex-basis: 20px; width: 20px; height: 20px; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-pick-art .desk-pick-glyph.is-pair .draft-team-mark + .draft-team-mark { margin-left: -10px; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-name { all: unset; min-width: 0; padding: 0 var(--gm-space-2) !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > button.desk-name { cursor: pointer; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > button.desk-name:hover { text-decoration: underline; }
@@ -194,9 +201,21 @@ html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-s
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row .desk-toggle:disabled { opacity: .45; cursor: default; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-row > .desk-on { color: var(--gm-accent); font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); text-align: center; }
 /* The wants tool: the wants list as it is. Recommended shares the line with its team picker and Add button. */
-html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants > .desk-tool-head { margin-bottom: -30px; pointer-events: none; }
-html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants > .desk-tool-head > .desk-button { margin-left: 0 !important; pointer-events: auto; }
-html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants .team-wants-toolbar { justify-content: flex-end; min-height: 30px; align-items: center; }
+/* The strip's buttons sit midway between the card's top edge and the line above the list (user, 2026-12-09): the body gives the
+   strip its top padding back, so the strip is 38px with every button 25px tall. */
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-team-wants:has(.desk-wants) > .modal-body { padding-top: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants > .desk-tool-head { height: 37px; min-height: 37px; margin-bottom: -37px; pointer-events: none; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants > .desk-tool-head > .desk-button { margin-left: 0 !important; height: 25px; pointer-events: auto; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants .team-wants-toolbar { box-sizing: border-box; justify-content: flex-end; height: 38px !important; min-height: 38px; align-items: center; }
+/* Every button here is a pill like the arrows and Edit; the plus and cross are white, not black. */
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants .wants-command { box-sizing: border-box; height: 24px; min-height: 24px; padding: 0 var(--gm-space-3); border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; color: var(--gm-ink) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants .wants-command:hover:not(:disabled) { background: var(--gm-glass-button) !important; border-color: var(--gm-line-strong) !important; color: var(--gm-ink) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants .team-wants-toolbar .wants-command { height: 25px; min-height: 25px; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants .wants-command img { filter: brightness(0) invert(1); }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants .wants-command[data-want-remove] { min-width: 38px; padding: 0; }
+/* Rows: the arrows, Edit and the cross are one height and centred on the row's middle. */
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants .team-want-row { box-sizing: border-box; height: 34px; min-height: 34px; align-items: center; }
+html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-wants .team-want-actions { align-items: center; align-self: center; height: 24px; }
 
 /* The Recommended pop-up: a row a suggestion (tick, who, why, value), then one button that accepts it. */
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-rec { display: flex; flex-direction: column; gap: var(--gm-space-4); min-width: 520px; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.3 var(--gm-font); }

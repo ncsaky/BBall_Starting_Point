@@ -1976,7 +1976,7 @@ def _calendar(record: dict[str, Any], today: str, waiting: dict[str, Any] | None
         items.append({"label": f"{day_label(hold['until'])} reopen", "at": at(hold["until"]), "tone": "due"})
     deadline = record.get("deadline")
     if deadline and deadline >= today and deadline < end:
-        items.append({"label": "Deadline today" if deadline == today else f"{day_label(deadline)} deadline", "at": at(deadline),
+        items.append({"label": "Window closes tonight" if deadline == today else f"{day_label(deadline)} window closes", "at": at(deadline),
                       "tone": "due" if record.get("status") in {"open", "waiting", "before"} else "info"})
     end_label = day_label(end) if end[:4] == season_end_date(today)[:4] else f"{day_label(end)}, {end[:4]}"
     items.append({"label": f"{end_label} free agent" if not record.get("rookie_scale") else f"{end_label} restricted free agent",

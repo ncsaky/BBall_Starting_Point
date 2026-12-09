@@ -291,16 +291,16 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-cuts { flex: 0 0 auto; height: auto; display: none !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-cuts, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-cuts[data-attention] { display: flex !important; }
 
-/* Two-way rows are bench rows with the overall at the right of the name; roles and moves sit under them. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row.is-two-way { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row.is-two-way > .depth-rate { grid-column: 2; grid-row: 1; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row.is-two-way > .depth-lines { grid-column: 1 / -1; grid-row: 2; display: flex !important; flex-direction: column; align-items: stretch; gap: 0; padding-left: 0; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row.is-two-way .depth-line { justify-content: flex-start; align-self: stretch; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth:not([data-depth-stacked]) .depth-row.is-two-way .depth-line { padding: 2px 0 0 calc(34px + var(--gm-space-2)); }
+/* A free agent who could fill a two-way place is a row with the overall at the right of the name; roles and moves sit under it. A signed two-way player is a bench row like the injured's. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row.is-two-way.is-candidate { grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row.is-two-way.is-candidate > .depth-rate { grid-column: 2; grid-row: 1; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row.is-two-way.is-candidate > .depth-lines { grid-column: 1 / -1; grid-row: 2; display: flex !important; flex-direction: column; align-items: stretch; gap: 0; padding-left: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row.is-two-way.is-candidate .depth-line { justify-content: flex-start; align-self: stretch; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth:not([data-depth-stacked]) .depth-row.is-two-way.is-candidate .depth-line { padding: 2px 0 0 calc(34px + var(--gm-space-2)); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row.is-two-way.is-candidate { display: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-row.is-two-way.is-candidate { display: grid; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-two.is-only-candidates { display: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-two.is-only-candidates { display: block; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row.is-hurt { grid-template-columns: minmax(0, 1fr) auto; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row.is-hurt { grid-template-columns: minmax(0, 1fr); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row:is(.is-hurt, .is-two-way:not(.is-candidate)) { grid-template-columns: minmax(0, 1fr) auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row:is(.is-hurt, .is-two-way:not(.is-candidate)) { grid-template-columns: minmax(0, 1fr); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-two > ol > li + li, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-hurt > ol > li:nth-child(n+3) { border-top: 1px solid var(--gm-line); }
