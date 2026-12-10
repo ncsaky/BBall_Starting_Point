@@ -413,7 +413,8 @@ function freeAgencyPhaseCommands(button) {
       : button("reSignOpenMarket", "resign-open", `Open Free Agency (${shortDate(dates.market_opens)})`);
   }
   if (completed) return button("faAdvanceStage", "fa-next", "Continue To Late Summer");
-  return button("faAdvanceDay", "fa-day", "Next Market Day") + button("faAdvanceEnd", "fa-end", "Finish First Wave");
+  const ends = offseasonCalendar().market_wave_ends;
+  return button("faAdvanceDay", "fa-day", "Next Market Day") + button("faAdvanceEnd", "fa-end", ends ? `Sim To ${shortDate(ends)}` : "Sim All Market Days");
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -549,9 +550,10 @@ const OPTION_ITEM_KINDS = new Set(["team_option", "rookie_option", "player_optio
 
 // The page's "show for each player" tick boxes (user, 2026-12-09): the same lines as the offers pop-up and Home's depth
 // chart (OFFER_VIEWS and offerReadoutLines, app-trade-tiles.js), plus Morale for your own players, shown in a row under
-// each player in every table on the page. One choice for the whole page (state.checklistViews).
+// each player in every table on the page. One choice for the whole page (state.checklistViews). No Contracts box: every
+// table here already shows the deal in its own columns (UI notes Dec 10: no figure twice).
 const checklistViewList = () => {
-  const list = [...OFFER_VIEWS];
+  const list = OFFER_VIEWS.filter(([id]) => id !== "contracts");
   list.splice(list.findIndex(([id]) => id === "outlook"), 0, ["morale", "Morale"]);
   return list;
 };
@@ -562,13 +564,11 @@ function checklistViewsBar() {
   return `<div class="tr-filter offseason-views" role="group" aria-label="What to show for each player">${checklistViewList().map(([id, label]) => `<button type="button" data-ck-view="${id}" aria-pressed="${shown.includes(id)}" class="${shown.includes(id) ? "active" : ""}">${label}</button>`).join("")}</div>`;
 }
 
-// His morale (the 0-100 number the depth chart's face shows), for your own players only.
+// His morale, for your own players only: the depth chart's own face (and its word when something is wrong), so the two
+// read the same (UI notes Dec 10: "Shouldn't this be a smiley face?").
 function checklistMoraleLine(playerId) {
-  const found = (state.data.dashboardMorale?.players || []).find((item) => String(item.player?.id) === String(playerId));
-  const value = Number(found?.morale?.overall);
-  if (!Number.isFinite(value)) return "<small>—</small>";
-  const [word, tone] = value < 30 ? ["Angry", "bad"] : value < 45 ? ["Unhappy", "bad"] : value < 60 ? ["So-so", "warn"] : value < 75 ? ["Content", "good"] : ["Happy", "good"];
-  return `<b class="ck-morale is-${tone}" title="Morale ${Math.round(value)} out of 100">${Math.round(value)}</b><small>${word}</small>`;
+  const row = offseasonRosterRow(playerId) || {id: playerId};
+  return globalThis.HomeDepth?.moraleMarkup?.({...row, id: row.id || row.player_id || playerId}) || "<small>—</small>";
 }
 
 // The lines for one player. The offers' own line builder reads its ticks from state.offerViews, so it is handed this
@@ -578,7 +578,8 @@ function checklistReadoutLines(asset, own) {
   const saved = state.offerViews;
   state.offerViews = shown.filter((id) => id !== "morale");
   let lines = "";
-  try { lines = offerReadoutLines(asset); } finally { state.offerViews = saved; }
+  // Every table here has an OVR column, so the lines leave out the overall (and the outlook's "Now", the same figure).
+  try { lines = offerReadoutLines(asset, {overall: true}); } finally { state.offerViews = saved; }
   if (own && shown.includes("morale")) {
     const line = `<span class="tr-ro-line" data-offer-show="morale"><small class="tr-ro-label">Morale</small><span class="tr-ro-body">${checklistMoraleLine(asset.id)}</span></span>`;
     // In the order of the tick boxes: before Outlook, after everything else.
@@ -603,7 +604,7 @@ function settleChecklistOutlook(panel, tries = 8) {
   setTimeout(() => {
     panel.querySelectorAll(".ck-readout").forEach((box) => {
       const body = box.querySelector('[data-offer-show="outlook"] .tr-ro-body');
-      if (body && /…/.test(body.textContent)) body.innerHTML = offerOutlookCell(box.dataset.ckAsset);
+      if (body && /…/.test(body.textContent)) body.innerHTML = offerOutlookCell(box.dataset.ckAsset, {now: false});
     });
     settleChecklistOutlook(panel, tries - 1);
   }, 700);
@@ -874,7 +875,7 @@ function offseasonChecklistPanel(room = state.data.freeagency || {}) {
   const notes = {
     decide_who_to_keep: `Teams may talk to their own free agents now; deals are official the moment both sides agree. Options and qualifying offers are due ${shortDate(dates.decisions_deadline)}. Other teams' free agents open ${shortDate(dates.market_opens)}.`,
     make_offers: "Talk to anyone. Another team's restricted free agent (one sent a qualifying offer) signs with you only on an offer sheet, which his team may match by the end of the next day.",
-    finalize: "The first wave is over. Late summer runs in the background; the game stops only for your decisions.",
+    finalize: "The market days are over. Late summer runs in the background; the game stops only for your decisions.",
   };
   // FA-REAL slice 3: a rival's offer sheet waiting for your Match or Pass is a decision too.
   const pending = items.filter((item) => item.status === "pending").length + (room.offer_sheets?.for_you || []).length;

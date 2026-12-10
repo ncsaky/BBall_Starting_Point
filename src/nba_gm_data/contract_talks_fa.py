@@ -77,7 +77,7 @@ def talks_kind(save: dict[str, Any], player_id: str) -> tuple[str | None, str | 
     if str((save.get("state") or {}).get("phase") or "") == "re_signing":
         return None, "Only teams with his rights can talk to him until the market opens on June 30."
     if not market_open(save):
-        return None, "The first wave of free agency is over. Use his signing page."
+        return None, "Free agency's market days are over. Use his signing page."
     return "free_agent", None
 
 

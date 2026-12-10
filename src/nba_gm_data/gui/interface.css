@@ -486,6 +486,15 @@ body.unified-terminal-ui .modal-head [data-close-modal]:has(.shortcut-hint) { wi
 .salary-horizon-legend { bottom:2px; color:var(--ui-muted); display:flex; font-size:7px; gap:12px; justify-content:center; left:0; position:absolute; right:0; }
 .salary-horizon-legend span::before { content:''; display:inline-block; margin-right:3px; vertical-align:middle; width:10px; }
 .salary-horizon-legend span:first-child::before { border-top:1px dashed #a78624; }.salary-horizon-legend span:nth-child(2)::before { border-top:1px dashed #a3423d; }
+/* Room left above the payroll (UI notes Dec 10): an outline up to the tax line inside a dashed one up to the hard cap. */
+.salary-room { position:absolute; box-sizing:border-box; display:flex; justify-content:center; z-index:2; font-style:normal; }
+.salary-room.is-hard { left:5%; right:5%; align-items:flex-start; border:1px dashed color-mix(in srgb, var(--gm-ink, #fff) 45%, transparent); border-bottom:0; }
+.salary-room.is-tax { left:14%; right:14%; align-items:center; z-index:3; border:1.5px solid color-mix(in srgb, var(--gm-ink, #fff) 75%, transparent); border-bottom:0; background:color-mix(in srgb, var(--gm-ink, #fff) 5%, transparent); }
+.salary-room > span { padding:3px 2px 0; color:var(--gm-ink, #fff); font:var(--gm-weight-semibold, 600) calc(var(--gm-size-small, 11px) * .92)/1.1 var(--gm-font, inherit); white-space:nowrap; pointer-events:none; }
+.salary-room.is-tax > span { padding-top:0; }
+.salary-room.is-hard > span { color:var(--gm-ink-2, rgba(255,255,255,.7)); }
+.salary-horizon-legend .salary-legend-room { font-style:normal; white-space:nowrap; }
+.salary-horizon-legend .salary-legend-room::before { content:''; display:inline-block; width:9px; height:8px; margin-right:4px; vertical-align:middle; box-sizing:border-box; border:1.5px solid color-mix(in srgb, var(--gm-ink, #fff) 75%, transparent); border-bottom:0; }
 .approved-cap-share.salary-horizon-chart { height:calc(100% - 30px); }
 .approved-trade-cap-team > .salary-horizon-chart { height:92px; padding-top:3px; }
 body.unified-terminal-ui .modal-shell.modal-fantasy-player { width:min(1240px,calc(100vw - 32px)); height:min(660px,calc(100dvh - 32px)); }

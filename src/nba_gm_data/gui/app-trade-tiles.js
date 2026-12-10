@@ -301,12 +301,13 @@ function offerOutlookStore() {
   if (state.offerOutlook?.key !== key) state.offerOutlook = {key, players: {}, asked: new Set()};
   return state.offerOutlook;
 }
-function offerOutlookCell(id) {
+// {now: false} leaves out "Now" where the row already shows his overall (the offseason checklist's OVR column).
+function offerOutlookCell(id, {now = true} = {}) {
   const store = offerOutlookStore();
   const ahead = tradeOutlookSummary(store.players[id]);
   if (ahead) {
     const rated = value => `<b style="color:${tradeRatingColor(value)}">${Number(value).toFixed(1)}</b>`;
-    return [["Now", ahead.now, "This season"], ["Peak", ahead.peak, ahead.past ? "Peak: this season" : `Peak: age ${ahead.peakAge}`],
+    return [...(now ? [["Now", ahead.now, "This season"]] : []), ["Peak", ahead.peak, ahead.past ? "Peak: this season" : `Peak: age ${ahead.peakAge}`],
       ["Floor", ahead.low, "Two seasons from now, if things go badly"], ["Ceiling", ahead.high, "Two seasons from now, if things go well"]]
       .map(([label, value, title]) => `<span class="tr-ro-pair" title="${escapeAttr(title)}"><small>${label}</small>${rated(value)}</span>`).join("");
   }
@@ -326,7 +327,9 @@ function offerOutlookCell(id) {
   return `<small>…</small>`;
 }
 
-function offerReadoutLines(asset) {
+// `skip` drops what the page already shows in its own columns (UI notes Dec 10: the checklist has an OVR column, so its
+// Ratings line is offense and defense only and its Outlook line has no "Now").
+function offerReadoutLines(asset, skip = {}) {
   const one = value => Number.isFinite(Number(value)) ? Number(value).toFixed(1) : "—";
   const rate = (label, value) => {
     const number = Number(value);
@@ -334,7 +337,7 @@ function offerReadoutLines(asset) {
   };
   const body = {
     minutes: () => { const minutes = Number(asset.minutes_projection ?? asset.mpg); return minutes > 0 ? `<b>${minutes.toFixed(0)}</b><small>min a game</small>` : "<small>—</small>"; },
-    ratings: () => rate("OVR", asset.overall ?? asset.ratings?.overall) + rate("OFF", asset.ratings?.offense) + rate("DEF", asset.ratings?.defense),
+    ratings: () => (skip.overall ? "" : rate("OVR", asset.overall ?? asset.ratings?.overall)) + rate("OFF", asset.ratings?.offense) + rate("DEF", asset.ratings?.defense),
     roles: () => [asset.primary_off_role, asset.primary_def_role].filter(Boolean).map(role => { const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[role]) || [role, "unknown"]; return `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`; }).join("") || "<small>—</small>",
     contracts: () => {
       const paid = Object.entries(asset.salary_by_year || {}).filter(([, value]) => Number(value) > 0).sort(([a], [b]) => a.localeCompare(b));
@@ -348,7 +351,7 @@ function offerReadoutLines(asset) {
     stats: () => Number(asset.games ?? asset.gp) > 0
       ? `<b>${one(asset.points_per_game ?? asset.ppg)}</b><small>pts</small><b>${one(asset.rebounds_per_game ?? asset.rpg)}</b><small>reb</small><b>${one(asset.assists_per_game ?? asset.apg)}</b><small>ast</small>`
       : "<small>No games yet</small>",
-    outlook: () => offerOutlookCell(asset.id),
+    outlook: () => offerOutlookCell(asset.id, {now: !skip.overall}),
   };
   return offerShownViews().map(id => `<span class="tr-ro-line" data-offer-show="${id}"><small class="tr-ro-label">${OFFER_VIEWS.find(([view]) => view === id)[1]}</small><span class="tr-ro-body">${body[id]()}</span></span>`).join("");
 }

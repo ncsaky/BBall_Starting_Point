@@ -33,7 +33,9 @@ function context() {
     teamLogoSrc: (abbrev) => (abbrev ? `/${abbrev}.png` : ''),
     // The offers pop-up's pieces the page's tick boxes borrow (app-trade-tiles.js): the line builder reads state.offerViews.
     OFFER_VIEWS: [['minutes', 'Minutes'], ['ratings', 'Ratings'], ['roles', 'Roles'], ['contracts', 'Contracts'], ['stats', 'Stats'], ['outlook', 'Outlook']],
-    offerReadoutLines: (asset) => (ctx.state.offerViews || []).map((id) => `<span class="tr-ro-line" data-offer-show="${id}">${id}:${asset.id}</span>`).join(''),
+    offerReadoutLines: (asset, skip = {}) => (ctx.state.offerViews || []).map((id) => `<span class="tr-ro-line" data-offer-show="${id}">${id}:${asset.id}${skip.overall ? ':no-overall' : ''}</span>`).join(''),
+    // The depth chart's morale face (home-depth.js), shared with the page (UI notes Dec 10).
+    HomeDepth: {moraleMarkup: (row) => `<span class="depth-face" data-of="${row.id}"></span>`},
     offerOutlookCell: () => '…',
     userTeam: () => 'WAS',
     summaryContractChart: (rows, seasons) => `<chart ${seasons.join(',')} ${rows.length}>`,
@@ -212,7 +214,10 @@ test('the tick boxes fill a row under each player, morale is yours only, and the
   assert.ok(html.indexOf('data-ck-view="morale"') < html.indexOf('data-ck-view="outlook"'), 'Morale sits before Outlook, as on the depth chart');
   assert.match(html, /<tr class="offseason-readout"><td colspan="8"><span class="ck-readout" data-ck-asset="a" data-ck-own="1">/);
   assert.match(html, /data-ck-asset="z" data-ck-own="0"/);
-  assert.match(html, /data-ck-asset="a" data-ck-own="1">[^]*?data-offer-show="morale"[^]*?<b class="ck-morale is-warn"[^>]*>52<\/b><small>So-so<\/small>/);
+  assert.match(html, /data-ck-asset="a" data-ck-own="1">[^]*?data-offer-show="morale"[^]*?<span class="depth-face" data-of="a"><\/span>/, 'the depth chart\'s face, not a number');
+  // No figure twice (UI notes Dec 10): the tables already show the overall and the deal.
+  assert.match(html, /ratings:a:no-overall/);
+  assert.doesNotMatch(html, /data-ck-view="contracts"/);
   const league = html.match(/<span class="ck-readout" data-ck-asset="z"[^]*?<\/span><\/td>/)[0];
   assert.doesNotMatch(league, /morale/, 'other teams keep their players\' morale to themselves');
   assert.match(html, /<aside class="set-roster-outlook offseason-payroll"><h4>WAS payroll, next four seasons<\/h4><div class="set-roster-chart"><chart 2027-28,2028-29,2029-30,2030-31 1>/);

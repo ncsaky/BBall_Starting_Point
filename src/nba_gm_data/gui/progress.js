@@ -88,7 +88,7 @@
       else if ((draft.draft_timeline || []).length) sub = "The draft is complete";
     } else if (c.phase === "free_agency") {
       const fa = c.data.freeagency?.state || {};
-      if (fa.status === "completed") sub = "The first wave is over";
+      if (fa.status === "completed") sub = "The market days are over";
       else if (fa.day && fa.day_count) sub = `Market day ${Number(fa.day)} of ${Number(fa.day_count)}`;
     } else if (c.phase === "offseason") {
       if (c.dates.camp) sub = `Training camp opens ${day(c.dates.camp)}`;
@@ -280,7 +280,11 @@
           : {main: main("Open free agency", c.dates.market_opens ? `to ${day(c.dates.market_opens)}` : "", 'id="reSignOpenMarket" data-phase-command="resign-open"'), more: []};
       }
       if (room.state?.status === "completed") return {main: main("Go to late summer", "", 'id="faAdvanceStage" data-phase-command="fa-next"'), more: []};
-      return {main: main("Next market day", "", 'id="faAdvanceDay" data-phase-command="fa-day"'), more: [side("Finish first wave", 'id="faAdvanceEnd" data-phase-command="fa-end"')]};
+      // UI notes Dec 10: "Finish first wave" meant nothing to a new player. The button names the day it runs to and says
+      // on hover what happens on the way.
+      const ends = c.dates.market_wave_ends;
+      const rest = `Plays every market day left${ends ? `, through ${day(ends)},` : ""} in one go: teams keep bidding and players keep choosing each day. It stops early if a rival's offer sheet needs your answer. Free agents still unsigned after that can sign through late summer.`;
+      return {main: main("Next market day", "", 'id="faAdvanceDay" data-phase-command="fa-day"'), more: [side(ends ? `Sim to ${day(ends)}` : "Sim all market days", `id="faAdvanceEnd" data-phase-command="fa-end" title="${esc(rest)}"`)]};
     }
 
     if (c.kind === "draft") {

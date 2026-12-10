@@ -82,7 +82,7 @@ class KindTests(unittest.TestCase):
         save["free_agency_state"]["status"] = "completed"
         kind, reason = fa.talks_kind(save, "other")
         self.assertIsNone(kind)
-        self.assertIn("first wave", reason)
+        self.assertIn("market days", reason)
 
 
 class JuneTests(unittest.TestCase):

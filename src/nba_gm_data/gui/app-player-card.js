@@ -1198,7 +1198,7 @@ async function advanceFreeAgency(mode) {
     return;
   }
   const done = result.room?.state?.status === "completed";
-  showToast(done ? "The first wave is over: signing day recap." : `Market day ${result.room?.state?.day || ""}: ${Number(result.result?.accepted_count || 0)} signing(s).`);
+  showToast(done ? "The market days are over: signing day recap." : `Market day ${result.room?.state?.day || ""}: ${Number(result.result?.accepted_count || 0)} signing(s).`);
   await refreshDashboardAfterPhaseMutation("freeagency", result.room);
   if (done) window.CardBoard?.open("phase-free_agency-checklist");
 }

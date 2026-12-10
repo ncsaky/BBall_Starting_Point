@@ -25,6 +25,10 @@ minutes off the bench (real 9). Details in `tasks/bench-scoring.md`.
 **Opening a save is faster, Dec 10 (merged):** Today is ready in about 3 s on a running game (was 5-6 s) and
 about 11-13 s right after the game starts (was 26 s); no look-up is asked twice. Details in `tasks/load-speed.md`.
 
+**UI notes, Dec 10 (merged):** the checklist's per-player lines sit one to a row like the depth chart, morale is a
+face, and nothing repeats a column; the payroll charts outline the room left under the tax and the hard cap; the
+free-agent cap figures have "i" notes (why $50M under the tax isn't $50M to spend); "Finish first wave" is "Sim to Jul 4".
+
 **UI notes, Dec 9 (merged):** free agents show their projected overall; the contract screen's Bird rights and cap
 notes wrap and sit under the drop-down; the depth chart's morale faces show in the offseason; the free-agent list lost
 its Trade Room button, and its cap position is a table.

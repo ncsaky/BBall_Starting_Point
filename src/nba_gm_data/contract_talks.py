@@ -156,7 +156,7 @@ PHRASES: dict[str, tuple[str, ...]] = {
     "bid_withdrawn": ("Understood.", "Noted."),
     "bid_blocked": ("Your offer could not stand: {reason}",),
     "signed_elsewhere": ("He signed with {team}.",),
-    "market_closed": ("The first wave of free agency is over.",),
+    "market_closed": ("Free agency's market days are over.",),
     "fa_signed_happy": ("He's coming. He wanted this.", "We have a deal. He is excited."),
     "fa_signed_grudging": ("He'll sign.", "We have a deal."),
     "dried_up": ("Nobody else is calling. He would like to talk again.",),
@@ -169,7 +169,7 @@ KIND_LABELS = {"extension": "Extension", "re_signing": "Re-signing", "free_agent
 CLOSED_ENDINGS = frozenset({"tests_market", "signed_elsewhere", "market_closed", "deadline"})
 ENDING_WORDS = {"tests_market": "He is testing the market. Talk to him there.",
                 "signed_elsewhere": "He has signed with another team.",
-                "market_closed": "The first wave of free agency is over.",
+                "market_closed": "Free agency's market days are over.",
                 "deadline": "His extension window has closed."}
 JUNE_LOWBALL_CARRY = 12.0       # patience he starts the market with less of, for each lowball you made in June
 JUNE_LOWBALL_CARRY_MAX = 24.0
@@ -1942,7 +1942,7 @@ def _market_calendar(record: dict[str, Any], today: str, counter: dict[str, Any]
         if counter and counter.get("until") == today:
             items[0]["label"] = f"{day_label(today)} (counter today only)"
         if end > today:
-            items.append({"label": f"{day_label(end)} first wave ends", "at": at(end), "tone": "due"})
+            items.append({"label": f"{day_label(end)} last market day", "at": at(end), "tone": "due"})
     return items
 
 
@@ -2049,7 +2049,7 @@ def _headline(record: dict[str, Any], facts: dict[str, Any], counter: dict[str, 
         return ({"text": f"He signed with {team.get('name') or team.get('abbrev') or 'another team'}", "tone": "bad"},
                 "He is gone. There are other players on the market.")
     if status == "over" and record.get("ending") == "market_closed":
-        return {"text": "The first wave is over", "tone": "warn"}, "He can still be signed from the free-agent page."
+        return {"text": "The market days are over", "tone": "warn"}, "He can still be signed from the free-agent page."
     if status == "over" and record.get("kind") == "free_agent":
         return {"text": "Talks are over", "tone": "bad"}, "He will not talk to you again this summer unless something changes."
     if status == "over":

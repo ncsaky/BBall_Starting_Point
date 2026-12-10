@@ -43,6 +43,7 @@ test('the market\'s cap position is a one-row table: a heading over each figure,
     signedMoney: (v) => (v == null ? '' : `${v < 0 ? '-' : '+'}$${Math.abs(Number(v)).toFixed(1)}M`),
     teamPlaceTone: () => '', teamPlaceTitle: () => 'How players see the team',
     freeAgencyRosterMaximum: () => 15, freeAgencyMaxOffer: () => 15.5, shortSeasonLabel: (s) => s,
+    pageInfoMark: () => '<i class="g-info">i</i>',
   };
   vm.createContext(context);
   vm.runInContext(`${source}; globalThis.books = freeAgencyBooksTable;`, context);
@@ -52,7 +53,7 @@ test('the market\'s cap position is a one-row table: a heading over each figure,
     {cap_room_millions: -2, room_under_first_apron_millions: 58.9},
   );
   assert.match(html, /^<table class="fa-books-table" data-no-sort aria-label="2027-28 cap position"/);
-  const heads = [...html.matchAll(/<th scope="col">([^<]+)<\/th>/g)].map((m) => m[1]);
+  const heads = [...html.matchAll(/<th scope="col">([^<]+)(?:<i class="g-info">i<\/i>)?<\/th>/g)].map((m) => m[1]);
   assert.deepEqual(heads, ['Place to play', 'Roster', 'Payroll', 'Cap room', 'Under tax', 'Under 1st apron', 'Largest offer']);
   assert.equal((html.match(/<tr>/g) || []).length, 2, 'one heading row and one row of figures');
   assert.match(html, /<td class="is-over">-\$2\.0M<\/td>/);

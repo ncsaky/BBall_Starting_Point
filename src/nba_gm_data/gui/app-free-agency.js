@@ -62,7 +62,7 @@ function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
   const calendar = room.offseason_checklist?.calendar || {};
   const day = exclusive
     ? `Own-team talks · other teams from ${shortDate(calendar.market_opens) || "June 30"}`
-    : phase === "free_agency" ? (completed ? "First wave over" : `Market day ${room.state?.day || 1} of ${room.state?.day_count || 5}`) : rowLabel(phase || "regular_season");
+    : phase === "free_agency" ? (completed ? "Market days over" : `Market day ${room.state?.day || 1} of ${room.state?.day_count || 5}`) : rowLabel(phase || "regular_season");
   const note = exclusive
     ? "Only your own free agents for now: Bird rights let you go over the cap and the tax to keep them (never past a hard cap you triggered). A deal is official as soon as he agrees."
     : phase === "free_agency"
@@ -104,22 +104,33 @@ function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
 // The cap position over the market, as a one-row table: a heading over each figure (user notes, 2026-12-09: "This
 // table should be presented in a table"; it was a row of tiles).
 function freeAgencyBooksTable(room, cap, ledger) {
+  // What each money figure means and what it lets you do, behind an "i" on its heading (UI notes Dec 10: "if we have
+  // $50M under the tax, why can't I spend all that?"). The rules are the engine's (cap_ledger.py, exception-help.js).
+  const line = (value) => (Number(value) > 0 ? ` (${money(value)})` : "");
+  const largest = money(freeAgencyMaxOffer(room));
+  const info = {
+    cap: `Space under the salary cap${line(ledger.salary_cap_millions)}. Only cap room lets you pay an outside free agent whatever fits in it. It already counts the cap holds for your own unsigned free agents and a minimum salary for each empty roster spot.`,
+    tax: `How far your payroll is below the luxury tax line${line(cap.tax_line_millions ?? ledger.tax_line_millions)}. It is not money you can spend on outside free agents: a signing has to fit your cap room or one of your exceptions, so your largest offer today is ${largest}. It is room to re-sign your own players with Bird rights, and to take on salary in trades without matching it.`,
+    apron: `Room below the first apron${line(ledger.first_apron_millions)}, the line above the tax. Signing someone with the full mid-level or the bi-annual exception hard-caps you here: your payroll can't pass it for the rest of the season.`,
+    offer: `The most you can offer an outside free agent for his first season right now: your cap room or your biggest unused exception (such as the mid-level), whichever is larger, while staying under any apron you are held to. Your own free agents can get more with Bird rights.`,
+    hard: ledger.hard_cap ? `You used an exception that hard-caps you at the ${ledger.hard_cap.level === "first_apron" ? "first" : "second"} apron${line(ledger.hard_cap.amount_millions)}: your payroll can't go over it for the rest of the season.` : "",
+  };
   const cells = [
     room.team_place ? {label: "Place to play", value: room.team_place.word, tone: teamPlaceTone(room.team_place), title: teamPlaceTitle(room.team_place)} : null,
     {label: "Roster", value: room.roster_count == null ? "—" : `${room.roster_count} / ${freeAgencyRosterMaximum(room)}`, tone: Number(room.roster_count) >= freeAgencyRosterMaximum(room) ? "over" : ""},
     {label: "Payroll", value: money(cap.salary_total_millions) || "—"},
-    {label: "Cap room", value: signedMoney(ledger.cap_room_millions ?? cap.cap_room_millions) || "—", tone: Number(ledger.cap_room_millions) < 0 ? "over" : ""},
-    {label: "Under tax", value: signedMoney(cap.tax_space_millions) || "—", tone: Number(cap.tax_space_millions) < 0 ? "over" : ""},
-    {label: "Under 1st apron", value: signedMoney(ledger.room_under_first_apron_millions) || "—", tone: Number(ledger.room_under_first_apron_millions) < 0 ? "over" : ""},
+    {label: "Cap room", value: signedMoney(ledger.cap_room_millions ?? cap.cap_room_millions) || "—", tone: Number(ledger.cap_room_millions) < 0 ? "over" : "", info: info.cap},
+    {label: "Under tax", value: signedMoney(cap.tax_space_millions) || "—", tone: Number(cap.tax_space_millions) < 0 ? "over" : "", info: info.tax},
+    {label: "Under 1st apron", value: signedMoney(ledger.room_under_first_apron_millions) || "—", tone: Number(ledger.room_under_first_apron_millions) < 0 ? "over" : "", info: info.apron},
     ledger.hard_cap
-      ? {label: "Hard-capped", value: `${ledger.hard_cap.level === "first_apron" ? "1st" : "2nd"} apron`, tone: "over"}
-      : {label: "Largest offer", value: money(freeAgencyMaxOffer(room))},
+      ? {label: "Hard-capped", value: `${ledger.hard_cap.level === "first_apron" ? "1st" : "2nd"} apron`, tone: "over", info: info.hard}
+      : {label: "Largest offer", value: largest, info: info.offer},
     cap.tax_payout && cap.tax_payout.tax_bill_millions > 0
       ? {label: `Tax bill ${shortSeasonLabel(cap.tax_payout.season)}`, value: signedMoney(-cap.tax_payout.tax_bill_millions), tone: "over"} : null,
   ].filter(Boolean);
   const season = room.signing_season || "next season";
-  return `<table class="fa-books-table" data-no-sort aria-label="${escapeAttr(`${season} cap position`)}" title="${escapeAttr(`Your ${season} books, the season a new contract starts. Cap room counts cap holds and empty roster spots; the tax and the aprons count signed salaries only.`)}">`
-    + `<thead><tr>${cells.map((cell) => `<th scope="col">${escapeHtml(cell.label)}</th>`).join("")}</tr></thead>`
+  return `<table class="fa-books-table" data-no-sort aria-label="${escapeAttr(`${season} cap position`)}">`
+    + `<thead><tr>${cells.map((cell) => `<th scope="col">${escapeHtml(cell.label)}${cell.info ? pageInfoMark(cell.info) : ""}</th>`).join("")}</tr></thead>`
     + `<tbody><tr>${cells.map((cell) => `<td${cell.tone ? ` class="is-${escapeAttr(cell.tone)}"` : ""}${cell.title ? ` title="${escapeAttr(cell.title)}"` : ""}>${escapeHtml(cell.value)}</td>`).join("")}</tr></tbody></table>`;
 }
 

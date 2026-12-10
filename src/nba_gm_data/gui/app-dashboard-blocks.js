@@ -502,10 +502,12 @@ function summaryContractChart(rows, seasons, dash) {
       hard_cap_millions: Number(cap.hard_cap_millions) > 0 ? cap.hard_cap_millions : hard,
     }];
   }));
-  return salaryHorizonChart({seasons, rows, capByYear});
+  return salaryHorizonChart({seasons, rows, capByYear, room: true});
 }
 
-function salaryHorizonChart({seasons=[],rows=[],capByYear={},highlightPlayerId='',payrollByYear={},offer=false,className='',scaleMaximum=null,colorPlayerIds=[],markIds={}}={}) {
+// room: outline the space left under the tax line and under the hard cap above each year's payroll (UI notes Dec 10), for
+// the team payroll charts; the trade and player charts leave it off.
+function salaryHorizonChart({seasons=[],rows=[],capByYear={},highlightPlayerId='',payrollByYear={},offer=false,className='',scaleMaximum=null,colorPlayerIds=[],markIds={},room=false}={}) {
   const horizon=[...seasons].slice(0,4);
   while(horizon.length<4) horizon.push(`Year ${horizon.length+1}`);
   const colorIds = [...new Set([...colorPlayerIds,...rows.map((row,index)=>String(row.id||row.player_id||index))])].sort();
@@ -538,8 +540,16 @@ function salaryHorizonChart({seasons=[],rows=[],capByYear={},highlightPlayerId='
     const tax=Number(cap.tax_line_millions||0),hard=Number(cap.hard_cap_millions||0);
     const focusedSalary=salaries.find(item=>item.id===String(highlightPlayerId))?.salary||0;
     const displaySalary=highlightPlayerId?focusedSalary:payroll;
-    return `<div class="salary-horizon-year"><span>${escapeHtml(shortSeasonLabel(season))}</span><div class="salary-horizon-column" role="img" aria-label="${escapeAttr(`${season} payroll ${money(payroll)}, tax ${money(tax)}, hard cap ${money(hard)}`)}"><div class="salary-horizon-stack" style="height:${pct(payroll)}%">${segments.map(item=>`<i class="salary-segment salary-segment-${item.index<0?'other':item.index%15}${item.id===String(highlightPlayerId)?' is-highlighted':''}${item.option?` is-option is-${item.option.who}-option`:''}${markIds[item.id]?` ${markIds[item.id]}`:''}" data-player-id="${escapeAttr(item.id)}" style="height:${payroll?clampNumber(item.salary/payroll*100,0,100):0}%" title="${escapeAttr(item.id==='other'?`Other payroll: ${money(item.salary)}`:`${money(item.salary)} · ${item.name || 'Unknown player'}${item.option?`\n${contractOptionMeaning(item.option,item.salary)}`:''}`)}"></i>`).join('')}</div>${tax?`<b class="salary-tax-line" style="bottom:${pct(tax)}%"></b>`:''}${hard?`<b class="salary-hard-line" style="bottom:${pct(hard)}%"></b>`:''}</div><strong>${displaySalary?money(displaySalary):'—'}</strong></div>`;
-  }).join('')}<div class="salary-horizon-legend"><span>Tax</span><span>Hard cap</span>${optionKeys.map(who=>`<em class="salary-legend-option is-${who}-option">${who==='team'?'Team option':'Player option'}</em>`).join('')}</div></div>`;
+    // Two outlined blocks over the stack: the room up to the tax line inside the room up to the hard cap. The amount sits
+    // in each when the block is tall enough to hold it; the full sentence is on hover.
+    const roomBox=(kind,top,words,labelRoom)=>{
+      const space=top-payroll, height=pct(top)-pct(payroll);
+      if(!room||highlightPlayerId||!(top>0)||!(space>0.05)||!(height>0)) return '';
+      return `<i class="salary-room is-${kind}" style="bottom:${pct(payroll)}%;height:${height}%" title="${escapeAttr(`${money(space)} under ${words} (${money(top)})`)}">${labelRoom>=5?`<span>${escapeHtml(money(space))}</span>`:''}</i>`;
+    };
+    const roomBoxes=roomBox('hard',hard,'the hard cap',pct(hard)-pct(Math.max(payroll,tax)))+roomBox('tax',tax,'the tax line',pct(tax)-pct(payroll));
+    return `<div class="salary-horizon-year"><span>${escapeHtml(shortSeasonLabel(season))}</span><div class="salary-horizon-column" role="img" aria-label="${escapeAttr(`${season} payroll ${money(payroll)}, tax ${money(tax)}, hard cap ${money(hard)}`)}">${roomBoxes}<div class="salary-horizon-stack" style="height:${pct(payroll)}%">${segments.map(item=>`<i class="salary-segment salary-segment-${item.index<0?'other':item.index%15}${item.id===String(highlightPlayerId)?' is-highlighted':''}${item.option?` is-option is-${item.option.who}-option`:''}${markIds[item.id]?` ${markIds[item.id]}`:''}" data-player-id="${escapeAttr(item.id)}" style="height:${payroll?clampNumber(item.salary/payroll*100,0,100):0}%" title="${escapeAttr(item.id==='other'?`Other payroll: ${money(item.salary)}`:`${money(item.salary)} · ${item.name || 'Unknown player'}${item.option?`\n${contractOptionMeaning(item.option,item.salary)}`:''}`)}"></i>`).join('')}</div>${tax?`<b class="salary-tax-line" style="bottom:${pct(tax)}%"></b>`:''}${hard?`<b class="salary-hard-line" style="bottom:${pct(hard)}%"></b>`:''}</div><strong>${displaySalary?money(displaySalary):'—'}</strong></div>`;
+  }).join('')}<div class="salary-horizon-legend"><span>Tax</span><span>Hard cap</span>${room&&!highlightPlayerId?'<em class="salary-legend-room">Room under each</em>':''}${optionKeys.map(who=>`<em class="salary-legend-option is-${who}-option">${who==='team'?'Team option':'Player option'}</em>`).join('')}</div></div>`;
 }
 
 // Waived, bought-out and stretched money, one block per contract with whose it is, what kind and how long it runs.
