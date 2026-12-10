@@ -4,6 +4,7 @@ import argparse
 import ipaddress
 import json
 import mimetypes
+import os
 import re
 import secrets
 import socket
@@ -19,7 +20,7 @@ from urllib.parse import urlparse
 
 from .app_actions import (
     AppActionError, dispatch_app_action, load_app_canonical,
-    resolve_app_save_path, safe_filename, validate_app_save_paths,
+    resolve_app_save_path, safe_filename, validate_app_save_paths, warm_recent_save,
 )
 from .problem_report import record_server_event
 from .save_recovery import MAX_ARCHIVE_BYTES
@@ -95,6 +96,7 @@ def run_gui_server(
         allowed_origins=allowed_origins,
     )
     server.multiplayer_scheduler.start()
+    start_save_warmup(server)
     address = f"[{host}]" if ":" in host else host
     url = f"http://{address}:{server.server_address[1]}"
     print(f"NBA GM Sandbox GUI running at {url}")
@@ -153,6 +155,31 @@ def make_gui_server(
     server.simulation_control_lock = threading.Lock()
     server.active_simulation = None
     return server
+
+
+def start_save_warmup(server: "GuiThreadingHTTPServer") -> threading.Thread | None:
+    """Open the most recently played save in the background while the page loads (app_actions.warm_recent_save).
+
+    For the game itself (the command line and the desktop app); servers made in tests do not warm. Set
+    NBA_GM_SKIP_WARMUP=1 to turn it off."""
+    handler = server.RequestHandlerClass
+    if os.environ.get("NBA_GM_SKIP_WARMUP") or getattr(handler, "app_public_multiplayer_only", False):
+        return None
+    save_dir = getattr(handler, "app_save_dir", None)
+    if save_dir is None:
+        return None
+
+    def run() -> None:
+        try:
+            warmed = warm_recent_save(handler.app_root, save_dir, handler.app_canonical)
+            if warmed:
+                record_server_event(f"opened {Path(warmed).name} ahead of the page")
+        except Exception as exc:  # noqa: BLE001 - the page's own request reports any real problem
+            record_server_event(f"save warm-up skipped: {exc!r}")
+
+    thread = threading.Thread(target=run, name="save-warmup", daemon=True)
+    thread.start()
+    return thread
 
 
 class SimulationPace:

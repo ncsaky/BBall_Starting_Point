@@ -12,6 +12,7 @@ import math
 import binascii
 import random
 import threading
+from contextlib import nullcontext
 from copy import deepcopy
 from datetime import date, timedelta
 from pathlib import Path
@@ -234,6 +235,8 @@ APP_ACTION_PROTOCOL_VERSION = "app_actions_v1"
 DEFAULT_SAVE_DIR = "saves"
 _READ_CACHE: dict[str, dict[str, Any]] = {}
 _READ_CACHE_GUARD = threading.Lock()
+# One lock per save path: only one thread builds a save's read context; the rest wait and share it.
+_READ_BUILD_LOCKS: dict[str, threading.RLock] = {}
 # Each entry owns a full save, active universe and rendered read payloads.
 # Keep the two most recently used careers, rather than retaining every opened
 # path for the server's lifetime. In-flight requests retain their own context.
@@ -549,6 +552,19 @@ def load_app_canonical(root: Path) -> dict[str, Any]:
     return canonical
 
 
+# The start screen's row for each save, by file stamp (LOAD-SPEED). Listing read every save in full on each page load
+# (0.6-0.9 s for five saves); a save is only replaced by a rename, so a changed save has a new stamp and is read again.
+_SAVE_LIST_ROWS: dict[str, tuple[tuple[int, ...], dict[str, Any]]] = {}
+
+
+def _save_list_stamp(path: Path) -> tuple[int, ...] | None:
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
 def list_saves(save_dir: Path) -> dict[str, Any]:
     saves = []
     paths = set(save_dir.glob("*.json"))
@@ -566,28 +582,69 @@ def list_saves(save_dir: Path) -> dict[str, Any]:
             continue
         recovery_available = previous_backup_path(path).is_file()
         versions = list_checkpoints(path)
+        stamp = _save_list_stamp(path)
+        known = _SAVE_LIST_ROWS.get(str(path))
+        if stamp is not None and known is not None and known[0] == stamp:
+            saves.append({**known[1], "recovery_available": recovery_available, "versions": versions})
+            continue
         try:
             save = load_save(path)
             save = ensure_league_save_defaults(save)
         except Exception as exc:
             saves.append({"path": str(path), "name": path.stem, "status": "unreadable", "error": str(exc), "recovery_available": recovery_available, "versions": versions})
             continue
-        saves.append(
-            {
-                "path": str(path),
-                "name": path.stem,
-                "status": "ok",
-                "recovery_available": recovery_available,
-                "versions": versions,
-                "save_id": save.get("meta", {}).get("id"),
-                "team": save.get("meta", {}).get("user_team_abbrev"),
-                "season": save.get("meta", {}).get("season"),
-                "current_date": save.get("state", {}).get("current_date"),
-                "phase": save.get("state", {}).get("phase"),
-                "ai_difficulty": save.get("meta", {}).get("ai_difficulty"),
-            }
-        )
+        row = {
+            "path": str(path),
+            "name": path.stem,
+            "status": "ok",
+            "save_id": save.get("meta", {}).get("id"),
+            "team": save.get("meta", {}).get("user_team_abbrev"),
+            "season": save.get("meta", {}).get("season"),
+            "current_date": save.get("state", {}).get("current_date"),
+            "phase": save.get("state", {}).get("phase"),
+            "ai_difficulty": save.get("meta", {}).get("ai_difficulty"),
+        }
+        if stamp is not None and stamp == _save_list_stamp(path):
+            _SAVE_LIST_ROWS[str(path)] = (stamp, row)
+        saves.append({**row, "recovery_available": recovery_available, "versions": versions})
     return {"save_count": len(saves), "saves": saves}
+
+
+def warm_recent_save(root: Path, save_dir: Path, canonical: dict[str, Any]) -> str | None:
+    """Open the most recently played save once, in the background, when the server starts (LOAD-SPEED).
+
+    The first save opened on a just-started server waited on one-time work (rating tables, trade values, the draft
+    board): about 14 s before Home could draw. This does that work while the page is still loading, for the save most
+    likely to be opened (the newest file). A read like the page's own first request: nothing is written, and the
+    page's request for the same save joins this one instead of starting its own. Returns the save warmed."""
+    candidates = []
+    for path in save_dir.glob("*.json"):
+        if path.name.startswith("."):
+            continue
+        stamp = _save_list_stamp(path)
+        if stamp is not None:
+            candidates.append((stamp[3], path))
+    if not candidates:
+        return None
+    path = max(candidates)[1]
+    try:
+        save = load_save(path)
+    except Exception:  # noqa: BLE001 - an unreadable save is the page's to report
+        return None
+    from .save import is_league_save
+    if not is_league_save(save) or (save.get("fantasy_draft_state") or {}).get("status") == "in_progress":
+        return None
+    # The page's first request when the save opens (app-sim.js loadDashboardSnapshot): the same cached answer.
+    dispatch_app_action("dashboard_snapshot", {"save_path": str(path), "leader_limit": 9, "prospect_limit": 8},
+                        root=root, save_dir=save_dir, canonical=canonical)
+    # The draft board on Home's Roster screen: only the board before draft night, which only reads. Draft night can
+    # set up the live draft (a write), so that is left to the page.
+    year = current_draft_year(save)
+    if (str((save.get("state") or {}).get("phase") or "") != "draft"
+            and not draft_started_for_year(save.get("draft_state") or {}, year)):
+        dispatch_app_action("draft_room", {"save_path": str(path), "seed": 7},
+                            root=root, save_dir=save_dir, canonical=canonical)
+    return str(path)
 
 
 def create_save_action(root: Path, canonical: dict[str, Any], save_dir: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -699,7 +756,7 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
     if action == "trade_team_impact":
         return trade_team_impact_payload(canonical, save_path, payload)
     if action == "home_storylines":
-        return home_storylines_payload(canonical, save_path)
+        return home_storylines_payload(canonical, save_path, context=dashboard_read_context(canonical, save_path))
     if action == "trade_history":  # TRADE-REGRADES: League > Trades
         from .trade_report_cards import trade_history_payload; return trade_history_payload(canonical, load_save(save_path))
     if action == "record_book":
@@ -952,16 +1009,21 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         phase_key = ("draft_room", team, year, seed)
         cached = context.setdefault("phase_payloads", {}).get(phase_key)
         if cached is None:
-            cached = draft_room_payload(
-                canonical,
-                save_path,
-                team,
-                year,
-                seed,
-                prepared_save=context["save"],
-                prepared_active=context["active"],
-            )
-            context["phase_payloads"][phase_key] = cached
+            # Two asks at once share one build (LOAD-SPEED). The league's own lock: the lottery note adds trade values
+            # to the shared league in place, as transaction_read_active does, so the two must not run side by side.
+            with _context_build_lock(context):
+                cached = context["phase_payloads"].get(phase_key)
+                if cached is None:
+                    cached = draft_room_payload(
+                        canonical,
+                        save_path,
+                        team,
+                        year,
+                        seed,
+                        prepared_save=context["save"],
+                        prepared_active=context["active"],
+                    )
+                    context["phase_payloads"][phase_key] = cached
         return cached
     if action == "draft_reveal_lottery":
         return draft_reveal_lottery_action(canonical, save_path, payload)
@@ -1098,7 +1160,7 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
     if action == "apply_trade_candidate":
         return apply_trade_candidate_action(canonical, save_path, payload)
     if action == "trade_market":
-        return trade_market_payload(canonical, save_path)
+        return trade_market_payload(canonical, save_path, context=dashboard_read_context(canonical, save_path))
     if action == "user_trade_offers":
         return user_trade_offers_payload(canonical, save_path)
     if action == "respond_user_trade_offer":
@@ -1415,9 +1477,13 @@ def team_front_office_read_for(save: dict[str, Any], active: dict[str, Any], tea
     return office_hints(active, team["id"], dealings(save, team["id"]))
 
 
-def trade_market_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
-    """The Trade Market board (TRADE-MARKET): shopped players, interest, talks, final offers, front-office reads."""
+def trade_market_payload(canonical: dict[str, Any], save_path: Path, *,
+                         context: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The Trade Market board (TRADE-MARKET): shopped players, interest, talks, final offers, front-office reads.
+    context: the save's shared read context, whose league and trade values are already built (LOAD-SPEED)."""
     from .trade_market import market_board
+    if context is not None:
+        return market_board(transaction_read_active(context), context["save"])
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = with_transaction_context(canonical_with_save(canonical, save))
     return market_board(active, save)
@@ -3099,7 +3165,8 @@ def record_book_payload(canonical: dict[str, Any], save_path: Path) -> dict[str,
     return book
 
 
-def home_storylines_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
+def home_storylines_payload(canonical: dict[str, Any], save_path: Path, *,
+                            context: dict[str, Any] | None = None) -> dict[str, Any]:
     """Display only (Home's storylines): what the save already records about trade talks, shopped players, streaks,
     key injuries and coaches under pressure, gathered for the front page.
 
@@ -3112,8 +3179,12 @@ def home_storylines_payload(canonical: dict[str, Any], save_path: Path) -> dict[
     from .staff import current_staff_slot, staff_win_gap
     from .staff_lifecycle import staff_win_expectations
 
-    save = ensure_league_save_defaults(load_save(save_path), canonical)
-    active = canonical_with_save(canonical, save)
+    # context: the save's shared read context (dashboard_read_context), whose league is already built (LOAD-SPEED).
+    if context is not None:
+        save, active = context["save"], context["active"]
+    else:
+        save = ensure_league_save_defaults(load_save(save_path), canonical)
+        active = canonical_with_save(canonical, save)
     today = str((save.get("state") or {}).get("current_date") or "")[:10]
     teams = {team["id"]: team for team in active.get("teams", [])}
     players = {player.get("id"): player for player in active.get("players", [])}
@@ -6552,7 +6623,7 @@ def draft_room_payload(
             standings=save_standings_for_draft(canonical, save),
         )
         if not saved_order:
-            annotate_lottery_odds_context(active, save, preview_order)
+            annotate_lottery_odds_context(canonical, save, preview_order, active=active)
         lottery_revealed = bool(saved_order) and seen
         board = enrich_draft_board_scouting(
             active,
@@ -8176,32 +8247,54 @@ def normalized_read_save(canonical: dict[str, Any], save_path: Path) -> dict[str
     return ensure_league_save_defaults(load_save(save_path), canonical)
 
 
-def dashboard_read_context(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
-    key = str(save_path.resolve())
-    revision = save_file_revision(save_path)
-    canonical_identity = canonical.get("_baseline_identity", id(canonical))
+def _cached_read_context(key: str, revision: tuple[int, int], canonical_identity: Any, save_path: Path) -> dict[str, Any] | None:
     with _READ_CACHE_GUARD:
         cached = _READ_CACHE.get(key)
         if cached and cached.get("revision") == revision and cached.get("canonical_identity") == canonical_identity:
             validate_save_components(save_path, cached["save"])
             _READ_CACHE[key] = _READ_CACHE.pop(key)
             return cached
-    save = ensure_league_save_defaults(load_save(save_path), canonical)
-    active = canonical_with_save(canonical, save)
-    context = {
-        "revision": revision,
-        "canonical_identity": canonical_identity,
-        "save": save,
-        "active": active,
-        "snapshots": {},
-        "phase_payloads": {},
-    }
+    return None
+
+
+def dashboard_read_context(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    key = str(save_path.resolve())
+    canonical_identity = canonical.get("_baseline_identity", id(canonical))
+    cached = _cached_read_context(key, save_file_revision(save_path), canonical_identity, save_path)
+    if cached is not None:
+        return cached
+    # One build per save at a time (LOAD-SPEED). Opening a save sends about a dozen reads at once; each used to
+    # build the same league side by side, and on a just-started server every one of them took 15-25 s. The others
+    # now wait for the first build and share it. Builds only read, so no writer waits on this lock.
     with _READ_CACHE_GUARD:
-        _READ_CACHE.pop(key, None)
-        _READ_CACHE[key] = context
-        while len(_READ_CACHE) > _READ_CACHE_LIMIT:
-            _READ_CACHE.pop(next(iter(_READ_CACHE)))
-    return context
+        build_lock = _READ_BUILD_LOCKS.setdefault(key, threading.RLock())
+    with build_lock:
+        revision = save_file_revision(save_path)
+        cached = _cached_read_context(key, revision, canonical_identity, save_path)
+        if cached is not None:
+            return cached
+        save = ensure_league_save_defaults(load_save(save_path), canonical)
+        active = canonical_with_save(canonical, save)
+        context = {
+            "revision": revision,
+            "canonical_identity": canonical_identity,
+            "save": save,
+            "active": active,
+            "snapshots": {},
+            "phase_payloads": {},
+            "build_lock": threading.RLock(),
+        }
+        with _READ_CACHE_GUARD:
+            _READ_CACHE.pop(key, None)
+            _READ_CACHE[key] = context
+            while len(_READ_CACHE) > _READ_CACHE_LIMIT:
+                _READ_CACHE.pop(next(iter(_READ_CACHE)))
+        return context
+
+
+def _context_build_lock(context: dict[str, Any]) -> Any:
+    lock = context.get("build_lock")
+    return lock if lock is not None else nullcontext()
 
 
 def transaction_read_active(context: dict[str, Any]) -> dict[str, Any]:
@@ -8209,11 +8302,15 @@ def transaction_read_active(context: dict[str, Any]) -> dict[str, Any]:
 
     The owning context is discarded whenever the save revision changes, so
     trades, contracts, health and development still get fresh projections.
+    Built once even when several reads ask at the same moment (LOAD-SPEED).
     """
     cached = context.get("dashboard_active")
     if cached is None:
-        cached = with_transaction_context(context["active"])
-        context["dashboard_active"] = cached
+        with _context_build_lock(context):
+            cached = context.get("dashboard_active")
+            if cached is None:
+                cached = with_transaction_context(context["active"])
+                context["dashboard_active"] = cached
     return cached
 
 
@@ -8222,9 +8319,13 @@ def contract_read_active(context: dict[str, Any]) -> dict[str, Any]:
     cached = context.get("contract_active")
     if isinstance(cached, dict):
         return cached
-    active = with_contract_context(context["active"])
-    context["contract_active"] = active
-    return active
+    with _context_build_lock(context):
+        cached = context.get("contract_active")
+        if isinstance(cached, dict):
+            return cached
+        active = with_contract_context(context["active"])
+        context["contract_active"] = active
+        return active
 
 
 def invalidate_read_cache(save_path: Path) -> None:

@@ -22,7 +22,10 @@ full detail; this page is the short version to come back to. Update it when a ch
 the bench. The ten best bench scorers now average 14.6-15.5 points (real 14.7). Still high: 13-17 players at 26+
 minutes off the bench (real 9). Details in `tasks/bench-scoring.md`.
 
-**UI notes, Dec 9 (in review):** free agents show their projected overall; the contract screen's Bird rights and cap
+**Opening a save is faster, Dec 10 (merged):** Today is ready in about 3 s on a running game (was 5-6 s) and
+about 11-13 s right after the game starts (was 26 s); no look-up is asked twice. Details in `tasks/load-speed.md`.
+
+**UI notes, Dec 9 (merged):** free agents show their projected overall; the contract screen's Bird rights and cap
 notes wrap and sit under the drop-down; the depth chart's morale faces show in the offseason; the free-agent list lost
 its Trade Room button, and its cap position is a table.
 

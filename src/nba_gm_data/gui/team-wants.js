@@ -69,7 +69,8 @@ function wireTeamWants(root, assets) {
       await saveTeamWants(rows,payload.revision);
     }catch(error){showToast(error.message,true);}
   });
-  if(!teamWantsCurrent(assets) && !state.wantsReading) {
+  // Not while a save opens: the team is not known yet, and Home is drawn again once it is (LOAD-SPEED).
+  if(!teamWantsCurrent(assets) && !state.wantsReading && !state.hydrating && state.home) {
     state.wantsReading=true;
     readTeamWants(state.wantsTeam || userTeam()).then(()=>{if(surface.isConnected)redraw();}).catch(error=>showToast(error.message,true)).finally(()=>{state.wantsReading=false;});
   }

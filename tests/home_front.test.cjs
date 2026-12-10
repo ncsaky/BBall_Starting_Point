@@ -325,7 +325,8 @@ test('in the offseason the front page leads with the payroll and the roster, and
 test('the storyline data is gathered by a display-only action: stored things only, nothing saved', () => {
   const server = fs.readFileSync(path.join(gui, '../app_actions.py'), 'utf8');
   const payload = server.slice(server.indexOf('def home_storylines_payload('), server.indexOf('def league_efficiency_average('));
-  assert.match(server, /if action == "home_storylines":\n\s+return home_storylines_payload\(canonical, save_path\)/);
+  // It reads the league the other read-only look-ups already built (dashboard_read_context), never a fresh one.
+  assert.match(server, /if action == "home_storylines":\n\s+return home_storylines_payload\(canonical, save_path, context=dashboard_read_context\(canonical, save_path\)\)/);
   assert.match(payload, /if buyer in humans or seller in humans/, 'your own talks are left out');
   assert.match(payload, /save\.get\("team_game_logs"\)/);
   assert.match(payload, /save\.get\("injury_events"\)/);

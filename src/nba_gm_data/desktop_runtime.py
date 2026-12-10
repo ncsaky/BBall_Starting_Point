@@ -10,7 +10,7 @@ import threading
 import time
 import urllib.request
 
-from .app_server import make_gui_server
+from .app_server import make_gui_server, start_save_warmup
 
 
 class InstanceLock:
@@ -105,6 +105,7 @@ class DesktopRuntime:
             self.port = self.server.server_address[1]
             self.url = f"http://127.0.0.1:{self.port}"
             self.server.multiplayer_scheduler.start()
+            start_save_warmup(self.server)
             self.thread = threading.Thread(target=self.server.serve_forever, name="local-game-server")
             self.thread.start()
             temporary = data_dir / "runtime.json.tmp"
