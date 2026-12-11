@@ -105,9 +105,9 @@ class BidderAndReservation(unittest.TestCase):
         self.assertEqual(held.get("cap_room"), 20e6)
         # The same room can't fund a second big signing while the sheet waits.
         other = {"id": "other", "name": "Other", "age": 27, "draft_year": 2019, "team_id": None}
-        second = cl.quote(league, save, "b", other, 45e6, 2, season=SEASON, route="cap_room")
+        second = cl.quote(league, save, "b", other, 50e6, 2, season=SEASON, route="cap_room")
         self.assertFalse(second["ok"])
-        self.assertGreater(before["cap_room"], 45e6, "it would have fit without the reserved sheet")
+        self.assertGreater(before["cap_room"], 50e6, "it would have fit without the reserved sheet")
         # One sheet per player at a time.
         self.assertIn("already signed an offer sheet", os_.can_receive_sheet(save, "rfa", "b"))
         self.assertIn("offer sheet", od.blocked_for_team(save, "rfa", "t"), "nobody signs him while the sheet waits")
@@ -175,7 +175,8 @@ class Matching(unittest.TestCase):
         self.assertEqual(od.qo_record(save, SEASON, "rfa")["status"], "signed")
 
     def test_a_hard_capped_team_cannot_match_even_with_bird_rights(self):
-        league, save, sheet = self.signed(incumbent_payroll=200e6)
+        # $15M under the first apron: matching the $20M sheet would cross it.
+        league, save, sheet = self.signed(incumbent_payroll=LINES_FIRST_APRON - 15e6)
         cl.trigger_hard_cap(save, "t", SEASON, "first_apron", "using the full mid-level exception")
         choice = os_.incumbent_choice(league, save, sheet)
         self.assertFalse(choice["legal"])

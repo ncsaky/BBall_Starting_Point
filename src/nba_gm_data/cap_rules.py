@@ -12,8 +12,18 @@ aprons as reported from the league's numbers by Bleacher Report, July 2026):
 - second apron $221.686M (the game's hard cap for trades and signings)
 - salary floor $148.465M (90% of the cap)
 FA-REAL slice 1: the lines are exact (no rounding; before they were rounded to $0.1M, so the 2026-27 cap read
-$165.0M). Later seasons grow 3.5% a year (the game's long-standing assumption), to the dollar. The real cap grows with
-league revenue, at most 10% a year (CBA Art. VII §2); no better documented projection exists in the repo.
+$165.0M). Later seasons grow by ``ANNUAL_CAP_GROWTH_RATE`` a year, to the dollar. The real cap grows with league
+revenue, at most 10% a year (CBA Art. VII §2).
+
+PAYROLL-DRIFT (2026-12-11): the rate was 3.5% (the game's long-standing assumption, with no documented projection).
+In September 2026 the league told teams it projects the 2027-28 cap at $176M and the tax line at $213M, a 6.7% rise
+(The Athletic, Katz and Hollinger, 2026-09-12, as reported by NBC Sports and Awful Announcing; the June projection
+was $174M, 5.5%). The real cap rose 6.7% in 2026-27 too ($154.647M to $164.961M) and 10% in 2025-26, the first season
+of the new media deal. At 3.5% the real contracts on the books (signed for that growth, with 5-8% raises) took a
+larger share of the cap every season: in two-season runs the median AI payroll went from 121% of the cap to 125-126%
+and teams over the tax line from 13 to 19-20 (``docs/agents/tasks/payroll-drift.md``). 6.7% gives a 2027-28 cap of
+$176.0M and a tax line of $213.9M. No projection exists past 2027-28; the same rate continues (the real cap's ten-season
+average, 2016-17 to 2026-27, is 5.8% with the 2020-21 freeze).
 """
 from __future__ import annotations
 
@@ -25,7 +35,7 @@ TAX_LINE = 200_428_000
 FIRST_APRON = 209_015_000
 SECOND_APRON = 221_686_000
 SALARY_FLOOR = 148_465_000
-ANNUAL_CAP_GROWTH_RATE = 0.035
+ANNUAL_CAP_GROWTH_RATE = 0.067       # the league's projected 2027-28 rise (PAYROLL-DRIFT; was 3.5%)
 
 
 def season_start(season: str | None) -> int:

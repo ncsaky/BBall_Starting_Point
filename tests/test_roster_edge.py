@@ -236,7 +236,7 @@ class SignAndTrade(unittest.TestCase):
         self.assertTrue(record["base_year"])
 
     def test_a_team_over_the_first_apron_cannot_receive_one(self):
-        league, save = self.world(receiver_payroll=220e6)
+        league, save = self.world(receiver_payroll=cl.cap_lines_for_season(SEASON)["first_apron"] + 4e6)
         terms = snt.quote(league, save, player(league, "fa"), "s", "r", 10e6, 3, outgoing_ids=["r_13"])
         self.assertTrue(any("over the first apron" in p for p in terms["problems"]))
 
