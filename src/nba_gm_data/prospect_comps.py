@@ -25,6 +25,13 @@ The three current league players in their prime (ages PRIME_AGES) closest to his
 playstyle (player_similarity's blocks and weights). Young players are left out because their own numbers are not
 their peak yet (a comparison of one rookie with another says little), old ones because their bodies have aged. A prospect has no NBA production, so that block is left out, as it is for a rookie before his
 first games. Ties go by player id: the same prospect and scouting read always give the same three.
+
+Spreading a class out
+---------------------
+Some kinds of player are scarce among prime-age veterans (rim-running bigs especially), so asking prospect by prospect
+sent a dozen centers to the same two or three veterans. class_plays_like therefore hands the comparisons out across
+the whole class at once: the closest prospect-and-veteran pairs are settled first, and a veteran can be named for at
+most CLASS_CAP prospects; a prospect who loses a slot takes the next-closest veteran instead.
 """
 from __future__ import annotations
 
@@ -34,6 +41,7 @@ from typing import Any, Mapping
 PEAK_AGE = 26
 MIN_YEARS = 3
 PRIME_AGES = (23, 32)     # the comparison pool: players this old, inclusive
+CLASS_CAP = 3              # one veteran is named for at most this many prospects of a class
 STEP_MONTHS = 3            # the forecast's step (the AI's development upside uses the same quarterly steps)
 _CACHE: dict[Any, dict[str, Any] | None] = {}
 _CACHE_LIMIT = 512         # a few classes' worth of scouting reads
@@ -123,3 +131,25 @@ def plays_like(table: Mapping[str, Mapping[str, Any]], profile: Mapping[str, Any
     scored = sorted((distance(mine, other), pid) for pid, other in table.items() if pool is None or pid in pool)
     return [(pid, round(gap, 2)) for gap, pid in scored[:count]]
 
+
+
+def class_plays_like(table: Mapping[str, Mapping[str, Any]], profiles: Mapping[str, Mapping[str, Any]],
+                     count: int = 3, pool: set[str] | None = None, cap: int = CLASS_CAP) -> dict[str, list[tuple[str, float]]]:
+    """{prospect id: [(player id, distance)] nearest first} for a whole class, with no veteran named for more than
+    `cap` prospects. Pairs are settled closest first (ties by prospect id, then player id), so the best likenesses keep
+    their slots and the same class always gives the same answer."""
+    from .player_similarity import distance
+    pairs = []
+    for prospect_id, profile in profiles.items():
+        mine = {**profile, "production": None}
+        for pid, other in table.items():
+            if pool is None or pid in pool:
+                pairs.append((distance(mine, other), str(prospect_id), pid))
+    pairs.sort()
+    used: dict[str, int] = {}
+    out: dict[str, list[tuple[str, float]]] = {str(pid): [] for pid in profiles}
+    for gap, prospect_id, pid in pairs:
+        if len(out[prospect_id]) < count and used.get(pid, 0) < cap:
+            out[prospect_id].append((pid, round(gap, 2)))
+            used[pid] = used.get(pid, 0) + 1
+    return out

@@ -101,3 +101,41 @@ scroll sideways.
 ## Resume state
 
 Done. Test save copy and launch entry removed.
+
+## Follow-up 2026-12-11: spreading the comparisons out
+
+**What was wrong.** Measured on a copy of the user's save (2028 class, 60 scouted prospects): Trey Jemison III was
+the "plays like" name for 14 prospects (first pick for 11), Jonas Aidoo 7, Rienk Mast 6. Cedric Coward was never
+above 4, so he was the visible repeat among wings, not the worst one. Cause: not Coward and not one input dominating.
+The league simply has few prime-age (23-32) rim-running centers, and this class has a dozen, so they all land on the
+same two or three veterans. Wings and guards repeat less for the same reason, in smaller doses.
+
+**Fix.** The comparisons are now handed out across the whole class at once (`class_plays_like` in
+`prospect_comps.py`): the closest prospect-and-veteran pairs are settled first, and a veteran can be named for at
+most 3 prospects in a class; anyone who loses a slot gets the next-closest veteran. Same size/skill/style distance
+as before, so positions still match. The class table is built once per save revision (`app_actions.class_comps`,
+about 1.4 s the first time because it reads every prospect's cached profile) and only when a prospect card is
+opened. If the class cannot be built the card falls back to the old per-prospect list.
+
+**Result (same class).** No veteran is named more than 3 times (before: 14). Average likeness gap 15.5 → 15.7
+points, worst 23.4 (unchanged), so a few comps are slightly looser, none are a different position group.
+
+| Prospect | Before | After |
+|---|---|---|
+| Cayden Daughtry, PG 6'0" | Quickley, Maxey, Jalen Green | Quickley, Maxey, Haliburton |
+| Darius Wabbington, C 6'11" | Lively, Mobley, Kessler | Lively, Mobley, Krivas |
+| Colben Landrew, SG 6'6" | TyTy Washington, Boston, Clifford | TyTy Washington, Clifford, Ivey |
+| Lewis Uvwo, C 6'11" | Broome, Lively, Kessler | Broome, Lively, Mobley |
+| Latrell Allmond, C 6'8" | Jemison, Keita, Mast | Keita, Mast, Castleton |
+| Luigi Suigo, C 7'3" | Jemison, Udeh, Aidoo | Udeh, Aidoo, Malik Williams |
+| Xavier Young, C 6'10" | Kessler, Broome, Keita | Kessler, Broome, Sabonis |
+| Enzo Schroeder Valencia, SG/SF 6'4" | Jalen Green, Quickley, TyTy Washington | Jalen Green, Maxey, Herro |
+| Reese Alston, PG 6'2" | TyTy Washington, Jalen Green, Cole Anthony | TyTy Washington, Jalen Green, Malik Monk |
+| Caleb Ourigou, C 6'11" | Wiseman, Mast, Jemison | Wiseman, Jake Stephens, Castleton |
+
+Judgment: all ten still read as the same kind of player (centers get centers, guards get guards). The top of the
+class (Henry, Boumtje, Williams) is unchanged, Coward is still a comparison for three wings but no more. The
+weakest swap is Xavier Young getting Sabonis, a passing center for a shot-blocking one.
+
+Files: `prospect_comps.py` (`class_plays_like`, `CLASS_CAP`), `app_actions.py` (`class_comps`, card passes team/year),
+`tests/test_prospect_comps.py` (cap, closest-keeps-slot, repeatable, real class). Browser tests unaffected.
