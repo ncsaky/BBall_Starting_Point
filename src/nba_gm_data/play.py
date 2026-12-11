@@ -5152,8 +5152,35 @@ def with_star_market_ask(active: dict[str, Any], save: dict[str, Any], player: d
             "ask_source": "fitted_free_agent_salary"}
 
 
-def seed_free_agency_ask(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any],
-                         market: dict[str, Any]) -> float:
+def with_standing_ask(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any],
+                      market: dict[str, Any]) -> dict[str, Any] | None:
+    """FA-OPENING-ASKS: the market row with his opening ask at the June price for his standing, last season's minutes
+    a game and age times ``contract_ai.OPENING_ASK_MARGIN`` (``contract_ai.summer_role_price_millions``: never above his
+    contract-model ask or his max, never under his minimum), in place of the 2026 research figure or the contract
+    model's ask; None for the league's top 60, an All-NBA-level player, or without a whole league's valuations (the
+    star rules and ``with_star_market_ask`` price them). ``active``: the league with its valuations
+    (transactions.with_transaction_context)."""
+    from .contract_ai import (OPENING_ASK_MARGIN, free_agent_salary_bounds_millions, summer_role_price_millions,
+                              years_of_service)
+    season = contract_start_season_for_signing(save)
+    try:
+        ask = summer_role_price_millions(active, save, player, season, margin=OPENING_ASK_MARGIN)
+        if ask is None:
+            return None
+        bounds = free_agent_salary_bounds_millions(season, years_of_service(player, season))
+    except (KeyError, ValueError, TypeError):   # missing inputs: the old ask rules
+        return None
+    return {**market, "projected_aav_millions": round(clamp(ask, *bounds), 1), "salary_bounds_millions": bounds,
+            "ask_source": "standing_fit"}
+
+
+def opening_market(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any],
+                   market: dict[str, Any]) -> dict[str, Any]:
+    """The market row the free-agency room opens his ask from (``free_agency_initial_ask``):
+    - a restricted free agent outside the top 60: his qualifying offer's market figure (JULY-RFA-PRICES);
+    - anyone else outside the top 60: the June price plus the opening margin (FA-OPENING-ASKS, ``with_standing_ask``);
+    - the top 60 and All-NBA-level players: the star tiers' ask, the research figure or the fitted ask
+      (``with_star_market_ask``)."""
     from .offseason_decisions import standing_market_ask
     standing = standing_market_ask(save, player["id"])
     if standing:
@@ -5162,10 +5189,14 @@ def seed_free_agency_ask(active: dict[str, Any], save: dict[str, Any], player: d
         from .contract_ai import free_agent_salary_bounds_millions, years_of_service
         season = contract_start_season_for_signing(save)
         bounds = free_agent_salary_bounds_millions(season, years_of_service(player, season))
-        market = {**market, "projected_aav_millions": round(clamp(standing, *bounds), 1), "salary_bounds_millions": bounds,
-                  "ask_source": "restricted_standing"}
-    else:
-        market = with_star_market_ask(active, save, player, market)
+        return {**market, "projected_aav_millions": round(clamp(standing, *bounds), 1), "salary_bounds_millions": bounds,
+                "ask_source": "restricted_standing"}
+    return with_standing_ask(active, save, player, market) or with_star_market_ask(active, save, player, market)
+
+
+def seed_free_agency_ask(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any],
+                         market: dict[str, Any]) -> float:
+    market = opening_market(active, save, player, market)
     ask = free_agency_initial_ask(player, market)
     state = save.setdefault("free_agency_state", {})
     player_id = player["id"]
