@@ -32,8 +32,9 @@ test('the faults the sweep found have their rules', () => {
 
 test('the year-end cap lines say "over" instead of writing money below zero', () => {
   const slides = read('season-slideshow.js');
-  assert.match(slides, /"Over the tax by" : "Room under the tax"/);
-  assert.match(slides, /"Over the hard cap by" : "Hard cap room"/);
+  assert.match(slides, /over\(cap\.tax_space_millions\) \? "Over the tax" : "Under the tax"/);
+  assert.match(slides, /money\(Math\.abs\(Number\(cap\.tax_space_millions\) \|\| 0\)\)/, 'the amount is shown without a minus sign');
+  assert.match(slides, /over\(cap\.hard_cap_space_millions\) \? "Over the hard cap" : "Under the hard cap"/);
 });
 
 test('the value bars have a colour key, the season picker sits above its table, close salary marks take two rows', () => {

@@ -517,7 +517,11 @@ class CardTests(unittest.TestCase):
         self.assertEqual(hs["recent_games"], [])
         self.assertTrue(hs["scouting_profile"]["rank_label"])
         self.assertIsNone(other["college_profile"])
-        self.assertIsNone(other["scouting_profile"])
+        # A generated prospect has no public report: his scouts' notes are written from his revealed ratings
+        # (prospect_notes.py, UI notes Dec 11), with no ranking line.
+        self.assertTrue(other["scouting_profile"]["generated"])
+        self.assertIsNone(other["scouting_profile"]["rank_label"])
+        self.assertTrue(other["scouting_profile"]["strengths"] or other["scouting_profile"]["weaknesses"])
         self.assertTrue(other["recent_games"])
 
 

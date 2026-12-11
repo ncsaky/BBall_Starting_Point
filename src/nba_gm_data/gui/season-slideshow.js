@@ -178,6 +178,8 @@
   const teamCell = (team) => team?.abbrev ? `<span class="ss-team">${logo(team.abbrev)}<b>${esc(team.abbrev)}</b></span>` : "—";
   const playerCell = (player, extra = "", label = `<b>${esc(player?.name || "—")}</b>`) => `<span class="ss-player">${headshot(player)}<span>${label}${extra ? `<small>${extra}</small>` : ""}</span></span>`;
   const note = (text) => text ? `<p class="ss-note">${esc(text)}</p>` : "";
+  // A photo by player id, filled in after the slide is drawn (slides store ids, the photos come from the league).
+  const face = (id, cls = "") => `<span class="ss-headshot${cls ? ` ${cls}` : ""}" data-ss-face="${attr(id || "")}" aria-hidden="true"></span>`;
   // An award's teams of five (All-NBA, All-Defensive, All-Rookie): one row per team, players in vote order.
   const awardTeams = (teams) => `<section class="ss-allnba">${(teams || []).map((team) => `<div class="ss-allnba-row"><h5>${esc(team.label)}</h5><ul>${(team.players || []).map((p) => `<li>${headshot(p)}<span><b>${esc(p.name)}</b><small>${logo(p.team_abbrev)}${esc(p.team_abbrev)}</small></span></li>`).join("")}</ul></div>`).join("")}</section>`;
   // An award laid out like League > Awards: the trophy and winner centred with a labelled stat line, then the next
@@ -197,14 +199,23 @@
       <b class="ss-race-name">${esc(player?.name || "—")}</b>
       <span class="ss-team">${logo(team)}<b>${esc(team || "—")}</b></span>
       <dl>${stats.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl></div>`;
-  const awardRace = (award) => {
-    if (!award.player) return `<section class="ss-race"><h4>${esc(award.label)}</h4><p class="ss-muted">No player qualified.</p></section>`;
+  // UI notes 2026-12-11: the races sit in two rows of wide cards (the slide scrolls), so every chaser shows the
+  // winner's columns in full, and the chasers' rows share the card's height down to its bottom edge.
+  const awardRace = (award, span = 2) => {
+    const style = ` style="grid-column: span ${span}"`;
+    if (!award.player) return `<section class="ss-race"${style}><h4>${esc(award.label)}</h4><p class="ss-muted">No player qualified.</p></section>`;
     const chasers = award.runners_up || [];
-    const heads = awardStats(award.award, award).slice(0, 2).map(([label]) => label);
-    return `<section class="ss-race"><h4>${esc(award.label)}</h4>
+    const heads = awardStats(award.award, award).map(([label]) => label);
+    return `<section class="ss-race"${style}><h4>${esc(award.label)}</h4>
       ${awardWinner(award.player, award.team_abbrev, awardStats(award.award, award), AWARD_TROPHIES[award.award])}
-      ${chasers.length ? `<table class="ss-table ss-race-table"><thead><tr><th>#</th><th>Player</th><th>Team</th>${heads.map((label) => `<th>${esc(label)}</th>`).join("")}</tr></thead><tbody>${chasers.map((row, index) => `<tr><td>${index + 2}</td><td>${playerCell(row.player || {name: row.player_name})}</td><td>${logo(row.team_abbrev)}</td>${awardStats(award.award, row).slice(0, 2).map(([, value]) => `<td>${esc(value)}</td>`).join("")}</tr>`).join("")}</tbody></table>` : ""}
+      ${chasers.length ? `<table class="ss-table ss-race-table" style="--ss-race-stats:${heads.length}"><thead><tr><th>#</th><th>Player</th><th>Team</th>${heads.map((label) => `<th>${esc(label)}</th>`).join("")}</tr></thead><tbody>${chasers.map((row, index) => `<tr><td>${index + 2}</td><td>${playerCell(row.player || {name: row.player_name})}</td><td>${logo(row.team_abbrev)}</td>${awardStats(award.award, row).map(([, value]) => `<td>${esc(value)}</td>`).join("")}</tr>`).join("")}</tbody></table>` : ""}
     </section>`;
+  };
+  // Cards in two rows across a 6-column grid: five races are three over two, each row filling the width.
+  const twoRowSpans = (count, columns = 6) => {
+    if (count <= 3) return Array(count).fill(columns / Math.max(1, count));
+    const first = Math.ceil(count / 2);
+    return Array.from({length: count}, (_, i) => (i < first ? columns / first : columns / (count - first)));
   };
 
   // ------------------------------------------------------------------ recap slides
@@ -254,7 +265,9 @@
       return `<div class="ss-two">${conf("East")}${conf("West")}</div>`;
     },
     awards(slide) {
-      return `<div class="ss-races">${(slide.awards || []).map(awardRace).join("")}</div>${awardTeams(slide.all_nba)}`;
+      const awards = slide.awards || [];
+      const spans = twoRowSpans(awards.length);
+      return `<div class="ss-races ss-races-rows">${awards.map((award, i) => awardRace(award, spans[i])).join("")}</div>${awardTeams(slide.all_nba)}`;
     },
     // Coach of the Year, then the All-Defensive and All-Rookie teams in the All-NBA rows' layout (MISSING-AWARDS).
     more_awards(slide) {
@@ -271,20 +284,49 @@
     send_off(slide) {
       return window.SendOff?.card(slide) || "";
     },
+    // UI notes 2026-12-11 ("this looks like shit"): a card per category in two rows that fill the slide; the leader
+    // large with his photo and number, the next four below with their full names (no clipped names).
     leaders(slide) {
-      return `<div class="ss-grid">${(slide.categories || []).map((cat) => table([
-        {label: "#", render: (r, i) => i + 1, cls: "ss-num", width: "42px"},
-        {label: "Player", render: name, cls: "ss-left"},
-        {label: "Team", render: (r) => teamCell({abbrev: r.team_abbrev}), width: "64px"},
-        {label: "Per game", render: (r) => num(r.per_game), cls: "ss-num", width: "84px"},
-      ], cat.rows, {sorted: 3, caption: cat.label})).join("")}</div>`;
+      const cats = slide.categories || [];
+      const spans = twoRowSpans(cats.length, 12);
+      const card = (cat, span) => {
+        const [top, ...rest] = cat.rows || [];
+        if (!top) return "";
+        return `<section class="ss-leader-card" style="grid-column: span ${span}"><h4 class="ss-panel-title">${esc(cat.label)}</h4>
+          <div class="ss-leader-top">${face(top.player_id, "ss-leader-face")}<span class="ss-leader-who"><b class="ss-leader-name">${name(top)}</b>${teamCell({abbrev: top.team_abbrev})}</span>
+            <span class="ss-leader-value"><b>${num(top.per_game)}</b><small>per game</small></span></div>
+          <ol class="ss-leader-rest">${rest.map((r, i) => `<li><span class="ss-leader-rank">${i + 2}</span>${face(r.player_id)}<span class="ss-leader-rest-name">${name(r)}</span>${logo(r.team_abbrev)}<b>${num(r.per_game)}</b></li>`).join("")}</ol></section>`;
+      };
+      return `<div class="ss-leader-cards">${cats.map((cat, i) => card(cat, spans[i])).join("")}</div>`;
     },
+    // UI notes 2026-12-11: the record leads; scoring numbers are one small line (they do not matter enough for a
+    // table); wins are shown where they belong, in the conference standings with your team marked; the team MVP is a
+    // feature card with his photo and season line.
     your_season(slide) {
       const mvp = slide.team_mvp;
-      return `<div class="ss-split"><section><div class="ss-big">${logo(slide.team?.abbrev, "ss-logo-lg")}<div><h3>${esc(slide.record)}</h3>
-          <p>${esc(slide.result_label)} · ${esc(ordinal(slide.conference_rank))} in the ${esc(slide.conference)}</p></div></div>
-        ${table([{label: "Team stat", render: (r) => esc(r.label), cls: "ss-left"}, {label: "Value", render: (r) => esc(r.value), cls: "ss-num"}, {label: "League rank", render: (r) => `${r.rank} of 30`, cls: "ss-num"}], slide.stats || [], {sorted: 2})}</section>
-        ${mvp ? `<section class="ss-feature"><h4>Team MVP</h4>${playerCell(mvp, esc(`${mvp.position || ""} · ${mvp.overall} rating`))}<p>${esc(slide.team_mvp_why)}</p></section>` : ""}</div>`;
+      const short = {"Points per game": "Scored", "Points allowed per game": "Allowed", "Point difference per game": "Margin"};
+      const facts = (slide.stats || []).filter((r) => short[r.label]).map((r) => `<li><small>${esc(short[r.label])}</small><b>${esc(r.label === "Point difference per game" && Number(r.value) > 0 ? `+${r.value}` : String(r.value).replace("-", "−"))}</b><span>(${esc(ordinal(r.rank))})</span></li>`).join("");
+      const standings = (show.data?.slides || []).find((s) => s.key === "standings")?.conferences?.[slide.conference] || [];
+      const table_ = standings.length ? table([
+        {label: "#", render: (r) => r.rank, cls: "ss-num", width: "40px"},
+        {label: "Team", render: (r) => teamCell(r.team), cls: "ss-left", width: "86px"},
+        {label: "W", render: (r) => r.wins, cls: "ss-num", width: "44px"},
+        {label: "L", render: (r) => r.losses, cls: "ss-num", width: "44px"},
+        {label: "GB", render: (r) => (r.games_behind ? num(r.games_behind) : "—"), cls: "ss-num", width: "50px"},
+        {label: "Finish", render: (r) => esc(r.result_label)},
+      ], standings, {sorted: 0, rowClass: (r) => (r.is_user ? "ss-user" : "")}) : "";
+      const line = mvp?.line;
+      const mvpStats = line ? [["PTS", num(line.pts)], ["REB", num(line.reb)], ["AST", num(line.ast)], ["MIN", num(line.min)], ["G", whole(mvp.games)]] : [];
+      return `<div class="ss-season"><section class="ss-season-main"><div class="ss-big">${logo(slide.team?.abbrev, "ss-logo-lg")}<div><h3>${esc(slide.record)}</h3>
+          <p>${esc(slide.result_label)} · ${esc(ordinal(slide.conference_rank))} in the ${esc(slide.conference)}</p></div>
+          ${facts ? `<ul class="ss-season-facts" aria-label="Points a game and league rank">${facts}</ul>` : ""}</div>
+        ${table_ ? `<div class="ss-season-standings">${panelTitle(`${slide.conference}ern Conference`)}${table_}</div>` : ""}</section>
+        ${mvp ? `<section class="ss-feature ss-season-mvp"><h4 class="ss-panel-title">Team MVP</h4>
+          <div class="ss-season-mvp-body"><div class="ss-season-mvp-hero">${headshot(mvp)}</div>
+          <b class="ss-season-mvp-name">${name({player_id: mvp.id, name: mvp.name})}</b>
+          <span class="ss-season-mvp-sub">${esc(mvp.position || "")} · ${ratingNumber(mvp.overall)} rating</span>
+          ${mvpStats.length ? `<dl class="ss-season-mvp-line">${mvpStats.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>
+            <p class="ss-season-mvp-why">Most on-court value times minutes on your team</p>` : `<p>${esc(slide.team_mvp_why)}</p>`}</div></section>` : ""}</div>`;
     },
     trades(slide) {
       if (!(slide.trades || []).length) return `<p class="ss-empty">No trades this season.</p>`;
@@ -309,15 +351,48 @@
         {label: "Market value / yr", render: (p) => money(p.market_value_millions), cls: "ss-num"},
       ], slide.players || [], {sorted: 4}) + note("Each one's team can re-sign him in the exclusive window before free agency opens.");
     },
+    // UI notes 2026-12-11 ("a lazy way to show this"): your pick as a big number, next summer's payroll as a bar
+    // against the tax line and the hard cap, and the top of the class as photo cards.
     look_ahead(slide) {
       const d = slide.draft || {};
-      const draftText = (d.status === "drawn" ? `Your first pick: No. ${esc(d.pick ?? "—")}`
-        : d.status === "lottery" ? `Lottery position ${esc(d.lottery_position)} of ${esc(d.lottery_teams ?? 14)} · ${num(d.odds_first_pick)}% chance at the No. 1 pick`
-        : `Playoff team: projected pick ${esc(d.projected_pick ?? "—")}`) + (d.pick_owner ? `<br><small class="ss-muted">Your own first-round pick belongs to ${esc(d.pick_owner)}${d.protection ? ` (${esc(d.protection)})` : ""}.</small>` : "");
       const cap = slide.cap || {};
-      return `<div class="ss-split"><section><h4>The draft</h4><p class="ss-lead">${draftText}</p>
-        ${table([{label: "Cons.", render: (p) => p.consensus_rank, cls: "ss-num"}, {label: "Prospect", render: (p) => `<b>${esc(p.name)}</b>`, cls: "ss-left"}, {label: "Pos", render: (p) => esc(p.position)}, {label: "From", render: (p) => esc(p.school || "—")}, {label: "Your scouts", render: (p) => (p.your_rank ? `#${p.your_rank}` : "—"), cls: "ss-num"}], slide.prospects || [], {sorted: 0, caption: "Consensus top 5"})}</section>
-        <section class="ss-feature"><h4>Your cap for ${esc(cap.season)}</h4><dl class="ss-dl"><dt>Committed payroll</dt><dd>${money(cap.payroll_millions)}</dd><dt>Tax line</dt><dd>${money(cap.tax_line_millions)}</dd><dt>${Number(cap.tax_space_millions) < 0 ? "Over the tax by" : "Room under the tax"}</dt><dd>${money(Number(cap.tax_space_millions) < 0 ? -cap.tax_space_millions : cap.tax_space_millions)}</dd><dt>${Number(cap.hard_cap_space_millions) < 0 ? "Over the hard cap by" : "Hard cap room"}</dt><dd>${money(Number(cap.hard_cap_space_millions) < 0 ? -cap.hard_cap_space_millions : cap.hard_cap_space_millions)}</dd></dl></section></div>`;
+      const team = (show.data?.slides || []).find((s) => s.key === "your_season")?.team?.abbrev;
+      const pick = d.status === "drawn" ? {big: d.pick ?? "—", label: "Your first pick"}
+        : d.status === "lottery" ? {big: d.lottery_position ?? "—", of: d.lottery_teams ?? 14, label: `Lottery spot · ${num(d.odds_first_pick)}% at No. 1`}
+        : {big: d.projected_pick ?? "—", label: "Projected pick"};
+      const owner = d.pick_owner ? `<small class="ss-ahead-owner">Your own first belongs to ${esc(d.pick_owner)}${d.protection ? ` (${esc(d.protection)})` : ""}</small>` : "";
+      const pickCard = `<section class="ss-feature ss-ahead-pick">${logo(team, "ss-ahead-logo")}<div><span class="ss-ahead-label">${esc(pick.label)}</span><b class="ss-ahead-number">No. ${esc(pick.big)}${pick.of ? `<small> of ${esc(pick.of)}</small>` : ""}</b>${owner}</div></section>`;
+      const payroll = Number(cap.payroll_millions) || 0, tax = Number(cap.tax_line_millions) || 0, hard = Number(cap.hard_cap_millions) || 0;
+      const scale = Math.max(payroll, tax, hard) * 1.06 || 1;
+      const at = (value) => `${Math.min(100, Math.max(0, (value / scale) * 100)).toFixed(2)}%`;
+      const over = (space) => Number(space) < 0;
+      const capCard = `<section class="ss-feature ss-ahead-cap">${panelTitle(`${cap.season || "Next season"} payroll`)}
+        <div class="ss-ahead-bar" role="img" aria-label="${attr(`Committed payroll ${money(payroll)}, tax line ${money(tax)}, hard cap ${money(hard)}`)}">
+          <span class="ss-ahead-fill${payroll > tax ? " is-over" : ""}" style="width:${at(payroll)}"></span>
+          ${tax ? `<span class="ss-ahead-mark" style="left:${at(tax)}"><i>Tax ${money(tax)}</i></span>` : ""}
+          ${hard ? `<span class="ss-ahead-mark is-hard" style="left:${at(hard)}"><i>Hard cap ${money(hard)}</i></span>` : ""}
+        </div>
+        <dl class="ss-ahead-figures"><div><dt>Committed</dt><dd>${money(payroll)}</dd></div>
+          <div><dt>${over(cap.tax_space_millions) ? "Over the tax" : "Under the tax"}</dt><dd>${money(Math.abs(Number(cap.tax_space_millions) || 0))}</dd></div>
+          <div><dt>${over(cap.hard_cap_space_millions) ? "Over the hard cap" : "Under the hard cap"}</dt><dd>${money(Math.abs(Number(cap.hard_cap_space_millions) || 0))}</dd></div></dl></section>`;
+      const school = (p) => `<span class="ss-school">${typeof prospectOriginMarkup === "function" ? prospectOriginMarkup(p.school) : ""}<span>${esc(p.school || "—")}</span></span>`;
+      // Where the league's boards have him, as on the draft board: whiskers every board, box the middle half, white
+      // tick the consensus, gold dot your scouts (picks 1-30).
+      const boards = (p) => {
+        const top = 30, x = (pick) => `${((Math.min(top, Math.max(1, Number(pick))) - 1) / (top - 1) * 100).toFixed(1)}%`;
+        const [a, b] = p.consensus_middle || [p.consensus_rank, p.consensus_rank];
+        if (!p.consensus_best || !p.consensus_worst) return "";
+        return `<span class="ss-ahead-boards" role="img" aria-label="${attr(`League boards: picks ${p.consensus_best} to ${p.consensus_worst}, consensus ${p.consensus_rank}${p.your_rank ? `, your scouts ${p.your_rank}` : ""}`)}">
+          <i class="is-whisker" style="left:${x(p.consensus_best)};right:calc(100% - ${x(p.consensus_worst)})"></i><i class="is-box" style="left:${x(a)};right:calc(100% - ${x(b)})"></i>
+          <i class="is-tick" style="left:${x(p.consensus_rank)}"></i>${p.your_rank ? `<i class="is-dot" style="left:${x(p.your_rank)}"></i>` : ""}</span>
+          <small class="ss-ahead-boards-label">League boards: No. ${esc(p.consensus_best)}–${esc(p.consensus_worst)}</small>`;
+      };
+      const prospects = (slide.prospects || []).map((p) => `<li class="ss-ahead-prospect"><span class="ss-ahead-rank">#${esc(p.consensus_rank)}</span>
+          ${headshot(p)}<b>${esc(p.name)}</b><small>${esc([p.position, p.age ? `${num(p.age, 0)} yrs` : ""].filter(Boolean).join(" · "))}</small>${school(p)}
+          <span class="ss-ahead-range">${boards(p)}</span>
+          <span class="ss-ahead-scouts">Your scouts <b>${p.your_rank ? `#${esc(p.your_rank)}` : "—"}</b></span></li>`).join("");
+      return `<div class="ss-ahead"><div class="ss-ahead-top">${pickCard}${capCard}</div>
+        ${prospects ? `<section class="ss-ahead-class">${panelTitle("Top of the draft class")}<ol class="ss-ahead-prospects">${prospects}</ol></section>` : ""}</div>`;
     },
 
     // A plain line (the Welcome of a fantasy league, where the roster is still to be drafted).
@@ -727,11 +802,10 @@
           ${slide.key === "title" ? "" : `<div class="ss-title-row"><h2 id="ssTitle"${slide.logo && slide.key !== "your_team" ? ` class="ss-title-team" aria-label="${attr(slide.title || "")}"` : ""}>${slide.key === "your_team" ? "Starting five" : slide.logo ? titleTeam(slide) : esc(slide.title || "")}</h2>
             ${slide.note ? `<span class="ss-info"><i class="g-info" tabindex="0" aria-label="${attr(slide.note)}">i</i><span class="ss-info-tip" aria-hidden="true">${esc(slide.note)}</span></span>` : ""}</div>`}
           <div class="ss-body">${slideBody(slide)}</div>
-          ${data.kind === "welcome" ? `<div class="ss-welcome-footer">${dots}</div>` : ""}
+          <div class="ss-welcome-footer">${dots}</div>
         </div>
         <footer class="game-tutorial-actions ss-actions">
           <button type="button" class="game-tutorial-skip ss-skip" data-ss-action="skip">${esc(data.skip_label || SKIP_LABEL[data.kind] || "Skip")}</button>
-          ${data.kind === "welcome" ? "" : dots}
           <button type="button" class="ss-back" data-ss-action="previous" ${index === 0 ? "disabled" : ""}>Back</button>
           <button type="button" class="ss-next" data-ss-action="next">${last ? "Finish" : "Next"}</button>
         </footer>
@@ -746,6 +820,12 @@
         if (isAhead(steps[show.step])) showOutlook(slide, false);
       }
     }
+    const faces = [...root.querySelectorAll("[data-ss-face]")];
+    if (faces.length) playerFaces()?.then((urls) => faces.forEach((span) => {
+      const url = urls?.[span.dataset.ssFace];
+      if (url && span.isConnected) span.innerHTML = `<img src="${attr(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />`;
+      else span.classList.add("ss-headshot-empty");
+    }));
     const payroll = slide.key === "team_profile" && root.querySelector(".ss-payroll");
     if (payroll && globalThis.PayrollReveal) show.payroll = globalThis.PayrollReveal.mount(payroll, slide.salary_horizon || {}, {animate: !reducedMotion(), faces: playerFaces()});
     requestAnimationFrame(() => root.querySelector('[data-ss-action="next"]')?.focus({preventScroll: true}));

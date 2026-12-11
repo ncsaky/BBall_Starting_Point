@@ -59,7 +59,9 @@ test('16 rows fit the card: eight rows a column (no third column), sharing the h
 });
 
 test('the year-end slide counts the real lottery field', () => {
-  assert.match(read('season-slideshow.js'), /Lottery position \$\{esc\(d\.lottery_position\)\} of \$\{esc\(d\.lottery_teams \?\? 14\)\}/);
+  const slides = read('season-slideshow.js');
+  assert.match(slides, /big: d\.lottery_position \?\? "—", of: d\.lottery_teams \?\? 14/);
+  assert.match(slides, /\$\{pick\.of \? `<small> of \$\{esc\(pick\.of\)\}<\/small>` : ""\}/);
 });
 
 test('the signing wire says why a free agent left, on a line that wraps', () => {

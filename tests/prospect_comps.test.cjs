@@ -69,7 +69,7 @@ test('lists show the peak label, with both on hover; draft night finds it by id'
 test('the boards, the Home cells, the card and the pick announcement use it', () => {
   assert.match(read('app-season-cards.js'), /SEASON_PROSPECT_STYLE_COLUMN/);
   assert.match(read('app-season-cards.js'), /ProspectComps\?\.cellLine\?\.\(row\)/);
-  assert.match(read('app-draft-offseason.js'), /\["style", "Style", 150, "style"\]/);
+  assert.match(read('app-draft-offseason.js'), /\["style", "Style", 140, "style"\]/);
   assert.match(read('app-draft-offseason.js'), /ProspectComps\?\.pickLabel/);
   assert.match(read('app-player-card.js'), /ProspectComps\?\.playsLike\?\.\(detail\)/);
   assert.match(read('app-helpers.js'), /style: entry\.style \|\| prospect\.style/);

@@ -498,7 +498,7 @@ async function draftProspectCard(prospectId, outlookRow = null) {
   if (!detail) return;
   await openPlayerCardOnClipboard({
     key:`prospect:${prospectId}`, title:`${detail.name || row.name || "Prospect"} · Prospect Card`, kind:"prospect",
-    body:approvedPlayerCardBody({...detail, board_rank:detail.board_rank ?? row.consensusRank}),
+    body:approvedPlayerCardBody({...detail, board_rank:detail.board_rank ?? row.consensusRank, board_outlook:row}),
   });
 }
 

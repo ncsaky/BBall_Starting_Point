@@ -158,10 +158,9 @@ function wireDashboardPhaseWorkspace(kind, root = els.content) {
       requestAnimationFrame(() => {
         const ledgerRect = ledger.getBoundingClientRect();
         const rowRect = currentRow.getBoundingClientRect();
-        ledger.scrollTop = Math.max(
-          0,
-          ledger.scrollTop + rowRect.top - ledgerRect.top - (ledger.clientHeight - rowRect.height) / 2,
-        );
+        const centered = Math.max(0, ledger.scrollTop + rowRect.top - ledgerRect.top - (ledger.clientHeight - rowRect.height) / 2);
+        // Whole rows only, so the order's rows stay level with the board's.
+        ledger.scrollTop = rowRect.height > 0 ? Math.round(centered / rowRect.height) * rowRect.height : centered;
         state.draftLedgerScrollTop = ledger.scrollTop;
       });
     } else if (ledger) {
@@ -169,6 +168,23 @@ function wireDashboardPhaseWorkspace(kind, root = els.content) {
       ledger.scrollTop = Number(state.draftLedgerScrollTop || 0);
     }
     ledger?.addEventListener("scroll", () => { state.draftLedgerScrollTop = ledger.scrollTop; }, { passive: true });
+    // The results table sorts by any heading and keeps its place.
+    const summaryScroll = root.querySelector("[data-draft-summary-scroll]");
+    if (summaryScroll && state.draftSummaryView) {
+      const view = state.draftSummaryView;
+      state.draftSummaryView = null;
+      summaryScroll.scrollTop = view.top;
+      if (view.focus) root.querySelector(view.focus)?.focus({preventScroll: true});
+    }
+    root.querySelectorAll("[data-draft-summary-sort]").forEach((button) => button.addEventListener("click", () => {
+      const key = button.dataset.draftSummarySort || "pick";
+      const current = state.draftSummarySort || { key: "pick", direction: "asc" };
+      const highFirst = ["move", "age", "height"].includes(key);
+      state.draftSummarySort = { key, direction: current.key === key ? (current.direction === "asc" ? "desc" : "asc") : (highFirst ? "desc" : "asc") };
+      state.draftSummaryView = { top: summaryScroll?.scrollTop || 0, focus: `[data-draft-summary-sort="${key}"]` };
+      renderDashboard();
+    }));
+    requestAnimationFrame(alignDraftOrder);
   }
   if (kind === "free_agency") {
     // The day controls live in the top bar (data-phase-command), like draft night.
