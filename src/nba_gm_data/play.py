@@ -5154,7 +5154,18 @@ def with_star_market_ask(active: dict[str, Any], save: dict[str, Any], player: d
 
 def seed_free_agency_ask(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any],
                          market: dict[str, Any]) -> float:
-    market = with_star_market_ask(active, save, player, market)
+    from .offseason_decisions import standing_market_ask
+    standing = standing_market_ask(save, player["id"])
+    if standing:
+        # JULY-RFA-PRICES: a restricted free agent outside the top 60 opens at his qualifying offer's market figure,
+        # the June price for his standing, minutes and age (not the 2026 research figure or the star tiers' ask).
+        from .contract_ai import free_agent_salary_bounds_millions, years_of_service
+        season = contract_start_season_for_signing(save)
+        bounds = free_agent_salary_bounds_millions(season, years_of_service(player, season))
+        market = {**market, "projected_aav_millions": round(clamp(standing, *bounds), 1), "salary_bounds_millions": bounds,
+                  "ask_source": "restricted_standing"}
+    else:
+        market = with_star_market_ask(active, save, player, market)
     ask = free_agency_initial_ask(player, market)
     state = save.setdefault("free_agency_state", {})
     player_id = player["id"]
@@ -5523,6 +5534,15 @@ def process_ai_free_agency_offers_for_day_state(
     # FA-REAL slices 2-3: no ordinary bids for a restricted free agent: his own team talks to him each day
     # (offseason_decisions.restricted_market_day) and other teams sign him only to offer sheets (offer_sheets).
     restricted = restricted_player_ids(save)
+    own_prices: dict[str, float | None] = {}
+
+    def own_team_price(row: dict[str, Any]) -> float | None:
+        # JULY-RFA-PRICES: the most his own team bids (contract_ai.summer_role_price_millions), once a day per player.
+        if row["id"] not in own_prices:
+            from .contract_ai import summer_role_price_millions
+            own_prices[row["id"]] = summer_role_price_millions(active, save, row, start_season)
+        return own_prices[row["id"]]
+
     # The loop writes offers to the save and never edits the league view, so each team's court-zone grids are
     # built once for the whole day's suitor search.
     from .spatial import spatial_fit_batch
@@ -5590,6 +5610,13 @@ def process_ai_free_agency_offers_for_day_state(
                 reserved = active_bid_commitment(save, team["id"], exclude_player_id=player["id"])
                 # KEEP-STARS: his own team bids with its Bird rights (over the cap, a fifth year for a young player).
                 bird = incumbent_bird_rights(active, save, player, team["id"])
+                if bird:
+                    # JULY-RFA-PRICES: outside the league's top 60 it bids no more than real players of his standing,
+                    # minutes and age signed for (the June price), not his asking price: only his team can pay that
+                    # over the cap, so it usually won at it.
+                    role = own_team_price(player)
+                    if role is not None and role < aav:
+                        aav = round(clamp(role, lower, upper), 1)
                 team_years = years
                 if bird and bird["max_years"] > 4 and years == 4 and float(player.get("age") or 27) <= 30:
                     team_years = max(years, extension_safe_year_limit(player, start_season, bird["max_years"]))
@@ -7037,6 +7064,12 @@ def free_agency_last_call_state(canonical: dict[str, Any], save: dict[str, Any],
                 continue
             bird = incumbent_bird_rights(active, save, player, team["id"])
             price = clamp(ask, lower, upper)
+            if bird:
+                # JULY-RFA-PRICES: his own team's price outside the top 60 (the June price; see the free-agency bids).
+                from .contract_ai import summer_role_price_millions
+                role = summer_role_price_millions(active, save, player, start_season)
+                if role is not None:
+                    price = clamp(min(price, role), lower, upper)
             paid = ai_bid_payment(active, save, team, player, price, years, lower, bird, min_share=0.0)
             if paid is None:
                 # No route above the minimum here. The minimum is still an offer: it is taken only when no team
