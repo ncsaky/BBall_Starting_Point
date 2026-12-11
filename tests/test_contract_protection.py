@@ -165,6 +165,60 @@ class ContractProtectionTests(unittest.TestCase):
         saved['roster_overrides']['human06'] = 'ai'
         self.assertEqual(len(cp.roster_signing_plan(data, saved, incoming, 'ai', 8, 3)['cuts']), 1)
 
+    def test_exact_remaining_total_splits_a_minimum_contract(self):
+        # FRINGE-GUARANTEES: Will Richard's remaining guaranteed total equals his 2026-27 pay to the dollar, so 2027-28
+        # is unguaranteed until January 10; the team option year is left alone.
+        def seasons(*rows):
+            return [{'season': s, 'salary': pay, 'option_type': opt, 'guaranteed_salary': None,
+                     'protection_evidence': 'unknown'} for s, pay, opt in rows]
+        richard = cp.exact_guarantee_split(seasons(('2026-27', 2_150_917, None), ('2027-28', 2_525_901, None),
+                                                   ('2028-29', 2_735_698, 'team_option')), 2_150_917)
+        self.assertEqual([r['guaranteed_salary'] for r in richard], [2_150_917, 0, None])
+        self.assertEqual(richard[1]['guarantee_date'], '2028-01-10')
+        self.assertNotIn('guarantee_date', richard[0])
+        # A shortfall that matches no split, a bigger contract and a missing total stay unknown.
+        odd = cp.exact_guarantee_split(seasons(('2026-27', 2_000_000, None), ('2027-28', 2_200_000, None)), 3_000_000)
+        big = cp.exact_guarantee_split(seasons(('2026-27', 17_000_000, None), ('2027-28', 17_000_000, None)), 17_000_000)
+        none = cp.exact_guarantee_split(seasons(('2026-27', 2_000_000, None), ('2027-28', 2_200_000, None)), None)
+        for rows in (odd, big, none):
+            self.assertEqual([r['guaranteed_salary'] for r in rows], [None, None])
+        # Imported into a save, the unguaranteed season costs nothing to cut at the next camp.
+        data, saved, player = self.fixture()
+        saved.pop('contract_protection')
+        data['contracts'][0]['seasons'] = [{'season': '2026-27', 'salary': 2_150_917},
+                                           {'season': '2027-28', 'salary': 2_525_901}]
+        proof = {'source': {'retrieved_at': '2026-10-27', 'url': 'example'}, 'contracts': [
+            {'normalized_name': 'player', 'candidate_player_id': 'p', 'remaining_guaranteed': 2_150_917,
+             'seasons': seasons(('2026-27', 2_150_917, None), ('2027-28', 2_525_901, None))}]}
+        with patch.object(cp, 'research_snapshot', return_value=proof): cp.initialize_protection(saved, data)
+        saved['state']['current_date'] = '2027-09-20'
+        cp.apply_imported_protection(data, saved)
+        self.assertEqual(data['contracts'][0]['seasons'][1]['guarantee_date'], '2028-01-10')
+        self.assertEqual(cp.waiver_projection(data, saved, player, 'a')['remaining_cost_millions'], 0)
+
+    def test_rookie_deals_carry_the_guarantees_the_waiver_cost_reads(self):
+        # FRINGE-GUARANTEES: a second-round deal guarantees its first season; the second is the team's choice until
+        # January 10. A first-round deal guarantees two seasons, then team options.
+        from nba_gm_data.draft import default_draft_model_config, rookie_contract_projection
+
+        def terms(pick):
+            selection = {'id': f's{pick}', 'prospect_id': 'x', 'team_id': 'a', 'draft_year': '2027', 'overall_pick': pick}
+            return rookie_contract_projection(selection, {}, {'id': 'a'}, {'round': 1 if pick <= 30 else 2},
+                                              default_draft_model_config()).seasons
+        second = terms(36)
+        self.assertEqual([r['guaranteed_salary'] for r in second], [second[0]['salary'], 0])
+        self.assertEqual(second[1]['guarantee_date'], '2029-01-10')
+        first = terms(12)
+        self.assertEqual([r.get('guaranteed_salary') for r in first], [first[0]['salary'], first[1]['salary'], None, None])
+        self.assertEqual([r['option_type'] for r in first[2:]], ['team_option', 'team_option'])
+        data, saved, player = self.fixture()
+        data['contracts'][0]['seasons'] = second
+        saved['state']['current_date'] = '2028-09-20'   # his second camp: cutting him costs nothing
+        self.assertEqual(cp.waiver_projection(data, saved, player, 'a')['remaining_cost_millions'], 0)
+        saved['state']['current_date'] = '2027-09-20'   # his first camp: the first season is owed
+        self.assertAlmostEqual(cp.waiver_projection(data, saved, player, 'a')['remaining_cost_millions'],
+                               second[0]['salary'] / 1e6, places=3)
+
     def test_young_first_rounder_reads_both_kinds_of_draft_record(self):
         yfr = cp.young_first_rounder
         self.assertTrue(yfr({"draft_year": 2026, "draft_round": 1, "draft_position": 30}, "2027"))   # second season

@@ -122,6 +122,20 @@ class TwoWayRules(unittest.TestCase):
         self.assertEqual(save["roster_overrides"]["fa_0"], "t")
         self.assertTrue(save["contract_overrides"]["fa_0"]["converted_from_two_way"])
         self.assertFalse(tw.is_two_way(save, "fa_0"))
+        # The user's promotion keeps every season guaranteed.
+        rows = save["contract_overrides"]["fa_0"]["seasons"]
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(r["guaranteed_salary"] == r["salary"] for r in rows), rows)
+
+    def test_ai_promotion_leaves_the_next_season_unguaranteed_until_january(self):
+        # FRINGE-GUARANTEES: an AI team guarantees the rest of this season; next season is its choice at camp.
+        league, save = world(today="2027-11-01", phase="regular_season", count=14)
+        save["meta"]["season"] = SEASON
+        tw.sign(save, player(league, "fa_0"), "t", when="2027-10-01")
+        tw.convert(league, save, "fa_0", when="2027-11-01", by="ai")
+        this_year, next_year = save["contract_overrides"]["fa_0"]["seasons"]
+        self.assertEqual(this_year["guaranteed_salary"], this_year["salary"])
+        self.assertEqual((next_year["guaranteed_salary"], next_year["guarantee_date"]), (0, "2029-01-10"))
 
     def test_two_way_qualifying_offer(self):
         league, save = world(today="2028-06-17", phase="re_signing")

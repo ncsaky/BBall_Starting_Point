@@ -1400,14 +1400,22 @@ def rookie_contract_projection(selection: dict[str, Any], prospect: dict[str, An
     seasons = []
     for offset in range(years):
         salary = round(year_one * ((1 + float(rookie_config["annual_raise"])) ** offset))
-        seasons.append(
-            {
-                "season": season_label(draft_year + offset),
-                "salary": int(salary),
-                "guaranteed": round_no == 1 and offset <= 1,
-                "option_type": "team_option" if round_no == 1 and offset >= 2 else None,
-            }
-        )
+        option = "team_option" if round_no == 1 and offset >= 2 else None
+        # FRINGE-GUARANTEES: the terms the waiver cost and the contract screens read. First round: two guaranteed
+        # seasons, then team options. Second round: the first season guaranteed and the rest unguaranteed until
+        # January 10, so the team decides at camp. Real second-round deals (2025 and 2026 classes on standard
+        # contracts, October 2026 table): all 24 first seasons guaranteed, and 19 of 21 multi-year deals end in
+        # seasons that are the team's choice (unguaranteed seasons or a team option). Of 16 second-year
+        # second-rounders cut at camp in 2023-2026, one held a fully guaranteed deal (Micah Peavy).
+        guaranteed = offset <= 1 if round_no == 1 else offset == 0
+        row = {"season": season_label(draft_year + offset), "salary": int(salary), "guaranteed": guaranteed,
+               "option_type": option}
+        if option is None:
+            row["guaranteed_salary"] = int(salary) if guaranteed else 0
+            row["protection_basis"] = "rookie_terms"
+            if not guaranteed:
+                row["guarantee_date"] = f"{draft_year + offset + 1}-01-10"
+        seasons.append(row)
     cap_hold = int(round(seasons[0]["salary"] * float(rookie_config["cap_hold_multiplier"])))
     return RookieContractProjection(
         id=stable_id("rookie_contract", selection["id"]),

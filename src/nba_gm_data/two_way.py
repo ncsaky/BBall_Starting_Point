@@ -380,6 +380,17 @@ def convert(active: dict[str, Any], save: dict[str, Any], player_id: str, *, yea
     payment = quote["payment"]
     from .cap_ledger import commit, contract_seasons, contract_terms
     seasons = contract_seasons(payment, status="two_way_conversion")
+    if by == "ai":
+        # FRINGE-GUARANTEES: an AI team guarantees the rest of this season only; a later season is unguaranteed until
+        # January 10, so it decides at next camp. Of 71 two-ways promoted in season in 2023-2026 who reached the next
+        # camp, 17 were cut there, none on a fully guaranteed deal (10 camp or unguaranteed deals, 7 of unknown type).
+        # Real promotion deals keep that choice with the team in other ways too: rest-of-season deals, a team option
+        # on the next season (4 of the 16 promoted in 2025-26 still under contract in October 2026), or unguaranteed
+        # later seasons (Jordan Miller, Kobe Sanders). The user's own promotions keep their terms.
+        from .contract_protection import january_guarantee_date
+        for row in seasons:
+            if row["season"] > season and not row.get("option_type"):
+                row.update(guaranteed_salary=0, guarantee_date=january_guarantee_date(row["season"]))
     save.setdefault("roster_overrides", {})[str(player_id)] = team_id
     save.setdefault("contract_overrides", {})[str(player_id)] = {
         "team_id": team_id, "seasons": seasons, "status": "two_way_conversion",
