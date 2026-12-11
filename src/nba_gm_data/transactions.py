@@ -5849,7 +5849,7 @@ def evaluate_trade_for_team(
     if outlook and (outlook['issue'] or (outlook['adjustment'] < 0 and net < threshold)):
         decision = 'reject_roster_plan'
     investment = (outlook or {}).get('pick_investment')
-    from .trade_roster import pick_investment_overspent
+    from .trade_roster import outlook_note, pick_investment_overspent
     if investment and (net < -investment['loss_limit'] * deal_scale
                        or pick_investment_overspent(investment)):
         accepted = False
@@ -5921,7 +5921,7 @@ def evaluate_trade_for_team(
             + (tax_note(canonical, perspective_team_id, incoming_assets, outgoing_assets, tax_term[0]) if tax_term[0] else '')
             + (absorb_note(canonical, perspective_team_id, incoming_assets, outgoing_assets, tax_term[1]) if tax_term[1] else '')
             + (f" Published wants: {len(wants['matches'])} matching asset(s), additional preference credit {wants['adjustment']:.2f}." if wants['matches'] else '')
-            + (f" Final roster: strength {outlook['strength_delta']:+.2f}; incremental waiver cost ${outlook['waiver_cost_millions']:.2f}M. {outlook['issue'] or ''}" if outlook else '')
+            + (outlook_note(outlook) if outlook else '')
             + (f" Fit with the current core: the projected rotation gets worse, so {outlook['system_fit_discount']:.1f} of the general fit credit is taken back." if outlook and outlook.get('system_fit_discount') else '')
             + (f" Draft investment: {investment['net_draft_value_spent']:.2f} net value spent; marginal-acquisition capital limit {investment['capital_limit']:.2f}; justified value-loss limit {investment['loss_limit']:.2f}." if investment else '')
             + (f" The limit includes {investment['personality_allowance']:.1f} from {investment['personality_reason']}." if investment and investment.get('personality_reason') else '')

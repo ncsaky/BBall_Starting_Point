@@ -258,11 +258,12 @@ ROSTER_CUT_CAP_SHARE = 0.03
 ROSTER_CUT_ROTATION = 10   # a ten-man rotation, as camp.RULES["rotation_line_players"] (30 teams x 10)
 
 
-def roster_cut_ceiling_millions(save):
-    """The most guaranteed money (millions, all seasons left) an AI team will waive to open a roster place."""
+def roster_cut_ceiling_millions(save, share=ROSTER_CUT_CAP_SHARE):
+    """The most guaranteed money (millions, all seasons left) an AI team will waive to open a roster place: ``share``
+    of the cap (the camp rule by default; trade_roster.TRADE_CUT_CAP_SHARE for a trade during the season)."""
     from .cap_rules import cap_lines_for_season
     from .save import save_active_contract_season
-    return cap_lines_for_season(save_active_contract_season(save))['salary_cap']/1_000_000*ROSTER_CUT_CAP_SHARE
+    return cap_lines_for_season(save_active_contract_season(save))['salary_cap']/1_000_000*share
 
 
 def young_first_rounder(player, season_start):

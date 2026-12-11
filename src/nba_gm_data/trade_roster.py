@@ -61,8 +61,16 @@ def roster_projection(canonical, team_id, outgoing_ids=(), incoming_ids=()):
         targets, _ = ai_role_targets(trial, roster, {})
         for p in roster:
             p['minutes_projection'] = targets.get(p['id'], 0)
-        ordered = sorted(roster, key=lambda p: (-ai_roster_retention_score(trial, saved, p), p['id']))
-        cuts, kept = ordered[ROSTER_SEASON_MAXIMUM:], ordered[:ROSTER_SEASON_MAXIMUM]
+        score = {p['id']: ai_roster_retention_score(trial, saved, p) for p in roster}
+        ordered = sorted(roster, key=lambda p: (-score[p['id']], p['id']))
+        # TRADE-ROSTER-PLACES: the players the league's roster pass will really waive (contract_protection.
+        # roster_cut_order: the end of the bench on a small contract first), not simply the lowest scores, so a trade
+        # is priced against the cut that follows it.
+        from .contract_protection import roster_cut_order
+        cut_ids = {p['id'] for p in roster_cut_order(canonical, saved, team_id, roster, lambda p: score[p['id']])
+                   [:len(roster) - ROSTER_SEASON_MAXIMUM]}
+        cuts = [p for p in ordered if p['id'] in cut_ids]
+        kept = [p for p in ordered if p['id'] not in cut_ids]
     trial['players'] = kept
     trial['_players_by_id'] = {p['id']: p for p in kept}
     rotation = tx.strategic_rotation_view(trial, team_id)
@@ -328,9 +336,26 @@ def role_opportunity_outlook(canonical, team_id, incoming_ids, outgoing_ids, bef
     return {'adjustment': round(max(-5., adjustment), 4), 'conflicts': conflicts}
 
 
+# TRADE-ROSTER-PLACES. A trade during the season that takes an AI team past 15 makes it waive someone that day. Real
+# deadline waivers, measured as the game measures a cut (money still owed: the rest of the season's pay plus later
+# guaranteed years), against the 2025-26 cap of $154.6M (data/research/contracts_public_players_2026.json; waiver
+# dates from Hoops Rumors' 2025 and 2026 deadline recaps): Pat Connaughton (Charlotte, Feb 4 2026: $4.1M of $10.7M
+# plus a guaranteed $3.8M for 2026-27) about $7.95M, 5.1%; Mike Conley (Feb 5) $4.1M, 2.6%; Lonzo Ball $3.8M, 2.5%;
+# Malaki Branham $1.8M, 1.1%. So a trade may force a cut owed up to 5% of the cap in season. A summer trade's cut is
+# made at camp, where the camp rule (contract_protection.ROSTER_CUT_CAP_SHARE, 3%) applies.
+TRADE_CUT_CAP_SHARE = 0.05
+# Below that ceiling the cut is weighed. A player's price already takes his pay off his value, 0.42 points per $1M of
+# salary (the contract_surplus weight in transactions.default_transaction_model_config). Waiving him loses that price
+# while the team keeps paying him, so his money still owed is charged at the same rate: the team counts his whole worth
+# to it, not just his price. A player who arrives in the trade and is waived is not charged again: his pay is already
+# the trade's own salary cost (trade_tax.absorb_cost and the luxury-tax term).
+WAIVED_PAY_POINTS_PER_MILLION = 0.42
+
+
 def trade_roster_outlook(canonical, team_id, incoming, outgoing):
     from . import transactions as tx
-    from .contract_protection import waiver_projection
+    from .contract_protection import ROSTER_CUT_CAP_SHARE, roster_cut_ceiling_millions, waiver_projection
+    from .two_way import in_season_limits
     incoming_ids = {a['id'] for a in incoming if a.get('kind') == 'player'}
     outgoing_ids = {a['id'] for a in outgoing if a.get('kind') == 'player'}
     roster = [p for p in canonical.get('players', []) if p.get('team_id') == team_id and not p.get('_inactive_player')]
@@ -350,6 +375,7 @@ def trade_roster_outlook(canonical, team_id, incoming, outgoing):
         lost_credit += max(0., tx.package_value_for_team(canonical, lost_owned, team_id))
     saved = planning_save(canonical)
     debts = [waiver_projection(canonical, saved, p, team_id) for p in incremental_cuts]
+    share = TRADE_CUT_CAP_SHARE if debts and in_season_limits(saved) else ROSTER_CUT_CAP_SHARE
     cost = sum(d['remaining_cost_millions'] for d in debts)
     state = next((s for s in canonical.get('team_strategic_states', []) if s.get('team_id') == team_id), {})
     phase = state.get('window_phase')
@@ -365,7 +391,9 @@ def trade_roster_outlook(canonical, team_id, incoming, outgoing):
         missed = max(hurt_in.values())
         delta = (1 - missed) * delta + missed * min(delta, healthy_after['strength']-before['strength'])
         after = {**after, 'strength': before['strength'] + delta}
-    adjustment = delta*(4 if competitive else 1) - lost_credit - cost*(.16 if competitive else .28)
+    money_charge = sum(d['remaining_cost_millions'] for d in debts if d.get('player_id') not in incoming_ids) \
+        * WAIVED_PAY_POINTS_PER_MILLION
+    adjustment = delta*(4 if competitive else 1) - lost_credit - money_charge
     system_fit = system_fit_discount(canonical, team_id, incoming, delta, state)
     adjustment -= system_fit
     role_opportunity = role_opportunity_outlook(canonical, team_id, incoming_ids, outgoing_ids, before, after)
@@ -395,6 +423,10 @@ def trade_roster_outlook(canonical, team_id, incoming, outgoing):
         issue = 'Trade materially weakens the competing rotation without an injury, core-review or costly-contract exit.'
     elif any(d['unquantified'] for d in debts):
         issue = 'Required final-roster cuts have unresolved salary obligations.'
+    elif debts and max(d['remaining_cost_millions'] for d in debts) > roster_cut_ceiling_millions(saved, share):
+        # TRADE-ROSTER-PLACES: the forced cut is the end of the bench; when even that player is owed more than real
+        # teams have waived after a trade (or, in summer, at camp), the team doesn't make the trade.
+        issue = f'Making room would mean waiving a player still owed more than {share:.0%} of the cap.'
     investment = pick_investment_outlook(canonical, team_id, incoming, outgoing, before, after, cost)
     if investment and not investment.get('first_round_purpose', True):
         issue = issue or ('A first-round pick buys a rotation player or real young upside, not depth '
@@ -405,9 +437,21 @@ def trade_roster_outlook(canonical, team_id, incoming, outgoing):
             'strength_delta': round(delta, 4), 'adjustment': round(adjustment, 4), 'issue': issue,
             'cuts': deepcopy(debts), 'discarded_incoming_ids': sorted(discarded),
             'lost_asset_credit': round(lost_credit, 4), 'waiver_cost_millions': round(cost, 4),
+            'waiver_money_charge': round(money_charge, 4),
             'before_rotation': before['rotation'], 'after_rotation': after['rotation'],
             'role_opportunity': role_opportunity,
             'pick_investment': investment, 'system_fit_discount': round(system_fit, 4)}
+
+
+def outlook_note(outlook):
+    """The final-roster part of a trade evaluation's notes: the strength change and, when the trade takes the team past
+    15, whom it would waive, the value it loses with them and the charge for the money they are still owed."""
+    cuts = outlook.get('cuts') or []
+    waived = (f" (waives {', '.join(str(c.get('player_name') or c.get('player_id')) for c in cuts)}: value lost "
+              f"{outlook['lost_asset_credit']:.1f}, money still owed {outlook.get('waiver_money_charge', 0):.1f})"
+              if cuts else '')
+    return (f" Final roster: strength {outlook['strength_delta']:+.2f}; incremental waiver cost "
+            f"${outlook['waiver_cost_millions']:.2f}M{waived}. {outlook['issue'] or ''}")
 
 
 SYSTEM_FIT_FULL_DELTA = 0.5  # a projected rotation loss this large removes the whole generic fit credit
