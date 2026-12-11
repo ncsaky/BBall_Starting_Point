@@ -28,6 +28,7 @@ html[data-layout="pages"] .progress-year b {
 }
 html[data-layout="pages"] .progress-year .progress-deadline { position: absolute; top: -3px; width: 10px; height: 12px; transform: translateX(-50%); cursor: help; z-index: 2; }
 html[data-layout="pages"] .progress-year .progress-deadline::before { content: ""; display: block; width: 3px; height: 12px; margin: auto; border-radius: 2px; background: var(--gm-warn); box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+html[data-layout="pages"] .progress-year .progress-deadline.is-window::before { background: var(--gm-accent); }
 html[data-layout="pages"] .progress-year .progress-deadline::after { content: attr(data-tip); display: none; position: absolute; top: 15px; left: 50%; transform: translateX(-50%); padding: 5px 8px; border: 1px solid var(--gm-line-row); border-radius: 5px; background: #172432; color: #fff; white-space: nowrap; font: var(--gm-weight-semibold) var(--gm-size-small)/1.3 var(--gm-font); }
 /* Keep tooltips at the edges of the year strip inside the page. */
 html[data-layout="pages"] .progress-year li:nth-child(-n+2) .progress-deadline::after { left: 0; transform: none; }

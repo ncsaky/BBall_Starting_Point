@@ -37,6 +37,17 @@
     return true;
   }
 
+  // A list or the depth chart that takes the wheel on a click brings its whole screen into view (UI notes Dec 11: "snap
+  // it horizontally onto the page so we don't end up ... needing to press escape just to scroll a small amount"). The
+  // strip itself still never snaps while you scroll it; only this click lines a screen up.
+  function snapTo(el) {
+    const box = holderOf();
+    const screen = el?.closest?.("[data-home-screen]");
+    if (!box || !screen || !box.contains(screen)) return false;
+    if (Math.abs(screen.getBoundingClientRect().left - box.getBoundingClientRect().left) < 2) return false;
+    return jump(screen.dataset.homeScreen);
+  }
+
   // The screen most in view: the last one whose left edge is past the two-fifths line; the last when scrolled to the end.
   function chosenIndex(box, columns) {
     const line = box.getBoundingClientRect().left + box.clientWidth * .4;
@@ -144,6 +155,55 @@
     return `<span class="draft-asset-glyph desk-pick-glyph${shown.length > 1 ? " is-pair" : ""}"><span class="draft-asset-logos">${shown.map((team, index) => pickLogoMarkup(team, shown.length - index)).join("")}</span></span>`;
   }
 
+  // ---- "Show for each player" tick boxes (UI notes Dec 11: "these player tables should have the checkboxes we have in
+  // the rest of our game"). The same boxes and lines as the offers, the free-agent market and the offseason checklist
+  // (OFFER_VIEWS and offerReadoutLines, app-trade-tiles.js): a line under each player for each box ticked, any number at
+  // once, none by default so the lists stay compact. The table already has an OVR column, so Ratings is OFF and DEF and
+  // Outlook has no "Now" (no figure twice).
+  const blockViewList = () => (typeof OFFER_VIEWS !== "undefined" ? OFFER_VIEWS : []);
+  const blockShownViews = () => blockViewList().map(([id]) => id).filter((id) => (state.blockViews || []).includes(id));
+  const blockViewsBar = () => {
+    const shown = blockShownViews();
+    return `<div class="desk-views"><span>Show</span><div class="tr-filter" role="group" aria-label="What to show for each player">${blockViewList().map(([id, label]) => `<button type="button" data-desk-show="${id}" aria-pressed="${shown.includes(id)}" class="${shown.includes(id) ? "active" : ""}">${label}</button>`).join("")}</div></div>`;
+  };
+  const blockAssets = new Map();
+  function blockReadoutLines(asset) {
+    if (typeof offerReadoutLines !== "function") return "";
+    const saved = state.offerViews;
+    state.offerViews = blockShownViews();
+    try { return offerReadoutLines(asset, {overall: true}); } finally { state.offerViews = saved; }
+  }
+  // Other teams' rows carry OFF and DEF on the row itself; the lines read them from `ratings` as your own rows do.
+  function blockReadout(row) {
+    const asset = {...row, id: row.id || row.player_id, ratings: row.ratings || {overall: row.overall, offense: row.offense, defense: row.defense}};
+    blockAssets.set(String(asset.id), asset);
+    return `<div class="desk-readout" role="row"><span class="ck-readout desk-ro" data-desk-asset="${attr(asset.id)}">${blockReadoutLines(asset)}</span></div>`;
+  }
+  // Projected ratings arrive a moment after they are first asked for (offerOutlookCell): draw them in when they do.
+  function settleBlockOutlook(tries = 8) {
+    const waiting = () => [...(toolRoot()?.querySelectorAll('.desk-ro [data-offer-show="outlook"] .tr-ro-body') || [])].filter((body) => /…/.test(body.textContent));
+    if (!waiting().length || tries <= 0) return;
+    setTimeout(() => {
+      waiting().forEach((body) => { body.innerHTML = offerOutlookCell(body.closest(".desk-ro").dataset.deskAsset, {now: false}); });
+      settleBlockOutlook(tries - 1);
+    }, 700);
+  }
+  function chooseBlockView(view) {
+    if (!blockViewList().some(([id]) => id === view)) return;
+    const shown = blockShownViews();
+    state.blockViews = shown.includes(view) ? shown.filter((id) => id !== view) : [...shown, view];
+    toolRoot()?.querySelectorAll("[data-desk-show]").forEach((button) => {
+      const on = state.blockViews.includes(button.dataset.deskShow);
+      button.setAttribute("aria-pressed", String(on));
+      button.classList.toggle("active", on);
+    });
+    toolRoot()?.querySelectorAll(".desk-ro[data-desk-asset]").forEach((box) => {
+      const asset = blockAssets.get(box.dataset.deskAsset);
+      if (asset) box.innerHTML = blockReadoutLines(asset);
+    });
+    settleBlockOutlook();
+  }
+
   // ---- Another tab: any other team's block (user, 2026-12-11). Arrows and a drop-down step through the teams; the
   // first stop is the league's best players on the block. The pop-up keeps its size: this is the same fixed-height desk.
   const blockViewTabs = (view) => `<div class="rb-pill" role="group" aria-label="Whose block">${[["mine", "Your block"], ["others", "Other teams"]].map(([id, text]) => `<button type="button" data-desk-view="${id}" aria-pressed="${id === view}">${text}</button>`).join("")}</div>`;
@@ -162,9 +222,9 @@
         <span class="desk-rating">${compactRatingBar(row.overall)}</span>
         <span class="desk-value">${blockValueBar(row.trade_value)}</span>
         <span class="desk-listed"><button type="button" class="desk-find" data-block-find-trade="${attr(row.player_id)}" data-block-kind="player" data-block-team="${attr(row.team_abbrev)}" title="Find trades for ${attr(row.name)}">Find</button></span>
-      </div>`).join("");
+      </div>${blockReadout(row)}`).join("");
     return `<section class="desk desk-tool desk-assets is-others" data-desk-assets>
-      <header class="desk-tool-head">${blockViewTabs("others")}
+      <header class="desk-tool-head">${blockViewTabs("others")}${blockViewsBar()}
         <span class="desk-team-step"><button type="button" data-desk-team-step="-1" aria-label="Previous team">‹</button><select data-desk-team-pick aria-label="Team">${options}</select><button type="button" data-desk-team-step="1" aria-label="Next team">›</button></span>
         <span class="desk-count"><b>${rows.length}</b> on ${team ? `<span class="team-link"${typeof teamPageAttr === "function" ? teamPageAttr(team) : ""}>${esc(team)}</span>'s` : "the league's"} block</span></header>
       <div class="desk-table is-players">
@@ -192,7 +252,7 @@
         <span class="desk-rating">${compactRatingBar(row.ratings?.overall)}</span>
         <span class="desk-value">${blockValueBar(row.trade_value)}</span>
         ${toggle(row.id, "player", listed.has(row.id), full, editable, row.name)}
-      </div>`).join("");
+      </div>${blockReadout(row)}`).join("");
     const picks = data.picks || [];
     const pickRows = picks.map((pick) => {
       const label = pick.label || `${pick.season} R${pick.round} ${pick.original_team_abbrev || ""}`;
@@ -205,7 +265,7 @@
     }).join("");
     if (state.homeBlockView === "others") return othersBlockMarkup(data);
     return `<section class="desk desk-tool desk-assets" data-desk-assets>
-      <header class="desk-tool-head">${blockViewTabs("mine")}<span class="desk-count"><b>${listed.size}</b> of ${BLOCK_ROOM} on your block</span>
+      <header class="desk-tool-head">${blockViewTabs("mine")}<span class="desk-count"><b>${listed.size}</b> of ${BLOCK_ROOM} on your block</span>${blockViewsBar()}
         ${editable ? `<button type="button" class="desk-button is-star" data-home-recommend="block">Recommended</button>` : ""}</header>
       <div class="desk-table is-players">
         <div class="desk-cols" role="row"><span></span>${head("name", "Player")}${head("position", "Pos")}${head("age", "Age")}${head("overall", "OVR")}${head("value", "Value")}<span>Block</span></div>
@@ -246,6 +306,7 @@
     if (kind === "block" && typeof wireLeagueBlockControls === "function") wireLeagueBlockControls(root);
     if (kind === "wants" && typeof wireTeamWants === "function") wireTeamWants(root, payload() || state.data?.tradeUser || null);
     restoreTops();
+    if (kind === "block") settleBlockOutlook();
   }
   function drawTool(kind, fly = "") {
     watchPopUps();
@@ -576,6 +637,8 @@
     }
     // Looking for trades for an asset leaves the tool for the trade room: closing that does not lead back here.
     if (target.closest(".desk-tool [data-block-find-trade]")) state.homeTool = null;
+    const show = target.closest("[data-desk-show]");
+    if (show) { chooseBlockView(show.dataset.deskShow); return; }
     const view = target.closest("[data-desk-view]");
     if (view) { state.homeBlockView = view.dataset.deskView; refreshAssets(); return; }
     const step = target.closest("[data-desk-team-step]");
@@ -610,5 +673,5 @@
     refreshAssets();
   });
 
-  globalThis.HomeDesk = Object.freeze({jump, step, sync, mark, openTool, assetsMarkup, wantsMarkup, refreshAssets, openRecommended, blockBody, wantsBody, awardsMarkup, awardLinesMarkup, refreshAwards, SCREENS, TOOLS});
+  globalThis.HomeDesk = Object.freeze({jump, snapTo, step, sync, mark, openTool, assetsMarkup, wantsMarkup, refreshAssets, openRecommended, blockBody, wantsBody, awardsMarkup, awardLinesMarkup, refreshAwards, SCREENS, TOOLS});
 })();

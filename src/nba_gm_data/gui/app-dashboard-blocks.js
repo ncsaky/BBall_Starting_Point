@@ -314,6 +314,40 @@ function rebalanceInjuredRotationDraft(rows) {
   }
 }
 
+// Players whose slider you moved yourself since the minutes were last set. Kept with the draft itself, so every place
+// that starts a fresh draft starts a fresh list too.
+function rotationEditedIds() {
+  if (state.rotationEdited?.draft !== state.rotationDraft) state.rotationEdited = {draft: state.rotationDraft, ids: new Set()};
+  return state.rotationEdited.ids;
+}
+
+// A slider pushed past what is left takes the extra from your other players, in proportion to their minutes, instead
+// of stopping short (UI notes Dec 11: a player at 0 could not be given any minutes once the others held all 240). The
+// coach's own fill-ins give theirs first (autofillRotationDraft). The others are measured from where they were when the
+// drag began, so dragging back down gives back what was taken.
+function makeRoomForMinutes(playerId, value, start, rows) {
+  const id = String(playerId);
+  const available = new Set(rows.filter((row) => row?.id && !row.__summaryEmpty && !isPlayerInjured(row.health)).map((row) => String(row.id)));
+  const others = [...start.locked].map(String).filter((other) => other !== id && available.has(other));
+  for (const other of others) {
+    state.rotationDraft[other] = Math.round(Number(start.draft[other] || 0));
+    state.rotationLockedPlayerIds.add(other);
+  }
+  const total = others.reduce((sum, other) => sum + state.rotationDraft[other], 0);
+  const over = Math.round(total + Number(value) - 240);
+  if (over <= 0 || total <= 0) return;
+  const shares = others.map((other) => {
+    const now = state.rotationDraft[other], exact = (over * now) / total;
+    return {other, now, cut: Math.min(now, Math.floor(exact)), rest: exact - Math.floor(exact)};
+  });
+  let left = over - shares.reduce((sum, share) => sum + share.cut, 0);
+  for (const share of [...shares].sort((a, b) => b.rest - a.rest || b.now - a.now)) {
+    if (left <= 0) break;
+    if (share.cut < share.now) { share.cut += 1; left -= 1; }
+  }
+  for (const share of shares) state.rotationDraft[share.other] = share.now - share.cut;
+}
+
 function autofillRotationDraft(rows) {
   const roster = rows.filter((row) => row?.id && !row.__summaryEmpty);
   const rosterIds = new Set(roster.map((row) => row.id));
@@ -1840,23 +1874,29 @@ function wireRotationMinuteInputs(root = els.content) {
       delete table.dataset.houseDragging;
       reorderMinutesTable(table);
     };
-    input.addEventListener("pointerdown", () => { if (table && !input.disabled) table.dataset.houseDragging = "true"; });
+    input.addEventListener("pointerdown", () => {
+      input._minuteStart = null;
+      if (table && !input.disabled) table.dataset.houseDragging = "true";
+    });
     input.addEventListener("pointerup", endDrag);
     input.addEventListener("pointercancel", endDrag);
     input.addEventListener("input", () => {
       const playerId = input.dataset.minutePlayer;
-      const otherLockedTotal = [...state.rotationLockedPlayerIds]
-        .filter((id) => id !== playerId)
-        .reduce((sum, id) => sum + Number(state.rotationDraft[id] || 0), 0);
-      const value = Math.min(Number(input.value), Math.max(0, 240 - otherLockedTotal));
+      const rows = rosterRows(state.data.dashboard || {});
+      // The minutes when this drag began (a key press is a drag of its own): the others are measured from there.
+      const start = input._minuteStart || (input._minuteStart = {draft: {...state.rotationDraft}, locked: new Set(state.rotationLockedPlayerIds)});
+      const value = clampNumber(Math.round(Number(input.value)), 0, 48);
+      makeRoomForMinutes(playerId, value, start, rows);
       state.rotationDraft[playerId] = value;
       state.rotationLockedPlayerIds.add(playerId);
-      autofillRotationDraft(rosterRows(state.data.dashboard || {}));
+      rotationEditedIds().add(String(playerId));
+      autofillRotationDraft(rows);
       // Home's depth chart moves only its own sliders while you drag: also rewriting the hidden full table restyled the
       // whole page at every step, about 45 ms (UI notes Dec 7). The others catch up when the slider is let go.
       syncRotationInputs(input.closest(".season-depth-panel, [data-depth-mini]") || root);
     });
     input.addEventListener("change", async () => {
+      input._minuteStart = null;
       endDrag();
       // Home's depth chart waits for "Set minutes" (home-depth.js).
       if (input.closest(".season-depth-panel, [data-depth-mini]") && globalThis.HomeDepth?.touched) { globalThis.HomeDepth.touched(); return; }

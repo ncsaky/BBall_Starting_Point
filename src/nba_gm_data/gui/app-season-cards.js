@@ -1492,12 +1492,18 @@ function homeProspectsPanel(rows) {
       const ink = known ? ` style="color:${ratingInkColor(Math.max(0, Math.min(100, (number - 60) / 38 * 100)))}"` : "";
       return `<span${sort.key === key ? ' class="is-sorted"' : ""}><small>${label}</small><b${ink}>${known ? number.toFixed(1) : "—"}</b></span>`;
     }).join("");
+    // How much of him your scouts have seen (UI notes Dec 11: "something here for what percentage scouted the player
+    // is"), at the end of the rank line it qualifies (the four numbers below fill their line). The same figure as the
+    // draft board's Scouted column.
+    const scoutedValue = row.scoutedPct ?? (row.confidence == null || row.confidence === "" ? null : Number(row.confidence) * 100);
+    const scouted = scoutedValue == null || scoutedValue === "" || !Number.isFinite(Number(scoutedValue)) ? null : clampNumber(Number(scoutedValue), 0, 100);
+    const scoutedPair = `<span class="hpros-scouted" title="${escapeAttr(scouted == null ? "Not scouted yet" : `Your scouts have seen ${scouted.toFixed(0)}% of what they need to know about him`)}"><small>Scouted</small><b>${scouted == null ? "—" : `${scouted.toFixed(0)}%`}</b></span>`;
     const face = String(row?.prospect?.headshot_url || row?.headshot_url || "").trim();
     const where = [row.position, row.age === "" || row.age == null ? "" : row.age, row.sourceTeam].filter(Boolean).join(" · ");
     return `<li><button type="button" class="hstaff-cell hpros-cell" data-draft-prospect-card="${escapeAttr(row.id)}" aria-label="Open scouting report for ${escapeAttr(row.name || "prospect")}">
       <span class="hstaff-photo"><span class="hstaff-face">${face ? `<img src="${escapeAttr(face)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` : ""}</span></span>
       <span class="hstaff-who"><b class="hstaff-name">${escapeHtml(row.name || "Unknown")}</b><small class="hstaff-job">${escapeHtml(where)}</small>${globalThis.ProspectComps?.cellLine?.(row) || ""}</span>
-      <span class="hstaff-grade"><em class="${sort.key === "yours" ? "is-ours" : ""}">${shown == null ? "—" : `#${shown}`}</em>${range}</span>
+      <span class="hstaff-grade"><em class="${sort.key === "yours" ? "is-ours" : ""}">${shown == null ? "—" : `#${shown}`}</em>${range}${scoutedPair}</span>
       <span class="hpros-stats">${stats}</span></button></li>`;
   }).join("");
   // The symbols key, one line like the staff key's, so the two columns end at the same height and their cells line up

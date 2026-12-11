@@ -241,3 +241,50 @@ test('stopping the sim from a talk notice opens that talk once the sim ends', as
   assert.equal(calls.opened, 1);
   assert.deepEqual(calls.toasts, []);
 });
+
+// UI notes Dec 11: "Stop making these need to be X'd out. Let them just show up temporarily and close on their own."
+function clockWatch() {
+  let now = 0, tick = null;
+  const shown = {visible: true};
+  const root = {innerHTML: '', hidden: false, listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; }, setAttribute() {},
+    getClientRects: () => (shown.visible ? [{}] : []), querySelector: () => ({classList: {add() {}, remove() {}}})};
+  const nodes = {};
+  const state = {currentSave: 'save', simulationRunning: true, teams: [{id: 'team_bos', abbrev: 'BOS'}], home: {game_settings: {}}, data: {}};
+  const context = vm.createContext({state, document: {getElementById: () => nodes.root || null, createElement: () => root, body: {append: (n) => { nodes.root = n; }}},
+    window: {}, escapeHtml: String, escapeAttr: String, teamLabel: String, teamLogoSrc: () => '', requestSimulationStop() {},
+    Date: {now: () => now}, setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => { tick = null; }});
+  vm.runInContext(read('app-sim-watch.js'), context);
+  const pass = (ms) => { for (let t = 0; t < ms; t += 200) { now += 200; tick?.(); } };
+  return {context, root, state, shown, pass};
+}
+
+test('an offer notice has no close button and leaves by itself after its time on screen', () => {
+  const {context, root, pass} = clockWatch();
+  context.showSimOfferNotices([{id: 'o1', team_id: 'team_bos', gets: [], gives: []}]);
+  assert.doesNotMatch(root.innerHTML, /sim-notice-close|×/);
+  assert.match(root.innerHTML, /class="sim-notice is-offer is-new"/);
+  pass(8000);
+  assert.match(root.innerHTML, /sent an offer/, 'still up after eight seconds');
+  pass(2000);
+  assert.equal(root.innerHTML, '', 'gone after its time and the fade');
+  assert.equal(root.hidden, true);
+});
+
+test('a notice waits while it is hidden or the mouse is on it, and the one you chose to look at stays', () => {
+  const {context, root, shown, pass} = clockWatch();
+  context.showSimOfferNotices([{id: 'o1', team_id: 'team_bos', gets: [], gives: []}, {id: 'o2', team_id: 'team_bos', gets: [], gives: []}]);
+  shown.visible = false;   // a pop-up is up
+  pass(20000);
+  assert.equal(root.innerHTML.split('sent an offer').length - 1, 2);
+  shown.visible = true;
+  root.listeners.pointerenter();
+  pass(20000);
+  assert.equal(root.innerHTML.split('sent an offer').length - 1, 2, 'held while the mouse is on them');
+  root.listeners.pointerleave();
+  context.onSimNoticeClick({target: {closest: (s) => (s === '[data-sim-offer-look]' ? {dataset: {index: '1'}} : null)}});
+  pass(12000);
+  assert.equal(root.innerHTML.split('sent an offer').length - 1, 1, 'the other one left');
+  assert.match(root.innerHTML, /Stopping/);
+  assert.doesNotMatch(root.innerHTML, /is-new/, 'redrawing does not slide it in again');
+});
+

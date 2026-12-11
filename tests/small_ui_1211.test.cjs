@@ -32,9 +32,11 @@ test('the finder wants strip is one line per want with a chip per condition', ()
   assert.match(read('popups.css'), /table\.trade-ledger thead th \{ background: rgb\(11, 22, 39\) !important; \}/, 'the sticky header is solid');
 });
 
-test('the sim notice cross is drawn, not typed', () => {
+test('sim notices have no close button: they close on their own (UI notes Dec 11)', () => {
   const css = read('sim-recap.css');
-  assert.match(css, /sim-notice-close::before, [^{]*sim-notice-close::after \{ content: ""; position: absolute; left: 50%; top: 50%;/);
+  assert.doesNotMatch(css, /sim-notice-close/);
+  assert.doesNotMatch(read('app-sim-watch.js'), /data-sim-notice-close/);
+  assert.match(css, /\.sim-notice\.is-leaving \{ opacity: 0;/);
 });
 
 test('the other-teams tab steps through teams with arrows and a drop-down', () => {

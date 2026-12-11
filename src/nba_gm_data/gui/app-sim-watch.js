@@ -5,6 +5,72 @@
 const SIM_NOTICE_LIMIT = 3;
 const simNotices = {offers: [], injuries: [], save: "", lookAfter: false, lookId: ""};
 
+// Notices close on their own (UI notes Dec 11: "Stop making these need to be X'd out. Let them just show up temporarily
+// and close on their own"). Each counts its time on screen: not while a pop-up or the recap hides it, and not while the
+// mouse rests on one (one already fading comes back). Then it fades out; the inbox keeps every offer. The one you asked
+// to look at stays until the sim stops and opens it.
+const SIM_NOTICE_LIFE = 9000;
+const SIM_NOTICE_FADE = 700;
+const simNoticeAges = new WeakMap();
+const simNoticeKeys = new WeakMap();
+const simNoticeDrawn = new WeakSet();
+const simNoticeClock = {timer: 0, last: 0, held: false, next: 1};
+
+function simNoticeKey(notice) {
+  if (!simNoticeKeys.has(notice)) simNoticeKeys.set(notice, simNoticeClock.next++);
+  return simNoticeKeys.get(notice);
+}
+
+// The classes a notice is drawn with: "is-new" slides it in once (redrawing the list for another notice doesn't replay
+// it), "is-leaving" fades it out.
+function simNoticeClasses(notice) {
+  const fresh = !simNoticeDrawn.has(notice);
+  simNoticeDrawn.add(notice);
+  return `${fresh ? " is-new" : ""}${(simNoticeAges.get(notice) || 0) >= SIM_NOTICE_LIFE ? " is-leaving" : ""}`;
+}
+
+const simShownNotices = () => [...simNotices.injuries, ...simNotices.offers.slice(0, SIM_NOTICE_LIMIT)];
+const simNoticeStays = (notice) => simNotices.lookAfter && String(notice.id ?? "") === String(simNotices.lookId);
+
+function startSimNoticeClock() {
+  if (simNoticeClock.timer || typeof setInterval !== "function") return;
+  simNoticeClock.last = Date.now();
+  simNoticeClock.timer = setInterval(ageSimNotices, 200);
+}
+
+function ageSimNotices() {
+  const now = Date.now(), step = Math.min(1000, now - simNoticeClock.last);
+  simNoticeClock.last = now;
+  const shown = simShownNotices();
+  if (!shown.length) { clearInterval(simNoticeClock.timer); simNoticeClock.timer = 0; return; }
+  const root = document.getElementById("simNotices");
+  if (!root || root.hidden || !root.getClientRects?.().length || simNoticeClock.held) return;
+  const gone = [];
+  for (const notice of shown) {
+    if (simNoticeStays(notice)) continue;
+    const age = (simNoticeAges.get(notice) || 0) + step;
+    simNoticeAges.set(notice, age);
+    if (age >= SIM_NOTICE_LIFE + SIM_NOTICE_FADE) gone.push(notice);
+    else if (age >= SIM_NOTICE_LIFE) root.querySelector(`[data-sim-notice-key="${simNoticeKey(notice)}"]`)?.classList.add("is-leaving");
+  }
+  if (!gone.length) return;
+  simNotices.offers = simNotices.offers.filter((notice) => !gone.includes(notice));
+  simNotices.injuries = simNotices.injuries.filter((notice) => !gone.includes(notice));
+  renderSimNotices();
+}
+
+// The mouse on a notice holds them all; one already fading comes back for a moment.
+function holdSimNotices(held) {
+  simNoticeClock.held = held;
+  if (!held) return;
+  const root = document.getElementById("simNotices");
+  for (const notice of simShownNotices()) {
+    if ((simNoticeAges.get(notice) || 0) < SIM_NOTICE_LIFE) continue;
+    simNoticeAges.set(notice, SIM_NOTICE_LIFE - 2000);
+    root?.querySelector(`[data-sim-notice-key="${simNoticeKey(notice)}"]`)?.classList.remove("is-leaving");
+  }
+}
+
 function simNoticeRoot() {
   let root = document.getElementById("simNotices");
   if (root) return root;
@@ -13,6 +79,10 @@ function simNoticeRoot() {
   root.className = "sim-notices";
   root.setAttribute("aria-live", "polite");
   root.addEventListener("click", onSimNoticeClick);
+  root.addEventListener("pointerenter", () => holdSimNotices(true));
+  root.addEventListener("pointerleave", () => holdSimNotices(false));
+  root.addEventListener("focusin", () => holdSimNotices(true));
+  root.addEventListener("focusout", () => holdSimNotices(false));
   document.body.append(root);
   return root;
 }
@@ -30,23 +100,21 @@ function simOfferNoticeMarkup(offer, index) {
   const abbrev = simNoticeTeam(offer.team_id);
   const logo = teamLogoSrc(abbrev);
   const label = !state.simulationRunning ? "View offer" : simNotices.lookAfter ? "Stopping…" : "Stop and look";
-  return `<article class="sim-notice is-offer">
+  return `<article class="sim-notice is-offer${simNoticeClasses(offer)}" data-sim-notice-key="${simNoticeKey(offer)}">
     ${logo ? `<img class="sim-notice-art is-logo" src="${escapeAttr(logo)}" alt="" />` : ""}
     <div class="sim-notice-body">${offer.talk ? `<h4>${escapeHtml(abbrev)} ${offer.talk === "buy" ? "asked about" : offer.talk === "shopping" ? "is taking offers on" : offer.talk === "callback" ? "called back about" : "would move"} ${escapeHtml(offer.player || "a player")}</h4>` : `<h4>${escapeHtml(abbrev)} sent an offer</h4>
       <dl><dt>You get</dt><dd>${escapeHtml(simNoticeNames(offer.gets))}</dd><dt>You give</dt><dd>${escapeHtml(simNoticeNames(offer.gives))}</dd></dl>`}
       <button type="button" class="sim-notice-action" data-sim-offer-look data-index="${index}"${simNotices.lookAfter && state.simulationRunning ? " disabled" : ""}>${label}</button></div>
-    <button type="button" class="sim-notice-close" data-sim-notice-close="offer" data-index="${index}" aria-label="Dismiss the ${escapeAttr(abbrev)} offer notice">×</button>
   </article>`;
 }
 
 function simInjuryNoticeMarkup(injury, index) {
   const games = Number(injury.games);
-  return `<article class="sim-notice is-injury">
+  return `<article class="sim-notice is-injury${simNoticeClasses(injury)}" data-sim-notice-key="${simNoticeKey(injury)}">
     ${injury.headshot_url ? `<span class="sim-notice-art"><img src="${escapeAttr(injury.headshot_url)}" alt="" referrerpolicy="no-referrer" /></span>` : ""}
     <div class="sim-notice-body"><h4>${escapeHtml(injury.name)} is hurt</h4>
       <p><b>${games} ${games === 1 ? "game" : "games"} out</b>${injury.diagnosis ? ` · ${escapeHtml(injury.diagnosis.replace(/^./, (c) => c.toUpperCase()))}` : ""}</p>
       <button type="button" class="sim-notice-action" data-sim-injury-minutes>Set minutes</button></div>
-    <button type="button" class="sim-notice-close" data-sim-notice-close="injury" data-index="${index}" aria-label="Dismiss ${escapeAttr(injury.name)}'s injury notice">×</button>
   </article>`;
 }
 
@@ -61,6 +129,7 @@ function renderSimNotices() {
     more > 0 ? `<p class="sim-notice-more">+${more} more in your inbox</p>` : "",
   ].join("");
   root.hidden = !root.innerHTML;
+  if (!root.hidden) startSimNoticeClock();
 }
 
 function clearSimNotices() {
@@ -70,7 +139,7 @@ function clearSimNotices() {
   renderSimNotices();
 }
 
-// New offers from a progress update. Each goes under the ones already up, so none moves while you reach for its ×.
+// New offers from a progress update. Each goes under the ones already up, so none moves while you reach for it.
 function showSimOfferNotices(offers) {
   if (simNotices.save !== state.currentSave) { clearSimNotices(); simNotices.save = state.currentSave; }
   simNotices.offers = [...simNotices.offers, ...offers];
@@ -155,7 +224,7 @@ async function openSimOffers(notice) {
   if (window.SeasonSlideshow?.isOpen()) window.SeasonSlideshow.close();
   closeAllModals();
   await openTradeOffersModal();
-  if (gone) return;
+  if (gone || !notice) return;
   const id = String(notice.id);
   const card = document.querySelector?.(`.trade-talk[data-talk-id="${globalThis.CSS?.escape ? CSS.escape(id) : id}"]`);
   card?.scrollIntoView?.({block: "nearest"});
@@ -163,12 +232,6 @@ async function openSimOffers(notice) {
 }
 
 function onSimNoticeClick(event) {
-  const close = event.target.closest("[data-sim-notice-close]");
-  if (close) {
-    const list = close.dataset.simNoticeClose === "offer" ? simNotices.offers : simNotices.injuries;
-    list.splice(Number(close.dataset.index), 1);
-    return renderSimNotices();
-  }
   const look = event.target.closest("[data-sim-offer-look]");
   if (look) {
     const notice = simNotices.offers[Number(look.dataset?.index) || 0];

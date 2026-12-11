@@ -584,10 +584,14 @@
     const rows = rosterNow();
     ensureRotationDraft(rows);
     if (!state.rotationLockedPlayerIds.delete(String(playerId))) return;
-    // Only your unsaved drag is being undone: everyone goes back to the saved minutes.
+    const edited = typeof rotationEditedIds === "function" ? rotationEditedIds() : new Set();
+    edited.delete(String(playerId));
+    // Only his unsaved drag is being undone (no other slider was moved by you): everyone goes back to the saved minutes,
+    // including what that drag took from the others. Any other change you made stays (UI notes Dec 11: the × used to
+    // throw those away as well, when the same players were marked as yours).
     const saved = rows.filter((row) => row.rotation_user_set && !out(row)).map((row) => String(row.id));
     const locks = state.rotationLockedPlayerIds;
-    if (saved.length === locks.size && saved.every((id) => locks.has(id))) { discard(); return; }
+    if (!edited.size && saved.length === locks.size && saved.every((id) => locks.has(id))) { discard(); return; }
     autofillRotationDraft(rows);
     const panel = document.querySelector(".season-depth-panel");
     if (panel) syncRotationInputs(panel);
@@ -756,9 +760,14 @@
       document.querySelectorAll(".depth").forEach((chart) => chart.toggleAttribute("data-scrolling", on));
     };
     window.addEventListener("pointerdown", (event) => {
-      // A pop-up or menu opened from the chart is not "elsewhere".
+      // A pop-up or menu opened from the chart is not "elsewhere", and neither is a player's page opened from it: its
+      // clicks and its Back button leave the chart still holding the wheel when you return (UI notes Dec 11).
       if (event.target.closest?.("#modalRoot, [role='menu'], .ask-confirm-root")) return;
-      hold(Boolean(event.target.closest?.(".season-depth-panel .depth")));
+      if (document.querySelector(".pages-shell.is-detail")) return;
+      const chart = event.target.closest?.(".season-depth-panel .depth");
+      // Taking the wheel brings the chart's whole screen into view (UI notes Dec 11: no half-scrolled strip).
+      if (chart && !held) globalThis.HomeDesk?.snapTo?.(chart);
+      hold(Boolean(chart));
     }, true);
     // The contract card closes with Escape or when the chart scrolls away from it.
     document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeDeal(); });

@@ -203,6 +203,11 @@
     const rest = others.filter((row) => !(pos && row.position === pos)).sort(near);
     return [...same, ...rest].slice(0, limit);
   }
+  // Pure: your own players, best first (UI notes Dec 11: "a category here of just your team's other players").
+  function teammates(base, list, team) {
+    const me = String(base?.id ?? "");
+    return team ? list.filter((row) => row.team === team && String(row.id) !== me).sort((a, b) => (num(b.ovr) ?? -1) - (num(a.ovr) ?? -1)) : [];
+  }
 
   let picker = null;
   let hits = [];
@@ -224,8 +229,13 @@
     const seen = new Set([String(baseId)]);
     const again = recent.filter((id) => !seen.has(id) && byId.has(id)).map((id) => byId.get(id));
     again.forEach((row) => seen.add(String(row.id)));
+    // Your players in two columns (the team is the heading, so each shows its position and overall only).
+    const team = typeof g().userTeam === "function" ? String(g().userTeam() || "") : "";
+    const ours = teammates(base, list.filter((row) => !seen.has(String(row.id))), team);
+    ours.forEach((row) => seen.add(String(row.id)));
     const close = suggestions(base, list.filter((row) => !seen.has(String(row.id))));
     holder.innerHTML = `${again.length ? `<h4>Compared before</h4><ul>${again.map((row) => rowButton(row)).join("")}</ul>` : ""}`
+      + `${ours.length ? `<h4>Your team</h4><ul class="pcv-team">${ours.map((row) => rowButton({...row, team: ""})).join("")}</ul>` : ""}`
       + `${close.length ? `<h4>${esc(base.position ? `Closest ${base.position}s by overall` : "Closest by overall")}</h4><ul>${close.map((row) => rowButton(row)).join("")}</ul>` : ""}`;
   }
   async function showHits(baseId) {
@@ -306,5 +316,5 @@
     });
   }
 
-  g().CardVersus = Object.freeze({apply, applyAll, choose, clear, current, openPicker, closePicker, suggestions, at, profileRows});
+  g().CardVersus = Object.freeze({apply, applyAll, choose, clear, current, openPicker, closePicker, suggestions, teammates, at, profileRows});
 })();

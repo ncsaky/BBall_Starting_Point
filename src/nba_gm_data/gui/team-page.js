@@ -37,29 +37,36 @@
     const name = payload?.team?.name || (typeof dashboardTeamName === "function" ? dashboardTeamName(abbrev) : abbrev);
     const logo = typeof teamLogoSrc === "function" ? teamLogoSrc(abbrev) : "";
     const record = row ? `<span class="tp-record"><b>${row.wins}–${row.losses}</b>${row.conference ? `<small>${ordinal(row.seed)} in the ${esc(row.conference)}</small>` : ""}</span>` : "";
-    const identity = globalThis.TeamIdentity?.headMarkup?.(payload) || "";
-    return `<header class="tp-head">${logo ? `<img class="tp-logo" src="${esc(logo)}" alt="">` : ""}<h2>${esc(name)}</h2>${record}${identity}
+    return `<header class="tp-head">${logo ? `<img class="tp-logo" src="${esc(logo)}" alt="">` : ""}<h2>${esc(name)}</h2>${record}
       <span class="tp-head-actions">${payload ? `<button type="button" class="desk-button" data-tp-picks>Draft picks</button>` : ""}
       <button type="button" class="desk-button" data-tp-close aria-label="Close ${esc(abbrev)} page" title="Close (Esc)">Close</button></span></header>`;
   }
 
-  // Home's "Your job" bar, for a team that is not yours: its general manager (Stage 2 saves) and its window.
+  // Under the name, three groups side by side, each its facts (a small label over a bold value) and at most one line
+  // under them (UI notes Dec 11: the header was "cluttered ... displayed kind of poorly and unorganized"): who runs the
+  // team (Home's "Your job" bar for a team that is not yours; the general manager on Stage 2 saves), where it is headed
+  // (its window and strength), and how it plays (its offense and defense phrases).
   function jobBar(payload) {
     const gm = payload.gm, win = payload.window || {};
-    const facts = [];
+    const office = [], direction = [];
     if (gm) {
       const career = gm.career || {};
       const rep = Math.max(0, Math.min(100, Number(gm.reputation) || 0));
-      facts.push(`<span><small>In the job</small><b>${Number(gm.seasons_in_job) || 0} season${Number(gm.seasons_in_job) === 1 ? "" : "s"}</b></span>`);
-      if (career.seasons) facts.push(`<span><small>Record there</small><b>${career.wins}–${career.losses}${career.titles ? ` · ${career.titles} title${career.titles === 1 ? "" : "s"}` : ""}</b></span>`);
-      facts.push(`<span class="tp-rep" title="${esc(gm.reputation_words || "")}"><small>Reputation</small><b>${rep.toFixed(0)}</b><i class="ex-meter-track"><i class="ex-meter-fill is-secure" style="width:${rep}%"></i></i></span>`);
-      if (gm.standing?.words) facts.push(`<span><small>With you</small><b>${esc(gm.standing.words)}</b></span>`);
+      office.push(`<span><small>In the job</small><b>${Number(gm.seasons_in_job) || 0} season${Number(gm.seasons_in_job) === 1 ? "" : "s"}</b></span>`);
+      if (career.seasons) office.push(`<span><small>Record there</small><b>${career.wins}–${career.losses}${career.titles ? ` · ${career.titles} title${career.titles === 1 ? "" : "s"}` : ""}</b></span>`);
+      office.push(`<span class="tp-rep" title="${esc(gm.reputation_words || "")}"><small>Reputation</small><b>${rep.toFixed(0)}</b><i class="ex-meter-track"><i class="ex-meter-fill is-secure" style="width:${rep}%"></i></i></span>`);
+      if (gm.standing?.words) office.push(`<span><small>With you</small><b>${esc(gm.standing.words)}</b></span>`);
     }
-    if (win.phase) facts.push(`<span><small>Window</small><b>${esc(words(WINDOW_WORDS, win.phase))}${win.strategy ? ` · ${esc(words(STRATEGY_WORDS, win.strategy))}` : ""}</b></span>`);
-    if (win.league_rank) facts.push(`<span><small>Strength rank</small><b>${esc(ordinal(Number(win.league_rank)))}</b></span>`);
+    if (win.phase) direction.push(`<span><small>Window</small><b>${esc(words(WINDOW_WORDS, win.phase))}${win.strategy ? ` · ${esc(words(STRATEGY_WORDS, win.strategy))}` : ""}</b></span>`);
+    if (win.league_rank) direction.push(`<span><small>Strength rank</small><b>${esc(ordinal(Number(win.league_rank)))}</b></span>`);
     const who = gm ? `<h3><span>${esc(gm.name)}</span><small>General manager</small></h3>` : `<h3><span>Front office</span></h3>`;
-    const note = gm?.known_for || win.reason;
-    return `<section class="front-block tp-job">${who}<div class="tp-facts">${facts.join("")}</div>${note ? `<p class="tp-note">${esc(gm?.known_for ? `Known for: ${gm.known_for}.` : "")}${win.reason ? ` ${esc(win.reason.replace(/^./, (c) => c.toUpperCase()))}.` : ""}</p>` : ""}</section>`;
+    const line = (text) => (text ? `<p class="tp-note">${esc(text)}</p>` : "");
+    const group = (kind, inner) => `<div class="tp-group is-${kind}">${inner}</div>`;
+    const style = globalThis.TeamIdentity?.headMarkup?.(payload) || "";
+    return `<section class="front-block tp-job">
+      ${group("office", `${who}<div class="tp-facts">${office.join("")}</div>${line(gm?.known_for ? `Known for: ${gm.known_for}.` : "")}`)}
+      ${direction.length || win.reason ? group("direction", `<div class="tp-facts">${direction.join("")}</div>${line(win.reason ? `${win.reason.replace(/^./, (c) => c.toUpperCase())}.` : "")}`) : ""}
+      ${style ? group("style", style) : ""}</section>`;
   }
 
   const chip = (row) => `<button type="button" class="tp-chip" data-dashboard-player-card="${esc(row.id)}" title="${esc(`${row.name}${row.position ? ` · ${row.position}` : ""}${row.age ? ` · ${Math.floor(row.age)}` : ""}`)}">${playerHeadshotMarkup(row, "tp-face") || ""}<span>${esc(row.name)}</span>${Number.isFinite(Number(row.overall)) ? `<b style="${playerRatingBarStyle(Number(row.overall))}">${Number(row.overall).toFixed(0)}</b>` : ""}</button>`;

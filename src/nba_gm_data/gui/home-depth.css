@@ -142,6 +142,13 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 /* The minutes rule at the right of the heading: Reset, the Auto minutes box, and the slider from Win now to Youth. The
    slider is dim until the box is ticked. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-pending:not([hidden]) + .depth-rule { margin-left: 0; }
+/* While your own changes wait, Discard and Set minutes keep one line, and the Win now to Youth scale (greyed out unless
+   Auto minutes is on) steps aside so the bar fits (it ran off the right edge). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-pending { flex: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-pending > button { white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-head:has(> .depth-pending:not([hidden])),
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-head:has(> .depth-pending:not([hidden])) > .depth-rule { gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-pending:not([hidden]) + .depth-rule:not(.is-on) .depth-rule-scale { display: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-rule { margin-left: auto; display: flex; align-items: center; gap: var(--gm-space-3); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); white-space: nowrap; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-rule-switch { display: inline-flex; align-items: center; gap: var(--gm-space-2); margin: 0; cursor: pointer; color: var(--gm-ink); font: inherit; text-transform: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-rule-switch input { width: 14px !important; height: 14px !important; min-height: 0 !important; margin: 0 !important; accent-color: var(--gm-accent); cursor: pointer; }

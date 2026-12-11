@@ -124,7 +124,7 @@ function tradeDealSide(row, participants, fresh = "", options = {}) {
   const compare = side === "to" && dealPlayers.length >= 2 ? `<button type="button" class="tr-text-button tr-side-compare" data-compare-open="${escapeAttr(dealPlayers.join(","))}" title="Put the players in this deal side by side">Compare</button>` : "";
   const stakes = stakeList.map((stake, index) => tradeSwapStakeTile(stake, row, colorOf(selected.length + index))).join("");
   const tiles = selected.length || stakes
-    ? selected.map((asset, index) => tradeDealTile(asset, {removeSide: side, routeFrom: multi ? team : "", fresh: fresh === `${side}:${asset.kind}:${asset.id}`, color: colorOf(index)})).join("") + stakes
+    ? tradeTilesMerged(selected).map((asset, index) => tradeDealTile(asset, {removeSide: side, routeFrom: multi ? team : "", fresh: fresh === `${side}:${asset.kind}:${asset.id}`, color: colorOf(index)})).join("") + stakes
     : options.plain ? `<li class="tr-tiles-empty"><span>Nothing yet. Tick players or picks in ${escapeHtml(team)}'s list.</span></li>`
     : `<li class="tr-tiles-empty"><button type="button" class="tr-text-button" data-trade-roster-side="${escapeAttr(side)}" data-trade-view="pick">Choose from ${escapeHtml(team)}'s list</button></li>`;
   return `<section class="tr-side${state.tradeRosterSide === side ? " is-picking" : ""}" data-tr-side="${escapeAttr(side)}" ${teamBrandStyle(team)}>
@@ -209,6 +209,8 @@ async function openTradeMarketBoard() {
 
 async function openTradeRoomModal(tab = state.tradeTab || "builder", options = {}) {
   state.tradeMarketOpen = Boolean(options.market);
+  // A talk's Counter opens its deal here (trade-talks.js openInBuilder); any other way in is the plain builder.
+  state.tradeTalkCounter = options.talkCounter || null;
   if (state.tradeAdditionalSave !== state.currentSave) {
     state.tradeAdditionalSave = state.currentSave;
     state.tradeAdditionalTeams = [];
@@ -570,6 +572,9 @@ function renderTradeBuilder(root) {
   const freshVerdict = Boolean(state.tradeVerdictFresh);
   state.tradeVerdictFresh = false;
   const ask = multi ? "Ask every team" : candidate ? "Ask again" : `Ask ${state.tradePartner}`;
+  // Countering a team in trade talks: the deal goes back to the talks as your offer, not to a fresh evaluation.
+  if (state.tradeTalkCounter && (multi || state.tradeTalkCounter.partner !== state.tradePartner || state.tradeTab !== "builder")) state.tradeTalkCounter = null;
+  const talkCounter = state.tradeTalkCounter;
   // Three steps (user, 2026-11-26): "the checkbox list of assets and the page showing the assets that have been
   // selected should be separate, and then the what-it-does section is still separate from that". state.tradeView:
   // "pick" (both teams' lists), "deal" (what each side gives, the salary check, the other side's answer) and
@@ -600,11 +605,15 @@ function renderTradeBuilder(root) {
           ${participants.map(row => tradeDealSide(row, participants, fresh)).join("")}
         </section>
         <aside class="tr-verdict${freshVerdict ? " is-fresh" : ""}" aria-label="The other side's answer">
-          <div id="tradeRead">${tradeReadout(candidate)}</div>
+          ${talkCounter ? `<div id="tradeRead">${tradeReadout(null, `Counter to ${talkCounter.partner}`)}</div>
+          <div class="tr-verdict-actions">
+            <button type="button" class="tr-text-button" data-talk-counter-back>Back to talks</button>
+            <button type="button" class="tr-button is-primary" data-talk-counter-send ${empty ? "disabled" : ""}>Send counter</button>
+          </div>` : `<div id="tradeRead">${tradeReadout(candidate)}</div>
           <div class="tr-verdict-actions">
             <label class="trade-final-toggle" title="A final offer gets a yes or no, never a counter-offer."><input type="checkbox" id="tradeFinalOffer" ${state.tradeFinalOffer ? "checked" : ""}> Final offer</label>
             <button type="button" id="evaluateTrade" class="${canApply || counterOpen ? "tr-text-button" : "tr-button is-primary"}" ${tradePickRuleErrors().length || empty ? "disabled" : ""}>${escapeHtml(ask)}</button>
-          </div>
+          </div>`}
         </aside>
       </div>
       ${tradePickTermsPopover()}
@@ -655,6 +664,8 @@ function renderTradeBuilder(root) {
   wireTradeAssetControls(body);
   body.querySelector("#tradeFinalOffer")?.addEventListener("change", event => { state.tradeFinalOffer = Boolean(event.target.checked); });
   body.querySelector("#evaluateTrade")?.addEventListener("click", () => evaluateBuiltTrade().catch(error => showToast(error.message || String(error), true)));
+  body.querySelector("[data-talk-counter-send]")?.addEventListener("click", () => Promise.resolve(globalThis.TradeTalks?.sendCounter?.()).catch(error => showToast(error.message || "Could not reach that team.", true)));
+  body.querySelector("[data-talk-counter-back]")?.addEventListener("click", () => Promise.resolve(globalThis.TradeTalks?.backToTalks?.(state.tradeTalkCounter?.proposalId)).catch(error => showToast(error.message || String(error), true)));
   body.querySelector("#applyBuiltTrade")?.addEventListener("click", () => applyCandidate(state.tradeCandidate, "builder").catch(error => showToast(error.message || String(error), true)));
   body.querySelector("#acceptCounterTrade")?.addEventListener("click", () => applyCandidate(state.tradeCandidate?.counter_offer, "counter").catch(error => showToast(error.message || String(error), true)));
   body.querySelector("#editCounterTrade")?.addEventListener("click", () => editCounterOffer());
@@ -819,7 +830,7 @@ function tradePickRuleSummary(pickId) {
 }
 function tradePickTermsPopover() {
   const pickId = state.tradePickTermsFor;
-  if (!pickId || state.tradeTab === "finder" || !globalThis.TradePickTerms) return "";
+  if (!pickId || state.tradeTab === "finder" || state.tradeTalkCounter || !globalThis.TradePickTerms) return "";
   const rows = tradePickParticipants();
   const owner = rows.find(row => (row.selected || []).some(asset => asset.kind === "pick" && asset.id === pickId));
   const pick = owner?.selected.find(asset => asset.id === pickId);
@@ -1190,16 +1201,20 @@ function sortTradeAssets(assets, sort) {
 
 function assetColumn(title, payload, side, team, options = {}) {
   const allAssets = payload.assets || [];
-  const filter = state.tradeAssetFilters?.[side] || "all";
-  const assets = allAssets.filter((asset) => {
-    if (filter === "all") return true;
+  const chosenFilter = state.tradeAssetFilters?.[side] || "all";
+  const filter = chosenFilter === "swaps" ? "picks" : chosenFilter;
+  // A swap right is listed in the row of a pick it swaps (its label already names the swap), and moves with it; one
+  // on picks the team doesn't own stays its own row, under Picks. No Swaps tab (UI notes Dec 11).
+  const merged = tradeSwapMergedIds(payload);
+  const listed = allAssets.filter((asset) => !merged.has(asset.id));
+  const assets = listed.filter((asset) => {
     if (filter === "players") return asset.kind === "player";
-    if (filter === "picks") return asset.kind === "pick";
-    return asset.kind === "pick_swap";
+    if (filter === "picks") return asset.kind !== "player";
+    return true;
   });
   const sort = state.tradeAssetSorts?.[side] || {key: "value", dir: "desc"};
-  const counts = {all: allAssets.length, players: allAssets.filter(a => a.kind === "player").length, picks: allAssets.filter(a => a.kind === "pick").length, swaps: allAssets.filter(a => a.kind === "pick_swap").length};
-  const filters = [["all", "All"], ["players", "Players"], ["picks", "Picks"], ["swaps", "Swaps"]].filter(([value]) => value === "all" || counts[value] || filter === value);
+  const counts = {all: listed.length, players: listed.filter(a => a.kind === "player").length, picks: listed.filter(a => a.kind !== "player").length};
+  const filters = [["all", "All"], ["players", "Players"], ["picks", "Picks"]].filter(([value]) => value === "all" || counts[value] || filter === value);
   // Round 6 ("I never like scrolling"): the list shows the rows that fit, with pages, instead of a scrolling list.
   // All rows are rendered; fitTradeAssetPages() hides the ones off the current page and fills in the pager.
   const sorted = sortTradeAssets(assets, sort);
@@ -1291,7 +1306,7 @@ function renderTradeFinder(root) {
         ${assetColumn(`${finderTeam} ${targetMode ? "target" : "available"} assets`, userAssets, side, finderTeam)}
         <section class="trade-finder-brief tr-finder-brief" data-trade-scroll="finder-brief" ${teamBrandStyle(userTeam())}>
           <header class="tr-side-head"><span class="tr-side-team"${globalThis.teamPageAttr?.(finderTeam) ?? ""}>${teamLogoSrc(finderTeam) ? `<img src="${escapeAttr(teamLogoSrc(finderTeam))}" alt="" />` : ""}<strong>${targetMode ? `Get from ${escapeHtml(finderTeam)}` : `Shop to ${escapeHtml(scopeName)}`}</strong></span><span class="trade-selection-count">${selection.length} of 2</span></header>
-          <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}">${selection.length ? selection.map(asset => tradeDealTile(asset, {removeSide: side, fresh: fresh === `${side}:${asset.kind}:${asset.id}`})).join("") : `<li class="tr-tiles-empty"><span>Choose up to five assets from the list</span></li>`}</ul>
+          <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}">${selection.length ? tradeTilesMerged(selection).map(asset => tradeDealTile(asset, {removeSide: side, fresh: fresh === `${side}:${asset.kind}:${asset.id}`})).join("") : `<li class="tr-tiles-empty"><span>Choose up to five assets from the list</span></li>`}</ul>
           ${selection.some(asset => asset.kind !== "player") || (state.tradePickRules || []).length ? tradePickTermsMarkup() : ""}
           <div class="trade-finder-cap"><header>${teamLogoSrc(userTeam()) ? `<img src="${escapeAttr(teamLogoSrc(userTeam()))}" alt="" />` : ""}<span>${escapeHtml(userTeam())} payroll, next four seasons</span></header>${tradeFinderPayrollChart(targetMode, selection) || tradeCapDeltaChart(capRows)}</div>
         </section>
@@ -1521,6 +1536,7 @@ async function runTradeSearch({giveAway = false} = {}) {
   state.tradeFinderNoElse = {};
   state.tradeFinderGaveAway = Boolean(giveAway);
   state.tradeFinderBlocked = data.unavailable || [];
+  state.tradeFinderBlockedFrom = data.unavailable_from || [];
   state.tradeFinderView = "results";
   renderTradeRoom();
 }

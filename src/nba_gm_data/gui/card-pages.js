@@ -108,7 +108,9 @@
       colOf({basis: 360}, card("phase-free_agency-wire", {fill: true, bare: true})))})},
     // The same market and wire the rest of the year, opened by the sidebar's Free agents tool (UI notes Dec 10 night:
     // "current free agents should be a tool to access to sign"). Not a tab: the tool is the way in.
-    {id: "free-agents", group: "home", hiddenTab: true, label: "Free Agents", when: () => !freeAgencyOn() && Boolean(appState()?.data?.freeagency) && (typeof signingsOpen !== "function" || signingsOpen()), layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
+    // A pop-up over the page you came from, closed with its ×, Escape or a click outside (UI notes Dec 11: "Free agents
+    // should be a popup you can close. This is an inescapable page right now").
+    {id: "free-agents", group: "home", hiddenTab: true, popup: true, label: "Free Agents", when: () => !freeAgencyOn() && Boolean(appState()?.data?.freeagency) && (typeof signingsOpen !== "function" || signingsOpen()), layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("phase-free_agency-market", {fill: true, bare: true})),
       colOf({basis: 360}, card("phase-free_agency-wire", {fill: true, bare: true})))})},
     // Set The Roster is gone (user, 2026-12-08, night: "done on the home page somehow, not have its own page"): the rookie
@@ -211,6 +213,8 @@
 
     let detailStack = [];
     let returnPage = null;
+    let popupReturn = null;            // the page a pop-up page (popup: true) sits over, and goes back to on close
+    const isPopupPage = (id) => Boolean(PAGES.find(item => item.id === id)?.popup);
     const node = (id) => nodes.get(id);
     const isLocked = (id) => Boolean(ctx.locked(id));
     const available = (id) => {
@@ -486,7 +490,14 @@
           stage.className = "pages-stage";
           const tree = pageLayout(page);
           const full = tree?.full || null;
-          if (full) {
+          if (full && page.popup) {
+            // Its own title bar and close, like the game's other pop-ups; the layout measures the box's body.
+            stage.pagesFull = full;
+            stage.classList.add("is-full");
+            el.classList.add("is-full", "is-popup");
+            el.innerHTML = `<div class="pages-popup-box" role="dialog" aria-label="${esc(pageLabel(page))}"><header class="pages-popup-head"><h2>${esc(pageLabel(page))}</h2><button type="button" class="pages-popup-close card-board-control card-board-close" data-pages-popup-close aria-label="Close ${esc(pageLabel(page))}" title="Close"><img src="/assets/window-icons/x.svg" alt="" aria-hidden="true"></button></header><div class="pages-popup-body"><div class="pages-full-holder"></div></div></div>`;
+            el.querySelector(".pages-full-holder").append(stage);
+          } else if (full) {
             stage.pagesFull = full;
             stage.classList.add("is-full");
             el.classList.add("is-full");
@@ -755,7 +766,7 @@
       // A slideshow that stepped aside for this player (its "Back to" button is up) keeps its place.
       const suspended = document.getElementById("ssReturn");
       if (!suspended) closeSlideshowFor();
-      if (currentPage !== DETAIL) { returnPage = currentPage; announcePage(DETAIL); }
+      if (currentPage !== DETAIL) { returnPage = currentPage; rememberScrolls(pageEls.get(currentPage)); announcePage(DETAIL); }
       detailStack = [...detailStack.filter(other => other !== id && layout[other]?.visible), id];
       openDetails.set(saveKey, [...detailStack]);
       currentPage = DETAIL;
@@ -810,6 +821,21 @@
       const slideshow = document.getElementById("ssReturn");
       if (slideshow) { leaveDetails(); currentPage = null; slideshow.click(); }
       showPage(PAGES.some(page => page.id === returnPage) ? returnPage : "home", {keepSlideshow: Boolean(slideshow)});
+      restoreScrolls();
+    }
+
+    // A list scrolled down (the depth chart, the award races) is where you left it when a player's page closes (UI
+    // notes Dec 11: "after opening a player's card and closing it you should stay on the scrolling of this"). Hiding a
+    // page drops its lists' scroll, so it is noted as the player's page opens and put back once the page is shown again.
+    let savedScrolls = [];
+    function rememberScrolls(el) {
+      savedScrolls = el ? [...el.querySelectorAll("*")].filter(node => node.scrollTop > 0).map(node => [node, node.scrollTop]) : [];
+    }
+    function restoreScrolls() {
+      const saved = savedScrolls;
+      savedScrolls = [];
+      if (!saved.length) return;
+      requestAnimationFrame(() => requestAnimationFrame(() => saved.forEach(([node, top]) => { if (node.isConnected && !node.scrollTop) node.scrollTop = top; })));
     }
 
     // Moving to a sidebar page leaves every player page.
@@ -947,21 +973,30 @@
       }
       if (!page || !pageEls.has(pageId)) return false;
       if (!keepSlideshow) closeSlideshowFor();
+      const fromDetail = currentPage === DETAIL;
       if (currentPage === DETAIL) leaveDetails();
       const previous = currentPage;
       currentPage = pageId;
       if (previous !== pageId) announcePage(pageId);
+      // A pop-up page sits over the page you were on, which stays in view (and in the header) behind it.
+      const popup = Boolean(page.popup);
+      if (popup && previous !== pageId) {
+        const under = fromDetail ? returnPage : previous;
+        popupReturn = under && pageEls.has(under) && !isPopupPage(under) ? under : (pageEls.has(popupReturn) ? popupReturn : "home");
+      }
+      const shown = popup ? PAGES.find(item => item.id === popupReturn) || page : page;
+      shell.classList.toggle("has-popup-page", popup);
       // While a save is still loading only Home exists: don't let that overwrite the page you were on.
-      if (options.phaseContext != null) lastPage.set(saveKey, pageId);
-      for (const [id, el] of pageEls) el.hidden = id !== pageId;
-      const group = groupOf(page);
-      if (group && options.phaseContext != null) lastTab.set(tabKey(group), pageId);
-      titleEl.textContent = page.hiddenTab ? pageLabel(page) : groupLabel(group) || page.title || pageLabel(page);
-      titleEl.closest(".pages-head")?.classList.toggle("is-home", group === "home" && !page.hiddenTab);
+      if (options.phaseContext != null) lastPage.set(saveKey, popup ? shown.id : pageId);
+      for (const [id, el] of pageEls) el.hidden = id !== pageId && !(popup && id === shown.id);
+      const group = groupOf(shown);
+      if (group && options.phaseContext != null && !popup) lastTab.set(tabKey(group), pageId);
+      titleEl.textContent = shown.hiddenTab ? pageLabel(shown) : groupLabel(group) || shown.title || pageLabel(shown);
+      titleEl.closest(".pages-head")?.classList.toggle("is-home", group === "home" && !shown.hiddenTab);
       // Home with nothing but Today has no bar at all (user, 2026-12-07): the page starts at the top of the sheet.
-      titleEl.closest(".pages-head")?.classList.toggle("is-bare", group === "home" && !page.hiddenTab && groupPages(group).length < 2);
-      renderTabs(page);
-      renderControls(page);
+      titleEl.closest(".pages-head")?.classList.toggle("is-bare", group === "home" && !shown.hiddenTab && groupPages(group).length < 2);
+      renderTabs(shown);
+      renderControls(shown);
       // Move the page's cards in (a card can sit on more than one page), in the form this page wants.
       const slots = slotsByPage.get(pageId) || [];
       for (const slot of slots) {
@@ -1084,10 +1119,20 @@
       ctx.closeDetail?.(id);
       globalThis.backFromPlayerPage?.(frame);
     }
+    function closePopupPage() {
+      if (!isPopupPage(currentPage)) return false;
+      return showPage(pageEls.has(popupReturn) ? popupReturn : "home");
+    }
     const onClick = (event) => {
       if (event.target.closest("[data-pages-detail-back]")) {
         event.preventDefault();
         goBack();
+        return;
+      }
+      // A pop-up page closes with its × or a click on the dimmed page around it.
+      if (event.target.closest("[data-pages-popup-close]") || (event.target.matches?.(".pages-page.is-popup") && isPopupPage(currentPage))) {
+        event.preventDefault();
+        closePopupPage();
         return;
       }
       const cardTab = event.target.closest("[data-pages-card-page]");
@@ -1136,6 +1181,7 @@
       if (dashboard.classList?.contains("has-popup-card")) return;
       if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
       if (event.key === "Escape" && currentPage === DETAIL) { event.preventDefault(); goBack(); return; }
+      if (event.key === "Escape" && isPopupPage(currentPage)) { event.preventDefault(); closePopupPage(); return; }
       // [ and ] step through Home's screens, then through the pages when there are others (a phase's room, a step).
       if (event.key !== "[" && event.key !== "]") return;
       if (currentPage === "home" && globalThis.HomeDesk?.step?.(event.key === "]" ? 1 : -1)) { event.preventDefault(); return; }
@@ -1303,11 +1349,24 @@
       holder.scrollLeft += sideways ? event.deltaX : event.deltaY;
       event.preventDefault();
     }, {passive: false});
+    // A drop-down in a list (an award race) belongs to the list even before it is long enough to scroll: opening it is
+    // what makes it long, and the list keeps the wheel (UI notes Dec 11: "when you click a drop down you are still on
+    // this page, you shouldn't need to click to scroll again").
+    const dropDownList = (target) => {
+      if (!target.closest?.("summary")) return null;
+      for (let node = target; node && node !== holder; node = node.parentElement) {
+        if (node.classList.contains("depth-body")) return null;
+        if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
+      }
+      return null;
+    };
     holder.addEventListener("pointerdown", (event) => {
-      const list = listUnder(event.target);
+      const list = listUnder(event.target) || dropDownList(event.target) || event.target.closest?.(".is-scroll-on");
       holder.querySelectorAll(".is-scroll-on").forEach((node) => { if (node !== list) node.classList.remove("is-scroll-on"); });
       if (!list || list.classList.contains("is-scroll-on")) return;
       list.classList.add("is-scroll-on");
+      // Taking the wheel brings the whole screen holding the list into view (UI notes Dec 11): no half-scrolled strip.
+      globalThis.HomeDesk?.snapTo?.(list);
     });
   }
 
@@ -1316,8 +1375,9 @@
   // nothing. Sliders, boxes and menus work at once.
   function clickToScroll() {
     if (typeof document === "undefined" || !document.addEventListener) return;
-    // A contract button opens its menu at once too (UI notes Dec 10 night).
-    const DIRECT = "input, select, label, .season-minute-rest, .depth-release, .depth-deal";
+    // A contract button opens its menu at once too (UI notes Dec 10 night), and so does a drop-down (an award race): the
+    // same click opens it and gives its list the wheel (UI notes Dec 11).
+    const DIRECT = "input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal";
     const waiting = (target) => {
       const holder = target.closest?.(".pages-full-holder.is-strip, .player-page-strip");
       if (!holder || target.closest(DIRECT)) return null;

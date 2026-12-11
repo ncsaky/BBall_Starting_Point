@@ -362,12 +362,17 @@ function selectSpatialCourtView(button) {
   const group = button.dataset.courtGroup;
   const view = button.dataset.courtTab;
   if (!root || !SPATIAL_COURT_VIEWS[view]) return;
-  root.querySelectorAll(`.spatial-court[data-court-group="${group}"]`).forEach(svg => svg.toggleAttribute("hidden", svg.dataset.courtView !== view));
-  root.querySelectorAll(`.spatial-court-tab[data-court-group="${group}"]`).forEach(tab => tab.setAttribute("aria-pressed", String(tab === button)));
-  const legend = root.querySelectorAll(".spatial-legend > span")[group === "offense" ? 0 : 1];
-  if (legend) legend.textContent = SPATIAL_COURT_VIEWS[view].legend;
-  const caption = root.querySelector(`[data-court-caption="${group}"]`);
-  if (caption) caption.textContent = spatialCourtCaption(view, root.dataset.courtEntity === "team");
+  // Two players' maps stacked to fade into each other (card-versus.js) change chart together, so the fade always
+  // compares the same chart (before this only the clicked player's map changed).
+  const roots = root.closest(".pcv-fade")?.querySelectorAll(".spatial-heatmap") || [root];
+  for (const each of roots) {
+    each.querySelectorAll(`.spatial-court[data-court-group="${group}"]`).forEach(svg => svg.toggleAttribute("hidden", svg.dataset.courtView !== view));
+    each.querySelectorAll(`.spatial-court-tab[data-court-group="${group}"]`).forEach(tab => tab.setAttribute("aria-pressed", String(tab.dataset.courtTab === view)));
+    const legend = each.querySelectorAll(".spatial-legend > span")[group === "offense" ? 0 : 1];
+    if (legend) legend.textContent = SPATIAL_COURT_VIEWS[view].legend;
+    const caption = each.querySelector(`[data-court-caption="${group}"]`);
+    if (caption) caption.textContent = spatialCourtCaption(view, each.dataset.courtEntity === "team");
+  }
 }
 
 if (typeof document !== "undefined") {
