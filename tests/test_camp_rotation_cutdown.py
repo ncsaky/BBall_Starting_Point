@@ -55,10 +55,11 @@ class CutdownKeepsWellPaidPlayers(unittest.TestCase):
     """OVER-SIGNING-CUTS: over 15, small contracts outside a ten-man rotation go before anyone owed more than the
     ceiling (real camp cuts of guaranteed deals were all under 3% of the cap); the rotation is never cut first."""
 
-    def run_cutdown(self, owed):
-        team = [{"id": f"p{i}", "team_id": "t"} for i in range(17)]
+    def run_cutdown(self, owed, extra=None):
+        team = [{"id": f"p{i}", "team_id": "t", **(extra or {}).get(f"p{i}", {})} for i in range(17)]
         active = {"teams": [{"id": "t", "abbrev": "T"}], "players": team}
-        save = {"meta": {"user_team_id": "human"}, "free_agent_player_ids": []}
+        save = {"meta": {"user_team_id": "human", "season": "2027-28"}, "state": {"current_date": "2027-10-17"},
+                "free_agent_player_ids": []}
         scores = {f"p{i}": 80 - i for i in range(17)}           # p16 is the weakest
         waived = []
         with patch.object(camp, "camp_deal_ids", return_value=[]), \
@@ -84,6 +85,14 @@ class CutdownKeepsWellPaidPlayers(unittest.TestCase):
         owed = {f"p{i}": 20.0 for i in range(10, 17)}
         waived, _ = self.run_cutdown(owed)
         self.assertEqual(waived, ["p16", "p15"])
+
+    def test_a_young_first_round_pick_is_kept_like_a_rotation_player(self):
+        # p15 is this June's 22nd pick and p13 last year's 12th: real teams kept 238 of 240 first-rounders in their
+        # first two seasons. A second-round pick (p14) gets no such protection.
+        extra = {"p15": {"draft_year": "2027", "draft_pick": 22}, "p13": {"draft_year": 2026, "draft_round": 1,
+                 "draft_position": 12}, "p14": {"draft_year": 2027, "draft_round": 2, "draft_position": 41}}
+        waived, _ = self.run_cutdown({}, extra)
+        self.assertEqual(waived, ["p16", "p14"])
 
 
 if __name__ == "__main__":

@@ -261,15 +261,31 @@ def roster_cut_ceiling_millions(save):
     return cap_lines_for_season(save_active_contract_season(save))['salary_cap']/1_000_000*ROSTER_CUT_CAP_SHARE
 
 
+def young_first_rounder(player, season_start):
+    """A first-round pick in his first two seasons (his rookie-scale years that are always guaranteed). Teams keep
+    them: 238 of 240 such players at the 2023-2026 camps opened the season with their team, and the two cut were in
+    their second season (Dillon Jones 2025, Walter Clayton Jr. 2026; roster_edge_2023_2026.json)."""
+    try:
+        since = int(season_start) - int(player.get('draft_year'))
+        round_, pick = player.get('draft_round'), player.get('draft_position') or player.get('draft_pick')
+        first = int(round_) == 1 if round_ is not None else pick is not None and int(pick) <= 30
+    except (TypeError, ValueError):
+        return False
+    return 0 <= since <= 1 and first
+
+
 def roster_cut_order(context, save, team_id, players, value):
     """The order an AI team over a roster limit cuts in: players outside its best ROSTER_CUT_ROTATION by ``value``
     (the keep-or-cut score) owed no more than roster_cut_ceiling_millions first, then everyone else; weakest first
-    within each group. The camp cutdown, the league's roster pass and free-agent signing plans all use it."""
+    within each group. First-round picks in their first two seasons count with the rotation (young_first_rounder).
+    The camp cutdown, the league's roster pass and free-agent signing plans all use it."""
+    from .save import save_active_contract_season
     rotation = {p['id'] for p in sorted(players, key=lambda p: (-value(p), p['id']))[:ROSTER_CUT_ROTATION]}
     ceiling = roster_cut_ceiling_millions(save)
+    season_start = str(save_active_contract_season(save))[:4]
 
     def key(p):
-        bench = p['id'] not in rotation
+        bench = p['id'] not in rotation and not young_first_rounder(p, season_start)
         costly = bench and waiver_projection(context, save, p, team_id)['remaining_cost_millions'] > ceiling
         return (not bench, costly, value(p), p['id'])
     return sorted(players, key=key)

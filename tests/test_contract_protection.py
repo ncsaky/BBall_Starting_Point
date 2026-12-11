@@ -165,6 +165,16 @@ class ContractProtectionTests(unittest.TestCase):
         saved['roster_overrides']['human06'] = 'ai'
         self.assertEqual(len(cp.roster_signing_plan(data, saved, incoming, 'ai', 8, 3)['cuts']), 1)
 
+    def test_young_first_rounder_reads_both_kinds_of_draft_record(self):
+        yfr = cp.young_first_rounder
+        self.assertTrue(yfr({"draft_year": 2026, "draft_round": 1, "draft_position": 30}, "2027"))   # second season
+        self.assertTrue(yfr({"draft_year": "2027", "draft_pick": 22}, "2027"))                      # generated pick
+        self.assertFalse(yfr({"draft_year": 2025, "draft_round": 1, "draft_position": 3}, "2027"))  # third season
+        self.assertFalse(yfr({"draft_year": 2027, "draft_round": 2, "draft_position": 31}, "2027"))
+        self.assertFalse(yfr({"draft_year": "2027", "draft_pick": 45}, "2027"))
+        self.assertFalse(yfr({"draft_year": "", "draft_pick": 5}, "2027"))                          # undrafted
+        self.assertFalse(yfr({}, "2027"))
+
     def test_no_signing_that_needs_a_well_paid_player_cut(self):
         # OVER-SIGNING-CUTS: the same clear upgrade as above is fine when the player it pushes out is owed little,
         # and refused when every possible cut is owed more than 3% of the cap (real camp cuts never were).
