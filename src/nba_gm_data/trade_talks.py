@@ -1634,7 +1634,6 @@ CALL_DAYS = 7                 # a call nobody answers for this long lapses
 REPEAT_CALL_DAYS = 30         # calling again this soon about a player it said is not available: shorter, and a dent
 LOWBALL_GAP = 20.0            # an offer this far below its price is a lowball (beyond the reach of a counter)
 LOWBALL_MEMORY_DAYS = 30      # the first lowball to a GM in this many days is free; each further one is like pressing
-MAX_ASSETS_PER_SIDE = 5
 CALL_REASON_WORDS = {
     "goat": "{name} isn't going anywhere.",
     "icon": "{name} is the face of this franchise. He's not available.",
@@ -1809,7 +1808,9 @@ def _asset_spec(asset: Any) -> dict[str, Any] | None:
 def your_package(active: dict[str, Any], talk: dict[str, Any], user_id: str, send: list[Any],
                  receive: list[Any]) -> dict[str, Any]:
     """The package you put on the table: the player the talk is about stays in it, on his side; ``send`` is what you
-    add from your team, ``receive`` what you ask for from theirs. Raises TalkError for assets that are not there."""
+    add from your team, ``receive`` what you ask for from theirs. Raises TalkError for assets that are not there.
+    There is no cap on pieces a side (the user, 2026-12-11: a counter of more than five was refused): the trade rules'
+    own check (roster places, salaries) still decides whether it can go through."""
     tx = _tx()
     partner, subject = talk["partner_id"], talk.get("chosen") or talk["subject_id"]
     picks = {team: {p["id"] for p in tx.tradeable_picks_for_team(active, team)} for team in (user_id, partner)}
@@ -1839,8 +1840,6 @@ def your_package(active: dict[str, Any], talk: dict[str, Any], user_id: str, sen
         package = {"from_team_id": user_id, "to_team_id": partner, "from_assets": lead + mine, "to_assets": theirs}
     else:
         package = {"from_team_id": partner, "to_team_id": user_id, "from_assets": lead + theirs, "to_assets": mine}
-    if len(package["from_assets"]) > MAX_ASSETS_PER_SIDE or len(package["to_assets"]) > MAX_ASSETS_PER_SIDE:
-        raise TalkError(f"At most {MAX_ASSETS_PER_SIDE} pieces a side.")
     if not package["from_assets"] or not package["to_assets"]:
         raise TalkError("Put something on both sides.")
     return package

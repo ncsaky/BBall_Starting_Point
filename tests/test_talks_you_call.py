@@ -256,6 +256,21 @@ class YourOfferTests(Patched):
         with self.assertRaises(talks.TalkError):
             talks.your_package(league(), talk, USER, [], [])  # nothing from you
 
+    def test_no_cap_on_pieces_a_side_but_the_trade_rules_still_check_it(self):
+        # The user (2026-12-11): a counter of more than five pieces a side was refused. Seven go on the table now; the
+        # trade rules' own check (here: salaries) still decides whether it can go through.
+        base = league()
+        extra = [f"u{i}" for i in range(4, 10)]
+        base["players"] += [{"id": pid, "name": pid, "team_id": USER} for pid in extra]
+        talk = self.talk_with()
+        sent = ["u2"] + extra
+        package_ = talks.your_package(base, talk, USER, [{"kind": "player", "id": pid} for pid in sent], [])
+        self.assertEqual([a["id"] for a in package_["to_assets"]], sent)
+        self.talk_with(verdicts=[candidate(5.0, legal=False, send=tuple(sent))])
+        with patch.object(talks, "your_package", return_value=package_):
+            talk = self.make(send=tuple(sent))
+        self.assertEqual(talk["thread"][-1]["text"], "That one can't go through. The salaries don't match.")
+
     def test_countering_inside_an_ai_talk(self):
         from tests.test_trade_talks import offer, opener
         save = {"meta": {"user_team_id": USER}}
