@@ -50,8 +50,8 @@ comparisons; every team gets an offense and defense identity. A team page pop-up
 Trade talks let you ask "anything else?" for a different package of the same value, and the Trade Finder lists deals a
 team would take if you can make them legal. Outlook numbers read the same everywhere (Floor and Ceiling bracket his
 likely peak). Contract talks no longer call an affordable number out of reach. June re-signings for players outside the
-top 60 now cost what real players of the same rank, minutes and age got. Open for you: past-peak veterans show one
-number four times in the outlook.
+top 60 now cost what real players of the same rank, minutes and age got. Past-peak veterans show one number four times in
+the outlook (Peak is this season); you chose to keep that.
 
 **Roster cuts (Dec 11, merged):** computer teams no longer sign past 15 players and then waive a veteran owed $30-50M.
 Over the roster limit they cut from the end of the bench, never someone owed more than 3% of the cap (the most a real
