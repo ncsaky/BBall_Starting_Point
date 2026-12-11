@@ -12,6 +12,12 @@ from .health import (
 from .save import RATING_SCALE, cap_lines_for_season, display_minutes_projection, display_ratings_for_traits, player_display_attribute_summary, trait_values_by_player
 
 
+# Every outlook the game shows (a player's page, the depth chart, the trade and free-agent lists) projects this season
+# and the next five, so "Peak", "Floor" and "Ceiling" read the same seasons everywhere (UI notes Dec 11: the depth chart
+# asked for four seasons ahead and the page for five, and their peaks differed).
+OUTLOOK_SEASONS_AHEAD = 5
+
+
 def season_label(year: int) -> str:
     return f"{year}-{str(year + 1)[-2:]}"
 

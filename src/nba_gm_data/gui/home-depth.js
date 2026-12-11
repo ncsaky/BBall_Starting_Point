@@ -196,27 +196,35 @@
     return `${number}${word}${ties}` || `<small>—</small>`;
   }
 
-  // Where each player is headed (user, 2026-12-07): the trade builder's forecast, asked for once for the whole roster.
-  let forecast = {key: "", players: null, asked: null};
-  const twoWayRows = () => (state.data.cutdown?.roster?.two_ways || []).map((row) => ({...row, id: row.player_id}));
-  const forecastKey = () => `${state.currentSave || ""}|${today()}|${[...rosterNow(), ...twoWayRows()].map((row) => row.id).join()}`;
+  // Where each player is headed (user, 2026-12-07): the trade builder's forecast, kept per save and day by player, and
+  // asked for only for whoever is still missing (the two-way free agents arrive after the roster: UI notes Dec 11).
+  let forecast = {key: "", players: {}, asking: null};
+  // The two-way players, and the free agents listed for an open two-way place (their rows take the Outlook box too).
+  const twoWayRows = () => [...(state.data.cutdown?.roster?.two_ways || []), ...(movesOpen() ? room()?.two_way_candidates || [] : [])]
+    .map((row) => ({...row, id: row.player_id}));
+  const forecastKey = () => `${state.currentSave || ""}|${today()}`;
   function loadForecast() {
     const key = forecastKey();
-    if (forecast.key !== key) forecast = {key, players: null, asked: null};
+    if (forecast.key !== key) forecast = {key, players: {}, asking: null};
     const mine = forecast;
-    mine.asked ||= action("team_outlook", {...savePayload(), player_ids: [...rosterNow(), ...twoWayRows()].map((row) => row.id)})
-      .then((result) => (mine.players = result.players || {}))
-      .catch(() => { mine.asked = null; return null; });
-    return mine.asked;
+    // One request at a time: each waits for the last, then asks for whoever is still missing.
+    mine.asking = (mine.asking || Promise.resolve()).then(() => {
+      const missing = [...new Set([...rosterNow(), ...twoWayRows()].map((row) => row.id))].filter((id) => !(id in mine.players));
+      if (!missing.length) return mine.players;
+      return action("team_outlook", {...savePayload(), player_ids: missing})
+        .then((result) => { for (const id of missing) mine.players[id] = result.players?.[id] || []; return mine.players; })
+        .catch(() => mine.players);
+    });
+    return mine.asking;
   }
   const rated = (value) => `<b style="color:${ratingInkColor(Math.max(0, Math.min(100, (value - 60) / 38 * 100)))}">${Number(value).toFixed(1)}</b>`;
   function outlookLine(row) {
-    const players = forecast.key === forecastKey() ? forecast.players : null;
-    const ahead = players?.[row.id]?.length ? tradeOutlookSummary(players[row.id]) : null;
-    if (!ahead) return `<small>${players ? "—" : "…"}</small>`;
-    const peak = ahead.past ? "Peak: this season" : `Peak: age ${ahead.peakAge}`;
-    return [["Now", ahead.now, "This season"], ["Peak", ahead.peak, `${peak}, the best expected season through four seasons on`],
-      ["Floor", ahead.low, "Two seasons from now, if things go badly"], ["Ceiling", ahead.high, "Two seasons from now, if things go well"]]
+    const path = forecast.key === forecastKey() ? forecast.players[row.id] : undefined;
+    const ahead = path?.length ? tradeOutlookSummary(path) : null;
+    if (!ahead) return `<small>${path ? "—" : "…"}</small>`;
+    // The game's one reading of a forecast (tradeOutlookSummary), so these match his page's numbers.
+    return [["Now", ahead.now, "now"], ["Peak", ahead.peak, "peak"], ["Floor", ahead.low, "low"], ["Ceiling", ahead.high, "high"]]
+      .map(([label, value, field]) => [label, value, outlookFieldTitle(field, ahead)])
       .map(([label, value, title]) => `<span class="depth-forecast" title="${escapeAttr(title)}"><small>${label}</small>${rated(value)}</span>`).join("");
   }
   function fillOutlook() {
@@ -323,14 +331,12 @@
       const who = `<span class="depth-who"><span class="depth-name">${esc(row.name || "Unknown")}</span>${subtext ? `<small class="depth-sub">${esc(subtext)}</small>` : ""}</span>`;
       const head = `<button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.player_id)}">${face(row)}${who}</button>`;
       const buttonsLine = `<span class="depth-tw-move">${movable() ? buttons : ""}</span>`;
-      // A signed two-way player gets every box the others get, bar Minutes (he is not in the rotation): the boxes ticked
-      // above show for him too (user, 2026-12-09). A free agent who could fill the place only shows his roles and the button.
-      if (!candidate) return `<li class="depth-row is-two-way" data-depth-id="${escapeAttr(row.player_id)}" data-depth-out="0">${head}<span class="depth-lines">${lines({...row, id: row.player_id}, contractSeasons(rosterNow()), false, true, buttonsLine)}</span></li>`;
-      const roles = seasonMinuteRoleLine(row);
-      return `<li class="depth-row is-two-way is-candidate">${head}${overallOf(Number(row.overall))}<span class="depth-lines">`
-        + `<span class="depth-line" data-depth-show="roles" data-depth-label="Roles">${roles || "<small>—</small>"}</span>`
-        + (moves ? `<span class="depth-line" data-depth-show="moves" data-depth-label="Roster">${buttonsLine}</span>` : "")
-        + `</span></li>`;
+      // A two-way player gets every box the others get, bar Minutes (he is not in the rotation): the boxes ticked above
+      // show for him too (user, 2026-12-09). So does a free agent who could fill the place (UI notes Dec 11: the boxes
+      // skipped him); he keeps his overall beside his name, as the only box shown with his rows is Roster moves.
+      const body = `<span class="depth-lines">${lines({...row, id: row.player_id}, contractSeasons(rosterNow()), false, true, buttonsLine)}</span>`;
+      if (!candidate) return `<li class="depth-row is-two-way" data-depth-id="${escapeAttr(row.player_id)}" data-depth-out="0">${head}${body}</li>`;
+      return `<li class="depth-row is-two-way is-candidate" data-depth-id="${escapeAttr(row.player_id)}" data-depth-out="0">${head}${overallOf(Number(row.overall))}${body}</li>`;
     };
     const filled = list.map((row) => {
       const pay = (row.seasons || [])[0];

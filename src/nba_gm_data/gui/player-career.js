@@ -175,7 +175,7 @@
   const outlookKey = (id) => `${app()?.currentSave || ""}|${app()?.home?.save?.current_date || ""}|${id}`;
   // versus: {name, rows} of the player chosen with the card's Compare button, drawn season by season over the same
   // years as a dashed white line with diamonds (card-versus.js).
-  function outlookChart(rows, versus = null) {
+  function outlookChart(rows, versus = null, pay = null) {
     const points = (rows || []).filter((row) => Number.isFinite(Number(row.overall)));
     if (points.length < 2) return `<p class="pp-none">No projection for this player.</p>`;
     const width = 320, height = 150, left = 30, right = 10, top = 12, bottom = 26;
@@ -196,32 +196,45 @@
       <text class="pp-value" x="${x(0).toFixed(1)}" y="${(y(Number(points[0].overall)) - 7).toFixed(1)}" text-anchor="start">${Number(points[0].overall).toFixed(1)}</text>
       ${theirs.length >= 2 ? "" : `<text class="pp-value" x="${x(points.length - 1).toFixed(1)}" y="${(y(Number(points.at(-1).overall)) - 7).toFixed(1)}" text-anchor="end">${Number(points.at(-1).overall).toFixed(1)}</text>`}
       ${theirs.length >= 2 ? `<path class="pp-vs-line" d="${path(theirValues)}"></path>${theirs.map((row, index) => `<path class="pp-vs-dot" d="M${x(index).toFixed(1)} ${(y(Number(row.overall)) - 4).toFixed(1)} l4 4 l-4 4 l-4 -4 Z"><title>${esc(`${versus.name}: ${Number(row.overall).toFixed(1)} at age ${row.age}`)}</title></path>`).join("")}` : ""}
-    </svg><p class="pp-outlook-key"><i class="pp-key-line"></i>Projected overall<i class="pp-key-band"></i>Scenario range${theirs.length >= 2 ? `<i class="pp-key-vs" aria-hidden="true">◆</i>${esc(versus.name)}` : ""}</p>${outlookTable(points, theirs.length >= 2 ? {name: versus.name, points: theirs} : null)}`;
+    </svg><p class="pp-outlook-key"><i class="pp-key-line"></i>Projected overall<i class="pp-key-band"></i>Scenario range${theirs.length >= 2 ? `<i class="pp-key-vs" aria-hidden="true">◆</i>${esc(versus.name)}` : ""}</p>${outlookTable(points, theirs.length >= 2 ? {name: versus.name, points: theirs} : null, pay)}`;
   }
-  // His outlook numbers, read off the same projection the chart draws: now, the middle line's best year (peak, and
-  // when), the low case's best year (floor) and the range's top (ceiling). The game's one order for these fields,
-  // as on the depth chart, the checklist and the trade tiles (UI notes Dec 10).
-  function outlookTable(points, versus = null) {
-    const best = (key, list = points) => list.reduce((top, row) => (Number(row[key] ?? row.overall) > Number(top[key] ?? top.overall) ? row : top), list[0]);
-    const peak = best("overall"), high = best("high"), low = best("low");
+  // Under the chart, what it does not show (UI notes Dec 11: "these still aren't the right fields"; Now, Peak and his
+  // peak age were the chart's own labels and axis). Floor and Ceiling are the game's one reading of the forecast
+  // (tradeOutlookSummary: his best season over these six if things go badly, and if they go well), so they match the
+  // depth chart and the trade lists; then which season his expected best is, and what his contract pays him in it.
+  // pay: his salary_seasons ({season, salary_millions, option}), the same six seasons as the projection.
+  function outlookTable(points, versus = null, pay = null) {
     // Overalls take the game's rating colours (60 red to 98 blue).
     const cell = (value) => {
       const ink = call("ratingInkColor", Math.max(0, Math.min(100, (Number(value) - 60) / 38 * 100)));
       return `<td>${ink ? `<b style="color:${esc(ink)}">${Number(value).toFixed(1)}</b>` : Number(value).toFixed(1)}</td>`;
     };
+    const title = (field, summary) => esc(call("outlookFieldTitle", field, summary) || "");
+    const season = (summary) => `<td title="${title("peak", summary)}">${esc(call("shortSeasonLabel", summary.peakSeason) || summary.peakSeason || "")}<small>${summary.past ? "now" : `age ${esc(summary.peakAge)}`}</small></td>`;
+    const paid = (summary) => {
+      if (!pay) return `<td>—</td>`;
+      const found = pay.find((row) => row.season === summary.peakSeason);
+      if (!found || found.salary_millions == null || !Number.isFinite(Number(found.salary_millions))) return `<td title="Not under contract that season">Not signed</td>`;
+      const who = ["player_option", "early_termination"].includes(found.option) ? "PO" : found.option ? "TO" : "";
+      return `<td>${esc(money(found.salary_millions))}${who ? `<small title="${who === "PO" ? "Player option: his choice" : "Team option: the team's choice"}">${who}</small>` : ""}</td>`;
+    };
+    const row = (list) => {
+      const summary = call("tradeOutlookSummary", list);
+      return summary ? `${cell(summary.low)}${cell(summary.high)}${season(summary)}` : "<td></td><td></td><td></td>";
+    };
     // With a comparison, a second row for the other player, marked with his diamond; a dot marks this player's row.
     const theirs = versus?.points?.length ? versus.points : null;
     const mark = theirs ? `<td class="pp-vs-who" aria-label="This player"><i class="pp-me-mark"></i></td>` : "";
-    const second = theirs ? (() => {
-      const top = best("overall", theirs), up = best("high", theirs), down = best("low", theirs);
-      return `<tr class="is-versus" title="${esc(versus.name)}"><td class="pp-vs-who" aria-label="${esc(versus.name)}"><i class="pp-vs-mark" aria-hidden="true">◆</i></td>${cell(theirs[0].overall)}${cell(top.overall)}<td>${esc(top.age)}</td>${cell(down.low ?? down.overall)}${cell(up.high ?? up.overall)}</tr>`;
-    })() : "";
-    return `<table class="pp-career-table pp-outlook-table${theirs ? " has-versus" : ""}" data-no-sort aria-label="Projection summary"><thead><tr>${theirs ? "<th></th>" : ""}<th>Now</th><th>Peak</th><th>Peak age</th><th>Floor</th><th>Ceiling</th></tr></thead>`
-      + `<tbody><tr>${mark}${cell(points[0].overall)}${cell(peak.overall)}<td>${esc(peak.age)}</td>${cell(low.low ?? low.overall)}${cell(high.high ?? high.overall)}</tr>${second}</tbody></table>`;
+    const mine = call("tradeOutlookSummary", points);
+    const second = theirs ? `<tr class="is-versus" title="${esc(versus.name)}"><td class="pp-vs-who" aria-label="${esc(versus.name)}"><i class="pp-vs-mark" aria-hidden="true">◆</i></td>${row(theirs)}<td>—</td></tr>` : "";
+    return `<table class="pp-career-table pp-outlook-table${theirs ? " has-versus" : ""}" data-no-sort aria-label="Projection summary"><thead><tr>${theirs ? "<th></th>" : ""}`
+      + `<th title="${title("low")}">Floor</th><th title="${title("high")}">Ceiling</th><th title="The season of his expected best">Peak season</th><th title="What his contract pays him that season">Pay then</th></tr></thead>`
+      + `<tbody><tr>${mark}${row(points)}${mine ? paid(mine) : "<td></td>"}</tr>${second}</tbody></table>`;
   }
   function outlook(detail) {
     const known = outlooks.get(outlookKey(detail.player_id));
-    return `<section class="pp-outlook" data-pp-outlook="${esc(detail.player_id)}"${known ? " data-loaded" : ""}><h4>Projected overall by age</h4><div class="pp-outlook-body">${known ? outlookChart(known) : `<p class="pp-none" role="status">Working it out…</p>`}</div></section>`;
+    const pay = detail.salary_seasons || [];
+    return `<section class="pp-outlook" data-pp-outlook="${esc(detail.player_id)}" data-pp-pay="${esc(JSON.stringify(pay))}"${known ? " data-loaded" : ""}><h4>Projected overall by age</h4><div class="pp-outlook-body">${known ? outlookChart(known, null, pay) : `<p class="pp-none" role="status">Working it out…</p>`}</div></section>`;
   }
   // One request a player per save and day, shared by every card and comparison that wants it.
   const asked = new Map();
@@ -242,7 +255,9 @@
     const vsId = target.dataset.ppVersusId;
     const theirs = vsId ? outlooks.get(outlookKey(vsId)) : null;
     target.dataset.loaded = "1"; delete target.dataset.loading;
-    target.querySelector(".pp-outlook-body").innerHTML = outlookChart(mine, theirs ? {name: target.dataset.ppVersusName || "", rows: theirs} : null);
+    let pay = null;
+    try { pay = JSON.parse(target.dataset.ppPay || "null"); } catch { pay = null; }
+    target.querySelector(".pp-outlook-body").innerHTML = outlookChart(mine, theirs ? {name: target.dataset.ppVersusName || "", rows: theirs} : null, pay);
   }
   function loadOutlooks() {
     if (typeof document === "undefined") return;

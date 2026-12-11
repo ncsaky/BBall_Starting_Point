@@ -402,6 +402,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .season-view-tabs > button[aria-selected="true"] { background: rgba(255, 255, 255, .2) !important; color: rgb(255, 255, 255) !important; }
 /* UI notes Dec 7 (8th batch): the prospect board's numbers under the projection chart, centred like a stat strip. */
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-outlook-table thead th, html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-outlook-table tbody td { position: static; text-align: center !important; }
+/* UI notes Dec 11: the peak season's age ("age 24") and an option on his pay ("TO") as a small note beside the value. */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-outlook-table tbody td small { margin-left: 4px; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-foot > .ui-command { margin: 0 !important; justify-self: auto !important; width: auto !important; }
 
 /* ---------- UI notes Dec 10. A little space between the card's top row (headshot, contract, roles) and the page

@@ -3066,8 +3066,9 @@ def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payloa
 def player_outlook_payload(canonical: dict[str, Any], save_path: Path, player_id: str) -> dict[str, Any]:
     """Display only (a player's page, "Projected overall by age"): the same scenario model the extension page and the
     Player Development graph show (extension_analysis.ability_projection: the middle path and its range), for one
-    player over this season and the next five. Read-only; a free agent is projected with a league-average staff."""
-    from .extension_analysis import ability_projection
+    player over this season and the next five (OUTLOOK_SEASONS_AHEAD, as every outlook). Read-only; a free agent is
+    projected with a league-average staff."""
+    from .extension_analysis import OUTLOOK_SEASONS_AHEAD, ability_projection
 
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, save)
@@ -3077,13 +3078,14 @@ def player_outlook_payload(canonical: dict[str, Any], save_path: Path, player_id
     # projection is there in the offseason (user notes, 2026-12-09); a retired player has none.
     if player is None or player.get("_inactive_player") or player_id in set(save.get("retired_player_ids") or []):
         return {"player_id": player_id, "start_season": start, "projection": []}
-    return {"player_id": player_id, "start_season": start, "projection": ability_projection(active, player, start, start + 5)}
+    return {"player_id": player_id, "start_season": start, "projection": ability_projection(active, player, start, start + OUTLOOK_SEASONS_AHEAD)}
 
 
 def team_outlook_payload(canonical: dict[str, Any], save_path: Path, player_ids: list[str]) -> dict[str, Any]:
-    """Display only (the trade picker's Outlook view): player_outlook_payload's forecast over this season and the next
-    four, for a team's players at once (about a tenth of a second each). Read-only."""
-    from .extension_analysis import ability_projection
+    """Display only (the depth chart's, the trade lists' and the free-agent market's Outlook): player_outlook_payload's
+    forecast, the same seasons (OUTLOOK_SEASONS_AHEAD) so the numbers match his page, for many players at once (about a
+    tenth of a second each). Read-only."""
+    from .extension_analysis import OUTLOOK_SEASONS_AHEAD, ability_projection
 
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, save)
@@ -3097,7 +3099,7 @@ def team_outlook_payload(canonical: dict[str, Any], save_path: Path, player_ids:
         # A two-way player is on a team too (the depth chart's Outlook box asks for him with the roster). A free agent
         # is projected as on his page, with a league-average staff (the market's Outlook line, UI notes Dec 10).
         if player and (not player.get("_inactive_player") and player_id not in retired or two_way.is_two_way(save, player_id)):
-            result[player_id] = ability_projection(active, player, start, start + 4)
+            result[player_id] = ability_projection(active, player, start, start + OUTLOOK_SEASONS_AHEAD)
     return {"start_season": start, "players": result}
 
 
@@ -5122,12 +5124,22 @@ def two_way_candidates_view(active: dict[str, Any], save: dict[str, Any], team_i
     pay = round(two_way.pay(season) * two_way.season_fraction_left(save, season, today) / 1e6, 3)
     out = []
     for _score, player in rows[:limit]:
+        # The overall his card shows (the display scale), with the ratings and season numbers a two-way player's row
+        # carries, so the depth chart's boxes work for him too (UI notes Dec 11: his row showed the engine's internal
+        # rating, 57 for a 76 player, and skipped the boxes). The choice of who is listed stays two_way.candidate_score.
+        display = player_display_attribute_summary(active, player["id"])
+        totals = (save.get("player_season_stats") or {}).get(player["id"]) or {}
         out.append({
             "player_id": player["id"], "name": player.get("name"), "position": player.get("position"),
             "age": player.get("display_age", player.get("age")), "headshot_url": player.get("headshot_url"),
-            "overall": round(two_way.overall(active, player["id"]), 1), "pay_millions": pay,
+            "height": player.get("height_display") or player.get("height") or height_label(player),
+            "overall": round(float(display.get("overall") or 0.0), 1), "display_ratings": display, "pay_millions": pay,
             "primary_off_role": player.get("primary_off_role"), "primary_def_role": player.get("primary_def_role"),
             "two_years": bool(two_way.eligibility(save, player, team_id, season, 2, today=today)["ok"]),
+            "games": int(totals.get("games") or 0),
+            "points_per_game": per_game_stat(totals, "points"),
+            "rebounds_per_game": per_game_stat(totals, "rebounds"),
+            "assists_per_game": per_game_stat(totals, "assists"),
         })
     return out
 
