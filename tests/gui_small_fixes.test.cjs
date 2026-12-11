@@ -343,7 +343,7 @@ test('rest suggestion note shows the coach reason for the user team and is only 
   const grab = (name) => app.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n}\\n`))[0];
   const ctx = {escapeHtml: (v) => String(v), escapeAttr: (v) => String(v), state: {home: {game_settings: {}}}};
   vm.createContext(ctx);
-  vm.runInContext(`${grab('isPlayerInjured')}\n${grab('restGamesLabel')}\n${grab('coachRestsPlayers')}\n${grab('playerRestMarkup')}`, ctx);
+  vm.runInContext(`${grab('isPlayerInjured')}\n${grab('playerShutDown')}\n${grab('restGamesLabel')}\n${grab('coachRestsPlayers')}\n${grab('playerRestMarkup')}`, ctx);
   const html = ctx.playerRestMarkup({health: {status: 'ok', label: '', rest_suggestion: {date: '2026-12-03', kind: 'rest',
     reason: 'second night of a back-to-back'}}});
   assert.match(html, /Coach suggests resting him on 2026-12-03: second night of a back-to-back/);
@@ -356,7 +356,7 @@ test('coach-planned rest can be cancelled: marker says so and shows when the GM 
   const grab = (name) => app.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n}\\n`))[0];
   const ctx = {escapeHtml: (v) => String(v), escapeAttr: (v) => String(v), state: {home: {game_settings: {coach_rests_players: true}}}};
   vm.createContext(ctx);
-  vm.runInContext(`${grab('isPlayerInjured')}\n${grab('restGamesLabel')}\n${grab('coachRestsPlayers')}\n${grab('playerRestMarkup')}`, ctx);
+  vm.runInContext(`${grab('isPlayerInjured')}\n${grab('playerShutDown')}\n${grab('restGamesLabel')}\n${grab('coachRestsPlayers')}\n${grab('playerRestMarkup')}`, ctx);
   const plan = {date: '2026-12-03', kind: 'rest', reason: 'heavy recent workload', coach_decides: true};
   assert.match(ctx.playerRestMarkup({health: {status: 'ok', label: '', rest_suggestion: plan}}), /keep him playing instead/);
   const kept = ctx.playerRestMarkup({health: {status: 'ok', label: '', rest_suggestion: {...plan, overridden: true}}});

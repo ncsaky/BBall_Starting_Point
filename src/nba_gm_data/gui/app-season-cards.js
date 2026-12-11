@@ -885,7 +885,8 @@ function houseHeightInches(label) {
 function houseRowValue(id, row, key) {
   if (id === "minutes") {
     if (key === "minutes") {
-      return row.classList.contains("injured") || row.classList.contains("resting") ? 0 : Number(state.rotationDraft[row.dataset.minuteRow] || 0);
+      // Players who are out keep their minutes in the plan, so they sort by them too.
+      return Number(state.rotationDraft[row.dataset.minuteRow] || 0);
     }
     if (key === "fatigue") return row.querySelector(".season-fatigue")?.dataset.fatigueValue ?? "";
   }
@@ -1864,9 +1865,7 @@ function homeDepthPanel(rows, editable) {
 
 function seasonMinutesCard(rows, editable) {
   if (editable) ensureRotationDraft(rows);
-  const assigned = (row) => isPlayerInjured(row.health) || playerIsResting(row)
-    ? 0
-    : Number(state.rotationDraft[row.id] ?? row.rotation_target_minutes ?? row.minutes_projection ?? 0);
+  const assigned = (row) => rotationOffPlan(row) ? 0 : Number(state.rotationDraft[row.id] ?? rotationPlanMinutes(row));
   const sortedRows = [...rows].sort((left, right) => assigned(right) - assigned(left));
   const others = globalThis.CardPages?.enabled?.() ? globalThis.PlayersTable : null;
   const viewCells = others?.builder(rows);
@@ -1876,8 +1875,9 @@ function seasonMinutesCard(rows, editable) {
       <div class="season-minutes-head" data-house-head>${houseHeader("minutes", "player", "Player", {className:"season-minutes-player-head"})}${houseHeader("minutes", "age", "Age")}${houseHeader("minutes", "position", "Pos", {title:"Sort by position, point guard to center"})}${houseHeader("minutes", "ovr", "OVR", {title:"Sort by overall rating (today's, for a player still rusty after an injury)"})}${houseHeader("minutes", "role", "Roles", {title:"Sort by offensive role"})}${houseHeader("minutes", "height", "Height")}${houseHeader("minutes", "minutes", "Minutes", {title:"Sort by minutes. Sorting only reorders the list; it never changes anyone's minutes.", attributes:'data-view="minutes"'})}${houseHeader("minutes", "fatigue", "Fatigue", {attributes:'data-view="minutes"'})}${others?.headMarkup(rows) || ""}</div>
       ${sortedRows.map((row, index) => {
         const injured = isPlayerInjured(row.health);
-        const resting = playerIsResting(row);
-        const out = injured || resting;
+        const resting = playerIsResting(row) || playerShutDown(row);
+        // A player who is out keeps his minutes for when he is back, and they can be changed (UI notes Dec 11).
+        const out = rotationOffPlan(row);
         const injuryStatus = playerInjuryStatusMarkup(row) + playerRestMarkup(row);
         const overall = playerOverallToday(row);
         const roles = [row.primary_off_role, row.primary_def_role].map(role => role ? (PLAYER_ROLE_CHIPS[role] || [role])[0] : "");
@@ -2015,12 +2015,19 @@ function openRestMenu(button) {
   const menu = document.createElement("div");
   menu.className = "season-rest-menu";
   menu.setAttribute("role", "menu");
-  const plan = !rest && coachRestsPlayers() ? row.health?.rest_suggestion : null;
+  // A player the coach has shut down for the season can be brought back (UI notes Dec 11); one you brought back can be
+  // handed back to the coach.
+  const shutdown = playerShutDown(row);
+  const lifted = !shutdown && Boolean(row.health?.shutdown_lifted);
+  const shutdownBlock = shutdown
+    ? `<strong>Shut down for the season</strong><button type="button" role="menuitem" data-rest-keep="1" title="The coach shut him down because the team is out of the race. He comes back to his minutes; the coach can still rest him on single nights.">Bring him back</button>`
+    : lifted ? `<strong>You brought him back</strong><button type="button" role="menuitem" data-rest-undo="1" title="The coach may shut him down again for the rest of the season.">Let the coach decide</button><hr />` : "";
+  const plan = !rest && !shutdown && coachRestsPlayers() ? row.health?.rest_suggestion : null;
   const planWhen = plan?.date ? ` on ${plan.date}` : "";
   const planned = !plan ? "" : plan.overridden
     ? `<button type="button" role="menuitem" data-rest-undo="1" title="The coach decides again whether to rest him${escapeAttr(planWhen)}.">Let the coach decide</button>`
     : `<button type="button" role="menuitem" data-rest-keep="1" title="${escapeAttr(`The coach planned to rest him${planWhen} (${plan.reason}). He plays his normal role instead; his fatigue and injury risk are what they are.`)}">Keep playing${escapeHtml(planWhen)}</button>`;
-  menu.innerHTML = `${plan ? `<strong>${escapeHtml(plan.overridden ? "You are keeping him in" : `Coach plans to rest him${planWhen}`)}</strong>${planned}<hr />` : ""}<strong>${escapeHtml(rest ? `Resting: back in ${restGamesLabel(restingLeft)}` : `Rest ${row.name || "player"} for his team's next`)}</strong>
+  menu.innerHTML = shutdown ? shutdownBlock : `${shutdownBlock}${plan ? `<strong>${escapeHtml(plan.overridden ? "You are keeping him in" : `Coach plans to rest him${planWhen}`)}</strong>${planned}<hr />` : ""}<strong>${escapeHtml(rest ? `Resting: back in ${restGamesLabel(restingLeft)}` : `Rest ${row.name || "player"} for his team's next`)}</strong>
     ${[1, 2, 3, 4, 5].map(option).join("")}
     ${rest ? `<button type="button" role="menuitem" data-rest-games="0" class="cancel">Cancel rest</button>` : ""}
     ${awardNote ? `<small title="His minutes target is kept; while he sits, the coach spreads his minutes.">${escapeHtml(awardNote)}</small>` : ""}`;
@@ -2046,7 +2053,7 @@ function openRestMenu(button) {
       document.removeEventListener("click", outside);
     }
   }), 0);
-  menu.querySelector("[data-rest-games]")?.focus();
+  (menu.querySelector("[data-rest-games]") || menu.querySelector("[data-rest-keep]"))?.focus();
 }
 
 async function setPlayerRest(playerId, games) {
@@ -2075,7 +2082,8 @@ async function setRestOverride(playerId, keepPlaying) {
     state.data.dashboard = result.dashboard;
     state.data.statusDashboard = result.dashboard;
     if (state.view === "dashboard") renderDashboard();
-    showToast(keepPlaying ? "He will play: the coach's rest is cancelled for that game" : "The coach decides again");
+    const row = rosterRows(state.data.dashboard || {}).find((item) => item.id === playerId);
+    showToast(keepPlaying ? (row?.health?.shutdown_lifted ? "He is back: the coach no longer shuts him down" : "He will play: the coach's rest is cancelled for that game") : "The coach decides again");
   } catch (error) {
     showToast(`Not changed. ${error.message || String(error)}`, true);
   }

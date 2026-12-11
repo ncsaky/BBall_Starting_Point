@@ -37,12 +37,13 @@
   const plan = () => !foreign && state.depthPlan && state.depthPlan.date === today() ? state.depthPlan : null;
   const savedRule = () => foreign ? null : state.data.dashboard?.minutes_rule || null;
   const DEFAULT_YOUTH = 50;
-  const out = (row) => isPlayerInjured(row.health) || playerIsResting(row);
-  const minutes = (row) => out(row) ? 0 : Number(state.rotationDraft?.[row.id] ?? row.rotation_target_minutes ?? row.minutes_projection ?? 0);
+  // Out tonight: injured, rested, or shut down by the coach. He keeps his minutes in the plan (rotationPlanMinutes).
+  const out = (row) => isPlayerInjured(row.health) || playerIsResting(row) || playerShutDown(row);
+  const minutes = (row) => rotationOffPlan(row) ? 0 : Number(state.rotationDraft?.[row.id] ?? rotationPlanMinutes(row));
   // What is saved: the chart's order follows this, so nobody moves until the change is set.
-  const savedMinutes = (row) => out(row) ? 0 : Math.round(Number(row.rotation_target_minutes ?? row.coach_minutes_projection ?? row.minutes_projection ?? 0));
+  const savedMinutes = (row) => rotationOffPlan(row) ? 0 : Math.round(rotationPlanMinutes(row));
   // The chart is ordered by what is saved, or by the previewed rule so its five and bench can be seen.
-  const orderMinutes = (row) => plan()?.minutes ? (out(row) ? 0 : Number(plan().minutes[row.id] || 0)) : savedMinutes(row);
+  const orderMinutes = (row) => plan()?.minutes ? (rotationOffPlan(row) ? 0 : Number(plan().minutes[row.id] || 0)) : savedMinutes(row);
   const groupOf = (row) => {
     const first = String(row.position || "").toUpperCase().split(/[^A-Z]+/).filter(Boolean)[0] || "F";
     return Math.max(0, GROUPS.findIndex(([, list]) => list.includes(first)));
@@ -62,9 +63,15 @@
   // Minutes are set here with the same sliders as the full table (user, 2026-12-07: the depth chart is to replace it):
   // app-dashboard-blocks.js wires every [data-minute-player] on the page and keeps their values in step.
   // UI notes Dec 7 (9th batch): with each slider, his fatigue meter and the blue zZ that rests him (as in the full table).
+  // A player who is out keeps his slider: the minutes he gets when he is back (UI notes Dec 11). Why he is out takes the
+  // fatigue meter's place, so his slider lines up with everyone's; a player the coach shut down is brought back from his
+  // zZ menu. An injured player has no zZ: a hidden one holds its place.
   function minutesLine(row, editable) {
-    if (isPlayerInjured(row.health)) return `<b class="depth-out">Out</b>`;
-    if (playerIsResting(row)) return `<b class="depth-out">Resting</b>${playerRestButtonMarkup(row, editable)}`;
+    if (rotationOffPlan(row)) return `<b class="depth-out">Out</b>`;
+    const why = (word) => `<b class="depth-out">${word}</b>`;
+    if (isPlayerInjured(row.health)) return `${minutesSlider(row, editable)}${why("Out")}<button type="button" class="season-minute-rest depth-rest-slot" tabindex="-1" aria-hidden="true" disabled>zZ</button>`;
+    if (playerIsResting(row)) return `${minutesSlider(row, editable)}${why("Resting")}${playerRestButtonMarkup(row, editable)}`;
+    if (playerShutDown(row)) return `${minutesSlider(row, editable)}${why("Shut down")}${playerRestButtonMarkup(row, editable)}`;
     return `${minutesSlider(row, editable)}${seasonFatigueCell(row)}${playerRestButtonMarkup(row, editable)}`;
   }
   function minutesSlider(row, editable) {
@@ -72,7 +79,11 @@
     // While changes wait, only the draft says who is held: a released player is still "user set" in the save.
     const locked = Boolean(state.rotationLockedPlayerIds?.has?.(row.id) || (!state.depthMinutesPending && row.rotation_user_set));
     const release = `Take back your minutes for ${row.name || "player"}: the coach sets them`;
-    return `<span class="season-minute-control depth-minutes"><label class="season-minute-slider${locked ? " user-locked" : ""}"><i><b class="season-minute-fill" style="width:${(value / 48 * 100).toFixed(2)}%"></b></i><input type="range" min="0" max="48" step="1" value="${value}" data-minute-player="${escapeAttr(row.id)}" aria-label="Minutes for ${escapeAttr(row.name || "player")}" ${editable ? "" : "disabled"} /></label><output data-minute-output="${escapeAttr(row.id)}" data-v="${value}" aria-live="off"></output><button type="button" class="depth-release" data-minute-reset-player="${escapeAttr(row.id)}" aria-label="${escapeAttr(release)}" title="${escapeAttr(release)}"${locked ? "" : " hidden"}${editable ? "" : " disabled"}>×</button></span>`;
+    // The slider is the plan; tonight the coach adds the minutes of anyone who is out (said on hover, not on the chart).
+    const tonight = Math.round(Number(row.rotation_target_minutes ?? value));
+    const hint = !out(row) && !state.depthMinutesPending && !plan() && tonight !== value
+      ? ` title="${escapeAttr(`Tonight: ${tonight} minutes, covering for players who are out`)}"` : "";
+    return `<span class="season-minute-control depth-minutes"${hint}><label class="season-minute-slider${locked ? " user-locked" : ""}"><i><b class="season-minute-fill" style="width:${(value / 48 * 100).toFixed(2)}%"></b></i><input type="range" min="0" max="48" step="1" value="${value}" data-minute-player="${escapeAttr(row.id)}" aria-label="Minutes for ${escapeAttr(row.name || "player")}" ${editable ? "" : "disabled"} /></label><output data-minute-output="${escapeAttr(row.id)}" data-v="${value}" aria-live="off"></output><button type="button" class="depth-release" data-minute-reset-player="${escapeAttr(row.id)}" aria-label="${escapeAttr(release)}" title="${escapeAttr(release)}"${locked ? "" : " hidden"}${editable ? "" : " disabled"}>×</button></span>`;
   }
   // The contract line is plain text. When something can be done about the deal (a team option to keep or decline, or an
   // extension), the text is one button with a small arrow that opens a little card of those choices (user,
@@ -425,7 +436,8 @@
       const injury = hurt ? String(row.health?.diagnosis || row.health?.body_part || "Injured") : "";
       const note = hurt ? `${injury.charAt(0).toUpperCase() + injury.slice(1)}: ${games ? `about ${games} game${games === 1 ? "" : "s"}` : "day to day"}` : "";
       const min = hurt ? `<b class="depth-out" title="${escapeAttr(note)}">Out</b>`
-        : playerIsResting(row) ? `<b class="depth-out is-rest">Rest</b>` : minutesSlider(row, slidable);
+        : playerIsResting(row) ? `<b class="depth-out is-rest">Rest</b>`
+        : playerShutDown(row) ? `<b class="depth-out is-rest" title="Shut down by the coach for the season">Shut down</b>` : minutesSlider(row, slidable);
       return `<div class="front-rot-row${hurt ? " is-out" : ""}${row.is_starting_five && !hurt ? " is-starter" : ""}" role="row" data-rot-id="${escapeAttr(row.id)}">
         <button type="button" class="front-rot-name" data-dashboard-player-card="${escapeAttr(row.id)}"${note ? ` title="${escapeAttr(note)}"` : ""}>${name(row)}</button>
         <span class="front-rot-pos">${esc(String(row.position || "").split(/[^A-Za-z]+/)[0] || "")}</span>
@@ -550,7 +562,7 @@
     if (plan()) return true;
     if (!state.depthMinutesPending) return false;
     return rosterNow().some((row) => (state.rotationDraft?.[row.id] !== undefined && Math.round(state.rotationDraft[row.id]) !== savedMinutes(row))
-      || (row.rotation_user_set && !out(row) && state.rotationLockedPlayerIds && !state.rotationLockedPlayerIds.has(row.id)));
+      || (row.rotation_user_set && !rotationOffPlan(row) && state.rotationLockedPlayerIds && !state.rotationLockedPlayerIds.has(row.id)));
   }
   const syncPending = () => {
     const waiting = pending();
@@ -589,7 +601,7 @@
     // Only his unsaved drag is being undone (no other slider was moved by you): everyone goes back to the saved minutes,
     // including what that drag took from the others. Any other change you made stays (UI notes Dec 11: the × used to
     // throw those away as well, when the same players were marked as yours).
-    const saved = rows.filter((row) => row.rotation_user_set && !out(row)).map((row) => String(row.id));
+    const saved = rows.filter((row) => row.rotation_user_set && !rotationOffPlan(row)).map((row) => String(row.id));
     const locks = state.rotationLockedPlayerIds;
     if (!edited.size && saved.length === locks.size && saved.every((id) => locks.has(id))) { discard(); return; }
     autofillRotationDraft(rows);
@@ -617,8 +629,9 @@
       return;
     }
     if (mine !== asked || !plan()) return;
-    state.depthPlan = {mode, youth, date, minutes: result.minutes, five: result.starting_five};
-    state.rotationDraft = {...result.minutes};
+    const minutes = result.plan_minutes || result.minutes;
+    state.depthPlan = {mode, youth, date, minutes, five: result.starting_five};
+    state.rotationDraft = {...minutes};
     state.rotationLockedPlayerIds.clear();
     refresh();
   }

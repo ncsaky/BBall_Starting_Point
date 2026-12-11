@@ -2602,6 +2602,7 @@ def simulation_rotation_progress(active: dict[str, Any], save: dict[str, Any], *
     if not roster:
         return []
     projection = team_rotation_projection(active, save, team_id, integer=True)
+    _, plan = rotation_plans(active, save, team_id)
     health_by_player = {state.get("player_id"): state for state in save.get("health_states", [])}
     rotation_override = (save.get("rotation_overrides") or {}).get(team_id, {})
     locked_ids = set((save.get("rotation_locked_player_ids") or {}).get(team_id, list(rotation_override)))
@@ -2624,10 +2625,9 @@ def simulation_rotation_progress(active: dict[str, Any], save: dict[str, Any], *
                 0.0 if player_unavailable_for_rotation(health_by_player.get(player["id"]))
                 else float(projection.get(player["id"], display_minutes_projection(player)))
             ),
-            "rotation_user_set": (
-                not player_unavailable_for_rotation(health_by_player.get(player["id"]))
-                and player["id"] in locked_ids
-            ),
+            "rotation_user_set": player["id"] in locked_ids,
+            "plan_minutes": float(plan.get(player["id"], 0.0)),
+            "out_reason": rotation_out_reason(health_by_player.get(player["id"]), current_date),
             "health": player_health_label(health_by_player.get(player["id"]), current_date, team_days),
         }
         for player in roster
@@ -5813,6 +5813,9 @@ def team_dashboard(
     automatic_save["rotation_locked_player_ids"] = automatic_locks
     automatic_save["minutes_rules"] = {}
     automatic_rotation_projection = team_rotation_projection(active, automatic_save, team["id"], integer=True)
+    # The sliders show the plan (each player's minutes with everyone available); tonight's minutes add the coach's
+    # fill-ins for players who are out (UI notes Dec 11: injuries rewrote the minutes the GM had set).
+    coach_rotation_plan, rotation_plan = rotation_plans(active, save, team["id"])
     lineup_before = json.dumps(save.setdefault("starting_lineups", {}).get(team["id"], {}), sort_keys=True)
     starting_slots = starting_lineup_slots(active, save, team["id"], persist=persist_repairs)
     lineup_after = json.dumps(save.setdefault("starting_lineups", {}).get(team["id"], {}), sort_keys=True)
@@ -5933,11 +5936,14 @@ def team_dashboard(
                     if player_unavailable_for_rotation(health_by_player.get(player["id"]))
                     else float(rotation_projection.get(player["id"], display_minutes_projection(player)))
                 ),
+                # A player who is out keeps the minutes the GM set for him (they are his when he is back).
                 "rotation_user_set": (
                     not minutes_rule
-                    and not player_unavailable_for_rotation(health_by_player.get(player["id"]))
                     and player["id"] in save.get("rotation_locked_player_ids", {}).get(team["id"], list(rotation_override))
                 ),
+                "plan_minutes": float(rotation_plan.get(player["id"], 0.0)),
+                "coach_plan_minutes": float(coach_rotation_plan.get(player["id"], 0.0)),
+                "out_reason": rotation_out_reason(health_by_player.get(player["id"]), save.get("state", {}).get("current_date")),
                 # The minutes target a player the GM is resting returns to (None: the coach's automatic minutes).
                 "resting_minutes_target": (
                     rotation_override.get(player["id"]) or None
@@ -6955,7 +6961,7 @@ def attach_rest_suggestions(root: str | Path, active: dict[str, Any], save: dict
     shown next to the player. Applied only when the GM lets the coach rest players (game setting); the health pass
     then makes the same decision for that game."""
     from .health import (fatigue_on_date, game_rest_context, league_rest_context, normal_fatigue, performance_staff_modifiers,
-                         rest_assessment, rest_decision, rest_draw, REST_MIN_MINUTES)
+                         rest_assessment, rest_decision, rest_draw, without_lifted_shutdown, REST_MIN_MINUTES)
     from .rest_model import cached_league_schedule_context, star_ids
     human = set(human_controlled_team_ids(save))
     states = {state.get("player_id"): state for state in save.get("health_states", [])}
@@ -7021,7 +7027,8 @@ def attach_rest_suggestions(root: str | Path, active: dict[str, Any], save: dict
             context["fatigue"] = float((state.get("fatigue_next") or {}).get("value") or 0.0)
             context["fatigue_normal"] = normal_fatigue(player, minutes, stamina.get(player["id"], 50.0), staff_by_team[team_id])
             context["star"] = player["id"] in stars
-            decision = rest_decision(rest_assessment(player, state, context), rest_draw(seed, upcoming["externalGameId"], player["id"]))
+            decision = rest_decision(without_lifted_shutdown(rest_assessment(player, state, context), state, team_id),
+                                     rest_draw(seed, upcoming["externalGameId"], player["id"]))
             if decision:
                 # The GM can cancel the coach's rest for this game (set_rest_override): he then plays, and does not
                 # count as rested for the coach's one-regular-a-game limit.
@@ -9619,6 +9626,12 @@ def user_rotation_override_projection(
         return {player_id: float(value) for player_id, value in scaled.items()}
 
     remaining = int(round(240.0 - total))
+    given = [player["id"] for player in available if allocation[player["id"]] > 0]
+    if remaining > 0 and given:
+        # Minutes nobody was given (his targets short of 240, or a player he gave minutes to has left) go to the
+        # players the GM gave minutes to, in proportion to their minutes (UI notes Dec 11: they went one at a time to
+        # everyone, bench players included).
+        return {player_id: float(value) for player_id, value in spread_minutes(allocation, given, remaining).items()}
     ranked = sorted(
         available,
         key=lambda player: (
@@ -9638,6 +9651,33 @@ def user_rotation_override_projection(
         if cursor > len(ranked) * 100:
             break
     return {player_id: float(round(value)) for player_id, value in allocation.items()}
+
+
+def spread_minutes(allocation: dict[str, float], ids: list[str], minutes: int) -> dict[str, int]:
+    """Whole minutes: `allocation` rounded, plus `minutes` more shared among `ids` in proportion to their minutes, no one
+    past 48 (what a capped player cannot take goes to the others). Ties in the remainders go to more minutes, then id."""
+    whole = {player_id: int(round(float(value))) for player_id, value in allocation.items()}
+    left = int(minutes)
+    while left > 0:
+        open_ids = [player_id for player_id in ids if whole[player_id] < 48]
+        weight = sum(float(allocation[player_id]) for player_id in open_ids)
+        if not open_ids or weight <= 0:
+            break
+        exact = {player_id: left * float(allocation[player_id]) / weight for player_id in open_ids}
+        given = {player_id: min(48 - whole[player_id], math.floor(exact[player_id])) for player_id in open_ids}
+        short = left - sum(given.values())
+        for player_id in sorted(open_ids, key=lambda pid: (-(exact[pid] - math.floor(exact[pid])), -float(allocation[pid]), pid)):
+            if short <= 0:
+                break
+            if whole[player_id] + given[player_id] < 48:
+                given[player_id] += 1
+                short -= 1
+        for player_id, add in given.items():
+            whole[player_id] += add
+        if sum(given.values()) == 0:
+            break
+        left -= sum(given.values())
+    return whole
 
 
 def user_override_coach_fill(
@@ -9699,6 +9739,54 @@ def player_unavailable_for_rotation(state: dict[str, Any] | None) -> bool:
         return False
     days_left = float(state.get("days_left") or state.get("expected_days_remaining") or 0.0)
     return bool(state.get("current_injury_id") or days_left > 0 or status in {"out", "injured", "unavailable"})
+
+
+def rotation_out_reason(state: dict[str, Any] | None, current_date: str | None = None) -> str | None:
+    """Why a player is out of the rotation, for the screen (UI notes Dec 11: a player the coach had shut down looked
+    healthy, and the minutes given to him went to the others): "contract_only", "injury", "shutdown" (the coach shut
+    him down for the season), "gm_rest" (the GM rests him), "rest" (the coach rests him for a game today or later),
+    or None. A coach's rest from a game already played is over (his next game day clears the note)."""
+    if not state:
+        return None
+    from .contract_only import is_contract_only
+    if is_contract_only(state.get("player_id")):
+        return "contract_only"
+    if state.get("rest_shutdown"):
+        return "shutdown"
+    status = str(state.get("availability_status") or "active").lower()
+    days_left = float(state.get("days_left") or state.get("expected_days_remaining") or 0.0)
+    if (status not in {"", "active", "healthy"} or state.get("current_injury_id")) and (
+            state.get("current_injury_id") or days_left > 0 or status in {"out", "injured", "unavailable"}):
+        return "injury"
+    if state.get("user_rest"):
+        return "gm_rest"
+    if state.get("rest_game_id") and (not current_date or str(state.get("rest_date") or "") >= str(current_date)[:10]):
+        return "rest"
+    return None
+
+
+def rotation_plans(canonical: dict[str, Any], save: dict[str, Any], team_id: str) -> tuple[dict[str, float], dict[str, float]]:
+    """(coach plan, plan): each player's minutes with everyone available. The coach plan is the coach's own minutes at
+    full strength; the plan is the GM's saved targets when he set minutes (the win-now / youth rule's minutes, at full
+    strength, while it is on), otherwise the coach plan. Players who are out keep their minutes in it; on game nights
+    the coach adds their minutes to the others' (user_override_coach_fill). Players out for good (contract only) are
+    left out."""
+    from .minutes_rule import lasting_health
+    roster = [player for player in canonical.get("players", []) if player.get("team_id") == team_id]
+    lasting = lasting_health(save)
+    automatic = dict(save)
+    automatic["rotation_overrides"] = {key: value for key, value in (save.get("rotation_overrides") or {}).items() if key != team_id}
+    automatic["rotation_locked_player_ids"] = {key: value for key, value in (save.get("rotation_locked_player_ids") or {}).items()
+                                               if key != team_id}
+    automatic["minutes_rules"] = {key: value for key, value in (save.get("minutes_rules") or {}).items() if key != team_id}
+    coach = team_rotation_projection(canonical, automatic, team_id, integer=True, _roster=roster, _health_by_player=lasting)
+    if rule_for(save, team_id):
+        return coach, team_rotation_projection(canonical, save, team_id, integer=True, _roster=roster, _health_by_player=lasting)
+    override = (save.get("rotation_overrides") or {}).get(team_id)
+    if isinstance(override, dict) and override:
+        return coach, {player["id"]: float(int(round(clamp(float(override.get(player["id"], 0.0) or 0.0), 0.0, 48.0))))
+                       for player in roster}
+    return coach, dict(coach)
 
 
 def rotation_rank_cap(rank: int, overall: float, recommended: bool = False) -> float:
@@ -10437,8 +10525,12 @@ def player_health_label(state: dict[str, Any] | None, current_date: str | None,
     fatigue = round(float(state.get("fatigue") or 0.0), 2)
     if status == "active":
         from .sim import rust_display
+        # A player the coach has shut down for the season is healthy but out (UI notes Dec 11: he showed a slider
+        # while the engine played him 0). "shutdown_lifted": the GM brought him back.
+        rest = ({"shutdown": {"since": (state.get("rest_shutdown") or {}).get("since")}} if state.get("rest_shutdown")
+                else {"shutdown_lifted": True} if state.get("shutdown_lifted") else {})
         return {"status": "ok", "label": "", "games_missed": int(state.get("games_missed") or 0), "fatigue": fatigue,
-                **fatigue_display(state), **rust_display(state)}
+                **fatigue_display(state), **rust_display(state), **rest}
     return_date = state.get("return_date")
     days_left = None
     if return_date and current_date:
@@ -13935,7 +14027,7 @@ def refresh_health_for_new_season(save: dict[str, Any], start_date: str) -> None
         # Rest nights, shutdowns and the counts behind them belong to the season that ended.
         state = {key: value for key, value in state.items()
                  if key not in ("rest_game_id", "rest_date", "rest_reason", "rest_shutdown", "games_rested", "rest_suggestion",
-                                "user_rest", "rest_override", "fatigue_game", "fatigue_next")}
+                                "user_rest", "rest_override", "fatigue_game", "fatigue_next", "shutdown_lifted")}
         refreshed.append(
             {
                 **state,

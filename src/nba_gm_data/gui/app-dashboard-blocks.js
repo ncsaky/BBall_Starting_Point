@@ -260,33 +260,42 @@ function ensureRotationDraft(rows) {
   }
   if (!Object.keys(state.rotationDraft).length) {
     rows.filter((row) => row.rotation_user_set).forEach((row) => state.rotationLockedPlayerIds.add(row.id));
-    state.rotationDraft = Object.fromEntries(
-      rows.map((row) => [
-        row.id,
-        Math.round(Number(row.rotation_target_minutes ?? row.coach_minutes_projection ?? row.minutes_projection ?? 0)),
-      ])
-    );
+    state.rotationDraft = Object.fromEntries(rows.map((row) => [row.id, Math.round(rotationPlanMinutes(row))]));
   } else {
     for (const row of rows) {
-      if (state.rotationDraft[row.id] === undefined) {
-        state.rotationDraft[row.id] = Math.round(
-          Number(row.rotation_target_minutes ?? row.coach_minutes_projection ?? row.minutes_projection ?? 0)
-        );
-      }
+      if (state.rotationDraft[row.id] === undefined) state.rotationDraft[row.id] = Math.round(rotationPlanMinutes(row));
     }
   }
   rebalanceInjuredRotationDraft(rows);
 }
 
+// The sliders hold the plan: each player's minutes with everyone available, 240 in all. A player who is out keeps his
+// minutes; on game nights the coach spreads them over the others (UI notes Dec 11: an injury rewrote the minutes you
+// had set, and a player back from one came back to 0).
+function rotationPlanMinutes(row) {
+  return Number(row?.plan_minutes ?? row?.rotation_target_minutes ?? row?.coach_minutes_projection ?? row?.minutes_projection ?? 0);
+}
+
+// Out for good (a contract and a roster place only): never in the plan.
+function rotationOffPlan(row) {
+  return row?.out_reason === "contract_only";
+}
+
+// Shut down for the season by the coach (team out of the race). He is healthy, so his zZ menu can bring him back.
+function playerShutDown(row) {
+  return Boolean(row?.health?.shutdown) && !isPlayerInjured(row?.health);
+}
+
+// Players out for good give their minutes to the others. Anyone else who is out keeps his (see rotationPlanMinutes).
 function rebalanceInjuredRotationDraft(rows) {
   const roster = rows.filter((row) => row?.id && !row.__summaryEmpty);
-  const injured = roster.filter((row) => isPlayerInjured(row.health));
+  const injured = roster.filter(rotationOffPlan);
   if (!injured.length) return;
   for (const row of injured) {
     state.rotationDraft[row.id] = 0;
     state.rotationLockedPlayerIds.delete(row.id);
   }
-  const healthy = roster.filter((row) => !isPlayerInjured(row.health));
+  const healthy = roster.filter((row) => !rotationOffPlan(row));
   for (const row of healthy) {
     state.rotationDraft[row.id] = clampNumber(Math.round(Number(state.rotationDraft[row.id] || 0)), 0, 48);
   }
@@ -296,7 +305,7 @@ function rebalanceInjuredRotationDraft(rows) {
     Math.max(
       0.25,
       Number(state.rotationDraft[row.id] || 0),
-      Number(row.rotation_target_minutes ?? row.coach_minutes_projection ?? row.minutes_projection ?? 0),
+      rotationPlanMinutes(row),
       Number(rating(row, "overall") || 0) / 12,
     ),
   ]));
@@ -327,7 +336,7 @@ function rotationEditedIds() {
 // drag began, so dragging back down gives back what was taken.
 function makeRoomForMinutes(playerId, value, start, rows) {
   const id = String(playerId);
-  const available = new Set(rows.filter((row) => row?.id && !row.__summaryEmpty && !isPlayerInjured(row.health)).map((row) => String(row.id)));
+  const available = new Set(rows.filter((row) => row?.id && !row.__summaryEmpty && !rotationOffPlan(row)).map((row) => String(row.id)));
   const others = [...start.locked].map(String).filter((other) => other !== id && available.has(other));
   for (const other of others) {
     state.rotationDraft[other] = Math.round(Number(start.draft[other] || 0));
@@ -355,13 +364,14 @@ function autofillRotationDraft(rows) {
     if (!rosterIds.has(playerId)) state.rotationLockedPlayerIds.delete(playerId);
   }
   for (const row of roster) {
-    if (isPlayerInjured(row.health)) {
+    if (rotationOffPlan(row)) {
       state.rotationDraft[row.id] = 0;
       state.rotationLockedPlayerIds.delete(row.id);
     }
   }
 
-  const available = roster.filter((row) => !isPlayerInjured(row.health));
+  // Players who are out are in the plan too, with the coach's minutes for them at full strength.
+  const available = roster.filter((row) => !rotationOffPlan(row));
   const locked = available.filter((row) => state.rotationLockedPlayerIds.has(row.id));
   const unlocked = available.filter((row) => !state.rotationLockedPlayerIds.has(row.id));
   const lockedTotal = locked.reduce((sum, row) => sum + Number(state.rotationDraft[row.id] || 0), 0);
@@ -369,7 +379,7 @@ function autofillRotationDraft(rows) {
 
   const automaticMinutes = new Map(unlocked.map((row) => [
     row.id,
-    Math.max(0, Number(row.automatic_minutes_projection ?? row.rotation_target_minutes ?? row.coach_minutes_projection ?? row.minutes_projection ?? 0)),
+    Math.max(0, Number(row.coach_plan_minutes ?? row.automatic_minutes_projection ?? row.rotation_target_minutes ?? row.coach_minutes_projection ?? row.minutes_projection ?? 0)),
   ]));
   const automaticTotal = [...automaticMinutes.values()].reduce((sum, value) => sum + value, 0);
   if (locked.length === 0 && Math.round(automaticTotal) === 240) {
@@ -798,6 +808,10 @@ function playerRestMarkup(row) {
     const description = `Resting: sits his team's next ${restGamesLabel(left)}, then back to ${target}. Use the zZ button next to his minutes to change or cancel.`;
     return `<span class="season-injury-status player-rest-status player-resting" role="img" aria-label="${escapeAttr(description)}" title="${escapeAttr(description)}"><span aria-hidden="true">zZ</span><span>${left}</span></span>`;
   }
+  if (playerShutDown(row)) {
+    const description = "Shut down by the coach for the rest of the season (team out of the race). He keeps his minutes; use the zZ button next to them to bring him back.";
+    return `<span class="season-injury-status player-rest-status player-resting" role="img" aria-label="${escapeAttr(description)}" title="${escapeAttr(description)}"><span aria-hidden="true">zZ</span></span>`;
+  }
   const suggestion = row?.health?.rest_suggestion;
   if (!suggestion) return "";
   const when = suggestion.date ? ` on ${suggestion.date}` : "";
@@ -843,10 +857,11 @@ function playerRestButtonMarkup(row, editable) {
   const name = row.name || "player";
   const label = rest
     ? `${name} is resting: back in ${restGamesLabel(Number(rest.games_left || 0))}. Change or cancel the rest.`
+    : playerShutDown(row) ? `${name} is shut down by the coach for the season. Bring him back.`
     : `Rest ${name} for his team's next 1 to 5 games`;
   // Injured players can't be rested, so they get no zZ at all (taste deck 2026-11-23).
   if (injured) return "";
-  return `<button type="button" class="season-minute-rest${rest ? " active" : ""}" data-minute-rest-player="${escapeAttr(row.id)}" aria-haspopup="menu" aria-label="${escapeAttr(label)}" title="${escapeAttr(label)}" ${editable ? "" : "disabled"}>zZ</button>`;
+  return `<button type="button" class="season-minute-rest${rest || playerShutDown(row) ? " active" : ""}" data-minute-rest-player="${escapeAttr(row.id)}" aria-haspopup="menu" aria-label="${escapeAttr(label)}" title="${escapeAttr(label)}" ${editable ? "" : "disabled"}>zZ</button>`;
 }
 
 function injuryGamesRemaining(row) {
@@ -873,8 +888,8 @@ function summaryContractSalaryCell(row, season, editable = false, extensionWindo
 }
 
 function rotationSliderCell(row, editable) {
-  const injured = isPlayerInjured(row.health);
-  const value = injured ? 0 : clampNumber(Number(state.rotationDraft[row.id] ?? row.minutes_projection ?? 0), 0, 48);
+  const injured = rotationOffPlan(row);
+  const value = injured ? 0 : clampNumber(Number(state.rotationDraft[row.id] ?? rotationPlanMinutes(row)), 0, 48);
   return html(`
     <div class="summary-minute-control">
       <input type="range" min="0" max="48" step="1" value="${value}" data-minute-player="${escapeAttr(row.id)}" ${editable && !injured ? "" : "disabled"} />
@@ -1942,7 +1957,7 @@ async function resetRotationMinutes(playerId = "") {
   ensureRotationDraft(rows);
   if (playerId) {
     const row = rows.find((item) => String(item.id) === String(playerId));
-    if (!row || isPlayerInjured(row.health) || !state.rotationLockedPlayerIds.has(String(playerId))) return;
+    if (!row || rotationOffPlan(row) || !state.rotationLockedPlayerIds.has(String(playerId))) return;
     state.rotationLockedPlayerIds.delete(String(playerId));
   } else {
     state.rotationLockedPlayerIds.clear();
