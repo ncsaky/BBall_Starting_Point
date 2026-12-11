@@ -53,6 +53,12 @@ likely peak). Contract talks no longer call an affordable number out of reach. J
 top 60 now cost what real players of the same rank, minutes and age got. Open for you: past-peak veterans show one
 number four times in the outlook.
 
+**Roster cuts (Dec 11, merged):** computer teams no longer sign past 15 players and then waive a veteran owed $30-50M.
+Over the roster limit they cut from the end of the bench, never someone owed more than 3% of the cap (the most a real
+team cut at the 2023-2026 camps was 2.9%), and keep first-round picks in their first two seasons. Over three simulated
+seasons the biggest single cut fell from $48.8M to $5.4M and dead money at the season opening halved. Still open: teams
+cut more small guaranteed deals at camp than real teams do (details in `tasks/over-signing-cuts.md`).
+
 **UI notes, late Dec 10 (merged):** free agency tells you the market day under the sidebar date and on the sim
 button, drops repeated headings, shows the payroll chart over the Signing Wire, and pops up a note when a player you
 bid on signs; the signing page explains the ways of paying and leverage in "i" notes instead of paragraphs.
