@@ -59,6 +59,11 @@ team cut at the 2023-2026 camps was 2.9%), and keep first-round picks in their f
 seasons the biggest single cut fell from $48.8M to $5.4M and dead money at the season opening halved. Still open: teams
 cut more small guaranteed deals at camp than real teams do (details in `tasks/over-signing-cuts.md`).
 
+**July re-signings and restricted free agents (Dec 11, merged):** outside the top 60, a computer team re-signing its
+own free agent in July, and a restricted free agent's price, now follow what real players of the same rank, minutes and
+age signed for (July re-signings had run up to 2.2 times that). Examples: Vucevic $22.8M to $5.0M, Ryan Dunn $30.4M to
+$11.6M. Stars still get the max. Still open: opening asks in the free-agency room run 1.8-2.3 times real prices.
+
 **UI notes, late Dec 10 (merged):** free agency tells you the market day under the sidebar date and on the sim
 button, drops repeated headings, shows the payroll chart over the Signing Wire, and pops up a note when a player you
 bid on signs; the signing page explains the ways of paying and leverage in "i" notes instead of paragraphs.
