@@ -1077,14 +1077,13 @@ def refresh_roster_cutdowns(canonical: dict[str, Any] | None, save: dict[str, An
             if retention_context is None:
                 retention_context = roster_retention_context(canonical, save)
                 retention_players = {player["id"]: player for player in retention_context.get("players", [])}
-            cuttable = sorted(
-                (retention_players.get(player["id"], player) for player in players),
-                key=lambda player: (
-                    ai_roster_retention_score(retention_context, save, player),
-                    player.get("name") or "",
-                    player["id"],
-                ),
-            )
+            # OVER-SIGNING-CUTS: over the limit (camp's 21, or 15 after a two-for-one trade), the end of the bench on a
+            # small contract goes first, then the rest by score (contract_protection.roster_cut_order).
+            from .contract_protection import roster_cut_order
+            candidates = [retention_players.get(player["id"], player) for player in players]
+            retention = {player["id"]: ai_roster_retention_score(retention_context, save, player) for player in candidates}
+            cuttable = roster_cut_order(retention_context, save, team.get("id"), candidates,
+                                        lambda player: retention[player["id"]])
             for player in cuttable[:overflow]:
                 player_id = player["id"]
                 from .waivers import request_waiver
@@ -13184,9 +13183,23 @@ def released_free_agent_destination(
             ]
             if not cuttable:
                 continue
-            cut_player = min(cuttable, key=lambda item: (
-                ai_roster_retention_score(before, save, item), item.get("name") or "", item["id"],
-            ))
+            # OVER-SIGNING-CUTS: the weakest depth player owed no more than the cut ceiling (3% of the cap) who isn't a
+            # first-round pick in his first two seasons, as at camp; if every one costs more, no signing (a team that
+            # wants to move a well-paid player negotiates a buyout instead: release_planning). The game had Charlotte
+            # waive Kentavious Caldwell-Pope, $27M still owed, to sign a released player in January.
+            from .contract_protection import roster_cut_ceiling_millions, waiver_projection, young_first_rounder
+            ceiling, season_start = roster_cut_ceiling_millions(save), str(season)[:4]
+            cost = None
+            for item in sorted(cuttable, key=lambda item: (
+                    ai_roster_retention_score(before, save, item), item.get("name") or "", item["id"])):
+                if young_first_rounder(item, season_start):
+                    continue
+                item_cost = waiver_projection(canonical, save, item, team_id)['remaining_cost_millions']
+                if item_cost <= ceiling:
+                    cut_player, cost = item, item_cost
+                    break
+            if cut_player is None:
+                continue
             after_roster = [p for p in before['players'] if p['id'] != cut_player['id']]
             after_roster.append(dict(player, team_id=team_id))
             after = released_free_agent_rotation_view(retention_context, after_roster)
@@ -13201,8 +13214,6 @@ def released_free_agent_destination(
             # Keep the existing material-upgrade and guaranteed-cut-cost gates.
             if upgrade < 8.0:
                 continue
-            from .contract_protection import waiver_projection
-            cost = waiver_projection(canonical, save, cut_player, team_id)['remaining_cost_millions']
             if upgrade < 8.0 + cost*.22:
                 continue
         # Payroll discipline (TRADE-VOLUME): minimum deals count too; after the deadline a team under the line stays.

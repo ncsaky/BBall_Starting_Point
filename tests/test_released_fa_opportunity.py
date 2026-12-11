@@ -75,6 +75,25 @@ class ReleasedFreeAgentOpportunityTests(unittest.TestCase):
         data, saved, player = opportunity_fixture(65, 0, cut_salary=100_000_000)
         self.assertIsNone(self.destination(data, saved, player))
 
+    def test_a_well_paid_or_young_first_round_depth_player_is_not_cut_for_a_signing(self):
+        # OVER-SIGNING-CUTS: in season, as at camp, the cut is a depth player owed no more than 3% of the cap who isn't
+        # a first-round pick in his first two seasons; with none, the team doesn't sign.
+        from nba_gm_data import contract_protection as cp
+        data, saved, player = opportunity_fixture(96, 0, cut_salary=40_000_000)
+        result = self.destination(data, saved, player)
+        self.assertNotEqual(result['cut_player']['id'], 'ai14')
+        self.assertLessEqual(cp.waiver_projection(data, saved, result['cut_player'], 'ai')['remaining_cost_millions'],
+                             cp.roster_cut_ceiling_millions(saved))
+        data, saved, player = opportunity_fixture(96, 0)
+        next(p for p in data['players'] if p['id'] == 'ai14').update(draft_year=2035, draft_round=1, draft_position=9)
+        self.assertNotEqual(self.destination(data, saved, player)['cut_player']['id'], 'ai14')
+        data, saved, player = opportunity_fixture(96, 0)
+        for contract in data['contracts']:
+            if contract['player_id'].startswith('ai'):
+                for row in contract['seasons']:
+                    row['salary'] = row['guaranteed_salary'] = 40_000_000
+        self.assertIsNone(self.destination(data, saved, player))
+
     def test_upside_and_core_priorities_still_protect_close_depth_choices(self):
         data, saved, player = opportunity_fixture(96, 0)
         for t in data['traits']:

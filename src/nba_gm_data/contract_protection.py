@@ -244,6 +244,53 @@ def waived_items(context, team_id, season):
     return items
 
 
+# OVER-SIGNING-CUTS: real teams waive guaranteed money to open a roster place only when it is small. Of 695 players
+# cut at the 2023-2026 camp cutdowns, five were on fully guaranteed standard contracts (Kobe Bufkin, Dariq Whitehead,
+# Spencer Dinwiddie in 2025; Walter Clayton Jr., Micah Peavy in 2026), owed 1.3-2.9% of that season's cap
+# (data/research/roster_edge_2023_2026.json; salaries in contracts_public_players_2026.json). A bigger contract is
+# traded first (roster_space) or the extra player is not signed. The cuts come from the end of the bench: Memphis cut
+# Clayton Jr. and Peavy, not a veteran on a big deal (the game had cut Jerami Grant, $36.4M, and Gary Trent Jr., $48.8M).
+ROSTER_CUT_CAP_SHARE = 0.03
+ROSTER_CUT_ROTATION = 10   # a ten-man rotation, as camp.RULES["rotation_line_players"] (30 teams x 10)
+
+
+def roster_cut_ceiling_millions(save):
+    """The most guaranteed money (millions, all seasons left) an AI team will waive to open a roster place."""
+    from .cap_rules import cap_lines_for_season
+    from .save import save_active_contract_season
+    return cap_lines_for_season(save_active_contract_season(save))['salary_cap']/1_000_000*ROSTER_CUT_CAP_SHARE
+
+
+def young_first_rounder(player, season_start):
+    """A first-round pick in his first two seasons (his rookie-scale years that are always guaranteed). Teams keep
+    them: 238 of 240 such players at the 2023-2026 camps opened the season with their team, and the two cut were in
+    their second season (Dillon Jones 2025, Walter Clayton Jr. 2026; roster_edge_2023_2026.json)."""
+    try:
+        since = int(season_start) - int(player.get('draft_year'))
+        round_, pick = player.get('draft_round'), player.get('draft_position') or player.get('draft_pick')
+        first = int(round_) == 1 if round_ is not None else pick is not None and int(pick) <= 30
+    except (TypeError, ValueError):
+        return False
+    return 0 <= since <= 1 and first
+
+
+def roster_cut_order(context, save, team_id, players, value):
+    """The order an AI team over a roster limit cuts in: players outside its best ROSTER_CUT_ROTATION by ``value``
+    (the keep-or-cut score) owed no more than roster_cut_ceiling_millions first, then everyone else; weakest first
+    within each group. First-round picks in their first two seasons count with the rotation (young_first_rounder).
+    The camp cutdown, the league's roster pass and free-agent signing plans all use it."""
+    from .save import save_active_contract_season
+    rotation = {p['id'] for p in sorted(players, key=lambda p: (-value(p), p['id']))[:ROSTER_CUT_ROTATION]}
+    ceiling = roster_cut_ceiling_millions(save)
+    season_start = str(save_active_contract_season(save))[:4]
+
+    def key(p):
+        bench = p['id'] not in rotation and not young_first_rounder(p, season_start)
+        costly = bench and waiver_projection(context, save, p, team_id)['remaining_cost_millions'] > ceiling
+        return (not bench, costly, value(p), p['id'])
+    return sorted(players, key=key)
+
+
 def roster_signing_plan(canonical, save, player, team_id, annual_millions, years):
     """A cheap healthy-rotation counterfactual, not a future-season simulation."""
     from .save import ai_role_targets, ai_roster_retention_score, offer_to_contract_seasons
@@ -287,14 +334,16 @@ def roster_signing_plan(canonical, save, player, team_id, annual_millions, years
             scores[key] = (p, ai_roster_retention_score(trial, save, p))
         return scores[key][1]
     ranked = sorted(trial['players'], key=lambda p: (-value(p), p['id']))
-    cut = ranked[15:]
-    if any(p['id'] == player['id'] for p in cut):
+    if any(p['id'] == player['id'] for p in ranked[15:]):
         return {'ok': False, 'reason': 'signing_not_expected_to_survive_cutdown', 'cuts': []}
-    if any(p['id'] in pending-existing for p in cut):
+    if any(p['id'] in pending-existing for p in ranked[15:]):
         return {'ok': False, 'reason': 'existing_bid_would_lose_final_roster_place', 'cuts': []}
-    baseline_cut = {p['id'] for p in sorted(roster, key=lambda p: (-value(p), p['id']))[15:]}
-    cuts = [waiver_projection(trial, save, p, team_id) for p in cut
-            if p['id'] in existing and p['id'] not in baseline_cut]
+    # OVER-SIGNING-CUTS: the team plans the cut it would make at the cutdown (roster_cut_order: the end of the bench
+    # on a small contract first), not simply its lowest-rated player, who may be owed $40M.
+    order = [p for p in roster_cut_order(trial, save, team_id, trial['players'], value) if p['id'] in existing]
+    baseline_cut = {p['id'] for p in order[:max(0, len(roster)-15)]}
+    cut = order[:max(0, len(trial['players'])-15)]
+    cuts = [waiver_projection(trial, save, p, team_id) for p in cut if p['id'] not in baseline_cut]
     costs = sum(p['remaining_cost_millions'] for p in cuts)
     if any(p['unquantified'] for p in cuts):
         return {'ok': False, 'reason': 'replacement_obligation_requires_salary_review', 'cuts': cuts}
@@ -308,6 +357,12 @@ def roster_signing_plan(canonical, save, player, team_id, annual_millions, years
     threshold = costs*cost_weight
     if cuts and gain < threshold:
         return {'ok': False, 'reason': 'waiver_cost_exceeds_marginal_upgrade', 'cuts': cuts,
+                'waiver_cost_millions': round(costs, 3), 'upgrade': round(gain, 3)}
+    # However big the upgrade, a team doesn't sign a player it would have to cut a well-paid one for (it tries to
+    # trade him first: roster_space). The game had Memphis sign Taylor Hendricks for the minimum planning to waive
+    # Daniel Gafford's $37M.
+    if any(c['remaining_cost_millions'] > roster_cut_ceiling_millions(save) for c in cuts):
+        return {'ok': False, 'reason': 'guaranteed_cut_too_large', 'cuts': cuts,
                 'waiver_cost_millions': round(costs, 3), 'upgrade': round(gain, 3)}
     # Paid zero-minute duplication is not insurance at any price.
     age = float(player.get('display_age', player.get('age')) or 27)
