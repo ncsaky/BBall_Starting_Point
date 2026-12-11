@@ -89,13 +89,15 @@ class MarketYearsTests(unittest.TestCase):
         self.assertEqual(contract_ai.market_offer_preferred_years(30, floor, "2028-29", service=5), 1)
         self.assertEqual(contract_ai.market_offer_preferred_years(30, floor + 0.1, "2028-29", service=5), 2)
 
-    def test_the_contract_model_infers_a_typical_players_years(self):
+    def test_the_contract_models_term_guess_is_unchanged(self):
+        """The contract model keeps its own term guess (it also prices extensions and option decisions)."""
+        self.assertEqual([contract_ai.model_term_guess(27, ask) for ask in (5.0, 8.0, 17.9, 18.0)], [2, 3, 3, 4])
+        self.assertEqual([contract_ai.model_term_guess(age, 20.0) for age in (34, 35, 38)], [4, 2, 1])
         coefficients = contract_ai._free_agent_salary_fit()
         quoted = contract_ai.free_agent_salary_fit_millions(coefficients, 52, 25, 4, "rotation", "2028-29")
         two = contract_ai.free_agent_salary_fit_millions(coefficients, 52, 25, 4, "rotation", "2028-29", years=2)
-        wanted = contract_ai.market_offer_preferred_years(25, two, "2028-29", service=4)
-        self.assertEqual(quoted, contract_ai.free_agent_salary_fit_millions(coefficients, 52, 25, 4, "rotation",
-                                                                            "2028-29", years=wanted))
+        self.assertEqual(quoted, contract_ai.free_agent_salary_fit_millions(
+            coefficients, 52, 25, 4, "rotation", "2028-29", years=contract_ai.model_term_guess(25, two)))
 
 
 class FreeAgencyHelperTests(unittest.TestCase):
