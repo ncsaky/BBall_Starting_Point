@@ -491,6 +491,9 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
         "preferred_years": preferred, "safe_years": int(candidate.get("safe_years") or 0), "cba_years": cba_years,
         "retire_years": int(retire_years), "max_aav_by_path": candidate.get("max_aav_by_path") or {},
         "factors": candidate.get("terms_factors") or {}, "deadline": deadline, "start_season": candidate.get("start_season"),
+        # STAR-CONTRACTS: a star's price is the first season of a deal with full raises; a max deal is his max.
+        "reference": candidate.get("extension_price_reference") or "flat",
+        "max_deal": bool(candidate.get("extension_max_deal")),
         "eligible": bool(candidate.get("eligible")), "eligibility_reason": candidate.get("eligibility_reason"),
         "extension_kind": candidate.get("extension_kind") or "veteran",
         "security_pct": float(security_penalty(candidate, False)), "pull_score": pull, "leverage": lev, "leverage_notes": notes,
@@ -635,9 +638,12 @@ def new_record(facts: dict[str, Any], today: str, attempt: int) -> dict[str, Any
                 not_today[str(years)] = str(facts.get("not_today_reason") or "No salary wins him today.")
                 continue
             number = max(float(value), MINIMUM_AAV)
+        elif facts.get("max_deal"):
+            number = ask   # STAR-CONTRACTS: a max player takes his max at any length, and the rules allow no more
         else:
             number = max(ask * share * (1.0 + lev_pct) * length_factor(facts, years), MINIMUM_AAV)
-        low, high = band(number, ask, base_width * width_factor, position)
+        low, high = (number, number) if facts.get("max_deal") and market is None else band(
+            number, ask, base_width * width_factor, position)
         numbers[str(years)] = number
         ranges[str(years)] = [low, high]
     priorities = facts["priorities"]
@@ -658,6 +664,7 @@ def new_record(facts: dict[str, Any], today: str, attempt: int) -> dict[str, Any
         "season": season, "attempt": attempt, "opened": None, "status": "before", "stance": None,
         "agency": facts["agency"]["id"], "agency_broken": broken, "preferred_years": int(facts.get("preferred_years") or 3),
         "closed": {str(k): v for k, v in closed.items()}, "ask_m": ask,
+        "reference": facts.get("reference") or "flat", "max_deal": bool(facts.get("max_deal")),
         "waits_for_free_agency": waits_for_free_agency(facts) or bool(facts.get("asked_out")),
         "waits_text": ASKED_OUT_TEXT if facts.get("asked_out") else None, "rookie_scale": facts.get("extension_kind") == "rookie_scale",
         "top_five": bool(facts.get("top_five")), "deadline": facts.get("deadline"),
@@ -708,8 +715,9 @@ def normalize_terms(raw: dict[str, Any] | None, default_path: str = "flat") -> d
 
 def default_path(facts: dict[str, Any]) -> str:
     """The salary path an offer has when the screen sends none: flat for extensions (their reference shape), rising
-    for free agents (theirs: what AI bids offer)."""
-    return "rising" if facts.get("kind") in FREE_AGENT_KINDS else "flat"
+    for free agents (theirs: what AI bids offer) and for a star's extension (STAR-CONTRACTS: priced like a free
+    agent's)."""
+    return "rising" if facts.get("kind") in FREE_AGENT_KINDS or facts.get("reference") == "rising" else "flat"
 
 
 def terms_problem(facts: dict[str, Any], record: dict[str, Any], terms: dict[str, Any]) -> str | None:
@@ -763,7 +771,8 @@ def value_factor_for(facts: dict[str, Any], terms: dict[str, Any]) -> float:
     if value is None:
         from .contract_ai import EXTENSION_MAX_RAISE
         from .contract_terms import value_factor
-        value = value_factor(terms["years"], terms["salary_path"], terms["option"], EXTENSION_MAX_RAISE, "flat")
+        value = value_factor(terms["years"], terms["salary_path"], terms["option"], EXTENSION_MAX_RAISE,
+                             facts.get("reference") or "flat")
     return float(value)
 
 
@@ -1509,7 +1518,8 @@ def _his_call(record: dict[str, Any], day: str) -> None:
     number = float(record["hidden"]["numbers"][years])
     low, high = record["ranges"][years]
     worth = number + 0.35 * (high - number)
-    terms = {"aav": round_up(worth), "years": int(years), "salary_path": "rising" if record.get("kind") in FREE_AGENT_KINDS else "flat",
+    terms = {"aav": round_up(worth), "years": int(years), "salary_path": "rising" if record.get("kind") in FREE_AGENT_KINDS
+             or record.get("reference") == "rising" else "flat",
              "option": "none", "guaranteed": True, "promises": {"minutes": None, "no_trade": False}}
     record["counters"][years] = {"worth": worth, "aav": terms["aav"], "terms": terms, "until": _counter_until(record, day), "date": day}
     record["counter_years"] = int(years)
@@ -1962,6 +1972,8 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
         "deadline": {"date": record.get("deadline"), "label": day_label(record.get("deadline"))},
         "moves": allowed_moves(record, today),
         "termsFactors": facts.get("factors") or {},
+        "defaultPath": default_path(facts),
+        "maxDeal": bool(record.get("max_deal")),
         "maxAavByPath": facts.get("max_aav_by_path") or {},
         "waitsForFreeAgency": bool(record.get("waits_for_free_agency")),
         "ending": record.get("ending"),

@@ -76,9 +76,11 @@ function extensionDefaultDraft(candidate, room = {}) {
   const safe = Math.max(1, Number(candidate?.safe_years || 1));
   const years = Math.max(1, Math.min(safe, Number(candidate?.preferred_years || 1)));
   const minimum = extensionMinimum(room);
-  const maximum = Math.max(minimum, extensionOfferCeiling(extensionMaximum(candidate, years, "flat")));
+  // STAR-CONTRACTS: a star's extension is priced as a deal with full raises, so his default offer rises.
+  const path = candidate?.extension_price_reference === "rising" ? "rising" : "flat";
+  const maximum = Math.max(minimum, extensionOfferCeiling(extensionMaximum(candidate, years, path)));
   const ask = Number(candidate?.market_ask_millions ?? candidate?.projected_aav_millions ?? minimum);
-  return { years, aav: roundOfferTenth(clampNumber(ask, minimum, maximum)), guaranteed: true, path: "flat", option: "none" };
+  return { years, aav: roundOfferTenth(clampNumber(ask, minimum, maximum)), guaranteed: true, path, option: "none" };
 }
 
 // The luxury tax the game charges on a season's payroll (trade_tax.luxury_tax_bill): brackets of about 3.33% of the

@@ -5130,17 +5130,20 @@ def with_star_market_ask(active: dict[str, Any], save: dict[str, Any], player: d
 
     season = contract_start_season_for_signing(save)
     try:
-        star = star_market_ask_millions(active, player, season)
+        star = star_market_ask_millions(active, player, season, save=save)
         source = "contract_market_star"
         if star is None:
-            star = starter_market_ask_millions(active, player, season)
+            star = starter_market_ask_millions(active, player, season, save=save)
             source = "contract_market_starter"
     except (KeyError, ValueError, TypeError):  # Missing inputs for the existing star quote.
         return market
     if star is not None:
         if star <= display_minutes_projection(player) * 0.48:
             return market
-        return {**market, "projected_aav_millions": star, "ask_source": source}
+        # STAR-CONTRACTS: bids stay within his minimum and maximum salary (before, a bid above a star's max asked the
+        # money calculator for an illegal salary and was dropped, or cut to whatever room the team had).
+        bounds = free_agent_salary_bounds_millions(season, years_of_service(player, season))
+        return {**market, "projected_aav_millions": star, "ask_source": source, "salary_bounds_millions": bounds}
     ask = fitted_free_agent_ask_millions(active, player, season)
     if ask is None:
         return market
@@ -5446,6 +5449,15 @@ def process_ai_free_agency_offers_for_day(canonical: dict[str, Any], save_path: 
 
 
 FREE_AGENCY_BID_MODEL_VERSION = 2
+# STAR-CONTRACTS (the market's middle class): a team whose legal route can't reach a regular's price offers the most
+# the route allows (a "full mid-level offer", all its room) down to this share of the price; for other players the
+# floor stays ai_bid_payment's 80%. With the 80% floor a regular asking more than 125% of the mid-level got no offer
+# in the market's first days, the teams spent their exceptions on cheaper players, and on its last day he signed for
+# about his minimum: in the 2028 test market 10 of 16 free agents ranked 41-120 by on-court value signed for under 6%
+# of the cap (real 2023-2026: 30%), while their asks were $15-32M. Replayed with this floor: 7 of 15, the median deal
+# 4.1% -> 7.1% of the cap (real 9.2%). The rest is the league's lack of buyers: at that market's start 21 of 29 AI
+# teams had no legal route to add a $12M player (over or near the first apron).
+FULL_ROUTE_SHARE = 0.5
 
 
 def free_agency_ai_day_processed(state: dict[str, Any]) -> bool:
@@ -5531,6 +5543,10 @@ def process_ai_free_agency_offers_for_day_state(
             suitors = ai_free_agency_suitors(active, save, player, teams, market, seed, day)
             if player["id"] in restricted:
                 suitors = [t for t in suitors if t["id"] == restricted[player["id"]]]
+            # STAR-CONTRACTS: a regular (the last call's definition) who isn't asking for his max hears "the most we can
+            # pay" offers down to FULL_ROUTE_SHARE of his price.
+            full_route = ((display_minutes_projection(player) >= LAST_CALL_MINUTES or ask >= LAST_CALL_ASK)
+                          and not (math.isfinite(upper) and ask >= upper - 0.05))
             # COACHES-FREE-AGENTS: the team he is tied to talks to him first, every day, even for a bench veteran.
             origin = origin_team(save, player["id"])
             tie = franchise_tie(save, player, origin) if origin else None
@@ -5569,6 +5585,8 @@ def process_ai_free_agency_offers_for_day_state(
                 roster_full = roster_count + len(pending_players) >= 21
                 rng = random.Random(f"{seed}:{state.get('season')}:{day}:{player['id']}:{team['id']}:ai_fa_offer")
                 aav = round(clamp(ask * rng.uniform(0.9, 1.12 + day * 0.015), lower, upper), 1)
+                if math.isfinite(upper) and ask >= upper - 0.05:
+                    aav = round(upper, 1)   # STAR-CONTRACTS: a player who asks for his max is offered his max
                 reserved = active_bid_commitment(save, team["id"], exclude_player_id=player["id"])
                 # KEEP-STARS: his own team bids with its Bird rights (over the cap, a fifth year for a young player).
                 bird = incumbent_bird_rights(active, save, player, team["id"])
@@ -5578,6 +5596,8 @@ def process_ai_free_agency_offers_for_day_state(
                 # FA-REAL: how the team can legally pay (Bird rights, room, the minimum, a mid-level or the bi-annual). A team
                 # whose route can't reach the price offers the most that route allows (a "full mid-level offer").
                 floor = {"min_share": ICON_BID_FLOOR_SHARE} if team["id"] == icon_team else {}
+                if full_route:
+                    floor = {"min_share": min(FULL_ROUTE_SHARE, floor.get("min_share", 1.0))}
                 paid = ai_bid_payment(active, save, team, player, aav, team_years, lower, bird, **floor)
                 if paid is not None:
                     aav, team_years = paid["aav"], paid["years"]
@@ -5591,15 +5611,23 @@ def process_ai_free_agency_offers_for_day_state(
                     continue
                 # Payroll discipline (TRADE-VOLUME): the bid must fit the owner's plan for the tax, counting live bids.
                 from .payroll_plan import payroll_check
-                tax_plan = payroll_check(
-                    active, save, team["id"], start_season, add_salary=aav * 1_000_000,
-                    roster_delta=1 - len(plan.get("cuts") or []), minutes=display_minutes_projection(player),
-                    kind="re_signing" if bird else "free_agency", committed=reserved * 1_000_000,
-                    age=player.get("display_age", player.get("age")),
-                    committed_players=len(pending_players - {player["id"]}),
-                    # COACHES-FREE-AGENTS: an owner stretches for the franchise's icon as for its star.
-                    franchise_star=team["id"] == icon_team and bool(bird),
-                )
+
+                def tax_check(amount: float) -> dict[str, Any]:
+                    return payroll_check(
+                        active, save, team["id"], start_season, add_salary=amount * 1_000_000,
+                        roster_delta=1 - len(plan.get("cuts") or []), minutes=display_minutes_projection(player),
+                        kind="re_signing" if bird else "free_agency", committed=reserved * 1_000_000,
+                        age=player.get("display_age", player.get("age")),
+                        committed_players=len(pending_players - {player["id"]}),
+                        # COACHES-FREE-AGENTS: an owner stretches for the franchise's icon as for its star.
+                        franchise_star=team["id"] == icon_team and bool(bird),
+                    )
+                tax_plan = tax_check(aav)
+                if not tax_plan["ok"] and bird:
+                    stepped = own_team_step_down_bid(active, save, team, player, aav, team_years, lower, bird, floor,
+                                                     start_season, tax_check)
+                    if stepped is not None:
+                        paid, aav, team_years, tax_plan = stepped, stepped["aav"], stepped["years"], {"ok": True}
                 if not tax_plan["ok"]:
                     continue
                 offer = build_free_agency_offer_record(active, save, player, team, team_years, aav, ask, seed, "ai",
@@ -5640,6 +5668,30 @@ def ai_renounce_cap_holds(active: dict[str, Any], save: dict[str, Any], teams: l
                      f"{' and others' if len(renounced) > 3 else ''} to open cap room.",
                      date_value=(save.get("state") or {}).get("current_date"))
     return done
+
+
+def own_team_step_down_bid(active: dict[str, Any], save: dict[str, Any], team: dict[str, Any], player: dict[str, Any],
+                           aav: float, years: int, lower: float, bird: dict[str, Any], floor: dict[str, Any],
+                           season: str, tax_check: Any) -> dict[str, Any] | None:
+    """STAR-CONTRACTS: when the owner's payroll plan won't take his own free agent's price, his team (Bird rights) bids
+    the most the plan allows, stepping down to his ordinary price (contract_ai.ordinary_price_millions), rather than
+    leaving him to a market with no cap room: with the full prices alone Brunson and Zubac signed for $4.2M elsewhere.
+    The shaped bid (ai_bid_payment, ai_shape_bid), or None when even his ordinary price doesn't fit."""
+    from .contract_ai import ordinary_price_millions
+    from .save import RE_SIGNING_STEP_DOWN
+    try:
+        ordinary = ordinary_price_millions(active, player, season)
+    except (KeyError, ValueError, TypeError):
+        return None
+    if not ordinary or ordinary >= aav - 0.05:
+        return None
+    for step in RE_SIGNING_STEP_DOWN:
+        price = round(max(lower, aav - (aav - ordinary) * step), 1)
+        paid = ai_bid_payment(active, save, team, player, price, years, lower, bird, **floor)
+        if paid is None or not tax_check(float(paid["aav"]))["ok"]:
+            continue
+        return ai_shape_bid(active, save, team, player, paid, bird, season)
+    return None
 
 
 def ai_bid_payment(active: dict[str, Any], save: dict[str, Any], team: dict[str, Any], player: dict[str, Any],

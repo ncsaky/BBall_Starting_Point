@@ -34,7 +34,7 @@ class FreeAgencyBidTests(unittest.TestCase):
     @staticmethod
     def funded(rule):
         """A stand-in for the cap ledger's bid check (FA-REAL): ``rule(team, aav, save)`` says if the team can pay."""
-        def fake(active, save, team, player, aav, years, lower, bird):
+        def fake(active, save, team, player, aav, years, lower, bird, min_share=0.8):
             if not rule(team, aav, save):
                 return None
             return {'aav': aav, 'years': years,
@@ -159,6 +159,34 @@ class FreeAgencyBidTests(unittest.TestCase):
             result=play.resolve_free_agency_day_state(self.data,self.save,7)
         self.assertEqual([call.args[2] for call in apply.call_args_list],['best'])
         self.assertEqual(result['accepted_count'],0)
+
+
+    def test_a_regular_hears_full_mid_level_offers_below_his_price(self):
+        """STAR-CONTRACTS: a regular asking more than a team's route allows still gets its "most we can pay" offer
+        down to half his price; a bench player keeps the 80% floor, and a player asking for his max is not haggled."""
+        shares = []
+        def record(active, save, team, player, aav, years, lower, bird, min_share=0.8):
+            shares.append(min_share)
+            return None
+        def process():   # each case is a fresh market day
+            self.save['free_agency_state'].pop('ai_bid_model_versions', None)
+            self.process()
+        with patch.object(play, 'ai_bid_payment', side_effect=record):
+            process()
+        self.assertEqual(set(shares), {play.FULL_ROUTE_SHARE})
+        shares.clear()
+        self.player['minutes_projection'] = 10
+        self.save['free_agency_state']['player_asks_millions']['p'] = 5
+        with patch.object(play, 'ai_bid_payment', side_effect=record):
+            process()
+        self.assertEqual(set(shares), {0.8})
+        shares.clear()
+        self.player['minutes_projection'] = 34
+        self.save['free_agency_state']['player_asks_millions']['p'] = 44.1
+        self.save['free_agency_state']['fitted_ask_salary_bounds_millions'] = {'p': [3.0, 44.1]}
+        with patch.object(play, 'ai_bid_payment', side_effect=record):
+            process()
+        self.assertEqual(set(shares), {0.8})
 
 
 if __name__=='__main__':unittest.main()

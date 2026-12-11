@@ -1346,8 +1346,19 @@ def bird_rights(save: dict[str, Any], player: dict[str, Any], team_id: str | Non
         previous = float(at_expiry[-1].get("salary") or 0.0)
     next_season = _season_label(int(str(expiring_season)[:4]) + 1)
     limit = bird_salary_limit(level, previous, next_season, years_of_service(player, next_season))
-    return {"level": level, "seasons": seasons, "since": since, "previous_salary": previous,
-            "limit": limit, "max_years": bird_max_years(level), "raise": bird_raise(level)}
+    rights = {"level": level, "seasons": seasons, "since": since, "previous_salary": previous,
+              "limit": limit, "max_years": bird_max_years(level), "raise": bird_raise(level)}
+    if level == "full":
+        # STAR-CONTRACTS: a designated veteran (8-9 years of service, a recent All-NBA, MVP or Defensive Player of the
+        # Year vote, with this team since his rookie deal) may re-sign with it at 35% of the cap.
+        from .cap_rules import cap_lines_for_season
+        from .max_contracts import designated_share
+        share, rule = designated_share(save, player, team_id, start_season=next_season, signing_season=next_season,
+                                       kind="re_signing")
+        if share:
+            designated = cap_lines_for_season(next_season)["salary_cap"] * share
+            rights.update(limit=max(limit, designated), designated_max=designated, designated_rule=rule)
+    return rights
 
 
 BIRD_LEVEL_WORDS = {"full": "full Bird rights", "early": "Early Bird rights", "non": "Non-Bird rights"}
@@ -1378,11 +1389,14 @@ def market_pricing_player(player: dict[str, Any], valuation: dict[str, Any]) -> 
     return {**player, "minutes_projection": minutes}
 
 
-def _contract_model_ask_millions(canonical: dict[str, Any], player: dict[str, Any], season: str,
-                                 tiers: frozenset[str], config: dict[str, Any] | None = None) -> float | None:
-    """The contract model's open-market ask (millions) when his market tier is in ``tiers``, else None: the
-    contract-market formula (value, role tier, age, health, asking multiplier), grown with the salary cap from
-    2026-27 and never above the real maximum salary for his years in the league (``cap_rules.max_salary``)."""
+def contract_model_quote(canonical: dict[str, Any], player: dict[str, Any], season: str,
+                         config: dict[str, Any] | None = None,
+                         tiers: frozenset[str] | None = None) -> dict[str, Any] | None:
+    """The contract model's open-market read of him for a deal starting ``season`` (STAR-CONTRACTS): his market tier,
+    his value before the maximum salary cuts it off (``uncapped``, millions: the contract-market formula of value, role
+    tier, age, health and asking multiplier, grown with the salary cap from 2026-27), his maximum salary for his years
+    in the league (``maximum``, millions, cap_rules.max_salary) and his valuation row. None when ``tiers`` is given
+    and his market tier is not in it (then no price is worked out)."""
     from .cap_rules import growth_factor, max_salary
     from .sim import player_feature_vector
     config = config or default_contract_market_config()
@@ -1390,18 +1404,82 @@ def _contract_model_ask_millions(canonical: dict[str, Any], player: dict[str, An
     player = market_pricing_player(player, valuation)
     features = player_feature_vector(canonical, player, include_spatial=False).features   # scalar features only
     role_tier = market_price_tier(player, valuation, contract_role_tier(player, valuation, features))
-    if role_tier not in tiers:
+    if tiers is not None and role_tier not in tiers:
         return None
     contract = contract_for_player(canonical, player["id"]) or {}
     expected = clamp_salary_to_role(model_expected_aav(player, valuation, features, contract, role_tier, config),
                                     role_tier, config)
     asking = clamp_salary_to_role(expected * asking_multiplier(player, valuation, role_tier), role_tier, config)
-    ceiling = max_salary(season, years_of_service(player, season))
-    return round(min(asking * growth_factor(season), ceiling) / 1_000_000, 1)
+    return {"tier": role_tier, "uncapped": asking * growth_factor(season) / 1_000_000,
+            "maximum": max_salary(season, years_of_service(player, season)) / 1_000_000,
+            "valuation": valuation, "player": player, "rank": on_court_rank(canonical, player.get("id"))}
+
+
+_RANK_CACHE: dict[str, Any] = {"key": None, "ranks": {}}
+RANKED_LEAGUE_SIZE = 150   # a league has about 450 valued players; a partial list (a test, a slice) ranks nobody
+
+
+def on_court_rank(canonical: dict[str, Any], player_id: Any) -> int | None:
+    """His place in the league by the game's on-court value (1 = best), or None without a whole league's valuations
+    (``RANKED_LEAGUE_SIZE``; STAR-CONTRACTS: real teams pay by standing, max_contracts). One ranking per valuation
+    list."""
+    rows = canonical.get("player_asset_valuations") or []
+    if len(rows) < RANKED_LEAGUE_SIZE:
+        return None
+    key = (id(rows), len(rows), rows[0].get("player_id"), rows[0].get("on_court_value"),
+           rows[-1].get("player_id"), rows[-1].get("on_court_value"))
+    if _RANK_CACHE["key"] != key:
+        order = sorted(rows, key=lambda row: (-float(row.get("on_court_value") or 0.0), str(row.get("player_id"))))
+        _RANK_CACHE.update(key=key, ranks={row.get("player_id"): index + 1 for index, row in enumerate(order)})
+    return _RANK_CACHE["ranks"].get(player_id)
+
+
+def standing_floor_millions(quote: dict[str, Any]) -> float | None:
+    """The least the league's 21st to 60th best player is paid (millions, first season): his standing's share of his
+    max (max_contracts.standing_floor_share), for a player the max rules apply to; None otherwise."""
+    from .max_contracts import priced_by_standing, standing_floor_share
+    share = standing_floor_share(quote.get("rank"))
+    if share is None or not priced_by_standing(quote["player"], quote["valuation"]):
+        return None
+    return share * float(quote["maximum"])
+
+
+def quote_star_standing(quote: dict[str, Any], save: dict[str, Any] | None, season: str) -> str | None:
+    """Why the quoted player commands the max (max_contracts.max_star_standing): 'award' (a recent All-NBA, MVP or
+    Defensive Player of the Year vote), 'tier' (his market tier), 'rank' (one of the league's 20 best), or None."""
+    from .max_contracts import max_star_standing, priced_by_standing, recent_award_star
+    if not priced_by_standing(quote["player"], quote["valuation"]):
+        return None   # too old or a major health risk, whatever his standing
+    award = recent_award_star(save, quote["player"], int(str(season)[:4]))
+    return max_star_standing(quote["tier"], quote["player"], quote["valuation"], award_star=award,
+                             rank=quote.get("rank"))
+
+
+def _contract_model_ask_millions(canonical: dict[str, Any], player: dict[str, Any], season: str,
+                                 tiers: frozenset[str], config: dict[str, Any] | None = None,
+                                 save: dict[str, Any] | None = None, maximum: float | None = None) -> float | None:
+    """The contract model's open-market ask (millions) when his market tier is in ``tiers``, else None: his value
+    (``contract_model_quote``), never above the real maximum salary for his years in the league
+    (``cap_rules.max_salary``). STAR-CONTRACTS: a star who commands the max asks for it once his value reaches 90% of
+    it, and moves toward it from 80% (max_contracts.star_price); ``maximum``: a designated maximum his own team may
+    pay (bird_rights), which he asks for once he reaches his ordinary max."""
+    from .max_contracts import star_price
+    quote = contract_model_quote(canonical, player, season, config, tiers)
+    if quote is None:
+        return None
+    price = min(quote["uncapped"], quote["maximum"])
+    standing = quote_star_standing(quote, save, season)
+    if standing:
+        price, _at_max = star_price(quote["uncapped"], quote["maximum"], award=standing in ("award", "rank"),
+                                    designated_max=float(maximum) if maximum else None)
+    else:
+        price = max(price, standing_floor_millions(quote) or 0.0)   # the next tiers (ranks 21-60)
+    return round(price, 1)
 
 
 def star_market_ask_millions(canonical: dict[str, Any], player: dict[str, Any], season: str,
-                             config: dict[str, Any] | None = None) -> float | None:
+                             config: dict[str, Any] | None = None, save: dict[str, Any] | None = None,
+                             maximum: float | None = None) -> float | None:
     """What a high-end-starter-or-better free agent asks on the market, in millions (TRADE-VOLUME-2), or None below
     that tier.
 
@@ -1410,14 +1488,14 @@ def star_market_ask_millions(canonical: dict[str, Any], player: dict[str, Any], 
     contract model's ask (``_contract_model_ask_millions``) for the star tiers. The June re-signing pass keeps the
     players this prices (``save.annotate_star_asks``); regular starters get the same formula on the open market
     through ``starter_market_ask_millions``."""
-    return _contract_model_ask_millions(canonical, player, season, STAR_PRICE_TIERS, config)
+    return _contract_model_ask_millions(canonical, player, season, STAR_PRICE_TIERS, config, save, maximum)
 
 
 STARTER_PRICE_TIERS = frozenset({"starter", "elite_specialist"})
 
 
 def starter_market_ask_millions(canonical: dict[str, Any], player: dict[str, Any], season: str,
-                                config: dict[str, Any] | None = None) -> float | None:
+                                config: dict[str, Any] | None = None, save: dict[str, Any] | None = None) -> float | None:
     """What a regular starter (or a specialist under starter minutes) asks on the market, in millions, or None outside
     those tiers (STAR-FA-PRICES).
 
@@ -1426,7 +1504,20 @@ def starter_market_ask_millions(canonical: dict[str, Any], player: dict[str, Any
     60 to 70 for a flat $15M. On the 82 real veteran deals of the 2025 and 2026 summers the minutes rule left the
     $15-30M deals at 1.42 times the game's price (median); this formula, the one the star tiers use, brings that to
     1.13 (see ``docs/agents/tasks/star-fa-prices.md``). The minutes rule stays as a floor (callers)."""
-    return _contract_model_ask_millions(canonical, player, season, STARTER_PRICE_TIERS, config)
+    return _contract_model_ask_millions(canonical, player, season, STARTER_PRICE_TIERS, config, save)
+
+
+def ordinary_price_millions(canonical: dict[str, Any], player: dict[str, Any], season: str,
+                            config: dict[str, Any] | None = None) -> float | None:
+    """STAR-CONTRACTS: his price without the pull to the max or the rank floor (the contract model's value within his
+    max, the price before those rules), for the star and starter tiers, else None.
+
+    His own team steps down to it when its cap or payroll plan can't take his full price, and he takes it to stay: in
+    a two-season run with the full prices alone, Jalen Brunson's and Ivica Zubac's teams let them go rather than pay the
+    tax on the new price, no team had cap room, and they signed for $4.2M (save.ai_re_signing_allowed_at_fitting_price,
+    play.own_team_step_down_bid)."""
+    quote = contract_model_quote(canonical, player, season, config, STAR_PRICE_TIERS | STARTER_PRICE_TIERS)
+    return None if quote is None else round(min(quote["uncapped"], quote["maximum"]), 1)
 
 
 MARKET_STARTER_MINUTES = 24.0   # a specialist who starts (the high-end-starter tier's minutes)
@@ -1761,20 +1852,50 @@ def extension_contract_window(contract: dict[str, Any] | None, player: dict[str,
                 min_years=int(history.get("original_contract_years_min") or (last - latest + 1)))
 
 
-def extension_first_year_limit(contract: dict[str, Any] | None, player: dict[str, Any] | None, start_season: str,
-                               kind: str = "veteran") -> float:
-    """The most an extension's first season may pay (CBA): his max, and for a veteran also 140% of the greater of
-    his last salary and the league's estimated average salary."""
-    from .cap_rules import AVERAGE_SALARY_CAP_SHARE, cap_lines_for_season, max_salary
+def _last_contract_salary(contract: dict[str, Any] | None) -> float:
     rows = [r for r in (contract or {}).get("seasons", []) if r.get("salary") is not None
             and _season_number(r.get("season")) is not None]
-    last_salary = float(sorted(rows, key=lambda r: str(r.get("season")))[-1].get("salary") or 0.0) if rows else 0.0
-    service = years_of_service(player or {}, start_season)
-    ceiling = max_salary(start_season, service, last_salary)
-    if kind == "rookie_scale":
+    return float(sorted(rows, key=lambda r: str(r.get("season")))[-1].get("salary") or 0.0) if rows else 0.0
+
+
+def extension_max_salary(contract: dict[str, Any] | None, player: dict[str, Any] | None, start_season: str,
+                         share: float | None = None) -> float:
+    """His maximum salary (dollars) for an extension starting ``start_season``: his share of the cap by years of
+    service, or ``share`` when a designated maximum applies (max_contracts.designated_share), or 105% of his last
+    salary if that is higher (cap_rules.max_salary)."""
+    from .cap_rules import cap_lines_for_season, max_salary
+    last_salary = _last_contract_salary(contract)
+    ceiling = max_salary(start_season, years_of_service(player or {}, start_season), last_salary)
+    if share:
+        ceiling = max(ceiling, cap_lines_for_season(start_season)["salary_cap"] * float(share))
+    return ceiling
+
+
+def extension_first_year_limit(contract: dict[str, Any] | None, player: dict[str, Any] | None, start_season: str,
+                               kind: str = "veteran", share: float | None = None) -> float:
+    """The most an extension's first season may pay (CBA): his max (``extension_max_salary``; ``share``: a designated
+    maximum), and for a veteran also 140% of the greater of his last salary and the league's estimated average
+    salary. A designated veteran extension (the 35% supermax) has no 140% limit: real supermax extensions rose far more
+    (Jokic 2022, Brown 2023, Tatum 2024: over 40% above their last salaries)."""
+    from .cap_rules import AVERAGE_SALARY_CAP_SHARE, cap_lines_for_season
+    ceiling = extension_max_salary(contract, player, start_season, share)
+    if kind == "rookie_scale" or share:
         return ceiling
     average = cap_lines_for_season(start_season)["salary_cap"] * AVERAGE_SALARY_CAP_SHARE
-    return min(ceiling, EXTENSION_FIRST_YEAR_SHARE * max(last_salary, average))
+    return min(ceiling, EXTENSION_FIRST_YEAR_SHARE * max(_last_contract_salary(contract), average))
+
+
+def extension_designated_share(save: dict[str, Any] | None, player: dict[str, Any], team_id: str | None,
+                               start_season: str, kind: str, signing_season: str | None = None) -> tuple[float | None, str]:
+    """STAR-CONTRACTS: the designated maximum his extension may start at with ``team_id`` (the 30% rookie max or the
+    35% supermax, max_contracts.designated_share), or (None, "") when none applies or there is no save to read awards
+    from. ``signing_season`` defaults to the season before ``start_season``."""
+    if save is None:
+        return None, ""
+    from .max_contracts import designated_share
+    signing = signing_season or _season_label(int(str(start_season)[:4]) - 1)
+    return designated_share(save, player, team_id or player.get("team_id"), start_season=start_season,
+                            signing_season=signing, kind="rookie_scale" if kind == "rookie_scale" else "veteran")
 
 
 # STAR-FA-PRICES (user decision 2026-11-29): an extension is priced from what he could expect on next summer's open
@@ -1786,7 +1907,8 @@ EXTENSION_EARLY_DISCOUNT = 0.05   # a year of security and no injury risk before
 EXTENSION_WAIT_SHARE = 0.90       # he waits when the team's best legal price is under 90% of his market value
 
 
-def open_market_price_millions(canonical: dict[str, Any], player: dict[str, Any], season: str) -> float:
+def open_market_price_millions(canonical: dict[str, Any], player: dict[str, Any], season: str,
+                               save: dict[str, Any] | None = None) -> float:
     """His asking price on the open market for ``season`` (millions): the free-agency ask rules of
     play.with_star_market_ask for a player without researched prices: the contract model's price for star and starter
     tiers when it is above the minutes rule, else the fitted price for rotation and depth players, else minutes x
@@ -1795,9 +1917,9 @@ def open_market_price_millions(canonical: dict[str, Any], player: dict[str, Any]
     minutes = display_minutes_projection(player)
     floor = round(max(1.8, minutes * 0.48), 1)
     try:
-        model = star_market_ask_millions(canonical, player, season)
+        model = star_market_ask_millions(canonical, player, season, save=save)
         if model is None:
-            model = starter_market_ask_millions(canonical, player, season)
+            model = starter_market_ask_millions(canonical, player, season, save=save)
         if model is not None:
             return model if model > minutes * 0.48 else floor
         fitted = fitted_free_agent_ask_millions(canonical, player, season)
@@ -1807,19 +1929,61 @@ def open_market_price_millions(canonical: dict[str, Any], player: dict[str, Any]
 
 
 def extension_price(canonical: dict[str, Any], player: dict[str, Any], contract: dict[str, Any] | None,
-                    start_season: str, kind: str = "veteran") -> dict[str, Any]:
-    """His extension price for a deal starting ``start_season`` (millions, first-season salary of a flat deal).
+                    start_season: str, kind: str = "veteran", *, save: dict[str, Any] | None = None,
+                    team_id: str | None = None, signing_season: str | None = None) -> dict[str, Any]:
+    """His extension price for a deal starting ``start_season`` (millions).
 
     ``market_millions``: his open-market price next summer; ``price_millions``: that less the early-signing discount,
-    and never above the first-year limit; ``waits_for_free_agency``: the limit is under 90% of his market value."""
-    market = open_market_price_millions(canonical, player, start_season)
-    limit = extension_first_year_limit(contract, player, start_season, kind or "veteran") / 1_000_000
+    and never above the first-year limit; ``waits_for_free_agency``: the limit is under 90% of his market value.
+    ``reference``: the deal shape the price is a first-season salary of. For most players a flat deal (a deal with
+    raises starts lower and is worth the same).
+
+    STAR-CONTRACTS: a star who commands the max (max_contracts.max_star) is priced like a free agent, as the first
+    season of a deal with full raises, from his value before the max cuts it off, and pulled to his max once that value
+    nears it (max_contracts.pulled_price): ``max_deal`` marks a deal at his max (the designated 30% rookie max or 35%
+    supermax when he qualifies, ``max_rule``). Before, every price was a flat deal's salary, so a star at his max got a
+    first season 12-14% under it once raises were added, and the early-signing discount took 5% more. The league's
+    21st to 60th best players are priced the same way, never under what real players of their standing got
+    (``standing_floor_millions``)."""
+    from .cap_rules import cap_lines_for_season
+    from .max_contracts import star_price
+    market = open_market_price_millions(canonical, player, start_season, save)
+    kind = kind or "veteran"
+    share, rule = extension_designated_share(save, player, team_id, start_season, kind, signing_season)
+    limit = extension_first_year_limit(contract, player, start_season, kind, share) / 1_000_000
     price = market * (1.0 - EXTENSION_EARLY_DISCOUNT)
+    reference, max_deal, value = "flat", False, None
+    try:
+        quote = contract_model_quote(canonical, player, start_season)
+    except (KeyError, ValueError, TypeError):
+        quote = None
+    standing = quote_star_standing(quote, save, start_season) if quote is not None else None
+    floor = (standing_floor_millions(quote) if quote is not None and not standing
+             and quote["tier"] in STAR_PRICE_TIERS | STARTER_PRICE_TIERS else None)
+    if floor:
+        # The next tiers (ranks 21-60): priced like his free-agent ask, the first season of a deal with raises, at least
+        # what real players of his standing got (that floor is real extensions' first seasons: no early discount).
+        value = max(float(quote["uncapped"]), floor)
+        reference, price = "rising", max(floor, market * (1.0 - EXTENSION_EARLY_DISCOUNT))
+        market = max(market, floor)
+    if standing:
+        value = float(quote["uncapped"])
+        designated = cap_lines_for_season(start_season)["salary_cap"] * share / 1_000_000 if share else None
+        first, max_deal = star_price(value, float(quote["maximum"]), award=standing in ("award", "rank"),
+                                     discount=EXTENSION_EARLY_DISCOUNT, designated_max=designated,
+                                     true_max=extension_max_salary(contract, player, start_season, share) / 1_000_000)
+        reference, price = "rising", first
+        max_deal = bool(max_deal and (limit <= 0 or limit >= first - 0.05))
+        rule = rule if max_deal and designated and first >= designated - 0.05 else ""
+        market = max(market, min(value, float(quote["maximum"])))
     if limit > 0:
         price = min(price, limit)
     return {"market_millions": round(market, 2), "price_millions": round(max(price, 1.8), 2),
             "limit_millions": round(limit, 2) if limit > 0 else None,
-            "waits_for_free_agency": bool(limit > 0 and limit < market * EXTENSION_WAIT_SHARE)}
+            "waits_for_free_agency": bool(limit > 0 and limit < market * EXTENSION_WAIT_SHARE),
+            "reference": reference, "max_deal": bool(max_deal), "max_rule": rule if max_deal else "",
+            "star_standing": standing,
+            "designated_share": share, "value_millions": round(value, 2) if value is not None else None}
 
 
 def extension_deadline_for(contract: dict[str, Any] | None, player: dict[str, Any] | None, season_start_year: int,

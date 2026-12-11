@@ -60,7 +60,11 @@ class FittedFreeAgentSalaryTests(unittest.TestCase):
         self.assertEqual(play.seed_free_agency_ask(self.active, self.save, starter, {}), 12.0)
         with patch("nba_gm_data.contract_ai.star_market_ask_millions", return_value=36.5):
             self.assertEqual(play.seed_free_agency_ask(self.active, self.save, starter, {}), 36.5)
-        self.assertIsNone(play.free_agency_fitted_bounds(self.save, starter["id"]))
+        # STAR-CONTRACTS: the star price keeps its legal limits (his minimum and maximum salary), so no bid goes over
+        # his max (before, star asks had none and a bid above the max failed the money check).
+        lower, upper = play.free_agency_fitted_bounds(self.save, starter["id"])
+        self.assertLess(lower, 36.5)
+        self.assertGreater(upper, 36.5)
 
     def test_user_display_and_offer_decision_share_the_stored_price(self):
         ask = play.seed_free_agency_ask(self.active, self.save, self.player, {})

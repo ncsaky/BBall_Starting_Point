@@ -8118,30 +8118,44 @@ def process_ai_extensions(
         accepted_offer = (result.get("decision") or {}).get("accepted_offer") if result.get("accepted") else None
         skeleton = accepted_offer or next((o for o in reversed(negotiation.get("offers") or []) if o.get("annual_salary")), None)
         priced = None
+        # STAR-CONTRACTS: the extension starts the season after his current deal ends (merge_extension_offer_with_
+        # existing_contract moves it there), and is priced for that season, as on the user's extension screen
+        # (app_actions.effective_extension_start_season). Priced for the season after the signing date, a max extension
+        # with two years left started at the max of two cap years earlier: 7% under his max.
+        pricing_start = str((skeleton or {}).get("start_season") or extension_start_season_from_date_save(through_date))
+        paid_years = [season_start_year(str(row["season"])) for row in (contract_now or {}).get("seasons") or []
+                      if row.get("season") and float(row.get("salary") or 0.0) > 0]
+        if paid_years and max(paid_years) >= season_start_year(pricing_start):
+            pricing_start = season_label_from_start(max(paid_years) + 1)
         if skeleton:
-            from .contract_ai import extension_price
-            priced = extension_price(active, player, contract_now,
-                                     str(skeleton.get("start_season") or extension_start_season_from_date_save(through_date)),
-                                     str(candidate.get("extension_kind") or "veteran"))
+            from .contract_ai import extension_price, signing_season_for_date
+            priced = extension_price(active, player, contract_now, pricing_start,
+                                     str(candidate.get("extension_kind") or "veteran"), save=save, team_id=team_id,
+                                     signing_season=signing_season_for_date(through_date))
         # The team's own limit: it pays at most its walk-away share of his market value (contract_ai.team_walkaway_offer:
         # fit, phase, financial discipline, star chasing; about 0.72 to 1.11). A rebuilding team facing an older player,
         # or a disciplined one facing a poor fit, passes rather than pay the market.
         team_share = float((negotiation.get("team_walkaway") or {}).get("personality_multiplier") or 1.0)
         team_declines = False
         if priced and not priced["waits_for_free_agency"]:
-            team_most = float(priced["market_millions"]) * team_share
+            # STAR-CONTRACTS: a star is judged on his value before the max cuts it off (a max star is worth more than
+            # his max to any team), and a max deal is not haggled down: the team pays his max or passes.
+            worth = max(float(priced["market_millions"]), float(priced.get("value_millions") or 0.0))
+            team_most = worth * team_share
             if float(priced["price_millions"]) > team_most + 1e-6:
                 # They meet in the middle when they can: he takes the team's most if it is still at least what he would
                 # wait for free agency over (90% of his market value); otherwise the team passes.
                 from .contract_ai import EXTENSION_WAIT_SHARE
-                if team_most + 1e-6 >= float(priced["market_millions"]) * EXTENSION_WAIT_SHARE:
+                if priced.get("max_deal"):
+                    team_declines = team_most + 1e-6 < float(priced["price_millions"]) * EXTENSION_WAIT_SHARE
+                elif team_most + 1e-6 >= float(priced["market_millions"]) * EXTENSION_WAIT_SHARE:
                     priced = {**priced, "price_millions": round(team_most, 2)}
                 else:
                     team_declines = True
         if skeleton and not priced["waits_for_free_agency"] and not team_declines:
             offer = {**skeleton, "status": "accepted"}
             offer.setdefault("team_id", team_id)
-            offer.setdefault("start_season", extension_start_season_from_date_save(through_date))
+            offer["start_season"] = pricing_start
             # CONTRACT-TERMS: an extension is signed in the season of its date (its anniversaries count from there).
             from .contract_ai import signing_season_for_date
             offer["signed_season"] = signing_season_for_date(through_date)
@@ -8150,7 +8164,8 @@ def process_ai_extensions(
             # (Named first_year_limit: it used to reuse the name ``limit`` and so overwrote the most extensions one
             # pass may apply, which then never stopped a pass.)
             first_year_limit = extension_first_year_limit(current_contract, player, str(offer.get("start_season") or ""),
-                                                          str(candidate.get("extension_kind") or "veteran"))
+                                                          str(candidate.get("extension_kind") or "veteran"),
+                                                          priced.get("designated_share"))
             # Length by age and priority (the production factor this also applies to the salary is not used: the
             # price is his extension price).
             offer = ai_adjust_extension_offer_for_current_season(save, candidate, player, offer, priority)
@@ -8170,11 +8185,18 @@ def process_ai_extensions(
             shape = ai_structure(annual_dollars, int(offer.get("years") or 1), player_id=str(player_id),
                                  team_id=str(team_id), season=f"ext:{through_date[:4]}",
                                  kind=deal_kind(None, annual_dollars, extension=True))
-            # The negotiated salary stays the average: a rising deal starts lower, a declining one higher.
-            from .contract_terms import multipliers, path_rate
-            steps = multipliers(int(offer.get("years") or 1), path_rate(shape["path"], EXTENSION_MAX_RAISE))
-            # The price is the deal's average: a rising deal starts lower, a declining one higher.
-            first = annual_dollars * len(steps) / sum(steps)
+            from .contract_terms import multipliers, path_rate, value_factor
+            if priced.get("reference") == "rising":
+                # STAR-CONTRACTS: a star's price is the first season of a deal with full raises (a max deal always has
+                # them); a flatter deal starts higher to be worth the same, never above his limit.
+                if priced.get("max_deal"):
+                    shape = {**shape, "path": "rising"}
+                first = annual_dollars / value_factor(int(offer.get("years") or 1), shape["path"], "none",
+                                                      EXTENSION_MAX_RAISE, "rising")
+            else:
+                # The negotiated salary stays the average: a rising deal starts lower, a declining one higher.
+                steps = multipliers(int(offer.get("years") or 1), path_rate(shape["path"], EXTENSION_MAX_RAISE))
+                first = annual_dollars * len(steps) / sum(steps)
             if first_year_limit:
                 first = min(first, float(first_year_limit))
             offer = {**offer, "annual_salary": round(first, 2), "salary_path": shape["path"], "option": shape["option"],
@@ -11402,7 +11424,7 @@ def apply_offseason_roster_transitions(canonical: dict[str, Any], save: dict[str
                 retired_this_offseason.append(player_id)
             continue
         if contract and contract_last_season(contract) and contract_last_season(contract) < next_season:
-            if should_ai_retain_expiring_player(save, player, current_season, seed) and ai_re_signing_allowed(
+            if should_ai_retain_expiring_player(save, player, current_season, seed) and ai_re_signing_allowed_at_fitting_price(
                 canonical,
                 save,
                 player,
@@ -12031,7 +12053,7 @@ def prepare_free_agency_pool(canonical: dict[str, Any], save: dict[str, Any], sa
         last = contract_last_season(contract) if contract else None
         if last and last <= current_season:
             if should_ai_retain_expiring_player(save, player, current_season, seed) and restricted_player_agrees(
-                save, player) and ai_re_signing_allowed(
+                save, player) and ai_re_signing_allowed_at_fitting_price(
                 canonical,
                 save,
                 player,
@@ -12355,7 +12377,7 @@ def annotate_star_asks(active: dict[str, Any], contracts: dict[str, dict[str, An
     - ``_star_ask_millions``: a starter-or-better's market price (TRADE-VOLUME-2, contract_ai.star_market_ask_millions).
     - ``_bird``: his team's Bird rights (KEEP-STARS, contract_ai.bird_rights), when ``save`` is given.
     - ``_star_rank`` / ``_team_phase``: his league rank by on-court value and his team's window phase."""
-    from .contract_ai import bird_rights, star_market_ask_millions, years_of_service
+    from .contract_ai import bird_rights, ordinary_price_millions, star_market_ask_millions, years_of_service
     from .transactions import with_transaction_context
     current = season_label_from_start(season_start_year(next_season) - 1)
     expiring_all = [p for p in active.get("players", []) if p.get("team_id")
@@ -12382,7 +12404,9 @@ def annotate_star_asks(active: dict[str, Any], contracts: dict[str, dict[str, An
                 for row in (research_rows if research_rows is not None else active.get("free_agent_candidates")) or []}
     for player in expiring:
         try:
-            ask = star_market_ask_millions(priced, by_id.get(player["id"], player), next_season)
+            # STAR-CONTRACTS: stars ask for their max (the 35% supermax from their own team when they qualify).
+            ask = star_market_ask_millions(priced, by_id.get(player["id"], player), next_season, save=save,
+                                           maximum=(player.get("_bird") or {}).get("designated_max", 0.0) / 1_000_000)
         except (KeyError, ValueError, TypeError):
             ask = None
         service = years_of_service(player, next_season)
@@ -12394,6 +12418,11 @@ def annotate_star_asks(active: dict[str, Any], contracts: dict[str, dict[str, An
         if ask:
             player["_star_ask_millions"] = ask
             player["_star_rank"] = rank.get(player["id"])
+            try:   # STAR-CONTRACTS: the price his team steps down to when it can't fit his full price
+                player["_ordinary_ask_millions"] = ordinary_price_millions(priced, by_id.get(player["id"], player),
+                                                                           next_season)
+            except (KeyError, ValueError, TypeError):
+                player["_ordinary_ask_millions"] = None
         if restricted:
             # KEEP-STARS / FA-REAL: his team sent a regular a qualifying offer; it keeps him at the better of his star
             # price and his researched market price, if he agrees (restricted_player_agrees).
@@ -12632,6 +12661,32 @@ def ai_re_signing_allowed(canonical: dict[str, Any], save: dict[str, Any], playe
                           next_season: str, **kwargs: Any) -> bool:
     return (ai_re_signing_fits_hard_cap(canonical, save, player, team_id, next_season, **kwargs)
             and ai_re_signing_fits_payroll_plan(canonical, save, player, team_id, next_season, **kwargs))
+
+
+RE_SIGNING_STEP_DOWN = (0.25, 0.5, 0.75, 1.0)   # shares of the way from his asking price down to his ordinary price
+
+
+def ai_re_signing_allowed_at_fitting_price(canonical: dict[str, Any], save: dict[str, Any], player: dict[str, Any],
+                                           team_id: str | None, next_season: str, **kwargs: Any) -> bool:
+    """``ai_re_signing_allowed`` at his asking price, else (STAR-CONTRACTS) at the most his team's cap and payroll plan
+    allow, stepping down to his ordinary price (contract_ai.ordinary_price_millions: the price before the max and
+    rank-floor rules). The fitted price replaces ``_star_ask_millions``, so the deal is signed at it.
+
+    He takes it to stay: a June free agent whose team won't pay his price meets a market with almost no cap room (no
+    team with $10M of room in the two-season runs), and with the full prices alone Jalen Brunson, Karl-Anthony Towns
+    and Ivica Zubac left their teams and signed for $4-6M. A restricted free agent keeps his own rules."""
+    if ai_re_signing_allowed(canonical, save, player, team_id, next_season, **kwargs):
+        return True
+    ask = float(player.get("_star_ask_millions") or 0.0)
+    floor = float(player.get("_ordinary_ask_millions") or 0.0)
+    if not ask or not floor or floor >= ask - 0.05 or player.get("_restricted"):
+        return False
+    for step in RE_SIGNING_STEP_DOWN:
+        player["_star_ask_millions"] = round(ask - (ask - floor) * step, 1)
+        if ai_re_signing_allowed(canonical, save, player, team_id, next_season, **kwargs):
+            return True
+    player["_star_ask_millions"] = ask
+    return False
 
 
 def retain_expiring_player(save: dict[str, Any], player: dict[str, Any], team_id: str | None, current_season: str, next_season: str, seed: int) -> None:
