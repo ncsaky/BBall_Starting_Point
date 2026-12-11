@@ -1573,10 +1573,62 @@ def free_agent_salary_bounds_millions(season: str, service: int, *, salary_cap: 
     return math.ceil(minimum / 100_000) / 10, math.floor(maximum / 100_000) / 10
 
 
-def market_offer_preferred_years(age: float, ask_millions: float) -> int:
-    market_years = 4 if ask_millions >= 18 else 3 if ask_millions >= 8 else 2
-    age_limit = 1 if age >= 38 else 2 if age >= 35 else 4
-    return min(market_years, age_limit)
+# FA-CONTRACT-YEARS (2026-12-11): how many years a free agent wants. Real free-agent deals of the 2023-2026 summers
+# (data/research/contract_structure_evidence.json; own-team re-signings and new-team deals, rookie-scale deals and
+# extensions left out; 387 deals) were fitted by an ordered logit (scripts/research/fit_contract_years.py). Length,
+# counted 1, 2, 3 or 4+ years, rises with his price as a share of the cap and falls with age; a deal at the minimum is
+# nearly always one or two years (78% one), and a restricted free agent signs longer (his young team keeps him: real
+# deals 6% / 12% / 37% / 45% when not at the minimum). Once price, age and restricted status are counted, rank, last
+# season's minutes and re-signing with his own team add nothing (log-likelihood gains of 0.0 to 1.4). Fitted on
+# 2023-2024, it predicts the 2025-2026 new-team deals at 32 / 35 / 19 / 15% (real 35 / 34 / 17 / 14). The weights, on
+#     the minimum, ln(share of the cap / 5%) (0 at the minimum), (age - 30, if older) / 5, (26 - age, if younger) / 5,
+#     restricted,
+# give his score; P(years <= k) = 1 / (1 + exp(score - cut_k)). Real players at the same price and age differ: each
+# player's own lean (``contract_years_lean``) picks his place in that spread, so the league's lengths follow the real
+# shares. The old rule (an ask of $18M or more: 4 years, $8M or more: 3, else 2) was set when free agents asked about
+# twice real prices; with asks at real prices (FA-OPENING-ASKS) it put 80% of open-market deals for players ranked
+# 61-450 at two years (real: 35%) and never grew with the cap. The age limits stay: real players 35 and older almost
+# never sign for three years or more (1 of 43 deals).
+CONTRACT_YEARS_FIT = (-3.68, 1.00, -1.01, 0.26, 1.54)   # minimum, ln(share/5%), older, younger, restricted
+CONTRACT_YEARS_CUTS = (-2.53, 0.22, 1.72)               # 1|2, 2|3, 3|4+
+CONTRACT_YEARS_SHARE_BASE = 0.05
+CONTRACT_YEARS_AGE_LIMITS = ((38.0, 1), (35.0, 2))     # from this age, at most this many years
+
+
+def contract_years_lean(player_id: Any) -> float:
+    """How strongly he leans toward a long deal, between 0 and 1 (0.5 is typical): the fixed draw that also sets the
+    "security" priority of his contract preferences (``build_player_contract_preferences``, the fourth priority), so a
+    player who shows more interest in security in contract talks wants more years at the same price."""
+    shift = deterministic_rating_shift(str(player_id), "contract_preferences")[3]
+    return (shift + 6.5) / 13.0
+
+
+def wanted_contract_years(age: float, share: float, *, minimum: bool, restricted: bool = False,
+                          lean: float = 0.5) -> int:
+    """The years (1-4) a free agent wants at this first-season share of the cap (``CONTRACT_YEARS_FIT``)."""
+    w_minimum, w_share, w_older, w_younger, w_restricted = CONTRACT_YEARS_FIT
+    age = float(age)
+    score = (w_minimum * float(minimum)
+             + (0.0 if minimum else w_share * math.log(max(float(share), 1e-4) / CONTRACT_YEARS_SHARE_BASE))
+             + w_older * max(0.0, age - 30.0) / 5.0 + w_younger * max(0.0, 26.0 - age) / 5.0
+             + w_restricted * float(restricted))
+    lean = clamp(float(lean), 0.01, 0.99)
+    years = 1 + sum(score + math.log(lean / (1.0 - lean)) > cut for cut in CONTRACT_YEARS_CUTS)
+    limit = next((most for since, most in CONTRACT_YEARS_AGE_LIMITS if age >= since), 4)
+    return min(years, limit)
+
+
+def market_offer_preferred_years(age: float, ask_millions: float, season: str, *, service: int,
+                                 restricted: bool = False, lean: float = 0.5, salary_cap: float | None = None) -> int:
+    """The years a free agent asking ``ask_millions`` for a deal starting ``season`` wants (``wanted_contract_years``):
+    his ask as a share of that season's cap, at the minimum when it is his minimum salary (by years of service)."""
+    from .cap_rules import cap_lines_for_season
+
+    cap = salary_cap if salary_cap is not None else cap_lines_for_season(season)["salary_cap"]
+    floor = free_agent_salary_bounds_millions(season, service, salary_cap=salary_cap)[0]
+    ask = float(ask_millions)
+    return wanted_contract_years(age, ask * 1_000_000 / cap, minimum=ask <= floor + 0.05, restricted=restricted,
+                                 lean=lean)
 
 
 def free_agent_salary_fit_features(value: float, age: float, service: int, tier: str, years: int) -> tuple[float, ...]:
@@ -1611,8 +1663,8 @@ def free_agent_salary_fit_millions(
         log_share = sum(coef * feature for coef, feature in zip(coefficients, features, strict=True))
         return clamp(round(math.exp(log_share) * cap / 1_000_000, 1), lower, upper)
 
-    if years is None:
-        years = market_offer_preferred_years(age, quote(2))
+    if years is None:   # a typical player's wanted years at the two-year price (FA-CONTRACT-YEARS)
+        years = market_offer_preferred_years(age, quote(2), season, service=service, salary_cap=salary_cap)
     return quote(years)
 
 
