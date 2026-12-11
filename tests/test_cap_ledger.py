@@ -50,7 +50,8 @@ class LinesAndSalaries(unittest.TestCase):
         lines = cap_rules.cap_lines_for_season("2026-27")
         self.assertEqual((lines["salary_cap"], lines["tax_line"], lines["first_apron"], lines["second_apron"],
                           lines["salary_floor"]), (164_961_000, 200_428_000, 209_015_000, 221_686_000, 148_465_000))
-        self.assertEqual(LINES["salary_cap"], round(164_961_000 * 1.035))
+        # PAYROLL-DRIFT: later seasons grow 6.7% a year (the league's 2027-28 projection, $176M; it was 3.5%).
+        self.assertEqual(LINES["salary_cap"], round(164_961_000 * 1.067))
 
     def test_true_max_by_service_or_105_percent_of_previous(self):
         self.assertEqual(round(cl.true_max_salary("2026-27", 3)), 41_240_250)
@@ -169,7 +170,9 @@ class HoldsAndRoom(unittest.TestCase):
 
 class ExceptionsAndHardCaps(unittest.TestCase):
     def test_a_team_with_cap_room_loses_the_full_mid_level(self):
-        data, save = league(120_000_000, extra=[(outsider("a"), None), (outsider("b"), None)]), summer()
+        # About $50.7M of room (written against the cap, so the test holds whatever the cap's growth).
+        data = league(LINES["salary_cap"] - 50_700_000, extra=[(outsider("a"), None), (outsider("b"), None)])
+        save = summer()
         a, b = data["players"][-2:]
         room = cl.quote(data, save, "t", a, 45e6, 4)
         self.assertEqual(room["route"], "cap_room")
@@ -195,7 +198,7 @@ class ExceptionsAndHardCaps(unittest.TestCase):
         self.assertEqual(cl.hard_cap(save, "t", SEASON)["level"], "first_apron")
         balance = cl.exception_amount("non_taxpayer_mle", SEASON) - 9e6
         self.assertEqual(cl.quote(data, save, "t", b, 6e6, 2)["route"], "non_taxpayer_mle", f"${balance/1e6:.2f}M left")
-        self.assertFalse(cl.quote(data, save, "t", b, 7e6, 2, route="non_taxpayer_mle")["ok"])
+        self.assertFalse(cl.quote(data, save, "t", b, balance + 500_000, 2, route="non_taxpayer_mle")["ok"])
 
     def test_a_taxpayer_team_uses_the_taxpayer_mid_level(self):
         data, save = league(218_000_000, extra=[(outsider(), None)]), summer()   # above the first apron

@@ -164,7 +164,7 @@
       text: [
         "The cap is {$salary_cap} for {season}. Your cap payroll is your contracts, [[waived-salary]], [[cap-hold|cap holds]] and any empty-roster charges. Under the cap, you have [[cap-room]].",
         "A new contract's first year can be at most 25% of the cap ({$max_salary_young}) for a player with up to six years in the league, 30% ({$max_salary_mid}) with seven to nine, and 35% ({$max_salary_old}) with ten or more, or 105% of his old salary if that is higher.",
-        "In this game the cap grows 3.5% a year. The team minimum payroll (the salary floor) is {$salary_floor}.",
+        "In this game the cap grows 6.7% a year (the league's projection for 2027-28). The team minimum payroll (the salary floor) is {$salary_floor}.",
       ], related: ["cap-room", "luxury-tax", "apron", "cap-hold"]},
     {id: "luxury-tax", group: "cap", term: "Luxury tax", aka: ["tax line", "taxpayer", "repeater"],
       text: [

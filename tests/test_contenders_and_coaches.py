@@ -68,8 +68,11 @@ class FewerTaxDumpsMidseasonTests(unittest.TestCase):
         self.assertGreater(cut, 0.0)   # discounted, not banned
         # A close call is not refused for a regular (only a contender's top three).
         self.assertFalse(tax.contender_core_outgoing(data, "a", [P(regular(data))]))
-        # In the summer the savings count in full again.
-        self.assertGreater(tax.tax_value(race_league(date="2027-07-05"), "a", [], [P("a0")]), 0.9 * full)
+        # In the summer the savings count in full again (against that summer's own full value: the next season's
+        # tax line is higher, so the same payroll saves less).
+        summer_full = tax.tax_value(race_league(15, 35, date="2027-07-05"), "a", [], [P("a0")])
+        self.assertGreater(summer_full, 0.0)
+        self.assertAlmostEqual(tax.tax_value(race_league(date="2027-07-05"), "a", [], [P("a0")]), summer_full, places=2)
 
     def test_a_tax_averse_owner_minds_more(self):
         data = race_league()

@@ -36,7 +36,8 @@ class FittedFreeAgentSalaryTests(unittest.TestCase):
         with patch.object(contract_ai, "_free_agent_salary_fit", return_value=(-20.0,) + (0.0,) * 7):
             rookie = self.price({**self.player, "draft_year": 2028})
             veteran = self.price({**self.player, "draft_year": 2018})
-        self.assertEqual((rookie, veteran), (1.5, 4.2))
+        # The minimum scale grows with the cap (6.7% a year since PAYROLL-DRIFT; it was 3.5%: 1.5 and 4.2).
+        self.assertEqual((rookie, veteran), (1.6, 4.5))
 
     def test_upper_bound_rounds_down_to_legal_bid_increment(self):
         bounds = contract_ai.free_agent_salary_bounds_millions(self.season, 6)
