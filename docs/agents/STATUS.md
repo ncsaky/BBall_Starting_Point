@@ -28,7 +28,15 @@ about 11-13 s right after the game starts (was 26 s); no look-up is asked twice.
 **UI notes, night of Dec 10 (merged):** Home has a "Sim N days" stepper from late summer to the roster deadline; a
 Free agents tool signs anyone still unsigned after the market days; free agency ends straight into late summer;
 contract talks no longer lose an answer in the September jump; the player card's pages scroll sideways with no tabs.
-Star extension prices and first-round "final offer" wording are being fixed in their own sessions.
+A team's first answer in trade talks is no longer already its final offer (merged the same night).
+
+**Star contracts, Dec 11 (merged):** stars were signing about $17M a season under real stars of their standing. Now
+the top 20 and All-NBA-level players get the max with full raises (the 30% rookie max and 35% supermax when they
+qualify), and players ranked 21-60 get at least what real players of their rank got. In a two-season run, top-60
+extensions land within $0.2M of real deals. Side fix: teams that can't reach a regular free agent's price offer their
+full mid-level or room, so fewer mid-tier players sign near the minimum (62% -> 50% under 6% of the cap; real 30%).
+Still open: by the start of free agency only 4-6 computer teams can add a $12M player (a payroll session is looking
+into why). Details in `tasks/star-contracts.md`.
 
 **UI notes, late Dec 10 (merged):** free agency tells you the market day under the sidebar date and on the sim
 button, drops repeated headings, shows the payroll chart over the Signing Wire, and pops up a note when a player you
