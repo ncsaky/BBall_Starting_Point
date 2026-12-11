@@ -49,10 +49,49 @@ def initialize_protection(save, canonical):
         remaining = {k: v for k, v in signature.items() if k >= cutoff}
         if not remaining or remaining != incoming:
             continue
-        evidence[ids[0]] = {'seasons': deepcopy(row['seasons']), 'salary_signature': signature}
+        evidence[ids[0]] = {'seasons': exact_guarantee_split(deepcopy(row['seasons']), row.get('remaining_guaranteed')),
+                            'salary_signature': signature}
     save['contract_protection'] = {'version': 1, 'evidence_as_of': source.get('source', {}).get('retrieved_at', '')[:10],
                                    'source_url': source.get('source', {}).get('url'), 'evidence': evidence}
     save.setdefault('waived_salary_obligations', [])
+
+
+def january_guarantee_date(season):
+    """The day a season's salary becomes guaranteed when nothing earlier is agreed: January 10 (a player still under
+    contract then is owed the whole season; CBA Art. XIV)."""
+    return f"{int(str(season)[:4]) + 1}-01-10"
+
+
+def exact_guarantee_split(seasons, remaining):
+    """FRINGE-GUARANTEES: read which seasons a real minimum-scale contract guarantees from its remaining guaranteed
+    total, when the total identifies them exactly. A total equal, to the dollar, to the pay of the first N fixed
+    (no-option) seasons means those N are guaranteed and the later fixed seasons are not: Will Richard's $2,150,917
+    remaining is exactly his 2026-27 pay, so his 2027-28 salary is unguaranteed. That is the usual shape of
+    second-round and other young players' minimum deals (14 game players in the October 2026 table), whose later
+    seasons become guaranteed on January 10. Bigger contracts with the same shape (John Collins, Isaiah Hartenstein)
+    often guarantee on a summer date the table doesn't give, so they stay as they were (charged in full). Any other
+    shortfall stays
+    unknown: it can't say which year is partly protected (the research rule: never spread a shortfall over years)."""
+    from .cap_ledger import minimum_salary
+    fixed = [s for s in seasons if not s.get('option_type')]
+    if (remaining is None or not fixed or any(s.get('salary') is None or s.get('guaranteed_salary') is not None for s in fixed)
+            or seasons[:len(fixed)] != fixed):   # the fixed seasons come first, any option years after them
+        return seasons
+    running = 0
+    for k, row in enumerate(fixed[:-1]):   # all of them matching is the research script's own full-guarantee case
+        running += row['salary']
+        if running != remaining:
+            continue
+        later = fixed[k + 1:]
+        if any(s['salary'] > minimum_salary(s['season'], 10) for s in later):
+            return seasons
+        for kept in fixed[:k + 1]:
+            kept.update(guaranteed_salary=kept['salary'], protection_evidence='derived_from_remaining_total_prefix')
+        for season in later:
+            season.update(guaranteed_salary=0, guarantee_date=january_guarantee_date(season['season']),
+                          protection_evidence='derived_from_remaining_total_prefix')
+        return seasons
+    return seasons
 
 
 def apply_imported_protection(canonical, save):
@@ -76,6 +115,8 @@ def apply_imported_protection(canonical, save):
             if proof.get('guaranteed_salary') is not None and not season.get('option_type'):
                 season['guaranteed_salary'] = proof['guaranteed_salary']
                 season['protection_basis'] = proof['protection_evidence']
+                if proof.get('guarantee_date'):
+                    season['guarantee_date'] = proof['guarantee_date']
 
 
 def negotiated_seasons(offer, seasons):
