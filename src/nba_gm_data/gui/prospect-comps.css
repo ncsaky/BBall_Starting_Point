@@ -1,0 +1,27 @@
+/* Draft prospects' playstyle labels and "Plays like" (prospect-comps.js; 2026-12-11). Shared values only (tokens.css). */
+
+/* ---------- Prospect card banner: today's label, an arrow, his likely label at his peak. */
+body.unified-terminal-ui .pc-peak { display: inline-flex; align-items: baseline; gap: var(--gm-space-2); cursor: help; outline: none; }
+body.unified-terminal-ui .pc-peak:focus-visible { box-shadow: 0 0 0 2px var(--gm-focus); border-radius: 3px; }
+body.unified-terminal-ui .pc-peak > i { font: var(--gm-weight-regular) var(--gm-size-button)/1.2 var(--gm-font) !important; font-style: normal !important; opacity: .7; }
+/* The same look as today's label (player-banner.css .pb-archetype); clear glass gives both the same ink. */
+body.unified-terminal-ui .pc-peak-label { color: var(--gm-accent) !important; font: var(--gm-weight-bold) var(--gm-size-button)/1.2 var(--gm-font) !important; letter-spacing: 0 !important; text-transform: none !important; }
+body.unified-terminal-ui .pc-peak > small { font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; opacity: .7; }
+
+/* ---------- Prospect card: "Plays like" under the scouting report (the closest-players strip's look). */
+body.unified-terminal-ui .pc-plays-like { margin-top: var(--gm-space-5); max-width: 980px; }
+body.unified-terminal-ui .pc-plays-like > h4 { cursor: help; }
+
+/* ---------- Prospect lists: the label wraps to a second line rather than being cut. */
+body.unified-terminal-ui .pc-style { display: block; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-small)/1.15 var(--gm-font); white-space: normal; text-align: left; cursor: help; }
+body.unified-terminal-ui :is(td.season-prospect-col-style, td.draft-col-style) { white-space: normal !important; text-align: left !important; }
+body.unified-terminal-ui :is(th.season-prospect-col-style, th.draft-col-style) { text-align: left !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-table th.season-prospect-col-style { width: 15%; }
+/* Room for it on Home's board: the school and the boards' bar give a little. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-list-expanded .season-prospect-table th.season-prospect-col-from { width: 11.5%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-list-expanded .season-prospect-table th.season-prospect-col-range { width: 14%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .season-prospect-list-expanded .season-prospect-table th.season-prospect-col-scouted { width: 8.5%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-board-table :is(col, th).draft-col-style { width: 150px !important; }
+
+/* ---------- Home's prospect cells: the label under his position, age and school (wraps, never cut). */
+body.unified-terminal-ui .pc-cell-style { display: block; min-width: 0; color: var(--gm-accent); font: var(--gm-weight-semibold) var(--gm-size-small)/1.2 var(--gm-font) !important; white-space: normal; cursor: help; }

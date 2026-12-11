@@ -2409,6 +2409,7 @@ def prospect_card_payload(canonical: dict[str, Any], save_path: Path, prospect_i
     visible = prospect_card_ratings(prospect, scout, report)
     profile = prospect_inputs_profile(active, prospect, report, prospect_visible_traits(scout.get('scouted_pct')), save)
     boards = prospect_two_boards(active, team, prospect, year or current_draft_year(save))
+    style = prospect_style_payload(context, active, prospect, report, scout.get('scouted_pct'), comps=True)
     from .real_prospects import college_card, real_entry_for, scouting_card
     from .faces import prospect_headshot_url
     real = real_entry_for({**prospect, 'draft_year': prospect.get('draft_year') or year or current_draft_year(save)}) or {}
@@ -2455,6 +2456,7 @@ def prospect_card_payload(canonical: dict[str, Any], save_path: Path, prospect_i
         'college_profile': college_card(college) if college else None,
         'scouting_profile': scouting_card(real.get('scouting')),
         'spatial_profile': prospect_spatial_profile(active, prospect, include_chart=True),
+        **style,
     }
 
 
@@ -2774,27 +2776,60 @@ def current_injury(save: dict[str, Any], player_id: str) -> dict[str, Any] | Non
 def player_closest_payload(canonical: dict[str, Any], save_path: Path, player_id: str) -> dict[str, Any]:
     """The three players most like him in size, skill and playstyle, with production weighted lightly (UI note 12;
     the measure is described in player_similarity). The league's profiles are built once per save revision."""
-    from .player_similarity import closest, profiles
-    from .player_archetype import player_archetype
+    from .player_similarity import closest
     context = dashboard_read_context(canonical, save_path)
     active = transaction_read_active(context)
+    return {"player_id": player_id, "closest": similar_player_rows(active, closest(similarity_table(context, active), player_id))}
+
+
+def similarity_table(context: dict[str, Any], active: dict[str, Any]) -> dict[str, Any]:
+    """The league's closest-player profiles (player_similarity.profiles), built once per save revision."""
+    from .player_similarity import profiles
     table = context.get("similarity_profiles")
     if table is None:
         with _context_build_lock(context):
             table = context.get("similarity_profiles")
             if table is None:
                 table = context["similarity_profiles"] = profiles(active, context["save"])
+    return table
+
+
+def similar_player_rows(active: dict[str, Any], matches: list[tuple[str, float]]) -> list[dict[str, Any]]:
+    """The closest-players strip's rows for [(player id, distance)]: face, name, team, label, likeness (0-100)."""
+    from .player_archetype import player_archetype
     players = {str(item.get("id")): item for item in active.get("players", [])}
     teams = {str(item.get("id")): item for item in active.get("teams", [])}
     rows = []
-    for other_id, gap in closest(table, player_id):
+    for other_id, gap in matches:
         other = players.get(other_id) or {}
         archetype = player_archetype(active, other_id) or {}
         rows.append({"player_id": other_id, "name": other.get("name"), "headshot_url": other.get("headshot_url"),
                      "position": compact_position(other.get("position")),
                      "team_abbrev": (teams.get(str(other.get("team_id") or "")) or {}).get("abbrev"),
                      "label": archetype.get("label"), "likeness": round(max(0.0, 100.0 - gap))})
-    return {"player_id": player_id, "closest": rows}
+    return rows
+
+
+def prospect_style_payload(context: dict[str, Any], active: dict[str, Any], prospect: dict[str, Any],
+                           report: dict[str, Any], coverage: Any, *, comps: bool = False) -> dict[str, Any]:
+    """A prospect's playstyle label now and at his peak, and (comps=True) the three prime-age players his peak
+    profile is closest to (prospect_comps). Empty until his scouts have seen enough of him to show any rating."""
+    from .prospect_comps import plays_like, prime_pool, prospect_style
+    if not prospect_visible_traits(coverage):
+        return {}
+    style = prospect_style(active, prospect, report, context["save"])
+    if not style:
+        return {}
+    out: dict[str, Any] = {"archetype": style["now"]}
+    if style.get("peak"):
+        out["archetype_peak"] = {**style["peak"], "age": style["peak_age"]}
+    if comps:
+        pool = context.get("prime_pool")
+        if pool is None:
+            pool = context["prime_pool"] = prime_pool(active)
+        out["plays_like"] = similar_player_rows(active, plays_like(similarity_table(context, active),
+                                                                   style["peak_profile"], pool=pool))
+    return out
 
 
 def player_finder_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
@@ -6790,6 +6825,12 @@ def enrich_draft_board_scouting(
         scout = prospect_scout_display(active, prospect, team_id, save)
         report = scouting_report_for(active, prospect.get("id") or prospect.get("prospect_id"), team_id, prospect=prospect)
         entry["scout_display"] = {**scout, **prospect_card_ratings(prospect, scout, report)}
+        # The playstyle labels, now and at his peak (prospect_comps), for the boards' Style column.
+        style = prospect_style_payload({"save": save}, active, prospect, report, scout.get("scouted_pct"))
+        if style:
+            entry["style"] = {"now": style["archetype"]["label"],
+                              "peak": (style.get("archetype_peak") or {}).get("label"),
+                              "peak_age": (style.get("archetype_peak") or {}).get("age")}
         baseline_rank = int(baselines.get(prospect.get("id")) or entry.get("season_start_rank") or entry.get("board_rank") or 999)
         entry["season_start_rank"] = baseline_rank
         if entry.get("scout_rank_change") is not None:

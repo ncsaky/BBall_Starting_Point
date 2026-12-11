@@ -93,6 +93,13 @@ def _percentiles(values: dict[str, float]) -> dict[str, float]:
             for key, x in values.items()}
 
 
+def profile_from_features(feat: Mapping[str, Any]) -> dict[str, Any]:
+    """One player's size, skill and playstyle blocks from player_archetype features (production is added later)."""
+    f = feat["f"]
+    return {"size": [f[key] for key in SIZE_KEYS], "skill": [f[key] for key in SKILL_KEYS],
+            "style": [f[key] for key in STYLE_KEYS], "production": None}
+
+
 def profiles(active: Mapping[str, Any], save: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
     """{player id: {"size": [...], "skill": [...], "style": [...], "production": [...] or None}} for every active
     league player the engine has inputs for."""
@@ -104,9 +111,7 @@ def profiles(active: Mapping[str, Any], save: Mapping[str, Any]) -> dict[str, di
         feat = player_features(active, player_id)
         if feat is None:
             continue
-        f = feat["f"]
-        out[player_id] = {"size": [f[key] for key in SIZE_KEYS], "skill": [f[key] for key in SKILL_KEYS],
-                          "style": [f[key] for key in STYLE_KEYS], "production": None}
+        out[player_id] = profile_from_features(feat)
     lines = {pid: line for pid, line in production_lines(active, save).items() if pid in out}
     if lines:
         columns = {key: _percentiles({pid: line[key] for pid, line in lines.items()}) for key in PRODUCTION_KEYS}

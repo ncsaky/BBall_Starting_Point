@@ -1310,8 +1310,11 @@ const SEASON_PROSPECT_OUTLOOK_COLUMNS = [
 ];
 const SEASON_PROSPECT_DESC_FIRST = new Set(["now", "potential", "ceiling", "floor", "scouted"]);
 
+// ...and his playstyle label at his peak after the school (prospect-comps.js; today's on hover).
+const SEASON_PROSPECT_STYLE_COLUMN = ["style", [["style", "Style", "His likely playstyle at his peak, from your scouts' read and the game's development forecast. Hover for his game today"]]];
+
 function seasonProspectColumns(expanded) {
-  return expanded ? [...SEASON_PROSPECT_COLUMNS.slice(0, 2), ...SEASON_PROSPECT_OUTLOOK_COLUMNS, ...SEASON_PROSPECT_COLUMNS.slice(2)] : SEASON_PROSPECT_COLUMNS;
+  return expanded ? [...SEASON_PROSPECT_COLUMNS.slice(0, 2), SEASON_PROSPECT_STYLE_COLUMN, ...SEASON_PROSPECT_OUTLOOK_COLUMNS, ...SEASON_PROSPECT_COLUMNS.slice(2)] : SEASON_PROSPECT_COLUMNS;
 }
 
 // An outlook number, as on a player page: one decimal in the game's rating colours (60 red to 98 blue).
@@ -1330,6 +1333,7 @@ function seasonProspectSortValue(row, key) {
   if (key === "height") { const inches = heightToInches(row.height); return Number.isFinite(inches) ? inches : null; }
   if (key === "rank") return number(row.consensusRank);
   if (key === "from") return String(row.sourceTeam || "") || null;
+  if (key === "style") return globalThis.ProspectComps?.label?.(row) || null;
   if (key === "range") return number(row.draftRangeLow ?? row.consensusRank);
   if (key === "yours") return number(row.rank);
   if (key === "scouted") return number(row.scoutedPct ?? (row.confidence == null ? null : Number(row.confidence) * 100));
@@ -1419,6 +1423,7 @@ function seasonProspectsCard(options = {}) {
           return `<tr data-draft-prospect-card="${escapeAttr(row.id)}" title="Open scouting report for ${escapeAttr(row.name)}">
             ${cell("name", `<span class="season-prospect-name">${seasonProspectFace(row)}<span class="season-prospect-id"><b class="season-prospect-open">${escapeHtml(row.name || "Unknown")}</b><small>${escapeHtml([row.position, row.age === "" || row.age == null ? "" : row.age].filter(Boolean).join(" · "))}</small></span>${prospectInjuryMarkup(row.injuryReport, { compact: true })}</span>`)}
             ${cell("from", `<span class="ss-school">${prospectOriginMarkup(row.sourceTeam)}<span>${escapeHtml(row.sourceTeam || "—")}</span></span>`)}
+            ${options.expanded ? cell("style", globalThis.ProspectComps?.styleCell?.(row) || "—") : ""}
             ${options.expanded ? ["now", "potential", "ceiling", "floor"].map((key) => cell(key, seasonProspectOutlook(row.scout?.[key]))).join("") : ""}
             ${cell("range", seasonProspectRankRange(row, maxRank, "rank"))}
             ${cell("yours", (() => {
@@ -1491,7 +1496,7 @@ function homeProspectsPanel(rows) {
     const where = [row.position, row.age === "" || row.age == null ? "" : row.age, row.sourceTeam].filter(Boolean).join(" · ");
     return `<li><button type="button" class="hstaff-cell hpros-cell" data-draft-prospect-card="${escapeAttr(row.id)}" aria-label="Open scouting report for ${escapeAttr(row.name || "prospect")}">
       <span class="hstaff-photo"><span class="hstaff-face">${face ? `<img src="${escapeAttr(face)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` : ""}</span></span>
-      <span class="hstaff-who"><b class="hstaff-name">${escapeHtml(row.name || "Unknown")}</b><small class="hstaff-job">${escapeHtml(where)}</small></span>
+      <span class="hstaff-who"><b class="hstaff-name">${escapeHtml(row.name || "Unknown")}</b><small class="hstaff-job">${escapeHtml(where)}</small>${globalThis.ProspectComps?.cellLine?.(row) || ""}</span>
       <span class="hstaff-grade"><em class="${sort.key === "yours" ? "is-ours" : ""}">${shown == null ? "—" : `#${shown}`}</em>${range}</span>
       <span class="hpros-stats">${stats}</span></button></li>`;
   }).join("");
