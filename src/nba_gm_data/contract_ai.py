@@ -1975,13 +1975,16 @@ def standing_role_share(rank: int, minutes: float, age: float) -> float:
 
 
 def re_signing_role_price_millions(canonical: dict[str, Any], player: dict[str, Any], season: str, rank: int | None,
-                                   save: dict[str, Any] | None = None, *, minutes: float | None = None) -> float | None:
+                                   save: dict[str, Any] | None = None, *, minutes: float | None = None,
+                                   margin: float = 1.0) -> float | None:
     """JUNE-RESIGN-PRICES: his June re-signing price (millions, first season) when he is outside the league's top 60
     (``max_contracts.STANDING_FLOOR_RANKS``), else None (the star rules price him). What real players of his standing,
     minutes and age signed for (``standing_role_share``), never more than his own open-market asking price
     (``open_market_price_millions``: a player doesn't take more from his team than he asks for) or his max. An
     All-NBA-level player (the award test) keeps the star rules at any rank. The caller sets the minimum.
-    ``minutes``: the minutes a game to price him at (default: his projected minutes, the June pass's measure)."""
+    ``minutes``: the minutes a game to price him at (default: his projected minutes; the June pass passes last
+    season's minutes a game, ``last_season_minutes``). ``margin``: a multiple of the real price, before the ask and max
+    limits (FA-OPENING-ASKS: the free-agency room's opening ask, ``OPENING_ASK_MARGIN``)."""
     from .cap_rules import cap_lines_for_season, max_salary
     from .max_contracts import STANDING_FLOOR_RANKS, recent_award_star
     if rank is None or rank <= STANDING_FLOOR_RANKS[1]:
@@ -1991,7 +1994,7 @@ def re_signing_role_price_millions(canonical: dict[str, Any], player: dict[str, 
     from .transactions import display_minutes_projection
     age = maybe_float(player.get("age")) or 27.0
     minutes = display_minutes_projection(player) if minutes is None else float(minutes)
-    price = standing_role_share(rank, minutes, age) * cap_lines_for_season(season)["salary_cap"]
+    price = standing_role_share(rank, minutes, age) * float(margin) * cap_lines_for_season(season)["salary_cap"]
     price = min(price / 1_000_000, open_market_price_millions(canonical, player, season, save),
                 max_salary(season, years_of_service(player, season)) / 1_000_000)
     return round(price, 1)
@@ -2030,24 +2033,39 @@ def last_season_minutes(save: dict[str, Any] | None, player: dict[str, Any]) -> 
 
 
 def summer_role_price_millions(priced: dict[str, Any], save: dict[str, Any] | None, player: dict[str, Any],
-                               season: str) -> float | None:
+                               season: str, *, margin: float = 1.0) -> float | None:
     """JULY-RFA-PRICES: the June price (``re_signing_role_price_millions``) of a free agent outside the league's top 60
     for a deal starting ``season``, at his rank among every valued player (``on_court_rank``) and last season's minutes
     a game (``last_season_minutes``), never under his minimum; None for the top 60, an All-NBA-level player, or without a
-    whole league's valuations. ``priced``: the league with its valuations (transactions.with_transaction_context)."""
+    whole league's valuations. ``priced``: the league with its valuations (transactions.with_transaction_context).
+    ``margin``: as in ``re_signing_role_price_millions`` (``OPENING_ASK_MARGIN`` for the opening ask)."""
     from .cap_ledger import minimum_salary
     rank = on_court_rank(priced, player.get("id"))
     if rank is None:
         return None
     try:
         price = re_signing_role_price_millions(priced, player, season, rank, save,
-                                               minutes=last_season_minutes(save, player))
+                                               minutes=last_season_minutes(save, player), margin=margin)
     except (KeyError, ValueError, TypeError):
         return None
     if price is None:
         return None
     floor = math.ceil(minimum_salary(season, years_of_service(player, season)) / 100_000) / 10
     return max(price, floor)
+
+
+# FA-OPENING-ASKS (2026-12-11): the free-agency room's opening ask for a player outside the league's top 60 is the June
+# price (what real players of his standing, last season's minutes a game and age signed for, ``summer_role_price_
+# millions``) times this margin, never above his contract-model ask or his max, never under his minimum
+# (play.with_standing_ask). Before, the ask was the 2026 research file's figure (reused unchanged in every later summer)
+# or the contract model's ask: for players ranked 61-450 a median 1.8 to 2.3 times what real players like them signed
+# for. Deals still ended near real prices, because few teams could pay the asks, but the user negotiated against them.
+# No public record gives real opening asks, so the margin follows the market's own rules: a free agent never signs for
+# less than 90% of his current ask (play.USER_OFFER_MIN_SHARE_OF_ASK), so at 1.10 the least he takes is the real price
+# (0.9 x 1.10 = 0.99); computer teams bid 0.9 to about 1.2 times the ask, so a wanted player signs a little above the
+# real price, and an unwanted one's ask falls 10% a day to the real price by the second day. The contract model's own
+# asking margin is 8% (``asking_multiplier``).
+OPENING_ASK_MARGIN = 1.10
 
 
 def extension_price(canonical: dict[str, Any], player: dict[str, Any], contract: dict[str, Any] | None,

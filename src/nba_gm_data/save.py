@@ -12377,10 +12377,11 @@ def annotate_star_asks(active: dict[str, Any], contracts: dict[str, dict[str, An
     - ``_bird``: his team's Bird rights (KEEP-STARS, contract_ai.bird_rights), when ``save`` is given.
     - ``_star_rank`` / ``_team_phase``: his league rank by on-court value and his team's window phase.
     - ``_value_rank`` (every expiring player) and ``_role_price_millions`` (those outside the top 60): his league rank
-      and his June price by standing, minutes and age (JUNE-RESIGN-PRICES, contract_ai.re_signing_role_price_millions);
+      and his June price by standing, last season's minutes a game and age (JUNE-RESIGN-PRICES,
+      contract_ai.re_signing_role_price_millions; FA-OPENING-ASKS: contract_ai.last_season_minutes);
       for a restricted free agent, his qualifying offer's market figure when that is the same price (JULY-RFA-PRICES,
       offseason_decisions.standing_market_ask)."""
-    from .contract_ai import (bird_rights, ordinary_price_millions, re_signing_role_price_millions,
+    from .contract_ai import (bird_rights, last_season_minutes, ordinary_price_millions, re_signing_role_price_millions,
                               star_market_ask_millions, years_of_service)
     from .offseason_decisions import standing_market_ask
     from .transactions import with_transaction_context
@@ -12445,13 +12446,17 @@ def annotate_star_asks(active: dict[str, Any], contracts: dict[str, dict[str, An
                 player["_team_phase"] = team_phase(priced, save, str(player.get("team_id")))
     # JUNE-RESIGN-PRICES: outside the top 60 his team pays what real players of his standing, minutes and age got, in
     # place of the minutes rule and his opening ask. A restricted free agent is priced above (his qualifying offer).
+    # FA-OPENING-ASKS: at last season's minutes a game, the fit's own measure, as in July (contract_ai.
+    # last_season_minutes). His projected minutes read 0 for a player injured at the season's end: Domantas Sabonis
+    # (ranked 304th, 30 minutes a game) was priced at $4.2M.
     for player in expiring_all:
         player["_value_rank"] = rank.get(player["id"], len(rank) + 1)
         if player.get("_restricted"):
             continue
         try:
-            price = re_signing_role_price_millions(priced, by_id.get(player["id"], player), next_season,
-                                                   player["_value_rank"], save)
+            row = by_id.get(player["id"], player)
+            price = re_signing_role_price_millions(priced, row, next_season, player["_value_rank"], save,
+                                                   minutes=last_season_minutes(save, row))
         except (KeyError, ValueError, TypeError):
             price = None
         if price:
