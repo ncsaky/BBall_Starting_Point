@@ -58,14 +58,28 @@ class TradeRosterTests(unittest.TestCase):
 
     def test_incoming_player_who_will_be_cut_has_no_retained_asset_credit(self):
         cut = {'id': 'new', 'name': 'New', 'team_id': 'a'}
-        debt = {'remaining_cost_millions': 10, 'unquantified': False}
+        debt = {'player_id': 'new', 'remaining_cost_millions': 10, 'unquantified': False}
         with patch.object(tx, 'package_value_for_team', side_effect=[30, 0]), \
              patch('nba_gm_data.contract_protection.waiver_projection', return_value=debt):
             result = self.forecast(self.fixture(), delta=0, cuts=[cut])
         self.assertEqual(result['discarded_incoming_ids'], ['new'])
         self.assertEqual(result['lost_asset_credit'], 30)
         self.assertEqual(result['waiver_cost_millions'], 10)
-        self.assertAlmostEqual(result['adjustment'], -31.6)
+        # TRADE-ROSTER-PLACES: his pay is the trade's own salary cost (absorbed salary, tax), not charged again.
+        self.assertEqual(result['waiver_money_charge'], 0)
+        self.assertAlmostEqual(result['adjustment'], -30)
+
+    def test_own_waived_player_costs_his_price_and_his_money_still_owed(self):
+        # His price already takes 0.42 points a $1M off his value; waived, he is still paid, so the money counts too.
+        self.assertEqual(tr.WAIVED_PAY_POINTS_PER_MILLION,
+                         tx.default_transaction_model_config()['valuation_weights']['contract_surplus'])
+        cut = {'id': '9', 'name': 'Nine', 'team_id': 'a'}
+        debt = {'player_id': '9', 'player_name': 'Nine', 'remaining_cost_millions': 4.0, 'unquantified': False}
+        with patch.object(tx, 'package_value_for_team', side_effect=[2.5]), \
+             patch('nba_gm_data.contract_protection.waiver_projection', return_value=debt):
+            result = self.forecast(self.fixture(), delta=0, cuts=[cut])
+        self.assertAlmostEqual(result['waiver_money_charge'], 1.68)
+        self.assertAlmostEqual(result['adjustment'], -2.5 - 1.68)
 
     def test_existing_required_cuts_are_not_charged_again(self):
         cut = {'id': '9', 'name': 'Nine'}
@@ -78,6 +92,53 @@ class TradeRosterTests(unittest.TestCase):
         with patch.object(tx, 'package_value_for_team', return_value=1), \
              patch('nba_gm_data.contract_protection.waiver_projection', return_value={'remaining_cost_millions': 0, 'unquantified': True}):
             self.assertIn('unresolved', self.forecast(self.fixture(), delta=0, cuts=[{'id': '9'}])['issue'])
+
+    def test_forced_cut_ceiling_is_five_percent_in_season_and_the_camp_rule_in_summer(self):
+        # TRADE-ROSTER-PLACES: 2026-27 cap $164.96M: 5% is about $8.25M (in season), 3% about $4.95M (summer: camp cut).
+        cut = {'id': '9', 'name': 'Nine', 'team_id': 'a'}
+
+        def issue(owed, phase):
+            data = self.fixture()
+            data['_trade_planning_save'] = {'meta': {'season': '2026-27'},
+                                            'state': {'current_date': '2027-02-01' if phase else '2026-08-01',
+                                                      'phase': phase or 'free_agency'}}
+            with patch.object(tx, 'package_value_for_team', return_value=0), \
+                 patch('nba_gm_data.contract_protection.waiver_projection',
+                       return_value={'player_id': '9', 'remaining_cost_millions': owed, 'unquantified': False}):
+                return self.forecast(data, delta=0, cuts=[cut])['issue']
+        self.assertIsNone(issue(6.0, 'regular_season'))
+        self.assertIn('5% of the cap', issue(9.0, 'regular_season'))
+        self.assertIn('3% of the cap', issue(6.0, None))
+        self.assertIsNone(issue(4.0, None))
+
+    def test_note_names_the_forced_cut_and_what_it_costs(self):
+        cut = {'id': '9', 'name': 'Nine', 'team_id': 'a'}
+        debt = {'player_id': '9', 'player_name': 'Nine', 'remaining_cost_millions': 2.0, 'unquantified': False}
+        with patch.object(tx, 'package_value_for_team', side_effect=[3.0]), \
+             patch('nba_gm_data.contract_protection.waiver_projection', return_value=debt):
+            result = self.forecast(self.fixture(), delta=0, cuts=[cut])
+        self.assertEqual(tr.outlook_note(result), ' Final roster: strength +0.00; incremental waiver cost $2.00M '
+                         '(waives Nine: value lost 3.0, money still owed 0.8). ')
+        self.assertNotIn('waives', tr.outlook_note({**result, 'cuts': []}))
+
+    def test_projected_cut_is_the_one_the_league_roster_pass_makes(self):
+        # Sixteen players after the trade: the lowest score ('15') is owed $20M, so the league's roster pass
+        # (contract_protection.roster_cut_order) waives the weakest cheap bench player ('14') instead, and the trade
+        # check projects that same cut.
+        data = self.fixture()
+        data['players'] = [{'id': str(i), 'team_id': 'a', 'age': 27, 'position': 'C', 'name': str(i)} for i in range(16)]
+        data['contracts'] = [{'player_id': '15', 'seasons': [{'season': '2026-27', 'salary': 20_000_000,
+                                                              'guarantee_status': 'guaranteed'}]},
+                             {'player_id': '14', 'seasons': [{'season': '2026-27', 'salary': 1_200_000,
+                                                              'guarantee_status': 'guaranteed'}]}]
+        scores = {'15': 0, '14': 1, **{str(i): 20 + i for i in range(14)}}
+        with patch('nba_gm_data.save.ai_roster_retention_score', side_effect=lambda c, s, p: scores[p['id']]), \
+             patch('nba_gm_data.save.ai_role_targets', return_value=({}, {})), \
+             patch.object(tx, 'strategic_rotation_view', side_effect=lambda c, t: c), \
+             patch('nba_gm_data.sim.team_feature_vector', return_value=SimpleNamespace(features={'impact': 70})):
+            projection = tr.roster_projection(data, 'a')
+        self.assertEqual([p['id'] for p in projection['cuts']], ['14'])
+        self.assertIn('15', projection['retained_ids'])
 
     def test_runtime_cache_is_bounded_and_reacts_to_ownership_and_salary_changes(self):
         data = self.fixture(); data['_allow_internal_caches'] = True
