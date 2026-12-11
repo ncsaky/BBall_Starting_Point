@@ -59,7 +59,10 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .role-info .ss-info-tip b { font-weight: var(--gm-weight-bold); }
 
 /* The card's two actions (Compare, and Call for a player on another team) sit together at the very bottom (user, 2026-12-09). */
-html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card [data-player-pages] { grid-template-rows: auto minmax(0, 1fr) auto !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .approved-player-card.approved-player-pages[data-player-pages] { grid-template-rows: auto minmax(0, 1fr) auto !important; }
+/* Always the last row (UI notes Dec 10: the Ratings tab hides the top row, and the buttons rose into its place):
+   the buttons sit at the bottom right on every tab. */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card [data-player-pages] > .player-page-foot { grid-row: 3 !important; grid-column: 1 / -1 !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card [data-player-pages] > .player-page-foot { display: flex; justify-content: flex-end; align-items: center; gap: var(--gm-space-3); padding-top: var(--gm-space-2); }
 
 /* ---------- Page 1, Season: the stat strip, then the two court maps as large as the page allows. */
@@ -400,3 +403,17 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
 /* UI notes Dec 7 (8th batch): the prospect board's numbers under the projection chart, centred like a stat strip. */
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-outlook-table thead th, html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-outlook-table tbody td { position: static; text-align: center !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-foot > .ui-command { margin: 0 !important; justify-self: auto !important; width: auto !important; }
+
+/* ---------- UI notes Dec 10. A little space between the card's top row (headshot, contract, roles) and the page
+   under it, the same on every tab. */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card [data-player-pages] .player-page-identity.player-page-identity.player-page-identity { padding-bottom: var(--gm-space-5) !important; }
+/* The Career tab's side column scrolls when its parts run past the page: what to watch, the outlook, then his team's
+   payroll with his part highlighted and the short salary table under it. */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-side { overflow-y: auto; overflow-x: hidden; padding-right: var(--gm-space-2); scrollbar-width: thin; scrollbar-color: var(--gm-line-strong) transparent; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-side > * { flex: 0 0 auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll > h4 { display: flex; align-items: center; gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll > h4 > img { width: 20px; height: 20px; object-fit: contain; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll > .salary-horizon-chart { height: 220px !important; padding: 4px 4px 22px !important; background: none !important; border: 0 !important; box-shadow: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll-table { margin-top: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll-table thead th:first-child, html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll-table tbody th { text-align: left !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll-table thead th { position: static; }

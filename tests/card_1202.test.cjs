@@ -85,7 +85,8 @@ test('the shared comparison reads the engine header values, marks the best of ea
 });
 
 test('the comparison is reachable from the card, the trade room and free agency', () => {
-  assert.match(read('app-player-card.js'), /data-compare-open="\$\{escapeAttr\(detail\.player_id \?\? detail\.id\)\}"[^>]*>Compare</);
+  // UI notes Dec 10: the card's own Compare puts the other player's marks on this card (card-versus.js).
+  assert.match(read('app-player-card.js'), /data-card-versus="\$\{escapeAttr\(detail\.player_id \?\? detail\.id\)\}"[^>]*>Compare</);
   const offseason = read('app-draft-offseason.js');
   assert.doesNotMatch(offseason, /data-compare-open=/, 'not on the decision rows (user, 2026-12-04)');
   assert.match(read('app-trades.js'), /tr-side-compare" data-compare-open=/);

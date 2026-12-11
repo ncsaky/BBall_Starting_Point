@@ -248,7 +248,7 @@ function tradeResultCards(results) {
   const names = blocked.length > 1 ? `${blocked.slice(0, -1).join(", ")} and ${blocked.at(-1)}` : blocked[0];
   if (!results.length) return state.tradeSearchCompleted
     ? blocked.length
-      ? `<div class="trade-results-empty"><strong>Can't be traded yet</strong><p>${escapeHtml(names)} ${blocked.length > 1 ? "were" : "was"} traded or signed too recently to be moved again.</p></div>`
+      ? `<div class="trade-results-empty is-blocked"><strong><i class="trade-block-mark" aria-hidden="true">✕</i>Can't be traded yet</strong><p>${escapeHtml(names)} ${blocked.length > 1 ? "were" : "was"} traded or signed too recently to be moved again.</p></div>`
     : state.tradeFinderGaveAway && !state.tradeFinderTargetTeam
       ? `<div class="trade-results-empty"><strong>No takers</strong><p>No team would take this package, even for less. Adding a pick to it may help.</p></div>`
       : `<div class="trade-results-empty"><strong>No matching offers</strong><p>No legal, approved trades matched this package and team. Try another team or adjust the selected assets.</p>${giveAway}</div>`
@@ -476,7 +476,7 @@ function tradeShownViews() {
 function tradeSortView(key = "") {
   if (key.startsWith("pay:")) return "contract";
   if (["gp", "min", "pts", "reb", "ast", "fg", "tp"].includes(key)) return "stats";
-  return ["next", "two", "peak", "high"].includes(key) ? "outlook" : "";
+  return ["peak", "low", "high"].includes(key) ? "outlook" : "";
 }
 
 // Projected overalls for the Outlook view (the player page's own forecast), fetched once a day for each player.
@@ -537,11 +537,13 @@ function tradeViewColumns(view, assets) {
     const moved = Math.round((value - now) * 10) / 10;
     return `${overall(value)}<small class="tr-change${moved > 0 ? " is-up" : moved < 0 ? " is-down" : ""}">${moved > 0 ? "+" : moved < 0 ? "−" : "±"}${Math.abs(moved).toFixed(1)}</small>`;
   };
-  return [ovr,
-    ahead("next", "Next yr", "Expected overall next season", s => change(s.next, s.now)),
-    ahead("two", "In 2 yrs", "Expected overall two seasons from now", s => change(s.two, s.now)),
+  void change;
+  // The game's usual outlook fields, in its usual order (UI notes Dec 10: "Why is it Next Yr?"): Now, Peak, Floor,
+  // Ceiling, as on the depth chart, the checklist and the offers' tiles (offerOutlookCell).
+  return [{...ovr, label: "Now", title: "Overall this season"},
     ahead("peak", "Peak", "The best expected season from now through four seasons on, and the age it comes", s => `${overall(s.peak)}<small class="tr-change">${s.past ? "now" : `age ${s.peakAge}`}</small>`),
-    {...ahead("high", "Range", "Floor to ceiling in two years, across better and worse roles, coaching and health", s => `${draftMetric(s.low)}–${draftMetric(s.high)}`)},
+    ahead("low", "Floor", "Two seasons from now, if things go badly", s => overall(s.low)),
+    ahead("high", "Ceiling", "Two seasons from now, if things go well", s => overall(s.high)),
   ];
 }
 
@@ -577,10 +579,11 @@ function tradeAssetRow(asset, {side, removeSide, routeFrom, sortKey = "", column
     const meaning = tradePickMeaning(asset, (side || removeSide) === "to");
     const note = escapeHtml([kind === "Swap right" ? "Swap right" : "", authored || pick.note || ""].filter(Boolean).join(" · ") || pick.full || "");
     const blanks = columns ? `<td class="tr-col-pos"></td><td class="tr-col-age"></td><td class="tr-col-notes" colspan="${columns.length}">${meaning ? "" : note}</td>`
-      : `<td class="tr-col-pos"></td><td class="tr-col-age"></td><td class="tr-col-ht"></td><td class="tr-col-roles tr-col-notes">${note}</td><td class="tr-col-rating"></td><td class="tr-col-rating"></td><td class="tr-col-rating"></td><td class="tr-col-runway"></td><td class="tr-col-injury"></td><td class="tr-col-contract"></td>`;
+      : `<td class="tr-col-pos"></td><td class="tr-col-age"></td><td class="tr-col-ht"></td><td class="tr-col-roles tr-col-notes">${meaning ? "" : note}</td><td class="tr-col-rating"></td><td class="tr-col-rating"></td><td class="tr-col-rating"></td><td class="tr-col-runway"></td><td class="tr-col-injury"></td><td class="tr-col-contract"></td>`;
     return `<tr class="trade-ledger-pick${selected ? " is-selected" : ""}"${rowAttrs}>${control}${route}<td class="trade-ledger-portrait">${draftAssetGlyph(asset, true, true)}</td><th scope="row" class="tr-col-name${sortKey === "name" ? " is-sorted" : ""}"${pick.full ? ` title="${escapeAttr(pick.full)}"` : ""}><strong>${escapeHtml(pick.short)}</strong>${meaning ? `<small class="tr-pick-meaning">${escapeHtml(meaning)}</small>` : ""}</th>${blanks}${cell("value", "trade-ledger-value tr-col-value", tradeValueBar(tradeKnownNumber(asset.trade_value)))}</tr>`;
   // Round 5: a pick's row is its name, then its notes (protection, swap) across the row, then its value; no "Pick"
-  // in the position column and no empty dashes.
+  // in the position column and no empty dashes. When the meaning is spelled out under the name it runs on across the
+  // empty columns, so the short notes are left out in every view (UI notes Dec 10: the two overlapped in Roles).
   }
   const ratings = asset.ratings || {};
   const offense = [ratings.shooting, ratings.creation, ratings.passing].map(tradeKnownNumber).filter(value => value !== null);
@@ -756,7 +759,7 @@ function tradeDealTile(asset, {removeSide = "", routeFrom = "", fresh = false, c
   const contract = Object.keys(asset.salary_by_year || {}).length || asset.contract_terms?.length || asset.contract ? tradeAssetContract(asset) : "—";
   void roles;
   const roleField = `<span class="tr-tile-roles">${[asset.primary_off_role, asset.primary_def_role].filter(Boolean).map(role => { const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[role]) || [role, "unknown"]; return `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`; }).join("") || "—"}</span>`;
-  return `<li class="tr-tile${fresh ? " is-new" : ""}"><span class="tr-tile-face">${playerHeadshotMarkup(asset, "trade-player-headshot") || ""}</span><span class="tr-tile-main"><span class="tr-tile-top"><button type="button" class="trade-player-link tr-tile-name" data-dashboard-player-card="${escapeAttr(id)}">${playerNameWithInjuryMarkup(asset, name)}</button>${sub ? `<span class="tr-tile-meta">${sub}</span>` : ""}</span></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}${roleField}${valueCell}<span class="tr-tile-ovr" title="Overall rating">${overall === null ? "—" : `<b style="color:${tradeRatingColor(overall)}">${overall.toFixed(0)}</b>`}</span><span class="tr-tile-contract">${contract}</span>${remove}${state.modal?.kind === "tradeOffers" || (state.modal?.kind === "tradeRoom" && state.tradeTab !== "finder" && state.tradeView === "deal") ? offerReadout(asset) : ""}</li>`;
+  return `<li class="tr-tile${fresh ? " is-new" : ""}"><span class="tr-tile-face">${playerHeadshotMarkup(asset, "trade-player-headshot") || ""}</span><span class="tr-tile-main"><span class="tr-tile-top"><button type="button" class="trade-player-link tr-tile-name" data-dashboard-player-card="${escapeAttr(id)}">${playerNameWithInjuryMarkup(asset, name)}</button>${sub ? `<span class="tr-tile-meta">${sub}</span>` : ""}</span></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}${roleField}${valueCell}<span class="tr-tile-ovr" title="Overall rating">${overall === null ? "—" : `<b style="color:${tradeRatingColor(overall)}">${overall.toFixed(0)}</b>`}</span><span class="tr-tile-contract">${contract}</span>${remove}${state.modal?.kind === "tradeOffers" || (state.modal?.kind === "tradeRoom" && (state.tradeTab === "finder" ? state.tradeFinderView === "results" && !removeSide : state.tradeView === "deal")) ? offerReadout(asset) : ""}</li>`;
 }
 
 function incomingOfferAsset(asset) {
@@ -814,7 +817,7 @@ function tradeCandidateCard(candidate, index, mode) {
         <div><span>${mode === "offer" ? "Incoming proposal" : `Option ${index + 1}`}</span><strong>${escapeHtml(proposal.transfers ? tradeReceipts(proposal).map(row=>row.team).join(' ↔ ') : `${fromTeam} ↔ ${toTeam}`)}</strong></div>
         ${tradeLegalityBadge(candidate)}
       </header>
-      ${incomingOfferPackage(tradeReceipts(proposal))}
+      ${mode === "offer" ? incomingOfferPackage(tradeReceipts(proposal)) : `<div class="tr-found-body">${incomingOfferPackage(tradeReceipts(proposal))}${tradeFoundPayroll(proposal)}</div>`}
       ${typeof tradeWantsOfferSummary==='function'?tradeWantsOfferSummary(candidate):''}
       ${tradeLegalityIssues(candidate)}${globalThis.ContractTalks?.warningsMarkup?.(candidate.promise_warnings) || ""}
       ${tradeCandidateInsights(candidate, proposal.id || `finder-${index}`)}
@@ -824,6 +827,34 @@ function tradeCandidateCard(candidate, index, mode) {
           : `<button type="button" data-inspect-finder="${index}" class="tr-button is-primary trade-accept-button">Open in builder</button>`}
       </footer>
     </article>`;
+}
+
+// Beside each found trade (UI notes Dec 10: one trade a row, "maybe we add some other graphs"): your payroll for the
+// next four seasons, now (outlined) and after this trade (filled), against the tax line, with the change over each.
+function tradeFoundPayroll(proposal) {
+  const payload = state.data?.tradeUser || {};
+  const seasons = Object.keys(payload.cap_by_year || {}).sort().slice(0, 4);
+  if (!seasons.length || typeof tradeCapImpactRows !== "function") return "";
+  const mine = userTeam();
+  const receives = tradeReceipts(proposal).find(row => row.team === mine)?.assets || [];
+  const sends = proposal.transfers
+    ? proposal.transfers.filter(leg => teamLabel(leg.from_team_id) === mine).flatMap(leg => leg.assets || [])
+    : teamLabel(proposal.from_team_id || proposal.from_team) === mine ? proposal.from_assets || [] : proposal.to_assets || [];
+  const after = tradeCapImpactRows(payload, receives, sends, seasons);
+  const cap = (season) => payload.cap_by_year?.[season] || {};
+  const top = Math.max(1, ...seasons.flatMap((season, index) => [Number(cap(season).salary_total_millions || 0), Number(after[index].payroll || 0), Number(cap(season).tax_line_millions || 0)])) * 1.08;
+  const pct = (value) => `${Math.max(0, Math.min(100, (Number(value) / top) * 100)).toFixed(1)}%`;
+  const years = seasons.map((season, index) => {
+    const now = tradeKnownNumber(cap(season).salary_total_millions);
+    const row = after[index] || {};
+    const delta = tradeKnownNumber(row.delta);
+    const tone = delta > 0.05 ? "is-up" : delta < -0.05 ? "is-down" : "";
+    const tax = tradeKnownNumber(cap(season).tax_line_millions);
+    const words = `${shortSeasonLabel(season)}: ${now === null ? "unknown" : money(now)} now, ${row.payroll == null ? "unknown" : money(row.payroll)} after${tax ? `; tax line ${money(tax)}` : ""}`;
+    return `<div class="tr-fp-year" title="${escapeAttr(words)}"><em class="${tone}">${delta === null || Math.abs(delta) < 0.05 ? "—" : signedMoney(delta)}</em><div class="tr-fp-plot" role="img" aria-label="${escapeAttr(words)}">${now === null ? "" : `<i class="tr-fp-now" style="height:${pct(now)}"></i>`}${row.payroll == null ? "" : `<i class="tr-fp-after" style="height:${pct(row.payroll)}"></i>`}${tax ? `<b class="tr-fp-tax" style="bottom:${pct(tax)}"></b>` : ""}</div><span>${escapeHtml(shortSeasonLabel(season))}</span></div>`;
+  }).join("");
+  const logo = teamLogoSrc(mine);
+  return `<figure class="tr-found-payroll"><figcaption>${logo ? `<img src="${escapeAttr(logo)}" alt="" />` : ""}${escapeHtml(mine)} payroll</figcaption><div class="tr-fp-chart">${years}</div><div class="tr-fp-key"><span><i class="tr-fp-now"></i>Now</span><span><i class="tr-fp-after"></i>After</span><span><i class="tr-fp-tax"></i>Tax</span></div></figure>`;
 }
 
 function tradeOfferSide(team, assets, evaluation) {

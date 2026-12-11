@@ -85,8 +85,12 @@
     return {rows: shaped, total};
   }
 
-  function careerTable(career, sort = DEFAULT_SORT) {
+  // versus: {name, career} of the player chosen with the card's Compare button (card-versus.js): his career line goes
+  // under this player's, marked with the same white diamond as on the rating bars.
+  function careerTable(career, sort = DEFAULT_SORT, versus = null) {
     const {rows, total} = careerRows(career, view.scope, view.mode);
+    const theirs = versus ? careerRows(versus.career || [], view.scope, view.mode) : null;
+    const theirTotal = theirs ? theirs.total || (theirs.rows.length === 1 ? {...theirs.rows[0], career: true} : null) : null;
     const shownColumns = columns();
     if (!shownColumns[sort.column]) sort = DEFAULT_SORT;
     const getValue = shownColumns[sort.column][1];
@@ -98,14 +102,17 @@
       return sign * order;
     });
     const one = (value) => (value == null ? "–" : Number(value).toFixed(1));
-    const line = (row) => `<tr class="${row.career ? "is-career" : ""}"><th scope="row">${esc(row.career ? "Career" : shortSeason(row.season))}</th>
-      <td class="pp-team"${!row.career && row.teams.length > 1 ? ` aria-label="${esc(row.teams.join(", "))}"` : ""}>${row.career ? "" : row.teams.length > 1 ? row.teams.map(logo).join("") : `${logo(row.teams[0])}<span>${esc(row.teams[0] || "")}</span>`}</td>
+    // The compared player's line: his name spans the season and team columns, so it never widens them.
+    const line = (row, who = "") => `<tr class="${row.career ? "is-career" : ""}${who ? " is-versus" : ""}">${who ? `<th scope="row" colspan="2" title="${esc(`${who}'s career`)}"><i class="pp-vs-mark" aria-hidden="true">◆</i>${esc(who)}</th>` : `<th scope="row">${esc(row.career ? "Career" : shortSeason(row.season))}</th>
+      <td class="pp-team"${!row.career && row.teams.length > 1 ? ` aria-label="${esc(row.teams.join(", "))}"` : ""}>${row.career ? "" : row.teams.length > 1 ? row.teams.map(logo).join("") : `${logo(row.teams[0])}<span>${esc(row.teams[0] || "")}</span>`}</td>`}
       <td>${row.games}</td><td>${one(row.mpg)}</td>${view.mode === "advanced"
         ? row.advanced.map((value, index) => `<td class="${index === 0 ? "is-lead" : ""}">${one(value)}</td>`).join("")
         : `${row.counting.map((value, index) => `<td class="${index === 0 ? "is-lead" : ""}">${one(value)}</td>`).join("")}${row.shooting.map((value) => `<td>${one(value)}</td>`).join("")}`}</tr>`;
-    const body = rows.length
-      ? rows.map(line).join("") + (total && rows.length > 1 ? line(total) : "")
-      : `<tr><td class="pp-none" colspan="${shownColumns.length}">${view.scope === "playoffs" ? "No playoff games yet." : "No games yet."}</td></tr>`;
+    const versusLine = versus ? (theirTotal ? line({...theirTotal, career: true}, versus.name || "Other player")
+      : `<tr class="is-career is-versus"><th scope="row" colspan="2"><i class="pp-vs-mark" aria-hidden="true">◆</i>${esc(versus.name || "Other player")}</th><td class="pp-none" colspan="${shownColumns.length - 2}">${view.scope === "playoffs" ? "No playoff games yet." : "No games yet."}</td></tr>`) : "";
+    const body = (rows.length
+      ? rows.map((row) => line(row)).join("") + (total && rows.length > 1 ? line(total) : "")
+      : `<tr><td class="pp-none" colspan="${shownColumns.length}">${view.scope === "playoffs" ? "No playoff games yet." : "No games yet."}</td></tr>`) + versusLine;
     const headers = shownColumns.map(([label, , hint], index) => {
       const active = index === sort.column;
       const arrow = active ? `<span class="sort-tri" aria-hidden="true">${sign > 0 ? "▲" : "▼"}</span>` : "";
@@ -115,13 +122,13 @@
   }
 
   const pick = (group, value, label, current) => `<button type="button" role="tab" data-pp-${group}="${value}" aria-selected="${current === value}">${label}</button>`;
-  function careerBlock(career, sort = DEFAULT_SORT) {
-    return `<section class="pp-career" data-pp-career="${esc(JSON.stringify(career || []))}">
+  function careerBlock(career, sort = DEFAULT_SORT, versus = null) {
+    return `<section class="pp-career" data-pp-career="${esc(JSON.stringify(career || []))}"${versus ? ` data-pp-versus="${esc(JSON.stringify(versus))}"` : ""}>
       <header><h4>Career stats</h4>
         <div class="pp-tabs" role="tablist" aria-label="Games">${pick("scope", "regular", "Regular season", view.scope)}${pick("scope", "playoffs", "Playoffs", view.scope)}</div>
         <div class="pp-tabs" role="tablist" aria-label="Numbers">${pick("mode", "game", "Per game", view.mode)}${pick("mode", "per36", "Per 36", view.mode)}${pick("mode", "advanced", "Advanced", view.mode)}</div>
       </header>
-      <div class="pp-career-scroll">${careerTable(career, sort)}</div></section>`;
+      <div class="pp-career-scroll">${careerTable(career, sort, versus)}</div></section>`;
   }
 
   // ---------- Things to watch: the storylines about him, then the plain facts that shape his next year.
@@ -166,12 +173,16 @@
   // ---------- Projected overall by age: the scenario model's middle line and its range.
   const outlooks = new Map();   // per save, day and player: the action's rows
   const outlookKey = (id) => `${app()?.currentSave || ""}|${app()?.home?.save?.current_date || ""}|${id}`;
-  function outlookChart(rows) {
+  // versus: {name, rows} of the player chosen with the card's Compare button, drawn season by season over the same
+  // years as a dashed white line with diamonds (card-versus.js).
+  function outlookChart(rows, versus = null) {
     const points = (rows || []).filter((row) => Number.isFinite(Number(row.overall)));
     if (points.length < 2) return `<p class="pp-none">No projection for this player.</p>`;
     const width = 320, height = 150, left = 30, right = 10, top = 12, bottom = 26;
+    const theirs = (versus?.rows || []).filter((row) => Number.isFinite(Number(row.overall))).slice(0, points.length);
     const lows = points.map((row) => Number(row.low ?? row.overall)), highs = points.map((row) => Number(row.high ?? row.overall));
-    const floor = Math.floor((Math.min(...lows) - 1.5) / 5) * 5, ceiling = Math.ceil((Math.max(...highs) + 1.5) / 5) * 5;
+    const theirValues = theirs.map((row) => Number(row.overall));
+    const floor = Math.floor((Math.min(...lows, ...theirValues) - 1.5) / 5) * 5, ceiling = Math.ceil((Math.max(...highs, ...theirValues) + 1.5) / 5) * 5;
     const x = (index) => left + (width - left - right) * index / (points.length - 1);
     const y = (value) => top + (height - top - bottom) * (1 - (value - floor) / Math.max(1, ceiling - floor));
     const path = (values) => values.map((value, index) => `${index ? "L" : "M"}${x(index).toFixed(1)} ${y(value).toFixed(1)}`).join(" ");
@@ -183,44 +194,112 @@
       <path class="pp-band" d="${band}"></path><path class="pp-line" d="${path(points.map((row) => Number(row.overall)))}"></path>
       ${points.map((row, index) => `<circle class="pp-dot" cx="${x(index).toFixed(1)}" cy="${y(Number(row.overall)).toFixed(1)}" r="2.6"></circle><text class="pp-axis" x="${x(index).toFixed(1)}" y="${height - 8}" text-anchor="middle">${esc(row.age)}</text>`).join("")}
       <text class="pp-value" x="${x(0).toFixed(1)}" y="${(y(Number(points[0].overall)) - 7).toFixed(1)}" text-anchor="start">${Number(points[0].overall).toFixed(1)}</text>
-      <text class="pp-value" x="${x(points.length - 1).toFixed(1)}" y="${(y(Number(points.at(-1).overall)) - 7).toFixed(1)}" text-anchor="end">${Number(points.at(-1).overall).toFixed(1)}</text>
-    </svg><p class="pp-outlook-key"><i class="pp-key-line"></i>Projected overall<i class="pp-key-band"></i>Scenario range</p>${outlookTable(points)}`;
+      ${theirs.length >= 2 ? "" : `<text class="pp-value" x="${x(points.length - 1).toFixed(1)}" y="${(y(Number(points.at(-1).overall)) - 7).toFixed(1)}" text-anchor="end">${Number(points.at(-1).overall).toFixed(1)}</text>`}
+      ${theirs.length >= 2 ? `<path class="pp-vs-line" d="${path(theirValues)}"></path>${theirs.map((row, index) => `<path class="pp-vs-dot" d="M${x(index).toFixed(1)} ${(y(Number(row.overall)) - 4).toFixed(1)} l4 4 l-4 4 l-4 -4 Z"><title>${esc(`${versus.name}: ${Number(row.overall).toFixed(1)} at age ${row.age}`)}</title></path>`).join("")}` : ""}
+    </svg><p class="pp-outlook-key"><i class="pp-key-line"></i>Projected overall<i class="pp-key-band"></i>Scenario range${theirs.length >= 2 ? `<i class="pp-key-vs" aria-hidden="true">◆</i>${esc(versus.name)}` : ""}</p>${outlookTable(points, theirs.length >= 2 ? {name: versus.name, points: theirs} : null)}`;
   }
-  // The prospect board's numbers for this player, read off the same projection the chart draws: today, the middle
-  // line's best year (expected peak, and when), the range's top (ceiling) and the low case's best year (floor).
-  function outlookTable(points) {
-    const best = (key) => points.reduce((top, row) => (Number(row[key] ?? row.overall) > Number(top[key] ?? top.overall) ? row : top), points[0]);
+  // His outlook numbers, read off the same projection the chart draws: now, the middle line's best year (peak, and
+  // when), the low case's best year (floor) and the range's top (ceiling). The game's one order for these fields,
+  // as on the depth chart, the checklist and the trade tiles (UI notes Dec 10).
+  function outlookTable(points, versus = null) {
+    const best = (key, list = points) => list.reduce((top, row) => (Number(row[key] ?? row.overall) > Number(top[key] ?? top.overall) ? row : top), list[0]);
     const peak = best("overall"), high = best("high"), low = best("low");
     // Overalls take the game's rating colours (60 red to 98 blue).
     const cell = (value) => {
       const ink = call("ratingInkColor", Math.max(0, Math.min(100, (Number(value) - 60) / 38 * 100)));
       return `<td>${ink ? `<b style="color:${esc(ink)}">${Number(value).toFixed(1)}</b>` : Number(value).toFixed(1)}</td>`;
     };
-    return `<table class="pp-career-table pp-outlook-table" data-no-sort aria-label="Projection summary"><thead><tr><th>Today</th><th>Expected peak</th><th>Peak age</th><th>Ceiling</th><th>Floor</th></tr></thead>`
-      + `<tbody><tr>${cell(points[0].overall)}${cell(peak.overall)}<td>${esc(peak.age)}</td>${cell(high.high ?? high.overall)}${cell(low.low ?? low.overall)}</tr></tbody></table>`;
+    // With a comparison, a second row for the other player, marked with his diamond; a dot marks this player's row.
+    const theirs = versus?.points?.length ? versus.points : null;
+    const mark = theirs ? `<td class="pp-vs-who" aria-label="This player"><i class="pp-me-mark"></i></td>` : "";
+    const second = theirs ? (() => {
+      const top = best("overall", theirs), up = best("high", theirs), down = best("low", theirs);
+      return `<tr class="is-versus" title="${esc(versus.name)}"><td class="pp-vs-who" aria-label="${esc(versus.name)}"><i class="pp-vs-mark" aria-hidden="true">◆</i></td>${cell(theirs[0].overall)}${cell(top.overall)}<td>${esc(top.age)}</td>${cell(down.low ?? down.overall)}${cell(up.high ?? up.overall)}</tr>`;
+    })() : "";
+    return `<table class="pp-career-table pp-outlook-table${theirs ? " has-versus" : ""}" data-no-sort aria-label="Projection summary"><thead><tr>${theirs ? "<th></th>" : ""}<th>Now</th><th>Peak</th><th>Peak age</th><th>Floor</th><th>Ceiling</th></tr></thead>`
+      + `<tbody><tr>${mark}${cell(points[0].overall)}${cell(peak.overall)}<td>${esc(peak.age)}</td>${cell(low.low ?? low.overall)}${cell(high.high ?? high.overall)}</tr>${second}</tbody></table>`;
   }
   function outlook(detail) {
     const known = outlooks.get(outlookKey(detail.player_id));
     return `<section class="pp-outlook" data-pp-outlook="${esc(detail.player_id)}"${known ? " data-loaded" : ""}><h4>Projected overall by age</h4><div class="pp-outlook-body">${known ? outlookChart(known) : `<p class="pp-none" role="status">Working it out…</p>`}</div></section>`;
   }
+  // One request a player per save and day, shared by every card and comparison that wants it.
+  const asked = new Map();
+  function fetchOutlook(id) {
+    const key = outlookKey(id);
+    if (outlooks.has(key)) return Promise.resolve(outlooks.get(key));
+    if (!asked.has(key)) {
+      asked.set(key, Promise.resolve(call("action", "player_outlook", {...(call("savePayload") || {}), player_id: id}))
+        .then((result) => { outlooks.set(key, result?.projection || []); return outlooks.get(key); })
+        .finally(() => asked.delete(key)));
+    }
+    return asked.get(key);
+  }
+  // Draw a section's chart from what is known: this player's projection, and the compared player's when there is one.
+  function paintOutlook(target) {
+    const mine = outlooks.get(outlookKey(target.dataset.ppOutlook));
+    if (!mine) return;
+    const vsId = target.dataset.ppVersusId;
+    const theirs = vsId ? outlooks.get(outlookKey(vsId)) : null;
+    target.dataset.loaded = "1"; delete target.dataset.loading;
+    target.querySelector(".pp-outlook-body").innerHTML = outlookChart(mine, theirs ? {name: target.dataset.ppVersusName || "", rows: theirs} : null);
+  }
   function loadOutlooks() {
     if (typeof document === "undefined") return;
     for (const node of document.querySelectorAll("[data-pp-outlook]:not([data-loaded]):not([data-loading])")) {
-      const id = node.dataset.ppOutlook, key = outlookKey(id);
+      const id = node.dataset.ppOutlook;
       node.dataset.loading = "1";
-      Promise.resolve(call("action", "player_outlook", {...(call("savePayload") || {}), player_id: id})).then((result) => {
-        outlooks.set(key, result?.projection || []);
-        for (const target of document.querySelectorAll(`[data-pp-outlook="${CSS.escape(id)}"]`)) {
-          target.dataset.loaded = "1"; delete target.dataset.loading;
-          target.querySelector(".pp-outlook-body").innerHTML = outlookChart(outlooks.get(key));
-        }
+      fetchOutlook(id).then(() => {
+        for (const target of document.querySelectorAll(`[data-pp-outlook="${CSS.escape(id)}"]`)) paintOutlook(target);
       }).catch(() => { delete node.dataset.loading; node.dataset.loaded = "1"; node.querySelector(".pp-outlook-body").innerHTML = `<p class="pp-none">The projection could not be worked out.</p>`; });
     }
   }
+  // The card's comparison (card-versus.js): versus {id, name, career?} or null to take it away. On the career block it
+  // redraws the table with the other player's line; on an outlook section it adds his projection when it arrives.
+  function setVersus(node, versus) {
+    if (node.matches?.("[data-pp-career]")) {
+      let career = [];
+      try { career = JSON.parse(node.dataset.ppCareer || "[]"); } catch { career = []; }
+      const area = node.querySelector(".pp-career-scroll");
+      const head = area?.querySelector(".pp-career-table th[aria-sort]");
+      const sort = head ? {column: Number(head.querySelector("[data-pp-sort]")?.dataset.ppSort || 0), direction: head.getAttribute("aria-sort")} : DEFAULT_SORT;
+      const value = versus ? {name: versus.name, career: versus.career || []} : null;
+      if (value) node.dataset.ppVersus = JSON.stringify(value); else delete node.dataset.ppVersus;
+      if (area) area.innerHTML = careerTable(career, sort, value);
+      return;
+    }
+    if (!node.matches?.("[data-pp-outlook]")) return;
+    if (versus?.id) {
+      node.dataset.ppVersusId = String(versus.id); node.dataset.ppVersusName = versus.name || "";
+      fetchOutlook(String(versus.id)).then(() => paintOutlook(node)).catch(() => {});
+    } else {
+      delete node.dataset.ppVersusId; delete node.dataset.ppVersusName;
+    }
+    paintOutlook(node);
+  }
 
-  // The whole first tab.
+  // Under the outlook (UI notes Dec 10): his team's payroll for the next four seasons with his part highlighted (the
+  // chart the contract pages use), then the short table we put under payroll charts: his salary and his share.
+  function payroll(detail) {
+    const seasons = (detail.salary_seasons || []).slice(0, 4);
+    if (!seasons.some((row) => Number(row.salary_millions) > 0)) return "";
+    const chart = call("approvedCapShareChart", detail) || "";
+    if (!chart) return "";
+    const team = String(detail.team?.abbrev || "");
+    const rows = seasons.map((row) => {
+      const pay = Number(row.salary_millions || 0);
+      const total = Number(detail.cap_by_year?.[row.season]?.salary_total_millions);
+      const option = row.option ? call("contractOptionFor", {option_by_year: {[row.season]: row.option}}, row.season) : null;
+      const amount = pay > 0 ? (option ? `<span class="asset-contract-option is-${esc(option.who)}-option" title="${esc(call("contractOptionMeaning", option, pay) || "")}">${money(pay)}</span>` : money(pay)) : "—";
+      return `<tr><th scope="row">${esc(shortSeason(row.season))}</th><td>${amount}</td><td>${pay > 0 && total > 0 ? `${Math.round((pay / total) * 100)}%` : "—"}</td></tr>`;
+    }).join("");
+    return `<section class="pp-payroll"><h4>${logo(team)}${esc(team ? `${team} payroll, next four seasons` : "Payroll, next four seasons")}</h4>${chart}`
+      + `<table class="pp-career-table pp-payroll-table" data-no-sort aria-label="His salary and share of the payroll"><thead><tr><th>Season</th><th>Salary</th><th>Share of payroll</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+  }
+
+  // The whole first tab. The side column scrolls when it runs past the page (UI notes Dec 10).
   function page(detail) {
-    return `<div class="pp-career-grid">${careerBlock(detail.career_seasons || [])}<aside class="pp-side">${watch(detail)}${outlook(detail)}</aside></div>`;
+    return `<div class="pp-career-grid">${careerBlock(detail.career_seasons || [])}<aside class="pp-side">${watch(detail)}${outlook(detail)}${payroll(detail)}</aside></div>`;
   }
 
   if (typeof document !== "undefined") {
@@ -228,8 +307,9 @@
       const control = event.target.closest?.("[data-pp-scope], [data-pp-mode], [data-pp-sort]");
       const block = control?.closest("[data-pp-career]");
       if (!block) return;
-      let career = [];
+      let career = [], versus = null;
       try { career = JSON.parse(block.dataset.ppCareer || "[]"); } catch { career = []; }
+      try { versus = block.dataset.ppVersus ? JSON.parse(block.dataset.ppVersus) : null; } catch { versus = null; }
       const active = block.querySelector(".pp-career-table th[aria-sort]");
       let sort = active ? {
         column: Number(active.querySelector("[data-pp-sort]").dataset.ppSort),
@@ -241,7 +321,7 @@
           ? (sort.direction === "ascending" ? "descending" : "ascending")
           : (column === 1 ? "ascending" : "descending");
         const area = block.querySelector(".pp-career-scroll");
-        area.innerHTML = careerTable(career, {column, direction});
+        area.innerHTML = careerTable(career, {column, direction}, versus);
         area.querySelector(`[data-pp-sort="${column}"]`)?.focus({preventScroll: true});
         return;
       }
@@ -251,7 +331,7 @@
         if ((control.dataset.ppMode === "advanced") !== (view.mode === "advanced") && sort.column > 3) sort = DEFAULT_SORT;
         view.mode = control.dataset.ppMode;
       }
-      block.outerHTML = careerBlock(career, sort);
+      block.outerHTML = careerBlock(career, sort, versus);
     });
     let frame = 0;
     const watchDom = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(loadOutlooks); });
@@ -259,5 +339,5 @@
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
 
-  if (typeof window !== "undefined") window.PlayerCareer = Object.freeze({page, careerRows, careerTable, careerBlock, watch, outlookChart, view});
+  if (typeof window !== "undefined") window.PlayerCareer = Object.freeze({page, careerRows, careerTable, careerBlock, watch, outlookChart, outlookTable, setVersus, view});
 })();

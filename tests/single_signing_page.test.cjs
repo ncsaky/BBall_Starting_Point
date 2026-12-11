@@ -69,7 +69,9 @@ test('the wire has one row height and no dots; the pinned button survives a shor
 
 test('the free-agent list has no Trade Room button: the sidebar has the trade tools (user notes, 2026-12-09)', () => {
   assert.doesNotMatch(app, /data-fa-open-trade>Trade Room/);
-  assert.match(app, /<span class="fa-market-links"><button type="button" class="ui-command" data-fa-open-roster>My Roster<\/button><button type="button" class="ui-command" data-open-waivers>Waivers<\/button><\/span>/);
+  // UI notes Dec 10: My Roster and Waivers are gone from the market tools too; waivers have their own list under the wire.
+  assert.doesNotMatch(app, /class="fa-market-links"/);
+  assert.match(app, /<h4>Waivers<\/h4><button type="button" class="ui-command" data-open-waivers/);
 });
 
 test('the page moves off terms the cap blocks, to the largest the game accepts, and stops when you touch it', () => {

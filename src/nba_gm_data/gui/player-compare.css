@@ -69,3 +69,76 @@ html body.unified-terminal-ui .pcmp-root .pcmp-recent { display: flex !important
 html body.unified-terminal-ui .pcmp-root .pcmp-table td.pcmp-wait i { display: block !important; height: 6px !important; width: 60% !important; border-radius: 3px !important; background: rgba(255, 255, 255, .14) !important; animation: pcmp-pulse 1.1s ease-in-out infinite !important; }
 @keyframes pcmp-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { html body.unified-terminal-ui .pcmp-root .pcmp-table td.pcmp-wait i { animation: none !important; } }
+
+/* ---------- The comparison table's section rows (Ratings, Key skills ...) are headings, not rows: no hover fill
+   (UI notes Dec 10: hovering one filled it with white). */
+html body.unified-terminal-ui .pcmp-root .pcmp-table tr.pcmp-section,
+html body.unified-terminal-ui .pcmp-root .pcmp-table tr.pcmp-section:hover,
+html body.unified-terminal-ui .pcmp-root .pcmp-table tr.pcmp-section > th,
+html body.unified-terminal-ui .pcmp-root .pcmp-table tr.pcmp-section > th:hover { background: transparent !important; color: var(--gm-ink) !important; box-shadow: none !important; }
+
+/* ---------- Compare on the player card (card-versus.js; UI notes Dec 10). First the pop-up that chooses the other
+   player: a search over the league and a short list of likely names, each a button. */
+html body.unified-terminal-ui .pcmp-root .pcmp.pcv-pick { width: min(460px, 100%) !important; }
+html body.unified-terminal-ui .pcmp-root .pcv-pick-body { display: grid !important; gap: var(--gm-space-2) !important; padding: 0 var(--gm-space-4) var(--gm-space-4) !important; }
+html body.unified-terminal-ui .pcmp-root .pcv-pick-body h4 { margin: var(--gm-space-2) 0 var(--gm-space-1) !important; color: var(--gm-ink-2) !important; text-transform: none !important; letter-spacing: 0 !important; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important; }
+html body.unified-terminal-ui .pcmp-root .pcv-pick-body ul { display: grid !important; gap: 4px !important; margin: 0 !important; padding: 0 !important; list-style: none !important; }
+html body.unified-terminal-ui .pcmp-root .pcv-pick-body :is(.pcv-hits, .pcv-suggest)[hidden] { display: none !important; }
+html body.unified-terminal-ui .pcmp-root .pcv-pick-body li > button {
+  display: flex !important; align-items: center !important; justify-content: space-between !important; gap: var(--gm-space-3) !important; width: 100% !important; height: 34px !important; min-height: 0 !important; margin: 0 !important;
+  padding: 0 var(--gm-space-3) !important; border: 1px solid var(--gm-line) !important; border-radius: 8px !important; background: var(--gm-glass-tile) !important; box-shadow: none !important;
+  color: var(--gm-ink) !important; cursor: pointer !important; text-align: left !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1.2 var(--gm-font) !important;
+}
+html body.unified-terminal-ui .pcmp-root .pcv-pick-body li > button:hover,
+html body.unified-terminal-ui .pcmp-root .pcv-pick-body li.is-active > button { background: var(--gm-glass-tile-hover) !important; border-color: var(--gm-line-strong) !important; }
+html body.unified-terminal-ui .pcmp-root .pcv-pick-body li > button:focus-visible { outline: 2px solid var(--gm-focus) !important; outline-offset: 1px !important; }
+html body.unified-terminal-ui .pcmp-root .pcv-pick-body li > button small { display: inline-flex !important; align-items: center !important; gap: var(--gm-space-2) !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font) !important; white-space: nowrap !important; }
+html body.unified-terminal-ui .pcmp-root .pcv-pick-body li > button small b { color: var(--gm-ink) !important; font-weight: var(--gm-weight-bold) !important; font-variant-numeric: tabular-nums !important; }
+html body.unified-terminal-ui .pcmp-root .pcv-pick-body :is(.pcv-none, .pcv-wait) { margin: 0 !important; padding: var(--gm-space-2) var(--gm-space-3) !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.3 var(--gm-font) !important; }
+
+/* ---------- The other player's marks on the card: a white diamond with a dark edge, over the card's own dot. */
+body.unified-terminal-ui .clipboard-player-card .pc4-rg > .pc4-rg-vs { top: 3px; width: 8px; height: 8px; margin-left: -4px; box-sizing: border-box; background: #fff; border: 1.5px solid #0b1522; transform: rotate(45deg); z-index: 2; cursor: help; }
+body.unified-terminal-ui .clipboard-player-card .pc4-legend-range .pc4-key.vs::before { content: ""; position: absolute; left: 5px; top: 2px; width: 8px; height: 8px; box-sizing: border-box; background: #fff; border: 1.5px solid #0b1522; transform: rotate(45deg); }
+body.unified-terminal-ui .clipboard-player-card .pc4-stackbar.pcv-mix { height: 5px !important; margin-top: 3px !important; opacity: .9; }
+body.unified-terminal-ui .clipboard-player-card .player-summary-rating .player-rating-bar > i:has(> .pcv-bar-mark) { position: relative !important; overflow: visible !important; }
+body.unified-terminal-ui .clipboard-player-card .player-summary-rating .pcv-bar-mark { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; box-sizing: border-box; background: #fff; border: 1.5px solid #0b1522; transform: rotate(45deg); z-index: 2; cursor: help; }
+/* The Career tab: the other player's career line and projection, in white with the same diamond. */
+body.unified-terminal-ui .clipboard-player-card .pp-vs-mark { display: inline-block; margin-right: 6px; color: #fff; font-style: normal; font-size: 11px; }
+body.unified-terminal-ui .clipboard-player-card .pp-career-table tr.is-versus > * { color: var(--gm-ink) !important; }
+body.unified-terminal-ui .clipboard-player-card .pp-career-table tr.is-career.is-versus > * { border-top: 1px solid var(--gm-line) !important; }
+body.unified-terminal-ui .clipboard-player-card .pp-outlook-chart .pp-vs-line { fill: none; stroke: #fff; stroke-width: 1.6; stroke-dasharray: 4 3; }
+body.unified-terminal-ui .clipboard-player-card .pp-outlook-chart .pp-vs-dot { fill: #fff; stroke: #0b1522; stroke-width: 1; }
+body.unified-terminal-ui .clipboard-player-card .pp-outlook-key .pp-key-vs { margin-left: var(--gm-space-2); color: #fff; font-style: normal; font-size: 11px; }
+body.unified-terminal-ui .clipboard-player-card .pp-outlook-table td.pp-vs-who { width: 22px; padding: 0 !important; text-align: center !important; }
+body.unified-terminal-ui .clipboard-player-card .pp-outlook-table .pp-me-mark { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--gm-accent); vertical-align: 1px; }
+body.unified-terminal-ui .clipboard-player-card .pp-outlook-table .pp-vs-mark { margin: 0; }
+/* Hotspots and Health: the two players' panels in one place, fading from one to the other like the trade's maps. */
+body.unified-terminal-ui .clipboard-player-card .pcv-fade { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); height: 100%; min-height: 0; }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade > .pcv-layer { grid-area: 1 / 1; height: 100%; min-height: 0; min-width: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); transition: opacity var(--gm-motion-scene) var(--gm-ease); }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="him"] > .pcv-layer.is-other,
+body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="other"] > .pcv-layer.is-him { opacity: 0; pointer-events: none; }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="auto"] > .pcv-layer.is-him { animation: tr-fade-before calc(var(--gm-motion-scene) * 12) var(--gm-ease) infinite; }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="auto"] > .pcv-layer.is-other { animation: tr-fade-after calc(var(--gm-motion-scene) * 12) var(--gm-ease) infinite; pointer-events: none; }
+/* The foot: the chip naming the other player (× takes the comparison away) and, on Hotspots and Health, the fade
+   switch, at the left. The card's buttons keep their place at the right. */
+body.unified-terminal-ui .clipboard-player-card .player-page-foot > .pcv-left { display: inline-flex; align-items: center; gap: var(--gm-space-3); margin-right: auto; min-width: 0; }
+body.unified-terminal-ui .clipboard-player-card .pcv-chip { display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; height: 24px; padding: 0 2px 0 var(--gm-space-3); border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-pill); background: var(--gm-glass-tile); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); white-space: nowrap; }
+body.unified-terminal-ui .clipboard-player-card .pcv-chip > i { color: #fff; font-style: normal; font-size: 11px; }
+body.unified-terminal-ui .clipboard-player-card .pcv-chip > button { display: inline-grid !important; place-items: center !important; width: 20px !important; height: 20px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 50% !important; background: transparent !important; color: var(--gm-ink-2) !important; cursor: pointer; font: var(--gm-weight-bold) 15px/1 var(--gm-font) !important; }
+body.unified-terminal-ui .clipboard-player-card .pcv-chip > button:hover { background: var(--gm-glass-button-hover) !important; color: var(--gm-ink) !important; }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade-switch { display: none; box-sizing: border-box; height: 24px; gap: 2px; padding: 2px; border-radius: var(--gm-radius-pill); background: var(--gm-glass-tile); }
+body.unified-terminal-ui .clipboard-player-card [data-player-pages]:has(:is(.player-card-page--hotspots, .player-card-page--health):not([hidden])) .pcv-fade-switch { display: inline-flex; }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade-switch > button { display: inline-flex !important; align-items: center !important; gap: 5px !important; height: 20px !important; min-height: 0 !important; margin: 0 !important; padding: 0 var(--gm-space-3) !important; border: 1px solid transparent !important; border-radius: var(--gm-radius-pill) !important; background: transparent !important; box-shadow: none !important; color: var(--gm-ink-2) !important; cursor: pointer; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; white-space: nowrap; }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade-switch > button > i { color: #fff; font-style: normal; font-size: 10px; }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade-switch > button:hover { color: var(--gm-ink) !important; }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade-switch > button[aria-pressed="true"] { background: var(--gm-glass-button) !important; border-color: var(--gm-line-strong) !important; color: var(--gm-ink) !important; font-weight: var(--gm-weight-bold) !important; }
+/* While the maps fade, the switch lights whichever player is showing (the trade's own timing). */
+body.unified-terminal-ui .clipboard-player-card [data-player-pages]:has(.pcv-fade[data-fade="auto"]) .pcv-fade-switch > button[data-pcv-fade="him"] { animation: tr-fade-lit-before calc(var(--gm-motion-scene) * 12) var(--gm-ease) infinite; }
+body.unified-terminal-ui .clipboard-player-card [data-player-pages]:has(.pcv-fade[data-fade="auto"]) .pcv-fade-switch > button[data-pcv-fade="other"] { animation: tr-fade-lit-after calc(var(--gm-motion-scene) * 12) var(--gm-ease) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="auto"] > .pcv-layer.is-him { animation: none; opacity: 1; }
+  body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="auto"] > .pcv-layer.is-other { animation: none; opacity: 0; }
+  body.unified-terminal-ui .clipboard-player-card .pcv-fade-switch > button { animation: none !important; }
+}
+/* The foot keeps one height with or without the chip, so the buttons never shift (UI notes Dec 10). */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card [data-player-pages] > .player-page-foot { box-sizing: border-box; height: 32px; }

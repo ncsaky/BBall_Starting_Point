@@ -93,6 +93,15 @@ function teamPlaceTone(place) {
   return word === "Players' choice" || word === "Good" ? "good" : word === "Wary" || word === "Avoided" ? "over" : "";
 }
 
+// A small five-step meter for the place-to-play word (UI notes Dec 10: "an icon for the place to play"): one lit step
+// for "Avoided" up to five for "Players' choice", in the word's colour.
+const TEAM_PLACE_STEPS = ["Avoided", "Wary", "Neutral", "Good", "Players' choice"];
+function teamPlaceMeter(place) {
+  const lit = TEAM_PLACE_STEPS.indexOf(place?.word || "") + 1;
+  if (!lit) return "";
+  return `<span class="place-meter is-${teamPlaceTone(place) || "even"}" aria-hidden="true">${TEAM_PLACE_STEPS.map((_, index) => `<b${index < lit ? ' class="is-on"' : ""}></b>`).join("")}</span>`;
+}
+
 function clampNumber(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }

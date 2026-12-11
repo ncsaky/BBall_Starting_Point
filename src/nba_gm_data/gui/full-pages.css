@@ -1368,6 +1368,17 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table tbody tr:hover td { background: var(--gm-glass-tile) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table tbody td.is-over { color: var(--gm-bad) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table tbody td.is-good { color: var(--gm-good) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table tbody td.is-accent { color: var(--gm-accent) !important; }
+/* The place-to-play meter: five short steps rising left to right, the lit ones in the word's colour. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table .place-meter { display: inline-flex; align-items: flex-end; gap: 2px; height: 13px; margin-right: var(--gm-space-2); vertical-align: -1px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table .place-meter > b { display: block; width: 4px; border-radius: 1px; background: rgba(255, 255, 255, .18); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table .place-meter > b:nth-child(1) { height: 5px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table .place-meter > b:nth-child(2) { height: 7px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table .place-meter > b:nth-child(3) { height: 9px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table .place-meter > b:nth-child(4) { height: 11px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table .place-meter > b:nth-child(5) { height: 13px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table .place-meter > b.is-on { background: currentColor; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table .place-meter.is-even > b.is-on { background: var(--gm-ink-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table thead th { overflow: visible !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-head .fa-books-table thead th .page-info { margin-left: var(--gm-space-1); }
 /* The notes under the right-hand headings open leftwards so they stay on the page. */
@@ -1392,7 +1403,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-tools .ui-command:hover:not(:disabled) { background: var(--gm-glass-button-hover) !important; color: var(--gm-ink) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-tools .ui-command[aria-pressed="true"] { background: var(--gm-glass-button) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-tools .shortcut-hint { color: var(--gm-ink-3) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-links { display: inline-flex !important; gap: var(--gm-space-2); margin-left: auto; }
 /* The market table. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-scroll { flex: 1 1 0; min-height: 0; height: auto !important; max-height: none !important; margin: 0 !important; padding: 0 !important; overflow-x: hidden !important; overflow-y: auto !important; overscroll-behavior: contain; background: transparent !important; border: 0 !important; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-table { --full-head: 26px; width: 100% !important; min-width: 0 !important; height: auto !important; table-layout: fixed !important; border-collapse: separate !important; border-spacing: 0 !important; margin: 0 !important; background: transparent !important; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; font-variant-numeric: tabular-nums; }
@@ -1732,3 +1742,36 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .of
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-payroll .ck-readout .tr-ro-body:has(.role-text) { gap: 3px var(--gm-space-3); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-payroll .ck-readout .tr-ro-body:has(.depth-face) { align-items: center; gap: var(--gm-space-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .offseason-checklist.has-payroll .offseason-table .offseason-actions .ui-command { min-width: 0; padding: 0 var(--gm-space-2) !important; }
+
+/* ---------- UI notes Dec 10: the Signing Wire takes the top half of its column and Waivers the bottom half, each
+   scrolling on its own. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire > .fa-wire-list { flex: 1 1 0 !important; min-height: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire > .fa-waivers { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; margin-top: var(--gm-space-3); padding-top: var(--gm-space-3); border-top: 1.5px solid var(--gm-line-strong); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-waivers-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: var(--gm-space-3); padding: 0 var(--gm-space-2) var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-waivers-head > h4 { margin: 0 !important; color: var(--gm-ink) !important; text-transform: none !important; letter-spacing: 0 !important; font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-waivers-head > .ui-command { height: 28px !important; min-height: 0 !important; margin: 0 !important; padding: 0 var(--gm-space-3) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-waiver-list { flex: 1 1 0 !important; min-height: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire-row.fa-waiver-row { grid-template-columns: 40px minmax(0, 1fr) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire-row.fa-waiver-row.is-claimed > div > span { color: var(--gm-accent) !important; }
+/* The market's "show for each player" tick boxes and the lines they add under each player (the checklist's look). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-tools .fa-views { display: inline-flex; align-items: center; gap: var(--gm-space-2); margin-left: auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-tools .fa-views > span { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-table tbody tr:has(+ .fa-readout .fa-ro:not(:empty)) > :is(td, th) { border-bottom: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-table tbody tr.fa-readout { height: auto !important; cursor: default; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-table tbody tr.fa-readout:has(.fa-ro:empty) { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-table tbody tr.fa-readout > td { height: auto !important; padding: 0 var(--gm-space-2) var(--gm-space-2) 58px !important; text-align: left !important; white-space: normal !important; overflow: visible !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-table tbody tr:is(:hover, :has(+ .fa-readout:hover)) > :is(td, th),
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-table tbody tr:hover + .fa-readout > td { background: var(--gm-glass-tile) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-market-table tbody tr.is-selected + .fa-readout > td { background: color-mix(in srgb, var(--gm-accent) 16%, transparent) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: var(--gm-space-3); row-gap: 5px; align-items: center; min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro .tr-ro-line { display: contents; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro .tr-ro-label { color: var(--gm-ink-2) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important; letter-spacing: .04em; text-transform: none; white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro .tr-ro-body { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px var(--gm-space-1); min-width: 0; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro .tr-ro-body > b { color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-row)/1.1 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro .tr-ro-body > b.is-warn { color: var(--gm-warn) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro .tr-ro-body > b.is-good { color: var(--gm-good) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro .tr-ro-body > small { color: var(--gm-ink-2) !important; font: inherit !important; margin: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro .tr-ro-body:has(> .tr-ro-pair) { gap: 3px var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro .tr-ro-pair { display: inline-flex; align-items: baseline; gap: var(--gm-space-1); white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro .tr-ro-pair > small { color: var(--gm-ink-2) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; letter-spacing: .04em; margin: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro .tr-ro-pair > b { font: var(--gm-weight-bold) var(--gm-size-row)/1.1 var(--gm-font) !important; }

@@ -95,7 +95,7 @@ function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
       <label class="fa-filter-check" title="${escapeAttr(`Only players who would sign a guaranteed offer from you that fits under your cap limit, while you have an open roster spot (${room.roster_count ?? "?"} of ${freeAgencyRosterMaximum(room)} used; rosters are cut to ${freeAgencyRosterMaximum(room)} before opening night)`)}"><input type="checkbox" data-fa-filter-afford ${filters.afford ? "checked" : ""} /> <span>Fits our room</span></label>
       <button type="button" class="ui-command" data-fa-filter-reset>Reset</button>
       <button type="button" class="ui-command${compareMode ? " is-active" : ""}" data-fa-compare-toggle aria-pressed="${compareMode}">${escapeHtml(compareLabel)}</button>
-      <span class="fa-market-links"><button type="button" class="ui-command" data-fa-open-roster>My Roster</button><button type="button" class="ui-command" data-open-waivers>Waivers</button></span>
+      ${freeAgencyViewsBar()}
     </div>
     <div class="fa-market-scroll">${freeAgencyMarketTable(rows, room)}</div>
   </section>`;
@@ -115,23 +115,26 @@ function freeAgencyBooksTable(room, cap, ledger) {
     offer: `The most you can offer an outside free agent for his first season right now: your cap room or your biggest unused exception (such as the mid-level), whichever is larger, while staying under any apron you are held to. Your own free agents can get more with Bird rights.`,
     hard: ledger.hard_cap ? `You used an exception that hard-caps you at the ${ledger.hard_cap.level === "first_apron" ? "first" : "second"} apron${line(ledger.hard_cap.amount_millions)}: your payroll can't go over it for the rest of the season.` : "",
   };
+  // Colour where it tells you something (UI notes Dec 10): room under a line in green, over it in red, the largest offer
+  // (the money you can really spend) in the accent blue, a full roster in red; the place to play gets its meter.
+  const room_tone = (value) => (!Number.isFinite(Number(value)) ? "" : Number(value) < 0 ? "over" : Number(value) > 0 ? "good" : "");
   const cells = [
-    room.team_place ? {label: "Place to play", value: room.team_place.word, tone: teamPlaceTone(room.team_place), title: teamPlaceTitle(room.team_place)} : null,
+    room.team_place ? {label: "Place to play", value: room.team_place.word, html: `${teamPlaceMeter(room.team_place)}${escapeHtml(room.team_place.word)}`, tone: teamPlaceTone(room.team_place), title: teamPlaceTitle(room.team_place)} : null,
     {label: "Roster", value: room.roster_count == null ? "—" : `${room.roster_count} / ${freeAgencyRosterMaximum(room)}`, tone: Number(room.roster_count) >= freeAgencyRosterMaximum(room) ? "over" : ""},
     {label: "Payroll", value: money(cap.salary_total_millions) || "—"},
-    {label: "Cap room", value: signedMoney(ledger.cap_room_millions ?? cap.cap_room_millions) || "—", tone: Number(ledger.cap_room_millions) < 0 ? "over" : "", info: info.cap},
-    {label: "Under tax", value: signedMoney(cap.tax_space_millions) || "—", tone: Number(cap.tax_space_millions) < 0 ? "over" : "", info: info.tax},
-    {label: "Under 1st apron", value: signedMoney(ledger.room_under_first_apron_millions) || "—", tone: Number(ledger.room_under_first_apron_millions) < 0 ? "over" : "", info: info.apron},
+    {label: "Cap room", value: signedMoney(ledger.cap_room_millions ?? cap.cap_room_millions) || "—", tone: room_tone(ledger.cap_room_millions ?? cap.cap_room_millions), info: info.cap},
+    {label: "Under tax", value: signedMoney(cap.tax_space_millions) || "—", tone: room_tone(cap.tax_space_millions), info: info.tax},
+    {label: "Under 1st apron", value: signedMoney(ledger.room_under_first_apron_millions) || "—", tone: room_tone(ledger.room_under_first_apron_millions), info: info.apron},
     ledger.hard_cap
       ? {label: "Hard-capped", value: `${ledger.hard_cap.level === "first_apron" ? "1st" : "2nd"} apron`, tone: "over", info: info.hard}
-      : {label: "Largest offer", value: largest, info: info.offer},
+      : {label: "Largest offer", value: largest, tone: "accent", info: info.offer},
     cap.tax_payout && cap.tax_payout.tax_bill_millions > 0
       ? {label: `Tax bill ${shortSeasonLabel(cap.tax_payout.season)}`, value: signedMoney(-cap.tax_payout.tax_bill_millions), tone: "over"} : null,
   ].filter(Boolean);
   const season = room.signing_season || "next season";
   return `<table class="fa-books-table" data-no-sort aria-label="${escapeAttr(`${season} cap position`)}">`
     + `<thead><tr>${cells.map((cell) => `<th scope="col">${escapeHtml(cell.label)}${cell.info ? pageInfoMark(cell.info) : ""}</th>`).join("")}</tr></thead>`
-    + `<tbody><tr>${cells.map((cell) => `<td${cell.tone ? ` class="is-${escapeAttr(cell.tone)}"` : ""}${cell.title ? ` title="${escapeAttr(cell.title)}"` : ""}>${escapeHtml(cell.value)}</td>`).join("")}</tr></tbody></table>`;
+    + `<tbody><tr>${cells.map((cell) => `<td${cell.tone ? ` class="is-${escapeAttr(cell.tone)}"` : ""}${cell.title ? ` title="${escapeAttr(cell.title)}"` : ""}>${cell.html || escapeHtml(cell.value)}</td>`).join("")}</tr></tbody></table>`;
 }
 
 function freeAgencyMyOfferIds(room) {
@@ -210,6 +213,66 @@ function freeAgencyBidsCell(player, exclusive = false) {
   return `<span class="fa-bids" title="${escapeAttr(`${count} live bid${count === 1 ? "" : "s"}; best: ${offer.team_abbrev}`)}"><b>${escapeHtml(count)}</b>${logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(offer.team_abbrev || "")}" />` : ""}<span>${escapeHtml(offer.team_abbrev || "")}</span></span>`;
 }
 
+// The market's "show for each player" tick boxes (UI notes Dec 10: "somewhere in here we should have the checkboxes
+// for the player information"). The same idea as the offers, the trade finder and the checklist: a line under each
+// player for each box ticked. The table already shows his ratings, last season's numbers and his ask, so those boxes
+// are not repeated (no figure twice); Health is the market's own: games a season he is expected to miss.
+const FREE_AGENCY_VIEWS = [["minutes", "Minutes"], ["health", "Health"], ["outlook", "Outlook"]];
+const freeAgencyShownViews = () => FREE_AGENCY_VIEWS.map(([id]) => id).filter((id) => (state.freeAgentViews || []).includes(id));
+function freeAgencyViewsBar() {
+  const shown = freeAgencyShownViews();
+  return `<div class="fa-views"><span>Show</span><div class="tr-filter" role="group" aria-label="What to show for each player">${FREE_AGENCY_VIEWS.map(([id, label]) => `<button type="button" data-fa-view="${id}" aria-pressed="${shown.includes(id)}" class="${shown.includes(id) ? "active" : ""}">${label}</button>`).join("")}</div></div>`;
+}
+function freeAgencyReadoutLines(player) {
+  const shown = freeAgencyShownViews();
+  const body = {
+    minutes: () => { const minutes = Number(player.mpg); return Number(player.games) > 0 && minutes > 0 ? `<b>${minutes.toFixed(0)}</b><small>min a game last season</small>` : "<small>No games last season</small>"; },
+    health: () => {
+      const lost = Number(player.injury_body?.t), typical = Number(player.injury_body?.y);
+      if (!Number.isFinite(lost)) return "<small>—</small>";
+      const tone = Number.isFinite(typical) && lost > typical * 1.25 ? " is-warn" : Number.isFinite(typical) && lost < typical * 0.8 ? " is-good" : "";
+      return `<b class="fa-ro-health${tone}">${lost.toFixed(0)}</b><small>games a season lost to injury${Number.isFinite(typical) ? ` · typical ${typical.toFixed(0)}` : ""}</small>`;
+    },
+    outlook: () => freeAgencyOutlookCell(player.id),
+  };
+  return shown.map((id) => `<span class="tr-ro-line" data-offer-show="${id}"><small class="tr-ro-label">${FREE_AGENCY_VIEWS.find(([view]) => view === id)[1]}</small><span class="tr-ro-body">${body[id]()}</span></span>`).join("");
+}
+// A second row under the player's, spanning the table; empty (and hidden) when nothing is ticked.
+function freeAgencyReadoutRow(player, columns) {
+  return `<tr class="fa-readout" data-fa-readout-for="${escapeAttr(player.id)}"><td colspan="${columns}"><span class="ck-readout fa-ro" data-fa-asset="${escapeAttr(player.id)}">${freeAgencyReadoutLines(player)}</span></td></tr>`;
+}
+// The Outlook line: projections are asked for twenty players at a time, in the table's order, so the rows on screen
+// fill first and each batch is drawn in as it lands (one look-up for the whole market of 110 took over ten seconds).
+// The figures share the offers' daily store (offerOutlookStore), so a player is projected once a day. No "Now": the
+// row's OVR column is that figure.
+let freeAgencyOutlookQueue = [], freeAgencyOutlookRunning = false;
+function freeAgencyOutlookCell(id) {
+  const store = offerOutlookStore();
+  if (store.players[id]) return offerOutlookCell(id, {now: false});
+  if (!store.asked.has(id)) {
+    store.asked.add(id);
+    freeAgencyOutlookQueue.push(id);
+    if (!freeAgencyOutlookRunning) { freeAgencyOutlookRunning = true; setTimeout(loadFreeAgencyOutlooks, 0); }
+  }
+  return "<small>…</small>";
+}
+async function loadFreeAgencyOutlooks() {
+  try {
+    while (freeAgencyOutlookQueue.length) {
+      const store = offerOutlookStore();
+      // A sim is under way: page requests slow it, so the rest is asked again when the page is next drawn.
+      if (state.simulationRunning) { freeAgencyOutlookQueue.forEach((id) => store.asked.delete(id)); freeAgencyOutlookQueue = []; break; }
+      const ids = freeAgencyOutlookQueue.splice(0, 20);
+      try {
+        const result = await action("team_outlook", {...savePayload(), player_ids: ids});
+        ids.forEach((id) => { store.players[id] = result.players?.[id] || []; });
+      } catch { ids.forEach((id) => { store.players[id] = []; }); }
+      ids.forEach((id) => document.querySelectorAll(`.fa-ro[data-fa-asset="${CSS.escape(id)}"] [data-offer-show="outlook"] .tr-ro-body`)
+        .forEach((body) => { body.innerHTML = offerOutlookCell(id, {now: false}); }));
+    }
+  } finally { freeAgencyOutlookRunning = false; }
+}
+
 const FREE_AGENCY_MARKET_COLUMNS = [
   { key: "shortlist", label: "", sortable: false, width: 22, title: "Shortlist" },
   { key: "name", label: "Player", width: 146 },
@@ -261,7 +324,7 @@ function freeAgencyMarketTable(rows, room = state.data.freeagency || {}) {
       <td class="${sorted("bids").trim()}">${freeAgencyBidsCell(player, exclusive)}</td>
       <td class="${sorted("interest").trim()}">${freeAgencyMoodCell(player, exclusive)}</td>
       <td class="${sorted("team_fit_score").trim()}">${draftMetric(player.team_fit_score)}</td>
-    </tr>`;
+    </tr>${freeAgencyReadoutRow(player, columns.length)}`;
   }).join("");
   return `<table class="fa-market-table" style="min-width:${width}px" aria-label="Free agents" aria-rowcount="${rows.length}">
     <colgroup>${columns.map((column) => `<col style="width:${column.width}px">`).join("")}</colgroup>
@@ -918,7 +981,46 @@ function freeAgencySigningWirePanel(room = state.data.freeagency || {}) {
       const when = freeAgencyWireDate(move.date, room.as_of_date);
       return `<li class="fa-wire-row fa-wire-${kind}${ours ? " is-ours" : ""}"><time datetime="${escapeAttr(when.date)}"${when.title ? ` title="${escapeAttr(when.title)}"` : ""}>${escapeHtml(when.label)}</time><span class="fa-wire-logos">${logos}</span><div><strong>${escapeHtml(title)}</strong><span title="${escapeAttr(move.headline || "")}">${escapeHtml(terms)}</span>${kind === "signing" && move.departure_text ? `<span class="fa-wire-why">${escapeHtml(sentenceCase(move.departure_text))}</span>` : ""}</div></li>`;
     }).join("") || `<li class="fa-empty">${moves.length ? "No moves of this kind yet." : "No league moves yet."}</li>`}</ol>
+    ${freeAgencyWaiversBlock()}
   </section>`;
+}
+
+// ---- Waivers, under the wire (UI notes Dec 10: "cut the Signing Wire column in half vertically and add a Waivers
+// section under it"). Who is on waivers today, when each clears and the contract a claim takes on. Claims and releases
+// happen in the waiver window the button opens (openWaiverRoom). The list is asked for once a day, after the page draws.
+const freeAgencyWaiversKey = () => `${state.currentSave || ""}|${state.home?.save?.current_date || ""}`;
+function freeAgencyWaiversBlock() {
+  const known = state.faWaivers?.key === freeAgencyWaiversKey() ? state.faWaivers : null;
+  const players = known?.players || [];
+  const rows = !known ? `<li class="fa-empty" role="status">Loading…</li>`
+    : known.failed ? `<li class="fa-empty">The waiver list could not be loaded.</li>`
+    : players.length ? players.map((row) => {
+      const seasons = (row.contract || []).filter((item) => Number(item.salary) > 0);
+      const first = seasons[0] ? Number(seasons[0].salary) / 1e6 : null;
+      const terms = first != null ? `${money(first)}${seasons.length > 1 ? ` × ${seasons.length}` : ""}` : "Contract unknown";
+      const clears = String(row.clearance_date || "");
+      return `<li class="fa-wire-row fa-waiver-row${row.claimed ? " is-claimed" : ""}"><time datetime="${escapeAttr(clears)}" title="${escapeAttr(clears ? `Clears waivers ${clears}` : "")}">${escapeHtml(clears.slice(5).replace("-", "/"))}</time><div><strong>${escapeHtml(row.player_name || "Player")}</strong><span>${escapeHtml(terms)}${row.claimed ? " · your claim is in" : ""}</span></div></li>`;
+    }).join("") : `<li class="fa-empty">Nobody is on waivers.</li>`;
+  return `<section class="fa-waivers" data-fa-waivers aria-label="Waivers"><header class="fa-waivers-head"><h4>Waivers</h4><button type="button" class="ui-command" data-open-waivers title="Claim a player off waivers, or waive or buy out one of yours">Claims &amp; releases</button></header><ol class="fa-wire-list fa-waiver-list">${rows}</ol></section>`;
+}
+async function loadFreeAgencyWaivers() {
+  const key = freeAgencyWaiversKey();
+  if (state.faWaivers?.key === key || state.faWaiversLoading === key) return;
+  // Requests made while a sim runs slow it down; the list waits for the next draw.
+  if (state.simulationRunning || state.busy) return;
+  state.faWaiversLoading = key;
+  try {
+    const room = await action("waiver_room", savePayload());
+    state.faWaivers = {key, players: room?.players || []};
+  } catch {
+    state.faWaivers = {key, players: [], failed: true};
+  }
+  state.faWaiversLoading = null;
+  if (key !== freeAgencyWaiversKey()) return;
+  document.querySelectorAll("[data-fa-waivers]").forEach((node) => {
+    node.outerHTML = freeAgencyWaiversBlock();
+  });
+  document.querySelectorAll("[data-fa-waivers] [data-open-waivers]").forEach((button) => button.addEventListener("click", openWaiverRoom));
 }
 
 // Wire dates: a move the game has already applied never shows a date after today (the engine records some offseason

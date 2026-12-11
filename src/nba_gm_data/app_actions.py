@@ -3091,10 +3091,12 @@ def team_outlook_payload(canonical: dict[str, Any], save_path: Path, player_ids:
     start = int(str((save.get("meta") or {}).get("season") or CANONICAL_SEASON)[:4])
     result = {}
     from . import two_way
+    retired = set(save.get("retired_player_ids") or [])
     for player_id in player_ids[:60]:
         player = players.get(player_id)
-        # A two-way player is on a team too (the depth chart's Outlook box asks for him with the roster).
-        if player and (player.get("team_id") and not player.get("_inactive_player") or two_way.is_two_way(save, player_id)):
+        # A two-way player is on a team too (the depth chart's Outlook box asks for him with the roster). A free agent
+        # is projected as on his page, with a league-average staff (the market's Outlook line, UI notes Dec 10).
+        if player and (not player.get("_inactive_player") and player_id not in retired or two_way.is_two_way(save, player_id)):
             result[player_id] = ability_projection(active, player, start, start + 4)
     return {"start_season": start, "players": result}
 

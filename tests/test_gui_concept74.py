@@ -62,10 +62,10 @@ class Concept74GuiTests(unittest.TestCase):
         self.assertIn("grid-template-columns: 18px minmax(0, 1fr)", CSS)
         self.assertIn("background: var(--bar-color", CSS)
         self.assertNotIn("linear-gradient", mini_rating)
-        # Home's draft-class panel (homeProspectsPanel, 2026-12-09) sits inside this slice and carries a colour key:
-        # the rating scale drawn as one ramp. That key is the only gradient allowed here; every bar stays one flat fill.
-        self.assertEqual(prospects.count("linear-gradient"), prospects.count('class="hstaff-key-ramp" style="background-image:linear-gradient'))
-        self.assertLessEqual(prospects.count("linear-gradient"), 1)
+        # Home's draft-class panel (homeProspectsPanel) sits inside this slice. Its colour-scale key was dropped
+        # (user, 2026-12-10), so no gradient is left here: every bar stays one flat fill.
+        self.assertNotIn("linear-gradient", prospects)
+        self.assertNotIn("hstaff-key-ramp", prospects)
 
     def test_minutes_and_opponent_share_row_height(self):
         specification = CSS[CSS.rindex("Regular-season command surface") :]

@@ -41,7 +41,7 @@ test('the market\'s cap position is a one-row table: a heading over each figure,
     escapeHtml: (v) => String(v), escapeAttr: (v) => String(v),
     money: (v) => (v == null ? '' : `$${Number(v).toFixed(1)}M`),
     signedMoney: (v) => (v == null ? '' : `${v < 0 ? '-' : '+'}$${Math.abs(Number(v)).toFixed(1)}M`),
-    teamPlaceTone: () => '', teamPlaceTitle: () => 'How players see the team',
+    teamPlaceTone: () => '', teamPlaceTitle: () => 'How players see the team', teamPlaceMeter: () => '<i class="place-meter"></i>',
     freeAgencyRosterMaximum: () => 15, freeAgencyMaxOffer: () => 15.5, shortSeasonLabel: (s) => s,
     pageInfoMark: () => '<i class="g-info">i</i>',
   };
@@ -57,7 +57,8 @@ test('the market\'s cap position is a one-row table: a heading over each figure,
   assert.deepEqual(heads, ['Place to play', 'Roster', 'Payroll', 'Cap room', 'Under tax', 'Under 1st apron', 'Largest offer']);
   assert.equal((html.match(/<tr>/g) || []).length, 2, 'one heading row and one row of figures');
   assert.match(html, /<td class="is-over">-\$2\.0M<\/td>/);
-  assert.match(html, /<td title="How players see the team">Neutral<\/td>/);
+  // UI notes Dec 10: the word has a small meter beside it, so the row has some colour.
+  assert.match(html, /<td title="How players see the team"><i class="place-meter"><\/i>Neutral<\/td>/);
   assert.doesNotMatch(app, /class="fa-cap-chips"/, 'no tiles left in the market head');
   const css = read('full-pages.css');
   assert.match(css, /\.fa-market-head \.fa-books-table thead th \{[^}]*border-bottom: 1\.5px solid var\(--gm-line-strong\) !important;[^}]*font: var\(--gm-weight-bold\) var\(--gm-size-small\)\/1\.2 var\(--gm-font\) !important; \}/);

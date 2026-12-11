@@ -74,8 +74,8 @@ test('Outlook asks for each player once and shows the forecast when it arrives',
 
 test('the tile carries the box only inside the offers pop-up, and the server sends the facts it shows', () => {
   const tiles = read('app-trade-tiles.js');
-  assert.match(tiles, /state\.modal\?\.kind === "tradeOffers" \|\| \(state\.modal\?\.kind === "tradeRoom" && state\.tradeTab !== "finder" && state\.tradeView === "deal"\) \? offerReadout\(asset\) : ""/,
-    'offers, and the Trade Room\'s deal page (UI notes Dec 9, night)');
+  assert.match(tiles, /state\.modal\?\.kind === "tradeOffers" \|\| \(state\.modal\?\.kind === "tradeRoom" && \(state\.tradeTab === "finder" \? state\.tradeFinderView === "results" && !removeSide : state\.tradeView === "deal"\)\) \? offerReadout\(asset\) : ""/,
+    'offers, the Trade Room\'s deal page (UI notes Dec 9, night) and the finder\'s results (UI notes Dec 10)');
   const trades = fs.readFileSync(path.join(gui, 'app-trades.js'), 'utf8');
   assert.match(trades, /view === "deal" && typeof offerViewsBar === "function" \? offerViewsBar\(\)/, 'the toggles sit in the deal page\'s steps row');
   assert.match(read('app-trades.js'), /return `<div class="trade-offers-list">\$\{offers\.length \? offerViewsBar\(\) : ""\}/);

@@ -335,5 +335,5 @@
     open(String(button.dataset.compareOpen || "").split(",").map((v) => v.trim()).filter(Boolean));
   }, true);
 
-  globalThis.PlayerCompare = Object.freeze({open, close, facts, rows, bestIndexes, tableMarkup, MAX, search, addPlayer, removeAt, ids: () => [...ids], isOpen: () => Boolean(root)});
+  globalThis.PlayerCompare = Object.freeze({open, close, facts, rows, bestIndexes, tableMarkup, MAX, search, addPlayer, removeAt, ids: () => [...ids], isOpen: () => Boolean(root), finderRows: loadFinderRows});
 })();

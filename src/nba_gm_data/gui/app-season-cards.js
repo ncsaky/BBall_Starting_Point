@@ -1299,8 +1299,8 @@ const SEASON_PROSPECT_COLUMNS = [
 const SEASON_PROSPECT_OUTLOOK_COLUMNS = [
   ["now", [["now", "Today", "Your scouts' estimate of his overall today"]]],
   ["potential", [["potential", "Expected peak", "The overall your scouts expect him to reach. His true potential stays hidden until he signs and plays"]]],
-  ["ceiling", [["ceiling", "Ceiling", "Your scouts' overall for him if he develops very well"]]],
   ["floor", [["floor", "Floor", "Your scouts' overall for him if he develops poorly"]]],
+  ["ceiling", [["ceiling", "Ceiling", "Your scouts' overall for him if he develops very well"]]],
 ];
 const SEASON_PROSPECT_DESC_FIRST = new Set(["now", "potential", "ceiling", "floor", "scouted"]);
 
@@ -1439,10 +1439,11 @@ const HOME_PROSPECT_SORTS = Object.freeze([
   ["yours", "Yours", "Your scouts' own board, best first"],
   ["now", "Today", "Your scouts' estimate of his overall today"],
   ["potential", "Peak", "The overall your scouts expect him to reach"],
-  ["ceiling", "Ceiling", "Your scouts' overall for him if he develops very well"],
   ["floor", "Floor", "Your scouts' overall for him if he develops poorly"],
+  ["ceiling", "Ceiling", "Your scouts' overall for him if he develops very well"],
 ]);
-const HOME_PROSPECT_STATS = Object.freeze([["now", "Today"], ["potential", "Peak"], ["ceiling", "Ceiling"], ["floor", "Floor"]]);
+// Today, Peak, Floor, Ceiling: the game's one order for the outlook fields (UI notes Dec 10).
+const HOME_PROSPECT_STATS = Object.freeze([["now", "Today"], ["potential", "Peak"], ["floor", "Floor"], ["ceiling", "Ceiling"]]);
 
 function homeProspectsPanel(rows) {
   const stored = state.dashboardProspectSort || {};
@@ -1488,14 +1489,10 @@ function homeProspectsPanel(rows) {
       <span class="hstaff-grade"><em class="${sort.key === "yours" ? "is-ours" : ""}">${shown == null ? "—" : `#${shown}`}</em>${range}</span>
       <span class="hpros-stats">${stats}</span></button></li>`;
   }).join("");
-  // The staff key's own two lines (the symbols, then the colour scale), so the two columns end at the same height and
-  // their cells line up row for row: the colours are the scouts' overall on the game's rating scale (60 to 98).
-  const spot = (number) => (((number - 60) / 38) * 100).toFixed(1);
-  const ramp = [60, 70, 80, 90, 98].map((number) => `${ratingInkColor(Math.max(0, Math.min(100, (number - 60) / 38 * 100)))} ${spot(number)}%`);
-  const tick = (number) => `<span style="left:${spot(number)}%">${number}</span>`;
+  // The symbols key, one line like the staff key's, so the two columns end at the same height and their cells line up
+  // row for row. No colour scale under it (user, 2026-12-10: "not necessary").
   const key = `<div class="hstaff-key" role="group" aria-label="How to read a rank">
     <div class="hstaff-key-marks"><span><i class="hstaff-key-line"></i>Every team</span><span><i class="hstaff-key-box"></i>Middle half</span><span><i class="hstaff-key-tick"></i>Consensus</span><span><i class="hstaff-key-dot"></i>Your scouts</span></div>
-    <div class="hstaff-key-scale"><span>Overall</span><span class="hstaff-key-ramp" style="background-image:linear-gradient(to right, ${ramp.join(", ")}) !important" aria-hidden="true">${tick(70)}${tick(80)}${tick(90)}</span></div>
   </div>`;
   return `<div class="front is-solo hstaff hpros"><section class="front-block">
     <h2><span>Upcoming Prospects</span><button type="button" class="desk-button hpros-picks" data-hpros-picks>Your draft picks</button></h2>
@@ -1832,16 +1829,11 @@ function homeStaffPanel(dash) {
     <ol class="hstaff-cells">${body || `<li class="front-none">No staff loaded.</li>`}</ol>${staffKeyMarkup()}</section></div></section>`;
 }
 
-// What the symbols and colours on a staff cell mean (user, 2026-12-09). The colour is the grade's: the number and the dot
-// share it, and the ramp shows the same scale.
+// What the symbols on a staff cell mean (user, 2026-12-09). The colour scale that sat under it was dropped (user,
+// 2026-12-10: "not necessary"); the number and the dot still share the grade's colour.
 function staffKeyMarkup() {
-  const from = 30, to = 100;
-  const ramp = [];
-  for (let grade = from; grade <= to; grade += 10) ramp.push(`${performanceBarColor(grade)} ${(((grade - from) / (to - from)) * 100).toFixed(0)}%`);
-  const tick = (grade) => `<span style="left:${(((grade - from) / (to - from)) * 100).toFixed(1)}%">${grade}</span>`;
   return `<div class="hstaff-key" role="group" aria-label="How to read a grade">
     <div class="hstaff-key-marks"><span><i class="hstaff-key-line"></i>Whole league</span><span><i class="hstaff-key-box"></i>Middle half</span><span><i class="hstaff-key-tick"></i>Middle one</span><span><i class="hstaff-key-dot"></i>Him</span></div>
-    <div class="hstaff-key-scale"><span>Grade</span><span class="hstaff-key-ramp" style="background-image:linear-gradient(to right, ${ramp.join(", ")}) !important" aria-hidden="true">${tick(40)}${tick(60)}${tick(80)}</span></div>
   </div>`;
 }
 

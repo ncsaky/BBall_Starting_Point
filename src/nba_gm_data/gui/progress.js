@@ -280,11 +280,12 @@
           : {main: main("Open free agency", c.dates.market_opens ? `to ${day(c.dates.market_opens)}` : "", 'id="reSignOpenMarket" data-phase-command="resign-open"'), more: []};
       }
       if (room.state?.status === "completed") return {main: main("Go to late summer", "", 'id="faAdvanceStage" data-phase-command="fa-next"'), more: []};
-      // UI notes Dec 10: "Finish first wave" meant nothing to a new player. The button names the day it runs to and says
-      // on hover what happens on the way.
+      // UI notes Dec 10: "Finish first wave" meant nothing to a new player, and then "what does Jul 4 represent?". The
+      // button says where it stops: the end of free agency's market days (the market card then reads "Free agency is
+      // over"), the step before Summer on the phase strip. The date and what happens on the way are on hover.
       const ends = c.dates.market_wave_ends;
-      const rest = `Plays every market day left${ends ? `, through ${day(ends)},` : ""} in one go: teams keep bidding and players keep choosing each day. It stops early if a rival's offer sheet needs your answer. Free agents still unsigned after that can sign through late summer.`;
-      return {main: main("Next market day", "", 'id="faAdvanceDay" data-phase-command="fa-day"'), more: [side(ends ? `Sim to ${day(ends)}` : "Sim all market days", `id="faAdvanceEnd" data-phase-command="fa-end" title="${esc(rest)}"`)]};
+      const rest = `Plays every market day left${ends ? `, through ${day(ends)},` : ""} in one go: teams keep bidding and players keep choosing each day. It stops early if a rival's offer sheet needs your answer. Then free agency is over and Summer is next; free agents still unsigned can sign through late summer.`;
+      return {main: main("Next market day", "", 'id="faAdvanceDay" data-phase-command="fa-day"'), more: [side("Sim to end of free agency", `id="faAdvanceEnd" data-phase-command="fa-end" title="${esc(rest)}"`)]};
     }
 
     if (c.kind === "draft") {

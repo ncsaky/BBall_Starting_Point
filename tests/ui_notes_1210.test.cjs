@@ -103,7 +103,8 @@ test('the market\'s money headings carry a note on what each figure means and wh
 
 test('the market button says the day it sims to, explains itself on hover, and "first wave" is gone from the screen', () => {
   const progress = read('progress.js');
-  assert.match(progress, /side\(ends \? `Sim to \$\{day\(ends\)\}` : "Sim all market days", `id="faAdvanceEnd" data-phase-command="fa-end" title="\$\{esc\(rest\)\}"`\)/);
+  // UI notes Dec 10 (evening): a bare date meant nothing, so the button names where it stops.
+  assert.match(progress, /side\("Sim to end of free agency", `id="faAdvanceEnd" data-phase-command="fa-end" title="\$\{esc\(rest\)\}"`\)/);
   assert.match(progress, /Plays every market day left/);
   const strings = (source) => source.split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join('\n');
   for (const name of ['progress.js', 'app-draft-offseason.js', 'app-free-agency.js', 'app-player-card.js']) {

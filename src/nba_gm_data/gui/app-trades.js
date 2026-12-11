@@ -1278,7 +1278,9 @@ function renderTradeFinder(root) {
   const step = (target, number, label, count = "") => `<button type="button" data-finder-view="${target}" ${view === target ? 'aria-current="step"' : ""} ${target === "results" && !searched ? "disabled" : ""}><i>${number}</i>${label}${count === "" ? "" : `<b class="tr-steps-found">${count}</b>`}</button>`;
   const clear = `<button id="clearTradeMarket" type="button" class="tr-text-button" ${selection.length || state.tradeResults.length ? "" : "disabled"}>Clear</button>`;
   const find = `<button id="runTrade" type="button" class="tr-button is-primary" ${selection.length && !tradePickRuleErrors().length ? "" : "disabled"}>Find trades</button>`;
-  const steps = `<nav class="tr-steps" aria-label="Finder steps">${step("pick", 1, "Pick assets")}${step("results", 2, "Found trades", state.tradeResults.length || "")}<span class="tr-steps-onward">${clear}${view === "pick" ? find : ""}</span></nav>`;
+  // Found trades get the game's "show for each player" tick boxes (UI notes Dec 10), shared with the offers pop-up.
+  const views = view === "results" && state.tradeResults.length && typeof offerViewsBar === "function" ? offerViewsBar() : "";
+  const steps = `<nav class="tr-steps" aria-label="Finder steps">${step("pick", 1, "Pick assets")}${step("results", 2, "Found trades", state.tradeResults.length || "")}<span class="tr-steps-onward">${views}${clear}${view === "pick" ? find : ""}</span></nav>`;
   body.innerHTML = view === "pick" ? `
     <div class="trade-finder-layout tr-finder tr-finder-page is-pick">
       ${steps}
@@ -1300,6 +1302,7 @@ function renderTradeFinder(root) {
     </div>`;
   wireTradeAssetControls(body);
   wireTradeInsightPagers(body);
+  body.querySelectorAll(".tr-steps [data-offer-view]").forEach(button => button.addEventListener("click", () => chooseOfferView(button.dataset.offerView)));
   body.querySelectorAll("[data-finder-view]").forEach(button => button.addEventListener("click", () => { state.tradeFinderView = button.dataset.finderView; renderTradeRoom(); }));
   body.querySelector("#runTrade")?.addEventListener("click", () => runTradeSearch().catch(error => showToast(error.message || String(error), true)));
   // "Just get rid of it" (UI notes Dec 9): the same search again, with offers worth less than the package allowed.

@@ -47,7 +47,7 @@ test('every cell carries the boards\' spread and your scouts\' four numbers, "â€
   const html = load().homeProspectsPanel(rows);
   const first = html.split('<li>')[1];
   for (const part of ['hstaff-whisker', 'hstaff-box', 'hstaff-median', 'hstaff-dot']) assert.ok(first.includes(part), part);
-  assert.match(first, /<small>Today<\/small><b style="color:#[0-9a-f]{6}">75\.0<\/b>[\s\S]*<small>Peak<\/small>[\s\S]*<small>Ceiling<\/small>[\s\S]*<small>Floor<\/small>/);
+  assert.match(first, /<small>Today<\/small><b style="color:#[0-9a-f]{6}">75\.0<\/b>[\s\S]*<small>Peak<\/small>[\s\S]*<small>Floor<\/small>[\s\S]*<small>Ceiling<\/small>/);
   assert.match(first, /title="League consensus: #1\nMost teams \(the middle half\): #3 to #12\nEvery team: #1 to #30\nYour scouts: #3 \(down 2 since last month\)"/);
   assert.match(html, /<small>Today<\/small><b>â€”<\/b>/, 'a prospect with no scouting read shows dashes');
 });
@@ -55,7 +55,7 @@ test('every cell carries the boards\' spread and your scouts\' four numbers, "â€
 test('six sort pills share the table\'s sort wiring; the active one carries the arrow, a click on a rating starts high-to-low', () => {
   const html = load({key: 'now', direction: 'desc'}).homeProspectsPanel(rows);
   assert.deepEqual([...html.matchAll(/data-season-prospect-sort="(\w+)" aria-pressed="(\w+)"/g)].map((match) => `${match[1]}:${match[2]}`),
-    ['rank:false', 'yours:false', 'now:true', 'potential:false', 'ceiling:false', 'floor:false']);
+    ['rank:false', 'yours:false', 'now:true', 'potential:false', 'floor:false', 'ceiling:false']);
   assert.match(html, /Today<i class="season-prospect-sort-arrow" aria-hidden="true">â–¼<\/i>/);
   assert.deepEqual(namesOf(html), ['Delta Four', 'Bravo Two', 'Hotel Eight', 'Charlie Three', 'Alpha One', 'Echo Five'], 'highest Today first; the one with no scouting read would be last');
   assert.match(html, /<span class="is-sorted"><small>Today<\/small>/, 'the sorted number is marked in every cell');
@@ -72,10 +72,11 @@ test('an unknown stored sort (the old table\'s name or scouted share) falls back
   assert.match(html, /data-season-prospect-sort="rank" aria-pressed="true"/);
 });
 
-test('the heading keeps Your draft picks, and the key has the staff key\'s two lines so the columns end together', () => {
+test('the heading keeps Your draft picks, and the key is the staff key\'s one line of symbols (no colour scale)', () => {
   const html = load().homeProspectsPanel(rows);
   assert.match(html, /<h2><span>Upcoming Prospects<\/span><button type="button" class="desk-button hpros-picks" data-hpros-picks>Your draft picks<\/button><\/h2>/);
-  assert.match(html, /<div class="hstaff-key-marks">[\s\S]*Every team[\s\S]*Middle half[\s\S]*Consensus[\s\S]*Your scouts[\s\S]*<div class="hstaff-key-scale"><span>Overall<\/span>/);
+  assert.match(html, /<div class="hstaff-key-marks">[\s\S]*Every team[\s\S]*Middle half[\s\S]*Consensus[\s\S]*Your scouts/);
+  assert.doesNotMatch(html, /hstaff-key-scale|hstaff-key-ramp/);
   assert.match(load().homeProspectsPanel([]), /Prospect board unavailable\./);
 });
 

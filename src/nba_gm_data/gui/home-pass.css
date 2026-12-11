@@ -336,9 +336,6 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hs
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-box { width: 14px; height: 10px; border: 1px solid color-mix(in srgb, var(--gm-accent) 70%, transparent); border-radius: 2px; background: color-mix(in srgb, var(--gm-accent) 32%, transparent); box-sizing: border-box; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-tick { width: 2px; height: 12px; background: var(--gm-ink); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--gm-ink); background: var(--gm-warn); box-sizing: border-box; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-scale { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--gm-space-3); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-ramp { position: relative; display: block; height: 10px; margin-bottom: 12px; border-radius: var(--gm-radius-pill); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .hstaff-key-ramp > span { position: absolute; top: 12px; transform: translateX(-50%); font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); }
 
 /* The coming draft class, on Home: headed like the blocks beside it, the best ten of the board in rows at Today's
    density, with all four outlook numbers (today, expected peak, ceiling, floor; user, 2026-12-08, night). */

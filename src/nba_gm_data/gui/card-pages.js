@@ -1293,11 +1293,13 @@
       return null;
     };
     let veil = null, over = null, taking = false;
-    const hide = () => { veil?.remove(); veil = null; over = null; };
+    // While the veil is up its area is marked, so the rows under it don't also light up on hover (UI notes Dec 10).
+    const hide = () => { veil?.remove(); over?.classList?.remove("is-veiled"); veil = null; over = null; };
     const show = (area) => {
       if (area === over) return;
       hide();
       over = area;
+      area.classList.add("is-veiled");
       const box = area.getBoundingClientRect();
       veil = document.createElement("div");
       veil.className = "scroll-veil";

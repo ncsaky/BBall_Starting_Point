@@ -489,6 +489,9 @@ function wireFreeAgencyRoom(root = els.content) {
   const checklists = root.matches?.("[data-offseason-checklist]") ? [root] : [...root.querySelectorAll("[data-offseason-checklist]")];
   checklists.forEach(wireOffseasonChecklist);
   const wires = root.matches?.("[data-free-agency-wire]") ? [root] : [...root.querySelectorAll("[data-free-agency-wire]")];
+  // The waivers under the wire: its button opens the waiver window; the list loads after the page draws.
+  wires.forEach((panel) => panel.querySelectorAll("[data-open-waivers]").forEach((button) => button.addEventListener("click", openWaiverRoom)));
+  if (wires.length && typeof loadFreeAgencyWaivers === "function") setTimeout(loadFreeAgencyWaivers, 0);
   wires.forEach((panel) => panel.querySelectorAll("[data-fa-wire-filter]").forEach((button) => button.addEventListener("click", () => {
     state.freeAgencyWireFilter = button.dataset.faWireFilter || "all";
     refreshFreeAgencyPanels({ wire: true, focus: `[data-fa-wire-filter="${state.freeAgencyWireFilter}"]` });
@@ -529,6 +532,13 @@ function wireFreeAgencyMarketPanel(panel) {
     const lowFirst = ["name", "position", "age"].includes(key);
     state.freeAgentMarketSort = { key, direction: current.key === key ? (current.direction === "desc" ? "asc" : "desc") : (lowFirst ? "asc" : "desc") };
     refresh(`[data-fa-market-sort="${key}"]`);
+  }));
+  // The "show for each player" tick boxes (app-free-agency.js): any number at once, for the whole market.
+  panel.querySelectorAll("[data-fa-view]").forEach((button) => button.addEventListener("click", () => {
+    const view = button.dataset.faView;
+    const shown = freeAgencyShownViews();
+    state.freeAgentViews = shown.includes(view) ? shown.filter((id) => id !== view) : [...shown, view];
+    refresh(`[data-fa-view="${view}"]`);
   }));
   panel.querySelector("[data-fa-compare-toggle]")?.addEventListener("click", () => {
     if (!state.freeAgentCompareMode) state.freeAgentCompareMode = true;

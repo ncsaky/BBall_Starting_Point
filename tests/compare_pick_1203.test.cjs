@@ -97,6 +97,6 @@ test('the window has a search box, a keyboard path and loads from the Player Fin
   assert.match(src, /if \(hitsOpen\(\)\) \{ closeHits\(\); return; \}/, 'Escape closes the list before the window');
   assert.match(src, /event\.key === "Enter"/);
   const index = read('index.html');
-  assert.match(index, /player-compare\.css\?v=compare-pick-1203/);
-  assert.match(index, /player-compare\.js\?v=compare-pick-1203/);
+  assert.match(index, /player-compare\.css\?v=[\w-]+/);
+  assert.match(index, /player-compare\.js\?v=[\w-]+/);
 });

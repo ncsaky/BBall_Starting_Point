@@ -317,3 +317,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line.depth-injury { display: flex; color: var(--gm-bad) !important; font-weight: var(--gm-weight-semibold); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth:not([data-depth-stacked]) .depth-row > .depth-injury { grid-column: 1 / -1; justify-content: flex-start; padding: 0 0 2px calc(34px + var(--gm-space-2)); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth:not([data-depth-stacked]) .depth-starter-tile > .depth-injury { justify-content: center; text-align: center; }
+
+/* While "Click to scroll" covers the chart (card-pages.js marks it is-veiled), the rows under the pointer keep their
+   resting look: only the veil answers the hover (UI notes Dec 10). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .is-veiled .depth-row:hover { background: transparent !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .is-veiled .depth-starter-tile:hover { background: var(--gm-glass-tile) !important; }

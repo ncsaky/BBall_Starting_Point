@@ -266,7 +266,7 @@ function finishLotteryReveal() {
 // that took him. Columns: [key, label, width, sort key].
 const DRAFT_BOARD_HEADINGS = [
   ["name", "Prospect", 196, "name"], ["from", "From", 128, "from"], ["now", "Today", 58, "now"],
-  ["potential", "Expected peak", 94, "potential"], ["ceiling", "Ceiling", 60, "ceiling"], ["floor", "Floor", 52, "floor"],
+  ["potential", "Expected peak", 94, "potential"], ["floor", "Floor", 52, "floor"], ["ceiling", "Ceiling", 60, "ceiling"],
   ["range", "League boards", 210, "consensus"], ["yours", "Your scouts", 90, "rank"], ["scouted", "Scouted", 100, "scouted"],
   ["status", "Status", 82, "status"],
 ];
@@ -413,8 +413,8 @@ function freeAgencyPhaseCommands(button) {
       : button("reSignOpenMarket", "resign-open", `Open Free Agency (${shortDate(dates.market_opens)})`);
   }
   if (completed) return button("faAdvanceStage", "fa-next", "Continue To Late Summer");
-  const ends = offseasonCalendar().market_wave_ends;
-  return button("faAdvanceDay", "fa-day", "Next Market Day") + button("faAdvanceEnd", "fa-end", ends ? `Sim To ${shortDate(ends)}` : "Sim All Market Days");
+  // UI notes Dec 10: the button says where it stops, not a bare date.
+  return button("faAdvanceDay", "fa-day", "Next Market Day") + button("faAdvanceEnd", "fa-end", "Sim To End Of Free Agency");
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
