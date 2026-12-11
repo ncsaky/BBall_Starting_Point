@@ -121,7 +121,9 @@ class AskTests(unittest.TestCase):
                                     self.LADDER, holds=True)
         self.assertEqual(talks.current_package(talk)["to_assets"][0]["id"], "first")
         self.assertTrue(talk["final"])
-        self.assertEqual(talk["thread"][-1]["text"], "We like where we are. That's our best offer.")
+        self.assertEqual(talk["thread"][-1]["text"],
+                         "We like where we are. That's our best offer. We've gone back and forth enough.")
+        self.assertEqual(talk["final_why"], "patience")
         self.assertEqual(standing.standing(save, AI, "2027-01-20"), 0.0)  # within its comfort: no cost
 
     def test_walking_away_after_asking_costs_a_little(self):
@@ -338,7 +340,8 @@ class MultiTalkTests(unittest.TestCase):
             self.assertEqual(talks.current_package(row["talk"])["id"], "m2")
             talks.act(league, save, row, "ask_more", {}, USER, "2027-01-20")  # it won't add another pick
             self.assertTrue(row["talk"]["final"])
-            self.assertEqual(row["talk"]["thread"][-1]["text"], "That's as far as we go.")
+            self.assertEqual(row["talk"]["thread"][-1]["text"],
+                             "That's as far as we go. We can't add any more and still make it work for us.")
             self.assertEqual(standing.standing(save, AI, "2027-01-20"), 0.0)
             talks.act(league, save, row, "ask_more", {}, USER, "2027-01-20")  # now that's pressing
             self.assertEqual(standing.gm_standing(save, AI, "2027-01-20"), standing.PRESS_GM)

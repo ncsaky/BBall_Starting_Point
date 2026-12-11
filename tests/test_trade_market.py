@@ -339,13 +339,23 @@ class UserSideTests(unittest.TestCase):
         self.assertEqual(market.resolve_bidding(lambda *a: None, lambda b: []), [])
         self.assertEqual(market.waiting[0]["status"], "user_leads")
 
-    def test_an_impatient_office_makes_final_offers_that_lapse(self):
+    def test_only_deadline_day_offers_arrive_final_and_final_offers_lapse(self):
+        """User 2026-12-10: an impatient office no longer makes every offer final on arrival (its first answer in the
+        talks is a normal offer); only trade deadline day does. Once an impatient office does make its final offer,
+        it wants an answer within a day (``final_terms``), and an unanswered one lapses."""
         save = self.save()
         offer = {"proposal": {"from_team_id": "b", "to_team_id": "u", "from_assets": [], "to_assets": []}}
         with patch("nba_gm_data.save.human_controlled_team_ids", return_value={"u"}):
-            terms = tm.user_offer_terms(save, offer, "2027-01-20")
-        self.assertEqual(terms["respond_by"], "2027-01-21")
+            self.assertIsNone(tm.user_offer_terms(save, offer, "2027-01-20"))  # patience 20, an ordinary day
+            self.assertIsNone(tm.user_offer_terms(save, offer, "2027-02-02"))  # deadline week: talks, one ask
+            deadline_day = tm.user_offer_terms(save, offer, "2027-02-05")
+        self.assertEqual((deadline_day["respond_by"], deadline_day["cause"]), ("2027-02-05", "deadline_day"))
+        terms = tm.final_terms("b", "B", 20.0, "2027-01-20")
+        self.assertEqual((terms["respond_by"], terms["cause"]), ("2027-01-21", "impatient"))
         self.assertIn("take it or leave it", terms["text"])
+        self.assertEqual(tm.final_terms("b", "B", 40.0, "2027-07-01")["respond_by"], "2027-07-03")
+        self.assertEqual(tm.final_terms("b", "B", 90.0, "2027-02-02")["respond_by"], "2027-02-04")  # deadline week
+        self.assertIsNone(tm.final_terms("b", "B", 60.0, "2027-07-01"))  # a patient office waits
         save["user_trade_offers"] = [{**offer, "offer_context": {"status": "pending_user_review", "final_offer": terms}}]
         self.assertEqual(tm.expire_final_offers(save, "2027-01-21"), 0)
         self.assertEqual(tm.expire_final_offers(save, "2027-01-22"), 1)
