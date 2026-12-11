@@ -4109,10 +4109,15 @@ def extension_room_payload(
         # greater of his salary and the average salary).
         cba_years = int(candidate.get("max_new_years") or 0) or 5
         safe_years = extension_safe_year_limit_for_app(player, start_season, min(5, cba_years))
-        from .contract_ai import extension_first_year_limit
+        from .contract_ai import extension_designated_share, extension_first_year_limit, signing_season_for_date
         current_contract = next((c for c in active.get("contracts", []) if c.get("player_id") == candidate_id), None)
+        # STAR-CONTRACTS: the designated maximums (the 30% rookie max, the 35% supermax) when he qualifies.
+        signing_season = signing_season_for_date(current)
+        designated, _rule = extension_designated_share(save, player, team["id"], start_season,
+                                                       str(candidate.get("extension_kind") or "veteran"), signing_season)
         first_year_limit = extension_first_year_limit(current_contract, player, start_season,
-                                                      str(candidate.get("extension_kind") or "veteran")) / 1_000_000
+                                                      str(candidate.get("extension_kind") or "veteran"),
+                                                      designated) / 1_000_000
         # CONTRACT-TERMS: the most the first season may pay for each salary path and length: every season must fit
         # under the hard cap (a rising deal's later seasons are larger), and the first season under the CBA limit.
         from .contract_ai import EXTENSION_MAX_RAISE
@@ -4146,10 +4151,15 @@ def extension_room_payload(
         # STAR-FA-PRICES: his price is the one AI teams pay (contract_ai.extension_price).
         from .contract_ai import extension_price
         priced = extension_price(extension_active, player, current_contract, start_season,
-                                 str(candidate.get("extension_kind") or "veteran"))
+                                 str(candidate.get("extension_kind") or "veteran"), save=save, team_id=team["id"],
+                                 signing_season=signing_season)
+        # STAR-CONTRACTS: a star's price is the first season of a deal with full raises (``reference`` rising), so the
+        # shapes are valued against that; a max deal is his max with raises.
         candidate = {**candidate, "extension_market_millions": priced["market_millions"],
                      "extension_price_millions": priced["price_millions"],
-                     "waits_for_free_agency": priced["waits_for_free_agency"]}
+                     "waits_for_free_agency": priced["waits_for_free_agency"],
+                     "extension_price_reference": priced["reference"], "extension_max_deal": priced["max_deal"],
+                     "extension_max_rule": priced["max_rule"]}
         candidate_terms = extension_offer_terms(candidate, candidate_id, room_seed)
         last_cap_year = max(current_year + 3, season_start_year_for_app(start_season) + max(1, safe_years) - 1)
         cap_table = [
@@ -4170,7 +4180,7 @@ def extension_room_payload(
                 "first_year_limit_millions": round(first_year_limit, 2),
                 "max_aav_by_path": max_aav_by_path,
                 # What each shape is worth to him against the flat, option-free extension his price was set on.
-                "terms_factors": factor_table(EXTENSION_MAX_RAISE, "flat"),
+                "terms_factors": factor_table(EXTENSION_MAX_RAISE, priced["reference"]),
                 "max_raise_pct": round(EXTENSION_MAX_RAISE * 100),
                 "contract_history_text": contract_history_text(current_contract),
                 "extension_deadline": player_deadline,

@@ -314,6 +314,24 @@ def role_words(player: dict[str, Any]) -> str:
     return f"a {round(_age(player))}-year-old {role}"
 
 
+def option_market(priced: dict[str, Any], player: dict[str, Any], season: str, market: float | None) -> float | None:
+    """The market price (dollars) a player weighs his option against: his opening ask, but never above his ordinary
+    price (contract_ai.ordinary_price_millions) for a star or starter (STAR-CONTRACTS).
+
+    The opt-out rule was fitted on the ordinary prices (CONTRACT-STRUCTURE-EVIDENCE, 26 of 59 declined against 47%
+    real). Judged on his max ask, Karl-Anthony Towns left a $61M option in a two-season run, his team could fit only
+    his ordinary price under its payroll plan, and he re-signed for $27M. On the ordinary price the worst a player who
+    opts out meets is 80% of his option (his team steps down no lower: save.ai_re_signing_allowed_at_fitting_price)."""
+    if not market:
+        return market
+    from .contract_ai import ordinary_price_millions
+    try:   # ``priced``: the league with its valuations (transactions.with_transaction_context)
+        ordinary = ordinary_price_millions(priced, player, season)
+    except (KeyError, ValueError, TypeError):
+        return market
+    return min(float(market), ordinary * 1_000_000) if ordinary else market
+
+
 def decide_player_option(save: dict[str, Any], player: dict[str, Any], row: dict[str, Any], market: float | None,
                          bird_level: str | None) -> tuple[str, str]:
     """(status, reason) for a player option or early termination: the player's own choice. The reason names what
@@ -405,13 +423,18 @@ def decide_veteran_options(canonical: dict[str, Any], save: dict[str, Any], next
     from .contract_ai import bird_rights
     expiring = season_label(_season_start(next_season) - 1)
     contracts = {c.get("player_id"): c for c in active.get("contracts", [])}
+    priced = None
     made = []
     for player, row, kind in todo:
         team_id = player.get("team_id")
         market = values.get(player["id"])
         if kind in {"player_option", "early_termination"}:
             bird = bird_rights(save, player, team_id, expiring, contracts.get(player["id"]))
-            status, reason = decide_player_option(save, player, row, market, bird.get("level"))
+            if priced is None:
+                from .transactions import with_transaction_context
+                priced = with_transaction_context(active)
+            status, reason = decide_player_option(save, player, row, option_market(priced, player, next_season, market),
+                                                  bird.get("level"))
             record = record_option(save, player, row, kind, team_id, status, "player", reason, market)
         elif team_id in users:
             record = record_option(save, player, row, kind, team_id, "pending", "user",

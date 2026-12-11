@@ -300,7 +300,7 @@
   }
   // The most you can pay a first season of that length (flat), from the server; null when it does not say.
   const isFA = (t) => t.kind === "free_agent" || t.kind === "re_signing";
-  const defaultPath = (t) => (isFA(t) ? "rising" : "flat");
+  const defaultPath = (t) => t.defaultPath || (isFA(t) ? "rising" : "flat");
   function maxFor(t, years, path) {
     const v = t.maxAavByPath?.[path || defaultPath(t)]?.[String(years)];
     return v != null && Number.isFinite(Number(v)) ? Number(v) : null;

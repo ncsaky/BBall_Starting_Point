@@ -385,6 +385,7 @@ def _cached_bird_rights(save: dict[str, Any], player: dict[str, Any], team_id: s
     clock = (save.get("bird_clocks") or {}).get(str(player.get("id"))) or {}
     key = (str(player.get("id")), team_id, expiring, str(override.get("signed_season") or ""),
            str(clock.get("since") or ""), str(player.get("draft_year") or player.get("age") or ""),
+           len(save.get("league_awards") or []),   # STAR-CONTRACTS: the designated max reads the awards
            tuple((r.get("season"), r.get("salary")) for r in (contract or {}).get("seasons") or []))
     hit = _BIRD_CACHE.get(key)
     if hit is None:
@@ -741,6 +742,8 @@ def quote(active: dict[str, Any], save: dict[str, Any], team_id: str, player: di
     service = years_of_service(player, season)
     previous = float((bird or {}).get("previous_salary") or 0.0) or player_previous_salary(active, save, player, season)
     maximum = true_max_salary(season, service, previous)
+    if (bird or {}).get("designated_max"):
+        maximum = max(maximum, float(bird["designated_max"]))   # STAR-CONTRACTS: a designated veteran (35% of the cap)
     minimum = float(minimum_salary(season, service))
     salary = float(salary)
     is_minimum = salary <= minimum + 100_000 and years <= EXCEPTION_MAX_YEARS["minimum"]
