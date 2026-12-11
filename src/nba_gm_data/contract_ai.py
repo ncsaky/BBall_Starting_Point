@@ -1975,12 +1975,13 @@ def standing_role_share(rank: int, minutes: float, age: float) -> float:
 
 
 def re_signing_role_price_millions(canonical: dict[str, Any], player: dict[str, Any], season: str, rank: int | None,
-                                   save: dict[str, Any] | None = None) -> float | None:
+                                   save: dict[str, Any] | None = None, *, minutes: float | None = None) -> float | None:
     """JUNE-RESIGN-PRICES: his June re-signing price (millions, first season) when he is outside the league's top 60
     (``max_contracts.STANDING_FLOOR_RANKS``), else None (the star rules price him). What real players of his standing,
     minutes and age signed for (``standing_role_share``), never more than his own open-market asking price
     (``open_market_price_millions``: a player doesn't take more from his team than he asks for) or his max. An
-    All-NBA-level player (the award test) keeps the star rules at any rank. The caller sets the minimum."""
+    All-NBA-level player (the award test) keeps the star rules at any rank. The caller sets the minimum.
+    ``minutes``: the minutes a game to price him at (default: his projected minutes, the June pass's measure)."""
     from .cap_rules import cap_lines_for_season, max_salary
     from .max_contracts import STANDING_FLOOR_RANKS, recent_award_star
     if rank is None or rank <= STANDING_FLOOR_RANKS[1]:
@@ -1989,10 +1990,64 @@ def re_signing_role_price_millions(canonical: dict[str, Any], player: dict[str, 
         return None
     from .transactions import display_minutes_projection
     age = maybe_float(player.get("age")) or 27.0
-    price = standing_role_share(rank, display_minutes_projection(player), age) * cap_lines_for_season(season)["salary_cap"]
+    minutes = display_minutes_projection(player) if minutes is None else float(minutes)
+    price = standing_role_share(rank, minutes, age) * cap_lines_for_season(season)["salary_cap"]
     price = min(price / 1_000_000, open_market_price_millions(canonical, player, season, save),
                 max_salary(season, years_of_service(player, season)) / 1_000_000)
     return round(price, 1)
+
+
+# JULY-RFA-PRICES (2026-12-11): the June price, for the two summer deals the June pass doesn't make.
+# - A July re-signing: his team bids for its own free agent after he reached the market (play.py, the free-agency
+#   bids and the market's last call). It bid his asking price like any other team, but only his team can go over the cap
+#   with his Bird rights, so it usually won: players ranked 61-450 re-signed in July for 1.2 to 2.5 times what real
+#   players of their rank, minutes and age got (Mouhamed Gueye, ranked 92nd, 16 minutes a game, $13.6M; Nic Claxton,
+#   342nd, $16.5M). Real own-team re-signings cost what new-team deals cost once rank and minutes are counted (the fit's
+#   own-team deals miss it by a median 1%), so his team now bids no more than the fit's price.
+# - A restricted free agent: his price (the qualifying offer's market figure, offseason_decisions) came from the 2026
+#   research file in every summer, or from the star tiers' ask (Tristen Newton, ranked 303rd, $18.5M).
+# Both are priced in the summer after the player has left his roster (or is about to), so his rank is among every valued
+# player and his minutes are last season's minutes a game, the fit's own measure (``last_season_minutes``): a free
+# agent's projected minutes are the role he had when he left the roster (0 for Moses Moody, injured at the end of a
+# 28.5-minute season).
+RE_SIGNING_MINUTES_MIN_GAMES = 10   # with fewer games last season, his projected minutes stand in
+SUMMER_STATS_PHASES = frozenset({"playoffs", "play_in", "re_signing", "draft", "free_agency", "offseason",
+                                 "training_camp"})   # the save's season totals are the season just played
+
+
+def last_season_minutes(save: dict[str, Any] | None, player: dict[str, Any]) -> float:
+    """JULY-RFA-PRICES: his minutes a game in the season just played (the save's season totals, in the summer), when he
+    played at least ``RE_SIGNING_MINUTES_MIN_GAMES`` games; else his projected minutes."""
+    from .transactions import display_minutes_projection
+    phase = str(((save or {}).get("state") or {}).get("phase") or "")
+    if phase and phase not in SUMMER_STATS_PHASES:
+        return display_minutes_projection(player)
+    totals = ((save or {}).get("player_season_stats") or {}).get(player.get("id")) or {}
+    games = int(totals.get("games") or 0)
+    if games >= RE_SIGNING_MINUTES_MIN_GAMES:
+        return round(float(totals.get("minutes") or 0.0) / games, 1)
+    return display_minutes_projection(player)
+
+
+def summer_role_price_millions(priced: dict[str, Any], save: dict[str, Any] | None, player: dict[str, Any],
+                               season: str) -> float | None:
+    """JULY-RFA-PRICES: the June price (``re_signing_role_price_millions``) of a free agent outside the league's top 60
+    for a deal starting ``season``, at his rank among every valued player (``on_court_rank``) and last season's minutes
+    a game (``last_season_minutes``), never under his minimum; None for the top 60, an All-NBA-level player, or without a
+    whole league's valuations. ``priced``: the league with its valuations (transactions.with_transaction_context)."""
+    from .cap_ledger import minimum_salary
+    rank = on_court_rank(priced, player.get("id"))
+    if rank is None:
+        return None
+    try:
+        price = re_signing_role_price_millions(priced, player, season, rank, save,
+                                               minutes=last_season_minutes(save, player))
+    except (KeyError, ValueError, TypeError):
+        return None
+    if price is None:
+        return None
+    floor = math.ceil(minimum_salary(season, years_of_service(player, season)) / 100_000) / 10
+    return max(price, floor)
 
 
 def extension_price(canonical: dict[str, Any], player: dict[str, Any], contract: dict[str, Any] | None,

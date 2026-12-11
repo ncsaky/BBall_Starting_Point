@@ -12377,9 +12377,12 @@ def annotate_star_asks(active: dict[str, Any], contracts: dict[str, dict[str, An
     - ``_bird``: his team's Bird rights (KEEP-STARS, contract_ai.bird_rights), when ``save`` is given.
     - ``_star_rank`` / ``_team_phase``: his league rank by on-court value and his team's window phase.
     - ``_value_rank`` (every expiring player) and ``_role_price_millions`` (those outside the top 60): his league rank
-      and his June price by standing, minutes and age (JUNE-RESIGN-PRICES, contract_ai.re_signing_role_price_millions)."""
+      and his June price by standing, minutes and age (JUNE-RESIGN-PRICES, contract_ai.re_signing_role_price_millions);
+      for a restricted free agent, his qualifying offer's market figure when that is the same price (JULY-RFA-PRICES,
+      offseason_decisions.standing_market_ask)."""
     from .contract_ai import (bird_rights, ordinary_price_millions, re_signing_role_price_millions,
                               star_market_ask_millions, years_of_service)
+    from .offseason_decisions import standing_market_ask
     from .transactions import with_transaction_context
     current = season_label_from_start(season_start_year(next_season) - 1)
     expiring_all = [p for p in active.get("players", []) if p.get("team_id")
@@ -12430,12 +12433,18 @@ def annotate_star_asks(active: dict[str, Any], contracts: dict[str, dict[str, An
             # price and his researched market price, if he agrees (restricted_player_agrees).
             player["_restricted"] = True
             player["_market_ask_millions"] = max(float(ask or 0.0), research.get(str(player["id"]), 0.0)) or None
+            standing = standing_market_ask(save, player["id"], next_season)
+            if standing:
+                # JULY-RFA-PRICES: outside the top 60, his qualifying offer's market figure is the June price for his
+                # standing, minutes and age (offseason_decisions.standing_market_values), and his team pays it (the
+                # agreement test, restricted_player_agrees, weighs the same figure).
+                player["_market_ask_millions"] = player["_role_price_millions"] = standing
         if ask or restricted:
             player["_years_of_service"] = service
             if save is not None:
                 player["_team_phase"] = team_phase(priced, save, str(player.get("team_id")))
     # JUNE-RESIGN-PRICES: outside the top 60 his team pays what real players of his standing, minutes and age got, in
-    # place of the minutes rule and his opening ask. A restricted free agent keeps his own rules.
+    # place of the minutes rule and his opening ask. A restricted free agent is priced above (his qualifying offer).
     for player in expiring_all:
         player["_value_rank"] = rank.get(player["id"], len(rank) + 1)
         if player.get("_restricted"):

@@ -796,11 +796,13 @@ def prepare_qualifying_offers(canonical: dict[str, Any], save: dict[str, Any], a
         return []
     if values is None:
         values = market_values(active, save, canonical, [p for p, _ in eligible])
+    standing = standing_market_values(active, save, [p for p, _ in eligible], next_season)
     deadline = offseason_dates(_season_start(next_season))["decisions_deadline"]
     for player, terms in eligible:
         team_id = player.get("team_id")
         record = {**terms, "team_id": team_id, "deadline": deadline, "date": _today(save),
-                  "market_millions": round(values.get(player["id"], 0.0) / 1e6, 2)}
+                  "market_millions": round(standing.get(player["id"], values.get(player["id"], 0.0)) / 1e6, 2),
+                  "market_basis": "standing" if player["id"] in standing else "market"}
         if team_id in users:
             record.update(status="pending", decided_by="user",
                           reason="Your decision: send the qualifying offer to keep the right to keep him, or let him "
@@ -818,6 +820,40 @@ def prepare_qualifying_offers(canonical: dict[str, Any], save: dict[str, Any], a
         store(save)["qualifying_offers"][_key(next_season, player["id"])] = record
         rows.append(record)
     return rows
+
+
+def standing_market_values(active: dict[str, Any], save: dict[str, Any], players: list[dict[str, Any]],
+                           next_season: str) -> dict[str, float]:
+    """JULY-RFA-PRICES: a restricted free agent's market figure (dollars, first season of a deal starting
+    ``next_season``) when he is outside the league's top 60: what real players of his standing, minutes and age signed
+    for (contract_ai.summer_role_price_millions, the June price). Before, the figure was the free-agency room's opening
+    ask: the 2026 research file's figure in every summer, or the star tiers' ask (Tristen Newton, ranked 303rd, $18.5M).
+    The top 60 and All-NBA-level players keep that ask (not in the result)."""
+    if not players:
+        return {}
+    from .contract_ai import summer_role_price_millions
+    from .transactions import with_transaction_context
+    priced = with_transaction_context(active)
+    by_id = {p.get("id"): p for p in priced.get("players", [])}
+    out = {}
+    for player in players:
+        price = summer_role_price_millions(priced, save, by_id.get(player["id"], player), next_season)
+        if price:
+            out[player["id"]] = price * 1_000_000
+    return out
+
+
+def standing_market_ask(save: dict[str, Any], player_id: str, season: str | None = None) -> float | None:
+    """JULY-RFA-PRICES: a restricted free agent's asking price (millions) when his qualifying offer's market figure is
+    the June price for his standing (``standing_market_values``), else None. The June pass pays it
+    (save.annotate_star_asks) and the free-agency room opens his ask there (play.seed_free_agency_ask), so his team's
+    offers, his own price and outside offer sheets all start from it. ``season``: the season his new deal starts
+    (default: the cap year today)."""
+    from .cap_ledger import cap_year
+    record = qo_record(save, season or cap_year(save), player_id)
+    if not record or record.get("status") != "tendered" or record.get("market_basis") != "standing":
+        return None
+    return float(record.get("market_millions") or 0.0) or None
 
 
 def restricted_rights_team(save: dict[str, Any], player_id: str, season: str | None = None) -> str | None:
