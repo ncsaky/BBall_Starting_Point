@@ -443,9 +443,8 @@
     const list = all.filter((entry) => inFilter(entry, homeStories.filter)).slice(0, Math.max(1, Math.ceil(all.length / 2)));
     // The kind of story is a drop-down beside the heading (user, 2026-12-10: the card fits the rotation's old place).
     const pick = `<select class="front-story-pick" data-front-filter-pick aria-label="Kind of storyline">${FAMILIES.map(([id, label]) => `<option value="${id}"${id === homeStories.filter ? " selected" : ""}>${label}</option>`).join("")}</select>`;
-    // The record book (record-book.js) is the league's past beside its present: a pop-up from the heading (user, 2026-12-10).
-    const book = globalThis.RecordBook ? `<button type="button" class="desk-button front-book" data-rb-open>Record book</button>` : "";
-    const head = `<h2><button type="button" data-front-go="storylines">Storylines</button>${book}${pick}</h2>`;
+    // The record book (record-book.js) is a sidebar tool now (user, 2026-12-11), so the heading no longer carries a button.
+    const head = `<h2><button type="button" data-front-go="storylines">Storylines</button>${pick}</h2>`;
     // The Awards tab is the award races: a line for each with its leader (home-desk.js).
     if (homeStories.filter === "award" && globalThis.HomeDesk?.awardLinesMarkup) return `<section class="front-block front-stories is-awards">${head}${globalThis.HomeDesk.awardLinesMarkup()}</section>`;
     if (!list.length) return `<section class="front-block front-stories">${head}

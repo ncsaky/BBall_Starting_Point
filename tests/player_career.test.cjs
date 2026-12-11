@@ -172,5 +172,5 @@ test('Storylines have no page: the heading and a storyline on Home open them in 
   assert.match(source, /const action = `data-front-story="\$\{esc\(entry\.key\)\}" data-story-news=/);
   assert.match(source, /board\.key = story\.dataset\.frontStory; call\("openStorylinesModal"\);/);
   assert.match(source, /else if \(go\?\.dataset\.frontGo === "storylines"\) call\("openStorylinesModal"\);/);
-  assert.match(source, /const head = `<h2><button type="button" data-front-go="storylines">Storylines<\/button>\$\{book\}\$\{pick\}<\/h2>`;/);
+  assert.match(source, /const head = `<h2><button type="button" data-front-go="storylines">Storylines<\/button>\$\{pick\}<\/h2>`;/);
 });

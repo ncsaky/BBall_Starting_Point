@@ -329,3 +329,9 @@ body.unified-terminal-ui .card-board-body .seasonal-clipboard-card :is(.unified-
 
 /* A payment that cannot be made: red words on the glass, not a near-white box. */
 html[data-glass="clear"] body.unified-terminal-ui #app .fa-offer-pay .fa-pay-blocked { background: transparent !important; border: 0 !important; color: var(--gm-bad) !important; padding: var(--gm-space-1) 0 !important; font-size: var(--gm-size-row) !important; font-weight: var(--gm-weight-regular) !important; }
+
+/* A line with a list in it (dead money: who, and until when) takes the whole row, so its names are never cut (user, 2026-12-11). */
+.fa-cap-sheet .fa-cap-lines { grid-auto-flow:dense; }
+.fa-cap-sheet .fa-cap-lines > div.is-wide { grid-column:1 / -1; border-right:0; }
+.fa-cap-sheet .fa-cap-lines > div.is-wide dd { white-space:normal; text-align:left; }
+.fa-cap-sheet .fa-cap-lines > div.is-wide dd small { display:block; }

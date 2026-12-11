@@ -284,6 +284,7 @@
       ['data-pages-tool="rest"', `<path d="M12.6 9.6A5.2 5.2 0 0 1 6.4 3.4a5.2 5.2 0 1 0 6.2 6.2Z"/>`, "Coach rest"],
       ['data-pages-tool="hurt"', `<path d="M8 1.8 14 13.4H2Z"/><path d="M8 6.4v3.2M8 11.4v.1"/>`, "Stop when hurt"],
       ['data-pages-tool="freeagents"', `<circle cx="6.2" cy="5.4" r="2.4"/><path d="M1.8 13.6c.4-2.6 2.2-4.2 4.4-4.2s4 1.6 4.4 4.2M11.6 5.2v4.4M9.4 7.4h4.4"/>`, "Free agents"],
+      ['data-pages-tool="recordbook"', `<path d="M3 2.4h8.2a1.8 1.8 0 0 1 1.8 1.8v9.4H4.8A1.8 1.8 0 0 1 3 11.8Z"/><path d="M3 11.8a1.8 1.8 0 0 1 1.8-1.8H13M6.2 5.2h4.2"/>`, "Record book"],
     ];
     // Coach rest and Stop when hurt show their choice at the right edge; a click opens the choice (openGameTool).
     const toolState = (id) => {
@@ -318,6 +319,7 @@
       try {
         if (id === "block" || id === "wants") globalThis.HomeDesk?.openTool?.(id);
         else if ((id === "rest" || id === "hurt") && typeof openGameTool === "function") openGameTool(id);
+        else if (id === "recordbook") globalThis.RecordBook?.open?.();
         else if (id === "freeagents" && typeof openFreeAgentsTool === "function") Promise.resolve(openFreeAgentsTool()).catch(fail);
       } catch (error) { fail(error); }
     };

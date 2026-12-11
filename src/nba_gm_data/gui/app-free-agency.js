@@ -963,7 +963,7 @@ function freeAgencyCapSheetMarkup(room = state.data.freeagency || {}) {
   const ledger = room.cap_ledger || {};
   const now = ledger.current;
   if (!now) return "";
-  const line = (label, value, title = "") => `<div${title ? ` title="${escapeAttr(title)}"` : ""}><dt>${escapeHtml(label)}</dt><dd>${value}</dd></div>`;
+  const line = (label, value, title = "", wide = false) => `<div${wide ? ' class="is-wide"' : ""}${title ? ` title="${escapeAttr(title)}"` : ""}><dt>${escapeHtml(label)}</dt><dd>${value}</dd></div>`;
   const order = ["non_taxpayer_mle", "taxpayer_mle", "room_mle", "bi_annual"];
   const exceptions = Object.entries(now.exceptions || {}).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b)).map(([key, row]) => `<tr class="${row.available ? "" : "is-off"}">
       <th scope="row" title="${escapeAttr(globalThis.ExceptionHelp?.title(key) || "")}">${escapeHtml(row.short)}</th><td>${money(row.amount_millions)}</td><td><strong>${money(row.balance_millions)}</strong></td><td>${escapeHtml(row.max_years)} yr</td>
@@ -976,7 +976,7 @@ function freeAgencyCapSheetMarkup(room = state.data.freeagency || {}) {
   return `<section class="approved-card-panel fa-cap-sheet" data-fa-cap-sheet aria-label="Your cap sheet ${escapeAttr(shortSeasonLabel(ledger.season))}">
     <dl class="fa-cap-lines">
       ${line("Signed salaries", money(now.signed_millions))}
-      ${line("Dead money", `${money(now.dead_millions)}${(now.dead_items || []).map((item) => ` <small>${escapeHtml(item.name)}: ${escapeHtml(String(item.kind).toLowerCase())} to ${escapeHtml(shortSeasonLabel(item.last_season))}</small>`).join("")}`, (now.dead_items || []).map((item) => `${item.name}: ${money(item.amount_millions)}, ${String(item.kind).toLowerCase()}, through ${shortSeasonLabel(item.last_season)}`).join("; "))}
+      ${line("Dead money", `${money(now.dead_millions)}${(now.dead_items || []).map((item) => ` <small>${escapeHtml(item.name)}: ${escapeHtml(String(item.kind).toLowerCase())} to ${escapeHtml(shortSeasonLabel(item.last_season))}</small>`).join("")}`, (now.dead_items || []).map((item) => `${item.name}: ${money(item.amount_millions)}, ${String(item.kind).toLowerCase()}, through ${shortSeasonLabel(item.last_season)}`).join("; "), (now.dead_items || []).length > 0)}
       ${line("Cap holds", money(now.holds_millions), ledger.words?.hold || "")}
       ${line("Empty-spot charges", `${money(now.roster_charge_millions)}${now.empty_roster_spots ? ` <small>${escapeHtml(now.empty_roster_spots)} spot${now.empty_roster_spots === 1 ? "" : "s"}</small>` : ""}`)}
       ${line("Cap payroll", `<strong>${money(now.cap_payroll_millions)}</strong> <small>cap ${money(now.salary_cap_millions)}</small>`)}
