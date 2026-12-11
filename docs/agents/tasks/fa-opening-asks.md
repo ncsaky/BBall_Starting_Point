@@ -23,6 +23,10 @@ Owner: Claude (side session, worktree `strange-wilbur-6064ba`, branch `claude/st
   - Stars are unchanged.
   - **Side effect:** open-market deals for these players bunch at two years (80%, against 35% of real deals). The cause
     is a separate rule that sets deal length in fixed dollars. It is a follow-up, not changed here.
+- **The two asks the UI session flagged** (section 5):
+  - **Kalkbrenner:** his ask is $16.0M in the user's save, not $3M. That is too high, and this change opens him at $12.9M
+    (real price $11.7M).
+  - **Randle:** the max comes from the star rules (All-NBA First Team last season), which this task leaves alone.
 
 ## 1. What was wrong
 
@@ -212,6 +216,44 @@ allowed: 3 / 4 / 3 before, 3 / 5 / 4 after.
 - **Option and qualifying-offer decisions** still weigh the old ask (`offseason_decisions.market_values`): a player
   ranked 61-450 compares his option with a market figure about twice the real price. The opt-out rule was fitted on
   those figures (26 of 59 declined against 47% real), so moving it to real prices needs a refit of that rule.
+
+## 5. Two asks from the user's save (checked after the report, at the coordinator's request)
+The UI session flagged two asks while playtesting. I checked both on read-only copies of the user's Washington save:
+the live save (June 30, 2028, market day 1) and the UI session's copies from June 17 and June 27. No cloud runs.
+
+**Ryan Kalkbrenner (shown as 80.9 overall, "asks about $3M").** His ask is too high, not too low.
+- **What he is:** 26 years old, ranked 68th in the league by on-court value. Last season he played 21.8 minutes a game
+  over 42 games.
+- **Free agency:** the Lakers didn't give him a qualifying offer ($3.4M), so he is an unrestricted free agent.
+- **His ask:** $16.0M in every copy. That is what the free-agency room and the Home free-agent card both show. It comes
+  from the contract model's ask ($15.9M), about 1.4 times the real price for his rank, minutes and age ($11.7M).
+- **Paths:** he is not on a minimum or rookie-scale path, and the 2026 research file has no figure for him.
+- **With this change** he opens at $12.9M, 1.1 times the real price. So the change fixes his ask.
+- **The $3M figure:** I found no page showing a $3M ask. Three nearby numbers are not his ask:
+  - his current salary ($2.5M; the contract-talks screen shows it as his salary now);
+  - the qualifying offer the Lakers declined ($3.4M);
+  - the lowest his ask may fall to in the market ($2.9M). His ask drops 10% a day without offers, so over the
+    five-day market it falls only to about $10M.
+
+  If the UI session saw $3M, it should name the page and the date.
+
+**Julius Randle (shown as 81.2 overall, "asks for the max").** He is on the star path, which is outside this task.
+- **What he is:** ranked 59th, so inside the top 60.
+- **Why he is a star:** in this league he made All-NBA Second Team in 2026 and First Team in 2027. That passes the
+  All-NBA test (`max_contracts.recent_award_star`).
+- **Where his price comes from:** the star price, `contract_ai.star_market_ask_millions`, which gives the max. June
+  re-signing reaches it through `save.annotate_star_asks`, and the July market through `play.with_star_market_ask`.
+  The 2026 research file has no figure for him.
+- **What happened:** he signed with Boston for $65.7M a year, rising to $76.2M by 2030-31. That is 35% of the 2028-29
+  cap, the normal max for a player with 10 or more years in the league.
+- **This change** leaves him alone by design: the brief kept the top 60, All-NBA-level players and the max rules as they
+  were. Whether a 32-year-old All-NBA First Team player should still get the full max is a question for the star rules
+  (`max_contracts.py`, `contract_ai.star_market_ask_millions`). I did not change them.
+
+**Ratings shown against ratings priced.** Prices don't read the overall shown in the game (80.9 and 81.2). They read
+the on-court rank (68th and 59th) and last season's minutes.
+
+Measuring scripts (not committed): `output/fa-asks/scripts/trace_two.py`, `room_two.py`, `home_fa_card.py`.
 
 ## Boundaries
 Files:
