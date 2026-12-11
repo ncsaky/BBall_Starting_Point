@@ -9,15 +9,16 @@ merged; the coordinator reviews and merges with the user's go-ahead.
 ## TL;DR
 - **Cause:** before bidding, an AI team checked whether a signing was worth cutting someone, but it weighed a small
   upgrade against tens of millions as if they were the same size. Then the camp cutdown cut whoever rated lowest,
-  often a well-paid veteran. Memphis signed a minimum player and cut Jerami Grant, still owed $36.4M.
+  often a well-paid veteran: in one run Memphis cut Jerami Grant at camp with $36.4M still owed.
 - **Fix (AI teams only):** no AI cut over the roster limit may cost more than 3% of the cap (real camps 2023-2026: five
   guaranteed contracts cut, the largest 2.9%). Cheap end-of-bench players go first. First-round picks in their first
   two seasons are kept. The same rule now covers summer signings, the camp cutdown, the roster-limit pass and
   in-season signings.
-- **Result over three simulated seasons:** money still owed to cut players fell from $210M a year to $57-119M, and the
-  largest single cut fell from $48.8M to $5.4M. Dead money at the season opening fell from 3-4% of the cap per team to
-  1.5-1.8%. Median payroll, trades and buyouts didn't change. Teams still cut 16-23 small guaranteed deals at camp
-  (real teams: 0-3), mostly because the game makes fringe and second-round deals fully guaranteed (follow-up).
+- **Result over three simulated seasons:** money still owed to cut players fell from about $210M a season to $75M and
+  $119M, and the largest single cut fell from $48.8M to $5.4M. Dead money at the season opening fell from 3-4% of the
+  cap per team to 1.5-1.8%. Median payroll, trades and buyouts didn't change. Teams still cut 16-23 small guaranteed
+  deals at camp (real teams: 0-3), mostly because the game makes fringe and second-round deals fully guaranteed
+  (follow-up).
 
 ## What was wrong
 Two pieces worked against each other.
@@ -78,6 +79,13 @@ Files: `contract_protection.py`, `camp.py` (cutdown order), `save.py` (league ro
 `test_roster_space.py`, `test_released_fa_opportunity.py`. Commits on `claude/over-signing-cuts`: `e883acde` (summer
 signings, camp cutdown, roster pass), `c22cb538` (young first-round picks kept), `d907ddfc` (in-season signings).
 
+**Also fixed (found along the way):** the dead-money lists on the payroll screens labelled every waiver "Waived and
+stretched", because the label looked for the word "stretch" in the status every plain waiver gets ("no claim, buyout,
+set-off or stretch applied"). It now checks the two stretch statuses by name (`contract_protection.waived_items`;
+commit after the report). In a save from the final run's last season, 224 plain waivers now read "Waived", the 5
+buyouts "Bought out", and the one real stretch "Waived and stretched"; before, all but the buyouts read stretched.
+Test: `tests/test_waived_items.py`.
+
 This changes AI roster decisions on purpose, so seeded runs give different results from the first offseason on. No
 random-number streams changed. Player ratings are untouched.
 
@@ -90,7 +98,7 @@ on the Azure pool. Money is what was still owed when a player was cut; payroll a
 | Guaranteed contracts cut at the 2027 camp | 14, $171M owed; largest Gary Trent Jr. $48.8M, Jerami Grant $36.4M | 16, $57M; largest $5.0M |
 | Guaranteed contracts cut at the 2028 camp | 26, $192M; largest Tristen Newton $42.8M, Bradley Beal $38.8M | 23, $78M; largest $5.2M |
 | Cuts with money owed during the season (2026-27 / 2027-28 / 2028-29) | 14 for $43M / 7 for $39M / 11 for $19M; largest Patrick Williams $25.3M | 9 for $14M / 9 for $18M / 16 for $42M; largest $5.4M |
-| Cuts above 3% of the cap, all three seasons | 22 | 0 |
+| Cuts above 3% of the cap, all three seasons | 20 | 0 |
 | Dead money at the 2027-28 / 2028-29 opening (all AI teams) | $162M (3.2% of the cap per team) / $216M (4.0%) | $77M (1.5%) / $97M (1.8%) |
 | Dead money at the end of 2027-28 / 2028-29 | $232M (4.6%) / $308M (5.7%) | $150M (2.9%) / $214M (3.9%) |
 | Median AI payroll: start of 2027-28 / start of 2028-29 / end of 2028-29 | 122.0% / 121.8% / 121.2% | 123.4% / 121.2% / 121.3% |
@@ -108,9 +116,9 @@ What the numbers say:
 - **The defect is gone.** No AI team cut anyone owed more than 3% of the cap, at camp or in season. Money owed to cut
   players fell by about two thirds at camp. Dead money at the openings roughly halved.
 - **Payrolls and trades didn't move** beyond run-to-run variation. The median payroll is within 1.4 points at every
-  date. The mean is 1-2 points higher in the final season, which comes from different players reaching free agency in
-  this run (Ivica Zubac, $39.4M a year, and Deni Avdija, $37.1M, signed in 2028). AI teams still trade (slightly more),
-  and buyouts are unchanged.
+  date. The mean is 1.3-2.4 points higher, partly because different players reached free agency in this run (Ivica
+  Zubac, $39.4M a year, and Deni Avdija, $37.1M, signed in 2028). Teams over the tax went 16/15/14 before and 18/11/14
+  after, so no steady direction. AI teams still trade (slightly more), and buyouts are unchanged.
 - **Teams still sign past 15 in summer** (5-12 teams each camp, as before), but they now cut a cheap end-of-bench player
   at camp: mostly one-year veterans owed $3-5M and second-round rookies.
 - **Fewer summer signings in the last offseason** (37 against 55). Teams with no cheap bench player no longer bid when the
@@ -143,9 +151,6 @@ Checks:
 - **Trades that leave a team over 15.** A three-for-one trade pushes a team over the limit and the roster pass then
   cuts someone. With this fix that's a cheap bench player when there is one, but trades still don't count roster
   places: 12 such cuts in the final run's last season, each owed $5.4M or less.
-- **Every waiver is labelled "Waived and stretched"** in the dead-money lists on the payroll screens
-  (`contract_protection.waived_items`), because the label checks for the word "stretch" inside the status name every
-  waiver gets ("no claim, buyout, set-off or stretch applied"). The screen says something the engine didn't do.
 - **No AI stretches in any run** (before or after): the AI only stretches old debt to fund a summer bid. Real teams
   stretch a big contract a time or two a year.
 
