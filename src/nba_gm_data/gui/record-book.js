@@ -25,7 +25,7 @@
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const call = (name, ...args) => { try { return typeof globalThis[name] === "function" ? globalThis[name](...args) : undefined; } catch { return undefined; } };
   const logo = (abbrev) => { const src = abbrev ? call("teamLogoSrc", abbrev) : ""; return src ? `<img class="rb-logo" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : ""; };
-  const team = (ref) => (ref?.abbrev ? `<span class="rb-team">${logo(ref.abbrev)}<span>${esc(ref.abbrev)}</span></span>` : "—");
+  const team = (ref) => (ref?.abbrev ? `<span class="rb-team"${call("teamPageAttr", ref.abbrev) || ""}>${logo(ref.abbrev)}<span>${esc(ref.abbrev)}</span></span>` : "—");
   const pct = (value) => (Number.isFinite(Number(value)) ? Number(value).toFixed(3).replace(/^0/, "") : "—");
   const record = (row) => (row ? `${row.wins}–${row.losses}` : "—");
   const number = (value) => (value === null || value === undefined || value === "" ? "—" : esc(value));
@@ -198,7 +198,7 @@
     const strip = `<div class="rb-teams" role="group" aria-label="Franchise">${(book.franchises || []).map((row) => `<button type="button" class="${row.team.id === mine() ? "is-mine" : ""}" data-rb-franchise="${esc(row.team.id)}" aria-pressed="${row === chosen}" title="${esc(row.team.name)}">${logo(row.team.abbrev)}${row.titles ? `<i>${row.titles}</i>` : ""}</button>`).join("")}</div>`;
     const best = chosen.best ? `${record(chosen.best)}<small>${esc(chosen.best.season)}</small>` : "—";
     const worst = chosen.worst ? `${record(chosen.worst)}<small>${esc(chosen.worst.season)}</small>` : "—";
-    const head = `<header class="rb-head">${logo(chosen.team.abbrev)}<h3>${esc(chosen.team.name)}</h3>
+    const head = `<header class="rb-head"><span class="rb-head-logo"${call("teamPageAttr", chosen.team.abbrev) || ""}>${logo(chosen.team.abbrev)}</span><h3>${esc(chosen.team.name)}</h3>
       ${facts([["Titles", chosen.titles], ["Finals", chosen.finals], ["Playoffs", chosen.playoffs], ["Seasons", chosen.seasons.length], ["Best", best], ["Worst", worst]])}</header>`;
     const leaders = ui.leaders === "career" ? chosen.career_leaders : chosen.season_leaders;
     return `${strip}${head}

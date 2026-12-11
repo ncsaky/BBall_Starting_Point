@@ -196,7 +196,7 @@ function showFreeAgencySignedModal(watch, room) {
     const logo = teamLogoSrc(team);
     const years = Number(move.years || 0);
     return `<tr class="${ours ? "is-ours" : ""}"><th scope="row"><span class="fa-signed-player">${playerHeadshotMarkup(player, "roster-player-headshot") || ""}<button type="button" class="trade-player-link" data-dashboard-player-card="${escapeAttr(move.player_id)}">${escapeHtml(move.player_name || player.name || "")}</button></span></th>
-      <td><span class="fa-signed-team">${logo ? `<img src="${escapeAttr(logo)}" alt="" />` : ""}${escapeHtml(ours ? `${team} (you)` : team)}</span></td>
+      <td><span class="fa-signed-team"${globalThis.teamPageAttr?.(team) ?? ""}>${logo ? `<img src="${escapeAttr(logo)}" alt="" />` : ""}${escapeHtml(ours ? `${team} (you)` : team)}</span></td>
       <td>${move.aav_millions ? `${escapeHtml(money(move.aav_millions))}${years ? ` × ${years}` : ""}` : "—"}</td>
       <td>${escapeHtml(shortDate(move.date) || move.date || "")}</td></tr>`;
   }).join("");
@@ -273,7 +273,7 @@ function freeAgencyBidsCell(player, exclusive = false) {
   }
   if (!offer || !count) return `<span class="fa-muted">${exclusive ? "Exclusive" : "—"}</span>`;
   const logo = teamLogoSrc(offer.team_abbrev);
-  return `<span class="fa-bids" title="${escapeAttr(`${count} live bid${count === 1 ? "" : "s"}; best: ${offer.team_abbrev}`)}"><b>${escapeHtml(count)}</b>${logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(offer.team_abbrev || "")}" />` : ""}<span>${escapeHtml(offer.team_abbrev || "")}</span></span>`;
+  return `<span class="fa-bids" title="${escapeAttr(`${count} live bid${count === 1 ? "" : "s"}; best: ${offer.team_abbrev}`)}"><b>${escapeHtml(count)}</b>${logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(offer.team_abbrev || "")}"${globalThis.teamPageAttr?.(offer.team_abbrev) ?? ""} />` : ""}<span>${escapeHtml(offer.team_abbrev || "")}</span></span>`;
 }
 
 // The market's "show for each player" tick boxes (UI notes Dec 10: "somewhere in here we should have the checkboxes

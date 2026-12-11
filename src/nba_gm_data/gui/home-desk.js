@@ -166,7 +166,7 @@
     return `<section class="desk desk-tool desk-assets is-others" data-desk-assets>
       <header class="desk-tool-head">${blockViewTabs("others")}
         <span class="desk-team-step"><button type="button" data-desk-team-step="-1" aria-label="Previous team">‹</button><select data-desk-team-pick aria-label="Team">${options}</select><button type="button" data-desk-team-step="1" aria-label="Next team">›</button></span>
-        <span class="desk-count"><b>${rows.length}</b> on ${team ? esc(team) + "'s" : "the league's"} block</span></header>
+        <span class="desk-count"><b>${rows.length}</b> on ${team ? `<span class="team-link"${typeof teamPageAttr === "function" ? teamPageAttr(team) : ""}>${esc(team)}</span>'s` : "the league's"} block</span></header>
       <div class="desk-table is-players">
         <div class="desk-cols" role="row"><span></span><span class="is-left">Player</span><span>Pos</span><span>Age</span><span>OVR</span><span>Value</span><span>Trade</span></div>
         <div class="desk-rows">${body || `<p class="front-none">${team ? esc(team) + " has nobody on the block." : "Nobody is on the block around the league."}</p>`}</div>

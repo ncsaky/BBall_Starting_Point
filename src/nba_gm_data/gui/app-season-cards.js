@@ -596,7 +596,7 @@ function seasonStandingsCard(viewedTeam, expanded = false) {
       const gamesBack = ((Number(leader.wins || 0) - Number(row.wins || 0)) + (Number(row.losses || 0) - Number(leader.losses || 0))) / 2;
       const gamesBackLabel = gamesBack <= 0 ? "—" : Number.isInteger(gamesBack) ? String(gamesBack) : gamesBack.toFixed(1).replace(/^0/, "");
       return `<button type="button" class="season-standing-row${team === viewedTeam ? " active" : ""}${index === 5 ? " playoff-line" : ""}${index === 9 ? " play-in-line" : ""}" data-dashboard-team-jump="${escapeAttr(team)}" data-house-row data-house-order="${index}"${index % 2 ? " data-house-alt" : ""}>
-        <span>${index + 1}</span><span class="season-standing-team-cell" data-standing-team-id="${escapeAttr(row.team?.id || row.team_id || "")}">${logo ? `<img src="${escapeAttr(logo)}" alt="" />` : ""}<span class="season-standing-team-name">${escapeHtml(team)}</span><i class="season-row-motion" aria-hidden="true" hidden></i></span><span>${Number(row.wins || 0)}-${Number(row.losses || 0)}</span><span>${escapeHtml(winPct(row.win_pct))}</span><span>${escapeHtml(gamesBackLabel)}</span>
+        <span>${index + 1}</span><span class="season-standing-team-cell" data-standing-team-id="${escapeAttr(row.team?.id || row.team_id || "")}">${logo ? `<img src="${escapeAttr(logo)}" alt=""${globalThis.teamPageAttr?.(team) ?? ""} />` : ""}<span class="season-standing-team-name">${escapeHtml(team)}</span><i class="season-row-motion" aria-hidden="true" hidden></i></span><span>${Number(row.wins || 0)}-${Number(row.losses || 0)}</span><span>${escapeHtml(winPct(row.win_pct))}</span><span>${escapeHtml(gamesBackLabel)}</span>
       </button>`;
     }).join("");
     // Sorting reorders rows only: # stays each team's real seed, and the playoff / play-in lines show in seed order.
@@ -650,7 +650,7 @@ function seasonWeekCard(dash, viewedTeam) {
     const score = game ? seasonGameScore(game, viewedTeam) : "";
     return `<div class="season-week-day${iso === currentText ? " today" : ""}${iso === tradeDeadlineDate() ? " trade-deadline-day" : ""}">
       <span>${date.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })} ${date.getUTCDate()}</span>
-      ${game?.__completed && (game.game_id || game.id) ? `<button type="button" class="season-week-node" data-box-score="${escapeAttr(game.game_id || game.id)}" aria-label="Box score: ${escapeAttr(opponent)} ${escapeAttr(iso)}"><img src="${escapeAttr(logo)}" alt="${escapeAttr(opponent)}" /></button>` : `<div class="season-week-node">${logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(opponent)}" />` : "<i></i>"}</div>`}
+      ${game?.__completed && (game.game_id || game.id) ? `<button type="button" class="season-week-node" data-box-score="${escapeAttr(game.game_id || game.id)}" aria-label="Box score: ${escapeAttr(opponent)} ${escapeAttr(iso)}"><img src="${escapeAttr(logo)}" alt="${escapeAttr(opponent)}" /></button>` : `<div class="season-week-node">${logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(opponent)}"${globalThis.teamPageAttr?.(opponent) ?? ""} />` : "<i></i>"}</div>`}
       ${score ? `<em>${escapeHtml(score)}</em>` : `<em aria-hidden="true"></em>`}
       ${iso === tradeDeadlineDate() ? `<small class="trade-deadline-day-label">Trade deadline${iso === currentText ? " · Today" : ""}</small>` : iso === currentText ? `<small>Today</small>` : `<small aria-hidden="true"></small>`}
     </div>`;
@@ -1053,7 +1053,7 @@ function seasonPreviousGamesCard(dash, viewedTeam) {
         const gameId = game.game_id || game.id;
         const result = String(game.result || resultForTeam(game, viewedTeam) || "").toUpperCase();
         return `<button type="button" class="season-previous-game" ${gameId ? `data-box-score="${escapeAttr(gameId)}"` : "disabled"}>
-          <span>${logo ? `<img src="${escapeAttr(logo)}" alt="" />` : ""}${escapeHtml(opponent || "—")}</span>
+          <span>${logo ? `<img src="${escapeAttr(logo)}" alt=""${globalThis.teamPageAttr?.(opponent) ?? ""} />` : ""}<span${globalThis.teamPageAttr?.(opponent) ?? ""}>${escapeHtml(opponent || "—")}</span></span>
           <strong class="${result === "W" ? "positive" : result === "L" ? "negative" : ""}">${escapeHtml(score || "—")}</strong>
           <time>${escapeHtml(formatDashboardShortDate(game.date))}</time>
         </button>`;
@@ -2298,7 +2298,7 @@ function leagueScoreTickerItems() {
   const day = played.map((game) => game.date).sort().at(-1);
   const games = played.filter((game) => game.date === day);
   if (!games.length) return "";
-  const side = (team, points, won) => `<span class="wire-score-side${won ? " is-winner" : ""}${team === mine ? " is-mine" : ""}">${teamLogoSrc(team) ? `<img src="${escapeAttr(teamLogoSrc(team))}" alt="" />` : ""}<em>${escapeHtml(team)}</em><b>${Number(points)}</b></span>`;
+  const side = (team, points, won) => `<span class="wire-score-side${won ? " is-winner" : ""}${team === mine ? " is-mine" : ""}">${teamLogoSrc(team) ? `<img src="${escapeAttr(teamLogoSrc(team))}" alt=""${globalThis.teamPageAttr?.(team) ?? ""} />` : ""}<em${globalThis.teamPageAttr?.(team) ?? ""}>${escapeHtml(team)}</em><b>${Number(points)}</b></span>`;
   const label = `<span class="season-wire-item wire-score-day"><strong>${escapeHtml(formatDashboardShortDate(day) || day)}</strong></span>`;
   return label + games.map((game) => `<button type="button" class="season-wire-item wire-score" ${game.game_id ? `data-wire-box="${escapeAttr(game.game_id)}"` : "disabled"} aria-label="${escapeAttr(`${game.away_team} ${game.away_score}, ${game.home_team} ${game.home_score}${Number(game.overtime_periods) ? " (OT)" : ""}: open box score`)}">${side(game.away_team, game.away_score, Number(game.away_score) > Number(game.home_score))}${side(game.home_team, game.home_score, Number(game.home_score) > Number(game.away_score))}${Number(game.overtime_periods) ? "<small>OT</small>" : ""}</button>`).join("");
 }
@@ -2312,8 +2312,8 @@ function seasonLeagueWire(expanded = false) {
       const media = groups.some(group => group.subjects?.length) ? groups.map(group => {
         const subjects = group.subjects || [];
         const columns = subjects.length > 1 ? 2 : 1;
-        return `<section class="wire-asset-group" style="--asset-columns:${columns};--asset-rows:${Math.max(1, Math.ceil(subjects.length / columns))}">${groups.length > 1 ? `<div class="wire-asset-team"><strong>${escapeHtml(group.team)}</strong><span>receives</span></div>` : ""}${teamLogoSrc(group.team) ? `<img class="wire-group-logo" src="${escapeAttr(teamLogoSrc(group.team))}" alt="${escapeAttr(group.team)}">` : ""}<div class="wire-subjects">${subjects.map(leagueActivitySubject).join("")}</div></section>`;
-      }).join("") : normalized.teams.map(team => `<img class="wire-fallback-logo" src="${escapeAttr(teamLogoSrc(team))}" alt="${escapeAttr(team)}">`).join("");
+        return `<section class="wire-asset-group" style="--asset-columns:${columns};--asset-rows:${Math.max(1, Math.ceil(subjects.length / columns))}">${groups.length > 1 ? `<div class="wire-asset-team"><strong${globalThis.teamPageAttr?.(group.team) ?? ""}>${escapeHtml(group.team)}</strong><span>receives</span></div>` : ""}${teamLogoSrc(group.team) ? `<img class="wire-group-logo" src="${escapeAttr(teamLogoSrc(group.team))}" alt="${escapeAttr(group.team)}"${globalThis.teamPageAttr?.(group.team) ?? ""}>` : ""}<div class="wire-subjects">${subjects.map(leagueActivitySubject).join("")}</div></section>`;
+      }).join("") : normalized.teams.map(team => `<img class="wire-fallback-logo" src="${escapeAttr(teamLogoSrc(team))}" alt="${escapeAttr(team)}"${globalThis.teamPageAttr?.(team) ?? ""}>`).join("");
       return `<article class="season-wire-post" data-league-event-id="${escapeAttr(event.id || "")}"><header class="wire-post-author"><span class="wire-reporter-avatar">LI</span><div><strong>League Insider</strong><span>@leagueinsider · <time datetime="${escapeAttr(normalized.date)}">${escapeHtml(formatDashboardShortDate(normalized.date) || normalized.date)}</time></span></div></header><div class="wire-post-type">${escapeHtml(rowLabel(normalized.kind))}</div><div class="wire-post-media ${groups.length > 1 ? "is-trade" : ""}">${media}</div><h3 class="wire-post-headline">${escapeHtml(event.activity_headline || normalized.text)}</h3>${leagueActivityComment(event)}</article>`;
     }).join("");
     return `<footer class="season-league-wire season-league-wire-expanded" aria-label="League activity"><div class="season-wire-activity-list">${items || `<div class="season-wire-activity-empty">No league activity to show.</div>`}</div></footer>`;
@@ -2326,7 +2326,7 @@ function seasonLeagueWire(expanded = false) {
     const normalized = normalizeLeagueEvent(event);
     const marks = normalized.teams.map((team) => {
       const logo = teamLogoSrc(team);
-      return logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(team)}" />` : "";
+      return logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(team)}"${globalThis.teamPageAttr?.(team) ?? ""} />` : "";
     }).join("");
     return `<span class="season-wire-item">${marks}<em>${escapeHtml(wireTickerDate(normalized.date, state.home?.save?.current_date))}</em><strong>${escapeHtml(normalized.text)}</strong></span>`;
   }).join("");

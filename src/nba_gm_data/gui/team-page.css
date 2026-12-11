@@ -1,6 +1,6 @@
 /* Another team's page (team-page.js): a pop-up from Today's standings that fits one screen and never scrolls. It reuses
    Home's pieces, whose styles hang on "#app .pages-stage.is-full", so the card carries those classes. */
-#app .team-page { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 12px; background: rgba(6, 12, 20, .55); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+#app .team-page { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 12px; background: rgba(6, 12, 20, .55); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card.pages-stage {
   display: grid; width: min(1640px, 100%); height: min(900px, 100%); max-width: 100%; overflow: hidden; box-sizing: border-box; padding: var(--gm-space-4);
   grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--gm-space-3);
@@ -74,3 +74,14 @@ html[data-layout="pages"] body.unified-terminal-ui #app .team-page .front-standi
 html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job.front-block { flex-direction: row; flex: 0 0 auto; align-items: center; flex-wrap: wrap; justify-content: flex-start; }
 html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-note { flex: 1 1 260px; text-align: left; }
 #app .team-page[hidden] { display: none; }
+
+/* A team's logo or name that opens its team page (data-team-page, from teamPageAttr). Quiet: a pointer, a small lift on
+   a logo, an underline on a name; never a button look. */
+[data-team-page] { cursor: pointer; }
+img[data-team-page], [data-team-page] > img { transition: transform var(--gm-quick, .12s) ease, filter var(--gm-quick, .12s) ease; }
+img[data-team-page]:hover, [data-team-page]:hover > img { transform: scale(1.1); filter: brightness(1.1); }
+:is(span, em, strong, b)[data-team-page]:hover { text-decoration: underline; text-underline-offset: 3px; }
+[data-team-page]:focus-visible { outline: 2px solid var(--gm-accent, #4aa3ff); outline-offset: 2px; border-radius: 4px; }
+
+/* A pop-up that was open when a team page was opened from it waits out of sight until the page closes. */
+body.team-page-over #modalRoot { visibility: hidden; }

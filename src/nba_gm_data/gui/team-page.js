@@ -26,7 +26,7 @@
     rootEl()?.remove();
     shown = null;
     globalThis.HomeDepth?.setForeign?.(null);
-    document.body.classList.remove("has-team-page");
+    document.body.classList.remove("has-team-page", "team-page-over");
   }
 
   const standingRow = (abbrev) => (globalThis.HomeFront?.table?.(state) || []).find((row) => row.abbrev === abbrev);
@@ -147,6 +147,12 @@
       (document.getElementById("app") || document.body).append(el);
       document.body.classList.add("has-team-page");
     }
+    // Opened from inside a pop-up (standings, the block, a box score): the pop-up waits underneath, out of sight, and is
+    // there again when this page closes.
+    document.body.classList.add("team-page-over");
+    // Opened from a player's card while the page was stepped aside: bring it back, now showing this team.
+    if (el.hidden) { el.hidden = false; clearInterval(waiting); }
+    el.setAttribute("aria-label", `${abbrev} team page`);
     el.querySelector(".tp-card").innerHTML = `${header(abbrev, null)}<p class="tp-wait">Loading…</p>`;
     el.querySelector("[data-tp-close]")?.focus({preventScroll: true});
     try {
@@ -165,6 +171,7 @@
     const el = rootEl();
     if (!el) return;
     el.hidden = true;
+    document.body.classList.remove("team-page-over");
     clearInterval(waiting);
     let seen = false, ticks = 0;
     waiting = setInterval(() => {
@@ -172,9 +179,25 @@
       // The pages strip shows a Back button while a player's page is open.
       const open = Boolean(document.querySelector("[data-pages-detail-back]")?.getClientRects?.().length) || Boolean(state.modal);
       if (open) seen = true;
-      if ((seen && !open) || ticks > 40 && !seen) { clearInterval(waiting); if (rootEl()) rootEl().hidden = false; }
+      if ((seen && !open) || ticks > 40 && !seen) { clearInterval(waiting); if (rootEl()) { rootEl().hidden = false; document.body.classList.add("team-page-over"); } }
     }, 250);
   }
+  // The one shared way in (teamPageAttr in app-helpers.js puts data-team-page="BOS" on a logo or a name). It runs first
+  // (capture) so a logo inside a row or button opens the team and the row's own action does not also fire; a real
+  // button or link nested inside the marked element keeps its own action.
+  const marked = (target) => {
+    const link = target?.closest?.("[data-team-page]");
+    if (!link) return null;
+    const inner = target.closest("button, a, select, input, textarea, [data-dashboard-player-card]");
+    return inner && inner !== link && link.contains(inner) ? null : link;
+  };
+  document.addEventListener("click", (event) => {
+    const link = marked(event.target);
+    if (!link) return;
+    event.preventDefault();
+    event.stopPropagation();
+    open(link.dataset.teamPage);
+  }, true);
   document.addEventListener("click", (event) => {
     const target = event.target;
     if (!target?.closest) return;
@@ -189,12 +212,15 @@
     if (row) open(row.dataset.frontTeam);
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && isOpen() && !rootEl().hidden && !state.modal && !document.querySelector(".depth-deal-pop")) { event.stopPropagation(); close(); return; }
+    if ((event.key === "Enter" || event.key === " ") && event.target?.matches?.("[data-team-page]") && !event.target.matches("button, a")) {
+      event.preventDefault(); event.stopPropagation(); open(event.target.dataset.teamPage); return;
+    }
+    if (event.key === "Escape" && isOpen() && !rootEl().hidden && !document.querySelector(".depth-deal-pop")) { event.stopPropagation(); close(); return; }
     if ((event.key === "Enter" || event.key === " ") && !isOpen()) {
       const row = event.target?.closest?.(".season-front-panel .front-standing[data-front-team]");
       if (row) { event.preventDefault(); open(row.dataset.frontTeam); }
     }
   }, true);
 
-  globalThis.TeamPage = Object.freeze({open, close, isOpen});
+  globalThis.TeamPage = Object.freeze({open, close, isOpen, marked});
 })();

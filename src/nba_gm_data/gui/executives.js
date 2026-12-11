@@ -26,7 +26,7 @@
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const call = (name, ...args) => { try { return typeof globalThis[name] === "function" ? globalThis[name](...args) : undefined; } catch { return undefined; } };
   const logo = (abbrev) => { const src = abbrev ? call("teamLogoSrc", abbrev) : ""; return src ? `<img class="rb-logo" src="${esc(src)}" alt="" loading="lazy" decoding="async">` : ""; };
-  const team = (abbrev) => (abbrev ? `<span class="rb-team">${logo(abbrev)}<span>${esc(abbrev)}</span></span>` : "—");
+  const team = (abbrev) => (abbrev ? `<span class="rb-team"${call("teamPageAttr", abbrev) || ""}>${logo(abbrev)}<span>${esc(abbrev)}</span></span>` : "—");
   const signed = (value) => (value === null || value === undefined ? "—" : `${value > 0 ? "+" : ""}${Number(value).toFixed(1)}`);
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const shortDate = (iso) => { const text = String(iso || ""); return /^\d{4}-\d{2}-\d{2}/.test(text) ? `${MONTHS[Number(text.slice(5, 7)) - 1]} ${Number(text.slice(8, 10))}` : text; };

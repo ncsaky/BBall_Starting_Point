@@ -915,7 +915,7 @@ function dashboardStandingsTable(rows, user, options = {}) {
               : "";
             return `<tr class="${[rank === 7 ? "play-in-cutoff-row" : "", options.logos && team === user ? "is-user-team" : ""].filter(Boolean).join(" ")}">
               <td class="standings-rank">${rank}.</td>
-              <td class="standings-team"><button data-dashboard-team-jump="${escapeAttr(team)}" class="${team === user ? "user-highlight" : ""}">${options.logos && teamLogoSrc(team) ? `<img class="standings-team-logo" src="${escapeAttr(teamLogoSrc(team))}" alt="" aria-hidden="true" />` : ""}${escapeHtml(team)}</button></td>
+              <td class="standings-team"><button data-dashboard-team-jump="${escapeAttr(team)}" class="${team === user ? "user-highlight" : ""}">${options.logos && teamLogoSrc(team) ? `<img class="standings-team-logo" src="${escapeAttr(teamLogoSrc(team))}" alt=""${globalThis.teamPageAttr?.(team) ?? ""} />` : ""}${escapeHtml(team)}</button></td>
               <td class="standings-record">${escapeHtml(`${row.wins || 0}-${row.losses || 0}`)}</td>
               <td>${escapeHtml(winPct(row.win_pct))}</td>
               ${showTrendDisclosure ? `<td class="standings-disclosure">${disclosure}</td>` : ""}
@@ -2342,7 +2342,7 @@ function seriesCard(series) {
     const isWinner = winnerId ? id === winnerId : Boolean(winner && winner === label);
     const isLoser = completed && winnerId && id && id !== winnerId;
     const outcome = isWinner ? "series-team-winner" : isLoser ? "series-team-loser" : "";
-    return `<div class="series-team ${outcome}"${id ? ` data-team-id="${escapeAttr(id)}"` : ""}>${teamLogoSrc(label) ? `<img src="${escapeAttr(teamLogoSrc(label))}" alt="" />` : ""}<strong>${escapeHtml(label || "TBD")}</strong><span>${score ?? 0}</span></div>`;
+    return `<div class="series-team ${outcome}"${id ? ` data-team-id="${escapeAttr(id)}"` : ""}>${teamLogoSrc(label) ? `<img src="${escapeAttr(teamLogoSrc(label))}" alt=""${globalThis.teamPageAttr?.(label) ?? ""} />` : ""}<strong${globalThis.teamPageAttr?.(label) ?? ""}>${escapeHtml(label || "TBD")}</strong><span>${score ?? 0}</span></div>`;
   };
   const firstTeam = teams[0];
   const secondTeam = teams[1] || (series.pending_seed ? `Play-in #${series.pending_seed}` : "");
@@ -2437,7 +2437,7 @@ function bracketPlayIn(conference, playIn, firstRound = []) {
     const label = teamLabel(team);
     const logo = teamLogoSrc(label);
     const id = team?.id || team?.team_id || (typeof team === "string" && team.startsWith("team_") ? team : "");
-    return `<div class="series-team ${outcome}"${id ? ` data-team-id="${escapeAttr(id)}"` : ""}>${logo ? `<img src="${escapeAttr(logo)}" alt="" />` : ""}<strong>${escapeHtml(label || "TBD")}</strong><span>${score}</span></div>`;
+    return `<div class="series-team ${outcome}"${id ? ` data-team-id="${escapeAttr(id)}"` : ""}>${logo ? `<img src="${escapeAttr(logo)}" alt=""${globalThis.teamPageAttr?.(label) ?? ""} />` : ""}<strong${globalThis.teamPageAttr?.(label) ?? ""}>${escapeHtml(label || "TBD")}</strong><span>${score}</span></div>`;
   };
   const match = (index, label, away, home) => {
     const game = games[index];

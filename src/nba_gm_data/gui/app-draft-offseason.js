@@ -354,7 +354,7 @@ function completedDraftTradeRecap(rows) {
 function draftTeamLogo(team) {
   const abbrev = teamLabel(team);
   const logo = teamLogoSrc(abbrev);
-  return logo ? `<span class="draft-team-logo"><img src="${escapeAttr(logo)}" alt="${escapeAttr(abbrev)} logo" /></span>` : `<span class="draft-team-logo draft-team-logo-fallback">${escapeHtml(abbrev)}</span>`;
+  return logo ? `<span class="draft-team-logo"${globalThis.teamPageAttr?.(abbrev) ?? ""}><img src="${escapeAttr(logo)}" alt="${escapeAttr(abbrev)} logo" /></span>` : `<span class="draft-team-logo draft-team-logo-fallback">${escapeHtml(abbrev)}</span>`;
 }
 
 // Free-agency room: the market table, the offer builder and the signing wire open together once per phase entry.
@@ -720,7 +720,7 @@ function optionDecisionsMarkup(view, editable) {
     </tr>${checklistReadoutRow(row, 8)}`).join("");
   const leagueRows = league.map((row) => `<tr>
       <th scope="row" class="offseason-player">${offseasonPlayerCell(row)}</th>
-      <td>${teamLogoSrc(row.team_abbrev) ? `<span class="offseason-team"><img src="${escapeAttr(teamLogoSrc(row.team_abbrev))}" alt="" aria-hidden="true">${escapeHtml(row.team_abbrev || "")}</span>` : escapeHtml(row.team_abbrev || "")}</td>
+      <td>${teamLogoSrc(row.team_abbrev) ? `<span class="offseason-team"${globalThis.teamPageAttr?.(row.team_abbrev) ?? ""}><img src="${escapeAttr(teamLogoSrc(row.team_abbrev))}" alt="" aria-hidden="true">${escapeHtml(row.team_abbrev || "")}</span>` : escapeHtml(row.team_abbrev || "")}</td>
       <td>${row.overall != null ? compactRatingBar(row.overall) : "—"}</td>
       <td>${option(row)}</td>
       <td class="offseason-money">${row.salary_millions != null ? escapeHtml(contractLabel(row.salary_millions, 1)) : "—"}</td>

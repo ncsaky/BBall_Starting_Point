@@ -622,3 +622,10 @@ function escapeHtml(value) {
 function escapeAttr(value) {
   return escapeHtml(value);
 }
+
+// One shared way to make a team's logo or name open its team page (team-page.js listens for the attribute).
+// Returns ' data-team-page="BOS"' for a real team abbreviation, and nothing for free agents, colleges or blanks.
+function teamPageAttr(team) {
+  const abbrev = String(team?.abbrev || team || "").trim().toUpperCase();
+  return /^[A-Z]{2,4}$/.test(abbrev) && abbrev !== "FA" ? ` data-team-page="${abbrev}" role="link" tabindex="0"` : "";
+}
