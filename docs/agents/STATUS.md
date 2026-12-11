@@ -64,6 +64,13 @@ own free agent in July, and a restricted free agent's price, now follow what rea
 age signed for (July re-signings had run up to 2.2 times that). Examples: Vucevic $22.8M to $5.0M, Ryan Dunn $30.4M to
 $11.6M. Stars still get the max. Still open: opening asks in the free-agency room run 1.8-2.3 times real prices.
 
+**Trades that overfill a roster, and fringe contracts (Dec 11, merged):** before a trade that takes it past 15, a
+computer team now works out the player it would really waive and weighs his value and the money still owed him against
+what the trade brings; it refuses outright only when that cut is owed more than 5% of the cap in season (the largest
+real deadline waiver) or 3% in summer. Second-round rookie deals guarantee only their first season, and computer teams'
+two-way promotions leave later seasons unguaranteed until January 10, so camp cuts cost about a third less. Still open:
+computer teams sign more guaranteed players than they have room for, so camps still cut about 15 paid deals.
+
 **UI notes, late Dec 10 (merged):** free agency tells you the market day under the sidebar date and on the sim
 button, drops repeated headings, shows the payroll chart over the Signing Wire, and pops up a note when a player you
 bid on signs; the signing page explains the ways of paying and leverage in "i" notes instead of paragraphs.
