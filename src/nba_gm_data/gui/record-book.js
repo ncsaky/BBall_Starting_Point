@@ -327,7 +327,7 @@
   function open() {
     const st = app();
     if (!st?.home?.save) return;
-    st.modal = {kind: "teamWants", title: "Record book", subtitle: "", body: markup(), recordBook: true, flyFrom: ".front-stories [data-rb-open]"};
+    st.modal = {kind: "teamWants", title: "Record book", subtitle: "", body: markup(), recordBook: true, flyFrom: '.pages-tool[data-pages-tool="recordbook"]'};
     call("renderModal");
     if (typeof document !== "undefined") call("standingsFlight", document.querySelector("#modalRoot .modal-shell"), false, st.modal.flyFrom);
     ask();

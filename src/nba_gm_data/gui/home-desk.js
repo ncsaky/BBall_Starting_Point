@@ -144,6 +144,36 @@
     return `<span class="draft-asset-glyph desk-pick-glyph${shown.length > 1 ? " is-pair" : ""}"><span class="draft-asset-logos">${shown.map((team, index) => pickLogoMarkup(team, shown.length - index)).join("")}</span></span>`;
   }
 
+  // ---- Another tab: any other team's block (user, 2026-12-11). Arrows and a drop-down step through the teams; the
+  // first stop is the league's best players on the block. The pop-up keeps its size: this is the same fixed-height desk.
+  const blockViewTabs = (view) => `<div class="rb-pill" role="group" aria-label="Whose block">${[["mine", "Your block"], ["others", "Other teams"]].map(([id, text]) => `<button type="button" data-desk-view="${id}" aria-pressed="${id === view}">${text}</button>`).join("")}</div>`;
+  const otherTeams = () => (state.teams || []).map((team) => team.abbrev).filter((abbrev) => abbrev && abbrev !== userTeam()).sort();
+  const othersStops = () => ["", ...otherTeams()];   // "" is the league-wide list
+  const othersStop = () => (othersStops().includes(state.homeBlockTeam) ? state.homeBlockTeam : "");
+  function othersBlockMarkup(data) {
+    const stops = othersStops(), team = othersStop(), all = data.league_block || [];
+    const rows = (team ? all.filter((row) => row.team_abbrev === team) : [...all].sort((a, b) => (Number(b.trade_value) || 0) - (Number(a.trade_value) || 0)).slice(0, 12))
+      .sort((a, b) => (Number(b.trade_value) || 0) - (Number(a.trade_value) || 0));
+    const options = stops.map((stop) => `<option value="${attr(stop)}"${stop === team ? " selected" : ""}>${stop ? esc(stop) : "Top of the league"}</option>`).join("");
+    const body = rows.map((row) => `<div class="desk-row" role="row">
+        <span class="desk-face">${playerHeadshotMarkup(row, "roster-player-headshot")}</span>
+        <button type="button" class="desk-name" data-dashboard-player-card="${attr(row.player_id)}">${playerNameWithInjuryMarkup(row)}</button>
+        <span>${esc(row.position || "—")}</span><span>${Math.floor(Number(row.age) || 0) || "—"}</span>
+        <span class="desk-rating">${compactRatingBar(row.overall)}</span>
+        <span class="desk-value">${blockValueBar(row.trade_value)}</span>
+        <span class="desk-listed"><button type="button" class="desk-find" data-block-find-trade="${attr(row.player_id)}" data-block-kind="player" data-block-team="${attr(row.team_abbrev)}" title="Find trades for ${attr(row.name)}">Find</button></span>
+      </div>`).join("");
+    return `<section class="desk desk-tool desk-assets is-others" data-desk-assets>
+      <header class="desk-tool-head">${blockViewTabs("others")}
+        <span class="desk-team-step"><button type="button" data-desk-team-step="-1" aria-label="Previous team">‹</button><select data-desk-team-pick aria-label="Team">${options}</select><button type="button" data-desk-team-step="1" aria-label="Next team">›</button></span>
+        <span class="desk-count"><b>${rows.length}</b> on ${team ? esc(team) + "'s" : "the league's"} block</span></header>
+      <div class="desk-table is-players">
+        <div class="desk-cols" role="row"><span></span><span class="is-left">Player</span><span>Pos</span><span>Age</span><span>OVR</span><span>Value</span><span>Trade</span></div>
+        <div class="desk-rows">${body || `<p class="front-none">${team ? esc(team) + " has nobody on the block." : "Nobody is on the block around the league."}</p>`}</div>
+      </div>
+    </section>`;
+  }
+
   function assetsMarkup() {
     const data = payload();
     const editable = mine(data) && !state.simulationRunning;
@@ -173,8 +203,9 @@
         ${toggle(pick.id, "pick", listed.has(pick.id), full, editable, label)}
       </div>`;
     }).join("");
+    if (state.homeBlockView === "others") return othersBlockMarkup(data);
     return `<section class="desk desk-tool desk-assets" data-desk-assets>
-      <header class="desk-tool-head"><span class="desk-count"><b>${listed.size}</b> of ${BLOCK_ROOM} on your block</span>
+      <header class="desk-tool-head">${blockViewTabs("mine")}<span class="desk-count"><b>${listed.size}</b> of ${BLOCK_ROOM} on your block</span>
         ${editable ? `<button type="button" class="desk-button is-star" data-home-recommend="block">Recommended</button>` : ""}</header>
       <div class="desk-table is-players">
         <div class="desk-cols" role="row"><span></span>${head("name", "Player")}${head("position", "Pos")}${head("age", "Age")}${head("overall", "OVR")}${head("value", "Value")}<span>Block</span></div>
@@ -545,6 +576,15 @@
     }
     // Looking for trades for an asset leaves the tool for the trade room: closing that does not lead back here.
     if (target.closest(".desk-tool [data-block-find-trade]")) state.homeTool = null;
+    const view = target.closest("[data-desk-view]");
+    if (view) { state.homeBlockView = view.dataset.deskView; refreshAssets(); return; }
+    const step = target.closest("[data-desk-team-step]");
+    if (step) {
+      const stops = othersStops(), at = Math.max(0, stops.indexOf(othersStop()));
+      state.homeBlockTeam = stops[(at + Number(step.dataset.deskTeamStep) + stops.length) % stops.length];
+      refreshAssets();
+      return;
+    }
     const recommend = target.closest("[data-home-recommend]");
     if (recommend) { openRecommended(recommend.dataset.homeRecommend); return; }
     const apply = target.closest("[data-desk-rec-apply]");
@@ -561,6 +601,13 @@
       block.disabled = true;
       updateTeamBlock(block.dataset.deskBlock, block.hasAttribute("data-desk-remove"), block.dataset.deskKind || "player");
     }
+  });
+
+  document.addEventListener("change", (event) => {
+    const pick = event.target instanceof Element ? event.target.closest("[data-desk-team-pick]") : null;
+    if (!pick) return;
+    state.homeBlockTeam = pick.value;
+    refreshAssets();
   });
 
   globalThis.HomeDesk = Object.freeze({jump, step, sync, mark, openTool, assetsMarkup, wantsMarkup, refreshAssets, openRecommended, blockBody, wantsBody, awardsMarkup, awardLinesMarkup, refreshAwards, SCREENS, TOOLS});

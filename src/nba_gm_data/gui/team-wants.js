@@ -165,10 +165,17 @@ function acknowledgeClosedWantReminder() {
   action('acknowledge_team_wants',{...savePayload(),team:userTeam(),revision:payload.revision,reminder_token:payload.reminder_token}).catch(error=>showToast(error.message,true));
 }
 
+// The finder's strip: one line per want, its kind in a fixed column and each condition as its own chip, so every want
+// reads the same way and nothing runs together (user, 2026-12-11: the old strip was one long dotted sentence).
 function tradeWantsStrip(payload) {
   const wants=payload?.wants;
   if(!wants?.entries?.length)return '';
-  return `<div class="trade-wants-strip"><strong>${escapeHtml(teamLabel(payload.team))} wants</strong><span>${wants.entries.filter(w=>w.active!==false).map(w=>escapeHtml(wantDescription(w,wants.roster))).join(' / ')}</span></div>`;
+  const chip=text=>`<span class="want-chip">${escapeHtml(text.replace(/ <= /g,' ≤ ').replace(/ >= /g,' ≥ '))}</span>`;
+  const lines=wants.entries.filter(w=>w.active!==false).map(w=>{
+    const kind=w.kind==='picks'?'Draft picks':w.kind==='upgrade'?'Upgrade':'Players';
+    return `<li class="want-line"><b>${kind}</b><span class="want-chips">${wantDescription(w,wants.roster).split(' · ').map(chip).join('')}</span></li>`;
+  }).join('');
+  return `<div class="trade-wants-strip is-lines"><strong>${escapeHtml(teamLabel(payload.team))} wants</strong><ul class="want-lines">${lines}</ul></div>`;
 }
 
 function tradeWantsOfferSummary(candidate) {

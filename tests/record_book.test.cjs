@@ -172,7 +172,10 @@ test('it opens as a pop-up from the Storylines heading and asks the save once', 
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(asked, ['record_book'], 'the same save, season and phase is not asked twice');
   const front = fs.readFileSync(path.join(gui, 'home-front.js'), 'utf8');
-  assert.match(front, /<button type="button" class="desk-button front-book" data-rb-open>Record book<\/button>/);
+  assert.doesNotMatch(front, /front-book/, 'the record book is a sidebar tool now, not a button on Today (user, 2026-12-11)');
+  const pagesSource = fs.readFileSync(path.join(gui, 'card-pages.js'), 'utf8');
+  assert.match(pagesSource, /data-pages-tool="recordbook"[^\n]*"Record book"\]/, 'the sidebar lists the Record book tool');
+  assert.match(pagesSource, /id === "recordbook"\) globalThis\.RecordBook\?\.open\?\.\(\)/, 'and the tool opens the pop-up');
   assert.match(fs.readFileSync(path.join(gui, 'index.html'), 'utf8'), /<script src="\/record-book\.js\?v=[^"]+" defer><\/script>/);
 });
 
