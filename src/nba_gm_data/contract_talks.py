@@ -490,6 +490,8 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
         "salary_now": salary_now, "years_left": years_left, "priorities": priorities,
         "preferred_years": preferred, "safe_years": int(candidate.get("safe_years") or 0), "cba_years": cba_years,
         "retire_years": int(retire_years), "max_aav_by_path": candidate.get("max_aav_by_path") or {},
+        "first_year_limit": float(candidate.get("first_year_limit_millions") or 0.0),
+        "first_year_rule": candidate.get("first_year_rule") or "",
         "factors": candidate.get("terms_factors") or {}, "deadline": deadline, "start_season": candidate.get("start_season"),
         # STAR-CONTRACTS: a star's price is the first season of a deal with full raises; a max deal is his max.
         "reference": candidate.get("extension_price_reference") or "flat",
@@ -1885,6 +1887,23 @@ def _focus_years(record: dict[str, Any]) -> int:
     return min(opened, key=lambda y: (abs(y - 3), y)) if opened else 1
 
 
+def limit_note(record: dict[str, Any], facts: dict[str, Any]) -> str | None:
+    """UI note Dec 11 ("Why can't I afford his number?"): what sets the most an extension's first season may pay, in
+    plain words. The first-year limit when it is what stops the largest open length, else the room under the hard cap
+    in the seasons the deal covers (app_actions.extension_season_spaces). None for free agents, who pay from room or
+    an exception that the offer's own quote names."""
+    if (record.get("kind") or "extension") != "extension":
+        return None
+    flat = (facts.get("max_aav_by_path") or {}).get("flat") or {}
+    tops = [float(value) for years, value in flat.items() if str(years) in (record.get("ranges") or {}) and value]
+    if not tops:
+        return None
+    top, limit, rule = max(tops), float(facts.get("first_year_limit") or 0.0), str(facts.get("first_year_rule") or "")
+    if limit > 0 and rule and top >= limit - 0.01:
+        return f"The rules let an extension's first season pay at most {money(limit)}: {rule}."
+    return f"Your room under the hard cap lets his first season pay at most {money(top)}."
+
+
 def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save: dict[str, Any] | None = None) -> dict[str, Any]:
     """The `talks` object the screen renders (gui/contract-talks.js). The only thing the room action returns: it
     holds the shown range, the patience word and real events, never his number or his patience value."""
@@ -1975,6 +1994,7 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
         "defaultPath": default_path(facts),
         "maxDeal": bool(record.get("max_deal")),
         "maxAavByPath": facts.get("max_aav_by_path") or {},
+        "limitNote": limit_note(record, facts),
         "waitsForFreeAgency": bool(record.get("waits_for_free_agency")),
         "ending": record.get("ending"),
         # Free agents (CONTRACT-TALKS slice 4).
