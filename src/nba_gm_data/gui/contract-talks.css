@@ -714,3 +714,14 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read .ct-suitor img { flex: none; width: 20px; height: 20px; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read .ct-suitor .ct-interest { grid-column: auto; margin-left: auto; gap: 3px; }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-read .ct-suitor .ct-interest i { width: 6px; height: 6px; }
+
+/* "i" notes in place of the paragraphs under How you pay and the salaries, and beside Leverage (UI notes Dec 10,
+   evening): the route, what it uses up and every exception those words name, one line each. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-form.is-fa .ct-inline[data-ct-routefield] { grid-template-columns: 86px minmax(0, 1fr) auto; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks [data-ct-routefield] .ct-info { margin-left: 0; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-h .ct-info { margin-left: var(--gm-space-2); }
+/* The copy in the page stays hidden; contract-talks.js floats it over the page on hover or focus. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-info .ss-info-tip { display: none !important; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-sched-line { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--gm-space-2); }
+html body.unified-terminal-ui .ct-float-tip { position: fixed; z-index: 9000; display: grid; gap: var(--gm-space-2); width: 340px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: var(--gm-space-2) var(--gm-space-3); border-radius: 10px; background: rgb(16, 26, 36); border: 1px solid var(--gm-line-strong); box-shadow: 0 6px 18px rgba(0, 0, 0, .45); color: #eef3f7; text-align: left; pointer-events: none; font: var(--gm-weight-regular) var(--gm-size-row)/1.4 var(--gm-font); }
+html body.unified-terminal-ui .ct-float-tip b { color: #fff; font-weight: var(--gm-weight-bold) !important; }

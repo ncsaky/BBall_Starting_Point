@@ -5731,6 +5731,13 @@ def free_agency_room_payload(
         },
         "active_offers": active_offers,
         "user_offers": [offer for offer in active_offers if offer.get("source") == "user"],
+        # Display only (UI notes Dec 10, evening): the free agents you are in talks with, so the page can tell you when
+        # one of them signs while the days go by.
+        "user_talk_ids": sorted({
+            str(record.get("player_id")) for record in ((save.get("contract_talks") or {}).get("talks") or {}).values()
+            if isinstance(record, dict) and record.get("team_id") == team["id"] and record.get("player_id")
+            and record.get("status") in {"open", "waiting", "on-hold"}
+        }),
         "bidding_wars": free_agency_bidding_wars(canonical, save, limit=6),
         "recent_signings": recent_signings,
         # FA-REAL slice 2: the stop's checklist (options, qualifying offers, own free agents, holds) and the dates.

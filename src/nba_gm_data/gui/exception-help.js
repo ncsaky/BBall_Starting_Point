@@ -28,5 +28,9 @@
     if (flow.out != null && flow.limit != null) return `Over the tax line after the deal, so this team can take back at most ${money(flow.limit)}: 125% of the ${money(flow.out)} it sends, plus $5M.${flow.incoming != null ? ` It takes back ${money(flow.incoming)}.` : ""}`;
     return base;
   }
-  globalThis.ExceptionHelp = Object.freeze({get, title, salaryMatch, ids: Object.keys(HELP)});
+  // The exceptions a sentence names, so a note can explain each term it uses (UI notes Dec 10, evening: "what the full
+  // mid-level and the bi-annual mean are not clear").
+  const NAMES = [["non_taxpayer_mle", /\bfull (and taxpayer )?mid-level/i], ["taxpayer_mle", /\btaxpayer mid-level/i], ["room_mle", /\broom mid-level/i], ["bi_annual", /\bbi-annual/i]];
+  const named = (text, skip = []) => NAMES.filter(([id, pattern]) => !skip.includes(id) && pattern.test(String(text || ""))).map(([id]) => get(id));
+  globalThis.ExceptionHelp = Object.freeze({get, title, named, salaryMatch, ids: Object.keys(HELP)});
 })();

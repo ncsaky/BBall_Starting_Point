@@ -1205,3 +1205,20 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-finder-results .trade-results-empty.is-blocked .trade-block-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, var(--gm-bad) 22%, transparent); border: 1.5px solid var(--gm-bad); color: var(--gm-bad) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; }
 /* The "Just get rid of it" button's words sit in its middle (UI notes Dec 10). */
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-finder-results .trade-results-empty > .trade-give-away { align-items: center !important; justify-content: center !important; height: 32px !important; min-height: 0 !important; padding: 0 var(--gm-space-4) !important; line-height: 1 !important; }
+
+/* A free agent you bid on or were talking to signed while the days went by (UI notes Dec 10, evening): who, where and
+   for how much, in the game's table look; your own signings in the accent colour. */
+#modalRoot .modal-shell.modal-fa-signed { width: min(640px, 94vw); height: auto; max-height: 80vh; }
+#modalRoot .modal-fa-signed .fa-signed-table { width: 100%; margin: var(--gm-space-2) 0 var(--gm-space-3); table-layout: fixed; border-collapse: collapse; }
+#modalRoot .modal-fa-signed .fa-signed-table thead th { padding: 0 var(--gm-space-2) var(--gm-space-1); border-bottom: 1.5px solid var(--gm-line-strong); color: var(--gm-ink-2); text-align: center; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); }
+#modalRoot .modal-fa-signed .fa-signed-table thead th:first-child { width: 42%; text-align: left; }
+#modalRoot .modal-fa-signed .fa-signed-table tbody th, #modalRoot .modal-fa-signed .fa-signed-table tbody td { height: var(--gm-row-h); padding: 0 var(--gm-space-2); border-bottom: 1px solid var(--gm-line-row); color: var(--gm-ink); text-align: center; vertical-align: middle; white-space: nowrap; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font); }
+#modalRoot .modal-fa-signed .fa-signed-table tbody th { text-align: left; }
+#modalRoot .modal-fa-signed .fa-signed-table tbody tr:nth-child(even) { background: var(--gm-glass-tile); }
+#modalRoot .modal-fa-signed .fa-signed-table tbody tr:hover { background: var(--gm-glass-button); }
+#modalRoot .modal-fa-signed .fa-signed-table tbody tr.is-ours th, #modalRoot .modal-fa-signed .fa-signed-table tbody tr.is-ours td { color: var(--gm-accent); font-weight: var(--gm-weight-semibold); }
+#modalRoot .modal-fa-signed .fa-signed-player, #modalRoot .modal-fa-signed .fa-signed-team { display: inline-flex; align-items: flex-end; gap: var(--gm-space-2); min-width: 0; height: 100%; }
+#modalRoot .modal-fa-signed .fa-signed-team { align-items: center; }
+#modalRoot .modal-fa-signed .fa-signed-team > img { width: 20px; height: 20px; object-fit: contain; }
+#modalRoot .modal-fa-signed .fa-signed-player .roster-player-headshot { width: 40px; height: var(--gm-row-h); object-fit: cover; object-position: bottom; }
+#modalRoot .modal-fa-signed .fa-signed-player .trade-player-link { align-self: center; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }

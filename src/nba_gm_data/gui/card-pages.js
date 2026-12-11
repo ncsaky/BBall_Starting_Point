@@ -100,8 +100,10 @@
     {id: "free-agency-checklist", group: "home", phaseHome: true, label: "Checklist", layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("phase-free_agency-checklist", {bare: true, fill: true})))})},
     {id: "free-agency", group: "home", phaseHome: true, label: "Free Agency", when: () => typeof signingsOpen !== "function" || signingsOpen(), layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
-      colOf({fill: true}, card("phase-free_agency-market", {fill: true})),
-      colOf({basis: 308}, card("phase-free_agency-wire", {fill: true})))})},
+      // No section headings (UI notes Dec 10, evening: the tab, the to-do and the year strip already say "Free
+      // agency"): the market starts with its cap table, the side column with the payroll chart over the wire.
+      colOf({fill: true}, card("phase-free_agency-market", {fill: true, bare: true})),
+      colOf({basis: 360}, card("phase-free_agency-wire", {fill: true, bare: true})))})},
     // Set The Roster is gone (user, 2026-12-08, night: "done on the home page somehow, not have its own page"): the rookie
     // options and extensions are on the depth chart's contract lines (home-depth.js); its to-do rows open that view.
     // Slideshows open by themselves when they are due (and from Settings).
@@ -512,6 +514,17 @@
       // The year strip runs across the top of the page (user, 2026-11-26), not in the sidebar.
       shell.querySelector(".pages-year").innerHTML = progress().yearMarkup();
       progressEl.querySelector(".progress-rail").innerHTML = progress().listMarkup((pageId) => pageEls.has(onHome(pageId) ? "home" : pageId));
+      // The market day under the date (progress.js dateNote), while free agency's market is open.
+      const dated = document.querySelector(".pages-sidebar .season-command-date");
+      if (dated) {
+        const note = progress().dateNote?.() || "";
+        let line = dated.querySelector(".season-command-day");
+        if (!note) line?.remove();
+        else {
+          if (!line) { line = document.createElement("span"); line.className = "season-command-day"; dated.querySelector("time")?.after(line); }
+          line.textContent = note;
+        }
+      }
       markJobs();
     }
 

@@ -1195,6 +1195,7 @@ async function advanceReSigning(mode) {
 }
 
 async function advanceFreeAgency(mode) {
+  const watch = typeof freeAgencyWatchList === "function" ? freeAgencyWatchList() : null;
   const result = await action("advance_free_agency", { ...savePayload(), team: userTeam(), mode, seed: 7 });
   if (result.status === "decision_needed") {
     // FA-REAL slice 3: a rival's offer sheet for one of your players: Match or Pass before the day ends.
@@ -1207,6 +1208,8 @@ async function advanceFreeAgency(mode) {
   showToast(done ? "The market days are over: signing day recap." : `Market day ${result.room?.state?.day || ""}: ${Number(result.result?.accepted_count || 0)} signing(s).`);
   await refreshDashboardAfterPhaseMutation("freeagency", result.room);
   if (done) window.CardBoard?.open("phase-free_agency-checklist");
+  // A free agent you were in on signed today (with you or elsewhere): say so in a pop-up, not only on the wire.
+  if (watch && typeof showFreeAgencySignedModal === "function") showFreeAgencySignedModal(watch, result.room);
 }
 
 async function freeAgencyAdvanceStage() {

@@ -53,12 +53,14 @@ function renderModal() {
         ? " modal-staff-room"
       : state.modal.kind === "draftPicks"
         ? " modal-draft-picks"
+      : state.modal.kind === "faSigned"
+        ? " modal-fa-signed"
       : state.modal.kind === "teamOutlook"
         ? " modal-team-outlook"
       : state.modal.kind === "teamPayroll"
         ? " modal-team-payroll"
         : "";
-  const closeLabel = ["standings", "storylines", "staffRoom", "draftPicks", "teamOutlook", "teamPayroll", "teamWants", "waivers", "playerFinder", "leagueLeaders", "dashboardSettings", "gameTool", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows"].includes(state.modal.kind) ? state.modal.title : state.modal.kind === "tradeDeadline" ? "Trade Deadline" : state.modal.kind === "tradeRoom"
+  const closeLabel = ["standings", "storylines", "staffRoom", "draftPicks", "faSigned", "teamOutlook", "teamPayroll", "teamWants", "waivers", "playerFinder", "leagueLeaders", "dashboardSettings", "gameTool", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows"].includes(state.modal.kind) ? state.modal.title : state.modal.kind === "tradeDeadline" ? "Trade Deadline" : state.modal.kind === "tradeRoom"
     ? "Trade Room"
     : state.modal.kind === "dashboardStaff"
       ? "Coach Card"
@@ -76,7 +78,7 @@ function renderModal() {
       ? "Trade Offers"
       : state.modal.title || "";
   const isBoxScore = ["boxScore", "playoffBoxScore"].includes(state.modal.kind);
-  const hasClipboardTitlebar = isBoxScore || ["standings", "storylines", "staffRoom", "draftPicks", "teamOutlook", "teamPayroll", "teamWants", "waivers", "playerFinder", "leagueLeaders", "tradeRoom", "tradeDeadline", "postseason", "champion", "staffNegotiation", "dashboardSettings", "gameTool", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows", "tradeOffers", "humanTradeOffers"].includes(state.modal.kind);
+  const hasClipboardTitlebar = isBoxScore || ["standings", "storylines", "staffRoom", "draftPicks", "faSigned", "teamOutlook", "teamPayroll", "teamWants", "waivers", "playerFinder", "leagueLeaders", "tradeRoom", "tradeDeadline", "postseason", "champion", "staffNegotiation", "dashboardSettings", "gameTool", "injuryStop", "issueReport", "photoCredits", "seasonSlideshows", "tradeOffers", "humanTradeOffers"].includes(state.modal.kind);
   const closeControl = hasClipboardTitlebar
     ? `<button type="button" class="modal-close-icon card-board-control card-board-close" data-close-modal aria-label="Close ${closeLabel}" title="Close"><img src="/assets/window-icons/x.svg" alt="" aria-hidden="true"></button>`
     : `<button type="button" class="modal-close-icon" data-close-modal aria-label="Close ${escapeAttr(closeLabel)}" title="Close">×</button>`;

@@ -497,3 +497,5 @@ html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-s
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-game-tool .game-tool { display: flex; flex-direction: column; gap: var(--gm-space-4); padding: var(--gm-space-3) var(--gm-space-4) var(--gm-space-4); }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-game-tool .game-tool-note { margin: 0; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-body)/1.45 var(--gm-font); }
 html[data-layout="pages"] .pages-nav[hidden] { display: none; }
+/* The market day under the date, at the date's own size (UI notes Dec 10, evening: it was small print). */
+html[data-layout="pages"] body .pages-sidebar .season-command-date > span.season-command-day { color: #e6eef5 !important; font-size: 12px !important; font-weight: var(--gm-weight-semibold); border: 0 !important; padding: 0 !important; }

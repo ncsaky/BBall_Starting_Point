@@ -25,6 +25,10 @@ minutes off the bench (real 9). Details in `tasks/bench-scoring.md`.
 **Opening a save is faster, Dec 10 (merged):** Today is ready in about 3 s on a running game (was 5-6 s) and
 about 11-13 s right after the game starts (was 26 s); no look-up is asked twice. Details in `tasks/load-speed.md`.
 
+**UI notes, late Dec 10 (merged):** free agency tells you the market day under the sidebar date and on the sim
+button, drops repeated headings, shows the payroll chart over the Signing Wire, and pops up a note when a player you
+bid on signs; the signing page explains the ways of paying and leverage in "i" notes instead of paragraphs.
+
 **UI notes, evening of Dec 10 (merged):** Compare now puts the other player's marks on the card you are reading
 (diamonds on the bars, a line on the charts, a fade on Hotspots and Health); free agents get "show for each player"
 lines and a Waivers list beside the market; the player card's Career column ends with the payroll chart.

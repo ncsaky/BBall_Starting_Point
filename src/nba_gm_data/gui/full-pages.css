@@ -1775,3 +1775,10 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro .tr-ro-pair { display: inline-flex; align-items: baseline; gap: var(--gm-space-1); white-space: nowrap; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro .tr-ro-pair > small { color: var(--gm-ink-2) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; letter-spacing: .04em; margin: 0 !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-ro .tr-ro-pair > b { font: var(--gm-weight-bold) var(--gm-size-row)/1.1 var(--gm-font) !important; }
+/* The side column of the free-agency page (UI notes Dec 10, evening): no section headings over the columns; the payroll
+   chart, the Signing Wire and Waivers each carry their own heading, in one size. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire > .fa-wire-payroll { flex: 0 0 auto; margin: 0 0 var(--gm-space-3); padding: 0 0 var(--gm-space-3); border-bottom: 1.5px solid var(--gm-line-strong); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire-payroll .set-roster-outlook > h4,
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire-head > h4 { margin: 0 !important; padding: 0 var(--gm-space-2) !important; color: var(--gm-ink) !important; text-transform: none !important; letter-spacing: 0 !important; border: 0 !important; font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire-payroll .set-roster-outlook > h4 { margin-bottom: var(--gm-space-2) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire-payroll .set-roster-chart { height: 180px; }

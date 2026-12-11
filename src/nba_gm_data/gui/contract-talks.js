@@ -373,11 +373,13 @@
   function leverageMarkup(t, g, p) {
     const side = t.leverage < 0.4 ? "you" : t.leverage > 0.6 ? "him" : "even";
     const notes = (t.leverageNotes || []).map(([text, dir]) => `<li class="${dir > 0 ? "is-him" : "is-you"}"><i aria-hidden="true"></i>${esc(text)}</li>`).join("");
-    // UI notes Dec 7 (8th batch): one hover box, not an "i" tip beside it: what leverage means, then what moves it.
+    // UI notes Dec 10, evening: what the bar's marks mean is an "i" note beside the heading; the bar's own hover box
+    // lists what is moving it.
     const about = "Who needs this deal more. It moves his price: with the upper hand you can sign him for less, and when he has it he asks for more.";
-    const why = `<div class="ct-tug-why" role="tooltip"><p class="ct-tug-about">${esc(about)}</p>${notes ? `<b>What moves it</b><ul>${notes}</ul>` : ""}</div>`;
+    const marks = "The white mark is where it stands now. Toward You, the fill is blue: you hold the upper hand. Toward Him, it is orange: he does. The fill runs from the middle out to the mark. Hover the bar for what is moving it.";
+    const why = notes ? `<div class="ct-tug-why" role="tooltip"><b>What moves it</b><ul>${notes}</ul></div>` : "";
     return `<div class="ct-tug-wrap" tabindex="0" aria-label="Leverage: ${esc(leverageSay(t.leverage))}. ${esc(about)}">
-      <div class="ct-tug-head"><h4 class="ct-h">Leverage</h4><span class="ct-tug-say">${esc(leverageSay(t.leverage))}</span></div>
+      <div class="ct-tug-head"><h4 class="ct-h">Leverage${infoMark([["Leverage", about], ["The bar", marks]], "ct-tug-info")}</h4><span class="ct-tug-say">${esc(leverageSay(t.leverage))}</span></div>
       <div class="ct-tug is-${side}" role="img" aria-hidden="true"><span class="ct-tug-l">You</span>
         <span class="ct-tug-track"><i class="ct-tug-mid"></i><i class="ct-tug-you" data-ct-to="left:${g.levFrom.toFixed(2)}%;width:${g.levW.toFixed(2)}%" style="left:${p.levFrom.toFixed(2)}%;width:${p.levW.toFixed(2)}%"></i><b class="ct-tug-dot" data-ct-to="left:${g.leverage.toFixed(2)}%" style="left:${p.leverage.toFixed(2)}%"></b></span>
         <span class="ct-tug-r">Him</span></div>
@@ -602,17 +604,32 @@
     const k = Math.max(0, items.findIndex(([v]) => String(v) === String(value)));
     return `<div class="ct-long ct-inline-pill ${extra}" style="--n:${items.length};--k:${k}" role="radiogroup"><i class="ct-thumb"></i>${items.map(([v, label]) => `<button type="button" role="radio" ${attr}="${esc(v)}" aria-checked="${String(v) === String(value)}" ${off ? "disabled" : ""}>${esc(label)}</button>`).join("")}</div>`;
   }
-  // One line under "How you pay": what the way chosen (or the best legal one) allows (exception-help.js).
+  // An "i" note in place of a paragraph (UI notes Dec 10, evening: "maybe some information blurbs rather than these mini
+  // paragraphs"): one line per row, a bold name where the row has one.
+  function infoMark(rows, cls = "") {
+    const list = rows.filter(Boolean);
+    if (!list.length) return "";
+    const plain = list.map(([name, what]) => (name ? `${name}: ${what}` : what)).join(" ");
+    return `<span class="ss-info ct-info${cls ? ` ${cls}` : ""}"><i class="g-info" tabindex="0" aria-label="${esc(plain)}">i</i><span class="ss-info-tip" aria-hidden="true">${list.map(([name, what]) => `<span>${name ? `<b>${esc(name)}:</b> ` : ""}${esc(what)}</span>`).join("")}</span></span>`;
+  }
+  // Every exception a sentence names gets its own line, so no term on the screen goes unexplained (exception-help.js).
+  const termsIn = (text, skip = []) => (globalThis.ExceptionHelp?.named?.(text, skip) || []).map((row) => [row.name, row.what]);
+  // What the empty choice does: cap_ledger.quote takes the first legal way in its ROUTES order (UI notes Dec 10, evening:
+  // "what does the computer consider the 'Best legal way'").
+  const AUTO_ROUTE = ["Automatic", "The game uses the first way that is legal for these terms, in the order teams use them: Bird rights, cap room, the minimum, then the room mid-level, the full mid-level, the taxpayer mid-level and the bi-annual."];
+  // The note beside "How you pay": what the way chosen (or the one Automatic picks today) allows, and the terms it uses.
   function routeHelp(ui) {
     const help = globalThis.ExceptionHelp;
     const route = ui.draft.route || (ui.quote?.ok ? ui.quote.route : "");
     const row = help?.get(route);
-    return row ? `<span class="xh-what" data-ct-routehelp><b>${esc(row.name)}:</b> ${esc(row.what)}</span>` : "";
+    return `<span data-ct-routehelp>${infoMark([ui.draft.route ? null : AUTO_ROUTE, row ? [row.name, row.what] : null, ...(row ? termsIn(row.what, [route]) : [])], "ct-route-info")}</span>`;
   }
   function routeField(ui, off) {
     const routes = ui.quote?.routes || ui.routes || [];
     const opts = routes.map((r) => `<option value="${esc(r.route)}" title="${esc(globalThis.ExceptionHelp?.title(r.route) || "")}"${r.ok ? "" : " disabled"}${ui.draft.route === r.route ? " selected" : ""}>${esc(r.ok ? r.short : `${r.short}: ${r.reason}`)}</option>`).join("");
-    return `<div class="ct-field ct-inline" data-ct-routefield><label class="ct-label" for="ctRoute">How you pay</label><select id="ctRoute" data-ct-route ${off ? "disabled" : ""}><option value="">Best legal way</option>${opts}</select>${routeHelp(ui)}</div>`;
+    // The empty choice names the way it would use today ("Automatic: Cap room"), so it is never a mystery.
+    const picked = !ui.draft.route && ui.quote?.ok ? routes.find((r) => r.route === ui.quote.route)?.short || globalThis.ExceptionHelp?.get(ui.quote.route)?.name : "";
+    return `<div class="ct-field ct-inline" data-ct-routefield><label class="ct-label" for="ctRoute">How you pay</label><select id="ctRoute" data-ct-route ${off ? "disabled" : ""}><option value="">${esc(picked ? `Automatic: ${picked}` : "Automatic")}</option>${opts}</select>${routeHelp(ui)}</div>`;
   }
   function faRows(t, ui, off) {
     const d = ui.draft;
@@ -625,7 +642,9 @@
     if (!q) return "";
     if (q.ok === false) return `<span class="ct-land is-bad ct-qmsg"><i aria-hidden="true"></i><b>${esc(q.message || "No legal way to pay this.")}</b></span>`;
     const rows = (q.schedule || []).map((r) => money(r.salary_millions)).join(", ");
-    return `${rows ? `<span>${esc(rows)}</span>` : ""}${q.locks ? `<span class="ct-locks">${esc(q.locks)}</span>` : ""}`;
+    // What the way of paying uses up is an "i" note beside the salaries, with each exception it names explained.
+    const locks = q.locks ? infoMark([["What it uses up", q.locks], ...termsIn(q.locks, [q.route])], "ct-locks-info") : "";
+    return rows || locks ? `<span class="ct-sched-line">${rows ? `<span>${esc(rows)}</span>` : ""}${locks}</span>` : "";
   }
 
   function moveMarkup(t, prev, ui, logo) {
@@ -1337,6 +1356,34 @@
       live = mount(el, fresh, handlers, {logo: ctx.teamLogo});
       el._ct = live;
     });
+  }
+
+  // The page's "i" notes float over everything, beside their "i" and inside the window (the talks columns clip what
+  // overflows them): one note at a time, drawn from the note's own hidden copy.
+  if (typeof document !== "undefined" && document.addEventListener) {
+    let floating = null;
+    const hide = () => { floating?.remove(); floating = null; };
+    const show = (icon) => {
+      hide();
+      const tip = icon.parentElement?.querySelector(".ss-info-tip");
+      if (!tip) return;
+      floating = document.createElement("div");
+      floating.className = "ct-float-tip";
+      floating.setAttribute("role", "tooltip");
+      floating.innerHTML = tip.innerHTML;
+      document.body.appendChild(floating);
+      const box = icon.getBoundingClientRect(), width = floating.offsetWidth, height = floating.offsetHeight;
+      const left = Math.max(12, Math.min(window.innerWidth - width - 12, box.left - 12));
+      let top = box.bottom + 8;
+      if (top + height > window.innerHeight - 12) top = Math.max(12, box.top - 8 - height);
+      Object.assign(floating.style, {left: `${left}px`, top: `${top}px`});
+    };
+    const icon = (event) => event.target?.closest?.(".ct-info .g-info");
+    document.addEventListener("mouseover", (event) => { const hit = icon(event); if (hit) show(hit); }, true);
+    document.addEventListener("mouseout", (event) => { if (icon(event)) hide(); }, true);
+    document.addEventListener("focusin", (event) => { const hit = icon(event); if (hit) show(hit); }, true);
+    document.addEventListener("focusout", (event) => { if (icon(event)) hide(); }, true);
+    document.addEventListener("click", hide, true);
   }
 
   globalThis.ContractTalks = Object.freeze({shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload});

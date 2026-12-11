@@ -57,7 +57,6 @@ function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
   const total = (room.candidates || []).length;
   const cap = room.cap || {};
   const ledger = room.cap_ledger?.current || {};
-  const logo = teamLogoSrc(userTeam());
   const title = exclusive ? "Your Free Agents" : phase === "free_agency" ? "Free Agency" : "Current Free Agents";
   const calendar = room.offseason_checklist?.calendar || {};
   const day = exclusive
@@ -78,12 +77,13 @@ function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
   const compareMode = state.freeAgentCompareMode;
   const compared = state.freeAgentCompareIds.length;
   const compareLabel = !compareMode ? "Compare" : compared >= 2 ? `Compare ${compared}` : "Cancel compare";
+  // UI notes Dec 10, evening: in free agency the title, the team logo (the sidebar has it), "Market day 2 of 5" in small
+  // print and "110 of 110 players" are gone; the market day is under the date in the sidebar and on the sim button.
+  // Before the market opens the title still says whose free agents these are.
+  const heading = phase === "free_agency" ? "" : `<div class="fa-market-title"><div><p>${escapeHtml(day)}</p><h3>${escapeHtml(title)}${pageInfoMark(note)}</h3></div></div>`;
   return `<section class="fa-panel fa-market" data-free-agency-market-card aria-label="Free-agent market">
     <header class="fa-market-head">
-      <div class="fa-market-title">
-        ${logo ? `<img src="${escapeAttr(logo)}" alt="${escapeAttr(userTeam())} logo" />` : ""}
-        <div><p>${escapeHtml(day)} · ${escapeHtml(rows.length)} of ${escapeHtml(total)} players</p><h3>${escapeHtml(title)}${pageInfoMark(note)}</h3></div>
-      </div>
+      ${heading}
       ${freeAgencyBooksTable(room, cap, ledger)}
     </header>
     <div class="fa-market-tools" role="group" aria-label="Filter and sort free agents">
@@ -142,6 +142,40 @@ function freeAgencyMyOfferIds(room) {
     ...(room.user_offers || []).map((offer) => String(offer.player_id || "")),
     ...(room.user_offer_history || []).map((offer) => String(offer.player_id || "")),
   ].filter(Boolean));
+}
+
+// A free agent you bid on or were talking to who signs while the days go by gets a pop-up, with you or elsewhere (UI
+// notes Dec 10, evening: "show some popup so it's not something the user would miss"). Before a sim: who you are in on,
+// and the moves already on the wire; after it, the new signings of those players.
+const freeAgencyMoveKey = (move) => `${move.date}|${move.player_id}|${move.kind}`;
+function freeAgencyWatchList(room = state.data.freeagency || {}) {
+  const ids = new Set([...freeAgencyMyOfferIds(room), ...(room.user_talk_ids || []).map(String)]);
+  const players = new Map((room.candidates || []).filter((player) => ids.has(String(player.id))).map((player) => [String(player.id), player]));
+  return {ids, players, seen: new Set((room.league_moves || []).map(freeAgencyMoveKey)), team: room.team?.id || ""};
+}
+function freeAgencySignedSince(watch, room) {
+  if (!watch?.ids.size) return [];
+  return (room?.league_moves || []).filter((move) => move.kind === "free_agent_signing" && watch.ids.has(String(move.player_id)) && !watch.seen.has(freeAgencyMoveKey(move)));
+}
+function showFreeAgencySignedModal(watch, room) {
+  const moves = freeAgencySignedSince(watch, room);
+  if (!moves.length) return false;
+  const rows = moves.map((move) => {
+    const player = watch.players.get(String(move.player_id)) || {id: move.player_id, name: move.player_name};
+    const team = teamLabel((move.team_ids || [])[0]) || "";
+    const ours = (move.team_ids || []).includes(watch.team);
+    const logo = teamLogoSrc(team);
+    const years = Number(move.years || 0);
+    return `<tr class="${ours ? "is-ours" : ""}"><th scope="row"><span class="fa-signed-player">${playerHeadshotMarkup(player, "roster-player-headshot") || ""}<button type="button" class="trade-player-link" data-dashboard-player-card="${escapeAttr(move.player_id)}">${escapeHtml(move.player_name || player.name || "")}</button></span></th>
+      <td><span class="fa-signed-team">${logo ? `<img src="${escapeAttr(logo)}" alt="" />` : ""}${escapeHtml(ours ? `${team} (you)` : team)}</span></td>
+      <td>${move.aav_millions ? `${escapeHtml(money(move.aav_millions))}${years ? ` × ${years}` : ""}` : "—"}</td>
+      <td>${escapeHtml(shortDate(move.date) || move.date || "")}</td></tr>`;
+  }).join("");
+  const mine = moves.filter((move) => (move.team_ids || []).includes(watch.team)).length;
+  const title = mine === moves.length ? (mine === 1 ? "He signed with you" : "They signed with you") : moves.length === 1 ? "A player you bid on signed" : "Players you bid on signed";
+  state.modal = {kind: "faSigned", title, subtitle: "", body: `<table class="fa-signed-table" data-no-sort><thead><tr><th scope="col">Player</th><th scope="col">Signed with</th><th scope="col">Contract</th><th scope="col">Date</th></tr></thead><tbody>${rows}</tbody></table>`};
+  renderModal();
+  return true;
 }
 
 function scopedFreeAgencyCandidates(room) {
@@ -284,7 +318,7 @@ const FREE_AGENCY_MARKET_COLUMNS = [
   { key: "production", label: "Last season", width: 66, title: "Points / rebounds / assists per game last season (sorts by points)" },
   { key: "ask_millions", label: "Ask", width: 66, title: "His market ask per season: what rival teams bid against. It moves each day." },
   { key: "bids", label: "Bids", width: 90, title: "Live rival bids and the best one" },
-  { key: "interest", label: "Mood", width: 104, title: "His best rival bid's interest against the bar he needs today to sign it" },
+  { key: "interest", label: "Interest", width: 104, title: "How keen he is on his best bid. Strong: he signs it at the end of the day unless a better bid arrives. Your own offers face the same rule: reach today's bar and beat the best bid." },
   { key: "team_fit_score", label: "Fit for us", width: 44, title: "A rough guide: his overall rating plus how many rotation players you have at his position (+6 if he is one of your likely suitors). It does not change whether he signs." },
 ];
 
@@ -964,8 +998,13 @@ function freeAgencySigningWirePanel(room = state.data.freeagency || {}) {
   const ready = (room.candidates || []).filter((player) => freeAgencyMood(player).tone === "hot").length;
   const { exclusive } = freeAgencyRoomState(room);
   const filters = [["all", "All"], ["signing", "Signings"], ["trade", "Trades"], ["ours", "Ours"]];
+  // The team's four seasons of payroll over the wire, so it is in view while you shop (UI notes Dec 10, evening); the
+  // checklist's own chart, for the same seasons.
+  const payroll = typeof offseasonPayrollMarkup === "function" ? offseasonPayrollMarkup(room.stop || room.offseason_checklist?.stop || "decide_who_to_keep") : "";
   return `<section class="fa-panel fa-wire" data-free-agency-wire aria-label="Signing wire">
+    ${payroll ? `<div class="fa-wire-payroll">${payroll}</div>` : ""}
     <header class="fa-wire-head">
+      <h4>Signing Wire</h4>
       <p>${exclusive ? "Exclusive window: no outside bids yet" : `${escapeHtml(offers.length)} live bid${offers.length === 1 ? "" : "s"} on ${escapeHtml(contested)} player${contested === 1 ? "" : "s"} · ${escapeHtml(ready)} ready to sign`}</p>
       <div class="fa-scope" role="radiogroup" aria-label="Which moves">${filters.map(([value, label]) => `<button type="button" role="radio" aria-checked="${filter === value}" class="${filter === value ? "is-active" : ""}" data-fa-wire-filter="${value}">${label}</button>`).join("")}</div>
     </header>

@@ -285,7 +285,11 @@
       // over"), the step before Summer on the phase strip. The date and what happens on the way are on hover.
       const ends = c.dates.market_wave_ends;
       const rest = `Plays every market day left${ends ? `, through ${day(ends)},` : ""} in one go: teams keep bidding and players keep choosing each day. It stops early if a rival's offer sheet needs your answer. Then free agency is over and Summer is next; free agents still unsigned can sign through late summer.`;
-      return {main: main("Next market day", "", 'id="faAdvanceDay" data-phase-command="fa-day"'), more: [side("Sim to end of free agency", `id="faAdvanceEnd" data-phase-command="fa-end" title="${esc(rest)}"`)]};
+      // UI notes Dec 10, evening: the button says which market day it sims to, so nobody is off by one; on the last day
+      // it plays that day out and the market closes.
+      const today = Number(room.state?.day || 0), days = Number(room.state?.day_count || 0);
+      const next = today && days ? (today >= days ? "Sim final market day" : `Sim to market day ${today + 1}/${days}`) : "Next market day";
+      return {main: main(next, "", 'id="faAdvanceDay" data-phase-command="fa-day"'), more: [side("Sim to end of free agency", `id="faAdvanceEnd" data-phase-command="fa-end" title="${esc(rest)}"`)]};
     }
 
     if (c.kind === "draft") {
@@ -363,6 +367,15 @@
     if (!c) return "";
     const head = heading(c);
     return `<div class="progress-phase"><h2>${esc(head.title)}</h2>${head.sub ? `<p>${esc(head.sub)}</p>` : ""}</div>`;
+  }
+
+  // Under the sidebar's date while the free-agent market is open: which market day it is (UI notes Dec 10, evening: it
+  // was small print over the market table).
+  function dateNote() {
+    const c = context();
+    if (!c || c.phase !== "free_agency") return "";
+    const fa = c.data.freeagency?.state || {};
+    return fa.status !== "completed" && fa.day && fa.day_count ? `Market day ${Number(fa.day)} of ${Number(fa.day_count)}` : "";
   }
 
   // The year strip across the top of the page (user, 2026-11-26): each segment as long as its part of the league
@@ -450,7 +463,8 @@
   function listMarkup(pageAvailable = () => true) {
     const c = context();
     if (!c) return "";
-    const rows = jobs(c).map((job) => {
+    // A finished job leaves the list (UI notes Dec 10, evening: "once these are already complete they shouldn't appear").
+    const rows = jobs(c).filter((job) => job.kind !== "done").map((job) => {
       const go = job.go || {};
       const reachable = go.run || go.card || (go.page && pageAvailable(go.page));
       const attrs = !reachable ? "" : go.page ? ` data-pages-go="${esc(go.page)}"` : go.run ? ` data-progress-run="${esc(go.run)}"` : ` data-progress-card="${esc(go.card)}"`;
@@ -484,5 +498,5 @@
     return jobs(c).filter((job) => job.kind === "must").map((job) => job.label).join("|");
   }
 
-  window.GameProgress = Object.freeze({YEAR, PHASES, context, heading, jobs, dock, dockMarkup, topMarkup, yearMarkup, moveYear, yearSpans, listMarkup, blockingKey, gamesOn: () => rule(String(app()?.home?.save?.phase || "")).games});
+  window.GameProgress = Object.freeze({YEAR, PHASES, context, heading, jobs, dock, dockMarkup, topMarkup, dateNote, yearMarkup, moveYear, yearSpans, listMarkup, blockingKey, gamesOn: () => rule(String(app()?.home?.save?.phase || "")).games});
 })();
