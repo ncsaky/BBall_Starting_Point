@@ -721,6 +721,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return home_payload(root, canonical, save_path)
     if action == "dashboard_snapshot":
         return dashboard_snapshot_payload(root, canonical, save_path, payload)
+    if action == "team_page":
+        return team_page_payload(root, canonical, save_path, payload)
     if action == "team_dashboard":
         team = str(payload.get("team") or user_team_abbrev(canonical, save_path))
         result = team_dashboard(root, canonical, save_path, team)
@@ -1891,6 +1893,108 @@ def wants_from_display(active: dict[str, Any], entries: Any, stored: list[dict[s
                 for c in want["conditions"]]}
         out.append(want)
     return out
+
+
+def team_page_payload(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Everything one team's page needs (the pop-up opened from a standings row), for any team: its dashboard (the
+    roster rows the depth chart reads, staff, record), its general manager, its strategic window, the fit tier the AI
+    gives each player, its trading block, and its wants with the assets of yours that fit them. Reads the save's shared
+    read context, so a second team costs a fraction of a second."""
+    from .general_managers import league_table
+    from .trade_standing import view as standing_view, words as standing_words
+    from .trade_wants import asset_matches, wants_payload
+    from .window_projection import TIER_ORDER, TIER_WORDS
+
+    context = dashboard_read_context(canonical, save_path)
+    save = context["save"]
+    active = transaction_read_active(context)
+    team = resolve_team(active, str(payload.get("team") or save.get("meta", {}).get("user_team_abbrev") or "GSW"))
+    tid = team["id"]
+    mine = (save.get("meta") or {}).get("user_team_id")
+    dashboard = team_dashboard(root, canonical, save_path, team["abbrev"], prepared_save=save, prepared_active=active,
+                               persist_repairs=False)
+    read = team_front_office_read_for(save, active, team["abbrev"])
+    if read is not None:
+        dashboard = {**dashboard, "front_office_read": read}
+    today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)[:10]
+    morale = morale_report(canonical, save_path, team["abbrev"], prepared_save=save, prepared_active=active)
+
+    # The general manager (Stage 2 saves): his record and reputation, and how he feels about dealing with you.
+    gm = None
+    table = league_table(save, {"teams": list(canonical.get("teams") or [])})
+    if table.get("enabled"):
+        gm = next((dict(row) for row in table.get("rows") or [] if row.get("team_id") == tid), None)
+        if gm and not gm.get("user"):
+            gm["standing"] = standing_view(save, tid, today)
+    plan = (save.get("team_plans") or {}).get(tid) or {}
+    state = next((row for row in active.get("team_strategic_states", []) if row.get("team_id") == tid), {})
+    window = {"phase": plan.get("window_phase") or state.get("window_phase"), "strategy": plan.get("strategy"),
+              "league_rank": plan.get("league_rank"), "reason": plan.get("strategy_reason")}
+
+    # The fit tiers the AI uses (window_projection.importance_tier), each player listed under his tier.
+    players = {p["id"]: p for p in active.get("players", []) if p.get("team_id") == tid}
+    tiers_by_player = plan.get("importance_tiers") or state.get("importance_tiers") or {}
+    tiers = []
+    for tier in TIER_ORDER:
+        rows = []
+        for player_id, value in tiers_by_player.items():
+            player = players.get(player_id)
+            if value != tier or not player:
+                continue
+            attrs = player_display_attribute_summary(active, player_id)
+            rows.append({"id": player_id, "name": player.get("name"), "position": compact_position(player.get("position")),
+                         "age": player.get("display_age", player.get("age")), "overall": attrs.get("overall"),
+                         "headshot_url": player.get("headshot_url")})
+        rows.sort(key=lambda row: (-(row["overall"] or 0), str(row["name"])))
+        tiers.append({"tier": tier, "label": TIER_WORDS[tier], "players": rows})
+
+    # The trading block: what a computer team lists (or what you listed, for your own team).
+    manual = (save.get("team_trade_blocks") or {}).get(tid)
+    block_players = []
+    for entry in active.get("trade_block_entries", []):
+        player = players.get(entry.get("player_id"))
+        if entry.get("team_id") != tid or not player:
+            continue
+        attrs = player_display_attribute_summary(active, player["id"])
+        words = [BLOCK_REASON_WORDS[reason] for reason in entry.get("reasons") or [] if reason in BLOCK_REASON_WORDS]
+        block_players.append({"id": player["id"], "name": player.get("name"), "position": compact_position(player.get("position")),
+                              "age": player.get("display_age", player.get("age")), "overall": attrs.get("overall"),
+                              "willingness": entry.get("willingness"), "score": entry.get("block_score"), "reasons": words,
+                              "headshot_url": player.get("headshot_url")})
+    block_players.sort(key=lambda row: (-(row["score"] or 0), str(row["name"])))
+    block_picks = []
+    pick_ids = set((save.get("team_trade_block_picks") or {}).get(tid) or [])
+    if pick_ids:
+        block_picks = [{"id": pick["id"], "label": pick_display_label(active, pick).split(";")[0].split("\n")[0]} for pick in tradeable_picks_for_team(active, tid)
+                       if pick["id"] in pick_ids]
+
+    # Its wants, and which of your players and picks fit each one.
+    wants = wants_for_display(active, wants_payload(active, save, tid))
+    assets = []
+    if mine and mine != tid:
+        assets = [{"kind": "player", "id": p["id"], "label": p.get("name")} for p in active.get("players", [])
+                  if p.get("team_id") == mine and not p.get("_inactive_player")]
+        assets += [{"kind": "pick", "id": pick["id"], "label": pick_display_label(active, pick).split(";")[0].split("\n")[0]}
+                   for pick in tradeable_picks_for_team(active, mine)]
+    fits: dict[str, list[dict[str, Any]]] = {}
+    for asset in assets:
+        for match in asset_matches(active, tid, {"kind": asset["kind"], "id": asset["id"]}):
+            fits.setdefault(match["want_id"], []).append({"kind": asset["kind"], "id": asset["id"], "label": asset["label"],
+                                                          "status": match.get("status"), "score": round(float(match.get("score") or 0), 2)})
+    for rows in fits.values():
+        rows.sort(key=lambda row: (-row["score"], str(row["label"])))
+    return {
+        "team": {"id": tid, "abbrev": team["abbrev"], "name": team.get("name"), "conference": team.get("conference")},
+        "is_user_team": tid == mine,
+        "dashboard": dashboard, "gm": gm, "window": window,
+        "morale": {"players": [{"player": {"id": (row.get("player") or {}).get("id")}, "morale": row.get("morale")}
+                               for row in morale.get("players") or []],
+                   "team_morale": morale.get("team_morale"), "fan_confidence": morale.get("fan_confidence")},
+        "tiers": tiers,
+        "block": {"players": block_players, "picks": block_picks, "listed_by_gm": manual is not None},
+        "wants": {"entries": [w for w in wants.get("entries", []) if w.get("active") is not False],
+                  "roster": wants.get("roster", []), "fits": fits},
+    }
 
 
 def team_wants_action(canonical, save_path, payload, action="team_wants"):
