@@ -35,8 +35,14 @@ the top 20 and All-NBA-level players get the max with full raises (the 30% rooki
 qualify), and players ranked 21-60 get at least what real players of their rank got. In a two-season run, top-60
 extensions land within $0.2M of real deals. Side fix: teams that can't reach a regular free agent's price offer their
 full mid-level or room, so fewer mid-tier players sign near the minimum (62% -> 50% under 6% of the cap; real 30%).
-Still open: by the start of free agency only 4-6 computer teams can add a $12M player (a payroll session is looking
-into why). Details in `tasks/star-contracts.md`.
+Details in `tasks/star-contracts.md`.
+
+**Payroll drift, Dec 11 (merged):** payrolls crept above real levels because the game grew the salary cap 3.5% a year
+while real contracts assume faster growth. The cap now grows 6.7% a year (the league's reported projection for
+2027-28; the same rate after that is an assumption). In three-season runs the typical computer payroll is 121.8% of the
+cap (was 125.8%; real 120.9%), teams over the second apron go from 6 to 3, and free agents outside the top 40 sign more
+and bigger deals. Being fixed in their own sessions: June re-signings that pay role players 2-3 times their price, and
+teams that sign past 15 players and then cut guaranteed contracts. Details in `tasks/payroll-drift.md`.
 
 **UI notes, late Dec 10 (merged):** free agency tells you the market day under the sidebar date and on the sim
 button, drops repeated headings, shows the payroll chart over the Signing Wire, and pops up a note when a player you
