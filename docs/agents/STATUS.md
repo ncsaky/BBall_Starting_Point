@@ -44,6 +44,15 @@ cap (was 125.8%; real 120.9%), teams over the second apron go from 6 to 3, and f
 and bigger deals. Being fixed in their own sessions: June re-signings that pay role players 2-3 times their price, and
 teams that sign past 15 players and then cut guaranteed contracts. Details in `tasks/payroll-drift.md`.
 
+**Night of Dec 11 (merged):** seventeen UI notes and three surprise gifts. Players get a 2K-style playstyle label, a
+trophy case, their current injury and the three closest players on their card; prospects get labels and "plays like"
+comparisons; every team gets an offense and defense identity. A team page pop-up opens from any team logo or name.
+Trade talks let you ask "anything else?" for a different package of the same value, and the Trade Finder lists deals a
+team would take if you can make them legal. Outlook numbers read the same everywhere (Floor and Ceiling bracket his
+likely peak). Contract talks no longer call an affordable number out of reach. June re-signings for players outside the
+top 60 now cost what real players of the same rank, minutes and age got. Open for you: past-peak veterans show one
+number four times in the outlook.
+
 **UI notes, late Dec 10 (merged):** free agency tells you the market day under the sidebar date and on the sim
 button, drops repeated headings, shows the payroll chart over the Signing Wire, and pops up a note when a player you
 bid on signs; the signing page explains the ways of paying and leverage in "i" notes instead of paragraphs.
