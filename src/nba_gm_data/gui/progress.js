@@ -170,18 +170,18 @@
     if (c.phase === "re_signing" || c.phase === "free_agency") {
       const room = c.data.freeagency || {};
       const sheets = (room.offer_sheets?.for_you || []).length;
-      if (sheets) add("must", "Match or pass", plural(sheets, "offer sheet"), {page: "free-agency-checklist"});
+      if (sheets) add("must", "Match or pass", plural(sheets, "offer sheet"), {page: "free-agency"});
       const items = room.offseason_checklist?.items || [];
       const group = (kinds, label) => {
         const rows = items.filter((item) => kinds.includes(item.kind));
         if (!rows.length) return;
         const waiting = rows.filter((item) => item.status === "pending").length;
-        add(waiting ? "open" : "done", label, waiting ? `${waiting} to decide` : "", {page: "free-agency-checklist"});
+        add(waiting ? "open" : "done", label, waiting ? `${waiting} to decide` : "", {page: "roster-moves"});
       };
       group(["team_option", "rookie_option"], "Team options");
       group(["qualifying_offer", "two_way_qualifying_offer"], "Qualifying offers");
       const own = items.filter((item) => item.kind === "own_free_agent").length;
-      if (own) add("open", "Your free agents", `${own} unsigned`, {page: "free-agency-checklist"});
+      if (own) add("open", "Your free agents", `${own} unsigned`, {page: "roster-moves"});
       if (c.phase === "free_agency") {
         const closed = room.state?.status === "completed" || !c.legal.has("free_agent_signings");
         add(closed ? "shut" : "open", "Free-agent market", closed ? "closed" : "", closed ? null : {page: "free-agency"});

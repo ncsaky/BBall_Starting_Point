@@ -338,3 +338,13 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
    resting look: only the veil answers the hover (UI notes Dec 10). */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .is-veiled .depth-row:hover { background: transparent !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .is-veiled .depth-starter-tile:hover { background: var(--gm-glass-tile) !important; }
+
+/* Who to keep, in the Roster moves line (UI notes Dec 11: the checklist page is gone): what the decision is and what it
+   costs, when it is due, and its buttons, styled like the two-way buttons. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-decide { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px var(--gm-space-3); min-width: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-decide .depth-move-fact > b { font-weight: var(--gm-weight-semibold); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-decide .depth-move-fact > b small { margin-left: 4px; color: var(--gm-ink-2); font-weight: var(--gm-weight-regular); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-decide-buttons { display: inline-flex; flex-wrap: wrap; gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-decide-buttons button { padding: 1px var(--gm-space-3) !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.5 var(--gm-font) !important; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-decide-buttons button:hover:not(:disabled) { border-color: var(--gm-accent) !important; background: var(--gm-glass-button-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-decisions { margin-top: var(--gm-space-2); }

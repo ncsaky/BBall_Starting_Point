@@ -1276,7 +1276,7 @@ async function advanceFreeAgency(mode) {
     // FA-REAL slice 3: a rival's offer sheet for one of your players: Match or Pass before the day ends.
     showToast(result.reason || "Match or pass on the offer sheet first.", true);
     await refreshDashboardAfterPhaseMutation("freeagency", result.room);
-    window.CardBoard?.open("phase-free_agency-checklist");
+    window.CardPages?.go?.("free-agency");
     return;
   }
   const done = result.room?.state?.status === "completed";
@@ -1288,7 +1288,7 @@ async function advanceFreeAgency(mode) {
     if (finish.status === "decision_needed") {
       showToast(finish.reason || "Match or pass on the offer sheet first.", true);
       await refreshDashboardAfterPhaseMutation("freeagency", finish.room);
-      window.CardBoard?.open("phase-free_agency-checklist");
+      window.CardPages?.go?.("free-agency");
       return;
     }
     result = finish;

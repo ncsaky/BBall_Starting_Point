@@ -110,6 +110,7 @@ function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
       ${heading}
       ${freeAgencyBooksTable(room, cap, ledger)}
     </header>
+    ${offerSheetDecisionMarkup(room)}
     <div class="fa-market-tools" role="group" aria-label="Filter and sort free agents">
       <div class="fa-scope" role="radiogroup" aria-label="Which players">${scopes.map(([scope, label, count]) => `<button type="button" role="radio" aria-checked="${state.freeAgentMarketScope === scope}" class="${state.freeAgentMarketScope === scope ? "is-active" : ""}" data-fa-market-scope="${scope}">${escapeHtml(label)} <b>${escapeHtml(count)}</b></button>`).join("")}</div>
       <label class="fa-filter-search"><span class="sr-only">Search players</span><input type="search" data-fa-filter-search value="${escapeAttr(filters.search || "")}" placeholder="Search players" autocomplete="off" /></label>

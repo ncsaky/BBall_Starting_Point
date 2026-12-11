@@ -155,6 +155,6 @@ test('the year-end look-ahead slide: pick of the field, payroll bar and the leag
 
 test('index.html bumps the cache tag for every file this batch changed', () => {
   const index = read('index.html');
-  for (const tag of [/app-draft-offseason\.js\?v=notes1211/, /app-phase-actions\.js\?v=notes1211/, /app-phase-pages\.js\?v=notes1211/]) assert.match(index, tag);
+  for (const tag of [/app-draft-offseason\.js\?v=(notes|keep)1211/, /app-phase-actions\.js\?v=notes1211/, /app-phase-pages\.js\?v=notes1211/]) assert.match(index, tag);
   assert.ok(app.includes('function prospectOutlookStrip('), 'the app source has the outlook strip');
 });

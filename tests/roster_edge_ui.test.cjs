@@ -79,10 +79,10 @@ test('the builder offers a two-way, a camp invite and a sign-and-trade with the 
   assert.match(html, /Ask DEN/);
 });
 
-test('two-way qualifying offers in the stop-1 checklist', () => {
+test('two-way qualifying offers: the decision buttons the depth chart shows', () => {
   const context = scope();
   context.state.home.save.current_date = '2027-06-20';
-  vm.runInContext(slice('function offseasonItemActions(', 'function offseasonChecklistTable('), context);
+  vm.runInContext(slice('function offseasonItemActions(', 'function offseasonPayrollMarkup('), context);
   const html = context.offseasonItemActions({kind: 'two_way_qualifying_offer', player_id: 'p', status: 'pending', deadline: '2027-06-29'}, true);
   assert.match(html, /data-offseason-twqo="tender"/);
   assert.match(html, /data-offseason-twqo="none"/);

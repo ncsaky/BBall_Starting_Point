@@ -223,18 +223,18 @@ function syncAssistantGMPhone() {
         // The Market page is gone (user, 2026-12-08): the block on Home shows who is being shopped.
         if (globalThis.HomeDesk?.openTool) globalThis.HomeDesk.openTool("block"); else await openTradeRoomModal("builder");
       } else if (message.target === "option-decisions") {
-        // CONTRACT-TERMS: open the offseason checklist on its Option Decisions card.
+        // CONTRACT-TERMS: options are decided in the Roster moves line of Home's depth chart (UI notes Dec 11: the
+        // checklist page is gone).
         state.view = "dashboard";
         await loadDashboardSnapshot(userTeam());
         render();
-        if (state.data.freeagency) window.CardBoard?.open("phase-free_agency-checklist"); else window.CardPages?.go?.("contracts");
-        document.querySelector("[data-option-decisions]")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+        window.CardPages?.go?.("roster-moves");
       } else if (message.target === "offer-sheet") {
         // FA-REAL slice 3: open the room on the Match or Pass decision.
         state.view = "dashboard";
         await loadDashboardSnapshot(userTeam());
         render();
-        window.CardBoard?.open("phase-free_agency-checklist");
+        window.CardPages?.go?.("free-agency");
       } else if (message.target === "league-wire") {
         await openLeagueActivityCard();
         const post = [...document.querySelectorAll("[data-league-event-id]")].find(el => el.dataset.leagueEventId === message.event_id);

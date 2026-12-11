@@ -99,8 +99,8 @@
       rowOf({fill: true}, colOf({fill: true}, card("phase-fantasy_draft-board", {fill: true, title: "Players"})),
         colOf({basis: 290}, card("phase-fantasy_draft-roster", {fill: true, title: "Your Roster"})),
         colOf({basis: 200}, card("phase-fantasy_draft-ticker", {fill: true, title: "Picks"}))))})},
-    {id: "free-agency-checklist", group: "home", phaseHome: true, label: "Checklist", layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
-      colOf({fill: true}, card("phase-free_agency-checklist", {bare: true, fill: true})))})},
+    // The Who-to-keep checklist page is gone (UI notes Dec 11): its decisions are on Home's depth chart (Roster moves),
+    // a rival's offer sheet is at the top of Free Agency. Old links to it land on the depth chart.
     {id: "free-agency", group: "home", phaseHome: true, label: "Free Agency", when: () => freeAgencyOn() && (typeof signingsOpen !== "function" || signingsOpen()), layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
       // No section headings (UI notes Dec 10, evening: the tab, the to-do and the year strip already say "Free
       // agency"): the market starts with its cap table, the side column with the payroll chart over the wire.
@@ -250,7 +250,7 @@
     const TEAM_VIEWS = {minutes: "minutes", roster: "ratings", stats: "stats", contracts: "contracts", morale: "morale"};
     const teamViewFor = (id) => Object.hasOwn(TEAM_VIEWS, id) ? TEAM_VIEWS[id] : null;
     // The old Opening Roster, Payroll and Trades pages are places on Home now.
-    const MOVED = new Set(["roster-moves", "payroll", "trades"]);
+    const MOVED = new Set(["roster-moves", "free-agency-checklist", "payroll", "trades"]);
     const onHome = (id) => Boolean(teamViewFor(id)) || MOVED.has(id);
 
     // ---- The sidebar: the old top bar turned on its side (its buttons keep their wiring).
@@ -962,7 +962,7 @@
 
     function showPage(pageId, {focus = false, fromNav = false, keepSlideshow = false} = {}) {
       if (teamViewFor(pageId)) return showTeam(teamViewFor(pageId));
-      if (pageId === "roster-moves") return showTeam("moves");
+      if (pageId === "roster-moves" || pageId === "free-agency-checklist") return showTeam("moves");
       // The trade block is a sidebar tool now (user, 2026-12-08, evening): an old link to it lands on Home and opens it.
       if (pageId === "trades") { const shown = showPage("home"); globalThis.HomeDesk?.openTool?.("block"); return shown; }
       if (pageId === "payroll") { const shown = showColumn("depth"); if (shown) globalThis.HomeDepth?.openPayroll?.(); return shown; }

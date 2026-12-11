@@ -504,7 +504,6 @@ function freeAgencyDashboardWorkspace() {
   return `<div class="fa-room" data-free-agency-room>
     ${phaseFreeAgencyMarketCard(room)}
     ${freeAgencySigningWirePanel(room)}
-    ${room.offseason_checklist ? offseasonChecklistPanel(room) : ""}
   </div>`;
 }
 
@@ -595,17 +594,6 @@ const OFFSEASON_ITEM_LABELS = {
   two_way_places: "Two-way places",
 };
 
-// Status as a coloured icon and plain text, never a coloured pill (taste deck 2026-11-23).
-const STATUS_MARK_TONES = {
-  pending: ["pending", "◷"], exercised: ["good", "✓"], kept: ["good", "✓"], accepted: ["good", "✓"], signed: ["good", "✓"], done: ["good", "✓"],
-  tendered: ["info", "➜"], restricted: ["info", "◆"], open: ["info", "○"], free_agent: ["muted", "○"],
-  declined: ["bad", "✕"], not_tendered: ["bad", "✕"], withdrawn: ["bad", "✕"], lapsed: ["bad", "✕"],
-};
-function statusMarkMarkup(status, words, title = "") {
-  const [tone, icon] = STATUS_MARK_TONES[status] || ["muted", "•"];
-  return `<span class="status-mark is-${tone}"${title ? ` title="${escapeAttr(title)}"` : ""}><i aria-hidden="true">${icon}</i>${escapeHtml(words)}</span>`;
-}
-
 function offseasonItemStatus(item) {
   const words = {
     pending: "Your decision", exercised: "Kept", declined: "Declined", tendered: "Offer sent",
@@ -661,90 +649,6 @@ function offseasonItemActions(item, editable) {
   return "";
 }
 
-// CONTRACT-TERMS part 3: the Option Decisions card. Player options are the player's call (with his reason: the money
-// available, his role, age or an injury); your team options wait for your Keep or Decline. Notable decisions around
-// the league are listed below yours. Every row is a record the engine wrote (offseason_decisions.option_decisions_view).
-const OPTION_ITEM_KINDS = new Set(["team_option", "rookie_option", "player_option_result"]);
-
-// The page's "show for each player" tick boxes (user, 2026-12-09): the same lines as the offers pop-up and Home's depth
-// chart (OFFER_VIEWS and offerReadoutLines, app-trade-tiles.js), plus Morale for your own players, shown in a row under
-// each player in every table on the page. One choice for the whole page (state.checklistViews). No Contracts box: every
-// table here already shows the deal in its own columns (UI notes Dec 10: no figure twice).
-const checklistViewList = () => {
-  const list = OFFER_VIEWS.filter(([id]) => id !== "contracts");
-  list.splice(list.findIndex(([id]) => id === "outlook"), 0, ["morale", "Morale"]);
-  return list;
-};
-const checklistShownViews = () => checklistViewList().map(([id]) => id).filter((id) => (state.checklistViews || ["ratings", "stats"]).includes(id));
-
-function checklistViewsBar() {
-  const shown = checklistShownViews();
-  return `<div class="tr-filter offseason-views" role="group" aria-label="What to show for each player">${checklistViewList().map(([id, label]) => `<button type="button" data-ck-view="${id}" aria-pressed="${shown.includes(id)}" class="${shown.includes(id) ? "active" : ""}">${label}</button>`).join("")}</div>`;
-}
-
-// His morale, for your own players only: the depth chart's own face (and its word when something is wrong), so the two
-// read the same (UI notes Dec 10: "Shouldn't this be a smiley face?").
-function checklistMoraleLine(playerId) {
-  const row = offseasonRosterRow(playerId) || {id: playerId};
-  return globalThis.HomeDepth?.moraleMarkup?.({...row, id: row.id || row.player_id || playerId}) || "<small>—</small>";
-}
-
-// The lines for one player. The offers' own line builder reads its ticks from state.offerViews, so it is handed this
-// page's ticks for the moment it runs; Morale (not in the offers) is added here.
-function checklistReadoutLines(asset, own) {
-  const shown = checklistShownViews();
-  const saved = state.offerViews;
-  state.offerViews = shown.filter((id) => id !== "morale");
-  let lines = "";
-  // Every table here has an OVR column, so the lines leave out the overall (and the outlook's "Now", the same figure).
-  try { lines = offerReadoutLines(asset, {overall: true}); } finally { state.offerViews = saved; }
-  if (own && shown.includes("morale")) {
-    const line = `<span class="tr-ro-line" data-offer-show="morale"><small class="tr-ro-label">Morale</small><span class="tr-ro-body">${checklistMoraleLine(asset.id)}</span></span>`;
-    // In the order of the tick boxes: before Outlook, after everything else.
-    const at = lines.indexOf('data-offer-show="outlook"');
-    lines = at < 0 ? lines + line : `${lines.slice(0, lines.lastIndexOf("<span", at))}${line}${lines.slice(lines.lastIndexOf("<span", at))}`;
-  }
-  return lines;
-}
-
-// A second row under the player's, spanning the table, holding whatever is ticked; empty (and hidden) when nothing is.
-function checklistReadoutRow(row, columns, own = true) {
-  if (!row?.asset || !row.player_id) return "";
-  const asset = {...row.asset, id: row.player_id};
-  (state.checklistAssets ||= new Map()).set(`${own ? "own" : "league"}:${row.player_id}`, asset);
-  return `<tr class="offseason-readout"><td colspan="${columns}"><span class="ck-readout" data-ck-asset="${escapeAttr(row.player_id)}" data-ck-own="${own ? 1 : 0}">${checklistReadoutLines(asset, own)}</span></td></tr>`;
-}
-
-// Projected ratings arrive a moment after they are first asked for (offerOutlookCell): draw them in when they do.
-function settleChecklistOutlook(panel, tries = 8) {
-  const waiting = [...panel.querySelectorAll('.ck-readout [data-offer-show="outlook"] .tr-ro-body')].filter((body) => /…/.test(body.textContent));
-  if (!waiting.length || tries <= 0) return;
-  setTimeout(() => {
-    panel.querySelectorAll(".ck-readout").forEach((box) => {
-      const body = box.querySelector('[data-offer-show="outlook"] .tr-ro-body');
-      if (body && /…/.test(body.textContent)) body.innerHTML = offerOutlookCell(box.dataset.ckAsset, {now: false});
-    });
-    settleChecklistOutlook(panel, tries - 1);
-  }, 700);
-}
-
-function chooseChecklistView(panel, view) {
-  if (!checklistViewList().some(([id]) => id === view)) return;
-  const shown = checklistShownViews();
-  state.checklistViews = shown.includes(view) ? shown.filter((id) => id !== view) : [...shown, view];
-  panel.querySelectorAll("[data-ck-view]").forEach((button) => {
-    const on = state.checklistViews.includes(button.dataset.ckView);
-    button.setAttribute("aria-pressed", String(on));
-    button.classList.toggle("active", on);
-  });
-  panel.querySelectorAll(".ck-readout").forEach((box) => {
-    const own = box.dataset.ckOwn === "1";
-    const asset = state.checklistAssets?.get(`${own ? "own" : "league"}:${box.dataset.ckAsset}`);
-    if (asset) box.innerHTML = checklistReadoutLines(asset, own);
-  });
-  settleChecklistOutlook(panel);
-}
-
 // The payroll chart beside the tables: this team's next four seasons against the cap, tax and aprons (the Home payroll
 // pop-up's own chart). Before the new season starts that is next season on; the page redraws it after every decision.
 function offseasonPayrollMarkup(stop) {
@@ -757,35 +661,11 @@ function offseasonPayrollMarkup(stop) {
   return `<aside class="set-roster-outlook offseason-payroll"><h4>${escapeHtml(userTeam())} payroll, next four seasons</h4><div class="set-roster-chart">${summaryContractChart(rows, seasons, dash)}</div></aside>`;
 }
 
-function optionDecisionWords(row) {
-  if (row.status === "pending") return "Your decision";
-  if (row.decided_by === "player") return row.status === "exercised" ? "Opted in" : "Opted out";
-  if (row.decided_by === "default") return "Lapsed";
-  return row.status === "exercised" ? "Kept" : "Declined";
-}
-
-function optionDecisionWho(row) {
-  if (row.decided_by === "player") return "The player";
-  if (row.decided_by === "user" || row.status === "pending") return "You";
-  if (row.decided_by === "default") return "Deadline passed";
-  return "The team";
-}
-
-// Your options and your deadlines share one column set, so the two tables line up (playtest 2026-11-22).
-const offseasonColumns = (money) => `<colgroup><col style="width:200px"><col style="width:58px"><col style="width:140px"><col style="width:92px"><col style="width:84px"><col style="width:54px"><col style="width:98px"><col></colgroup>
-      <thead><tr><th scope="col">Player</th><th scope="col">OVR</th><th scope="col">Decision</th><th scope="col">Current deal</th><th scope="col">${money}</th><th scope="col">Due</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>`;
-
 // The deal he is on now: this season's salary × his signed seasons, then any option years still to be decided, named
 // in their colour ("$11.7M × 1", "+ 2 team options"; user, 2026-12-06). Markup.
 function offseasonRosterRow(playerId) {
   return rosterRows(state.data.dashboard || {}).find((row) => String(row.id || row.player_id) === String(playerId));
 }
-function offseasonCurrentDeal(playerId) {
-  const now = String(state.home?.save?.season || "");
-  const player = offseasonRosterRow(playerId);
-  return player && Number(player.salary_by_year?.[now]) > 0 ? contractSpanMarkup(player, now, {stacked: true}) : "—";
-}
-
 // What an option decides, in a sentence or two: what keeping him and declining mean, and any option after this one.
 function optionTermsText(row) {
   const season = shortSeasonLabel(row.season || "");
@@ -804,124 +684,6 @@ function optionTermsText(row) {
   // A pending option's reason says the same as the lines above; a decided one says who chose what.
   if (row.reason && row.status !== "pending") parts.push(row.reason);
   return parts.join(" ");
-}
-
-function optionDecisionsMarkup(view, editable) {
-  const yours = view?.yours || [];
-  const league = view?.league || [];
-  if (!yours.length && !league.length) return "";
-  const chipTone = (row) => row.status === "pending" ? "pending" : row.status === "exercised" ? "exercised" : "declined";
-  const actions = (row) => editable && row.status === "pending" && ["team_option", "rookie_option"].includes(row.kind)
-    ? `<button type="button" class="ui-command" data-offseason-option="exercise" data-player-id="${escapeAttr(row.player_id || "")}">Keep him</button>
-       <button type="button" class="ui-command" data-offseason-option="decline" data-player-id="${escapeAttr(row.player_id || "")}">Decline</button>` : "";
-  // The option's terms drop down from a Details toggle (game content, not a rule; taste deck 2026-11-23).
-  // Named by whose choice it is (team or player), in that choice's colour, so it never reads as a signed year.
-  const option = (row) => {
-    const kind = CONTRACT_OPTION_KINDS[row.kind] || {name: rowLabel(row.kind_words || "Option"), who: "team"};
-    const terms = `${row.kind === "rookie_option" ? "Rookie-scale team option. " : ""}${optionTermsText({...row, season: row.season || view.season})}`;
-    return `<details class="option-terms"><summary><span class="contract-option-words is-${kind.who}-option">${escapeHtml(kind.name)}</span></summary><p>${escapeHtml(terms)}</p></details>`;
-  };
-  // Why the decision went this way (or what happens by default) reads on hover instead of a paragraph per row.
-  const why = (row) => [row.reason, row.status === "pending" ? `Declined if you do nothing by ${shortDate(row.deadline)}.` : ""].filter(Boolean).join(" ");
-  const chip = (row) => statusMarkMarkup(row.decided_by === "default" ? "lapsed" : row.status, optionDecisionWords(row), why(row));
-  const yourRows = yours.map((row) => `<tr class="${row.status === "pending" ? "is-pending" : ""}">
-      <th scope="row" class="offseason-player">${offseasonPlayerCell(row)}</th>
-      <td>${row.overall != null ? compactRatingBar(row.overall) : "—"}</td>
-      <td>${option(row)}</td>
-      <td class="offseason-money">${offseasonCurrentDeal(row.player_id)}</td>
-      <td class="offseason-money">${row.salary_millions != null ? `${escapeHtml(money(row.salary_millions))}<small>for ${escapeHtml(shortSeasonLabel(row.season || view.season || ""))}</small>` : "—"}</td>
-      <td class="offseason-due">${row.status === "pending" ? escapeHtml(shortDate(row.deadline)) : "—"}</td>
-      <td class="offseason-status">${chip(row)}</td>
-      <td class="offseason-actions">${actions(row)}</td>
-    </tr>${checklistReadoutRow(row, 8)}`).join("");
-  const leagueRows = league.map((row) => `<tr>
-      <th scope="row" class="offseason-player">${offseasonPlayerCell(row)}</th>
-      <td>${teamLogoSrc(row.team_abbrev) ? `<span class="offseason-team"${globalThis.teamPageAttr?.(row.team_abbrev) ?? ""}><img src="${escapeAttr(teamLogoSrc(row.team_abbrev))}" alt="" aria-hidden="true">${escapeHtml(row.team_abbrev || "")}</span>` : escapeHtml(row.team_abbrev || "")}</td>
-      <td>${row.overall != null ? compactRatingBar(row.overall) : "—"}</td>
-      <td>${option(row)}</td>
-      <td class="offseason-money">${row.salary_millions != null ? escapeHtml(contractLabel(row.salary_millions, 1)) : "—"}</td>
-      <td class="offseason-status">${chip(row)}</td>
-    </tr>${checklistReadoutRow(row, 6, false)}`).join("");
-  return `<section class="option-decisions" data-option-decisions aria-label="Option decisions">
-    <h4>Options · ${escapeHtml(shortSeasonLabel(view.season || ""))}</h4>
-    ${yours.length ? `<table class="offseason-table option-decisions-table" aria-label="Your team's option decisions">
-      ${offseasonColumns("Option year")}
-      <tbody>${yourRows}</tbody></table>` : `<p class="offseason-empty">No options on your team this time.</p>`}
-    ${league.length ? `<h4>Around the league</h4><table class="offseason-table option-decisions-table" aria-label="Notable option decisions around the league">
-      <colgroup><col style="width:200px"><col style="width:58px"><col style="width:58px"><col style="width:140px"><col style="width:92px"><col></colgroup>
-      <thead><tr><th scope="col">Player</th><th scope="col">Team</th><th scope="col">OVR</th><th scope="col">Option</th><th scope="col">Salary</th><th scope="col">Decision</th></tr></thead>
-      <tbody>${leagueRows}</tbody></table>` : ""}
-  </section>`;
-}
-
-// Player cell for the offseason tables: headshot and name (opens his card).
-function offseasonPlayerCell(row) {
-  if (!row.player_id) return escapeHtml(row.name || "");
-  const face = playerHeadshotMarkup(row, "roster-player-headshot") || playerHeadshotMarkup({is_prospect: true}, "roster-player-headshot");
-  return `<span class="offseason-player-cell">${face}<button type="button" class="fa-player-name" data-fa-player-card="${escapeAttr(row.player_id)}">${escapeHtml(row.name || "")}</button></span>`;
-}
-
-function offseasonChecklistTable(items, editable) {
-  if (!items.length) return "";
-  const bird = (item) => item.bird_level ? ` (${({full: "Full Bird", early: "Early Bird", non: "Non-Bird"}[item.bird_level] || "")})` : "";
-  const detail = (item) => [item.text, item.basis ? `Amount: ${item.basis}.` : "", item.status === "pending" ? item.default : ""].filter(Boolean).join(" ");
-  // Both are settled in the same roster view, so they are one row (playtest 2026-12-04).
-  const roster = items.find((item) => item.kind === "roster");
-  const twoWay = roster && items.find((item) => item.kind === "two_way_places");
-  const rows = items.filter((item) => item !== twoWay).map((item) => {
-    const label = OFFSEASON_ITEM_LABELS[item.kind] || rowLabel(item.kind);
-    const under = item === roster && twoWay ? twoWay : null;
-    const tip = [detail(item), under ? detail(under) : ""].filter(Boolean).join(" ");
-    return `<tr class="${[item, under].some((row) => row?.status === "pending") ? "is-pending" : ""}"${tip ? ` title="${escapeAttr(tip)}"` : ""}>
-      <th scope="row" class="offseason-player">${item.player_id ? offseasonPlayerCell(item) : escapeHtml(label)}${under ? `<small class="offseason-under">${escapeHtml(OFFSEASON_ITEM_LABELS.two_way_places)} ${escapeHtml(under.count)} / ${escapeHtml(under.target)}</small>` : ""}</th>
-      <td>${item.overall != null ? compactRatingBar(item.overall) : ""}</td>
-      <td>${item.player_id ? escapeHtml(label + bird(item)) + (globalThis.Manual?.hintForKind(item.kind) || "") : ""}</td>
-      <td class="offseason-money">${item.player_id ? offseasonCurrentDeal(item.player_id) : ""}</td>
-      <td class="offseason-money">${offseasonItemMoney(item)}</td>
-      <td class="offseason-due">${escapeHtml(shortDate(item.deadline))}</td>
-      <td class="offseason-status">${statusMarkMarkup(item.status || "", offseasonItemStatus(item))}</td>
-      <td class="offseason-actions">${offseasonItemActions(item, editable)}</td>
-    </tr>${checklistReadoutRow(item, 8)}`;
-  }).join("");
-  return `<section class="offseason-deadlines"><h4>Deadlines</h4><table class="offseason-table" aria-label="Offseason decisions">
-    ${offseasonColumns("Money")}
-    <tbody>${rows}</tbody></table></section>`;
-}
-
-// Stop 3: who signed, who left, and what is still open after the first wave.
-function signingDayRecap(room) {
-  const userId = room.team?.id;
-  const mine = (room.league_moves || []).filter((move) => (move.team_ids || []).includes(userId)
-    && FREE_AGENCY_SIGNING_KINDS.has(move.kind));
-  const departed = (room.offseason_checklist?.departed || []).map((row) => ({headline: `${row.name} signed with ${row.team_abbrev}${row.departure_text ? `, ${row.departure_text}` : ""}.`}));
-  const line = (move) => `<li>${escapeHtml(move.headline || move.player_name || "")}${move.aav_millions ? ` <small>${money(move.aav_millions)}${move.years ? ` × ${move.years}` : ""}</small>` : ""}</li>`;
-  return `<div class="offseason-recap">
-    <section><h4>Your signings</h4>${mine.length ? `<ul>${mine.slice(0, 8).map(line).join("")}</ul>` : "<p>None yet.</p>"}</section>
-    <section><h4>Your free agents who left</h4>${departed.length ? `<ul>${departed.slice(0, 8).map(line).join("")}</ul>` : "<p>None.</p>"}</section>
-    <section><h4>Still open</h4>${offerSheetStillOpen(room)}</section>
-  </div>`;
-}
-
-// FA-REAL slice 3: offer sheets. A rival's sheet for one of your restricted free agents waits for your Match or Pass
-// (the day does not end until you decide). Every number is the engine's (offer_sheets.sheet_view).
-function offerSheetStillOpen(room) {
-  const sheets = room.offer_sheets || {};
-  const waiting = sheets.for_you || [];
-  const yours = (sheets.yours || []).filter((row) => row.status === "pending");
-  const decided = (sheets.league || []).filter((row) => row.status !== "pending");
-  const line = (row) => `<li>${escapeHtml(row.name || "")} <small>${escapeHtml(row.bidder_abbrev)} sheet · ${money(row.total_millions)} over ${row.years.length} years · ${escapeHtml(offerSheetStatusWords(row))}</small></li>`;
-  const parts = [];
-  if (waiting.length) parts.push(`<p><b>Your decision:</b> ${waiting.map((row) => `${escapeHtml(row.name)} (${escapeHtml(row.bidder_abbrev)} sheet, decide by ${escapeHtml(shortDate(row.match_deadline))})`).join("; ")}.</p>`);
-  if (yours.length) parts.push(`<p><b>Your sheets:</b> ${yours.map((row) => `${escapeHtml(row.name)} (${escapeHtml(row.rights_abbrev)} decides by ${escapeHtml(shortDate(row.match_deadline))}; your ${escapeHtml(row.paid_with || "payment")} stays reserved)`).join("; ")}.</p>`);
-  if (decided.length) parts.push(`<ul>${decided.slice(0, 6).map(line).join("")}</ul>`);
-  if (!parts.length) parts.push("<p>No offer sheets this summer yet. Other teams may still sign your restricted free agents to one; you then get a day to match. A restricted free agent can also sign his qualifying offer or wait (it expires October 1).</p>");
-  return parts.join("");
-}
-
-function offerSheetStatusWords(row) {
-  if (row.status === "matched") return `${row.rights_abbrev} matched`;
-  if (row.status === "passed") return `${row.rights_abbrev} passed: he joins ${row.bidder_abbrev}`;
-  return `${row.rights_abbrev} decides by ${shortDate(row.match_deadline)}`;
 }
 
 function offerSheetDecisionMarkup(room = state.data.freeagency || {}) {
@@ -984,29 +746,6 @@ async function decideOfferSheet(sheetId, match) {
   await refreshDashboardAfterPhaseMutation("freeagency", result.room);
 }
 
-function offseasonChecklistPanel(room = state.data.freeagency || {}) {
-  const list = room.offseason_checklist || {};
-  const stop = room.stop || list.stop || "decide_who_to_keep";
-  const dates = list.calendar || {};
-  const items = list.items || [];
-  const editable = !state.hydrating;
-  const notes = {
-    decide_who_to_keep: `Teams may talk to their own free agents now; deals are official the moment both sides agree. Options and qualifying offers are due ${shortDate(dates.decisions_deadline)}. Other teams' free agents open ${shortDate(dates.market_opens)}.`,
-    make_offers: "Talk to anyone. Another team's restricted free agent (one sent a qualifying offer) signs with you only on an offer sheet, which his team may match by the end of the next day.",
-    finalize: "The market days are over. Late summer runs in the background; the game stops only for your decisions.",
-  };
-  // FA-REAL slice 3: a rival's offer sheet waiting for your Match or Pass is a decision too.
-  const pending = items.filter((item) => item.status === "pending").length + (room.offer_sheets?.for_you || []).length;
-  return `<section class="fa-panel offseason-checklist has-payroll" data-offseason-checklist aria-label="Offseason checklist">
-    <header class="offseason-head is-compact">
-      <div class="offseason-cap">${list.cap_room_millions != null ? `<span class="fa-cap-chip${Number(list.cap_room_millions) < 0 ? " is-over" : ""}"><small>Cap room</small><strong>${escapeHtml(signedMoney(list.cap_room_millions))}</strong></span>` : ""}${list.holds_millions ? `<span class="fa-cap-chip"><small>Cap holds</small><strong>${escapeHtml(money(list.holds_millions))}</strong></span>` : ""}</div>
-      ${items.length || list.option_decisions ? checklistViewsBar() : ""}
-    </header>
-    <div class="offseason-scroll"${notes[stop] ? ` title="${escapeAttr(notes[stop])}"` : ""}>${offerSheetDecisionMarkup(room)}${stop === "finalize" ? signingDayRecap(room) : ""}${optionDecisionsMarkup(list.option_decisions, editable)}${offseasonChecklistTable(list.option_decisions ? items.filter((item) => !OPTION_ITEM_KINDS.has(item.kind)) : items, editable)}</div>
-    ${offseasonPayrollMarkup(stop)}
-  </section>`;
-}
-
 // The opening-roster (cut-down) window is open all preseason, but the preseason dashboard loads through the snapshot,
 // which leaves its roster unloaded: the window opened locked and empty ("Available during Cutdown"). Load the roster
 // first, rebuild the board so the window has content, then open it (playtest 2026-11-22).
@@ -1021,60 +760,6 @@ async function openRosterView() {
     renderDashboard();
   }
   window.CardBoard?.open("phase-cutdown-decision");
-}
-
-// Pointing at Keep him shows his option money on the payroll chart. The chart already counts a pending option, so his
-// own block in that season's bar lights up in place, with its size (user, 2026-12-07: highlight the existing portion,
-// no shrinking and no new box dropping in).
-function previewOptionSalary(panel, playerId) {
-  const row = [...(state.data.setRoster?.option_decisions?.yours || []), ...(state.data.freeagency?.offseason_checklist?.option_decisions?.yours || [])].find((r) => String(r.player_id) === String(playerId));
-  const year = row && [...panel.querySelectorAll(".set-roster-chart .salary-horizon-year")]
-    .find((node) => node.querySelector("span")?.textContent === shortSeasonLabel(row.season));
-  const stack = year?.querySelector(".salary-horizon-stack");
-  const block = stack && [...stack.querySelectorAll(".salary-segment")].find((node) => node.dataset.playerId === String(playerId));
-  if (!block) return () => {};
-  const label = document.createElement("div");
-  label.className = "option-highlight-label";
-  label.style.bottom = `${stack.parentElement.getBoundingClientRect().bottom - block.getBoundingClientRect().top}px`;
-  label.innerHTML = `<b>+${escapeHtml(money(row.salary_millions))}</b>`;
-  stack.parentElement.appendChild(label);
-  block.classList.add("is-option-highlight");
-  return () => {
-    label.remove();
-    block.classList.remove("is-option-highlight");
-  };
-}
-
-function wireOffseasonChecklist(panel) {
-  panel.querySelectorAll("[data-ck-view]").forEach((button) => button.addEventListener("click", () => chooseChecklistView(panel, button.dataset.ckView)));
-  settleChecklistOutlook(panel);
-  panel.querySelectorAll('[data-offseason-option="exercise"]').forEach((button) => {
-    let undo = null;
-    const show = () => { undo ||= previewOptionSalary(panel, button.dataset.playerId || ""); };
-    const hide = () => { undo?.(); undo = null; };
-    button.addEventListener("pointerenter", show);
-    button.addEventListener("focus", show);
-    button.addEventListener("pointerleave", hide);
-    button.addEventListener("blur", hide);
-  });
-  panel.querySelectorAll("[data-offseason-option]").forEach((button) => button.addEventListener("click", () =>
-    decideOffseasonOption(button.dataset.playerId || "", button.dataset.offseasonOption === "exercise")));
-  panel.querySelectorAll("[data-offseason-qo]").forEach((button) => button.addEventListener("click", () =>
-    decideQualifyingOffer(button.dataset.playerId || "", button.dataset.offseasonQo || "")));
-  panel.querySelectorAll("[data-offer-sheet-match]").forEach((button) => button.addEventListener("click", () => decideOfferSheet(button.dataset.offerSheetMatch || "", true)));
-  panel.querySelectorAll("[data-offer-sheet-pass]").forEach((button) => button.addEventListener("click", () => decideOfferSheet(button.dataset.offerSheetPass || "", false)));
-  panel.querySelectorAll("[data-offseason-negotiate]").forEach((button) => button.addEventListener("click", () => openFreeAgentNegotiation(button.dataset.offseasonNegotiate || "")));
-  panel.querySelectorAll("[data-fa-renounce]").forEach((button) => button.addEventListener("click", () => renounceCapHold(button.dataset.faRenounce || "")));
-  panel.querySelectorAll("[data-offseason-extend]").forEach((button) => button.addEventListener("click", () => openExtensionNegotiation(button.dataset.offseasonExtend || "")));
-  panel.querySelectorAll("[data-offseason-cutdown]").forEach((button) => button.addEventListener("click", () => openRosterView()));
-  panel.querySelectorAll("[data-offseason-twqo]").forEach((button) => button.addEventListener("click", async () => {
-    const result = await action("two_way_qualifying_offer", { ...savePayload(), team: userTeam(), player_id: button.dataset.playerId || "", tender: button.dataset.offseasonTwqo === "tender" });
-    await afterOffseasonDecision(result, result?.status === "tendered" ? "Two-way qualifying offer sent" : "No two-way offer");
-  }));
-  panel.querySelectorAll("[data-fa-player-card]").forEach((button) => button.addEventListener("click", (event) => {
-    event.stopPropagation();
-    freeAgentPlayerCard(button.dataset.faPlayerCard || "");
-  }));
 }
 
 async function afterOffseasonDecision(result, okText) {
@@ -1098,8 +783,17 @@ async function afterOffseasonDecision(result, okText) {
     globalThis.HomeDepth?.flashChanged?.(before);
     return;
   }
+  // June: the room and the roster behind Home's depth chart are fetched again, and the contract that changed lights up.
+  const before = globalThis.HomeDepth?.snapshot?.();
   const room = await action("free_agency_room", { ...savePayload(), team: userTeam(), seed: 7 });
   await refreshDashboardAfterPhaseMutation("freeagency", room);
+  globalThis.HomeDepth?.flashChanged?.(before);
+}
+
+// A two-way qualifying offer (one more two-way season) for a two-way player whose contract ended, or none.
+async function decideTwoWayQualifyingOffer(playerId, tender) {
+  const result = await action("two_way_qualifying_offer", { ...savePayload(), team: userTeam(), player_id: playerId, tender });
+  await afterOffseasonDecision(result, result?.status === "tendered" ? "Two-way qualifying offer sent" : "No two-way offer");
 }
 
 async function decideOffseasonOption(playerId, exercise) {
