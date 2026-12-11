@@ -337,12 +337,35 @@ def league_for(entry: dict[str, Any]) -> str:
     return KIND_LEAGUE.get(str(entry.get("kind") or "college"), "NCAA")
 
 
+# A high-school recruit with no college commitment yet plays his year in college before the draft like the rest of his
+# class: he gets a college at random, drawn from his id alone (no game random stream), so the board never names a prep
+# school (user, UI notes 2026-12-11). Display only: real recruits play no invented college games.
+RECRUIT_COLLEGES = (
+    "Alabama", "Arizona", "Arkansas", "Auburn", "Baylor", "BYU", "Creighton", "Duke", "Florida", "Gonzaga", "Houston",
+    "Illinois", "Indiana", "Iowa State", "Kansas", "Kentucky", "Louisville", "Memphis", "Michigan", "Michigan State",
+    "North Carolina", "Ohio State", "Oregon", "Purdue", "St. John's", "Tennessee", "Texas", "Texas Tech", "UConn",
+    "UCLA", "USC", "Villanova", "Virginia", "Washington",
+)
+
+
+def recruit_college(entry: dict[str, Any]) -> str | None:
+    """The college he committed to, or for an uncommitted high-school recruit one picked at random; else None."""
+    scouting = entry.get("scouting") or {}
+    if entry.get("college_team"):
+        return None
+    if scouting.get("committed_to"):
+        return scouting["committed_to"]
+    if (entry.get("kind") or scouting.get("kind")) != "high_school":
+        return None
+    return random.Random(f"{entry.get('id') or entry.get('name')}:recruit_college_v1").choice(RECRUIT_COLLEGES)
+
+
 def source_team_for(entry: dict[str, Any]) -> str | None:
-    """College team, club, or (for high-school recruits) the college he committed to, else his school."""
+    """College team, club, or (for high-school recruits) the college he committed to (or was given), else his school."""
     if entry.get("college_team"):
         return entry["college_team"]
     scouting = entry.get("scouting") or {}
-    return scouting.get("committed_to") or scouting.get("team") or None
+    return recruit_college(entry) or scouting.get("team") or None
 
 
 # ------------------------------------------------------------------------------------------- skills
@@ -481,7 +504,8 @@ def scouting_block(entry: dict[str, Any]) -> dict[str, Any] | None:
     return {
         "kind": entry.get("kind"), "team": scouting.get("team") or entry.get("college_team"),
         "league": scouting.get("league"), "country": scouting.get("country"),
-        "committed_to": scouting.get("committed_to"), "hs_class": scouting.get("hs_class"),
+        "committed_to": recruit_college(entry) if entry.get("kind") == "high_school" else scouting.get("committed_to"),
+        "hs_class": scouting.get("hs_class"),
         "consensus_rank": scouting.get("consensus_rank"), "board_count": scouting.get("board_count"),
         "source_ranks": dict(scouting.get("source_ranks") or {}),
         "recruit_ranks": dict(scouting.get("recruit_ranks") or {}),

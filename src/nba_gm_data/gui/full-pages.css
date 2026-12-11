@@ -812,6 +812,10 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .pl
   flex: 0 0 auto; display: flex !important; align-items: center; justify-content: space-between; gap: var(--gm-space-3); height: 34px; margin: 0 !important; padding: 0 var(--gm-space-2) !important; box-sizing: border-box;
   background: transparent !important; border: 0 !important;
 }
+/* The switch and the count sit on the section's title line, so this table starts level with Playoff Stats (user, 2026-12-11). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="phase-playoffs-injuries"] > .pages-slot-body { overflow: visible; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="phase-playoffs-injuries"] .playoff-injuries-panel { position: static !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full [data-pages-slot="phase-playoffs-injuries"] .playoff-injuries-toolbar { position: absolute; top: -34px; right: 0; z-index: 2; justify-content: flex-end; padding: 0 !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .playoff-injuries-scope { display: inline-flex !important; overflow: hidden; height: 26px; background: var(--gm-glass-tile); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-pill); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .playoff-injuries-scope button {
   height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 var(--gm-space-3) !important; border-radius: var(--gm-radius-pill) !important; background: transparent !important; border: 0 !important; box-shadow: none !important;
@@ -1792,3 +1796,62 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire { overflow-x: hidden !important; overflow-y: auto !important; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent; padding-right: var(--gm-space-1) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire > .fa-wire-list { flex: 0 0 auto !important; max-height: 360px; min-height: 0 !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire > .fa-waivers { flex: 0 0 auto; min-height: 140px; }
+
+/* ---------- UI notes 2026-12-11: the draft page.
+   Board: every column fits (Status only on All prospects); the prospect column takes the rest; a narrow window scrolls
+   sideways instead of cutting columns. Name cells stack the name over "PF · 19 · 6'9"" and grow rather than squeeze. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-prospect-scroll { overflow-x: auto !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-board-table :is(col, th).draft-col-name { width: auto !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-board-table td.draft-col-name { overflow: visible !important; text-overflow: clip !important; white-space: normal !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-board-table .season-prospect-name { height: auto !important; min-height: calc(var(--prospect-row, var(--gm-row-h)) - 1px) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-board-table .season-prospect-id { gap: 1px !important; padding: 2px 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-board-table .season-prospect-id .draft-prospect-name { line-height: 1.15 !important; }
+/* Draft order: its heading row is level with the board's (the spacer is measured after each draw), its rows are the
+   board's height, about eight show and the rest scroll; your picks fill the space under it. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-order-spacer { flex: 0 0 auto; height: var(--draft-order-gap, 0px); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-ledger-labels {
+  flex: 0 0 auto; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--gm-space-2); align-items: center; height: 26px; padding: 0 var(--gm-space-2); box-sizing: border-box;
+  border-bottom: 1.5px solid var(--gm-line-strong); color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-ledger-labels > span:first-child { text-align: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-order-ledger-panel .draft-ledger-scroll { flex: 0 0 auto !important; height: calc(var(--draft-row-h, var(--prospect-row, var(--gm-row-h))) * 8) !important; scroll-snap-type: y mandatory; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-order-ledger-panel .draft-ledger-scroll > .draft-ledger-row { scroll-snap-align: start; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-ledger-row { height: var(--draft-row-h, var(--prospect-row, var(--gm-row-h))) !important; min-height: 0 !important; padding: 0 var(--gm-space-2) !important; grid-template-columns: 32px 26px minmax(0, 1fr) auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-ledger-row .draft-team-logo { width: 26px !important; height: 26px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-ledger-row > div > strong { line-height: 1.15 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-your-picks { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; margin-top: var(--gm-space-4); overflow-y: auto; scrollbar-width: thin; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-your-picks > h5 {
+  flex: 0 0 auto; display: flex; align-items: center; height: 26px; margin: 0 !important; padding: 0 var(--gm-space-2); border-bottom: 1.5px solid var(--gm-line-strong);
+  color: var(--gm-ink) !important; letter-spacing: 0 !important; text-transform: none !important; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-your-picks .draft-ledger-row.is-upcoming strong { color: var(--gm-ink-2) !important; font-weight: var(--gm-weight-regular) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-your-picks-empty { margin: var(--gm-space-2) !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; }
+/* Results: the trades take the top half of their column, your picks the bottom half. Each trade is the teams in it,
+   each with what it got, one line per piece. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-recap-panel .draft-trade-recap-list { flex: 1 1 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-card { margin: 0 !important; padding: var(--gm-space-2) var(--gm-space-2) var(--gm-space-3) !important; border-bottom: 1px solid var(--gm-line-row); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-card > header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: var(--gm-space-1); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-card > header > span { color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-card > header > small { color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-side { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: var(--gm-space-2); align-items: start; padding: 3px 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-side .draft-team-logo { width: 26px !important; height: 26px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-side strong { display: block; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.3 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-side ul { margin: 0 !important; padding: 0 !important; list-style: none; display: grid; gap: 1px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-side li { display: flex; gap: var(--gm-space-2); align-items: baseline; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.25 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-side li > b { flex: 0 0 auto; min-width: 50px; font-weight: var(--gm-weight-semibold) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-side li > span { color: var(--gm-ink-2) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-trade-headline { margin: 0 !important; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font) !important; }
+/* The summary: league rank and how far from it each player went (▲ rose, ▼ fell); every heading sorts. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-table col.draft-summary-col-pick { width: 52px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-table col.draft-summary-col-team { width: 84px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-table col.draft-summary-col-name { width: 200px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-table col.draft-summary-col-position { width: 60px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-table col.draft-summary-col-age { width: 48px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-table col.draft-summary-col-height { width: 60px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-table col.draft-summary-col-consensus { width: 88px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-table col.draft-summary-col-move { width: 80px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-table thead th { width: auto !important; text-align: center !important; padding-left: var(--gm-space-1) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-table thead th:is(.draft-summary-col-name, .draft-summary-col-why), html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-table td.draft-summary-name { text-align: left !important; padding-left: var(--gm-space-3) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-move { font-weight: var(--gm-weight-semibold); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-move.is-up { color: var(--gm-good) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .draft-summary-move.is-down { color: var(--gm-bad) !important; }

@@ -603,7 +603,9 @@ def recap_your_season_slide(ctx: dict[str, Any]) -> dict[str, Any]:
         why = (f"The most on-court value times minutes for your team: {round(best['minutes'])} minutes in {g} games at a "
                f"{ref.get('overall')} rating, {best['points'] / g:.1f} points, {best['rebounds'] / g:.1f} rebounds and "
                f"{best['assists'] / g:.1f} assists a game.")
-        best = {**ref, "minutes": round(best["minutes"]), "games": g}
+        best = {**ref, "minutes": round(best["minutes"]), "games": g,
+                "line": {"pts": round(best["points"] / g, 1), "reb": round(best["rebounds"] / g, 1),
+                         "ast": round(best["assists"] / g, 1), "min": round(best["minutes"] / g, 1)}}
     result = ctx["results"].get(user, "lottery")
     return {"key": "your_season", "title": "Your season", "kicker": _team_ref(teams, user)["name"],
             "team": _team_ref(teams, user), "record": f"{mine['wins']}-{mine['losses']}",
@@ -791,30 +793,34 @@ def expiring_players(active: dict[str, Any], season: str) -> list[tuple[dict[str
 
 
 def recap_free_agents_slide(ctx: dict[str, Any]) -> dict[str, Any]:
-    from .contract_ai import build_player_contract_market_profiles
-    from .save import contract_salary_for_season
+    from .contract_ai import open_market_price_millions
+    from .save import contract_salary_for_season, season_label_from_start, season_start_year
+    from .transactions import with_transaction_context
 
     active, teams, season = ctx["active"], ctx["teams"], ctx["season"]
     expiring = expiring_players(active, season)
     if not expiring:
         return {"key": "free_agents", "title": "Top upcoming free agents", "players": [], "note": "No contracts end this season."}
-    subset = {**active, "players": [player for player, _ in expiring]}
-    profiles = {profile.player_id: profile for profile in build_player_contract_market_profiles(subset)}
+    # His asking price on next summer's open market, the same figure free agency and the June re-signing pass use
+    # (UI notes 2026-12-11: the old contract-profile estimate showed Giannis at $30.4M when he asks $65.7M).
+    next_season = season_label_from_start(season_start_year(season) + 1)
+    priced = with_transaction_context(active)
+    by_id = {player.get("id"): player for player in priced.get("players", [])}
     rows = []
     for player, contract in expiring:
-        profile = profiles.get(player["id"])
-        if not profile:
-            continue
-        rows.append((float(profile.expected_aav or 0.0), player, contract))
+        ask = open_market_price_millions(priced, by_id.get(player["id"], player), next_season, save=ctx["save"])
+        rows.append((float(ask or 0.0), player, contract))
     rows.sort(key=lambda item: (-item[0], item[1]["id"]))
+    refs = {player["id"]: _player_ref(active, player["id"]) for _, player, _ in rows[:10]}
+    top = sorted(rows[:10], key=lambda item: (-item[0], -float(refs[item[1]["id"]].get("overall") or 0.0), item[1]["id"]))
     players = []
-    for value, player, contract in rows[:5]:
-        ref = _player_ref(active, player["id"])
-        players.append({**ref, "team": _team_ref(teams, player.get("team_id")), "market_value_millions": round(value / 1e6, 1),
+    for value, player, contract in top[:5]:
+        ref = refs[player["id"]]
+        players.append({**ref, "team": _team_ref(teams, player.get("team_id")), "market_value_millions": round(value, 1),
                         "current_salary_millions": round(float(contract_salary_for_season(contract, season) or 0.0) / 1e6, 1),
                         "rights": "His team can re-sign him before the open market (Bird rights)."})
     return {"key": "free_agents", "title": "Top upcoming free agents", "kicker": f"{len(expiring)} contracts end this season",
-            "players": players, "note": "Contracts that end this season, ranked by what the league's front offices expect him to earn per year."}
+            "players": players, "note": "Contracts that end this season, ranked by what each one asks on the open market."}
 
 
 def lottery_view(active: dict[str, Any], save: dict[str, Any], season: str, user: str) -> dict[str, Any]:

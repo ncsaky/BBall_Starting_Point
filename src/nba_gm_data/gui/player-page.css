@@ -444,3 +444,31 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card [data-player-pages].is-page-strip > .player-page-strip::-webkit-scrollbar { display: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card [data-player-pages].is-page-strip > .player-page-strip > .player-card-page { flex: 0 0 100% !important; width: 100% !important; height: 100% !important; min-height: 0 !important; box-sizing: border-box; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-strip .is-scroll-on { outline: 1px solid color-mix(in srgb, var(--gm-accent) 55%, transparent); outline-offset: -1px; }
+
+/* Prospect card: the draft board's outlook for him under the scouting report (UI notes 2026-12-11): six tiles and the
+   league boards' spread (whiskers every board, box the middle half, white tick the consensus, gold dot your scouts). */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-line { display: grid !important; gap: var(--gm-space-2) !important; margin: var(--gm-space-2) 0 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-line > header { display: flex !important; align-items: center !important; min-height: 32px !important; padding: 0 !important; background: transparent !important; border: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-line > header > span { color: var(--gm-ink) !important; letter-spacing: 0 !important; text-transform: none !important; font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(240px, 2.2fr); gap: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-grid > span {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 74px; padding: 8px 6px; box-sizing: border-box;
+  background: var(--gm-glass-tile); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-tile, 10px);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-grid small { color: var(--gm-ink-2) !important; letter-spacing: 0 !important; text-transform: none !important; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-grid strong { display: block; text-align: center; color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-figure)/1.1 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-grid strong b { font: inherit !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-grid strong em { margin-left: 4px; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; font-style: normal !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-grid strong em.is-up { color: var(--gm-good) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-grid strong em.is-down { color: var(--gm-bad) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-meter { display: block; width: 72px; height: 5px; margin: 6px auto 0; border-radius: 3px; background: rgba(255, 255, 255, .16); overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-meter > b { display: block; height: 100%; border-radius: 3px; background: var(--gm-accent); }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-range strong { display: grid; gap: 6px; width: 100%; padding: 0 12px; box-sizing: border-box; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-range strong > small { font-weight: var(--gm-weight-regular) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-boards { position: relative; display: block; height: 16px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-boards::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dashed var(--gm-line); }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-boards > i { position: absolute; top: 50%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-boards .is-whisker { height: 0; border-top: 1.5px solid rgb(223, 232, 240); }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-boards .is-box { height: 12px; margin-top: -6px; border: 1px solid rgb(169, 214, 255); background: rgba(124, 192, 255, .55); box-sizing: border-box; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-boards .is-tick { width: 2px; height: 16px; margin: -8px 0 0 -1px; background: var(--gm-ink); box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .prospect-outlook-boards .is-dot { width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: rgb(255, 210, 122); border: 1px solid rgb(11, 21, 32); box-sizing: border-box; box-shadow: 0 0 0 1px rgba(0, 0, 0, .4); }

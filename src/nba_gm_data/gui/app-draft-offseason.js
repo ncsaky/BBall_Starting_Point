@@ -35,15 +35,15 @@ function draftDashboardWorkspace() {
       <div class="draft-night-grid">
         ${completedDraft ? `<section class="draft-prospect-panel draft-summary-panel">
           <div class="draft-panel-head">
-            <div><h4>${escapeHtml(draft.year || "")} Draft Summary</h4><p>Every selection, in order. The draft board is closed.</p></div>
-            <span class="pill">${escapeHtml((draft.draft_timeline || []).length)} picks</span>
+            <div><h4>${escapeHtml(draft.year || "")} Draft Summary</h4><p>${escapeHtml((draft.draft_timeline || []).length)} picks</p></div>
           </div>
           ${completedDraftSummary(draft.draft_timeline || [])}
         </section>
         <aside class="draft-ledger-column">
           <section class="draft-ledger-panel draft-trade-recap-panel">
-            <div class="draft-panel-head"><div><h4>Draft-Night Trades</h4><p>Every trade completed during the draft.</p></div></div>
+            <div class="draft-panel-head"><div><h4>Draft-Night Trades</h4><p>${escapeHtml(draftTradeCount(draft.trade_recap || draft.trade_news || []))}</p></div></div>
             ${completedDraftTradeRecap(draft.trade_recap || draft.trade_news || [])}
+            ${draftYourPicks(draft)}
           </section>
         </aside>` : `<section class="draft-prospect-panel draft-night-board" aria-label="Draft-night prospect board">
           <header class="draft-board-stage">
@@ -65,9 +65,11 @@ function draftDashboardWorkspace() {
           ${draftProspectBoard(visibleBoard, userOnClock, state.selectedDraftProspect, freshPick)}
         </section>
         <aside class="draft-ledger-column">
-          <section class="draft-ledger-panel draft-order-ledger-panel">
-            <div class="draft-panel-head"><div><h4>Draft Order</h4><p>${escapeHtml((draft.previous_picks || []).length)} complete · current pick centered</p></div></div>
+          <section class="draft-ledger-panel draft-order-ledger-panel"${Number(state.draftRowHeight) > 0 ? ` style="--draft-row-h:${Number(state.draftRowHeight)}px"` : ""}>
+            <div class="draft-panel-head"><div><h4>Draft Order</h4><p>${escapeHtml((draft.previous_picks || []).length)} of ${escapeHtml(draft.state?.total_picks || (draft.draft_timeline || []).length)} made</p></div></div>
+            <div class="draft-order-spacer" data-draft-order-spacer aria-hidden="true" style="height:${Number(state.draftOrderGap) || 0}px"></div>
             ${draftPickTimeline(draft.draft_timeline || [], freshPick)}
+            ${draftYourPicks(draft)}
           </section>
         </aside>`}
       </div>
@@ -266,11 +268,13 @@ function finishLotteryReveal() {
 // The draft-night table is Home's Upcoming Prospects table (UI notes Dec 8): your scouts' overall today, expected
 // peak, ceiling and floor, the league-board range bar, your scouts' rank and how much they have seen, plus the pick
 // that took him. Columns: [key, label, width, sort key].
+// The prospect column takes what the others leave. Status is shown only on the All prospects view: on Available every
+// row would read "Available" (UI notes Dec 11: the columns past League boards were cut off).
 const DRAFT_BOARD_HEADINGS = [
-  ["name", "Prospect", 196, "name"], ["from", "From", 128, "from"], ["style", "Style", 150, "style"], ["now", "Today", 58, "now"],
-  ["potential", "Expected peak", 94, "potential"], ["floor", "Floor", 52, "floor"], ["ceiling", "Ceiling", 60, "ceiling"],
-  ["range", "League boards", 210, "consensus"], ["yours", "Your scouts", 90, "rank"], ["scouted", "Scouted", 100, "scouted"],
-  ["status", "Status", 82, "status"],
+  ["name", "Prospect", 0, "name"], ["from", "From", 120, "from"], ["style", "Style", 140, "style"], ["now", "Today", 52, "now"],
+  ["potential", "Expected peak", 92, "potential"], ["floor", "Floor", 50, "floor"], ["ceiling", "Ceiling", 58, "ceiling"],
+  ["range", "League boards", 170, "consensus"], ["yours", "Your scouts", 86, "rank"], ["scouted", "Scouted", 84, "scouted"],
+  ["status", "Status", 86, "status"],
 ];
 const DRAFT_BOARD_TIPS = {
   consensus: "League consensus: the median of all 30 teams' scouting. Bar: whiskers every team, box the middle half, tick the league, dot your scouts.",
@@ -294,9 +298,10 @@ function draftBoardSortHeader(key, label) {
 
 function draftProspectBoard(rows, selectable = false, selectedId = "", freshPick = 0) {
   const sort = state.draftBoardSort || {};
-  const sortedColumn = DRAFT_BOARD_HEADINGS.find(([, , , sortKey]) => sortKey === sort.key)?.[0] || "";
+  const headings = state.draftBoardFilter === "all" ? DRAFT_BOARD_HEADINGS : DRAFT_BOARD_HEADINGS.filter(([key]) => key !== "status");
+  const sortedColumn = headings.find(([, , , sortKey]) => sortKey === sort.key)?.[0] || "";
   const columnClass = (key) => `draft-col-${key} season-prospect-col-${key}${sortedColumn === key ? " is-sorted" : ""}`;
-  const head = DRAFT_BOARD_HEADINGS.map(([key, label, , sortKey]) => {
+  const head = headings.map(([key, label, , sortKey]) => {
     const ariaSort = sortedColumn === key ? (sort.direction === "desc" ? "descending" : "ascending") : "none";
     return `<th scope="col" class="${columnClass(key)}" aria-sort="${ariaSort}">${draftBoardSortHeader(sortKey, label)}</th>`;
   }).join("");
@@ -311,7 +316,7 @@ function draftProspectBoard(rows, selectable = false, selectedId = "", freshPick
     const ahead = Number(row.consensusRank) - Number(row.rank);
     const tag = Number.isFinite(ahead) && ahead ? `<small class="ss-rank-diff ${ahead > 0 ? "is-up" : "is-down"}">${ahead > 0 ? "▲" : "▼"}${Math.abs(ahead)}</small>` : "";
     const cells = {
-      name: `<span class="season-prospect-name">${seasonProspectFace(row)}<span class="season-prospect-id"><button type="button" class="draft-prospect-name" data-draft-prospect-card="${escapeAttr(row.id)}" title="${escapeAttr(`Open scouting report for ${row.name || "this prospect"}`)}">${escapeHtml(row.name || "Unknown")}</button><small>${escapeHtml([row.position, row.age === "" || row.age == null ? "" : row.age].filter(Boolean).join(" · "))}</small></span>${prospectInjuryMarkup(row.injuryReport, {compact: true})}</span>`,
+      name: `<span class="season-prospect-name">${seasonProspectFace(row)}<span class="season-prospect-id"><button type="button" class="draft-prospect-name" data-draft-prospect-card="${escapeAttr(row.id)}" title="${escapeAttr(`Open scouting report for ${row.name || "this prospect"}`)}">${escapeHtml(row.name || "Unknown")}</button><small>${escapeHtml([row.position, row.age === "" || row.age == null ? "" : row.age, row.height].filter(Boolean).join(" · "))}</small></span>${prospectInjuryMarkup(row.injuryReport, {compact: true})}</span>`,
       from: `<span class="ss-school">${prospectOriginMarkup(row.sourceTeam)}<span>${escapeHtml(row.sourceTeam || "—")}</span></span>`,
       style: globalThis.ProspectComps?.styleCell?.(row) || "—",
       now: seasonProspectOutlook(row.scout?.now), potential: seasonProspectOutlook(row.scout?.potential),
@@ -322,9 +327,9 @@ function draftProspectBoard(rows, selectable = false, selectedId = "", freshPick
       status: row.status === "drafted" ? `<span class="drafted-badge${fresh ? " is-fresh" : ""}">#${escapeHtml(row.selectedPick)} ${escapeHtml(teamLabel(row.selectedTeam))}</span>` : selected ? `<span class="available-badge selected-badge">Selected</span>` : `<span class="available-badge">Available</span>`,
     };
     const rowLabel = selectable && available ? ` aria-label="${escapeAttr(`${row.name || "Prospect"}, consensus ${row.consensusRank != null ? `#${row.consensusRank}` : "unranked"}${selected ? ", selected" : ""}. Press Enter to choose.`)}"` : "";
-    return `<tr class="${available ? "" : "is-drafted"}${selected ? " is-selected" : ""}${fresh ? ` is-fresh${leaving ? " is-leaving" : ""}` : ""}${selectable && available ? " is-selectable" : ""}" ${selectable && available ? `data-draft-prospect="${escapeAttr(row.id)}" tabindex="0"` : ""}${rowLabel}>${DRAFT_BOARD_HEADINGS.map(([key]) => `<td class="${columnClass(key)}">${cells[key]}</td>`).join("")}</tr>`;
+    return `<tr class="${available ? "" : "is-drafted"}${selected ? " is-selected" : ""}${fresh ? ` is-fresh${leaving ? " is-leaving" : ""}` : ""}${selectable && available ? " is-selectable" : ""}" ${selectable && available ? `data-draft-prospect="${escapeAttr(row.id)}" tabindex="0"` : ""}${rowLabel}>${headings.map(([key]) => `<td class="${columnClass(key)}">${cells[key]}</td>`).join("")}</tr>`;
   }).join("");
-  return `<div class="draft-prospect-scroll" data-draft-board-scroll><table class="draft-prospect-table draft-two-boards draft-board-table season-prospect-table" aria-label="Prospect board"><colgroup>${DRAFT_BOARD_HEADINGS.map(([key, , width]) => `<col class="draft-col-${key}" style="width:${width}px">`).join("")}</colgroup><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${DRAFT_BOARD_HEADINGS.length}" class="empty">No prospects match this view.</td></tr>`}</tbody></table></div>
+  return `<div class="draft-prospect-scroll" data-draft-board-scroll><table class="draft-prospect-table draft-two-boards draft-board-table season-prospect-table" aria-label="Prospect board"><colgroup>${headings.map(([key, , width]) => `<col class="draft-col-${key}" style="width:${width ? `${width}px` : "auto"}">`).join("")}</colgroup><thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${headings.length}" class="empty">No prospects match this view.</td></tr>`}</tbody></table></div>
     <div class="season-prospect-legend" aria-label="How to read League boards"><span><i class="is-box"></i>Middle half of teams</span><span><i class="is-whisker"></i>Every team</span><span><i class="is-median"></i>League consensus</span><span><i class="season-prospect-ours-key"></i>Your scouts</span></div>`;
 }
 
@@ -333,8 +338,32 @@ globalThis.document?.addEventListener?.("animationend", (event) => {
   if (event.animationName === "draft-row-leave") event.target.closest?.("tr")?.remove();
 });
 
+// The draft order's heading row sits level with the board's headings: the gap above it is measured after each draw
+// (and on resize) and kept, so a redraw during the picks starts at the right height.
+function alignDraftOrder() {
+  const spacer = document.querySelector("[data-draft-order-spacer]");
+  const head = document.querySelector(".draft-night-board thead");
+  const labels = spacer?.parentElement?.querySelector(".draft-ledger-labels");
+  if (!spacer || !head || !labels) return;
+  const gap = Math.max(0, Math.round(head.getBoundingClientRect().top - labels.getBoundingClientRect().top + spacer.offsetHeight));
+  state.draftOrderGap = gap;
+  spacer.style.height = `${gap}px`;
+  // The order's rows take the board's row height exactly, so they stay level all the way down.
+  const rowHeight = document.querySelector(".draft-night-board tbody tr")?.getBoundingClientRect().height || 0;
+  if (rowHeight > 0) {
+    state.draftRowHeight = Math.round(rowHeight * 100) / 100;
+    spacer.parentElement.style.setProperty("--draft-row-h", `${state.draftRowHeight}px`);
+  }
+}
+if (globalThis.addEventListener && !globalThis.__draftOrderAlignWired) {
+  globalThis.__draftOrderAlignWired = true;
+  globalThis.addEventListener("resize", () => requestAnimationFrame(alignDraftOrder));
+}
+
+// The order of picks: a header row level with the board's headings and rows as tall as the board's, so the two line
+// up (UI notes Dec 11); about eight picks show and the rest scroll.
 function draftPickTimeline(rows, freshPick = 0) {
-  return `<div class="draft-ledger-scroll" data-draft-ledger>${rows.map((row) => {
+  return `<div class="draft-ledger-labels" aria-hidden="true"><span>Pick</span><span>Team</span></div><div class="draft-ledger-scroll" data-draft-ledger>${rows.map((row) => {
     const status = row.draft_status || "upcoming";
     const completed = status === "selected";
     const current = status === "current";
@@ -343,16 +372,99 @@ function draftPickTimeline(rows, freshPick = 0) {
   }).join("") || `<div class="empty">No draft order is available.</div>`}</div>`;
 }
 
-function completedDraftSummary(rows) {
-  return `<div class="draft-summary-scroll"><table class="draft-summary-table"><thead><tr><th>Pick</th><th>Team</th><th>Prospect</th><th>Pos</th><th>Age</th><th>Height</th><th>Why</th></tr></thead><tbody>${rows.map((row) => {
+// The results table. "Vs. league" is how far from the league consensus he went: ▲ taken earlier than the league had
+// him (he rose), ▼ later (he fell). Every column sorts (batch 2 of the Dec 11 notes).
+const DRAFT_SUMMARY_COLUMNS = [
+  ["pick", "Pick"], ["team", "Team"], ["name", "Prospect"], ["position", "Pos"], ["age", "Age"], ["height", "Height"],
+  ["consensus", "League rank"], ["move", "Vs. league"], ["why", "Why"],
+];
+
+function draftSummaryRows(rows) {
+  const consensus = new Map(draftBoardRows(state.data.draft?.draft_board || {}).map((row) => [String(row.id), Number(row.consensusRank)]));
+  return rows.map((row) => {
     const prospect = row.prospect || {};
-    const why = String(row.explanation || "").replace(/^[^:]*: /, "");
-    return `<tr><td><strong>#${escapeHtml(row.selection?.overall_pick || "—")}</strong></td><td><span class="draft-summary-team">${draftTeamLogo(row.team)}<span>${escapeHtml(teamLabel(row.team))}</span></span></td><td><strong>${escapeHtml(prospect.name || "Unknown prospect")}</strong></td><td>${escapeHtml(prospect.position || "—")}</td><td>${escapeHtml(prospect.age ?? "—")}</td><td>${escapeHtml(heightFromRow(prospect) || "—")}</td><td class="draft-summary-why" title="${escapeAttr(row.explanation || "")}">${escapeHtml(why || "—")}</td></tr>`;
-  }).join("") || `<tr><td colspan="7" class="empty">No selections were recorded.</td></tr>`}</tbody></table></div>`;
+    const pick = Number(row.selection?.overall_pick) || null;
+    const rank = consensus.get(String(prospect.id || row.selection?.prospect_id || ""));
+    const league = Number.isFinite(rank) && rank > 0 ? rank : null;
+    return {row, prospect, pick, league, move: league != null && pick != null ? league - pick : null};
+  });
 }
 
+function draftSummarySortValue(item, key) {
+  const {row, prospect} = item;
+  if (key === "pick") return item.pick;
+  if (key === "team") return teamLabel(row.team);
+  if (key === "name") return prospect.name || "";
+  if (key === "position") return typeof housePositionRank === "function" ? housePositionRank(prospect.position) : prospect.position || "";
+  if (key === "age") return Number(prospect.age) || null;
+  if (key === "height") { const inches = heightToInches(heightFromRow(prospect)); return Number.isFinite(inches) ? inches : null; }
+  if (key === "consensus") return item.league;
+  if (key === "move") return item.move;
+  return String(row.explanation || "");
+}
+
+function completedDraftSummary(rows) {
+  const sort = state.draftSummarySort || {key: "pick", direction: "asc"};
+  const direction = sort.direction === "desc" ? -1 : 1;
+  const items = draftSummaryRows(rows).sort((a, b) => {
+    const av = draftSummarySortValue(a, sort.key), bv = draftSummarySortValue(b, sort.key);
+    if ((av == null) !== (bv == null)) return av == null ? 1 : -1;
+    const compared = av == null ? 0 : typeof av === "string" ? av.localeCompare(String(bv), undefined, {sensitivity: "base"}) : av - bv;
+    return compared * direction || (a.pick || 0) - (b.pick || 0);
+  });
+  const head = DRAFT_SUMMARY_COLUMNS.map(([key, label]) => {
+    const active = sort.key === key;
+    return `<th scope="col" class="draft-summary-col-${key}${active ? " is-sorted" : ""}" aria-sort="${active ? (sort.direction === "desc" ? "descending" : "ascending") : "none"}"><button type="button" data-draft-summary-sort="${key}">${escapeHtml(label)}${active ? `<i class="sort-tri" aria-hidden="true">${sort.direction === "desc" ? "▼" : "▲"}</i>` : ""}</button></th>`;
+  }).join("");
+  const move = (item) => {
+    if (item.move == null) return "—";
+    if (!item.move) return `<span class="draft-summary-move">Even</span>`;
+    const rose = item.move > 0;
+    const words = rose ? `Taken ${item.move} ${item.move === 1 ? "pick" : "picks"} before the league had him` : `Went ${-item.move} ${item.move === -1 ? "pick" : "picks"} after the league had him`;
+    return `<span class="draft-summary-move ${rose ? "is-up" : "is-down"}" title="${escapeAttr(words)}">${rose ? "▲" : "▼"}${Math.abs(item.move)}</span>`;
+  };
+  return `<div class="draft-summary-scroll" data-draft-summary-scroll><table class="draft-summary-table"><colgroup>${DRAFT_SUMMARY_COLUMNS.map(([key]) => `<col class="draft-summary-col-${key}">`).join("")}</colgroup><thead><tr>${head}</tr></thead><tbody>${items.map((item) => {
+    const {row, prospect} = item;
+    const why = String(row.explanation || "").replace(/^[^:]*: /, "");
+    return `<tr><td><strong>#${escapeHtml(item.pick || "—")}</strong></td><td><span class="draft-summary-team">${draftTeamLogo(row.team)}<span>${escapeHtml(teamLabel(row.team))}</span></span></td><td class="draft-summary-name"><strong>${escapeHtml(prospect.name || "Unknown prospect")}</strong></td><td>${escapeHtml(prospect.position || "—")}</td><td>${escapeHtml(prospect.age ?? "—")}</td><td>${escapeHtml(heightFromRow(prospect) || "—")}</td><td>${item.league != null ? `#${escapeHtml(item.league)}` : "—"}</td><td>${move(item)}</td><td class="draft-summary-why" title="${escapeAttr(row.explanation || "")}">${escapeHtml(why || "—")}</td></tr>`;
+  }).join("") || `<tr><td colspan="${DRAFT_SUMMARY_COLUMNS.length}" class="empty">No selections were recorded.</td></tr>`}</tbody></table></div>`;
+}
+
+function draftTradeCount(rows) {
+  const count = (rows || []).length;
+  return count ? `${count} ${count === 1 ? "trade" : "trades"}` : "No trades";
+}
+
+// Draft-night trades, readable at a glance (UI notes Dec 11): each trade is the teams in it, each with what it got,
+// one line per piece ("No. 7  Beckham Black", "2035 2nd (GSW)"). The trade's story is the hover text.
 function completedDraftTradeRecap(rows) {
-  return `<div class="draft-trade-recap-list">${rows.map((row, index) => `<article class="draft-trade-recap-item"><span>${row.overall_pick ? `Pick #${escapeHtml(row.overall_pick)}` : `Trade ${index + 1}`}</span><strong>${escapeHtml(row.headline || textValue(row))}</strong>${row.date ? `<small>${escapeHtml(formatWrittenDate(row.date) || row.date)}</small>` : ""}</article>`).join("") || `<div class="draft-trade-recap-empty"><strong>No draft-night trades</strong><p>All selections were made without a trade.</p></div>`}</div>`;
+  const card = (row, index) => {
+    const sides = row.sides || [];
+    const pieces = (side) => (side.assets || []).map((asset) => `<li title="${escapeAttr(asset.title || asset.label)}"><b>${escapeHtml(asset.label)}</b>${asset.player ? `<span>${escapeHtml(asset.player)}</span>` : ""}</li>`).join("");
+    const body = sides.length
+      ? sides.map((side) => `<div class="draft-trade-side">${draftTeamLogo(side.team)}<div><strong>${escapeHtml(teamLabel(side.team))} gets</strong><ul>${pieces(side)}</ul></div></div>`).join("")
+      : `<p class="draft-trade-headline">${escapeHtml(row.headline || textValue(row))}</p>`;
+    const title = row.overall_pick ? `Pick #${row.overall_pick}` : `Trade ${index + 1}`;
+    return `<article class="draft-trade-card"${row.reason ? ` title="${escapeAttr(row.reason)}"` : ""}><header><span>${escapeHtml(title)}</span>${sides.length > 2 ? `<small>${sides.length} teams</small>` : ""}</header>${body}</article>`;
+  };
+  return `<div class="draft-trade-recap-list">${(rows || []).map(card).join("") || `<div class="draft-trade-recap-empty"><strong>No draft-night trades</strong></div>`}</div>`;
+}
+
+// Your picks this year under the draft order (and under the trades once the draft is done): the pick, whose it was
+// if it came from another team, and who you took or what is still to come.
+function draftYourPicks(draft) {
+  const mine = String(teamLabel(draft.team || draft.board_context_team || "")).toUpperCase();
+  const rows = (draft.draft_timeline || []).filter((row) => String(teamLabel(row.team)).toUpperCase() === mine);
+  const body = rows.map((row) => {
+    const status = row.draft_status || "upcoming";
+    const prospect = row.prospect || {};
+    const pick = row.selection?.overall_pick;
+    const round = Number(row.selection?.round) || (Number(pick) > 30 ? 2 : 1);
+    const line = status === "selected" ? escapeHtml(prospect.name || "Unknown prospect") : status === "current" ? "On the clock" : "To come";
+    const detail = [status === "selected" ? prospect.position : "", `Round ${round}`, row.via ? `via ${teamLabel(row.via)}` : ""].filter(Boolean).join(" · ");
+    return `<div class="draft-ledger-row draft-your-pick ${status === "current" ? "is-current" : status === "selected" ? "is-complete" : "is-upcoming"}"><span class="draft-pick-number">${escapeHtml(pick || "—")}</span>${draftTeamLogo(row.via || row.team)}<div><strong>${line}</strong><small>${escapeHtml(detail)}</small></div></div>`;
+  }).join("");
+  return `<div class="draft-your-picks"><h5>Your picks</h5>${body || `<p class="draft-your-picks-empty">No picks this year.</p>`}</div>`;
 }
 
 function draftTeamLogo(team) {

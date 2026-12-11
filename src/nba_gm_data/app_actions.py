@@ -2557,10 +2557,25 @@ def prospect_card_payload(canonical: dict[str, Any], save_path: Path, prospect_i
         'season': season, 'career_seasons': career,
         'recent_games': logs, 'recent_game_table': logs[-5:],
         'college_profile': college_card(college) if college else None,
-        'scouting_profile': scouting_card(real.get('scouting')),
+        'scouting_profile': prospect_scouting_profile(scouting_card(real.get('scouting')), prospect, visible['ratings'], reference),
         'spatial_profile': prospect_spatial_profile(active, prospect, include_chart=True),
         **style,
     }
+
+
+def prospect_scouting_profile(
+    real: dict[str, Any] | None, prospect: dict[str, Any], ratings: dict[str, Any], reference: dict[str, Any],
+) -> dict[str, Any] | None:
+    """The card's "Scouts like" and "Concerns": a real prospect's public notes, or for anyone without them notes read
+    from the ratings his scouts have revealed (prospect_notes.py). `generated` tells the card the notes are the game's."""
+    if real and (real.get("strengths") or real.get("weaknesses")):
+        return real
+    from .prospect_notes import generated_scouting_notes
+
+    notes = generated_scouting_notes(prospect, ratings, reference)
+    if real:
+        return {**real, **notes}
+    return {"generated": True, "rank_label": None, "rank_hint": None, "where": None, "declare_note": None, **notes}
 
 
 def prospect_two_boards(active: dict[str, Any], team: dict[str, Any], prospect: dict[str, Any], year: Any) -> dict[str, Any]:
@@ -6878,6 +6893,10 @@ def clean_draft_order_item(item: dict[str, Any], teams: dict[str, dict[str, Any]
         },
         "team": draft_team_ref(teams, team_id),
     }
+    # Whose pick it was at the start (a pick another team traded you reads "via PHI").
+    original = (item.get("pick") or {}).get("original_team_id")
+    if original and original != team_id:
+        result["via"] = draft_team_ref(teams, original)
     if include_prospect:
         result["prospect"] = dict(item.get("prospect") or {})
         result["prospect"]["age"] = whole_prospect_age(result["prospect"].get("age"))
@@ -6885,9 +6904,111 @@ def clean_draft_order_item(item: dict[str, Any], teams: dict[str, dict[str, Any]
     return result
 
 
-def completed_draft_trade_recap(save: dict[str, Any], state: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return durable draft-night trade headlines after breaking-news queues drain."""
+def draft_trade_sides(
+    event: dict[str, Any], teams: dict[str, dict[str, Any]], picks: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """One draft-night trade as what each team got, in short labels: this draft's picks as "No. 7" with the player
+    taken there, later picks as "2035 2nd (GSW)", players by name. The full wording (protections) is each label's title."""
+    sides: dict[str, dict[str, Any]] = {}
+    for transfer in (event.get("details") or {}).get("transfers") or []:
+        to_team = str(transfer.get("to_team_id") or "")
+        side = sides.setdefault(to_team, {"team": draft_team_ref(teams, to_team), "from": [], "assets": []})
+        source = draft_team_ref(teams, transfer.get("from_team_id"))["abbrev"]
+        if source not in side["from"]:
+            side["from"].append(source)
+        for asset in transfer.get("assets") or []:
+            label = str(asset.get("label") or asset.get("name") or "")
+            this_draft = picks.get(str(asset.get("id") or ""))
+            if asset.get("kind") == "pick" and this_draft:
+                short = f"No. {this_draft['overall_pick']}"
+                player = this_draft.get("player")
+            elif asset.get("kind") == "pick":
+                original = draft_team_ref(teams, asset.get("original_team_id"))["abbrev"]
+                short = f"{asset.get('season') or ''} {'1st' if int(asset.get('round') or 1) == 1 else '2nd'} ({original})".strip()
+                player = None
+            else:
+                short, player = str(asset.get("name") or label), None
+            side["assets"].append({"label": short, "player": player, "title": label})
+    return list(sides.values())
+
+
+def draft_headline_sides(
+    headline: str, overall_pick: Any, teams: dict[str, dict[str, Any]], picks: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """A two-team draft-night trade from its headline ("Pick #13 (owned by CHA) for 2034 R1 PHI (own pick), Pick #34
+    (owned by PHI)"): the team that now has the pick gets it, the team that gave it up gets the rest. These trades keep
+    no list of transfers, so the headline is all there is. Swap and protection wording stays in the title."""
+    import re
+
+    text = str(headline or "")
+    if " for " not in text or not overall_pick:
+        return []
+    given, received = text.split(" for ", 1)
+    source = re.search(r"Pick #(\d+) \(owned by ([A-Z]{2,3})\)", given)
+    if not source or int(source.group(1)) != int(overall_pick):
+        return []
+    by_abbrev = {str(team.get("abbrev") or ""): team_id for team_id, team in teams.items()}
+    this_draft = {int(info["overall_pick"]): info for info in picks.values()}
+    giver = by_abbrev.get(source.group(2), "team_" + source.group(2).lower())
+    taken = this_draft.get(int(overall_pick)) or {}
+    receiver = taken.get("team_id")
+    assets: list[dict[str, Any]] = []
+    listed: set[tuple[str, str]] = set()
+    for match in re.finditer(r"Pick #(\d+)|(\d{4}) R([12])(?: ([A-Z]{2,3})\b)?", received):
+        if match.group(1):
+            info = this_draft.get(int(match.group(1))) or {}
+            assets.append({"label": f"No. {match.group(1)}", "player": info.get("player"), "title": match.group(0)})
+            continue
+        year, round_, team = match.group(2), match.group(3), match.group(4)
+        if (year, round_) in listed:
+            continue   # the same pick's swap or protection wording, not a second pick
+        listed.add((year, round_))
+        word = "1st" if round_ == "1" else "2nd"
+        assets.append({"label": f"{year} {word} ({team})" if team else f"{year} {word} swap", "player": None, "title": received.strip()})
+    pick_label = {"label": f"No. {overall_pick}", "player": taken.get("player"), "title": given.replace("Trade completed: ", "")}
+    return [
+        {"team": draft_team_ref(teams, receiver), "from": [source.group(2)], "assets": [pick_label]},
+        {"team": draft_team_ref(teams, giver), "from": [draft_team_ref(teams, receiver)["abbrev"]], "assets": assets},
+    ]
+
+
+def completed_draft_trade_recap(
+    save: dict[str, Any], state: dict[str, Any], teams: dict[str, dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Return durable draft-night trade headlines after breaking-news queues drain, each with what every team got
+    (from the trade's league event) when it can be found."""
+    teams = teams or {}
     draft_date = str((save.get("state") or {}).get("current_date") or "")
+    # This draft's picks by id: where each one fell and who was taken with it.
+    pending = (state.get("draft") or {}).get("pending_draft_selections") or []
+    done = int(state.get("current_index") or 0)
+    picks: dict[str, dict[str, Any]] = {}
+    for index, item in enumerate(pending):
+        pick = item.get("pick") or {}
+        overall = pick.get("overall_pick") or (item.get("selection") or {}).get("overall_pick")
+        if pick.get("id") and overall:
+            picks[str(pick["id"])] = {
+                "overall_pick": overall, "player": (item.get("prospect") or {}).get("name") if index < done else None,
+                "team_id": (item.get("selection") or {}).get("team_id") or pick.get("current_owner_team_id"),
+                "label": f"{pick.get('draft_year') or ''} R{pick.get('round') or ''} {str(pick.get('original_team_id') or '').removeprefix('team_').upper()}",
+            }
+    by_overall = {info["overall_pick"]: pick_id for pick_id, info in picks.items()}
+    events = [
+        event for event in save.get("league_events", [])
+        if event.get("kind") == "trade" and str(event.get("date") or "") == draft_date and (event.get("details") or {}).get("transfers")
+    ]
+    used: set[int] = set()
+
+    def event_for(item: dict[str, Any]) -> dict[str, Any] | None:
+        if (item.get("details") or {}).get("transfers"):
+            return item
+        pick_id = by_overall.get(item.get("overall_pick"))
+        for index, event in enumerate(events):
+            ids = {str(asset.get("id")) for transfer in event["details"]["transfers"] for asset in transfer.get("assets") or []}
+            if index not in used and pick_id and pick_id in ids:
+                used.add(index)
+                return event
+        return None
     candidates = [
         *(state.get("ai_draft_trade_history") or []),
         *(state.get("ai_draft_trade_news_queue") or []),
@@ -6907,13 +7028,33 @@ def completed_draft_trade_recap(save: dict[str, Any], state: dict[str, Any]) -> 
         if key in seen or headline in seen:
             continue
         seen.update({key, headline})
+        event = event_for(item)
+        sides = draft_trade_sides(event, teams, picks) if event else draft_headline_sides(headline, item.get("overall_pick"), teams, picks)
+        if event is None and sides:
+            # A two-team trade's league event names the pick the long way ("2028 R1 CHA (own pick) for ..."): the
+            # same trade, so not a second entry.
+            label = (picks.get(by_overall.get(item.get("overall_pick")) or "") or {}).get("label") or ""
+            twin = next((other for other in candidates if other is not item and other.get("kind") == "trade"
+                         and str(other.get("headline") or "").startswith(f"Trade completed: {label} ")), None)
+            if twin is not None:
+                seen.add(str(twin.get("headline") or ""))
+        if event is not None and event is not item:
+            seen.add(str(event.get("headline") or ""))   # the same trade's league event: not a second entry
+        elif event is item:
+            index = next((i for i, other in enumerate(events) if other is item), None)
+            if index in used:
+                continue
+            if index is not None:
+                used.add(index)
         recap.append(
             {
                 "id": item.get("id") or stable_id("draft_trade_recap", draft_date, headline),
                 "date": item.get("date") or draft_date,
                 "overall_pick": item.get("overall_pick"),
                 "headline": headline,
+                "reason": item.get("reason"),
                 "proposal_id": item.get("proposal_id"),
+                "sides": sides,
             }
         )
     return recap
@@ -7159,7 +7300,7 @@ def draft_room_payload(
         "draft_board": board,
         "board_context_team": team,
         "trade_news": list(state.get("ai_draft_trade_news_queue") or []),
-        "trade_recap": completed_draft_trade_recap(save, state) if draft_complete else [],
+        "trade_recap": completed_draft_trade_recap(save, state, teams) if draft_complete else [],
     }
 
 

@@ -48,7 +48,10 @@ test('Home: no leaders section, no "Full" at twelve players, a glass confirm box
 
 test('Staff Retention takes the page and draft-night trades write the date out', () => {
   assert.match(read('card-pages.js'), /id: "staff-retention",[^\n]*card\("phase-staff_retention-decision", \{bare: true, fill: true\}\)/);
-  assert.match(app, /<small>\$\{escapeHtml\(formatWrittenDate\(row\.date\) \|\| row\.date\)\}<\/small>/);
+  // Draft-night trades are cards by pick now (UI notes Dec 11): every trade is on draft night, so no date line,
+  // and no raw date anywhere in them.
+  assert.match(app, /<article class="draft-trade-card"/);
+  assert.doesNotMatch(app.slice(app.indexOf('function completedDraftTradeRecap'), app.indexOf('function completedDraftTradeRecap') + 2500), /\$\{escapeHtml\(row\.date\)\}/);
 });
 
 test('the fantasy draft is a Home page the footer drives, with no slideshow error on the way in', () => {

@@ -418,6 +418,38 @@ function scoutingProfileStrip(scouting) {
   return `<section class="approved-card-panel approved-season-line scouting-profile-line"><header><span>Scouting Report</span><span title="${escapeAttr(scouting.rank_hint || "")}">${escapeHtml(scouting.rank_label || "")}</span></header>${scoutingNotesMarkup(scouting) || `<ul class="scouting-notes"><li>No scouting notes yet.</li></ul>`}</section>`;
 }
 
+// The draft board's outlook for him, on his card (UI notes Dec 11): your scouts' overall today, expected peak, floor
+// and ceiling, where the league's 30 boards have him (whiskers every board, box the middle half, white tick the
+// consensus, gold dot your scouts), your scouts' rank and how much they have seen.
+function prospectOutlookStrip(row) {
+  if (!row) return "";
+  const number = (value) => (value == null || value === "" || !Number.isFinite(Number(value)) ? null : Number(value));
+  const consensus = number(row.consensusRank), ours = number(row.rank);
+  const best = number(row.consensusBest) ?? number(row.draftRangeLow), worst = number(row.consensusWorst) ?? number(row.draftRangeHigh);
+  const low = number(row.draftRangeLow), high = number(row.draftRangeHigh);
+  const top = Math.max(30, Math.ceil(Math.max(worst || 0, ours || 0, consensus || 0) / 10) * 10);
+  const at = (rank) => `${((Math.min(top, Math.max(1, rank)) - 1) / (top - 1) * 100).toFixed(1)}%`;
+  const boards = consensus == null ? "—" : `<span class="prospect-outlook-boards" role="img" aria-label="${escapeAttr(`League boards: picks ${best ?? consensus} to ${worst ?? consensus}, consensus ${consensus}${ours != null ? `, your scouts ${ours}` : ""}`)}">
+      ${best != null && worst != null ? `<i class="is-whisker" style="left:${at(best)};right:calc(100% - ${at(worst)})"></i>` : ""}${low != null && high != null ? `<i class="is-box" style="left:${at(low)};right:calc(100% - ${at(high)})"></i>` : ""}<i class="is-tick" style="left:${at(consensus)}"></i>${ours != null ? `<i class="is-dot" style="left:${at(ours)}"></i>` : ""}</span>
+      <small>No. ${escapeHtml(best ?? consensus)}–${escapeHtml(worst ?? consensus)} · consensus No. ${escapeHtml(consensus)}</small>`;
+  const ahead = consensus != null && ours != null ? consensus - ours : 0;
+  const yours = ours == null ? "—" : `#${escapeHtml(ours)}${ahead ? `<em class="${ahead > 0 ? "is-up" : "is-down"}">${ahead > 0 ? "▲" : "▼"}${Math.abs(ahead)}</em>` : ""}`;
+  const scouted = number(row.scoutedPct);
+  const outlook = (value) => (typeof seasonProspectOutlook === "function" ? seasonProspectOutlook(value) : escapeHtml(value ?? "—"));
+  const cells = [
+    ["Today", outlook(row.scout?.now), "Your scouts' estimate of his overall today"],
+    ["Expected peak", outlook(row.scout?.potential), "The overall your scouts expect him to reach"],
+    ["Floor", outlook(row.scout?.floor), "His overall if he develops poorly"],
+    ["Ceiling", outlook(row.scout?.ceiling), "His overall if he develops very well"],
+    ["Your scouts", yours, "Your scouts' rank: talent only. The arrow is how far above or below the league they have him"],
+    ["Scouted", scouted == null ? "—" : `${scouted.toFixed(0)}%<i class="prospect-outlook-meter"><b style="width:${Math.max(0, Math.min(100, scouted)).toFixed(0)}%"></b></i>`, "How much of him your scouts have seen"],
+  ];
+  return `<section class="approved-card-panel prospect-outlook-line"><header><span>Outlook</span></header><div class="prospect-outlook-grid">
+    ${cells.map(([label, value, tip]) => `<span title="${escapeAttr(tip)}"><small>${escapeHtml(label)}</small><strong>${value}</strong></span>`).join("")}
+    <span class="prospect-outlook-range" title="Where the league's 30 boards have him"><small>League boards</small><strong>${boards}</strong></span>
+  </div></section>`;
+}
+
 function collegeProfileStrip(profile, scouting = null) {
   // Real college prospects: where he ranks and what the scouts say. The rates are the season panel's Advanced tab.
   const facts = [scouting?.rank_label, profile.conference, profile.class_year, profile.role, profile.recruit_rating != null ? `Recruit ${draftMetric(profile.recruit_rating)}` : ""].filter(Boolean).join(" · ");
@@ -785,8 +817,9 @@ function approvedPlayerCardBody(detail, options = {}) {
     <section class="player-card-page player-card-page--overview player-card-page--hotspots" data-player-page="${pageOffset + 1}" data-page-title="Hotspots" aria-label="Shooting and defense by zone" hidden>
       <section class="approved-card-panel approved-player-spatial player-overview-court">${spatialHeatmapMarkup(detail.spatial_profile, { compact: true })}</section>
     </section>` : `<section class="player-card-page player-card-page--overview" data-player-page="${pageOffset}" data-page-title="${detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}" aria-label="Season statistics, recent games, game score and contract">
-      ${detail.scouting_profile && !detail.college_profile ? scoutingProfileStrip(detail.scouting_profile) : playerSeasonStrip(season, detail.career_seasons || [], detail.college_profile)}
-      ${detail.college_profile ? collegeProfileStrip(detail.college_profile, detail.scouting_profile) : ""}
+      ${detail.scouting_profile && !detail.college_profile && !detail.scouting_profile.generated ? scoutingProfileStrip(detail.scouting_profile) : playerSeasonStrip(season, detail.career_seasons || [], detail.college_profile)}
+      ${detail.college_profile ? collegeProfileStrip(detail.college_profile, detail.scouting_profile) : detail.scouting_profile?.generated ? scoutingProfileStrip(detail.scouting_profile) : ""}
+      ${detail.is_prospect ? prospectOutlookStrip(detail.board_outlook) : ""}
       ${globalThis.ProspectComps?.playsLike?.(detail) || ""}
       ${/* Round 10: the heat maps are this page's main display (recent games, the game-score chart and the payroll
           share left the page; the contract is in the header). */ ""}
