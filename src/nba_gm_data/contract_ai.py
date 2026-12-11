@@ -1928,6 +1928,56 @@ def open_market_price_millions(canonical: dict[str, Any], player: dict[str, Any]
     return fitted if fitted is not None else floor
 
 
+# JUNE-RESIGN-PRICES (2026-12-11): what an AI team pays its own free agent in June when he is outside the league's top
+# 60 players. Before, the price was the higher of a minutes rule in fixed dollars ($2.2M + $0.52M a projected minute +
+# a scoring bonus, up to $32M) and his opening asking price, so any 28-33 minute player got $19-23M whatever his
+# standing (Sabonis, ranked 304th, $20.0M; Ingram, 178th, $21.6M). Against real players of the same rank, minutes and
+# age, players ranked 121-200 were paid 1.4 times as much and those past 200 twice as much; ranks 61-120 were about
+# right (docs/agents/tasks/june-resign-prices.md).
+# The price is now what real players of his standing, role and age signed for: a fit on the 182 real free-agent deals
+# of the 2025 and 2026 summers by players past the 40 best (own-team re-signings and new-team deals, minimum deals at
+# the minimum, rookie-scale deals left out; data/research/contract_structure_evidence.json), each real player ranked
+# by the game's own on-court value in a fresh 2026 save, with last season's minutes a game and his age. The log of the
+# first season's share of the cap is
+#     -2.61 - 0.44 ln(rank/100) + 0.927 m - 0.148 (age - 31, if older)/5 - 0.309 ln(rank/100) m,   m = (minutes - 25)/10
+# (scripts/research/fit_re_signing_price.py). Minutes are worth more the better the player: real teams pay a 30-minute
+# player ranked 100th about 12% of the cap, one ranked 250th about 7%. Fitted on the 2025 summer it misses the 2026
+# deals by a median 3%; own-team re-signings came out about 5% dearer than new-team deals, too little to keep.
+RE_SIGNING_PRICE_FIT = (-2.61, -0.44, 0.927, -0.148, -0.309)
+RE_SIGNING_PRICE_MAX_MINUTES = 36.0   # the most minutes a game among the real deals: no extrapolation past them
+
+
+def standing_role_share(rank: int, minutes: float, age: float) -> float:
+    """The first-season share of the cap real players of this rank (the game's on-court value), minutes and age signed
+    for (``RE_SIGNING_PRICE_FIT``)."""
+    intercept, log_rank, per_minutes, per_age, cross = RE_SIGNING_PRICE_FIT
+    lr = math.log(max(1, int(rank)) / 100.0)
+    m = (min(max(0.0, float(minutes)), RE_SIGNING_PRICE_MAX_MINUTES) - 25.0) / 10.0
+    return math.exp(intercept + log_rank * lr + per_minutes * m + per_age * max(0.0, float(age) - 31.0) / 5.0
+                    + cross * lr * m)
+
+
+def re_signing_role_price_millions(canonical: dict[str, Any], player: dict[str, Any], season: str, rank: int | None,
+                                   save: dict[str, Any] | None = None) -> float | None:
+    """JUNE-RESIGN-PRICES: his June re-signing price (millions, first season) when he is outside the league's top 60
+    (``max_contracts.STANDING_FLOOR_RANKS``), else None (the star rules price him). What real players of his standing,
+    minutes and age signed for (``standing_role_share``), never more than his own open-market asking price
+    (``open_market_price_millions``: a player doesn't take more from his team than he asks for) or his max. An
+    All-NBA-level player (the award test) keeps the star rules at any rank. The caller sets the minimum."""
+    from .cap_rules import cap_lines_for_season, max_salary
+    from .max_contracts import STANDING_FLOOR_RANKS, recent_award_star
+    if rank is None or rank <= STANDING_FLOOR_RANKS[1]:
+        return None
+    if save is not None and recent_award_star(save, player, int(str(season)[:4])):
+        return None
+    from .transactions import display_minutes_projection
+    age = maybe_float(player.get("age")) or 27.0
+    price = standing_role_share(rank, display_minutes_projection(player), age) * cap_lines_for_season(season)["salary_cap"]
+    price = min(price / 1_000_000, open_market_price_millions(canonical, player, season, save),
+                max_salary(season, years_of_service(player, season)) / 1_000_000)
+    return round(price, 1)
+
+
 def extension_price(canonical: dict[str, Any], player: dict[str, Any], contract: dict[str, Any] | None,
                     start_season: str, kind: str = "veteran", *, save: dict[str, Any] | None = None,
                     team_id: str | None = None, signing_season: str | None = None) -> dict[str, Any]:

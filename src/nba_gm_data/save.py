@@ -12376,8 +12376,11 @@ def annotate_star_asks(active: dict[str, Any], contracts: dict[str, dict[str, An
 
     - ``_star_ask_millions``: a starter-or-better's market price (TRADE-VOLUME-2, contract_ai.star_market_ask_millions).
     - ``_bird``: his team's Bird rights (KEEP-STARS, contract_ai.bird_rights), when ``save`` is given.
-    - ``_star_rank`` / ``_team_phase``: his league rank by on-court value and his team's window phase."""
-    from .contract_ai import bird_rights, ordinary_price_millions, star_market_ask_millions, years_of_service
+    - ``_star_rank`` / ``_team_phase``: his league rank by on-court value and his team's window phase.
+    - ``_value_rank`` (every expiring player) and ``_role_price_millions`` (those outside the top 60): his league rank
+      and his June price by standing, minutes and age (JUNE-RESIGN-PRICES, contract_ai.re_signing_role_price_millions)."""
+    from .contract_ai import (bird_rights, ordinary_price_millions, re_signing_role_price_millions,
+                              star_market_ask_millions, years_of_service)
     from .transactions import with_transaction_context
     current = season_label_from_start(season_start_year(next_season) - 1)
     expiring_all = [p for p in active.get("players", []) if p.get("team_id")
@@ -12390,7 +12393,7 @@ def annotate_star_asks(active: dict[str, Any], contracts: dict[str, dict[str, An
         for player in expiring_all:
             if display_minutes_projection(player) < 24.0 and franchise_tie(save, player, player.get("team_id"))["icon"]:
                 player["_franchise_icon"] = True
-    if not expiring:
+    if not expiring_all:
         return
     priced = with_transaction_context(active)
     by_id = {p.get("id"): p for p in priced.get("players", [])}
@@ -12432,6 +12435,19 @@ def annotate_star_asks(active: dict[str, Any], contracts: dict[str, dict[str, An
             player["_years_of_service"] = service
             if save is not None:
                 player["_team_phase"] = team_phase(priced, save, str(player.get("team_id")))
+    # JUNE-RESIGN-PRICES: outside the top 60 his team pays what real players of his standing, minutes and age got, in
+    # place of the minutes rule and his opening ask. A restricted free agent keeps his own rules.
+    for player in expiring_all:
+        player["_value_rank"] = rank.get(player["id"], len(rank) + 1)
+        if player.get("_restricted"):
+            continue
+        try:
+            price = re_signing_role_price_millions(priced, by_id.get(player["id"], player), next_season,
+                                                   player["_value_rank"], save)
+        except (KeyError, ValueError, TypeError):
+            price = None
+        if price:
+            player["_role_price_millions"] = price
 
 
 YOUNG_STAR_MAX_SERVICE = 4   # a player coming off his rookie-scale deal (four seasons): a restricted free agent
@@ -12558,6 +12574,11 @@ def ai_re_signing_contract_terms(save: dict[str, Any], player: dict[str, Any], n
         bird_level = (player.get("_bird") or {}).get("level")
         years = star_re_signing_years(age, bird_level, years)
         raise_rate = bird_raise(bird_level)
+    role = float(player.get("_role_price_millions") or 0.0)
+    if role:
+        # JUNE-RESIGN-PRICES: outside the league's top 60, what real players of his standing, minutes and age signed
+        # for (annotate_star_asks), in place of the minutes rule and his opening ask; years and raises as above.
+        salary = int(round(role * 1_000_000))
     # FA-REAL: never below his minimum; Early Bird rights need at least two years; raises are a share of year one
     # added each year (8% of $30M: $30M, $32.4M, $34.8M), not compounded ($34.99M in year three before).
     from .cap_ledger import minimum_salary, raise_schedule, years_of_service as service_years
