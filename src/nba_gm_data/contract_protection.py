@@ -222,6 +222,8 @@ _WAIVED_KINDS = {
     'cap_stretched_total_obligation_preserved': 'Waived and stretched',
     'fixed_buyout_applied_after_clearance': 'Bought out',
 }
+# A stretch the game applied (release_planning) or a real one imported with a player (contract_imports).
+_STRETCHED_STATUSES = {'cap_stretched_total_obligation_preserved', 'gross_stretch_reserve_pending_verified_setoff'}
 
 
 def waived_items(context, team_id, season):
@@ -234,7 +236,9 @@ def waived_items(context, team_id, season):
         row = next((x for x in r.get('seasons', []) if x.get('season') == season), None)
         if row is None:
             continue
-        stretched = r.get('type') == 'imported_waived_stretch' or 'stretch' in str(r.get('relief_status') or '')
+        # The stretch statuses by name: every plain waiver's status, 'no_claim_buyout_setoff_or_stretch_applied', also
+        # contains the word "stretch", and was labelled stretched when nothing was.
+        stretched = r.get('type') == 'imported_waived_stretch' or r.get('relief_status') in _STRETCHED_STATUSES
         kind = 'Waived and stretched' if stretched else _WAIVED_KINDS.get(r.get('relief_status'), 'Waived')
         schedule = [{'season': x['season'], 'amount': x.get('salary')} for x in r.get('seasons', [])]
         items.append({'player_id': r.get('player_id'), 'name': r.get('player_name'), 'kind': kind,

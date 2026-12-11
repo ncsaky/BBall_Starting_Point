@@ -79,6 +79,13 @@ Files: `contract_protection.py`, `camp.py` (cutdown order), `save.py` (league ro
 `test_roster_space.py`, `test_released_fa_opportunity.py`. Commits on `claude/over-signing-cuts`: `e883acde` (summer
 signings, camp cutdown, roster pass), `c22cb538` (young first-round picks kept), `d907ddfc` (in-season signings).
 
+**Also fixed (found along the way):** the dead-money lists on the payroll screens labelled every waiver "Waived and
+stretched", because the label looked for the word "stretch" in the status every plain waiver gets ("no claim, buyout,
+set-off or stretch applied"). It now checks the two stretch statuses by name (`contract_protection.waived_items`;
+commit after the report). In a save from the final run's last season, 224 plain waivers now read "Waived", the 5
+buyouts "Bought out", and the one real stretch "Waived and stretched"; before, all but the buyouts read stretched.
+Test: `tests/test_waived_items.py`.
+
 This changes AI roster decisions on purpose, so seeded runs give different results from the first offseason on. No
 random-number streams changed. Player ratings are untouched.
 
@@ -144,9 +151,6 @@ Checks:
 - **Trades that leave a team over 15.** A three-for-one trade pushes a team over the limit and the roster pass then
   cuts someone. With this fix that's a cheap bench player when there is one, but trades still don't count roster
   places: 12 such cuts in the final run's last season, each owed $5.4M or less.
-- **Every waiver is labelled "Waived and stretched"** in the dead-money lists on the payroll screens
-  (`contract_protection.waived_items`), because the label checks for the word "stretch" inside the status name every
-  waiver gets ("no claim, buyout, set-off or stretch applied"). The screen says something the engine didn't do.
 - **No AI stretches in any run** (before or after): the AI only stretches old debt to fund a summer bid. Real teams
   stretch a big contract a time or two a year.
 
