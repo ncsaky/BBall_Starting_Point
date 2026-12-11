@@ -1275,7 +1275,8 @@ def season_rollover(save: dict[str, Any], today: str) -> None:
 
 # ------------------------------------------------------------------------------------------ the user's side
 
-FINAL_OFFER_PATIENCE = 45.0  # an AI office below this patience makes its offers to you final (respond by a date)
+FINAL_OFFER_PATIENCE = 45.0  # an AI office below this patience wants a quick answer to its final offer to you
+DEADLINE_WEEK_ANSWER_DAYS = 2  # in deadline week a final offer to you waits at most this long (never past the deadline)
 NOTABLE_SHOP_VALUE = 55.0    # shopped players worth an assistant GM text
 
 
@@ -1317,8 +1318,11 @@ def dealings(save: dict[str, Any], team_id: str) -> int:
 
 
 def user_offer_terms(save: dict[str, Any], offer: dict[str, Any], day: str) -> dict[str, Any] | None:
-    """Whether an AI team's offer to the user is a final, take-it-or-leave-it offer, and the day to answer by: an
-    impatient office makes every offer final, and in deadline week every office does."""
+    """Whether an AI team's offer to the user is final, take-it-or-leave-it, the moment it arrives: only on trade
+    deadline day, when there is no tomorrow to talk. An impatient office no longer makes every offer final (user
+    2026-12-10: "Still every time in negotiations on the first round I am getting that it's the final offer"): its
+    patience shows in the talks instead, as fewer asks for more and, once it does make its final offer, a short time
+    to answer it (``final_terms``)."""
     from .transactions import trade_team_ids
     human = _human_ids(save)
     makers = [t for t in trade_team_ids(offer) if t not in human]
@@ -1329,17 +1333,31 @@ def user_offer_terms(save: dict[str, Any], offer: dict[str, Any], day: str) -> d
     if not row:
         return None
     today = date.fromisoformat(day[:10])
-    deadline_week = in_season(today) and 0 <= (_deadline(today) - today).days <= 6
-    patience = float(row["patience"])
-    if patience >= FINAL_OFFER_PATIENCE and not deadline_week:
+    if not is_deadline_day(today):
         return None
-    days = 1 if patience < 30 else 2
-    respond_by = date.fromordinal(today.toordinal() + days)
-    if in_season(today):
-        respond_by = min(respond_by, _deadline(today))
-    abbrev = row.get("abbrev") or maker
-    why = "it is deadline week" if deadline_week and patience >= FINAL_OFFER_PATIENCE else "it is an impatient front office"
-    return {"maker_id": maker, "respond_by": respond_by.isoformat(),
+    return final_terms(maker, row.get("abbrev") or maker, float(row["patience"]), day)
+
+
+def final_terms(maker: str, abbrev: str, patience: float, day: str) -> dict[str, Any] | None:
+    """The day an AI office wants an answer to its final offer to you by, and why, or None when it will wait (the talk
+    lapses as usual). On deadline day: today. In deadline week: within DEADLINE_WEEK_ANSWER_DAYS, never past the
+    deadline. An impatient office (patience below FINAL_OFFER_PATIENCE): one day, or two when only a little
+    impatient. ``cause`` says which ('deadline_day', 'deadline_week', 'impatient')."""
+    today = date.fromisoformat(str(day)[:10])
+    deadline = _deadline(today)
+    if is_deadline_day(today):
+        respond_by, cause, why = today, "deadline_day", "it is deadline day"
+    elif in_season(today) and 0 <= (deadline - today).days <= 6:
+        respond_by = min(date.fromordinal(today.toordinal() + DEADLINE_WEEK_ANSWER_DAYS), deadline)
+        cause, why = "deadline_week", "it is deadline week"
+    elif float(patience) < FINAL_OFFER_PATIENCE:
+        respond_by = date.fromordinal(today.toordinal() + (1 if float(patience) < 30 else 2))
+        if in_season(today):
+            respond_by = min(respond_by, deadline)
+        cause, why = "impatient", "it is an impatient front office"
+    else:
+        return None
+    return {"maker_id": maker, "respond_by": respond_by.isoformat(), "cause": cause,
             "text": f"Final offer from {abbrev}: take it or leave it by {respond_by.isoformat()} ({why})."}
 
 

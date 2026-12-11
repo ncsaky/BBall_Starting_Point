@@ -130,7 +130,8 @@ class MoveTests(unittest.TestCase):
         self.assertTrue(talk["final"])
         self.assertEqual(talk["thread"][-2]["text"], "Just send your best offer.")
 
-    def test_an_impatient_office_sends_its_best_at_once_with_a_date(self):
+    def test_an_offer_that_arrived_final_sends_its_best_at_once_with_a_date(self):
+        # Only trade deadline day makes an offer final on arrival (trade_market.user_offer_terms, user 2026-12-10).
         ladder = [package(9.0, 1.0, "first"), package(3.0, 4.0, "best")]
         row = offer(final={"respond_by": "2027-01-22", "text": "Final"})
         _, talk = self.run_moves(opener(), [("ask_about", {"player_id": "u1"})], ladder, asks=0, offer_row=row)

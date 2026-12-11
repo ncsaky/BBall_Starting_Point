@@ -10,8 +10,11 @@ forms over a few exchanges, like contract talks:
 2. **Offer rounds.** The AI opens with the package it likes most among those it accepts (adding or holding back a
    piece when it would otherwise have only one, ``opening_room``); each "ask for more" moves one
    step toward the most it will give. How many asks it allows comes from its patience (the count it uses for counters
-   in the trade window, ``trade_counters.counter_round_limit``). An impatient office, or any office in deadline week
-   (``trade_market.user_offer_terms``), sends its best at once and calls it final.
+   in the trade window, ``trade_counters.counter_round_limit``), but its first answer is never already its final one
+   (user 2026-12-10, ``round_asks``): an impatient office allows fewer asks and, once it makes its final offer, wants
+   an answer within a day or two (``trade_market.final_terms``); deadline week allows one ask. Only trade deadline
+   day (no tomorrow to talk), a premium for a player you took off the market, or your own "send your best" gets its
+   best at once. Every final offer says why (``final_why``).
 3. **Over.** You accept (the deal is checked again on today's rosters and runs through the normal trade path), walk
    away, or say the player is not available.
 
@@ -84,6 +87,7 @@ OPTION_AGE_BAND = 4.0
 LADDER_SEARCH_LIMIT = 10      # packages the one-buyer finder returns for a player
 OPENING_EXTRA = 2             # asks above its price it may add so there is something to talk down (``opening_room``)
 OPENING_PICK_TRIES = 6
+DEADLINE_WEEK_ASKS = 1        # asks for more in deadline week (its first answer still isn't final; deadline day's is)
 TALK_KINDS = ("buy", "sell")
 
 
@@ -619,16 +623,18 @@ def opening_room(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, 
                  user_id: str, today: str, steps: int) -> list[dict[str, Any]]:
     """An office with time to talk does not open with its price. When the finder has fewer packages than the office
     has steps, it opens above them (user 2026-12-07: "there's never really any point in negotiating"): selling, it
-    also asks for your cheapest picks; buying, it first leaves out some of its own pieces. Each opening is a legal
-    deal its own check accepts, and the price it ends at is the same as before."""
+    also asks for your cheapest picks; buying, it first leaves out some of its own pieces and then, when that leaves
+    nothing to talk down (a one-player offer: user 2026-12-10, Sabonis for Tari Eason), also asks for one of your
+    cheapest picks. Each opening is a legal deal its own check accepts, and the price it ends at is the same as
+    before."""
     wanted = min(OPENING_EXTRA, steps - len(packages))
     if wanted <= 0 or not packages:
         return packages
     tx = _tx()
     partner = talk["partner_id"]
     selling = talk["kind"] == "sell"
-    giver = user_id if selling else partner
-    side = "from_assets" if packages[0].get("from_team_id") == giver else "to_assets"
+    yours = "from_assets" if packages[0].get("from_team_id") == user_id else "to_assets"
+    theirs = "to_assets" if yours == "from_assets" else "from_assets"
     refused = None if selling else (offer.get("offer_context") or {}).get("beats_refused")
     out = list(packages)
 
@@ -642,27 +648,33 @@ def opening_room(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, 
         package = _package(candidate, partner, user_id)
         return None if refused is not None and package["user_net"] < float(refused) else package
 
+    used = {a.get("id") for key in ("from_assets", "to_assets") for a in out[0].get(key) or []}
+    picks = sorted((p for p in tx.tradeable_picks_for_team(active, user_id) if p["id"] not in used),
+                   key=lambda p: (tx.pick_asset_value(p, "neutral"), p["id"]))
+    yours_more = [("add", {"kind": "pick", "id": p["id"], "label": p.get("label")}) for p in picks[:OPENING_PICK_TRIES]]
     if selling:
-        used = {a.get("id") for key in ("from_assets", "to_assets") for a in out[0].get(key) or []}
-        picks = sorted((p for p in tx.tradeable_picks_for_team(active, giver) if p["id"] not in used),
-                       key=lambda p: (tx.pick_asset_value(p, "neutral"), p["id"]))
-        trials = [{"kind": "pick", "id": p["id"], "label": p.get("label")} for p in picks[:OPENING_PICK_TRIES]]
+        trials = yours_more
     else:
-        trials = sorted(out[0].get(side) or [], key=lambda a: (a.get("kind") != "pick", str(a.get("id"))))
-    for asset in trials:
+        own = sorted(out[0].get(theirs) or [], key=lambda a: (a.get("kind") != "pick", str(a.get("id"))))
+        trials = [("drop", a) for a in own] + yours_more
+    added = False
+    for how, asset in trials:
         if wanted <= 0:
             break
+        if how == "add" and added and not selling:
+            break  # a buyer asks for at most one of your picks on top
         trial = deepcopy_package(out[0])
-        if selling:
-            trial[side].append(asset)
+        if how == "add":
+            trial[yours].append(asset)
         else:
-            trial[side] = [a for a in trial[side] if a.get("id") != asset.get("id")]
-            if not trial[side]:
+            trial[theirs] = [a for a in trial[theirs] if a.get("id") != asset.get("id")]
+            if not trial[theirs]:
                 continue
         package = opening(trial)
         if package is not None:
             out.insert(0, package)
             wanted -= 1
+            added = added or how == "add"
     return out
 
 
@@ -696,8 +708,9 @@ def frontier(packages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def asks_allowed(active: dict[str, Any], offer: dict[str, Any], partner: str) -> int:
-    """How many times you can ask for more before its last offer, which is its best: none for an impatient office or
-    in deadline week (its offer is final), else its counter count in the trade window."""
+    """The office's patience as a count of asks for more: its counter count in the trade window (1 to 4), or none when
+    the offer is already final (it arrived on deadline day, or the talks already reached its final offer) or is a
+    premium for a player you took off the market. A new round of offers uses ``round_asks``."""
     context = offer.get("offer_context") or {}
     if context.get("final_offer") or context.get("premium_for_off_market"):
         return 0
@@ -741,20 +754,100 @@ def _offer_sentence(active: dict[str, Any], talk: dict[str, Any], package: dict[
         return f"{lead} {get}" + (f" and send {give}." if give else ".")
     name = _name(active, talk["chosen"])
     if talk["kind"] == "buy":
+        from .trade_counters import _words
         lead = "Our best for" if best else "For"
-        return f"{lead} {name}: {package_words(active, package, partner)}."
+        user = package["from_team_id"] if package.get("from_team_id") != partner else package["to_team_id"]
+        mine = package["from_assets"] if package.get("from_team_id") == user else package["to_assets"]
+        extras = [_words(active, a) for a in mine if a.get("id") != (talk.get("chosen") or talk.get("subject_id"))]
+        what = _name_list([name] + extras, "and") if extras else name
+        return f"{lead} {what}: {package_words(active, package, partner)}."
     user = package["to_team_id"] if package.get("from_team_id") == partner else package["from_team_id"]
     if best:
         return f"Our lowest price for {name}: {package_words(active, package, user)}."
     return f"For {name} we'd want {package_words(active, package, user)}."
 
 
-def _final_words(offer: dict[str, Any], *, again: bool = False) -> str:
+FINAL_WHY = {
+    "asked": "That's as far as we go.",                     # you asked for its best
+    "patience": "We've gone back and forth enough.",        # its patience ran out before its best
+    "premium": "That's already a premium for a player you took off the market.",
+}
+
+
+def _value_words(talk: dict[str, Any]) -> str:
+    """Why its best is its best: one step more and its own check says no."""
+    return ("We can't go any lower and still make it work for us." if talk.get("kind") == "sell"
+            else "We can't add any more and still make it work for us.")
+
+
+def _answer_words(final: dict[str, Any]) -> str:
+    when = _short_date(final["respond_by"])
+    cause = final.get("cause")
+    if cause == "deadline_day":
+        return "It's deadline day: answer today."
+    if cause == "deadline_week":
+        return f"The deadline is close: answer by {when}."
+    if cause == "impatient":
+        return f"We don't drag talks out: answer by {when}."
+    return f"It's final: answer by {when}."
+
+
+def _final_words(offer: dict[str, Any], talk: dict[str, Any] | None = None, *, again: bool = False) -> str:
+    """What follows a final offer: why it is final (``final_why``) and, when the office wants a quick answer, by when."""
     final = (offer.get("offer_context") or {}).get("final_offer") or {}
     when = final.get("respond_by")
-    if when:
-        return f" It's final: answer by {_short_date(when)}."
-    return "" if again else " That's as far as we go."
+    if again:
+        return f" It's final: answer by {_short_date(when)}." if when else ""
+    why = (talk or {}).get("final_why")
+    reason = _value_words(talk or {}) if why == "value" else FINAL_WHY.get(why, "" if when else FINAL_WHY["asked"])
+    if why == "patience" and final.get("cause") in {"impatient", "deadline_week", "deadline_day"}:
+        reason = ""  # its answer-by words already say why it stops here
+    parts = [reason, _answer_words(final) if when else ""]
+    return "".join(f" {part}" for part in parts if part)
+
+
+def _make_final(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any], why: str, today: str) -> None:
+    """The offer on the table is now its final one, for a stated reason: 'value' (one step more and its own check says
+    no), 'patience' (its asks ran out before its best), 'asked' (you asked for its best), 'deadline' (deadline day,
+    or an offer final on arrival), 'premium'. An office that wants a quick answer (impatient, or deadline week) puts
+    an answer-by day on the offer (``trade_market.final_terms``); an unanswered one lapses."""
+    talk.update(final=True, asks_left=0, final_why=why)
+    context = offer.setdefault("offer_context", {})
+    if context.get("final_offer") or context.get("premium_for_off_market"):
+        return
+    from .trade_market import final_terms
+    partner = talk["partner_id"]
+    terms = final_terms(partner, _abbrev(active, partner), _office_trait(active, partner, "patience"), today)
+    if terms:
+        context["final_offer"] = {**terms, "made_in_talks": True}
+
+
+def _new_round(offer: dict[str, Any], talk: dict[str, Any]) -> None:
+    """A new round of offers (another player, or back to its question): an answer-by day its own final offer set in
+    these talks no longer applies."""
+    talk.pop("final_why", None)
+    context = offer.get("offer_context") or {}
+    if (context.get("final_offer") or {}).get("made_in_talks"):
+        context.pop("final_offer", None)
+
+
+def round_asks(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
+               today: str) -> int:
+    """How many times you can ask for more in a new round of offers (its first price, or a new price after a call
+    back or your own offer): its patience (``asks_allowed``), fewer for poor standing with this GM, at most
+    DEADLINE_WEEK_ASKS in deadline week, and never none (user 2026-12-10: "Still every time in negotiations on the
+    first round I am getting that it's the final offer"). None only at a hard end: trade deadline day, an offer that
+    arrived final, or a premium offer (final as made)."""
+    if _deadline_day(today) or asks_allowed(active, offer, talk["partner_id"]) <= 0:
+        return 0
+    asks = _comfort(active, save, offer, talk, today)
+    if deadline_week(today):
+        asks = min(asks, DEADLINE_WEEK_ASKS)
+    return max(1, asks)
+
+
+def _hard_why(offer: dict[str, Any]) -> str:
+    return "premium" if (offer.get("offer_context") or {}).get("premium_for_off_market") else "deadline"
 
 
 def _short_date(day: str) -> str:
@@ -904,17 +997,21 @@ def shop_min_price(save: dict[str, Any], offer: dict[str, Any], player_id: str) 
 
 def _start_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
                  player_id: str, user_id: str, today: str, *, best: bool) -> None:
-    from .trade_standing import holds_back_best, patience_cut
+    from .trade_standing import holds_back_best
+    if talk.get("stage") != "offer":
+        _new_round(offer, talk)
     value = _standing(save, talk["partner_id"], today)
-    asks = max(0, asks_allowed(active, offer, talk["partner_id"]) - patience_cut(value))
+    asks = round_asks(active, save, offer, talk, today)
     talk["tough"] = holds_back_best(value)
     talk["min_price"] = shop_min_price(save, offer, player_id)
     talk["comfort"] = asks
     name = _name(active, player_id)
+    hard = asks == 0  # deadline day, an offer that arrived final, or a premium offer: its best at once
+    why = "asked" if best else _hard_why(offer)
     if talk["kind"] == "multi":
         first = _multi_package(active, offer, talk["partner_id"], user_id, offer)
         first["candidate"] = None  # the offer itself
-        talk.update(stage="offer", chosen=player_id, ladder=[first], step=0, asks_left=asks, final=asks == 0)
+        talk.update(stage="offer", chosen=player_id, ladder=[first], step=0, asks_left=asks, final=False)
         if best:
             while talk["asks_left"] > 0:
                 step = _multi_next(active, offer, talk, user_id, today)
@@ -923,14 +1020,15 @@ def _start_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, 
                 talk["ladder"].append(step)
                 talk["step"] += 1
                 talk["asks_left"] -= 1
-            talk.update(asks_left=0, final=True)
+        if best or hard:
+            _make_final(active, offer, talk, why, today)
         line = _offer_line(active, talk, talk["ladder"][talk["step"]], best=talk["final"], user_id=user_id)
-        talk["thread"].append(_line("them", line + (_final_words(offer) if talk["final"] else ""), today))
+        talk["thread"].append(_line("them", line + (_final_words(offer, talk) if talk["final"] else ""), today))
         return
     if (offer.get("offer_context") or {}).get("premium_for_off_market"):
         packages = [_package(offer, talk["partner_id"], user_id)]  # its premium offer, as made: final
     else:
-        steps = 1 if best else asks + 1
+        steps = 1 if best or hard else asks + 1
         packages = opening_room(active, offer, talk, ladder(active, offer, talk, player_id, user_id, steps),
                                 user_id, today, steps)
     if not packages and talk.get("origin") == "call":
@@ -956,11 +1054,13 @@ def _start_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, 
                                         today))
             _close(talk, "no_deal")
         return
-    talk.update(stage="offer", chosen=player_id, ladder=packages, step=0,
-                asks_left=0 if best else min(asks, len(packages) - 1))
-    talk["final"] = best or talk["asks_left"] == 0
+    # Even a single package is not final at once: asking for more then hears that it is already its best.
+    talk.update(stage="offer", chosen=player_id, ladder=packages, step=0, final=False,
+                asks_left=0 if best or hard else min(asks, max(1, len(packages) - 1)))
+    if best or hard:
+        _make_final(active, offer, talk, why, today)
     line = _offer_line(active, talk, packages[0], best=talk["final"])
-    talk["thread"].append(_line("them", line + (_final_words(offer) if talk["final"] else ""), today))
+    talk["thread"].append(_line("them", line + (_final_words(offer, talk) if talk["final"] else ""), today))
 
 
 def _close(talk: dict[str, Any], outcome: str) -> None:
@@ -976,7 +1076,7 @@ def _ask_more(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any
     talk["thread"].append(_line("you", "That's too much." if talk["kind"] == "sell" else "You'll have to do better.",
                                 today))
     at_end = talk["kind"] != "multi" and talk["step"] >= len(talk["ladder"]) - 1
-    if talk["final"] or talk["asks_left"] <= 0 or at_end:
+    if talk["final"] or talk["asks_left"] <= 0:
         talk["final"] = True
         talk["presses"] = int(talk.get("presses") or 0) + 1
         standing.change(save, partner, today, gm=standing.PRESS_GM, league=standing.PRESS_LEAGUE,
@@ -986,29 +1086,42 @@ def _ask_more(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any
             talk["thread"].append(_line("them", f"We've told you that's our best. {abbrev} is moving on.", today))
             _close(talk, "they_walked")
         else:
-            talk["thread"].append(_line("them", "That's our best offer." + _final_words(offer, again=True), today))
+            talk["thread"].append(_line("them", "That's our best offer." + _final_words(offer, talk, again=True),
+                                        today))
         return
     talk["asks_used"] = int(talk.get("asks_used") or 0) + 1
+    if at_end:
+        # Its price was already the most it gives (a one-step talk): an ask within its patience hears so, at no cost.
+        _make_final(active, offer, talk, "value", today)
+        lead = (f"That's already our lowest price for {_name(active, talk['chosen'])}." if talk["kind"] == "sell"
+                else f"That's already our best for {_name(active, talk['chosen'])}.")
+        talk["thread"].append(_line("them", lead + _final_words(offer, talk), today))
+        return
     if _holds(active, offer, talk):
         talk["asks_left"] -= 1
-        talk["final"] = talk["asks_left"] <= 0
-        tail = " That's our best offer." if talk["final"] else ""
-        talk["thread"].append(_line("them", "We like where we are." + tail, today))
+        if talk["asks_left"] <= 0:
+            _make_final(active, offer, talk, "patience", today)
+            talk["thread"].append(_line("them", "We like where we are. That's our best offer." + _final_words(offer, talk),
+                                        today))
+        else:
+            talk["thread"].append(_line("them", "We like where we are.", today))
         return
     if talk["kind"] == "multi":
         step = _multi_next(active, offer, talk, user_id, today)
         if step is None:
-            talk.update(final=True, asks_left=0)
-            talk["thread"].append(_line("them", "That's as far as we go.", today))
+            _make_final(active, offer, talk, "value", today)
+            talk["thread"].append(_line("them", "That's as far as we go." + _final_words(offer, talk), today))
             return
         talk["ladder"].append(step)
     talk["step"] += 1
     talk["asks_left"] -= 1
-    last = talk["asks_left"] <= 0 or (talk["kind"] != "multi" and talk["step"] >= len(talk["ladder"]) - 1)
-    talk["final"] = last
+    at_best = talk["kind"] != "multi" and talk["step"] >= len(talk["ladder"]) - 1
+    last = talk["asks_left"] <= 0 or at_best
+    if last:
+        _make_final(active, offer, talk, "value" if at_best else "patience", today)
     package = talk["ladder"][talk["step"]]
     line = _offer_line(active, talk, package, best=last, user_id=user_id)
-    talk["thread"].append(_line("them", line + (_final_words(offer) if last else ""), today))
+    talk["thread"].append(_line("them", line + (_final_words(offer, talk) if last else ""), today))
 
 
 def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], move: str, payload: dict[str, Any],
@@ -1075,6 +1188,7 @@ def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], mov
         talk["options"] = [p for p in talk["options"] if p not in ids]
         talk["struck"] += ids
         if talk["options"]:
+            _new_round(offer, talk)
             talk.update(stage="opener", chosen=None, ladder=[], step=0, asks_left=0, final=False)
             talk["thread"].append(_line("them", f"Understood. Would you move {_names(active, talk['options'])}?",
                                         today))
@@ -1720,21 +1834,27 @@ def _your_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, A
         return
     # No deal and no near-miss counter: it points you to its price on its own ladder (which only moves when you ask
     # for more, within its patience), or says no when it has nothing that works.
+    newly_final = False
     if not talk.get("ladder"):
-        steps = 1 if talk.get("final") else _comfort(active, save, offer, talk, today) + 1
+        asks = 0 if talk.get("final") else round_asks(active, save, offer, talk, today)
+        steps = asks + 1
         talk["ladder"] = opening_room(active, offer, talk, ladder(active, offer, talk, talk["chosen"], user_id, steps),
                                       user_id, today, steps)
         talk["step"] = 0
-        talk["asks_left"] = 0 if talk.get("final") else min(_comfort(active, save, offer, talk, today),
-                                                            max(0, len(talk["ladder"]) - 1))
+        talk["asks_left"] = 0 if talk.get("final") else min(asks, max(1, len(talk["ladder"]) - 1))
         talk["comfort"] = talk["asks_left"]
+        newly_final = bool(talk["ladder"]) and not talk.get("final") and talk["asks_left"] <= 0
     if talk.get("ladder"):
         talk["table"] = None
         talk["stage"] = "offer"
+        if newly_final:
+            _make_final(active, offer, talk, _hard_why(offer), today)
         talk["final"] = talk.get("final") or talk["asks_left"] <= 0
         package = talk["ladder"][min(talk["step"], len(talk["ladder"]) - 1)]
         line = "That's well short." if lowball else "That doesn't work for us."
-        talk["thread"].append(_line("them", f"{line} {_offer_line(active, talk, package, best=talk['final'])}", today))
+        tail = _final_words(offer, talk) if newly_final else ""
+        talk["thread"].append(_line("them", f"{line} {_offer_line(active, talk, package, best=talk['final'])}{tail}",
+                                    today))
         return
     if talk.get("table"):
         talk["thread"].append(_line("them", "No. Our last offer stands.", today))
@@ -1959,7 +2079,7 @@ def callback(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any]
     talk["tough"] = holds_back_best(value)
     talk["min_price"] = shop_min_price(save, offer, talk.get("chosen") or talk["subject_id"])
     final = change == "deadline" or deadline_week(today)
-    comfort = 0 if final else _comfort(active, save, offer, talk, today)
+    comfort = 0 if final else round_asks(active, save, offer, talk, today)
     wanted, steps = talk.get("chosen") or talk["subject_id"], 1 if final else comfort + 1
     packages = opening_room(active, offer, talk, ladder(active, offer, talk, wanted, user_id, steps),
                             user_id, today, steps)
@@ -1975,8 +2095,10 @@ def callback(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any]
         _close(talk, "they_moved_on")
         return "moved_on"
     talk.update(stage="offer", table=None, ladder=packages, step=0, final=final or comfort == 0,
-                asks_left=0 if final else min(comfort, len(packages) - 1), comfort=comfort)
+                asks_left=0 if final else min(comfort, max(1, len(packages) - 1)), comfort=comfort)
     talk["final"] = talk["final"] or talk["asks_left"] <= 0
+    if talk["final"]:
+        talk["final_why"] = "deadline"
     if final:
         respond_by = min(_after(_day(today), 2), _deadline_iso(today))
         offer.setdefault("offer_context", {})["final_offer"] = {"respond_by": respond_by, "maker_id": partner,
