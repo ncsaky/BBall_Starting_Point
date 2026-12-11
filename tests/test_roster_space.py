@@ -15,6 +15,10 @@ class RosterSpaceTests(unittest.TestCase):
         rs.remember_target(saved,'a','fa',10,2,{'ok':False,'reason':'waiver_cost_exceeds_marginal_upgrade',
                                              'cuts':[{'player_id':'depth'}],'upgrade':6})
         self.assertEqual(saved['free_agency_state']['roster_space_targets']['a']['player_id'],'fa')
+        # OVER-SIGNING-CUTS: a signing blocked because the cut would waive a well-paid player is a trade-first target.
+        rs.remember_target(saved,'b','fa',10,2,{'ok':False,'reason':'guaranteed_cut_too_large',
+                                             'cuts':[{'player_id':'paid'}],'upgrade':6})
+        self.assertEqual(saved['free_agency_state']['roster_space_targets']['b']['player_id'],'fa')
 
     def test_sale_credit_is_bounded_seller_only_and_cannot_discount_core(self):
         data = {'_roster_space_sale': {'team_id':'a','sell_player_id':'depth','upgrade':20}}

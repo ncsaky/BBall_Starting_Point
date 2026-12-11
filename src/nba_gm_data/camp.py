@@ -540,9 +540,10 @@ def ai_cutdown(canonical: dict[str, Any], save: dict[str, Any], day: str, active
     """Each AI team gets to at most 15 standard players: first it converts its best eligible camp deal to a two-way if a
     two-way place is open, then waives its camp deals (keeping one only if he is among its RULES["keep_camp_deal_rank"]
     best players, or a rotation-level player who outscores a teammate: camp_deals_worth_a_place), then, if still over 15,
-    the players its roster-retention score values least (which already counts guaranteed money)."""
+    in contract_protection.roster_cut_order: bench players owed little first, then by the roster-retention score."""
     from .save import (ai_roster_retention_score, canonical_with_save, human_controlled_team_ids,
                        roster_retention_context)
+    from .contract_protection import roster_cut_order
     from . import two_way
     humans = human_controlled_team_ids(save)
     active = active if active is not None else canonical_with_save(canonical, save)
@@ -592,7 +593,10 @@ def ai_cutdown(canonical: dict[str, Any], save: dict[str, Any], day: str, active
                 standard = [p for p in standard if p != pid]
         over = len(standard) - two_way.STANDARD_ROSTER_MAXIMUM
         if over > 0:
-            for pid in sorted(standard, key=lambda pid: (scores.get(pid, 0.0), pid))[:over]:
+            # OVER-SIGNING-CUTS: the end of the bench on a small contract goes first, not a veteran owed $36M.
+            order = roster_cut_order(context, save, tid, [players.get(pid) or {"id": pid} for pid in standard],
+                                     lambda p: scores.get(p["id"], 0.0))
+            for pid in [p["id"] for p in order[:over]]:
                 if waive(active, save, pid, tid, day, reason="cut to reach the 15-player limit"):
                     counts["waived_other"] += 1
     return counts

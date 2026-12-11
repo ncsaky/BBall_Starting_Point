@@ -8,7 +8,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from nba_gm_data import camp, save as sv, two_way as tw
+from nba_gm_data import camp, contract_protection as cp, save as sv, two_way as tw
 
 
 class CampDealsWorthAPlace(unittest.TestCase):
@@ -49,6 +49,41 @@ class CutdownKeepsRotationCampDeal(unittest.TestCase):
         # The fringe camp deal is waived as before; the rotation-level one stays and the weakest teammate goes.
         self.assertEqual(waived, ["camp_fringe", "p14"])
         self.assertEqual(counts["camp_kept_rotation"], 1)
+
+
+class CutdownKeepsWellPaidPlayers(unittest.TestCase):
+    """OVER-SIGNING-CUTS: over 15, small contracts outside a ten-man rotation go before anyone owed more than the
+    ceiling (real camp cuts of guaranteed deals were all under 3% of the cap); the rotation is never cut first."""
+
+    def run_cutdown(self, owed):
+        team = [{"id": f"p{i}", "team_id": "t"} for i in range(17)]
+        active = {"teams": [{"id": "t", "abbrev": "T"}], "players": team}
+        save = {"meta": {"user_team_id": "human"}, "free_agent_player_ids": []}
+        scores = {f"p{i}": 80 - i for i in range(17)}           # p16 is the weakest
+        waived = []
+        with patch.object(camp, "camp_deal_ids", return_value=[]), \
+                patch.object(tw, "open_places", return_value=0), \
+                patch.object(tw, "standard_roster_ids", return_value=[p["id"] for p in team]), \
+                patch.object(sv, "human_controlled_team_ids", return_value=set()), \
+                patch.object(sv, "roster_retention_context", return_value={"players": team}), \
+                patch.object(sv, "ai_roster_retention_score", side_effect=lambda ctx, s, p: scores[p["id"]]), \
+                patch.object(cp, "roster_cut_ceiling_millions", return_value=5.0), \
+                patch.object(cp, "waiver_projection",
+                             side_effect=lambda c, s, p, tid: {"remaining_cost_millions": owed.get(p["id"], 1.0)}), \
+                patch.object(camp, "rotation_line", return_value=58.0), \
+                patch.object(camp, "waive", side_effect=lambda a, s, pid, tid, day, reason="": waived.append(pid) or {"id": pid}):
+            counts = camp.ai_cutdown({}, save, "2027-10-17", active)
+        return waived, counts
+
+    def test_the_cheaper_fringe_player_goes_instead_of_a_big_contract(self):
+        waived, counts = self.run_cutdown({"p16": 36.4, "p15": 2.0, "p14": 3.0, "p3": 0.5})
+        self.assertEqual(waived, ["p15", "p14"])       # p16 is owed $36.4M; p3 is cheap but in the rotation
+        self.assertEqual(counts["waived_other"], 2)
+
+    def test_big_contracts_go_by_score_when_nothing_cheaper_is_outside_the_rotation(self):
+        owed = {f"p{i}": 20.0 for i in range(10, 17)}
+        waived, _ = self.run_cutdown(owed)
+        self.assertEqual(waived, ["p16", "p15"])
 
 
 if __name__ == "__main__":

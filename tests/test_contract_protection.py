@@ -165,6 +165,37 @@ class ContractProtectionTests(unittest.TestCase):
         saved['roster_overrides']['human06'] = 'ai'
         self.assertEqual(len(cp.roster_signing_plan(data, saved, incoming, 'ai', 8, 3)['cuts']), 1)
 
+    def test_no_signing_that_needs_a_well_paid_player_cut(self):
+        # OVER-SIGNING-CUTS: the same clear upgrade as above is fine when the player it pushes out is owed little,
+        # and refused when every possible cut is owed more than 3% of the cap (real camp cuts never were).
+        data, saved = test_ai_roles.AiRoleTests().fixture()
+        saved['state']['current_date'] = '2036-09-01'
+        incoming = dict(data['players'][6], id='incoming', team_id=None, age=22, potential=95, current_ability=65)
+        data['players'].append(incoming)
+        data['traits'].extend(dict(t, player_id='incoming') for t in list(data['traits']) if t['player_id'] == 'ai06')
+        ceiling = cp.roster_cut_ceiling_millions(saved)
+        from nba_gm_data.cap_rules import cap_lines_for_season
+        self.assertAlmostEqual(ceiling, cap_lines_for_season('2036-37')['salary_cap']/1e6*.03)
+        for owed, ok in ((ceiling*.9, True), (ceiling*1.1, False)):
+            data['contracts'] = [{'player_id': p['id'], 'seasons': [{'season': '2036-37', 'salary': owed*1e6,
+                                  'guaranteed_salary': owed*1e6}]} for p in data['players'] if p['id'] != 'incoming']
+            result = cp.roster_signing_plan(data, saved, incoming, 'ai', 8, 3)
+            with self.subTest(owed=owed):
+                self.assertEqual(len(result['cuts']), 1, result)
+                self.assertEqual(result['ok'], ok, result)
+                if not ok:
+                    self.assertEqual(result['reason'], 'guaranteed_cut_too_large')
+                    self.assertGreater(result['upgrade'], result['waiver_cost_millions']*.28)
+        # Only the weakest player (ai01) is well paid: the team plans to cut a cheap bench player instead, as the
+        # cutdown would (contract_protection.roster_cut_order), and signs.
+        data['contracts'] = [{'player_id': p['id'], 'seasons': [{'season': '2036-37', 'salary': m*1e6, 'guaranteed_salary': m*1e6}]}
+                             for p in data['players'] if p['id'] != 'incoming' for m in [ceiling*(3 if p['id'] == 'ai01' else .5)]]
+        result = cp.roster_signing_plan(data, saved, incoming, 'ai', 8, 3)
+        self.assertTrue(result['ok'], result)
+        self.assertEqual(len(result['cuts']), 1)
+        self.assertNotEqual(result['cuts'][0]['player_id'], 'ai01')
+        self.assertLessEqual(result['cuts'][0]['remaining_cost_millions'], ceiling)
+
     def test_marginal_upgrade_is_blocked_by_replacement_cost_not_star_tax(self):
         data, saved = test_ai_roles.AiRoleTests().fixture()
         saved['state']['current_date'] = '2036-09-01'
