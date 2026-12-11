@@ -37,7 +37,8 @@
     const name = payload?.team?.name || (typeof dashboardTeamName === "function" ? dashboardTeamName(abbrev) : abbrev);
     const logo = typeof teamLogoSrc === "function" ? teamLogoSrc(abbrev) : "";
     const record = row ? `<span class="tp-record"><b>${row.wins}–${row.losses}</b>${row.conference ? `<small>${ordinal(row.seed)} in the ${esc(row.conference)}</small>` : ""}</span>` : "";
-    return `<header class="tp-head">${logo ? `<img class="tp-logo" src="${esc(logo)}" alt="">` : ""}<h2>${esc(name)}</h2>${record}
+    const identity = globalThis.TeamIdentity?.headMarkup?.(payload) || "";
+    return `<header class="tp-head">${logo ? `<img class="tp-logo" src="${esc(logo)}" alt="">` : ""}<h2>${esc(name)}</h2>${record}${identity}
       <span class="tp-head-actions">${payload ? `<button type="button" class="desk-button" data-tp-picks>Draft picks</button>` : ""}
       <button type="button" class="desk-button" data-tp-close aria-label="Close ${esc(abbrev)} page" title="Close (Esc)">Close</button></span></header>`;
   }
@@ -125,6 +126,7 @@
       ${jobBar(payload)}
       <section class="season-command-panel tp-depth">${globalThis.HomeDepth.markup(rows, false)}</section>
       <section class="season-command-panel tp-standings"><div class="front is-solo">${standingsBlock(abbrev)}</div></section>
+      ${globalThis.TeamIdentity?.pageMarkup?.(payload) || ""}
       ${staffBlock(dash)}
       <div class="tp-right">${tiers(payload)}${wantsBlock(payload)}</div>`;
     if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(el);

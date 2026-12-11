@@ -405,6 +405,7 @@
       <ol class="depth-starters">${starters.map((row, index) => starterTile(row, index, seasons, slidable)).join("")}</ol>
       <div class="depth-groups">${columns}</div>
       </div>
+      ${foreign ? "" : globalThis.TeamIdentity?.homeStrip?.() || ""}
       ${movesBar()}
     </div>`;
   }
