@@ -1885,6 +1885,23 @@ def extension_first_year_limit(contract: dict[str, Any] | None, player: dict[str
     return min(ceiling, EXTENSION_FIRST_YEAR_SHARE * max(_last_contract_salary(contract), average))
 
 
+def extension_first_year_rule(contract: dict[str, Any] | None, player: dict[str, Any] | None, start_season: str,
+                              kind: str = "veteran", share: float | None = None) -> str:
+    """Which limit sets ``extension_first_year_limit``, in plain words (contract talks name it on the page)."""
+    from .cap_rules import AVERAGE_SALARY_CAP_SHARE, cap_lines_for_season
+    if share:
+        return "his designated maximum salary"
+    if kind == "rookie_scale":
+        return "his maximum salary"
+    average = cap_lines_for_season(start_season)["salary_cap"] * AVERAGE_SALARY_CAP_SHARE
+    last = _last_contract_salary(contract)
+    if EXTENSION_FIRST_YEAR_SHARE * max(last, average) >= extension_max_salary(contract, player, start_season, share):
+        return "his maximum salary"
+    share_text = f"{round(EXTENSION_FIRST_YEAR_SHARE * 100)}%"
+    return (f"{share_text} of the league's average salary" if average >= last
+            else f"{share_text} of his current salary")
+
+
 def extension_designated_share(save: dict[str, Any] | None, player: dict[str, Any], team_id: str | None,
                                start_season: str, kind: str, signing_season: str | None = None) -> tuple[float | None, str]:
     """STAR-CONTRACTS: the designated maximum his extension may start at with ``team_id`` (the 30% rookie max or the

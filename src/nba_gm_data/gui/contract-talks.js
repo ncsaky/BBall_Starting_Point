@@ -306,19 +306,31 @@
     return v != null && Number.isFinite(Number(v)) ? Number(v) : null;
   }
   const openYears = (t) => (t.brief?.byYears || []).filter((e) => e.state !== "no" && e.low != null);
-  // A length is over what you can pay when the top of his range for it is above that maximum.
-  function overLimit(t, years, path) {
-    const m = maxFor(t, years, path), r = rangeFor(t, years);
-    return m != null && r.high > 0 && r.high > m + 1e-9;
+  // What the best legal offer at this length on this path is worth to him: the most its first season may pay, with
+  // the option he values most when the talks offer one (his range is in that worth: contract_talks.offer_worth).
+  function bestWorth(t, years, path) {
+    const p = path || defaultPath(t), m = maxFor(t, years, p);
+    if (m == null) return null;
+    const f = t.termsFactors?.[p] || {}, options = years >= 2 && (t.promises || []).includes("Player option") ? ["none", "player"] : ["none"];
+    const factor = Math.max(...options.map((o) => Number(f[o]?.[String(years)]) || (o === "none" ? 1 : 0)));
+    return m * factor;
   }
+  // UI note Dec 11: a length is over what you can pay only when even that best offer is under the bottom of his range.
+  // Before, any range whose top passed the first-year maximum counted, so a player who would sign at the maximum
+  // (Noah Penda: $22.4M for two or three seasons) read "You can't afford his number" and the talks would not open.
+  function overLimit(t, years, path) {
+    const best = bestWorth(t, years, path), r = rangeFor(t, years);
+    return best != null && r.low > 0 && best < r.low - 1e-9;
+  }
+  // Every open length out of reach on every salary path the talks let you choose (free agents choose one).
   function allOver(t) {
-    const open = openYears(t);
-    return t.status !== "signed" && open.length > 0 && open.every((e) => overLimit(t, e.years));
+    const open = openYears(t), paths = isFA(t) ? ["rising", "flat", "declining"] : [defaultPath(t)];
+    return t.status !== "signed" && open.length > 0 && open.every((e) => paths.every((p) => overLimit(t, e.years, p)));
   }
   const can = (t, move) => !t.moves || t.moves.includes(move);
   function effectiveHeadline(t) {
     if (isFA(t) && t.notToday && !t.standingBid && (t.status === "before" || t.status === "open")) return {text: "He won't choose today", tone: "warn", sub: t.notToday};
-    if (allOver(t) && !t.standingBid && (t.status === "before" || t.status === "open")) return {text: "You can't afford his number", tone: "bad"};
+    if (allOver(t) && !t.standingBid && (t.status === "before" || t.status === "open")) return {text: "He wants more than you can pay", tone: "bad", sub: t.limitNote || null};
     if (t.status === "over" && t.ending === "tests_market") return {text: "He will test the market", tone: "warn", sub: "You keep his Bird rights and can bid when it opens."};
     return t.headline;
   }
@@ -692,8 +704,8 @@
     const TABS = wideTabs && fa ? [["offer", "Offer"], ["paid", "Paid"], ["cap", "Cap"], ["other", "Other"]] : [["offer", "Offer"]];
     const tabs = ended || TABS.length < 2 ? "" : `<div class="ct-long is-four" data-ct-long="${TABS.length}" style="--n:${TABS.length};--k:${Math.max(0, TABS.findIndex(([k]) => k === ui.tab))}"><i class="ct-thumb"></i>${TABS.map(([k, label]) => `<button type="button" role="tab" data-ct-tab="${k}" aria-selected="${ui.tab === k}">${label}</button>`).join("")}</div>`;
     const head = `<div class="ct-head"><h4 class="ct-h">${t.status === "signed" ? "The deal" : "Your move"}</h4>${tabs}</div>`;
-    // UI notes Dec 7 (8th batch): the GM's one-line note is gone; its place at the foot of "Your move" holds the talk's
-    // buttons (talk-dock.js draws them here instead of the bottom-right action area).
+    // UI notes Dec 7 (8th batch): the GM's one-line note is gone; its place in "Your move" holds the talk's buttons
+    // (talk-dock.js draws them here instead of the bottom-right action area). UI note Dec 11: above the payroll chart.
     const gm = `<div class="ct-dock-slot" data-talk-dock-slot></div>`;
     const wide = wideTabs && fa && !ended ? `<div class="ct-wide" data-ct-wide hidden></div>` : "";
     // An extension's four-year payroll chart sits in "Your move", with the deal being built in it (fillPayroll).
@@ -753,7 +765,7 @@
     }
     // Marks for the action-area layout (contract-talks.css): no offer form on the page, or nothing at all.
     const mark = `${formless ? " is-formless" : ""}${t.status === "on-hold" ? " is-empty" : ""}`;
-    return `<section class="ct-col ct-move${mark}">${head}<div class="ct-move-body"><div class="ct-pane" data-ct-pane="offer"${ui.tab !== "offer" ? " hidden" : ""}>${offer}</div>${wide}${live}${(t.status === "over" && (t.comeBack?.length || t.ending === "tests_market" || t.ending === "signed_elsewhere")) || t.status === "on-hold" ? "" : gm}</div></section>`;
+    return `<section class="ct-col ct-move${mark}">${head}<div class="ct-move-body"><div class="ct-pane" data-ct-pane="offer"${ui.tab !== "offer" ? " hidden" : ""}>${offer}</div>${wide}${(t.status === "over" && (t.comeBack?.length || t.ending === "tests_market" || t.ending === "signed_elsewhere")) || t.status === "on-hold" ? "" : gm}${live}</div></section>`;
   }
 
   function shell(t, prev, ui, logo, typing) {

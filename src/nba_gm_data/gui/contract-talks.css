@@ -737,3 +737,13 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 /* Note 11 ("too vertically scrunched"): the payroll chart under the offer is 300px tall, room for the season labels
    over the bars and the totals under them; the column scrolls under "Your move" rather than squeezing it. */
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move:not(.is-formless) .ct-live .ct-payroll { height: 300px; }
+
+/* ---- UI notes Dec 11 -------------------------------------------------------------------------------------------------
+   The talk's buttons sit above the payroll chart, straight under the offer (or under "Your move" when there is no
+   form), and the chart below them is taller than the 300px it had ("still looks vertically scrunched"): it fills what is
+   left of the column when there is no form, and is 380px under the offer form, where the column scrolls anyway. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move .ct-dock-slot { margin: var(--gm-space-3) 0 0; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move.is-formless .ct-dock-slot { margin-top: var(--gm-space-2); padding-top: 0; border-top: 0; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move.is-formless .ct-live:not(.is-signed) { margin-top: var(--gm-space-3); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move.is-formless .ct-live:not(.is-signed) .ct-payroll { min-height: 300px; max-height: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move:not(.is-formless) .ct-live .ct-payroll { height: 380px; }

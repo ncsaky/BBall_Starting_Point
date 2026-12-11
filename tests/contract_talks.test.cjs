@@ -137,9 +137,31 @@ test("real mode: over lists what would bring him back and a met row can reopen",
   assert.match(html, /What would bring him back/);
   assert.match(html, /Reopen talks/);
 });
-test("real mode: over the limit marks the length and blocks sending", () => {
-  const html = renderReal({maxAavByPath: {flat: {"1": 5, "2": 5, "3": 5}}});
-  assert.match(html, /You can&#39;t afford his number/);
+test("real mode: over the limit names the rule and blocks opening", () => {
+  const note = "The rules let an extension's first season pay at most $5.0M: 140% of the league's average salary.";
+  const html = renderReal({maxAavByPath: {flat: {"1": 5, "2": 5, "3": 5}}, limitNote: note});
+  assert.match(html, /He wants more than you can pay/);
+  assert.match(html, /140% of the league&#39;s average salary/);
+  assert.match(html, /data-ct-open="ask" disabled/);
+});
+// UI note Dec 11 (Noah Penda, Oct 3 2027): his first season may pay at most $22.44M and the top of every range was above
+// it, so the page said "You can't afford his number" and would not open, though he signs at $22.4M for two or three
+// seasons (the engine's own answer). Only a length whose best legal offer is under the bottom of his range is out of reach.
+const PENDA = {maxAavByPath: {flat: {"1": 22.44, "2": 22.44, "3": 22.44}, rising: {"1": 22.44, "2": 22.44, "3": 22.44}, declining: {"1": 22.44, "2": 22.44, "3": 22.44}},
+  range: {low: 20.1, high: 22.9, years: 3}, brief: Object.assign(JSON.parse(JSON.stringify(SERVER_BEFORE.brief)), {byYears: [
+    {years: 1, low: 22.6, high: 25.5, state: "open"}, {years: 2, low: 21.4, high: 24.2, state: "open"}, {years: 3, low: 20.1, high: 22.9, state: "open"},
+    {years: 4, low: null, high: null, state: "no", reason: "Longer than the rules allow"}, {years: 5, low: null, high: null, state: "no", reason: "Longer than the rules allow"}]}),
+  limitNote: "The rules let an extension's first season pay at most $22.4M: 140% of the league's average salary."};
+test("real mode: a range that only reaches past the limit is still affordable (Noah Penda)", () => {
+  const html = renderReal(PENDA);
+  assert.ok(!/He wants more than you can pay|afford his number/.test(html), "he can be signed at the limit for two or three seasons");
+  assert.match(html, /data-ct-open="ask">/);
+});
+test("real mode: only the length whose whole range is past the best legal offer is marked", () => {
+  const html = renderReal(Object.assign({}, PENDA, {status: "open", headline: {text: "Your turn", tone: "accent"}, moves: ["offer", "final_offer", "step_away"]}));
+  assert.match(html, /class="is-over" data-ct-year="1"/);
+  assert.ok(!/class="is-over" data-ct-year="[23]"/.test(html));
+  assert.ok(!/data-ct-act="send"[^>]*disabled/.test(html), "an offer can be sent");
 });
 test("real mode: terms go to the server in its own shape and the demo hooks are not called", () => {
   const sandbox = {location: {search: ""}};

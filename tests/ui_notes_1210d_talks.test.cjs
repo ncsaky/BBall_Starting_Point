@@ -81,8 +81,11 @@ test('the messages scroll on their own under a fade, the answer date stays pinne
   assert.match(source, /cached\.talks\.date === dayNow/, 'a room read on another day is read again first');
 });
 
-test('the payroll chart under the offer is 300px tall', () => {
-  assert.match(css, /\.ct-move:not\(\.is-formless\) \.ct-live \.ct-payroll \{ height: 300px; \}/);
+// UI note Dec 11 ("still looks vertically scrunched"): 380px under the offer, the buttons above it, and with no
+// form the chart fills what is left of the column (at least 300px).
+test('the payroll chart under the offer is 380px tall, under the buttons', () => {
   const last = [...css.matchAll(/\.ct-move:not\(\.is-formless\) \.ct-live \.ct-payroll \{[^}]*height: (\d+)px/g)].pop();
-  assert.equal(last[1], '300', 'the later rule wins');
+  assert.equal(last[1], '380', 'the later rule wins');
+  assert.match(css, /\.ct-move\.is-formless \.ct-live:not\(\.is-signed\) \.ct-payroll \{ min-height: 300px; max-height: none; \}/);
+  assert.match(source, /: gm\}\$\{live\}<\/div><\/section>/, 'the buttons come before the payroll chart');
 });
