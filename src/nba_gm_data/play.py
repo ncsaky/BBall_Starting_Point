@@ -5449,6 +5449,15 @@ def process_ai_free_agency_offers_for_day(canonical: dict[str, Any], save_path: 
 
 
 FREE_AGENCY_BID_MODEL_VERSION = 2
+# STAR-CONTRACTS (the market's middle class): a team whose legal route can't reach a regular's price offers the most
+# the route allows (a "full mid-level offer", all its room) down to this share of the price; for other players the
+# floor stays ai_bid_payment's 80%. With the 80% floor a regular asking more than 125% of the mid-level got no offer
+# in the market's first days, the teams spent their exceptions on cheaper players, and on its last day he signed for
+# about his minimum: in the 2028 test market 10 of 16 free agents ranked 41-120 by on-court value signed for under 6%
+# of the cap (real 2023-2026: 30%), while their asks were $15-32M. Replayed with this floor: 7 of 15, the median deal
+# 4.1% -> 7.1% of the cap (real 9.2%). The rest is the league's lack of buyers: at that market's start 21 of 29 AI
+# teams had no legal route to add a $12M player (over or near the first apron).
+FULL_ROUTE_SHARE = 0.5
 
 
 def free_agency_ai_day_processed(state: dict[str, Any]) -> bool:
@@ -5534,6 +5543,10 @@ def process_ai_free_agency_offers_for_day_state(
             suitors = ai_free_agency_suitors(active, save, player, teams, market, seed, day)
             if player["id"] in restricted:
                 suitors = [t for t in suitors if t["id"] == restricted[player["id"]]]
+            # STAR-CONTRACTS: a regular (the last call's definition) who isn't asking for his max hears "the most we can
+            # pay" offers down to FULL_ROUTE_SHARE of his price.
+            full_route = ((display_minutes_projection(player) >= LAST_CALL_MINUTES or ask >= LAST_CALL_ASK)
+                          and not (math.isfinite(upper) and ask >= upper - 0.05))
             # COACHES-FREE-AGENTS: the team he is tied to talks to him first, every day, even for a bench veteran.
             origin = origin_team(save, player["id"])
             tie = franchise_tie(save, player, origin) if origin else None
@@ -5583,6 +5596,8 @@ def process_ai_free_agency_offers_for_day_state(
                 # FA-REAL: how the team can legally pay (Bird rights, room, the minimum, a mid-level or the bi-annual). A team
                 # whose route can't reach the price offers the most that route allows (a "full mid-level offer").
                 floor = {"min_share": ICON_BID_FLOOR_SHARE} if team["id"] == icon_team else {}
+                if full_route:
+                    floor = {"min_share": min(FULL_ROUTE_SHARE, floor.get("min_share", 1.0))}
                 paid = ai_bid_payment(active, save, team, player, aav, team_years, lower, bird, **floor)
                 if paid is not None:
                     aav, team_years = paid["aav"], paid["years"]

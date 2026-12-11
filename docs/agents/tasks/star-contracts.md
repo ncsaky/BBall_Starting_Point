@@ -1,6 +1,6 @@
 # STAR-CONTRACTS: stars sign for $10M+ less than real stars
 
-Progress: 8/8 - star fix committed; middle-class free-agent fix next (section 4)
+Progress: 10/10 - done; middle-class fix committed (section 8)
 
 Owner: Claude (side session, worktree `heuristic-bardeen-f97104`, branch `claude/modest-zhukovsky-9e9df3`). Not pushed,
 not merged; the coordinator reviews and merges with the user's go-ahead.
@@ -21,7 +21,11 @@ not merged; the coordinator reviews and merges with the user's go-ahead.
   re-signing deals are at their max (Jokić, Giannis, Dončić and Brunson at 35%). Edwards $64.0M (35%), Barnes $56.8M,
   Maxey $54.9M, Tatum $66.2M, Banchero $58.5M. The salary curve sits inside the real 2022-2026 range. **One side
   effect:** more of the money goes to the top, so the middle of the free-agent market is squeezed (14 top-120 players
-  signed for under 6% of the cap against 6 before); that is a follow-up (section 4).
+  signed for under 6% of the cap against 6 before).
+- **Middle-class fix (section 8):** a team that can't reach a regular's price now offers the most it legally can (its
+  full mid-level, all its room) down to half his price. Ranked 41-120 free agents: deals under 6% of the cap 62% -> 50%
+  (real 30%), the median deal 3.6% -> 7.1% of the cap (real 9.2%); Pippen $3.5M -> $17.1M, White $5.4M -> $16.1M. The
+  rest is an older problem: by the start of free agency only 4-6 AI teams can legally add a $12M player.
 
 ## The user's note (2026-12-10)
 "AI GMs and Players sign for less than I think they are worth IRL on the top end. Players (stars are who i am thinking
@@ -238,8 +242,7 @@ teams fit a mid-priced free agent under their payroll plan. Free-agent deals by 
 median 13.9% of the cap before, 9.4% after; 6 under 6% of the cap before, 14 after (Pippen, ranked 50th, $3.5M for one
 year; Sharpe, 56th, $5.5M; White, 60th and 34, $5.4M). Real middle-class markets do tighten when stars take more,
 but ranked-50 players don't sign for $3.5M. The step-down (section 3) protects a team's own star; it doesn't reach a
-mid-tier player whose ask is already his ordinary price. Suggested follow-up: when no team has room, a player's own
-team keeps a regular at what fits its plan, and asks fall toward the offers he actually has.
+mid-tier player whose ask is already his ordinary price. The user asked for this to be fixed too: section 8.
 
 **Player options (after the run).** In the run, Towns (All-NBA that season) left a $61M option because his new asking
 price was his max, and New York could fit only his ordinary price: he re-signed for $27.1M. The opt-out rule was
@@ -446,16 +449,87 @@ still opt out and re-sign at their max ($59.8M). Not re-run over two seasons.
 | Jaylin Williams (56) | 2028-07 | $29.4M (17%) | $44.2M (25%) | $14.8M | $26.8M (15%) | $-2.6M |
 | Derrick White (60) | 2028-07 | $5.4M (3%) | $61.8M (35%) | $56.4M | $37.5M (21%) | $+32.1M |
 
+## 8. The middle of the free-agent market (2026-12-11)
+
+The user asked for the squeeze in section 4 to be fixed too.
+
+**What real players got.** Real free-agent deals 2023-2026 (players ranked by the game's on-court value; ranks are
+2026 standings, so older deals by players who improved since, such as Queta or Ajay Mitchell, read low):
+- Ranks 41-120: 40 deals, a median 9.2% of the cap, 30% under 6% of the cap (2025-2026 only: 8.7%, 29%).
+- Ranks 121-200: 52 deals, a median 6.6%, 48% under 6%.
+
+**What the game did** (free-agent deals from June 30 on, both summers; deals by ranks 41-120):
+
+| Run | Deals | Median share of the cap | Under 6% of the cap |
+|---|---|---|---|
+| Old code (`before`) | 13 | 9.4% | 3 (23%) |
+| Star fix (`final2`) | 21 | 3.6% | 13 (62%) |
+
+**Why: a trace of the 2028 market** (`final2`, replayed day by day from its June 30 save):
+- These regulars opened asking $15-32M (8-18% of the cap). The asks are the old prices, except Pippen's (the rank-21-60
+  floor raised it from $24.4M to $31.4M).
+- A team bids only when its legal route (cap room, the mid-level exception, $16.1M that summer) reaches 80% of the
+  price. So a regular asking more than about $20M got no bid in the market's first days, the teams spent their
+  exceptions on cheaper players, and on the last day he took what was left: often about the minimum for one season
+  (Pippen $3.5M, Okongwu $3.8M, Pritchard $3.8M, White $5.4M).
+- Behind that, the league has few buyers. At the start of the 2028 market only 4 of 29 AI teams could legally add a
+  $12M player within their owner's payroll plan (6 with the old code). 21 had no legal route (over or close to the
+  first apron); the rest refused for the tax bill or their rebuild. 17 teams ended the market with their mid-level
+  unspent, none able to use it without crossing the first apron.
+- That shortage predates the star change. In both runs league payrolls rise from 121% of the cap at the start of the
+  2026-27 season to 126% a year later, and teams over the tax line from 13 to 19-20. The star change adds about $6M
+  per team at the start of free agency (2028: a median $200.7M against $206.6M).
+
+**The fix: "the most we can pay" offers.** A team whose route can't reach a regular's price now offers the most the
+route allows (the full mid-level, all its room) when that is at least half his price; it was 80%, which is kept for
+bench players. Real teams make these offers all summer. A player asking for his max is not offered less this way.
+(`play.FULL_ROUTE_SHARE`.) Replaying the 2028 market with it:
+- Ranks 41-120: 7 of 15 deals under 6% of the cap (was 10 of 16); median 7.1% (was 4.1%); $206M to these players (was
+  $182M). White $5.4M for one year became $16.1M for four; Dëmin $3.0M became $16.1M; Sharpe $10.0M became $12.6M;
+  Alexander-Walker $3.9M became $10.0M.
+- Ranks 121-250: $165M (was $183M): the money moved from bench players to regulars; the total is about the same.
+- Still about the minimum: Pippen, Okongwu, Pritchard (no team had a route it could use).
+- Tried and dropped: asks falling faster when every offer is far below them, and a floor at the full mid-level
+  instead of half the price. Neither changed the result.
+
+**Two-season run with the fix** (`output/star-contracts/final3`, same seed; free-agent deals from June 30 on, both
+summers):
+
+| Run | Ranks 41-120: deals, median share of the cap, under 6% | Ranks 121-250: deals, median, under 6% |
+|---|---|---|
+| Old code (`before`) | 13, 9.4%, 3 (23%) | 48, 3.4%, 36 (75%) |
+| Star fix (`final2`) | 21, 3.6%, 13 (62%) | 45, 3.3%, 34 (76%) |
+| With this fix (`final3`) | 16, 7.1%, 8 (50%) | 40, 3.5%, 30 (75%) |
+| Real 2023-2026 | 9.2%, 30% | ranks 121-200: 6.6%, 48% |
+
+- Now: Pippen $17.1M for four years (was $3.5M for one), White $16.1M for four, Dëmin $16.1M for four, Sharpe $15.5M
+  for four. Still cheap: Jaylin Williams $5.6M, Paul Reed $4.5M, Ryan Dunn $5.8M, Okongwu $6.4M.
+- Stars unchanged: every extension and every top-40 free-agent deal is the same as in `final2` (section 4's table holds).
+- League money at the end: 23 teams over the tax (22 in `final2`, 25 with the old code); over the first apron 10 (12,
+  8); median payroll 126% of the cap in all three.
+- Speed: free agency took 9.4 minutes over the two summers (9.2 in `final2`); the run 34.2 minutes (33.0). A
+  regular-season month took a median 77 seconds against 62 and 68 in the earlier runs; this change doesn't touch the
+  regular season, so that is the run machine's variation.
+- Tests: `--match "free_agen|contract|star_fa|bird|re_sign|offseason|roster"`: 2,505 tests, all passed (the full suite
+  has not been run). New test in `tests/test_free_agency_bids.py`.
+- Bench players (ranks 121-250) sign for less than real ones in all three runs: the same shortage of buyers.
+
+**Not fixed: the league's lack of buyers.** Payrolls drift up about 5% of the cap a year and most teams end up over
+the tax line or the first apron, so few can add a free agent. That is older than this task and touches trades and
+re-signings as much as free agency: it needs its own investigation (where the drift comes from: June re-signing
+prices, roster fills, trades that add salary, or teams that never shed it).
+
 ## Boundaries
 Files: `contract_ai.py`, new `max_contracts.py`, `save.py` (AI extension pass, June star asks), `play.py` (free-agent
 asks and bids), `app_actions.py` (extension room), `contract_talks.py`, `cap_ledger.py` (designated max in the money
-check), `gui/contract-talks.js`, `gui/app-extensions.js`, `gui/index.html` (cache tags), `offseason_decisions.py` (the option price), tests, three scripts. No
+check), `gui/contract-talks.js`, `gui/app-extensions.js`, `gui/index.html` (cache tags), `offseason_decisions.py` (the option price), tests, three scripts; for section 8
+`play.py` (bid floor) and `tests/test_free_agency_bids.py`. No
 rating changes. LeBron's trade exception untouched.
 
 ## Resume state
 - Measurement: `scripts/star_contract_measure.py --save <save> [--ranks <save at the start of that summer>] --since
   --until` (reads the save's history database for older deals). Outputs in `output/star-contracts/measure_*.md|json`.
 - Runs: `output/star-contracts/before` (old code), `after` (stars only), `final` (before the step-down, extension-season
-  and injury fixes), `final2` (this version, before the option rule). Season tables: `scripts/star_contract_report.py --run <folder>`.
+  and injury fixes), `final2` (the star fix, before the option rule), `final3` (with the middle-class fix). Season tables: `scripts/star_contract_report.py --run <folder>`.
 - Static price table: `scripts/star_contract_probe.py --save output/star-contracts/fresh_seed7.json --sort on_court`
   (the "before" column ran on an untouched copy of the code at the branch's starting commit).
