@@ -121,7 +121,7 @@ test('a player is a page of the app, not a pop-up window', () => {
 function loadProgress(save, extra = {}) {
   const context = {
     document: {addEventListener() {}},
-    state: {home: {save}, data: extra.data || {}, hydrating: false, draftPresentationStage: extra.stage || ''},
+    state: {home: {save, extension_window: extra.extension}, data: extra.data || {}, hydrating: false, draftPresentationStage: extra.stage || ''},
     dashboardPhaseKind: () => extra.kind || '', requiredClipboardDecision: () => extra.required || '',
     offseasonCalendar: () => extra.dates || {}, tradeDeadlineDate: () => '2027-02-05',
     teamLabel: (team) => String(team?.abbrev || team || ''), userTeam: () => 'PHI', rosterRows: () => [],
@@ -173,6 +173,15 @@ test('a job that blocks the clock is first in the list and named by the button',
   const two = loadProgress(save, {required: 'cutdown', kind: 'cutdown', data: {cutdown: {short: {count: 12, minimum: 14}}}});
   assert.equal(two.jobs(two.context())[0].label, 'Sign 2 more players');
   assert.equal(progress.blockingKey(), 'Sign 1 more player');
+});
+
+test('a cut-down has no second button in the dock: the chart\'s Apply button makes it (UI notes Dec 11)', () => {
+  const save = baseSave({phase: 'preseason', current_date: '2027-10-20', pending_counts: {cutdowns: 1}});
+  const progress = loadProgress(save, {required: 'cutdown', kind: 'cutdown', data: {cutdown: {current_count: 16, target_count: 15}}});
+  const context = progress.context();
+  assert.equal(progress.jobs(context)[0].label, 'Release 1 player', 'the to-do list still names it');
+  assert.equal(progress.dock(context).none, true);
+  assert.equal(progress.dockMarkup(), '<span class="progress-dock-none" hidden></span>', 'no blocked "Release 1 player · 16 of 15" button, and not empty (an empty dock brings back the old phase buttons)');
 });
 
 test('preseason groups rookie jobs by kind and uses the earliest open deadline', () => {
@@ -426,12 +435,25 @@ test('year strip places available deadlines in their calendar segments', () => {
   }});
   const markup = progress.yearMarkup();
   const segments = [...markup.matchAll(/<li\b[\s\S]*?<\/li>/g)].map((m) => m[0]);
-  assert.match(segments[0], /Opening roster deadline · Rookie extension deadline · Oct 20/);
+  assert.match(segments[0], /Opening roster deadline · Extension deadline: rookie deals and deals with 2\+ seasons left · Oct 20/);
   assert.match(segments[1], /Rookie option deadline · Nov 2/);
   assert.match(segments[1], /Trade deadline · Feb 5/);
   assert.match(segments[3], /Options and qualifying offers deadline · Jun 29/);
   assert.match(segments[4], /Qualifying offer withdrawal deadline · Jul 13/);
   assert.doesNotMatch(markup, /Qualifying offers expire/, 'next year is outside the strip');
+});
+
+test('the year strip marks the extension window all year, in blue, from the server\'s reading of the rule (UI notes Dec 11)', () => {
+  const extension = {closes: ['2026-06-16', '2027-06-16', '2028-06-16'], opens: ['2026-07-06', '2027-07-06', '2028-07-06']};
+  const markup = loadProgress(baseSave(), {extension}).yearMarkup();
+  const segments = [...markup.matchAll(/<li\b[\s\S]*?<\/li>/g)].map((m) => m[0]);
+  const marks = [...markup.matchAll(/class="progress-deadline is-window"[^>]*data-tip="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(marks, ['Extension window closes · Jun 16', 'Extension window opens · Jul 6'], 'only this year\'s two edges');
+  assert.ok(segments.findIndex((s) => s.includes('Extension window closes')) < segments.findIndex((s) => s.includes('Extension window opens')));
+  assert.match(read('progress.css'), /\.progress-deadline\.is-window::before \{ background: var\(--gm-accent\); \}/);
+  const actions = fs.readFileSync(path.join(__dirname, '../src/nba_gm_data/app_actions.py'), 'utf8');
+  assert.match(actions, /"extension_window": extension_window_marks\(/);
+  assert.match(actions, /from \.contract_ai import extension_window_open_on/);
 });
 
 test('the to-do rows for trades open the Trade Builder; the rookie decisions open the Contracts view on Home', () => {

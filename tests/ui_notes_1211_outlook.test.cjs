@@ -71,23 +71,21 @@ test('the server projects the same seasons for every outlook', () => {
   assert.match(fs.readFileSync(path.join(root, 'src/nba_gm_data/extension_analysis.py'), 'utf8'), /^OUTLOOK_SEASONS_AHEAD = 5$/m);
 });
 
-test('his page\'s table under the chart: Floor and Ceiling as on the depth chart, the peak season and his pay in it', () => {
+test('his page\'s table under the chart: Now, Peak, Floor and Ceiling, in the order every outlook uses (UI notes Dec 11, second batch)', () => {
   const shared = tiles();
   const context = {window: {}, state: {}, tradeOutlookSummary: shared.tradeOutlookSummary, outlookFieldTitle: shared.outlookFieldTitle,
     shortSeasonLabel: (value) => String(value).slice(2), ratingInkColor: () => '#336699'};
   vm.createContext(context);
   vm.runInContext(read('player-career.js'), context);
   const page = context.window.PlayerCareer;
-  const signed = [{season: '2031-32', salary_millions: 14.8, option: 'team_option'}, {season: '2032-33', salary_millions: 15.2, option: null}];
-  const html = page.outlookChart(rising, null, signed);
-  assert.match(html, /<th[^>]*>Floor<\/th><th[^>]*>Ceiling<\/th><th[^>]*>Peak season<\/th><th[^>]*>Pay then<\/th>/);
-  assert.doesNotMatch(html, />Now<\/th>|>Peak age<\/th>/, 'the chart already labels where he starts and the ages');
-  assert.match(html, /<td><b style="color:#336699">78\.7<\/b><\/td><td><b style="color:#336699">84\.9<\/b><\/td>/);
-  assert.match(html, /32-33<small>age 24<\/small>/);
-  assert.match(html, /\$15\.2M<\/td>/);
-  assert.match(page.outlookChart(rising, null, signed.slice(0, 1)), /Not signed/);
-  assert.match(page.outlookChart(rising.slice(0, 5), null, signed), /\$14\.8M<small[^>]*>TO<\/small>/);
-  assert.match(read('player-career.js'), /data-pp-pay="\$\{esc\(JSON\.stringify\(pay\)\)\}"/, 'a repaint (Compare) keeps his pay');
+  const html = page.outlookChart(rising, null);
+  assert.match(html, /<th[^>]*>Now<\/th><th[^>]*>Peak<\/th><th[^>]*>Floor<\/th><th[^>]*>Ceiling<\/th><\/tr>/);
+  assert.doesNotMatch(html, /Peak season|Pay then|Not signed/, 'no season or pay columns');
+  const summary = shared.tradeOutlookSummary(rising);
+  const figure = (value) => `<b style="color:#336699">${Number(value).toFixed(1)}</b>`;
+  for (const value of [summary.now, summary.peak, summary.low, summary.high]) assert.ok(html.includes(figure(value)), String(value));
+  assert.match(html, /title="Peak: age 24, his expected best season/, 'the peak age is on hover');
+  assert.doesNotMatch(read('player-career.js'), /data-pp-pay/, 'the pay it no longer shows is not carried');
 });
 
 test('two-way free agents take every box a two-way player does, with the overall their card shows', () => {

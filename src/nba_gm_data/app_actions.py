@@ -1087,6 +1087,11 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         )
         if terms:
             report['candidates'] = [attach_compiled_rules(c,terms,rules,int(payload.get('seed') or 1)) for c in report.get('candidates',[])]
+        if report.get("unavailable"):
+            # The day each one can be moved (UI notes Dec 11: "say when he can be moved"), from the same reading of the
+            # rules the near-legal offers use (trade_near_legal.tradable_from); None when no date applies.
+            today = str((active.get("meta") or {}).get("current_date") or CANONICAL_START_DATE)
+            report["unavailable_from"] = trade_finder_unavailable_from(active, assets[0], today)
         return enhance_trade_finder_report(active, report, save_path)
     if action == "evaluate_trade":
         active = active_canonical(canonical, save_path)
@@ -1666,6 +1671,30 @@ def league_activity_payload(canonical: dict[str, Any], save_path: Path, prepared
     return feed
 
 
+def extension_window_marks(today: str) -> dict[str, list[str]]:
+    """The year bar's extension window (UI notes Dec 11: "Shouldn't there be a tick ... indicating the extension window"):
+    the last day extensions can be signed before the summer break and the first day after it, for the years around
+    today (the bar keeps the ones in its year). Read off the game's own rule (contract_ai.extension_window_open_on), so
+    the marks move if the rule does."""
+    from datetime import date, timedelta
+    from .contract_ai import extension_window_open_on
+    closes: list[str] = []
+    opens: list[str] = []
+    year = int(str(today or CANONICAL_START_DATE)[:4])
+    for y in (year - 1, year, year + 1):
+        day, end = date(y, 5, 1), date(y, 9, 1)
+        was = extension_window_open_on(day.isoformat())
+        while day < end:
+            nxt = day + timedelta(days=1)
+            now = extension_window_open_on(nxt.isoformat())
+            if was and not now:
+                closes.append(day.isoformat())
+            elif now and not was:
+                opens.append(nxt.isoformat())
+            was, day = now, nxt
+    return {"closes": closes, "opens": opens}
+
+
 def home_payload(
     root: Path,
     canonical: dict[str, Any],
@@ -1679,6 +1708,7 @@ def home_payload(
     return {
         "save": status,
         "trade_deadline": {"date": deadline, "is_today": status.get("current_date") == deadline},
+        "extension_window": extension_window_marks(status.get("current_date") or CANONICAL_START_DATE),
         # The dashboard only needs counts. Full historical AI bundles can grow to
         # megabytes over long saves and are available through their dedicated views.
         "pending": {
@@ -2234,6 +2264,11 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
     health = {state.get("player_id"): state for state in save.get("health_states", [])}
     from .teammates import ties_for_team
     people_ties = ties_for_team(active, save, team["id"])   # your own team only (empty for other teams)
+    # Who can't be traded today (just traded or signed, and the like): the trade lists mark the row (UI notes Dec 11),
+    # with the day he can be, from the trade rules' own reading (trade_finance_search, trade_near_legal).
+    from .trade_finance_search import unavailable_players
+    from .trade_near_legal import tradable_from
+    held_today = unavailable_players(active, str(current_date or CANONICAL_START_DATE))
     players = []
     for player in active.get("players", []):
         if player.get("team_id") != team["id"]:
@@ -2280,6 +2315,8 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
                 "health_risk": round(float(valuation.get("health_risk") or 0), 1),
                 "injury_body": injury_body_compact(active, player, health.get(player["id"])),
                 "upside_remaining": round(max(0.0, min(5.0, float(valuation.get("development_upside") or 0) / 22.0 * 5.0)), 1),
+                **({"trade_hold": {"until": tradable_from(active, player["id"], str(current_date or CANONICAL_START_DATE))}}
+                   if player["id"] in held_today else {}),
             }
         )
     players.sort(key=lambda item: (float(item.get("trade_value") or 0), float(item.get("mpg") or 0), item.get("name") or ""), reverse=True)
@@ -2300,6 +2337,9 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
                 "kind": "pick_swap",
                 "pick_presentation": swap_presentation(active, pick_swap_by_id(active, swap.get("id"))),
                 "id": swap.get("id"),
+                # The two picks the right swaps: the trade screens show the right with its pick and move it with the
+                # pick when the holder would otherwise keep it without either (transactions.split_swap_right_issues).
+                "pick_ids": [pid for pid in (swap.get("team_a_pick_id"), swap.get("team_b_pick_id")) if pid],
                 "value": swap.get("id"),
                 "label": pick_swap_display_label(active, pick_swap_by_id(active, swap.get("id"))),
                 "season": swap.get("season"),
@@ -2374,6 +2414,10 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
             for key in ("shooting", "creation", "passing")
             if attrs.get(key) is not None
         ]
+        # The trade block's "show for each player" lines (minutes, roles, contracts, stats) read the same fields as
+        # your own players' rows above.
+        totals = stats.get(player["id"], {})
+        games = max(1, int(totals.get("games") or 0))
         league_block.append(
             {
                 "player_id": player.get("id"),
@@ -2389,6 +2433,14 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
                 "defense": attrs.get("defense"),
                 "contract": contract_summary(contract_for_player(active, player["id"]), str(active.get("meta", {}).get("active_season") or "")),
                 "contract_terms": block_contract_terms(contract_for_player(active, player["id"]), str(active.get("meta", {}).get("active_season") or "")),
+                "salary_by_year": player_salary_table(active, player["id"]),
+                "option_by_year": player_option_table(active, player),
+                "mpg": display_minutes_projection(player),
+                "ppg": round(float(totals.get("points") or 0.0) / games, 1) if totals else 0.0,
+                "rpg": round(float(totals.get("rebounds") or 0.0) / games, 1) if totals else 0.0,
+                "apg": round(float(totals.get("assists") or 0.0) / games, 1) if totals else 0.0,
+                "gp": int(totals.get("games") or 0),
+                "primary_off_role": player.get("primary_off_role"), "primary_def_role": player.get("primary_def_role"),
                 "trade_value": round(market_trade_target_value(player, values.get(player.get("id"), fallback_asset_valuation(player))), 2),
                 "block_score": entry.get("block_score"),
                 "willingness": entry.get("willingness"),
@@ -5344,6 +5396,7 @@ def roster_cutdown_payload(canonical: dict[str, Any], save_path: Path) -> dict[s
             "assists_per_game": per_game_stat(totals, "assists"),
         })
     status = "required" if pending else ("short" if short.get("blocking") else "clear")
+    from .save import ROSTER_MINIMUM, USER_SHORT_ROSTER_GRACE_DAYS
     return {
         "two_way_candidates": two_way_candidates_view(active, save, str(team_id), season, today, open_places),
         "status": status,
@@ -5356,6 +5409,9 @@ def roster_cutdown_payload(canonical: dict[str, Any], save_path: Path) -> dict[s
         "roster": roster,
         "short": short or None,
         "phase": (save.get("state") or {}).get("phase"),
+        # The Rules note under the chart states the floor too (UI notes Dec 11): the game's own minimum and grace.
+        "roster_minimum": ROSTER_MINIMUM,
+        "short_roster_grace_days": USER_SHORT_ROSTER_GRACE_DAYS,
     }
 
 
@@ -8529,6 +8585,27 @@ def current_game_settings(
 def active_canonical(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     return with_transaction_context(canonical_with_save(canonical, save))
+
+
+def trade_finder_unavailable_from(active: dict[str, Any], specs: list[dict[str, Any]], today: str) -> list[dict[str, Any]]:
+    """For each player in a finder search who can't be traded yet: his name and the first day he can be (or None).
+
+    The screen sends each player as {kind, value} with the id (older screens: the name); engine callers use {id}.
+    """
+    from .trade_finance_search import unavailable_players
+    from .trade_near_legal import tradable_from
+    held = unavailable_players(active, today)
+    names = {str(p.get("id")): p.get("name") for p in active.get("players", [])}
+    ids_by_name = {name: pid for pid, name in names.items() if pid in held}
+    chosen: list[str] = []
+    for spec in specs or []:
+        if spec.get("kind") != "player":
+            continue
+        ref = str(spec.get("id") or spec.get("value") or "")
+        pid = ref if ref in held else ids_by_name.get(ref)
+        if pid and pid not in chosen:
+            chosen.append(pid)
+    return [{"name": names.get(pid) or pid, "date": tradable_from(active, pid, today)} for pid in chosen]
 
 
 def resolve_app_save_path(save_dir: Path, payload: dict[str, Any]) -> Path:

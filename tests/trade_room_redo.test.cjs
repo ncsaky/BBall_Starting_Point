@@ -30,7 +30,7 @@ function context(extra = {}) {
     ...extra,
   };
   vm.createContext(ctx);
-  vm.runInContext(['tradeSalaryFlow', 'tradeReadout', 'tradeCounterOffer', 'tradeAssetContract', 'tradePickViewWords', 'tradePickText', 'tradeRatingColor', 'tradeValueColor', 'tradeValueFraction', 'tradeValueBar', 'tradeDealTile'].map(extract).join('\n'), ctx);
+  vm.runInContext(['tradeSalaryFlow', 'tradeReadout', 'tradeCounterOffer', 'tradeAssetContract', 'tradePickViewWords', 'tradePickText', 'tradeRatingColor', 'tradeValueColor', 'tradeValueFraction', 'tradeValueBar', 'isTalkSubject', 'tradeHoldMark', 'tradeDealTile'].map(extract).join('\n'), ctx);
   return ctx;
 }
 

@@ -65,7 +65,7 @@ test('a Free agents tool opens the players still unsigned once the market days a
   const pages = read('card-pages.js');
   assert.match(pages, /\['data-pages-tool="freeagents"', [^\n]*"Free agents"\]/);
   assert.match(pages, /id === "freeagents" && typeof openFreeAgentsTool === "function"/);
-  assert.match(pages, /id: "free-agents", group: "home", hiddenTab: true, label: "Free Agents", when: \(\) => !freeAgencyOn\(\)/);
+  assert.match(pages, /id: "free-agents", group: "home", hiddenTab: true, popup: true, label: "Free Agents", when: \(\) => !freeAgencyOn\(\)/);
   const fa = read('app-free-agency.js');
   assert.match(fa, /async function openFreeAgentsTool\(/);
   assert.match(fa, /pages\?\.go\?\.\("free-agents"\)/);

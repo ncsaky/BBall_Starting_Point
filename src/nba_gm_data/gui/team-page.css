@@ -27,6 +27,38 @@ html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card > * 
 .tp-rep .ex-meter-fill { display: block; height: 100%; background: var(--gm-accent); }
 .tp-note { flex: 1 1 100%; margin: 0; color: var(--gm-ink-2); font-size: 12px; }
 .tp-depth { grid-column: 1; grid-row: 3 / 5; display: flex; flex-direction: column; overflow: hidden; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+/* The chart here is about half as wide as Home's (UI notes Dec 11). A bench row puts its line under the name, which got
+   32px beside a 206px line and showed no name at all. With more than one line ticked a starter keeps its column shape
+   (photo over name) and each line's label sits above it: Home's side-by-side tile ran the ratings into the next tile. */
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth:not([data-depth-stacked]) .depth-groups .depth-row { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth:not([data-depth-stacked]) .depth-groups .depth-row .depth-lines { padding-left: calc(34px + var(--gm-space-2)); }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-starter-tile { padding: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-starter { display: flex !important; flex-direction: column; align-items: center; gap: var(--gm-space-1); text-align: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-starter > .depth-slot { align-self: center; text-align: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-starter > .depth-name { align-self: center; justify-content: center; text-align: center; white-space: normal; overflow: visible; text-overflow: clip; }
+/* A bench row's lines start at the row's edge under the photo (Home indents them to the name; here that left a line
+   too little room, so the minutes slider slid under the fatigue dots), and a line that is still too long wraps rather
+   than running into the next column (a big's ratings with an injury's change beside them). */
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-row .depth-line[data-depth-label] { padding-left: 64px; flex-wrap: wrap; justify-content: flex-start; align-items: baseline; gap: 2px var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="minutes"] { align-items: center; }
+/* The label is the first item of the line's first row (in the padding), so a line that wraps keeps its label beside the
+   first row, not halfway down; the outlook's four figures sit two to a row, in columns. */
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-row .depth-line[data-depth-label]::before { position: static; flex: 0 0 calc(64px - var(--gm-space-3)); margin-left: -64px; transform: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="outlook"] > .depth-forecast { flex: 0 0 calc(50% - var(--gm-space-3) / 2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth:not([data-depth-stacked]) .depth-groups .depth-row .depth-lines { justify-content: flex-start; justify-items: start; align-items: flex-start; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth:not([data-depth-stacked]) .depth-groups .depth-row .depth-line { justify-content: flex-start; text-align: left; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth .depth-row .depth-minutes { flex-shrink: 0; }
+/* Another team's chart is read-only: its rest and give-back buttons, always switched off here, are not drawn. */
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth :is(.season-minute-rest, .depth-release) { display: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth .depth-row .depth-line { flex-wrap: wrap; row-gap: 2px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-label] { flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px var(--gm-space-2); padding: var(--gm-space-1) 0; text-align: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-label]::before { position: static; flex: 0 0 100%; transform: none; text-align: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-depth-stacked] .depth-starter-tile .season-minute-roles { align-items: center; text-align: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth .depth-starter-tile .depth-minutes { grid-template-columns: minmax(0, 112px) 22px !important; }
+/* A pop-up has no sideways strip to share the wheel with: the chart scrolls whenever its lines run past the bottom,
+   without Home's click-to-scroll outline. */
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth .depth-body { overflow-y: auto; overscroll-behavior: contain; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-scrolling] { outline: none; }
 .tp-standings { grid-column: 2; grid-row: 3; overflow: hidden; background: transparent !important; border: 0 !important; box-shadow: none !important; }
 .tp-standings .front { height: 100%; }
 .tp-staff-block { grid-column: 2; grid-row: 4; overflow: hidden; }
@@ -37,7 +69,8 @@ html body #app .team-page .tp-staff-row:hover { background: color-mix(in srgb, v
 .tp-staff-photo img, .tp-staff-photo .hstaff-face { width: 28px; height: 28px; object-fit: cover; }
 .tp-staff-who { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
 .tp-staff-who small { color: var(--gm-ink-2); font-size: 11px; }
-.tp-staff-row em { font-style: normal; font-weight: var(--gm-weight-bold); text-align: center; }
+/* The grade in its rating colour, as on Home's staff panel (UI notes Dec 11). */
+.tp-staff-row em { font-style: normal; font-weight: var(--gm-weight-bold); text-align: center; color: color-mix(in srgb, var(--bar-color, var(--gm-ink)) 90%, #fff); }
 .tp-staff-deal { color: var(--gm-ink-2); font-size: 12px; }
 .tp-right { grid-column: 3; grid-row: 3 / 5; display: flex; flex-direction: column; gap: var(--gm-space-3); overflow: hidden; }
 html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-tiers.front-block { flex: 0 0 auto; }
@@ -73,6 +106,21 @@ html[data-layout="pages"] body.unified-terminal-ui #app .team-page .front-standi
 .tp-note { flex: 1 1 260px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job.front-block { flex-direction: row; flex: 0 0 auto; align-items: center; flex-wrap: wrap; justify-content: flex-start; }
 html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-note { flex: 1 1 260px; text-align: left; }
+/* The bar under the name: three groups split by thin lines (who runs it, where it is headed, how it plays), each a row
+   of facts and at most one line under them. A group's line wraps to the width of its facts and never widens it. */
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job.front-block { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: start; gap: 0; padding: var(--gm-space-2) 0 var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-group { display: grid; grid-auto-rows: auto; row-gap: var(--gm-space-2); min-width: 0; padding: 0 var(--gm-space-5); }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-group:first-child { padding-left: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-group + .tp-group { border-left: 1px solid color-mix(in srgb, var(--gm-ink) 22%, transparent); }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-group.is-office { grid-template-columns: auto auto; column-gap: var(--gm-space-5); }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-group.is-office > h3 { grid-row: 1 / 3; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-group .tp-note { grid-column: -2; width: 0; min-width: 100%; margin: 0; color: var(--gm-ink-2); font-size: 12px; line-height: 1.35; text-align: left; text-wrap: pretty; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-job .tp-facts { flex-wrap: nowrap; gap: var(--gm-space-5); }
+/* How it plays: the offense and defense phrases set like the facts (a small label over a bold value). */
+html body #app .team-page .tp-job .ti-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--gm-space-2) var(--gm-space-5); margin: 0; }
+html body #app .team-page .tp-job .ti-head > span { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+html body #app .team-page .tp-job .ti-head small { color: var(--gm-ink-2); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+html body #app .team-page .tp-job .ti-head b { color: var(--gm-ink); font-size: var(--gm-size-row); font-weight: var(--gm-weight-bold); }
 #app .team-page[hidden] { display: none; }
 
 /* A team's logo or name that opens its team page (data-team-page, from teamPageAttr). Quiet: a pointer, a small lift on

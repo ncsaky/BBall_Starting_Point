@@ -408,6 +408,10 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-outlook-table thead th, html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-outlook-table tbody td { position: static; text-align: center !important; }
 /* UI notes Dec 11: the peak season's age ("age 24") and an option on his pay ("TO") as a small note beside the value. */
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-outlook-table tbody td small { margin-left: 4px; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); }
+/* Every heading centred over its number (the career table's first two headings sit left), with the same side padding
+   as the numbers under them, so Now, Peak, Floor and Ceiling each line up with their column. */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-outlook-table thead th:nth-child(n) { text-align: center !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-outlook-table:not(.has-versus) thead th:first-child { padding-left: var(--gm-space-2) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-foot > .ui-command { margin: 0 !important; justify-self: auto !important; width: auto !important; }
 
 /* ---------- UI notes Dec 10. A little space between the card's top row (headshot, contract, roles) and the page

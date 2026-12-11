@@ -41,3 +41,7 @@
 .pt-effect-who li em { font-style: normal; font-weight: var(--gm-weight-bold); text-align: right; font-variant-numeric: tabular-nums; }
 .pt-effect-who li em.is-up { color: var(--gm-good); }
 .pt-effect-who li em.is-down { color: var(--gm-bad); }
+/* The clear-glass skin sets every text colour in a pop-up to inherit (glass-clear.css): the change keeps its colour
+   (UI notes Dec 11: "Some color here" on a "−2.0"). */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot .pt-effect-who li em.is-up { color: var(--gm-good) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot .pt-effect-who li em.is-down { color: var(--gm-bad) !important; }

@@ -150,7 +150,10 @@
 .sim-notices { position: fixed; top: 76px; right: 20px; z-index: 21000; display: grid; gap: var(--gm-space-3); width: min(360px, calc(100vw - 32px)); max-height: calc(100vh - 180px); overflow: auto; }
 .sim-notices[hidden], body.season-slideshow-open .sim-notices { display: none; }   /* the recap holds the screen; they wait */
 body:has(#modalRoot:not([hidden]) .modal-shell, .ask-confirm-root, .command-menu:not([hidden])) .sim-notices { display: none; }   /* so does any pop-up */
-html body .sim-notices .sim-notice { position: relative; display: flex; align-items: flex-start; gap: var(--gm-space-3); padding: var(--gm-space-3) 50px var(--gm-space-3) var(--gm-space-3); background: var(--gm-glass-popup) !important; -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%); border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-card, 16px); box-shadow: 0 14px 34px rgba(0, 0, 0, .4); color: var(--gm-ink); font-size: var(--gm-size-row); animation: sim-notice-in var(--gm-motion-open, .17s) var(--gm-ease, ease) both; }
+html body .sim-notices .sim-notice { position: relative; display: flex; align-items: flex-start; gap: var(--gm-space-3); padding: var(--gm-space-3); background: var(--gm-glass-popup) !important; -webkit-backdrop-filter: blur(22px) saturate(150%); backdrop-filter: blur(22px) saturate(150%); border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-card, 16px); box-shadow: 0 14px 34px rgba(0, 0, 0, .4); color: var(--gm-ink); font-size: var(--gm-size-row); transition: opacity .7s ease, transform .7s ease; }
+/* A notice slides in once and, its time up, fades away by itself (app-sim-watch.js): no close button. */
+html body .sim-notices .sim-notice.is-new { animation: sim-notice-in var(--gm-motion-open, .17s) var(--gm-ease, ease) both; }
+html body .sim-notices .sim-notice.is-leaving { opacity: 0; transform: translateX(14px); }
 html body .sim-notices .sim-notice.is-injury { border-color: var(--gm-must) !important; }
 @keyframes sim-notice-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 .sim-notice-art { flex: none; width: 64px; height: 48px; display: flex; align-items: flex-end; justify-content: center; }
@@ -166,14 +169,9 @@ html body .sim-notices .sim-notice-body h4 { margin: 0; color: var(--gm-ink); fo
 html body.unified-terminal-ui .sim-notices button.sim-notice-action { height: 28px; min-height: 28px; padding: 0 14px; background: rgba(255, 255, 255, .18) !important; border: 1px solid rgba(255, 255, 255, .40) !important; border-radius: var(--gm-radius-pill, 999px) !important; color: #fff !important; font-size: var(--gm-size-row); font-weight: var(--gm-weight-bold); box-shadow: none !important; cursor: pointer; }
 html body.unified-terminal-ui .sim-notices button.sim-notice-action:hover:not(:disabled) { background: rgba(255, 255, 255, .28) !important; }
 html body.unified-terminal-ui .sim-notices button.sim-notice-action:disabled { opacity: .7; cursor: default; }
-html body.unified-terminal-ui .sim-notices button.sim-notice-close { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; min-height: 36px; padding: 0; background: rgba(255, 255, 255, .12) !important; border: 1px solid rgba(255, 255, 255, .32) !important; border-radius: 50% !important; color: #fff !important; font-size: 0 !important; line-height: 0; box-shadow: none !important; cursor: pointer; }
-/* The cross is drawn, not typed: the × glyph sits above the middle of its line, so it never centred in the circle (user, 2026-12-11). */
-html body.unified-terminal-ui .sim-notices button.sim-notice-close::before, html body.unified-terminal-ui .sim-notices button.sim-notice-close::after { content: ""; position: absolute; left: 50%; top: 50%; width: 16px; height: 2px; margin: -1px 0 0 -8px; border-radius: 1px; background: currentColor; transform: rotate(45deg); }
-html body.unified-terminal-ui .sim-notices button.sim-notice-close::after { transform: rotate(-45deg); }
-html body.unified-terminal-ui .sim-notices button.sim-notice-close:hover { background: rgba(255, 255, 255, .22) !important; }
 .sim-notices button:focus-visible { outline: 2px solid var(--gm-focus, #7cc0ff); outline-offset: 2px; }
 html body .sim-notices .sim-notice-more { justify-self: end; margin: 0; padding: var(--gm-space-1) var(--gm-space-3); background: var(--gm-glass-popup); border: 1px solid var(--gm-line); border-radius: var(--gm-radius-pill, 999px); color: var(--gm-ink-2); font-size: var(--gm-size-small); }
-@media (prefers-reduced-motion: reduce) { html body .sim-notices .sim-notice { animation: none; } }
+@media (prefers-reduced-motion: reduce) { html body .sim-notices .sim-notice { animation: none !important; transform: none !important; } }
 
 /* ---------- Settings > Stop when hurt, and its list. The Game switches sit two across so the window still fits. */
 #modalRoot .modal-settings .settings-group.settings-game { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--gm-space-5); }

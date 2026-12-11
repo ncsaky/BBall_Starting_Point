@@ -291,6 +291,23 @@ class FinderReportTests(unittest.TestCase):
         self.assertIsNone(app_actions.accept_trade_finder_offer(forced, USER))
 
 
+class UnavailableFromTests(unittest.TestCase):
+    """UI notes Dec 11, "say when he can be moved": the finder names the day a held player can be traded."""
+
+    def test_the_screens_value_specs_find_the_held_player(self):
+        from nba_gm_data import app_actions
+        league = {"players": [{"id": "p1", "name": "Ann Guard"}, {"id": "p2", "name": "Bo Wing"}]}
+        specs = [{"kind": "player", "value": "p1"}, {"kind": "player", "value": "p2"}, {"kind": "pick", "value": "x"}]
+        with patch("nba_gm_data.trade_finance_search.unavailable_players", return_value=frozenset({"p1"})), \
+                patch("nba_gm_data.trade_near_legal.tradable_from", return_value="2027-02-12"):
+            self.assertEqual(app_actions.trade_finder_unavailable_from(league, specs, "2027-02-02"),
+                             [{"name": "Ann Guard", "date": "2027-02-12"}])
+            # By name (older screens) and by id (engine callers) too, each player once.
+            by_name = [{"kind": "player", "value": "Ann Guard"}, {"kind": "player", "id": "p1"}]
+            self.assertEqual(app_actions.trade_finder_unavailable_from(league, by_name, "2027-02-02"),
+                             [{"name": "Ann Guard", "date": "2027-02-12"}])
+
+
 class LeagueTests(unittest.TestCase):
     """End to end on the new-save league: Washington shopping Khris Middleton (one finder search, shared)."""
 

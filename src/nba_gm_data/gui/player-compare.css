@@ -79,8 +79,10 @@ html body.unified-terminal-ui .pcmp-root .pcmp-table tr.pcmp-section > th:hover 
 
 /* ---------- Compare on the player card (card-versus.js; UI notes Dec 10). First the pop-up that chooses the other
    player: a search over the league and a short list of likely names, each a button. */
-html body.unified-terminal-ui .pcmp-root .pcmp.pcv-pick { width: min(460px, 100%) !important; }
-html body.unified-terminal-ui .pcmp-root .pcv-pick-body { display: grid !important; gap: var(--gm-space-2) !important; padding: 0 var(--gm-space-4) var(--gm-space-4) !important; }
+html body.unified-terminal-ui .pcmp-root .pcmp.pcv-pick { width: min(560px, 100%) !important; }
+html body.unified-terminal-ui .pcmp-root .pcv-pick-body { display: grid !important; gap: var(--gm-space-2) !important; padding: 0 var(--gm-space-4) var(--gm-space-4) !important; min-height: 0 !important; overflow-y: auto !important; }
+/* Your team: two columns, best first, each its position and overall (card-versus.js). */
+html body.unified-terminal-ui .pcmp-root .pcv-pick-body ul.pcv-team { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 html body.unified-terminal-ui .pcmp-root .pcv-pick-body h4 { margin: var(--gm-space-2) 0 var(--gm-space-1) !important; color: var(--gm-ink-2) !important; text-transform: none !important; letter-spacing: 0 !important; font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font) !important; }
 html body.unified-terminal-ui .pcmp-root .pcv-pick-body ul { display: grid !important; gap: 4px !important; margin: 0 !important; padding: 0 !important; list-style: none !important; }
 html body.unified-terminal-ui .pcmp-root .pcv-pick-body :is(.pcv-hits, .pcv-suggest)[hidden] { display: none !important; }
@@ -114,11 +116,30 @@ body.unified-terminal-ui .clipboard-player-card .pp-outlook-table .pp-me-mark { 
 body.unified-terminal-ui .clipboard-player-card .pp-outlook-table .pp-vs-mark { margin: 0; }
 /* Hotspots and Health: the two players' panels in one place, fading from one to the other like the trade's maps. */
 body.unified-terminal-ui .clipboard-player-card .pcv-fade { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); height: 100%; min-height: 0; }
-body.unified-terminal-ui .clipboard-player-card .pcv-fade > .pcv-layer { grid-area: 1 / 1; height: 100%; min-height: 0; min-width: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); transition: opacity var(--gm-motion-scene) var(--gm-ease); }
-body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="him"] > .pcv-layer.is-other,
-body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="other"] > .pcv-layer.is-him { opacity: 0; pointer-events: none; }
-body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="auto"] > .pcv-layer.is-him { animation: tr-fade-before calc(var(--gm-motion-scene) * 12) var(--gm-ease) infinite; }
-body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="auto"] > .pcv-layer.is-other { animation: tr-fade-after calc(var(--gm-motion-scene) * 12) var(--gm-ease) infinite; pointer-events: none; }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade > .pcv-layer { grid-area: 1 / 1; height: 100%; min-height: 0; min-width: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+/* Only the maps fade (UI notes Dec 11: "The symbology and labels and buttons on top should not be fading"): each
+   player's colours, spots and numbers cross over, while what both share is drawn once and stays still. The chart
+   buttons, legend and captions (and Health's title and key) come from his layer, which takes the clicks; the court
+   lines and body outline from the top layer, so they stay over the colours as before. */
+body.unified-terminal-ui .clipboard-player-card .pcv-fade > .pcv-layer.is-other { pointer-events: none; }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade > .pcv-layer.is-other :is(.spatial-court-head, .spatial-legends, .spatial-court-caption, .spatial-court-floor, .injury-body-panel > header, .injury-body-table > thead, .injury-body-key, .injury-body-view-label),
+body.unified-terminal-ui .clipboard-player-card .pcv-fade > .pcv-layer.is-him :is(.spatial-court-markings, .injury-body-lines) { visibility: hidden; }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade > .pcv-layer :is(.spatial-court g[clip-path], .spatial-heatmap-empty, .injury-body-real, .injury-spots, .spatial-region-labels, .injury-body-summary, .injury-body-table > tbody, .injury-body-note) { transition: opacity var(--gm-motion-scene) var(--gm-ease); }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="him"] > .pcv-layer.is-other :is(.spatial-court g[clip-path], .spatial-heatmap-empty, .injury-body-real, .injury-spots, .spatial-region-labels, .injury-body-summary, .injury-body-table > tbody, .injury-body-note),
+body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="other"] > .pcv-layer.is-him :is(.spatial-court g[clip-path], .spatial-heatmap-empty, .injury-body-real, .injury-spots, .spatial-region-labels, .injury-body-summary, .injury-body-table > tbody, .injury-body-note) { opacity: 0; }
+/* A shorter hold and a slower fade (UI notes Dec 11): 2.5 seconds on each player, 3.5 seconds to cross over. */
+body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="auto"] > .pcv-layer.is-him :is(.spatial-court g[clip-path], .spatial-heatmap-empty, .injury-body-real, .injury-spots) { animation: pcv-show-him calc(var(--gm-motion-scene) * 10) ease-in-out infinite; }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="auto"] > .pcv-layer.is-other :is(.spatial-court g[clip-path], .spatial-heatmap-empty, .injury-body-real, .injury-spots) { animation: pcv-show-other calc(var(--gm-motion-scene) * 10) ease-in-out infinite; }
+/* Words and numbers never sit on top of each other: one player's go out in the first half of the crossing and the
+   other's come in during the second (the colours cross over the whole time). */
+body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="auto"] > .pcv-layer.is-him :is(.spatial-region-labels, .injury-body-summary, .injury-body-table > tbody, .injury-body-note) { animation: pcv-text-him calc(var(--gm-motion-scene) * 10) ease-in-out infinite; }
+body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="auto"] > .pcv-layer.is-other :is(.spatial-region-labels, .injury-body-summary, .injury-body-table > tbody, .injury-body-note) { animation: pcv-text-other calc(var(--gm-motion-scene) * 10) ease-in-out infinite; }
+@keyframes pcv-show-him { 0%, 20.8% { opacity: 1; } 50%, 70.8% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes pcv-show-other { 0%, 20.8% { opacity: 0; } 50%, 70.8% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes pcv-text-him { 0%, 20.8% { opacity: 1; } 35.4%, 85.4% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes pcv-text-other { 0%, 35.4% { opacity: 0; } 50%, 70.8% { opacity: 1; } 85.4%, 100% { opacity: 0; } }
+@keyframes pcv-lit-him { 0%, 20.8% { background: var(--gm-glass-tile-hover); color: var(--gm-ink); } 50%, 70.8% { background: transparent; color: var(--gm-ink-2); } 100% { background: var(--gm-glass-tile-hover); color: var(--gm-ink); } }
+@keyframes pcv-lit-other { 0%, 20.8% { background: transparent; color: var(--gm-ink-2); } 50%, 70.8% { background: var(--gm-glass-tile-hover); color: var(--gm-ink); } 100% { background: transparent; color: var(--gm-ink-2); } }
 /* The foot: the chip naming the other player (× takes the comparison away) and, on Hotspots and Health, the fade
    switch, at the left. The card's buttons keep their place at the right. */
 body.unified-terminal-ui .clipboard-player-card .player-page-foot > .pcv-left { display: inline-flex; align-items: center; gap: var(--gm-space-3); margin-right: auto; min-width: 0; }
@@ -133,12 +154,12 @@ body.unified-terminal-ui .clipboard-player-card .pcv-fade-switch > button { disp
 body.unified-terminal-ui .clipboard-player-card .pcv-fade-switch > button > i { color: #fff; font-style: normal; font-size: 10px; }
 body.unified-terminal-ui .clipboard-player-card .pcv-fade-switch > button:hover { color: var(--gm-ink) !important; }
 body.unified-terminal-ui .clipboard-player-card .pcv-fade-switch > button[aria-pressed="true"] { background: var(--gm-glass-button) !important; border-color: var(--gm-line-strong) !important; color: var(--gm-ink) !important; font-weight: var(--gm-weight-bold) !important; }
-/* While the maps fade, the switch lights whichever player is showing (the trade's own timing). */
-body.unified-terminal-ui .clipboard-player-card [data-player-pages]:has(.pcv-fade[data-fade="auto"]) .pcv-fade-switch > button[data-pcv-fade="him"] { animation: tr-fade-lit-before calc(var(--gm-motion-scene) * 12) var(--gm-ease) infinite; }
-body.unified-terminal-ui .clipboard-player-card [data-player-pages]:has(.pcv-fade[data-fade="auto"]) .pcv-fade-switch > button[data-pcv-fade="other"] { animation: tr-fade-lit-after calc(var(--gm-motion-scene) * 12) var(--gm-ease) infinite; }
+/* While the maps fade, the switch lights whichever player is showing, in step with the maps. */
+body.unified-terminal-ui .clipboard-player-card [data-player-pages]:has(.pcv-fade[data-fade="auto"]) .pcv-fade-switch > button[data-pcv-fade="him"] { animation: pcv-lit-him calc(var(--gm-motion-scene) * 10) ease-in-out infinite; }
+body.unified-terminal-ui .clipboard-player-card [data-player-pages]:has(.pcv-fade[data-fade="auto"]) .pcv-fade-switch > button[data-pcv-fade="other"] { animation: pcv-lit-other calc(var(--gm-motion-scene) * 10) ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="auto"] > .pcv-layer.is-him { animation: none; opacity: 1; }
-  body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="auto"] > .pcv-layer.is-other { animation: none; opacity: 0; }
+  body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="auto"] > .pcv-layer.is-him :is(.spatial-court g[clip-path], .spatial-heatmap-empty, .injury-body-real, .injury-spots, .spatial-region-labels, .injury-body-summary, .injury-body-table > tbody, .injury-body-note) { animation: none; opacity: 1; }
+  body.unified-terminal-ui .clipboard-player-card .pcv-fade[data-fade="auto"] > .pcv-layer.is-other :is(.spatial-court g[clip-path], .spatial-heatmap-empty, .injury-body-real, .injury-spots, .spatial-region-labels, .injury-body-summary, .injury-body-table > tbody, .injury-body-note) { animation: none; opacity: 0; }
   body.unified-terminal-ui .clipboard-player-card .pcv-fade-switch > button { animation: none !important; }
 }
 /* The foot keeps one height with or without the chip, so the buttons never shift (UI notes Dec 10). */

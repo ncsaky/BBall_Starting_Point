@@ -18,7 +18,7 @@ function render(overrides = {}) {
     tradeDealTile: (asset) => `<li class="tr-tile">${asset.id}</li>`, tradePickTermsMarkup: () => '<div class="terms"></div>',
     tradePickRuleErrors: () => [], assetColumn: () => '<section class="tr-picker"></section>',
     tradeResultCards: (results) => results.length ? `cards:${results.length}` : 'No matching offers',
-    wireTradeAssetControls() {}, wireTradeInsightPagers() {}, wireDashboardPlayerCards() {},
+    wireTradeAssetControls() {}, wireTradeInsightPagers() {}, wireDashboardPlayerCards() {}, tradeTilesMerged: (list) => list,
   };
   vm.createContext(context);
   vm.runInContext(code, context);

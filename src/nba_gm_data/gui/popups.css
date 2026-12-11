@@ -1091,6 +1091,13 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 /* More than one box ticked: the extra ones run as a line each under the player's name, across the row. */
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger.is-stacked tbody th,
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger.is-stacked tbody td { vertical-align: top !important; }
+/* A pick has no lines under its name: its row is centred top to bottom, as in a one-box list (UI notes Dec 11:
+   "everything in this row is pushed to the top of the row, not the center"). */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger.is-stacked tbody tr.trade-ledger-pick > th,
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger.is-stacked tbody tr.trade-ledger-pick > td { vertical-align: middle !important; }
+/* A pick with its meaning under its name: the value sits on the name's line, so the meaning runs on under it rather
+   than through it (half the meaning line: its 1.2 line height plus the 2px gap above it). */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room table.tr-table tr.trade-ledger-pick:has(.tr-pick-meaning) > td.tr-col-value > * { position: relative; top: calc((var(--gm-size-small) * 1.2 + 2px) / -2); }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger.is-stacked tbody th.tr-col-name { overflow: visible !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger .tr-view-lines { width: 0; overflow: visible; white-space: nowrap; padding-top: var(--gm-space-1); }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger .tr-view-line { display: flex; align-items: baseline; gap: var(--gm-space-2); height: 18px; font-size: var(--gm-size-small); font-weight: var(--gm-weight-regular); color: var(--gm-ink); }
@@ -1201,7 +1208,7 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-fp-key i.tr-fp-after { background: var(--gm-accent); opacity: .85; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-fp-key i.tr-fp-tax { width: 14px; height: 0; border-top: 1.5px dashed var(--gm-warn); }
 /* "Can't be traded yet" reads as a block at a glance, not as an empty search (UI notes Dec 10): red, with a cross. */
-html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-finder-results .trade-results-empty.is-blocked > strong { display: inline-flex !important; align-items: center; gap: var(--gm-space-2); color: var(--gm-bad) !important; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-finder-results .trade-results-empty.is-blocked > strong { display: inline-flex !important; align-items: center; justify-content: center; justify-self: center; gap: var(--gm-space-2); color: var(--gm-bad) !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-finder-results .trade-results-empty.is-blocked .trade-block-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, var(--gm-bad) 22%, transparent); border: 1.5px solid var(--gm-bad); color: var(--gm-bad) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; }
 /* The "Just get rid of it" button's words sit in its middle (UI notes Dec 10). */
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-finder-results .trade-results-empty > .trade-give-away { align-items: center !important; justify-content: center !important; height: 32px !important; min-height: 0 !important; padding: 0 var(--gm-space-4) !important; line-height: 1 !important; }
@@ -1233,3 +1240,8 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker .want-chips { display: flex; flex-wrap: wrap; gap: var(--gm-space-1); }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker .want-chip { padding: 2px 9px; border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-pill, 999px); background: rgba(255, 255, 255, .07); color: var(--gm-ink) !important; font-size: var(--gm-size-small); line-height: 1.3; white-space: nowrap; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-finder-body .tr-picker .trade-asset-list table.trade-ledger thead th { background: rgb(11, 22, 39) !important; }
+
+/* A player who can't be traded today: a small amber lock beside his name, the date on hover (UI notes Dec 11). */
+#modalRoot .modal-trade-room .tr-hold-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 6px; vertical-align: -2px; color: var(--gm-warn); cursor: help; flex: none; }
+#modalRoot .modal-trade-room .tr-hold-mark svg { width: 14px; height: 14px; fill: none; stroke: var(--gm-warn); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#modalRoot .modal-trade-room .tr-hold-mark svg rect { fill: color-mix(in srgb, var(--gm-warn) 22%, transparent); }

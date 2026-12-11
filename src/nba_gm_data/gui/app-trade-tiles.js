@@ -96,17 +96,69 @@ function tradePackageBalance(outgoing, incoming, outgoingTeam, incomingTeam) {
     </div>`;
 }
 
+// A swap right belongs with its pick (UI notes Dec 11: "How is it possible to hold a swap right but not the pick? ...
+// Trying to trade the swap right obviously means trading the right to whatever pick is involved"). A team's swap right
+// shows inside the row of a pick it swaps, and when that pick leaves and the team would own neither pick of the pair,
+// the right goes with it: the game's own rule (transactions.split_swap_right_issues), applied as you pick.
+function tradeSwapRightsFor(payload, pickId) {
+  return (payload?.assets || []).filter((asset) => asset.kind === "pick_swap" && (asset.pick_ids || []).includes(pickId));
+}
+
+function tradeSwapMergedIds(payload) {
+  const picks = new Set((payload?.assets || []).filter((asset) => asset.kind === "pick").map((asset) => asset.id));
+  return new Set((payload?.assets || []).filter((asset) => asset.kind === "pick_swap" && (asset.pick_ids || []).some((pid) => picks.has(pid))).map((asset) => asset.id));
+}
+
+// The tiles of a side: a swap right going with its pick is shown in the pick's tile, its value added in.
+function tradeTilesMerged(selected) {
+  const picks = new Set((selected || []).filter((item) => item.kind === "pick").map((item) => item.id));
+  const merged = (selected || []).filter((item) => item.kind === "pick_swap" && (item.pick_ids || []).some((pid) => picks.has(pid)));
+  return (selected || []).filter((item) => !merged.includes(item)).map((item) => {
+    if (item.kind !== "pick") return item;
+    const rights = merged.filter((right) => right.pick_ids[0] === item.id || (right.pick_ids.includes(item.id) && !picks.has(right.pick_ids[0])));
+    return rights.length ? {...item, trade_value: Number(item.trade_value || 0) + rights.reduce((sum, right) => sum + Number(right.trade_value || 0), 0)} : item;
+  });
+}
+
+function settleAllSwapRights() {
+  const sides = typeof tradeWorkspaceParticipants === "function" ? tradeWorkspaceParticipants().map((row) => row.side) : ["from", "to"];
+  sides.forEach(settleSwapRights);
+}
+
+function settleSwapRights(side) {
+  const payload = tradeSidePayload(side);
+  const list = selectedList(side);
+  const team = typeof tradeWorkspaceParticipants === "function" ? tradeWorkspaceParticipants().find((row) => row.side === side)?.team : "";
+  const sending = new Set(list.filter((item) => item.kind === "pick").map((item) => item.id));
+  const owned = new Set((payload.assets || []).filter((asset) => asset.kind === "pick").map((asset) => asset.id));
+  const coming = new Set(typeof tradeReceivedAssets === "function" && team ? tradeReceivedAssets(team).filter((item) => item.kind === "pick").map((item) => item.id) : []);
+  for (const right of (payload.assets || []).filter((asset) => asset.kind === "pick_swap" && (asset.pick_ids || []).length)) {
+    const pair = right.pick_ids;
+    const leaving = pair.some((pid) => sending.has(pid));
+    const keepsOne = pair.some((pid) => (owned.has(pid) && !sending.has(pid)) || coming.has(pid));
+    const at = list.findIndex((item) => item.id === right.id);
+    if (leaving && !keepsOne && at < 0) {
+      list.push({...right, value: right.value || right.id, label: right.label || right.id, trade_value: Number(right.trade_value || 0), _with_pick: true});
+      // In a trade of three or more teams it goes where its pick goes.
+      const pick = list.find((item) => item.kind === "pick" && pair.includes(item.id));
+      if (pick && team && state.tradeAssetRoutes?.[tradeRouteKey(team, pick)]) state.tradeAssetRoutes[tradeRouteKey(team, right)] = state.tradeAssetRoutes[tradeRouteKey(team, pick)];
+    } else if (at >= 0 && list[at]._with_pick && (!leaving || keepsOne)) list.splice(at, 1);
+  }
+}
+
 function toggleAsset(side, kind, id) {
   const source = tradeSidePayload(side);
   const asset = (source.assets || []).find((item) => item.id === id && item.kind === kind);
   if (!asset) return;
   const list = selectedList(side);
   const existing = list.findIndex((item) => item.id === id);
+  if (existing >= 0 && talkSubjectLocked(side, id)) return;
   if (existing >= 0) list.splice(existing, 1);
   else {
-    if (state.tradeTab === "finder" && list.length >= 5) return showToast("Trade Finder can search up to five assets at once.", true);
+    if (state.tradeTab === "finder" && list.filter((item) => !item._with_pick).length >= 5) return showToast("Trade Finder can search up to five assets at once.", true);
     state.tradeFreshAsset = `${side}:${asset.kind}:${asset.id}`;
-    if (state.tradeTab !== "finder" && asset.kind === "pick" && globalThis.TradePickTerms?.eligible(asset)) state.tradePickTermsFor = asset.id;
+    // Trade talks take plain picks: no protections while countering.
+    if (state.tradeTab !== "finder" && !state.tradeTalkCounter && asset.kind === "pick" && globalThis.TradePickTerms?.eligible(asset)) state.tradePickTermsFor = asset.id;
     list.push({
       ...asset,
       kind: asset.kind,
@@ -127,8 +179,10 @@ function toggleAsset(side, kind, id) {
       option_by_year: asset.option_by_year || {},
       ratings: asset.ratings || {},
       overall: asset.ratings?.overall ?? asset.overall,
+      pick_ids: asset.pick_ids,
     });
   }
+  settleAllSwapRights();
   state.tradeCandidate = null;
   pruneTradePickRules();
   if (state.tradeTab === "finder") {
@@ -146,10 +200,25 @@ function selectedList(side) {
   return side === "from" ? state.selectedFrom : state.selectedTo;
 }
 
+// Countering in trade talks: the player the talks are about stays in the deal (trade_talks.your_package keeps him).
+function isTalkSubject(side, id) {
+  const counter = state.tradeTalkCounter;
+  return Boolean(counter && side === counter.subjectSide && String(id) === String(counter.subject));
+}
+
+function talkSubjectLocked(side, id) {
+  if (!isTalkSubject(side, id)) return false;
+  const who = selectedList(side).find((item) => String(item.id) === String(id));
+  showToast(`These talks are about ${who?.name || "him"}: he stays in the deal.`, true);
+  return true;
+}
+
 function removeAsset(side, id) {
+  if (talkSubjectLocked(side, id)) return;
   const list = selectedList(side);
   const idx = list.findIndex((item) => item.id === id);
   if (idx >= 0) list.splice(idx, 1);
+  settleAllSwapRights();
   pruneTradePickRules();
   state.tradeCandidate = null;
   if (state.tradeTab === "finder") {
@@ -167,7 +236,7 @@ function assetSpec(asset) {
 // and right of it when it clears (the same value margin the engine decides on: what they get minus what they give,
 // plus strategy and their manager's lean, against the price this deal needs), one headline word and one short line.
 // Everything else (each team's numbers, counters, the assistant GM's read) sits behind Details.
-function tradeReadout(candidate) {
+function tradeReadout(candidate, waiting = "Not asked yet") {
   const dial = (score, tone, label) => {
     const point = value => { const angle = Math.PI * (1 - value / 100); return [(90 + 70 * Math.cos(angle)).toFixed(1), (86 - 70 * Math.sin(angle)).toFixed(1)]; };
     const arc = (from, to, cls) => { const [x1, y1] = point(from), [x2, y2] = point(to); return `<path class="${cls}" d="M${x1} ${y1} A70 70 0 0 1 ${x2} ${y2}" />`; };
@@ -182,7 +251,7 @@ function tradeReadout(candidate) {
     const threshold = row.incoming_asset_value == null ? read(/threshold\s+([+-]?\d+(?:\.\d+)?)/i) ?? known(row.acceptance_threshold) : known(row.acceptance_threshold);
     return net !== null && threshold !== null ? net - threshold : null;
   };
-  if (!candidate) return `<div class="trade-evaluation-board tr-answer is-waiting" aria-live="polite">${dial(null, "waiting", "Not asked yet")}<strong class="tr-answer-word">Not asked yet</strong></div>`;
+  if (!candidate) return `<div class="trade-evaluation-board tr-answer is-waiting" aria-live="polite">${dial(null, "waiting", waiting)}<strong class="tr-answer-word">${escapeHtml(waiting)}</strong></div>`;
   const legal = candidate.legality?.status || "unknown";
   const userId = state.home?.save?.user_team?.id;
   const partners = (candidate.evaluations || []).filter(row => row.perspective_team_id !== userId && teamLabel(row.perspective_team_id) !== userTeam());
@@ -246,10 +315,22 @@ function tradeResultCards(results) {
   const giveAway = !state.tradeFinderTargetTeam && !state.tradeFinderGaveAway && !blocked.length
     ? `<button type="button" class="tr-button is-primary trade-give-away" data-finder-give-away title="Search again, allowing offers worth less than what you are shopping">Just get rid of it</button>` : "";
   const names = blocked.length > 1 ? `${blocked.slice(0, -1).join(", ")} and ${blocked.at(-1)}` : blocked[0];
+  // When each can be moved (UI notes Dec 11: "say when he can be moved"); a day past a deadline still ahead says so.
+  const blockedFrom = state.tradeFinderBlockedFrom || [];
+  const deadline = typeof tradeDeadlineDate === "function" ? tradeDeadlineDate() : "";
+  const today = String(state.home?.save?.current_date || "");
+  const day = (value) => (typeof shortDate === "function" ? shortDate(value) : value);
+  const dated = blocked.map((name) => {
+    const when = blockedFrom.find((row) => row.name === name)?.date;
+    if (!when) return null;
+    const late = deadline && today && today <= deadline && when > deadline;
+    return `${name} can be moved again from ${day(when)}${late ? `, after the ${day(deadline)} trade deadline: not before the offseason` : ""}.`;
+  });
+  const blockedText = dated.every(Boolean) ? dated.join(" ") : `${names} ${blocked.length > 1 ? "were" : "was"} traded or signed too recently to be moved again.`;
   const near = state.tradeSearchCompleted ? nearLegalSection(state.tradeNearLegal) : "";
   if (!results.length) return (state.tradeSearchCompleted
     ? blocked.length
-      ? `<div class="trade-results-empty is-blocked"><strong><i class="trade-block-mark" aria-hidden="true">✕</i>Can't be traded yet</strong><p>${escapeHtml(names)} ${blocked.length > 1 ? "were" : "was"} traded or signed too recently to be moved again.</p></div>`
+      ? `<div class="trade-results-empty is-blocked"><strong><i class="trade-block-mark" aria-hidden="true">✕</i>Can't be traded yet</strong><p>${escapeHtml(blockedText)}</p></div>`
     : state.tradeFinderGaveAway && !state.tradeFinderTargetTeam
       ? `<div class="trade-results-empty"><strong>No takers</strong><p>No team would take this package, even for less. Adding a pick to it may help.</p></div>`
       : `<div class="trade-results-empty"><strong>No matching offers</strong><p>No legal, approved trades matched this package and team. Try another team or adjust the selected assets.</p>${giveAway}</div>`
@@ -389,7 +470,9 @@ function offerReadoutLines(asset, skip = {}) {
     ratings: () => (skip.overall ? "" : rate("OVR", asset.overall ?? asset.ratings?.overall)) + rate("OFF", asset.ratings?.offense) + rate("DEF", asset.ratings?.defense),
     roles: () => [asset.primary_off_role, asset.primary_def_role].filter(Boolean).map(role => { const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[role]) || [role, "unknown"]; return `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`; }).join("") || "<small>—</small>",
     contracts: () => {
-      const paid = Object.entries(asset.salary_by_year || {}).filter(([, value]) => Number(value) > 0).sort(([a], [b]) => a.localeCompare(b));
+      // From this season on, like the trade room's contract columns: a season already paid is not part of the deal.
+      const from = state.home?.save?.season || "";
+      const paid = Object.entries(asset.salary_by_year || {}).filter(([season, value]) => season >= from && Number(value) > 0).sort(([a], [b]) => a.localeCompare(b));
       if (!paid.length) return `<small>${escapeHtml(asset.contract || "No contract")}</small>`;
       return paid.map(([season, value]) => {
         const option = typeof contractOptionFor === "function" ? contractOptionFor(asset, season) : null;
@@ -632,7 +715,7 @@ function tradeAssetRow(asset, {side, removeSide, routeFrom, sortKey = "", column
   const name = asset.name || asset.label || id || "Unknown";
   const selected = side ? selectedList(side).some(item => item.id === id && item.kind === asset.kind) : false;
   const cell = (key, cls, content, title = "") => `<td class="${cls}${sortKey === key ? " is-sorted" : ""}"${title ? ` title="${escapeAttr(title)}"` : ""}>${content}</td>`;
-  const control = side ? `<td class="trade-ledger-control"><input type="checkbox" data-asset-side="${escapeAttr(side)}" data-asset-kind="${escapeAttr(asset.kind)}" data-asset-id="${escapeAttr(id)}" aria-label="${selected ? "Remove" : "Add"} ${escapeAttr(name)} ${selected ? "from" : "to"} package" ${selected ? "checked" : ""}></td>` : removeSide ? `<td class="trade-ledger-control"><button type="button" class="trade-row-remove tr-text-button" data-remove-side="${escapeAttr(removeSide)}" data-asset-id="${escapeAttr(id)}" aria-label="Remove ${escapeAttr(name)}" title="Remove ${escapeAttr(name)}">×</button></td>` : "";
+  const control = side ? `<td class="trade-ledger-control"><input type="checkbox" data-asset-side="${escapeAttr(side)}" data-asset-kind="${escapeAttr(asset.kind)}" data-asset-id="${escapeAttr(id)}" aria-label="${selected ? "Remove" : "Add"} ${escapeAttr(name)} ${selected ? "from" : "to"} package" ${selected ? "checked" : ""}${selected && isTalkSubject(side, id) ? ' disabled title="These talks are about him: he stays in the deal."' : ""}></td>` : removeSide ? `<td class="trade-ledger-control"><button type="button" class="trade-row-remove tr-text-button" data-remove-side="${escapeAttr(removeSide)}" data-asset-id="${escapeAttr(id)}" aria-label="Remove ${escapeAttr(name)}" title="Remove ${escapeAttr(name)}">×</button></td>` : "";
   const route = routeFrom ? `<td class="trade-ledger-route"><select data-trade-destination="${escapeAttr(tradeRouteKey(routeFrom,asset))}" aria-label="Destination for ${escapeAttr(name)}">${tradeWorkspaceParticipants().filter(row => row.team !== routeFrom).map(row => `<option value="${escapeAttr(row.team)}" ${tradeAssetDestination(routeFrom,asset) === row.team ? "selected" : ""}>${escapeHtml(row.team)}</option>`).join("")}</select></td>` : "";
   const rowAttrs = side ? ` data-trade-row` : "";
   if (asset.kind !== "player") {
@@ -662,7 +745,16 @@ function tradeAssetRow(asset, {side, removeSide, routeFrom, sortKey = "", column
   const roleText = (role) => { if (!role) return ""; const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[role]) || [role, "unknown"]; return `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`; };
   const roles = asset.primary_off_role || asset.primary_def_role ? `<span class="tr-role-pair">${roleText(asset.primary_off_role)}${roleText(asset.primary_def_role)}</span>` : "—";
   const usual = () => `${cell("height", "tr-col-ht", escapeHtml(asset.height || "—"))}${cell("roles", "tr-col-roles", roles)}${values.map(ratingCell).join("")}${cell("runway", "trade-ledger-meter tr-col-runway", runway === null ? "—" : draftMetric(runway), runway === null ? "Runway unavailable" : `Runway ${runway.toFixed(1)}/5`)}${cell("injury", "trade-ledger-meter trade-ledger-injury tr-col-injury", injuryRiskBody(asset.health_risk, asset.injury_body))}${cell("contract", "trade-ledger-contract tr-col-contract", salaries.length ? `<details><summary>${tradeAssetContract(asset)}</summary><div>${salaries.map(([season, amount]) => `<span>${escapeHtml(shortSeasonLabel(season))} <b>${money(Number(amount))}</b></span>`).join("")}${asset.contract ? `<span>${escapeHtml(asset.contract)}</span>` : ""}</div></details>` : tradeAssetContract(asset))}`;
-  return `<tr class="trade-ledger-player${selected ? " is-selected" : ""}${injury ? " is-injured" : ""}"${rowAttrs}>${control}${route}<td class="trade-ledger-portrait">${playerHeadshotMarkup(asset, "trade-player-headshot") || '<span class="trade-portrait-empty" aria-hidden="true">&mdash;</span>'}</td><th scope="row" class="tr-col-name${sortKey === "name" ? " is-sorted" : ""}"><button type="button" class="trade-player-link" data-dashboard-player-card="${escapeAttr(id)}" title="${escapeAttr(evidence || name)}">${playerNameWithInjuryMarkup(asset, name)}</button>${evidence ? `<span class="sr-only">${escapeHtml(evidence)}</span>` : ""}${extras.length ? `<div class="tr-view-lines">${extras.map(extra => `<div class="tr-view-line"><em>${extra.label}</em>${extra.columns.map(column => `<span title="${escapeAttr(column.title)}"><small>${column.label}</small>${column.cell(asset)}</span>`).join("")}</div>`).join("")}</div>` : ""}</th>${cell("pos", "tr-col-pos", escapeHtml(asset.position || "—"))}${cell("age", "tr-col-age", asset.age == null ? "—" : escapeHtml(asset.age))}${columns ? columns.map(column => cell(column.key, "tr-col-view", column.cell(asset))).join("") : usual()}${cell("value", "trade-ledger-value tr-col-value", tradeValueBar(tradeKnownNumber(asset.trade_value)))}</tr>`;
+  return `<tr class="trade-ledger-player${selected ? " is-selected" : ""}${injury ? " is-injured" : ""}"${rowAttrs}>${control}${route}<td class="trade-ledger-portrait">${playerHeadshotMarkup(asset, "trade-player-headshot") || '<span class="trade-portrait-empty" aria-hidden="true">&mdash;</span>'}</td><th scope="row" class="tr-col-name${sortKey === "name" ? " is-sorted" : ""}"><button type="button" class="trade-player-link" data-dashboard-player-card="${escapeAttr(id)}" title="${escapeAttr(evidence || name)}">${playerNameWithInjuryMarkup(asset, name)}${tradeHoldMark(asset)}</button>${evidence ? `<span class="sr-only">${escapeHtml(evidence)}</span>` : ""}${extras.length ? `<div class="tr-view-lines">${extras.map(extra => `<div class="tr-view-line"><em>${extra.label}</em>${extra.columns.map(column => `<span title="${escapeAttr(column.title)}"><small>${column.label}</small>${column.cell(asset)}</span>`).join("")}</div>`).join("")}</div>` : ""}</th>${cell("pos", "tr-col-pos", escapeHtml(asset.position || "—"))}${cell("age", "tr-col-age", asset.age == null ? "—" : escapeHtml(asset.age))}${columns ? columns.map(column => cell(column.key, "tr-col-view", column.cell(asset))).join("") : usual()}${cell("value", "trade-ledger-value tr-col-value", tradeValueBar(tradeKnownNumber(asset.trade_value)))}</tr>`;
+}
+
+// A player who can't be traded today (just traded or signed): a lock beside his name in the lists and the deal, with
+// the day he can be on hover (UI notes Dec 11: "put some icon on this row so the user is aware").
+function tradeHoldMark(asset) {
+  if (!asset?.trade_hold) return "";
+  const until = asset.trade_hold.until;
+  const words = until ? `Can't be traded until ${typeof shortDate === "function" ? shortDate(until) : until}` : "Can't be traded now";
+  return `<span class="tr-hold-mark" title="${escapeAttr(words)}" role="img" aria-label="${escapeAttr(words)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.25 7V5.25a2.75 2.75 0 0 1 5.5 0V7"/><rect x="3.25" y="7" width="9.5" height="7" rx="1.6"/></svg></span>`;
 }
 
 function tradeLegalityBadge(candidate) {
@@ -796,7 +888,7 @@ function tradeValueBar(value, color = "") {
 function tradeDealTile(asset, {removeSide = "", routeFrom = "", fresh = false, color = ""} = {}) {
   const id = asset.id || asset.value || "";
   const name = asset.name || asset.label || id || "Asset";
-  const remove = removeSide ? `<button type="button" class="tr-tile-remove" data-remove-side="${escapeAttr(removeSide)}" data-asset-id="${escapeAttr(id)}" aria-label="Remove ${escapeAttr(name)}" title="Remove ${escapeAttr(name)}">×</button>` : "";
+  const remove = removeSide && !isTalkSubject(removeSide, id) ? `<button type="button" class="tr-tile-remove" data-remove-side="${escapeAttr(removeSide)}" data-asset-id="${escapeAttr(id)}" aria-label="Remove ${escapeAttr(name)}" title="Remove ${escapeAttr(name)}">×</button>` : "";
   const route = routeFrom && typeof tradeWorkspaceParticipants === "function" ? `<label class="tr-tile-route">${teamLogoSrc(tradeAssetDestination(routeFrom, asset)) ? `<img class="tr-route-logo" src="${escapeAttr(teamLogoSrc(tradeAssetDestination(routeFrom, asset)))}" alt="" />` : ""}<span class="sr-only">to</span><select data-trade-destination="${escapeAttr(tradeRouteKey(routeFrom, asset))}" aria-label="Destination for ${escapeAttr(name)}">${tradeWorkspaceParticipants().filter(row => row.team !== routeFrom).map(row => `<option value="${escapeAttr(row.team)}" ${tradeAssetDestination(routeFrom, asset) === row.team ? "selected" : ""}>${escapeHtml(row.team)}</option>`).join("")}</select></label>` : "";
   const value = tradeKnownNumber(asset.trade_value);
   const valueCell = tradeValueBar(value, color);
@@ -815,7 +907,7 @@ function tradeDealTile(asset, {removeSide = "", routeFrom = "", fresh = false, c
     // The raw bracketed wording is dropped once it is spelled out.
     const detailText = [spelled, choice && String(pick.full || "").includes(pick.note) ? "" : pick.full].filter(Boolean).filter((text, index, all) => all.indexOf(text) === index);
     const details = detailText.length ? `<details class="tr-tile-details"><summary>Details</summary>${detailText.map(text => `<p>${escapeHtml(text)}</p>`).join("")}</details>` : "";
-    return `<li class="tr-tile is-pick${fresh ? " is-new" : ""}"><span class="tr-tile-face">${typeof draftAssetGlyph === "function" ? draftAssetGlyph(incoming ? {...asset, receiver_view: asset.user_view, receiver_team: userTeam()} : asset, true, true) : ""}</span><span class="tr-tile-main"><strong class="tr-tile-name">${escapeHtml(pick.short)}</strong></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}<span class="tr-tile-roles tr-tile-terms">${terms ? `<span class="tr-tile-note">${escapeHtml(terms)}</span>` : ""}${removeSide && state.tradeTab !== "finder" && asset.kind === "pick" && globalThis.TradePickTerms?.eligible(asset) && typeof tradePickRuleSummary === "function" ? `<button type="button" class="tr-text-button tr-tile-conditions" data-pick-terms-open="${escapeAttr(id)}">${escapeHtml(tradePickRuleSummary(id) || "Add conditions")}</button>` : ""}</span>${valueCell}<span class="tr-tile-ovr"></span><span class="tr-tile-contract tr-tile-terms">${details}</span>${remove}</li>`;
+    return `<li class="tr-tile is-pick${fresh ? " is-new" : ""}"><span class="tr-tile-face">${typeof draftAssetGlyph === "function" ? draftAssetGlyph(incoming ? {...asset, receiver_view: asset.user_view, receiver_team: userTeam()} : asset, true, true) : ""}</span><span class="tr-tile-main"><strong class="tr-tile-name">${escapeHtml(pick.short)}</strong></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}<span class="tr-tile-roles tr-tile-terms">${terms ? `<span class="tr-tile-note">${escapeHtml(terms)}</span>` : ""}${removeSide && state.tradeTab !== "finder" && !state.tradeTalkCounter && asset.kind === "pick" && globalThis.TradePickTerms?.eligible(asset) && typeof tradePickRuleSummary === "function" ? `<button type="button" class="tr-text-button tr-tile-conditions" data-pick-terms-open="${escapeAttr(id)}">${escapeHtml(tradePickRuleSummary(id) || "Add conditions")}</button>` : ""}</span>${valueCell}<span class="tr-tile-ovr"></span><span class="tr-tile-contract tr-tile-terms">${details}</span>${remove}</li>`;
   }
   const overall = tradeKnownNumber(asset.overall ?? asset.ratings?.overall);
   const roles = typeof playerRoleChip === "function" && (asset.primary_off_role || asset.primary_def_role) ? `<span class="tr-role-pair">${playerRoleChip(asset.primary_off_role)}${playerRoleChip(asset.primary_def_role)}</span>` : "";
@@ -823,7 +915,7 @@ function tradeDealTile(asset, {removeSide = "", routeFrom = "", fresh = false, c
   const contract = Object.keys(asset.salary_by_year || {}).length || asset.contract_terms?.length || asset.contract ? tradeAssetContract(asset) : "—";
   void roles;
   const roleField = `<span class="tr-tile-roles">${[asset.primary_off_role, asset.primary_def_role].filter(Boolean).map(role => { const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[role]) || [role, "unknown"]; return `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`; }).join("") || "—"}</span>`;
-  return `<li class="tr-tile${fresh ? " is-new" : ""}"><span class="tr-tile-face">${playerHeadshotMarkup(asset, "trade-player-headshot") || ""}</span><span class="tr-tile-main"><span class="tr-tile-top"><button type="button" class="trade-player-link tr-tile-name" data-dashboard-player-card="${escapeAttr(id)}">${playerNameWithInjuryMarkup(asset, name)}</button>${sub ? `<span class="tr-tile-meta">${sub}</span>` : ""}</span></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}${roleField}${valueCell}<span class="tr-tile-ovr" title="Overall rating">${overall === null ? "—" : `<b style="color:${tradeRatingColor(overall)}">${overall.toFixed(0)}</b>`}</span><span class="tr-tile-contract">${contract}</span>${remove}${state.modal?.kind === "tradeOffers" || (state.modal?.kind === "tradeRoom" && (state.tradeTab === "finder" ? state.tradeFinderView === "results" && !removeSide : state.tradeView === "deal")) ? offerReadout(asset) : ""}</li>`;
+  return `<li class="tr-tile${fresh ? " is-new" : ""}"><span class="tr-tile-face">${playerHeadshotMarkup(asset, "trade-player-headshot") || ""}</span><span class="tr-tile-main"><span class="tr-tile-top"><button type="button" class="trade-player-link tr-tile-name" data-dashboard-player-card="${escapeAttr(id)}">${playerNameWithInjuryMarkup(asset, name)}${tradeHoldMark(asset)}</button>${sub ? `<span class="tr-tile-meta">${sub}</span>` : ""}</span></span>${route ? `<span class="tr-tile-to">${route}</span>` : ""}${roleField}${valueCell}<span class="tr-tile-ovr" title="Overall rating">${overall === null ? "—" : `<b style="color:${tradeRatingColor(overall)}">${overall.toFixed(0)}</b>`}</span><span class="tr-tile-contract">${contract}</span>${remove}${state.modal?.kind === "tradeOffers" || (state.modal?.kind === "tradeRoom" && (state.tradeTab === "finder" ? state.tradeFinderView === "results" && !removeSide : state.tradeView === "deal")) ? offerReadout(asset) : ""}</li>`;
 }
 
 function incomingOfferAsset(asset) {

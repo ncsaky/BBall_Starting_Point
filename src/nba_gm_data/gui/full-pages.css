@@ -1026,6 +1026,11 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .set-roster-chart .salary-horizon-chart { height: 100% !important; padding-bottom: 22px !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .set-roster-chart .salary-horizon-year > :is(span, strong) { color: var(--gm-ink) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .set-roster-chart .salary-horizon-legend { color: var(--gm-ink-2) !important; font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font) !important; }
+/* Five keys (a team with player and team options) don't fit one line beside the market: they wrap onto a second line,
+   each key kept whole, and the chart makes room for it (the Tax key was squeezed into a tall sliver). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .set-roster-chart .salary-horizon-legend { flex-wrap: wrap; row-gap: 4px; column-gap: 10px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .set-roster-chart .salary-horizon-legend > * { white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .set-roster-chart .salary-horizon-chart:has(.salary-legend-option.is-player-option):has(.salary-legend-option.is-team-option) { padding-bottom: 38px !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .set-roster-chart .salary-horizon-column { background: var(--gm-glass-tile) !important; border: 1px solid var(--gm-line) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .set-roster-room { display: block !important; margin: var(--gm-space-4) 0 0 !important; padding: 0 !important; border: 0 !important; border-top: 1.5px solid var(--gm-line-strong) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .set-roster-room > div {

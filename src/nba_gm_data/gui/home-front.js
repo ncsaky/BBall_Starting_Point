@@ -538,7 +538,7 @@
     const color = call("tradeRatingColor", row.overall);   // the 60-98 spread the cards and tables use
     return `<span class="front-box-ovr"><b${color ? ` style="color:${color} !important"` : ""}>${row.overall}</b></span>`;
   }
-  function boxTeam(data, abbrev, mine) {
+  function boxTeam(data, abbrev, mine, gameId = "") {
     const sort = sortOf(abbrev);
     const home = abbrev === abbrevOf(data.home_team);
     const score = home ? data.home_score : data.away_score;
@@ -550,7 +550,7 @@
       const mark = standout(row);
       const cell = (key, value) => `<span${mark.flags.has(key) ? ' class="is-big"' : ""}>${esc(value ?? 0)}</span>`;
       return `<div class="front-box-row${mark.note ? " is-standout" : ""}" role="row"${mark.note ? ` title="${esc(mark.note)}"` : ""}>
-        ${nameButton(row)}
+        ${nameButton(row, gameId)}
         ${overallCell(row)}<span>${esc(Math.round(Number(row.minutes)))}</span>${cell("points", row.points)}${cell("rebounds", row.rebounds)}${cell("assists", row.assists)}${cell("steals", row.steals)}${cell("blocks", row.blocks)}<span>${esc(row.turnovers ?? 0)}</span>
         <span>${esc(made(row.fgm, row.fga))}</span><span>${esc(made(row.fg3m, row.fg3a))}</span><span>${esc(made(row.ftm, row.fta))}</span><span>${row.plus_minus === null || row.plus_minus === undefined ? "–" : esc(Number(row.plus_minus) > 0 ? `+${row.plus_minus}` : row.plus_minus)}</span></div>`;
     }).join("");
@@ -577,7 +577,7 @@
     const heading = `<h2><button type="button"${open ? ` data-front-box="${esc(last.game_id)}"` : ""}>Last game</button> <small>${esc(shortDate(last.date))}${data && Number(data.overtime_periods) ? " · OT" : ""}</small></h2>`;
     box.shown = data;
     return `<section class="front-block front-box" data-front-boxid="${esc(last.game_id)}">${heading}
-      <div class="front-box-teams">${teams(data, mine).map((abbrev) => boxTeam(data, abbrev, mine)).join("")}</div></section>`;
+      <div class="front-box-teams">${teams(data, mine).map((abbrev) => boxTeam(data, abbrev, mine, last.game_id)).join("")}</div></section>`;
   }
   // Returns whether the page now shows the game, so the sim can leave it up long enough to be read.
   function liveGame(event) {
@@ -826,41 +826,71 @@
   }
 
   // The market is its own request: ask once a game day, when the front page is on screen, and fill its list in.
-  // A last-game name too long for its row shows its first initial ("J. Champagnie"), then the small size; never dots.
-  // A name is measured the first time it is drawn, and all new ones in one go (reading one, changing it, then reading
-  // the next made the page lay itself out again for every name); after that it is drawn as it was fitted, unmeasured,
-  // until the window changes size (the speed pass, 2026-12-10).
-  // A window that changes size, or the game's font arriving after the first measure, fits every name again from its
-  // full form (2026-12-10: at 1280 wide "B. Carringto" was cut short after the first fit). The size is a custom
-  // property (--fit) that the stylesheet turns into the font size: a plain inline font size lost to the table's rules.
-  const fitted = new Map();   // full name -> {text, fit}
-  function nameButton(row) {
-    const name = row.player_name || "Unknown", fit = fitted.get(name);
-    return `<button type="button" class="front-box-name" data-front-player="${esc(row.player_id)}" title="${esc(name)}"${fit ? ` data-fit="1"${fit.fit ? ` style="--fit:${fit.fit}"` : ""}` : ""}>${esc(fit?.text || name)}</button>`;
+  // A last-game name too long for its row shows its first initial ("J. Champagnie"). When one still does not fit, the
+  // whole box score (both teams) goes down to the small size together, every name whole again, then initials, then last
+  // names alone, then a touch smaller; never dots or a cut, and never one size here and another there (UI notes Dec 11:
+  // "Inconsistent font sizing here is very weird": names were fitted one by one and remembered, so a name first measured
+  // while the page was narrower kept its initial and small size in a list where the rest were whole).
+  // A box is fitted as one, the first time it is drawn and whenever its name column changes width; all its names are
+  // measured in one go (reading one, changing it, then reading the next made the page lay itself out again for every
+  // name). Drawn again unchanged (a sort, a repaint), it reuses that fit without measuring (the speed pass, 2026-12-10).
+  // A window that changes size, or the game's font arriving after the first measure, fits every box again (2026-12-10:
+  // at 1280 wide "B. Carringto" was cut short after the first fit). The size is a custom property (--fit) that the
+  // stylesheet turns into the font size: a plain inline font size lost to the table's rules.
+  const fitted = new Map();   // game id -> {width, fit, texts: Map(full name -> text)}
+  function nameButton(row, gameId = "") {
+    const name = row.player_name || "Unknown", box = fitted.get(gameId), text = box?.texts.get(name);
+    return `<button type="button" class="front-box-name" data-front-player="${esc(row.player_id)}" title="${esc(name)}"${text ? ` data-fit="1"${box.fit ? ` style="--fit:${box.fit}"` : ""}` : ""}>${esc(text || name)}</button>`;
   }
-  // Too long for its row: the first initial ("J. Champagnie"), then the small size for that team's list, then the last
-  // name alone, then a touch smaller again; never dots or a cut. Each step reads only the names it may change.
+  // The name column can change width with no change to the window or the box (the page laid out again a moment after
+  // the window, the sidebar or the clock): each box is watched, and fitted again when its width changes.
+  let boxWatch = null, boxWatchFrame = 0;
+  function watchBox(section) {
+    if (section.frontFitWatch || typeof ResizeObserver !== "function") return;
+    section.frontFitWatch = true;
+    boxWatch ||= new ResizeObserver((entries) => {
+      for (const entry of entries) if (!entry.target.isConnected) boxWatch.unobserve(entry.target);
+      cancelAnimationFrame(boxWatchFrame);
+      boxWatchFrame = requestAnimationFrame(fitNames);
+    });
+    boxWatch.observe(section);
+  }
   function fitNames() {
     if (typeof document === "undefined") return;
-    // A name not laid out yet (its card held off the page) is measured when it is.
-    const names = [...document.querySelectorAll(".season-front-panel .front-box-name:not([data-fit])")].filter((name) => name.clientWidth > 0);
-    if (!names.length) return;
+    for (const section of document.querySelectorAll(".season-front-panel .front-box[data-front-boxid]")) {
+      watchBox(section);
+      const names = [...section.querySelectorAll(".front-box-name")];
+      // A box not laid out yet (its card held off the page) is fitted when it is.
+      const width = names[0]?.clientWidth || 0;
+      if (!width) continue;
+      const id = section.dataset.frontBoxid || "", box = fitted.get(id);
+      if (box && Math.abs(box.width - width) <= 1 && names.every((name) => name.dataset.fit)) continue;
+      fitBox(id, names, width);
+    }
+  }
+  function fitBox(id, names, width) {
     const wide = (name) => name.scrollWidth > name.clientWidth + 1;
     const words = (name) => String(name.title || name.textContent).trim().split(/\s+/);
-    const full = names.map((name) => name.title || name.textContent);
-    const long = names.filter(wide);
-    for (const name of names) name.dataset.fit = "1";
-    for (const name of long) { const parts = words(name); if (parts.length > 1) name.textContent = `${parts[0][0]}. ${parts.slice(1).join(" ")}`; }
-    // One size down for the whole team's list, not a name here and there, so the column reads as one.
-    const tables = new Set(long.filter(wide).map((name) => name.closest(".front-box-team")));
-    const small = names.filter((name) => tables.has(name.closest(".front-box-team")));
-    for (const name of small) name.style.setProperty("--fit", "1");
-    const bare = small.filter(wide);
-    for (const name of bare) { const parts = words(name); if (parts.length > 1) name.textContent = parts.slice(1).join(" "); }
-    const tight = bare.filter(wide);
-    const ratios = tight.map((name) => Math.max(.88, (name.clientWidth - 1) / name.scrollWidth));
-    tight.forEach((name, i) => name.style.setProperty("--fit", ratios[i].toFixed(3)));
-    names.forEach((name, i) => fitted.set(full[i], {text: name.textContent, fit: name.style.getPropertyValue("--fit") || ""}));
+    const initial = (name) => { const parts = words(name); if (parts.length > 1) name.textContent = `${parts[0][0]}. ${parts.slice(1).join(" ")}`; };
+    for (const name of names) { name.textContent = name.title || name.textContent; name.style.removeProperty("--fit"); name.dataset.fit = "1"; }
+    names.filter(wide).forEach(initial);
+    let fit = "";
+    if (names.some(wide)) {
+      // One size down for the whole box score, every name whole again, so the box reads at one size.
+      for (const name of names) { name.textContent = name.title || name.textContent; name.style.setProperty("--fit", "1"); }
+      fit = "1";
+      names.filter(wide).forEach(initial);
+      const bare = names.filter(wide);
+      for (const name of bare) { const parts = words(name); if (parts.length > 1) name.textContent = parts.slice(1).join(" "); }
+      const tight = bare.filter(wide);
+      if (tight.length) {
+        fit = Math.min(...tight.map((name) => Math.max(.88, (name.clientWidth - 1) / name.scrollWidth))).toFixed(3);
+        for (const name of names) name.style.setProperty("--fit", fit);
+      }
+    }
+    fitted.delete(id);
+    fitted.set(id, {width, fit, texts: new Map(names.map((name) => [name.title || name.textContent, name.textContent]))});
+    while (fitted.size > 6) fitted.delete(fitted.keys().next().value);
   }
   function refitNames() {
     if (typeof document === "undefined") return;
@@ -1011,7 +1041,7 @@
         const table = head.closest(".front-box-team");
         sortBox(abbrev, key);
         const mine = table.classList.contains("is-mine") ? abbrev : "";
-        table.outerHTML = boxTeam(shown, abbrev, mine);
+        table.outerHTML = boxTeam(shown, abbrev, mine, table.closest("[data-front-boxid]")?.dataset.frontBoxid || "");
         document.querySelector(`[data-box-team="${abbrev}"][data-box-sort="${key}"]`)?.focus({preventScroll: true});
         return;
       }

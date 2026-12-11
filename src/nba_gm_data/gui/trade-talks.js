@@ -180,7 +180,7 @@
     root.querySelectorAll(".trade-talk [data-talk-build]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const card = btn.closest("[data-talk-index]");
-        openBuilder(card, offers[Number(card?.dataset.talkIndex)]).catch((error) => g("showToast")?.(error.message || "Could not load the rosters.", true));
+        openInBuilder(offers[Number(card?.dataset.talkIndex)]).catch((error) => g("showToast")?.(error.message || "Could not load the rosters.", true));
       });
     });
     root.querySelectorAll("[data-off-market-back]").forEach((btn) => {
@@ -285,95 +285,69 @@
   }
 
   // ---------------------------------------------------------------- your own package (TALKS-YOU-CALL)
-  const MAX_SIDE = 5;
-  const assetCache = new Map();
-
-  async function teamAssets(team) {
-    const key = `${state.currentSave}|${state.home?.save?.current_date || ""}|${team}`;
-    if (!assetCache.has(key)) assetCache.set(key, action("team_assets", {...savePayload(), team}).catch((error) => { assetCache.delete(key); throw error; }));
-    return assetCache.get(key);
-  }
-
-  function chipMarkup(asset, {on = false, locked = false} = {}) {
-    const id = asset.id || asset.value || "";
-    const kind = asset.kind || "player";
-    if (kind === "player") {
-      const face = g("playerHeadshotMarkup") ? g("playerHeadshotMarkup")(asset, "tt-chip-face") : "";
-      const salary = String(asset.contract || "").split(",")[0].split(" ×")[0];
-      const sub = [asset.position, asset.age != null ? asset.age : "", salary].filter((v) => v !== "" && v != null).join(" · ");
-      return `<button type="button" class="tt-pick${on ? " is-on" : ""}${locked ? " is-locked" : ""}" data-pick-kind="player" data-pick-id="${attr(id)}" aria-pressed="${on}"${locked ? ' aria-disabled="true" tabindex="-1" title="The player these talks are about"' : ""}><span class="tt-pick-face">${face}</span><span class="tt-pick-text"><strong>${esc(asset.name || asset.label || id)}</strong><small>${esc(sub)}</small></span></button>`;
-    }
-    const text = g("tradePickText") ? g("tradePickText")(asset) : {short: asset.label || id, note: ""};
-    return `<button type="button" class="tt-pick is-draft${on ? " is-on" : ""}" data-pick-kind="${attr(kind)}" data-pick-id="${attr(id)}" aria-pressed="${on}"><span class="tt-pick-text"><strong>${esc(text.short)}</strong>${text.note ? `<small>${esc(text.note)}</small>` : ""}</span></button>`;
-  }
-
-  function sideMarkup(title, team, assets, chosen, lockedId, open) {
-    const players = (assets.players || []).filter((a) => !a._inactive);
-    const picks = assets.picks || [];
-    const locked = players.find((a) => String(a.id) === String(lockedId));
-    const rest = players.filter((a) => a !== locked);
-    const chips = [...rest.map((a) => chipMarkup(a, {on: chosen.has(String(a.id))})), ...picks.map((a) => chipMarkup(a, {on: chosen.has(String(a.id))}))].join("");
-    const lockedChip = locked ? chipMarkup(locked, {on: true, locked: true}) : "";
-    const count = [...chosen].length;
-    const list = `<div class="tt-picks">${chips}</div>`;
-    return `<section class="tt-side" data-side-team="${attr(team)}"><header>${logo(team)}<strong>${esc(title)}</strong></header>
-      ${lockedChip ? `<div class="tt-picks tt-locked">${lockedChip}</div>` : ""}
-      ${open ? list : `<details class="tt-more"${count ? " open" : ""}><summary>Add more</summary>${list}</details>`}</section>`;
-  }
-
-  function splitPackage(talk, proposal, userId) {
-    const send = new Set(), receive = new Set();
-    if (!proposal) return {send, receive};
-    const sides = [[proposal.from_team_id, proposal.from_assets], [proposal.to_team_id, proposal.to_assets]];
-    for (const [team, assets] of sides) for (const asset of assets || []) {
-      const id = String(asset.id || asset.value || "");
-      if (!id || id === String(talk.chosen || talk.subject_id)) continue;
-      (team === userId ? send : receive).add(id);
-    }
-    return {send, receive};
-  }
-
-  async function openBuilder(card, offer) {
-    if (!card || !offer) return;
+  // Counter, Change offer and Make an offer open the deal in the Trade Builder, both teams' full lists and no cap on
+  // pieces a side (UI notes Dec 11: "Clicking counter should open the deal in the trade builder"; "I unchecked an asset
+  // to pick another and was not allowed due to the 5 asset limit"). The builder's Send counter button puts it back on
+  // the table here as your offer in these talks, so their answer, patience and standing work as before.
+  function talkSides(offer) {
     const talk = offer.talk || {};
-    const proposal = offer.proposal || {};
-    const userId = proposal.from_team_id === talk.partner_id ? proposal.to_team_id : proposal.from_team_id;
-    const you = g("userTeam") ? g("userTeam")() : "";
-    const them = talk.partner_abbrev || "";
-    card.classList.add("is-building");
-    const [mine, theirs] = await Promise.all([teamAssets(you), teamAssets(them)]);
-    const draft = splitPackage(talk, talk.current?.proposal, userId);
+    const first = offer.proposal || {};
+    const userId = first.from_team_id === talk.partner_id ? first.to_team_id : first.from_team_id;
     const subject = String(talk.chosen || talk.subject_id || "");
-    const buy = talk.kind === "buy";
-    // The side that pays is open; the side of the player the talk is about shows him locked, with "Add more".
-    const markup = `<div class="tt-builder">
-      ${sideMarkup("You send", you, mine, draft.send, buy ? subject : "", !buy)}
-      ${sideMarkup(`${them} sends`, them, theirs, draft.receive, buy ? "" : subject, buy)}
-      <div class="tt-moves"><button type="button" class="tr-text-button" data-build-cancel>Cancel</button><button type="button" class="tr-button is-primary" data-build-send>Send offer</button></div></div>`;
-    card.querySelector(".tt-builder")?.remove();
-    card.querySelector(".tt-main")?.setAttribute("hidden", "");
-    card.insertAdjacentHTML("beforeend", markup);
-    const builder = card.querySelector(".tt-builder");
-    builder.querySelectorAll(".tt-pick:not(.is-locked)").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        const set = chip.closest(".tt-side")?.dataset.sideTeam === you ? draft.send : draft.receive;
-        const id = chip.dataset.pickId;
-        if (set.has(id)) set.delete(id);
-        else if (set.size + (chip.closest(".tt-side")?.querySelector(".is-locked") ? 1 : 0) >= MAX_SIDE) return g("showToast")?.(`At most ${MAX_SIDE} pieces a side.`, true);
-        else set.add(id);
-        chip.classList.toggle("is-on", set.has(id));
-        chip.setAttribute("aria-pressed", String(set.has(id)));
-      });
-    });
-    builder.querySelector("[data-build-cancel]")?.addEventListener("click", () => {
-      builder.remove();
-      card.classList.remove("is-building");
-      card.querySelector(".tt-main")?.removeAttribute("hidden");
-    });
-    builder.querySelector("[data-build-send]")?.addEventListener("click", () => {
-      const pick = (set) => [...set].map((id) => ({kind: builder.querySelector(`.tt-pick[data-pick-id="${CSS.escape(id)}"]`)?.dataset.pickKind || "player", id}));
-      send(offer, "make_offer", {send: pick(draft.send), receive: pick(draft.receive)}).catch((error) => g("showToast")?.(error.message || "Could not reach that team.", true));
-    });
+    const mine = [], theirs = [];
+    const current = talk.current?.proposal;
+    for (const [team, assets] of current ? [[current.from_team_id, current.from_assets], [current.to_team_id, current.to_assets]] : []) {
+      for (const asset of assets || []) {
+        const id = String(asset.id || asset.value || "");
+        if (id) (team === userId ? mine : theirs).push({kind: asset.kind || "player", id});
+      }
+    }
+    // The player the talks are about is always in the deal, on his own side (trade_talks.your_package keeps him there).
+    const side = talk.kind === "buy" ? mine : theirs;
+    if (subject && !mine.concat(theirs).some((asset) => asset.id === subject)) side.unshift({kind: "player", id: subject});
+    return {mine, theirs, subject, subjectSide: talk.kind === "buy" ? "from" : "to"};
+  }
+
+  async function openInBuilder(offer) {
+    if (!offer || !g("openTradeRoomModal")) return;
+    const talk = offer.talk || {};
+    const partner = talk.partner_abbrev || "";
+    const sides = talkSides(offer);
+    state.tradeAdditionalTeams = [];
+    state.tradeExtraSelections = {};
+    state.tradeAssetRoutes = {};
+    state.tradePickRules = [];
+    const counter = {proposalId: String(offer.proposal?.id || offer.id || ""), partner, subject: sides.subject,
+      subjectSide: sides.subjectSide};
+    await g("openTradeRoomModal")("builder", {targetTeam: partner, talkCounter: counter});
+    if (state.modal?.kind !== "tradeRoom" || state.tradePartner !== partner) return;
+    state.selectedFrom = g("hydrateTradeSelection")(sides.mine, state.data.tradeUser);
+    state.selectedTo = g("hydrateTradeSelection")(sides.theirs, state.data.tradePartner);
+    state.tradeCandidate = null;
+    state.tradeView = "deal";
+    g("renderTradeRoom")?.();
+  }
+
+  // The builder's two buttons in counter mode: back to the talks as they were, or send the deal as your offer.
+  async function backToTalks(proposalId) {
+    state.tradeTalkCounter = null;
+    await g("openTradeOffersModal")?.();
+    const card = document.querySelector(`.trade-talk[data-talk-id="${CSS.escape(proposalId || "")}"]`);
+    card?.scrollIntoView?.({block: "nearest"});
+    return card;
+  }
+
+  async function sendCounter() {
+    const counter = state.tradeTalkCounter;
+    if (!counter || busy) return;
+    const ids = (list, subjectSide) => list.filter((asset) => !(subjectSide && String(asset.id) === counter.subject))
+      .map((asset) => ({kind: asset.kind || "player", id: String(asset.id || asset.value)}));
+    const extra = {send: ids(state.selectedFrom || [], counter.subjectSide === "from"), receive: ids(state.selectedTo || [], counter.subjectSide === "to")};
+    if (!extra.send.length && !extra.receive.length) return g("showToast")?.("Add something to the deal first.", true);
+    await send({id: counter.proposalId, proposal: {id: counter.proposalId}, talk: {partner_abbrev: counter.partner}}, "make_offer", extra);
+    // Back to the talks, with their answer at the bottom of the thread.
+    const card = await backToTalks(counter.proposalId);
+    card?.classList.add("is-fresh");
   }
 
   // ---------------------------------------------------------------- calls (TALKS-YOU-CALL)
@@ -455,5 +429,5 @@
   });
   document.addEventListener?.("keydown", (event) => { if (event.key === "Escape") closeCallMenu(); });
 
-  globalThis.TradeTalks = {cardMarkup, wire, send, offMarketMarkup, callButton, teamCallButton, placeCall};
+  globalThis.TradeTalks = {cardMarkup, wire, send, offMarketMarkup, callButton, teamCallButton, placeCall, openInBuilder, sendCounter, backToTalks};
 })();

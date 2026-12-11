@@ -121,7 +121,7 @@
     if (Number(pending.staff || 0) > 0) add("must", "Keep or replace your coach", plural(Number(pending.staff), "decision"), {page: "staff-retention"});
     // The pending figure counts cut-downs (one per team), not players: how many must go comes from the roster itself
     // (UI notes Dec 9: 17 of 15 read "Release 1 player").
-    if (Number(pending.cutdowns || 0) > 0) add("must", `Release ${plural(playersToCut(c), "player")}`, rosterCount(c), {page: "roster-moves"});
+    if (Number(pending.cutdowns || 0) > 0) add("must", `Release ${plural(playersToCut(c), "player")}`, rosterCount(c), {page: "roster-moves", cut: true});
     // The game's pending figure only says the roster is short (1 or 0); how many short comes from the roster itself.
     // PLAYERS-AS-PEOPLE: a trade request must be answered before the season goes on.
     if (Number(pending.trade_requests || 0) > 0) add("must", Number(pending.trade_requests) === 1 ? "Answer a trade request" : `Answer ${Number(pending.trade_requests)} trade requests`, "", {run: "locker-room"});
@@ -262,6 +262,9 @@
     // A job that stops the clock: the button names it and opens it. (On draft night your pick is the job, and the
     // button is the pick itself: handled below.)
     const blocked = () => ({main: main(first.label, first.detail, `data-pages-go="${first.go.page}" data-progress-blocked`, true), more: []});
+    // A cut is made with the chart's own Apply button, and the to-do list names it: no second, blocked button here
+    // (UI notes Dec 11: "This button is redundant when we have ... Apply move above. Just remove this").
+    if (c.required && first?.go?.cut) return {main: null, more: [], none: true};
     if (c.required && first?.go?.page) return blocked();
     // PLAYERS-AS-PEOPLE: a trade request stops the clock too; the button opens his talk.
     if (first?.go?.run === "locker-room") return {main: main(first.label, "", 'data-progress-run="locker-room" data-progress-blocked', true), more: []};
@@ -369,7 +372,9 @@
   function dockMarkup() {
     const c = context();
     if (!c) return "";
-    const {main, more} = dock(c);
+    const {main, more, none} = dock(c);
+    // Not "": the board would fall back to the old phase buttons (assets-desktop.js: dockMarkup() || clipboardPhaseCommands()).
+    if (none) return '<span class="progress-dock-none" hidden></span>';
     if (!main) return typeof clipboardPhaseCommands === "function" ? clipboardPhaseCommands() : "";
     return more.map((button) => button.html || `<button type="button" class="ui-command progress-more" ${button.attrs}>${esc(button.label)}</button>`).join("")
       + `<button type="button" class="ui-command progress-go${main.blocked ? " is-blocked" : ""}" ${main.attrs}><b>${esc(main.label)}</b>${main.sub ? `<small>${esc(main.sub)}</small>` : ""}</button>`;
@@ -414,13 +419,18 @@
       return {days, through};
     });
   }
-  // Only show dates supplied by the save's calendar, grouped when deadlines share a day.
+  // Only show dates supplied by the save's calendar, grouped when deadlines share a day. The extension window's two
+  // edges come with Home all year (app_actions.extension_window_marks, UI notes Dec 11): the last day before the
+  // summer break, when a player in his deal's last season can still extend, and the day the window opens again.
   function yearDeadlines(c, spans) {
     const dates = c.dates || {};
+    const extension = app()?.home?.extension_window || {};
     const entries = [
       ["Trade deadline", c.deadline],
       ["Opening roster deadline", dates.roster_deadline],
-      ["Rookie extension deadline", dates.rookie_extension_deadline],
+      ["Extension deadline: rookie deals and deals with 2+ seasons left", dates.rookie_extension_deadline],
+      ...(extension.closes || []).map((value) => ["Extension window closes", value, "window"]),
+      ...(extension.opens || []).map((value) => ["Extension window opens", value, "window"]),
       ["Rookie option deadline", dates.rookie_option_deadline],
       ["Options and qualifying offers deadline", dates.decisions_deadline],
       ["Qualifying offer withdrawal deadline", dates.qualifying_offer_withdrawal],
@@ -431,7 +441,7 @@
     const year = today.getUTCFullYear() - (today.getUTCMonth() < 9 ? 1 : 0);
     const start = onYear(YEAR_STARTS[0], year), end = onYear(YEAR_STARTS[0], year + 1);
     const groups = new Map();
-    for (const [label, value] of entries) {
+    for (const [label, value, kind = "deadline"] of entries) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) continue;
       const when = Date.parse(`${value}T00:00:00Z`);
       if (!Number.isFinite(when) || when < start || when >= end) continue;
@@ -444,8 +454,9 @@
       const begins = onYear(YEAR_STARTS[index], YEAR_STARTS[index] < YEAR_STARTS[0] ? year + 1 : year);
       const position = Math.max(1, Math.min(99, (when - begins) / (spans[index].days * DAY) * 100));
       const key = `${index}:${value}`;
-      if (!groups.has(key)) groups.set(key, {index, position, date: value, labels: []});
+      if (!groups.has(key)) groups.set(key, {index, position, date: value, labels: [], kinds: new Set()});
       groups.get(key).labels.push(label);
+      groups.get(key).kinds.add(kind);
     }
     return [...groups.values()];
   }
@@ -457,7 +468,8 @@
       const fill = index < step ? 1 : index > step ? 0 : Math.max(.04, Math.min(1, spans[index].through));
       const marks = deadlines.filter((mark) => mark.index === index).map((mark) => {
         const label = `${mark.labels.join(" · ")} · ${day(mark.date)}`;
-        return `<span class="progress-deadline" tabindex="0" aria-label="${esc(label)}" data-tip="${esc(label)}" style="left:${mark.position.toFixed(1)}%"></span>`;
+        // The extension window's edges are blue; a deadline is amber.
+        return `<span class="progress-deadline${mark.kinds?.size === 1 && mark.kinds.has("window") ? " is-window" : ""}" tabindex="0" aria-label="${esc(label)}" data-tip="${esc(label)}" style="left:${mark.position.toFixed(1)}%"></span>`;
       }).join("");
       return `<li class="${index === step ? "is-now" : index < step ? "is-past" : ""}" style="flex-grow:${spans[index].days}"${index === step ? ' aria-current="step"' : ""}><i><u style="width:${(fill * 100).toFixed(1)}%"></u></i>${marks}<b>${esc(name)}</b></li>`;
     }).join("")}</ol>`;

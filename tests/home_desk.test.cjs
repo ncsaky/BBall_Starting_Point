@@ -206,7 +206,10 @@ test('the Awards tab of the storylines: a line for each award, the next three bu
 test('Home is one page that scrolls sideways: no screen buttons and no snapping (user, 2026-12-08, night)', () => {
   const desk = read('home-desk.js');
   assert.doesNotMatch(desk, /data-home-jump/, 'the Today / Roster / League / Office buttons are gone');
-  assert.doesNotMatch(desk, /scroll-snap|snapTo|\brest\(/, 'nothing pulls the strip to a screen');
+  assert.doesNotMatch(desk, /scroll-snap|\brest\(/, 'nothing pulls the strip to a screen while you scroll');
+  // UI notes Dec 11 (note 31): clicking a list to scroll it brings that list's screen fully into view, on that click only.
+  assert.match(desk, /function snapTo\(el\) \{/);
+  assert.match(read('card-pages.js'), /globalThis\.HomeDesk\?\.snapTo\?\.\(list\)/);
 });
 
 test('Home\'s staff are a column of cells with the grade drawn as a range; Your job sits above Last game on Today', () => {
