@@ -69,6 +69,8 @@ Agreed in the "what next for the game" talk. The order is the coordinator's prop
 7. **Players as people.** The user's own players can ask out, complain about their role and react to broken promises. Morale works through re-signing, trade demands and free agents' interest, never through ratings.
 8. **Missing awards:** Coach of the Year, All-Defense, All-Rookie.
 9. **Split `gui/app.js` into page files** (user: go ahead). **Merged** 2026-11-30 (APPJS-SPLIT), with Codex's UI-PLAYTEST-ANNOTATIONS edits folded in.
+10. **"Anything else?" for every trade** (user 2026-12-11: "I would like to fix this if possible at an appropriate time"). Today it only works on offers a team makes to the user (the team swaps the package it gives); it does not work when the user is buying (the team would ask for a different package of the user's assets) and not on three-team deals. See `docs/agents/tasks/trade-anything-else.md`.
+11. **Prospect comparisons repeat one player** (user 2026-12-11: "We should probably also remember to look into this"). Cedric Coward is the "plays like" comparison for many wing prospects; spread the comparisons out (check the similarity weights and the pool of prime-age players in `prospect_comps.py`). See `docs/agents/tasks/prospect-comps.md`.
 
 - **Decided against, or not now:** the user choosing what young players work on (growth stays automatic; the game has enough controls); a single game the user can watch; an All-Star break; ticket and revenue management.
 - **Retired:** the text version (`nba-gm-data play`) as a way to play. No new features there; its code stays because the engine and tests use it.
