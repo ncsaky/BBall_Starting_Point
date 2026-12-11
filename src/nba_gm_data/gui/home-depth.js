@@ -21,7 +21,10 @@
   const GROUPS = [["Guards", ["PG", "SG", "G"]], ["Wings", ["SF", "GF", "F", "SG-SF", "G-F"]], ["Bigs", ["PF", "C", "FC", "F-C"]]];
   const SLOTS = ["PG", "SG", "SF", "PF", "C"];
   const esc = (value) => escapeHtml(value ?? "");
-  const offered = () => VIEWS.filter(([id]) => id !== "moves" || movesOpen());
+  // Another team's page (team-page.js) draws the same chart for a team that is not yours: read-only, with its own rows,
+  // morale, and none of your roster moves, minutes rule or payroll.
+  let foreign = null;   // {rows, morale}
+  const offered = () => VIEWS.filter(([id]) => id !== "moves" || (!foreign && movesOpen()));
   const current = () => offered().map(([id]) => id).filter((id) => (state.depthViews || ["minutes"]).includes(id));
   // The preseason and the season, plus any time a cut or a signing is holding up the games.
   const movesOpen = () => mine() && ((typeof preseasonRosterViewOpen === "function" && preseasonRosterViewOpen())
@@ -31,8 +34,8 @@
 
   const today = () => state.data.dashboard?.current_date || "";
   // A change of rule that is on screen but not yet set. A new day drops it.
-  const plan = () => state.depthPlan && state.depthPlan.date === today() ? state.depthPlan : null;
-  const savedRule = () => state.data.dashboard?.minutes_rule || null;
+  const plan = () => !foreign && state.depthPlan && state.depthPlan.date === today() ? state.depthPlan : null;
+  const savedRule = () => foreign ? null : state.data.dashboard?.minutes_rule || null;
   const DEFAULT_YOUTH = 50;
   const out = (row) => isPlayerInjured(row.health) || playerIsResting(row);
   const minutes = (row) => out(row) ? 0 : Number(state.rotationDraft?.[row.id] ?? row.rotation_target_minutes ?? row.minutes_projection ?? 0);
@@ -74,7 +77,7 @@
   // The contract line is plain text. When something can be done about the deal (a team option to keep or decline, or an
   // extension), the text is one button with a small arrow that opens a little card of those choices (user,
   // 2026-12-08, night: "make the text clickable... smaller icon"), not a pill button on a second line.
-  const mine = () => typeof userTeam === "function" && typeof teamLabel === "function" && teamLabel(state.data.dashboard?.team || userTeam()) === userTeam();
+  const mine = () => !foreign && typeof userTeam === "function" && typeof teamLabel === "function" && teamLabel(state.data.dashboard?.team || userTeam()) === userTeam();
   const pendingOption = (row) => mine() ? (state.data.setRoster?.option_decisions?.yours || []).find((item) => String(item.player_id) === String(row.id)
     && item.status === "pending" && ["team_option", "rookie_option"].includes(item.kind)) || null : null;
   const canExtend = (row) => Boolean(row.extension_eligible && state.data.dashboard?.extension_window_open && mine());
@@ -187,7 +190,7 @@
     return `<span class="depth-face is-${kind}" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M8.500 10v.5M15.500 10v.5${brows}${mouth}"/></svg></span>`;
   }
   function moraleLine(row) {
-    const found = (state.data.dashboardMorale?.players || []).find((item) => String(item.player?.id) === String(row.id));
+    const found = ((foreign ? foreign.morale : state.data.dashboardMorale)?.players || []).find((item) => String(item.player?.id) === String(row.id));
     const value = Number(found?.morale?.overall);
     const mood = row.mood && row.mood.stage && row.mood.stage !== "content" ? row.mood : null;
     const number = Number.isFinite(value) ? moraleFace(Math.round(value)) : "";
@@ -349,7 +352,7 @@
 
   function ruleControls(editable) {
     // A game server started before the rule existed sends no "minutes_rule": show nothing it cannot do.
-    if (state.data.dashboard?.minutes_rule === undefined) return "";
+    if (foreign || state.data.dashboard?.minutes_rule === undefined) return "";
     const waiting = plan();
     const saved = savedRule();
     const on = waiting ? waiting.mode === "rule" : Boolean(saved);
@@ -373,7 +376,7 @@
     const starters = bySlot.length >= 5 ? bySlot.slice(0, 5) : byMinutes.filter((row) => !out(row)).slice(0, 5);
     // The injured keep their place at their position (UI notes Dec 9); with no minutes they sit at the foot of it.
     const bench = byMinutes.filter((row) => !starters.includes(row));
-    const twoWays = state.data.cutdown?.roster?.two_ways || [];
+    const twoWays = foreign ? [] : state.data.cutdown?.roster?.two_ways || [];
     const shown = current();
     if (shown.includes("outlook") && typeof setTimeout === "function") setTimeout(fillOutlook, 0);
     if (!room() && typeof setTimeout === "function") setTimeout(loadRoom, 0);
@@ -385,9 +388,9 @@
       return `<section class="depth-group"><h3>${label}</h3><ol>${list.map((row) => benchRow(row, seasons, slidable)).join("") || `<li class="depth-none">—</li>`}</ol></section>`;
     }).join("") + twoWayGroup(twoWays);
     return `<div class="depth" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${stacked(shown) ? " data-depth-stacked" : ""}${pending() ? " data-editing" : ""}${held ? " data-scrolling" : ""}>
-      <header class="depth-head"><h2><span>Your team</span></h2>
+      <header class="depth-head"><h2><span>${foreign ? esc(foreign.title || "Roster") : "Your team"}</span></h2>
         <div class="depth-views" role="group" aria-label="Show with each player">${offered().map(([id, label]) => `<button type="button" data-depth-view-go="${id}" aria-pressed="${shown.includes(id)}">${label}</button>`).join("")}</div>
-        <button type="button" class="depth-ahead-open" data-depth-ahead title="Open a chart of your players over this season and the next three"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13 6 8l3 2 5-7"/></svg>Seasons ahead<i aria-hidden="true">↗</i></button>
+        ${foreign ? "" : `<button type="button" class="depth-ahead-open" data-depth-ahead title="Open a chart of your players over this season and the next three"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13 6 8l3 2 5-7"/></svg>Seasons ahead<i aria-hidden="true">↗</i></button>`}
         ${mine() ? `<button type="button" class="depth-ahead-open depth-payroll-open" data-depth-payroll title="Open your payroll for this season and the next three"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 14V8M8 14V3M13 14v-4"/></svg>Payroll<i aria-hidden="true">↗</i></button>` : ""}
         <span class="depth-pending"${pending() ? "" : " hidden"}><button type="button" data-depth-minutes="discard">Discard</button><button type="button" data-depth-minutes="save">Set minutes</button></span>
         ${ruleControls(editable)}
@@ -429,7 +432,7 @@
   }
   // Redraw it in place (after minutes are set or discarded, and each sim day).
   function refreshMini() {
-    if (typeof document === "undefined") return;
+    if (typeof document === "undefined" || foreign) return;
     const section = document.querySelector(".season-front-panel [data-depth-mini]");
     const rows = rosterNow();
     if (!section || !rows.length) return;
@@ -535,7 +538,7 @@
   const show = (view) => { if (!current().includes(view)) choose(view); };
 
   // ---- Minute changes waiting to be set.
-  const rosterNow = () => (typeof rosterRows === "function" ? rosterRows(state.data.dashboard || {}) : []);
+  const rosterNow = () => foreign ? foreign.rows : (typeof rosterRows === "function" ? rosterRows(state.data.dashboard || {}) : []);
   function pending() {
     if (plan()) return true;
     if (!state.depthMinutesPending) return false;
@@ -809,7 +812,7 @@
     return box.width > 0 && seen > box.width * .4 && box.bottom > 0 && box.top < window.innerHeight;
   }
   function refresh() {
-    if (typeof document === "undefined") return;
+    if (typeof document === "undefined" || foreign) return;
     const panel = document.querySelector(".season-depth-panel");
     const rows = typeof rosterRows === "function" ? rosterRows(state.data.dashboard || {}) : [];
     if (!panel || !rows.length) return;
@@ -871,5 +874,7 @@
     });
   }
 
-  globalThis.HomeDepth = Object.freeze({markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, moraleMarkup: moraleLine});
+  // Another team's page (team-page.js) sets who is on show while it is open, and clears it when it closes.
+  const setForeign = (info) => { foreign = info || null; };
+  globalThis.HomeDepth = Object.freeze({setForeign, markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, moraleMarkup: moraleLine});
 })();

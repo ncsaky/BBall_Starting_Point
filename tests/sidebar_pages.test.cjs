@@ -339,7 +339,7 @@ test('the Set Minutes, Opening Roster, Payroll and Trades pages are gone; old li
   const depth = read('home-depth.js');
   assert.match(depth, /data-depth-extend=/);
   assert.match(depth, /\["moves", "Roster moves"\]/);
-  assert.match(depth, /id !== "moves" \|\| movesOpen\(\)/, 'the button is only there while the roster can be changed');
+  assert.match(depth, /id !== "moves" \|\| \(!foreign && movesOpen\(\)\)/, 'the button is only there while the roster can be changed');
   assert.match(depth, /wireCutdownControls\(panel,/);
   assert.match(depth, /data-depth-payroll/);
 });

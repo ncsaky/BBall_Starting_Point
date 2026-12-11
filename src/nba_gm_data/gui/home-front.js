@@ -621,7 +621,7 @@
     const group = league.filter((row) => row.conference === (me?.conference || league[0]?.conference));
     if (!group.length) return "";
     return `<section class="front-block front-table"><h2><button type="button" data-front-go="standings">${esc(me?.conference || "Standings")}</button></h2>
-      <div class="front-list front-standings" style="--front-count:${group.length}">${group.map((row) => `<div class="front-standing${row.abbrev === mine ? " is-mine" : ""}${row.seed === 6 || row.seed === 10 ? " is-cut" : ""}" data-front-team="${esc(row.abbrev)}" data-front-record="${row.wins}-${row.losses}">
+      <div class="front-list front-standings" style="--front-count:${group.length}">${group.map((row) => `<div role="button" tabindex="0" title="Open ${esc(row.abbrev)}'s team page" class="front-standing${row.abbrev === mine ? " is-mine" : ""}${row.seed === 6 || row.seed === 10 ? " is-cut" : ""}" data-front-team="${esc(row.abbrev)}" data-front-record="${row.wins}-${row.losses}">
         <i>${row.seed}</i>${logoImg(row.abbrev)}<b>${esc(row.abbrev)}</b><span>${row.wins}–${row.losses}</span><em>${row.behind ? row.behind.toFixed(1).replace(/\.0$/, "") : "–"}</em></div>`).join("")}</div></section>`;
   }
 
@@ -1043,5 +1043,5 @@
   // still drawing (about half a second), not after (LOAD-SPEED). The same questions the drawn page asks; it then finds
   // them answered or on their way.
   function askEarly() { refreshMarket(true); refreshBox(true); refreshRatings(true); refreshCalendar(true); }
-  if (typeof window !== "undefined") window.HomeFront = Object.freeze({markup, storiesPanel, repaint, table, surprises, storylines, moves, storiesPage, board, box, boxScore, standout, liveGame, askEarly});
+  if (typeof window !== "undefined") window.HomeFront = Object.freeze({standings, markup, storiesPanel, repaint, table, surprises, storylines, moves, storiesPage, board, box, boxScore, standout, liveGame, askEarly});
 })();
