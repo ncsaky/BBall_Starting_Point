@@ -263,6 +263,7 @@ function rememberTradeWorkspace() {
     targetTeam: state.tradeFinderTargetTeam || null,
     scope: state.tradeFinderScope || "",
     results: state.tradeResults, searchCompleted: state.tradeSearchCompleted,
+    nearLegal: state.tradeNearLegal || [], noElse: {...(state.tradeFinderNoElse || {})},
     resultScroll: els.modalRoot?.querySelector("#tradeResults")?.scrollTop || 0,
   };
 }
@@ -299,6 +300,8 @@ function restoreTradeWorkspace(tab) {
     state.tradeFinderScope = draft.scope;
     state.tradeResults = draft.results;
     state.tradeSearchCompleted = draft.searchCompleted;
+    state.tradeNearLegal = draft.nearLegal || [];
+    state.tradeFinderNoElse = {...(draft.noElse || {})};
   }
 }
 
@@ -1325,7 +1328,51 @@ function renderTradeFinder(root) {
   body.querySelectorAll("[data-inspect-finder]").forEach((button) => {
     button.addEventListener("click", () => inspectFinderTrade(Number(button.dataset.inspectFinder)).catch(error => showToast(error.message || String(error), true)));
   });
+  // TRADE-ANYTHING-ELSE: a near-legal offer opens in the builder to be fixed; "Anything else?" asks a found trade's
+  // team for a different package of about the same value.
+  body.querySelectorAll("[data-inspect-near]").forEach((button) => {
+    button.addEventListener("click", () => inspectFinderTrade(Number(button.dataset.inspectNear), state.tradeNearLegal || []).catch(error => showToast(error.message || String(error), true)));
+  });
+  body.querySelectorAll("[data-finder-else]").forEach((button) => {
+    button.addEventListener("click", () => openFinderElse(button.closest("[data-finder-card]"), Number(button.dataset.finderElse)));
+  });
   wireDashboardPlayerCards(body);
+}
+
+function openFinderElse(card, index) {
+  const candidate = state.tradeResults[index];
+  const proposal = candidate?.proposal || {};
+  if (!card || !candidate || card.querySelector(".tr-unwanted")) return;
+  const mine = userTeam();
+  const incoming = teamLabel(proposal.from_team_id || "") === mine ? proposal.to_assets || [] : proposal.from_assets || [];
+  const footer = card.querySelector(":scope > footer");  // its own footer, not one inside the trade analysis
+  footer?.setAttribute("hidden", "");
+  footer?.insertAdjacentHTML("beforebegin", unwantedPickerMarkup(incoming));
+  const picker = card.querySelector(".tr-unwanted");
+  const close = () => { picker?.remove(); footer?.removeAttribute("hidden"); };
+  wireUnwantedPicker(picker, (unwanted) => askFinderElse(index, unwanted, picker).catch(error => { showToast(error.message || String(error), true); close(); }), close);
+}
+
+async function askFinderElse(index, unwanted, picker) {
+  const candidate = state.tradeResults[index];
+  if (!candidate) return;
+  const save = state.currentSave;
+  picker.querySelectorAll("button").forEach(button => { button.disabled = true; });
+  const result = await action("trade_finder_alternative", {...savePayload(), candidate, unwanted, seed: 7});
+  if (save !== state.currentSave || state.tradeResults[index] !== candidate) return;
+  state.tradeFinderNoElse = {...(state.tradeFinderNoElse || {})};
+  if (result.status === "found" && result.candidate) {
+    state.tradeResults[index] = result.candidate;
+    delete state.tradeFinderNoElse[result.candidate.proposal?.id];
+  } else {
+    state.tradeFinderNoElse[candidate.proposal?.id] = result.text || "They don't have anything else at that value.";
+  }
+  const scroll = els.modalRoot?.querySelector("#tradeResults")?.scrollTop || 0;
+  renderTradeRoom();
+  const list = els.modalRoot?.querySelector("#tradeResults");
+  if (list) list.scrollTop = scroll;
+  const card = els.modalRoot?.querySelector(`[data-finder-card="${index}"]`);
+  if (card && result.status === "found") { card.classList.add("is-fresh"); setTimeout(() => card.classList.remove("is-fresh"), 1300); }
 }
 
 function hydrateTradeSelection(specs, payload) {
@@ -1343,8 +1390,8 @@ function hydrateTradeSelection(specs, payload) {
   });
 }
 
-async function inspectFinderTrade(index) {
-  const candidate = state.tradeResults[index];
+async function inspectFinderTrade(index, list = state.tradeResults) {
+  const candidate = list[index];
   const proposal = candidate?.proposal || {};
   if (!candidate) return;
   rememberTradeWorkspace();
@@ -1462,7 +1509,7 @@ async function runTradeSearch({giveAway = false} = {}) {
     pick_rules:tradePickRulesRequest(),
     limit: 12,
     seed: 7,
-    ...(giveAway && !state.tradeFinderTargetTeam ? {give_away: true} : {}),
+    ...(giveAway && !state.tradeFinderTargetTeam ? {give_away: true} : {near_legal: true}),
   });
   if (save !== state.currentSave || target !== (state.tradeFinderTargetTeam || null) || scope !== (state.tradeFinderScope || "")) return;
   const currentSelection = state.tradeFinderTargetTeam ? state.selectedTo : state.selectedFrom;
@@ -1470,6 +1517,8 @@ async function runTradeSearch({giveAway = false} = {}) {
   state.tradeFinderSearching = false;
   state.tradeResults = data.candidates || data.offers || [];
   state.tradeSearchCompleted = true;
+  state.tradeNearLegal = data.near_legal || [];
+  state.tradeFinderNoElse = {};
   state.tradeFinderGaveAway = Boolean(giveAway);
   state.tradeFinderBlocked = data.unavailable || [];
   state.tradeFinderView = "results";

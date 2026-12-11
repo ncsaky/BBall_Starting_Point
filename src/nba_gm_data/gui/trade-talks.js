@@ -17,6 +17,10 @@
 
    Part 4 (TALKS-CALLBACK): talks carry across days. Chips: "Called back · Jan 28" (its call since your last move;
    the card also moves to the top of the inbox) and "Thinking it over" (it said "let us think about it").
+
+   Part 5 (TRADE-ANYTHING-ELSE): on an offer to buy your player, "Anything else?" shows the pieces coming to you as
+   toggle tiles (unwantedPickerMarkup in app-trade-tiles.js); the ones you switch off go out as move "anything_else"
+   with `unwanted` ids. The team answers with another package of about the same value, or says it has nothing else.
 */
 (function () {
   const g = (name) => (typeof globalThis[name] === "function" ? globalThis[name] : null);
@@ -104,6 +108,8 @@
         if (talk.final) out.push(button("Press for more", "ask_more", {risky: true, title: "They've called this their best. Pressing can end the talks and costs your standing with GMs."}));
         else out.push(button(buy || multi ? "Ask for more" : "Ask for a lower price", "ask_more"));
       }
+      // TRADE-ANYTHING-ELSE: name the pieces you don't want; they look for something else of the same value.
+      if (moves.has("anything_else")) out.push(`<button type="button" class="tr-button${talk.final ? " is-risky" : ""}" data-talk-else title="${attr(talk.final ? "They've called this their best. Asking again can end the talks and costs your standing with GMs." : "Say what you don't want; they look for something else of about the same value.")}">Anything else?</button>`);
       if (moves.has("make_offer")) out.push(builderButton(talk.table === "agreed" ? "Change offer" : "Counter"));
       if (moves.has("accept")) out.push(button("Accept trade", "accept", {primary: true, disabled: !legal}));
     }
@@ -165,6 +171,12 @@
           .catch((error) => g("showToast")?.(error.message || "Could not reach that team.", true));
       });
     });
+    root.querySelectorAll(".trade-talk [data-talk-else]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const card = btn.closest("[data-talk-index]");
+        openElse(card, offers[Number(card?.dataset.talkIndex)]);
+      });
+    });
     root.querySelectorAll(".trade-talk [data-talk-build]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const card = btn.closest("[data-talk-index]");
@@ -174,6 +186,25 @@
     root.querySelectorAll("[data-off-market-back]").forEach((btn) => {
       btn.addEventListener("click", () => putBack(btn.dataset.offMarketBack).catch((error) => g("showToast")?.(error.message || "Could not update.", true)));
     });
+  }
+
+  // "Close, but do you have anything else?" (TRADE-ANYTHING-ELSE): the pieces coming to you as toggle tiles in place
+  // of the moves; the ones you switch on are what you don't want.
+  function openElse(card, offer) {
+    const talk = offer?.talk || {};
+    const proposal = talk.current?.proposal;
+    if (!card || !proposal || card.querySelector(".tr-unwanted") || !g("unwantedPickerMarkup")) return;
+    const incoming = proposal.from_team_id === talk.partner_id ? proposal.from_assets || [] : proposal.to_assets || [];
+    const main = card.querySelector(".tt-main");
+    main?.setAttribute("hidden", "");
+    card.insertAdjacentHTML("beforeend", g("unwantedPickerMarkup")(incoming));
+    const picker = card.querySelector(".tr-unwanted");
+    const close = () => { picker?.remove(); main?.removeAttribute("hidden"); };
+    g("wireUnwantedPicker")(picker, (unwanted) => {
+      picker.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      send(offer, "anything_else", {unwanted})
+        .catch((error) => { g("showToast")?.(error.message || "Could not reach that team.", true); close(); });
+    }, close);
   }
 
   // Your players off the market league-wide, above the offer cards; each can be put back.

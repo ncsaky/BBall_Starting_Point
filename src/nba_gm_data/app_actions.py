@@ -1075,6 +1075,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
             buyer_team=str(payload["buyer_team"]) if payload.get("buyer_team") else None,
             three_team=not terms,  # a pick condition is written for a two-team deal
             give_away=bool(payload.get("give_away")),  # "Just get rid of it": offers below the package's value too
+            # TRADE-ANYTHING-ELSE: offers good on value that break one fixable rule, shown apart from the legal ones
+            near_legal=bool(payload.get("near_legal")) and not terms and not payload.get("give_away"),
         )
         if terms:
             report['candidates'] = [attach_compiled_rules(c,terms,rules,int(payload.get('seed') or 1)) for c in report.get('candidates',[])]
@@ -1167,6 +1169,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return respond_user_trade_offer_action(canonical, save_path, payload)
     if action == "trade_talk":
         return trade_talk_action(canonical, save_path, payload)
+    if action == "trade_finder_alternative":
+        return trade_finder_alternative_action(canonical, save_path, payload)
     if action == "trade_off_market":
         return trade_off_market_action(canonical, save_path, payload)
     if action == "trade_call":
@@ -7367,7 +7371,33 @@ def enhance_trade_finder_report(canonical: dict[str, Any], report: dict[str, Any
         candidate = mark_trade_finder_offer(candidate, user_team_id)
         candidates.append(candidate)
     report = {**report, "candidates": candidates, "candidate_count": len(candidates)}
+    if report.get("near_legal"):
+        # Shown apart and never marked as an offer the user can take: they break a rule until the user fixes them.
+        report["near_legal"] = [enhance_trade_candidate(canonical, candidate, save=save, context=context)
+                                for candidate in report["near_legal"]]
     return report
+
+
+def trade_finder_alternative_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """'Close, but do you have anything else?' on a trade the finder found (TRADE-ANYTHING-ELSE): the team answers
+    with a different legal package it values about the same, or says plainly that it has nothing else."""
+    from .trade_alternatives import finder_alternative
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    user_id = (save.get("meta") or {}).get("user_team_id")
+    active = active_canonical(canonical, save_path)
+    candidate = trade_candidate_with_current_asset_labels(active, dict(payload.get("candidate") or {}))
+    if not candidate.get("proposal") or not user_id:
+        raise AppActionError("Action requires a trade candidate payload.")
+    unwanted = [str(item) for item in payload.get("unwanted") or []]
+    try:
+        answer = finder_alternative(active, candidate, unwanted, user_id, seed=int(payload.get("seed") or 7))
+    except ValueError as exc:
+        raise AppActionError(str(exc)) from exc
+    if answer["status"] != "found":
+        return {"status": "none", "text": answer["text"]}
+    context = trade_presentation_context(active, save)
+    found = enhance_trade_candidate(active, answer["candidate"], save=save, context=context)
+    return {"status": "found", "candidate": mark_trade_finder_offer(found, user_id)}
 
 
 def apply_trade_candidate_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -7845,6 +7875,8 @@ def mark_trade_finder_offer(candidate: dict[str, Any], user_team_id: str | None)
 
 
 def accept_trade_finder_offer(candidate: dict[str, Any], user_team_id: str | None) -> dict[str, Any] | None:
+    if candidate.get("near_legal"):
+        return None  # TRADE-ANYTHING-ELSE: breaks a rule as it stands; the user fixes it in the builder first
     candidate = mark_trade_finder_offer(candidate, user_team_id)
     context = candidate.get("offer_context") or {}
     if context.get("status") != "finder_offer_pending_user_acceptance":

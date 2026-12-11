@@ -60,6 +60,10 @@ Part 3 (TALKS-YOU-CALL, docs/agents/tasks/talks-you-call.md):
   unchanged check: a deal, a counter (its near-miss counter, ``trade_counters.user_counter``, else its price on the
   ladder), or no. A lowball (far below its price) is free once a month per GM; each further one costs standing like
   pressing and may end the talks.
+
+TRADE-ANYTHING-ELSE (docs/agents/tasks/trade-anything-else.md): on its offer for your player you can mark pieces you
+don't want and ask "anything else?" (``_anything_else``, trade_alternatives.py): a package it values about the same
+without them (never the same pick moved to another year), or "nothing else". It costs an ask for more like any ask.
 """
 from __future__ import annotations
 
@@ -550,7 +554,15 @@ def _package(candidate: dict[str, Any], partner: str, user_id: str) -> dict[str,
     return {"id": proposal.get("id"), "from_team_id": proposal.get("from_team_id"),
             "to_team_id": proposal.get("to_team_id"), "from_assets": _specs(proposal.get("from_assets")),
             "to_assets": _specs(proposal.get("to_assets")), "price": round(partner_price(candidate, partner), 2),
-            "user_net": round(_user_net(candidate, user_id), 2)}
+            "user_net": round(_user_net(candidate, user_id), 2),
+            "scale": round(tvs.evaluation_scale(_partner_eval(candidate, partner) or {}), 3)}
+
+
+def _sides(package: dict[str, Any], partner: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(what the AI team sends, what you send) in a two-team package."""
+    if package.get("from_team_id") == partner:
+        return list(package.get("from_assets") or []), list(package.get("to_assets") or [])
+    return list(package.get("to_assets") or []), list(package.get("from_assets") or [])
 
 
 def _package_key(package: dict[str, Any]) -> tuple:
@@ -570,15 +582,17 @@ def ladder(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any], 
     its first and its best.
 
     Set on the talk by the caller: ``min_price`` (a shopped player: only packages that beat the best rival bid, the
-    market's own rule) and ``tough`` (poor standing: its best package is held back)."""
+    market's own rule) and ``tough`` (poor standing: its best package is held back). Set by "anything else?":
+    ``unwanted`` (the pieces you said you don't want, and new picks of their rounds, stay out: trade_alternatives)."""
     tx = _tx()
     partner, kind = talk["partner_id"], talk["kind"]
     user_abbrev, partner_abbrev = _abbrev(active, user_id), _abbrev(active, partner)
     spec = [{"kind": "player", "id": player_id}]
+    rule = talk.get("unwanted") if kind == "buy" else None
     try:
         if kind == "buy":
             report = tx.find_trade_for_assets(active, user_abbrev, spec, user_abbrev, limit=LADDER_SEARCH_LIMIT,
-                                              seed=_seed(offer), buyer_team=partner_abbrev)
+                                              seed=_seed(offer), buyer_team=partner_abbrev, excluded=rule)
         else:
             report = tx.find_trade_for_assets(active, partner_abbrev, spec, user_abbrev, limit=LADDER_SEARCH_LIMIT,
                                               seed=_seed(offer))
@@ -599,6 +613,10 @@ def ladder(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any], 
     for candidate in found:
         package = _package(candidate, partner, user_id)
         key = _package_key(package)
+        if rule:
+            from .trade_alternatives import breaks_rule
+            if breaks_rule(active, _sides(package, partner)[0], rule):
+                continue  # the deal the market search found, with a piece you said you don't want
         if key not in seen:
             seen.add(key)
             packages.append(package)
@@ -610,6 +628,11 @@ def ladder(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any], 
     packages = plain_steps(frontier(packages), kind, user_id)
     if talk.get("tough") and len(packages) > 1:
         packages = packages[:-1]  # poor standing: it keeps its best package back
+    return _spread(packages, steps)
+
+
+def _spread(packages: list[dict[str, Any]], steps: int) -> list[dict[str, Any]]:
+    """At most ``steps`` packages, evenly spread, always keeping the first and the last (its best)."""
     steps = max(1, steps)
     if len(packages) <= steps:
         return packages
@@ -1124,11 +1147,112 @@ def _ask_more(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any
     talk["thread"].append(_line("them", line + (_final_words(offer, talk) if last else ""), today))
 
 
+def can_ask_else(talk: dict[str, Any]) -> bool:
+    """'Anything else?' is open on a two-team offer to buy your player that is on the table from its own ladder (not
+    your own package or its counter to it, and not a premium offer, which is final as made)."""
+    return (talk.get("kind") == "buy" and talk.get("stage") == "offer" and not talk.get("table")
+            and talk.get("origin") != "premium" and bool(talk.get("ladder")))
+
+
+def _anything_else(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any],
+                   payload: dict[str, Any], user_id: str, today: str) -> None:
+    """'Close, but we're not interested in X. Do you have anything else?' (TRADE-ANYTHING-ELSE, trade_alternatives).
+
+    It costs one of the office's asks for more, like asking for more: within its patience it is free, after its final
+    offer it is pressing (standing, and the GM may end the talks). The team searches again with the pieces you don't
+    want (and new picks of their rounds) left out and answers with the package it values about the same as the one on
+    the table (its own price within ALT_BAND), or says it has nothing else and its offer stands. The pieces stay out
+    for the rest of the talk: the steps toward its best that follow are rebuilt without them."""
+    from . import trade_alternatives as alt
+    from . import trade_standing as standing
+    from .trade_counters import _words
+    partner, abbrev = talk["partner_id"], _abbrev(active, talk["partner_id"])
+    package = current_package(talk)
+    if package is None:
+        raise TalkError("There is no offer on the table yet.")
+    theirs, yours = _sides(package, partner)
+    wanted = {str(i) for i in payload.get("unwanted") or []}
+    marked = [a for a in theirs if str(a.get("id")) in wanted]
+    if not marked:
+        raise TalkError("Pick what you don't want from their side.")
+    names = _name_list([_words(active, a) for a in marked], "or")
+    talk["thread"].append(_line("you", f"Close, but we're not interested in {names}. Do you have anything else?", today))
+    pressing = bool(talk["final"]) or int(talk.get("asks_left") or 0) <= 0
+    if pressing:
+        talk["final"] = True
+        talk["presses"] = int(talk.get("presses") or 0) + 1
+        standing.change(save, partner, today, gm=standing.PRESS_GM, league=standing.PRESS_LEAGUE,
+                        why="pressed for something else after a final offer")
+        if _walks_out(active, offer, talk):
+            standing.change(save, partner, today, gm=standing.WALKED_OUT_GM, why="talks ended over pressing")
+            talk["thread"].append(_line("them", f"We've told you that's our best. {abbrev} is moving on.", today))
+            _close(talk, "they_walked")
+            return
+    else:
+        talk["asks_used"] = int(talk.get("asks_used") or 0) + 1
+        talk["asks_left"] = int(talk["asks_left"]) - 1
+    rule = alt.exclusion(active, theirs, wanted, talk.get("unwanted"))
+    options = [c for c in alt.search(active, _abbrev(active, user_id), yours, abbrev, rule, _seed(offer))
+               if _accepted_by_partner(c, partner)]
+    rows = []
+    for candidate in options:
+        found = _package(candidate, partner, user_id)
+        found_theirs, found_yours = _sides(found, partner)
+        rows.append({"price": found["price"], "user_net": found["user_net"], "theirs": found_theirs,
+                     "yours": found_yours, "item": found})
+    width = alt.ALT_BAND * max(1.0, float(package.get("scale") or 1.0))
+    row = alt.nearest(active, rows, theirs=theirs, yours=yours, base_price=float(package.get("price") or 0.0),
+                      base_user=float(package.get("user_net") or 0.0), width=width, rule=rule)
+    newly_final = not pressing and talk["asks_left"] <= 0
+    if row is None:
+        text = "We don't have anything else that works for us at that value."
+        if newly_final:
+            _make_final(active, offer, talk, "patience", today)
+            text += " That offer is our best." + _final_words(offer, talk)
+        else:
+            text += " Our offer stands." + (_final_words(offer, talk, again=True) if pressing else "")
+        talk["thread"].append(_line("them", text, today))
+        return
+    talk["unwanted"] = rule
+    choice = row["item"]
+    # The rest of the way toward its best, from the same search, without the pieces you ruled out: packages the team
+    # likes less and you like more than this one (``ask_more`` moves along them).
+    rest = [r["item"] for r in rows if r["item"] is not choice
+            and float(r["item"]["price"]) < float(choice["price"]) and float(r["item"]["user_net"]) > float(choice["user_net"])
+            and not alt.breaks_rule(active, r["theirs"], rule) and alt._same_side(r["yours"], yours)]
+    rest = frontier(rest)
+    if talk.get("tough") and rest:
+        rest = rest[:-1]  # poor standing: it keeps its best package back
+    steps = plain_steps([choice] + rest, "buy", user_id)
+    talk["ladder"] = [steps[0]] + (_spread(steps[1:], max(0, int(talk["asks_left"]))) if talk["asks_left"] > 0 else [])
+    talk["step"] = 0
+    if newly_final:
+        _make_final(active, offer, talk, "patience", today)
+    talk["thread"].append(_line("them", _else_line(active, talk, choice, names, user_id)
+                                + (_final_words(offer, talk) if newly_final
+                                   else _final_words(offer, talk, again=True) if pressing else ""), today))
+
+
+def _else_line(active: dict[str, Any], talk: dict[str, Any], package: dict[str, Any], names: str, user_id: str) -> str:
+    """'Without Jamal Shead, we could do Gradey Dick and a 2029 first-round pick for Justin Champagnie.'"""
+    from .trade_counters import _words
+    partner = talk["partner_id"]
+    subject = talk.get("chosen") or talk.get("subject_id")
+    _, yours = _sides(package, partner)
+    extras = [_words(active, a) for a in yours if a.get("id") != subject]
+    what = _name_list([_name(active, subject)] + extras, "and")
+    gives = package_words(active, package, partner)
+    if talk.get("final"):
+        return f"Without {names}, our best for {what} is {gives}.".replace("Jr..", "Jr.")
+    return f"Without {names}, we could do {gives} for {what}.".replace("Jr..", "Jr.")
+
+
 def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], move: str, payload: dict[str, Any],
         user_id: str, today: str) -> dict[str, Any]:
     """Apply one of your moves to the talk on ``offer`` (stored on the offer as ``talk``) and return the talk. Moves:
-    ask_about (player_id), best_offer (player_id, optional), ask_more, not_available (player_id, or all; scope
-    'team' or 'league'), not_now, walk_away (from a price: it is too low). Accepting runs in app_actions (it needs the league to run the trade)."""
+    ask_about (player_id), best_offer (player_id, optional), ask_more, anything_else (unwanted: ids of pieces it sends
+    that you don't want), not_available (player_id, or all; scope 'team' or 'league'), not_now, walk_away (from a
+    price: it is too low). Accepting runs in app_actions (it needs the league to run the trade)."""
     from . import trade_standing as standing
     talk = offer.get("talk") or new_talk(active, save, offer, user_id, today)
     if talk is None:
@@ -1157,6 +1281,10 @@ def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], mov
         if talk.get("table"):
             raise TalkError("Change your offer instead.")
         _ask_more(active, save, offer, talk, user_id, today)
+    elif move == "anything_else":
+        if not can_ask_else(talk):
+            raise TalkError("There is no offer of theirs on the table to ask about.")
+        _anything_else(active, save, offer, talk, payload, user_id, today)
     elif move == "make_offer":
         if talk["stage"] not in {"build", "offer"} or not can_counter(talk):
             raise TalkError("You can't make your own offer in these talks.")
@@ -1248,6 +1376,8 @@ def moves(talk: dict[str, Any]) -> list[str]:
         return ["make_offer", "walk_away"] if talk.get("priced") else ["make_offer", "ask_about", "walk_away"]
     if stage == "offer":
         out = ["accept"] + ([] if talk.get("table") else ["ask_more"])
+        if can_ask_else(talk):
+            out.append("anything_else")  # TRADE-ANYTHING-ELSE: "Close, but do you have anything else?"
         # "Not available" ends the talks and makes the team stop asking about the player; a three-team or salary deal
         # has nothing to remember, so walking away is its one way out.
         out += ["walk_away"] if talk.get("origin") == "call" or talk.get("kind") == "multi" else ["not_available", "walk_away"]
