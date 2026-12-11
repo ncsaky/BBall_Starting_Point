@@ -125,7 +125,9 @@ function draftPickStage(draft, freshPick) {
   if (!pick) return playing ? `<div class="draft-pick-reveal is-playing" role="status" aria-live="polite"><span class="draft-pick-reveal-number">Draft selections underway</span><div class="draft-pick-reveal-text"><strong>Revealing picks in order</strong></div>${skip}</div>` : "";
   const fresh = Number(freshPick) > 0 && Number(pick.pick) === Number(freshPick);
   const age = Number(pick.prospect.age);
-  const detail = [pick.prospect.position, Number.isFinite(age) && age > 0 ? `age ${Math.round(age)}` : ""].filter(Boolean).join(" · ");
+  // His playstyle label (prospect-comps.js), from the board's row for him.
+  const style = globalThis.ProspectComps?.pickLabel?.(pick.prospect, draftBoardRows(draft.draft_board || {})) || "";
+  const detail = [pick.prospect.position, Number.isFinite(age) && age > 0 ? `age ${Math.round(age)}` : "", style].filter(Boolean).join(" · ");
   return `<div class="draft-pick-reveal${fresh ? " is-fresh" : ""}${playing ? " is-playing" : " is-last-pick"}"${playing ? ' role="status" aria-live="polite"' : ""} data-draft-reveal-pick="${escapeAttr(pick.pick)}">
     ${draftTeamLogo(pick.team)}
     <span class="draft-pick-reveal-number">${playing ? "Pick" : "Last pick"} #${escapeHtml(pick.pick)}</span>
@@ -265,7 +267,7 @@ function finishLotteryReveal() {
 // peak, ceiling and floor, the league-board range bar, your scouts' rank and how much they have seen, plus the pick
 // that took him. Columns: [key, label, width, sort key].
 const DRAFT_BOARD_HEADINGS = [
-  ["name", "Prospect", 196, "name"], ["from", "From", 128, "from"], ["now", "Today", 58, "now"],
+  ["name", "Prospect", 196, "name"], ["from", "From", 128, "from"], ["style", "Style", 150, "style"], ["now", "Today", 58, "now"],
   ["potential", "Expected peak", 94, "potential"], ["floor", "Floor", 52, "floor"], ["ceiling", "Ceiling", 60, "ceiling"],
   ["range", "League boards", 210, "consensus"], ["yours", "Your scouts", 90, "rank"], ["scouted", "Scouted", 100, "scouted"],
   ["status", "Status", 82, "status"],
@@ -274,6 +276,7 @@ const DRAFT_BOARD_TIPS = {
   consensus: "League consensus: the median of all 30 teams' scouting. Bar: whiskers every team, box the middle half, tick the league, dot your scouts.",
   name: "Click a name for the full scouting report.",
   status: "Available, your selection, or the pick that took him.",
+  style: "His likely playstyle at his peak, from your scouts' read and the game's development forecast. Hover for his game today",
   rank: "Your scouts' board: talent only, no team fit. The arrow is how far above or below the league they have him.",
   now: "Your scouts' estimate of his overall today",
   potential: "The overall your scouts expect him to reach. His true potential stays hidden",
@@ -310,6 +313,7 @@ function draftProspectBoard(rows, selectable = false, selectedId = "", freshPick
     const cells = {
       name: `<span class="season-prospect-name">${seasonProspectFace(row)}<span class="season-prospect-id"><button type="button" class="draft-prospect-name" data-draft-prospect-card="${escapeAttr(row.id)}" title="${escapeAttr(`Open scouting report for ${row.name || "this prospect"}`)}">${escapeHtml(row.name || "Unknown")}</button><small>${escapeHtml([row.position, row.age === "" || row.age == null ? "" : row.age].filter(Boolean).join(" · "))}</small></span>${prospectInjuryMarkup(row.injuryReport, {compact: true})}</span>`,
       from: `<span class="ss-school">${prospectOriginMarkup(row.sourceTeam)}<span>${escapeHtml(row.sourceTeam || "—")}</span></span>`,
+      style: globalThis.ProspectComps?.styleCell?.(row) || "—",
       now: seasonProspectOutlook(row.scout?.now), potential: seasonProspectOutlook(row.scout?.potential),
       ceiling: seasonProspectOutlook(row.scout?.ceiling), floor: seasonProspectOutlook(row.scout?.floor),
       range: seasonProspectRankRange(row, maxRank, "rank"),

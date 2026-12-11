@@ -782,6 +782,7 @@ function approvedPlayerCardBody(detail, options = {}) {
     </section>` : `<section class="player-card-page player-card-page--overview" data-player-page="${pageOffset}" data-page-title="${detail.is_prospect ? "College Season & Games" : "Season, Games & Contract"}" aria-label="Season statistics, recent games, game score and contract">
       ${detail.scouting_profile && !detail.college_profile ? scoutingProfileStrip(detail.scouting_profile) : playerSeasonStrip(season, detail.career_seasons || [], detail.college_profile)}
       ${detail.college_profile ? collegeProfileStrip(detail.college_profile, detail.scouting_profile) : ""}
+      ${globalThis.ProspectComps?.playsLike?.(detail) || ""}
       ${/* Round 10: the heat maps are this page's main display (recent games, the game-score chart and the payroll
           share left the page; the contract is in the header). */ ""}
       ${prospectCourt ? "" : court}

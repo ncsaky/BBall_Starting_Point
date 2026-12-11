@@ -58,7 +58,7 @@
 
   // The first line of the banner's name block: the label with the trophy case beside it.
   function headline(detail) {
-    const parts = archetype(detail) + trophies(detail);
+    const parts = archetype(detail) + (globalThis.ProspectComps?.peak?.(detail) || "") + trophies(detail);
     return parts ? `<p class="pb-headline">${parts}</p>` : "";
   }
 

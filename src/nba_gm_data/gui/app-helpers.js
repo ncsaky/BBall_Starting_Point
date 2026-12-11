@@ -31,6 +31,7 @@ function draftBoardRows(board) {
       floor: scout.floor ?? prospect.floor,
       ceiling: scout.ceiling ?? prospect.ceiling,
       scoutedPct: scout.scouted_pct ?? prospect.scouted_pct,
+      style: entry.style || prospect.style || null,   // playstyle labels now and at his peak (prospect-comps.js)
       volatility: prospect.volatility,
       developmentCurve: prospect.development_curve,
       rookieContractValue: prospect.rookie_contract_value,
@@ -66,6 +67,9 @@ function sortDraftBoardRows(rows, sort) {
       comparison = (Number.isFinite(leftValue) ? leftValue : -Infinity) - (Number.isFinite(rightValue) ? rightValue : -Infinity);
     } else if (key === "height") {
       comparison = heightToInches(left.height) - heightToInches(right.height);
+    } else if (key === "style") {
+      const style = (row) => globalThis.ProspectComps?.label?.(row) || "";
+      comparison = style(left).localeCompare(style(right), undefined, { sensitivity: "base" });
     } else if (key === "injury") {
       const risk = (row) => (row.injuryReport?.available ? Number(row.injuryReport.risk_penalty) || 0 : -1);
       comparison = risk(left) - risk(right);
