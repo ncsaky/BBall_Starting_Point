@@ -49,6 +49,36 @@ class MeasureTests(unittest.TestCase):
                               {"id": "edge", "age": 32}, {"id": "veteran", "age": 36}, {"id": "unknown"}]}
         self.assertEqual(pc.prime_pool(league), {"prime", "edge"})
 
+    def test_a_class_never_names_one_veteran_more_than_the_cap(self):
+        # Five centers all closest to "rim", then "rim2", then the rest: without a cap every one gets the same three.
+        table = {"rim": made_up(size=90), "rim2": made_up(size=88), "rim3": made_up(size=85), "rim4": made_up(size=80),
+                 "wing": made_up(size=50), "guard": made_up(size=10)}
+        class_profiles = {f"p{i}": made_up(size=92 - i) for i in range(5)}
+        out = pc.class_plays_like(table, class_profiles, cap=3)
+        names = [pid for rows in out.values() for pid, _ in rows]
+        self.assertTrue(all(len(rows) == 3 for rows in out.values()))
+        self.assertLessEqual(max(names.count(pid) for pid in set(names)), 3)
+        # nobody names the same veteran twice, and each list stays nearest first
+        for rows in out.values():
+            self.assertEqual(len({pid for pid, _ in rows}), 3)
+            self.assertEqual([gap for _, gap in rows], sorted(gap for _, gap in rows))
+
+    def test_the_closest_pair_keeps_its_slot_and_a_small_class_is_unchanged(self):
+        table = {"a": made_up(size=90), "b": made_up(size=70), "c": made_up(size=50), "d": made_up(size=30)}
+        near, far = made_up(size=90), made_up(size=84)
+        out = pc.class_plays_like(table, {"near": near, "far": far}, count=1, cap=1)
+        self.assertEqual(out["near"][0][0], "a")      # the exact match keeps the veteran
+        self.assertEqual(out["far"][0][0], "b")       # the other takes the next-closest
+        # With room under the cap, a lone prospect gets what plays_like gives.
+        self.assertEqual(pc.class_plays_like(table, {"far": far})["far"], pc.plays_like(table, far))
+
+    def test_class_answer_is_repeatable_and_respects_the_pool(self):
+        table = {"a": made_up(), "b": made_up(skill=55), "c": made_up(skill=60), "young": made_up()}
+        class_profiles = {"x": made_up(), "y": made_up()}
+        first = pc.class_plays_like(table, class_profiles, pool={"a", "b", "c"})
+        self.assertEqual(first, pc.class_plays_like(table, dict(reversed(list(class_profiles.items()))), pool={"a", "b", "c"}))
+        self.assertNotIn("young", [pid for rows in first.values() for pid, _ in rows])
+
     def test_no_scouting_read_no_label(self):
         self.assertIsNone(pc.prospect_style({}, {"id": "x"}, {}))
 
@@ -97,6 +127,16 @@ class ClassTests(unittest.TestCase):
                 with self.subTest(prospect=prospect["name"], comp=self.players[pid]["name"]):
                     self.assertIn(str(self.players[pid].get("position") or "").split("-")[0].split("/")[0], wanted)
         self.assertGreater(checked, 0)
+
+    def test_the_real_class_is_spread_out_and_still_his_size(self):
+        profiles = {p["id"]: style["peak_profile"] for (p, _), style in zip(self.prospects, self.styles)}
+        out = pc.class_plays_like(self.table, profiles, pool=self.pool, cap=1)
+        names = [pid for rows in out.values() for pid, _ in rows]
+        self.assertEqual(len(names), len(set(names)))
+        for (prospect, _), style in zip(self.prospects, self.styles):
+            alone = pc.plays_like(self.table, style["peak_profile"], pool=self.pool)
+            # a veteran taken by someone closer costs at most a few points of likeness
+            self.assertLess(out[prospect["id"]][-1][1], alone[-1][1] + 12, prospect["name"])
 
     def test_same_read_same_answer(self):
         pc._CACHE.clear()

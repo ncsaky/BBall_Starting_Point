@@ -2510,7 +2510,8 @@ def prospect_card_payload(canonical: dict[str, Any], save_path: Path, prospect_i
     visible = prospect_card_ratings(prospect, scout, report)
     profile = prospect_inputs_profile(active, prospect, report, prospect_visible_traits(scout.get('scouted_pct')), save)
     boards = prospect_two_boards(active, team, prospect, year or current_draft_year(save))
-    style = prospect_style_payload(context, active, prospect, report, scout.get('scouted_pct'), comps=True)
+    style = prospect_style_payload(context, active, prospect, report, scout.get('scouted_pct'), comps=True,
+                                   team_id=team['id'], year=year or current_draft_year(save))
     from .real_prospects import college_card, real_entry_for, scouting_card
     from .faces import prospect_headshot_url
     real = real_entry_for({**prospect, 'draft_year': prospect.get('draft_year') or year or current_draft_year(save)}) or {}
@@ -2912,7 +2913,8 @@ def similar_player_rows(active: dict[str, Any], matches: list[tuple[str, float]]
 
 
 def prospect_style_payload(context: dict[str, Any], active: dict[str, Any], prospect: dict[str, Any],
-                           report: dict[str, Any], coverage: Any, *, comps: bool = False) -> dict[str, Any]:
+                           report: dict[str, Any], coverage: Any, *, comps: bool = False, team_id: str = "",
+                           year: str = "") -> dict[str, Any]:
     """A prospect's playstyle label now and at his peak, and (comps=True) the three prime-age players his peak
     profile is closest to (prospect_comps). Empty until his scouts have seen enough of him to show any rating."""
     from .prospect_comps import plays_like, prime_pool, prospect_style
@@ -2928,9 +2930,40 @@ def prospect_style_payload(context: dict[str, Any], active: dict[str, Any], pros
         pool = context.get("prime_pool")
         if pool is None:
             pool = context["prime_pool"] = prime_pool(active)
-        out["plays_like"] = similar_player_rows(active, plays_like(similarity_table(context, active),
-                                                                   style["peak_profile"], pool=pool))
+        table = similarity_table(context, active)
+        matches = None
+        if team_id:
+            matches = class_comps(context, active, team_id, str(prospect.get("draft_year") or year or ""),
+                                  table, pool).get(str(prospect.get("id")))
+        out["plays_like"] = similar_player_rows(active, matches or plays_like(table, style["peak_profile"], pool=pool))
     return out
+
+
+def class_comps(context: dict[str, Any], active: dict[str, Any], team_id: str, year: str, table: dict[str, Any],
+                pool: set[str]) -> dict[str, list[tuple[str, float]]]:
+    """Every scouted prospect of the year's class with his "Plays like" list, handed out across the class so no veteran
+    is named for more than a few (prospect_comps.class_plays_like). Built once per save revision and class."""
+    from .draft import draft_board_report
+    from .play import prospect_scout_display, scouting_report_for
+    from .prospect_comps import class_plays_like, prospect_style
+    cache = context.setdefault("class_comps", {})
+    key = (team_id, year)
+    if key not in cache:
+        save = context["save"]
+        team = next((item for item in active.get("teams", []) if str(item.get("id")) == str(team_id)), None)
+        profiles = {}
+        board = draft_board_report(active, team["abbrev"], year or current_draft_year(save), limit=None) if team else {}
+        for entry in board.get("entries") or []:
+            prospect = entry.get("prospect") or entry
+            scout = prospect_scout_display(active, prospect, team_id, save)
+            if not prospect_visible_traits(scout.get("scouted_pct")):
+                continue
+            report = scouting_report_for(active, prospect["id"], team_id, prospect=prospect)
+            style = prospect_style(active, prospect, report, save)
+            if style:
+                profiles[str(prospect["id"])] = style["peak_profile"]
+        cache[key] = class_plays_like(table, profiles, pool=pool)
+    return cache[key]
 
 
 def player_finder_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
