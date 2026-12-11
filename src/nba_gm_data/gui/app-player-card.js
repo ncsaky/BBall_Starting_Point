@@ -824,14 +824,50 @@ function wirePlayerCardPages(card, entry, initialPage = null) {
   const pages = [...root.querySelectorAll('[data-player-page]')];
   if (!pages.length) return;
   if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(root);
-  const showPage = index => {
-    entry.page = ((index % pages.length) + pages.length) % pages.length;
-    pages.forEach((page, pageIndex) => { page.hidden = pageIndex !== entry.page; });
+  // On a page (UI notes Dec 10 night) the card has no tabs: its pages sit side by side in one strip that scrolls
+  // sideways like Home, under the header they share. The small floating card keeps one page at a time.
+  const stripMode = Boolean(globalThis.CardPages?.enabled?.());
+  let pageStrip = null;
+  if (stripMode) {
+    pageStrip = root.querySelector(':scope > .player-page-strip');
+    if (!pageStrip) {
+      pageStrip = document.createElement('div');
+      pageStrip.className = 'player-page-strip';
+      pages[0].before(pageStrip);
+      pages.forEach(page => pageStrip.append(page));
+    }
+    root.classList.add('is-page-strip');
+  }
+  const markCurrent = () => {
+    pages.forEach((page, pageIndex) => page.classList?.toggle('is-current', pageIndex === entry.page));
     root.dataset.page = String(entry.page);
-    root.querySelector('[data-player-page-title]').textContent = pages[entry.page].dataset.pageTitle;
-    root.querySelector('[data-player-page-count]').textContent = `${entry.page + 1}/${pages.length}`;
+    const title = root.querySelector('[data-player-page-title]'), count = root.querySelector('[data-player-page-count]');
+    if (title) title.textContent = pages[entry.page].dataset.pageTitle;
+    if (count) count.textContent = `${entry.page + 1}/${pages.length}`;
     globalThis.ContractTalks?.shown?.(pages[entry.page]);   // contract talks: read again, quietly, only if the save changed
   };
+  const showPage = (index, {smooth = false} = {}) => {
+    entry.page = ((index % pages.length) + pages.length) % pages.length;
+    if (pageStrip) {
+      pages.forEach(page => { page.hidden = false; });
+      pageStrip.scrollTo?.({left: pages[entry.page].offsetLeft, behavior: smooth ? 'smooth' : 'auto'});
+    } else {
+      pages.forEach((page, pageIndex) => { page.hidden = pageIndex !== entry.page; });
+    }
+    markCurrent();
+  };
+  if (pageStrip && !pageStrip._pageWatch) {
+    pageStrip._pageWatch = true;
+    // The page in view is the one nearest the strip's left edge.
+    const nearest = () => pages.reduce((best, page, pageIndex) => Math.abs(page.offsetLeft - pageStrip.scrollLeft) < Math.abs(pages[best].offsetLeft - pageStrip.scrollLeft) ? pageIndex : best, 0);
+    pageStrip.addEventListener('scroll', () => {
+      const next = nearest();
+      if (next !== entry.page) { entry.page = next; markCurrent(); }
+    }, {passive: true});
+    // The strip is sized after it opens and whenever the window changes: keep the current page square in view.
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (pageStrip.clientWidth) pageStrip.scrollLeft = pages[entry.page]?.offsetLeft || 0; }).observe(pageStrip);
+    globalThis.CardPages?.wireStrip?.(pageStrip);
+  }
   card._showPlayerCardPage = showPage;
   globalThis.ContractTalks?.attach?.(root);
   globalThis.OptionPage?.attach?.(root);
@@ -1183,7 +1219,7 @@ async function submitFreeAgentOffer(playerId = state.selectedFreeAgent) {
   else if (decision.accepted) showToast(`${player.name} agreed, but the contract was not recorded: ${result.apply_result?.notes || result.apply_result?.status || "unknown reason"}.`, true);
   else showToast(`${player.name} turned it down${decision.decision === "retirement_risk" ? ": he plans to retire before it ends" : decision.ask_threshold_millions ? `: he needs ${money(decision.ask_threshold_millions)}` : ""}.`, true);
   const nextRoom = await action("free_agency_room", { ...savePayload(), team: userTeam(), seed: 7 });
-  await refreshDashboardAfterPhaseMutation("freeagency", nextRoom);
+  await refreshFreeAgencyAfterOffer(nextRoom);
 }
 
 async function advanceReSigning(mode) {
@@ -1196,7 +1232,7 @@ async function advanceReSigning(mode) {
 
 async function advanceFreeAgency(mode) {
   const watch = typeof freeAgencyWatchList === "function" ? freeAgencyWatchList() : null;
-  const result = await action("advance_free_agency", { ...savePayload(), team: userTeam(), mode, seed: 7 });
+  let result = await action("advance_free_agency", { ...savePayload(), team: userTeam(), mode, seed: 7 });
   if (result.status === "decision_needed") {
     // FA-REAL slice 3: a rival's offer sheet for one of your players: Match or Pass before the day ends.
     showToast(result.reason || "Match or pass on the offer sheet first.", true);
@@ -1205,11 +1241,23 @@ async function advanceFreeAgency(mode) {
     return;
   }
   const done = result.room?.state?.status === "completed";
-  showToast(done ? "The market days are over: signing day recap." : `Market day ${result.room?.state?.day || ""}: ${Number(result.result?.accepted_count || 0)} signing(s).`);
+  const lastDay = result.room;
+  // UI notes Dec 10 night: no stop on a signing-day recap. When the market days are over the game goes straight on to
+  // late summer (the same step "Go to late summer" takes from a save that stopped there before).
+  if (done && result.result?.status !== "late_summer") {
+    const finish = await action("advance_free_agency", { ...savePayload(), team: userTeam(), mode: "end", seed: 7 });
+    if (finish.status === "decision_needed") {
+      showToast(finish.reason || "Match or pass on the offer sheet first.", true);
+      await refreshDashboardAfterPhaseMutation("freeagency", finish.room);
+      window.CardBoard?.open("phase-free_agency-checklist");
+      return;
+    }
+    result = finish;
+  }
+  showToast(done ? "Free agency is over: on to late summer." : `Market day ${result.room?.state?.day || ""}: ${Number(result.result?.accepted_count || 0)} signing(s).`);
   await refreshDashboardAfterPhaseMutation("freeagency", result.room);
-  if (done) window.CardBoard?.open("phase-free_agency-checklist");
   // A free agent you were in on signed today (with you or elsewhere): say so in a pop-up, not only on the wire.
-  if (watch && typeof showFreeAgencySignedModal === "function") showFreeAgencySignedModal(watch, result.room);
+  if (watch && typeof showFreeAgencySignedModal === "function") showFreeAgencySignedModal(watch, lastDay);
 }
 
 async function freeAgencyAdvanceStage() {

@@ -730,7 +730,13 @@ function dashboardProspectYear() {
   const save = state.home?.save || {};
   const season = String(save.active_season || save.season || "");
   const match = season.match(/^(\d{4})-(\d{2,4})$/);
-  if (match) return String(Number(match[1]) + 1);
+  if (match) {
+    // The class ahead of the draft: once this season's draft is over (re-signing and free agency come after it, and
+    // so does any date from July on), the board turns to the next year's class (user, 2026-12-10).
+    const draftYear = Number(match[1]) + 1;
+    const afterDraft = ["re_signing", "free_agency"].includes(String(save.phase || "")) || String(save.current_date || "") >= `${draftYear}-07-01`;
+    return String(draftYear + (afterDraft ? 1 : 0));
+  }
   const year = Number(String(save.current_date || "").slice(0, 4));
   const month = Number(String(save.current_date || "").slice(5, 7));
   return String((Number.isFinite(year) ? year : 2026) + (month >= 7 ? 1 : 0));

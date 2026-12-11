@@ -725,3 +725,15 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-sched-line { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--gm-space-2); }
 html body.unified-terminal-ui .ct-float-tip { position: fixed; z-index: 9000; display: grid; gap: var(--gm-space-2); width: 340px; max-width: calc(100vw - 24px); box-sizing: border-box; padding: var(--gm-space-2) var(--gm-space-3); border-radius: 10px; background: rgb(16, 26, 36); border: 1px solid var(--gm-line-strong); box-shadow: 0 6px 18px rgba(0, 0, 0, .45); color: #eef3f7; text-align: left; pointer-events: none; font: var(--gm-weight-regular) var(--gm-size-row)/1.4 var(--gm-font); }
 html body.unified-terminal-ui .ct-float-tip b { color: #fff; font-weight: var(--gm-weight-bold) !important; }
+
+/* ---- UI notes Dec 10 (late): the talks after a calendar jump ------------------------------------------------------
+   The messages scroll on their own, opening on the newest, under a fade while some sit above them; the answer date
+   stays pinned under them (the first message was cut in half with nothing to say there was more). A thread that fits
+   keeps the date right under its last message. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-thread:has(> .ct-thread-body) { overflow: hidden; padding-right: 0; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-thread > .ct-thread-body { flex: 0 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-right: var(--gm-space-1); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-thread > .ct-thread-body.is-cut { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 32px); mask-image: linear-gradient(to bottom, transparent 0, #000 32px); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-thread > .ct-wait { flex: none; }
+/* Note 11 ("too vertically scrunched"): the payroll chart under the offer is 300px tall, room for the season labels
+   over the bars and the totals under them; the column scrolls under "Your move" rather than squeezing it. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-move:not(.is-formless) .ct-live .ct-payroll { height: 300px; }

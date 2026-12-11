@@ -69,7 +69,8 @@ async function ensureViewData(force = false) {
     if (phase !== 'playoffs' && state.home?.save?.playoff_status === 'completed') {
       state.data.playoffs = await action('playoff_room',savePayload());
     }
-    if (phase === "free_agency") {
+    // The Free agents page (the sidebar tool) reads the room again after a sim, like the market does in free agency.
+    if (phase === "free_agency" || globalThis.CardPages?.current?.() === "free-agents") {
       state.data.freeagency = await action("free_agency_room", { ...savePayload(), team: userTeam(), seed: 7 });
     }
     if (phase === "staff_retention") {

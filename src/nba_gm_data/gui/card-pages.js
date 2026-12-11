@@ -77,6 +77,8 @@
 
   // app.js keeps its state in a top-level binding (not a window property).
   const appState = () => (typeof state !== "undefined" ? state : null);
+  // Re-signing and free agency, when the market has its own Home tab.
+  const freeAgencyOn = () => typeof dashboardPhaseKind === "function" && dashboardPhaseKind() === "free_agency";
 
   // Home is the only place (user, 2026-12-08: the Team and League pages are gone; "the user will just be on home all
   // the time"). A page here is a tab of Home: Today all year, and a room of its own while a phase has one. The "now"
@@ -99,9 +101,14 @@
         colOf({basis: 200}, card("phase-fantasy_draft-ticker", {fill: true, title: "Picks"}))))})},
     {id: "free-agency-checklist", group: "home", phaseHome: true, label: "Checklist", layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("phase-free_agency-checklist", {bare: true, fill: true})))})},
-    {id: "free-agency", group: "home", phaseHome: true, label: "Free Agency", when: () => typeof signingsOpen !== "function" || signingsOpen(), layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
+    {id: "free-agency", group: "home", phaseHome: true, label: "Free Agency", when: () => freeAgencyOn() && (typeof signingsOpen !== "function" || signingsOpen()), layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
       // No section headings (UI notes Dec 10, evening: the tab, the to-do and the year strip already say "Free
       // agency"): the market starts with its cap table, the side column with the payroll chart over the wire.
+      colOf({fill: true}, card("phase-free_agency-market", {fill: true, bare: true})),
+      colOf({basis: 360}, card("phase-free_agency-wire", {fill: true, bare: true})))})},
+    // The same market and wire the rest of the year, opened by the sidebar's Free agents tool (UI notes Dec 10 night:
+    // "current free agents should be a tool to access to sign"). Not a tab: the tool is the way in.
+    {id: "free-agents", group: "home", hiddenTab: true, label: "Free Agents", when: () => !freeAgencyOn() && Boolean(appState()?.data?.freeagency) && (typeof signingsOpen !== "function" || signingsOpen()), layout: () => ({full: {fits: [1220, 660], roomy: [1500, 900]}, ...row(
       colOf({fill: true}, card("phase-free_agency-market", {fill: true, bare: true})),
       colOf({basis: 360}, card("phase-free_agency-wire", {fill: true, bare: true})))})},
     // Set The Roster is gone (user, 2026-12-08, night: "done on the home page somehow, not have its own page"): the rookie
@@ -276,6 +283,7 @@
       ['data-pages-tool="wants"', `<path d="M8 2.2 9.7 6l4.1.4-3.1 2.7.9 4-3.6-2.1-3.6 2.1.9-4L2.2 6.4 6.3 6Z"/>`, "Trade wants"],
       ['data-pages-tool="rest"', `<path d="M12.6 9.6A5.2 5.2 0 0 1 6.4 3.4a5.2 5.2 0 1 0 6.2 6.2Z"/>`, "Coach rest"],
       ['data-pages-tool="hurt"', `<path d="M8 1.8 14 13.4H2Z"/><path d="M8 6.4v3.2M8 11.4v.1"/>`, "Stop when hurt"],
+      ['data-pages-tool="freeagents"', `<circle cx="6.2" cy="5.4" r="2.4"/><path d="M1.8 13.6c.4-2.6 2.2-4.2 4.4-4.2s4 1.6 4.4 4.2M11.6 5.2v4.4M9.4 7.4h4.4"/>`, "Free agents"],
     ];
     // Coach rest and Stop when hurt show their choice at the right edge; a click opens the choice (openGameTool).
     const toolState = (id) => {
@@ -298,6 +306,11 @@
         button.title = open ? "" : "Trading is closed";
       });
       tools.querySelectorAll("[data-tool-state]").forEach((el) => { el.textContent = toolState(el.dataset.toolState); });
+      tools.querySelectorAll('[data-pages-tool="freeagents"]').forEach((button) => {
+        const open = typeof signingsOpen !== "function" || signingsOpen();
+        button.disabled = !open;
+        button.title = open ? "" : "Signings are closed";
+      });
     };
     document.addEventListener("game-tool-changed", syncTools);
     const runTool = (id) => {
@@ -305,6 +318,7 @@
       try {
         if (id === "block" || id === "wants") globalThis.HomeDesk?.openTool?.(id);
         else if ((id === "rest" || id === "hurt") && typeof openGameTool === "function") openGameTool(id);
+        else if (id === "freeagents" && typeof openFreeAgentsTool === "function") Promise.resolve(openFreeAgentsTool()).catch(fail);
       } catch (error) { fail(error); }
     };
     // The manual (manual.js): contract terms, league rules and the game's own ideas, open at any time, above Settings.
@@ -655,46 +669,7 @@
         if (!holder.pagesStripWatch) {
           holder.pagesStripWatch = true;
           holder.addEventListener("scroll", () => { if (!holder.pagesLaying) stripLeft.set(stripId, holder.scrollLeft); }, {passive: true});
-          // A mouse wheel or a sideways swipe moves the strip, wherever the pointer is (UI notes Dec 7, 8th batch: a
-          // list under the pointer used to catch the wheel and stop the strip). A list that scrolls up and down takes
-          // the wheel only once it is clicked, and lets go when the pointer leaves it. A box with nothing to scroll never
-          // takes it: its sideways swipe used to be swallowed there, stranding you on the page (user, 2026-12-07).
-          const overflows = (node) => node.scrollHeight > node.clientHeight + 1;
-          const listUnder = (target) => {
-            for (let node = target; node && node !== holder; node = node.parentElement) {
-              if (node.classList.contains("depth-body")) continue;   // home-depth.js has its own click-to-scroll
-              if (node.classList.contains("front-storylist")) return node;   // always click-to-scroll, long or short
-              if (overflows(node) && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
-            }
-            return null;
-          };
-          const widerThanItsBox = (target) => {
-            for (let node = target; node && node !== holder; node = node.parentElement) {
-              if (node.scrollWidth > node.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowX)) return true;
-            }
-            return false;
-          };
-          holder.addEventListener("wheel", (event) => {
-            const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-            // A clicked list keeps the wheel wherever the mouse goes, until Escape or a click elsewhere
-            // (user, 2026-12-08): the strip holds still and an up-and-down wheel scrolls that list.
-            const held = holder.querySelector(".is-scroll-on");
-            if (held && overflows(held)) {
-              if (sideways ? widerThanItsBox(event.target) : held.contains(event.target)) return;
-              if (!sideways) held.scrollTop += event.deltaY;
-              event.preventDefault();
-              return;
-            }
-            if (sideways && widerThanItsBox(event.target)) return;
-            holder.scrollLeft += sideways ? event.deltaX : event.deltaY;
-            event.preventDefault();
-          }, {passive: false});
-          holder.addEventListener("pointerdown", (event) => {
-            const list = listUnder(event.target);
-            holder.querySelectorAll(".is-scroll-on").forEach((node) => { if (node !== list) node.classList.remove("is-scroll-on"); });
-            if (!list || list.classList.contains("is-scroll-on")) return;
-            list.classList.add("is-scroll-on");
-          });
+          wireStrip(holder);
         }
       }
       requestAnimationFrame(() => { holder.pagesLaying = false; });
@@ -806,7 +781,8 @@
     // A player's page is headed like every other page: his name is the title, and his card's own pages (Season,
     // Ratings, Health) are the tabs. Before this the header kept the tabs of the page you came from.
     function renderDetailHead(frame) {
-      const pages = [...(frame?.querySelectorAll("[data-player-pages] [data-player-page]") || [])];
+      // A card whose pages sit in one sideways strip has no tabs (UI notes Dec 10 night): you scroll to a page.
+      const pages = frame?.querySelector("[data-player-pages].is-page-strip") ? [] : [...(frame?.querySelectorAll("[data-player-pages] [data-player-page]") || [])];
       titleEl.textContent = (frame?.querySelector(".approved-profile-name h3") || frame?.querySelector(".approved-profile-name"))?.textContent.trim() || "";
       tabsEl.hidden = pages.length < 2;
       tabsEl.setAttribute("aria-label", "Player pages");
@@ -1286,14 +1262,62 @@
 
   const goFirstJob = () => Boolean(attached?.goFirstJob());
 
+  // A sideways strip (Home, and a player's pages): a mouse wheel or a sideways swipe moves it, and a list in it that
+  // scrolls up and down takes the wheel only once clicked.
+  function wireStrip(holder) {
+    if (holder.pagesStripWired) return;
+    holder.pagesStripWired = true;
+    // A mouse wheel or a sideways swipe moves the strip, wherever the pointer is (UI notes Dec 7, 8th batch: a
+    // list under the pointer used to catch the wheel and stop the strip). A list that scrolls up and down takes
+    // the wheel only once it is clicked, and lets go when the pointer leaves it. A box with nothing to scroll never
+    // takes it: its sideways swipe used to be swallowed there, stranding you on the page (user, 2026-12-07).
+    const overflows = (node) => node.scrollHeight > node.clientHeight + 1;
+    const listUnder = (target) => {
+      for (let node = target; node && node !== holder; node = node.parentElement) {
+        if (node.classList.contains("depth-body")) continue;   // home-depth.js has its own click-to-scroll
+        if (node.classList.contains("front-storylist")) return node;   // always click-to-scroll, long or short
+        if (overflows(node) && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
+      }
+      return null;
+    };
+    const widerThanItsBox = (target) => {
+      for (let node = target; node && node !== holder; node = node.parentElement) {
+        if (node.scrollWidth > node.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowX)) return true;
+      }
+      return false;
+    };
+    holder.addEventListener("wheel", (event) => {
+      const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      // A clicked list keeps the wheel wherever the mouse goes, until Escape or a click elsewhere
+      // (user, 2026-12-08): the strip holds still and an up-and-down wheel scrolls that list.
+      const held = holder.querySelector(".is-scroll-on");
+      if (held && overflows(held)) {
+        if (sideways ? widerThanItsBox(event.target) : held.contains(event.target)) return;
+        if (!sideways) held.scrollTop += event.deltaY;
+        event.preventDefault();
+        return;
+      }
+      if (sideways && widerThanItsBox(event.target)) return;
+      holder.scrollLeft += sideways ? event.deltaX : event.deltaY;
+      event.preventDefault();
+    }, {passive: false});
+    holder.addEventListener("pointerdown", (event) => {
+      const list = listUnder(event.target);
+      holder.querySelectorAll(".is-scroll-on").forEach((node) => { if (node !== list) node.classList.remove("is-scroll-on"); });
+      if (!list || list.classList.contains("is-scroll-on")) return;
+      list.classList.add("is-scroll-on");
+    });
+  }
+
   // "Click to scroll" (user, 2026-12-07): wherever the wheel moves the strip until you click (the lists above, and Home's
   // depth chart), hovering washes the area white and says so, and that first click only takes the wheel: it opens
   // nothing. Sliders, boxes and menus work at once.
   function clickToScroll() {
     if (typeof document === "undefined" || !document.addEventListener) return;
-    const DIRECT = "input, select, label, .season-minute-rest, .depth-release";
+    // A contract button opens its menu at once too (UI notes Dec 10 night).
+    const DIRECT = "input, select, label, .season-minute-rest, .depth-release, .depth-deal";
     const waiting = (target) => {
-      const holder = target.closest?.(".pages-full-holder.is-strip");
+      const holder = target.closest?.(".pages-full-holder.is-strip, .player-page-strip");
       if (!holder || target.closest(DIRECT)) return null;
       const chart = target.closest(".season-depth-panel .depth-body");
       // The team chart and Home's storylines ask for the click whether or not they are long enough to scroll today.
@@ -1334,11 +1358,11 @@
       event.stopImmediatePropagation();
     }, true);
     window.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") document.querySelectorAll(".pages-full-holder.is-strip .is-scroll-on").forEach((node) => node.classList.remove("is-scroll-on"));
+      if (event.key === "Escape") document.querySelectorAll(":is(.pages-full-holder.is-strip, .player-page-strip) .is-scroll-on").forEach((node) => node.classList.remove("is-scroll-on"));
     });
   }
   clickToScroll();
 
-  window.CardPages = Object.freeze({enabled, setMode, attach, landHome, go, goFirstJob, current: () => attached?.current?.() ?? null, PAGES, GROUPS, PAGE_CARD_IDS});
+  window.CardPages = Object.freeze({enabled, setMode, attach, landHome, go, goFirstJob, wireStrip, current: () => attached?.current?.() ?? null, PAGES, GROUPS, PAGE_CARD_IDS});
   enabled();
 })();

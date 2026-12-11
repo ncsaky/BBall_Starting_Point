@@ -379,6 +379,18 @@ class ContinuityTests(unittest.TestCase):
         self.assertGreater(rows[0]["gone_pct"], 0)  # unmatched (retired, departed) players count as gone
 
 
+class ArrivalOnTeamTests(unittest.TestCase):
+    def test_arrival_flags_whether_he_was_with_the_team_before_last_season_ended(self):
+        active = {"teams": [{"id": "team_was", "abbrev": "WAS", "name": "Washington"}, {"id": "team_uta", "abbrev": "UTA", "name": "Utah"}],
+                  "players": [{"id": "p_fa", "name": "Signed", "team_id": "team_was"}, {"id": "p_home", "name": "Home", "team_id": "team_was"}]}
+        last = {"season": "2025-26", "stints": [{"player_id": "p_x", "team_id": "team_uta", "name": "X", "minutes": 100.0}]}
+        tenure = {"players": {"p_fa": {"team_id": "team_was", "since": "2026-07-05"},
+                              "p_home": {"team_id": "team_was", "since": "2025-10-01"}}}
+        rows = {row["team"]["id"]: row for row in continuity_rows(active, last, {}, tenure)}
+        flags = {item["id"]: item["on_team_last_season"] for item in rows["team_was"]["arrivals"]}
+        self.assertEqual(flags, {"p_fa": False, "p_home": True})
+
+
 class RosterNoteTests(unittest.TestCase):
     """The power-ranking note names the biggest change by player value, not by minutes (playtest 2026-11-21)."""
 
@@ -403,6 +415,14 @@ class RosterNoteTests(unittest.TestCase):
 
     def test_player_back_from_a_missed_season(self):
         self.assertEqual(self.note(arrivals=[("oubre", 1575), ("hali", 0)]), "Hali back after missing last season")
+
+    def test_a_summer_signing_who_missed_last_season_is_added_not_back(self):
+        # Playtest 2026-12-10: Vince Williams Jr. signed in free agency and read "back after missing last season".
+        row = {"gone": [], "injured": [], "continuity_pct": 60.0,
+               "arrivals": [{"id": "hali", "name": "Hali", "minutes_last_season": 0, "rookie": False, "on_team_last_season": False}]}
+        self.assertEqual(roster_note(row, self.VALUES.get, self.DRAFTED.get, 2026), "Added Hali")
+        row["arrivals"][0]["on_team_last_season"] = True
+        self.assertEqual(roster_note(row, self.VALUES.get, self.DRAFTED.get, 2026), "Hali back after missing last season")
 
     def test_rookies_and_quiet_summers(self):
         self.assertEqual(self.note(arrivals=[("rook", 0)]), "Drafted Rook")

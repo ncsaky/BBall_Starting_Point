@@ -193,7 +193,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
 
 /* The Ratings tab is the densest page: the strip above it (photo, OVR / OFF / DEF, contract) is left to the Season
    tab so every rating fits without scrolling. His name stays in the page title. */
-html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card [data-player-pages]:has(.player-card-page[data-page-title="Ratings & Profiles"]:not([hidden])) .approved-player-identity { display: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card [data-player-pages]:not(.is-page-strip):has(.player-card-page[data-page-title="Ratings & Profiles"]:not([hidden])) .approved-player-identity { display: none !important; }
 /* The mixes: each title on one line (the full name is its tooltip; the key under the bar lists the parts), so all seven fit. */
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4-dist .pc4-t { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis; }
 
@@ -413,7 +413,24 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-side > * { flex: 0 0 auto; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll > h4 { display: flex; align-items: center; gap: var(--gm-space-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll > h4 > img { width: 20px; height: 20px; object-fit: contain; }
-html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll > .salary-horizon-chart { height: 220px !important; padding: 4px 4px 22px !important; background: none !important; border: 0 !important; box-shadow: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll > .salary-horizon-chart { height: 300px !important; padding: 4px 4px 22px !important; background: none !important; border: 0 !important; box-shadow: none !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll-table { margin-top: var(--gm-space-3); }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll-table thead th:first-child, html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll-table tbody th { text-align: left !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-payroll-table thead th { position: static; }
+
+/* UI notes Dec 10 night: the Hotspots chart buttons keep one size for every player and on both Compare layers. They
+   used to take their width from the labels and, in some layouts, stretch to the whole column. */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .spatial-heatmap .spatial-court-head > .spatial-court-tab-group { justify-self: center !important; align-self: end; width: min(432px, 100%) !important; max-width: 100% !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .spatial-heatmap .spatial-court-head > .spatial-court-tab-group > h4.spatial-court-tabs { display: grid !important; grid-auto-flow: column !important; grid-template-columns: none !important; grid-auto-columns: minmax(0, 1fr) !important; width: 100% !important; box-sizing: border-box; align-self: stretch; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .spatial-heatmap .spatial-court-head > .spatial-court-tab-group > h4.spatial-court-tabs > .spatial-court-tab { min-width: 0 !important; width: auto !important; overflow: hidden; }
+
+/* ---------- No tabs (UI notes Dec 10 night): the card's pages sit side by side in one strip under the shared header and
+   scroll sideways like Home. A list inside a page that scrolls up and down (Things to watch, the ratings, the talks)
+   asks for a click first, as on Home. */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card [data-player-pages].is-page-strip > .player-page-strip {
+  grid-row: 2 !important; grid-column: 1 / -1 !important; position: relative; display: flex; align-items: stretch; gap: var(--gm-space-7, 40px);
+  min-width: 0; min-height: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card [data-player-pages].is-page-strip > .player-page-strip::-webkit-scrollbar { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card [data-player-pages].is-page-strip > .player-page-strip > .player-card-page { flex: 0 0 100% !important; width: 100% !important; height: 100% !important; min-height: 0 !important; box-sizing: border-box; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-strip .is-scroll-on { outline: 1px solid color-mix(in srgb, var(--gm-accent) 55%, transparent); outline-offset: -1px; }

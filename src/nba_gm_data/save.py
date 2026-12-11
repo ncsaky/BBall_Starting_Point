@@ -3038,6 +3038,7 @@ def save_status(
         "titles_in_save": titles_in_save(save, user_team.get("id")),   # HALL-OF-FAME: banners in the arena
         "legal_actions": save.get("state", {}).get("legal_actions", []),
         "next_event_date": next_event_date(root, canonical, save),
+        "roster_deadline": status_roster_deadline(save),
         "user_team_record": record,
         "pending_counts": pending_counts(save),
         "recent_transactions": save.get("transaction_logs", [])[-5:],
@@ -3045,6 +3046,17 @@ def save_status(
         "recent_social": visible_social[-5:],
         "high_importance_social": high_social,
     }
+
+
+def status_roster_deadline(save: dict[str, Any]) -> str | None:
+    """The day before opening night (opening rosters are due): the furthest the summer's "Sim N days" control on Home
+    reaches (UI notes Dec 10 night). July onward belongs to the season that starts that autumn."""
+    from .offseason_calendar import roster_deadline
+    current = str(save.get("state", {}).get("current_date") or "")
+    if len(current) < 10 or not current[:4].isdigit():
+        return None
+    year = int(current[:4]) if current[5:7] >= "07" else int(current[:4]) - 1
+    return roster_deadline(year, save).isoformat()
 
 
 def titles_in_save(save: dict[str, Any], team_id: str | None) -> list[str]:
@@ -5658,6 +5670,10 @@ def complete_offseason_and_rollover(
     )
     apply_ai_staff_recommendations(canonical, save, staff_vacancies, seed, offseason_appointment=True)
     advance_lifecycle_to(canonical, save, f"{next_start}-10-01", seed, root)
+    # CONTRACT-TALKS (UI notes Dec 10: "Answer by Sep 4" on Sep 16): this jump skips the talks' daily step. Its days are
+    # played now, one at a time, so an answer due on the way comes (and is dated) on its own day.
+    from .contract_talks import catch_up as contract_talks_catch_up
+    contract_talks_catch_up(canonical, save, f"{next_start}-10-01")
     save["applied_development_months"] = [m for m in save.get("applied_development_months", []) if m >= f"{next_start}-10"]
     refresh_roster_cutdowns(canonical, save)
     refresh_user_roster_minimum(canonical, save)
@@ -6209,9 +6225,11 @@ def phase_for_date(value: str) -> str:
 
 
 def legal_actions_for_phase(phase: str) -> list[str]:
+    # Players still unsigned can be signed from July through the regular season, as in the league (UI notes Dec 10
+    # night: the sidebar's Free agents tool); the market days of free agency are where the bidding happens.
     actions = {
-        "preseason": ["trades", "extensions", "staff_changes", "press_conferences", "social_media", "advance"],
-        "regular_season": ["trades", "staff_changes", "press_conferences", "social_media", "advance"],
+        "preseason": ["free_agent_signings", "trades", "extensions", "staff_changes", "press_conferences", "social_media", "advance"],
+        "regular_season": ["free_agent_signings", "trades", "staff_changes", "press_conferences", "social_media", "advance"],
         "play_in": ["staff_changes", "press_conferences", "social_media", "advance"],
         "playoffs": ["staff_changes", "press_conferences", "social_media", "advance"],
         "draft_lottery": ["draft_lottery", "extensions", "staff_changes", "press_conferences", "social_media", "advance"],
@@ -6219,8 +6237,8 @@ def legal_actions_for_phase(phase: str) -> list[str]:
         "re_signing": ["free_agent_signings", "trades", "staff_changes", "press_conferences", "social_media", "advance"],
         "free_agency": ["free_agent_signings", "trades", "staff_changes", "press_conferences", "social_media", "advance"],
         # Trades are legal in September (real teams trade during training camp; TRADE-VOLUME-2).
-        "training_camp": ["trades", "staff_changes", "press_conferences", "social_media", "advance"],
-        "offseason": ["trades", "extensions", "staff_changes", "press_conferences", "social_media", "advance"],
+        "training_camp": ["free_agent_signings", "trades", "staff_changes", "press_conferences", "social_media", "advance"],
+        "offseason": ["free_agent_signings", "trades", "extensions", "staff_changes", "press_conferences", "social_media", "advance"],
     }
     return actions.get(phase, ["advance"])
 

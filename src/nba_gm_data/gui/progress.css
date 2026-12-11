@@ -149,3 +149,31 @@ html[data-layout="pages"][data-glass] body.unified-terminal-ui #app .pages-progr
 /* The release job's button is gone while its own screen (the players table's Keep / Waive / Buy out view) is open:
    it only led there (user, 2026-12-07). */
 html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages:has([data-pages-page="players"]:not([hidden]) .season-minutes-panel[data-players-view="twoway"]) .pages-dock .card-board-phase-actions > button.progress-go.is-blocked[data-pages-go="roster-moves"] { display: none !important; }
+
+/* ---------- Late summer to opening night: "Sim N days" with a − / + stepper beside it (UI notes Dec 10 night). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .card-board-phase-actions > .progress-days { display: inline-flex; align-items: center; gap: 6px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock .card-board-phase-actions > .progress-days > button.progress-days-go {
+  height: 38px !important; min-height: 38px !important; padding: 0 var(--gm-space-4) !important; white-space: nowrap;
+  border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; border: 1px solid rgba(255, 255, 255, .22) !important;
+  color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font) !important;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .season-command-dashboard.is-pages .pages-dock .card-board-phase-actions > .progress-days > button.progress-days-go:hover:not(:disabled) { background: var(--gm-glass-tile-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .progress-days-go > b { font: inherit; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .progress-days-step {
+  display: inline-flex; align-items: center; height: 38px; border-radius: var(--gm-radius-pill);
+  background: var(--gm-glass-tile); border: 1px solid rgba(255, 255, 255, .22); overflow: hidden;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .progress-days-step > button {
+  all: unset; box-sizing: border-box; width: 32px; height: 100%; display: grid; place-items: center; cursor: pointer;
+  color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-button)/1 var(--gm-font);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .progress-days-step > button:hover:not(:disabled) { background: var(--gm-glass-tile-hover); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .progress-days-step > button:disabled { color: var(--gm-ink-3); cursor: default; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .progress-days-step > input {
+  all: unset; box-sizing: border-box; width: 34px; height: 100%; text-align: center; color: var(--gm-ink);
+  font: var(--gm-weight-semibold) var(--gm-size-row)/1 var(--gm-font); font-variant-numeric: tabular-nums;
+  border-inline: 1px solid rgba(255, 255, 255, .16); -moz-appearance: textfield; appearance: textfield;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .progress-days-step > input::-webkit-inner-spin-button,
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .progress-days-step > input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-dock .progress-days-step > input:focus-visible { background: rgba(255, 255, 255, .08); }

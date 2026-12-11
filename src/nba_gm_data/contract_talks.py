@@ -508,19 +508,20 @@ def gather_facts(active: dict[str, Any], save: dict[str, Any], candidate: dict[s
 
 
 def trade_interest_teams(save: dict[str, Any], teams: dict[str, Any], team_id: str, player_id: str, *,
-                         since: str = "", after: str | None = None) -> set[str]:
+                         since: str = "", after: str | None = None, through: str | None = None) -> set[str]:
     """Abbreviations of teams that asked about him in the trade market (an open market negotiation, or an offer to
-    you that includes him), opened on or after ``since`` (and after ``after`` when given)."""
+    you that includes him), opened on or after ``since`` (and after ``after``, and on or before ``through``, when
+    given)."""
     out: set[str] = set()
     negotiations = ((save.get("trade_market") or {}).get("negotiations") or {}).values()
     for neg in negotiations:
         opened = str(neg.get("opened") or "")
         if (neg.get("player_id") == player_id and neg.get("seller_id") == team_id and opened >= since
-                and (after is None or opened > after)):
+                and (after is None or opened > after) and (through is None or opened[:10] <= through)):
             out.add(str((teams.get(str(neg.get("buyer_id"))) or {}).get("abbrev") or neg.get("buyer_id")))
     for offer in save.get("user_trade_offers") or []:
         created = str((offer.get("offer_context") or {}).get("created_date") or "")
-        if created < since or (after is not None and created <= after):
+        if created < since or (after is not None and created <= after) or (through is not None and created[:10] > through):
             continue
         if not _moves_player(offer.get("proposal") or offer, player_id):
             continue
@@ -1366,8 +1367,7 @@ def daily_update(canonical: dict[str, Any] | None, save: dict[str, Any], day: st
         return
     day = str(day)[:10]
     talks = stored.get("talks") or {}
-    live = [r for r in talks.values() if r.get("status") in {"open", "waiting", "on-hold"}
-            or (r.get("status") == "over" and r.get("ending") == "over")]
+    live = [r for r in talks.values() if _live(r)]
     promises = [p for p in stored.get("promises") or [] if p.get("status") == "live"]
     if not live and not promises:
         return
@@ -1378,15 +1378,71 @@ def daily_update(canonical: dict[str, Any] | None, save: dict[str, Any], day: st
         if record.get("kind") == "free_agent":
             from .contract_talks_fa import market_day
             market_day(canonical, save, record, day, context)
+            record["last_update"] = day
         else:
-            _record_day(canonical, save, record, day, apply_agreement)
-        record["last_update"] = day
+            _record_days(canonical, save, record, day, apply_agreement)
     if promises:
         _promise_day(save, promises, day)
 
 
+def _live(record: dict[str, Any]) -> bool:
+    """Talks the calendar still moves: open, waiting, on hold, or over after a bad ending (an injury can bring him back)."""
+    return record.get("status") in {"open", "waiting", "on-hold"} or (record.get("status") == "over" and record.get("ending") == "over")
+
+
+CATCH_UP_DAYS = 400                                  # a longer gap is taken in one step (as before day-by-day catch-up)
+
+
+def _record_days(canonical: dict[str, Any] | None, save: dict[str, Any], record: dict[str, Any], day: str,
+                 apply_agreement: Callable[[dict[str, Any], dict[str, Any], str], dict[str, Any]] | None) -> None:
+    """Every day from the record's last update through ``day``, one at a time (UI notes Dec 10: an answer due Sep 4
+    never came). The offseason's calendar jumps (late summer to September 1, September to opening week) skip the
+    daily update; played day by day afterwards, his answer still comes on its own date, a counter lapses on its
+    date and his deadline falls in order. One step when the update runs every day, as the season's days do."""
+    last = str(record.get("last_update") or "")
+    step = _plus(last, 1) if last and last < day and (_day(day) - _day(last)).days <= CATCH_UP_DAYS else day
+    while True:
+        _record_day(canonical, save, record, step, apply_agreement, present=step >= day)
+        record["last_update"] = step
+        if step >= day or not _live(record):
+            break
+        step = _plus(step, 1)
+    record["last_update"] = day
+
+
+def behind(save: dict[str, Any], player_id: str, today: str) -> bool:
+    """True when this player's extension talks have days the daily update has not played yet (a calendar jump)."""
+    record = ((save.get(BOOK_KEY) or {}).get("talks") or {}).get(
+        talks_key(str((save.get("meta") or {}).get("user_team_id") or ""), str(player_id)))
+    return bool(record and record.get("kind") != "free_agent" and _live(record)
+                and str(record.get("last_update") or "") < str(today)[:10])
+
+
+def catch_up(canonical: dict[str, Any] | None, save: dict[str, Any], today: str, *, player_id: str | None = None) -> bool:
+    """Bring the user's extension talks up to ``today``: the days since their last update, one at a time. For the
+    calendar's jumps, which skip the daily update, and for the talks screen after one (an answer due on the way is
+    there, dated on its day). Promises and free-agent market talks keep their own daily step. Returns whether any
+    talks moved."""
+    stored = save.get(BOOK_KEY)
+    if not stored:
+        return False
+    today = str(today)[:10]
+    moved = False
+    for record in (stored.get("talks") or {}).values():
+        if record.get("kind") == "free_agent" or not _live(record) or str(record.get("last_update") or "") >= today:
+            continue
+        if player_id is not None and record.get("player_id") != player_id:
+            continue
+        _record_days(canonical, save, record, today, None)
+        moved = True
+    return moved
+
+
 def _record_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: dict[str, Any], day: str,
-                apply_agreement: Callable[[dict[str, Any], dict[str, Any], str], dict[str, Any]] | None) -> None:
+                apply_agreement: Callable[[dict[str, Any], dict[str, Any], str], dict[str, Any]] | None,
+                *, present: bool = True) -> None:
+    """One day of one record. ``present`` is False for the earlier days of a catch-up: the save's health is today's,
+    so injuries are only read on the last day."""
     deadline = str(record.get("deadline") or "")
     last = str(record.get("last_update") or day)
     if record.get("kind") == "re_signing":
@@ -1422,7 +1478,7 @@ def _record_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: 
             if record.get("status") == "open":
                 _say(record, day, {"kind": "agent", "text": _line(record, "counter_lapsed", contract=contract_words(counter["aav"], int(years))), "tag": "counter_lapsed"})
     if record.get("status") in {"open", "waiting"}:
-        _league_events(canonical, save, record, last, day)
+        _league_events(canonical, save, record, last, day, present=present)
     hold = record.get("hold") or {}
     if record.get("status") == "on-hold" and hold.get("reason") != "stepped_away" and str(hold.get("until") or "") <= day:
         _reopen(record, day, line=True)
@@ -1435,7 +1491,7 @@ def _record_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: 
             _bump_morale(save, record["player_id"], contract_satisfaction=-cost)
         if wait.get("calls_on") and str(wait["calls_on"]) <= day:
             _his_call(record, day)
-    if record.get("status") == "over" and record.get("ending") == "over":
+    if present and record.get("status") == "over" and record.get("ending") == "over":
         health = next((h for h in save.get("health_states", []) if h.get("player_id") == record["player_id"]), None)
         injury = (health or {}).get("current_injury_id")
         days = float((health or {}).get("days_left") or (health or {}).get("expected_days_remaining") or 0.0)
@@ -1480,16 +1536,17 @@ def _move_number(record: dict[str, Any], lev_delta: float) -> None:
         record["ranges"][years] = [min(low * moved, number), max(high * moved, number)]
 
 
-def _league_events(canonical: dict[str, Any] | None, save: dict[str, Any], record: dict[str, Any], last: str, day: str) -> None:
+def _league_events(canonical: dict[str, Any] | None, save: dict[str, Any], record: dict[str, Any], last: str, day: str,
+                   *, present: bool = True) -> None:
     teams = {str(t.get("id")): t for t in (canonical or {}).get("teams", [])}
-    asked = trade_interest_teams(save, teams, record["team_id"], record["player_id"], after=last)
+    asked = trade_interest_teams(save, teams, record["team_id"], record["player_id"], after=last, through=day)
     for abbrev in sorted(asked):
         if abbrev in record.get("interested", []):
             continue
         record.setdefault("interested", []).append(abbrev)
         _say(record, day, {"kind": "wire", "text": f"{abbrev} has asked about him", "team": abbrev, "tag": "trade_interest"})
         _move_number(record, 0.05)
-    health = next((h for h in save.get("health_states", []) if h.get("player_id") == record["player_id"]), None)
+    health = next((h for h in save.get("health_states", []) if h.get("player_id") == record["player_id"]), None) if present else None
     injury = (health or {}).get("current_injury_id")
     if injury and injury != record.get("seen_injury"):
         record["seen_injury"] = injury
@@ -1880,7 +1937,9 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
         "moodAt": round(mood_spot(patience), 1),
         "headline": headline,
         "thread": [{k: v for k, v in entry.items() if k != "date"} for entry in record.get("thread") or []],
-        "waiting": {"until": day_label(waiting["due"]), "untilDate": waiting["due"]} if waiting else None,
+        # Never a past date: a jump's skipped days are played before the screen reads the talks (catch_up).
+        "waiting": ({"until": day_label(max(str(waiting["due"]), today)), "untilDate": max(str(waiting["due"]), today)}
+                    if waiting else None),
         "waitingCall": ({"since": day_label(record["call_wait"]["since"])} if record.get("call_wait") and status == "open" else None),
         "hold": {"until": day_label(hold["until"]), "untilDate": hold["until"], "reason": hold.get("reason")} if hold else None,
         "outcome": record.get("outcome") if status == "signed" else None,
@@ -1957,24 +2016,26 @@ def _cap_rows(rows: list[dict[str, Any]], record: dict[str, Any]) -> list[dict[s
     return out
 
 
+WINDOW_SHARE = 70.0                  # of the Key dates strip, for the days up to his extension deadline
+
+
 def _calendar(record: dict[str, Any], today: str, waiting: dict[str, Any] | None, counter: dict[str, Any] | None,
               hold: dict[str, Any] | None, start_season: Any = None) -> list[dict[str, Any]]:
-    start = str(record.get("opened") or today)
+    start = min(str(record.get("opened") or today), today)
     end = season_end_date(today)
     # His current deal ends the summer before the extension would start (start_season "2028-29": June 30, 2028).
     text = str(start_season or "")
     if text[:4].isdigit() and f"{text[:4]}-06-30" > end:
         end = f"{text[:4]}-06-30"
-    span = max(1, (_day(end) - _day(start)).days)
-    at = lambda d: round(_clamp((_day(d) - _day(start)).days / span * 100.0, 0.0, 100.0), 1)
+    deadline = record.get("deadline")
+    at = _strip_scale(start, end, str(deadline or ""))
     items = [{"label": day_label(today), "at": at(today), "tone": "today"}]
-    if waiting:
+    if waiting and str(waiting["due"]) >= today:      # a past answer date is never shown
         items.append({"label": f"{day_label(waiting['due'])} answer", "at": at(waiting["due"]), "tone": "due"})
     if counter:
         items.append({"label": f"{day_label(counter['until'])} counter ends", "at": at(counter["until"]), "tone": "due"})
     if hold and hold.get("until") and hold["until"] > today:
         items.append({"label": f"{day_label(hold['until'])} reopen", "at": at(hold["until"]), "tone": "due"})
-    deadline = record.get("deadline")
     if deadline and deadline >= today and deadline < end:
         items.append({"label": "Window closes tonight" if deadline == today else f"{day_label(deadline)} window closes", "at": at(deadline),
                       "tone": "due" if record.get("status") in {"open", "waiting", "before"} else "info"})
@@ -1982,6 +2043,26 @@ def _calendar(record: dict[str, Any], today: str, waiting: dict[str, Any] | None
     items.append({"label": f"{end_label} free agent" if not record.get("rookie_scale") else f"{end_label} restricted free agent",
                   "at": at(end), "tone": "info"})
     return items
+
+
+def _strip_scale(start: str, end: str, deadline: str) -> Callable[[str], float]:
+    """Where a date sits on the Key dates strip, 0-100. With his extension deadline inside the strip, the days up to
+    it take WINDOW_SHARE of the width and the months after it the rest (UI notes Dec 10: on a strip running to next
+    June, the answer, today and the deadline five weeks apart sat in its first sixth, their labels under one
+    another). Otherwise the strip is even."""
+    first, last = _day(start), _day(end)
+    span = max(1, (last - first).days)
+    if not (deadline and start < deadline < end):
+        return lambda d: round(_clamp((_day(d) - first).days / span * 100.0, 0.0, 100.0), 1)
+    cut = _day(deadline)
+    before, after = max(1, (cut - first).days), max(1, (last - cut).days)
+
+    def at(d: str) -> float:
+        day = _day(d)
+        if day <= cut:
+            return round(_clamp((day - first).days / before * WINDOW_SHARE, 0.0, WINDOW_SHARE), 1)
+        return round(_clamp(WINDOW_SHARE + (day - cut).days / after * (100.0 - WINDOW_SHARE), WINDOW_SHARE, 100.0), 1)
+    return at
 
 
 def allowed_moves(record: dict[str, Any], today: str) -> list[str]:

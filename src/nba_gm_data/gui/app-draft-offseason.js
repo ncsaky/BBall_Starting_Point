@@ -369,7 +369,9 @@ function freeAgencyRoomState(room = state.data.freeagency || {}) {
   const status = String(room.state?.status || "");
   const exclusive = phase === "re_signing";
   const completed = phase === "free_agency" && status === "completed";
-  return { phase, exclusive, completed, open: exclusive || (phase === "free_agency" && !completed) };
+  // After the market days anyone still unsigned can be signed through the regular season (the Free agents tool).
+  const later = ["offseason", "training_camp", "preseason", "regular_season"].includes(phase);
+  return { phase, exclusive, completed, open: exclusive || later || (phase === "free_agency" && !completed) };
 }
 
 function ensureFreeAgencySelection(room = state.data.freeagency || {}) {
@@ -967,7 +969,17 @@ async function afterOffseasonDecision(result, okText) {
   showToast(okText);
   if (state.data.setRoster && result.checklist?.stop === "set_the_roster") {
     state.data.setRoster = result.checklist;
+    // The roster behind Home's depth chart changes too (a kept option adds a year): fetch it again, and light up the
+    // contract that changed (UI notes Dec 10 night: the line still read "× 1 TO 28-29" after keeping the option).
+    const before = globalThis.HomeDepth?.snapshot?.();
+    const team = state.dashboardTeam || userTeam();
+    try {
+      const dash = await action("team_dashboard", { ...savePayload(), team });
+      state.data.dashboard = dash;
+      if (team === userTeam()) state.data.statusDashboard = dash;
+    } catch { /* the next refresh brings it */ }
     renderDashboard();
+    globalThis.HomeDepth?.flashChanged?.(before);
     return;
   }
   const room = await action("free_agency_room", { ...savePayload(), team: userTeam(), seed: 7 });

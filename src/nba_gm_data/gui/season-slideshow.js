@@ -385,7 +385,8 @@
         {label: "Team", render: (r) => where(r.team_abbrev, r.now), width: "84px"},
         {label: /_pct$/.test(cat.stat) ? "Pct" : "Per game", render: (r) => value(r.per_game), cls: "ss-num", width: "84px"},
       ], cat.rows.slice(0, bySize(4, 5, 6)), {sorted: 2})}</section>`).join("");
-      const winners = (slide.award_winners || []).map((w) => `<li><b>${esc(w.label)}</b>: ${esc(w.name)} ${where(w.then, w.now)}</li>`).join("");
+      const champion = slide.champion?.team ? `<li><span class="ss-win-text"><b>Champion</b>: ${esc(slide.champion.team.name)}</span> ${teamCell(slide.champion.team)}</li>` : "";
+      const winners = champion + (slide.award_winners || []).map((w) => `<li><span class="ss-win-text"><b>${esc(w.label)}</b>: ${esc(w.name)}</span> ${where(w.then, w.now)}</li>`).join("");
       return `<div class="ss-grid ss-grid-3 ss-leader-grid">${cats}</div>${winners ? `<section class="ss-feature ss-winners">${panelTitle("Award winners")}<ul class="ss-list">${winners}</ul></section>` : ""}`;
     },
     // Your team: a picture of the team, not a roster table (taste deck 2026-11-23). The projected starting five as
@@ -909,7 +910,10 @@
 
   // A preseason outlook opens on a title slide (the season, your team's mark and name); the game's own slides follow.
   function withTitleSlide(data) {
-    if (data.kind !== "outlook" || data.slides?.[0]?.key === "title") return data;
+    if (data.kind !== "outlook") return data;
+    // The starting five and depth chart live on Home now, so the outlook skips that slide (user, 2026-12-10).
+    if (data.slides?.some((slide) => slide.key === "your_team")) data = {...data, slides: data.slides.filter((slide) => slide.key !== "your_team")};
+    if (data.slides?.[0]?.key === "title") return data;
     const team = typeof userTeam === "function" ? userTeam() : "";
     const name = team && typeof dashboardTeamName === "function" ? dashboardTeamName(team) : "";
     const heading = KIND_TITLE.outlook;
@@ -964,5 +968,5 @@
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire); else wire();
-  window.SeasonSlideshow = Object.freeze({present, close, move, isOpen: () => show.open, current: () => (show.open ? {kind: show.data?.kind, season: show.data?.season, index: show.index} : null), RENDER, curvedRadar});
+  window.SeasonSlideshow = Object.freeze({present, close, move, isOpen: () => show.open, current: () => (show.open ? {kind: show.data?.kind, season: show.data?.season, index: show.index} : null), RENDER, curvedRadar, withTitleSlide});
 })();

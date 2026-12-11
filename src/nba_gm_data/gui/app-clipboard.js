@@ -15,7 +15,10 @@ function tradingOpen() {
 function signingsOpen() {
   const legal = clipboardLegalActions();
   const room = state.data.freeagency || {};
-  const over = room.phase !== "re_signing" && room.state?.status === "completed";
+  // The market days ending closes free agency's bidding, not signings: from late summer through the season anyone
+  // still unsigned can be signed (the sidebar's Free agents tool).
+  const later = ["offseason", "training_camp", "preseason", "regular_season"].includes(String(state.home?.save?.phase || ""));
+  const over = !later && room.phase !== "re_signing" && room.state?.status === "completed";
   return !legal.size || (legal.has("free_agent_signings") && !over);
 }
 
@@ -189,7 +192,10 @@ function seasonalClipboardCards(dashboard) {
       const sizingKey = lottery ? `lottery-v3:${state.draftPresentationStage}` : fixed ? fixed[2] : null;
       const inSeason = String(state.home?.save?.phase || "") === "regular_season";
       const title2 = phase === "cutdown" ? (required ? (Number(state.home?.save?.pending_counts?.cutdowns || 0) > 0 ? (inSeason ? "Roster - Cut Required" : "Opening Roster - Cut Required") : "Roster Minimum - Sign Players") : (inSeason ? "Roster & Two-Way Places" : "Opening Roster")) : title;
-      cards.push({id:`phase-${phase}-${name}`, title: title2, card, width:cardWidth, height:cardHeight, sizingKey, locked, galleryVisible:(active || archiveBracket || rosterView) && Boolean(panel), mandatory:["staff_retention", "cutdown"].includes(phase) && !(rosterView && !required), required:required && Boolean(panel), measured:Boolean(panel), phaseActive:(active || rosterView) && Boolean(panel)});
+      // The market and the wire outside free agency: the sidebar's Free agents tool opens them on a page of their own
+      // (card-pages.js "free-agents"), whenever you can sign someone.
+      const toolCard = phase === "free_agency" && !active && ["market", "wire"].includes(name) && (!legal.size || legal.has("free_agent_signings"));
+      cards.push({id:`phase-${phase}-${name}`, title: title2, card, width:cardWidth, height:cardHeight, sizingKey, locked, galleryVisible:(active || archiveBracket || rosterView || toolCard) && Boolean(panel), mandatory:["staff_retention", "cutdown"].includes(phase) && !(rosterView && !required), required:required && Boolean(panel), measured:Boolean(panel), phaseActive:(active || rosterView) && Boolean(panel)});
     }
     seed.remove();
   }
@@ -465,7 +471,7 @@ function renderFreeAgency() {
   const controls = exclusive
     ? `<button type="button" class="ui-command" id="reSignAdvanceDay">Advance Exclusive Day</button><button type="button" class="ui-command" id="reSignOpenMarket">Open Free Agency</button>`
     : completed ? `<button type="button" class="ui-command" id="faAdvanceStage">Advance To Next Phase</button>`
-      : open ? `<button type="button" class="ui-command" id="faAdvanceDay">Sim FA Day</button><button type="button" class="ui-command" id="faAdvanceEnd">Sim To End</button>` : "";
+      : open && room.phase === "free_agency" ? `<button type="button" class="ui-command" id="faAdvanceDay">Sim FA Day</button><button type="button" class="ui-command" id="faAdvanceEnd">Sim To End</button>` : "";
   els.content.innerHTML = `
     <section class="section standalone-phase-shell standalone-free-agency-shell">
       ${controls ? `<div class="fa-standalone-controls">${controls}</div>` : ""}

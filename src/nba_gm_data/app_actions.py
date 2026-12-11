@@ -4530,6 +4530,10 @@ def contract_talks_context(canonical: dict[str, Any], save_path: Path, player_id
 
     ctx: dict[str, Any] = {}
     room = extension_room_payload(canonical, save_path, user_team_abbrev(canonical, save_path), player_id, _context=ctx)
+    if (ctx.get("save") is not None and contract_talks.behind(ctx["save"], player_id, str(ctx.get("date") or ""))
+            and contract_talks_catch_up(canonical, save_path, player_id)):
+        ctx = {}
+        room = extension_room_payload(canonical, save_path, user_team_abbrev(canonical, save_path), player_id, _context=ctx)
     candidate = next((item for item in room.get("candidates", []) if item.get("player_id") == player_id), None)
     if not candidate:
         return None
@@ -4538,6 +4542,23 @@ def contract_talks_context(canonical: dict[str, Any], save_path: Path, player_id
     retire_years = extension_safe_year_limit_for_app(player, str(candidate.get("start_season") or ""), 5) if player else 0
     facts = contract_talks.gather_facts(active, save, candidate, team, today, retire_years=retire_years)
     return {"room": room, "candidate": candidate, "save": save, "team": team, "today": today, "facts": facts}
+
+
+def contract_talks_catch_up(canonical: dict[str, Any], save_path: Path, player_id: str) -> bool:
+    """CONTRACT-TALKS (UI notes Dec 10: "It's September 16 and there's no answer"): the offseason's calendar jumps
+    skip the talks' daily update, so an answer due on the way waited for the next simulated day. Before his talks are
+    shown or acted on, the days since their last update are played (his answer dated on its own day) and the save is
+    written, under the save's lock. Nothing is written when the talks are up to date."""
+    from . import contract_talks
+
+    with save_lock(save_path):
+        save = ensure_league_save_defaults(load_save(save_path), canonical)
+        today = str((save.get("state") or {}).get("current_date") or "")
+        if not contract_talks.catch_up(canonical, save, today, player_id=player_id):
+            return False
+        write_save(save_path, save)
+    invalidate_read_cache(save_path)
+    return True
 
 
 # The old extension rule's price fields: never sent with contract talks (his number there follows another rule).
@@ -4825,7 +4846,8 @@ def player_talk_answer_action(canonical: dict[str, Any], save_path: Path, payloa
 
 
 def contract_talks_room_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
-    """Read-only: the talks screen's data for one extension-eligible player on the user's team (never writes)."""
+    """The talks screen's data for one extension-eligible player on the user's team. Read-only, except that days a
+    calendar jump skipped are played for his talks first (contract_talks_catch_up)."""
     from . import contract_talks
 
     player_id = str(payload.get("player_id") or "")

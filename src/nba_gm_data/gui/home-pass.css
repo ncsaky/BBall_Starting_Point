@@ -445,3 +445,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .se
 /* The last game's names never end in dots: one too long for its row shows its first initial (home-front.js fitNames). */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-box-name { text-overflow: clip !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front .front-box-name[data-fit][style*="--fit"] { font-size: calc(var(--gm-size-small) * var(--fit)) !important; }
+
+/* A contract that just changed (an option kept, an extension signed) lights up once when you first see it (UI notes Dec 10 night). */
+@keyframes depth-contract-updated { 0% { background: color-mix(in srgb, var(--gm-accent) 40%, transparent); } 100% { background: transparent; } }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="contracts"].is-updated { border-radius: 6px; animation: depth-contract-updated 1.8s ease-out both; }
+@media (prefers-reduced-motion: reduce) { html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="contracts"].is-updated { animation: none; outline: 1px solid var(--gm-accent); } }

@@ -239,7 +239,7 @@ test('the sidebar carries the phase and the to-do list; Home lands first, and st
   assert.deepEqual(Array.from(pages.GROUPS, ([id]) => id), ['home']);
   const tabs = (group) => Array.from(pages.PAGES).filter((page) => page.group === group).map((page) => page.id);
   // Home: the phase's own tabs first (listed only in their phase), then Today.
-  assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency-checklist', 'free-agency', 'home-playoffs', 'home']);  // Schedule and the One page preview are gone: Home itself scrolls sideways (2026-12-07)
+  assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency-checklist', 'free-agency', 'free-agents', 'home-playoffs', 'home']);  // Schedule and the One page preview are gone: Home itself scrolls sideways (2026-12-07)
   assert.match(read('card-pages.js'), /const homeId = \(\) => visiblePages\(\)\.find\(page => page\.phaseHome/, 'Home lands on the phase tab while one is on');
   assert.deepEqual([...tabs('team'), ...tabs('league')], []);
   const source = read('card-pages.js');

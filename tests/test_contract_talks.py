@@ -634,6 +634,85 @@ class DailyUpdateTests(unittest.TestCase):
         self.assertEqual(len(record_of(save, facts)["thread"]), length)
 
 
+class CalendarJumpTests(unittest.TestCase):
+    """UI notes Dec 10: an extension offer made on September 1 still had no answer on October 1 ("Answer by Sep 4").
+    The calendar's jump to the preseason skips the daily update; the next update, or the talks screen, plays the
+    skipped days in order, so his answer and its lapse each land on their own date."""
+
+    START, JUMP = "2027-09-01", "2027-10-01"
+
+    def waiting_on_a_counter(self):
+        for i in range(120):
+            facts = make_facts(i, deadline="2027-10-20")
+            save = bare_save(self.START)
+            save["meta"]["user_team_id"] = facts["team_id"]
+            if ct.new_record(facts, self.START, 1)["waits_for_free_agency"]:
+                continue
+            years = facts["preferred_years"]
+            ct.act(save, facts, "open", {"stance": "ask"}, self.START)
+            if str(years) not in record_of(save, facts)["ranges"]:
+                continue
+            offer(save, facts, miss_offer(save, facts, years, 0.5), years, self.START)
+            record = record_of(save, facts)
+            if record["status"] == "waiting" and record["pending"]["answer"]["result"] == "counter" and record["pending"]["due"] > self.START:
+                return save, facts
+        self.fail("no made-up player answered with a counter after a wait")
+
+    def jump(self, save):
+        save["state"]["current_date"] = self.JUMP
+
+    def test_the_first_update_after_a_jump_brings_his_answer_on_its_own_day(self):
+        save, facts = self.waiting_on_a_counter()
+        due = record_of(save, facts)["pending"]["due"]
+        self.jump(save)
+        ct.daily_update(None, save, self.JUMP)
+        record = record_of(save, facts)
+        self.assertNotEqual(record["status"], "waiting")
+        self.assertIsNone(record["pending"])
+        self.assertEqual(record["last_update"], self.JUMP)
+        answered = [e for e in record["thread"] if e.get("kind") == "agent" and e.get("offer")]
+        self.assertTrue(answered and answered[0]["date"] == due, (due, answered))
+        self.assertIn(due, [n.get("date") for n in save["news_items"] if "answered your offer" in str(n.get("headline"))])
+        # His counter was good for a week from the day he made it, and lapsed the day after, not on October 1.
+        lapsed = [e for e in record["thread"] if e.get("tag") == "counter_lapsed"]
+        self.assertEqual([e["date"] for e in lapsed], [ct._plus(ct._counter_until(record, due), 1)])
+        self.assertEqual(record["counters"], {})
+        self.assertIn("offer", ct.public_talks(record, facts, self.JUMP, save)["moves"])
+
+    def test_the_talks_screen_catches_up_only_when_days_were_skipped(self):
+        save, facts = self.waiting_on_a_counter()
+        self.assertFalse(ct.behind(save, facts["player_id"], self.START))
+        self.assertFalse(ct.catch_up(None, save, self.START))
+        self.jump(save)
+        self.assertTrue(ct.behind(save, facts["player_id"], self.JUMP))
+        self.assertFalse(ct.catch_up(None, save, self.JUMP, player_id="player_someone-else"))
+        self.assertTrue(ct.catch_up(None, save, self.JUMP, player_id=facts["player_id"]))
+        self.assertFalse(ct.behind(save, facts["player_id"], self.JUMP))
+        self.assertNotEqual(record_of(save, facts)["status"], "waiting")
+        # Played the same as day by day.
+        stepped, _ = self.waiting_on_a_counter()
+        advance(stepped, self.START, 30)
+        self.assertEqual(record_of(stepped, facts)["thread"], record_of(save, facts)["thread"])
+        self.assertEqual(record_of(stepped, facts)["status"], record_of(save, facts)["status"])
+
+    def test_a_past_answer_date_is_never_shown(self):
+        save, facts = self.waiting_on_a_counter()
+        record = record_of(save, facts)
+        talks = ct.public_talks(record, facts, self.JUMP, save)   # read before the update has run
+        self.assertGreaterEqual(talks["waiting"]["untilDate"], self.JUMP)
+        self.assertFalse([c for c in talks["calendar"] if "answer" in c["label"]], talks["calendar"])
+        self.assertFalse([c for c in talks["calendar"] if c["at"] < 0 or c["at"] > 100], talks["calendar"])
+
+    def test_the_strip_gives_his_window_most_of_its_width(self):
+        save, facts = self.waiting_on_a_counter()
+        talks = ct.public_talks(record_of(save, facts), facts, self.START, save)
+        closes = next(c for c in talks["calendar"] if "window closes" in c["label"])
+        self.assertAlmostEqual(closes["at"], ct.WINDOW_SHARE, places=1)
+        answer_at = next(c for c in talks["calendar"] if "answer" in c["label"])["at"]
+        self.assertGreater(answer_at, 0)
+        self.assertLess(answer_at, closes["at"])
+
+
 class RealSaveTests(unittest.TestCase):
     """A Philadelphia save, preseason 2026: talks with Jabari Walker through the app actions."""
 

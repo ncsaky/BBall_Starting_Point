@@ -1781,4 +1781,9 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire-payroll .set-roster-outlook > h4,
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire-head > h4 { margin: 0 !important; padding: 0 var(--gm-space-2) !important; color: var(--gm-ink) !important; text-transform: none !important; letter-spacing: 0 !important; border: 0 !important; font: var(--gm-weight-bold) var(--gm-size-section)/1.2 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire-payroll .set-roster-outlook > h4 { margin-bottom: var(--gm-space-2) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire-payroll .set-roster-chart { height: 180px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire-payroll .set-roster-chart { height: 300px; }
+/* UI notes Dec 10 night: the column scrolls as a whole, so the payroll bars keep their full height; the wire keeps its own
+   short list and the waivers follow at their natural height. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire { overflow-x: hidden !important; overflow-y: auto !important; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent; padding-right: var(--gm-space-1) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire > .fa-wire-list { flex: 0 0 auto !important; max-height: 360px; min-height: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fa-wire > .fa-waivers { flex: 0 0 auto; min-height: 140px; }

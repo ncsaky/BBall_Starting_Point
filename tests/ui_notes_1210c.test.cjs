@@ -29,7 +29,7 @@ test('the free-agency page has no repeated headings, the payroll chart sits over
   assert.match(pages, /card\("phase-free_agency-market", \{fill: true, bare: true\}\)/);
   assert.match(pages, /card\("phase-free_agency-wire", \{fill: true, bare: true\}\)/);
   const app = read('app-free-agency.js');
-  assert.match(app, /const heading = phase === "free_agency" \? "" :/);
+  assert.match(app, /const heading = phase === "free_agency" \|\| !exclusive \? "" :/);
   assert.doesNotMatch(app, /of \$\{escapeHtml\(total\)\} players/, 'no "110 of 110 players"');
   assert.match(app, /<div class="fa-wire-payroll">\$\{payroll\}<\/div>/);
   assert.match(app, /<h4>Signing Wire<\/h4>/);
@@ -73,7 +73,7 @@ test('a free agent you bid on or were talking to who signs gets a pop-up, with y
     ...before.league_moves,
   ]};
   assert.deepEqual(context.since(watch, after).map((move) => move.player_id), ['p1', 'p2'], 'only the players you were in on, only new moves');
-  assert.match(read('app-player-card.js'), /if \(watch && typeof showFreeAgencySignedModal === "function"\) showFreeAgencySignedModal\(watch, result\.room\);/);
+  assert.match(read('app-player-card.js'), /if \(watch && typeof showFreeAgencySignedModal === "function"\) showFreeAgencySignedModal\(watch, lastDay\);/);
   const actions = fs.readFileSync(path.join(root, 'src/nba_gm_data/app_actions.py'), 'utf8');
   assert.match(actions, /"user_talk_ids": sorted\(\{/);
 });

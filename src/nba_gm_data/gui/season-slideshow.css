@@ -336,6 +336,9 @@ html body.unified-terminal-ui #seasonSlideshow .ss-mvp-games td button.ss-line-b
 .ss-leader-cat .ss-table .ss-player-link { max-width: 100%; white-space: normal; }
 .ss-leader-cat .ss-panel-head { margin-bottom: 0; justify-content: center; }
 .ss-winners { margin-top: 18px; }
+/* Award winners: the logo and abbreviation sit on the middle of the text line (user, 2026-12-10). */
+.ss-winners .ss-list { padding-left: 0; list-style: none; }
+.ss-winners .ss-list li { display: flex; align-items: center; gap: 6px; }
 .ss-back { padding: 2px 8px; font-size: 11px; text-decoration: none; cursor: pointer; }
 
 /* Player names open the player card; the slideshow steps aside and this button brings it back. */

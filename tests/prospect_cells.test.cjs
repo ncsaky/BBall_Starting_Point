@@ -98,3 +98,13 @@ test('Today: the month leads the rotation and the table; Your job stacks the pla
   assert.match(css, /\.ex-inline \.ex-job \.ex-body \{ grid-template-columns: minmax\(0, 1fr\); row-gap: var\(--gm-space-3\); \}/);
   assert.match(css, /\.ex-inline \.ex-job \.ex-body > \.ex-moved \{ contain: none; \}/);
 });
+
+test('after the draft the Upcoming Prospects panel asks for the next year\'s class', () => {
+  const context = load();
+  const year = (save) => { context.state.home = {save}; return context.dashboardProspectYear(); };
+  assert.equal(year({active_season: '2026-27', phase: 'regular_season', current_date: '2027-01-10'}), '2027');
+  assert.equal(year({active_season: '2026-27', phase: 'draft', current_date: '2027-06-24'}), '2027');
+  assert.equal(year({active_season: '2026-27', phase: 'free_agency', current_date: '2027-07-02'}), '2028');
+  assert.equal(year({active_season: '2026-27', phase: 'camp', current_date: '2027-09-20'}), '2028');
+  assert.equal(year({active_season: '2027-28', phase: 'regular_season', current_date: '2027-11-01'}), '2028');
+});

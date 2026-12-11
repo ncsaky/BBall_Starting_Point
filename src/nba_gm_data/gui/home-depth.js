@@ -443,7 +443,21 @@
   }
 
   const still = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const places = (panel) => new Map([...panel.querySelectorAll("[data-depth-id]")].map((node) => [node.dataset.depthId, {box: node.getBoundingClientRect(), out: node.dataset.depthOut}]));
+  // Inside each player's cell, the pieces that move when the lines change (UI notes Dec 10 night: the face and name used
+  // to jump in the starting five): read where each sits in its cell, so it can slide to its new place too.
+  const PIECES = ".depth-slot, .depth-photo, .depth-starter > .depth-name, .depth-player > .player-headshot-frame, .depth-who, .depth-line";
+  const places = (panel) => {
+    const map = new Map([...panel.querySelectorAll("[data-depth-id]")].map((node) => [node.dataset.depthId, {box: node.getBoundingClientRect(), out: node.dataset.depthOut}]));
+    map.pieces = new Map();
+    for (const cell of panel.querySelectorAll("[data-depth-id]")) {
+      const at = cell.getBoundingClientRect();
+      for (const piece of cell.querySelectorAll(PIECES)) {
+        const box = piece.getBoundingClientRect();
+        if (box.width || box.height) map.pieces.set(piece, {left: box.left - at.left, top: box.top - at.top, width: box.width});
+      }
+    }
+    return map;
+  };
   // Slide each player from where he was to where he is now. The chart may be drawn scaled, so distances are divided back.
   function glide(panel, before) {
     if (still()) return;
@@ -452,13 +466,41 @@
     // Every place is read before any slide starts, so the chart is laid out once, not once a player.
     const nodes = [...panel.querySelectorAll("[data-depth-id]")].filter((node) => before.get(node.dataset.depthId)?.box && node.animate);
     const now = nodes.map((node) => ({node, box: node.getBoundingClientRect(), width: node.offsetWidth}));
+    const ease = {duration: 700, easing: "cubic-bezier(.2, .8, .2, 1)"};
+    // The pieces inside each cell: where each is now in its cell, all read before anything starts to move.
+    const pieces = [];
+    for (const {node, box} of now) {
+      for (const piece of node.querySelectorAll(PIECES)) {
+        const was = before.pieces?.get(piece);
+        const at = piece.getBoundingClientRect();
+        if (was && (at.width || at.height) && piece.animate) pieces.push({piece, was, left: at.left - box.left, top: at.top - box.top, width: at.width});
+      }
+    }
     for (const {node, box, width} of now) {
       const was = before.get(node.dataset.depthId);
       const scale = width ? box.width / width : 1;
       const dx = (was.box.left - box.left) / scale, dy = (was.box.top - box.top) / scale;
+      // A cell that grows opens downward from its old height instead of snapping (a shrinking one has already faded
+      // the lines that leave).
+      const grow = (box.height - was.box.height) / scale;
+      if (grow > 1) {
+        moved = true;
+        node.animate([{clipPath: `inset(0 0 ${grow.toFixed(1)}px 0 round 12px)`}, {clipPath: "inset(0 0 0 0 round 12px)"}], ease);
+      }
       if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1) continue;
       moved = true;
-      node.animate([{transform: `translate(${dx}px, ${dy}px)`, zIndex: 3}, {transform: "none", zIndex: 3}], {duration: 700, easing: "cubic-bezier(.2, .8, .2, 1)"});
+      node.animate([{transform: `translate(${dx}px, ${dy}px)`, zIndex: 3}, {transform: "none", zIndex: 3}], ease);
+    }
+    for (const {piece, was, left, top, width} of pieces) {
+      const scale = piece.offsetWidth ? width / piece.offsetWidth : 1;
+      const dx = (was.left - left) / (scale || 1), dy = (was.top - top) / (scale || 1);
+      // A face that changes size (big in the starting five's one-line tiles, small beside the labelled rows) grows or
+      // shrinks on the way instead of jumping.
+      const grow = piece.matches(".depth-photo, .player-headshot-frame") && width ? was.width / width : 1;
+      const sized = Math.abs(grow - 1) > .04;
+      if (Math.abs(dx) <= 1 && Math.abs(dy) <= 1 && !sized) continue;
+      moved = true;
+      piece.animate([{transform: `translate(${dx}px, ${dy}px)${sized ? ` scale(${grow.toFixed(3)})` : ""}`, transformOrigin: "0 0"}, {transform: "none", transformOrigin: "0 0"}], ease);
     }
     if (!moved) return;
     chart.classList.add("is-moving");
@@ -793,5 +835,41 @@
     }
   }
 
-  globalThis.HomeDepth = Object.freeze({markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, moraleMarkup: moraleLine});
+  // A contract that changes under you (an option kept, an extension signed) lights up on the chart the first time you
+  // see it, so the new years don't slip in unnoticed (UI notes Dec 10 night). snapshot() before the change,
+  // flashChanged(snapshot) after the chart is drawn again.
+  function contractTexts() {
+    const texts = new Map();
+    document.querySelectorAll('.depth [data-depth-id]').forEach((row) => {
+      const line = row.querySelector('.depth-line[data-depth-show="contracts"]');
+      if (line) texts.set(row.dataset.depthId, line.textContent.replace(/\s+/g, " ").trim());
+    });
+    return texts;
+  }
+  function flashChanged(before) {
+    if (!(before instanceof Map) || !before.size) return;
+    const quiet = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const play = (line) => {
+      line.classList.remove("is-updated");
+      void line.offsetWidth;
+      line.classList.add("is-updated");
+      if (!quiet) line.animate?.([{opacity: 0, transform: "translateY(-6px)"}, {opacity: 1, transform: "none"}], {duration: 480, easing: "cubic-bezier(.2, .7, .2, 1)"});
+      setTimeout(() => line.classList.remove("is-updated"), 2000);
+    };
+    contractTexts().forEach((text, id) => {
+      if (!before.has(id) || before.get(id) === text) return;
+      const line = document.querySelector(`.depth [data-depth-id="${CSS.escape(id)}"] .depth-line[data-depth-show="contracts"]`);
+      if (!line) return;
+      // Drawn behind a player's page: it plays when the chart comes into view.
+      if (typeof IntersectionObserver !== "function") { play(line); return; }
+      const watch = new IntersectionObserver((entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        watch.disconnect();
+        play(line);
+      });
+      watch.observe(line);
+    });
+  }
+
+  globalThis.HomeDepth = Object.freeze({markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, moraleMarkup: moraleLine});
 })();

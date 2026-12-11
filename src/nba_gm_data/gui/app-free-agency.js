@@ -9,6 +9,29 @@ async function openFreeAgencyFromStopOne() {
   await advanceReSigning("open_market");
 }
 
+// The sidebar's Free agents tool (UI notes Dec 10 night): who you can sign right now, from any page. In free agency it
+// is the market's own tab; the rest of the year the same table and signing wire on a page the tool opens, read fresh.
+async function openFreeAgentsTool() {
+  if (!state.currentSave) return;
+  const pages = globalThis.CardPages;
+  if (dashboardPhaseKind() === "free_agency") { pages?.go?.("free-agency"); return; }
+  state.data.freeagency = await action("free_agency_room", { ...savePayload(), team: userTeam(), seed: 7 });
+  renderDashboard();
+  if (!pages?.go?.("free-agents")) showToast("Signings are closed right now.", true);
+}
+
+// After an offer made from the Free agents page (outside the market days) the game stays there, with the room read
+// again, rather than going back to Home.
+async function refreshFreeAgencyAfterOffer(nextRoom) {
+  const pages = globalThis.CardPages;
+  const onTool = pages?.current?.() === "free-agents";
+  await refreshDashboardAfterPhaseMutation("freeagency", nextRoom);
+  if (!onTool || dashboardPhaseKind() === "free_agency") return;
+  state.data.freeagency = nextRoom;
+  renderDashboard();
+  pages?.go?.("free-agents");
+}
+
 function freeAgencyMinimum(room = state.data.freeagency || {}) {
   return Number(room.offer_rules?.minimum_aav_millions ?? 1.9);
 }
@@ -66,12 +89,12 @@ function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
     ? "Only your own free agents for now: Bird rights let you go over the cap and the tax to keep them (never past a hard cap you triggered). A deal is official as soon as he agrees."
     : phase === "free_agency"
       ? (completed ? "Free agency is over. Advance to the next phase from the top bar." : "Your offers are answered right away by the rule rival bids face: reach today's bar and beat the best bid.")
-      : "Signings open in the re-signing window and in free agency.";
+      : "Anyone still unsigned can sign with you now; he answers your offer right away.";
   const filters = state.freeAgentMarketFilters || {};
   const scopes = [
     ["market", "All", total],
     ["shortlist", "Shortlist", state.freeAgentShortlistIds.length],
-    ["bids", "Has bids", (room.candidates || []).filter((p) => Number(p.offer_count || 0) > 0).length],
+    ...(freeAgencyBidding(room) ? [["bids", "Has bids", (room.candidates || []).filter((p) => Number(p.offer_count || 0) > 0).length]] : []),
     ["offers", "My offers", freeAgencyMyOfferIds(room).size],
   ];
   const compareMode = state.freeAgentCompareMode;
@@ -80,7 +103,8 @@ function phaseFreeAgencyMarketCard(room = state.data.freeagency || {}) {
   // UI notes Dec 10, evening: in free agency the title, the team logo (the sidebar has it), "Market day 2 of 5" in small
   // print and "110 of 110 players" are gone; the market day is under the date in the sidebar and on the sim button.
   // Before the market opens the title still says whose free agents these are.
-  const heading = phase === "free_agency" ? "" : `<div class="fa-market-title"><div><p>${escapeHtml(day)}</p><h3>${escapeHtml(title)}${pageInfoMark(note)}</h3></div></div>`;
+  // The Free agents page (the sidebar tool) has its title in the page head.
+  const heading = phase === "free_agency" || !exclusive ? "" : `<div class="fa-market-title"><div><p>${escapeHtml(day)}</p><h3>${escapeHtml(title)}${pageInfoMark(note)}</h3></div></div>`;
   return `<section class="fa-panel fa-market" data-free-agency-market-card aria-label="Free-agent market">
     <header class="fa-market-head">
       ${heading}
@@ -144,6 +168,11 @@ function freeAgencyMyOfferIds(room) {
   ].filter(Boolean));
 }
 
+// Re-signing and the market days: rival teams bid. The rest of the year a free agent answers your offer on his own.
+function freeAgencyBidding(room = state.data.freeagency || {}) {
+  return !room.phase || ["re_signing", "free_agency"].includes(String(room.phase));
+}
+
 // A free agent you bid on or were talking to who signs while the days go by gets a pop-up, with you or elsewhere (UI
 // notes Dec 10, evening: "show some popup so it's not something the user would miss"). Before a sim: who you are in on,
 // and the moves already on the wire; after it, the new signings of those players.
@@ -194,7 +223,7 @@ function scopedFreeAgencyCandidates(room) {
   if (state.freeAgentMarketScope === "shortlist") {
     const shortlisted = new Set(state.freeAgentShortlistIds.map(String));
     candidates = candidates.filter((candidate) => shortlisted.has(String(candidate.id)));
-  } else if (state.freeAgentMarketScope === "bids") {
+  } else if (state.freeAgentMarketScope === "bids" && freeAgencyBidding(room)) {
     candidates = candidates.filter((candidate) => Number(candidate.offer_count || 0) > 0);
   } else if (state.freeAgentMarketScope === "offers") {
     const offered = freeAgencyMyOfferIds(room);
@@ -325,9 +354,12 @@ const FREE_AGENCY_MARKET_COLUMNS = [
 function freeAgencyMarketTable(rows, room = state.data.freeagency || {}) {
   const { exclusive } = freeAgencyRoomState(room);
   const sort = state.freeAgentMarketSort || { key: "overall", direction: "desc" };
+  // Rival bids only exist in the market days: the rest of the year (the Free agents tool) the columns would read "No
+  // bids" on every row.
+  const bidding = freeAgencyBidding(room);
   const columns = [
     ...(state.freeAgentCompareMode ? [{ key: "compare", label: "", sortable: false, width: 24, title: "Compare" }] : []),
-    ...FREE_AGENCY_MARKET_COLUMNS,
+    ...FREE_AGENCY_MARKET_COLUMNS.filter((column) => bidding || !["bids", "interest"].includes(column.key)),
   ];
   const width = columns.reduce((sum, column) => sum + column.width, 0);
   const sorted = (key) => (sort.key === key ? " is-sorted" : "");
@@ -355,8 +387,8 @@ function freeAgencyMarketTable(rows, room = state.data.freeagency || {}) {
       <td class="${sorted("defense").trim()}">${bar(ratings.defense)}</td>
       <td class="${sorted("production").trim()}">${Number(player.games || 0) ? `${draftMetric(player.ppg)}/${draftMetric(player.rpg)}/${draftMetric(player.apg)}` : `<span class="fa-muted" title="No games played last season">—</span>`}</td>
       <td class="${sorted("ask_millions").trim()}"><span class="fa-ask"><strong>${escapeHtml(compactMarketMoney(player.ask_millions))}</strong>${freeAgencyAskChange(player.ask_change_millions)}</span></td>
-      <td class="${sorted("bids").trim()}">${freeAgencyBidsCell(player, exclusive)}</td>
-      <td class="${sorted("interest").trim()}">${freeAgencyMoodCell(player, exclusive)}</td>
+      ${bidding ? `<td class="${sorted("bids").trim()}">${freeAgencyBidsCell(player, exclusive)}</td>
+      <td class="${sorted("interest").trim()}">${freeAgencyMoodCell(player, exclusive)}</td>` : ""}
       <td class="${sorted("team_fit_score").trim()}">${draftMetric(player.team_fit_score)}</td>
     </tr>${freeAgencyReadoutRow(player, columns.length)}`;
   }).join("");

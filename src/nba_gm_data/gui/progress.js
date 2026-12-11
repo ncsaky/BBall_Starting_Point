@@ -243,6 +243,21 @@
     const side = (label, attrs) => ({label, attrs: `${attrs}${off}`});
     const next = c.save.next_event_date ? `to ${day(c.save.next_event_date)}` : "";
     const first = jobs(c).find((job) => job.kind === "must");
+    // Late summer, camp and the preseason (UI notes Dec 10 night: "no way to sim to Sep 4 without clicking the sim
+    // preseason button and clicking stop and hoping"): a few days at a time, at most up to the roster deadline.
+    const days = () => {
+      // The summer's rooms carry the calendar; in late summer and camp nothing is loaded, so the save's own date.
+      const until = c.dates.roster_deadline || c.save.roster_deadline || c.dates.opening_night;
+      const left = until && c.today ? Math.round((Date.parse(until) - Date.parse(c.today)) / 864e5) : 0;
+      if (left < 1) return [];
+      const count = Math.min(left, Math.max(1, Math.round(Number(c.st.simDaysCount) || 1)));
+      const unit = (n) => (n === 1 ? "day" : "days");
+      return [{html: `<span class="progress-days" data-sim-days-max="${left}" title="Sim a few days at a time, up to ${esc(day(until))}">`
+        + `<button type="button" class="ui-command progress-more progress-days-go" data-sim-days-go${off}>Sim <b data-sim-days-label>${count} ${unit(count)}</b></button>`
+        + `<span class="progress-days-step"><button type="button" data-sim-days-step="-1" aria-label="One day fewer"${count <= 1 ? " disabled" : off}>−</button>`
+        + `<input type="number" inputmode="numeric" min="1" max="${left}" step="1" value="${count}" aria-label="Days to sim" data-sim-days-count${off}>`
+        + `<button type="button" data-sim-days-step="1" aria-label="One day more"${count >= left ? " disabled" : off}>+</button></span></span>`}];
+    };
 
     // A job that stops the clock: the button names it and opens it. (On draft night your pick is the job, and the
     // button is the pick itself: handled below.)
@@ -284,7 +299,7 @@
       // button says where it stops: the end of free agency's market days (the market card then reads "Free agency is
       // over"), the step before Summer on the phase strip. The date and what happens on the way are on hover.
       const ends = c.dates.market_wave_ends;
-      const rest = `Plays every market day left${ends ? `, through ${day(ends)},` : ""} in one go: teams keep bidding and players keep choosing each day. It stops early if a rival's offer sheet needs your answer. Then free agency is over and Summer is next; free agents still unsigned can sign through late summer.`;
+      const rest = `Plays every market day left${ends ? `, through ${day(ends)},` : ""} in one go: teams keep bidding and players keep choosing each day. It stops early if a rival's offer sheet needs your answer. Then free agency is over and the game goes on to late summer, where free agents still unsigned can sign.`;
       // UI notes Dec 10, evening: the button says which market day it sims to, so nobody is off by one; on the last day
       // it plays that day out and the market closes.
       const today = Number(room.state?.day || 0), days = Number(room.state?.day_count || 0);
@@ -326,13 +341,13 @@
       if (!list) return {main: null, more: []};
       if (first?.go?.page) return blocked();
       const waiting = (list.items || []).filter((item) => item.status === "pending" && item.kind !== "rookie_option").length;
-      if (waiting) return {main: main("Finish the roster", `${plural(waiting, "decision")} left`, 'id="presetSetRoster" data-phase-command="preseason-roster" data-progress-blocked', true), more: []};
-      return {main: main("Start the season", list.calendar?.opening_night ? `to ${day(list.calendar.opening_night)}` : next, 'id="presetStartSeason" data-phase-command="preseason-start"'), more: []};
+      if (waiting) return {main: main("Finish the roster", `${plural(waiting, "decision")} left`, 'id="presetSetRoster" data-phase-command="preseason-roster" data-progress-blocked', true), more: days()};
+      return {main: main("Start the season", list.calendar?.opening_night ? `to ${day(list.calendar.opening_night)}` : next, 'id="presetStartSeason" data-phase-command="preseason-start"'), more: days()};
     }
 
     if (["offseason", "training_camp"].includes(c.phase)) {
       const toCamp = c.dates.camp && c.today < c.dates.camp;
-      return {main: main(toCamp ? "Go to training camp" : "Go to the preseason", toCamp ? `to ${day(c.dates.camp)}` : next, 'id="offseasonNextStop" data-phase-command="offseason-next"'), more: []};
+      return {main: main(toCamp ? "Go to training camp" : "Go to the preseason", toCamp ? `to ${day(c.dates.camp)}` : next, 'id="offseasonNextStop" data-phase-command="offseason-next"'), more: days()};
     }
 
     // The season: the next game, with a week or a month beside it.
@@ -356,7 +371,7 @@
     if (!c) return "";
     const {main, more} = dock(c);
     if (!main) return typeof clipboardPhaseCommands === "function" ? clipboardPhaseCommands() : "";
-    return more.map((button) => `<button type="button" class="ui-command progress-more" ${button.attrs}>${esc(button.label)}</button>`).join("")
+    return more.map((button) => button.html || `<button type="button" class="ui-command progress-more" ${button.attrs}>${esc(button.label)}</button>`).join("")
       + `<button type="button" class="ui-command progress-go${main.blocked ? " is-blocked" : ""}" ${main.attrs}><b>${esc(main.label)}</b>${main.sub ? `<small>${esc(main.sub)}</small>` : ""}</button>`;
   }
 
@@ -496,6 +511,40 @@
     const c = context();
     if (!c) return "";
     return jobs(c).filter((job) => job.kind === "must").map((job) => job.label).join("|");
+  }
+
+  // The days stepper: − and + (or typing) change the count in place; Sim plays that many days.
+  if (typeof document !== "undefined" && document.addEventListener) {
+    const setCount = (box, value) => {
+      const max = Number(box.dataset.simDaysMax) || 1;
+      const count = Math.min(max, Math.max(1, Math.round(Number(value) || 1)));
+      const st = app();
+      if (st) st.simDaysCount = count;
+      const input = box.querySelector("[data-sim-days-count]");
+      if (input && Number(input.value) !== count) input.value = String(count);
+      const label = box.querySelector("[data-sim-days-label]");
+      if (label) label.textContent = `${count} ${count === 1 ? "day" : "days"}`;
+      box.querySelector('[data-sim-days-step="-1"]')?.toggleAttribute("disabled", count <= 1);
+      box.querySelector('[data-sim-days-step="1"]')?.toggleAttribute("disabled", count >= max);
+      return count;
+    };
+    document.addEventListener("click", (event) => {
+      const step = event.target.closest?.("[data-sim-days-step]");
+      const go = event.target.closest?.("[data-sim-days-go]");
+      const box = (step || go)?.closest(".progress-days");
+      if (!box) return;
+      event.preventDefault();
+      const count = setCount(box, Number(box.querySelector("[data-sim-days-count]")?.value) + (step ? Number(step.dataset.simDaysStep) : 0));
+      if (go && typeof advance === "function") Promise.resolve(advance({days: count, checkpoint_days: count})).catch((error) => typeof showToast === "function" && showToast(error?.message || String(error), true));
+    });
+    document.addEventListener("change", (event) => {
+      const input = event.target.closest?.("[data-sim-days-count]");
+      if (input) setCount(input.closest(".progress-days"), input.value);
+    });
+    document.addEventListener("keydown", (event) => {
+      const input = event.target.closest?.("[data-sim-days-count]");
+      if (input && event.key === "Enter") { event.preventDefault(); setCount(input.closest(".progress-days"), input.value); }
+    });
   }
 
   window.GameProgress = Object.freeze({YEAR, PHASES, context, heading, jobs, dock, dockMarkup, topMarkup, dateNote, yearMarkup, moveYear, yearSpans, listMarkup, blockingKey, gamesOn: () => rule(String(app()?.home?.save?.phase || "")).games});

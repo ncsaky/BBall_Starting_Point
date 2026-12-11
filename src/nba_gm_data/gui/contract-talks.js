@@ -413,17 +413,48 @@
       <b class="ct-mood-dot" data-ct-to="left:${moodSpot(t)}" style="left:${moodSpot(prev || t)}"></b>${steps}</div></div>`;
   }
 
+  // Key dates (UI notes Dec 10: "Sep 4 answer", "Oct 1" and "Oct 20 window closes" piled up under one another). Each
+  // label is centred on its dot, or starts or ends at it near the strip's edges; one that would touch the label before
+  // it on a row drops to the next row. Rows come from the labels' widths, not from how close the dates are: estimated
+  // from the text when the markup is built, measured once the page is drawn (fitCalendar).
+  const CAL_GAP = 10, CAL_ROWS = 3, CAL_WIDTH = 480;
+  const calLabelWidth = (c) => String(c.label || "").length * (c.tone === "info" ? 5.6 : 6.6) + 2;
+  function calendarLayout(items, width, widthOf = calLabelWidth) {
+    const ends = [];                                   // where the last label on each row ends
+    return items.map((c, i) => {
+      const x = Math.max(0, Math.min(100, Number(c.at) || 0)) / 100 * width, w = widthOf(c, i);
+      const align = x - w / 2 < 0 ? "start" : x + w / 2 > width ? "end" : "middle";
+      const left = align === "start" ? x - 6 : align === "end" ? x + 6 - w : x - w / 2;
+      let row = ends.findIndex((end) => left >= end + CAL_GAP);
+      if (row < 0) row = ends.length < CAL_ROWS ? ends.length : ends.indexOf(Math.min(...ends));
+      ends[row] = Math.max(ends[row] ?? -Infinity, left + w);
+      return {align, row, left, right: left + w};
+    });
+  }
+  const calClasses = (p) => `${p.align === "start" ? " is-first" : p.align === "end" ? " is-last" : ""}${p.row ? ` is-row${p.row}` : ""}`;
   function calendarMarkup(t) {
-    // A label within 22% of the last one on its row drops to the next row, so labels never collide.
-    const rows = [-99, -99, -99];
-    let deepest = 0;
-    const dots = [...(t.calendar || [])].sort((a, b) => a.at - b.at).map((c) => {
-      let r = rows.findIndex((last) => c.at - last >= 22);
-      if (r < 0) r = 2;
-      rows[r] = c.at; deepest = Math.max(deepest, r);
-      return `<span class="ct-cal-dot is-${esc(c.tone)}${c.at < 10 ? " is-first" : c.at > 90 ? " is-last" : ""}${r ? ` is-row${r}` : ""}" role="listitem" style="left:${Number(c.at)}%">${c.tone === "today" ? `<u>Today</u>` : ""}<i></i><em>${esc(c.label)}</em></span>`;
-    }).join("");
+    const items = [...(t.calendar || [])].sort((a, b) => a.at - b.at);
+    const placed = calendarLayout(items, CAL_WIDTH);
+    const deepest = Math.max(0, ...placed.map((p) => p.row));
+    const dots = items.map((c, i) => `<span class="ct-cal-dot is-${esc(c.tone)}${calClasses(placed[i])}" role="listitem" style="left:${Number(c.at)}%">${c.tone === "today" ? `<u>Today</u>` : ""}<i></i><em>${esc(c.label)}</em></span>`).join("");
     return `<div class="ct-dates"><div class="ct-subrow"><h4 class="ct-sub">Key dates</h4></div><div class="ct-cal${deepest ? ` has-row${deepest}` : ""}" role="list" aria-label="Dates"><span class="ct-cal-line"></span>${dots}</div></div>`;
+  }
+  // The same layout with the labels' drawn widths and the strip's own width (a page drawn hidden keeps the estimate).
+  function fitCalendar(root) {
+    const cal = root?.querySelector?.(".ct-cal");
+    const width = cal?.clientWidth || 0;
+    const dots = width ? [...cal.querySelectorAll(".ct-cal-dot")] : [];
+    const widths = dots.map((d) => d.querySelector("em")?.offsetWidth || 0);
+    if (!dots.length || widths.some((w) => !w)) return;
+    const placed = calendarLayout(dots.map((d) => ({at: Number.parseFloat(d.style.left) || 0})), width, (c, i) => widths[i]);
+    dots.forEach((d, i) => {
+      d.classList.remove("is-first", "is-last", "is-row1", "is-row2");
+      const extra = calClasses(placed[i]).trim();
+      if (extra) d.classList.add(...extra.split(/\s+/));
+    });
+    const deepest = Math.max(0, ...placed.map((p) => p.row));
+    cal.classList.remove("has-row1", "has-row2");
+    if (deepest) cal.classList.add(`has-row${deepest}`);
   }
 
   // Where are we: one plain headline, then the table (you, the gap, him).
@@ -532,6 +563,12 @@
   }
 
   // The whole conversation is in a scrolling box that opens at the latest message (user, 2026-12-07).
+  // When his answer comes. Never a date already gone (UI notes Dec 10: "Answer by Sep 4" still showed on Oct 1).
+  function answerLine(t) {
+    const until = t.waiting?.untilDate, today = t.date;
+    if (until && today && until <= today) return "His answer comes today";
+    return t.waiting?.until ? `Answer by ${t.waiting.until}` : "Waiting for his answer";
+  }
   function threadMarkup(t, prev, logo, view, typing) {
     if (!t.thread.length && t.brief) return briefMarkup(t);
     const firstShown = 0;
@@ -544,7 +581,7 @@
       return entryMarkup(e, t, logo, isNew ? fresh++ : 0, isNew);
     });
     let foot = "";
-    if (t.status === "waiting" && t.waiting) foot = `<div class="ct-e ct-wait ${prev ? "is-new" : ""}"><i aria-hidden="true"></i><span>Answer by ${esc(t.waiting.until)}</span></div>`;
+    if (t.status === "waiting" && t.waiting) foot = `<div class="ct-e ct-wait ${prev ? "is-new" : ""}"><i aria-hidden="true"></i><span>${esc(answerLine(t))}</span></div>`;
     return `<div class="ct-thread-body${t.status === "on-hold" || t.status === "over" ? " is-dim" : ""}">${items.join("")}${typing ? typingMarkup(t) : ""}</div>${foot}`;
   }
 
@@ -732,6 +769,18 @@
       ${moveMarkup(t, prev, ui, logo)}</div>`;
   }
 
+  // The thread opens on its newest messages (UI notes Dec 10: the first one was cut in half with nothing to say there
+  // was more above). The messages scroll on their own, under a fade while some sit above, and the answer date stays
+  // pinned beneath them.
+  function scrollThread(root) {
+    const body = root?.querySelector?.("[data-ct-thread] .ct-thread-body");
+    if (!body) { const box = root?.querySelector?.("[data-ct-thread]"); if (box) box.scrollTop = box.scrollHeight; return; }
+    const mark = () => body.classList.toggle("is-cut", body.scrollTop > 2);
+    body.scrollTop = body.scrollHeight;
+    mark();
+    body.onscroll = mark;
+  }
+
   /* ---------- mount ---------- */
   function mount(el, talks, handlers, options = {}) {
     const logo = options.logo || (typeof teamLogoSrc === "function" ? teamLogoSrc : () => "");
@@ -858,8 +907,9 @@
       inst.talks = t;
       if (t.status !== "before" && inst.ui.stance === "none") inst.ui.stance = "offer";
       el.innerHTML = shell(t, prev, inst.ui, logo, typing);
-      const box = el.querySelector("[data-ct-thread]");
-      if (box) box.scrollTop = box.scrollHeight;
+      scrollThread(el);
+      fitCalendar(el);
+      el._ctLaid = Boolean(el.offsetParent);   // drawn while hidden: scrolled and fitted again when shown (startReal's check)
       requestAnimationFrame(() => requestAnimationFrame(() => {
         el.querySelectorAll("[data-ct-to]").forEach((n) => { for (const part of n.dataset.ctTo.split(";")) { const [k, v] = part.split(":"); n.style[k] = v; } });
         el.querySelectorAll(".ct-morale b").forEach((b) => b.classList.add("is-grown"));
@@ -1199,8 +1249,10 @@
       } catch { return false; } finally { fetching = false; }
     };
     const cached = roomCache.get(cacheKey(id));
+    const dayNow = String(appState()?.home?.save?.current_date || "");
     try {
-      if (cached?.talks) {
+      // A room read on another day is not drawn: days have passed since, and it would show an answer still to come.
+      if (cached?.talks && (!dayNow || !cached.talks.date || cached.talks.date === dayNow)) {
         // Coming back to a room already read: drawn at once from what was read. It is read again behind it only if
         // something changed the save since (isStale), and no move is sent from it until then.
         live = mountRoom(el, id, cached);
@@ -1225,6 +1277,7 @@
       const stale = isStale(id);
       const today = String(appState()?.home?.save?.current_date || "");
       const visible = el.offsetParent !== null;
+      if (visible && !el._ctLaid) { el._ctLaid = true; scrollThread(el); fitCalendar(el); }
       el.classList.toggle("is-stale", stale && visible);
       if (visible && ((today && today !== seen) || stale) && await refetch()) { seen = today; el.classList.toggle("is-stale", isStale(id)); }
     };
@@ -1386,5 +1439,5 @@
     document.addEventListener("click", hide, true);
   }
 
-  globalThis.ContractTalks = Object.freeze({shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload});
+  globalThis.ContractTalks = Object.freeze({shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarMarkup, fitCalendar, answerLine});
 })();

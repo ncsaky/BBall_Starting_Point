@@ -915,6 +915,7 @@ def last_season_context(active: dict[str, Any], save: dict[str, Any], save_path:
             stints = [{"player_id": pid, "team_id": t.get("team_id"), "name": t.get("player_name"), "minutes": float(t.get("minutes") or 0),
                        "games": int(t.get("games") or 0)} for pid, t in entry["player_season_stats"].items()]
         return {"season": previous, "source": "save", "stints": stints, "records": entry.get("team_records") or {},
+                "champion_team_id": (entry.get("playoff_state") or {}).get("champion_team_id"),
                 "totals": entry.get("player_season_stats") or {}, "awards": entry.get("awards") or [],
                 "note": f"Minutes from your league's {previous} season, counted per team stint."}
     real = real_season_summary()
@@ -932,7 +933,7 @@ def last_season_context(active: dict[str, Any], save: dict[str, Any], save_path:
         pid = by_name.get(_name_key(key)) or f"real:{key}"
         totals[pid] = {**row, "player_name": row["name"], "team_abbrev": row.get("team")}
     return {"season": real.get("season") or previous, "source": "real", "stints": stints, "records": records, "totals": totals,
-            "awards": [], "note": "A new league: these are the real 2025-26 NBA minutes (ESPN box scores), counted per team stint."}
+            "awards": [], "champion_team_id": None, "note": "A new league: these are the real 2025-26 NBA minutes (ESPN box scores), counted per team stint."}
 
 
 def long_injuries(active: dict[str, Any], save: dict[str, Any], min_games: int = INJURY_SLIDE_MIN_GAMES) -> dict[str, dict[str, Any]]:
@@ -966,10 +967,21 @@ def long_injuries(active: dict[str, Any], save: dict[str, Any], min_games: int =
     return out
 
 
-def continuity_rows(active: dict[str, Any], last: dict[str, Any], injured: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+def continuity_rows(active: dict[str, Any], last: dict[str, Any], injured: dict[str, dict[str, Any]],
+                    tenure: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """Each team's share of last season's minutes (per team stint) still on the roster: kept (green), kept but out
-    long (grey), gone (red); new arrivals listed beside the bar."""
+    long (grey), gone (red); new arrivals listed beside the bar. `tenure` (the save's player_tenure ledger) lets
+    an arrival say whether he was already with this team before last season ended."""
     teams, _ = _team_maps(active)
+    try:
+        last_end = f"{_season_years(last['season'])[1]}-07-01"
+    except Exception:  # noqa: BLE001 - an odd season label just means nobody counts as already on the team
+        last_end = ""
+
+    def on_team_last_season(pid: str, team_id: str) -> bool:
+        entry = ((tenure or {}).get("players") or {}).get(pid)
+        return bool(entry and entry.get("team_id") == team_id and last_end and str(entry.get("since") or "9999") < last_end)
+
     current_team = {row["id"]: row.get("team_id") for row in active.get("players", [])}
     names = {row["id"]: row.get("name") for row in active.get("players", [])}
     minutes_anywhere: dict[str, float] = {}
@@ -989,7 +1001,8 @@ def continuity_rows(active: dict[str, Any], last: dict[str, Any], injured: dict[
                                    "minutes": round(float(stint["minutes"]))})
         prior_ids = {stint["player_id"] for stint in stints}
         arrivals = sorted(({"id": pid, "name": names.get(pid), "minutes_last_season": round(minutes_anywhere.get(pid, 0.0)),
-                            "rookie": minutes_anywhere.get(pid, 0.0) <= 0}
+                            "rookie": minutes_anywhere.get(pid, 0.0) <= 0,
+                            "on_team_last_season": on_team_last_season(pid, team_id)}
                            for pid, tid in current_team.items() if tid == team_id and pid not in prior_ids),
                           key=lambda row: (-row["minutes_last_season"], str(row["name"])))
         share = {part: (sum(row["minutes"] for row in seg) / total if total else 0.0) for part, seg in segments.items()}
@@ -1002,6 +1015,13 @@ def continuity_rows(active: dict[str, Any], last: dict[str, Any], injured: dict[
     return rows
 
 
+def _safe_tenure(save: dict[str, Any], view: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any]:
+    try:
+        return view(save) or {}
+    except Exception:  # noqa: BLE001 - without the ledger nobody is "back"; they read as added
+        return {}
+
+
 def build_preseason_outlook(canonical: dict[str, Any], save: dict[str, Any], save_path: str | Path | None = None) -> dict[str, Any]:
     from .save import canonical_with_save
 
@@ -1012,7 +1032,8 @@ def build_preseason_outlook(canonical: dict[str, Any], save: dict[str, Any], sav
     injured = long_injuries(active, save)
     ctx = {"active": active, "save": save, "save_path": save_path, "season": season, "user": user,
            "teams": _team_maps(active)[0], "last": last, "injured": injured}
-    ctx["continuity"] = continuity_rows(active, last, injured)
+    from .trade_ownership import tenure_ledger_view
+    ctx["continuity"] = continuity_rows(active, last, injured, _safe_tenure(save, tenure_ledger_view))
     slides = [
         _safe(lambda: outlook_power_slide(ctx), "power", "Power rankings"),
         _safe(lambda: outlook_continuity_slide(ctx), "continuity", "Continuity"),
@@ -1095,8 +1116,8 @@ def roster_note(row: dict[str, Any] | None, value: Callable[[str], float] | None
         drafted = draft_year(pid) if pid else None
         if season_start and drafted is not None and drafted >= season_start:
             kind = "drafted"
-        elif drafted is not None and not item.get("minutes_last_season"):  # on no team's court last season
-            kind = "back"
+        elif drafted is not None and not item.get("minutes_last_season") and item.get("on_team_last_season", True):
+            kind = "back"  # on this team last season and on no court: a signing or trade this summer is "added"
         else:
             kind = "added"
         moves[kind].append((value(pid) if pid else 0.0, item["name"]))
@@ -1216,7 +1237,9 @@ def outlook_leaders_slide(ctx: dict[str, Any]) -> dict[str, Any]:
                for row in sorted(last["awards"], key=lambda item: AWARD_ORDER.index(item["award"]) if item.get("award") in AWARD_ORDER else 99)
                if row.get("award") in AWARD_ORDER]
     return {"key": "leaders_revisited", "title": "Last season's leaders", "kicker": f"Where the {last['season']} leaders play now",
-            "categories": categories, "players": sorted(rows, key=lambda row: -row["points"]), "award_winners": winners, "note": None}
+            "categories": categories, "players": sorted(rows, key=lambda row: -row["points"]), "award_winners": winners,
+            "champion": {"team": _team_ref(teams, last.get("champion_team_id"))} if last.get("champion_team_id") in teams else None,
+            "note": None}
 
 
 def _return_penalty(games: int) -> float:
@@ -1765,7 +1788,7 @@ def ensure_year_end_recap(canonical: dict[str, Any], save: dict[str, Any], save_
     return recap
 
 
-OUTLOOK_FORMAT = 5   # bump when the outlook's slides change shape; a preseason outlook in an older format is rebuilt
+OUTLOOK_FORMAT = 6   # bump when the outlook's slides change shape; a preseason outlook in an older format is rebuilt
 
 
 def ensure_preseason_outlook(canonical: dict[str, Any], save: dict[str, Any], save_path: str | Path | None = None) -> dict[str, Any] | None:

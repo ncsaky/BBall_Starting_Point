@@ -248,3 +248,17 @@ test('the Champion slide: logo beside the trophy, a row per series with clickabl
   assert.equal((html.match(/<td class="is-best">/g) || []).length, 3, 'his best Finals game is highlighted in every line');
   assert.match(css, /\.ss-champion-head/);
 });
+
+test('the Award winners list opens with the champion and centres each team mark on its line', () => {
+  const {RENDER} = load();
+  const html = RENDER.leaders_revisited({categories: [], champion: {team: team('DET')},
+    award_winners: [{label: 'Most Valuable Player', name: 'MVP Guy', then: 'DEN', now: {team: team('DEN')}}]});
+  assert.match(html, /ss-winners[^]*<li><span class="ss-win-text"><b>Champion<\/b>: DET Team<\/span> <span class="ss-team">[^]*DET[^]*Most Valuable Player/);
+  assert.match(css, /\.ss-winners \.ss-list li \{[^}]*align-items: center/);
+});
+
+test('the preseason outlook skips the starting-five slide and keeps the dots in step', () => {
+  const api = load();
+  const data = api.withTitleSlide({kind: 'outlook', season: '2026-27', slides: ['power', 'your_team', 'team_profile'].map((key) => ({key}))});
+  assert.equal(data.slides.map((slide) => slide.key).join(','), 'title,power,team_profile');
+});
