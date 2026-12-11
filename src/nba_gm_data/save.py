@@ -1077,14 +1077,13 @@ def refresh_roster_cutdowns(canonical: dict[str, Any] | None, save: dict[str, An
             if retention_context is None:
                 retention_context = roster_retention_context(canonical, save)
                 retention_players = {player["id"]: player for player in retention_context.get("players", [])}
-            cuttable = sorted(
-                (retention_players.get(player["id"], player) for player in players),
-                key=lambda player: (
-                    ai_roster_retention_score(retention_context, save, player),
-                    player.get("name") or "",
-                    player["id"],
-                ),
-            )
+            # OVER-SIGNING-CUTS: over the limit (camp's 21, or 15 after a two-for-one trade), the end of the bench on a
+            # small contract goes first, then the rest by score (contract_protection.roster_cut_order).
+            from .contract_protection import roster_cut_order
+            candidates = [retention_players.get(player["id"], player) for player in players]
+            retention = {player["id"]: ai_roster_retention_score(retention_context, save, player) for player in candidates}
+            cuttable = roster_cut_order(retention_context, save, team.get("id"), candidates,
+                                        lambda player: retention[player["id"]])
             for player in cuttable[:overflow]:
                 player_id = player["id"]
                 from .waivers import request_waiver
