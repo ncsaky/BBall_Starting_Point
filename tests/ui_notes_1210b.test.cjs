@@ -69,7 +69,7 @@ test('the depth chart\'s rows keep their resting look while "Click to scroll" co
 });
 
 test('the outlook fields read Now, Peak, Floor, Ceiling everywhere', () => {
-  assert.match(read('player-career.js'), /<th>Now<\/th><th>Peak<\/th><th>Peak age<\/th><th>Floor<\/th><th>Ceiling<\/th>/);
+  // The player page's table under its chart shows what the chart does not (UI notes Dec 11): ui_notes_1211_outlook.test.cjs.
   const tiles = read('app-trade-tiles.js');
   const cell = fn(tiles, 'offerOutlookCell');
   assert.ok(cell.indexOf('"Peak"') < cell.indexOf('"Floor"') && cell.indexOf('"Floor"') < cell.indexOf('"Ceiling"'));

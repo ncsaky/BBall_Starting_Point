@@ -65,7 +65,7 @@ test('the checklist lines leave out the overall (an OVR column is right there) a
   assert.doesNotMatch(trimmed, /OVR/);
   assert.match(trimmed, /<small>OFF<\/small>[^]*<small>DEF<\/small>/);
   assert.match(trimmed, /outlook:no-now/);
-  assert.match(tiles, /function offerOutlookCell\(id, \{now = true\} = \{\}\) \{[^]*?\.\.\.\(now \? \[\["Now", ahead\.now, "This season"\]\] : \[\]\)/);
+  assert.match(tiles, /function offerOutlookCell\(id, \{now = true\} = \{\}\) \{[^]*?\.\.\.\(now \? \[\["Now", ahead\.now, outlookFieldTitle\("now", ahead\)\]\] : \[\]\)/);
 });
 
 test('the checklist lines read like the depth chart: one to a row, the name in its own column, the same morale face', () => {

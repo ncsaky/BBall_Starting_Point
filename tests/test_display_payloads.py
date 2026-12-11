@@ -6,7 +6,8 @@ import tempfile
 import unittest
 
 from nba_gm_data.app_actions import (home_storylines_payload, load_app_canonical, player_outlook_payload,
-                                     trade_team_impact_payload)
+                                     team_outlook_payload, trade_team_impact_payload, two_way_candidates_view)
+from nba_gm_data.save import ensure_league_save_defaults, player_display_attribute_summary
 from nba_gm_data.save import canonical_with_save, create_league_save, load_save, write_save
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -117,6 +118,39 @@ class PlayerOutlookTests(DisplayPayloadTests):
         before = self.path.read_bytes()
         player_outlook_payload(self.canonical, self.path, self.theirs["id"])
         self.assertEqual(self.path.read_bytes(), before)
+
+    def test_the_depth_chart_and_lists_read_the_same_seasons_as_his_page(self):
+        # UI notes, 2026-12-11: the depth chart's outlook (team_outlook) projected four seasons ahead and his page five,
+        # so their peaks and ranges differed. One source now: the same rows, season for season.
+        page = player_outlook_payload(self.canonical, self.path, self.mine["id"])["projection"]
+        lists = team_outlook_payload(self.canonical, self.path, [self.mine["id"], self.theirs["id"]])["players"]
+        self.assertEqual(lists[self.mine["id"]], page)
+        self.assertEqual(len(lists[self.theirs["id"]]), 6)
+
+    def test_a_peak_range_always_brackets_the_peak(self):
+        # Floor and Ceiling are the best season of the range's low and high sides (tradeOutlookSummary); each season's
+        # range holds its middle line and this season has none, so Now <= Floor <= Peak <= Ceiling for anyone.
+        rows = player_outlook_payload(self.canonical, self.path, self.theirs["id"])["projection"]
+        floor, peak, ceiling = (max(row[key] for row in rows) for key in ("low", "overall", "high"))
+        self.assertLessEqual(rows[0]["overall"], floor)
+        self.assertLessEqual(floor, peak)
+        self.assertLessEqual(peak, ceiling)
+
+
+class TwoWayCandidateTests(DisplayPayloadTests):
+    def test_a_candidate_shows_the_overall_his_card_shows(self):
+        # UI notes, 2026-12-11: the depth chart's two-way free agents showed the engine's internal rating (57 for a
+        # player whose card read 76). They carry the card's overall and ratings, and the season numbers the boxes read.
+        save = ensure_league_save_defaults(load_save(self.path), self.canonical)
+        active = canonical_with_save(self.canonical, save)
+        season = str(save["meta"]["season"])
+        rows = two_way_candidates_view(active, save, "team_gsw", season, self.today, 1)
+        self.assertTrue(rows)
+        for row in rows:
+            shown = player_display_attribute_summary(active, row["player_id"])
+            self.assertEqual(row["overall"], round(float(shown["overall"]), 1))
+            self.assertEqual(row["display_ratings"]["overall"], shown["overall"])
+            self.assertIn("games", row)
 
 
 class HomeStorylinesTests(DisplayPayloadTests):

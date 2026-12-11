@@ -101,7 +101,7 @@ test('the page is wired in: career first on a page, the heat maps on their own t
   const server = fs.readFileSync(path.join(gui, '../app_actions.py'), 'utf8');
   const payload = server.slice(server.indexOf('def player_outlook_payload('), server.indexOf('def home_storylines_payload('));
   assert.match(server, /if action == "player_outlook":\n\s+return player_outlook_payload\(canonical, save_path, str\(payload\.get\("player_id"\) or ""\)\)/);
-  assert.match(payload, /ability_projection\(active, player, start, start \+ 5\)/, 'the same scenario model the extension page shows');
+  assert.match(payload, /ability_projection\(active, player, start, start \+ OUTLOOK_SEASONS_AHEAD\)/, 'the same scenario model the extension page shows');
   assert.doesNotMatch(payload, /write_save|save_save|json\.dump|random\./);
   assert.match(read('player-career.js'), /call\("action", "player_outlook", \{\.\.\.\(call\("savePayload"\) \|\| \{\}\), player_id: id\}\)/);
 });

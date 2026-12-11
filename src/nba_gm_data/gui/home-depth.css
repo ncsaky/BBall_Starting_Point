@@ -305,6 +305,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth:not([data-depth-stacked]) .depth-row.is-two-way.is-candidate .depth-line { padding: 2px 0 0 calc(34px + var(--gm-space-2)); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row.is-two-way.is-candidate { display: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-row.is-two-way.is-candidate { display: grid; }
+/* With Ratings ticked his overall is in that line, so the one beside his name steps aside (UI notes Dec 11). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="ratings"] .depth-row.is-two-way.is-candidate > .depth-rate { display: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-two.is-only-candidates { display: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="moves"] .depth-two.is-only-candidates { display: block; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row.is-two-way:not(.is-candidate) { grid-template-columns: minmax(0, 1fr) auto; }

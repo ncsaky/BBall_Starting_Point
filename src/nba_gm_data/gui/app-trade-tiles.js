@@ -307,8 +307,8 @@ function offerOutlookCell(id, {now = true} = {}) {
   const ahead = tradeOutlookSummary(store.players[id]);
   if (ahead) {
     const rated = value => `<b style="color:${tradeRatingColor(value)}">${Number(value).toFixed(1)}</b>`;
-    return [...(now ? [["Now", ahead.now, "This season"]] : []), ["Peak", ahead.peak, ahead.past ? "Peak: this season" : `Peak: age ${ahead.peakAge}`],
-      ["Floor", ahead.low, "Two seasons from now, if things go badly"], ["Ceiling", ahead.high, "Two seasons from now, if things go well"]]
+    return [...(now ? [["Now", ahead.now, outlookFieldTitle("now", ahead)]] : []), ["Peak", ahead.peak, outlookFieldTitle("peak", ahead)],
+      ["Floor", ahead.low, outlookFieldTitle("low", ahead)], ["Ceiling", ahead.high, outlookFieldTitle("high", ahead)]]
       .map(([label, value, title]) => `<span class="tr-ro-pair" title="${escapeAttr(title)}"><small>${label}</small>${rated(value)}</span>`).join("");
   }
   if (store.players[id]) return `<small>—</small>`;
@@ -496,12 +496,27 @@ function tradeOutlookFor(assets) {
   return store.players;
 }
 
-// What a forecast says: next season, two seasons on, the best season ahead and the range two seasons on.
+// What a forecast says, the one reading of it for every outlook in the game (the depth chart, a player's page, the
+// trade and free-agent lists): Now, and his best season over the projection (this season and the next five, the
+// server's OUTLOOK_SEASONS_AHEAD) three ways: expected (Peak, and when), if things go badly (Floor: the best season of
+// the range's low side) and if things go well (Ceiling: the best of its high side). Each season's range holds its
+// middle line, so Floor <= Peak <= Ceiling always, and this season is in all three: none is below Now (UI notes Dec 11:
+// the depth chart read Floor and Ceiling two seasons on, under a Peak four seasons on, and differed from his page).
 function tradeOutlookSummary(path) {
   if (!path?.length) return null;
   const at = (index) => path[Math.min(index, path.length - 1)];
-  const peak = path.reduce((best, row) => row.overall > best.overall ? row : best, path[0]);
-  return {now: path[0].overall, next: at(1).overall, two: at(2).overall, peak: peak.overall, peakAge: peak.age, past: peak === path[0], low: at(2).low, high: at(2).high};
+  const value = (row, key) => Number(row[key] ?? row.overall);
+  const best = (key) => path.reduce((top, row) => value(row, key) > value(top, key) ? row : top, path[0]);
+  const peak = best("overall");
+  return {now: path[0].overall, next: at(1).overall, two: at(2).overall, peak: peak.overall, peakAge: peak.age, peakSeason: peak.season,
+    past: peak === path[0], low: value(best("low"), "low"), high: value(best("high"), "high")};
+}
+// The fields' hover text, the same wherever they show.
+function outlookFieldTitle(field, summary) {
+  if (field === "now") return "This season";
+  if (field === "peak") return `${summary?.past ? "Peak: this season" : `Peak: age ${summary?.peakAge ?? ""}`}, his expected best season over the next five`;
+  if (field === "low") return "Floor: his best season over the next five if things go badly (fewer minutes, weaker coaching, a poor year)";
+  return "Ceiling: his best season over the next five if things go well";
 }
 
 // The columns of the Stats, Contracts and Outlook views: {key, label, title, read (for sorting), cell}.
@@ -541,9 +556,9 @@ function tradeViewColumns(view, assets) {
   // The game's usual outlook fields, in its usual order (UI notes Dec 10: "Why is it Next Yr?"): Now, Peak, Floor,
   // Ceiling, as on the depth chart, the checklist and the offers' tiles (offerOutlookCell).
   return [{...ovr, label: "Now", title: "Overall this season"},
-    ahead("peak", "Peak", "The best expected season from now through four seasons on, and the age it comes", s => `${overall(s.peak)}<small class="tr-change">${s.past ? "now" : `age ${s.peakAge}`}</small>`),
-    ahead("low", "Floor", "Two seasons from now, if things go badly", s => overall(s.low)),
-    ahead("high", "Ceiling", "Two seasons from now, if things go well", s => overall(s.high)),
+    ahead("peak", "Peak", "His expected best season over the next five, and the age it comes", s => `${overall(s.peak)}<small class="tr-change">${s.past ? "now" : `age ${s.peakAge}`}</small>`),
+    ahead("low", "Floor", outlookFieldTitle("low"), s => overall(s.low)),
+    ahead("high", "Ceiling", outlookFieldTitle("high"), s => overall(s.high)),
   ];
 }
 
