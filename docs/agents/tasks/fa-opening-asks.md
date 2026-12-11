@@ -25,7 +25,8 @@ Owner: Claude (side session, worktree `strange-wilbur-6064ba`, branch `claude/st
     is a separate rule that sets deal length in fixed dollars. It is a follow-up, not changed here.
 - **The two asks the UI session flagged** (section 5):
   - **Kalkbrenner:** his ask is $16.0M in the user's save, not $3M. That is too high, and this change opens him at $12.9M
-    (real price $11.7M).
+    (real price $11.7M). The $3M was the contract-talks page showing his old salary, a screen bug the UI session is
+    fixing.
   - **Randle:** the max comes from the star rules (All-NBA First Team last season), which this task leaves alone.
 
 ## 1. What was wrong
@@ -235,7 +236,8 @@ the live save (June 30, 2028, market day 1) and the UI session's copies from Jun
   - the lowest his ask may fall to in the market ($2.9M). His ask drops 10% a day without offers, so over the
     five-day market it falls only to about $10M.
 
-  If the UI session saw $3M, it should name the page and the date.
+  **Confirmed by the coordinator:** the $3M was a screen bug. He won't choose a team on that day, so the
+  contract-talks page had no price range and fell back to his old $2.5M salary. The UI session is fixing that page.
 
 **Julius Randle (shown as 81.2 overall, "asks for the max").** He is on the star path, which is outside this task.
 - **What he is:** ranked 59th, so inside the top 60.
