@@ -11,6 +11,7 @@ import base64
 import math
 import binascii
 import random
+import sys
 import threading
 from contextlib import nullcontext
 from copy import deepcopy
@@ -723,6 +724,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return dashboard_snapshot_payload(root, canonical, save_path, payload)
     if action == "team_page":
         return team_page_payload(root, canonical, save_path, payload)
+    if action == "team_identity":
+        return team_identity_payload(root, canonical, save_path, payload)
     if action == "team_dashboard":
         team = str(payload.get("team") or user_team_abbrev(canonical, save_path))
         result = team_dashboard(root, canonical, save_path, team)
@@ -1992,6 +1995,7 @@ def team_page_payload(root: Path, canonical: dict[str, Any], save_path: Path, pa
     return {
         "team": {"id": tid, "abbrev": team["abbrev"], "name": team.get("name"), "conference": team.get("conference")},
         "is_user_team": tid == mine,
+        "identity": team_identity_for(root, context, save_path, tid),
         "dashboard": dashboard, "gm": gm, "window": window,
         "morale": {"players": [{"player": {"id": (row.get("player") or {}).get("id")}, "morale": row.get("morale")}
                                for row in morale.get("players") or []],
@@ -2001,6 +2005,47 @@ def team_page_payload(root: Path, canonical: dict[str, Any], save_path: Path, pa
         "wants": {"entries": [w for w in wants.get("entries", []) if w.get("active") is not False],
                   "roster": wants.get("roster", []), "fits": fits},
     }
+
+
+def league_identity_table(root: Path, context: dict[str, Any], save_path: Path) -> dict[str, dict[str, Any]]:
+    """Every team's playstyle identity (team_identity.league_identities), built once per save revision on the shared
+    read context: about a second for the league, asked for only outside a sim."""
+    from .history_store import active_season_floor, load_history_records
+    from .player_archetype import player_archetype
+    from .team_identity import VERSION, league_identities
+    key = ("team_identity", VERSION)
+    cached = context["snapshots"].get(key)
+    if cached is not None:
+        return cached
+    # Built outside the context's build lock: it only reads, and Home's other requests must not wait on it.
+    save = context["save"]
+    active = transaction_read_active(context)
+    archived = load_history_records(save_path, save, "player_game_logs", event_date_from=active_season_floor(save))
+    logs = {str(row.get("id") or ""): row for row in archived}
+    logs.update({str(row.get("id") or ""): row for row in save.get("player_game_logs") or [] if isinstance(row, dict)})
+    table = league_identities(root, active, save, list(logs.values()),
+                              label_for=lambda player_id: player_archetype(active, player_id))
+    context["snapshots"][key] = table
+    return table
+
+
+def team_identity_for(root: Path, context: dict[str, Any], save_path: Path, team_id: str) -> dict[str, Any] | None:
+    """One team's playstyle identity, or None when it cannot be built (the page still opens without it)."""
+    try:
+        return league_identity_table(root, context, save_path).get(team_id)
+    except Exception as exc:  # noqa: BLE001 - a decorative section must never take its page down with it
+        print(f"team identity unavailable: {exc!r}", file=sys.stderr)
+        return None
+
+
+def team_identity_payload(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """The team_identity action: one team's identity (your team when none is named), for Home's Roster screen."""
+    context = dashboard_read_context(canonical, save_path)
+    save = context["save"]
+    active = transaction_read_active(context)
+    team = resolve_team(active, str(payload.get("team") or save.get("meta", {}).get("user_team_abbrev") or "GSW"))
+    return {"team": {"id": team["id"], "abbrev": team["abbrev"]},
+            "identity": team_identity_for(root, context, save_path, team["id"])}
 
 
 def team_wants_action(canonical, save_path, payload, action="team_wants"):

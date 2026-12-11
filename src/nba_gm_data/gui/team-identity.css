@@ -1,0 +1,54 @@
+/* A team's playstyle (team-identity.js): the offense and defense phrases, who it is built around, and six league-ranked
+   bars. On the team page it is a block in the middle column (between the standings and the staff, which give up a few
+   pixels of row height so the page still fits one screen); on Home it is a strip under your depth chart. */
+
+/* ---- The team page: a fifth grid row in the middle column. */
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card.pages-stage:has(.ti-page) { grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card:has(.ti-page) .tp-depth { grid-row: 3 / 6; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card:has(.ti-page) .tp-right { grid-row: 3 / 6; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card:has(.ti-page) .tp-staff-block { grid-row: 5; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card:has(.ti-page) .front-standings { --front-row: 20px; }
+html body #app .team-page .tp-card:has(.ti-page) .tp-staff-row { height: 27px; }
+html body #app .team-page .tp-card:has(.ti-page) .tp-staff-photo,
+html body #app .team-page .tp-card:has(.ti-page) :is(.tp-staff-photo img, .tp-staff-photo .hstaff-face) { width: 24px; height: 24px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .ti-page.front-block { grid-column: 2; grid-row: 4; flex: 0 0 auto; gap: 4px; overflow: hidden; }
+
+/* The header's phrases, set like the record beside them: a small label, then the bold value. */
+html body #app .team-page .tp-head .ti-head { display: flex; align-items: baseline; gap: var(--gm-space-5); min-width: 0; margin-left: var(--gm-space-4); }
+html body #app .team-page .tp-head .ti-head > span { display: inline-flex; align-items: baseline; gap: var(--gm-space-2); min-width: 0; }
+html body #app .team-page .tp-head .ti-head small { flex: 0 0 auto; color: var(--gm-ink-2); font-size: var(--gm-size-row); }
+html body #app .team-page .tp-head .ti-head b { color: var(--gm-ink); font-size: 16px; font-weight: var(--gm-weight-bold); }
+
+/* ---- Shared pieces. */
+html body #app .ti { color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.25 var(--gm-font); font-variant-numeric: tabular-nums; }
+html body #app .ti .ti-words { display: grid; gap: 2px; margin: 0; }
+html body #app .ti .ti-words > div { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: baseline; gap: var(--gm-space-2); }
+html body #app .ti .ti-words dt,
+html body #app .ti .ti-built > small { color: var(--gm-ink-2); font: var(--gm-weight-bold) 10px/1.2 var(--gm-font); text-transform: uppercase; letter-spacing: .05em; }
+html body #app .ti .ti-words dd { margin: 0; color: var(--gm-ink); font: var(--gm-weight-bold) 14px/1.25 var(--gm-font); }
+html body #app .ti .ti-built { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: start; gap: var(--gm-space-2); }
+html body #app .ti .ti-built > small { padding-top: 5px; }
+html body #app .ti .ti-built ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+html body #app .ti .ti-player { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 22px; padding: 0 4px 0 0; border: 0; border-radius: 6px; background: transparent; color: var(--gm-ink); font: inherit; text-align: left; cursor: pointer; }
+html body #app .ti .ti-player:hover { background: color-mix(in srgb, var(--gm-ink) 10%, transparent); }
+html body #app .ti .ti-player .player-headshot-frame { flex: 0 0 auto; display: inline-flex; align-items: flex-end; width: 22px; height: 22px; overflow: hidden; border-radius: 50%; background: var(--gm-glass-tile); }
+html body #app .ti .ti-player .ti-face { width: 22px; height: 22px; object-fit: cover; object-position: top center; }
+html body #app .ti .ti-player b { flex: 0 0 auto; font-weight: var(--gm-weight-semibold); white-space: nowrap; }
+html body #app .ti .ti-player span { min-width: 0; color: var(--gm-ink-2); font-size: 11.5px; line-height: 1.2; }
+/* The bars: three to a row, each its label over the bar, the rank right at the bar's end (no track: the space implies
+   the rest of the league). A full bar is the league's most. */
+html body #app .ti .ti-bars { list-style: none; margin: 2px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--gm-space-3); row-gap: 4px; }
+html body #app .ti .ti-bars li { display: grid; gap: 1px; min-width: 0; cursor: default; }
+html body #app .ti .ti-bars li > span:first-child { color: var(--gm-ink-2); font-size: 11px; line-height: 1.2; white-space: nowrap; }
+html body #app .ti .ti-bar { display: flex; align-items: center; gap: 5px; height: 15px; }
+html body #app .ti .ti-bar > i { flex: 0 0 auto; width: calc((100% - 34px) * var(--fill, .5)); min-width: 3px; height: 7px; border-radius: 4px; background: var(--gm-accent); }
+html body #app .ti .ti-bar > b { font-size: 12px; font-weight: var(--gm-weight-semibold); }
+
+/* ---- Home: a strip under your depth chart, words and players on the left, the bars on the right. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth > .ti-home { flex: 0 0 auto; display: grid; grid-template-columns: auto minmax(220px, auto) minmax(420px, 1fr); grid-template-rows: auto auto; column-gap: var(--gm-space-6); row-gap: 6px; align-items: start; padding: var(--gm-space-3) var(--gm-space-2) 0; border-top: 1.5px solid var(--gm-line-strong); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth > .ti-home[hidden] { display: none; }
+html body #app .ti-home > h3 { grid-column: 1 / -1; margin: 0; color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font); }
+html body #app .ti-home .ti-words { grid-column: 1; }
+html body #app .ti-home .ti-built { grid-column: 2; grid-template-columns: auto; gap: 2px; }
+html body #app .ti-home .ti-built > small { padding-top: 0; }
+html body #app .ti-home .ti-bars { grid-column: 3; margin: 0; column-gap: var(--gm-space-5); row-gap: 8px; }
