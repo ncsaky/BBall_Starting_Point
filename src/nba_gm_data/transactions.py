@@ -655,13 +655,24 @@ def find_trade_for_assets(
     ai_buyer: bool = False,
     three_team: bool = False,
     give_away: bool = False,
+    excluded: dict[str, Any] | None = None,
+    near_legal: bool = False,
+    _raw: bool = False,
 ) -> dict[str, Any]:
     """``three_team`` (the finder screen; THREE-TEAM-USER): also three-team versions of deals one AI team narrowly
     refused, a third team taking the contract that kept it from closing (multi_team_trades.user_deal_repairs).
 
     ``give_away`` (the user selling, UI notes Dec 9: "willing to just get rid of"): the user will take less than the
     package is worth, so buyers that accepted nothing are also asked for cheap packages (finder_give_away), and the
-    list fills to ``limit`` with offers below its value instead of stopping at FINDER_MINIMUM_OFFERS."""
+    list fills to ``limit`` with offers below its value instead of stopping at FINDER_MINIMUM_OFFERS.
+
+    ``excluded`` (TRADE-ANYTHING-ELSE, the user selling): what the buyers' packages leave out, a rule from
+    ``trade_alternatives.exclusion`` (assets the user said it does not want, and new picks of their rounds).
+
+    ``near_legal`` (TRADE-ANYTHING-ELSE, the finder screen): the report also carries ``near_legal``, offers the other
+    team would accept on value that break a trade rule the user can fix in the builder, each naming the rule
+    (``trade_near_legal``). Kept apart from ``candidates``, which stay legal. ``_raw`` returns the search's candidates
+    and rule-blocked packages before any are chosen (``trade_near_legal`` uses it)."""
     canonical = with_transaction_context(canonical, config)
     user_team = resolve_team(canonical, for_team)
     if not ai_buyer:
@@ -689,6 +700,19 @@ def find_trade_for_assets(
     from .trade_finance_search import TradeSearchIntent
     def intent_for(buyer):
         return TradeSearchIntent(seller['id'],buyer['id'],tuple(normalized_target),canonical.get('meta',{}).get('current_date') or CANONICAL_START_DATE,config)
+    # TRADE-ANYTHING-ELSE: assets kept out of the buyers' packages, and the rule-blocked packages the search sets aside
+    # (salary matching, aprons, roster size) kept for the near-legal offers.
+    unwanted_players = set((excluded or {}).get("ids") or ()) if excluded else set()
+    repair_pool: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
+    collect_repairs = near_legal or _raw
+
+    def search_extras(buyer):
+        extras = _exclusion_extras(canonical, buyer, excluded)
+        if collect_repairs:
+            options: list[dict[str, Any]] = []
+            repair_pool.append((buyer, options))
+            extras["repair_options"] = options
+        return extras
     candidates: list[dict[str, Any]] = []
     if seller["id"] == user_team["id"]:
         if package_is_effectively_untouchable(canonical, normalized_target):
@@ -705,7 +729,7 @@ def find_trade_for_assets(
                     continue
                 buyer_context_target_value = package_value_for_team(canonical, normalized_target, buyer["id"])
                 batch = []
-                for buyer_assets in buyer_offer_packages_for_value(canonical, buyer, seller, buyer_context_target_value, target_salary, seed, selected_player_ids,intent=intent_for(buyer))[:12]:
+                for buyer_assets in buyer_offer_packages_for_value(canonical, buyer, seller, buyer_context_target_value, target_salary, seed, selected_player_ids | unwanted_players,intent=intent_for(buyer), **search_extras(buyer))[:12]:
                     report = evaluate_trade_decision(canonical, seller["abbrev"], buyer["abbrev"], target_specs, buyer_assets, seed=seed, context_ready=True)
                     batch.append(candidate_from_decision(report))
                 candidates += batch
@@ -722,7 +746,8 @@ def find_trade_for_assets(
             # would pay and the finder came back empty. The buyers that refused only on value, by the least, get one
             # more search aimed at what they would have paid.
             for buyer, lower_target, tries in finder_retries(retries, empties):
-                for buyer_assets in buyer_offer_packages_for_value(canonical, buyer, seller, lower_target, target_salary, seed, selected_player_ids, intent=intent_for(buyer))[:tries]:
+                for buyer_assets in buyer_offer_packages_for_value(canonical, buyer, seller, lower_target, target_salary, seed, selected_player_ids | unwanted_players, intent=intent_for(buyer),
+                                                                   **_exclusion_extras(canonical, buyer, excluded))[:tries]:
                     report = evaluate_trade_decision(canonical, seller["abbrev"], buyer["abbrev"], target_specs, buyer_assets, seed=seed, context_ready=True)
                     candidates.append(candidate_from_decision(report))
             candidates += star_price_candidates(canonical, seller, normalized_target,
@@ -738,11 +763,13 @@ def find_trade_for_assets(
         # packages aimed at the league's value of the player, then packages aimed at the seller's own price as the
         # seller values what it receives (the AI market's target-driven search), then near misses closed with the
         # user's picks and overpays trimmed. Every offer shown is still one the seller's own check accepts.
-        packages = buyer_offer_packages_for_value(canonical, user_team, seller, target_value, target_salary, seed, selected_player_ids,intent=intent_for(user_team))[:18]
+        packages = buyer_offer_packages_for_value(canonical, user_team, seller, target_value, target_salary, seed, selected_player_ids,intent=intent_for(user_team),
+                                                  **({"repair_options": search_extras(user_team)["repair_options"]} if collect_repairs else {}))[:18]
         seller_value = package_value_for_team(canonical, normalized_target, seller["id"])
         packages += buyer_offer_packages_for_value(canonical, user_team, seller, seller_value, target_salary, seed,
                                                    selected_player_ids, intent=intent_for(user_team),
-                                                   seller_view_outgoing=normalized_target)[:FINDER_SELLER_VIEW_PACKAGES]
+                                                   seller_view_outgoing=normalized_target,
+                                                   **({"repair_options": search_extras(user_team)["repair_options"]} if collect_repairs else {}))[:FINDER_SELLER_VIEW_PACKAGES]
         seen_packages = set()
         for package in packages:
             key = json.dumps(sorted(package, key=lambda a: (str(a.get("kind")), str(a.get("value")))), sort_keys=True, default=str)
@@ -753,13 +780,21 @@ def find_trade_for_assets(
             candidates.append(candidate_from_decision(report))
         candidates = finder_buy_adjusted(canonical, user_team, seller, target_specs, candidates, seed)
         mode = "target_package"
+    if excluded:
+        # Sweetened, star-price and retried packages are built without the rule: none that breaks it is kept.
+        from .trade_alternatives import breaks_rule
+        candidates = [c for c in candidates if not breaks_rule(canonical, _finder_partner_assets(c, user_team["id"]), excluded)]
+    if _raw:
+        return {"candidates": candidates, "repairs": repair_pool, "target_specs": target_specs, "mode": mode,
+                "seller": seller, "user_team": user_team}
     three = []
-    if three_team and not ai_buyer:
+    if three_team and not ai_buyer and not excluded:
         from .multi_team_trades import user_deal_repairs
         three = user_deal_repairs(canonical, candidates, seed=seed,
                                   date=(canonical.get("meta") or {}).get("current_date") or CANONICAL_START_DATE,
                                   config=config or default_transaction_model_config(),
                                   limit=FINDER_THREE_TEAM_KEPT, budget=FINDER_THREE_TEAM_CHECKS)
+    searched = candidates
     candidates = finder_shown_offers(canonical, candidates + three, user_team["id"], limit,
                                      selling=seller["id"] == user_team["id"], give_away=give_away)
     if three and not any((c.get("proposal") or {}).get("transfers") for c in candidates):
@@ -778,7 +813,7 @@ def find_trade_for_assets(
         held = unavailable_players(canonical, canonical.get('meta', {}).get('current_date') or CANONICAL_START_DATE)
         blocked = [str(a.get("label") or a.get("name") or a["id"]) for a in normalized_target
                    if a.get("kind") == "player" and a.get("id") in held]
-    return {
+    report = {
         "player": package_report_subject(canonical, normalized_target, seller),
         "target_assets": normalized_target,
         "for_team": user_team,
@@ -789,6 +824,30 @@ def find_trade_for_assets(
         "unavailable": blocked,
         "notes": "Package candidates are legal executable offers from the opposing GM perspective. User acceptance is still explicit.",
     }
+    if near_legal and not ai_buyer:
+        from .trade_near_legal import near_legal_offers
+        report["near_legal"] = near_legal_offers(
+            canonical, user_team=user_team, seller=seller, target=normalized_target, target_specs=target_specs,
+            searched=searched, repairs=repair_pool, shown=candidates, seed=seed, config=config,
+            rerun=lambda lifted: find_trade_for_assets(lifted, target_team_query, target_assets, for_team, limit=limit,
+                                                       seed=seed, config=config, buyer_team=buyer_team, _raw=True))
+    return report
+
+
+def _exclusion_extras(canonical: dict[str, Any], buyer: dict[str, Any], excluded: dict[str, Any] | None) -> dict[str, Any]:
+    """The package search's keyword for a buyer's picks kept out (TRADE-ANYTHING-ELSE)."""
+    if not excluded:
+        return {}
+    from .trade_alternatives import excluded_pick_ids
+    return {"excluded_pick_ids": excluded_pick_ids(canonical, buyer["id"], excluded)}
+
+
+def _finder_partner_assets(candidate: dict[str, Any], user_id: str) -> list[dict[str, Any]]:
+    """What the other team sends in a two-team finder candidate (nothing for a three-team one)."""
+    proposal = candidate.get("proposal") or {}
+    if proposal.get("transfers"):
+        return []
+    return list((proposal.get("to_assets") if proposal.get("from_team_id") == user_id else proposal.get("from_assets")) or [])
 
 
 FINDER_THREE_TEAM_CHECKS = 6     # full three-team checks a finder search spends (THREE-TEAM-USER)
@@ -4523,6 +4582,7 @@ def buyer_offer_packages_for_value(
     intent=None,
     repair_options=None,
     seller_view_outgoing: list[dict[str, Any]] | None = None,
+    excluded_pick_ids: set[str] | None = None,
 ) -> list[list[dict[str, Any]]] | list[dict[str, Any]]:
     """Build the buyer's candidate packages for a target worth ``target_value``.
 
@@ -4530,7 +4590,11 @@ def buyer_offer_packages_for_value(
     then aimed at the seller's own asking price: the buyer's players are tried in order of how much more the seller
     values them than the buyer does (a bench player who would start for the seller is the natural currency), and
     every package is measured with the seller's own values of the players and picks it receives.
+
+    ``excluded_pick_ids`` (TRADE-ANYTHING-ELSE): the buyer's picks and swap rights kept out of every package (the user
+    said it does not want them, ``trade_alternatives``).
     """
+    excluded_pick_ids = set(excluded_pick_ids or ())
     as_of_date = ((canonical.get("meta") or {}).get("current_date")) or CANONICAL_START_DATE
     excluded_player_ids = set(excluded_player_ids or set()) | recently_traded_player_ids(canonical, as_of_date)
     # A held player (re_trade_hold) is never filler in a buyer's package; he can still be the target of a deal.
@@ -4614,7 +4678,8 @@ def buyer_offer_packages_for_value(
     held_picks = ({pid for pid, tid in re_trade_hold_picks(canonical, as_of_date).items() if tid == buyer["id"]}
                   if not {buyer["id"], seller["id"]} & humans else set())
     picks = sorted(
-        [pick for pick in tradeable_picks_for_team(canonical, buyer["id"]) if pick["id"] not in held_picks],
+        [pick for pick in tradeable_picks_for_team(canonical, buyer["id"])
+         if pick["id"] not in held_picks and pick["id"] not in excluded_pick_ids],
         key=lambda pick: pick_offer_preference_score(pick, buyer_state.get("phase", "balanced"), target_value)
             + 8*search_priority(canonical, seller['id'], {'kind': 'pick', 'id': pick['id']}),
         reverse=True,
@@ -4638,7 +4703,8 @@ def buyer_offer_packages_for_value(
     protection_options = {p['id']: ai_pick_protection_options(canonical, buyer, seller, p,
         buyer_state.get('phase', 'neutral')) for p in firsts[:3]} if return_options and direct_player_groups else {}
     swaps = sorted(
-        [swap for swap in tradeable_pick_swaps_for_team(canonical, buyer["id"]) if swap["id"] not in held_picks],
+        [swap for swap in tradeable_pick_swaps_for_team(canonical, buyer["id"])
+         if swap["id"] not in held_picks and swap["id"] not in excluded_pick_ids],
         key=lambda swap: pick_swap_asset_value(canonical, swap, buyer_state.get("phase", "neutral")),
         reverse=True,
     )[:3]

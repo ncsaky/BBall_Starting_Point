@@ -246,14 +246,63 @@ function tradeResultCards(results) {
   const giveAway = !state.tradeFinderTargetTeam && !state.tradeFinderGaveAway && !blocked.length
     ? `<button type="button" class="tr-button is-primary trade-give-away" data-finder-give-away title="Search again, allowing offers worth less than what you are shopping">Just get rid of it</button>` : "";
   const names = blocked.length > 1 ? `${blocked.slice(0, -1).join(", ")} and ${blocked.at(-1)}` : blocked[0];
-  if (!results.length) return state.tradeSearchCompleted
+  const near = state.tradeSearchCompleted ? nearLegalSection(state.tradeNearLegal) : "";
+  if (!results.length) return (state.tradeSearchCompleted
     ? blocked.length
       ? `<div class="trade-results-empty is-blocked"><strong><i class="trade-block-mark" aria-hidden="true">✕</i>Can't be traded yet</strong><p>${escapeHtml(names)} ${blocked.length > 1 ? "were" : "was"} traded or signed too recently to be moved again.</p></div>`
     : state.tradeFinderGaveAway && !state.tradeFinderTargetTeam
       ? `<div class="trade-results-empty"><strong>No takers</strong><p>No team would take this package, even for less. Adding a pick to it may help.</p></div>`
       : `<div class="trade-results-empty"><strong>No matching offers</strong><p>No legal, approved trades matched this package and team. Try another team or adjust the selected assets.</p>${giveAway}</div>`
-    : `<div class="trade-results-empty"><strong>Select assets to find trades</strong><p>Choose up to five players or draft assets, then search. You can review each returned offer in the builder.</p></div>`;
-  return results.map((result, index) => tradeCandidateCard(result, index, "finder")).join("");
+    : `<div class="trade-results-empty"><strong>Select assets to find trades</strong><p>Choose up to five players or draft assets, then search. You can review each returned offer in the builder.</p></div>`) + near;
+  return results.map((result, index) => tradeCandidateCard(result, index, "finder")).join("") + near;
+}
+
+// TRADE-ANYTHING-ELSE (user, 2026-12-11): offers a team would take on value that break a rule the user can fix, kept
+// apart from the legal ones under the team's own words. Each names the rule in plain words; it opens in the builder.
+function nearLegalSection(list) {
+  if (!list?.length) return "";
+  return `<section class="tr-near-legal" aria-label="Offers that break a trade rule"><header class="tr-near-head"><strong>We'd do these if you can make them legal</strong></header>${list.map(nearLegalCard).join("")}</section>`;
+}
+
+function nearLegalCard(candidate, index) {
+  const proposal = candidate?.proposal || {};
+  const rules = (candidate?.near_legal?.rules || []).map(rule => `<li><i class="trade-block-mark" aria-hidden="true">✕</i>${escapeHtml(rule.text)}</li>`).join("");
+  return `<article class="trade-candidate-card market is-near-legal">
+      <header class="trade-candidate-head"><div><strong>${escapeHtml(`${teamLabel(proposal.from_team_id || "")} ↔ ${teamLabel(proposal.to_team_id || "")}`)}</strong></div><span class="trade-legal-badge review">Breaks a rule</span></header>
+      <ul class="tr-near-rules">${rules}</ul>
+      <div class="tr-found-body">${incomingOfferPackage(tradeReceipts(proposal))}${tradeFoundPayroll(proposal)}</div>
+      <footer><button type="button" data-inspect-near="${index}" class="tr-button is-primary trade-accept-button">Open in builder</button></footer>
+    </article>`;
+}
+
+// "Close, but do you have anything else?" (TRADE-ANYTHING-ELSE): the pieces coming to you as small toggle tiles; the
+// ones switched on are the ones you don't want. Used by trade talks and by the finder's cards.
+function unwantedPickerMarkup(assets) {
+  const chips = (assets || []).map(asset => {
+    const id = String(asset.id || asset.value || "");
+    if (asset.kind === "player") {
+      const face = typeof playerHeadshotMarkup === "function" ? playerHeadshotMarkup(asset, "tt-chip-face") : "";
+      const sub = [asset.position, asset.age != null ? asset.age : ""].filter(v => v !== "" && v != null).join(" · ");
+      return `<button type="button" class="tt-pick" data-unwanted-id="${escapeAttr(id)}" aria-pressed="false"><span class="tt-pick-face">${face}</span><span class="tt-pick-text"><strong>${escapeHtml(asset.name || asset.label || id)}</strong><small>${escapeHtml(sub)}</small></span></button>`;
+    }
+    const text = tradePickText(asset);
+    return `<button type="button" class="tt-pick is-draft" data-unwanted-id="${escapeAttr(id)}" aria-pressed="false"><span class="tt-pick-text"><strong>${escapeHtml(text.short)}</strong>${text.note ? `<small>${escapeHtml(text.note)}</small>` : ""}</span></button>`;
+  }).join("");
+  return `<div class="tr-unwanted"><p class="tr-unwanted-label">Not interested in</p><div class="tt-picks">${chips}</div><div class="tr-unwanted-moves"><button type="button" class="tr-text-button" data-unwanted-cancel>Cancel</button><button type="button" class="tr-button is-primary" data-unwanted-ask disabled>Ask for something else</button></div></div>`;
+}
+
+function wireUnwantedPicker(root, onAsk, onCancel) {
+  const chosen = new Set();
+  const ask = root.querySelector("[data-unwanted-ask]");
+  root.querySelectorAll("[data-unwanted-id]").forEach(chip => chip.addEventListener("click", () => {
+    const id = chip.dataset.unwantedId;
+    if (chosen.has(id)) chosen.delete(id); else chosen.add(id);
+    chip.classList.toggle("is-on", chosen.has(id));
+    chip.setAttribute("aria-pressed", String(chosen.has(id)));
+    if (ask) ask.disabled = !chosen.size;
+  }));
+  root.querySelector("[data-unwanted-cancel]")?.addEventListener("click", () => onCancel());
+  ask?.addEventListener("click", () => { if (chosen.size) onAsk([...chosen]); });
 }
 
 function playerSummaryRatings(player) {
@@ -826,20 +875,25 @@ function tradeCandidateCard(candidate, index, mode) {
   const toTeam = teamLabel(proposal.to_team_id || proposal.to_team || "");
   const legal = candidate?.legality?.status || "unknown";
   const evaluations = candidate?.evaluations || [];
+  // TRADE-ANYTHING-ELSE: on a two-team trade found for what you shop, ask the team for something else of the same
+  // value; its "no" stays on the card.
+  const canElse = mode === "finder" && !proposal.transfers && !state.tradeFinderTargetTeam;
+  const noElse = mode === "finder" ? (state.tradeFinderNoElse || {})[proposal.id] : "";
   return `
-    <article class="trade-candidate-card ${mode === "offer" ? "incoming" : "market"}">
+    <article class="trade-candidate-card ${mode === "offer" ? "incoming" : "market"}"${mode === "finder" ? ` data-finder-card="${index}"` : ""}>
       <header class="trade-candidate-head">
-        <div><span>${mode === "offer" ? "Incoming proposal" : `Option ${index + 1}`}</span><strong>${escapeHtml(proposal.transfers ? tradeReceipts(proposal).map(row=>row.team).join(' ↔ ') : `${fromTeam} ↔ ${toTeam}`)}</strong></div>
+        <div><span>${mode === "offer" ? "Incoming proposal" : `Option ${index + 1}${candidate?.anything_else ? " · their other offer" : ""}`}</span><strong>${escapeHtml(proposal.transfers ? tradeReceipts(proposal).map(row=>row.team).join(' ↔ ') : `${fromTeam} ↔ ${toTeam}`)}</strong></div>
         ${tradeLegalityBadge(candidate)}
       </header>
       ${mode === "offer" ? incomingOfferPackage(tradeReceipts(proposal)) : `<div class="tr-found-body">${incomingOfferPackage(tradeReceipts(proposal))}${tradeFoundPayroll(proposal)}</div>`}
       ${typeof tradeWantsOfferSummary==='function'?tradeWantsOfferSummary(candidate):''}
       ${tradeLegalityIssues(candidate)}${globalThis.ContractTalks?.warningsMarkup?.(candidate.promise_warnings) || ""}
       ${tradeCandidateInsights(candidate, proposal.id || `finder-${index}`)}
+      ${noElse ? `<p class="tr-else-none">${escapeHtml(noElse)}</p>` : ""}
       <footer>
         ${mode === "offer"
           ? `<div><button type="button" data-offer-reject="${index}" class="tr-text-button trade-reject-button">Decline</button><button type="button" data-offer-accept="${index}" class="tr-button is-primary trade-accept-button" ${legal === "legal" ? "" : "disabled"}>Accept Trade</button></div>`
-          : `<button type="button" data-inspect-finder="${index}" class="tr-button is-primary trade-accept-button">Open in builder</button>`}
+          : `${canElse ? `<button type="button" data-finder-else="${index}" class="tr-button trade-else-button" title="Say what you don't want; they look for something else of about the same value">Anything else?</button>` : ""}<button type="button" data-inspect-finder="${index}" class="tr-button is-primary trade-accept-button">Open in builder</button>`}
       </footer>
     </article>`;
 }

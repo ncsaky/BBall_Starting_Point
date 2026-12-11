@@ -118,7 +118,9 @@ class MoveTests(unittest.TestCase):
         self.assertEqual(talks.current_package(talk)["to_assets"][0]["id"], "best")
         self.assertTrue(talk["final"])
         # Asking again after its last offer is pressing (TRADE-TALKS-2): still offered, never more value.
-        self.assertEqual(talks.moves(talk), ["accept", "ask_more", "not_available", "walk_away", "not_now", "make_offer"])
+        # "Anything else?" (TRADE-ANYTHING-ELSE) stays open too; after a final offer asking is pressing as well.
+        self.assertEqual(talks.moves(talk), ["accept", "ask_more", "anything_else", "not_available", "walk_away",
+                                             "not_now", "make_offer"])
         self.assertEqual(talk["thread"][-1]["text"], "That's our best offer.")
         self.assertEqual(talk["presses"], 1)
         self.assertIn("What would you give for Bo Guard?", [line["text"] for line in talk["thread"]])
