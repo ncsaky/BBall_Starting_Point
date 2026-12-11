@@ -355,6 +355,10 @@ html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-de
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--details { grid-row: 2 !important; height: 100% !important; overflow: hidden !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-pass-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--gm-space-6); }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-pass-band { margin-top: var(--gm-space-3); }
+/* The Offense tab holds the most rows (about 22 plus passing); slightly tighter rows and gaps keep it on one screen with no scrolling (user, 2026-12-11). */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-sub-offense .pc4-r { min-height: 21px !important; padding-top: 1px !important; padding-bottom: 1px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-sub-offense h4 { margin-top: var(--gm-space-2) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-sub-offense .pc4-pass-band { margin-top: var(--gm-space-2); }
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pc4[data-pc4-subpages] .pc4-sub-page .pc4-group > h4:first-child { margin-top: 0 !important; }
 /* The Health table lists every body part the figure draws (about sixteen rows): tight rows, and the column starts at the top so nothing is cut off. */
 html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .injury-body-detail { align-self: start !important; gap: var(--gm-space-2) !important; }

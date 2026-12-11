@@ -776,6 +776,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return team_outlook_payload(canonical, save_path, [str(value) for value in payload.get("player_ids") or []])
     if action == "player_outlook":
         return player_outlook_payload(canonical, save_path, str(payload.get("player_id") or ""))
+    if action == "player_closest":
+        return player_closest_payload(canonical, save_path, str(payload.get("player_id") or ""))
     if action == "dashboard_trends":
         return dashboard_trends_payload(canonical, save_path, str(payload.get("team") or user_team_abbrev(canonical, save_path)))
     if action == "league_leaders":
@@ -2587,6 +2589,13 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
     result["season"]["team_abbrevs"] = [team["abbrev"]] if team.get("abbrev") else []
     result["season"].update(rate_stats(totals))   # the Advanced view of this season
     result["career_seasons"] = player_career_seasons(player, save, result["season"], save_path)
+    # The banner (UI notes 10, 11, 13, 2026-12-11): his playstyle label from the inputs the engine plays with, his
+    # trophy case, and the injury he is out with now.
+    from .player_archetype import player_archetype
+    result["archetype"] = player_archetype(active, player_id)
+    from .hall_of_fame import trophy_case
+    result["trophies"] = trophy_case(save, player)
+    result["injury_now"] = current_injury(save, player_id)
     if 'post_creation' in attrs:
         result['offensive_contributions'] = [
             {'key': key, 'label': label, 'rating': attrs[key], 'modeled': True}
@@ -2629,6 +2638,59 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
             result["inputs_profile"] = inputs_profile
     context["player_cards"][player_id] = result
     return result
+
+
+def current_injury(save: dict[str, Any], player_id: str) -> dict[str, Any] | None:
+    """The injury he is out with today, for the card's banner: {"label", "return_date", "games_left", "severity"}.
+
+    Games left uses the same reading of days as the game's other injury marks (about 2.4 days a game)."""
+    today = str((save.get("state") or {}).get("current_date") or "")[:10]
+    if not today:
+        return None
+    event = next((
+        row for row in save.get("injury_events", [])
+        if str(row.get("player_id")) == player_id
+        and str(row.get("start_date") or "")[:10] <= today < str(row.get("return_date") or "9999")[:10]
+    ), None)
+    if event is None:
+        return None
+    from datetime import date
+    back = str(event.get("return_date") or "")[:10]
+    games_left = None
+    try:
+        days = (date.fromisoformat(back) - date.fromisoformat(today)).days
+        games_left = max(1, round(days / 2.4))
+    except ValueError:
+        back = ""
+    label = str(event.get("diagnosis") or event.get("body_part") or "injury").strip()
+    return {"label": label[:1].upper() + label[1:], "return_date": back or None, "games_left": games_left,
+            "severity": str(event.get("severity") or "")}
+
+
+def player_closest_payload(canonical: dict[str, Any], save_path: Path, player_id: str) -> dict[str, Any]:
+    """The three players most like him in size, skill and playstyle, with production weighted lightly (UI note 12;
+    the measure is described in player_similarity). The league's profiles are built once per save revision."""
+    from .player_similarity import closest, profiles
+    from .player_archetype import player_archetype
+    context = dashboard_read_context(canonical, save_path)
+    active = transaction_read_active(context)
+    table = context.get("similarity_profiles")
+    if table is None:
+        with _context_build_lock(context):
+            table = context.get("similarity_profiles")
+            if table is None:
+                table = context["similarity_profiles"] = profiles(active, context["save"])
+    players = {str(item.get("id")): item for item in active.get("players", [])}
+    teams = {str(item.get("id")): item for item in active.get("teams", [])}
+    rows = []
+    for other_id, gap in closest(table, player_id):
+        other = players.get(other_id) or {}
+        archetype = player_archetype(active, other_id) or {}
+        rows.append({"player_id": other_id, "name": other.get("name"), "headshot_url": other.get("headshot_url"),
+                     "position": compact_position(other.get("position")),
+                     "team_abbrev": (teams.get(str(other.get("team_id") or "")) or {}).get("abbrev"),
+                     "label": archetype.get("label"), "likeness": round(max(0.0, 100.0 - gap))})
+    return {"player_id": player_id, "closest": rows}
 
 
 def player_finder_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:

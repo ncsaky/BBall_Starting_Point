@@ -1,0 +1,49 @@
+/* The player card's banner additions (playstyle label, trophy case, injury) and the career tab's closest players
+   (player-banner.js; UI notes 10-13, 2026-12-11). Shared values only (tokens.css). */
+
+/* ---------- Playstyle label: the banner's subheading, with the trophy case beside it. */
+body.unified-terminal-ui .approved-profile-name > p.pb-headline { display: flex !important; flex-wrap: wrap; align-items: center; column-gap: var(--gm-space-3); row-gap: 2px; margin: 0 0 2px !important; }
+body.unified-terminal-ui .pb-archetype { color: var(--gm-accent) !important; font: var(--gm-weight-bold) var(--gm-size-button)/1.2 var(--gm-font) !important; letter-spacing: 0 !important; text-transform: none !important; cursor: help; outline: none; }
+body.unified-terminal-ui .pb-archetype:focus-visible { box-shadow: 0 0 0 2px var(--gm-focus); border-radius: 3px; }
+
+/* ---------- Trophy case: small ribbons (a cup for a title); hover names the award and season. */
+body.unified-terminal-ui .pb-trophies { display: inline-flex; flex-wrap: wrap; align-items: flex-end; gap: 3px; max-width: 100%; }
+body.unified-terminal-ui .pb-trophy { display: inline-flex; width: 12px; height: 16px; cursor: help; outline: none; transition: transform var(--gm-motion-quick) var(--gm-ease); }
+body.unified-terminal-ui .pb-trophy:hover, body.unified-terminal-ui .pb-trophy:focus-visible { transform: translateY(-2px); }
+body.unified-terminal-ui .pb-trophy > svg { width: 12px; height: 16px; overflow: visible; }
+body.unified-terminal-ui .pb-trophy .pb-rosette { fill: var(--pb-tone); stroke: rgba(0, 0, 0, .35); stroke-width: .6; }
+body.unified-terminal-ui .pb-trophy .pb-core { fill: rgba(255, 255, 255, .55); }
+body.unified-terminal-ui .pb-trophy .pb-tail { fill: var(--pb-tail, var(--pb-tone)); opacity: .85; }
+body.unified-terminal-ui .pb-trophy .pb-handle { fill: none; stroke: var(--pb-tone); stroke-width: 1.1; }
+body.unified-terminal-ui .pb-trophy.is-gold { --pb-tone: var(--gm-warn); }
+body.unified-terminal-ui .pb-trophy.is-silver { --pb-tone: var(--gm-ink-2); }
+body.unified-terminal-ui .pb-trophy.is-bronze { --pb-tone: rgb(214, 150, 96); }
+body.unified-terminal-ui .pb-trophy.is-blue { --pb-tone: var(--gm-accent); }
+body.unified-terminal-ui .pb-trophy.is-blue-2 { --pb-tone: var(--gm-accent); --pb-tail: var(--gm-ink-2); }
+body.unified-terminal-ui .pb-trophy.is-green { --pb-tone: var(--gm-good); }
+body.unified-terminal-ui .pb-trophy.is-title { width: 13px; }
+
+/* ---------- Injury: the game's red cross, then what he is out with and when he is back. */
+body.unified-terminal-ui .approved-profile-name > p.pb-injury { display: flex !important; align-items: baseline; gap: 6px; margin: 0 !important; color: var(--gm-bad) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1.25 var(--gm-font) !important; white-space: nowrap; overflow: visible; }
+body.unified-terminal-ui .approved-profile-name > p.pb-injury > span:last-child { flex: 0 0 auto; font: inherit; color: inherit; }
+/* The player page greys every name-block line; the injury line stays red, like the game's other injury marks. */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .approved-profile-name > p.pb-injury { color: var(--gm-bad) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.25 var(--gm-font) !important; white-space: nowrap !important; max-width: 100%; }
+html[data-glass="clear"] body.unified-terminal-ui .approved-profile-name > p.pb-injury,
+html[data-glass="clear"][data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .player-page-identity .approved-profile-name > p.pb-injury { color: #ffc6c6 !important; }
+
+/* ---------- Closest players: under the career table, beside the side column. */
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-career-grid { grid-template-rows: minmax(0, 1fr) auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-career-grid > .pp-career { grid-column: 1; grid-row: 1; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-career-grid > .pp-side { grid-column: 2; grid-row: 1 / span 2; }
+html[data-layout="pages"] body.unified-terminal-ui #app .card-board-window.is-detail-card .pp-career-grid > .pb-closest { grid-column: 1; grid-row: 2; min-width: 0; padding-top: var(--gm-space-4); }
+body.unified-terminal-ui .pb-closest > h4 { margin: 0 0 var(--gm-space-2) !important; }
+body.unified-terminal-ui .pb-closest-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gm-space-3); border-top: 1.5px solid var(--gm-line-strong); padding-top: var(--gm-space-2); }
+body.unified-terminal-ui .pb-closest-player { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: end; column-gap: var(--gm-space-2); width: 100%; height: 52px; padding: 0 var(--gm-space-2) 0 0 !important; overflow: hidden; text-align: left; background: var(--gm-glass-tile) !important; border: 1px solid var(--gm-line) !important; border-radius: var(--gm-radius-tile) !important; color: var(--gm-ink) !important; cursor: pointer; transition: background var(--gm-motion-quick) var(--gm-ease); }
+body.unified-terminal-ui .pb-closest-player:hover, body.unified-terminal-ui .pb-closest-player:focus-visible { background: var(--gm-glass-tile-hover) !important; }
+body.unified-terminal-ui .pb-closest-shot { position: relative; display: block; width: 58px; height: 50px; align-self: end; }
+body.unified-terminal-ui .pb-closest-shot .player-headshot-frame { display: block; width: 58px; height: 50px; overflow: hidden; }
+body.unified-terminal-ui .pb-closest-shot img.pb-closest-face { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center bottom; }
+body.unified-terminal-ui .pb-closest-team { position: absolute; right: 0; bottom: 2px; width: 18px; height: 18px; object-fit: contain; }
+body.unified-terminal-ui .pb-closest-text { display: grid; gap: 2px; align-self: center; min-width: 0; }
+body.unified-terminal-ui .pb-closest-text > b { color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font); white-space: nowrap; overflow: hidden; }
+body.unified-terminal-ui .pb-closest-text > small { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.25 var(--gm-font); }

@@ -568,3 +568,36 @@ def titles_won_in_save(save: dict[str, Any], team_id: str | None) -> list[str]:
         won.add(str(_end(season)))
     return sorted(won)
 
+
+
+# ------------------------------------------------------------------------------------------- the trophy case
+
+# The player card's trophy case (UI note 11): one ribbon per award or title, biggest first. All-Rookie teams and the
+# coach's award are left out (the case is for a player's honours as a pro).
+TROPHY_ORDER = ("TITLE", "MVP", "FMVP", "DPOY", "ROY", "SMOY", "MIP", "ALL_NBA_1", "ALL_NBA_2", "ALL_NBA_3",
+                "ALL_DEF_1", "ALL_DEF_2")
+TROPHY_LABELS = {
+    "TITLE": "NBA champion", "MVP": "Most Valuable Player", "FMVP": "Finals MVP", "DPOY": "Defensive Player of the Year",
+    "ROY": "Rookie of the Year", "SMOY": "Sixth Man of the Year", "MIP": "Most Improved Player",
+    "ALL_NBA_1": "All-NBA First Team", "ALL_NBA_2": "All-NBA Second Team", "ALL_NBA_3": "All-NBA Third Team",
+    "ALL_DEF_1": "All-Defensive First Team", "ALL_DEF_2": "All-Defensive Second Team",
+}
+
+
+def trophy_case(save: dict[str, Any], player: dict[str, Any]) -> list[dict[str, str]]:
+    """[{"code", "label", "season"}] for every title and award he has won: his real ones before the save began
+    (awards 2003-04 to 2025-26, titles by his team) and the save's own, biggest honour first, then oldest first."""
+    before = first_save_season(save)
+    found: set[tuple[str, str]] = set()
+    for code, seasons in real_awards(player).items():
+        for season in seasons:
+            if (_start(season) or 0) < before:
+                found.add((award_code({"award": code}), str(season)))
+    for code, seasons in _save_awards(save, str(player.get("id") or "")).items():
+        for season in seasons:
+            found.add((code, str(season)))
+    for season in _titles(save, player, before):
+        found.add(("TITLE", str(season)))
+    rank = {code: index for index, code in enumerate(TROPHY_ORDER)}
+    rows = [{"code": code, "label": TROPHY_LABELS[code], "season": season} for code, season in found if code in rank]
+    return sorted(rows, key=lambda row: (rank[row["code"]], _start(row["season"]) or 0))
