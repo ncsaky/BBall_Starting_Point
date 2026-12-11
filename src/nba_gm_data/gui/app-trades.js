@@ -1208,7 +1208,7 @@ function assetColumn(title, payload, side, team, options = {}) {
   return `
     <section class="trade-asset-column tr-picker" ${teamBrandStyle(team)}>
       <header class="tr-picker-head">
-        ${options.tabs || `<div class="trade-team-lockup">${teamLogoSrc(team) ? `<img src="${escapeAttr(teamLogoSrc(team))}" alt="" />` : ""}<strong>${escapeHtml(title)}</strong></div>`}
+        ${options.tabs || `<div class="trade-team-lockup"${globalThis.teamPageAttr?.(team) ?? ""}>${teamLogoSrc(team) ? `<img src="${escapeAttr(teamLogoSrc(team))}" alt="" />` : ""}<strong>${escapeHtml(title)}</strong></div>`}
         <div class="tr-filter" role="group" aria-label="${escapeAttr(title)} filter">${filters.map(([value, label]) => `<button type="button" data-asset-filter-side="${escapeAttr(side)}" data-asset-filter="${value}" aria-pressed="${filter === value}" class="${filter === value ? "active" : ""}">${label}</button>`).join("")}</div>
         <nav class="tr-pager" data-asset-pager="${escapeAttr(side)}" aria-label="${escapeAttr(title)} pages" hidden></nav>
       </header>
@@ -1290,7 +1290,7 @@ function renderTradeFinder(root) {
       <div class="tr-finder-body">
         ${assetColumn(`${finderTeam} ${targetMode ? "target" : "available"} assets`, userAssets, side, finderTeam)}
         <section class="trade-finder-brief tr-finder-brief" data-trade-scroll="finder-brief" ${teamBrandStyle(userTeam())}>
-          <header class="tr-side-head"><span class="tr-side-team">${teamLogoSrc(finderTeam) ? `<img src="${escapeAttr(teamLogoSrc(finderTeam))}" alt="" />` : ""}<strong>${targetMode ? `Get from ${escapeHtml(finderTeam)}` : `Shop to ${escapeHtml(scopeName)}`}</strong></span><span class="trade-selection-count">${selection.length} of 2</span></header>
+          <header class="tr-side-head"><span class="tr-side-team"${globalThis.teamPageAttr?.(finderTeam) ?? ""}>${teamLogoSrc(finderTeam) ? `<img src="${escapeAttr(teamLogoSrc(finderTeam))}" alt="" />` : ""}<strong>${targetMode ? `Get from ${escapeHtml(finderTeam)}` : `Shop to ${escapeHtml(scopeName)}`}</strong></span><span class="trade-selection-count">${selection.length} of 2</span></header>
           <ul class="tr-tiles" data-trade-scroll="selected-${escapeAttr(side)}">${selection.length ? selection.map(asset => tradeDealTile(asset, {removeSide: side, fresh: fresh === `${side}:${asset.kind}:${asset.id}`})).join("") : `<li class="tr-tiles-empty"><span>Choose up to five assets from the list</span></li>`}</ul>
           ${selection.some(asset => asset.kind !== "player") || (state.tradePickRules || []).length ? tradePickTermsMarkup() : ""}
           <div class="trade-finder-cap"><header>${teamLogoSrc(userTeam()) ? `<img src="${escapeAttr(teamLogoSrc(userTeam()))}" alt="" />` : ""}<span>${escapeHtml(userTeam())} payroll, next four seasons</span></header>${tradeFinderPayrollChart(targetMode, selection) || tradeCapDeltaChart(capRows)}</div>

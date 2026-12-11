@@ -16,7 +16,7 @@
   const app = () => (typeof state !== "undefined" ? state : null);
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
   const call = (name, ...args) => { try { return typeof globalThis[name] === "function" ? globalThis[name](...args) : undefined; } catch { return undefined; } };
-  const logo = (abbrev) => { const src = call("teamLogoSrc", abbrev) || ""; return src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">` : ""; };
+  const logo = (abbrev) => { const src = call("teamLogoSrc", abbrev) || ""; return src ? `<img src="${esc(src)}" alt=""${call("teamPageAttr", abbrev) || ""} loading="lazy" decoding="async">` : ""; };
   const shortSeason = (season) => String(season || "").replace(/^(\d{2})(\d{2})-(\d{2})$/, "$2-$3");
   const money = (millions) => `$${Number(millions).toFixed(1)}M`;
   const view = {scope: "regular", mode: "game"};   // the tabs' choice, kept while you move between players
