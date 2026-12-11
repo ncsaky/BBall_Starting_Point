@@ -85,6 +85,7 @@ function minutesDraft(draft, locked) {
   const body = src.slice(src.indexOf('function rotationEditedIds('), src.indexOf('function syncRotationInputs('));
   const context = {state: {rotationDraft: {...draft}, rotationLockedPlayerIds: new Set(locked)}, isPlayerInjured: (health) => Boolean(health?.out)};
   vm.createContext(context);
+  vm.runInContext(src.match(/function rotationOffPlan\([\s\S]*?\n}\n/)[0], context);
   vm.runInContext(body, context);
   return context;
 }

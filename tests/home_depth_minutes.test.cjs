@@ -7,6 +7,11 @@ const vm = require('node:vm');
 
 const gui = path.join(__dirname, '..', 'src', 'nba_gm_data', 'gui');
 const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
+// The minutes-plan helpers the chart shares with the rest of the page (app-dashboard-blocks.js).
+const planHelpers = (() => {
+  const src = read('app-dashboard-blocks.js');
+  return ['rotationPlanMinutes', 'rotationOffPlan', 'playerShutDown'].map((name) => src.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n}\\n`))[0]).join('\n');
+})();
 
 function advanceWith(depth) {
   const app = read('app-sim.js');
@@ -43,6 +48,7 @@ test('changes are waiting only when a slider really differs from what is saved',
   const rows = [{id: 'a', rotation_target_minutes: 30}, {id: 'b', rotation_target_minutes: 18}];
   const state = {rotationDraft: {a: 30, b: 18}, depthMinutesPending: true, data: {dashboard: {}}};
   const scope = vm.createContext({state, rosterRows: () => rows, isPlayerInjured: () => false, playerIsResting: () => false, escapeHtml: String});
+  vm.runInContext(planHelpers, scope);
   vm.runInContext(read('home-depth.js'), scope);
   assert.equal(scope.HomeDepth.pending(), false);
   state.rotationDraft = {a: 22, b: 26};
@@ -61,6 +67,7 @@ test('only the depth chart waits: its sliders do not save on release, and Set al
 test('a previewed minutes rule waits to be set, and a new day drops it', () => {
   const state = {rotationDraft: {}, data: {dashboard: {current_date: '2027-01-31'}}, depthPlan: {mode: 'rule', youth: 60, date: '2027-01-31'}};
   const scope = vm.createContext({state, rosterRows: () => [], escapeHtml: String});
+  vm.runInContext(planHelpers, scope);
   vm.runInContext(read('home-depth.js'), scope);
   assert.equal(scope.HomeDepth.pending(), true);
   state.data.dashboard.current_date = '2027-02-01';
@@ -87,6 +94,7 @@ test('the chart draws with starters, bench and the rule controls', () => {
     seasonMinuteOverall: blank, seasonMinuteRoleLine: blank, playerRestButtonMarkup: blank, seasonFatigueCell: blank,
     contractOptionFor: () => null, playerRatingBarStyle: blank,
   });
+  vm.runInContext(planHelpers, scope);
   vm.runInContext(read('home-depth.js'), scope);
   const html = scope.HomeDepth.markup(rows, true);
   assert.equal(html.match(/class="depth-starter-tile"/g).length, 5);

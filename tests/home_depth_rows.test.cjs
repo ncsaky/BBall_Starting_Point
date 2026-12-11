@@ -9,6 +9,11 @@ const vm = require('node:vm');
 
 const gui = path.join(__dirname, '..', 'src', 'nba_gm_data', 'gui');
 const read = (name) => fs.readFileSync(path.join(gui, name), 'utf8');
+// The minutes-plan helpers the chart shares with the rest of the page (app-dashboard-blocks.js).
+const planHelpers = (() => {
+  const src = read('app-dashboard-blocks.js');
+  return ['rotationPlanMinutes', 'rotationOffPlan', 'playerShutDown'].map((name) => src.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n}\\n`))[0]).join('\n');
+})();
 
 const player = (id, extra = {}) => ({id, name: `Player ${id}`, position: 'SF', age: 27.4, height_inches: 80, is_starting_five: false,
   rotation_target_minutes: 20, overall: 75, offense: 79, defense: 70, health: {}, ...extra});
@@ -32,6 +37,7 @@ function chart({views, room, rows, data = {}}) {
     cutdownFootMarkup: () => '<footer class="cutdown-foot"></footer>', cutdownGuaranteeText: () => 'Full', cutdownReleaseText: () => '$1M',
     cutdownDecisionCell: () => '<div class="cutdown-choice"></div>', setTimeout: () => 0, document: undefined,
   });
+  vm.runInContext(planHelpers, scope);
   vm.runInContext(read('home-depth.js'), scope);
   return scope.HomeDepth.markup(roster, false);
 }

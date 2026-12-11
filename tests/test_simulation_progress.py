@@ -136,7 +136,10 @@ class SimulationProgressTests(unittest.TestCase):
         self.assertEqual(rows[0]['id'],'player_1')
         self.assertEqual(rows[0]['rotation_target_minutes'],0.0)
         self.assertEqual(rows[0]['health']['status'],'out')
-        self.assertFalse(rows[0]['rotation_user_set'])
+        # Out tonight, he keeps the minutes the GM set for when he is back, and they stay his (UI notes Dec 11).
+        self.assertTrue(rows[0]['rotation_user_set'])
+        self.assertEqual(rows[0]['plan_minutes'],24.0)
+        self.assertEqual(rows[0]['out_reason'],'injury')
         self.assertEqual(active,before_active)
         self.assertEqual(saved,before_saved)
 

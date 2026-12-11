@@ -564,7 +564,7 @@ def simulate_health(
                                         "stars_rested_tonight": stars_rested.get(key, 0),
                                         "regulars_out": regulars_out.get(team["id"], 0),
                                         "fatigue": entering, "fatigue_normal": normal_fatigue(player, minutes, stamina, staff)})
-                        assessment = rest_assessment(player, state, context)
+                        assessment = without_lifted_shutdown(rest_assessment(player, state, context), state, team["id"])
                         decision = rest_decision(assessment, rest_draw(seed, game["externalGameId"], player["id"]))
                         if decision:
                             kind, reason = decision
@@ -1518,7 +1518,7 @@ def advance_return_ramp(state: dict[str, Any], game_date: date, staff: dict[str,
 # final games and shutdowns. Travel distance and time zones were tested and predict nothing beyond being on the road.
 from .rest_model import (REST_MAX_PER_GAME, REST_MAX_STARS_PER_GAME, REST_MIN_MINUTES, REST_MISSED_LIMIT,  # noqa: E402
                          REST_SHORT_HANDED, REGULAR_SEASON_GAMES, SHUTDOWN_BOTTOM_TEAMS, SHUTDOWN_GAMES_LEFT,
-                         SHUTDOWN_HAZARD, league_standings, rest_assessment, rest_decision)
+                         SHUTDOWN_HAZARD, SHUTDOWN_REASON, league_standings, rest_assessment, rest_decision)
 
 
 def league_rest_context(canonical: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -1617,6 +1617,19 @@ def add_box_score_fatigue(canonical: dict[str, Any], states: list[dict[str, Any]
         state["fatigue_box_game"] = game_id
         updated += 1
     return updated
+
+
+def without_lifted_shutdown(assessment: dict[str, Any], state: dict[str, Any] | None, team_id: str) -> dict[str, Any]:
+    """The coach's rest call for a player whose shutdown the GM ended this season (set_rest_override): ordinary rest
+    nights only, no new shutdown (UI notes Dec 11: the GM can bring a shut-down player back). The ordinary rest chance
+    is the part of the total that was not the shutdown. Unchanged for anyone else, and after a trade."""
+    lifted = (state or {}).get("shutdown_lifted") or {}
+    shutdown = float(assessment.get("shutdown_chance") or 0.0)
+    if lifted.get("team_id") != team_id or shutdown <= 0.0:
+        return assessment
+    ordinary = max(0.0, (float(assessment.get("chance") or 0.0) - shutdown) / (1.0 - shutdown)) if shutdown < 1.0 else 0.0
+    return {**assessment, "chance": ordinary, "shutdown_chance": 0.0, "kind": "rest",
+            "reason": "" if assessment.get("reason") == SHUTDOWN_REASON else assessment.get("reason", "")}
 
 
 def user_rest_override(state: dict[str, Any], game: dict[str, Any], game_date: date) -> bool:
@@ -2226,7 +2239,7 @@ def state_from_dict(state: dict[str, Any], as_of_date: str) -> dict[str, Any]:
         **({"return_rust": float(state["return_rust"])} if state.get("return_absence_games") and state.get("return_rust") is not None else {}),
         **({key: state[key] for key in ("last_team_game", "ramp_last_game", "pending_injury", "rest_game_id", "rest_date", "rest_reason",
                                          "games_rested", "rest_suggestion", "rest_shutdown", "fatigue_date", "fatigue_game",
-                                         "fatigue_next", "user_rest", "rest_override", "fatigue_box_game")
+                                         "fatigue_next", "user_rest", "rest_override", "fatigue_box_game", "shutdown_lifted")
             if state.get(key) is not None}),
     }
 

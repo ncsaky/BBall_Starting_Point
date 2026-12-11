@@ -129,9 +129,16 @@ def _available(canonical: dict[str, Any], save: dict[str, Any], team_id: str,
                     if not player_unavailable_for_rotation(health_by_player.get(player["id"]))]
 
 
-def rule_starting_five(canonical: dict[str, Any], save: dict[str, Any], team_id: str) -> dict[str, str]:
+def lasting_health(save: dict[str, Any]) -> dict[Any, Any]:
+    """Health states that keep a player out for good (contract only): the rule's view of the team at full strength."""
+    from .contract_only import is_contract_only
+    return {state.get("player_id"): state for state in save.get("health_states", []) if is_contract_only(state.get("player_id"))}
+
+
+def rule_starting_five(canonical: dict[str, Any], save: dict[str, Any], team_id: str,
+                       health_by_player: dict[Any, Any] | None = None) -> dict[str, str]:
     rule = rule_for(save, team_id) or {}
-    _, available = _available(canonical, save, team_id)
+    _, available = _available(canonical, save, team_id, health_by_player=health_by_player)
     return _best_five(canonical, ranking(canonical, available, rule.get("youth", 0)))
 
 
@@ -243,7 +250,8 @@ def release_rule(canonical: dict[str, Any], save: dict[str, Any], team_id: str) 
     """The GM takes over by hand: the rule goes off and its minutes stay, as the GM's own, until they are changed."""
     if not rule_for(save, team_id):
         return
-    minutes = rule_minutes(canonical, save, team_id)
+    # The rule's minutes with everyone available: a player who is out keeps his (UI notes Dec 11).
+    minutes = rule_minutes(canonical, save, team_id, health_by_player=lasting_health(save))
     save.setdefault("rotation_overrides", {})[team_id] = minutes
     save.setdefault("rotation_locked_player_ids", {})[team_id] = []
     save["minutes_rules"].pop(team_id, None)

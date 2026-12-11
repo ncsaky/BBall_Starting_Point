@@ -144,10 +144,10 @@ test('sorting the minutes table only reorders rows: nobody\'s minutes change', (
   const slidersBefore = sliders();
 
   scope.normalizeMinutesDomOrder(table);
-  assert.equal(ids(), 'acdb', 'minutes high to low; the injured player counts as 0 (what his slider shows)');
+  assert.equal(ids(), 'acbd', 'minutes high to low; the injured player sorts by the minutes he keeps for when he is back (UI notes Dec 11)');
   for (const [key, direction, expected] of [
     ['height', 'desc', 'bcda'], ['height', 'asc', 'adcb'], ['player', 'asc', 'acbd'],
-    ['position', 'asc', 'acdb'], ['fatigue', 'desc', 'cadb'], ['minutes', 'asc', 'bdca'],
+    ['position', 'asc', 'acdb'], ['fatigue', 'desc', 'cadb'], ['minutes', 'asc', 'dbca'],
   ]) {
     scope.state.tableSorts.minutes = {key, direction};
     scope.normalizeMinutesDomOrder(table);

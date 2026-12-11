@@ -18,7 +18,7 @@ function context(settings = {}) {
   vm.createContext(ctx);
   vm.runInContext([
     constant('FATIGUE_TIRED'), constant('FATIGUE_VERY_TIRED'),
-    ...['isPlayerInjured', 'seasonFatigueTone', 'seasonFatigueTooltip', 'seasonFatigueCell', 'coachRestsPlayers',
+    ...['isPlayerInjured', 'playerShutDown', 'seasonFatigueTone', 'seasonFatigueTooltip', 'seasonFatigueCell', 'coachRestsPlayers',
       'coachRestToggleMarkup', 'playerIsResting', 'restGamesLabel', 'playerRestButtonMarkup', 'playerRestMarkup'].map(grab),
   ].join('\n'), ctx);
   return ctx;

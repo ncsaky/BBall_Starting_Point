@@ -835,6 +835,8 @@ function updateRotationDuringSimulation(rotation) {
       row.minutes_projection = update.minutes_projection;
       row.rotation_target_minutes = update.rotation_target_minutes;
       row.rotation_user_set = update.rotation_user_set;
+      if (update.plan_minutes !== undefined) row.plan_minutes = update.plan_minutes;
+      if (update.out_reason !== undefined) row.out_reason = update.out_reason;
       // The season line (points, rebounds, assists) moves with every day simmed.
       for (const key of ["games", "points_per_game", "rebounds_per_game", "assists_per_game"]) {
         if (update[key] !== undefined && update[key] !== null) row[key] = update[key];
@@ -846,18 +848,18 @@ function updateRotationDuringSimulation(rotation) {
   for (const update of updates) {
     const id = String(update.id || "");
     if (!id) continue;
-    const minutes = Number(update.rotation_target_minutes ?? update.minutes_projection ?? 0);
+    const minutes = rotationOffPlan(update) ? 0 : rotationPlanMinutes(update);
     state.rotationDraft[id] = clampNumber(Number.isFinite(minutes) ? minutes : 0, 0, 48);
     if (update.rotation_user_set) state.rotationLockedPlayerIds.add(id);
     else state.rotationLockedPlayerIds.delete(id);
     const row = cardRows.find((item) => item.dataset.minuteRow === id);
     if (!row) continue;
     const injured = isPlayerInjured(update.health);
-    const resting = playerIsResting({health:update.health});
+    const resting = playerIsResting({health:update.health}) || playerShutDown({health:update.health});
     row.classList.toggle("injured", injured);
     row.classList.toggle("resting", resting);
     const input = row.querySelector("[data-minute-player]");
-    if (input) input.disabled = injured || resting || state.simulationRunning;
+    if (input) input.disabled = rotationOffPlan(update) || state.simulationRunning;
     const button = row.querySelector("button[data-dashboard-player-card]");
     if (button) {
       button.querySelectorAll(".season-injury-status").forEach((node) => node.remove());

@@ -29,7 +29,7 @@ from .contract_ai import (
     with_contract_context,
     with_extension_context,
 )
-from .minutes_rule import apply_plan, clean_youth, release_rule, rule_for
+from .minutes_rule import apply_plan, clean_youth, lasting_health, release_rule, rule_for, rule_starting_five
 from .draft import draft_board_report, generate_draft_order, whole_prospect_age
 from .diagnostics import diagnostic_runtime
 from .extension_analysis import extension_analysis_payload
@@ -109,6 +109,7 @@ from .save import (
     season_start_year_from_date,
     simulate_next_playoff_game,
     simulate_playoff_round,
+    auto_starting_five,
     starting_five_after_minutes,
     starting_lineup_slots,
     unavailable_player_ids_for_starting_five,
@@ -4120,7 +4121,39 @@ def set_starting_five_action(root: Path, canonical: dict[str, Any], save_path: P
     return {"status": "updated", "dashboard": team_dashboard(root, canonical, save_path, team["abbrev"])}
 
 
+def full_strength_five(canonical: dict[str, Any], save: dict[str, Any], team_id: str, plan: dict[str, float],
+                       lasting: set[str]) -> dict[str, str]:
+    """The GM's starting five with everyone available: his own five where he set one (a starter who is out keeps his
+    place), the rest as the coach would pick them from the minutes plan."""
+    roster = {player["id"] for player in canonical.get("players", []) if player.get("team_id") == team_id}
+    stored = (save.get("starting_lineups") or {}).get(team_id) or {}
+    own = stored.get("slots") if isinstance(stored, dict) and stored.get("source") == "user" else None
+    own = own if isinstance(own, dict) else {}
+    five: dict[str, str] = {}
+    for slot in ("1", "2", "3", "4", "5"):
+        player_id = own.get(slot) or own.get(int(slot))
+        if player_id in roster and player_id not in lasting and player_id not in five.values():
+            five[slot] = player_id
+    if len(five) < 5:
+        auto = auto_starting_five(canonical, save, team_id, projection=plan, unavailable_ids=set(lasting))
+        for slot in ("1", "2", "3", "4", "5"):
+            if slot not in five and auto.get(slot) and auto[slot] not in five.values():
+                five[slot] = auto[slot]
+        for slot in ("1", "2", "3", "4", "5"):
+            if slot not in five:
+                spare = next((player_id for player_id in auto.values() if player_id not in five.values()), None)
+                if spare:
+                    five[slot] = spare
+    return five
+
+
 def set_rotation_minutes_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Save the GM's minutes plan: each player's minutes with everyone available, 240 in all. A player who is out keeps
+    his minutes for when he is back, and on game nights the coach spreads them over the others on top of theirs
+    (save.user_override_coach_fill). UI notes Dec 11: the minutes saved used to be tonight's, with the injured at 0 and
+    their minutes given away for good."""
+    from .contract_only import is_contract_only
+    from .save import rotation_plans
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, save)
     team = resolve_team(active, str(payload.get("team") or user_team_abbrev(canonical, save_path)))
@@ -4130,16 +4163,6 @@ def set_rotation_minutes_action(root: Path, canonical: dict[str, Any], save_path
     if not isinstance(raw_minutes, dict):
         raise AppActionError("Rotation minutes must be a player-to-minutes dictionary.")
     roster = {player["id"]: player for player in active.get("players", []) if player.get("team_id") == team["id"]}
-    health_by_player = {state.get("player_id"): state for state in save.get("health_states", [])}
-    injured_ids = {
-        player_id
-        for player_id in roster
-        if player_unavailable_for_rotation(health_by_player.get(player_id))
-    }
-    # Players the GM is resting keep their minutes target for when they return (set_player_rest).
-    previous_override = dict((save.get("rotation_overrides") or {}).get(team["id"]) or {})
-    previous_locked = set((save.get("rotation_locked_player_ids") or {}).get(team["id"]) or [])
-    gm_rested = {player_id for player_id in roster if (health_by_player.get(player_id) or {}).get("user_rest")}
     cleaned: dict[str, int] = {}
     for player_id, value in raw_minutes.items():
         player_id = str(player_id)
@@ -4148,19 +4171,20 @@ def set_rotation_minutes_action(root: Path, canonical: dict[str, Any], save_path
         minutes = int(round(float(value)))
         if minutes < 0 or minutes > 48:
             raise AppActionError("Each player must be between 0 and 48 minutes.")
-        cleaned[player_id] = 0 if player_id in injured_ids else minutes
-    submitted_total = sum(int(round(float(value))) for value in raw_minutes.values())
+        cleaned[player_id] = minutes
+    submitted_total = sum(cleaned.values())
     if submitted_total != 240:
         return {"status": "blocked", "reason": "Rotation minutes must total exactly 240.", "total_minutes": submitted_total, "remaining_minutes": 240 - submitted_total}
     locked_ids = payload.get("locked_player_ids", list(cleaned))
     if not isinstance(locked_ids, list) or any(player_id not in roster for player_id in locked_ids):
         raise AppActionError("Locked minutes must reference players on your team.")
-    locked_ids = list(dict.fromkeys(player_id for player_id in locked_ids if player_id not in injured_ids))
+    locked_ids = list(dict.fromkeys(locked_ids))
     # Minutes set by hand switch the win-now / youth rule off; the five it was starting carries over.
     ruled_five = None
     if rule_for(save, team["id"]):
-        ruled_five = starting_lineup_slots(active, save, team["id"], persist=False)
-        ruled_minutes = team_rotation_projection(active, save, team["id"], integer=True)
+        # At full strength: a starter who is out keeps his place, and his minutes (UI notes Dec 11).
+        ruled_five = rule_starting_five(active, save, team["id"], health_by_player=lasting_health(save))
+        ruled_minutes = rotation_plans(active, save, team["id"])[1]
         save["minutes_rules"].pop(team["id"], None)
         save.setdefault("starting_lineups", {})[team["id"]] = {"slots": ruled_five, "source": "user"}
     if not locked_ids:
@@ -4182,40 +4206,38 @@ def set_rotation_minutes_action(root: Path, canonical: dict[str, Any], save_path
             "dashboard": team_dashboard(root, canonical, save_path, team["abbrev"]),
         }
     promote = bool(payload.get("update_starters"))
+    lasting = {player_id for player_id in roster if is_contract_only(player_id)}
     if promote:
-        minutes_before = ruled_minutes if ruled_five else team_rotation_projection(active, save, team["id"], integer=True)
-        five_before = ruled_five or starting_lineup_slots(active, save, team["id"], persist=False)
+        # The five and the plan as they were, with everyone available: a starter who is out keeps his place. The five
+        # used to be tonight's, so a fill-in standing in for an injured starter was saved as a starter.
+        if ruled_five:
+            minutes_before, five_before = ruled_minutes, dict(ruled_five)
+        else:
+            minutes_before = rotation_plans(active, save, team["id"])[1]
+            five_before = full_strength_five(active, save, team["id"], minutes_before, lasting)
     save.setdefault("rotation_overrides", {})[team["id"]] = {
         player_id: cleaned.get(player_id, 0)
         for player_id in roster
     }
-    redistributed = team_rotation_projection(active, save, team["id"], integer=True)
-    redistributed_total = sum(int(round(redistributed.get(player_id, 0.0))) for player_id in roster)
-    if redistributed_total != 240:
+    # Tonight's minutes (the plan with the coach's fill-ins for players who are out) must be playable.
+    tonight = team_rotation_projection(active, save, team["id"], integer=True)
+    tonight_total = sum(int(round(tonight.get(player_id, 0.0))) for player_id in roster)
+    if tonight_total != 240:
         return {
             "status": "blocked",
             "reason": "There are not enough healthy players to assign all 240 minutes.",
-            "total_minutes": redistributed_total,
-            "remaining_minutes": 240 - redistributed_total,
+            "total_minutes": tonight_total,
+            "remaining_minutes": 240 - tonight_total,
         }
-    save["rotation_overrides"][team["id"]] = {
-        player_id: int(round(redistributed.get(player_id, 0.0)))
-        for player_id in roster
-    }
-    for player_id in gm_rested:
-        if previous_override.get(player_id):
-            save["rotation_overrides"][team["id"]][player_id] = int(previous_override[player_id])
-            if player_id in previous_locked and player_id not in locked_ids:
-                locked_ids.append(player_id)
     recommendations = save.setdefault("rotation_recommendations", {})
     save.setdefault("rotation_locked_player_ids", {})[team["id"]] = locked_ids
     for player_id in roster:
         recommendations.pop(player_id, None)
     if promote:
-        five = starting_five_after_minutes(
-            active, five_before, minutes_before, team_rotation_projection(active, save, team["id"], integer=True),
-            unavailable_player_ids_for_starting_five(save),
-        )
+        plan_after = {player_id: float(cleaned.get(player_id, 0)) for player_id in roster}
+        # Only players who can play tonight move into the five; a starter who is out keeps his place.
+        five = starting_five_after_minutes(active, five_before, minutes_before, plan_after,
+                                           unavailable_player_ids_for_starting_five(save) | lasting)
         if five != five_before:
             save.setdefault("starting_lineups", {})[team["id"]] = {
                 "slots": five, "source": "user", "updated_date": save.get("state", {}).get("current_date"),
@@ -4223,7 +4245,7 @@ def set_rotation_minutes_action(root: Path, canonical: dict[str, Any], save_path
     write_save(save_path, save)
     return {
         "status": "updated",
-        "total_minutes": redistributed_total,
+        "total_minutes": tonight_total,
         "dashboard": team_dashboard(root, canonical, save_path, team["abbrev"]),
     }
 
@@ -4258,7 +4280,10 @@ def minutes_plan_action(root: Path, canonical: dict[str, Any], save_path: Path, 
         return {"status": "updated", "dashboard": team_dashboard(root, canonical, save_path, team["abbrev"])}
     plan = {**plan, "starting_lineups": dict(plan.get("starting_lineups") or {})}
     five = starting_lineup_slots(active, plan, team["id"], persist=False)
+    from .save import rotation_plans
+    # "minutes" are tonight's; "plan_minutes" are with everyone available, as the sliders show them (UI notes Dec 11).
     return {"status": "preview", "minutes": {player_id: int(value) for player_id, value in minutes.items()},
+            "plan_minutes": {player_id: int(value) for player_id, value in rotation_plans(active, plan, team["id"])[1].items()},
             "starting_five": five}
 
 
@@ -4324,7 +4349,8 @@ def set_player_rest_action(root: Path, canonical: dict[str, Any], save_path: Pat
 def set_rest_override_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     """Cancel the coach's planned rest for one of the GM's players in the game the coach planned it for
     (payload keep_playing true), or hand the decision back to the coach (false). Only coach rest: an injured player
-    or one the GM rested himself is not touched. The note lives on the health state and ends after that game."""
+    or one the GM rested himself is not touched. The note lives on the health state and ends after that game.
+    A player the coach has shut down for the season is brought back the same way, for the rest of the season."""
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     team_id = str(save.get("meta", {}).get("user_team_id") or "")
     player_id = str(payload.get("player_id") or "")
@@ -4334,7 +4360,13 @@ def set_rest_override_action(root: Path, canonical: dict[str, Any], save_path: P
         raise AppActionError("Only players on your team can be kept in.")
     state = next((row for row in save.get("health_states", []) if row.get("player_id") == player_id), None)
     keep = bool(payload.get("keep_playing"))
-    if keep:
+    if keep and (state or {}).get("rest_shutdown"):
+        # The coach shut him down for the season (team out of the race): the GM brings him back. From now on the coach
+        # only rests him on ordinary nights (health.without_lifted_shutdown); until the season ends.
+        for key in ("rest_shutdown", "rest_game_id", "rest_date", "rest_reason"):
+            state.pop(key, None)
+        state["shutdown_lifted"] = {"team_id": team_id, "date": str(save.get("state", {}).get("current_date") or "")}
+    elif keep:
         suggestion = (state or {}).get("rest_suggestion")
         if not suggestion or not suggestion.get("game_id"):
             return {"status": "blocked", "reason": f"The coach has no rest planned for {player.get('name')}."}
@@ -4346,6 +4378,7 @@ def set_rest_override_action(root: Path, canonical: dict[str, Any], save_path: P
         suggestion["overridden"] = True
     elif state:
         state.pop("rest_override", None)
+        state.pop("shutdown_lifted", None)   # the coach may shut him down again
         (state.get("rest_suggestion") or {}).pop("overridden", None)
     write_save(save_path, save)
     return {

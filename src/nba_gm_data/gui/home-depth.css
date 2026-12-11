@@ -253,6 +253,13 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-minute-rest { flex: none; min-width: 0 !important; min-height: 0 !important; height: auto !important; padding: 0 2px !important; border: 0 !important; background: none !important; color: #7cb8ff !important; opacity: 1; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; cursor: pointer; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-minute-rest:hover:not(:disabled), html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-minute-rest.active { color: #b9dbff !important; text-decoration: underline; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .season-minute-rest:disabled { opacity: .35; cursor: default; }
+/* UI notes Dec 11: a player who is out keeps his slider. Why he is out sits where the fatigue meter does, in the same
+   width, and a hidden zZ holds the place of the one an injured player has not got: every slider in a column lines up. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="minutes"] > .season-fatigue,
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="minutes"] > .depth-minutes + b.depth-out { flex: none; min-width: 64px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="minutes"] > .depth-minutes + b.depth-out { font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); white-space: nowrap; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile .depth-line[data-depth-show="minutes"] > .depth-minutes + b.depth-out { order: 1; flex: 0 0 100%; text-align: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line .depth-rest-slot { visibility: hidden; pointer-events: none; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes output[data-v]::after { content: attr(data-v); }
 /* The × beside a slider you have set: hands that player back to the coach. It hangs left of the slider, so no empty
    place is left between the number and the zZ (user, 2026-12-08). */
