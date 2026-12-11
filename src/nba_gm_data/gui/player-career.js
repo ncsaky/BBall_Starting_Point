@@ -314,7 +314,8 @@
 
   // The whole first tab. The side column scrolls when it runs past the page (UI notes Dec 10).
   function page(detail) {
-    return `<div class="pp-career-grid">${careerBlock(detail.career_seasons || [])}<aside class="pp-side">${watch(detail)}${outlook(detail)}${payroll(detail)}</aside></div>`;
+    // Closest players (UI note 12) sit under the career table, beside the side column (player-banner.js).
+    return `<div class="pp-career-grid">${careerBlock(detail.career_seasons || [])}${globalThis.PlayerBanner?.closest?.(detail) || ""}<aside class="pp-side">${watch(detail)}${outlook(detail)}${payroll(detail)}</aside></div>`;
   }
 
   if (typeof document !== "undefined") {
