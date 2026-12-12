@@ -10,9 +10,10 @@ from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Mapping
 
 from .schema import (
+    CANONICAL_SEASON,
     CANONICAL_START_DATE,
     DevelopmentEvent,
     InjuryEvent,
@@ -1759,6 +1760,44 @@ def _development_season_form(seed: int, player_id: str, season: int) -> float:
     return clamp(rng.gauss(0.0, 1.0), -2.5, 2.5)
 
 
+# How a good or bad year fades (AGING-CURVE-CHECK, 2026-12-11): each season's draw counts in full that season; the next
+# two seasons take back 0.65 and 0.35 of it, so a player's level returns to his age curve.
+FORM_FADE = (0.65, 0.35)
+
+
+def development_form_first_season(player: Mapping[str, Any]) -> int:
+    """The first development season (July-June, named by its starting year) a player spends in the game: the league's
+    opening season for real players, the draft year for drafted ones (the rule save.apply_effective_player_ages uses
+    for ages). Good or bad years before it were never played in the game, so there is nothing of them to take back."""
+    try:
+        base = player.get("age_base_start_year")
+        first = int(base) if base else int(str(player.get("age_base_season") or CANONICAL_SEASON)[:4])
+    except (TypeError, ValueError):
+        first = int(CANONICAL_SEASON[:4])
+    try:
+        drafted = int(player.get("draft_year") or 0)
+    except (TypeError, ValueError):
+        drafted = 0
+    return max(first, drafted)
+
+
+def development_season_form_change(seed: int, player: Mapping[str, Any], season: int) -> float:
+    """This season's good-or-bad-year swing, in season draws: this season's draw less the faded part of the two before.
+
+    Only seasons the player spent in the game count as earlier seasons. The opening ratings are real evidence and hold
+    no draw, and taking back draws for 2024-25 and 2025-26 moved every real player's level for good at the start of a
+    save, about a season's swing each way (Julius Randle, whose two phantom years were both -2.5, rose about 3 overall
+    points between 31 and 33 in the user's save while he aged as expected in others). With only played seasons, the
+    sum of the swings is this season's draw plus 0.35 of last season's, so form never moves a career for good."""
+    first = development_form_first_season(player)
+    player_id = str(player.get("id"))
+    change = _development_season_form(seed, player_id, season)
+    for back, share in enumerate(FORM_FADE, start=1):
+        if season - back >= first:
+            change -= share * _development_season_form(seed, player_id, season - back)
+    return change
+
+
 def monthly_trait_delta(
     player: dict[str, Any],
     trait_key: str,
@@ -1879,13 +1918,10 @@ def monthly_trait_delta(
         noise_scale = 0.012 if ceiling is not None else 0.008
         noise = rng.gauss(0.0, noise_scale * (1.0 + focus_multiplier))
         season = int(month[:4]) - (int(month[5:7]) < 7)
-        form = _development_season_form(seed, player["id"], season)
-        last_form = _development_season_form(seed, player["id"], season - 1)
-        earlier_form = _development_season_form(seed, player["id"], season - 2)
-        # Fade past form over two years. The three weights sum to zero, so
-        # the draws themselves do not accumulate without bound.
+        # Fade past form over two years (FORM_FADE), counting only seasons played in the game, so the draws never
+        # move a player's level for good.
         volatility = DEVELOPMENT_SEASON_VOLATILITY if season_volatility is None else season_volatility
-        season_change = volatility * (form - 0.65 * last_form - 0.35 * earlier_form)
+        season_change = volatility * development_season_form_change(seed, player, season)
         # Role and form move game execution more than conditioning or reads.
         season_change *= SEASON_FORM_TRAIT_WEIGHTS.get(trait_key, 1.0)
         if ceiling is not None:
