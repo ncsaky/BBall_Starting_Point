@@ -2,12 +2,14 @@
 from collections import Counter
 from contextlib import ExitStack
 from copy import deepcopy
+import json
 from pathlib import Path
 import unittest
 import tempfile
 from unittest.mock import patch
 
 from nba_gm_data import save as engine
+from nba_gm_data.sim import espn_team_id_map
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +43,33 @@ class ScheduleIntegrityTests(unittest.TestCase):
             engine.validate_regular_season_schedule(first["games"])
             self.assertTrue(all(f"{year}-10-21" <= game["gameDate"] <= f"{year+1}-04-12" for game in first["games"]))
             self.assertEqual(len({game["externalGameId"] for game in first["games"]}),1230)
+
+    def test_generated_seasons_follow_nba_matchup_counts(self):
+        canonical = json.loads((ROOT/"data/canonical/universe_2026_27_offseason.json").read_text())
+        teams = {espn_id: team for espn_id, team in espn_team_id_map(canonical).items()}
+        three_game_pairs = []
+        for year in range(2026,2037):
+            season = f"{year}-{str(year+1)[-2:]}"
+            games = engine.generate_future_schedule(ROOT,season,year)["games"]
+            meetings = Counter(frozenset((str(g["homeTeamId"]),str(g["awayTeamId"]))) for g in games)
+            hosted = Counter((str(g["homeTeamId"]),str(g["awayTeamId"])) for g in games)
+            self.assertEqual(Counter(str(g["homeTeamId"]) for g in games),{str(team):41 for team in range(1,31)})
+            self.assertEqual(len(meetings),435,season)
+            threes = Counter()
+            for pair,count in meetings.items():
+                a,b = sorted(pair)
+                if teams[a]["division"] == teams[b]["division"]:
+                    self.assertEqual(count,4,(season,a,b))
+                elif teams[a]["conference"] == teams[b]["conference"]:
+                    self.assertIn(count,(3,4),(season,a,b))
+                    if count == 3:
+                        threes.update(pair)
+                else:
+                    self.assertEqual(count,2,(season,a,b))
+                self.assertLessEqual(abs(hosted[a,b]-hosted[b,a]),1,(season,a,b))
+            self.assertEqual(threes,{str(team):4 for team in range(1,31)},season)
+            three_game_pairs.append(frozenset(pair for pair,count in meetings.items() if count == 3))
+        self.assertGreater(len(set(three_game_pairs)),1)
 
     def test_existing_saved_schedule_and_played_results_are_not_repaired_on_read(self):
         legacy = {"meta":{"season":"2026-27"},

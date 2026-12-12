@@ -50,6 +50,7 @@ from .narrative import (
 )
 from .schema import CANONICAL_SEASON, CANONICAL_START_DATE, CoachRating, DevelopmentEvent, to_plain
 from .resource_paths import game_resource_root
+from .schedule_matchups import season_matchups
 from .sim import (SAVE_ENGINE_FALLBACK, build_sim_indices, espn_team_id_map, invalidate_sim_cache, load_sim_context,
                   load_sim_reference, new_save_game_engine, save_game_engine, sim_game_with_context)
 from .spatial import invalidate_spatial_cache, team_spatial_profile
@@ -13948,9 +13949,9 @@ def generate_future_schedule(root: str | Path, season: str, start_year: int) -> 
     if not (schedule_root / SCHEDULE_FILE).exists():
         schedule_root = Path(__file__).resolve().parents[2]
     template_games = regular_schedule_template(schedule_root)
-    randomized = randomize_future_matchups(template_games, season)
+    matched = season_matchups(template_games, season)
     games = []
-    for game in randomized:
+    for game in matched:
         if game.get("phase") != "regular":
             continue
         original = parse_date(game["gameDate"])
@@ -13970,10 +13971,10 @@ def generate_future_schedule(root: str | Path, season: str, start_year: int) -> 
         "season": season,
         "template": "NBA Schedule/schedule_v2025_2026.json",
         "template_corrections": str(SCHEDULE_CORRECTIONS_FILE),
-        "generation_version": 2,
+        "generation_version": 3,
         "game_count": len(games),
         "games": sorted(games, key=lambda item: (item["gameDate"], str(item["externalGameId"]))),
-        "notes": "Generated 82-game regular season from the corrected 2025-26 template with deterministic randomized opponents; excludes Cup final and superseded postponements.",
+        "notes": "Generated 82-game regular season from the corrected 2025-26 template calendar with seeded NBA-formula opponents (4 per division rival, 3-4 per conference team, 2 across); excludes Cup final and superseded postponements.",
     }
 
 
@@ -14023,22 +14024,6 @@ def mark_national_tv_safely(schedule: dict[str, Any], canonical: dict[str, Any],
         mark_schedule_national_tv(schedule, league, (save or {}).get("team_records"))
     except Exception:  # pragma: no cover - logged
         logging.getLogger(__name__).exception("national TV slate failed")
-
-
-def randomize_future_matchups(template_games: list[dict[str, Any]], season: str) -> list[dict[str, Any]]:
-    rng = random.Random(f"{season}:future_schedule")
-    output: list[dict[str, Any]] = []
-    games_by_date: dict[str, list[dict[str, Any]]] = {}
-    for game in template_games:
-        games_by_date.setdefault(str(game.get("gameDate")), []).append(game)
-    for date_key in sorted(games_by_date):
-        games = sorted(games_by_date[date_key], key=lambda item: str(item.get("externalGameId")))
-        away_ids = [game.get("awayTeamId") for game in games]
-        rng.shuffle(away_ids)
-        # Shuffling only within a valid template date preserves one appearance per
-        # team that day while still producing deterministic future opponents.
-        output.extend({**game, "awayTeamId": away_id} for game, away_id in zip(games, away_ids))
-    return output
 
 
 def prune_settled_waiver_entries(save: dict[str, Any], new_start_year: int) -> int:
