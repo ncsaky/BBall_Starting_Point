@@ -99,10 +99,31 @@ class OptionMarketTests(MarketValueTestCase):
         values = self.market_values(league(150), summer(20.0), [self.player], research)
         self.assertEqual(values["bench"], self.real_price(150, 20.0, margin=ca.OPENING_ASK_MARGIN) * 1e6)
 
-    def test_a_starter_keeps_his_market_price(self):
+    def test_a_starter_outside_the_top_60_is_worth_the_rooms_opening_ask(self):
+        # 18 or more projected minutes make a player a "starter" to the contract model, which priced players ranked
+        # 200-450 at about twice real (Beckham Black, 376th: $30.7M). The room asks the real price plus the margin
+        # whatever his tier (play.with_standing_ask), and an option is weighed against that same figure.
         starter = {**self.player, "minutes_projection": 26.0}
         research = [{"player_id": "bench", "projected_aav": 9_500_000}]
-        self.assertEqual(self.market_values(league(150), summer(20.0), [starter], research)["bench"], 9_500_000)
+        canonical, save = {**league(150), "players": [starter]}, summer(20.0)
+        ask = ca.summer_role_price_millions(canonical, save, starter, SEASON, margin=ca.OPENING_ASK_MARGIN)
+        self.assertEqual(self.market_values(league(150), save, [starter], research)["bench"], ask * 1e6)
+
+    def test_the_top_60_keep_their_star_and_starter_prices(self):
+        starter = {**self.player, "minutes_projection": 26.0}
+        research = [{"player_id": "bench", "projected_aav": 9_500_000}]
+        self.assertEqual(self.market_values(league(40), summer(20.0), [starter], research)["bench"], 9_500_000)
+
+    def test_an_injured_player_is_valued_at_his_healthy_role(self):
+        # In the autumn the minutes are the coach's projection, zero while he is out: Kyshawn George and Matas Buzelis,
+        # injured at the October deadline, read as $2.5M players and lost their fourth-year options.
+        autumn = {"meta": {"season": "2027-28"}, "state": {"phase": "regular_season", "current_date": "2027-11-02"}}
+        healthy = {**self.player, "minutes_projection": 24.0}
+        injured = {**self.player, "minutes_projection": 0.0, "_trade_value_unavailable": True,
+                   "_trade_value_minutes_projection": 24.0}
+        value = lambda player: self.market_values(league(150), autumn, [player])["bench"]
+        self.assertEqual(value(injured), value(healthy))
+        self.assertGreater(value(injured), value({**self.player, "minutes_projection": 0.0}))
 
     def test_a_fourth_year_bench_player_worth_less_than_his_option_is_declined(self):
         # Fourth-year rookie options were declined 3% of the time against 24% in the real league: almost no young player
@@ -115,6 +136,11 @@ class OptionMarketTests(MarketValueTestCase):
         self.assertLess(market, row["salary"])
         status, _reason = od.decide_team_option_ai({}, autumn, young, row, "rookie_option", market)
         self.assertEqual(status, "declined")
+        # The bar is 1,000 minutes last season (real teams declined 24 of 44 options under it, 4 of 72 over it).
+        autumn["season_history"][0]["player_season_stats"]["bench"]["minutes"] = 900
+        self.assertEqual(od.decide_team_option_ai({}, autumn, young, row, "rookie_option", market)[0], "declined")
+        autumn["season_history"][0]["player_season_stats"]["bench"]["minutes"] = 1100
+        self.assertEqual(od.decide_team_option_ai({}, autumn, young, row, "rookie_option", market)[0], "exercised")
         better = ca.standing_market_price_millions(league(90), {**young, "minutes_projection": 17.0}, "2027-28", autumn)
         self.assertGreater(better * 1e6, row["salary"])
         self.assertEqual(od.decide_team_option_ai({}, autumn, young, row, "rookie_option", better * 1e6)[0], "exercised")
