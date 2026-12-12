@@ -350,6 +350,19 @@ TRADE_CUT_CAP_SHARE = 0.05
 # to it, not just his price. A player who arrives in the trade and is waived is not charged again: his pay is already
 # the trade's own salary cost (trade_tax.absorb_cost and the luxury-tax term).
 WAIVED_PAY_POINTS_PER_MILLION = 0.42
+# AI-OVER-SIGNING follow-up: in the summer the forced cut is made at camp, and the money it wastes is priced the way a
+# free-agent signing's planned cut is (contract_protection.DEAD_MONEY_POINTS_PER_MILLION, 2.5 points per $1M). The
+# 0.42 above is how a player's price counts his salary in a trade, not what thrown-away money is worth to a team in a
+# summer when it could spend it on free agents: that market paid about $0.37M per keep-or-cut point (2.7 points per
+# $1M), and for bench players a trade on-court point and a keep-or-cut point are about the same size (0.7-0.85 of one
+# per point among players below the median, the after-run's October 1 2028 save). Measured in trade points directly,
+# the summer market's price is 4.6-8.8 per $1M, so 2.5 is the cautious end. At 0.42 a summer trade that forced a $4M
+# camp cut cost about 1.7 points against margins of 3-20; AI teams made 9 summer trades in three summers that foresaw
+# a paid camp cut (the after-run of docs/agents/tasks/ai-over-signing.md). In two one-summer replays at 2.5 the
+# number of summer trades was unchanged (26 and 27): one trade that foresaw a $3.3M cut gave way to another. In season
+# the deadline-waiver evidence above stands: real teams do waive a player owed a few million to make a trade, so the
+# in-season charge is unchanged.
+SUMMER_WAIVED_PAY_POINTS_PER_MILLION = 2.5
 
 
 def trade_roster_outlook(canonical, team_id, incoming, outgoing):
@@ -392,7 +405,7 @@ def trade_roster_outlook(canonical, team_id, incoming, outgoing):
         delta = (1 - missed) * delta + missed * min(delta, healthy_after['strength']-before['strength'])
         after = {**after, 'strength': before['strength'] + delta}
     money_charge = sum(d['remaining_cost_millions'] for d in debts if d.get('player_id') not in incoming_ids) \
-        * WAIVED_PAY_POINTS_PER_MILLION
+        * (WAIVED_PAY_POINTS_PER_MILLION if in_season_limits(saved) else SUMMER_WAIVED_PAY_POINTS_PER_MILLION)
     adjustment = delta*(4 if competitive else 1) - lost_credit - money_charge
     system_fit = system_fit_discount(canonical, team_id, incoming, delta, state)
     adjustment -= system_fit

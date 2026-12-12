@@ -1,6 +1,6 @@
 # AI-OVER-SIGNING: computer teams sign past their 15 places in summer, then cut guaranteed money at camp
 
-Progress: 5/7 - follow-ups: fix 1 ready for review; fix 2 (summer trade waiver price) next
+Progress: 7/7 - follow-ups: fix 1 with the coordinator; fix 2 ready for review
 
 Owner: Claude (side session, worktree `suspicious-goodall-769f0c`, branch `claude/suspicious-goodall-769f0c` from
 `main` at `a0623c1e`). Not pushed, not merged; the coordinator session merges.
@@ -84,7 +84,55 @@ changed). Focused tests pass: 133 in the camp, cutdown, free-agent and roster mo
 A note on measurement: a place invitee who makes the team is still on a camp deal, so a count that leaves out camp
 deals shows his team one short. Counted in full, the roster sizes match (table).
 
-### 2. Summer trades past 15 (in progress)
+### 2. Summer trades past 15: the forced camp cut now costs what it does for a signing (ready for review)
+
+**TL;DR.** In the summer, a computer team weighing a trade that would force it to cut a paid player at camp now
+counts that wasted money at 2.5 points per $1M, the price its signings already use (it was 0.42). Summer trade
+counts are unchanged in both replays (26 and 27). One trade that foresaw a $3.3M cut was replaced by a similar
+trade, and paid camp cuts went from 4 to 3 in 2027.
+
+**What you'll notice in the game:** nothing in the number of trades. A computer team is a little less keen in the
+summer on a deal that leaves it with a 16th guaranteed player to cut. That includes offers you make to it: it
+weighs its own cut the same way whoever proposes the trade. Your own side of a trade is never judged for you.
+In-season trades are unchanged.
+
+**Why 2.5 and not 0.42:** the 0.42 is how a player's price counts his salary in a trade. It is not what thrown-away
+money is worth to a team in a summer when it could spend that money on free agents. The summer free-agent market
+paid about $0.37M per point of the keep-or-cut score (2.7 points per $1M). For bench players a trade point and a
+keep-or-cut point are about the same size (0.7-0.85, measured on the after run's October 1, 2028 save). Measured in
+trade points directly, the market's price is 4.6-8.8 per $1M, so 2.5 is the cautious end. In season the old
+evidence stands (real teams do waive a player owed a few million to make a deadline trade), so 0.42 stays there.
+
+**One-summer replays** (same starting saves; before = fix 1, after = fix 1 + fix 2):
+
+| | 2027 before | 2027 after | 2028 before | 2028 after |
+|---|---|---|---|---|
+| Computer-team summer trades | 26 | 26 | 27 | 27 |
+| ...the same trade in both runs | 24 of 26 | | 27 of 27 | |
+| ...that foresaw a paid camp cut | 1 ($3.3M) | 1 ($2.5M) | 2 | 2 (same) |
+| Paid camp cuts (owed $0.5M+) | 4, $12.1M | 3, $9.5M | 4, $15.1M | 4, $15.1M |
+| Summer free-agent signings | 39 | 39 | 46 | 46 |
+| Median AI payroll (% of the cap); dead money per team | 121.2; 0.68 | 121.2; 0.63 | 119.6; 0.59 | 119.6; 0.59 |
+| AI teams at 15 / 14 standard players on opening night | 19 / 8 | 19 / 8 | 21 / 8 | 21 / 8 |
+| Summer simulation time (seconds) | 261 | 269 | 299 | 312 |
+
+Against the current code (before both fixes), summer trades are 26 and 27 in both years too.
+
+**Which trades changed (2027):** Boston's Clint Capela trade to Atlanta for Miles Kelly is gone. Atlanta would
+have cut a player owed $3.3M, and at the new price the deal no longer paid for itself. Boston instead sent Capela
+to Sacramento for Maxime Raynaud, the player Sacramento had cut with $2.5M owed in the before run. In September
+the knock-on changed one more deal: Cleveland's Jarrett Allen trade to Atlanta (four players and picks) became an
+Obi Toppin for John Konchar swap between Utah and Atlanta. So of the two trades that differ, before there was one
+player-for-player deal and one that gave Cleveland two extra players; after, two player-for-player deals. No kind of
+trade disappeared. In 2028 every trade is identical. Sacramento's
+August trade still goes through: its margin fell from 19.7 to 12.9 against a bar of 1.5.
+
+**What is left:** Minnesota's 2028 paid cut (KJ Martin, $3.7M) comes from a September trade whose forecast
+expected to cut only a free camp invite. Later roster moves left it one over, so no price on the forecast would
+have caught it. In-season trade counts were not measured (no season run): the in-season price is unchanged by
+design.
+
+Not run: the full test suite and the two scorecards. Focused trade tests pass (79, one new).
 
 ## Report
 
