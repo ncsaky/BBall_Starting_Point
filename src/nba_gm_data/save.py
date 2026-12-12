@@ -470,8 +470,8 @@ def write_save(path: str | Path, save: dict[str, Any], *, restore_point: bool = 
     History versions remain visible through the old manifest if publication is
     interrupted. Work on a copy so retrying a failed write keeps every hot row.
 
-    ``restore_point=False`` skips the previous-save backup and the rotating checkpoint (about 0.8 s on a mature save,
-    five seconds by season ten). Only the chat of a trade talk uses it (TALK-REPLY-SPEED): a reply to a GM changes
+    ``restore_point=False`` skips the previous-save backup and the rotating checkpoint. Only the chat of a trade talk
+    uses it (TALK-REPLY-SPEED): a reply to a GM changes
     the thread and the office's memory, nothing a person would roll back to, and a restore point per reply would
     push the one from before your last real move out of reach. The write itself is the same.
     """
