@@ -55,6 +55,20 @@ RULES = {
     "invite_max_ask_multiple": 2.0,
     # AI teams also only look at players this young (a team preference, not the player's answer).
     "invite_max_age": 32.0,
+    # AI-OVER-SIGNING follow-up, late-summer veterans. After the July market an unsigned player with no standard offer
+    # comes down to his minimum by mid-September: (month-day, share of his ask above the minimum he still asks).
+    # Real late signers: of 19 veterans who signed in August-September 2022-2025 after a rotation season (or on $5M+),
+    # 13 took the minimum and only Al Horford clearly more; the well-paid ones got 0.2-0.5 of their old salary (median
+    # 0.3: Christian Wood $2.7M after $14.3M, Kelly Oubre $2.9M after $12.6M, Chris Boucher $3.3M after $10.8M), and at
+    # least 8 signed deals that were not guaranteed (Malcolm Brogdon, Precious Achiuwa, Seth Curry, Landry Shamet twice,
+    # Rudy Gay, Nassir Little, Marcus Morris). No asking prices were reported, so the halfway step is a judgement; the
+    # end point is the evidence's. The game left Fred VanVleet, Kentavious Caldwell-Pope, Bruce Brown and Jay Huff, all
+    # at or near their minimum, unsigned through camp in 2028 (docs/agents/tasks/ai-over-signing.md).
+    "late_summer_asks": (("08-15", 0.5), ("09-15", 0.0)),
+    # From this day until opening night a player with no standard offer takes a camp deal even if he projects as a
+    # rotation player (no standard contract is coming: the late signers above signed September 12-30), and AI teams also
+    # look at unsigned players of any age who rate above their weakest standard player, to compete for that place.
+    "late_summer_from": "09-15",
     # At the cutdown a camp deal stays on the standard roster only if he is among the team's best N players (the same
     # deal made an opening standard roster 0-1 times a year: Horton-Tucker 2024, Diawara 2025).
     "keep_camp_deal_rank": 7,
@@ -126,6 +140,10 @@ def affiliate_bonus(season: str) -> int:
 def is_camp_deal(save: dict[str, Any], player_id: str) -> bool:
     override = (save.get("contract_overrides") or {}).get(str(player_id)) or {}
     return bool(override.get("exhibit_10"))
+
+
+def _camp_flag(save: dict[str, Any], player_id: str, key: str) -> Any:
+    return ((((save.get("contract_overrides") or {}).get(str(player_id)) or {}).get("exhibit_10")) or {}).get(key)
 
 
 def camp_deal_ids(save: dict[str, Any], team_id: str) -> list[str]:
@@ -200,10 +218,40 @@ def refusal(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any]
         compare = asking_words or f"and a camp deal pays only his ${pay:.1f}M minimum, not guaranteed"
         return f"He turns it down: he's asking ${ask:.1f}M a season, {compare}."
     minutes = display_minutes_projection(player)
-    if minutes >= float(RULES["invite_max_minutes"]):
+    if minutes >= float(RULES["invite_max_minutes"]) and not late_summer(save):
         return (f"He turns it down: he projects for {minutes:.0f} minutes a game, and a rotation player waits for a "
                 "standard contract.")
     return ""
+
+
+def late_summer(save: dict[str, Any], when: str | None = None) -> bool:
+    """From RULES["late_summer_from"] until opening night: no standard contract is coming for a player still unsigned."""
+    when = str(when or _today(save))
+    return when[5:] >= str(RULES["late_summer_from"]) and camp_open(save, when)
+
+
+def lower_late_summer_asks(save: dict[str, Any], keep: float) -> int:
+    """After the July market: every unsigned free agent with no standard offer out to him and no restricted rights held
+    asks only ``keep`` of what he asked above his minimum (RULES["late_summer_asks"]). Returns how many came down. The
+    free-agency screen shows the same asking price (the user's offers are judged against it)."""
+    from .offseason_decisions import restricted_player_ids
+    state = save.get("free_agency_state") or {}
+    asks = state.get("player_asks_millions") or {}
+    bounds = state.get("fitted_ask_salary_bounds_millions") or {}
+    if state.get("status") != "completed" or not asks:
+        return 0
+    bidders = {o.get("player_id") for o in save.get("free_agent_offers") or [] if o.get("status") == "active"}
+    held = set(restricted_player_ids(save))
+    lowered = 0
+    for pid in save.get("free_agent_player_ids") or []:
+        if pid not in asks or pid in bidders or pid in held or not bounds.get(pid):
+            continue
+        ask, floor = float(asks[pid]), float(bounds[pid][0])
+        new = round(floor + max(0.0, ask - floor) * float(keep), 1)
+        if new < ask - 0.05:
+            asks[pid] = new
+            lowered += 1
+    return lowered
 
 
 def invite_quote(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], team_id: str,
@@ -249,8 +297,9 @@ def invite_quote(active: dict[str, Any], save: dict[str, Any], player: dict[str,
 
 
 def invite(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any], team_id: str, *,
-           when: str | None = None, by: str = "ai") -> dict[str, Any]:
-    """Sign a camp deal (raises ValueError when not allowed)."""
+           when: str | None = None, by: str = "ai", for_a_place: bool = False) -> dict[str, Any]:
+    """Sign a camp deal (raises ValueError when not allowed). ``for_a_place``: a late-summer invite to compete for a
+    standard place (place_invites); at the cutdown he is judged like any teammate, not as a fringe camp body."""
     when = str(when or _today(save))
     quote = invite_quote(active, save, player, team_id, when)
     if not quote["ok"]:
@@ -267,7 +316,8 @@ def invite(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any],
     save.setdefault("contract_overrides", {})[pid] = {
         "team_id": team_id, "seasons": seasons, "status": "exhibit_10", "original_contract_years": 1,
         "signed_season": season, "signed_date": when, **contract_terms(payment),
-        "exhibit_10": {"bonus": quote["bonus"], "signed_date": when, "by": by}}
+        "exhibit_10": {"bonus": quote["bonus"], "signed_date": when, "by": by,
+                       **({"for_a_place": True} if for_a_place else {})}}
     commit(save, team_id, pid, payment, when)
     save["free_agent_player_ids"] = sorted(set(save.get("free_agent_player_ids") or []) - {pid})
     released = (save.get("released_free_agents") or {}).get(pid)
@@ -284,7 +334,8 @@ def invite(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any],
     # BUG-BATCH: why he left the team he was a free agent from, as for every other signing (franchise_ties).
     from .franchise_ties import departure, departure_clause
     departed = departure(active, save, player, team_id, aav_millions=int(payment["salary"]) / 1_000_000, years=1)
-    note = "Exhibit 10 camp deal: one season at the minimum, not guaranteed."
+    note = ("Camp deal to compete for a place: one season at the minimum, not guaranteed." if for_a_place
+            else "Exhibit 10 camp deal: one season at the minimum, not guaranteed.")
     if departed:
         note = f"{player.get('name')} signed a camp deal, {departure_clause(departed)}. {note}"
     save.setdefault("transaction_logs", []).append({
@@ -372,7 +423,7 @@ def _value(active: dict[str, Any], player_id: str) -> float:
     return two_way.overall(active, player_id)
 
 
-def invite_candidates(active: dict[str, Any], save: dict[str, Any]) -> list[dict[str, Any]]:
+def invite_candidates(active: dict[str, Any], save: dict[str, Any], *, max_age: float | None = None) -> list[dict[str, Any]]:
     from .waivers import pending_ids
     from .offseason_decisions import restricted_player_ids
     from .save import players_by_id_index
@@ -386,7 +437,7 @@ def invite_candidates(active: dict[str, Any], save: dict[str, Any]) -> list[dict
         if not player or pid in blocked or player.get("_inactive_player"):
             continue
         age = float(player.get("display_age", player.get("age")) or 27.0)
-        if age > float(RULES["invite_max_age"]) or refusal(active, save, player):
+        if age > float(RULES["invite_max_age"] if max_age is None else max_age) or refusal(active, save, player):
             continue
         rows.append(player)
     return rows
@@ -403,8 +454,68 @@ def invite_score(active: dict[str, Any], save: dict[str, Any], player: dict[str,
     return rating + nba + youth + _hash(seed, team_id, player["id"], "camp-taste") * 3.0
 
 
+def place_invites(active: dict[str, Any], save: dict[str, Any], day: str, teams: list[str],
+                  canonical: dict[str, Any] | None = None) -> int:
+    """Late summer (``late_summer``): each AI team in turn, before its usual camp invites, invites the best unsigned
+    veteran who would win a standard place at its cutdown, to compete for it (one a team a wave; each player to one
+    team). A veteran here is a player the usual invites never reach: older than RULES["invite_max_age"] or projected as
+    a rotation player (RULES["invite_max_minutes"]). He must beat, on the keep-or-cut score the cutdown uses, the player
+    the cutdown would cut for him plus the money that cut would waste (with 15 standard players: roster_cut_order and
+    DEAD_MONEY_POINTS_PER_MILLION, as camp_deals_before_paid_cuts judges it), or the weakest standard player when a
+    place is open. The real late-summer veterans signed this way (RULES["late_summer_asks"]); before, nobody over 32
+    was ever invited and a rotation veteran never said yes. Two replays shaped the test: open to every unsigned player
+    (44 invites a summer, mostly young fringe players the usual invites cover; 14 made a team), then judged by rating
+    alone (24 invites of veterans, mostly 33-37; one made a team)."""
+    from . import two_way
+    from .contract_protection import DEAD_MONEY_POINTS_PER_MILLION, roster_cut_order, waiver_projection
+    from .save import ai_roster_retention_score, display_minutes_projection, roster_retention_context
+
+    def veteran(player: dict[str, Any]) -> bool:
+        age = float(player.get("display_age", player.get("age")) or 27.0)
+        return (age > float(RULES["invite_max_age"])
+                or display_minutes_projection(player) >= float(RULES["invite_max_minutes"]))
+    pool = [p for p in invite_candidates(active, save, max_age=float("inf")) if veteran(p)]
+    if not pool:
+        return 0
+    context = roster_retention_context(canonical if canonical is not None else active, save)
+    people = {p["id"]: p for p in context.get("players", [])}
+    scored: dict[str, float] = {}
+
+    def score(pid: str) -> float:
+        if pid not in scored:
+            scored[pid] = ai_roster_retention_score(context, save, people[pid]) if pid in people else float("-inf")
+        return scored[pid]
+    veterans = sorted(pool, key=lambda p: (-score(p["id"]), p["id"]))
+    taken: set[str] = set()
+    for tid in teams:
+        if len(camp_deal_ids(save, tid)) >= EXHIBIT_10_MAXIMUM or two_way.standard_room(active, save, tid, day)["open"] <= 0:
+            continue
+        standard = [pid for pid in two_way.standard_roster_ids(active, save, tid) if not is_camp_deal(save, pid)]
+        if not standard:
+            continue
+        if len(standard) >= two_way.STANDARD_ROSTER_MAXIMUM:
+            first = roster_cut_order(context, save, tid, [people.get(pid) or {"id": pid} for pid in standard],
+                                     lambda p: score(p["id"]))[0]
+            owed = float(waiver_projection(context, save, first, tid)["remaining_cost_millions"] or 0.0)
+            bar = score(first["id"]) + owed * DEAD_MONEY_POINTS_PER_MILLION
+        else:
+            bar = min(score(pid) for pid in standard)
+        for player in veterans:
+            if player["id"] in taken:
+                continue
+            if score(player["id"]) <= bar:
+                break
+            try:
+                invite(active, save, player, tid, when=day, by="ai", for_a_place=True)
+            except ValueError:
+                continue
+            taken.add(player["id"])
+            break
+    return len(taken)
+
+
 def ai_invites(active: dict[str, Any], save: dict[str, Any], day: str, fill_to: int, waive_count: int | None, *,
-               seed: int = 1) -> dict[str, int]:
+               seed: int = 1, canonical: dict[str, Any] | None = None) -> dict[str, int]:
     """One wave of AI camp invites: each team waives its ``waive_count`` weakest camp deals (they join the affiliate),
     then teams take turns signing camp deals (one each per turn, in an order drawn for the day) until their roster
     reaches ``fill_to`` players (two-ways counted) or six camp deals."""
@@ -417,9 +528,14 @@ def ai_invites(active: dict[str, Any], save: dict[str, Any], day: str, fill_to: 
     for tid in teams:
         camp = camp_deal_ids(save, tid)
         if waive_count and camp:
-            for pid in sorted(camp, key=lambda pid: (_value(active, pid), pid))[:int(waive_count)]:
+            # A late-summer invite to compete for a place (place_invites) is not a camp body to send to the affiliate:
+            # the cutdown judges him.
+            bodies = [pid for pid in camp if not _camp_flag(save, pid, "for_a_place")]
+            for pid in sorted(bodies, key=lambda pid: (_value(active, pid), pid))[:int(waive_count)]:
                 if waive(active, save, pid, tid, day, reason="assigned to the affiliate before camp cuts"):
                     waived += 1
+    if late_summer(save, day):
+        signed += place_invites(active, save, day, teams, canonical)
     pool = invite_candidates(active, save)
     base = {p["id"]: invite_score(active, save, p, "", seed) for p in pool}
     taken: set[str] = set()
@@ -525,15 +641,17 @@ def rotation_line(active: dict[str, Any], save: dict[str, Any]) -> float:
 
 
 def camp_deals_worth_a_place(camp: list[str], standard: list[str], scores: dict[str, float], values: dict[str, float],
-                             line: float) -> set[str]:
+                             line: float, for_a_place: set[str] | frozenset[str] = frozenset()) -> set[str]:
     """Camp deals who compete for a standard place at the cutdown instead of being waived first: rotation-level by
-    value (at or above `line`) and rated by the team's keep-or-cut score above at least one teammate who is not on a
-    camp deal (the score already counts guaranteed money)."""
+    value (at or above `line`), or invited late in the summer to compete for a place (``for_a_place``: place_invites),
+    and rated by the team's keep-or-cut score above at least one teammate who is not on a camp deal (the score already
+    counts guaranteed money)."""
     others = [scores.get(pid, 0.0) for pid in standard if pid not in camp]
     if not others:
         return set()
     floor = min(others)
-    return {pid for pid in camp if values.get(pid, float("-inf")) >= line and scores.get(pid, 0.0) > floor}
+    return {pid for pid in camp if (values.get(pid, float("-inf")) >= line or pid in for_a_place)
+            and scores.get(pid, 0.0) > floor}
 
 
 def camp_deals_before_paid_cuts(cut: list[str], kept_camp: list[str], scores: dict[str, float], owed) -> list[str]:
@@ -603,8 +721,13 @@ def ai_cutdown(canonical: dict[str, Any], save: dict[str, Any], day: str, active
         keep_line = set(ranked[:int(RULES["keep_camp_deal_rank"])])
         if line is None:
             line = rotation_line(active, save)
-        strong = camp_deals_worth_a_place(camp, standard, scores, {pid: _value(active, pid) for pid in camp}, line)
+        places = {pid for pid in camp if _camp_flag(save, pid, "for_a_place")}
+        strong = camp_deals_worth_a_place(camp, standard, scores, {pid: _value(active, pid) for pid in camp}, line, places)
         counts["camp_kept_rotation"] += len(strong)
+        # A camp deal who kept his place at this camp's first cutdown has won it: the deadline pass (two days later) does
+        # not judge him again as a camp body against a teammate list that the first cut changed. In a replay New
+        # Orleans waived DeAndre Jordan ($4.07M owed) to keep Kentavious Caldwell-Pope, then waived Caldwell-Pope.
+        strong |= {pid for pid in camp if _camp_flag(save, pid, "kept_at_cutdown")}
         for pid in camp:
             if pid in strong:
                 continue   # competes below with everyone else for the 15 places
@@ -627,6 +750,10 @@ def ai_cutdown(canonical: dict[str, Any], save: dict[str, Any], day: str, active
                     continue
                 if waive(active, save, pid, tid, day, reason="cut to reach the 15-player limit"):
                     counts["waived_other"] += 1
+        owners = save.get("roster_overrides") or {}
+        for pid in camp:
+            if owners.get(pid) == tid and pid in standard:
+                ((save.get("contract_overrides") or {}).get(pid) or {}).get("exhibit_10", {}).setdefault("kept_at_cutdown", day)
     return counts
 
 
@@ -740,12 +867,15 @@ def daily(canonical: dict[str, Any], save: dict[str, Any], day: str, active_fact
     if record_affiliate_bonuses(save, day):
         pass
     if phase in {"free_agency", "offseason", "training_camp"} and day[:4] == str(start + 1):
+        for month_day, keep in RULES["late_summer_asks"]:
+            if md >= month_day and once(f"asks:{start + 1}:{month_day}"):
+                lower_late_summer_asks(save, keep)
         if int(RULES["undrafted_class_size"]) and md >= "07-02" and once(f"undrafted:{start + 1}"):
             add_undrafted_class(save, day, seed=seed)
             changed = True
         for month_day, fill_to, waive_count in RULES["invite_waves"]:
             if md >= month_day and once(f"invite:{start + 1}:{month_day}"):
-                result = ai_invites(active_factory(), save, day, fill_to, waive_count, seed=seed)
+                result = ai_invites(active_factory(), save, day, fill_to, waive_count, seed=seed, canonical=canonical)
                 changed |= bool(result["signed"] or result["waived"])
         for month_day in RULES["overseas_passes"]:
             if md >= month_day and once(f"overseas:{start + 1}:{month_day}"):

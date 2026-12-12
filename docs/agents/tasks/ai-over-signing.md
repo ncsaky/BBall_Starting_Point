@@ -1,9 +1,90 @@
 # AI-OVER-SIGNING: computer teams sign past their 15 places in summer, then cut guaranteed money at camp
 
-Progress: 7/7 - done; at review
+Progress: 5/7 - follow-ups: fix 1 ready for review; fix 2 (summer trade waiver price) next
 
 Owner: Claude (side session, worktree `suspicious-goodall-769f0c`, branch `claude/suspicious-goodall-769f0c` from
 `main` at `a0623c1e`). Not pushed, not merged; the coordinator session merges.
+
+## Follow-ups (user approved 2026-12-11, via the coordinator)
+
+### 1. Unsigned veterans: late-summer prices and camp invites to compete for a place (ready for review)
+
+**TL;DR.** From mid-August, unsigned free agents' asking prices come down to the minimum, and from September 15 a
+veteran rotation player takes a camp deal. Computer teams then invite the best of them to compete for a place.
+In the 2027 replay, unsigned players projected for 15+ minutes on October 1 fell from 16 to 6. Paid camp cuts held
+at 4 a camp, and no team kept fewer players.
+
+**What you'll notice in the game:** veterans like the ones who sat unsigned into October (VanVleet, Caldwell-Pope,
+Bruce Brown) now land somewhere before camp, the way real ones do. Each September a dozen or more join a computer
+team on a camp deal, at the minimum and not guaranteed, and about half make the opening roster. The asking prices
+fall for every team, yours included. From September 15 these veterans will also take a camp deal from you.
+Nothing is forced on your team.
+
+**The evidence:** 19 real veterans signed in August-September of 2022-2025. Thirteen took the minimum; only Al Horford
+got clearly more, and at least eight signed non-guaranteed camp deals (Brogdon, Achiuwa, Seth Curry, Shamet twice,
+Rudy Gay, Nassir Little, Marcus Morris). Players paid well the year before took 0.2-0.5 of their old salary
+(Christian Wood $2.7M after $14.3M, Kelly Oubre $2.9M after $12.6M, Dennis Schroder $2.6M after $5.9M).
+
+**What changed (computer teams only, except the prices; ratings untouched):**
+- **Asking prices:** on August 15 every unsigned free agent's ask goes halfway down to his minimum, and on
+  September 15 to the minimum. Before, an ask only dropped during the five July market days. Players with a live
+  offer, and restricted free agents, keep their price.
+- **Rotation veterans take camp deals late:** from September 15 a player projected as a rotation player no longer
+  turns down a camp deal just because of his minutes. He still turns it down while another team offers him a
+  standard contract.
+- **Invites to compete for a place:** on September 15 and 28 each computer team may invite one veteran who would
+  win a place at its cutdown. A veteran here means a player the usual camp invites never reach: over 32, or
+  projected as a rotation player. He must beat, on the score the cutdown uses, the player he would push out plus
+  the money that cut would waste (2.5 points per $1M). If the team has an open place, he only has to beat its
+  weakest player. At the cutdown he competes with everyone for the 15 places instead of being cut first as a camp body.
+- **A won place holds:** a camp deal who survives the cutdown is no longer cut two days later at the opening-night
+  deadline. This older gap showed up in a replay: New Orleans waived DeAndre Jordan ($4.07M owed) to keep
+  Caldwell-Pope, then waived Caldwell-Pope too.
+
+**Two earlier versions were tried and dropped.** Invites open to any unsigned player brought 44 invites in one
+summer, mostly young fringe players the usual invites already cover, and 14 made a team. Judging by rating alone
+brought 24 invites, mostly players aged 33-37, and one made a team.
+
+**One-summer replays.** Each replay starts from the end of the regular season (`output/evening-base/before/phase_saves`)
+and runs to opening night, with the same draft lottery and Brooklyn hands-off. Before = current code; after = this fix.
+
+| | 2027 before | 2027 after | 2028 before | 2028 after |
+|---|---|---|---|---|
+| Unsigned on Oct 1, projected for 15+ minutes (aged 30+) | 16 (7) | 6 (4) | 1 (1) | 1 (1) |
+| Same, on opening night | 2 (0) | 1 (0) | 1 (1) | 2 (1) |
+| Unsigned on Oct 1 rated above the median 13th man (aged 30+) | 61 (18) | 57 (10) | 42 (8) | 29 (3) |
+| Invites to compete for a place / on the team Oct 1 / on opening night | - | 16 / 16 / 8 | - | 13 / 13 / 7 |
+| Paid camp cuts (owed $0.5M+) | 4, $11.5M | 4, $12.1M | 4, $15.0M | 4, $15.1M |
+| Players cut at the cutdown who made the team before | - | 2 (both owed nothing) | - | 1 (KJ Martin, $3.7M) |
+| AI teams at 15 / 14 standard players on opening night | 19 / 8 | 19 / 8 | 19 / 10 | 21 / 8 |
+| Summer free-agent signings; summer trades | 39; 26 | 39; 26 | 46; 27 | 46; 27 |
+| Median AI payroll (% of the cap); dead money per team | 121.2; 0.67 | 121.2; 0.68 | 119.5; 0.56 | 119.6; 0.59 |
+| Summer simulation time (seconds) | 279 | 261 | 302 | 299 |
+
+Who made a team: in 2027 De'Anthony Melton (Washington), D'Angelo Russell (Cleveland), Bones Hyland (Lakers), John
+Konchar (Atlanta), Caldwell-Pope (New Orleans), Andre Drummond and Thanasis Antetokounmpo (Knicks), Tyrese Martin
+(Indiana). In 2028 Jonas Valančiūnas (Atlanta), Bobby Portis (Orlando), Drummond (Detroit), Chris Boucher and Caleb
+Martin (San Antonio), Javonte Green and Steven Adams (Oklahoma City).
+
+The three questions:
+- **Veterans left unsigned on October 1:** 16 to 6 in 2027 (7 to 4 aged 30+); 1 to 1 in 2028 (Gabe Vincent both
+  times). The four from the three-season run can't be checked directly, because the replays start from the
+  before run. The 2027 four still out on October 1 (Bruce Brown, Gabe Vincent, Harrison Barnes, Jordan Clarkson)
+  rated below every team's bar, and all had signed by opening night in both versions.
+- **Younger players pushed out; paid cuts:** in 2027 two players who made a team before were cut instead (Chris
+  Mañon, Lakers; Harrison Ingram, Utah), both owed nothing. In 2028, one: Minnesota cut KJ Martin ($3.7M), after a
+  September 15 trade that differed between the runs (Minnesota had no invite). Paid camp cuts stayed at 4 a camp
+  (before the first fix: 17 and 23). New Orleans' Jordan cut is the team's own choice under the rule above:
+  Caldwell-Pope rated above Jordan plus Jordan's money.
+- **Your team:** no invites in either replay (Brooklyn, hands-off: 0). The only changes it sees are the lower asks
+  and the veterans' willingness to take a camp deal from September 15, the same for every team.
+
+Not run: the full test suite (the coordinator runs it on GitHub) and the two scorecards (no game-simulation code
+changed). Focused tests pass: 133 in the camp, cutdown, free-agent and roster modules, 13 of them new.
+A note on measurement: a place invitee who makes the team is still on a camp deal, so a count that leaves out camp
+deals shows his team one short. Counted in full, the roster sizes match (table).
+
+### 2. Summer trades past 15 (in progress)
 
 ## Report
 
