@@ -260,6 +260,52 @@ class ContractProtectionTests(unittest.TestCase):
         self.assertNotEqual(result['cuts'][0]['player_id'], 'ai01')
         self.assertLessEqual(result['cuts'][0]['remaining_cost_millions'], ceiling)
 
+    def summer_plan(self, quality, owed_millions, date='2036-09-01', free=()):
+        """AI-OVER-SIGNING: team ``ai`` holds 15 players (its tenth man is a 50); every contract is owed
+        ``owed_millions`` except the ids in ``free``, whose deals aren't guaranteed yet."""
+        data, saved = test_ai_roles.AiRoleTests().fixture()
+        saved['state']['current_date'] = date
+        incoming = dict(data['players'][10], id='incoming', team_id=None)
+        data['players'].append(incoming)
+        data['traits'].extend(dict(t, player_id='incoming', value=quality)
+                              for t in list(data['traits']) if t['player_id'] == 'ai10')
+        data['contracts'] = [{'player_id': p['id'], 'seasons': [{
+            'season': '2036-37', 'salary': owed_millions*1e6,
+            **({'guaranteed_salary': 0, 'guarantee_date': '2037-01-10'} if p['id'] in free
+               else {'guaranteed_salary': owed_millions*1e6})}]}
+            for p in data['players'] if p['id'] != 'incoming']
+        return cp.roster_signing_plan(data, saved, incoming, 'ai', 2, 1)
+
+    def test_summer_signing_waives_guaranteed_money_only_for_a_rotation_upgrade(self):
+        # AI-OVER-SIGNING: a full team doesn't plan to waive a guaranteed $2M deal at camp for a player who would be
+        # its eleventh man, however much better he is than its fifteenth (ai01, a 40).
+        bench = self.summer_plan(51, 2.0)
+        self.assertFalse(bench['ok'], bench)
+        self.assertEqual(bench['reason'], 'no_guaranteed_place')
+        self.assertEqual([c['player_id'] for c in bench['cuts']], ['ai01'])
+        self.assertLess(bench['rotation_gain'], bench['dead_money_points'])
+        self.assertAlmostEqual(bench['dead_money_points'], 2.0*cp.DEAD_MONEY_POINTS_PER_MILLION)
+        self.assertGreater(bench['upgrade'], bench['waiver_cost_millions']*.28)   # the old rule signed him
+        # A real rotation upgrade is worth the money.
+        rotation = self.summer_plan(80, 2.0)
+        self.assertTrue(rotation['ok'], rotation)
+        self.assertEqual(len(rotation['cuts']), 1)
+        # When the player he pushes out can be cut for nothing, the team signs and cuts him.
+        free = self.summer_plan(51, 2.0, free={'ai01'})
+        self.assertTrue(free['ok'], free)
+        self.assertEqual([c['player_id'] for c in free['cuts']], ['ai01'])
+        self.assertEqual(free['waiver_cost_millions'], 0)
+        # In season (after the roster deadline) the rule is unchanged: a full roster's planned cut is weighed as before.
+        in_season = self.summer_plan(51, 2.0, date='2037-01-15')
+        self.assertTrue(in_season['ok'], in_season)
+
+    def test_a_summer_plan_without_a_place_is_remembered_for_a_roster_space_trade(self):
+        from nba_gm_data.roster_space import remember_target
+        saved = {'free_agency_state': {'day': 2}}
+        plan = {'ok': False, 'reason': 'no_guaranteed_place', 'cuts': [{'player_id': 'x'}], 'upgrade': 4.0}
+        remember_target(saved, 'ai', 'incoming', 3.0, 2, plan)
+        self.assertEqual(saved['free_agency_state']['roster_space_targets']['ai']['player_id'], 'incoming')
+
     def test_marginal_upgrade_is_blocked_by_replacement_cost_not_star_tax(self):
         data, saved = test_ai_roles.AiRoleTests().fixture()
         saved['state']['current_date'] = '2036-09-01'

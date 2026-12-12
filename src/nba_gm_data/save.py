@@ -13005,6 +13005,7 @@ def contract_last_season(contract: dict[str, Any] | None) -> str | None:
 
 
 LEFTOVER_MINIMUM_MAX_MINUTES = 20.0   # the leftover pass signs a regular above this only by a real route
+SEPTEMBER_FILL_TO = 15                 # the September pass fills AI rosters to the season's 15 standard places
 
 
 def strategic_free_agent_signings(canonical: dict[str, Any], save: dict[str, Any], free_agents: list[str], next_season: str, seed: int) -> set[str]:
@@ -13040,7 +13041,10 @@ def strategic_free_agent_signings(canonical: dict[str, Any], save: dict[str, Any
         if team["id"] in humans:
             continue   # FA-REAL slice 4: nobody is signed onto a human team's roster without its say-so
         roster = roster_by_team.setdefault(team["id"], [])
-        open_slots = max(0, 17 - len(roster))
+        # AI-OVER-SIGNING: fill to the 15 standard places the season allows. It filled to 17 with one-season
+        # guaranteed deals that camp then cut for their full pay: Memphis signed Arthur Kaluma, Alpha Diallo and
+        # Zaccharie Risacher in September 2028 and waived all three at camp, owing $13M. Camp bodies are camp deals.
+        open_slots = max(0, SEPTEMBER_FILL_TO - len(roster))
         if open_slots <= 0:
             continue
         needs = roster_position_needs(roster)
