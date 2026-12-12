@@ -76,30 +76,57 @@ class RotationVeteranTakesACampDealLate(unittest.TestCase):
 
 
 class PlaceInvites(unittest.TestCase):
-    def run_invites(self, values, teams, standard, camp_ids=None):
+    """Each team invites the best unsigned veteran who would win a place at its cutdown (keep-or-cut score)."""
+
+    def run_invites(self, scores, pool, standard, *, camp_ids=None, owed=None):
         signed = []
-        pool = [{"id": pid} for pid in values if pid.startswith("fa")]
+        people = [{"id": pid} for pid in scores]
         with patch.object(camp, "invite_candidates", return_value=pool), \
-                patch.object(camp, "_value", side_effect=lambda a, pid: values[pid]), \
                 patch.object(camp, "camp_deal_ids", side_effect=lambda s, tid: (camp_ids or {}).get(tid, [])), \
                 patch.object(camp, "is_camp_deal", return_value=False), \
                 patch.object(tw, "standard_room", return_value={"open": 3}), \
                 patch.object(tw, "standard_roster_ids", side_effect=lambda a, s, tid: standard[tid]), \
+                patch("nba_gm_data.save.roster_retention_context", return_value={"players": people}), \
+                patch("nba_gm_data.save.ai_roster_retention_score", side_effect=lambda c, s, p: scores[p["id"]]), \
+                patch("nba_gm_data.contract_protection.roster_cut_order",
+                      side_effect=lambda c, s, tid, players, value: sorted(players, key=lambda p: value(p))), \
+                patch("nba_gm_data.contract_protection.waiver_projection",
+                      side_effect=lambda c, s, p, tid: {"remaining_cost_millions": (owed or {}).get(p["id"], 0.0)}), \
                 patch.object(camp, "invite", side_effect=lambda a, s, p, tid, **kw: signed.append((tid, p["id"], kw["for_a_place"]))):
-            count = camp.place_invites({}, {}, "2028-09-15", teams)
+            count = camp.place_invites({}, {}, "2028-09-15", sorted(standard))
         return count, signed
 
-    def test_each_team_takes_the_best_player_above_its_weakest(self):
-        values = {"fa_vet": 53.3, "fa_mid": 50.0, "fa_low": 44.0, "a1": 60.0, "a2": 46.0, "b1": 60.0, "b2": 51.0,
-                  "c1": 60.0, "c2": 45.0}
-        count, signed = self.run_invites(values, ["a", "b", "c"], {"a": ["a1", "a2"], "b": ["b1", "b2"], "c": ["c1", "c2"]})
-        # a takes the best; b's weakest (51) is above everyone left; c takes the next best above its 45.
+    def test_each_team_takes_the_best_veteran_who_beats_its_weakest(self):
+        scores = {"fa_vet": 56.0, "fa_mid": 52.0, "a1": 60.0, "a2": 50.0, "b1": 60.0, "b2": 53.0, "c1": 60.0, "c2": 49.0}
+        pool = [{"id": "fa_vet", "display_age": 34.0}, {"id": "fa_mid", "display_age": 33.0}]
+        count, signed = self.run_invites(scores, pool, {"a": ["a1", "a2"], "b": ["b1", "b2"], "c": ["c1", "c2"]})
+        # a takes the best; nobody left beats b's 53; c takes the next.
         self.assertEqual(signed, [("a", "fa_vet", True), ("c", "fa_mid", True)])
         self.assertEqual(count, 2)
 
+    def test_a_full_team_needs_him_to_beat_the_cut_and_its_money(self):
+        standard = [f"p{i}" for i in range(15)]
+        scores = {pid: 60.0 for pid in standard}
+        scores.update({"p14": 50.0, "fa_vet": 55.0})
+        pool = [{"id": "fa_vet", "display_age": 34.0}]
+        # The player he would push out is owed $3M: 50 + 3 x 2.5 = 57.5 is more than he is worth.
+        self.assertEqual(self.run_invites(scores, pool, {"a": standard}, owed={"p14": 3.0})[1], [])
+        # Owed nothing, the place is his to win.
+        self.assertEqual(self.run_invites(scores, pool, {"a": standard})[1], [("a", "fa_vet", True)])
+
+    def test_only_veterans_the_usual_invites_never_reach(self):
+        scores = {"fa_young": 58.0, "fa_rotation": 55.0, "fa_old": 54.0, "a1": 40.0, "b1": 40.0, "c1": 40.0}
+        pool = [{"id": "fa_young", "display_age": 24.0, "minutes_projection": 8.0},
+                {"id": "fa_rotation", "display_age": 27.0, "minutes_projection": 18.0},
+                {"id": "fa_old", "display_age": 34.0, "minutes_projection": 9.0}]
+        signed = self.run_invites(scores, pool, {"a": ["a1"], "b": ["b1"], "c": ["c1"]})[1]
+        # The young fringe player goes through the usual invites, not this one.
+        self.assertEqual([s[:2] for s in signed], [("a", "fa_rotation"), ("b", "fa_old")])
+
     def test_a_team_with_six_camp_deals_does_not_invite(self):
-        values = {"fa_vet": 53.3, "a1": 40.0}
-        count, signed = self.run_invites(values, ["a"], {"a": ["a1"]}, camp_ids={"a": ["x"] * camp.EXHIBIT_10_MAXIMUM})
+        scores = {"fa_vet": 56.0, "a1": 40.0}
+        count, signed = self.run_invites(scores, [{"id": "fa_vet", "display_age": 34.0}], {"a": ["a1"]},
+                                         camp_ids={"a": ["x"] * camp.EXHIBIT_10_MAXIMUM})
         self.assertEqual((count, signed), (0, []))
 
     def test_only_from_mid_september(self):
@@ -121,6 +148,42 @@ class PlaceInviteCompetesAtTheCutdown(unittest.TestCase):
         scores["vet"] = 45
         self.assertEqual(camp.camp_deals_worth_a_place(["vet"], standard, scores, values, line=58.0,
                                                        for_a_place={"vet"}), set())
+
+
+class AWonPlaceHoldsAtTheDeadline(unittest.TestCase):
+    """The deadline pass, two days after the cutdown, does not cut a camp deal who kept his place at the cutdown: the
+    first cut raised the team's weakest teammate above him, which made him look like a camp body again."""
+
+    def test_kept_at_the_cutdown_then_kept_at_the_deadline(self):
+        from nba_gm_data import contract_protection as cp, save as sv
+        team = [{"id": f"p{i}", "team_id": "t"} for i in range(15)] + [{"id": "vet", "team_id": "t"}]
+        active = {"teams": [{"id": "t", "abbrev": "T"}], "players": team}
+        save = {"meta": {"user_team_id": "human", "season": "2027-28"}, "state": {"current_date": "2027-10-17"},
+                "free_agent_player_ids": [], "roster_overrides": {p["id"]: "t" for p in team},
+                "contract_overrides": {"vet": {"exhibit_10": {"for_a_place": True}}}}
+        scores = {f"p{i}": 80 - i for i in range(15)}           # p13 67, p14 66
+        scores["vet"] = 67                                      # above p14, level with p13
+        waived = []
+
+        def waive(a, s, pid, tid, day, reason=""):
+            waived.append((day, pid))
+            s["roster_overrides"][pid] = None
+            return {"id": pid}
+        on_team = lambda: [pid for pid, tid in save["roster_overrides"].items() if tid == "t"]
+        with patch.object(camp, "camp_deal_ids", side_effect=lambda s, tid: [p for p in ["vet"] if p in on_team()]), \
+                patch.object(tw, "open_places", return_value=0), \
+                patch.object(tw, "standard_roster_ids", side_effect=lambda a, s, tid: on_team()), \
+                patch.object(sv, "human_controlled_team_ids", return_value=set()), \
+                patch.object(sv, "roster_retention_context", return_value={"players": team}), \
+                patch.object(sv, "ai_roster_retention_score", side_effect=lambda ctx, s, p: scores[p["id"]]), \
+                patch.object(cp, "waiver_projection", side_effect=lambda c, s, p, tid: {"remaining_cost_millions": 0.0}), \
+                patch.object(camp, "_value", return_value=50.0), \
+                patch.object(camp, "rotation_line", return_value=58.0), \
+                patch.object(camp, "waive", side_effect=waive):
+            camp.ai_cutdown({}, save, "2027-10-17", active)
+            camp.ai_cutdown({}, save, "2027-10-19", active)
+        self.assertEqual(waived, [("2027-10-17", "p14")])
+        self.assertEqual(save["contract_overrides"]["vet"]["exhibit_10"]["kept_at_cutdown"], "2027-10-17")
 
 
 if __name__ == "__main__":
