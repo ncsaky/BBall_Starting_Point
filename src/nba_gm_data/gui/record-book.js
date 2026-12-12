@@ -97,6 +97,8 @@
       teamCol("runner", "Runner-up", (row) => row.runner_up),
       {key: "series", label: "Finals", type: "text", value: (row) => row.series, cell: (row) => number(row.series), width: 64},
       {key: "mvp", label: "Finals MVP", type: "text", name: true, value: (row) => row.finals_mvp?.name || "", cell: (row) => (row.finals_mvp ? person(row.finals_mvp.id, row.finals_mvp.name, row.finals_mvp.team, row.finals_mvp.kind) : "—")},
+      // The team that beat its preseason forecast by the most (season_expectations.py).
+      {key: "surprise", label: "Surprise", type: "text", value: (row) => row.surprise?.diff, cell: (row) => (row.surprise ? `<span class="rb-surprise" title="${esc(`${row.surprise.wins} wins against a preseason forecast of ${row.surprise.forecast}`)}">${team(row.surprise.team)}<b>+${esc(row.surprise.diff)}</b></span>` : "—"), width: 112},
     ],
     awards: () => {
       const type = awardType();

@@ -28,6 +28,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from .season_expectations import biggest_surprise
 from .research import ESPN_TEAM_ID_TO_ABBREV
 
 # Awards in the order a record book lists them; codes not named here follow, by label.
@@ -284,6 +285,11 @@ def build_record_book(
         abbrev = str(team.get("abbrev") or fallback_abbrev or str(team_id or "").replace("team_", "").upper())
         return {"id": str(team_id or team.get("id") or ""), "abbrev": abbrev, "name": str(team.get("name") or abbrev)}
 
+    def surprise_row(label: str, records: dict[str, Any]) -> dict[str, Any] | None:
+        best = biggest_surprise(save, label, records)
+        return {"team": team_ref(best["team_id"]), "wins": best["wins"], "forecast": best["forecast"],
+                "diff": best["diff"]} if best else None
+
     seasons = finished_seasons(save, save_path)
 
     champions: list[dict[str, Any]] = []
@@ -323,6 +329,7 @@ def build_record_book(
                 "seed": (results.get(champion_id) or {}).get("seed"),
                 "runner_up": team_ref(runner_up) if runner_up else None,
                 "series": score,
+                "surprise": surprise_row(label, records),
                 "finals_mvp": {**award_person(finals_mvp), "team": team_ref(finals_mvp.get("team_id"), finals_mvp.get("team_abbrev"))} if finals_mvp else None,
             })
 

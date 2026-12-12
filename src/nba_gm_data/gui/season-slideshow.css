@@ -831,3 +831,37 @@ html[data-glass="clear"] .season-slideshow .ss-ahead-mark { border-left-color: #
 html[data-glass="clear"] .season-slideshow .ss-ahead-mark.is-hard { border-left-color: #ff8a80; }
 html[data-glass="clear"] .season-slideshow .ss-ahead-bar { background: rgba(255, 255, 255, .07); }
 .ss-ahead-number > small { margin-left: 6px; font: var(--gm-weight-regular) var(--gm-size-section)/1 var(--gm-font); color: var(--gm-ink-2); }
+
+/* Expectations vs. reality (season_expectations.py): one scale, hollow dot the preseason forecast, filled dot the wins. */
+.ss-xr { display: grid; gap: var(--gm-space-3); align-content: start; }
+.ss-xr-key { display: flex; justify-content: flex-end; gap: var(--gm-space-4); margin: 0; font-size: var(--gm-size-small); }
+.ss-xr-key span { display: inline-flex; align-items: center; gap: 6px; }
+.ss-xr-key .ss-xr-dot { position: static; transform: none; }
+.ss-xr-key .ss-xr-judged { position: static; transform: none; height: 14px; }
+.ss-xr-panel ol { margin: 0; padding: 0; list-style: none; }
+.ss-xr-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) 64px 40px; align-items: center; gap: 10px; min-height: clamp(40px, 6.4vh, 60px); border-bottom: 1px solid var(--house-rule, #d5dde3); }
+.ss-xr-row.ss-xr-axis { min-height: 18px; border-bottom: 0; }
+.ss-xr-row.is-user { background: var(--house-row-active, #cfe1f1); box-shadow: inset 3px 0 0 var(--house-active-mark, #3d82c5); }
+.ss-xr-row .ss-team { padding-left: 8px; }
+.ss-xr-track { position: relative; height: 16px; margin: 0 6px; }
+.ss-xr-row:not(.ss-xr-axis) .ss-xr-track::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: currentColor; opacity: .14; }
+.ss-xr-axis small { position: absolute; top: 0; transform: translateX(-50%); font-size: var(--gm-size-small); font-variant-numeric: tabular-nums; opacity: .8; }
+.ss-xr-line { position: absolute; top: 6px; height: 4px; background: currentColor; }
+.ss-xr-dot { position: absolute; top: 2px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; display: inline-block; transform: translateX(-50%); }
+.ss-xr-dot.is-forecast { border: 2px solid currentColor; background: #fff; }
+.ss-xr-dot.is-actual { background: currentColor; }
+.ss-xr-judged { position: absolute; top: -4px; width: 3px; height: 24px; display: inline-block; transform: translateX(-50%); background: #9a6a00; }
+.ss-xr-row.is-up :is(.ss-xr-line, .ss-xr-dot.is-actual) { background: #1f7a48; }
+.ss-xr-row.is-down :is(.ss-xr-line, .ss-xr-dot.is-actual) { background: #a8323a; }
+.ss-xr-nums { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ss-xr-diff { text-align: right; padding-right: 6px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.ss-xr-row.is-up .ss-xr-diff { color: #1f7a48; }
+.ss-xr-row.is-down .ss-xr-diff { color: #a8323a; }
+html[data-glass="clear"] #seasonSlideshow .ss-xr-row.is-up .ss-xr-diff { color: var(--gm-good) !important; }
+html[data-glass="clear"] #seasonSlideshow .ss-xr-row.is-down .ss-xr-diff { color: var(--gm-bad) !important; }
+html[data-glass="clear"] #seasonSlideshow .ss-xr-row.is-up :is(.ss-xr-line, .ss-xr-dot.is-actual) { background: var(--gm-good); }
+html[data-glass="clear"] #seasonSlideshow .ss-xr-row.is-down :is(.ss-xr-line, .ss-xr-dot.is-actual) { background: var(--gm-bad); }
+html[data-glass="clear"] #seasonSlideshow .ss-xr-dot.is-forecast { background: #16212e; }
+html[data-glass="clear"] #seasonSlideshow .ss-xr-judged { background: #f0c75e; }
+html[data-glass="clear"] #seasonSlideshow .ss-xr-row { border-bottom-color: var(--g-row-line); }
+html[data-glass="clear"] #seasonSlideshow .ss-xr-row.is-user { background: rgba(255, 255, 255, .1); }

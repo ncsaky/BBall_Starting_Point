@@ -133,3 +133,10 @@ img[data-team-page]:hover, [data-team-page]:hover > img { transform: scale(1.1);
 
 /* A pop-up that was open when a team page was opened from it waits out of sight until the page closes. */
 body.team-page-over #modalRoot { visibility: hidden; }
+
+/* The pace line beside the record (season_expectations.on_pace). */
+.tp-pace { display: inline-flex; align-items: baseline; gap: var(--gm-space-2); color: var(--gm-ink-2); font-size: var(--gm-size-row); white-space: nowrap; }
+.tp-pace b { color: var(--gm-ink); font-size: var(--gm-size-row); }
+.tp-pace em { font-style: normal; font-weight: var(--gm-weight-bold); }
+.tp-pace.is-up em { color: var(--gm-good) !important; }
+.tp-pace.is-down em { color: var(--gm-bad) !important; }
