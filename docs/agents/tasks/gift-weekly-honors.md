@@ -25,12 +25,14 @@ twice as East Rookie of the Month. The season before has no box scores left, so 
 - March and April are one month, as in the real league. The All-Star week has no weekly winner.
 - Player of the Week and Month go to a player with a non-losing record when there is one.
 - Rookie of the Month is judged on his numbers only, like Rookie of the Year.
-- There is no "voters are tired of him" rule, so a dominant player piles them up: Victor Wembanyama won 10 weeks
-  last season, more than a real season usually allows.
+- Weekly voters spread the award around: a player who has won it this season must clearly beat the next one (1.5
+  points of the MVP score per earlier week, 3 more if he won last week). Most weeks won by one player last season,
+  before and after: Wembanyama 10 to 6, Antetokounmpo 6 to 4, Dončić 5 to 5, Gilgeous-Alexander 3 to 4, Brunson 3 to
+  3; 28 different winners (was 24). No real count is in the repo: "a leader usually wins 4 to 6" is a judgement.
 
 **Checked:** on a copy of your save, simmed from Oct 1 to Dec 5, 2028. Player of the Week winners last season
-averaged 32 points (22 to 43). No player of yours won during the sim, so the pop-up was checked with a made-up
-winner in the test page. All browser tests and 36 related Python tests pass; the full Python suite has not been run.
+averaged about 31 points. No player of yours won during the sim, so the pop-up was checked with a made-up
+winner in the test page. All browser tests and 37 related Python tests pass; the full Python suite has not been run.
 
 Screenshots: `output/ui-workbench/gift-honors/` (main checkout).
 

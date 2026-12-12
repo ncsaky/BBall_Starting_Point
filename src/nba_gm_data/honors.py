@@ -7,7 +7,8 @@ random stream moves and no result changes. They are kept in ``save["period_honor
 
 A Player of the Week or Month is the best MVP score over the span (``dashboard_metrics.mvp_base_score``: Game Score
 per game, credit for winning, games played), with the team's record read over the games he played, taken from those
-whose record was not a losing one when there is such a player. The rookie is picked on his numbers, as the season's
+whose record was not a losing one when there is such a player. The weekly voters spread their award around, as the
+MVP's do (``dashboard_metrics.mvp_fatigue``): a player who has won it this season must clearly beat the next one. The rookie is picked on his numbers, as the season's
 Rookie of the Year is (no team credit). The All-Star week, with hardly any games, has no winner. The same pass fills in last season's
 honors for a save that was played before this existed (its box scores are still in the history).
 """
@@ -36,6 +37,11 @@ WEEK_MIN_GAMES = 2
 # A week in which teams played fewer games than this on average (the All-Star break) gives no weekly award.
 WEEK_MIN_TEAM_GAMES = 1.5
 MONTH_GAMES_SHARE = 0.6
+# Weekly voter fatigue, in points of the MVP score: per Player of the Week already won this season, and more for last
+# week's winner. No real count is in the repo; judged from recent seasons, whose leader usually takes 4 to 6 and rarely
+# 7. On the user's 2027-28 box scores this takes the leader from 10 to 6 (none: 10; 1 and 2: 7; 1.5 and 3: 6).
+POTW_REPEAT_PER_WIN = 1.5
+POTW_BACK_TO_BACK = 3.0
 # A winner is news only if his span closed this recently (older ones are history being filled in).
 NEWS_DAYS = 8
 STATS = ("points", "rebounds", "assists", "steals", "blocks", "turnovers", "fgm", "fga", "ftm", "fta", "fg3m", "minutes")
@@ -158,9 +164,21 @@ def _rookie_score(row: dict[str, Any]) -> float:
     return (row["points"] * 1.18 + row["assists"] * 0.92 + row["rebounds"] * 0.72 + row["minutes"] * 0.18) / games
 
 
+def weekly_fatigue(past: list[dict[str, Any]], season: str, conference: str) -> dict[str, float]:
+    """{player_id: points the voters take off} from the season's Players of the Week decided before now."""
+    weekly = [row for row in past if row.get("kind") == "POTW" and row.get("season") == season]
+    out: dict[str, float] = {}
+    for row in weekly:
+        out[row["player_id"]] = out.get(row["player_id"], 0.0) + POTW_REPEAT_PER_WIN
+    latest = max((row for row in weekly if row.get("conference") == conference), key=lambda row: row["start"], default=None)
+    if latest:
+        out[latest["player_id"]] += POTW_BACK_TO_BACK
+    return out
+
+
 def pick_winners(period: dict[str, Any], totals: dict[str, dict[str, Any]], conferences: dict[str, str],
-                 rookies: set[str]) -> list[dict[str, Any]]:
-    """The period's winners, one per conference per award."""
+                 rookies: set[str], past: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """The period's winners, one per conference per award. ``past``: the honors decided before this period."""
     most = max((row["games"] for row in totals.values()), default=0)
     if period["type"] == "week":
         floor = max(WEEK_MIN_GAMES, most - 1)
@@ -179,7 +197,12 @@ def pick_winners(period: dict[str, Any], totals: dict[str, dict[str, Any]], conf
     out = []
     for kind, pool in races:
         for conference in CONFERENCES:
-            row = next((row for row in (by_player if pool is None else by_rookie) if conferences.get(str(row.get("team_id"))) == conference
+            ranked = by_player if pool is None else by_rookie
+            if kind == "POTW":
+                tired = weekly_fatigue(past or [], period["season"], conference)
+                ranked = order(lambda row: mvp_base_score(row, row["wins"] / row["games"]) - tired.get(row["player_id"], 0.0))
+                ranked.sort(key=lambda row: row["wins"] * 2 < row["games"])
+            row = next((row for row in ranked if conferences.get(str(row.get("team_id"))) == conference
                         and (pool is None or row["player_id"] in pool)), None)
             if row is None:
                 continue
@@ -250,7 +273,8 @@ def update(canonical: dict[str, Any], save: dict[str, Any], save_path: str | Pat
         if (period["season"] < current or over) and closes > last_game[period["season"]]:
             closes = last_game[period["season"]]
         announced = _after(closes)
-        for row in pick_winners(period, _span_totals(window, winners), conferences, rookies.get(season, set())):
+        for row in pick_winners(period, _span_totals(window, winners), conferences, rookies.get(season, set()),
+                                store["awards"]):
             row["date"] = announced
             store["awards"].append(row)
             new.append(row)

@@ -103,6 +103,19 @@ class HonorTests(unittest.TestCase):
         del totals["winner"]
         self.assertEqual([r["player_id"] for r in honors.pick_winners(week, totals, {"team_a": "East"}, set())], ["loser"])
 
+    def test_a_recent_weekly_winner_must_clearly_beat_the_next_player(self):
+        week = {"type": "week", "start": "2027-11-08", "end": "2027-11-14", "season": "2027-28", "name": ""}
+        row = lambda pid, points: {"player_id": pid, "team_id": "team_a", "games": 3, "wins": 2,  # noqa: E731
+                                   **{key: 0.0 for key in honors.STATS}, "points": points * 3}
+        totals = {"champ": row("champ", 34), "next": row("next", 31)}
+        winner = lambda past: honors.pick_winners(week, totals, {"team_a": "East"}, set(), past)[0]["player_id"]  # noqa: E731
+        won = {"kind": "POTW", "season": "2027-28", "conference": "East", "start": "2027-11-01", "player_id": "champ"}
+        self.assertEqual(winner([]), "champ")
+        self.assertEqual(winner([won]), "next")                       # 3 points better is not enough the week after
+        self.assertEqual(winner([{**won, "season": "2026-27"}]), "champ")
+        totals["champ"] = row("champ", 40)
+        self.assertEqual(winner([won]), "champ")                      # 9 points better is
+
 
 if __name__ == "__main__":
     unittest.main()
