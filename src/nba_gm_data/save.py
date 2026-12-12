@@ -12465,7 +12465,9 @@ def annotate_star_asks(active: dict[str, Any], contracts: dict[str, dict[str, An
                        research_rows: list[dict[str, Any]] | None = None) -> None:
     """Mark the expiring players on the rows of ``active`` (a working copy) for the AI re-signing pass below.
 
-    - ``_star_ask_millions``: a starter-or-better's market price (TRADE-VOLUME-2, contract_ai.star_market_ask_millions).
+    - ``_star_ask_millions``: a starter-or-better's market price (TRADE-VOLUME-2, contract_ai.star_market_ask_millions),
+      for a player at 24+ minutes a game, projected or last season's (FA-OPENING-ASKS: a star shut down at the
+      season's end keeps it).
     - ``_bird``: his team's Bird rights (KEEP-STARS, contract_ai.bird_rights), when ``save`` is given.
     - ``_star_rank`` / ``_team_phase``: his league rank by on-court value and his team's window phase.
     - ``_value_rank`` (every expiring player) and ``_role_price_millions`` (those outside the top 60): his league rank
@@ -12483,10 +12485,17 @@ def annotate_star_asks(active: dict[str, Any], contracts: dict[str, dict[str, An
     if save is not None:
         for player in expiring_all:
             player["_bird"] = bird_rights(save, player, player.get("team_id"), current, contracts.get(player.get("id")))
-    expiring = [p for p in expiring_all if display_minutes_projection(p) >= 24.0]
+    def june_minutes(player: dict[str, Any]) -> float:
+        # FA-OPENING-ASKS: the higher of his projected minutes and last season's minutes a game. A star his team shut
+        # down for the season's end reads 0 projected minutes, and so missed the star price: Indiana shut Tyrese
+        # Haliburton down in March 2029, and the June pass re-signed him for one year at his minimum ($4.3M).
+        projected = display_minutes_projection(player)
+        return projected if save is None else max(projected, last_season_minutes(save, player))
+
+    expiring = [p for p in expiring_all if june_minutes(p) >= 24.0]
     if save is not None:
         for player in expiring_all:
-            if display_minutes_projection(player) < 24.0 and franchise_tie(save, player, player.get("team_id"))["icon"]:
+            if june_minutes(player) < 24.0 and franchise_tie(save, player, player.get("team_id"))["icon"]:
                 player["_franchise_icon"] = True
     if not expiring_all:
         return

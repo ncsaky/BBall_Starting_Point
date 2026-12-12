@@ -1,6 +1,6 @@
 # FA-OPENING-ASKS: free agents' opening asks start from real prices; June prices read last season's minutes
 
-Progress: 7/7 - done; committed on `claude/strange-wilbur-6064ba` (not pushed or merged)
+Progress: 6/6 - June star-price follow-up done; committed on `claude/strange-wilbur-6064ba` (not pushed or merged)
 
 Owner: Claude (side session, worktree `strange-wilbur-6064ba`, branch `claude/strange-wilbur-6064ba` from `main` at
 `61d30478`). Commits on this branch only; not pushed, not merged. The coordinator reviews and merges.
@@ -28,6 +28,10 @@ Owner: Claude (side session, worktree `strange-wilbur-6064ba`, branch `claude/st
     (real price $11.7M). The $3M was the contract-talks page showing his old salary, a screen bug the UI session is
     fixing.
   - **Randle:** the max comes from the star rules (All-NBA First Team last season), which this task leaves alone.
+- **Follow-up: stars shut down at the season's end** (section 6). The June pass now gives a star his star price when
+  he played 24+ minutes a game last season, even if his coach shut him down. Before, Indiana's Tyrese Haliburton
+  (ranked 12th, 36 minutes a game) re-signed for one year at his minimum ($4.3M) in a 2029 run. Now his June price is
+  the max his own team can pay ($70.1M).
 
 ## 1. What was wrong
 
@@ -257,13 +261,50 @@ the on-court rank (68th and 59th) and last season's minutes.
 
 Measuring scripts (not committed): `output/fa-asks/scripts/trace_two.py`, `room_two.py`, `home_fa_card.py`.
 
+## 6. Follow-up: a star shut down at the season's end keeps his star price
+**What was wrong.** The June re-signing pass gives the star price only to an expiring player at 24 or more minutes a
+game, and it read only his projected minutes (`save.annotate_star_asks`). A star his coach shuts down for the season's
+end reads 0 projected minutes. He then missed the star price, and the role price doesn't cover the top 60, so he
+re-signed for one year at his minimum. The contract-lengths runs (FA-CONTRACT-YEARS) found it: Indiana shut Tyrese
+Haliburton down on March 13, 2029, and the June pass re-signed him for $4.3M (the run before that change: four years
+at $70.1M). Section 2's June fix had moved the role price to last season's minutes, but not this filter.
+
+**The change.** The filter reads the higher of his projected minutes and last season's minutes a game
+(`contract_ai.last_season_minutes`, the same measure the June and July prices use). The franchise-icon mark beside it
+reads the same minutes. The star price itself already valued an injured or shut-down player at his healthy minutes
+(`contract_ai.market_pricing_player`). Nothing else changes: no star rule, no price, no rating, no random stream.
+
+**Check on the 2029 end-of-playoffs snapshot of that run** (no new cloud run). Six expiring players were in the top 60.
+Two read 0 projected minutes and had no star price; both have one now:
+- **Tyrese Haliburton** (12th, 36.1 minutes a game last season): the max his own team can pay, $70.1M (before: none,
+  so he re-signed at his minimum).
+- **Jarrett Allen** (43rd, 28.1 minutes, age 30): also $70.1M. In that league he made All-NBA Second Team in 2027,
+  so the star rules give him the max, the same price a healthy Allen gets. It is the same rule as
+  Randle's (section 5), outside this task.
+
+The other four (Maxey, Kalkbrenner, Carter, Mark Williams) keep the same prices.
+
+**Who else it reaches.** Only expiring players who played 24+ minutes last season but are projected under 24 now.
+A healthy player whose role shrank still prices at his projected minutes inside the star price, so he gets no star
+price unless he is injured or shut down. A restricted free agent in that spot now goes through the restricted path,
+as a healthy one does.
+
+**Tests.** Two new tests in `tests/test_fa_opening_asks.py`, on a new league:
+- a top-20 star shut down by his coach (0 projected minutes) after 34 minutes a game keeps the healthy star price.
+  This test fails without the fix (no price against $44.0M);
+- one who played 10 minutes a game still gets no star price.
+
+The related contract tests pass: 15 modules, 220 tests (the cap ledger, star, starter and fitted prices, June and July
+prices, keeping stars, re-signing tiers, trade volume, contract years, option decisions, free-agency bids, summer plans),
+plus the foundation test of the re-signing hard cap. The full suite has not been run.
+
 ## Boundaries
 Files:
 - `src/nba_gm_data/contract_ai.py`: `OPENING_ASK_MARGIN`; a `margin` argument on `re_signing_role_price_millions` and
   `summer_role_price_millions`.
 - `src/nba_gm_data/play.py`: `with_standing_ask`, `opening_market`, `seed_free_agency_ask`.
 - `src/nba_gm_data/summer_plans.py`: `market_price_millions`.
-- `src/nba_gm_data/save.py`: `annotate_star_asks` (June minutes).
+- `src/nba_gm_data/save.py`: `annotate_star_asks` (June minutes; section 6: the star filter's minutes).
 - `tests/test_fa_opening_asks.py` (new), this note, the board row.
 
 Not touched: `max_contracts.py`, the step-down, `cap_rules.py`, the bid and acceptance rules, `offseason_decisions.py`,
@@ -287,3 +328,6 @@ extensions. No rating changes.
   - `ask_static.py <free-agency snapshot>` and `june_static.py <end-of-playoffs snapshot>`: old against new rule on
     one save.
   - `fa_asks_extract.py`: run on the worker after the season run.
+  - `june_stars.py <end-of-playoffs snapshot>`: the June star prices of the top 60 (section 6, run on
+    `cool-pike-5853d3/output/fa-years/after/snapshots/22_2028-29_playoffs_2029-06-12.json.gz`); `star_quote.py`: why
+    a player gets his star price.

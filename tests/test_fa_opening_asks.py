@@ -160,6 +160,42 @@ class RealLeagueTests(unittest.TestCase):
         self.assertEqual(player["_role_price_millions"], at_30)
         self.assertGreater(at_30, at_0)
 
+    def june_star(self, last_season_minutes: float | None, shut_down: bool = True) -> dict:
+        """A top-20 player, his contract ending this season, after the June pass (save.annotate_star_asks); his coach
+        shut him down for the season's end (projected 0 minutes) after ``last_season_minutes`` a game over 70 games."""
+        save = deepcopy(self.saved)
+        save["state"]["phase"] = "re_signing"
+        priced = with_transaction_context(sv.canonical_with_save(self.canonical, save))
+        star = next(p for p in sorted(priced["players"], key=lambda p: contract_ai.on_court_rank(priced, p["id"]) or 999)
+                    if p.get("team_id") and contract_ai.star_market_ask_millions(priced, p, "2027-28", save=save))
+        if shut_down:
+            states = [s for s in save["health_states"] if s.get("player_id") != star["id"]]
+            save["health_states"] = states + [{"player_id": star["id"], "availability_status": "active",
+                                               "rest_shutdown": True}]
+        if last_season_minutes is not None:
+            save["player_season_stats"] = {star["id"]: {"games": 70, "minutes": 70 * last_season_minutes}}
+        active = sv.canonical_with_save(self.canonical, save)
+        contracts = {c.get("player_id"): deepcopy(c) for c in active.get("contracts", [])}
+        contract = contracts.setdefault(star["id"], {"player_id": star["id"], "seasons": []})
+        contract["seasons"] = [s for s in contract.get("seasons", []) if str(s.get("season")) < "2027-28"] or [
+            {"season": "2026-27", "salary": 30_000_000}]
+        sv.annotate_star_asks(active, contracts, "2027-28", save, self.canonical.get("free_agent_candidates"))
+        return next(p for p in active["players"] if p["id"] == star["id"])
+
+    def test_june_keeps_the_star_price_of_a_star_shut_down_at_the_seasons_end(self):
+        # Indiana shut Tyrese Haliburton down in March 2029 and the June pass re-signed him at his minimum.
+        healthy = self.june_star(34.0, shut_down=False)
+        shut = self.june_star(34.0)
+        self.assertGreaterEqual(healthy["minutes_projection"], 24.0)
+        self.assertEqual(shut["minutes_projection"], 0.0)   # the coach shut him down
+        self.assertTrue(healthy.get("_star_ask_millions"))
+        self.assertAlmostEqual(shut.get("_star_ask_millions") or 0.0, healthy["_star_ask_millions"], delta=0.05)
+        self.assertLessEqual(shut["_value_rank"], 20)
+
+    def test_a_player_who_barely_played_still_gets_no_star_price(self):
+        # The higher of projected and last season's minutes: 10 minutes a game is under the star line either way.
+        self.assertFalse(self.june_star(10.0).get("_star_ask_millions"))
+
 
 if __name__ == "__main__":
     unittest.main()
