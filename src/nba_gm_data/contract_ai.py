@@ -1683,7 +1683,7 @@ def model_term_guess(age: float, two_year_millions: float, season: str, *, servi
     price falls about a fifth. On the salary fit's own held-out real deals the guess misses real salaries by a mean
     $6.7M (rotation and depth players $3.0M), against $6.9M ($3.1M) for the old rule. Downstream, in three summers of
     a three-season run: 2 of 145 option decisions change, the June price or opening ask of 4 to 9 of about 700 players
-    a summer, 2 of 106 extensions are priced this way, and no rookie-scale option. The price at the average years
+    a summer, at most 1 of 106 extensions is priced this way, and no rookie-scale option. The price at the average years
     (over every lean) was measured too: it raises young players' prices and cut rookie-scale option declines, already
     below real, from 7 to 3 over two autumns."""
     return market_offer_preferred_years(age, two_year_millions, season, service=service, salary_cap=salary_cap)
