@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from nba_gm_data.app_actions import dispatch_app_action, load_app_canonical
-from nba_gm_data.save import canonical_with_save, ensure_league_save_defaults, load_save, player_attribute_summary, repair_unpooled_unrostered_players, team_cap_summary
+from nba_gm_data.save import AWARD_LABELS, canonical_with_save, ensure_league_save_defaults, load_save, player_attribute_summary, repair_unpooled_unrostered_players, team_cap_summary
 from nba_gm_data.staff import staff_budget_for_team, staff_budget_salary, staff_grade
 from nba_gm_data.transactions import pick_obligation_validation_errors
 from nba_gm_data.save_recovery import create_export, restore_export
@@ -35,7 +35,9 @@ EXPECTED_STAFF_SLOTS = {
     "performance_lead",
     "scouting_lead",
 }
-EXPECTED_AWARDS = {"MVP", "DPOY", "ROTY"}
+# Every award the game gives each season (save.AWARD_LABELS): fourteen since the year-end awards grew past MVP,
+# Defensive Player and Rookie of the Year. The audit flags a season missing any of them.
+EXPECTED_AWARDS = set(AWARD_LABELS)
 
 
 def percentile(values: Iterable[float], quantile: float) -> float:
@@ -240,6 +242,32 @@ def unplaced_player_ids(players: list[dict[str, Any]], save: dict[str, Any]) -> 
     return sorted(str(p.get("id")) for p in players if p.get("id") and not p.get("team_id") and p.get("id") not in placed)
 
 
+def award_audit_errors(save: dict[str, Any]) -> list[str]:
+    """Finished seasons missing an award, a Rookie of the Year who wasn't a rookie, or a repeat Rookie of the Year."""
+    award_errors = []
+    roty_winners: Counter[str] = Counter()
+    rookie_year_by_player = {row.get("player_id"): str(row.get("draft_year")) for row in save.get("incoming_rookies", []) if row.get("player_id")}
+    for history in save.get("season_history", []):
+        awards = history.get("awards", [])
+        award_names = {str(row.get("award") or "").upper() for row in awards}
+        missing = EXPECTED_AWARDS - award_names
+        if missing:
+            award_errors.append(f"{history.get('season')} missing awards={sorted(missing)}")
+        for award in awards:
+            if str(award.get("award") or "").upper() == "ROTY":
+                player_id = str(award.get("player_id") or "")
+                roty_winners[player_id] += 1
+                draft_year = rookie_year_by_player.get(player_id)
+                award_end_year = str(history.get("season") or "").split("-")[0]
+                expected_draft_year = award_end_year if award_end_year.isdigit() else ""
+                if draft_year and draft_year != expected_draft_year:
+                    award_errors.append(f"{history.get('season')} ROTY {player_id} drafted in {draft_year}")
+    for player_id, count in roty_winners.items():
+        if count > 1:
+            award_errors.append(f"{player_id} won ROTY {count} times")
+    return award_errors
+
+
 def audit_snapshot(canonical: dict[str, Any], save: dict[str, Any], label: str) -> dict[str, Any]:
     active = canonical_with_save(canonical, save)
     errors: list[str] = []
@@ -343,26 +371,7 @@ def audit_snapshot(canonical: dict[str, Any], save: dict[str, Any], label: str) 
     if obligation_errors:
         errors.append(f"{len(obligation_errors)} active pick obligations fail validation")
 
-    award_errors = []
-    roty_winners: Counter[str] = Counter()
-    rookie_year_by_player = {row.get("player_id"): str(row.get("draft_year")) for row in save.get("incoming_rookies", []) if row.get("player_id")}
-    for history in save.get("season_history", []):
-        awards = history.get("awards", [])
-        award_names = {str(row.get("award") or "").upper() for row in awards}
-        if award_names != EXPECTED_AWARDS:
-            award_errors.append(f"{history.get('season')} awards={sorted(award_names)}")
-        for award in awards:
-            if str(award.get("award") or "").upper() == "ROTY":
-                player_id = str(award.get("player_id") or "")
-                roty_winners[player_id] += 1
-                draft_year = rookie_year_by_player.get(player_id)
-                award_end_year = str(history.get("season") or "").split("-")[0]
-                expected_draft_year = award_end_year if award_end_year.isdigit() else ""
-                if draft_year and draft_year != expected_draft_year:
-                    award_errors.append(f"{history.get('season')} ROTY {player_id} drafted in {draft_year}")
-    for player_id, count in roty_winners.items():
-        if count > 1:
-            award_errors.append(f"{player_id} won ROTY {count} times")
+    award_errors = award_audit_errors(save)
     if award_errors:
         errors.append(f"award audit found {len(award_errors)} issue(s)")
 

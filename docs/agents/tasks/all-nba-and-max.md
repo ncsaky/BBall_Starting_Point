@@ -1,6 +1,6 @@
 # ALL-NBA-AND-MAX: the All-NBA vote weighs how good a player is; an older All-NBA non-star is not an automatic max
 
-Progress: 7/7 - done, at review
+Progress: 8/8 - done, baseline check added, at review
 
 Claude side session, branch `claude/vigilant-snyder-6b86f8` (started by the coordinator, 2026-12-11). Asked by the user
 ("Fix both") after Julius Randle, 33 and 66th in the league, made the 2027-28 All-NBA First Team in their save and
@@ -15,6 +15,9 @@ re-signed with Boston for the max (3 years, $65.7M rising to $76.2M).
   gets at least 68% of his max, what real older All-NBA players got. Randle's June 2028 price: $65.7M to $44.7M.
 - True stars keep the max (Giannis, Brunson, Mitchell, Booker), younger All-NBA players keep it, the user's own team is
   never limited, the LeBron rule is untouched, and the MVP vote is unchanged.
+- On the coordinator's three-season baseline the vote swaps one player a season (the worst-ranked pick improves from
+  56th-107th to 35th-61st), and two max extensions there would not be maxes now (Jamal Murray's; Bam Adebayo's next
+  price). The baseline's "award audit" errors were a stale check, now fixed.
 
 ### 1. The All-NBA vote
 
@@ -119,7 +122,58 @@ code with the old ones):
 - **Randle's actual signing:** with an ask of $44.7M he would sign near that rather than $65.7M rising to $76.2M.
   The July market wasn't replayed.
 
-### 3. Choices for the coordinator
+### 3. The coordinator's three-season baseline
+
+The evening baseline (`output/evening-base/before`: three seasons, default engine, seed 20261126, Brooklyn as the
+user's team), made with the code before this change. Each season's vote was redone on its end-of-regular-season save,
+with the old code and the new. The old code reproduces all three recorded seasons exactly. Names show (league rank by
+on-court value, age).
+
+**All-NBA.** A smaller effect than in the user's save: one player swapped each season, plus some moves between teams.
+
+| Season | Off the teams | On the teams | Worst-ranked pick |
+|---|---|---|---|
+| 2026-27 | Jamal Murray (56, 29), was Second Team | Anthony Davis (18, 33), Third Team | 56th → 35th |
+| 2027-28 | Trey Murphy III (64, 27), was Third Team | Dylan Harper (13, 21), Third Team | 64th → 40th |
+| 2028-29 | Trey Murphy III (107, 28), was Third Team | Jeremiah Fears (34, 21), Third Team | 107th → 61st |
+
+- **Moves between teams:**
+  - 2026-27: Kawhi Leonard (8), Amen Thompson (13) and Bam Adebayo (16) move up to Second Team; Stephon Castle (28) and
+    Kevin Durant (22) move down to Third.
+  - 2027-28: Tyrese Haliburton (5) moves up to First and Scottie Barnes (36) down to Second.
+  - 2028-29: Barnes moves up to Second and Jalen Williams (50) down to Third.
+- **Every top-15 player left off failed the 65-game rule:** Wembanyama (1st) in all three seasons (61, 60 and 44
+  games), Gilgeous-Alexander in 2027-28 (51 games), Dončić twice, Giannis (65 games but only 63 that count). No eligible
+  top player was passed over.
+- **Big box scores still count most:** LaMelo Ball (61st) keeps the 15th spot in 2028-29.
+
+**Prices.** June asks and the extensions the baseline actually signed, old code with the recorded teams against new code
+with the recomputed ones:
+
+| Player | When | Age, rank | Before | After | Why |
+|---|---|---|---|---|---|
+| Jamal Murray | July 2027 extension | 30, 64th | $70.1M max (signed in the baseline) | **$52.5M** | not All-NBA in the new vote |
+| Jamal Murray | June 2028 | 31, 105th | $65.7M max | **$32.4M** | same |
+| Trey Murphy III | June 2028 and 2029 | 28-29, 64th-109th | $56.3M / $60.1M max | his own price | not All-NBA in the new vote |
+| Bam Adebayo | June 2029 | 32, 69th | $70.1M max | **$47.7M** | the older-award rule |
+| Bam Adebayo | October 2028 extension | 31 | $70.1M max (signed) | $70.1M max | exactly 31: the rule starts past 31 |
+| Kevin Durant | June 2027 | 39, 25th | $32.7M (re-signed for $31.9M) | $41.9M | the floor past 33 |
+| Kevin Durant | June 2028 | 40, 98th | $27.4M | $44.7M | the floor past 33 (he retired that summer) |
+| Anthony Davis | June 2027 | 34, 20th | $40.1M | $41.9M | All-NBA in the new vote, the floor past 33 |
+| Anthony Davis | June 2029 | 36, 46th | $31.8M | $47.7M | the floor past 33 (under contract to 2030) |
+| Kawhi Leonard | November 2028 extension | 37, 15th | $45.1M (signed $43.6M) | $47.7M | the floor past 33 |
+
+New young All-NBA picks (Harper, Fears) get their max, as any young All-NBA player did before.
+
+**The "award audit found 1-3 issues" errors were a stale check, not an award problem.** The baseline's audit
+(`scripts/ten_season_soak.py`) expected each finished season to have exactly three awards: MVP, Defensive Player and
+Rookie of the Year. The game gives fourteen (Sixth Man, Most Improved, Finals MVP, Coach of the Year, and the All-NBA,
+All-Defensive and All-Rookie teams), so every finished season was flagged once: 1, 2, 3 issues as seasons piled up.
+Its Rookie of the Year checks all passed. My change neither caused nor cleared it, since award names didn't change.
+Fixed: the audit now expects every award the game gives (`save.AWARD_LABELS`) and flags only missing ones. On the
+baseline's final save it finds no issues.
+
+### 4. Choices for the coordinator
 
 - **The floor also applies past 33.** Past 33, players were priced by the ordinary formula with no award effect (the
   STAR-CONTRACTS age rule). The real cases behind the floor were 33 and 36, so I applied it at every age past 31. Without
@@ -128,21 +182,32 @@ code with the old ones):
     $28.1M to $44.7M; Siakam's extension under the old All-NBA teams went from $30.9M to $40.5M (he is not All-NBA
     under the new vote).
   - **Easy to undo:** limiting the floor to 33 and under is a one-line change in `max_contracts.older_award_floor_share`.
+  - **The baseline sharpens it:** Kevin Durant at 40, 98th in the league, would ask $44.7M (was $27.4M) on All-NBA
+    teams one and two seasons back. No real deal looks like that. Anthony Davis at 36 after a Third Team ($31.8M →
+    $47.7M) matches Chris Paul's 68% at 36.
+  - **A narrower option:** past 33, apply the floor only when the award came in the season just finished. Paul, Harden
+    and Gobert all signed right after theirs. That keeps Davis and drops Durant's 2028 case. Not done: the user is
+    deciding on this floor.
 - **Defensive Player of the Year counts:** it is part of the existing award test, and Gobert's real 65% was after one.
 
-### 4. Checks
+### 5. Checks
 
 - **Tests:** 12 new tests (`tests/test_all_nba_and_max.py`, and one vote test in `tests/test_missing_awards.py`). The
   focused award and contract tests pass: 108 tests across 7 files. The local quick suite was stopped by the laptop's
   restart at 21:12 and then skipped at the coordinator's request (memory pressure). The full suite has not been run.
 - **No cloud run:** the Azure pool was at CA$71.80 of its CA$75 cap with two other sessions' jobs running. Static checks
   covered the questions.
-- **The coordinator's three-season baseline:** not in place yet; to be added when the coordinator says it is.
+- **The coordinator's three-season baseline:** done (section 3). Static recomputes on its saves, one at a time; the old
+  code reproduces all three seasons' teams.
+- **After merging the coordinator's code** (509d5648, which brought in only this branch): the vote, contract and soak
+  tests pass (`tests.test_all_nba_and_max`, `tests.test_soak_runner`, 16 tests). The soak test file gained one test.
 - **Speed:** the vote reads a rating its candidate rows already carry, so neither the vote nor Home's award watch got
   slower.
 
-### 5. Follow-ups noticed, not changed
+### 6. Follow-ups noticed, not changed
 
+- **The same baseline audit flags Brooklyn's staff in 2027-28** (only head coach, performance and scouting leads):
+  not award-related and not looked at.
 - **Older true stars past 33 are below the max:** Kawhi Leonard at 37, 15th in the league, is priced at $45.0M
   (68% of his max) by the STAR-CONTRACTS age rule. Real older stars got 91-111% (Leonard at 37 signed for 92%).
 - **Randle's rating rose between 31 and 33:** in this save it went from 60.2 (116th) at the 2026 start to 66.5 (56th)
@@ -160,6 +225,8 @@ code with the old ones):
   July asks, open-market price) and `extension_price`. Not touched: `model_term_guess`,
   `free_agent_salary_fit_millions`, option and qualifying-offer decisions, `play.py`, `contract_protection.py`.
 - Tests: `tests/test_all_nba_and_max.py` (new), `tests/test_missing_awards.py` (one test).
+- `scripts/ten_season_soak.py`: `EXPECTED_AWARDS` is every award the game gives; the award check is
+  `award_audit_errors` and flags only missing awards. One test in `tests/test_soak_runner.py`.
 
 ## Method notes (resume state)
 
@@ -169,3 +236,7 @@ code with the old ones):
 - Save recompute: `generate_league_awards` on a copy of the backup with the season's box scores and team records from
   the save history (the 2026-27 box scores are in the save's season archive). Recomputing with the old code reproduced
   both recorded seasons exactly. Copies were in `output/ui-workbench/all-nba-and-max/` (deleted when done).
+- Baseline recompute: read-only, in memory, on `output/evening-base/before`: each season's
+  `phase_saves/season_0N_regular_end.json` for the vote (seeded from its playoff state), the `re_signing` snapshots
+  for June prices, and the snapshots nearest each signing date for extensions; recorded teams from
+  `final/s2ms_default.json.gz`. Old code was a `git archive` of a0623c1e; new code this branch.

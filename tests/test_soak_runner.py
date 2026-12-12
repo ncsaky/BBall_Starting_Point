@@ -66,5 +66,18 @@ class SoakRunnerTests(unittest.TestCase):
                 "waiver_wire": [{"player_id": "p_waivers", "status": "pending"}]}
         self.assertEqual(soak.unplaced_player_ids(players, save), ["p_lost"])
 
+    def test_award_audit_expects_every_award_the_game_gives(self):
+        # ALL-NBA-AND-MAX: the audit expected only MVP, Defensive Player and Rookie of the Year, so every finished
+        # season with the full fourteen awards was flagged.
+        full = [{"award": name, "player_id": f"p_{name.lower()}"} for name in engine.AWARD_LABELS]
+        full = [dict(row, player_id="p_rookie") if row["award"] == "ROTY" else row for row in full]
+        save = {"incoming_rookies": [{"player_id": "p_rookie", "draft_year": "2026"}],
+                "season_history": [{"season": "2026-27", "awards": full}]}
+        self.assertEqual(soak.award_audit_errors(save), [])
+        save["incoming_rookies"].append({"player_id": "p_rookie_2", "draft_year": "2027"})
+        second = [dict(row, player_id="p_rookie_2") if row["award"] == "ROTY" else row for row in full if row["award"] != "DPOY"]
+        save["season_history"].append({"season": "2027-28", "awards": second})
+        self.assertEqual(soak.award_audit_errors(save), ["2027-28 missing awards=['DPOY']"])
+
 if __name__ == "__main__":
     unittest.main()
