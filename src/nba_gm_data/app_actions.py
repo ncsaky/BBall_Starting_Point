@@ -8313,7 +8313,12 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         return {"status": "not_found", "proposal_id": proposal_id,
                 "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}
     today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)[:10]
-    active = with_transaction_context(canonical_with_save(canonical, save))
+    # An accepted trade changes the league and works in its own copy; every other move shares the kept league.
+    if move == "accept":
+        drop_talk_league(save_path)
+        active = with_transaction_context(canonical_with_save(canonical, save))
+    else:
+        active = talk_league(canonical, save_path, save)
     key = talks.group_key(offer, user_id)
     group = [item for item in save.get("user_trade_offers", [])
              if (item.get("offer_context") or {}).get("status") == "pending_user_review"
@@ -8385,9 +8390,9 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
                     and talks.offer_remembered(save, item, today)):
                 context["status"] = "off_market"
                 context["responded_date"] = today
-    write_save(save_path, save)
+    write_talk_save(canonical, save_path, save, active)
     return {"status": "over" if talk["stage"] == "over" else "open", "talk": talk,
-            "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}
+            "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save, prepared_active=active)}
 
 
 def _accept_multi_talk(canonical: dict[str, Any], save_path: Path, save: dict[str, Any], active: dict[str, Any],
@@ -8434,7 +8439,7 @@ def trade_call_action(canonical: dict[str, Any], save_path: Path, payload: dict[
     if not player_id or not user_id:
         raise AppActionError("Action requires player_id.")
     today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)[:10]
-    active = with_transaction_context(canonical_with_save(canonical, save))
+    active = talk_league(canonical, save_path, save)
     player = player_by_id(active, player_id) or {}
     team = resolve_team(active, str(payload["team"])) if payload.get("team") else team_by_id(active, player.get("team_id"))
     if not team:
@@ -8443,11 +8448,11 @@ def trade_call_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         offer, talk = talks.place_call(active, save, team["id"], player_id, user_id, today)
     except talks.TalkError as exc:
         raise AppActionError(str(exc)) from exc
-    write_save(save_path, save)
+    write_talk_save(canonical, save_path, save, active)
     proposal_id = ((offer or {}).get("proposal") or {}).get("id")
     return {"status": "over" if talk.get("stage") == "over" else "open", "proposal_id": proposal_id,
             "talk": {**talk, "partner_abbrev": team.get("abbrev")},
-            "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}
+            "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save, prepared_active=active)}
 
 
 def trade_off_market_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -9036,6 +9041,61 @@ def contract_read_active(context: dict[str, Any]) -> dict[str, Any]:
 def invalidate_read_cache(save_path: Path) -> None:
     with _READ_CACHE_GUARD:
         _READ_CACHE.pop(str(save_path.resolve()), None)
+    drop_talk_league(save_path)
+
+
+# TALK-REPLY-SPEED: the league a reply in a trade talk works in, kept for the next reply.
+# A reply used to build the league from the save twice (to answer, then again to draw the inbox) and again on the
+# next reply, because writing the save changes the read cache's key. What a reply changes in the save is the talk
+# and the office's memory of you (user_trade_offers, and the trade_market ledger's not-available, refused-price,
+# call, lowball, dealing and standing entries); the league built from the save does not read those, so the league
+# that answered is still the right one afterwards (tests/test_talk_reply_speed.py checks that key by key). It is kept
+# under the save's own snapshot id, which every write replaces: anything else that changes the save makes the next
+# reply build a fresh league. An accepted trade changes the league itself and keeps nothing.
+_TALK_LEAGUE: dict[str, dict[str, Any]] = {}
+_TALK_LEAGUE_GUARD = threading.Lock()
+
+
+def drop_talk_league(save_path: Path) -> None:
+    with _TALK_LEAGUE_GUARD:
+        _TALK_LEAGUE.pop(str(save_path.resolve()), None)
+
+
+def _snapshot_id(save: dict[str, Any]) -> str | None:
+    return (save.get("meta") or {}).get("save_snapshot_id") or None
+
+
+def talk_league(canonical: dict[str, Any], save_path: Path, save: dict[str, Any]) -> dict[str, Any]:
+    """The league for a reply in a talk about this save: the one the last reply kept, or the one the screens already
+    built (the read cache), when it is for exactly this save; otherwise built here from ``save``."""
+    key = str(save_path.resolve())
+    identity = canonical.get("_baseline_identity", id(canonical))
+    snapshot = _snapshot_id(save)
+    if snapshot:
+        with _TALK_LEAGUE_GUARD:
+            held = _TALK_LEAGUE.get(key)
+        if held is not None and held["snapshot"] == snapshot and held["identity"] == identity:
+            return held["active"]
+        with _READ_CACHE_GUARD:
+            cached = _READ_CACHE.get(key)
+        if (cached is not None and cached.get("canonical_identity") == identity
+                and _snapshot_id(cached["save"]) == snapshot and cached.get("dashboard_active") is not None):
+            return cached["dashboard_active"]
+    return with_transaction_context(canonical_with_save(canonical, save))
+
+
+def write_talk_save(canonical: dict[str, Any], save_path: Path, save: dict[str, Any], active: dict[str, Any]) -> None:
+    """Write the save after a move in a talk (no restore point: see write_save) and keep the league that answered it
+    for the next reply. Not for an accepted trade, which writes the save the ordinary way."""
+    with save_lock(save_path):
+        write_save(save_path, save, restore_point=False)
+        snapshot = _snapshot_id(save)
+        with _TALK_LEAGUE_GUARD:
+            _TALK_LEAGUE.clear()
+            if snapshot:
+                _TALK_LEAGUE[str(save_path.resolve())] = {
+                    "snapshot": snapshot, "active": active,
+                    "identity": canonical.get("_baseline_identity", id(canonical))}
 
 
 def user_team_abbrev(canonical: dict[str, Any], save_path: Path) -> str:
