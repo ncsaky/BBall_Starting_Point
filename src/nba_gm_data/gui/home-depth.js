@@ -17,7 +17,7 @@
 (() => {
   "use strict";
 
-  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["roles", "Roles"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"], ["outlook", "Outlook"], ["moves", "Roster moves"]];
+  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["roles", "Roles"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"], ["outlook", "Outlook"], ["injury", "Injury risk"], ["moves", "Roster moves"]];
   const GROUPS = [["Guards", ["PG", "SG", "G"]], ["Wings", ["SF", "GF", "F", "SG-SF", "G-F"]], ["Bigs", ["PF", "C", "FC", "F-C"]]];
   const SLOTS = ["PG", "SG", "SF", "PF", "C"];
   const esc = (value) => escapeHtml(value ?? "");
@@ -280,6 +280,44 @@
       .map(([label, value, field]) => [label, value, outlookFieldTitle(field, ahead)])
       .map(([label, value, title]) => `<span class="depth-forecast" title="${escapeAttr(title)}"><small>${label}</small>${rated(value)}</span>`).join("");
   }
+  // Injury risk (UI notes Dec 11): his body map from the injury model the sim uses, as on his card: games a season he
+  // is expected to lose to injury, a typical rotation player's, and the part most at risk. Asked for when ticked.
+  let injuryRisk = {key: "", players: {}, asking: null};
+  function loadInjuryRisk() {
+    const key = forecastKey();
+    if (injuryRisk.key !== key) injuryRisk = {key, players: {}, asking: null};
+    const mine = injuryRisk;
+    mine.asking = (mine.asking || Promise.resolve()).then(() => {
+      const missing = [...new Set([...rosterNow(), ...twoWayRows(), ...decisionRows()].map((row) => row.id))].filter((id) => !(id in mine.players));
+      if (!missing.length) return mine.players;
+      return action("team_injury_risk", {...savePayload(), player_ids: missing})
+        .then((result) => { for (const id of missing) mine.players[id] = result.players?.[id] || null; return mine.players; })
+        .catch(() => mine.players);
+    });
+    return mine.asking;
+  }
+  function injuryRiskLine(row) {
+    const risk = injuryRisk.key === forecastKey() ? injuryRisk.players[row.id] : undefined;
+    if (!risk) return `<small>${risk === null ? "—" : "…"}</small>`;
+    const games = Number(risk.games), typical = Number(risk.typical);
+    // Warm when a quarter above a typical rotation player, green when a fifth below (the free-agent list's reading).
+    // Typical is the same for everyone, so each row says how far he is from it rather than repeating it.
+    // The colour is set on the figure itself, as Outlook's are: the clear-glass look resets class colours.
+    const tone = typical > 0 && games > typical * 1.25 ? " is-warn" : typical > 0 && games < typical * 0.8 ? " is-good" : "";
+    const ink = {" is-warn": "rgb(255, 170, 120)", " is-good": "rgb(191, 229, 140)"}[tone];
+    const cell = (label, value, title, extra = "") => `<span class="depth-forecast${extra}" title="${escapeAttr(title)}"><small>${label}</small><b${extra.includes("depth-risk") && ink ? ` style="color:${ink}"` : ""}>${value}</b></span>`;
+    const gap = Math.round(games - typical), part = Number(risk.part_relative);
+    return cell("Games lost", games.toFixed(0), "Games a season he is expected to miss injured, at his usual minutes", ` depth-risk${tone}`)
+      + (typical > 0 ? cell("Vs typical", gap > 0 ? `+${gap}` : gap < 0 ? `−${-gap}` : "even", `A typical rotation player loses ${typical.toFixed(0)} games a season`, ` depth-risk${tone}`) : "")
+      + (risk.part ? cell("Most at risk", esc(risk.part), Number.isFinite(part) ? `${part.toFixed(1)}× a typical player's risk there` : "") : "")
+      + (risk.current ? cell("Out now", esc(risk.current), "His current injury") : "");
+  }
+  function fillInjuryRisk() {
+    if (!current().includes("injury")) return;
+    loadInjuryRisk().then(() => document.querySelectorAll('.depth .depth-line[data-depth-show="injury"]').forEach((line) => {
+      line.innerHTML = injuryRiskLine({id: line.closest("[data-depth-id]")?.dataset.depthId});
+    }));
+  }
   function fillOutlook() {
     if (!current().includes("outlook")) return;
     loadForecast().then(() => document.querySelectorAll('.depth .depth-line[data-depth-show="outlook"]').forEach((line) => {
@@ -336,6 +374,7 @@
       + line("stats", "Stats", statsLine(row))
       + line("morale", "Morale", moraleLine(row))
       + line("outlook", "Outlook", outlookLine(row))
+      + line("injury", "Risk", injuryRiskLine(row))
       + movesLineFor(row, line, moves);
   }
   // Only the June decisions open the line (no cut-down): a player with nothing to decide gets no line.
@@ -464,6 +503,7 @@
     }
     const shown = current();
     if (shown.includes("outlook") && typeof setTimeout === "function") setTimeout(fillOutlook, 0);
+    if (shown.includes("injury") && typeof setTimeout === "function") setTimeout(fillInjuryRisk, 0);
     if (!room() && typeof setTimeout === "function") setTimeout(loadRoom, 0);
     // The minute sliders are held while a rule is being previewed.
     const slidable = editable && !plan();
@@ -604,6 +644,7 @@
     const adding = !shown.includes(view);
     state.depthViews = adding ? [...shown, view] : shown.filter((id) => id !== view);
     if (adding && view === "outlook") fillOutlook();
+    if (adding && view === "injury") fillInjuryRisk();
     if (adding && view === "moves") loadRoom();
     const apply = () => document.querySelectorAll(".depth").forEach((chart) => {
       const panel = chart.parentElement;

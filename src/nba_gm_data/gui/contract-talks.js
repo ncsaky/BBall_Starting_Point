@@ -78,6 +78,8 @@
   const MOOD_TEXT = ["#f3e3a0", "#f2c46d", "#ee9a55", "#ff7a6b", "#ff8f8f"];
   const REL_TONE = {Good: "good", New: "accent", Strained: "warn", Broken: "bad"};
   const INTEREST = {3: "Strong", 2: "Some", 1: "Watching"};
+  // A rival's offer against what he would take today (contract_talks_fa.rival_rows): at it, close to it, or short of it.
+  const OFFER_STRENGTH = {3: "Strong", 2: "Close", 1: "Low"};
   const AGENCIES = [
     {id: "apex", name: "Apex Sports Group", style: "Top dollar", mono: "A", accent: "#ff8a5c"},
     {id: "marquee", name: "Marquee Management", style: "Big markets", mono: "M", accent: "#c79bff"},
@@ -291,12 +293,27 @@
     if (e.state === "preferred" && base && (t.range.years == null || t.range.years === years)) return base;
     return {low: e.low, high: e.high};
   }
+  // The salary scale: his ranges with room either side, reaching the most you may legally pay when that is within
+  // reach of them (UI notes Dec 11: a player who "won't choose today" has no range, so the scale was his old salary
+  // ±20% and the box stopped at $3.2M with $23.6M of cap room). The box itself always takes up to the legal maximum.
   function domain(talks) {
     const entries = (talks.brief?.byYears || []).filter((e) => e.low != null);
     const nums = [talks.range?.low, talks.range?.high, ...entries.flatMap((e) => [e.low, e.high])].filter((v) => Number.isFinite(Number(v)) && v != null).map(Number);
-    if (!nums.length) { const base = Number(talks.player?.salary) || 10; nums.push(base * 0.8, base * 1.2); }
-    const lo = Math.max(0.5, Math.min(...nums) * 0.8), hi = Math.max(...nums) * 1.06;
-    return {lo, hi, at: (v) => (v - lo) / (hi - lo)};
+    const top = legalTop(talks);
+    if (!nums.length) {
+      const base = Number(talks.player?.salary) || 10;
+      const lo = Math.max(0.5, Math.min(base, top ?? base) * 0.8), hi = top != null && top > lo ? top : base * 1.2;
+      return {lo, hi, top, at: (v) => (v - lo) / (hi - lo)};
+    }
+    const lo = Math.max(0.5, Math.min(...nums) * 0.8), widest = Math.max(...nums);
+    const hi = top != null && top > widest * 1.06 && top <= widest * LEGAL_TOP_REACH ? top : widest * 1.06;
+    return {lo, hi, top, at: (v) => (v - lo) / (hi - lo)};
+  }
+  const LEGAL_TOP_REACH = 2.5;   // the scale runs to the legal maximum when it is at most this many times his top
+  // The most any first season may pay him here, over every length and salary path (the server's maxAavByPath).
+  function legalTop(t) {
+    const all = Object.values(t.maxAavByPath || {}).flatMap((byYears) => Object.values(byYears || {})).map(Number).filter(Number.isFinite);
+    return all.length ? Math.max(...all) : null;
   }
   // The most you can pay a first season of that length (flat), from the server; null when it does not say.
   const isFA = (t) => t.kind === "free_agent" || t.kind === "re_signing";
@@ -444,8 +461,19 @@
     });
   }
   const calClasses = (p) => `${p.align === "start" ? " is-first" : p.align === "end" ? " is-last" : ""}${p.row ? ` is-row${p.row}` : ""}`;
+  // Two dates (today and one more) have nothing between them to place: a small table says it plainly (UI notes Dec 11:
+  // "This bar has no other markers it might as well just be a table").
+  const CAL_DATE = /^([A-Z][a-z]{2} \d{1,2})\b\s*(.*)$/;
+  function calendarTable(items) {
+    const rows = items.map((c) => {
+      const m = CAL_DATE.exec(String(c.label || "")), date = m ? m[1] : String(c.label || ""), what = (m ? m[2] : "") || (c.tone === "today" ? "Today" : "");
+      return `<div class="ct-date-row is-${esc(c.tone)}" role="row"><b role="cell">${esc(date)}</b><span role="cell">${esc(what.charAt(0).toUpperCase() + what.slice(1))}</span></div>`;
+    }).join("");
+    return `<div class="ct-dates"><div class="ct-subrow"><h4 class="ct-sub">Key dates</h4></div><div class="ct-date-table" role="table" aria-label="Dates">${rows}</div></div>`;
+  }
   function calendarMarkup(t) {
     const items = [...(t.calendar || [])].sort((a, b) => a.at - b.at);
+    if (items.length <= 2) return calendarTable(items);
     const placed = calendarLayout(items, CAL_WIDTH);
     const deepest = Math.max(0, ...placed.map((p) => p.row));
     const dots = items.map((c, i) => `<span class="ct-cal-dot is-${esc(c.tone)}${calClasses(placed[i])}" role="listitem" style="left:${Number(c.at)}%">${c.tone === "today" ? `<u>Today</u>` : ""}<i></i><em>${esc(c.label)}</em></span>`).join("");
@@ -566,9 +594,15 @@
   }
 
   // The teams that also want him sit in the left column under Leverage, one under another (user, 2026-12-09).
+  // On the open market these are real offers from other teams (UI notes Dec 11: "Show somewhere on here the other active
+  // offers"; "Watching" read as no offer at all), each rated by how close it is to what he would take today, never in
+  // dollars. Before the market opens the list is the teams that would fit him.
   function suitorsMarkup(t, logo) {
-    const list = t.kind === "free_agent" && t.rivals?.length ? t.rivals : (t.brief?.suitors || []);
-    return !list.length ? "" : `<h4 class="ct-h">Who else wants him</h4><div class="ct-suitors">${list.map((s) => `<span class="ct-suitor">${logo(s.team) ? `<img src="${esc(logo(s.team))}" alt="">` : ""}<span class="ct-suitor-text"><b>${esc(s.team)}</b><span class="ct-interest" role="img" aria-label="${esc(INTEREST[s.interest])}">${[1, 2, 3].map((n) => `<i class="${n <= s.interest ? "is-on" : ""}"></i>`).join("")}<em>${esc(INTEREST[s.interest])}</em></span></span></span>`).join("")}</div>`;
+    const market = t.kind === "free_agent", list = market ? (t.rivals || []) : (t.brief?.suitors || []);
+    const words = market ? OFFER_STRENGTH : INTEREST;
+    const row = (s) => `<span class="ct-suitor">${logo(s.team) ? `<img src="${esc(logo(s.team))}" alt="">` : ""}<span class="ct-suitor-text"><b>${esc(s.team)}</b><span class="ct-interest" role="img" aria-label="${esc(words[s.interest])}">${[1, 2, 3].map((n) => `<i class="${n <= s.interest ? "is-on" : ""}"></i>`).join("")}<em>${esc(words[s.interest])}</em></span></span></span>`;
+    if (market) return `<h4 class="ct-h">Other offers</h4>${list.length ? `<div class="ct-suitors">${list.map(row).join("")}</div>` : `<p class="ct-none">None yet</p>`}`;
+    return !list.length ? "" : `<h4 class="ct-h">Who else wants him</h4><div class="ct-suitors">${list.map(row).join("")}</div>`;
   }
   function briefMarkup(t) {
     return `<div class="ct-brief">${chartMarkup(t)}</div>`;
@@ -748,7 +782,7 @@
       }).join("");
       offer = `<div class="ct-form${off ? " is-waiting" : ""}${fa ? " is-fa" : ""}" data-ct-form>
         <div class="ct-field">${fa ? "" : `<label class="ct-label" for="ctAav">Salary</label>`}
-          <div class="ct-salary">${fa ? `<label class="ct-label" for="ctAav">Salary</label>` : ""}<span class="ct-box"><b>$</b><input id="ctAav" type="number" step="0.1" min="${d.lo.toFixed(1)}" max="${d.hi.toFixed(1)}" value="${draft.aav.toFixed(1)}" data-ct-aav ${off ? "disabled" : ""}><b>M</b></span>
+          <div class="ct-salary">${fa ? `<label class="ct-label" for="ctAav">Salary</label>` : ""}<span class="ct-box"><b>$</b><input id="ctAav" type="number" step="0.1" min="${d.lo.toFixed(1)}" max="${Math.max(d.hi, d.top ?? 0).toFixed(1)}" value="${draft.aav.toFixed(1)}" data-ct-aav ${off ? "disabled" : ""}><b>M</b></span>
           <span class="ct-total" data-ct-total>${esc(contract(draft.aav, draft.years))}</span></div>
           ${fa ? `<div class="ct-sched" data-ct-sched>${schedMarkup(ui.quote)}</div>` : ""}
           ${track}</div>
@@ -1451,5 +1485,5 @@
     document.addEventListener("click", hide, true);
   }
 
-  globalThis.ContractTalks = Object.freeze({shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarMarkup, fitCalendar, answerLine});
+  globalThis.ContractTalks = Object.freeze({shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarMarkup, fitCalendar, answerLine, domain, suitorsMarkup});
 })();

@@ -342,7 +342,10 @@ test("rivals show an interest level and never a salary or a score", () => {
   const {html} = renderFA({kind: "free_agent", kindLabel: "Free agent", rivals, brief: Object.assign({}, FA_BEFORE.brief, {suitors: []})});
   assert.match(html, /MIA/);
   assert.match(html, /Strong/);
-  assert.match(html, /Watching/);
+  // A real offer far short of what he would take reads "Low", under "Other offers" (UI notes Dec 11: "Watching" read
+  // as no offer at all).
+  assert.match(html, /Other offers/);
+  assert.match(html, /<b>CHI<\/b>[\s\S]*<em>Low<\/em>/);
   assert.ok(!/\$[0-9]+(\.[0-9])?M<\/(span|b)>\s*<\/span>\s*<\/span>\s*<\/span>.*MIA/.test(html));
   const sb = freshModule();
   const m = sb.ContractTalks.rivalMarkup("MIA", sb.ContractTalks.interestLevel(70, 60), () => "");

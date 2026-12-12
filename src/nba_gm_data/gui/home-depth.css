@@ -39,6 +39,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="contracts"] .depth-line[data-depth-show="contracts"],
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="stats"] .depth-line[data-depth-show="stats"],
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="morale"] .depth-line[data-depth-show="morale"],
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="injury"] .depth-line[data-depth-show="injury"],
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-views~="outlook"] .depth-line[data-depth-show="outlook"] { display: flex; animation: depth-line-in var(--gm-motion-move) var(--gm-ease); }
 @keyframes depth-line-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth-line { align-items: baseline; flex-wrap: wrap; gap: 3px var(--gm-space-1); min-width: 0; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); }
@@ -348,3 +349,9 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-decide-buttons button { padding: 1px var(--gm-space-3) !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1.5 var(--gm-font) !important; cursor: pointer; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-decide-buttons button:hover:not(:disabled) { border-color: var(--gm-accent) !important; background: var(--gm-glass-button-hover) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-decisions { margin-top: var(--gm-space-2); }
+
+/* Injury risk (UI notes Dec 11): laid out like Outlook, each figure under its word; games lost warm or green against a
+   typical rotation player's (coloured on the figure, home-depth.js). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="injury"] { align-items: flex-end; flex-wrap: nowrap; gap: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="injury"] { align-items: baseline; justify-content: flex-start; flex-wrap: wrap; gap: 2px var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-show="injury"] { justify-content: space-between; gap: var(--gm-space-1); }
