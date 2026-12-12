@@ -536,18 +536,40 @@ def camp_deals_worth_a_place(camp: list[str], standard: list[str], scores: dict[
     return {pid for pid in camp if values.get(pid, float("-inf")) >= line and scores.get(pid, 0.0) > floor}
 
 
+def camp_deals_before_paid_cuts(cut: list[str], kept_camp: list[str], scores: dict[str, float], owed) -> list[str]:
+    """AI-OVER-SIGNING: a camp deal who earned a place (camp_deals_worth_a_place) keeps it only if he is worth more than
+    the player he pushes out plus the money that cut would waste (DEAD_MONEY_POINTS_PER_MILLION); otherwise the camp
+    deal goes, for nothing, in his place. The game kept Jaxson Hayes, a Clippers camp invite one point above the tenth
+    man, and waived Bradley Beal with $38.8M still owed. ``owed(pid)``: money still owed if waived ($M)."""
+    from .contract_protection import DEAD_MONEY_POINTS_PER_MILLION, PAID_CUT_MILLIONS
+    out = list(cut)
+    spare = sorted((pid for pid in kept_camp if pid not in out), key=lambda pid: (scores.get(pid, 0.0), pid))
+    for index, pid in enumerate(out):
+        if not spare or pid in kept_camp:
+            continue
+        money = float(owed(pid) or 0.0)
+        if money < PAID_CUT_MILLIONS:
+            continue
+        if scores.get(spare[0], 0.0) < scores.get(pid, 0.0) + money * DEAD_MONEY_POINTS_PER_MILLION:
+            out[index] = spare.pop(0)
+    return out
+
+
 def ai_cutdown(canonical: dict[str, Any], save: dict[str, Any], day: str, active: dict[str, Any] | None = None) -> dict[str, int]:
     """Each AI team gets to at most 15 standard players: first it converts its best eligible camp deal to a two-way if a
     two-way place is open, then waives its camp deals (keeping one only if he is among its RULES["keep_camp_deal_rank"]
     best players, or a rotation-level player who outscores a teammate: camp_deals_worth_a_place), then, if still over 15,
-    in contract_protection.roster_cut_order: bench players owed little first, then by the roster-retention score."""
+    in contract_protection.roster_cut_order: bench players owed little first, then by the roster-retention score. A
+    camp deal who earned a place gives it up rather than force a paid cut worth more than he is
+    (camp_deals_before_paid_cuts), and a second-round pick still owed money goes to a two-way place instead of being
+    cut (second_round_pick_to_two_way)."""
     from .save import (ai_roster_retention_score, canonical_with_save, human_controlled_team_ids,
                        roster_retention_context)
-    from .contract_protection import roster_cut_order
+    from .contract_protection import roster_cut_order, waiver_projection
     from . import two_way
     humans = human_controlled_team_ids(save)
     active = active if active is not None else canonical_with_save(canonical, save)
-    counts = {"converted": 0, "waived_camp": 0, "waived_other": 0, "camp_kept_rotation": 0}
+    counts = {"converted": 0, "waived_camp": 0, "waived_other": 0, "camp_kept_rotation": 0, "pick_to_two_way": 0}
     context = None
     line = None
     for team in sorted(active.get("teams", []), key=lambda t: t["id"]):
@@ -596,10 +618,55 @@ def ai_cutdown(canonical: dict[str, Any], save: dict[str, Any], day: str, active
             # OVER-SIGNING-CUTS: the end of the bench on a small contract goes first, not a veteran owed $36M.
             order = roster_cut_order(context, save, tid, [players.get(pid) or {"id": pid} for pid in standard],
                                      lambda p: scores.get(p["id"], 0.0))
-            for pid in [p["id"] for p in order[:over]]:
+            cut = camp_deals_before_paid_cuts(
+                [p["id"] for p in order[:over]], [pid for pid in strong if pid in standard], scores,
+                lambda pid: waiver_projection(context, save, players.get(pid) or {"id": pid}, tid)["remaining_cost_millions"])
+            for pid in cut:
+                if second_round_pick_to_two_way(active, context, save, tid, pid, day):
+                    counts["pick_to_two_way"] += 1
+                    continue
                 if waive(active, save, pid, tid, day, reason="cut to reach the 15-player limit"):
                     counts["waived_other"] += 1
     return counts
+
+
+def second_round_pick_to_two_way(active: dict[str, Any], context: dict[str, Any], save: dict[str, Any], team_id: str,
+                                 player_id: str, day: str) -> bool:
+    """AI-OVER-SIGNING: a second-round pick the team is about to waive while he is still owed money (his first season is
+    guaranteed) goes to a two-way place instead, releasing the team's weakest two-way player if every place is taken.
+    A two-way deal is not guaranteed, so that release costs nothing; the pick stays only when he is worth more than the
+    two-way player plus the money a cut would waste (DEAD_MONEY_POINTS_PER_MILLION). Real teams kept all 48
+    second-rounders they signed to standard deals in 2023-2026 and put the other 49 on two-ways; the game cut 3-5 such
+    rookies a camp, about $1.7M each. A two-way player signed today is not released (no same-day churn)."""
+    from . import two_way
+    from .contract_protection import DEAD_MONEY_POINTS_PER_MILLION, PAID_CUT_MILLIONS, waiver_projection
+    rookie = next((r for r in save.get("incoming_rookies") or [] if r.get("player_id") == player_id), None)
+    if (not rookie or int(rookie.get("overall_pick") or rookie.get("pick") or 0) <= 30
+            or two_way.is_two_way(save, player_id)):
+        return False
+    player = next((p for p in context.get("players", []) if p.get("id") == player_id), None)
+    if not player:
+        return False
+    owed = float(waiver_projection(context, save, player, team_id)["remaining_cost_millions"])
+    if owed < PAID_CUT_MILLIONS:
+        return False
+    season = two_way.current_season(save)
+    years = next((y for y in (2, 1) if two_way.eligibility(save, player, team_id, season, y, today=day)["ok"]), 0)
+    if not years:
+        return False
+    if two_way.open_places(save, team_id) <= 0:
+        candidates = [rec for rec in two_way.team_two_ways(save, team_id) if rec.get("signed_date") != day]
+        weakest = min(candidates, key=lambda rec: (_value(active, rec["player_id"]), rec["player_id"]), default=None)
+        if weakest is None or (_value(active, weakest["player_id"])
+                               >= _value(active, player_id) + owed * DEAD_MONEY_POINTS_PER_MILLION):
+            return False
+        two_way.release(save, weakest["player_id"], when=day, by="ai",
+                        reason=f"Released to make room for draft pick {player.get('name') or player_id}.")
+    try:
+        two_way.sign(save, player, team_id, years=years, how="draft", when=day)
+    except ValueError:
+        return False
+    return True
 
 
 # ---------------------------------------------------------------------------------------------------------------------

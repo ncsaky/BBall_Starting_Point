@@ -5,7 +5,8 @@ def remember_target(save, team_id, player_id, aav, years, plan):
     if not plan.get('cuts') or float(plan.get('upgrade') or 0) <= 0:
         return
     # A signing blocked by what the cut would cost is worth trying to make room for by trading the player first.
-    if not plan.get('ok') and plan.get('reason') not in {'waiver_cost_exceeds_marginal_upgrade', 'guaranteed_cut_too_large'}:
+    if not plan.get('ok') and plan.get('reason') not in {'waiver_cost_exceeds_marginal_upgrade', 'guaranteed_cut_too_large',
+                                                         'no_guaranteed_place'}:
         return
     state = save.setdefault('free_agency_state', {})
     targets = state.setdefault('roster_space_targets', {})
