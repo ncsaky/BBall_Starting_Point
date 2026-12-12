@@ -56,7 +56,13 @@ RULES: dict[str, dict[str, float]] = {
         # Alone it declined 45 of 59 options in the two-summer probe (76%; the rule also over-calls opt-outs on the
         # evidence's held-out seasons, 26 predicted against 21 real), because option holders are mostly regulars. So
         # the regular must also have a market at least 0.8x his option: 26 of 59 declined (44%, real 47%).
-        "evidence_opt_out_minutes": 1000.0,
+        # MARKET-VALUE (2026-12-12): the market alone decides. The minutes bar stood in for a market price that read
+        # every bench player at $7-10M; with rotation and depth players priced from the real-price fit it no longer
+        # needs to, and it kept every player under 1,000 minutes in his option (real players 2023-2026: 14 of 38 opted
+        # out, mostly near-minimum options). Replayed on six summers of two three-season runs (195 player options; under
+        # 500 / 500-1,000 / 1,000-1,500 / 1,500-2,000 / 2,000+ minutes last season): 4/23, 19/38, 18/30, 22/43, 36/61
+        # opt out (99, 51%; real 5/15, 9/23, 8/17, 11/15, 12/20, 50%), against 0, 0, 19/30, 24/43, 36/61 with the
+        # minutes bar (79, 41%). The same 0.8 bar (0.9: 93, 48%; the fits chose 0.8-1.1, above).
         "opt_out_market_ratio": 0.8,
     },
     # Veteran team options (2023-26: 63 exercised, 68 declined). Exercise when his market price is at least
@@ -77,6 +83,10 @@ RULES: dict[str, dict[str, float]] = {
         # two-summer probe kept 31 of 38 AI team options (82%; real 48%). Minutes decide instead: keep a player with
         # 1,000 minutes last season who is worth at least the option. Minutes >= 1,000 alone: 49 of 85 right on the
         # evidence's held-out 2025-26 seasons (750 minutes: 45); with the worth test the probe keeps 19 of 38 (50%).
+        # MARKET-VALUE (2026-12-12): with rotation and depth players priced from the real-price fit the rule still
+        # holds: replayed on six summers of two three-season runs it keeps 46 of 99 (real 63 of 131, 48%). The market
+        # alone would keep 75 (76%): most of the game's team options are near-minimum deals, which every player's
+        # market covers.
         "keep_minutes": 1000.0,
         "keep_market_ratio": 1.0,
     },
@@ -86,6 +96,9 @@ RULES: dict[str, dict[str, float]] = {
         "decline_prior_minutes": 850.0,
         # "Replacement level" in the game: his market price is below the option salary (the room's asks for young
         # players start near $5M, so a minimum-based bar never fired: 0 of 46 declined in autumn 2026, real 10 of 59).
+        # MARKET-VALUE (2026-12-12): with rotation and depth players priced from the real-price fit (their projected
+        # minutes in the autumn), eight autumns of two three-season runs replayed decline 48 of 195 fourth-year options
+        # (25%, real 28 of 116, 24%; before 16, 8%). Unchanged thresholds.
         "replacement_value_share": 1.0,
         "first_autumn_games": 60.0,          # a new career has no archived season: projected minutes x 60 games
     },
@@ -268,18 +281,32 @@ def record_option(save: dict[str, Any], player: dict[str, Any], row: dict[str, A
 
 def market_values(active: dict[str, Any], save: dict[str, Any], canonical: dict[str, Any],
                   players: list[dict[str, Any]]) -> dict[str, float]:
-    """Expected first-year market salary (dollars) per player: the free-agency room's opening ask."""
+    """Expected first-year market salary (dollars) per player: the free-agency room's opening ask.
+
+    MARKET-VALUE (2026-12-12): a rotation or depth player outside the league's top 60 is worth what real players of his
+    standing, last season's minutes a game and age signed for plus the opening margin (contract_ai.standing_market_
+    price_millions: the room's opening ask for him, play.with_standing_ask). Before, the 84-deal salary fit (or the
+    2026 research figure, in every summer) valued nearly all of them at $7-10M whatever their minutes, so almost no
+    young player was "worth less than his option": fourth-year rookie options were declined 3% of the time against 24%
+    in the real league. The star and starter tiers keep their prices."""
     if not players:
         return {}
-    from .play import canonical_free_agent_market_by_id, free_agency_initial_ask, with_star_market_ask
+    from .contract_ai import standing_market_price_millions
+    from .play import (canonical_free_agent_market_by_id, contract_start_season_for_signing, free_agency_initial_ask,
+                       with_star_market_ask)
     from .transactions import with_transaction_context
     priced = with_transaction_context(active)
     by_id = {p.get("id"): p for p in priced.get("players", [])}
     report = canonical_free_agent_market_by_id(canonical)
+    season = contract_start_season_for_signing(save)
     out = {}
     for player in players:
         row = by_id.get(player["id"], player)
         try:
+            standing = standing_market_price_millions(priced, row, season, save)
+            if standing is not None:
+                out[player["id"]] = standing * 1_000_000
+                continue
             market = with_star_market_ask(priced, save, row, report.get(player["id"]) or {})
             out[player["id"]] = float(free_agency_initial_ask(row, market)) * 1_000_000
         except (KeyError, ValueError, TypeError):
@@ -335,7 +362,9 @@ def option_market(priced: dict[str, Any], player: dict[str, Any], season: str, m
 def decide_player_option(save: dict[str, Any], player: dict[str, Any], row: dict[str, Any], market: float | None,
                          bird_level: str | None) -> tuple[str, str]:
     """(status, reason) for a player option or early termination: the player's own choice. The reason names what
-    decided it: the money available, his role and age, an injury (CONTRACT-TERMS)."""
+    decided it: the money available, his role and age, an injury (CONTRACT-TERMS). He opts out when the market pays him
+    at least ``opt_out_market_ratio`` of his option a year (MARKET-VALUE: whatever his minutes), unless he is injured
+    into next season."""
     rules = RULES["player_option"]
     option = float(row.get("salary") or 0.0)
     age = _age(player)
@@ -344,7 +373,7 @@ def decide_player_option(save: dict[str, Any], player: dict[str, Any], row: dict
         return "exercised", f"He is injured into next season, so he keeps his guaranteed {_m(option)} ({who})."
     played = prior_season_minutes(save, player["id"], player)
     money = f"about {_m(market)} a year on the market" if market else "no clear market price"
-    if played >= rules["evidence_opt_out_minutes"] and float(market or 0.0) >= option * rules["opt_out_market_ratio"]:
+    if float(market or 0.0) >= option * rules["opt_out_market_ratio"]:
         why = (f"as {who} who played {round(played):,} minutes last season he expects {money} and a longer deal "
                f"than his {_m(option)} option" + (" (his team holds his full Bird rights)" if bird_level == "full" else ""))
         return "declined", f"He becomes a free agent: {why}."

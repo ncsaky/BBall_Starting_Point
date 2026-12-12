@@ -1690,9 +1690,11 @@ def model_term_guess(age: float, two_year_millions: float, season: str, *, servi
 
     CONTRACT-TERM-GUESS (2026-12-11, docs/agents/tasks/contract-term-guess.md): before, the old free-agent years rule
     in fixed dollars (a two-year price of $18M or more: 4 years, $8M or more: 3, else 2), which FA-CONTRACT-YEARS
-    replaced for the years free agents want. This price is the open-market value of rotation and depth players
+    replaced for the years free agents want. This price was the open-market value of rotation and depth players
     (``open_market_price_millions``): extension prices, the market value option decisions weigh
-    (``offseason_decisions.market_values``), and the cap on the June price and the opening ask. Most of these players'
+    (``offseason_decisions.market_values``), and the cap on the June price and the opening ask (MARKET-VALUE,
+    2026-12-12: now only for those in the league's top 60 or in a partial league; the rest are priced from the
+    real-price fit, ``standing_market_price_millions``). Most of these players'
     two-year prices are $8-12M, where the old rule guessed three years and the fit's typical player wants two, so their
     price falls about a fifth. On the salary fit's own held-out real deals the guess misses real salaries by a mean
     $6.7M (rotation and depth players $3.0M), against $6.9M ($3.1M) for the old rule. Downstream, in three summers of
@@ -1703,8 +1705,9 @@ def model_term_guess(age: float, two_year_millions: float, season: str, *, servi
     return market_offer_preferred_years(age, two_year_millions, season, service=service, salary_cap=salary_cap)
 
 
-def fitted_free_agent_ask_millions(canonical: dict[str, Any], player: dict[str, Any], season: str) -> float | None:
-    """Quote an unresearched rotation or depth free agent using his on-court value."""
+def _fitted_tier_player(canonical: dict[str, Any], player: dict[str, Any]) -> tuple[dict[str, Any], float, str] | None:
+    """(the player as the market sees him, his on-court value, his market tier) for a rotation or depth player, else
+    None (another tier, or no on-court value)."""
     from .sim import player_feature_vector
 
     valuation = valuation_for_player(canonical, player)
@@ -1713,11 +1716,68 @@ def fitted_free_agent_ask_millions(canonical: dict[str, Any], player: dict[str, 
         return None
     player = market_pricing_player(player, valuation)
     tier = contract_role_tier(player, valuation, player_feature_vector(canonical, player, include_spatial=False).features)
-    if tier not in FITTED_FREE_AGENT_TIERS:
+    return (player, value, tier) if tier in FITTED_FREE_AGENT_TIERS else None
+
+
+def fitted_free_agent_ask_millions(canonical: dict[str, Any], player: dict[str, Any], season: str,
+                                   save: dict[str, Any] | None = None) -> float | None:
+    """The open-market ask (millions, first season) of a rotation or depth player for a deal starting ``season``, or
+    None for the other tiers.
+
+    MARKET-VALUE (2026-12-12): outside the league's top 60, what real players of his standing, minutes and age signed
+    for plus the opening margin (``standing_market_price_millions``). Before, every one of them was priced by the
+    84-deal salary fit below, which reads on-court value, age and years in the league but not standing or minutes: for
+    ranks 121-450 a median 1.6-2.2 times what real players like them signed for, everyone ranked 200-450 between $8M and
+    $10M whatever his minutes. The top 60 (and a partial league, which ranks nobody) keep the salary fit.
+    ``save``: for last season's minutes a game in the summer (``standing_market_price_millions``)."""
+    found = _fitted_tier_player(canonical, player)
+    if found is None:
         return None
+    player, value, tier = found
+    standing = _standing_market_price(canonical, player, season, save)
+    if standing is not None:
+        return standing
     age = maybe_float(player.get("age")) or 27.0
     service = years_of_service(player, season)
     return free_agent_salary_fit_millions(_free_agent_salary_fit(), value, age, service, tier, season)
+
+
+# MARKET-VALUE (2026-12-12): real extensions of players the game ranks 61-450 (2023-2026, 51 deals: 36 veteran, 15
+# rookie-scale; data/research/contract_structure_evidence.json, ranked in a fresh 2026 save) paid a median 1.68 times
+# what real free agents of the same rank, last season's minutes a game and age signed for, as an average salary over
+# the deal (``standing_role_share`` is a first season's share; their first seasons: 1.58, veteran 1.60, rookie-scale
+# 1.46; real free-agent deals of these players 1.24 first season, 1.30 average). A team pays to keep a player it
+# believes in before he reaches the market. A rotation or depth player's extension is priced there
+# (``extension_price``), as the average salary of a flat deal like other non-star extensions.
+EXTENSION_STANDING_RATIO = 1.68
+
+
+def standing_market_price_millions(canonical: dict[str, Any], player: dict[str, Any], season: str,
+                                   save: dict[str, Any] | None = None, *, margin: float | None = None) -> float | None:
+    """MARKET-VALUE: a rotation or depth player's open-market price for a deal starting ``season`` (millions, first
+    season) when he is outside the league's top 60: what real players of his standing (his rank by on-court value),
+    minutes and age signed for (``standing_role_share``, the June price) times ``margin`` (default
+    ``OPENING_ASK_MARGIN``: his opening ask in the free-agency room), within his minimum and maximum salary. Minutes:
+    last season's minutes a game in the summer, else his projected minutes at full health (``last_season_minutes``).
+    None for the other tiers, the top 60 or without a whole league's valuations. (The award rules that keep an
+    All-NBA-level player on star prices apply to the star and starter tiers; an older one's floor still applies to his
+    extension, ``extension_price``.)"""
+    found = _fitted_tier_player(canonical, player)
+    return None if found is None else _standing_market_price(canonical, found[0], season, save, margin)
+
+
+def _standing_market_price(canonical: dict[str, Any], player: dict[str, Any], season: str,
+                           save: dict[str, Any] | None, margin: float | None = None) -> float | None:
+    from .cap_rules import cap_lines_for_season
+    from .max_contracts import STANDING_FLOOR_RANKS
+    rank = on_court_rank(canonical, player.get("id"))
+    if rank is None or rank <= STANDING_FLOOR_RANKS[1]:
+        return None
+    age = maybe_float(player.get("age")) or 27.0
+    share = standing_role_share(rank, last_season_minutes(save, player), age)
+    margin = OPENING_ASK_MARGIN if margin is None else float(margin)
+    lower, upper = free_agent_salary_bounds_millions(season, years_of_service(player, season))
+    return round(clamp(share * margin * cap_lines_for_season(season)["salary_cap"] / 1_000_000, lower, upper), 1)
 
 
 def valuation_for_player(canonical: dict[str, Any], player: dict[str, Any]) -> dict[str, Any]:
@@ -2015,8 +2075,9 @@ def open_market_price_millions(canonical: dict[str, Any], player: dict[str, Any]
                                save: dict[str, Any] | None = None) -> float:
     """His asking price on the open market for ``season`` (millions): the free-agency ask rules of
     play.with_star_market_ask for a player without researched prices: the contract model's price for star and starter
-    tiers when it is above the minutes rule, else the fitted price for rotation and depth players, else minutes x
-    $0.48M."""
+    tiers when it is above the minutes rule, else the fitted price for rotation and depth players (MARKET-VALUE: outside
+    the top 60, the real-price fit for his standing, minutes and age plus the opening margin, as the free-agency room
+    opens him), else minutes x $0.48M."""
     from .transactions import display_minutes_projection
     minutes = display_minutes_projection(player)
     floor = round(max(1.8, minutes * 0.48), 1)
@@ -2026,7 +2087,7 @@ def open_market_price_millions(canonical: dict[str, Any], player: dict[str, Any]
             model = starter_market_ask_millions(canonical, player, season, save=save)
         if model is not None:
             return model if model > minutes * 0.48 else floor
-        fitted = fitted_free_agent_ask_millions(canonical, player, season)
+        fitted = fitted_free_agent_ask_millions(canonical, player, season, save)
     except (KeyError, ValueError, TypeError):   # missing inputs: the same fallback the market uses
         return floor
     return fitted if fitted is not None else floor
@@ -2067,8 +2128,11 @@ def re_signing_role_price_millions(canonical: dict[str, Any], player: dict[str, 
     """JUNE-RESIGN-PRICES: his June re-signing price (millions, first season) when he is outside the league's top 60
     (``max_contracts.STANDING_FLOOR_RANKS``), else None (the star rules price him). What real players of his standing,
     minutes and age signed for (``standing_role_share``), never more than his own open-market asking price
-    (``open_market_price_millions``: a player doesn't take more from his team than he asks for) or his max. An
-    All-NBA-level player (the award test) keeps the star rules at any rank. The caller sets the minimum.
+    (``open_market_price_millions``: a player doesn't take more from his team than he asks for) or his max. That ask
+    is the same fit plus the opening margin for a rotation or depth player (MARKET-VALUE), so it limits only the star
+    and starter tiers' price (before, the 84-deal salary fit sat under the real price for some rotation players and
+    pulled it down: Mouhamed Gueye $12.1M to $9.7M, real players like him $12.4M). An All-NBA-level player (the award
+    test) keeps the star rules at any rank. The caller sets the minimum.
     ``minutes``: the minutes a game to price him at (default: his projected minutes; the June pass passes last
     season's minutes a game, ``last_season_minutes``). ``margin``: a multiple of the real price, before the ask and max
     limits (FA-OPENING-ASKS: the free-agency room's opening ask, ``OPENING_ASK_MARGIN``)."""
@@ -2171,7 +2235,8 @@ def extension_price(canonical: dict[str, Any], player: dict[str, Any], contract:
     supermax when he qualifies, ``max_rule``). Before, every price was a flat deal's salary, so a star at his max got a
     first season 12-14% under it once raises were added, and the early-signing discount took 5% more. The league's
     21st to 60th best players are priced the same way, never under what real players of their standing got
-    (``standing_floor_millions``)."""
+    (``standing_floor_millions``). MARKET-VALUE: a rotation or depth player outside the top 60 is priced at what real
+    extensions of his standing, minutes and age paid (``EXTENSION_STANDING_RATIO``)."""
     from .cap_rules import cap_lines_for_season
     from .max_contracts import star_price
     market = open_market_price_millions(canonical, player, start_season, save)
@@ -2180,6 +2245,18 @@ def extension_price(canonical: dict[str, Any], player: dict[str, Any], contract:
     limit = extension_first_year_limit(contract, player, start_season, kind, share) / 1_000_000
     price = market * (1.0 - EXTENSION_EARLY_DISCOUNT)
     reference, max_deal, value = "flat", False, None
+    try:
+        role_price = standing_market_price_millions(canonical, player, start_season, save,
+                                                    margin=EXTENSION_STANDING_RATIO)
+    except (KeyError, ValueError, TypeError):
+        role_price = None
+    if role_price is not None:
+        # MARKET-VALUE: a rotation or depth player outside the top 60 extends for what real extensions of his standing,
+        # minutes and age paid (``EXTENSION_STANDING_RATIO``, an average salary: a deal with raises starts lower, about
+        # what real extensions started at). His market value next summer is the free-agent price (the fit plus the
+        # opening margin), below that; the value his team weighs it against is the price before the early discount.
+        price = role_price
+        market = max(market, role_price / (1.0 - EXTENSION_EARLY_DISCOUNT))
     try:
         quote = contract_model_quote(canonical, player, start_season)
     except (KeyError, ValueError, TypeError):

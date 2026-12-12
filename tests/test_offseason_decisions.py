@@ -114,18 +114,23 @@ class Options(unittest.TestCase):
         self.assertEqual(od.option_deadline("team_option", "2027-28"), "2027-06-29")
 
     def test_player_option_rule(self):
-        # CONTRACT-TERMS (rule changed): CONTRACT-STRUCTURE-EVIDENCE's best held-out rule (28 of 41 on 2025-26): he
-        # opts out after 1,000 or more minutes last season; an injury into next season keeps him in.
+        # MARKET-VALUE (rule changed): he opts out when the market pays him at least 0.8x his option, whatever his
+        # minutes (the 1,000-minute bar of CONTRACT-TERMS stood in for a market price that read every bench player at
+        # $7-10M); an injury into next season keeps him in. The reason still names last season's minutes.
         save = summer_save(player_season_stats={"young": {"minutes": 1500}, "veteran": {"minutes": 600}})
         young = player("young", draft_year=2020, age=26)
         row = {"season": NEXT, "salary": 10e6}
         status, reason = od.decide_player_option(save, young, row, 9e6, "non")
         self.assertEqual(status, "declined")
         self.assertIn("1,500 minutes", reason)
-        # ... and only when the market pays him at least 0.8x his option.
         self.assertEqual(od.decide_player_option(save, young, row, 7e6, "non")[0], "exercised")
         veteran = player("veteran", draft_year=2014, age=33, minutes=28)
-        self.assertEqual(od.decide_player_option(save, veteran, {"season": NEXT, "salary": 30e6}, 26e6, "full")[0], "exercised")
+        self.assertEqual(od.decide_player_option(save, veteran, {"season": NEXT, "salary": 30e6}, 22e6, "full")[0], "exercised")
+        # A bench player under 1,000 minutes opts out too when the market covers his option (real players 2023-2026: 14
+        # of 38 under 1,000 minutes did, mostly near-minimum options).
+        status, reason = od.decide_player_option(save, veteran, {"season": NEXT, "salary": 3e6}, 3.2e6, "non")
+        self.assertEqual(status, "declined")
+        self.assertIn("600 minutes", reason)
         hurt = summer_save(player_season_stats={"young": {"minutes": 1500}},
                            health_states=[{"player_id": "young", "availability_status": "out", "return_date": "2027-12-01"}])
         status, reason = od.decide_player_option(hurt, young, row, 20e6, "non")
