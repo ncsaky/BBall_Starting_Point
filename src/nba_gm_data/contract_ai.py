@@ -1415,7 +1415,8 @@ def contract_model_quote(canonical: dict[str, Any], player: dict[str, Any], seas
             "valuation": valuation, "player": player, "rank": on_court_rank(canonical, player.get("id"))}
 
 
-_RANK_CACHE: dict[str, Any] = {"key": None, "ranks": {}}
+# Keeps the ranked list itself: a key of its id alone could match a newer list given the freed list's address.
+_RANK_CACHE: dict[str, Any] = {"key": None, "rows": None, "ranks": {}}
 RANKED_LEAGUE_SIZE = 150   # a league has about 450 valued players; a partial list (a test, a slice) ranks nobody
 
 
@@ -1428,9 +1429,9 @@ def on_court_rank(canonical: dict[str, Any], player_id: Any) -> int | None:
         return None
     key = (id(rows), len(rows), rows[0].get("player_id"), rows[0].get("on_court_value"),
            rows[-1].get("player_id"), rows[-1].get("on_court_value"))
-    if _RANK_CACHE["key"] != key:
+    if _RANK_CACHE["key"] != key or _RANK_CACHE["rows"] is not rows:
         order = sorted(rows, key=lambda row: (-float(row.get("on_court_value") or 0.0), str(row.get("player_id"))))
-        _RANK_CACHE.update(key=key, ranks={row.get("player_id"): index + 1 for index, row in enumerate(order)})
+        _RANK_CACHE.update(key=key, rows=rows, ranks={row.get("player_id"): index + 1 for index, row in enumerate(order)})
     return _RANK_CACHE["ranks"].get(player_id)
 
 

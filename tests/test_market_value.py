@@ -162,5 +162,14 @@ class ExtensionPriceTests(MarketValueTestCase):
         self.assertFalse(priced["waits_for_free_agency"])
 
 
+class RankCacheTests(unittest.TestCase):
+    def test_a_new_league_at_a_freed_leagues_address_is_ranked_afresh(self):
+        # Two leagues with the same first and last players and length; the second given the first's id, as Python
+        # does when the first has been freed (this failed on GitHub's runners, order-dependent).
+        with patch.object(ca, "id", create=True, side_effect=lambda value: 1):
+            self.assertEqual(ca.on_court_rank(league(150), "bench"), 150)
+            self.assertEqual(ca.on_court_rank(league(40), "bench"), 40)
+
+
 if __name__ == "__main__":
     unittest.main()
