@@ -17,8 +17,8 @@ Owner: Claude (side session started by the coordinator, worktree `beautiful-vill
 **What was wrong**
 1. Signing plans ignored a team's own unsigned restricted free agents. Portland filled its roster; Amari Allen took
    his offer and was then cut with $3.2M owed.
-2. Renouncing didn't withdraw the offer. The Clippers (Asa Newell) and Chicago (Najai Hines) renounced players the
-   day after offering, and both records still said the offer was out.
+2. Renouncing didn't withdraw the offer. The Clippers (Asa Newell) and Chicago (Najai Hines) renounced players on
+   June 30, soon after offering, and both records still said the offer was out.
 3. The Dallas two-way case was the same cause: Chicago had renounced Hines on June 30, and Dallas signed him July 6.
 4. When the team's last offer equals the one-year offer, its price is rounded to $0.1M. The owner's payroll check
    counted the rounding as new money and could refuse (Thomas Sorber: $11.0M against $10.96M).
