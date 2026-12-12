@@ -1,0 +1,115 @@
+{
+ "sha": "1aeb83e1538d84e32eeab701cb4d796bfd4f5c57",
+ "ref": "ci/final-1aeb83",
+ "run_id": "48944627250",
+ "passed": true,
+ "finished_at": 1797059420,
+ "python_tests": {
+  "ran": 4031,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 86
+ },
+ "browser_files": 118,
+ "browser_failed": 0,
+ "missing_results": [],
+ "crashed": [],
+ "import_errors": [],
+ "import_skips": [
+  "tests.test_macos_architectures: Requires the packaging build environment"
+ ],
+ "skip_reasons": {
+  "local-only file not in this checkout: output/action-choice-consistency-2026-11-14/reference/targeted-input-overlay.json": 24,
+  "local-only file not in this checkout: output/settlement-materialization-pass/inputs/canonical.json.gz, output/settlement-materialization-pass/inputs/settlement-0.json.gz, output/settlement-materialization-pass/inputs/settlement-1.json.gz, output/settlement-materialization-pass/inputs/settlement-2.json.gz, output/settlement-materialization-pass/inputs/settlement-3.json.gz, output/settlement-materialization-pass/inputs/settlement-4.json.gz": 10,
+  "needs review: contract/roster-dependent fixture no longer has the assumed eligible player (board Curry contract now through 2028-29); needs controlled contract fixture": 6,
+  "needs review: frozen reference predates d7880ec scoring-efficiency change; with assists/fouls/rebounds/steals neutralized it still differs in scores, possessions, fga/fgm/fta/ftm, blocks, plus-minus, team rebounds (box-column neutralization already applied in the test, ready for a reference refresh)": 5,
+  "the workbench Boston save is not here": 5,
+  "needs review: board T3: seeded trade slots and stale asset fixtures; needs forced valid trade slot/current assets": 4,
+  "retired experimental engine: reference snapshot missing (deleted 2026-11-21, never in git): mixed-pop-validation-2026-11-16": 4,
+  "local-only file not in this checkout: output/player-input-pilot-2026-11-14/verified/initial-readiness-completion-layer.json": 3,
+  "retired experimental engine: reference snapshot missing (deleted 2026-11-21, never in git): mixed-pop-validation-2026-11-16, expanded-cohort-action-performance-2026-11-15": 2,
+  "local-only file not in this checkout: output/pilot-response-calibration-2026-11-14/reference/hashes.json, output/pilot-response-calibration-2026-11-14/reference/creation_passing.py.reference, output/pilot-response-calibration-2026-11-14/reference/offense_response.py.reference, output/pilot-response-calibration-2026-11-14/reference/interior_defense.py.reference, output/pilot-response-calibration-2026-11-14/reference/screen_navigation.py.reference, output/pilot-response-calibration-2026-11-14/reference/shot_geometry.py.reference, output/pilot-response-calibration-2026-11-14/reference/interior_game.py.reference, output/pilot-response-calibration-2026-11-14/reference/sim.py.reference": 2,
+  "old ratings only: they undervalue Luka (on-court 72) and keep Giannis just under the superstar ramp (100.4 vs 105). The new-ratings version is tests/test_star_market_value.py (2026-11-17)": 2,
+  "needs review: board T3: SAC owns no second-round picks; needs explicit owned-pick fixture": 2,
+  "retired experimental engine: reference snapshot missing (deleted 2026-11-21, never in git): expanded-cohort-action-performance-2026-11-15": 2,
+  "local-only file not in this checkout: data/research/bbi/captures/fanspo_tools/lebron/lebron_separate-seasons_raw_all-2010-2026.csv": 2,
+  "needs review: board T3: selected expiring player was already cut; needs guaranteed rostered fixture": 1,
+  "local Barttorvik tables not available": 1,
+  "local-only file not in this checkout: output/offense-interior-interaction-2026-11-13/interior_game.py.reference": 1,
+  "local-only file not in this checkout: output/player-input-pilot-2026-11-14/cost-audit/pre-optimization-source.json, output/player-input-pilot-2026-11-14/cost-audit/screen_navigation.pre-optimization.py": 1,
+  "needs review: data/canonical/universe_2026_27_offseason.json(+sqlite) is stale vs a fresh build_universe (BUG-B heights/source ids, 689933a prospect ranks, health tags, Lillard contract); regenerate after BUG-B, then unskip. Left skipped because regenerating shared canonical data while the output/t2b fixture builder runs is unsafe": 1,
+  "local-only file not in this checkout: output/defensive-scale-comparison-2026-11-10/canonical-before.json.gz": 1,
+  "local-only file not in this checkout (none of): data/canonical/injury_player_evidence_v4.json, data/canonical/injury_player_evidence_v3.json, data/canonical/injury_player_evidence_v2.json": 1,
+  "needs review: builder subprocess exceeds 45 seconds under current evidence/load; preserve determinism assertion and timeout pending isolated fixture design": 1,
+  "needs review: checked-in artifact includes BBI overlay but fixture builds without it; align evidence snapshot before byte comparison": 1,
+  "shot chart or Basketball Index data not present": 1,
+  "needs review: mock removes upstream roster alignment required by five-player calibration; Cedric Coward baseline guard rejects fixture": 1,
+  "/home/runner/work/BBall_Starting_Point/BBall_Starting_Point/output/transaction-realism-audit fixtures are missing; regenerate the transaction-realism audit": 1,
+  "no player on this roster whose extension limit is far below his market value": 1
+ },
+ "failed": [],
+ "wall_seconds": 551,
+ "billed_minutes": 58,
+ "jobs": [
+  {
+   "name": "shard 3",
+   "starts_at": 0,
+   "seconds": 551,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 7",
+   "starts_at": 1,
+   "seconds": 517,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 1",
+   "starts_at": 0,
+   "seconds": 334,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 4",
+   "starts_at": 1,
+   "seconds": 370,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 8",
+   "starts_at": 0,
+   "seconds": 379,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 2",
+   "starts_at": 0,
+   "seconds": 349,
+   "conclusion": "success"
+  },
+  {
+   "name": "browser tests",
+   "starts_at": 0,
+   "seconds": 36,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 6",
+   "starts_at": 3,
+   "seconds": 339,
+   "conclusion": "success"
+  },
+  {
+   "name": "shard 5",
+   "starts_at": 0,
+   "seconds": 360,
+   "conclusion": "success"
+  },
+  {
+   "name": "results",
+   "starts_at": 554,
+   "seconds": null,
+   "conclusion": null
+  }
+ ]
+}
