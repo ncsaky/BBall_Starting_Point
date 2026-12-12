@@ -23,6 +23,11 @@ body.unified-terminal-ui .pb-trophy.is-blue-2 { --pb-tone: var(--gm-accent); --p
 body.unified-terminal-ui .pb-trophy.is-green { --pb-tone: var(--gm-good); }
 body.unified-terminal-ui .pb-trophy.is-title { width: 13px; }
 
+/* In-season honors: a medal and its count. */
+body.unified-terminal-ui .pb-trophy.pb-honor { width: auto; align-items: flex-end; gap: 1px; margin-left: 2px; }
+body.unified-terminal-ui .pb-trophy.pb-honor > b { color: var(--gm-ink); font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); }
+body.unified-terminal-ui .pb-trophy.pb-honor .pb-core { fill: rgba(0, 0, 0, .45); }
+
 /* ---------- Injury: the game's red cross, then what he is out with and when he is back. */
 body.unified-terminal-ui .approved-profile-name > p.pb-injury { display: flex !important; align-items: baseline; gap: 6px; margin: 0 !important; color: var(--gm-bad) !important; font: var(--gm-weight-semibold) var(--gm-size-row)/1.25 var(--gm-font) !important; white-space: nowrap; overflow: visible; }
 body.unified-terminal-ui .approved-profile-name > p.pb-injury > span:last-child { flex: 0 0 auto; font: inherit; color: inherit; }

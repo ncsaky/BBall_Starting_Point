@@ -28,12 +28,14 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from . import honors
 from .research import ESPN_TEAM_ID_TO_ABBREV
 
 # Awards in the order a record book lists them; codes not named here follow, by label.
 AWARD_ORDER = (
     "MVP", "FMVP", "DPOY", "ROTY", "ROY", "SMOY", "MIP", "COY",
     "ALL_NBA_1", "ALL_NBA_2", "ALL_NBA_3", "ALL_DEF_1", "ALL_DEF_2", "ALL_ROOKIE_1", "ALL_ROOKIE_2",
+    "POTM", "POTW", "ROTM",   # in-season honors (honors.py)
 )
 # Team awards share one group in the record book ("All-NBA" holds the First, Second and Third Teams).
 AWARD_GROUPS = {
@@ -215,6 +217,11 @@ def award_person(award: dict[str, Any]) -> dict[str, Any]:
     if award.get("player_id") or award.get("player_name"):
         return {"kind": "player", "id": str(award.get("player_id") or ""), "name": str(award.get("player_name") or award.get("name") or "")}
     return {"kind": "team", "id": str(award.get("team_id") or ""), "name": str(award.get("team_name") or award.get("team_abbrev") or "")}
+
+
+def _newest_first(row: dict[str, Any]) -> int:
+    """Sort key putting a later week or month first (season awards have no start: 0)."""
+    return -int(str(row.get("start") or "0").replace("-", ""))
 
 
 def season_awards(season: dict[str, Any]) -> list[dict[str, Any]]:
@@ -432,6 +439,26 @@ def build_record_book(
                 chosen[id(row)] = row
         return sorted(chosen.values(), key=lambda row: (-_number(row.get(keys[0])), str(row.get("name")), str(row.get("season", ""))))
 
+    # In-season honors (honors.py): every week's and month's winner, the season being played included. Each row has
+    # its span ("when") and conference, and its own table in the book.
+    for award in honors.awards(save):
+        code = str(award.get("kind") or "")
+        award_types.setdefault(code, {
+            "code": code, "label": honors.LABELS[code], "short": honors.LABELS[code], "team_award": False,
+            "period": True, "kind": "player", "order": award_sort_key(code, honors.LABELS[code]),
+        })
+        row = {
+            "season": award["season"], "code": code, "group": code, "label": honors.LABELS[code], "team_rank": None,
+            "kind": "player", "id": str(award.get("player_id") or ""), "name": str(award.get("player_name") or ""),
+            "team": team_ref(award.get("team_id"), award.get("team_abbrev")),
+            "line": {"pts": award.get("points"), "reb": award.get("rebounds"), "ast": award.get("assists"),
+                     "gp": award.get("games")},
+            "when": honors.span_name(award), "start": award["start"], "conference": award["conference"],
+        }
+        award_rows.append(row)
+        if user_team_id and row["team"]["id"] == user_team_id:
+            resume_awards.append(row)
+
     franchises = []
     for team in sorted(teams, key=lambda item: str(item.get("abbrev") or "")):
         team_id = str(team.get("id") or "")
@@ -471,7 +498,7 @@ def build_record_book(
             "finals": sum(1 for row in resume_seasons if row["rank"] >= 5),
             "titles": sum(1 for row in resume_seasons if row["rank"] == 6),
         },
-        "awards": sorted(resume_awards, key=lambda row: (-(_season_start(row["season"]) or 0), award_sort_key(row["code"], row["label"]))),
+        "awards": sorted(resume_awards, key=lambda row: (-(_season_start(row["season"]) or 0), award_sort_key(row["code"], row["label"]), _newest_first(row))),
     }
 
     by_pct = sorted(team_season_rows, key=lambda row: (-row["win_pct"], -row["wins"], row["season"], row["team"]["abbrev"]))
@@ -491,7 +518,7 @@ def build_record_book(
             {key: value for key, value in item.items() if key != "order"}
             for item in sorted(award_types.values(), key=lambda item: item["order"])
         ],
-        "awards": sorted(award_rows, key=lambda row: (-(_season_start(row["season"]) or 0), award_sort_key(row["code"], row["label"]), row["name"])),
+        "awards": sorted(award_rows, key=lambda row: (-(_season_start(row["season"]) or 0), award_sort_key(row["code"], row["label"]), _newest_first(row), row["name"])),
         "franchises": franchises,
         "league": {
             "player_seasons": top_union(league_rows, LEAGUE_STATS, leaders_limit),

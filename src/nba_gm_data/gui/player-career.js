@@ -140,7 +140,8 @@
     const items = [];
     const mine = String(st?.home?.save?.user_team?.abbrev || "");
     for (const thread of globalThis.HomeFront?.storylines?.(st, mine) || []) {
-      if (thread.kind !== "player" || thread.id !== id) continue;
+      // Weekly and monthly honors are in the trophy case, not something to watch.
+      if (thread.kind !== "player" || thread.id !== id || thread.honor) continue;
       for (const step of thread.steps) items.push({tone: thread.closed ? "" : "is-live", when: step.date ? date(step.date) : "Now", text: step.text});
     }
     if (detail.reputation && !detail.is_prospect) items.push({tone: "", when: "History", text: detail.reputation});

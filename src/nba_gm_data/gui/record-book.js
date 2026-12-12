@@ -112,6 +112,17 @@
       }
       return columns;
     },
+    // In-season honors: one row a week or month, East and West, newest first.
+    "period-awards": () => [
+      seasonCol,
+      {key: "when", label: awardType()?.code === "POTW" ? "Week of" : "Month", type: "text", first: "desc", value: (row) => row.start, cell: (row) => esc(row.when), width: 118},
+      {key: "conference", label: "Conf", type: "text", value: (row) => row.conference, cell: (row) => esc(row.conference), width: 54},
+      {key: "name", label: "Player", type: "text", name: true, value: (row) => row.name, cell: (row) => person(row.id, row.name, row.team, row.kind)},
+      teamCol(),
+      {key: "pts", label: "PTS", value: (row) => row.line?.pts, cell: (row) => average(row.line?.pts), width: 52},
+      {key: "reb", label: "REB", value: (row) => row.line?.reb, cell: (row) => average(row.line?.reb), width: 52},
+      {key: "ast", label: "AST", value: (row) => row.line?.ast, cell: (row) => average(row.line?.ast), width: 52},
+    ],
     "award-most": () => [
       {key: "name", label: awardType()?.kind === "coach" ? "Coach" : "Player", type: "text", name: true, value: (row) => row.name, cell: (row) => person(row.id, row.name, row.team, row.kind)},
       {key: "count", label: "Won", value: (row) => row.count, cell: (row) => number(row.count), width: 50},
@@ -146,7 +157,7 @@
     ],
     "resume-awards": () => [
       seasonCol,
-      {key: "award", label: "Award", type: "text", wrap: true, value: (row) => row.label, cell: (row) => esc(row.label), width: 210},
+      {key: "award", label: "Award", type: "text", wrap: true, value: (row) => row.label, cell: (row) => esc(row.when ? `${row.label}, ${row.when}` : row.label), width: 210},
       {key: "name", label: "Winner", type: "text", name: true, value: (row) => row.name, cell: (row) => person(row.id, row.name, row.team, row.kind)},
     ],
   };
@@ -187,7 +198,9 @@
     // Ten awards are too many for one row of buttons: the award is a drop-down that names the table.
     const pick = `<select class="rb-award-pick" data-rb-award-pick aria-label="Award">${types.map((item) => `<option value="${esc(item.code)}"${item.code === type?.code ? " selected" : ""}>${esc(item.label)}</option>`).join("")}</select>`;
     return `<div class="rb-cols">
-        ${section(pick, `<div class="rb-scroll is-scroll">${table("awards", TABLES.awards(), rows, {sort: {key: "season", direction: "desc"}, rowClass: isMine})}</div>`, " is-fill")}
+        ${section(pick, `<div class="rb-scroll is-scroll">${type?.period
+          ? table("period-awards", TABLES["period-awards"](), rows, {sort: {key: "when", direction: "desc"}, rowClass: isMine})
+          : table("awards", TABLES.awards(), rows, {sort: {key: "season", direction: "desc"}, rowClass: isMine})}</div>`, " is-fill")}
         ${section("Most won", table("award-most", TABLES["award-most"](), [...counts.values()], {sort: {key: "count", direction: "desc"}, limit: LIMIT}), " is-side")}
       </div>`;
   }
@@ -284,7 +297,8 @@
     const key = keyOf(st);
     if (failedKey === key && !(book && bookKey === key)) return `<div class="rb rb-book is-empty"><p class="rb-none">The record book could not be opened. Close it and try again.</p></div>`;
     if (!book || bookKey !== key) return `<div class="rb rb-book is-waiting"><p class="rb-none">Opening the record book…</p></div>`;
-    if (!(book.seasons || []).length) return `<div class="rb rb-book is-empty"><p class="rb-none">No finished seasons yet. The record book fills in when the first Finals end.</p></div>`;
+    // Weekly and monthly honors are in the book before the first season is finished.
+    if (!(book.seasons || []).length && !(book.awards || []).length) return `<div class="rb rb-book is-empty"><p class="rb-none">No finished seasons yet. The record book fills in when the first Finals end.</p></div>`;
     if (!VIEW_MARKUP[ui.view]) ui.view = "champions";
     return `<div class="rb rb-book" data-rb-view="${esc(ui.view)}">
       <div class="rb-bar is-views">${pills("view", VIEWS, ui.view, "Record book")}</div>

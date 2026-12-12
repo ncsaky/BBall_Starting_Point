@@ -1597,7 +1597,7 @@ def assistant_gm_messages(active: dict[str, Any], save: dict[str, Any], feed: di
 def league_activity_payload(canonical: dict[str, Any], save_path: Path, prepared_save: dict[str, Any] | None = None, *, prepared_active: dict[str, Any] | None = None) -> dict[str, Any]:
     """Attach current display profiles to the recorded transaction headlines."""
     save = prepared_save if prepared_save is not None else ensure_league_save_defaults(load_save(save_path), canonical)
-    feed = league_events_view(canonical, save_path, limit=60, kind="transactions", prepared_save=save)
+    feed = league_events_view(canonical, save_path, limit=60, kind="transactions", prepared_save=save, also=("honor", 12))
     active = prepared_active if prepared_active is not None else with_transaction_context(canonical_with_save(canonical, save))
     players = {str(p["id"]): p for p in active.get("players", [])}
     departed = {str(p["id"]): p for p in active.get("retired_players") or []}
@@ -2824,7 +2824,9 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
     # trophy case, and the injury he is out with now.
     from .player_archetype import player_archetype
     result["archetype"] = player_archetype(active, player_id)
+    from . import honors
     from .hall_of_fame import trophy_case
+    honors.ensure_for_reading(canonical, save, save_path)
     result["trophies"] = trophy_case(save, player)
     result["injury_now"] = current_injury(save, player_id)
     if 'post_creation' in attrs:
@@ -3522,6 +3524,8 @@ def record_book_payload(canonical: dict[str, Any], save_path: Path) -> dict[str,
     from .record_book import build_record_book
 
     save = ensure_league_save_defaults(load_save(save_path), canonical)
+    from . import honors
+    honors.ensure_for_reading(canonical, save, save_path)
     book = build_record_book(save, list(canonical.get("teams") or []), save_path)
     from .hall_of_fame import hall_view
     book["hall_of_fame"] = hall_view(save)   # HALL-OF-FAME: read from the stored careers
