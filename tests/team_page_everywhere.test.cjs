@@ -54,7 +54,7 @@ test('a marked logo opens that team first and stops the row action; nested butto
 
 test('the places named in the task are wired through the helper', () => {
   const need = {
-    'app-season-cards.js': 5, 'app-dashboard-blocks.js': 3, 'app-free-agency.js': 2, 'app-draft-offseason.js': 2,
+    'app-season-cards.js': 5, 'app-dashboard-blocks.js': 3, 'app-free-agency.js': 2, 'app-draft-offseason.js': 1,
     'app-player-card.js': 1, 'app-trades.js': 2, 'record-book.js': 2, 'executives.js': 1, 'player-career.js': 1, 'home-desk.js': 1, 'team-wants.js': 1,
   };
   for (const [file, min] of Object.entries(need)) {

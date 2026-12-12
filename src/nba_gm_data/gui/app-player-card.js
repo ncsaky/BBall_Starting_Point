@@ -127,7 +127,9 @@ function playerHeaderFacts(detail) {
   const seasons = (detail.salary_seasons || []).filter(row => row.salary_millions !== null && Number.isFinite(Number(row.salary_millions)));
   const row = (label, value, extra = "", info = "") => `<div class="player-header-fact is-${label === "Contract" ? "contract" : label === "Offensive role" ? "off" : "def"}"><small>${label}${info}</small><span>${value}${extra}</span></div>`;
   // Signed seasons, then any option years named in their colour (user, 2026-12-06).
-  const contract = seasons.length
+  // A free agent's header says so, not the deal that ended (UI notes Dec 11).
+  const contract = detail.free_agent ? row("Contract", "Free agent")
+    : seasons.length
     ? row("Contract", contractSpanMarkup(playerCardContractRow(detail), seasons[0].season, {stacked: true}))
     : row("Contract", detail.is_prospect ? "Prospect" : "None");
   const role = (key, side) => {
@@ -1276,7 +1278,7 @@ async function advanceFreeAgency(mode) {
     // FA-REAL slice 3: a rival's offer sheet for one of your players: Match or Pass before the day ends.
     showToast(result.reason || "Match or pass on the offer sheet first.", true);
     await refreshDashboardAfterPhaseMutation("freeagency", result.room);
-    window.CardBoard?.open("phase-free_agency-checklist");
+    window.CardPages?.go?.("free-agency");
     return;
   }
   const done = result.room?.state?.status === "completed";
@@ -1288,7 +1290,7 @@ async function advanceFreeAgency(mode) {
     if (finish.status === "decision_needed") {
       showToast(finish.reason || "Match or pass on the offer sheet first.", true);
       await refreshDashboardAfterPhaseMutation("freeagency", finish.room);
-      window.CardBoard?.open("phase-free_agency-checklist");
+      window.CardPages?.go?.("free-agency");
       return;
     }
     result = finish;

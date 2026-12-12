@@ -1091,7 +1091,7 @@ test('opening the roster loads it first, then opens the window', async () => {
     action:async (name) => { calls.push(name); return {players:[]}; }, renderDashboard:()=>calls.push('render'),
     window:{CardBoard:{open:(id)=>calls.push(`open ${id}`)}}};
   vm.createContext(scope);
-  vm.runInContext(app.slice(app.indexOf('async function openRosterView('), app.indexOf('function wireOffseasonChecklist(')), scope);
+  vm.runInContext(app.slice(app.indexOf('async function openRosterView('), app.indexOf('async function afterOffseasonDecision(')), scope);
   await scope.openRosterView();
   assert.deepEqual(calls, ['roster_cutdown', 'render', 'open phase-cutdown-decision']);
 });

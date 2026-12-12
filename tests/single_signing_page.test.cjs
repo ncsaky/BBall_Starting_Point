@@ -14,7 +14,8 @@ test('there is one signing page, opened as the player page, and no side builder'
   assert.doesNotMatch(read('card-pages.js'), /phase-free_agency-selected/);
   assert.match(app, /player-card-page player-card-page--extension player-card-page--signing/);
   assert.match(app, /kind: "signing", context,/);
-  assert.match(app, /data-offseason-negotiate\]"\)\.forEach\(\(button\) => button\.addEventListener\("click", \(\) => openFreeAgentNegotiation/);
+  // "Negotiate" on your own free agent (Home's depth chart, UI notes Dec 11) opens the same signing page.
+  assert.match(read('home-depth.js'), /else if \(d\.offseasonNegotiate\) openFreeAgentNegotiation\(id\);/);
 });
 
 test('a signing that goes through closes his page, whichever way it went through', () => {

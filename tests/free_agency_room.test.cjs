@@ -276,10 +276,10 @@ test('free agency opens the market and the signing wire together, once, in one r
   assert.equal(entryLayoutDue(layout, {phaseCards: ['phase-free_agency-market']}, true), true);
 });
 
-test('free-agency windows: two cards and the checklist, no leftover controls/payroll/cap windows, day controls in the top bar', () => {
+test('free-agency windows: the market and the wire, no leftover checklist/controls/payroll/cap windows, day controls in the top bar', () => {
   const section = slice('    free_agency: [', '    fantasy_draft: [');
-  // FA-REAL slice 2 (changed): a fourth window, the offseason checklist (stop 1 and signing day).
-  assert.deepEqual(Array.from(section.matchAll(/\["(\w+)", "([^"]+)", "([^"]+)"\]/g), (m) => m[1]), ['market', 'wire', 'checklist']);
+  // The checklist window is gone (UI notes Dec 11): its decisions are on Home's depth chart, offer sheets on the market.
+  assert.deepEqual(Array.from(section.matchAll(/\["(\w+)", "([^"]+)", "([^"]+)"\]/g), (m) => m[1]), ['market', 'wire']);
   const commands = slice('function freeAgencyPhaseCommands(', 'function freeAgencyMinimum(');
   // FA-REAL slice 2: stop 1 goes to draft night, then opens free agency (no more exclusive days).
   for (const id of ['reSignToDraft', 'reSignOpenMarket', 'faAdvanceStage', 'faAdvanceDay', 'faAdvanceEnd']) assert.match(commands, new RegExp(id));

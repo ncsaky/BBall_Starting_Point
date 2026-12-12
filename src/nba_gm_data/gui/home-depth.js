@@ -17,7 +17,7 @@
 (() => {
   "use strict";
 
-  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["roles", "Roles"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"], ["outlook", "Outlook"], ["moves", "Roster moves"]];
+  const VIEWS = [["minutes", "Minutes"], ["ratings", "Ratings"], ["roles", "Roles"], ["contracts", "Contracts"], ["stats", "Stats"], ["morale", "Morale"], ["outlook", "Outlook"], ["injury", "Injury risk"], ["moves", "Roster moves"]];
   const GROUPS = [["Guards", ["PG", "SG", "G"]], ["Wings", ["SF", "GF", "F", "SG-SF", "G-F"]], ["Bigs", ["PF", "C", "FC", "F-C"]]];
   const SLOTS = ["PG", "SG", "SF", "PF", "C"];
   const esc = (value) => escapeHtml(value ?? "");
@@ -25,9 +25,32 @@
   // morale, and none of your roster moves, minutes rule or payroll.
   let foreign = null;   // {rows, morale}
   const offered = () => VIEWS.filter(([id]) => id !== "moves" || (!foreign && movesOpen()));
+  // Who to keep (UI notes Dec 11: the Who-to-keep page is gone; its decisions are made here, in the Roster moves line):
+  // keep or decline a team option, send a qualifying offer (two-way or standard) or not, re-sign or renounce your own
+  // free agents. The items are the game's offseason checklist (June) and Set The Roster (preseason).
+  const DECISION_KINDS = ["team_option", "rookie_option", "qualifying_offer", "two_way_qualifying_offer", "own_free_agent"];
+  const decisionItems = () => mine() ? [...(state.data.freeagency?.offseason_checklist?.items || []), ...(state.data.setRoster?.items || [])]
+    .filter((item) => item.player_id && DECISION_KINDS.includes(item.kind)) : [];
+  function decidable(item) {
+    const due = String(state.home?.save?.current_date || "") <= String(item.deadline || "9999");
+    if (item.kind === "team_option" || item.kind === "rookie_option") return item.status === "pending";
+    if (item.kind === "qualifying_offer") return item.status === "tendered" || (["pending", "not_tendered"].includes(item.status) && due);
+    if (item.kind === "two_way_qualifying_offer") return ["pending", "not_tendered", "tendered"].includes(item.status) && due;
+    return !["signed", "accepted", "done", "withdrawn"].includes(item.status);
+  }
+  const openDecisions = () => decisionItems().filter(decidable);
+  const decisionFor = (id) => openDecisions().find((item) => String(item.player_id) === String(id)) || null;
+  // Players with a decision who are not on the roster list (two-way players and your own free agents, whose deals ended).
+  const decisionRows = () => {
+    const onRoster = new Set(rosterNow().map((row) => String(row.id)));
+    const seen = new Set();
+    return openDecisions().filter((item) => !onRoster.has(String(item.player_id)) && !seen.has(String(item.player_id)) && seen.add(String(item.player_id)))
+      .map((item) => ({...(item.asset || {}), id: item.player_id, player_id: item.player_id, name: item.name, headshot_url: item.headshot_url || item.asset?.headshot_url, overall: item.overall}));
+  };
   const current = () => offered().map(([id]) => id).filter((id) => (state.depthViews || ["minutes"]).includes(id));
   // The preseason and the season, plus any time a cut or a signing is holding up the games.
-  const movesOpen = () => mine() && ((typeof preseasonRosterViewOpen === "function" && preseasonRosterViewOpen())
+  const movesOpen = () => cutdownOpen() || openDecisions().length > 0;
+  const cutdownOpen = () => mine() && ((typeof preseasonRosterViewOpen === "function" && preseasonRosterViewOpen())
     || Number(state.home?.save?.pending_counts?.cutdowns || 0) > 0 || Number(state.home?.save?.pending_counts?.roster_minimum || 0) > 0);
   const stacked = (shown) => shown.length > 1 || shown.includes("moves");
   let held = false;   // the chart has been clicked, so the wheel scrolls it
@@ -89,7 +112,7 @@
   // extension), the text is one button with a small arrow that opens a little card of those choices (user,
   // 2026-12-08, night: "make the text clickable... smaller icon"), not a pill button on a second line.
   const mine = () => !foreign && typeof userTeam === "function" && typeof teamLabel === "function" && teamLabel(state.data.dashboard?.team || userTeam()) === userTeam();
-  const pendingOption = (row) => mine() ? (state.data.setRoster?.option_decisions?.yours || []).find((item) => String(item.player_id) === String(row.id)
+  const pendingOption = (row) => mine() ? [...(state.data.setRoster?.option_decisions?.yours || []), ...(state.data.freeagency?.offseason_checklist?.option_decisions?.yours || [])].find((item) => String(item.player_id) === String(row.id)
     && item.status === "pending" && ["team_option", "rookie_option"].includes(item.kind)) || null : null;
   const canExtend = (row) => Boolean(row.extension_eligible && state.data.dashboard?.extension_window_open && mine());
   function contractLine(row, seasons) {
@@ -124,7 +147,7 @@
     if (!waiting && !extend) return;
     closeDeal();
     const id = escapeAttr(row.id);
-    const view = state.data.setRoster?.option_decisions || {};
+    const view = state.data.setRoster?.option_decisions || state.data.freeagency?.offseason_checklist?.option_decisions || {};
     const season = shortSeasonLabel(waiting?.season || view.season || "");
     const kind = waiting ? (waiting.kind === "rookie_option" ? "Rookie option" : "Team option") : "";
     const terms = waiting ? optionTermsText({...waiting, season: waiting.season || view.season}) : "";
@@ -151,7 +174,7 @@
   // The home screen is reloaded without it after a move (and in some phases never has it): ask when it is missing.
   let roomLoading = false;
   function loadRoom() {
-    if (roomLoading || !movesOpen() || room() || state.hydrating || state.simulationRunning) return;
+    if (roomLoading || !cutdownOpen() || room() || state.hydrating || state.simulationRunning) return;
     roomLoading = true;
     const save = state.currentSave;
     action("roster_cutdown", savePayload())
@@ -160,14 +183,30 @@
       .finally(() => { roomLoading = false; });
   }
   const movable = () => !state.hydrating && !state.simulationRunning;
+  function decisionLine(item) {
+    const label = (typeof OFFSEASON_ITEM_LABELS === "object" && OFFSEASON_ITEM_LABELS[item.kind]) || "Decision";
+    const season = ["team_option", "rookie_option"].includes(item.kind) && item.season ? ` · ${shortSeasonLabel(item.season)}` : "";
+    const amount = typeof offseasonItemMoney === "function" ? offseasonItemMoney(item) : "";
+    const status = item.status === "pending" || item.status === "free_agent" ? "" : (typeof offseasonItemStatus === "function" ? offseasonItemStatus(item) : "");
+    const tip = [item.text, item.status === "pending" ? item.default : ""].filter(Boolean).join(" ");
+    const buttons = movable() && typeof offseasonItemActions === "function" ? offseasonItemActions(item, true) : "";
+    return `<span class="depth-decide" data-depth-decide="${escapeAttr(item.kind)}"${tip ? ` title="${escapeAttr(tip)}"` : ""}>`
+      + `<span class="depth-move-fact"><small>${esc(label + season)}${globalThis.Manual?.hintForKind?.(item.kind) || ""}</small>${amount && amount !== "—" ? `<b>${amount}</b>` : ""}</span>`
+      + (item.deadline && item.kind !== "own_free_agent" ? `<span class="depth-move-fact"><small>Due</small>${esc(shortDate(item.deadline))}</span>` : "")
+      + (status ? `<span class="depth-move-fact"><small>Now</small>${esc(status)}</span>` : "")
+      + `<span class="depth-decide-buttons">${buttons}</span></span>`;
+  }
   function moveLine(row) {
+    const decision = decisionFor(row.id);
+    const decided = decision ? decisionLine(decision) : "";
+    if (!cutdownOpen()) return decided;
     const found = (room()?.players || []).find((item) => String(item.player_id) === String(row.id));
-    if (!found) return `<small>${room() ? "—" : "…"}</small>`;
+    if (!found) return decided || `<small>${room() ? "—" : "…"}</small>`;
     const choices = cutdownChoicesFor(room());
     const choice = choices[String(found.player_id)] || "keep";
     // The Keep / Waive / Buy out control beside its label, then the two facts it turns on: what is guaranteed and
     // what a release costs (after the control where there is room, under it in a narrow tile).
-    return (movable() ? cutdownDecisionCell(found, choices) : "")
+    return decided + (movable() ? cutdownDecisionCell(found, choices) : "")
       + `<span class="depth-move-facts"><span class="depth-move-fact" title="This season's guarantee"><small>Guaranteed</small>${cutdownGuaranteeText(found)}</span>`
       + `<span class="depth-move-fact" title="What releasing him costs"><small>Release</small>${cutdownReleaseText(found, choice)}</span></span>`;
   }
@@ -180,7 +219,7 @@
     return summary.required > 0 || summary.releasing > 0 || summary.moving > 0
       || (view.in_season_limits === false && found.phase === "preseason" && !view.submitted);
   }
-  const movesBar = () => movesOpen() && room() ? `<div class="cutdown-workspace depth-cuts"${needsAttention(room()) ? " data-attention" : ""}>${cutdownFootMarkup(room())}</div>` : "";
+  const movesBar = () => cutdownOpen() && room() ? `<div class="cutdown-workspace depth-cuts"${needsAttention(room()) ? " data-attention" : ""}>${cutdownFootMarkup(room())}</div>` : "";
   const one = (value) => Number.isFinite(Number(value)) ? Number(value).toFixed(1) : "—";
   const statsLine = (row) => Number(row.games) > 0
     ? `<b>${one(row.points_per_game)}</b><small>pts</small><b>${one(row.rebounds_per_game)}</b><small>reb</small><b>${one(row.assists_per_game)}</b><small>ast</small>`
@@ -223,7 +262,7 @@
     const mine = forecast;
     // One request at a time: each waits for the last, then asks for whoever is still missing.
     mine.asking = (mine.asking || Promise.resolve()).then(() => {
-      const missing = [...new Set([...rosterNow(), ...twoWayRows()].map((row) => row.id))].filter((id) => !(id in mine.players));
+      const missing = [...new Set([...rosterNow(), ...twoWayRows(), ...decisionRows()].map((row) => row.id))].filter((id) => !(id in mine.players));
       if (!missing.length) return mine.players;
       return action("team_outlook", {...savePayload(), player_ids: missing})
         .then((result) => { for (const id of missing) mine.players[id] = result.players?.[id] || []; return mine.players; })
@@ -240,6 +279,44 @@
     return [["Now", ahead.now, "now"], ["Peak", ahead.peak, "peak"], ["Floor", ahead.low, "low"], ["Ceiling", ahead.high, "high"]]
       .map(([label, value, field]) => [label, value, outlookFieldTitle(field, ahead)])
       .map(([label, value, title]) => `<span class="depth-forecast" title="${escapeAttr(title)}"><small>${label}</small>${rated(value)}</span>`).join("");
+  }
+  // Injury risk (UI notes Dec 11): his body map from the injury model the sim uses, as on his card: games a season he
+  // is expected to lose to injury, a typical rotation player's, and the part most at risk. Asked for when ticked.
+  let injuryRisk = {key: "", players: {}, asking: null};
+  function loadInjuryRisk() {
+    const key = forecastKey();
+    if (injuryRisk.key !== key) injuryRisk = {key, players: {}, asking: null};
+    const mine = injuryRisk;
+    mine.asking = (mine.asking || Promise.resolve()).then(() => {
+      const missing = [...new Set([...rosterNow(), ...twoWayRows(), ...decisionRows()].map((row) => row.id))].filter((id) => !(id in mine.players));
+      if (!missing.length) return mine.players;
+      return action("team_injury_risk", {...savePayload(), player_ids: missing})
+        .then((result) => { for (const id of missing) mine.players[id] = result.players?.[id] || null; return mine.players; })
+        .catch(() => mine.players);
+    });
+    return mine.asking;
+  }
+  function injuryRiskLine(row) {
+    const risk = injuryRisk.key === forecastKey() ? injuryRisk.players[row.id] : undefined;
+    if (!risk) return `<small>${risk === null ? "—" : "…"}</small>`;
+    const games = Number(risk.games), typical = Number(risk.typical);
+    // Warm when a quarter above a typical rotation player, green when a fifth below (the free-agent list's reading).
+    // Typical is the same for everyone, so each row says how far he is from it rather than repeating it.
+    // The colour is set on the figure itself, as Outlook's are: the clear-glass look resets class colours.
+    const tone = typical > 0 && games > typical * 1.25 ? " is-warn" : typical > 0 && games < typical * 0.8 ? " is-good" : "";
+    const ink = {" is-warn": "rgb(255, 170, 120)", " is-good": "rgb(191, 229, 140)"}[tone];
+    const cell = (label, value, title, extra = "") => `<span class="depth-forecast${extra}" title="${escapeAttr(title)}"><small>${label}</small><b${extra.includes("depth-risk") && ink ? ` style="color:${ink}"` : ""}>${value}</b></span>`;
+    const gap = Math.round(games - typical), part = Number(risk.part_relative);
+    return cell("Games lost", games.toFixed(0), "Games a season he is expected to miss injured, at his usual minutes", ` depth-risk${tone}`)
+      + (typical > 0 ? cell("Vs typical", gap > 0 ? `+${gap}` : gap < 0 ? `−${-gap}` : "even", `A typical rotation player loses ${typical.toFixed(0)} games a season`, ` depth-risk${tone}`) : "")
+      + (risk.part ? cell("Most at risk", esc(risk.part), Number.isFinite(part) ? `${part.toFixed(1)}× a typical player's risk there` : "") : "")
+      + (risk.current ? cell("Out now", esc(risk.current), "His current injury") : "");
+  }
+  function fillInjuryRisk() {
+    if (!current().includes("injury")) return;
+    loadInjuryRisk().then(() => document.querySelectorAll('.depth .depth-line[data-depth-show="injury"]').forEach((line) => {
+      line.innerHTML = injuryRiskLine({id: line.closest("[data-depth-id]")?.dataset.depthId});
+    }));
   }
   function fillOutlook() {
     if (!current().includes("outlook")) return;
@@ -297,7 +374,14 @@
       + line("stats", "Stats", statsLine(row))
       + line("morale", "Morale", moraleLine(row))
       + line("outlook", "Outlook", outlookLine(row))
-      + (movesOpen() ? line("moves", "Roster", moves ?? moveLine(row)) : "");
+      + line("injury", "Risk", injuryRiskLine(row))
+      + movesLineFor(row, line, moves);
+  }
+  // Only the June decisions open the line (no cut-down): a player with nothing to decide gets no line.
+  function movesLineFor(row, line, moves) {
+    if (!movesOpen()) return "";
+    const body = moves ?? moveLine(row);
+    return body ? line("moves", cutdownOpen() ? "Roster" : "Decision", body) : "";
   }
   // Whole-year age and height as the player card shows them, for the line under a name ("SF · 27 · 6'8\"").
   function facts(row, withPosition = true) {
@@ -367,6 +451,23 @@
     return `<details class="depth-two${list.length ? "" : " is-only-candidates"}"${state.depthTwoOpen ? " open" : ""}><summary><span class="depth-two-toggle">Two-way${count}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 8 10.5l4-4"/></svg></span></summary><ol>${filled}${open}</ol></details>`;
   }
 
+  // Your free agents and expiring two-way players (UI notes Dec 11): rows like the two-way players', open while a
+  // decision waits, each with its decision in the Roster moves line.
+  function decisionGroup() {
+    const list = decisionRows();
+    if (!list.length) return "";
+    const seasons = contractSeasons(rosterNow());
+    const rows = list.map((row) => {
+      const item = decisionFor(row.id);
+      const sub = item?.kind === "two_way_qualifying_offer" ? "Two-way · contract ended" : item?.kind === "qualifying_offer" ? "Restricted free agent" : "Free agent";
+      const overall = Number(row.overall);
+      const who = `<span class="depth-who"><span class="depth-name">${esc(row.name || "Unknown")}</span><small class="depth-sub">${esc([sub, facts(row, false), Number.isFinite(overall) && overall > 0 ? `OVR ${overall.toFixed(0)}` : ""].filter(Boolean).join(" · "))}</small></span>`;
+      const head = `<button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.id)}">${face(row)}${who}</button>`;
+      return `<li class="depth-row is-two-way is-decision" data-depth-id="${escapeAttr(row.id)}" data-depth-out="0">${head}<span class="depth-lines">${lines(row, seasons, false, true)}</span></li>`;
+    }).join("");
+    return `<details class="depth-two depth-decisions"${state.depthDecisionsOpen === false ? "" : " open"}><summary><span class="depth-two-toggle">Your free agents<b>${list.length}</b><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 8 10.5l4-4"/></svg></span></summary><ol>${rows}</ol></details>`;
+  }
+
   function ruleControls(editable) {
     // A game server started before the rule existed sends no "minutes_rule": show nothing it cannot do.
     if (foreign || state.data.dashboard?.minutes_rule === undefined) return "";
@@ -394,8 +495,15 @@
     // The injured keep their place at their position (UI notes Dec 9); with no minutes they sit at the foot of it.
     const bench = byMinutes.filter((row) => !starters.includes(row));
     const twoWays = foreign ? [] : state.data.cutdown?.roster?.two_ways || [];
+    // Decisions waiting (June's options and qualifying offers): Roster moves is ticked once a phase, so they are in view.
+    const decideKey = `${state.currentSave || ""}|${state.home?.save?.phase || ""}`;
+    if (!foreign && openDecisions().length && state.depthDecideShown !== decideKey) {
+      state.depthDecideShown = decideKey;
+      if (!current().includes("moves")) state.depthViews = [...current(), "moves"];
+    }
     const shown = current();
     if (shown.includes("outlook") && typeof setTimeout === "function") setTimeout(fillOutlook, 0);
+    if (shown.includes("injury") && typeof setTimeout === "function") setTimeout(fillInjuryRisk, 0);
     if (!room() && typeof setTimeout === "function") setTimeout(loadRoom, 0);
     // The minute sliders are held while a rule is being previewed.
     const slidable = editable && !plan();
@@ -403,7 +511,7 @@
     const columns = GROUPS.map(([label], index) => {
       const list = bench.filter((row) => groupOf(row) === index);
       return `<section class="depth-group"><h3>${label}</h3><ol>${list.map((row) => benchRow(row, seasons, slidable)).join("") || `<li class="depth-none">—</li>`}</ol></section>`;
-    }).join("") + twoWayGroup(twoWays);
+    }).join("") + twoWayGroup(twoWays) + (foreign ? "" : decisionGroup());
     return `<div class="depth" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${stacked(shown) ? " data-depth-stacked" : ""}${pending() ? " data-editing" : ""}${held ? " data-scrolling" : ""}>
       <header class="depth-head"><h2><span>${foreign ? esc(foreign.title || "Roster") : "Your team"}</span></h2>
         <div class="depth-views" role="group" aria-label="Show with each player">${offered().map(([id, label]) => `<button type="button" data-depth-view-go="${id}" aria-pressed="${shown.includes(id)}">${label}</button>`).join("")}</div>
@@ -536,6 +644,7 @@
     const adding = !shown.includes(view);
     state.depthViews = adding ? [...shown, view] : shown.filter((id) => id !== view);
     if (adding && view === "outlook") fillOutlook();
+    if (adding && view === "injury") fillInjuryRisk();
     if (adding && view === "moves") loadRoom();
     const apply = () => document.querySelectorAll(".depth").forEach((chart) => {
       const panel = chart.parentElement;
@@ -733,6 +842,17 @@
       if (deal) { const wasOpen = document.querySelector(".depth-deal-pop"); closeDeal(); if (!wasOpen || wasOpen.dataset.for !== deal.dataset.depthDeal) { openDeal(deal); document.querySelector(".depth-deal-pop")?.setAttribute("data-for", deal.dataset.depthDeal); } return; }
       const extend = event.target.closest?.("[data-depth-extend]");
       if (extend) { closeDeal(); openExtensionNegotiation(extend.dataset.depthExtend); return; }
+      const decide = event.target.closest?.(".depth [data-offseason-option], .depth [data-offseason-qo], .depth [data-offseason-twqo], .depth [data-offseason-negotiate], .depth [data-fa-renounce], .depth [data-offseason-extend]");
+      if (decide) {
+        const d = decide.dataset, id = d.playerId || d.offseasonNegotiate || d.faRenounce || d.offseasonExtend || "";
+        if (d.offseasonOption) decideOffseasonOption(id, d.offseasonOption === "exercise");
+        else if (d.offseasonQo) decideQualifyingOffer(id, d.offseasonQo);
+        else if (d.offseasonTwqo) decideTwoWayQualifyingOffer(id, d.offseasonTwqo === "tender");
+        else if (d.offseasonNegotiate) openFreeAgentNegotiation(id);
+        else if (d.faRenounce) renounceCapHold(id);
+        else if (d.offseasonExtend) openExtensionNegotiation(id);
+        return;
+      }
       const option = event.target.closest?.("[data-depth-option]");
       if (option) { closeDeal(); decideOffseasonOption(option.dataset.playerId, option.dataset.depthOption === "keep"); return; }
       if (!event.target.closest?.(".depth-deal-pop")) closeDeal();
@@ -743,7 +863,8 @@
     });
     // The two-way section remembers whether it was opened, so a redraw does not fold it away again.
     document.addEventListener("toggle", (event) => {
-      if (event.target.matches?.(".depth details.depth-two")) state.depthTwoOpen = event.target.open;
+      if (event.target.matches?.(".depth details.depth-decisions")) state.depthDecisionsOpen = event.target.open;
+      else if (event.target.matches?.(".depth details.depth-two")) state.depthTwoOpen = event.target.open;
     }, true);
     // The rule's checkbox and slider; the slider asks once it is let go.
     document.addEventListener("change", (event) => {

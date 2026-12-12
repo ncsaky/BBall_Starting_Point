@@ -88,8 +88,10 @@ test('step screens stay out of the sidebar and the footer sits outside the page'
   const {pages} = load();
   const steps = pages.PAGES.filter((page) => page.step).map((page) => page.id);
   assert.equal(pages.PAGES.find((page) => page.id === 'set-roster'), undefined, 'Set The Roster is not a page: its decisions are on Home\'s contract lines');
-  // The draft, the checklist and free agency are Home tabs while they are on (user, 2026-11-26), not step screens.
-  for (const id of ['draft-room', 'free-agency', 'free-agency-checklist']) {
+  // The draft and free agency are Home tabs while they are on (user, 2026-11-26), not step screens. The checklist page
+  // is gone (UI notes Dec 11): its decisions are on Home's depth chart.
+  assert.equal(pages.PAGES.find((page) => page.id === 'free-agency-checklist'), undefined);
+  for (const id of ['draft-room', 'free-agency']) {
     const page = pages.PAGES.find((item) => item.id === id);
     assert.ok(!steps.includes(id), id);
     assert.equal(page.group, 'home', id);
@@ -248,7 +250,7 @@ test('the sidebar carries the phase and the to-do list; Home lands first, and st
   assert.deepEqual(Array.from(pages.GROUPS, ([id]) => id), ['home']);
   const tabs = (group) => Array.from(pages.PAGES).filter((page) => page.group === group).map((page) => page.id);
   // Home: the phase's own tabs first (listed only in their phase), then Today.
-  assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency-checklist', 'free-agency', 'free-agents', 'home-playoffs', 'home']);  // Schedule and the One page preview are gone: Home itself scrolls sideways (2026-12-07)
+  assert.deepEqual(tabs('home'), ['draft-room', 'fantasy-draft', 'free-agency', 'free-agents', 'home-playoffs', 'home']);  // Schedule and the One page preview are gone: Home itself scrolls sideways (2026-12-07)
   assert.match(read('card-pages.js'), /const homeId = \(\) => visiblePages\(\)\.find\(page => page\.phaseHome/, 'Home lands on the phase tab while one is on');
   assert.deepEqual([...tabs('team'), ...tabs('league')], []);
   const source = read('card-pages.js');
@@ -340,7 +342,7 @@ test('the Set Minutes, Opening Roster, Payroll and Trades pages are gone; old li
   const source = read('card-pages.js');
   assert.match(source, /const TEAM_VIEWS = \{minutes: "minutes", roster: "ratings", stats: "stats", contracts: "contracts", morale: "morale"\};/);
   assert.match(source, /if \(teamViewFor\(pageId\)\) return showTeam\(teamViewFor\(pageId\)\);/);
-  assert.match(source, /if \(pageId === "roster-moves"\) return showTeam\("moves"\);/);
+  assert.match(source, /if \(pageId === "roster-moves" \|\| pageId === "free-agency-checklist"\) return showTeam\("moves"\);/);
   assert.match(source, /if \(pageId === "trades"\) \{ const shown = showPage\("home"\); globalThis\.HomeDesk\?\.openTool\?\.\("block"\); return shown; \}/, 'the trade block is a tool now');
   assert.match(source, /HomeDepth\?\.openPayroll\?\.\(\)/);
   for (const id of ['minutes', 'payroll', 'league-block', 'phase-cutdown-decision']) assert.ok(pages.PAGE_CARD_IDS.has(id), `${id} waits out of sight instead of floating over a page`);
@@ -402,14 +404,11 @@ test('the playoffs: one Home tab, the bracket with the playoff tables under it, 
   assert.equal(cardsOf(layout)[0].natural, 'fit', 'the bracket is enlarged as one picture');
 });
 
-test('the Offseason Checklist is a full-size step screen', () => {
+test('the Offseason Checklist page is gone: old links to it open the depth chart\'s Roster moves', () => {
   const {pages} = load();
-  const layoutOf = (id) => pages.PAGES.find((page) => page.id === id).layout({available: () => true});
-  for (const [id, cards] of [['free-agency-checklist', ['phase-free_agency-checklist']]]) {
-    const layout = layoutOf(id);
-    assert.ok(layout.full, `${id} is laid out at real sizes`);
-    assert.deepEqual(Array.from(cardsOf(layout), (node) => node.id), cards);
-  }
+  assert.equal(pages.PAGES.find((page) => page.id === 'free-agency-checklist'), undefined);
+  assert.match(read('card-pages.js'), /const MOVED = new Set\(\["roster-moves", "free-agency-checklist", "payroll", "trades"\]\);/);
+  assert.doesNotMatch(read('progress.js'), /free-agency-checklist/, 'the to-do list links to Roster moves and Free Agency');
 });
 
 test('The draft room (three states) and Free Agency are full-size step screens', () => {

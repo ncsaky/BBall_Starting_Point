@@ -77,14 +77,8 @@ function clipboardEntryLayout() {
     return {rows: [completed ? ["phase-draft-summary", "phase-draft-trades"] : ["phase-draft-board", "phase-draft-order"]]};
   }
   // Re-signing and free agency: the market, the offer builder and the signing wire open together, once per phase.
+  // The decisions of June (options, qualifying offers) are made on Home's depth chart (UI notes Dec 11).
   if (kind === "free_agency" && state.data.freeagency) {
-    // Stop 1 opens on its checklist (options, qualifying offers, your free agents); the market below it.
-    if ((state.data.freeagency.phase === "re_signing" || (state.data.freeagency.offer_sheets?.for_you || []).length)
-        && state.data.freeagency.offseason_checklist) {
-      // Side by side with the offer builder ("Negotiate" fills it); the market and wire are one click away (a second
-      // row of tall cards does not fit the window, so the board would leave it closed anyway).
-      return {rows: [["phase-free_agency-checklist"]]};
-    }
     return {rows: [["phase-free_agency-market", "phase-free_agency-wire"]]};
   }
   return null;
@@ -112,7 +106,6 @@ function seasonalClipboardCards(dashboard) {
     free_agency: [
       ["market", "[data-free-agency-market-card]", "Free-Agent Market"],
       ["wire", "[data-free-agency-wire]", "Signing Wire"],
-      ["checklist", "[data-offseason-checklist]", "Offseason Checklist"],
     ],
     fantasy_draft: [
       ["control", ".fantasy-draft-head", "Fantasy Draft Controls"],
@@ -492,8 +485,6 @@ function wireFreeAgencyRoom(root = els.content) {
   markets.forEach(wireFreeAgencyMarketPanel);
   const builders = root.matches?.("[data-free-agency-builder]") ? [root] : [...root.querySelectorAll("[data-free-agency-builder]")];
   builders.forEach(wireFreeAgencyBuilderPanel);
-  const checklists = root.matches?.("[data-offseason-checklist]") ? [root] : [...root.querySelectorAll("[data-offseason-checklist]")];
-  checklists.forEach(wireOffseasonChecklist);
   const wires = root.matches?.("[data-free-agency-wire]") ? [root] : [...root.querySelectorAll("[data-free-agency-wire]")];
   // The waivers under the wire: its button opens the waiver window; the list loads after the page draws.
   wires.forEach((panel) => panel.querySelectorAll("[data-open-waivers]").forEach((button) => button.addEventListener("click", openWaiverRoom)));
@@ -511,6 +502,9 @@ function wireFreeAgencyMarket(root = els.content) {
 
 function wireFreeAgencyMarketPanel(panel) {
   panel.querySelectorAll("[data-open-waivers]").forEach((button) => button.addEventListener("click", openWaiverRoom));
+  // A rival's offer sheet for one of your restricted free agents: Match or Pass, at the top of the market.
+  panel.querySelectorAll("[data-offer-sheet-match]").forEach((button) => button.addEventListener("click", () => decideOfferSheet(button.dataset.offerSheetMatch || "", true)));
+  panel.querySelectorAll("[data-offer-sheet-pass]").forEach((button) => button.addEventListener("click", () => decideOfferSheet(button.dataset.offerSheetPass || "", false)));
   panel.querySelectorAll("[data-fa-open-trade]").forEach((button) => button.addEventListener("click", () => openTradeRoomModal()));
   panel.querySelectorAll("[data-fa-open-roster]").forEach((button) => button.addEventListener("click", () => openTeamRosterCard()));
   const refresh = (focus) => refreshFreeAgencyPanels({ market: true, focus });

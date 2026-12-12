@@ -780,6 +780,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return skip_ahead(root, canonical, save_path, dispatch_save_action, int(payload.get("seed") or 1))
     if action == "team_outlook":
         return team_outlook_payload(canonical, save_path, [str(value) for value in payload.get("player_ids") or []])
+    if action == "team_injury_risk":
+        return team_injury_risk_payload(canonical, save_path, [str(value) for value in payload.get("player_ids") or []])
     if action == "player_outlook":
         return player_outlook_payload(canonical, save_path, str(payload.get("player_id") or ""))
     if action == "player_closest":
@@ -2755,6 +2757,10 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
         "name": player.get("name"),
         "headshot_url": player.get("headshot_url"),
         "team": team,
+        # A player in the league with no team is a free agent: his header says so rather than the deal that ended
+        # (UI notes Dec 11: "Contract $45.4M × 1" for a free agent). A retired player is not one.
+        "free_agent": not player_team_id and player_id not in set(save.get("retired_player_ids") or [])
+        and not any(str(item.get("id")) == player_id for item in active.get("retired_players") or []),
         "position": compact_position(player.get("position")),
         "age": player.get("display_age", player.get("age")),
         "height": height_label(player),
@@ -3452,6 +3458,29 @@ def team_outlook_payload(canonical: dict[str, Any], save_path: Path, player_ids:
         if player and (not player.get("_inactive_player") and player_id not in retired or two_way.is_two_way(save, player_id)):
             result[player_id] = ability_projection(active, player, start, start + OUTLOOK_SEASONS_AHEAD)
     return {"start_season": start, "players": result}
+
+
+def team_injury_risk_payload(canonical: dict[str, Any], save_path: Path, player_ids: list[str]) -> dict[str, Any]:
+    """Display only (the depth chart's Injury risk box, UI notes Dec 11): each player's body map from the injury model
+    the sim uses (injury_body_map, as on his card): games a season he is expected to lose to injury, a typical rotation
+    player's, and the body part most at risk. Read-only."""
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    active = canonical_with_save(canonical, save)
+    players = {row.get("id"): row for row in active.get("players", [])}
+    health = {state.get("player_id"): state for state in save.get("health_states", [])}
+    result = {}
+    for player_id in player_ids[:60]:
+        player = players.get(player_id)
+        body = injury_body_map(active, player, health.get(player_id)) if player else None
+        if not body:
+            continue
+        top = max(body["parts"], key=lambda part: part["expected_games"], default=None)
+        result[player_id] = {
+            "games": body["expected_games_total"], "typical": body["typical_games_total"],
+            "part": top["label"] if top else None, "part_relative": top["relative"] if top else None,
+            "current": body.get("current_label"),
+        }
+    return {"players": result}
 
 
 def owner_job_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:

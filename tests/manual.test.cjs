@@ -66,7 +66,7 @@ test('it is wired in: the sidebar beside Slideshows and Settings, and the qualif
   assert.match(read('card-pages.js'), /pages-manual[\s\S]*settings\.before\(manualButton\)/);
   assert.match(read('index.html'), /manual-content\.js[\s\S]*manual\.js/);
   assert.match(read('index.html'), /manual\.css/);
-  assert.match(read('app-draft-offseason.js'), /Manual\?\.hintForKind\(item\.kind\)/);
+  assert.match(read('home-depth.js'), /Manual\?\.hintForKind\?\.\(item\.kind\)/, 'each decision on the depth chart has its manual mark');
   assert.match(read('app-free-agency.js'), /Manual\?\.hint\("offer-sheet"\)/);
   assert.match(read('app-trades.js'), /Manual\?\.hint\("salary-match"\)/);
 });

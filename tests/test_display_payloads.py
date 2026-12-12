@@ -5,8 +5,10 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from nba_gm_data.app_actions import (home_storylines_payload, load_app_canonical, player_outlook_payload,
-                                     team_outlook_payload, trade_team_impact_payload, two_way_candidates_view)
+from nba_gm_data.app_actions import (home_storylines_payload, injury_body_map, load_app_canonical, player_card_payload,
+                                     player_outlook_payload,
+                                     team_injury_risk_payload, team_outlook_payload, trade_team_impact_payload,
+                                     two_way_candidates_view)
 from nba_gm_data.save import ensure_league_save_defaults, player_display_attribute_summary
 from nba_gm_data.save import canonical_with_save, create_league_save, load_save, write_save
 
@@ -126,6 +128,31 @@ class PlayerOutlookTests(DisplayPayloadTests):
         lists = team_outlook_payload(self.canonical, self.path, [self.mine["id"], self.theirs["id"]])["players"]
         self.assertEqual(lists[self.mine["id"]], page)
         self.assertEqual(len(lists[self.theirs["id"]]), 6)
+
+    def test_the_depth_charts_injury_risk_is_his_cards_body_map(self):
+        # UI notes, 2026-12-11 ("There should be a checkbox for injury risk"): the depth chart's Injury risk box reads
+        # the body map his card shows (the injury model the sim uses), and the request writes nothing.
+        before = self.path.read_bytes()
+        rows = team_injury_risk_payload(self.canonical, self.path, [self.mine["id"], "no-such-player"])["players"]
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertNotIn("no-such-player", rows)
+        league = canonical_with_save(self.canonical, load_save(self.path))
+        player = next(p for p in league["players"] if p["id"] == self.mine["id"])
+        body = injury_body_map(league, player, None)
+        row = rows[self.mine["id"]]
+        self.assertEqual(row["games"], body["expected_games_total"])
+        self.assertEqual(row["typical"], body["typical_games_total"])
+        top = max(body["parts"], key=lambda part: part["expected_games"])
+        self.assertEqual((row["part"], row["part_relative"]), (top["label"], top["relative"]))
+
+    def test_a_free_agents_card_says_he_is_one(self):
+        # UI notes, 2026-12-11: a free agent's header read "Contract $45.4M × 1", the deal that ended. The card says
+        # whether he is a free agent; a player on a team is not.
+        league = canonical_with_save(self.canonical, load_save(self.path))
+        free = next((p for p in league["players"] if not p.get("team_id") and not p.get("_inactive_player")), None)
+        self.assertFalse(player_card_payload(self.canonical, self.path, self.mine["id"])["free_agent"])
+        if free is not None:
+            self.assertTrue(player_card_payload(self.canonical, self.path, free["id"])["free_agent"])
 
     def test_a_peak_range_always_brackets_the_peak(self):
         # Floor and Ceiling are the best season of the range's low and high sides (tradeOutlookSummary); each season's
