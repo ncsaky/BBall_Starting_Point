@@ -18,7 +18,7 @@ full detail; this page is the short version to come back to. Update it when a ch
   earlier stay on the first engine, so start a new save to play it. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
-**Night of Dec 12, your three gifts (merged, full suite passed):**
+**Night of Dec 12, your three gifts (merged, full suite passed, game restarted at 10:58 on 28119f7c):**
 - **Player of the Week and Month:** each Monday a Player of the Week per conference, and Player and Rookie of the
   Month, picked from the games' box scores (no luck involved). They appear in the news, as counted medals on the
   player card, in the record book, and in a small pop-up when one of yours wins. Last season is filled in when you
