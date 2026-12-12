@@ -5,8 +5,11 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from nba_gm_data.app_actions import (home_storylines_payload, injury_body_map, load_app_canonical, player_card_payload,
-                                     player_outlook_payload,
+from unittest import mock
+
+from nba_gm_data import extension_analysis
+from nba_gm_data.app_actions import (home_storylines_payload, injury_body_map, load_app_canonical, outlook_store_path,
+                                     player_card_payload, player_outlook_payload,
                                      team_injury_risk_payload, team_outlook_payload, trade_team_impact_payload,
                                      two_way_candidates_view)
 from nba_gm_data.save import ensure_league_save_defaults, player_display_attribute_summary
@@ -128,6 +131,40 @@ class PlayerOutlookTests(DisplayPayloadTests):
         lists = team_outlook_payload(self.canonical, self.path, [self.mine["id"], self.theirs["id"]])["players"]
         self.assertEqual(lists[self.mine["id"]], page)
         self.assertEqual(len(lists[self.theirs["id"]]), 6)
+
+    def test_the_outlook_is_made_once_a_quarter(self):
+        # UI notes Dec 11: "The outlook is a long term view, it should only really be updated at most every 3 months."
+        # It is made once a quarter and kept beside the save; every page reads that copy, and only Now (his overall
+        # today) is live. The kept copy is never listed as a save.
+        path = self.with_save()
+        made = []
+        real = extension_analysis.ability_projection
+
+        def counted(active, player, *args):
+            made.append(player["id"])
+            return real(active, player, *args)
+
+        def move_to(day):
+            save = load_save(path)
+            save["state"]["current_date"] = day
+            write_save(path, save)
+
+        year, month = int(self.today[:4]), int(self.today[5:7])
+        first = 3 * ((month - 1) // 3) + 1
+        with mock.patch.object(extension_analysis, "ability_projection", counted):
+            kept = team_outlook_payload(self.canonical, path, [self.mine["id"]])["players"][self.mine["id"]]
+            self.assertEqual(player_outlook_payload(self.canonical, path, self.mine["id"])["projection"], kept)
+            move_to(f"{year}-{first + 2:02d}-15")
+            self.assertEqual(team_outlook_payload(self.canonical, path, [self.mine["id"]])["players"][self.mine["id"]], kept)
+            self.assertEqual(made, [self.mine["id"]], "made once this quarter")
+            next_year, next_first = (year + 1, 1) if first == 10 else (year, first + 3)
+            move_to(f"{next_year}-{next_first:02d}-01")
+            team_outlook_payload(self.canonical, path, [self.mine["id"]])
+            self.assertEqual(made, [self.mine["id"]] * 2, "made again the next quarter")
+        league = canonical_with_save(self.canonical, load_save(path))
+        self.assertEqual(kept[0]["overall"], player_display_attribute_summary(league, self.mine["id"])["overall"])
+        self.assertTrue(outlook_store_path(path).exists())
+        self.assertFalse(outlook_store_path(path).name.endswith(".json"))
 
     def test_the_depth_charts_injury_risk_is_his_cards_body_map(self):
         # UI notes, 2026-12-11 ("There should be a checkbox for injury risk"): the depth chart's Injury risk box reads

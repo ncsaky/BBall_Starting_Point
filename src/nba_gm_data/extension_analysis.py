@@ -9,6 +9,7 @@ from .health import (
     DEVELOPMENT_TRAITS, LEGACY_DEVELOPMENT_SEASON_VOLATILITY, coach_development_by_team, development_staff_modifiers,
     development_trait_focus, monthly_trait_delta, should_generate_development_event,
 )
+from .minutes_rule import FORECAST_MINUTES
 from .save import RATING_SCALE, cap_lines_for_season, display_minutes_projection, display_ratings_for_traits, player_display_attribute_summary, trait_values_by_player
 
 
@@ -16,6 +17,18 @@ from .save import RATING_SCALE, cap_lines_for_season, display_minutes_projection
 # and the next five, so "Peak", "Floor" and "Ceiling" read the same seasons everywhere (UI notes Dec 11: the depth chart
 # asked for four seasons ahead and the page for five, and their peaks differed).
 OUTLOOK_SEASONS_AHEAD = 5
+# Every outlook assumes at least a regular rotation role: a long view of the player, not of this week's minute plan (UI
+# notes Dec 11: a 19-year-old No. 9 pick on 6 minutes a game showed a peak four points under his draft card's, and the
+# outlook moved with his minutes slider). The minutes rule forecasts everyone at the same 24.
+OUTLOOK_ROLE_MINUTES = FORECAST_MINUTES
+
+
+def outlook_minutes(player: dict[str, Any]) -> float:
+    """Minutes a game every outlook projects him at: a regular rotation role (OUTLOOK_ROLE_MINUTES), or more when his
+    role is bigger: his minutes, the role the league knows him in (save.apply_save_rotation_projection's
+    _market_role_minutes) or, when he is out, his healthy minutes."""
+    return max(OUTLOOK_ROLE_MINUTES, *(display_minutes_projection({"minutes_projection": player.get(key)}) for key in
+                                       ("minutes_projection", "_market_role_minutes", "_trade_value_minutes_projection")))
 
 
 def season_label(year: int) -> str:
@@ -35,10 +48,12 @@ def ability_projection(active: dict[str, Any], player: dict[str, Any], current_y
     """The Player Development graph and the extension page: the player's card OVR now and a whole year on, each year.
 
     The middle line is the engine's own healthy forecast (development_outlook.expected_display_path), the one the AI's
-    development upside and the card's upside meter read, at the minutes he plays when healthy. The range runs the
-    same monthly development model through seven fixed role scenarios (more or fewer minutes, better or worse
-    coaching, some missed time, good and bad years). Seeds belong to this preview, not the save's future simulation;
-    the envelope is a scenario range, not a confidence interval or a prediction of injuries.
+    development upside and the card's upside meter read, at a regular role or his bigger one (outlook_minutes). The
+    range runs the same monthly development model through seven fixed role scenarios (more or fewer minutes, better or
+    worse coaching, some missed time, good and bad years), and is their spread around their own middle laid on the
+    middle line: the scenarios' monthly draws can sit under the forecast, and a range drawn from them as they were put
+    a young player's Ceiling at his Peak (UI notes Dec 11). Seeds belong to this preview, not the save's future
+    simulation; the envelope is a scenario range, not a confidence interval or a prediction of injuries.
 
     In new-ratings mode each year's hidden-rating changes are routed through the 94 inputs and re-derived, exactly as
     real development applies them (development_outlook.future_ratings). The card's OVR reads those inputs, so handing
@@ -49,8 +64,7 @@ def ability_projection(active: dict[str, Any], player: dict[str, Any], current_y
     from .ratings_model import MODEL_KEY, uses_inputs_model
     player_id = player["id"]
     age = float(player.get("display_age", player.get("age")) or 27)
-    healthy = float(player.get("_trade_value_minutes_projection") or player.get("minutes_projection") or 0.0)
-    minutes = display_minutes_projection({"minutes_projection": healthy})
+    healthy = minutes = outlook_minutes(player)
     values = trait_values_by_player(active).get(player_id, {})
     if not values:
         return []
@@ -114,21 +128,29 @@ def ability_projection(active: dict[str, Any], player: dict[str, Any], current_y
         paths.append(path)
     expected = expected_display_path(active, {**player, "minutes_projection": healthy}, years, start)
     middle = [baseline] + expected if expected and len(expected) == years else None
-    if middle:
-        paths.append(middle)
-    return [{"season": season_label(year), "age": round(age + year - current_year),
-             "overall": round(middle[index] if middle else median(path[index] for path in paths), 1),
-             "low": round(min(path[index] for path in paths), 1),
-             "high": round(max(path[index] for path in paths), 1)}
-            for index, year in enumerate(range(current_year, end_year + 1))]
+    rows = []
+    for index, year in enumerate(range(current_year, end_year + 1)):
+        values = [path[index] for path in paths]
+        centre = median(values)
+        line = middle[index] if middle else centre
+        rows.append({"season": season_label(year), "age": round(age + year - current_year), "overall": round(line, 1),
+                     "low": round(line + min(values) - centre, 1), "high": round(line + max(values) - centre, 1)})
+    return rows
 
 
-def extension_analysis_payload(active: dict[str, Any], player: dict[str, Any], current_season: str, start_season: str, max_years: int) -> dict[str, Any]:
+def extension_analysis_payload(active: dict[str, Any], player: dict[str, Any], current_season: str, start_season: str, max_years: int,
+                               projection: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """``projection``: his outlook as every page shows it this quarter (app_actions.kept_outlooks), from this season on;
+    its seasons through the deal's last are used when it reaches that far, else the outlook is made here."""
     current_year, start_year = int(current_season[:4]), int(start_season[:4])
+    end_year = start_year + max(1, max_years) - 1
     player_id = player["id"]
     # Local indexes avoid rebuilding all traits for every league peer.
     indexed = dict(active, _trait_values_by_player=trait_values_by_player(active),
                    _players_by_id={p["id"]: p for p in active.get("players", [])})
+    kept = [row for row in projection or [] if int(str(row.get("season"))[:4]) <= end_year]
+    if len(kept) != end_year - current_year + 1:
+        kept = ability_projection(indexed, player, current_year, end_year)
     contracts = {c["player_id"]: c for c in active.get("contracts", [])}
     ratings = {}
     def overall(p):
@@ -171,7 +193,7 @@ def extension_analysis_payload(active: dict[str, Any], player: dict[str, Any], c
     peers.sort(key=lambda p: (abs(p["overall"] - overall(player)), abs(p["age"] - age(player)), p["name"]))
     peers = peers[:10]
     return {"rating_scale": RATING_SCALE, "position_group": group, "player": summary(player),
-            "projection": ability_projection(indexed, player, current_year, start_year + max(1, max_years) - 1),
+            "projection": kept,
             "replacement": summary(replacement) if replacement else None,
             "succession": [summary(player)] + [summary(p) for p in teammates[:3]],
             "peers": peers, "peer_median": round(median(p["annual_salary"] for p in peers), 2) if peers else None,

@@ -67,7 +67,10 @@ test('the server projects the same seasons for every outlook', () => {
   const actions = fs.readFileSync(path.join(root, 'src/nba_gm_data/app_actions.py'), 'utf8');
   const page = actions.slice(actions.indexOf('def player_outlook_payload('), actions.indexOf('def team_outlook_payload('));
   const lists = actions.slice(actions.indexOf('def team_outlook_payload('), actions.indexOf('def owner_job_payload('));
-  for (const body of [page, lists]) assert.match(body, /ability_projection\(active, player, start, start \+ OUTLOOK_SEASONS_AHEAD\)/);
+  // Both read the outlook kept for the quarter (UI notes Dec 11, third batch), made over the same seasons.
+  for (const body of [page, lists]) assert.match(body, /kept_outlooks\(active, save, save_path, (\[player\]|chosen), start\)/);
+  const kept = actions.slice(actions.indexOf('def kept_outlooks('), actions.indexOf('def development_projection_view('));
+  assert.match(kept, /ability_projection\(active, player, start, start \+ OUTLOOK_SEASONS_AHEAD\)/);
   assert.match(fs.readFileSync(path.join(root, 'src/nba_gm_data/extension_analysis.py'), 'utf8'), /^OUTLOOK_SEASONS_AHEAD = 5$/m);
 });
 

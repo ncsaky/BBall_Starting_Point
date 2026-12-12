@@ -645,8 +645,9 @@ function tradeOutlookSummary(path) {
 }
 // The fields' hover text, the same wherever they show.
 function outlookFieldTitle(field, summary) {
-  if (field === "now") return "This season";
-  if (field === "peak") return `${summary?.past ? "Peak: this season" : `Peak: age ${summary?.peakAge ?? ""}`}, his expected best season over the next five`;
+  // The outlook is made once a quarter for a regular role; only Now is live (app_actions.kept_outlooks, UI notes Dec 11).
+  if (field === "now") return "His overall today";
+  if (field === "peak") return `${summary?.past ? "Peak: this season" : `Peak: age ${summary?.peakAge ?? ""}`}, his expected best season over the next five in a regular role (24 minutes a game or more). Updated each quarter`;
   if (field === "low") return "Floor: his best season over the next five if things go badly (fewer minutes, weaker coaching, a poor year)";
   return "Ceiling: his best season over the next five if things go well";
 }

@@ -13,7 +13,7 @@ from pathlib import Path
 
 from nba_gm_data import ratings_model as rm
 from nba_gm_data.development_outlook import expected_display_path, expected_overall_change, future_ratings
-from nba_gm_data.extension_analysis import ability_projection
+from nba_gm_data.extension_analysis import OUTLOOK_ROLE_MINUTES, ability_projection, outlook_minutes
 from nba_gm_data.health import advance_development
 from nba_gm_data.save import apply_development_events, display_ratings_for_traits, player_display_attribute_summary
 
@@ -96,6 +96,24 @@ class DevelopmentProjectionTests(unittest.TestCase):
         out = {**player, "minutes_projection": 0.0, "_trade_value_minutes_projection": player["minutes_projection"]}
         self.assertEqual(ability_projection(self.active, out, 2026, 2028),
                          ability_projection(self.active, player, 2026, 2028))
+
+    def test_every_outlook_assumes_a_regular_role(self):
+        # UI notes Dec 11: a 19-year-old No. 9 pick on 6 minutes a game showed a peak four points under his draft card's,
+        # and the outlook moved with his minutes slider. Below a regular role it no longer reads his minutes; above it,
+        # his bigger role still counts.
+        player = self.sample[0]
+        at = lambda minutes: ability_projection(self.active, {**player, "minutes_projection": minutes}, 2026, 2028)
+        self.assertEqual(at(3.0), at(OUTLOOK_ROLE_MINUTES))
+        self.assertEqual(at(12.0), at(OUTLOOK_ROLE_MINUTES))
+        self.assertEqual(outlook_minutes({"minutes_projection": 3.0, "_market_role_minutes": 31.0}), 31.0)
+
+    def test_the_range_sits_around_the_middle_line(self):
+        # UI notes Dec 11: the scenarios' draws sat under the forecast for some young players, so the range's high side
+        # was the middle line itself and Ceiling equalled Peak. The range is now their spread around the middle line.
+        for player in self.sample:
+            ahead = self.graph[player["id"]][1:]
+            self.assertTrue(any(point["high"] > point["overall"] for point in ahead), (player["name"], ahead))
+            self.assertTrue(any(point["low"] < point["overall"] for point in ahead), (player["name"], ahead))
 
     def test_no_growth_values_like_the_card(self):
         player = self.sample[0]
