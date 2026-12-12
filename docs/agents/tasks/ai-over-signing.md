@@ -1,11 +1,63 @@
 # AI-OVER-SIGNING: computer teams sign past their 15 places in summer, then cut guaranteed money at camp
 
-Progress: 5/7 - commit, then the one cloud run (three seasons) from this branch
+Progress: 7/7 - done; at review
 
 Owner: Claude (side session, worktree `suspicious-goodall-769f0c`, branch `claude/suspicious-goodall-769f0c` from
 `main` at `a0623c1e`). Not pushed, not merged; the coordinator session merges.
 
-## Report (draft; numbers to come)
+## Report
+
+**TL;DR.** Computer teams now plan their 15 places over the summer. In a three-season run, paid camp cuts fell from
+17 and 23 a camp ($60.7M and $72.1M owed) to 5 and 4 (about $15M and $11M); real camps cut 0-3. Payrolls, trades and
+champions are unchanged. One trade-off to watch: in 2028 four veterans projected for 15+ minutes started the season
+unsigned (none before).
+
+**What you'll notice in the game:** computer teams stop signing a 15th or 16th guaranteed player in July only to
+waive someone at camp. A team that has no room leaves the place alone, signs a player it can cut for nothing (a camp
+deal), or puts a second-round pick on a two-way deal. Real upgrades still happen. Free agents spread to teams with
+room (in the run, Norman Powell went to Chicago instead of Memphis and Malik Monk to Sacramento instead of Chicago).
+Your team is never limited.
+
+### Three-season run, before vs after (seed 20261126, Brooklyn hands-off; before = `output/evening-base/before`
+from `a0623c1e`, after = `output/ai-over-signing/after` from `a363b656`)
+| | before | after |
+|---|---|---|
+| Paid camp cuts (owed $0.5M+), 2027 camp | 17, $60.7M (largest $11.6M) | 5, $15.5M (largest $4.1M) |
+| Paid camp cuts, 2028 camp | 23, $72.1M (largest $4.4M) | 4, $11.4M (largest $3.6M)* |
+| Summer free-agent signings, 2027 / 2028 / 2029 | 48 / 48 / 47 ($325M / $384M / $385M first-year pay) | 35 / 46 / 57 ($256M / $346M / $429M) |
+| September top-up signings | 0 / 10 / 7 | 0 / 2 / 2 |
+| Median AI payroll on October 1 (% of the cap), 2027 / 2028 / 2029 | 125.2 / 124.8 / 125.8 | 125.6 / 125.3 / 123.8 |
+| Teams over the tax on October 1 | 20 / 16 / 18 | 18 / 17 / 18 |
+| Dead money per team at season's end (% of the cap), 2028 / 2029 | 4.31 / 5.01 | 4.03 / 3.75 |
+| AI trades in the season, 2027-28 / 2028-29 | 40 / 46 | 42 / 46 |
+| In-season cuts owing money, 2027-28 / 2028-29 | 13 ($31.7M) / 10 ($28.2M) | 14 ($24.4M) / 14 ($30.0M) |
+| Champions | OKC, BOS, ATL | OKC, BOS, ATL |
+| Offseason simulation time (seconds), three summers | 418 / 477 / 544 | 384 / 463 / 532 |
+
+\* The run itself had 5 ($50.2M): the Clippers kept a camp invite (Jaxson Hayes) who had earned a place and waived
+Bradley Beal with $38.8M still owed. That was an older gap in the cutdown, now closed (last bullet of "What
+changed"); the figure shown is the run's own October 1 save put through the cutdown with that rule. Without the rule
+that check reproduces the run's five cuts exactly.
+
+By kind, the 2028 camp's paid cuts before were 7 September top-up signings, 6 second-round rookies, 6 free-agent
+deals and 4 others; after, 2 other contracts, 1 free-agent deal and 1 second-round rookie. The 2027 cuts left:
+two camp deals carrying money (Taylor Hendricks; Tolu Smith, the known injured-camp-deal case), Rasheer Fleming,
+Maxime Raynaud and Kevin Love.
+
+### Trade-offs and what is left
+- **Unsigned veterans.** On October 1, 2028 the after run had four players projected for 15+ minutes unsigned (Fred
+  VanVleet, Kentavious Caldwell-Pope, Bruce Brown, Jay Huff, ages 30-35); before, none. In the before run VanVleet signed with
+  Phoenix in July and Phoenix then cut two paid players at camp; Caldwell-Pope signed with the Lakers. In 2027 the counts were about the same
+  (13 before, 15 after), and in the one-summer replays the count went down (4 to 2, 1 to 0). Worth watching in a
+  longer run; their asks may need to fall faster when no team has a place.
+- **Summer trades** still add 2-5 players a summer past 15; the trade check prices the waiver at 0.42 points per $1M,
+  against 2.5 here. A follow-up could use the same price there.
+- **The make-room trade route never fires:** it needs a buyer to give back second-round picks worth 70% of a bench
+  player, and none do. Blocked targets are now remembered for it, but it still finds no buyers.
+- **The cut order change reaches beyond camp:** the money owed now counts when any AI team cuts a bench player
+  (in-season cuts too) and in the trade check's roster forecast. In-season paid cuts moved little (table).
+- **Not run:** the full test suite (the coordinator runs it on GitHub before merging), the betting-odds and
+  real-stat scorecards (no game-simulation code changed; the champions are identical). Focused tests pass: 152.
 
 ### Why computer teams went past 15 guaranteed contracts
 Traced on the free-agent-contract-years run (three seasons, same code as `main` today):
@@ -42,6 +94,9 @@ second-round picks worth 70% of a bench player, and none do.
   is worth less than that two-way player minus the money a cut would waste. Real teams kept all 48 second-rounders
   they signed to standard deals in 2023-2026 and put the other 49 on two-ways. In the replays every released
   two-way player signed a two-way with another team the next day.
+- **A camp invite who earned a place keeps it only if he is worth more than the player he pushes out plus the money
+  that cut wastes** (`camp.camp_deals_before_paid_cuts`); otherwise the camp invite goes, for nothing. Added after the
+  cloud run, which had the Clippers waive Bradley Beal ($38.8M) to keep Jaxson Hayes.
 
 ### One-summer replays (same starting save and draft lottery for both; computer teams only)
 | | 2027 before | 2027 after | 2028 before | 2028 after |
@@ -94,3 +149,7 @@ untouched; keep it a judgement, not a hard block.
 - Next: commit; one cloud run `output/ai-over-signing/after` (three seasons, seed 20261126, Brooklyn hands-off, same
   command as the coordinator's `output/evening-base/before`); compare with `fringe-camp-kinds.py`,
   `fringe-side-metrics.py` (shared notes, session d5e0d712) and `an/attrib.py`.
+- Cloud run done (canada, about an hour; CA$72.57 of the month's CA$75 after it). Measured with the same scripts on
+  both runs; outputs in the shared notes folder (`ai-over-signing-measurements.txt`). The camp-invite rule
+  (`camp_deals_before_paid_cuts`) was added after the run and checked by putting the run's October 1 saves through
+  the cutdown (`cutdown_check.py` in the session scratchpad). Done; at review.

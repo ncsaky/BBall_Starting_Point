@@ -177,3 +177,55 @@ class SecondRoundPickGoesToTwoWay(unittest.TestCase):
             counts = camp.ai_cutdown({}, save, self.DAY, active)
         self.assertEqual(waived, ["p15"])
         self.assertEqual((counts["pick_to_two_way"], counts["waived_other"]), (1, 1))
+
+
+class CampDealGivesWayToAPaidPlayer(unittest.TestCase):
+    """AI-OVER-SIGNING: a camp deal who earned a place keeps it only if he is worth more than the player he pushes out
+    plus the money that cut would waste (2.5 points per $1M). The game had kept Jaxson Hayes, a Clippers camp invite,
+    and waived Bradley Beal with $38.8M still owed."""
+
+    def test_the_camp_deal_goes_instead_of_a_costly_cut(self):
+        scores = {"hayes": 60.2, "beal": 45.7, "free": 50.0}
+        owed = {"beal": 38.77, "free": 0.0, "hayes": 0.0}
+        self.assertEqual(camp.camp_deals_before_paid_cuts(["beal"], ["hayes"], scores, owed.get), ["hayes"])
+
+    def test_a_cheap_cut_a_camp_deal_is_clearly_better_than_stands(self):
+        # 70 against 50 + 1.5 x 2.5 = 53.75: the camp invite is worth the $1.5M.
+        scores = {"camp": 70.0, "vet": 50.0}
+        self.assertEqual(camp.camp_deals_before_paid_cuts(["vet"], ["camp"], scores, {"vet": 1.5}.get), ["vet"])
+
+    def test_free_cuts_and_teams_without_a_kept_camp_deal_are_unchanged(self):
+        scores = {"camp": 55.0, "a": 50.0, "b": 49.0}
+        self.assertEqual(camp.camp_deals_before_paid_cuts(["a"], ["camp"], scores, {"a": 0.2}.get), ["a"])
+        self.assertEqual(camp.camp_deals_before_paid_cuts(["a", "b"], [], scores, {"a": 9.0, "b": 9.0}.get), ["a", "b"])
+
+    def test_each_camp_deal_replaces_one_cut_weakest_first(self):
+        scores = {"c1": 58.0, "c2": 61.0, "x": 50.0, "y": 52.0}
+        owed = {"x": 20.0, "y": 20.0}
+        self.assertEqual(camp.camp_deals_before_paid_cuts(["x", "y"], ["c2", "c1"], scores, owed.get), ["c1", "c2"])
+        self.assertEqual(camp.camp_deals_before_paid_cuts(["x", "y"], ["c1"], scores, owed.get), ["c1", "y"])
+
+    def test_the_cutdown_waives_the_camp_deal_and_keeps_the_paid_veteran(self):
+        team = [{"id": f"p{i}", "team_id": "t"} for i in range(15)]
+        camp_players = [{"id": "camp_good", "team_id": "t"}]
+        active = {"teams": [{"id": "t", "abbrev": "T"}], "players": team + camp_players}
+        save = {"meta": {"user_team_id": "human", "season": "2028-29"}, "state": {"current_date": "2028-10-17"},
+                "free_agent_player_ids": []}
+        scores = {f"p{i}": 80 - i for i in range(15)}
+        scores["camp_good"] = 70
+        owed = {f"p{i}": 30.0 for i in range(15)}      # every bench player owed more than the cut ceiling
+        waived = []
+        with patch.object(camp, "camp_deal_ids", return_value=["camp_good"]), \
+                patch.object(tw, "open_places", return_value=0), \
+                patch.object(tw, "standard_roster_ids", return_value=[p["id"] for p in active["players"]]), \
+                patch.object(sv, "human_controlled_team_ids", return_value=set()), \
+                patch.object(sv, "roster_retention_context", return_value={"players": active["players"]}), \
+                patch.object(sv, "ai_roster_retention_score", side_effect=lambda ctx, s, p: scores[p["id"]]), \
+                patch.object(cp, "roster_cut_ceiling_millions", return_value=5.0), \
+                patch.object(cp, "waiver_projection",
+                             side_effect=lambda c, s, p, tid: {"remaining_cost_millions": owed.get(p["id"], 0.0)}), \
+                patch.object(camp, "_value", side_effect=lambda a, pid: 60.0), \
+                patch.object(camp, "rotation_line", return_value=58.0), \
+                patch.object(camp, "waive", side_effect=lambda a, s, pid, tid, day, reason="": waived.append(pid) or {"id": pid}):
+            camp.ai_cutdown({}, save, "2028-10-17", active)
+        self.assertEqual(waived, ["camp_good"])
