@@ -600,4 +600,18 @@ def trophy_case(save: dict[str, Any], player: dict[str, Any]) -> list[dict[str, 
         found.add(("TITLE", str(season)))
     rank = {code: index for index, code in enumerate(TROPHY_ORDER)}
     rows = [{"code": code, "label": TROPHY_LABELS[code], "season": season} for code, season in found if code in rank]
-    return sorted(rows, key=lambda row: (rank[row["code"]], _start(row["season"]) or 0))
+    return sorted(rows, key=lambda row: (rank[row["code"]], _start(row["season"]) or 0)) + _period_trophies(save, player)
+
+
+def _period_trophies(save: dict[str, Any], player: dict[str, Any]) -> list[dict[str, Any]]:
+    """In-season honors (honors.py), one counted entry per kind: {"code", "label", "count", "when"}."""
+    from . import honors
+
+    mine = [row for row in honors.awards(save) if row.get("player_id") == player.get("id")]
+    out = []
+    for kind in ("POTM", "POTW", "ROTM"):
+        rows = sorted((row for row in mine if row.get("kind") == kind), key=lambda row: row["start"])
+        if rows:
+            out.append({"code": kind, "label": honors.LABELS[kind], "count": len(rows),
+                        "when": [honors.span_name(row) for row in rows]})
+    return out

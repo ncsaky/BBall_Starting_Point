@@ -30,15 +30,26 @@
   const TONE = {
     TITLE: "gold", MVP: "gold", FMVP: "gold", ALL_NBA_1: "gold", ALL_NBA_2: "silver", ALL_NBA_3: "bronze",
     DPOY: "blue", ALL_DEF_1: "blue", ALL_DEF_2: "blue-2", ROY: "green", SMOY: "green", MIP: "green",
+    POTM: "gold", POTW: "silver", ROTM: "green",
   };
   const RIBBON = `<svg viewBox="0 0 12 16" aria-hidden="true"><path class="pb-tail" d="M3.2 8.5 L1.6 15.4 L4.4 13.8 L6 15.8 L6 9.6 Z M8.8 8.5 L10.4 15.4 L7.6 13.8 L6 15.8 L6 9.6 Z"/><circle class="pb-rosette" cx="6" cy="5.6" r="5"/><circle class="pb-core" cx="6" cy="5.6" r="2.4"/></svg>`;
   const CUP = `<svg viewBox="0 0 12 16" aria-hidden="true"><path class="pb-rosette" d="M2.2 1.2 H9.8 V5.4 C9.8 8 8.2 9.6 6.9 9.9 V12 H8.8 V14.6 H3.2 V12 H5.1 V9.9 C3.8 9.6 2.2 8 2.2 5.4 Z"/><path class="pb-handle" d="M2.2 2.4 H0.8 V4.6 C0.8 5.8 1.6 6.6 2.6 6.9 M9.8 2.4 H11.2 V4.6 C11.2 5.8 10.4 6.6 9.4 6.9"/></svg>`;
+  // In-season honors are many, so each kind is one medal with its count (hall_of_fame._period_trophies).
+  const MEDAL = `<svg viewBox="0 0 12 16" aria-hidden="true"><path class="pb-tail" d="M2.6 0.6 H5.2 L6.8 6 H4.4 Z M9.4 0.6 H6.8 L5.2 6 H7.6 Z"/><circle class="pb-rosette" cx="6" cy="10.4" r="5"/><path class="pb-core" d="M6 7.4 L6.9 9.3 L9 9.6 L7.5 11 L7.9 13.1 L6 12.1 L4.1 13.1 L4.5 11 L3 9.6 L5.1 9.3 Z"/></svg>`;
+  function honorMedal(row) {
+    const all = row.when || [];
+    const when = all.length > 6 ? `latest ${all.slice(-6).join(", ")}` : all.join(", ");
+    const name = row.count > 1 ? `${row.label} ×${row.count}` : row.label;
+    const text = `${name} · ${when}`;
+    return `<span class="pb-trophy pb-honor is-${TONE[row.code]}" role="listitem" tabindex="0" title="${esc(text)}" aria-label="${esc(text)}">${MEDAL}<b aria-hidden="true">×${Number(row.count)}</b></span>`;
+  }
   function trophies(detail) {
     const rows = Array.isArray(detail?.trophies) ? detail.trophies : [];
     if (!rows.length) return "";
-    const counts = rows.reduce((all, row) => ({...all, [row.code]: (all[row.code] || 0) + 1}), {});
+    const counts = rows.reduce((all, row) => ({...all, [row.code]: (all[row.code] || 0) + (row.count || 1)}), {});
     const summary = Object.entries(counts).map(([code, count]) => `${count} × ${rows.find((row) => row.code === code).label}`).join(", ");
     return `<span class="pb-trophies" role="list" aria-label="${esc(`Trophy case: ${summary}`)}">${rows.map((row) => {
+      if (row.count) return honorMedal(row);
       const text = `${row.label} · ${shortSeason(row.season)}`;
       return `<span class="pb-trophy is-${TONE[row.code] || "silver"}${row.code === "TITLE" ? " is-title" : ""}" role="listitem" tabindex="0" title="${esc(text)}" aria-label="${esc(text)}">${row.code === "TITLE" ? CUP : RIBBON}</span>`;
     }).join("")}</span>`;

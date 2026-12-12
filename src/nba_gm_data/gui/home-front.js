@@ -251,6 +251,14 @@
       threads.set(`award:${award}`, {key: `award:${award}`, kind: "award", id: lead.player_id, name: `${award} race`, face: lead.headshot_url || "", team: abbrevOf(lead.team_abbrev),
         steps: [{type: "lead", date: "", text: `${lead.player_name} took the lead from ${passed.player_name} this week`}]});
     }
+    // In-season honors (honors.py): each Player of the Week and Month, on the day it is announced.
+    const HONORS = {POTW: "Player of the Week", POTM: "Player of the Month", ROTM: "Rookie of the Month"};
+    for (const event of events) {
+      const details = event.details || {};
+      if (event.kind !== "honor" || !HONORS[details.kind]) continue;
+      const entry = thread(`honor:${event.id}`, {kind: "player", id: details.player_id, team: team(details.team_id), honor: HONORS[details.kind]});
+      entry.steps.push({type: "honor", date: event.date, text: `${details.conference}: ${Number(details.points).toFixed(1)} points, ${details.wins}-${details.losses}`});
+    }
     // 4. Your own room: players who have spoken up (PLAYERS-AS-PEOPLE mood ladder; the same word as the roster mark).
     const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const byDate = (iso) => (iso && iso.length >= 10 ? `${SHORT_MONTHS[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}` : "");
@@ -380,12 +388,12 @@
       if (change.hired_name) entry.steps.push({type: "hired", date: change.date, text: `Hired ${change.hired_name}`});
     }
     // Who it is, where it stands, and how much it matters.
-    const weight = {rival: 88, demand: 100, final: 92, offer: 86, bidding: 85, bid: 84, target: 82, collapsed: 80, hint: 78, unhappy: 70, restless: 64, talks: 66, snapped: 62, fired: 60, returned: 56, lead: 55, streak: 54, hot: 52, market: 50, injured: 48, due: 48, hired: 40, traded: 40, signed: 30, stalled: 15};
+    const weight = {rival: 88, demand: 100, final: 92, offer: 86, bidding: 85, bid: 84, target: 82, collapsed: 80, hint: 78, unhappy: 70, restless: 64, talks: 66, snapped: 62, fired: 60, returned: 56, lead: 55, honor: 57, streak: 54, hot: 52, market: 50, injured: 48, due: 48, hired: 40, traded: 40, signed: 30, stalled: 15};
     const closing = new Set(["traded", "signed", "hired", "collapsed", "snapped", "returned"]);
     const status = {demand: "Wants out", bidding: "Bidding war", bid: "Bidding war", market: "On the market", stalled: "Talks stalled", unhappy: "Unhappy", restless: "Restless", fired: "Job open", lead: "New leader", traded: "Traded", signed: "Signed", hired: "Filled",
       talks: "In talks", hint: "In talks", target: "In talks", offer: "Offer made", final: "Final offer", collapsed: "Fell apart", streak: "Streak", snapped: "Streak over", injured: "Out", due: "Out", returned: "Back", hot: "Hot seat", rival: ""};
     const family = {demand: "trade", bidding: "trade", bid: "trade", market: "trade", stalled: "trade", traded: "trade", signed: "trade", talks: "trade", hint: "trade", target: "trade", offer: "trade", final: "trade", collapsed: "trade",
-      streak: "streak", snapped: "streak", injured: "injury", due: "injury", returned: "injury", hot: "staff", fired: "staff", hired: "staff", lead: "award", unhappy: "room", restless: "room", rival: "rival"};
+      honor: "award", streak: "streak", snapped: "streak", injured: "injury", due: "injury", returned: "injury", hot: "staff", fired: "staff", hired: "staff", lead: "award", unhappy: "room", restless: "room", rival: "rival"};
     const out = [];
     for (const entry of threads.values()) {
       entry.steps.sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || (closing.has(a.type) ? 1 : 0) - (closing.has(b.type) ? 1 : 0));
@@ -397,7 +405,7 @@
       entry.face ||= person.headshot_url || "";
       if (!entry.name) continue;
       entry.closed = closing.has(last.type);
-      entry.status = entry.rivalStatus || (last.type === "streak" ? `${entry.streak} straight ${entry.won ? "wins" : "losses"}` : status[last.type] || "");
+      entry.status = entry.rivalStatus || (last.type === "streak" ? `${entry.streak} straight ${entry.won ? "wins" : "losses"}` : last.type === "honor" ? entry.honor : status[last.type] || "");
       entry.mine = Boolean(mine) && (entry.team === mine || Boolean(entry.yours));
       // The last thing that has happened in it; something still going on (a streak, a hot seat, a mood) is today's.
       const ongoing = !entry.closed && ["streak", "hot", "unhappy", "restless", "lead", "rival"].includes(last.type);

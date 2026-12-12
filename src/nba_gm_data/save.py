@@ -68,6 +68,7 @@ from .coach_cards import league_grade_spreads
 from .staff_lifecycle import roll_staff_lifecycle, staff_win_expectations
 from .utils import clamp, copy_plain, maybe_float, normalize_name, stable_id
 from .baselines import baseline_for_save
+from . import honors
 
 
 SAVE_VERSION = "league_save_v1"
@@ -2435,6 +2436,7 @@ def advance_save(
             from .contract_talks import daily_update as contract_talks_day
             contract_talks_day(canonical, save, through_date)   # CONTRACT-TALKS: playoff days too
             day_result = {"ai_applied_count": 0, "inseason_free_agent_signings": 0}
+            honors.update_safely(canonical, save, save_path)   # the season's last week and month
         else:
             day_result = runtime_state.advance_day(root, canonical, save_path, save, current, through_date, effective_seed)
         applied_count += day_result["ai_applied_count"]
@@ -2983,6 +2985,8 @@ def advance_save_day(
         if reassess_ai_roles(role_active, save, target, calendar=False):
             apply_save_rotation_projection(role_active, save)
     dedupe_save_event_lists(save)
+    # Players of the Week and Month (news only; reads stored box scores, draws nothing).
+    honors.update_safely(canonical, save, save_path)
     simulated_after = len(save.get("schedule_state", {}).get("simulated_game_ids", []))
     return {
         "status": "advanced",
@@ -4173,7 +4177,10 @@ def league_events_view(
     recent_days: int | None = None,
     *,
     prepared_save: dict[str, Any] | None = None,
+    also: tuple[str, int] | None = None,
 ) -> dict[str, Any]:
+    """``also``: (kind, how many) to list beside ``kind``'s own rows without taking their places (in-season honors
+    beside the transactions)."""
     canonical = canonical if isinstance(canonical, dict) else to_plain(canonical)
     save = prepared_save if prepared_save is not None else ensure_league_save_defaults(load_save(save_path), canonical)
     archived_events = load_history_records(save_path, save, "league_events")
@@ -4188,6 +4195,10 @@ def league_events_view(
         }
     )
     events = [enriched_league_event(canonical, save, event) for event in event_rows.values()]
+    extra: list[dict[str, Any]] = []
+    if also:
+        extra = sorted((event for event in events if event.get("kind") == also[0]),
+                       key=lambda item: (item.get("date") or "", item.get("headline") or ""), reverse=True)[:also[1]]
     if kind:
         events = [event for event in events if league_event_kind_matches(event, kind)]
     if major_only:
@@ -4196,7 +4207,10 @@ def league_events_view(
         events = [event for event in events if event_is_recent(event, save.get("state", {}).get("current_date"), recent_days)]
     events = sorted(events, key=lambda item: (item.get("date") or "", item.get("importance") or 0.0, item.get("headline") or ""), reverse=True)
     events = dedupe_trade_events_for_view(events)
-    return {"as_of_date": save.get("state", {}).get("current_date"), "events": events[:limit], "event_count": len(events)}
+    shown = events[:limit]
+    if extra:
+        shown = sorted([*shown, *extra], key=lambda item: (item.get("date") or "", item.get("importance") or 0.0, item.get("headline") or ""), reverse=True)
+    return {"as_of_date": save.get("state", {}).get("current_date"), "events": shown, "event_count": len(events) + len(extra)}
 
 
 def league_event_kind_matches(event: dict[str, Any], kind: str) -> bool:
