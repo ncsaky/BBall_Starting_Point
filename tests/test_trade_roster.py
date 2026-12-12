@@ -69,17 +69,38 @@ class TradeRosterTests(unittest.TestCase):
         self.assertEqual(result['waiver_money_charge'], 0)
         self.assertAlmostEqual(result['adjustment'], -30)
 
+    def in_season(self, data):
+        data['_trade_planning_save'] = {'meta': {'season': '2026-27'},
+                                        'state': {'current_date': '2027-02-01', 'phase': 'regular_season'}}
+        return data
+
     def test_own_waived_player_costs_his_price_and_his_money_still_owed(self):
-        # His price already takes 0.42 points a $1M off his value; waived, he is still paid, so the money counts too.
+        # His price already takes 0.42 points a $1M off his value; waived in season, he is still paid, so the money
+        # counts too, at the same rate.
         self.assertEqual(tr.WAIVED_PAY_POINTS_PER_MILLION,
                          tx.default_transaction_model_config()['valuation_weights']['contract_surplus'])
         cut = {'id': '9', 'name': 'Nine', 'team_id': 'a'}
         debt = {'player_id': '9', 'player_name': 'Nine', 'remaining_cost_millions': 4.0, 'unquantified': False}
         with patch.object(tx, 'package_value_for_team', side_effect=[2.5]), \
              patch('nba_gm_data.contract_protection.waiver_projection', return_value=debt):
-            result = self.forecast(self.fixture(), delta=0, cuts=[cut])
+            result = self.forecast(self.in_season(self.fixture()), delta=0, cuts=[cut])
         self.assertAlmostEqual(result['waiver_money_charge'], 1.68)
         self.assertAlmostEqual(result['adjustment'], -2.5 - 1.68)
+
+    def test_a_summer_trades_camp_cut_costs_what_a_signings_planned_cut_does(self):
+        # AI-OVER-SIGNING follow-up: the cut is made at camp; its money is priced like a summer signing's.
+        from nba_gm_data.contract_protection import DEAD_MONEY_POINTS_PER_MILLION
+        self.assertEqual(tr.SUMMER_WAIVED_PAY_POINTS_PER_MILLION, DEAD_MONEY_POINTS_PER_MILLION)
+        cut = {'id': '9', 'name': 'Nine', 'team_id': 'a'}
+        debt = {'player_id': '9', 'player_name': 'Nine', 'remaining_cost_millions': 4.0, 'unquantified': False}
+        data = self.fixture()
+        data['_trade_planning_save'] = {'meta': {'season': '2026-27'},
+                                        'state': {'current_date': '2026-08-01', 'phase': 'free_agency'}}
+        with patch.object(tx, 'package_value_for_team', side_effect=[2.5]), \
+             patch('nba_gm_data.contract_protection.waiver_projection', return_value=debt):
+            result = self.forecast(data, delta=0, cuts=[cut])
+        self.assertAlmostEqual(result['waiver_money_charge'], 10.0)
+        self.assertAlmostEqual(result['adjustment'], -2.5 - 10.0)
 
     def test_existing_required_cuts_are_not_charged_again(self):
         cut = {'id': '9', 'name': 'Nine'}
@@ -116,7 +137,7 @@ class TradeRosterTests(unittest.TestCase):
         debt = {'player_id': '9', 'player_name': 'Nine', 'remaining_cost_millions': 2.0, 'unquantified': False}
         with patch.object(tx, 'package_value_for_team', side_effect=[3.0]), \
              patch('nba_gm_data.contract_protection.waiver_projection', return_value=debt):
-            result = self.forecast(self.fixture(), delta=0, cuts=[cut])
+            result = self.forecast(self.in_season(self.fixture()), delta=0, cuts=[cut])
         self.assertEqual(tr.outlook_note(result), ' Final roster: strength +0.00; incremental waiver cost $2.00M '
                          '(waives Nine: value lost 3.0, money still owed 0.8). ')
         self.assertNotIn('waives', tr.outlook_note({**result, 'cuts': []}))
