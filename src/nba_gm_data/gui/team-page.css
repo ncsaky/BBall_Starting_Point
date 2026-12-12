@@ -3,7 +3,7 @@
 #app .team-page { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 12px; background: rgba(6, 12, 20, .55); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card.pages-stage {
   display: grid; width: min(1640px, 100%); height: min(900px, 100%); max-width: 100%; overflow: hidden; box-sizing: border-box; padding: var(--gm-space-4);
-  grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--gm-space-3);
+  grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1.35fr) minmax(0, 1fr) auto; gap: var(--gm-space-3);
   background: var(--gm-glass-popup); border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-card, 16px); box-shadow: rgba(0, 0, 0, .4) 0 14px 34px; color: var(--gm-ink);
 }
 html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card > * { min-width: 0; min-height: 0; }
@@ -27,6 +27,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card > * 
 .tp-rep .ex-meter-fill { display: block; height: 100%; background: var(--gm-accent); }
 .tp-note { flex: 1 1 100%; margin: 0; color: var(--gm-ink-2); font-size: 12px; }
 .tp-depth { grid-column: 1; grid-row: 3 / 5; display: flex; flex-direction: column; overflow: hidden; background: transparent !important; border: 0 !important; box-shadow: none !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-card.pages-stage > .tp-depth { grid-column: 1 !important; grid-row: 3 / 5 !important; overflow: hidden !important; min-height: 0 !important; height: auto !important; }
 /* The chart here is about half as wide as Home's (UI notes Dec 11). A bench row puts its line under the name, which got
    32px beside a 206px line and showed no name at all. With more than one line ticked a starter keeps its column shape
    (photo over name) and each line's label sits above it: Home's side-by-side tile ran the ratings into the next tile. */
@@ -61,7 +62,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.
 html[data-layout="pages"] body.unified-terminal-ui #app .team-page .pages-stage.is-full .tp-depth .depth[data-scrolling] { outline: none; }
 .tp-standings { grid-column: 2; grid-row: 3; overflow: hidden; background: transparent !important; border: 0 !important; box-shadow: none !important; }
 .tp-standings .front { height: 100%; }
-.tp-staff-block { grid-column: 2; grid-row: 4; overflow: hidden; }
+.tp-staff-block { grid-column: 2; grid-row: 4 / 6; overflow: hidden; }
 .tp-staff-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 html body #app .team-page .tp-staff-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) 30px auto; align-items: center; gap: var(--gm-space-2); width: 100%; height: 34px; padding: 0 var(--gm-space-2); background: transparent; border: 0; border-radius: 6px; color: var(--gm-ink); font: inherit; text-align: left; cursor: pointer; }
 html body #app .team-page .tp-staff-row:hover { background: color-mix(in srgb, var(--gm-ink) 10%, transparent); }
@@ -72,9 +73,20 @@ html body #app .team-page .tp-staff-row:hover { background: color-mix(in srgb, v
 /* The grade in its rating colour, as on Home's staff panel (UI notes Dec 11). */
 .tp-staff-row em { font-style: normal; font-weight: var(--gm-weight-bold); text-align: center; color: color-mix(in srgb, var(--bar-color, var(--gm-ink)) 90%, #fff); }
 .tp-staff-deal { color: var(--gm-ink-2); font-size: 12px; }
-.tp-right { grid-column: 3; grid-row: 3 / 5; display: flex; flex-direction: column; gap: var(--gm-space-3); overflow: hidden; }
+.tp-right { grid-column: 3; grid-row: 3 / 6; display: flex; flex-direction: column; gap: var(--gm-space-3); overflow: hidden; }
 html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-tiers.front-block { flex: 0 0 auto; }
 html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-market.front-block { flex: 1 1 0; overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-rivals.front-block { grid-column: 1; grid-row: 5; overflow: hidden; }
+/* Rivals: the house table (one dark line under small bold headings, striped rows, whole-row hover). */
+html body #app .team-page .tp-rivals table { width: 100%; border-collapse: collapse; font-size: 12px; }
+html body #app .team-page .tp-rivals th { padding: 2px 6px; text-align: left; font-size: 11px; font-weight: var(--gm-weight-bold); color: var(--gm-ink); border-bottom: 1.5px solid var(--gm-line-strong); white-space: nowrap; }
+html body #app .team-page .tp-rivals td { padding: 2px 6px; text-align: left; vertical-align: middle; line-height: 1.3; border: 0; }
+html body #app .team-page .tp-rivals tbody tr:nth-child(even) { background: color-mix(in srgb, var(--gm-ink) 6%, transparent); }
+html body #app .team-page .tp-rivals tbody tr:hover { background: color-mix(in srgb, var(--gm-ink) 12%, transparent); }
+html body #app .team-page .tp-rivals .tp-rival-record { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tp-rival { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.tp-rival img { width: 20px; height: 20px; object-fit: contain; }
+.tp-rival-why small { color: var(--gm-ink-2); font-size: 11px; }
 .tp-tiers .player-headshot-frame { display: none; }
 .tp-tiers .tp-chip { padding-left: 7px; }
 .tp-tier-list { display: grid; gap: var(--gm-space-2); }
@@ -140,3 +152,9 @@ body.team-page-over #modalRoot { visibility: hidden; }
 .tp-pace em { font-style: normal; font-weight: var(--gm-weight-bold); }
 .tp-pace.is-up em { color: var(--gm-good) !important; }
 .tp-pace.is-down em { color: var(--gm-bad) !important; }
+
+/* The shared sort headings and centred cells are written for the light tables: here the text is light and reads left. */
+html body #app .team-page .tp-rivals table :is(th, th .sort-label) { color: var(--gm-ink) !important; -webkit-text-fill-color: var(--gm-ink) !important; font-size: 11px !important; }
+html body #app .team-page .tp-rivals table :is(th, th .sort-label, td) { text-align: left !important; }
+html body #app .team-page .tp-rivals table :is(th.tp-rival-record, th.tp-rival-record .sort-label, td.tp-rival-record) { text-align: right !important; }
+html body #app .team-page .tp-rivals table :is(th:first-child, td:first-child) { width: 76px; }

@@ -357,6 +357,15 @@
       entry.face ||= seat.headshot_url || ""; entry.gap = Math.abs(Number(seat.wins_vs_expected_per_82) || 0);
       if (!entry.steps.some((step) => step.type === "fired")) entry.steps.push({type: "hot", date: "", text: `${seat.name}: on pace for ${entry.gap.toFixed(0)} fewer wins than expected, ${seat.games} games in`});
     }
+    // Rivalries (rivalries.py): your top rival coming up, and playoff rematches being played.
+    for (const row of extra.rivalries || []) {
+      const entry = thread(`rival:${row.key}`, {kind: "team", name: row.name, team: row.team, rivalStatus: row.status, yours: row.mine});
+      // Who has had the better of it, from your side.
+      const games = row.series || row.last_series;
+      const played = games ? ` ${row.series ? "This" : "Last"} season you went ${games[0]}–${games[1]}.` : "";
+      entry.steps.push({type: "rival", date: row.date || "", text: `${row.reason}${played ? `.${played}` : ""}`});
+      if (row.standing) entry.steps.push({type: "rival", date: "", text: row.standing});
+    }
     // General managers: one under pressure, one who lost his job and the man who took it.
     for (const seat of extra.gm_hot_seats || []) {
       const entry = thread(`gm:${seat.team}`, {kind: "staff", team: seat.team, name: `${seat.team} general manager`});
@@ -371,12 +380,12 @@
       if (change.hired_name) entry.steps.push({type: "hired", date: change.date, text: `Hired ${change.hired_name}`});
     }
     // Who it is, where it stands, and how much it matters.
-    const weight = {demand: 100, final: 92, offer: 86, bidding: 85, bid: 84, target: 82, collapsed: 80, hint: 78, unhappy: 70, restless: 64, talks: 66, snapped: 62, fired: 60, returned: 56, lead: 55, streak: 54, hot: 52, market: 50, injured: 48, due: 48, hired: 40, traded: 40, signed: 30, stalled: 15};
+    const weight = {rival: 88, demand: 100, final: 92, offer: 86, bidding: 85, bid: 84, target: 82, collapsed: 80, hint: 78, unhappy: 70, restless: 64, talks: 66, snapped: 62, fired: 60, returned: 56, lead: 55, streak: 54, hot: 52, market: 50, injured: 48, due: 48, hired: 40, traded: 40, signed: 30, stalled: 15};
     const closing = new Set(["traded", "signed", "hired", "collapsed", "snapped", "returned"]);
     const status = {demand: "Wants out", bidding: "Bidding war", bid: "Bidding war", market: "On the market", stalled: "Talks stalled", unhappy: "Unhappy", restless: "Restless", fired: "Job open", lead: "New leader", traded: "Traded", signed: "Signed", hired: "Filled",
-      talks: "In talks", hint: "In talks", target: "In talks", offer: "Offer made", final: "Final offer", collapsed: "Fell apart", streak: "Streak", snapped: "Streak over", injured: "Out", due: "Out", returned: "Back", hot: "Hot seat"};
+      talks: "In talks", hint: "In talks", target: "In talks", offer: "Offer made", final: "Final offer", collapsed: "Fell apart", streak: "Streak", snapped: "Streak over", injured: "Out", due: "Out", returned: "Back", hot: "Hot seat", rival: ""};
     const family = {demand: "trade", bidding: "trade", bid: "trade", market: "trade", stalled: "trade", traded: "trade", signed: "trade", talks: "trade", hint: "trade", target: "trade", offer: "trade", final: "trade", collapsed: "trade",
-      streak: "streak", snapped: "streak", injured: "injury", due: "injury", returned: "injury", hot: "staff", fired: "staff", hired: "staff", lead: "award", unhappy: "room", restless: "room"};
+      streak: "streak", snapped: "streak", injured: "injury", due: "injury", returned: "injury", hot: "staff", fired: "staff", hired: "staff", lead: "award", unhappy: "room", restless: "room", rival: "rival"};
     const out = [];
     for (const entry of threads.values()) {
       entry.steps.sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || (closing.has(a.type) ? 1 : 0) - (closing.has(b.type) ? 1 : 0));
@@ -388,10 +397,10 @@
       entry.face ||= person.headshot_url || "";
       if (!entry.name) continue;
       entry.closed = closing.has(last.type);
-      entry.status = last.type === "streak" ? `${entry.streak} straight ${entry.won ? "wins" : "losses"}` : status[last.type] || "";
-      entry.mine = Boolean(mine) && entry.team === mine;
+      entry.status = entry.rivalStatus || (last.type === "streak" ? `${entry.streak} straight ${entry.won ? "wins" : "losses"}` : status[last.type] || "");
+      entry.mine = Boolean(mine) && (entry.team === mine || Boolean(entry.yours));
       // The last thing that has happened in it; something still going on (a streak, a hot seat, a mood) is today's.
-      const ongoing = !entry.closed && ["streak", "hot", "unhappy", "restless", "lead"].includes(last.type);
+      const ongoing = !entry.closed && ["streak", "hot", "unhappy", "restless", "lead", "rival"].includes(last.type);
       entry.latest = ongoing ? today : entry.steps.map((step) => step.date).filter((date) => date && (!today || date <= today)).sort().at(-1) || "";
       const stale = today && entry.latest ? Math.max(0, daysBetween(entry.latest, today)) : 0;
       const top = Math.max(...entry.steps.map((step) => weight[step.type] || 0));
@@ -463,7 +472,7 @@
   // ---------- League > Storylines: every storyline on the left; the one you pick on the right with its whole
   // history, step by step (user, 2026-11-26: "it is fun to follow a narrative and see its conclusion").
   const board = {filter: "all", key: ""};
-  const FAMILIES = [["all", "All"], ["mine", "Your team"], ["trade", "Trades"], ["staff", "Staff"], ["room", "Morale"], ["injury", "Injuries"], ["streak", "Streaks"], ["award", "Awards"]];
+  const FAMILIES = [["all", "All"], ["mine", "Your team"], ["trade", "Trades"], ["staff", "Staff"], ["room", "Morale"], ["injury", "Injuries"], ["streak", "Streaks"], ["rival", "Rivals"], ["award", "Awards"]];
   function storiesPage() {
     const st = app();
     if (!st?.home?.save) return "";

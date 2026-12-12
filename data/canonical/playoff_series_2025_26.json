@@ -1,0 +1,1956 @@
+{
+ "source": "ESPN public NBA game summaries (data/research/game_boxscores_2025_26.json)",
+ "note": "Finished series only: the box scores stop during the 2026 conference finals.",
+ "playoff_year": 2026,
+ "season": "2025-26",
+ "series": [
+  {
+   "round": "first_round",
+   "winner": "CLE",
+   "loser": "TOR",
+   "wins": 4,
+   "losses": 3
+  },
+  {
+   "round": "first_round",
+   "winner": "DET",
+   "loser": "ORL",
+   "wins": 4,
+   "losses": 3
+  },
+  {
+   "round": "first_round",
+   "winner": "LAL",
+   "loser": "HOU",
+   "wins": 4,
+   "losses": 2
+  },
+  {
+   "round": "first_round",
+   "winner": "MIN",
+   "loser": "DEN",
+   "wins": 4,
+   "losses": 2
+  },
+  {
+   "round": "first_round",
+   "winner": "NYK",
+   "loser": "ATL",
+   "wins": 4,
+   "losses": 2
+  },
+  {
+   "round": "first_round",
+   "winner": "OKC",
+   "loser": "PHX",
+   "wins": 4,
+   "losses": 0
+  },
+  {
+   "round": "first_round",
+   "winner": "PHI",
+   "loser": "BOS",
+   "wins": 4,
+   "losses": 3
+  },
+  {
+   "round": "first_round",
+   "winner": "SAS",
+   "loser": "POR",
+   "wins": 4,
+   "losses": 1
+  },
+  {
+   "round": "conference_semifinals",
+   "winner": "CLE",
+   "loser": "DET",
+   "wins": 4,
+   "losses": 3
+  },
+  {
+   "round": "conference_semifinals",
+   "winner": "NYK",
+   "loser": "PHI",
+   "wins": 4,
+   "losses": 0
+  },
+  {
+   "round": "conference_semifinals",
+   "winner": "OKC",
+   "loser": "LAL",
+   "wins": 4,
+   "losses": 0
+  },
+  {
+   "round": "conference_semifinals",
+   "winner": "SAS",
+   "loser": "MIN",
+   "wins": 4,
+   "losses": 2
+  }
+ ],
+ "records": {
+  "ATL": {
+   "wins": 46,
+   "losses": 36
+  },
+  "BKN": {
+   "wins": 20,
+   "losses": 62
+  },
+  "BOS": {
+   "wins": 56,
+   "losses": 26
+  },
+  "CHA": {
+   "wins": 44,
+   "losses": 38
+  },
+  "CHI": {
+   "wins": 31,
+   "losses": 52
+  },
+  "CLE": {
+   "wins": 52,
+   "losses": 30
+  },
+  "DAL": {
+   "wins": 27,
+   "losses": 56
+  },
+  "DEN": {
+   "wins": 55,
+   "losses": 28
+  },
+  "DET": {
+   "wins": 60,
+   "losses": 22
+  },
+  "GSW": {
+   "wins": 38,
+   "losses": 45
+  },
+  "HOU": {
+   "wins": 52,
+   "losses": 30
+  },
+  "IND": {
+   "wins": 19,
+   "losses": 63
+  },
+  "LAC": {
+   "wins": 42,
+   "losses": 40
+  },
+  "LAL": {
+   "wins": 53,
+   "losses": 29
+  },
+  "MEM": {
+   "wins": 25,
+   "losses": 58
+  },
+  "MIA": {
+   "wins": 44,
+   "losses": 39
+  },
+  "MIL": {
+   "wins": 32,
+   "losses": 51
+  },
+  "MIN": {
+   "wins": 49,
+   "losses": 34
+  },
+  "NOP": {
+   "wins": 26,
+   "losses": 56
+  },
+  "NYK": {
+   "wins": 54,
+   "losses": 29
+  },
+  "OKC": {
+   "wins": 64,
+   "losses": 18
+  },
+  "ORL": {
+   "wins": 45,
+   "losses": 37
+  },
+  "PHI": {
+   "wins": 45,
+   "losses": 37
+  },
+  "PHX": {
+   "wins": 45,
+   "losses": 37
+  },
+  "POR": {
+   "wins": 42,
+   "losses": 40
+  },
+  "SAC": {
+   "wins": 22,
+   "losses": 60
+  },
+  "SAS": {
+   "wins": 62,
+   "losses": 21
+  },
+  "TOR": {
+   "wins": 46,
+   "losses": 36
+  },
+  "UTA": {
+   "wins": 22,
+   "losses": 60
+  },
+  "WAS": {
+   "wins": 17,
+   "losses": 65
+  }
+ },
+ "head_to_head": {
+  "ATL:BKN": [
+   4,
+   0
+  ],
+  "ATL:BOS": [
+   2,
+   2
+  ],
+  "ATL:CHA": [
+   1,
+   3
+  ],
+  "ATL:CHI": [
+   0,
+   3
+  ],
+  "ATL:CLE": [
+   2,
+   2
+  ],
+  "ATL:DAL": [
+   2,
+   0
+  ],
+  "ATL:DEN": [
+   1,
+   1
+  ],
+  "ATL:DET": [
+   1,
+   3
+  ],
+  "ATL:GSW": [
+   2,
+   0
+  ],
+  "ATL:HOU": [
+   0,
+   2
+  ],
+  "ATL:IND": [
+   2,
+   1
+  ],
+  "ATL:LAC": [
+   1,
+   1
+  ],
+  "ATL:LAL": [
+   1,
+   1
+  ],
+  "ATL:MEM": [
+   2,
+   0
+  ],
+  "ATL:MIA": [
+   1,
+   3
+  ],
+  "ATL:MIL": [
+   2,
+   1
+  ],
+  "ATL:MIN": [
+   1,
+   1
+  ],
+  "ATL:NOP": [
+   2,
+   0
+  ],
+  "ATL:NYK": [
+   1,
+   2
+  ],
+  "ATL:OKC": [
+   0,
+   2
+  ],
+  "ATL:ORL": [
+   4,
+   0
+  ],
+  "ATL:PHI": [
+   4,
+   0
+  ],
+  "ATL:PHX": [
+   2,
+   0
+  ],
+  "ATL:POR": [
+   1,
+   1
+  ],
+  "ATL:SAC": [
+   2,
+   0
+  ],
+  "ATL:SAS": [
+   0,
+   2
+  ],
+  "ATL:TOR": [
+   0,
+   4
+  ],
+  "ATL:UTA": [
+   2,
+   0
+  ],
+  "ATL:WAS": [
+   3,
+   1
+  ],
+  "BKN:BOS": [
+   1,
+   3
+  ],
+  "BKN:CHA": [
+   1,
+   2
+  ],
+  "BKN:CHI": [
+   3,
+   1
+  ],
+  "BKN:CLE": [
+   0,
+   3
+  ],
+  "BKN:DAL": [
+   0,
+   3
+  ],
+  "BKN:DEN": [
+   1,
+   1
+  ],
+  "BKN:DET": [
+   1,
+   3
+  ],
+  "BKN:GSW": [
+   0,
+   2
+  ],
+  "BKN:HOU": [
+   0,
+   2
+  ],
+  "BKN:IND": [
+   1,
+   2
+  ],
+  "BKN:LAC": [
+   0,
+   2
+  ],
+  "BKN:LAL": [
+   0,
+   2
+  ],
+  "BKN:MEM": [
+   1,
+   1
+  ],
+  "BKN:MIA": [
+   0,
+   3
+  ],
+  "BKN:MIL": [
+   2,
+   2
+  ],
+  "BKN:MIN": [
+   1,
+   1
+  ],
+  "BKN:NOP": [
+   1,
+   1
+  ],
+  "BKN:NYK": [
+   0,
+   4
+  ],
+  "BKN:OKC": [
+   0,
+   2
+  ],
+  "BKN:ORL": [
+   0,
+   3
+  ],
+  "BKN:PHI": [
+   1,
+   3
+  ],
+  "BKN:PHX": [
+   0,
+   2
+  ],
+  "BKN:POR": [
+   0,
+   2
+  ],
+  "BKN:SAC": [
+   1,
+   1
+  ],
+  "BKN:SAS": [
+   0,
+   2
+  ],
+  "BKN:TOR": [
+   1,
+   3
+  ],
+  "BKN:UTA": [
+   1,
+   1
+  ],
+  "BKN:WAS": [
+   3,
+   1
+  ],
+  "BOS:CHA": [
+   2,
+   1
+  ],
+  "BOS:CHI": [
+   2,
+   1
+  ],
+  "BOS:CLE": [
+   3,
+   0
+  ],
+  "BOS:DAL": [
+   2,
+   0
+  ],
+  "BOS:DEN": [
+   0,
+   2
+  ],
+  "BOS:DET": [
+   1,
+   3
+  ],
+  "BOS:GSW": [
+   2,
+   0
+  ],
+  "BOS:HOU": [
+   1,
+   1
+  ],
+  "BOS:IND": [
+   3,
+   1
+  ],
+  "BOS:LAC": [
+   2,
+   0
+  ],
+  "BOS:LAL": [
+   2,
+   0
+  ],
+  "BOS:MEM": [
+   2,
+   0
+  ],
+  "BOS:MIA": [
+   4,
+   0
+  ],
+  "BOS:MIL": [
+   3,
+   1
+  ],
+  "BOS:MIN": [
+   0,
+   2
+  ],
+  "BOS:NOP": [
+   2,
+   0
+  ],
+  "BOS:NYK": [
+   1,
+   3
+  ],
+  "BOS:OKC": [
+   1,
+   1
+  ],
+  "BOS:ORL": [
+   3,
+   1
+  ],
+  "BOS:PHI": [
+   2,
+   2
+  ],
+  "BOS:PHX": [
+   2,
+   0
+  ],
+  "BOS:POR": [
+   1,
+   1
+  ],
+  "BOS:SAC": [
+   2,
+   0
+  ],
+  "BOS:SAS": [
+   0,
+   2
+  ],
+  "BOS:TOR": [
+   4,
+   0
+  ],
+  "BOS:UTA": [
+   1,
+   1
+  ],
+  "BOS:WAS": [
+   3,
+   0
+  ],
+  "CHA:CHI": [
+   3,
+   1
+  ],
+  "CHA:CLE": [
+   1,
+   3
+  ],
+  "CHA:DAL": [
+   2,
+   0
+  ],
+  "CHA:DEN": [
+   1,
+   1
+  ],
+  "CHA:DET": [
+   0,
+   3
+  ],
+  "CHA:GSW": [
+   0,
+   2
+  ],
+  "CHA:HOU": [
+   1,
+   1
+  ],
+  "CHA:IND": [
+   2,
+   2
+  ],
+  "CHA:LAC": [
+   0,
+   2
+  ],
+  "CHA:LAL": [
+   1,
+   1
+  ],
+  "CHA:MEM": [
+   2,
+   0
+  ],
+  "CHA:MIA": [
+   1,
+   3
+  ],
+  "CHA:MIL": [
+   1,
+   3
+  ],
+  "CHA:MIN": [
+   1,
+   1
+  ],
+  "CHA:NOP": [
+   1,
+   1
+  ],
+  "CHA:NYK": [
+   2,
+   2
+  ],
+  "CHA:OKC": [
+   1,
+   1
+  ],
+  "CHA:ORL": [
+   3,
+   1
+  ],
+  "CHA:PHI": [
+   1,
+   2
+  ],
+  "CHA:PHX": [
+   1,
+   1
+  ],
+  "CHA:POR": [
+   2,
+   0
+  ],
+  "CHA:SAC": [
+   2,
+   0
+  ],
+  "CHA:SAS": [
+   1,
+   1
+  ],
+  "CHA:TOR": [
+   2,
+   2
+  ],
+  "CHA:UTA": [
+   2,
+   0
+  ],
+  "CHA:WAS": [
+   4,
+   0
+  ],
+  "CHI:CLE": [
+   2,
+   2
+  ],
+  "CHI:DAL": [
+   1,
+   1
+  ],
+  "CHI:DEN": [
+   1,
+   1
+  ],
+  "CHI:DET": [
+   1,
+   3
+  ],
+  "CHI:GSW": [
+   1,
+   1
+  ],
+  "CHI:HOU": [
+   1,
+   1
+  ],
+  "CHI:IND": [
+   0,
+   4
+  ],
+  "CHI:LAC": [
+   1,
+   1
+  ],
+  "CHI:LAL": [
+   0,
+   2
+  ],
+  "CHI:MEM": [
+   1,
+   1
+  ],
+  "CHI:MIA": [
+   1,
+   4
+  ],
+  "CHI:MIL": [
+   1,
+   3
+  ],
+  "CHI:MIN": [
+   1,
+   1
+  ],
+  "CHI:NOP": [
+   1,
+   2
+  ],
+  "CHI:NYK": [
+   1,
+   3
+  ],
+  "CHI:OKC": [
+   0,
+   2
+  ],
+  "CHI:ORL": [
+   2,
+   2
+  ],
+  "CHI:PHI": [
+   2,
+   1
+  ],
+  "CHI:PHX": [
+   1,
+   1
+  ],
+  "CHI:POR": [
+   1,
+   1
+  ],
+  "CHI:SAC": [
+   1,
+   1
+  ],
+  "CHI:SAS": [
+   0,
+   2
+  ],
+  "CHI:TOR": [
+   0,
+   3
+  ],
+  "CHI:UTA": [
+   1,
+   1
+  ],
+  "CHI:WAS": [
+   3,
+   0
+  ],
+  "CLE:DAL": [
+   1,
+   1
+  ],
+  "CLE:DEN": [
+   2,
+   0
+  ],
+  "CLE:DET": [
+   2,
+   2
+  ],
+  "CLE:GSW": [
+   1,
+   1
+  ],
+  "CLE:HOU": [
+   0,
+   2
+  ],
+  "CLE:IND": [
+   4,
+   0
+  ],
+  "CLE:LAC": [
+   2,
+   0
+  ],
+  "CLE:LAL": [
+   1,
+   1
+  ],
+  "CLE:MEM": [
+   2,
+   0
+  ],
+  "CLE:MIA": [
+   2,
+   2
+  ],
+  "CLE:MIL": [
+   3,
+   1
+  ],
+  "CLE:MIN": [
+   1,
+   1
+  ],
+  "CLE:NOP": [
+   2,
+   0
+  ],
+  "CLE:NYK": [
+   1,
+   2
+  ],
+  "CLE:OKC": [
+   0,
+   2
+  ],
+  "CLE:ORL": [
+   3,
+   1
+  ],
+  "CLE:PHI": [
+   4,
+   0
+  ],
+  "CLE:PHX": [
+   1,
+   1
+  ],
+  "CLE:POR": [
+   1,
+   1
+  ],
+  "CLE:SAC": [
+   2,
+   0
+  ],
+  "CLE:SAS": [
+   2,
+   0
+  ],
+  "CLE:TOR": [
+   0,
+   3
+  ],
+  "CLE:UTA": [
+   1,
+   1
+  ],
+  "CLE:WAS": [
+   4,
+   0
+  ],
+  "DAL:DEN": [
+   2,
+   2
+  ],
+  "DAL:DET": [
+   1,
+   1
+  ],
+  "DAL:GSW": [
+   1,
+   2
+  ],
+  "DAL:HOU": [
+   2,
+   2
+  ],
+  "DAL:IND": [
+   2,
+   0
+  ],
+  "DAL:LAC": [
+   1,
+   3
+  ],
+  "DAL:LAL": [
+   1,
+   3
+  ],
+  "DAL:MEM": [
+   1,
+   3
+  ],
+  "DAL:MIA": [
+   1,
+   1
+  ],
+  "DAL:MIL": [
+   1,
+   2
+  ],
+  "DAL:MIN": [
+   0,
+   4
+  ],
+  "DAL:NOP": [
+   1,
+   3
+  ],
+  "DAL:NYK": [
+   1,
+   1
+  ],
+  "DAL:OKC": [
+   0,
+   3
+  ],
+  "DAL:ORL": [
+   0,
+   2
+  ],
+  "DAL:PHI": [
+   0,
+   2
+  ],
+  "DAL:PHX": [
+   0,
+   3
+  ],
+  "DAL:POR": [
+   2,
+   1
+  ],
+  "DAL:SAC": [
+   1,
+   2
+  ],
+  "DAL:SAS": [
+   0,
+   4
+  ],
+  "DAL:TOR": [
+   1,
+   1
+  ],
+  "DAL:UTA": [
+   2,
+   2
+  ],
+  "DAL:WAS": [
+   1,
+   1
+  ],
+  "DEN:DET": [
+   0,
+   2
+  ],
+  "DEN:GSW": [
+   2,
+   2
+  ],
+  "DEN:HOU": [
+   3,
+   1
+  ],
+  "DEN:IND": [
+   2,
+   0
+  ],
+  "DEN:LAC": [
+   2,
+   1
+  ],
+  "DEN:LAL": [
+   1,
+   2
+  ],
+  "DEN:MEM": [
+   4,
+   1
+  ],
+  "DEN:MIA": [
+   1,
+   1
+  ],
+  "DEN:MIL": [
+   2,
+   0
+  ],
+  "DEN:MIN": [
+   3,
+   1
+  ],
+  "DEN:NOP": [
+   3,
+   0
+  ],
+  "DEN:NYK": [
+   0,
+   2
+  ],
+  "DEN:OKC": [
+   1,
+   3
+  ],
+  "DEN:ORL": [
+   1,
+   1
+  ],
+  "DEN:PHI": [
+   2,
+   0
+  ],
+  "DEN:PHX": [
+   3,
+   0
+  ],
+  "DEN:POR": [
+   3,
+   1
+  ],
+  "DEN:SAC": [
+   3,
+   1
+  ],
+  "DEN:SAS": [
+   3,
+   1
+  ],
+  "DEN:TOR": [
+   2,
+   0
+  ],
+  "DEN:UTA": [
+   4,
+   0
+  ],
+  "DEN:WAS": [
+   2,
+   0
+  ],
+  "DET:GSW": [
+   2,
+   0
+  ],
+  "DET:HOU": [
+   1,
+   1
+  ],
+  "DET:IND": [
+   4,
+   0
+  ],
+  "DET:LAC": [
+   0,
+   2
+  ],
+  "DET:LAL": [
+   2,
+   0
+  ],
+  "DET:MEM": [
+   2,
+   0
+  ],
+  "DET:MIA": [
+   1,
+   2
+  ],
+  "DET:MIL": [
+   3,
+   1
+  ],
+  "DET:MIN": [
+   2,
+   0
+  ],
+  "DET:NOP": [
+   2,
+   0
+  ],
+  "DET:NYK": [
+   3,
+   0
+  ],
+  "DET:OKC": [
+   1,
+   1
+  ],
+  "DET:ORL": [
+   2,
+   2
+  ],
+  "DET:PHI": [
+   4,
+   0
+  ],
+  "DET:PHX": [
+   1,
+   1
+  ],
+  "DET:POR": [
+   2,
+   0
+  ],
+  "DET:SAC": [
+   2,
+   0
+  ],
+  "DET:SAS": [
+   0,
+   2
+  ],
+  "DET:TOR": [
+   2,
+   1
+  ],
+  "DET:UTA": [
+   1,
+   1
+  ],
+  "DET:WAS": [
+   3,
+   1
+  ],
+  "GSW:HOU": [
+   1,
+   2
+  ],
+  "GSW:IND": [
+   1,
+   1
+  ],
+  "GSW:LAC": [
+   1,
+   3
+  ],
+  "GSW:LAL": [
+   1,
+   3
+  ],
+  "GSW:MEM": [
+   3,
+   0
+  ],
+  "GSW:MIA": [
+   1,
+   1
+  ],
+  "GSW:MIL": [
+   1,
+   1
+  ],
+  "GSW:MIN": [
+   2,
+   3
+  ],
+  "GSW:NOP": [
+   2,
+   1
+  ],
+  "GSW:NYK": [
+   1,
+   1
+  ],
+  "GSW:OKC": [
+   0,
+   4
+  ],
+  "GSW:ORL": [
+   1,
+   1
+  ],
+  "GSW:PHI": [
+   0,
+   2
+  ],
+  "GSW:PHX": [
+   3,
+   1
+  ],
+  "GSW:POR": [
+   1,
+   3
+  ],
+  "GSW:SAC": [
+   2,
+   2
+  ],
+  "GSW:SAS": [
+   2,
+   2
+  ],
+  "GSW:TOR": [
+   0,
+   2
+  ],
+  "GSW:UTA": [
+   3,
+   1
+  ],
+  "GSW:WAS": [
+   2,
+   0
+  ],
+  "HOU:IND": [
+   2,
+   0
+  ],
+  "HOU:LAC": [
+   2,
+   2
+  ],
+  "HOU:LAL": [
+   1,
+   2
+  ],
+  "HOU:MEM": [
+   4,
+   0
+  ],
+  "HOU:MIA": [
+   1,
+   1
+  ],
+  "HOU:MIL": [
+   2,
+   0
+  ],
+  "HOU:MIN": [
+   1,
+   2
+  ],
+  "HOU:NOP": [
+   3,
+   1
+  ],
+  "HOU:NYK": [
+   1,
+   1
+  ],
+  "HOU:OKC": [
+   1,
+   2
+  ],
+  "HOU:ORL": [
+   2,
+   0
+  ],
+  "HOU:PHI": [
+   1,
+   1
+  ],
+  "HOU:PHX": [
+   4,
+   0
+  ],
+  "HOU:POR": [
+   2,
+   2
+  ],
+  "HOU:SAC": [
+   2,
+   2
+  ],
+  "HOU:SAS": [
+   1,
+   3
+  ],
+  "HOU:TOR": [
+   2,
+   0
+  ],
+  "HOU:UTA": [
+   3,
+   1
+  ],
+  "HOU:WAS": [
+   2,
+   0
+  ],
+  "IND:LAC": [
+   0,
+   2
+  ],
+  "IND:LAL": [
+   0,
+   2
+  ],
+  "IND:MEM": [
+   0,
+   2
+  ],
+  "IND:MIA": [
+   2,
+   1
+  ],
+  "IND:MIL": [
+   0,
+   4
+  ],
+  "IND:MIN": [
+   0,
+   2
+  ],
+  "IND:NOP": [
+   1,
+   1
+  ],
+  "IND:NYK": [
+   1,
+   3
+  ],
+  "IND:OKC": [
+   1,
+   1
+  ],
+  "IND:ORL": [
+   1,
+   2
+  ],
+  "IND:PHI": [
+   0,
+   4
+  ],
+  "IND:PHX": [
+   0,
+   2
+  ],
+  "IND:POR": [
+   0,
+   2
+  ],
+  "IND:SAC": [
+   1,
+   1
+  ],
+  "IND:SAS": [
+   0,
+   2
+  ],
+  "IND:TOR": [
+   0,
+   4
+  ],
+  "IND:UTA": [
+   0,
+   2
+  ],
+  "IND:WAS": [
+   1,
+   3
+  ],
+  "LAC:LAL": [
+   2,
+   2
+  ],
+  "LAC:MEM": [
+   1,
+   3
+  ],
+  "LAC:MIA": [
+   0,
+   2
+  ],
+  "LAC:MIL": [
+   2,
+   0
+  ],
+  "LAC:MIN": [
+   2,
+   2
+  ],
+  "LAC:NOP": [
+   2,
+   2
+  ],
+  "LAC:NYK": [
+   1,
+   1
+  ],
+  "LAC:OKC": [
+   0,
+   3
+  ],
+  "LAC:ORL": [
+   0,
+   2
+  ],
+  "LAC:PHI": [
+   0,
+   2
+  ],
+  "LAC:PHX": [
+   2,
+   2
+  ],
+  "LAC:POR": [
+   2,
+   2
+  ],
+  "LAC:SAC": [
+   3,
+   1
+  ],
+  "LAC:SAS": [
+   0,
+   3
+  ],
+  "LAC:TOR": [
+   2,
+   0
+  ],
+  "LAC:UTA": [
+   2,
+   1
+  ],
+  "LAC:WAS": [
+   2,
+   0
+  ],
+  "LAL:MEM": [
+   3,
+   0
+  ],
+  "LAL:MIA": [
+   2,
+   0
+  ],
+  "LAL:MIL": [
+   1,
+   1
+  ],
+  "LAL:MIN": [
+   3,
+   0
+  ],
+  "LAL:NOP": [
+   4,
+   0
+  ],
+  "LAL:NYK": [
+   1,
+   1
+  ],
+  "LAL:OKC": [
+   0,
+   4
+  ],
+  "LAL:ORL": [
+   1,
+   1
+  ],
+  "LAL:PHI": [
+   2,
+   0
+  ],
+  "LAL:PHX": [
+   2,
+   3
+  ],
+  "LAL:POR": [
+   1,
+   2
+  ],
+  "LAL:SAC": [
+   3,
+   1
+  ],
+  "LAL:SAS": [
+   1,
+   3
+  ],
+  "LAL:TOR": [
+   2,
+   0
+  ],
+  "LAL:UTA": [
+   4,
+   0
+  ],
+  "LAL:WAS": [
+   2,
+   0
+  ],
+  "MEM:MIA": [
+   0,
+   2
+  ],
+  "MEM:MIL": [
+   1,
+   1
+  ],
+  "MEM:MIN": [
+   2,
+   2
+  ],
+  "MEM:NOP": [
+   2,
+   2
+  ],
+  "MEM:NYK": [
+   0,
+   2
+  ],
+  "MEM:OKC": [
+   0,
+   3
+  ],
+  "MEM:ORL": [
+   1,
+   1
+  ],
+  "MEM:PHI": [
+   0,
+   2
+  ],
+  "MEM:PHX": [
+   1,
+   2
+  ],
+  "MEM:POR": [
+   1,
+   3
+  ],
+  "MEM:SAC": [
+   3,
+   1
+  ],
+  "MEM:SAS": [
+   1,
+   3
+  ],
+  "MEM:TOR": [
+   0,
+   2
+  ],
+  "MEM:UTA": [
+   2,
+   2
+  ],
+  "MEM:WAS": [
+   0,
+   2
+  ],
+  "MIA:MIL": [
+   2,
+   1
+  ],
+  "MIA:MIN": [
+   0,
+   2
+  ],
+  "MIA:NOP": [
+   2,
+   0
+  ],
+  "MIA:NYK": [
+   2,
+   2
+  ],
+  "MIA:OKC": [
+   1,
+   1
+  ],
+  "MIA:ORL": [
+   0,
+   5
+  ],
+  "MIA:PHI": [
+   2,
+   1
+  ],
+  "MIA:PHX": [
+   2,
+   0
+  ],
+  "MIA:POR": [
+   1,
+   1
+  ],
+  "MIA:SAC": [
+   1,
+   1
+  ],
+  "MIA:SAS": [
+   0,
+   2
+  ],
+  "MIA:TOR": [
+   0,
+   4
+  ],
+  "MIA:UTA": [
+   1,
+   1
+  ],
+  "MIA:WAS": [
+   4,
+   0
+  ],
+  "MIL:MIN": [
+   0,
+   2
+  ],
+  "MIL:NOP": [
+   2,
+   0
+  ],
+  "MIL:NYK": [
+   1,
+   2
+  ],
+  "MIL:OKC": [
+   1,
+   1
+  ],
+  "MIL:ORL": [
+   1,
+   2
+  ],
+  "MIL:PHI": [
+   0,
+   4
+  ],
+  "MIL:PHX": [
+   1,
+   1
+  ],
+  "MIL:POR": [
+   0,
+   2
+  ],
+  "MIL:SAC": [
+   1,
+   1
+  ],
+  "MIL:SAS": [
+   0,
+   2
+  ],
+  "MIL:TOR": [
+   1,
+   3
+  ],
+  "MIL:UTA": [
+   1,
+   1
+  ],
+  "MIL:WAS": [
+   1,
+   3
+  ],
+  "MIN:NOP": [
+   3,
+   1
+  ],
+  "MIN:NYK": [
+   1,
+   1
+  ],
+  "MIN:OKC": [
+   2,
+   2
+  ],
+  "MIN:ORL": [
+   0,
+   2
+  ],
+  "MIN:PHI": [
+   0,
+   2
+  ],
+  "MIN:PHX": [
+   1,
+   2
+  ],
+  "MIN:POR": [
+   3,
+   1
+  ],
+  "MIN:SAC": [
+   3,
+   1
+  ],
+  "MIN:SAS": [
+   2,
+   1
+  ],
+  "MIN:TOR": [
+   2,
+   0
+  ],
+  "MIN:UTA": [
+   3,
+   1
+  ],
+  "MIN:WAS": [
+   2,
+   0
+  ],
+  "NOP:NYK": [
+   0,
+   2
+  ],
+  "NOP:OKC": [
+   0,
+   3
+  ],
+  "NOP:ORL": [
+   0,
+   2
+  ],
+  "NOP:PHI": [
+   1,
+   1
+  ],
+  "NOP:PHX": [
+   0,
+   4
+  ],
+  "NOP:POR": [
+   1,
+   3
+  ],
+  "NOP:SAC": [
+   2,
+   1
+  ],
+  "NOP:SAS": [
+   1,
+   3
+  ],
+  "NOP:TOR": [
+   1,
+   1
+  ],
+  "NOP:UTA": [
+   3,
+   0
+  ],
+  "NOP:WAS": [
+   2,
+   0
+  ],
+  "NYK:OKC": [
+   0,
+   2
+  ],
+  "NYK:ORL": [
+   2,
+   2
+  ],
+  "NYK:PHI": [
+   2,
+   2
+  ],
+  "NYK:PHX": [
+   0,
+   2
+  ],
+  "NYK:POR": [
+   2,
+   0
+  ],
+  "NYK:SAC": [
+   1,
+   1
+  ],
+  "NYK:SAS": [
+   2,
+   1
+  ],
+  "NYK:TOR": [
+   5,
+   0
+  ],
+  "NYK:UTA": [
+   2,
+   0
+  ],
+  "NYK:WAS": [
+   3,
+   0
+  ],
+  "OKC:ORL": [
+   2,
+   0
+  ],
+  "OKC:PHI": [
+   2,
+   0
+  ],
+  "OKC:PHX": [
+   3,
+   2
+  ],
+  "OKC:POR": [
+   3,
+   1
+  ],
+  "OKC:SAC": [
+   3,
+   0
+  ],
+  "OKC:SAS": [
+   1,
+   4
+  ],
+  "OKC:TOR": [
+   1,
+   1
+  ],
+  "OKC:UTA": [
+   4,
+   0
+  ],
+  "OKC:WAS": [
+   2,
+   0
+  ],
+  "ORL:PHI": [
+   1,
+   2
+  ],
+  "ORL:PHX": [
+   1,
+   1
+  ],
+  "ORL:POR": [
+   2,
+   0
+  ],
+  "ORL:SAC": [
+   2,
+   0
+  ],
+  "ORL:SAS": [
+   0,
+   2
+  ],
+  "ORL:TOR": [
+   1,
+   2
+  ],
+  "ORL:UTA": [
+   2,
+   0
+  ],
+  "ORL:WAS": [
+   3,
+   1
+  ],
+  "PHI:PHX": [
+   1,
+   1
+  ],
+  "PHI:POR": [
+   1,
+   1
+  ],
+  "PHI:SAC": [
+   2,
+   0
+  ],
+  "PHI:SAS": [
+   0,
+   2
+  ],
+  "PHI:TOR": [
+   2,
+   2
+  ],
+  "PHI:UTA": [
+   2,
+   0
+  ],
+  "PHI:WAS": [
+   4,
+   0
+  ],
+  "PHX:POR": [
+   2,
+   1
+  ],
+  "PHX:SAC": [
+   4,
+   0
+  ],
+  "PHX:SAS": [
+   2,
+   2
+  ],
+  "PHX:TOR": [
+   1,
+   1
+  ],
+  "PHX:UTA": [
+   2,
+   1
+  ],
+  "PHX:WAS": [
+   2,
+   0
+  ],
+  "POR:SAC": [
+   4,
+   0
+  ],
+  "POR:SAS": [
+   1,
+   2
+  ],
+  "POR:TOR": [
+   0,
+   2
+  ],
+  "POR:UTA": [
+   4,
+   0
+  ],
+  "POR:WAS": [
+   1,
+   1
+  ],
+  "SAC:SAS": [
+   0,
+   3
+  ],
+  "SAC:TOR": [
+   1,
+   1
+  ],
+  "SAC:UTA": [
+   2,
+   2
+  ],
+  "SAC:WAS": [
+   1,
+   1
+  ],
+  "SAS:TOR": [
+   2,
+   0
+  ],
+  "SAS:UTA": [
+   2,
+   1
+  ],
+  "SAS:WAS": [
+   2,
+   0
+  ],
+  "TOR:UTA": [
+   2,
+   0
+  ],
+  "TOR:WAS": [
+   2,
+   1
+  ],
+  "UTA:WAS": [
+   1,
+   1
+  ]
+ }
+}

@@ -225,7 +225,7 @@ class HomeStorylinesTests(DisplayPayloadTests):
     def test_a_quiet_save_has_nothing_to_tell(self):
         result = home_storylines_payload(self.canonical, self.path)
         self.assertEqual(result, {"date": self.today, "talks": [], "shopped": [], "streaks": [],
-                                  "injuries": [], "hot_seats": [], "gm_changes": [], "gm_hot_seats": []})
+                                  "injuries": [], "hot_seats": [], "gm_changes": [], "gm_hot_seats": [], "rivalries": []})
 
     def test_general_managers_fired_lately_and_under_pressure_are_stories(self):
         other = next(team["id"] for team in self.canonical["teams"] if team["id"] != self.mine["team_id"])
