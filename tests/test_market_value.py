@@ -31,6 +31,9 @@ class MarketValueTestCase(unittest.TestCase):
     def setUp(self):
         features = self.enterContext(patch("nba_gm_data.sim.player_feature_vector"))
         features.return_value.features = {}
+        # The rank cache knows a valuation list by its id and end rows; these leagues differ only in the middle, and a
+        # freed list's id can come back.
+        ca._RANK_CACHE["key"] = None
 
     def real_price(self, rank, minutes, age=26.0, margin=1.0):
         cap = cap_lines_for_season(SEASON)["salary_cap"]
@@ -149,13 +152,14 @@ class OptionMarketTests(MarketValueTestCase):
 class ExtensionPriceTests(MarketValueTestCase):
     def test_a_rotation_players_extension_pays_what_real_extensions_paid(self):
         # Real extensions of players ranked 61-450 paid a median 1.68 times the real free-agent price for the same rank,
-        # minutes and age (average salary; their first seasons 1.58).
+        # minutes and age (average salary; their first seasons 1.58), more for a small price (CONTRACT-GAPS).
         contract = {"player_id": "bench", "seasons": [{"season": "2027-28", "salary": 3_000_000},
                                                       {"season": "2028-29", "salary": 3_200_000}]}
         priced = ca.extension_price(league(150), self.player, contract, "2029-30", "veteran", save=summer(20.0))
         cap = cap_lines_for_season("2029-30")["salary_cap"]
-        real = ca.standing_role_share(150, 20.0, 26.0) * cap / 1e6
-        self.assertAlmostEqual(priced["price_millions"], round(real * ca.EXTENSION_STANDING_RATIO, 1), delta=0.06)
+        share = ca.standing_role_share(150, 20.0, 26.0)
+        self.assertAlmostEqual(priced["price_millions"], round(share * cap / 1e6 * ca.extension_standing_ratio(share), 1),
+                               delta=0.06)
         self.assertEqual(priced["reference"], "flat")
         self.assertAlmostEqual(priced["market_millions"] * (1 - ca.EXTENSION_EARLY_DISCOUNT), priced["price_millions"],
                                delta=0.06)

@@ -111,6 +111,21 @@ RULES: dict[str, dict[str, float]] = {
     # (Indiana and Isaiah Jackson after his Achilles injury); 74 of 100 right against 53. Two-way offers are slice 4.
     "qualifying_offer": {
         "tender_prior_minutes": 1000.0,
+        # CONTRACT-GAPS (2026-12-12): an offer about the size of his minimum salary (a second-round or undrafted
+        # player's: his minimum plus $200,000, or 135% of a small salary) costs a team almost nothing to make, and real
+        # teams sent one after about 800 minutes; a first-round pick's offer ($6-13M) went to players near 1,000. Real
+        # 2023-26 (99 decisions with minutes): minimum-level offers by minutes last season under 500 / 500-800 /
+        # 800-1,000 / 1,000+: 2 of 29, 3 of 9, 5 of 6, 12 of 14 sent; first-round offers 2 of 6 (both injured), 1 of 3,
+        # 0 of 6, 21 of 26. Two bars (1,000 and 800) get 84 of 99 right with each summer predicted from the other three,
+        # against 79 for one bar; the 800 bar sends 20 minimum-level offers (real 22), the one bar 14. A minimum-level
+        # offer: at most ``minimum_offer_multiple`` times his minimum salary (every real second-round or undrafted
+        # player's offer but six: four $5.2M offers to second-round starters past 1,000 minutes, Ajay Mitchell's $4.05M
+        # and Miles Bridges's carried-over first-round offer).
+        # In the game the 1,000-minute bar alone sent 6 of 41 minimum-level offers (15%; real 22 of 58, 38%) in three
+        # summers of a three-season run: the game's second-round and undrafted players log 500-1,000 minutes more
+        # often than real ones (24 of 41; real 15 of 58).
+        "minimum_offer_minutes": 800.0,
+        "minimum_offer_multiple": 1.5,
         "injured_rotation_minutes": 18.0,
         "regular_minutes": 24.0,          # a tendered regular is kept like a franchise player (KEEP-STARS budget)
         # The talks: his team offers his market price; he holds out for his price plus his belief in himself
@@ -792,16 +807,28 @@ def qo_record(save: dict[str, Any], season: str, player_id: str) -> dict[str, An
     return store(save)["qualifying_offers"].get(_key(season, player_id))
 
 
+def minimum_level_offer(terms: dict[str, Any]) -> bool:
+    """Whether the qualifying offer is about the size of his minimum salary (CONTRACT-GAPS: at most
+    ``minimum_offer_multiple`` times it), the offer a second-round or undrafted player gets."""
+    from .cap_ledger import minimum_salary
+    season, service = terms.get("season"), terms.get("years_of_service")
+    if not season or service is None:
+        return False
+    limit = RULES["qualifying_offer"]["minimum_offer_multiple"] * minimum_salary(str(season), int(service))
+    return float(terms["amount"]) <= limit
+
+
 def ai_tender_choice(player: dict[str, Any], terms: dict[str, Any], market: float | None,
                      can_pay_market: bool = True, *, prior_minutes: float | None = None,
                      injured: bool = False) -> tuple[bool, str]:
     """An AI team's qualifying-offer choice (the evidence's rule): send one to a player who played about 1,000 minutes
-    last season, or to an injured rotation player."""
+    last season (800 for an offer about the size of his minimum salary), or to an injured rotation player."""
     del can_pay_market, market
     rules = RULES["qualifying_offer"]
     amount = float(terms["amount"])
     minutes = float(prior_minutes if prior_minutes is not None else 0.0)
-    if minutes >= rules["tender_prior_minutes"]:
+    bar = rules["minimum_offer_minutes"] if minimum_level_offer(terms) else rules["tender_prior_minutes"]
+    if minutes >= bar:
         return True, (f"He played {round(minutes)} minutes last season: the {_m(amount)} offer keeps the right to "
                       "keep him.")
     if injured and _minutes(player) >= rules["injured_rotation_minutes"]:

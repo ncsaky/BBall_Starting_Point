@@ -1749,7 +1749,25 @@ def fitted_free_agent_ask_millions(canonical: dict[str, Any], player: dict[str, 
 # 1.46; real free-agent deals of these players 1.24 first season, 1.30 average). A team pays to keep a player it
 # believes in before he reaches the market. A rotation or depth player's extension is priced there
 # (``extension_price``), as the average salary of a flat deal like other non-star extensions.
+# CONTRACT-GAPS (2026-12-12): the extra shrinks as the price grows. On the same 51 deals the ratio falls with the real
+# free-agent price (elasticity -0.20, two standard errors from zero; the same sign with any one summer left out): deals
+# where real free agents like him got under 6% of the cap paid a median 2.05 times that (21 deals: Naz Reid, Daniel
+# Gafford, Payton Pritchard), 6-9% 1.80 (10), 9-13% 1.39 (13), 13% and up 1.39 and 1.25 (7: Lauri Markkanen, Mikal
+# Bridges, Josh Hart). One ratio for all (1.68) priced the busiest players ranked 61-120 at 1.3 times what real teams
+# paid them (real 1.29 for the ten who played 28+ minutes a game), the ratio below brings that to 1.19 and leaves the
+# other cells within 3-6% (``extension_standing_ratio``; median 1.68 at a 7% free-agent price, as before).
 EXTENSION_STANDING_RATIO = 1.68
+EXTENSION_RATIO_SHARE = 0.07               # the free-agent price (share of the cap) the ratio is 1.68 at
+EXTENSION_RATIO_ELASTICITY = -0.20         # ... and how it moves with that price
+EXTENSION_RATIO_SHARES = (0.02, 0.22)      # the real deals' range of free-agent prices: no extrapolation past it
+
+
+def extension_standing_ratio(share: float) -> float:
+    """CONTRACT-GAPS: what real extensions of players outside the top 60 paid (average salary) as a multiple of what
+    real free agents of the same rank, minutes and age signed for, when those free agents got ``share`` of the cap:
+    about 2.2 for a bench player's price (2%), 1.68 at 7%, 1.34 for a busy starter's (22%)."""
+    low, high = EXTENSION_RATIO_SHARES
+    return EXTENSION_STANDING_RATIO * (clamp(float(share), low, high) / EXTENSION_RATIO_SHARE) ** EXTENSION_RATIO_ELASTICITY
 
 
 def standing_market_price_millions(canonical: dict[str, Any], player: dict[str, Any], season: str,
@@ -1764,6 +1782,39 @@ def standing_market_price_millions(canonical: dict[str, Any], player: dict[str, 
     extension, ``extension_price``.)"""
     found = _fitted_tier_player(canonical, player)
     return None if found is None else _standing_market_price(canonical, found[0], season, save, margin)
+
+
+def extension_standing_price_millions(canonical: dict[str, Any], player: dict[str, Any], season: str,
+                                      save: dict[str, Any] | None = None) -> float | None:
+    """CONTRACT-GAPS (2026-12-12): the extension price (millions, the average salary of a flat deal starting ``season``)
+    of any player outside the league's top 60 who is not at All-NBA level, whatever his contract tier: what real
+    extensions of his standing, minutes and age paid (``extension_standing_ratio`` times what real free agents like him
+    signed for: about 2 for a bench player, 1.68 at the median, 1.3-1.4 for a busy starter). None for the top 60, an
+    All-NBA-level player (the award test keeps him on star prices) or without a whole league's valuations.
+
+    MARKET-VALUE priced only the rotation and depth tiers this way. A player projected for 18 or more minutes is a
+    "starter" to the contract model, which values players ranked 121-450 at 1.75-2.44 times what real players of their
+    rank, minutes and age sign for, so his extension was quoted from that (Beckham Black, ranked 376th, $30.7M against
+    about $6M for real players like him). The 51 real extensions behind the ratio were picked by rank (61-450), not by
+    tier, and option decisions and the free-agency room already price every tier outside the top 60 by standing."""
+    prices = _extension_standing_prices(canonical, player, season, save)
+    return None if prices is None else prices[0]
+
+
+def _extension_standing_prices(canonical: dict[str, Any], player: dict[str, Any], season: str,
+                               save: dict[str, Any] | None) -> tuple[float, float] | None:
+    """(his extension price, his free-agent opening ask) for ``extension_standing_price_millions``, or None."""
+    from .max_contracts import STANDING_FLOOR_RANKS, recent_award_star
+    if save is not None and recent_award_star(save, player, int(str(season)[:4])):
+        return None
+    rank = on_court_rank(canonical, player.get("id"))
+    if rank is None or rank <= STANDING_FLOOR_RANKS[1]:
+        return None
+    player = market_pricing_player(player, valuation_for_player(canonical, player))   # an injured one: his healthy role
+    share = standing_role_share(rank, last_season_minutes(save, player), maybe_float(player.get("age")) or 27.0)
+    extension = _standing_market_price(canonical, player, season, save, extension_standing_ratio(share))
+    free_agent = _standing_market_price(canonical, player, season, save)
+    return None if extension is None or free_agent is None else (extension, free_agent)
 
 
 def _standing_market_price(canonical: dict[str, Any], player: dict[str, Any], season: str,
@@ -2236,31 +2287,37 @@ def extension_price(canonical: dict[str, Any], player: dict[str, Any], contract:
     first season 12-14% under it once raises were added, and the early-signing discount took 5% more. The league's
     21st to 60th best players are priced the same way, never under what real players of their standing got
     (``standing_floor_millions``). MARKET-VALUE: a rotation or depth player outside the top 60 is priced at what real
-    extensions of his standing, minutes and age paid (``EXTENSION_STANDING_RATIO``)."""
+    extensions of his standing, minutes and age paid (``EXTENSION_STANDING_RATIO``); CONTRACT-GAPS: so is any other
+    player outside the top 60 below All-NBA level (``extension_standing_price_millions``), whatever his tier."""
     from .cap_rules import cap_lines_for_season
     from .max_contracts import star_price
-    market = open_market_price_millions(canonical, player, start_season, save)
     kind = kind or "veteran"
     share, rule = extension_designated_share(save, player, team_id, start_season, kind, signing_season)
     limit = extension_first_year_limit(contract, player, start_season, kind, share) / 1_000_000
-    price = market * (1.0 - EXTENSION_EARLY_DISCOUNT)
     reference, max_deal, value = "flat", False, None
     try:
-        role_price = standing_market_price_millions(canonical, player, start_season, save,
-                                                    margin=EXTENSION_STANDING_RATIO)
+        role_prices = _extension_standing_prices(canonical, player, start_season, save)
     except (KeyError, ValueError, TypeError):
-        role_price = None
-    if role_price is not None:
+        role_prices = None
+    role_price, free_agent_ask = role_prices or (None, None)
+    quote = None
+    if role_price is None:
+        market = open_market_price_millions(canonical, player, start_season, save)
+        price = market * (1.0 - EXTENSION_EARLY_DISCOUNT)
+        try:
+            quote = contract_model_quote(canonical, player, start_season)
+        except (KeyError, ValueError, TypeError):
+            quote = None
+    else:
         # MARKET-VALUE: a rotation or depth player outside the top 60 extends for what real extensions of his standing,
-        # minutes and age paid (``EXTENSION_STANDING_RATIO``, an average salary: a deal with raises starts lower, about
+        # minutes and age paid (``extension_standing_ratio``, an average salary: a deal with raises starts lower, about
         # what real extensions started at). His market value next summer is the free-agent price (the fit plus the
         # opening margin), below that; the value his team weighs it against is the price before the early discount.
+        # CONTRACT-GAPS: the same for every tier outside the top 60 (a "starter" there was quoted from the contract
+        # model's starter price, about twice real; the star rules below never reach him: the award test already
+        # left All-NBA-level players out, and the max and rank floors start inside the top 60).
         price = role_price
-        market = max(market, role_price / (1.0 - EXTENSION_EARLY_DISCOUNT))
-    try:
-        quote = contract_model_quote(canonical, player, start_season)
-    except (KeyError, ValueError, TypeError):
-        quote = None
+        market = role_price / (1.0 - EXTENSION_EARLY_DISCOUNT)
     standing = quote_star_standing(quote, save, start_season) if quote is not None else None
     floor = (standing_floor_millions(quote) if quote is not None and not standing
              and quote["tier"] in STAR_PRICE_TIERS | STARTER_PRICE_TIERS else None)
@@ -2288,9 +2345,15 @@ def extension_price(canonical: dict[str, Any], player: dict[str, Any], contract:
         market = max(market, min(value, float(quote["maximum"])))
     if limit > 0:
         price = min(price, limit)
+    # He waits for free agency when his team's best legal offer is clearly under what free agency would pay him. For
+    # a player priced by standing that is his free-agent opening ask, not his extension value (CONTRACT-GAPS: real
+    # extensions pay well above the free-agent price, so against that value 19 of the 28 players ranked 61-120 who
+    # played 28+ minutes a game in a 2028 league would wait, against 9 with the contract model's price; against his
+    # free-agent ask 10 do).
+    wait_market = market if free_agent_ask is None else free_agent_ask
     return {"market_millions": round(market, 2), "price_millions": round(max(price, 1.8), 2),
             "limit_millions": round(limit, 2) if limit > 0 else None,
-            "waits_for_free_agency": bool(limit > 0 and limit < market * EXTENSION_WAIT_SHARE),
+            "waits_for_free_agency": bool(limit > 0 and limit < wait_market * EXTENSION_WAIT_SHARE),
             "reference": reference, "max_deal": bool(max_deal), "max_rule": rule if max_deal else "",
             "star_standing": standing,
             "designated_share": share, "value_millions": round(value, 2) if value is not None else None}
