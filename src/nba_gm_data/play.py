@@ -5510,10 +5510,20 @@ def free_agency_ai_day_processed(state: dict[str, Any]) -> bool:
     )
 
 
-def free_agency_preferred_years(player: dict[str, Any], ask: float) -> int:
-    from .contract_ai import market_offer_preferred_years
+def free_agency_preferred_years(player: dict[str, Any], ask: float, save: dict[str, Any]) -> int:
+    """The years this free agent wants at his ask (FA-CONTRACT-YEARS, ``contract_ai.market_offer_preferred_years``):
+    his ask as a share of the cap of the season a deal signed today starts in, his age, whether the ask is his minimum,
+    whether he is a restricted free agent, and his own lean toward long deals (``contract_ai.contract_years_lean``)."""
+    from .contract_ai import contract_years_lean, market_offer_preferred_years, years_of_service
+    from .offseason_decisions import restricted_player_ids
 
-    return market_offer_preferred_years(float(player.get("age") or 27), ask)
+    season = contract_start_season_for_signing(save)
+    # Read-only: the qualifying-offer store is only read when the save has one (restricted_player_ids creates it).
+    restricted = "offseason_decisions" in save and player.get("id") in restricted_player_ids(save)
+    return market_offer_preferred_years(
+        float(player.get("age") or 27), ask, season, service=years_of_service(player, season),
+        restricted=restricted, lean=contract_years_lean(player.get("id")),
+    )
 
 
 def process_ai_free_agency_offers_for_day_state(
@@ -5613,7 +5623,7 @@ def process_ai_free_agency_offers_for_day_state(
                 offer_count = max(offer_count, 1)
             existing = sum(offer.get("source") == "ai" for offer in active_offers_for_player(save, player["id"]))
             years = min(
-                int(market.get("max_years") or 4), free_agency_preferred_years(player, ask),
+                int(market.get("max_years") or 4), free_agency_preferred_years(player, ask, save),
                 extension_safe_year_limit(player, start_season, 4),
             )
             if years < 1:
@@ -6080,7 +6090,7 @@ def build_free_agency_offer_record(
     terms: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     day = int((save.get("free_agency_state") or {}).get("day") or 1)
-    preferred_years = free_agency_preferred_years(player,ask_millions)
+    preferred_years = free_agency_preferred_years(player, ask_millions, save)
     context = free_agency_offer_context_score(canonical, save, player, team, years, source)
     # CONTRACT-TERMS: the player judges the bid by what its shape is worth to him (salary path and option).
     factor = float((terms or {}).get("factor") or 1.0)
@@ -7072,7 +7082,7 @@ def free_agency_last_call_state(canonical: dict[str, Any], save: dict[str, Any],
         ask = float(asks[player["id"]])
         market = report_by_id.get(player["id"]) or {}
         lower, upper = free_agency_fitted_bounds(save, player["id"]) or (league_minimum_aav_millions(), math.inf)
-        years = min(int(market.get("max_years") or 4), free_agency_preferred_years(player, ask),
+        years = min(int(market.get("max_years") or 4), free_agency_preferred_years(player, ask, save),
                     extension_safe_year_limit(player, start_season, 4))
         if years < 1:
             continue
@@ -7981,7 +7991,7 @@ def user_offer_market_terms(canonical: dict[str, Any], save: dict[str, Any], pla
     player_id = str(player.get("id") or "")
     ask = float((state.get("player_asks_millions") or {}).get(player_id) or free_agency_initial_ask(
         player, canonical_free_agent_market_by_id(canonical).get(player_id) or {}))
-    preferred = free_agency_preferred_years(player, ask)
+    preferred = free_agency_preferred_years(player, ask, save)
     market_open = (phase == "free_agency" and state.get("status") == "active"
                    and str(state.get("season") or "") == str((save.get("meta") or {}).get("season") or ""))
     rivals = [offer for offer in active_offers_for_player(save, player_id)

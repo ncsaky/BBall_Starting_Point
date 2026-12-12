@@ -90,8 +90,8 @@ class FreeAgencyBidTests(unittest.TestCase):
         self.assertNotIn('t0',{o['team_id'] for o in self.save['free_agent_offers']})
 
     def test_veterans_get_shorter_terms_and_ai_bids_respect_the_minimum(self):
-        self.assertEqual(play.free_agency_preferred_years(self.player,24),4)
-        self.assertEqual(play.free_agency_preferred_years({**self.player,'age':36},24),2)
+        self.assertEqual(play.free_agency_preferred_years(self.player,24,self.save),4)
+        self.assertEqual(play.free_agency_preferred_years({**self.player,'age':36},24,self.save),2)
         self.player['age']=38;self.save['free_agency_state']['player_asks_millions']['p']=1.6
         with patch.object(play,'signing_cap_check',return_value={'ok':True}):self.process()
         self.assertTrue(all(o['years']==1 and o['aav_millions']>=play.league_minimum_aav_millions() for o in self.save['free_agent_offers']))
