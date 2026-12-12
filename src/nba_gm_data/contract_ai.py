@@ -1444,6 +1444,18 @@ def standing_floor_millions(quote: dict[str, Any]) -> float | None:
     return share * float(quote["maximum"])
 
 
+def older_award_floor_millions(quote: dict[str, Any], save: dict[str, Any] | None, season: str) -> float | None:
+    """ALL-NBA-AND-MAX: the least a player past max_contracts.OLDER_AWARD_AGE who meets the award test is paid
+    (millions, first season): ``OLDER_AWARD_SHARE`` of his max, what real older All-NBA players got
+    (max_contracts.older_award_floor_share); None for anyone else or without a save."""
+    from .max_contracts import older_award_floor_share, past_award_age, recent_award_star
+    if save is None or not past_award_age(quote["player"]):
+        return None
+    share = older_award_floor_share(quote["player"], quote["valuation"],
+                                    recent_award_star(save, quote["player"], int(str(season)[:4])))
+    return share * float(quote["maximum"]) if share else None
+
+
 def quote_star_standing(quote: dict[str, Any], save: dict[str, Any] | None, season: str) -> str | None:
     """Why the quoted player commands the max (max_contracts.max_star_standing): 'award' (a recent All-NBA, MVP or
     Defensive Player of the Year vote), 'tier' (his market tier), 'rank' (one of the league's 20 best), or None."""
@@ -1474,6 +1486,8 @@ def _contract_model_ask_millions(canonical: dict[str, Any], player: dict[str, An
                                     designated_max=float(maximum) if maximum else None)
     else:
         price = max(price, standing_floor_millions(quote) or 0.0)   # the next tiers (ranks 21-60)
+    # ALL-NBA-AND-MAX: an older All-NBA-level player who isn't a max star is paid what real ones got.
+    price = max(price, older_award_floor_millions(quote, save, season) or 0.0)
     return round(price, 1)
 
 
@@ -2166,6 +2180,11 @@ def extension_price(canonical: dict[str, Any], player: dict[str, Any], contract:
     standing = quote_star_standing(quote, save, start_season) if quote is not None else None
     floor = (standing_floor_millions(quote) if quote is not None and not standing
              and quote["tier"] in STAR_PRICE_TIERS | STARTER_PRICE_TIERS else None)
+    # ALL-NBA-AND-MAX: an older All-NBA-level player who isn't a max star: at least what real ones got (their deals'
+    # first seasons, extensions among them, so no early discount either).
+    older = older_award_floor_millions(quote, save, start_season) if quote is not None else None
+    if older and not standing:
+        floor = max(floor or 0.0, older)
     if floor:
         # The next tiers (ranks 21-60): priced like his free-agent ask, the first season of a deal with raises, at least
         # what real players of his standing got (that floor is real extensions' first seasons: no early discount).
@@ -2178,6 +2197,7 @@ def extension_price(canonical: dict[str, Any], player: dict[str, Any], contract:
         first, max_deal = star_price(value, float(quote["maximum"]), award=standing in ("award", "rank"),
                                      discount=EXTENSION_EARLY_DISCOUNT, designated_max=designated,
                                      true_max=extension_max_salary(contract, player, start_season, share) / 1_000_000)
+        first = max(first, older or 0.0)   # a star by his market tier alone, past 31, valued under the floor
         reference, price = "rising", first
         max_deal = bool(max_deal and (limit <= 0 or limit >= first - 0.05))
         rule = rule if max_deal and designated and first >= designated - 0.05 else ""

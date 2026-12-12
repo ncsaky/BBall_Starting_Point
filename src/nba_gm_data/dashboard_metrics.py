@@ -55,6 +55,35 @@ def mvp_base_score(totals: dict[str, Any], win_pct: float, overall: float | None
     return production + mvp_team_credit(win_pct) + min(MVP_AVAILABILITY_MAX, games / 35.0)
 
 
+# ---- All-NBA: how good he is, not only his box score (ALL-NBA-AND-MAX, 2026-12-11) ----------------------------------
+# The All-NBA vote was the MVP score alone (Game Score, team credit, games). In the user's save that put Julius Randle,
+# 66th in the league by the game's own ratings, on the 2027-28 First Team: 7th in Game Score among the players who met
+# the 65-game rule, on a 53-win team. Real voters also judge how good a player is. The game's measure of that is his
+# overall rating, fitted to multi-year impact (Basketball Index's O- and D-LEBRON) blended with the analysts' order
+# (ESPN, The Ringer, Nerd Sesh); it ranks the top 160 players as on-court value does (correlation 0.99).
+# Evidence (docs/agents/tasks/all-nba-and-max.md): on eight real seasons (2018-19 to 2025-26, players still in the
+# league in 2026) the box-score vote picked 103 of the 115 real All-NBA players; the ones it missed are defenders and
+# high-impact veterans with modest box scores (Gobert, Chris Paul, Holmgren, Siakam). Every real 2025-26 All-NBA player
+# is in the game's top 30 by rating (the First Team 1st-7th). Fitting the weight to the real teams' order (First,
+# Second, Third, left out) with each player's rating in a fresh 2026 save: best at 0.8-1.2 points of Game Score per
+# rating point on 2025-26 alone (the season the ratings describe), 0.7 with 2024-25 added; every value from 0.1 to 2.0
+# picks the same 14 of 2025-26's 15 and places 10 on the right team (8 without the rating).
+ALL_NBA_QUALITY_WEIGHT = 0.8     # Game Score points per point of overall rating
+ALL_NBA_QUALITY_CENTRE = 70.0    # an All-NBA-level rating (2025-26's real teams: 68-79): the credit is 0 there
+
+
+def all_nba_quality_credit(overall: float | None) -> float:
+    """The All-NBA vote's credit for how good he is: ``ALL_NBA_QUALITY_WEIGHT`` per point of overall rating above
+    ``ALL_NBA_QUALITY_CENTRE`` (negative below it)."""
+    return ALL_NBA_QUALITY_WEIGHT * (float(50.0 if overall is None else overall) - ALL_NBA_QUALITY_CENTRE)
+
+
+def all_nba_base_score(totals: dict[str, Any], win_pct: float, overall: float | None) -> float:
+    """The All-NBA score before the vote's seeded noise: the MVP score without voter fatigue (``mvp_base_score``) plus
+    the credit for his overall rating (``all_nba_quality_credit``)."""
+    return mvp_base_score(totals, win_pct, overall) + all_nba_quality_credit(overall)
+
+
 def mvp_fatigue(totals: dict[str, Any], straight_wins: int, last_mvp_game_score: float | None) -> float:
     """Points a past winner loses with the voters: a drop from his last MVP season, and a third straight."""
     if straight_wins <= 0 or not int(totals.get("games") or 0):
@@ -503,10 +532,11 @@ def award_teams_payload(rows: list[dict[str, Any]], save: dict[str, Any],
     def start(award: str, player_id: str) -> dict[str, Any]:
         return baselines.get(award, {}).get(player_id) or {}
 
-    # All-NBA: the vote's all_nba_score (the MVP score without voter fatigue), pulled toward the preseason MVP
-    # ranking exactly as the MVP race is.
-    nba = _ranked([(blend_with_preseason(mvp_base_score(stats[v["player_id"]], v["win_pct"]), start("MVP", v["player_id"]).get("score"),
-                                         v["team_games"]), v) for v in vote_rows if v["eligible"]])
+    # All-NBA: the vote's all_nba_score (the MVP score without voter fatigue, plus the credit for his overall rating),
+    # pulled toward the preseason MVP ranking exactly as the MVP race is.
+    nba = _ranked([(blend_with_preseason(all_nba_base_score(stats[v["player_id"]], v["win_pct"], v["overall"]),
+                                         start("MVP", v["player_id"]).get("score"), v["team_games"]), v)
+                   for v in vote_rows if v["eligible"]])
     defense = _ranked([(all_defense_base_score(v), v) for v in vote_rows if v["eligible"]])
     eligible_def = {v["player_id"] for _score, v in defense}
     leader = next((pid for pid in dpoy_ranking if pid in eligible_def), None)

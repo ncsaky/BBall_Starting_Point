@@ -11644,7 +11644,7 @@ AWARD_CRITERIA = {
     "SMOY": "Came off the bench in more games than he started (box scores record the starting five): bench scoring first, then playmaking, rebounding, on-court value and team winning. The league's 65-game rule does not apply to this award; 35 games and 650 minutes are needed.",
     "MIP": "The largest rise in production per game (points + 0.4 x rebounds + 0.7 x assists + steals + 0.7 x blocks) over last season, which needs 25+ games last season and 10+ production per game now. Not for veterans (over 28) or players who were already stars: no past MVP, All-NBA pick or Most Improved winner, and under 28 production per game last season. 65-game rule.",
     "FMVP": "The champion's player with the highest total Game Score across the NBA Finals (points, shooting efficiency, rebounds, assists, steals, blocks and turnovers; fouls are not recorded).",
-    "ALL_NBA": "Fifteen players, no positions (as in the real vote since 2024), ranked by the same score as MVP without the repeat-winner fatigue: First Team 1-5, Second 6-10, Third 11-15. 65-game rule.",
+    "ALL_NBA": "Fifteen players, no positions (as in the real vote since 2024), ranked by the MVP score without the repeat-winner fatigue plus how good the player is (his overall rating): First Team 1-5, Second 6-10, Third 11-15. 65-game rule.",
     "COY": "The head coach whose team most beat the wins expected of its healthy roster before the season (allowing for injuries to its best players), with credit for a winning record and for improving on last season. He must have run the team from the start of the season.",
     "ALL_DEF": "Ten players, no positions (as in the real vote since 2024): defensive ratings, with a big man judged on rim protection and a guard or wing on containing his man and getting through screens, plus effort, blocks and steals per game, minutes and team winning. First Team 1-5, Second 6-10. 65-game rule.",
     "ALL_ROOKIE": "Ten first-season players, no positions, ranked by the Rookie of the Year score: First Team 1-5, Second 6-10. 35 games and 650 minutes are needed.",
@@ -11842,10 +11842,11 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
             + small_noise(row["player_id"], "DPOY")
         )
 
-    from .dashboard_metrics import game_score_per_game, mvp_base_score, mvp_fatigue, mvp_streaks
+    from .dashboard_metrics import all_nba_quality_credit, game_score_per_game, mvp_base_score, mvp_fatigue, mvp_streaks
 
     # S2-MVP-INJURIES: the season's production with efficiency (Game Score), an S-shaped team credit and games played;
-    # voter fatigue for the MVP alone (dashboard_metrics, which the award watch shares).
+    # voter fatigue for the MVP alone (dashboard_metrics, which the award watch shares). ALL-NBA-AND-MAX: All-NBA adds
+    # how good he is (his overall rating), as real voters do; the MVP vote is unchanged.
     streaks = mvp_streaks(save, season)
     for row in candidates:
         totals = stats.get(row["player_id"]) or {}
@@ -11857,7 +11858,7 @@ def generate_league_awards(canonical: dict[str, Any], save: dict[str, Any], seas
         row["mvp_fatigue"] = mvp_fatigue(totals, count, last)
 
     def all_nba_score(row: dict[str, Any]) -> float:
-        return row["mvp_base"]
+        return row["mvp_base"] + all_nba_quality_credit(row["overall"])
 
     def mvp_score(row: dict[str, Any]) -> float:
         return row["mvp_base"] - row["mvp_fatigue"]
