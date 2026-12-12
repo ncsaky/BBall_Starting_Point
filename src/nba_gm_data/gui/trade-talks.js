@@ -21,6 +21,8 @@
    Part 5 (TRADE-ANYTHING-ELSE): on an offer to buy your player, "Anything else?" shows the pieces coming to you as
    toggle tiles (unwantedPickerMarkup in app-trade-tiles.js); the ones you switch off go out as move "anything_else"
    with `unwanted` ids. The team answers with another package of about the same value, or says it has nothing else.
+   ANYTHING-ELSE-EVERYWHERE: also on its price for its player (your pieces it asked for) and on three-team deals (one
+   team's part at a time, grouped by team: unwantedGroups).
 */
 (function () {
   const g = (name) => (typeof globalThis[name] === "function" ? globalThis[name] : null);
@@ -86,6 +88,12 @@
   }
   const declineButtons = (talk, moves) => `<span class="tt-decline">${declineList(talk, moves).join("")}</span>`;
 
+  const ELSE_TITLE = {
+    buy: "Say what you don't want; they look for something else of about the same value.",
+    sell: "Say what of yours you'd rather keep; they look for something else of about the same value.",
+    multi: "Pick pieces of one team's part you don't want; that team looks for something else of about the same value.",
+  };
+
   function movesMarkup(talk) {
     const moves = new Set(talk.moves || []);
     const buy = talk.kind === "buy";
@@ -109,7 +117,7 @@
         else out.push(button(buy || multi ? "Ask for more" : "Ask for a lower price", "ask_more"));
       }
       // TRADE-ANYTHING-ELSE: name the pieces you don't want; they look for something else of the same value.
-      if (moves.has("anything_else")) out.push(`<button type="button" class="tr-button${talk.final ? " is-risky" : ""}" data-talk-else title="${attr(talk.final ? "They've called this their best. Asking again can end the talks and costs your standing with GMs." : "Say what you don't want; they look for something else of about the same value.")}">Anything else?</button>`);
+      if (moves.has("anything_else")) out.push(`<button type="button" class="tr-button${talk.final ? " is-risky" : ""}" data-talk-else title="${attr(talk.final ? "They've called this their best. Asking again can end the talks and costs your standing with GMs." : ELSE_TITLE[talk.kind] || ELSE_TITLE.buy)}">Anything else?</button>`);
       if (moves.has("make_offer")) out.push(builderButton(talk.table === "agreed" ? "Change offer" : "Counter"));
       if (moves.has("accept")) out.push(button("Accept trade", "accept", {primary: true, disabled: !legal}));
     }
@@ -194,10 +202,13 @@
     const talk = offer?.talk || {};
     const proposal = talk.current?.proposal;
     if (!card || !proposal || card.querySelector(".tr-unwanted") || !g("unwantedPickerMarkup")) return;
-    const incoming = proposal.from_team_id === talk.partner_id ? proposal.from_assets || [] : proposal.to_assets || [];
+    // Buying its player you rule out pieces of yours; in a three-team deal, pieces of one team's part. The player the
+    // talk is about stays out (ANYTHING-ELSE-EVERYWHERE).
+    const groups = g("unwantedGroups") ? g("unwantedGroups")(proposal, {buying: talk.kind === "sell", locked: [talk.chosen || talk.subject_id]}) : [];
+    if (!groups.length) return;
     const main = card.querySelector(".tt-main");
     main?.setAttribute("hidden", "");
-    card.insertAdjacentHTML("beforeend", g("unwantedPickerMarkup")(incoming));
+    card.insertAdjacentHTML("beforeend", g("unwantedPickerMarkup")(groups));
     const picker = card.querySelector(".tr-unwanted");
     const close = () => { picker?.remove(); main?.removeAttribute("hidden"); };
     g("wireUnwantedPicker")(picker, (unwanted) => {

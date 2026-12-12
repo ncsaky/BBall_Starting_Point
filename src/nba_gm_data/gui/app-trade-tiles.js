@@ -356,30 +356,68 @@ function nearLegalCard(candidate, index) {
     </article>`;
 }
 
-// "Close, but do you have anything else?" (TRADE-ANYTHING-ELSE): the pieces coming to you as small toggle tiles; the
-// ones switched on are the ones you don't want. Used by trade talks and by the finder's cards.
-function unwantedPickerMarkup(assets) {
-  const chips = (assets || []).map(asset => {
+// "Close, but do you have anything else?" (TRADE-ANYTHING-ELSE, ANYTHING-ELSE-EVERYWHERE): the pieces you can rule
+// out as small toggle tiles; the ones switched on are the ones you don't want. One group (a list of assets), or several
+// ([{label, part, assets}]: a three-team deal, one team's part at a time: picking a piece of another part clears the
+// first). Used by trade talks and by the finder's cards.
+function unwantedPickerMarkup(input, label = "Not interested in") {
+  const groups = Array.isArray(input) && Array.isArray(input[0]?.assets) ? input : [{label, part: "", assets: input || []}];
+  const chip = (asset, part) => {
     const id = String(asset.id || asset.value || "");
+    const data = `data-unwanted-id="${escapeAttr(id)}" data-unwanted-part="${escapeAttr(part || "")}" aria-pressed="false"`;
     if (asset.kind === "player") {
       const face = typeof playerHeadshotMarkup === "function" ? playerHeadshotMarkup(asset, "tt-chip-face") : "";
       const sub = [asset.position, asset.age != null ? asset.age : ""].filter(v => v !== "" && v != null).join(" · ");
-      return `<button type="button" class="tt-pick" data-unwanted-id="${escapeAttr(id)}" aria-pressed="false"><span class="tt-pick-face">${face}</span><span class="tt-pick-text"><strong>${escapeHtml(asset.name || asset.label || id)}</strong><small>${escapeHtml(sub)}</small></span></button>`;
+      return `<button type="button" class="tt-pick" ${data}><span class="tt-pick-face">${face}</span><span class="tt-pick-text"><strong>${escapeHtml(asset.name || asset.label || id)}</strong><small>${escapeHtml(sub)}</small></span></button>`;
     }
     const text = tradePickText(asset);
-    return `<button type="button" class="tt-pick is-draft" data-unwanted-id="${escapeAttr(id)}" aria-pressed="false"><span class="tt-pick-text"><strong>${escapeHtml(text.short)}</strong>${text.note ? `<small>${escapeHtml(text.note)}</small>` : ""}</span></button>`;
-  }).join("");
-  return `<div class="tr-unwanted"><p class="tr-unwanted-label">Not interested in</p><div class="tt-picks">${chips}</div><div class="tr-unwanted-moves"><button type="button" class="tr-text-button" data-unwanted-cancel>Cancel</button><button type="button" class="tr-button is-primary" data-unwanted-ask disabled>Ask for something else</button></div></div>`;
+    return `<button type="button" class="tt-pick is-draft" ${data}><span class="tt-pick-text"><strong>${escapeHtml(text.short)}</strong>${text.note ? `<small>${escapeHtml(text.note)}</small>` : ""}</span></button>`;
+  };
+  const body = groups.map(group => `<p class="tr-unwanted-label">${escapeHtml(group.label)}${group.team ? ` <span class="tr-unwanted-team">· ${escapeHtml(group.team)}</span>` : ""}</p><div class="tt-picks">${(group.assets || []).map(asset => chip(asset, group.part)).join("")}</div>`).join("");
+  return `<div class="tr-unwanted">${body}<div class="tr-unwanted-moves"><button type="button" class="tr-text-button" data-unwanted-cancel>Cancel</button><button type="button" class="tr-button is-primary" data-unwanted-ask disabled>Ask for something else</button></div></div>`;
+}
+
+// The pieces "Anything else?" can ask about in a deal. Two teams: the team's pieces when you sell, yours when you buy.
+// Three teams: each other team's part that touches you (what it sends you, what you send it). The pieces the search or
+// the talk is about (`locked`) stay out.
+function unwantedGroups(proposal, {buying = false, locked = []} = {}) {
+  const mine = userTeam();
+  const lockedIds = new Set((locked || []).filter(Boolean).map(String));
+  const free = assets => (assets || []).filter(asset => !lockedIds.has(String(asset.id || asset.value || "")));
+  if (!proposal) return [];
+  if (!proposal.transfers) {
+    const userIsFrom = teamLabel(proposal.from_team_id || proposal.from_team || "") === mine;
+    const assets = free(userIsFrom === buying ? proposal.from_assets : proposal.to_assets);
+    return assets.length ? [{label: buying ? "Rather keep" : "Not interested in", part: "", assets}] : [];
+  }
+  const groups = [];
+  for (const leg of proposal.transfers) {
+    const from = teamLabel(leg.from_team_id || ""), to = teamLabel(leg.to_team_id || "");
+    if (from !== mine && to !== mine) continue;
+    const assets = free(leg.assets);
+    if (!assets.length) continue;
+    const part = `${leg.from_team_id}>${leg.to_team_id}`;
+    const same = groups.find(group => group.part === part);
+    if (same) same.assets.push(...assets);
+    else groups.push(to === mine ? {label: "Not interested in", team: `from ${from}`, part, assets}
+      : {label: "Rather keep", team: `going to ${to}`, part, assets});
+  }
+  return groups;
 }
 
 function wireUnwantedPicker(root, onAsk, onCancel) {
   const chosen = new Set();
+  let part = null;
   const ask = root.querySelector("[data-unwanted-ask]");
-  root.querySelectorAll("[data-unwanted-id]").forEach(chip => chip.addEventListener("click", () => {
+  const chips = [...root.querySelectorAll("[data-unwanted-id]")];
+  const show = chip => { chip.classList.toggle("is-on", chosen.has(chip.dataset.unwantedId)); chip.setAttribute("aria-pressed", String(chosen.has(chip.dataset.unwantedId))); };
+  chips.forEach(chip => chip.addEventListener("click", () => {
     const id = chip.dataset.unwantedId;
+    const chipPart = chip.dataset.unwantedPart || "";
+    if (!chosen.has(id) && chosen.size && chipPart !== part) chosen.clear();  // one team's part at a time
     if (chosen.has(id)) chosen.delete(id); else chosen.add(id);
-    chip.classList.toggle("is-on", chosen.has(id));
-    chip.setAttribute("aria-pressed", String(chosen.has(id)));
+    part = chosen.size ? chipPart : null;
+    chips.forEach(show);
     if (ask) ask.disabled = !chosen.size;
   }));
   root.querySelector("[data-unwanted-cancel]")?.addEventListener("click", () => onCancel());
@@ -962,15 +1000,22 @@ function offerCard(offer, index) {
   </article>`;
 }
 
+// The Finder's "Anything else?" pieces: the assets you searched with stay out (selling, your own; buying, the target).
+function finderElseGroups(proposal) {
+  const buying = Boolean(state.tradeFinderTargetTeam);
+  const searched = (buying ? state.selectedTo : state.selectedFrom) || [];
+  return unwantedGroups(proposal, {buying, locked: searched.map(asset => asset.id || asset.value)});
+}
+
 function tradeCandidateCard(candidate, index, mode) {
   const proposal = candidate?.proposal || {};
   const fromTeam = teamLabel(proposal.from_team_id || proposal.from_team || "");
   const toTeam = teamLabel(proposal.to_team_id || proposal.to_team || "");
   const legal = candidate?.legality?.status || "unknown";
   const evaluations = candidate?.evaluations || [];
-  // TRADE-ANYTHING-ELSE: on a two-team trade found for what you shop, ask the team for something else of the same
-  // value; its "no" stays on the card.
-  const canElse = mode === "finder" && !proposal.transfers && !state.tradeFinderTargetTeam;
+  // TRADE-ANYTHING-ELSE: ask a found trade's team for something else of the same value (ANYTHING-ELSE-EVERYWHERE:
+  // also when you buy, and one team's part of a three-team deal); its "no" stays on the card.
+  const canElse = mode === "finder" && finderElseGroups(proposal).length > 0;
   const noElse = mode === "finder" ? (state.tradeFinderNoElse || {})[proposal.id] : "";
   return `
     <article class="trade-candidate-card ${mode === "offer" ? "incoming" : "market"}"${mode === "finder" ? ` data-finder-card="${index}"` : ""}>
@@ -986,7 +1031,7 @@ function tradeCandidateCard(candidate, index, mode) {
       <footer>
         ${mode === "offer"
           ? `<div><button type="button" data-offer-reject="${index}" class="tr-text-button trade-reject-button">Decline</button><button type="button" data-offer-accept="${index}" class="tr-button is-primary trade-accept-button" ${legal === "legal" ? "" : "disabled"}>Accept Trade</button></div>`
-          : `${canElse ? `<button type="button" data-finder-else="${index}" class="tr-button trade-else-button" title="Say what you don't want; they look for something else of about the same value">Anything else?</button>` : ""}<button type="button" data-inspect-finder="${index}" class="tr-button is-primary trade-accept-button">Open in builder</button>`}
+          : `${canElse ? `<button type="button" data-finder-else="${index}" class="tr-button trade-else-button" title="${escapeAttr(state.tradeFinderTargetTeam ? "Say what of yours you'd rather keep; they look for something else of about the same value" : "Say what you don't want; they look for something else of about the same value")}">Anything else?</button>` : ""}<button type="button" data-inspect-finder="${index}" class="tr-button is-primary trade-accept-button">Open in builder</button>`}
       </footer>
     </article>`;
 }

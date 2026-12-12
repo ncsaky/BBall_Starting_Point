@@ -1358,11 +1358,11 @@ function openFinderElse(card, index) {
   const candidate = state.tradeResults[index];
   const proposal = candidate?.proposal || {};
   if (!card || !candidate || card.querySelector(".tr-unwanted")) return;
-  const mine = userTeam();
-  const incoming = teamLabel(proposal.from_team_id || "") === mine ? proposal.to_assets || [] : proposal.from_assets || [];
+  const groups = finderElseGroups(proposal);
+  if (!groups.length) return;
   const footer = card.querySelector(":scope > footer");  // its own footer, not one inside the trade analysis
   footer?.setAttribute("hidden", "");
-  footer?.insertAdjacentHTML("beforebegin", unwantedPickerMarkup(incoming));
+  footer?.insertAdjacentHTML("beforebegin", unwantedPickerMarkup(groups));
   const picker = card.querySelector(".tr-unwanted");
   const close = () => { picker?.remove(); footer?.removeAttribute("hidden"); };
   wireUnwantedPicker(picker, (unwanted) => askFinderElse(index, unwanted, picker).catch(error => { showToast(error.message || String(error), true); close(); }), close);

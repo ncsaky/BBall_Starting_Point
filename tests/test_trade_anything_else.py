@@ -154,14 +154,14 @@ class FinderAlternativeTests(unittest.TestCase):
             self.assertEqual(again["status"], "none")
             self.assertEqual(again["text"], "AIT doesn't have anything else that works for them at that value.")
 
-    def test_nothing_marked_or_a_three_team_deal_is_refused(self):
+    def test_nothing_marked_or_a_piece_outside_the_deal_is_refused(self):
         canonical = league()
         with self.assertRaises(ValueError):
             alt.finder_alternative(canonical, candidate("o", [WING], price=1.0, user_net=1.0), [], USER)
         multi = candidate("m", [WING], price=1.0, user_net=1.0)
         multi["proposal"]["transfers"] = [{"from_team_id": USER, "to_team_id": AI, "assets": YOURS}]
         with self.assertRaises(ValueError):
-            alt.finder_alternative(canonical, multi, ["a1"], USER)
+            alt.finder_alternative(canonical, multi, ["a1"], USER)  # not in this deal
 
 
 class TalkTests(unittest.TestCase):
@@ -219,9 +219,11 @@ class TalkTests(unittest.TestCase):
         self.assertEqual(change.call_args.kwargs["gm"], standing.PRESS_GM)
         self.assertEqual(change.call_args.kwargs["league"], standing.PRESS_LEAGUE)
 
-    def test_only_on_an_offer_to_buy_your_player(self):
+    def test_only_pieces_they_send_and_not_on_a_counter(self):
+        # Buying (ANYTHING-ELSE-EVERYWHERE, tests/test_anything_else_everywhere.py) you rule out your own pieces;
+        # here, selling, only what comes back. Your own package or its counter to it is not asked about.
         row = self.table()
-        row["talk"]["kind"] = "sell"
+        row["talk"]["table"] = {"agreed": True}
         self.assertNotIn("anything_else", talks.moves(row["talk"]))
         with self.assertRaises(talks.TalkError):
             self.run_ask(row, ["a1"], [])

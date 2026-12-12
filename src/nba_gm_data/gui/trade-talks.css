@@ -74,6 +74,10 @@ html body.unified-terminal-ui #modalRoot#modalRoot .tr-unwanted button.tt-pick.i
 body.unified-terminal-ui .tr-unwanted .tt-pick.is-on::after { content: "✕"; color: var(--gm-bad, #c0392b); }
 body.unified-terminal-ui .tr-unwanted-moves { display: flex; justify-content: flex-end; align-items: center; gap: 6px; }
 body.unified-terminal-ui .tr-unwanted .tt-pick-face img { width: 28px; height: 28px; object-fit: cover; object-position: bottom; border-radius: 6px; }
+/* ANYTHING-ELSE-EVERYWHERE: a three-team deal's picker has one group per team's part ("Not interested in · from NYK"). */
+body.unified-terminal-ui .tr-unwanted .tt-picks + .tr-unwanted-label { margin-top: 4px; }
+body.unified-terminal-ui .tr-unwanted-team { font-weight: var(--gm-weight-regular, 400); color: var(--gm-ink-2, #5b6875); }
+html body.unified-terminal-ui #modalRoot#modalRoot .tr-unwanted-team { color: #b8c4d0 !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-finder-results .trade-candidate-card > footer { gap: var(--gm-space-2); }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-finder-results .trade-candidate-card > footer[hidden] { display: none !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-finder-results .tr-unwanted { border-top: 0; padding: var(--gm-space-2); }

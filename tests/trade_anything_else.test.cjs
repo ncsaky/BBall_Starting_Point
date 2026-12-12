@@ -34,15 +34,14 @@ test('a found two-team trade offers "Anything else?" and keeps the team\'s plain
   assert.match(markup, /NOP doesn&#39;t have anything else|NOP doesn't have anything else/);
 });
 
-test('an answer is marked as their other offer; three-team deals and wanted players get no ask', () => {
+test('an answer is marked as their other offer; a deal with nothing to ask about gets no ask', () => {
   const s = fixture();
   const other = {...deal('o2', [{kind: 'player', id: 's1', name: 'Saddiq Bey'}]), anything_else: {rule: {ids: ['h1']}}};
   assert.match(s.tradeResultCards([other]), /Option 1 · their other offer/);
-  const multi = deal('o3', []);
-  multi.proposal.transfers = [{from_team_id: 'team_was', to_team_id: 'team_nop', assets: []}];
-  assert.doesNotMatch(s.tradeResultCards([multi]), /data-finder-else/);
-  const buying = fixture({tradeFinderTargetTeam: 'NOP'});
-  assert.doesNotMatch(buying.tradeResultCards([deal('o4', [])]), /data-finder-else/);
+  // Buying and three-team deals have their own tests (anything_else_everywhere.test.cjs). With nothing coming
+  // back but what you searched for, there is nothing to ask about.
+  const selling = fixture({selectedFrom: [{kind: 'player', id: 'p1'}]});
+  assert.doesNotMatch(selling.tradeResultCards([deal('o4', [])]), /data-finder-else/);
 });
 
 test('near-legal offers are apart, name each rule, and only open in the builder', () => {
