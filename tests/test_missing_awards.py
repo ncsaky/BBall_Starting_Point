@@ -55,6 +55,23 @@ class MissingAwardsTests(unittest.TestCase):
         save["league_awards"] = [row for row in save["league_awards"] if row.get("season") != SEASON]
         return generate_league_awards(self.canonical, save, SEASON, seed=7)
 
+    def test_all_nba_weighs_how_good_a_player_is_and_mvp_does_not(self):
+        # ALL-NBA-AND-MAX: on the same record, Randle (rated about 60 in a new save) with a few more points a game than
+        # Holmgren (about 71) wins the box-score MVP vote but ranks behind him for All-NBA.
+        from nba_gm_data.dashboard_metrics import game_score_per_game
+
+        save = deepcopy(self.base)
+        randle, chet = self.player("julius randle"), self.player("chet holmgren")
+        save["team_records"] = {team["id"]: {"wins": 53, "losses": 29} for team in self.active["teams"]}
+        stats = {randle["id"]: season_line(points=1900, rebounds=600, assists=480, team_id=randle["team_id"]),
+                 chet["id"]: season_line(points=1600, rebounds=600, assists=200, blocks=160, team_id=chet["team_id"])}
+        self.assertGreater(game_score_per_game(stats[randle["id"]]) - game_score_per_game(stats[chet["id"]]), 2.0)
+        save["player_season_stats"] = stats
+        awards = self.run_awards(save)
+        rank = {row["player_id"]: row["vote_rank"] for row in awards if row["award"].startswith("ALL_NBA")}
+        self.assertLess(rank[chet["id"]], rank[randle["id"]])
+        self.assertEqual(next(row["player_id"] for row in awards if row["award"] == "MVP"), randle["id"])
+
     def test_all_defense_is_ten_eligible_players_with_bigs_and_perimeter_stoppers(self):
         names = ["rudy gobert", "chet holmgren", "evan mobley", "jarrett allen", "jaren jackson jr", "bam adebayo",
                  "dyson daniels", "amen thompson", "ausar thompson", "luguentz dort", "toumani camara", "derrick white",
