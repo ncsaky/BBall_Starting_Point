@@ -2,6 +2,94 @@
 
 Sections from before 2026-12-01 are historical and may be done or stale: check the board before pasting any of them.
 
+## Ready now (2026-12-12): four tasks while Claude is out of its weekly limit
+
+Paste one `###` section into a fresh Codex chat. Claude Code (the coordinator) is near its weekly limit, so it can't
+review or merge until the limit resets. Until then:
+- Work in your own git worktree from `main` (`git worktree add ../BBall_codex_<slug> -b codex/<slug> main`).
+- Leave your changes uncommitted there; the coordinator reviews, runs the full suite and merges later.
+- Worktrees have no `.venv`: use `../BBall_Starting_Point/.venv/bin/python` with `PYTHONPATH=<your worktree>/src`.
+
+**Laptop rules (it crashed under load on Dec 11):**
+- At most two heavy jobs at once across all chats, and one while the user is playing. Heavy means a season run, a
+  replay, a game server with a late save, or a test run of more than about 5 modules.
+- No Azure runs: the month's cloud money is spent (CA$73 of 75) until January.
+- The disk has about 6 GB free, so delete big output once you have read it.
+- Never touch the user's game on ports 8781 and 8765. Test GUI work on a spare port with a copied save under
+  `output/ui-workbench/<slug>/`, and delete the copies when done.
+
+**When done:** put a short plain-language report at the top of `docs/agents/tasks/<slug>.md` (what changed for the
+game first), add or update your row on `docs/agents/BOARD.md` as `review`, and stop.
+
+The tasks touch different files, so up to three can run in parallel, within the laptop rules.
+
+### RFA-FINISH: finish the restricted-free-agent fix if its Claude session stopped (only if needed)
+
+Check first: if `docs/agents/tasks/rfa-bookkeeping.md` already has a finished report and the board row
+`RFA-BOOKKEEPING` says review, there is nothing to do.
+
+Otherwise, a Claude session ran out of limit partway. Its work is committed on branch `claude/beautiful-villani-b71d13`
+(commit 39502a6d), in the worktree `.claude/worktrees/beautiful-villani-b71d13`. Work in that worktree; it's yours now.
+- **What the change does (AI teams only):** holds a roster place for a team's own unsigned restricted free agents in
+  summer planning; renouncing a tendered player withdraws his offer; another team can't sign a tendered player to a
+  two-way contract.
+- **What is left:**
+  1. Read the task file's resume state.
+  2. Run the one-summer replays it planned: current code against the change, from
+     `output/evening-base/before/phase_saves`, one at a time. The method is in `docs/agents/tasks/contract-gaps.md`.
+  3. Count the before/after figures the task file lists.
+  4. Run the contract and camp test modules (`tests/test_contract_gaps.py`, `tests/test_camp_rotation_cutdown.py`,
+     `tests/test_contract_protection.py`, `tests/test_roster_space.py` and the module the change added).
+  5. Write the report.
+- **Acceptance:** a player who accepts his qualifying offer isn't cut at the next camp in the replays; no tendered
+  player signs a two-way contract with another team; a renounced player's record no longer says tendered; the tests pass.
+
+### BENCH-26-MINUTES: too many bench players play starter minutes
+
+**The problem:** computer coaches bring scorers off the bench (merged Dec 8, `docs/agents/tasks/bench-scoring.md`).
+The ten best bench scorers now match real life, but 13-17 players a season average 26+ minutes mostly off the bench;
+the real figure is about 9.
+- **Goal:** bring that count near 9 without undoing the bench scorers (the ten best near 14.7 points) or the minutes
+  rules (AGENTS.md rule 8: the user sets rough minutes, and the coach varies them game to game).
+- **Where:** the rotation and minutes code that `bench-scoring.md` lists under its files. Read it first; don't change
+  ratings (rule 1).
+- **Measure:** use the same table `bench-scoring.md` reports, before and after, from one season simmed from the same
+  seed. Run it on the laptop under `nice`, one at a time. Also run `scripts/calibration_report.py` before and after,
+  and say whether the real-stat scorecard moved.
+- **Tests:** the rotation and minutes modules, plus `.venv/bin/python scripts/run_tests_parallel.py --quick --workers 2`
+  once at the end.
+- **Acceptance:** 26+ minute bench players at 7-11; the ten best bench scorers still 13.5-16 points; quick suite passes.
+
+### UI-CLEANUP-LATER: remove four leftovers from the GUI
+
+The board's "Cleanup later" list (2026-11-29): the Assistant GM phone leftovers, the old free-board layout, the
+one-choice Glass setting, and unused mock-up pages in `src/nba_gm_data/gui/`.
+- For each, prove it is unused first: grep the GUI scripts, `index.html`, `app_server.py`, `app_actions.py` and the
+  tests. Remove only what nothing reaches. If something is still wired in, list it in the report instead of removing it.
+- Bump the cache tags in `gui/index.html` for any file you change.
+- **Tests:** all browser tests (`for f in tests/*.test.cjs; do node "$f"; done`) plus
+  `tests/test_display_payloads.py` and any Python test that names a removed file.
+- **Check in the game:** a spare-port server with a copied save. Home, a player card, the trade tools, free agency and
+  Settings open without console errors. Screenshot Home and Settings into `output/ui-workbench/ui-cleanup/`.
+- **Acceptance:** nothing visible changes except the dead pieces being gone; no console errors; tests pass.
+
+### EXPECTED-WINS-LABELS: one name for each expected-wins number
+
+**The problem:** the game has two expected-win figures. The preseason forecast is what the owner announces; the
+injury-adjusted one is what the owner judges you on. The new "Expectations vs. reality" slide (merged 2026-12-12,
+`docs/agents/tasks/gift-expectations.md`) shows the preseason one. The older Coach of the Year slide shows the
+adjusted one, so the same team can show two different "expected" numbers in one recap (AGENTS.md rule 4).
+- **Goal:** label each wherever it appears, with the same two short names everywhere: for example "Forecast" and
+  "Adjusted for injuries". Use the same figure in the same kind of place.
+- **Places:** the recap slides (`season_slides.py`, `gui/season-slideshow.js`), the team-page pace line
+  (`gui/team-page.js`, `season_expectations.py`), the record book's Surprise column, the owner's plan and job pages.
+  Find any others with grep.
+- **Display only:** no change to the numbers, the owner's judgments or any random draw. Keep text short
+  (`docs/UI_STYLE_GUIDE.md`: no extra captions).
+- **Tests:** `tests/test_season_expectations.py`, the slide and owner tests, all browser tests. Screenshot the recap
+  slides and the team page from a copied save at season's end (the phase saves in `output/evening-base/before/phase_saves`).
+- **Acceptance:** a reader can tell which number is which on every screen; nothing else changes.
+
 ## Ready now (2026-12-01): four bounded fixes (one fresh chat each)
 
 Paste one `###` section into a fresh Codex chat. Each starts from `main` in its own git worktree. Suggested settings for all four: GPT-6.2 Sol, Medium (High for AI-CONTRACT-OPTIONS). They touch different files, so they can run in parallel, but only two heavy test runs at once on the laptop.
