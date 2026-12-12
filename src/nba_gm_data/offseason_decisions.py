@@ -150,6 +150,7 @@ RULES: dict[str, dict[str, float]] = {
 QO_ROOKIE_PCT_FIRST, QO_ROOKIE_PCT_LAST = 0.30, 0.50
 QO_STANDARD_RAISE = 1.35            # other standard contracts: 135% of the previous salary ...
 QO_MINIMUM_PLUS = 200_000           # ... or his new minimum plus $200,000, whichever is greater
+PRICE_ROUNDING_DOLLARS = 50_000     # offers are priced to $0.1M: at most this far above the amount meant
 STARTER_GAMES, STARTER_MINUTES = 41, 2000   # the starter criteria (year four; the year 3-4 average is not tracked)
 
 
@@ -946,6 +947,48 @@ def restricted_player_ids(save: dict[str, Any]) -> dict[str, str]:
             if team:
                 out[record["player_id"]] = team
     return out
+
+
+def open_tender_ids(save: dict[str, Any], team_id: str) -> set[str]:
+    """This team's restricted free agents still unsigned. Nearly all of them re-sign or take the one-year offer, so
+    the team plans a roster place for each (RFA-BOOKKEEPING: Portland kept five draft picks and signed two players
+    while Amari Allen's offer was open, and he was chosen at the cut to 15 after he accepted)."""
+    if "offseason_decisions" not in save:
+        return set()
+    from .cap_ledger import cap_year
+    season = cap_year(save)
+    return {record["player_id"] for record in store(save)["qualifying_offers"].values()
+            if record.get("season") == season and record.get("team_id") == team_id and record.get("status") == "tendered"
+            and restricted_rights_team(save, record["player_id"], season) == team_id}
+
+
+def took_qualifying_offer(save: dict[str, Any], player_id: str) -> bool:
+    """He signed his one-year qualifying offer for this contract season."""
+    contract = (save.get("contract_overrides") or {}).get(player_id) or {}
+    if contract.get("status") != "qualifying_offer_accepted":
+        return False
+    from .cap_ledger import cap_year
+    return contract.get("signed_season") == cap_year(save)
+
+
+def renounce_withdraws_offer(save: dict[str, Any], team_id: str, player_id: str, season: str) -> None:
+    """Renouncing a player takes back the qualifying offer too (RFA-BOOKKEEPING: the Clippers renounced Asa Newell
+    after sending him one, and his record still said the offer was out)."""
+    record = qo_record(save, season, player_id)
+    if not record or record.get("team_id") != team_id or record.get("status") not in {"pending", "tendered"}:
+        return
+    record.update(status="withdrawn", date=_today(save),
+                  reason="The team renounced him: the qualifying offer is withdrawn and he is an unrestricted free agent.")
+
+
+def qualifying_offer_baseline(save: dict[str, Any], player_id: str, season: str, price_millions: float) -> float:
+    """What a team keeping its restricted free agent pays him anyway this season: his qualifying offer (dollars). Its
+    price is rounded to $0.1M, so a price within that of the offer is the offer's own money, not new money
+    (RFA-BOOKKEEPING: Thomas Sorber, priced $11.0M against a $10.96M offer, was refused by the owner's payroll limit
+    over $38K and took the one year)."""
+    amount = float((qo_record(save, season, player_id) or {}).get("amount") or 0.0)
+    price = price_millions * 1_000_000
+    return price if amount and price - amount <= PRICE_ROUNDING_DOLLARS else amount
 
 
 def blocked_for_team(save: dict[str, Any], player_id: str, team_id: str | None) -> str | None:

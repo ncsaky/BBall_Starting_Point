@@ -331,7 +331,8 @@ def young_first_rounder(player, season_start):
 def roster_cut_order(context, save, team_id, players, value):
     """The order an AI team over a roster limit cuts in: players outside its best ROSTER_CUT_ROTATION by ``value``
     (the keep-or-cut score) owed no more than roster_cut_ceiling_millions first, then everyone else. First-round picks
-    in their first two seasons count with the rotation (young_first_rounder). Within the end of the bench the team cuts
+    in their first two seasons count with the rotation (young_first_rounder), and so does a player who took his
+    qualifying offer this season (real teams almost never cut one who has just accepted). Within the end of the bench the team cuts
     whoever costs it least: his score plus the money it would still owe him (DEAD_MONEY_POINTS_PER_MILLION), so a
     player whose deal isn't guaranteed goes before a slightly weaker one owed $2M (AI-OVER-SIGNING: Utah cut Jeremiah
     Wilkinson, owed $1.7M, and kept KJ Lewis, owed nothing, half a point better). Weakest first in the other groups.
@@ -340,9 +341,11 @@ def roster_cut_order(context, save, team_id, players, value):
     rotation = {p['id'] for p in sorted(players, key=lambda p: (-value(p), p['id']))[:ROSTER_CUT_ROTATION]}
     ceiling = roster_cut_ceiling_millions(save)
     season_start = str(save_active_contract_season(save))[:4]
+    from .offseason_decisions import took_qualifying_offer
 
     def key(p):
-        bench = p['id'] not in rotation and not young_first_rounder(p, season_start)
+        bench = (p['id'] not in rotation and not young_first_rounder(p, season_start)
+                 and not took_qualifying_offer(save, p['id']))
         if not bench:
             return (True, False, value(p), p['id'])
         owed = waiver_projection(context, save, p, team_id)['remaining_cost_millions']
@@ -370,6 +373,13 @@ def roster_signing_plan(canonical, save, player, team_id, annual_millions, years
                if o.get('team_id') == team_id and o.get('status') == 'active' and o['player_id'] != player['id']}
     existing = {p['id'] for p in roster}
     roster += [dict(p, team_id=team_id, minutes_projection=24) for p in effective if p['id'] in pending-existing]
+    # RFA-BOOKKEEPING: a restricted free agent still unsigned takes a place, and the plan never cuts him. When the
+    # signing is one of them, the team is keeping its own and the others don't count against him.
+    from .offseason_decisions import open_tender_ids
+    held = open_tender_ids(save, team_id)
+    held = set() if player['id'] in held else held
+    roster += [dict(p, team_id=team_id, minutes_projection=24) for p in effective
+               if p['id'] in held - existing - pending]
     newcomer = dict(player, team_id=team_id, minutes_projection=24)
     trial = {k: v for k, v in canonical.items() if not str(k).startswith('_')}
     trial['players'] = roster+[newcomer]
@@ -394,14 +404,16 @@ def roster_signing_plan(canonical, save, player, team_id, annual_millions, years
         if key not in scores:
             scores[key] = (p, ai_roster_retention_score(trial, save, p))
         return scores[key][1]
-    ranked = sorted(trial['players'], key=lambda p: (-value(p), p['id']))
-    if any(p['id'] == player['id'] for p in ranked[15:]):
+    places = 15 - len(held)
+    ranked = sorted((p for p in trial['players'] if p['id'] not in held), key=lambda p: (-value(p), p['id']))
+    if any(p['id'] == player['id'] for p in ranked[places:]):
         return {'ok': False, 'reason': 'signing_not_expected_to_survive_cutdown', 'cuts': []}
-    if any(p['id'] in pending-existing for p in ranked[15:]):
+    if any(p['id'] in pending-existing for p in ranked[places:]):
         return {'ok': False, 'reason': 'existing_bid_would_lose_final_roster_place', 'cuts': []}
     # OVER-SIGNING-CUTS: the team plans the cut it would make at the cutdown (roster_cut_order: the end of the bench
     # on a small contract first), not simply its lowest-rated player, who may be owed $40M.
-    order = [p for p in roster_cut_order(trial, save, team_id, trial['players'], value) if p['id'] in existing]
+    order = [p for p in roster_cut_order(trial, save, team_id, trial['players'], value)
+             if p['id'] in existing and p['id'] not in held]
     baseline_cut = {p['id'] for p in order[:max(0, len(roster)-15)]}
     cut = order[:max(0, len(trial['players'])-15)]
     cuts = [waiver_projection(trial, save, p, team_id) for p in cut if p['id'] not in baseline_cut]

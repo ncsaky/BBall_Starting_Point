@@ -1084,6 +1084,8 @@ def renounce(save: dict[str, Any], team_id: str, player_id: str, *, season: str 
     if player_id not in row["renounced"]:
         row["renounced"].append(player_id)
     row.setdefault("renounce_log", []).append({"player_id": player_id, "date": _today(save, when), "by": by})
+    from .offseason_decisions import renounce_withdraws_offer
+    renounce_withdraws_offer(save, team_id, player_id, season)
     return True
 
 
@@ -1106,7 +1108,9 @@ def renounce_preview(active: dict[str, Any], save: dict[str, Any], team_id: str,
             "cap_room_after_millions": round(after_room / 1e6, 2),
             "empty_spot_charge_millions": round(spot / 1e6, 2),
             "loses": f"You lose his {ROUTE_LABELS['bird_' + hold['bird']['level']]}: you could only re-sign him with "
-                     "cap room or an exception, like any other team."}
+                     "cap room or an exception, like any other team."
+                     + (" Your qualifying offer to him is withdrawn too: he becomes an unrestricted free agent."
+                        if hold.get("restricted") else "")}
 
 
 def ai_renounce_for_room(active: dict[str, Any], save: dict[str, Any], team_id: str, keep_ids: set[str],
@@ -1119,14 +1123,20 @@ def ai_renounce_for_room(active: dict[str, Any], save: dict[str, Any], team_id: 
     if p["used"] or p["used_room"]:
         return []
     drop = [h for h in p["holds"] if h["player_id"] not in keep_ids and h["kind"].endswith("_bird")]
-    if not drop:
-        return []
-    kept_count = p["roster_count"] + len(p["holds"]) - len(drop)
-    spots = max(0, MINIMUM_ROSTER_FOR_CAP - kept_count) if offseason_window(season, p["date"])[1] else 0
-    room_after = p["lines"]["salary_cap"] - (p["tax_payroll"] + p["hold_total"] - sum(h["amount"] for h in drop)
-                                            + spots * float(minimum_salary(season, 0)))
     needed = float(threshold if threshold is not None else exception_amount("non_taxpayer_mle", season))
-    if room_after < needed:
+
+    def room_after(dropped: list[dict[str, Any]]) -> float:
+        kept_count = p["roster_count"] + len(p["holds"]) - len(dropped)
+        spots = max(0, MINIMUM_ROSTER_FOR_CAP - kept_count) if offseason_window(season, p["date"])[1] else 0
+        return p["lines"]["salary_cap"] - (p["tax_payroll"] + p["hold_total"] - sum(h["amount"] for h in dropped)
+                                           + spots * float(minimum_salary(season, 0)))
+
+    # RFA-BOOKKEEPING: the team has just sent its restricted free agents an offer; it takes one back (renouncing him)
+    # only when the room needs his hold too.
+    spare = [h for h in drop if not h["restricted"]]
+    if spare and room_after(spare) >= needed:
+        drop = spare
+    elif not drop or room_after(drop) < needed:
         return []
     done = []
     for h in drop:

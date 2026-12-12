@@ -13362,11 +13362,12 @@ def released_free_agent_destination(
             # wants to move a well-paid player negotiates a buyout instead: release_planning). The game had Charlotte
             # waive Kentavious Caldwell-Pope, $27M still owed, to sign a released player in January.
             from .contract_protection import roster_cut_ceiling_millions, waiver_projection, young_first_rounder
+            from .offseason_decisions import took_qualifying_offer
             ceiling, season_start = roster_cut_ceiling_millions(save), str(season)[:4]
             cost = None
             for item in sorted(cuttable, key=lambda item: (
                     ai_roster_retention_score(before, save, item), item.get("name") or "", item["id"])):
-                if young_first_rounder(item, season_start):
+                if young_first_rounder(item, season_start) or took_qualifying_offer(save, item["id"]):
                     continue
                 item_cost = waiver_projection(canonical, save, item, team_id)['remaining_cost_millions']
                 if item_cost <= ceiling:
