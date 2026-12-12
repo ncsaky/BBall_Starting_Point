@@ -260,6 +260,12 @@ def sign(save: dict[str, Any], player: dict[str, Any], team_id: str, *, years: i
     current_team = roster.get(pid, player.get("team_id"))
     if current_team and current_team != team_id:
         raise ValueError("He is under contract with another team.")
+    from .offseason_decisions import blocked_for_team, mark_signed
+    if by != "user":
+        # A restricted free agent leaves only on an offer sheet his team can match. The user is warned instead.
+        blocked = blocked_for_team(save, pid, team_id)
+        if blocked:
+            raise ValueError(blocked)
     seasons = check["seasons"]
     fraction = season_fraction_left(save, season, when)
     full = pay(season)
@@ -292,6 +298,7 @@ def sign(save: dict[str, Any], player: dict[str, Any], team_id: str, *, years: i
             from .cap_ledger import release as release_bid
             release_bid(bid)
     _log(save, "signed", rec, when, how=how, by=by)
+    mark_signed(save, pid, team_id)   # any contract settles a qualifying offer still out
     abbrev = str(team_id).replace("team_", "").upper()
     _transaction(save, "two_way_signing", team_id, player, when,
                  f"Two-way contract ({years} season{'s' if years > 1 else ''}, {how}).")
@@ -657,6 +664,7 @@ def ai_fill(active: dict[str, Any], save: dict[str, Any], today: str, target: in
     ``camp_hold``: a team with a two-way-eligible camp deal may keep its last place open for him (camp.ai_cutdown
     converts him; 8-14 camp deals became two-ways each year, about one club in three)."""
     from .save import human_controlled_team_ids
+    from .offseason_decisions import open_tender_ids
     season = current_season(save)
     humans = human_controlled_team_ids(save)
     signed: list[dict[str, Any]] = []
@@ -688,7 +696,9 @@ def ai_fill(active: dict[str, Any], save: dict[str, Any], today: str, target: in
         # second-round pick of this draft to an open two-way place, not only the late ones, rather than cut him at
         # camp for his guaranteed first season (the game cut 3-7 such rookies a camp; real teams kept all 48 second-
         # rounders they signed to standard deals in 2023-2026 and put the rest on two-ways).
-        standard = sum(1 for pid in standard_roster_ids(active, save, tid) if pid not in camp_deals)
+        # A restricted free agent still unsigned takes one of them too (RFA-BOOKKEEPING).
+        standard = (sum(1 for pid in standard_roster_ids(active, save, tid) if pid not in camp_deals)
+                    + len(open_tender_ids(save, tid)))
         draft_target = TWO_WAY_SLOTS if standard > STANDARD_ROSTER_MAXIMUM else target_here
         if have >= max(target_here, draft_target):
             continue

@@ -469,6 +469,7 @@ def place_invites(active: dict[str, Any], save: dict[str, Any], day: str, teams:
     from . import two_way
     from .contract_protection import DEAD_MONEY_POINTS_PER_MILLION, roster_cut_order, waiver_projection
     from .save import ai_roster_retention_score, display_minutes_projection, roster_retention_context
+    from .offseason_decisions import open_tender_ids
 
     def veteran(player: dict[str, Any]) -> bool:
         age = float(player.get("display_age", player.get("age")) or 27.0)
@@ -493,7 +494,8 @@ def place_invites(active: dict[str, Any], save: dict[str, Any], day: str, teams:
         standard = [pid for pid in two_way.standard_roster_ids(active, save, tid) if not is_camp_deal(save, pid)]
         if not standard:
             continue
-        if len(standard) >= two_way.STANDARD_ROSTER_MAXIMUM:
+        # A restricted free agent still unsigned holds one of the 15 places (RFA-BOOKKEEPING).
+        if len(standard) + len(open_tender_ids(save, tid)) >= two_way.STANDARD_ROSTER_MAXIMUM:
             first = roster_cut_order(context, save, tid, [people.get(pid) or {"id": pid} for pid in standard],
                                      lambda p: score(p["id"]))[0]
             owed = float(waiver_projection(context, save, first, tid)["remaining_cost_millions"] or 0.0)

@@ -948,6 +948,38 @@ def restricted_player_ids(save: dict[str, Any]) -> dict[str, str]:
     return out
 
 
+def open_tender_ids(save: dict[str, Any], team_id: str) -> set[str]:
+    """This team's restricted free agents still unsigned. Nearly all of them re-sign or take the one-year offer, so
+    the team plans a roster place for each (RFA-BOOKKEEPING: Portland kept five draft picks and signed two players
+    while Amari Allen's offer was open, and he was chosen at the cut to 15 after he accepted)."""
+    if "offseason_decisions" not in save:
+        return set()
+    from .cap_ledger import cap_year
+    season = cap_year(save)
+    return {record["player_id"] for record in store(save)["qualifying_offers"].values()
+            if record.get("season") == season and record.get("team_id") == team_id and record.get("status") == "tendered"
+            and restricted_rights_team(save, record["player_id"], season) == team_id}
+
+
+def took_qualifying_offer(save: dict[str, Any], player_id: str) -> bool:
+    """He signed his one-year qualifying offer for this contract season."""
+    contract = (save.get("contract_overrides") or {}).get(player_id) or {}
+    if contract.get("status") != "qualifying_offer_accepted":
+        return False
+    from .cap_ledger import cap_year
+    return contract.get("signed_season") == cap_year(save)
+
+
+def renounce_withdraws_offer(save: dict[str, Any], team_id: str, player_id: str, season: str) -> None:
+    """Renouncing a player takes back the qualifying offer too (RFA-BOOKKEEPING: the Clippers renounced Asa Newell
+    after sending him one, and his record still said the offer was out)."""
+    record = qo_record(save, season, player_id)
+    if not record or record.get("team_id") != team_id or record.get("status") not in {"pending", "tendered"}:
+        return
+    record.update(status="withdrawn", date=_today(save),
+                  reason="The team renounced him: the qualifying offer is withdrawn and he is an unrestricted free agent.")
+
+
 def blocked_for_team(save: dict[str, Any], player_id: str, team_id: str | None) -> str | None:
     """Why ``team_id`` can't sign this player to an ordinary contract now, else None. A restricted free agent signs
     with another team only through an offer sheet (``offer_sheets``); while a sheet is pending nobody can sign him."""

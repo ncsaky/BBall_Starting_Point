@@ -784,7 +784,7 @@ function freeAgencyOtherDealsMarkup(player, room = state.data.freeagency || {}) 
   const camp = edge.camp || {};
   const snt = edge.sign_and_trade || {};
   const twoWay = `<div class="fa-edge-row"><div><strong>Two-way contract</strong><small>${escapeHtml(tw.ok
-    ? `${money(tw.pay_millions)} this season, outside the salary cap; up to 50 NBA games; he doesn't take one of your 15 spots.`
+    ? `${tw.warning ? `${tw.warning} ` : ""}${money(tw.pay_millions)} this season, outside the salary cap; up to 50 NBA games; he doesn't take one of your 15 spots.`
     : (tw.reason || "Not available."))}</small></div>
     ${legal ? `<span class="fa-edge-buttons"><button type="button" class="ui-command" data-fa-two-way="1" ${tw.ok ? "" : "disabled"}>Sign: 1 season</button>${tw.two_years ? `<button type="button" class="ui-command" data-fa-two-way="2">2 seasons</button>` : ""}</span>` : ""}</div>`;
   const campRow = `<div class="fa-edge-row"><div><strong>Camp invite (Exhibit 10)</strong><small>${escapeHtml(camp.ok
@@ -872,7 +872,8 @@ async function freeAgencySignAndTrade(player, step, extra = {}) {
 async function freeAgencyRosterEdgeSign(player, kind, years = 1) {
   const words = kind === "camp" ? `Invite ${player.name} to camp on an Exhibit 10 deal (one season at his minimum, not guaranteed)?`
     : `Sign ${player.name} to a ${years}-season two-way contract (outside the salary cap and your 15 spots)?`;
-  if (!await askConfirm(words)) return;
+  const warning = kind === "camp" ? "" : player.roster_edge?.two_way?.warning || "";
+  if (!await askConfirm(warning ? `${words}\n\n${warning}` : words)) return;
   const result = await action(kind === "camp" ? "camp_invite" : "two_way_sign", { ...savePayload(), team: userTeam(), player_id: player.id, years });
   if (!result || result.status !== "signed") {
     showToast(result?.reason || "Not allowed.", true);

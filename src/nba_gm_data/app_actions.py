@@ -6319,6 +6319,7 @@ def roster_edge_room_context(active: dict[str, Any], save: dict[str, Any], team_
                              payroll: dict[str, Any]) -> dict[str, Any]:
     """Team-level facts the free-agency room needs for two-way, camp-deal and sign-and-trade buttons (computed once)."""
     from . import camp, sign_and_trade, two_way
+    from .offseason_decisions import restricted_player_ids
     today = str((save.get("state") or {}).get("current_date") or "")
     room = two_way.standard_room(active, save, team_id, today)
     ceiling = payroll.get("hard_cap")
@@ -6330,6 +6331,7 @@ def roster_edge_room_context(active: dict[str, Any], save: dict[str, Any], team_
         "snt_open": sign_and_trade.window_open(save, today),
         "rights": {r.get("player_id"): r.get("team_id") for r in save.get("re_signing_rights", []) or []},
         "restricted": two_way.restricted_two_way_ids(save),
+        "tendered": restricted_player_ids(save),
         "bonus": camp.affiliate_bonus(two_way.current_season(save)),
     }
 
@@ -6363,8 +6365,14 @@ def roster_edge_candidate_view(active: dict[str, Any], save: dict[str, Any], tea
     elif ctx["hard_cap_room"] is not None and ctx["hard_cap_room"] < minimum:
         camp_reason = "Your hard cap leaves no room even for a minimum contract."
     rights = ctx["rights"].get(pid)
+    holder = ctx["tendered"].get(pid)
+    warning = ""
+    if two_way_ok and holder and holder != team_id:
+        abbrev = team_id_to_abbrev(holder)
+        warning = (f"He is {abbrev}'s restricted free agent: league rules let him leave only on an offer sheet "
+                   f"{abbrev} can match.")
     return {
-        "two_way": {"ok": two_way_ok, "reason": two_way_reason, "two_years": bool(two_years and two_way_ok),
+        "two_way": {"warning": warning, "ok": two_way_ok, "reason": two_way_reason, "two_years": bool(two_years and two_way_ok),
                     "pay_millions": round(two_way.pay(season) * two_way.season_fraction_left(save, season, ctx["today"]) / 1e6, 3),
                     "service": service},
         "camp": {"ok": not camp_reason, "reason": camp_reason, "salary_millions": round(minimum / 1e6, 3),
