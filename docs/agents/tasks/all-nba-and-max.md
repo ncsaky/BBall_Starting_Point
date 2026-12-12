@@ -1,6 +1,6 @@
 # ALL-NBA-AND-MAX: the All-NBA vote weighs how good a player is; an older All-NBA non-star is not an automatic max
 
-Progress: 7/8 - older-star rules done and checked; one-summer replay waits for the coordinator's go
+Progress: 8/8 - older-star rules done, checked on the baseline and in a one-summer replay; at review
 
 Claude side session, branch `claude/vigilant-snyder-6b86f8` (started by the coordinator, 2026-12-11). Asked by the user
 ("Fix both") after Julius Randle, 33 and 66th in the league, made the 2027-28 All-NBA First Team in their save and
@@ -18,6 +18,8 @@ floor past 33, and yes to fixing older stars priced under the max.
 - **Past 33, the 68% floor for an older All-NBA player holds only in the year right after his award season.** Kevin
   Durant at 40 and 98th, two seasons after his last All-NBA team, goes back from $44.7M to his own $27.4M. Anthony
   Davis at 36, right after a Third Team, keeps $47.7M. From 31 to 33 nothing changes.
+- **In a one-summer replay of 2028** Leonard keeps his $58.9M player option, as before, and Toronto extends him in
+  November for one more season at his max ($70.1M instead of $47.7M). Nothing else in the league changes.
 - **Unchanged:** the extreme-injury rule (it still takes a star off the max), LeBron's trade rule, ratings, and
   everyone 33 or younger. The user's team is never blocked; it sees the same prices AI teams pay.
 
@@ -67,11 +69,30 @@ Both sides use the merged code and the merged All-NBA vote's teams; the only dif
   - Davis in June 2029 (36, $47.7M): the same.
   - Bam Adebayo (32, $47.7M): 31 to 33 is unchanged.
   - Nikola Jokić at 34: already at his max by value.
-- **What it may change in play:** Leonard's June 2028 price ($65.7M) is now above his $58.9M player option, so he
-  may turn it down. Option decisions belong to the contract-term session's code, which reads this price. A one-summer
-  replay of 2028 (before and after) would show it; it waits for the coordinator's go (laptop rules).
 
-**4. Checks.** New and updated tests:
+**4. One-summer replay of 2028.** Both replays ran from the baseline's end-of-regular-season save (April 13, 2028) to
+December 1, 2028, with the computer running every team. The first used the merged code before this change, the second
+this branch.
+- **Leonard does not opt out, in either replay.** At 37, after 1,870 minutes, he keeps his $58.9M player option for
+  2028-29. The game weighs an option against his ordinary price ($45.7M), not his max ask, and this change leaves that
+  price alone. The option rule was fitted that way on purpose: judged on max asks, Towns once walked away from $61M and
+  had to re-sign for $27M because his team couldn't fit the max.
+- **On November 1 Toronto extends him for one more season, 2029-30:** $47.7M before, **$70.1M (his max)** after.
+- **Nothing else changes:** it is the only contract in the league that differs. All 945 transactions since April match,
+  and so do the draft, every other contract and the standings.
+- **Against real older stars:** big player options held by players 32 or older, 2019-2026:
+  - 15 options: 10 opted out, and 8 of those re-signed with their own team, usually on a longer deal at a lower first
+    salary. Chris Paul at 36 left $44.2M and re-signed for 4 years from $26.8M; Harden at 36 left $42.3M for 3 years
+    from $30.6M; LeBron at 39 left $51.4M for 2 years at $48.7M.
+  - Five stayed in: Marc Gasol (34), Russell Westbrook (33), Harden (33), LeBron at 40, and an injured Khris
+    Middleton (33).
+  - Leonard at 37 staying in fits the second group. A one-year extension at his max matches Curry's one-year
+    extension at 36 (108% of his max) and Leonard's own real 2026 extension at 35 (92%).
+- **No big story, then:** he doesn't walk away from $58.9M. What changes is the price of his next season: Toronto's
+  2029-30 payroll is $22.4M higher.
+- **Time:** 6.1 minutes before, 6.3 after (the same within the laptop's noise). The replay copies were deleted.
+
+**5. Checks.** New and updated tests:
 - `tests/test_all_nba_and_max.py`: 14 tests, among them older stars at the max, the health rule, the floor only
   right after the award, the save's own awards and an older star's extension.
 - `tests/test_star_contracts.py`: the age test now expects a top-5 player at 34 to keep the max.
@@ -80,7 +101,7 @@ Focused runs pass: those two files (39 tests) and the June, opening-ask, star fr
 (69). The full suite has not been run. Speed: the rank was already in each price quote, and the award lookup runs only
 for players past 33 who meet the award test, so there is no measurable cost.
 
-**5. Choices for the coordinator.**
+**6. Choices for the coordinator.**
 - **The full max, not a share:** older top-20 players get the full max, the same rule as younger ones. The real median
   is 98%; Leonard's and Curry's latest were 91-92%.
 - **Defensive Player of the Year and MVP count as "the award"** for the floor past 33, as they do in the award test.
@@ -323,6 +344,10 @@ baseline's final save it finds no issues.
   baseline's October 2026 snapshot and by the prior season's Game Score). Baseline prices: `base_prices.py` and
   `ext_base.py` run from `before2_src` (a `git archive` of 632e4d4c) and `after2_src` (this branch), both on the same
   data links, with the merged vote's teams.
+- OLDER-AWARD-RULES replay: the over-signing session's one-summer replay script (shared notes
+  `ai-over-signing-replay-summer.py`, with a continue-in-place option), from a copy of
+  `phase_saves/season_02_regular_end.json` in `output/ui-workbench/older-award-rules/` (deleted), to 2028-12-01;
+  compared with scratchpad `measure_older.py`.
 - Baseline recompute: read-only, in memory, on `output/evening-base/before`: each season's
   `phase_saves/season_0N_regular_end.json` for the vote (seeded from its playoff state), the `re_signing` snapshots
   for June prices, and the snapshots nearest each signing date for extensions; recorded teams from
