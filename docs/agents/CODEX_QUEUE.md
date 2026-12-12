@@ -5,7 +5,8 @@ Sections from before 2026-12-01 are historical and may be done or stale: check t
 ## Ready now (2026-12-12): four tasks while Claude is out of its weekly limit
 
 Paste one `###` section into a fresh Codex chat. Claude Code (the coordinator) is near its weekly limit, so it can't
-review or merge until the limit resets. Until then:
+review or merge until the limit resets. Everything up to the restricted-free-agent fix is merged on `main`; the recap
+of what was found and fixed is `docs/agents/RECAP_2026-12-08_to_12.md`. Until then:
 - Work in your own git worktree from `main` (`git worktree add ../BBall_codex_<slug> -b codex/<slug> main`).
 - Leave your changes uncommitted there; the coordinator reviews, runs the full suite and merges later.
 - Worktrees have no `.venv`: use `../BBall_Starting_Point/.venv/bin/python` with `PYTHONPATH=<your worktree>/src`.
@@ -23,26 +24,26 @@ game first), add or update your row on `docs/agents/BOARD.md` as `review`, and s
 
 The tasks touch different files, so up to three can run in parallel, within the laptop rules.
 
-### RFA-FINISH: finish the restricted-free-agent fix if its Claude session stopped (only if needed)
+### RFA-CHECKS: check the restricted-free-agent fix in the game, and trace one extra camp cut
 
-Check first: if `docs/agents/tasks/rfa-bookkeeping.md` already has a finished report and the board row
-`RFA-BOOKKEEPING` says review, there is nothing to do.
-
-Otherwise, a Claude session ran out of limit partway. Its work is committed on branch `claude/beautiful-villani-b71d13`
-(commit 39502a6d), in the worktree `.claude/worktrees/beautiful-villani-b71d13`. Work in that worktree; it's yours now.
-- **What the change does (AI teams only):** holds a roster place for a team's own unsigned restricted free agents in
-  summer planning; renouncing a tendered player withdraws his offer; another team can't sign a tendered player to a
-  two-way contract.
-- **What is left:**
-  1. Read the task file's resume state.
-  2. Run the one-summer replays it planned: current code against the change, from
-     `output/evening-base/before/phase_saves`, one at a time. The method is in `docs/agents/tasks/contract-gaps.md`.
-  3. Count the before/after figures the task file lists.
-  4. Run the contract and camp test modules (`tests/test_contract_gaps.py`, `tests/test_camp_rotation_cutdown.py`,
-     `tests/test_contract_protection.py`, `tests/test_roster_space.py` and the module the change added).
-  5. Write the report.
-- **Acceptance:** a player who accepts his qualifying offer isn't cut at the next camp in the replays; no tendered
-  player signs a two-way contract with another team; a renounced player's record no longer says tendered; the tests pass.
+The restricted-free-agent fix is merged (RFA-BOOKKEEPING, `docs/agents/tasks/rfa-bookkeeping.md`; the user approved
+merging it on 2026-12-12 to test it in the game). Computer teams hold a roster place for their own unsigned restricted
+free agents; renouncing withdraws the qualifying offer; signing another team's restricted player to a two-way deal
+warns you (and is refused for computer teams). Two things were not checked:
+1. **The warnings in the game.** On a spare-port server with a copied save in the offseason, check the two new
+   messages read well and fit the page (`gui/app-free-agency.js`: the two-way line and the confirm box; the Renounce
+   box). Use the phase saves in `output/evening-base/before/phase_saves`, in late June or early July.
+   - Find a restricted free agent of another team in the free-agent list, open the two-way option, and screenshot it.
+   - Open your own team's Renounce box and screenshot it.
+   - Fix wording or layout only, following `docs/UI_STYLE_GUIDE.md` (short, plain, no extra captions).
+2. **One untraced cut.** In a replayed 2027 summer with the fix, Washington cut Isaiah Crawford with money owed; the
+   current code before the fix didn't. Washington's restricted player signed on June 30, the first market day.
+   - Replay the 2027 summer (method in `docs/agents/tasks/contract-gaps.md`, one replay at a time) and find why.
+   - If the fix caused it, fix it in the computer-team path only. If not, write down the reason.
+- **Tests:** `tests/test_rfa_bookkeeping.py`, `tests/test_camp_rotation_cutdown.py`, `tests/test_contract_protection.py`,
+  and all browser tests.
+- **Acceptance:** screenshots of both warnings in `output/ui-workbench/rfa-checks/`; the Crawford cut explained, and
+  fixed if the fix caused it; tests pass.
 
 ### BENCH-26-MINUTES: too many bench players play starter minutes
 
