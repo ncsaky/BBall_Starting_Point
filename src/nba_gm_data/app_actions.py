@@ -8,6 +8,7 @@ serialize cooperating local processes as well as requests in this process.
 from __future__ import annotations
 
 import base64
+import json
 import math
 import binascii
 import random
@@ -3423,10 +3424,8 @@ def trade_team_impact_payload(canonical: dict[str, Any], save_path: Path, payloa
 def player_outlook_payload(canonical: dict[str, Any], save_path: Path, player_id: str) -> dict[str, Any]:
     """Display only (a player's page, "Projected overall by age"): the same scenario model the extension page and the
     Player Development graph show (extension_analysis.ability_projection: the middle path and its range), for one
-    player over this season and the next five (OUTLOOK_SEASONS_AHEAD, as every outlook). Read-only; a free agent is
-    projected with a league-average staff."""
-    from .extension_analysis import OUTLOOK_SEASONS_AHEAD, ability_projection
-
+    player over this season and the next five (OUTLOOK_SEASONS_AHEAD, as every outlook), as made this quarter
+    (kept_outlooks). The save is never written; a free agent is projected with a league-average staff."""
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, save)
     player = next((row for row in active.get("players", []) if row.get("id") == player_id), None)
@@ -3435,20 +3434,18 @@ def player_outlook_payload(canonical: dict[str, Any], save_path: Path, player_id
     # projection is there in the offseason (user notes, 2026-12-09); a retired player has none.
     if player is None or player.get("_inactive_player") or player_id in set(save.get("retired_player_ids") or []):
         return {"player_id": player_id, "start_season": start, "projection": []}
-    return {"player_id": player_id, "start_season": start, "projection": ability_projection(active, player, start, start + OUTLOOK_SEASONS_AHEAD)}
+    return {"player_id": player_id, "start_season": start, "projection": kept_outlooks(active, save, save_path, [player], start)[player_id]}
 
 
 def team_outlook_payload(canonical: dict[str, Any], save_path: Path, player_ids: list[str]) -> dict[str, Any]:
     """Display only (the depth chart's, the trade lists' and the free-agent market's Outlook): player_outlook_payload's
     forecast, the same seasons (OUTLOOK_SEASONS_AHEAD) so the numbers match his page, for many players at once (about a
-    tenth of a second each). Read-only."""
-    from .extension_analysis import OUTLOOK_SEASONS_AHEAD, ability_projection
-
+    tenth of a second each, made once a quarter: kept_outlooks). The save is never written."""
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, save)
     players = {row.get("id"): row for row in active.get("players", [])}
     start = int(str((save.get("meta") or {}).get("season") or CANONICAL_SEASON)[:4])
-    result = {}
+    chosen = []
     from . import two_way
     retired = set(save.get("retired_player_ids") or [])
     for player_id in player_ids[:60]:
@@ -3456,8 +3453,8 @@ def team_outlook_payload(canonical: dict[str, Any], save_path: Path, player_ids:
         # A two-way player is on a team too (the depth chart's Outlook box asks for him with the roster). A free agent
         # is projected as on his page, with a league-average staff (the market's Outlook line, UI notes Dec 10).
         if player and (not player.get("_inactive_player") and player_id not in retired or two_way.is_two_way(save, player_id)):
-            result[player_id] = ability_projection(active, player, start, start + OUTLOOK_SEASONS_AHEAD)
-    return {"start_season": start, "players": result}
+            chosen.append(player)
+    return {"start_season": start, "players": kept_outlooks(active, save, save_path, chosen, start)}
 
 
 def team_injury_risk_payload(canonical: dict[str, Any], save_path: Path, player_ids: list[str]) -> dict[str, Any]:
@@ -4491,6 +4488,8 @@ def extension_room_payload(
     current = str(save.get("state", {}).get("current_date") or CANONICAL_START_DATE)
     phase = str(save.get("state", {}).get("phase") or "")
     legal = "extensions" in set(save_legal_actions_for_date(save, current))
+    # His outlook on the page is the one every page shows this quarter, when its seasons are the page's (kept_outlooks).
+    outlook_start = int(str((save.get("meta") or {}).get("season") or CANONICAL_SEASON)[:4])
     # Extension candidates need only the extension projections, not every free agent's suitors (same candidates, faster).
     extension_active = with_extension_context(active)
     report = extension_candidates_report(extension_active, team.get("abbrev"))
@@ -4613,7 +4612,9 @@ def extension_room_payload(
                 "max_aav_by_years": max_aav_by_years,
                 "cap_projection": cap_rows,
                 "current_contract_seasons": contract_seasons,
-                "analysis": extension_analysis_payload(active, player, season_label_for_app(current_year), start_season, safe_years),
+                "analysis": extension_analysis_payload(active, player, season_label_for_app(current_year), start_season, safe_years,
+                                                       projection=kept_outlooks(active, save, save_path, [player], outlook_start)[player["id"]]
+                                                       if outlook_start == current_year else None),
             }
         )
     candidates.sort(
@@ -5563,19 +5564,71 @@ def two_way_candidates_view(active: dict[str, Any], save: dict[str, Any], team_i
     return out
 
 
+# The outlook is a long view (UI notes Dec 11: "it should only really be updated at most every 3 months"). Each player's
+# is made once a quarter (July, October, January, April) and kept beside the save, so every page shows the same numbers
+# until the next quarter, whatever his minutes do in between; only "Now", his overall today, stays live. The file is a
+# cache, never a save (its name does not end in .json): without it the outlooks are made again from the save.
+OUTLOOK_STORE_SUFFIX = ".outlook"
+_OUTLOOK_STORE_LOCK = threading.Lock()
+
+
+def outlook_store_path(save_path: Path) -> Path:
+    return save_path.with_name(save_path.name.removesuffix(".json") + OUTLOOK_STORE_SUFFIX)
+
+
+def outlook_quarter(save: dict[str, Any]) -> str:
+    today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)
+    return f"{today[:4]}-Q{(int(today[5:7]) - 1) // 3 + 1}"
+
+
+def kept_outlooks(active: dict[str, Any], save: dict[str, Any], save_path: Path, players: list[dict[str, Any]],
+                  start: int) -> dict[str, list[dict[str, Any]]]:
+    """Each player's outlook (extension_analysis.ability_projection: this season and OUTLOOK_SEASONS_AHEAD more) as it
+    was made this quarter, with this season's row his overall today. Writes only the cache beside the save."""
+    from .extension_analysis import OUTLOOK_SEASONS_AHEAD, ability_projection
+
+    meta = save.get("meta") or {}
+    stamp = [outlook_quarter(save), start, meta.get("seed"), meta.get("user_team_id"), meta.get("created_at")]
+    path = outlook_store_path(save_path)
+    with _OUTLOOK_STORE_LOCK:
+        try:
+            stored = json.loads(path.read_text())
+        except (OSError, ValueError):
+            stored = None
+        if not isinstance(stored, dict) or stored.get("stamp") != stamp or not isinstance(stored.get("players"), dict):
+            stored = {"stamp": stamp, "players": {}}
+        kept = stored["players"]
+        missing = {player["id"]: player for player in players if player["id"] not in kept}
+        for player_id, player in missing.items():
+            kept[player_id] = ability_projection(active, player, start, start + OUTLOOK_SEASONS_AHEAD)
+        if missing:
+            temp = path.with_name(path.name + ".tmp")
+            try:
+                temp.write_text(json.dumps(stored, separators=(",", ":")))
+                temp.replace(path)
+            except OSError:
+                pass
+    result = {}
+    for player in players:
+        rows = [dict(row) for row in kept.get(player["id"]) or []]
+        if rows:
+            now = player_display_attribute_summary(active, player["id"])["overall"]
+            rows[0].update(overall=now, low=now, high=now)
+        result[player["id"]] = rows
+    return result
+
+
 def development_projection_view(canonical: dict[str, Any], save_path: Path, team_query: str, years: int = 3) -> dict[str, Any]:
     """Each player's projected overall for the next seasons (Player Development graph, taste deck round 3): the same
-    scenario model the extension page shows (extension_analysis.ability_projection), median and range. Read-only."""
-    from .extension_analysis import ability_projection
+    scenario model the extension page shows (extension_analysis.ability_projection), median and range, as made this
+    quarter (kept_outlooks). The save is never written."""
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, save)
     team = resolve_team(active, team_query)
     start = int(str((save.get("meta") or {}).get("season") or CANONICAL_SEASON)[:4])
-    out = {}
-    for player in active.get("players", []):
-        if player.get("team_id") != team["id"] or player.get("_inactive_player"):
-            continue
-        out[player["id"]] = ability_projection(active, player, start, start + max(1, min(5, years)))
+    chosen = [player for player in active.get("players", []) if player.get("team_id") == team["id"] and not player.get("_inactive_player")]
+    seasons = max(1, min(5, years)) + 1
+    out = {player_id: rows[:seasons] for player_id, rows in kept_outlooks(active, save, save_path, chosen, start).items()}
     return {"team": team.get("abbrev"), "start_season": start, "projections": out}
 
 
@@ -5583,7 +5636,7 @@ def league_outlook_view(canonical: dict[str, Any], save_path: Path, years: int =
     """The Welcome's look ahead (this season and the next three): every rostered player's overall now and in each of the next seasons (the same
     middle line as the Player Development graph), plus the user's players' range around it. Read-only."""
     from .development_outlook import expected_display_path
-    from .extension_analysis import ability_projection
+    from .extension_analysis import outlook_minutes
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     active = canonical_with_save(canonical, save)
     start = int(str((save.get("meta") or {}).get("season") or CANONICAL_SEASON)[:4])
@@ -5591,17 +5644,16 @@ def league_outlook_view(canonical: dict[str, Any], save_path: Path, years: int =
     month = str((active.get("meta") or {}).get("current_date") or f"{start}-07")[:7]
     paths: dict[str, list[float]] = {}
     team: dict[str, list[dict[str, Any]]] = {}
+    mine = [player for player in active.get("players", []) if player.get("team_id") == user and not player.get("_inactive_player")]
+    for player_id, rows in kept_outlooks(active, save, save_path, mine, start).items():
+        rows = rows[:years + 1]
+        if rows:
+            team[player_id] = [{key: row[key] for key in ("low", "overall", "high")} for row in rows]
+            paths[player_id] = [row["overall"] for row in rows]
     for player in active.get("players", []):
-        if not player.get("team_id") or player.get("_inactive_player"):
+        if not player.get("team_id") or player.get("_inactive_player") or player["team_id"] == user:
             continue
-        if player["team_id"] == user:
-            rows = ability_projection(active, player, start, start + years)
-            if rows:
-                team[player["id"]] = [{key: row[key] for key in ("low", "overall", "high")} for row in rows]
-                paths[player["id"]] = [row["overall"] for row in rows]
-            continue
-        healthy = float(player.get("_trade_value_minutes_projection") or player.get("minutes_projection") or 0.0)
-        ahead = expected_display_path(active, {**player, "minutes_projection": healthy}, years, month)
+        ahead = expected_display_path(active, {**player, "minutes_projection": outlook_minutes(player)}, years, month)
         if ahead:
             now = player_display_attribute_summary(active, player["id"])["overall"]
             paths[player["id"]] = [now, *ahead]
