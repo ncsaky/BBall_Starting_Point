@@ -36,7 +36,15 @@ full detail; this page is the short version to come back to. Update it when a ch
 - **Two fixes the test runs found:** a playoff round simmed at once and day by day left slightly different records
   (rivalry marks); and a cached league ranking could be handed to a rebuilt league at the same memory address, so
   a contract price could briefly use stale standings (a test failed on and off because of it).
-- **Disk:** about 7 GB free. Old session worktrees under `.claude/worktrees` hold about 33 GB (about 40 of them).
+- **Last contract gaps (merged):** extension prices for players outside the top 60 now follow what real players of
+  their rank, minutes and age got (players ranked 200-450 no longer get starter money; ranks 61-120 extend at 1.40
+  times their free-agent price, real 1.43). Computer teams send cheap qualifying offers after 800 minutes, as real
+  teams do: 23% to 35% of eligible players (real 47%; the rest is fourth-year first-round picks who rarely reach the
+  1,000 minutes real teams want). Its trace found a camp rule from the over-signing fix moving older one-time
+  second-round picks to two-way deals and wiping what they were owed; fixed the same night.
+- **Open from that trace:** summer roster plans ignore a team's own unsigned restricted free agents; a renounced
+  offer can stay marked "tendered"; another team signed a tendered player to a two-way deal.
+- **Disk:** about 9 GB free. Old session worktrees under `.claude/worktrees` hold about 33 GB (about 40 of them).
 
 **Late Dec 11 into Dec 12, while you were out (all merged, full suite passed, game restarted at 00:37):**
 - **Trade talks are faster** (the surprise): a reply takes 0.5-2 s instead of 2-4 s (about 6 on a busy laptop), same
