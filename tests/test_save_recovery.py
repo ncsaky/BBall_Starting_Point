@@ -27,7 +27,7 @@ from nba_gm_data.history_store import SaveValidationError, history_sidecar_path
 from nba_gm_data.save import load_save, write_save
 from nba_gm_data.save_recovery import (
     BACKUP_FORMAT, SaveRecoveryError, create_export, previous_backup_path,
-    pending_restore_path, recover_previous_save, restore_export,
+    pending_restore_path, recover_previous_save, restore_export, _stage_archive,
 )
 
 
@@ -251,7 +251,7 @@ class SaveRecoveryTests(unittest.TestCase):
         restore_export(self.path, exported, replace=True)
         self.assertEqual(load_save(self.path)["marker"], "original")
         previous = self.directory / "check_previous.json"
-        restore_export(previous, previous_backup_path(self.path).read_bytes())
+        restore_export(previous, self.previous_archive(self.path))
         self.assertEqual(load_save(previous)["marker"], "previous valid target")
 
     def test_restore_interruption_before_manifest_preserves_old_pair(self):
@@ -285,6 +285,13 @@ class SaveRecoveryTests(unittest.TestCase):
         current["game_results"].append({"game_id": "A-only", "home_score": 999, "team_lines": []})
         write_save(path, current)
         return intended, load_save(path, include_history=True)
+
+    def previous_archive(self, path):
+        """The previous save as a self-contained backup (on disk it is a record naming copies of the files)."""
+        with _stage_archive(previous_backup_path(path), local=True) as (directory, _):
+            members = {name: (directory / name).read_bytes() for name in ("save.json", "history.sqlite3")
+                       if (directory / name).is_file()}
+        return repack(members)
 
     def assert_snapshot_matches(self, actual, expected):
         actual = deepcopy(actual)
@@ -321,10 +328,10 @@ class SaveRecoveryTests(unittest.TestCase):
                         recover_previous_save(path)
                 self.assertEqual(load_save(path, include_history=True), current)
                 self.assertEqual(previous_backup_path(path).read_bytes(), source)
-                self.assert_archive_matches(source, intended)
+                self.assert_archive_matches(self.previous_archive(path), intended)
                 recover_previous_save(path)
                 self.assert_snapshot_matches(load_save(path, include_history=True), intended)
-                self.assert_archive_matches(previous_backup_path(path).read_bytes(), current)
+                self.assert_archive_matches(self.previous_archive(path), current)
 
     def test_recovery_retry_after_backup_promotion_error_finishes_without_undoing_restore(self):
         for boundary in ("before_previous", "after_previous", "before_cleanup"):
@@ -354,11 +361,11 @@ class SaveRecoveryTests(unittest.TestCase):
                 self.assert_snapshot_matches(load_save(path, include_history=True), intended)
                 self.assert_archive_matches(pending_restore_path(path).read_bytes(), current)
                 expected_previous = intended if boundary == "before_previous" else current
-                self.assert_archive_matches(previous_backup_path(path).read_bytes(), expected_previous)
+                self.assert_archive_matches(self.previous_archive(path), expected_previous)
                 result = recover_previous_save(path)
                 self.assertEqual(result["status"], "restored")
                 self.assert_snapshot_matches(load_save(path, include_history=True), intended)
-                self.assert_archive_matches(previous_backup_path(path).read_bytes(), current)
+                self.assert_archive_matches(self.previous_archive(path), current)
                 self.assertFalse(pending_restore_path(path).exists())
 
     def interrupt_recovery_process(self, path, boundary):
@@ -411,7 +418,7 @@ recover_previous_save(target)
                 committed = boundary in boundaries[5:]
                 self.assert_snapshot_matches(load_save(path, include_history=True), intended if committed else current)
                 promoted = boundary in ("after_previous", "before_cleanup", "after_cleanup")
-                self.assert_archive_matches(previous_backup_path(path).read_bytes(), current if promoted else intended)
+                self.assert_archive_matches(self.previous_archive(path), current if promoted else intended)
                 if not committed:
                     self.assertEqual(previous_backup_path(path).read_bytes(), source)
                 if boundary != "after_cleanup":
@@ -425,7 +432,7 @@ recover_previous_save(target)
                 # After cleanup the transaction is complete, with B current and
                 # A previous. A later new Recover Previous may intentionally undo it.
                 self.assert_snapshot_matches(load_save(path, include_history=True), intended)
-                self.assert_archive_matches(previous_backup_path(path).read_bytes(), current)
+                self.assert_archive_matches(self.previous_archive(path), current)
                 self.assertFalse(pending_restore_path(path).exists())
 
     def test_write_after_interrupted_recovery_resolves_pending_backup_before_next_commit(self):
@@ -437,7 +444,7 @@ recover_previous_save(target)
         next_save["marker"] = "C: subsequent update"
         write_save(path, next_save)
         self.assertEqual(load_save(path)["marker"], "C: subsequent update")
-        self.assert_archive_matches(previous_backup_path(path).read_bytes(), intended)
+        self.assert_archive_matches(self.previous_archive(path), intended)
         self.assertFalse(pending_restore_path(path).exists())
 
     def test_failed_backup_publication_leaves_both_components_unchanged(self):
@@ -445,7 +452,7 @@ recover_previous_save(target)
         history = history_sidecar_path(self.path, load_save(self.path)).read_bytes()
         changed = load_save(self.path)
         changed["marker"] = "should not commit"
-        with patch("nba_gm_data.save_recovery._write_archive", side_effect=OSError("disk full")):
+        with patch("nba_gm_data.save_recovery.clone_file", side_effect=OSError("disk full")):
             with self.assertRaisesRegex(OSError, "disk full"):
                 write_save(self.path, changed)
         self.assertEqual(self.path.read_bytes(), before)
