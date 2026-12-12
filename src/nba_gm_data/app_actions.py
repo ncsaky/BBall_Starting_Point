@@ -1944,6 +1944,7 @@ def team_page_payload(root: Path, canonical: dict[str, Any], save_path: Path, pa
     gives each player, its trading block, and its wants with the assets of yours that fit them. Reads the save's shared
     read context, so a second team costs a fraction of a second."""
     from .general_managers import league_table
+    from .season_expectations import on_pace
     from .trade_standing import view as standing_view, words as standing_words
     from .trade_wants import asset_matches, wants_payload
     from .window_projection import TIER_ORDER, TIER_WORDS
@@ -2029,6 +2030,7 @@ def team_page_payload(root: Path, canonical: dict[str, Any], save_path: Path, pa
     return {
         "team": {"id": tid, "abbrev": team["abbrev"], "name": team.get("name"), "conference": team.get("conference")},
         "is_user_team": tid == mine,
+        "pace": on_pace(active, save, tid),
         "identity": team_identity_for(root, context, save_path, tid),
         "dashboard": dashboard, "gm": gm, "window": window,
         "morale": {"players": [{"player": {"id": (row.get("player") or {}).get("id")}, "morale": row.get("morale")}
@@ -8524,7 +8526,8 @@ def season_slideshow_action(canonical: dict[str, Any], save_path: Path, payload:
     """A season slideshow (year-end recap or preseason outlook). The current season's is built on first request
     when the season-end or season-start hook has not stored it yet (a new career's first outlook)."""
     from .season_slides import (available_slideshows, build_farewells, ensure_preseason_outlook, ensure_year_end_recap,
-                                pending_slideshow, stored_outlook, stored_recap)
+                                pending_slideshow, stored_outlook, stored_recap, team_refs)
+    from .season_expectations import with_recap_slide
 
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     kind = str(payload.get("kind") or "")
@@ -8550,6 +8553,8 @@ def season_slideshow_action(canonical: dict[str, Any], save_path: Path, payload:
             write_save(save_path, save)
     if data is None:
         raise AppActionError("That slideshow is not available yet.")
+    if kind == "recap":
+        data = with_recap_slide(canonical, save, data, team_refs(canonical))
     return {"slideshow": data, "available": available_slideshows(save), "pending": pending_slideshow(save)}
 
 

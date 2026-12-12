@@ -264,6 +264,31 @@
       ], slide.conferences?.[name] || [], {sorted: 0, caption: `${name}ern Conference`, rowClass: (r) => (r.is_user ? "ss-user" : "")});
       return `<div class="ss-two">${conf("East")}${conf("West")}</div>`;
     },
+    // Expectations vs. reality: each team's preseason forecast (hollow dot) and its wins (filled), on one scale.
+    expectations(slide) {
+      const over = slide.over || [], under = slide.under || [], mine = slide.mine;
+      const all = [...over, ...under, ...(mine ? [mine] : [])];
+      if (!all.length) return `<p class="ss-empty">Nothing to show.</p>`;
+      const values = all.flatMap((r) => [r.forecast, r.wins, ...(r.judged == null ? [] : [r.judged])]);
+      const lo = Math.max(0, Math.floor((Math.min(...values) - 3) / 10) * 10), hi = Math.ceil((Math.max(...values) + 3) / 10) * 10;
+      const at = (v) => `${(((v - lo) / (hi - lo)) * 100).toFixed(2)}%`;
+      const ticks = Array.from({length: (hi - lo) / 10 + 1}, (_, i) => lo + i * 10);
+      const axis = `<div class="ss-xr-row ss-xr-axis" aria-hidden="true"><span></span><span class="ss-xr-track">${ticks.map((v) => `<small style="left:${at(v)}">${v}</small>`).join("")}</span><span></span><span></span></div>`;
+      const row = (r) => `<li class="ss-xr-row${r.diff > 0 ? " is-up" : r.diff < 0 ? " is-down" : ""}${r.is_user ? " is-user" : ""}">
+        ${teamCell(r.team)}
+        <span class="ss-xr-track" role="img" aria-label="${attr(`${r.team?.name || r.team?.abbrev}: forecast ${r.forecast} wins, won ${r.wins}${r.judged == null ? "" : `, judged against ${r.judged} after injuries`}`)}">
+          <i class="ss-xr-line" style="left:${at(Math.min(r.forecast, r.wins))};width:${(Math.abs(r.wins - r.forecast) / (hi - lo) * 100).toFixed(2)}%"></i>
+          ${r.judged == null ? "" : `<i class="ss-xr-judged" style="left:${at(r.judged)}"></i>`}
+          <i class="ss-xr-dot is-forecast" style="left:${at(r.forecast)}"></i><i class="ss-xr-dot is-actual" style="left:${at(r.wins)}"></i></span>
+        <span class="ss-xr-nums">${esc(r.forecast)} → <b>${esc(r.wins)}</b></span>
+        <b class="ss-xr-diff g-accent">${r.diff > 0 ? "+" : r.diff < 0 ? "−" : "±"}${Math.abs(r.diff)}</b></li>`;
+      const panel = (title, rows) => `<section class="ss-xr-panel">${panelTitle(title)}${rows.length ? `${axis}<ol>${rows.map(row).join("")}</ol>` : `<p class="ss-muted">Nobody.</p>`}</section>`;
+      return `<div class="ss-xr">
+        <p class="ss-xr-key"><span><i class="ss-xr-dot is-forecast"></i>Preseason forecast</span><span><i class="ss-xr-dot is-actual"></i>Actual wins</span>${mine?.judged == null ? "" : `<span><i class="ss-xr-judged"></i>Your bar after injuries: ${esc(mine.judged)}</span>`}</p>
+        <div class="ss-two">${panel("Beat the forecast", over)}${panel("Fell short", under)}</div>
+        ${mine ? `<section class="ss-xr-panel ss-xr-mine">${panelTitle("Your team")}${axis}<ol>${row(mine)}</ol></section>` : ""}
+      </div>`;
+    },
     awards(slide) {
       const awards = slide.awards || [];
       const spans = twoRowSpans(awards.length);

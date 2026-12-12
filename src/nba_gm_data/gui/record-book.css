@@ -234,3 +234,7 @@ html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-s
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .rb-book .rb-plaques { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--gm-space-4); }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .rb-book .rb-plaques > button.so-plaque { height: auto !important; min-height: 0 !important; margin: 0 !important; padding: var(--gm-space-3) var(--gm-space-2) !important; border: 1px solid var(--gm-line) !important; border-radius: var(--gm-radius-tile) !important; background: var(--gm-glass-tile) !important; box-shadow: none !important; color: var(--gm-ink) !important; text-transform: none !important; letter-spacing: 0 !important; font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font) !important; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .rb-book .rb-plaques > button.so-plaque:hover { background: var(--gm-glass-tile-hover) !important; }
+
+/* The season's biggest surprise: its team and wins over the preseason forecast. */
+.rb-surprise { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.rb-surprise b { font-weight: var(--gm-weight-bold); color: var(--gm-good) !important; }

@@ -213,6 +213,11 @@ def _team_maps(active: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], dict[
     return teams, by_abbrev
 
 
+def team_refs(canonical: dict[str, Any]) -> Callable[[str], dict[str, Any]]:
+    teams = _team_maps(canonical)[0]
+    return lambda team_id: _team_ref(teams, team_id)
+
+
 def _team_ref(teams: dict[str, dict[str, Any]], team_id: str | None) -> dict[str, Any]:
     team = teams.get(team_id or "") or {}
     return {"id": team_id, "abbrev": team.get("abbrev") or str(team_id or "").replace("team_", "").upper(),

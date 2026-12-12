@@ -32,12 +32,21 @@
   const standingRow = (abbrev) => (globalThis.HomeFront?.table?.(state) || []).find((row) => row.abbrev === abbrev);
   const ordinal = (n) => `${n}${["th", "st", "nd", "rd"][(n % 100 >> 3) ^ 1 && n % 10 < 4 ? n % 10 : 0]}`;
 
+  // The season so far against what the owner judges the team on today (season_expectations.on_pace).
+  function paceMark(pace) {
+    if (!pace) return "";
+    const diff = Number(pace.diff);
+    const tone = diff >= 1 ? " is-up" : diff <= -1 ? " is-down" : "";
+    const why = pace.expected === pace.forecast ? `Expected wins: ${pace.expected}` : `Expected wins: ${pace.expected} (preseason forecast ${pace.forecast}, adjusted for injuries)`;
+    return `<span class="tp-pace${tone}" title="${esc(why)}">On pace for <b>${esc(pace.pace)}</b><em class="g-accent">${diff > 0 ? `+${diff}` : diff < 0 ? `−${-diff}` : "±0"} vs expected</em></span>`;
+  }
+
   function header(abbrev, payload) {
     const row = standingRow(abbrev);
     const name = payload?.team?.name || (typeof dashboardTeamName === "function" ? dashboardTeamName(abbrev) : abbrev);
     const logo = typeof teamLogoSrc === "function" ? teamLogoSrc(abbrev) : "";
     const record = row ? `<span class="tp-record"><b>${row.wins}–${row.losses}</b>${row.conference ? `<small>${ordinal(row.seed)} in the ${esc(row.conference)}</small>` : ""}</span>` : "";
-    return `<header class="tp-head">${logo ? `<img class="tp-logo" src="${esc(logo)}" alt="">` : ""}<h2>${esc(name)}</h2>${record}
+    return `<header class="tp-head">${logo ? `<img class="tp-logo" src="${esc(logo)}" alt="">` : ""}<h2>${esc(name)}</h2>${record}${paceMark(payload?.pace)}
       <span class="tp-head-actions">${payload ? `<button type="button" class="desk-button" data-tp-picks>Draft picks</button>` : ""}
       <button type="button" class="desk-button" data-tp-close aria-label="Close ${esc(abbrev)} page" title="Close (Esc)">Close</button></span></header>`;
   }
