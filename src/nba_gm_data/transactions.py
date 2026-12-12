@@ -666,8 +666,9 @@ def find_trade_for_assets(
     package is worth, so buyers that accepted nothing are also asked for cheap packages (finder_give_away), and the
     list fills to ``limit`` with offers below its value instead of stopping at FINDER_MINIMUM_OFFERS.
 
-    ``excluded`` (TRADE-ANYTHING-ELSE, the user selling): what the buyers' packages leave out, a rule from
-    ``trade_alternatives.exclusion`` (assets the user said it does not want, and new picks of their rounds).
+    ``excluded`` (TRADE-ANYTHING-ELSE): what the buyers' packages leave out, a rule from
+    ``trade_alternatives.exclusion``: the user selling, assets it said it does not want back, and new picks of their
+    rounds; the user buying (ANYTHING-ELSE-EVERYWHERE), its own assets it said it would rather keep.
 
     ``near_legal`` (TRADE-ANYTHING-ELSE, the finder screen): the report also carries ``near_legal``, offers the other
     team would accept on value that break a trade rule the user can fix in the builder, each naming the rule
@@ -763,13 +764,15 @@ def find_trade_for_assets(
         # packages aimed at the league's value of the player, then packages aimed at the seller's own price as the
         # seller values what it receives (the AI market's target-driven search), then near misses closed with the
         # user's picks and overpays trimmed. Every offer shown is still one the seller's own check accepts.
-        packages = buyer_offer_packages_for_value(canonical, user_team, seller, target_value, target_salary, seed, selected_player_ids,intent=intent_for(user_team),
-                                                  **({"repair_options": search_extras(user_team)["repair_options"]} if collect_repairs else {}))[:18]
+        # ANYTHING-ELSE-EVERYWHERE: "anything else?" while buying leaves out the user's pieces it marked (``excluded``
+        # applies to the buyer's packages either way: here the buyer is the user).
+        packages = buyer_offer_packages_for_value(canonical, user_team, seller, target_value, target_salary, seed, selected_player_ids | unwanted_players,intent=intent_for(user_team),
+                                                  **search_extras(user_team))[:18]
         seller_value = package_value_for_team(canonical, normalized_target, seller["id"])
         packages += buyer_offer_packages_for_value(canonical, user_team, seller, seller_value, target_salary, seed,
-                                                   selected_player_ids, intent=intent_for(user_team),
+                                                   selected_player_ids | unwanted_players, intent=intent_for(user_team),
                                                    seller_view_outgoing=normalized_target,
-                                                   **({"repair_options": search_extras(user_team)["repair_options"]} if collect_repairs else {}))[:FINDER_SELLER_VIEW_PACKAGES]
+                                                   **search_extras(user_team))[:FINDER_SELLER_VIEW_PACKAGES]
         seen_packages = set()
         for package in packages:
             key = json.dumps(sorted(package, key=lambda a: (str(a.get("kind")), str(a.get("value")))), sort_keys=True, default=str)
@@ -778,12 +781,16 @@ def find_trade_for_assets(
             seen_packages.add(key)
             report = evaluate_trade_decision(canonical, user_team["abbrev"], seller["abbrev"], package, target_specs, seed=seed, context_ready=True)
             candidates.append(candidate_from_decision(report))
-        candidates = finder_buy_adjusted(canonical, user_team, seller, target_specs, candidates, seed)
+        candidates = finder_buy_adjusted(canonical, user_team, seller, target_specs, candidates, seed,
+                                         excluded_pick_ids=_exclusion_extras(canonical, user_team, excluded).get("excluded_pick_ids"))
         mode = "target_package"
     if excluded:
         # Sweetened, star-price and retried packages are built without the rule: none that breaks it is kept.
         from .trade_alternatives import breaks_rule
-        candidates = [c for c in candidates if not breaks_rule(canonical, _finder_partner_assets(c, user_team["id"]), excluded)]
+        selling = seller["id"] == user_team["id"]
+        candidates = [c for c in candidates if not breaks_rule(
+            canonical, _finder_partner_assets(c, user_team["id"]) if selling else _finder_own_assets(c, user_team["id"]),
+            excluded)]
     if _raw:
         return {"candidates": candidates, "repairs": repair_pool, "target_specs": target_specs, "mode": mode,
                 "seller": seller, "user_team": user_team}
@@ -842,6 +849,14 @@ def _exclusion_extras(canonical: dict[str, Any], buyer: dict[str, Any], excluded
     return {"excluded_pick_ids": excluded_pick_ids(canonical, buyer["id"], excluded)}
 
 
+def _finder_own_assets(candidate: dict[str, Any], user_id: str) -> list[dict[str, Any]]:
+    """What the user sends in a two-team finder candidate (nothing for a three-team one)."""
+    proposal = candidate.get("proposal") or {}
+    if proposal.get("transfers"):
+        return []
+    return list((proposal.get("from_assets") if proposal.get("from_team_id") == user_id else proposal.get("to_assets")) or [])
+
+
 def _finder_partner_assets(candidate: dict[str, Any], user_id: str) -> list[dict[str, Any]]:
     """What the other team sends in a two-team finder candidate (nothing for a three-team one)."""
     proposal = candidate.get("proposal") or {}
@@ -871,7 +886,7 @@ def _finder_short(evaluation: dict[str, Any]) -> float:
 
 def finder_buy_adjusted(canonical: dict[str, Any], user_team: dict[str, Any], seller: dict[str, Any],
                         target_specs: list[dict[str, Any]], candidates: list[dict[str, Any]],
-                        seed: int) -> list[dict[str, Any]]:
+                        seed: int, excluded_pick_ids: set[str] | None = None) -> list[dict[str, Any]]:
     """The user buying: the candidates plus two kinds of repair (FINDER-BUY).
 
     - A package the seller refused on value alone, by a little, gets the user's own picks added, cheapest first, until
@@ -883,6 +898,7 @@ def finder_buy_adjusted(canonical: dict[str, Any], user_team: dict[str, Any], se
     seller_id, user_id = seller["id"], user_team["id"]
     date = (canonical.get("meta") or {}).get("current_date") or CANONICAL_START_DATE
     held = {pid for pid, tid in re_trade_hold_picks(canonical, date).items() if tid == user_id}
+    held |= set(excluded_pick_ids or ())  # picks the user said it would rather keep ("anything else?")
     picks = sorted((pick for pick in tradeable_picks_for_team(canonical, user_id) if pick["id"] not in held),
                    key=lambda pick: (pick_asset_value(pick, "balanced"), pick["id"]))
 

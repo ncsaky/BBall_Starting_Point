@@ -69,7 +69,8 @@ class CallTests(Patched):
         # Once it said nothing on your roster stands out, "hear the price" is gone; you can still make offers.
         self.assertEqual(talks.moves({**talk, "priced": True}), ["make_offer", "walk_away"])
         on_table = {**talk, "stage": "offer", "ladder": [package(1.0, 1.0, "x")]}
-        self.assertEqual(talks.moves(on_table), ["accept", "ask_more", "walk_away", "make_offer"])  # no "not interested" on your own call
+        # No "not interested" on your own call; "anything else?" asks for another package of yours (ANYTHING-ELSE-EVERYWHERE).
+        self.assertEqual(talks.moves(on_table), ["accept", "ask_more", "anything_else", "walk_away", "make_offer"])
         # Calling again while it waits reopens the same talk.
         again, _ = self.call(save)
         self.assertIs(again, offer)
