@@ -2,6 +2,7 @@
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from copy import deepcopy
 from pathlib import Path
 
@@ -128,7 +129,10 @@ class LiveSimTests(unittest.TestCase):
             seen = {event["id"] for event in sv.load_save(path)["injury_events"]}
             progress = []
             stop = threading.Event()
-            with progress_listener(progress.append, stop_event=stop):
+            # Only the injury stop is under test: the rookie-option deadline (early November) would end the stretch first
+            # whenever no listed player is hurt in the season's first two weeks (it depends on the schedule's draw).
+            with progress_listener(progress.append, stop_event=stop), \
+                    patch("nba_gm_data.app_actions.rookie_option_stop", return_value=None):
                 response = self.action("advance_save", {"save_path": str(path), "to_date": "2027-01-15", "checkpoint_days": 31}, folder)
             stops = response["injury_stops"]
             self.assertTrue(stops, "a whole roster over three months loses someone")
