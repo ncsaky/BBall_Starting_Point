@@ -18,6 +18,24 @@ full detail; this page is the short version to come back to. Update it when a ch
   earlier stay on the first engine, so start a new save to play it. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
+**Late Dec 11 into Dec 12, while you were out (all merged, full suite passed, game restarted at 00:37):**
+- **Trade talks are faster** (the surprise): a reply takes 0.5-2 s instead of 2-4 s (about 6 on a busy laptop), same
+  answers. Chat messages no longer make a save backup; "recover previous save" goes back to before your last real move.
+- **All-NBA vote** weighs how good a player is, not only his box score (fitted on real All-NBA teams). **Older stars:**
+  past 33 the league's 20 best keep max prices; other older All-NBA players get at least 68% of their max, past 33
+  only the summer right after the award (your choice).
+- **"Anything else?"** works when buying and on three-team deals.
+- **Contracts:** deal-length guesses come from 387 real deals; bench players outside the top 60 are priced from real
+  deals of their rank, minutes and age, and option decisions use that price (opt-outs 48%, real 50%; rookie
+  fourth-year declines 22%, real 24%).
+- **Rosters:** computer teams plan their 15 places in summer (paid camp cuts 17-23 a camp down to 3-5, real 0-3);
+  unsigned veterans come down to the minimum by mid-September and take camp deals; summer trades price a forced paid
+  cut like signings do.
+- **Randle's rise:** a luck bug at a save's start (the game took back good/bad-year luck for two seasons never played).
+  Fixed for new saves; the aging curve itself matches real players.
+- **Open:** players ranked 200-450 with 18+ minutes still get about twice the real price in extension quotes;
+  qualifying offers 30% against 47% real; the 0.8 s save backup still runs on every other save write.
+
 **Sixth man (merged Dec 8):** computer coaches keep a starting five for the season and about 6 in 10 bring a scorer off
 the bench. The ten best bench scorers now average 14.6-15.5 points (real 14.7). Still high: 13-17 players at 26+
 minutes off the bench (real 9). Details in `tasks/bench-scoring.md`.
