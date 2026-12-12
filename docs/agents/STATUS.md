@@ -44,6 +44,9 @@ full detail; this page is the short version to come back to. Update it when a ch
   second-round picks to two-way deals and wiping what they were owed; fixed the same night.
 - **Open from that trace:** summer roster plans ignore a team's own unsigned restricted free agents; a renounced
   offer can stay marked "tendered"; another team signed a tendered player to a two-way deal.
+- **Schedules from season two follow the NBA formula** (merged): 4 games against each division rival, 3 or 4 against
+  the rest of the conference, 2 against the other conference, 41 home games each. Before, some pairs met 10 times and
+  others never. Seasons already in a save keep their schedule; new ones change, so results from season two on differ.
 - **Disk:** about 9 GB free. Old session worktrees under `.claude/worktrees` hold about 33 GB (about 40 of them).
 
 **Late Dec 11 into Dec 12, while you were out (all merged, full suite passed, game restarted at 00:37):**
