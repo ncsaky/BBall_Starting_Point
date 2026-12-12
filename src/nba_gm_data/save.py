@@ -4542,9 +4542,15 @@ def legacy_first_round_series(canonical: dict[str, Any], picture: dict[str, Any]
 
 def announce_rematches(canonical: dict[str, Any], save: dict[str, Any], save_path: str | Path, root: str | Path | None) -> None:
     """News for a playoff series between teams that have met in the playoffs before (display only; rivalries.py).
-    Each series is looked at once; its line is kept on it as ``rematch_note``."""
+    Each series is looked at once. The ones already looked at are listed in ``save["rematches_announced"]``, not on
+    the series, so the playoff state stays the same whichever way the games were played (a round at once or day by
+    day)."""
     state = save.get("playoff_state") or {}
-    fresh = [series for series in state.get("series") or [] if "rematch_note" not in series and len(series.get("team_ids") or []) == 2]
+    year = str(state.get("year") or "")
+    seen = save.setdefault("rematches_announced", [])
+    seen[:] = [key for key in seen if key.startswith(f"{year}:")]   # earlier playoffs never come back
+    fresh = [series for series in state.get("series") or []
+             if f"{year}:{series.get('id')}" not in seen and len(series.get("team_ids") or []) == 2]
     if not fresh:
         return
     try:
@@ -4553,7 +4559,7 @@ def announce_rematches(canonical: dict[str, Any], save: dict[str, Any], save_pat
         for series in fresh:
             first, second = series["team_ids"]
             line = history.rematch_line(first, second, int(state.get("year") or history.season_year))
-            series["rematch_note"] = line or ""
+            seen.append(f"{year}:{series.get('id')}")
             if line:
                 add_news(save, "playoffs", f"{history.abbrev(first)} vs {history.abbrev(second)}: {line}.")
     except Exception as exc:  # noqa: BLE001 - a news line must never stop the playoffs
