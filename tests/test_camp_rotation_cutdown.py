@@ -120,10 +120,11 @@ class SecondRoundPickGoesToTwoWay(unittest.TestCase):
 
     DAY = "2027-10-17"
 
-    def run_move(self, *, pick=35, owed=1.7, values=None, two_ways=("tw_a", "tw_b", "tw_c"), signed_today=()):
+    def run_move(self, *, pick=35, owed=1.7, values=None, two_ways=("tw_a", "tw_b", "tw_c"), signed_today=(),
+                 draft_year="2027"):
         values = {"rookie": 45.0, "tw_a": 40.0, "tw_b": 60.0, "tw_c": 62.0, **(values or {})}
         save = {"meta": {"season": "2027-28"}, "state": {"current_date": self.DAY},
-                "incoming_rookies": [{"player_id": "rookie", "overall_pick": pick, "draft_year": "2027"}],
+                "incoming_rookies": [{"player_id": "rookie", "overall_pick": pick, "draft_year": draft_year}],
                 "two_way": {"contracts": {pid: {"player_id": pid, "team_id": "t",
                                                 "signed_date": self.DAY if pid in signed_today else "2027-07-06"}
                                           for pid in two_ways}}}
@@ -152,6 +153,11 @@ class SecondRoundPickGoesToTwoWay(unittest.TestCase):
     def test_a_two_way_signed_today_is_not_released(self):
         moved, released, _ = self.run_move(values={"tw_b": 41.0}, signed_today=("tw_a",))
         self.assertEqual((moved, released), (True, ["tw_b"]))
+
+    def test_an_earlier_years_second_round_pick_is_left_to_the_cutdown(self):
+        # A third-year player once taken 35th, now on a guaranteed deal (Amari Allen in a 2029 replay): a two-way move
+        # would wipe what he is owed.
+        self.assertEqual(self.run_move(draft_year="2025"), (False, [], []))
 
     def test_first_round_picks_and_free_cuts_are_left_to_the_cutdown(self):
         self.assertEqual(self.run_move(pick=22), (False, [], []))

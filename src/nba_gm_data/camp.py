@@ -767,7 +767,11 @@ def second_round_pick_to_two_way(active: dict[str, Any], context: dict[str, Any]
     rookies a camp, about $1.7M each. A two-way player signed today is not released (no same-day churn)."""
     from . import two_way
     from .contract_protection import DEAD_MONEY_POINTS_PER_MILLION, PAID_CUT_MILLIONS, waiver_projection
-    rookie = next((r for r in save.get("incoming_rookies") or [] if r.get("player_id") == player_id), None)
+    # This summer's pick only (CONTRACT-GAPS trace: the list keeps every year's draft, so a third-year player once taken
+    # in the second round, cut while owed a guaranteed salary, was moved to a two-way deal and the money vanished).
+    year = str(season_start(two_way.current_season(save)))
+    rookie = next((r for r in save.get("incoming_rookies") or []
+                   if r.get("player_id") == player_id and str(r.get("draft_year")) == year), None)
     if (not rookie or int(rookie.get("overall_pick") or rookie.get("pick") or 0) <= 30
             or two_way.is_two_way(save, player_id)):
         return False
