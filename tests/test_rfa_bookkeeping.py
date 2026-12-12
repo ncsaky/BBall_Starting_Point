@@ -7,7 +7,7 @@ from contextlib import ExitStack
 import unittest
 from unittest.mock import patch
 
-from nba_gm_data import cap_ledger, contract_protection as cp, offseason_decisions as od, save as sv, two_way as tw
+from nba_gm_data import app_actions, cap_ledger, contract_protection as cp, offseason_decisions as od, save as sv, two_way as tw
 import test_ai_roles
 
 OLD, NEW = "2035-36", "2036-37"
@@ -106,6 +106,18 @@ class SigningPlanHoldsHisPlace(unittest.TestCase):
         self.assertEqual(self.plan(offer_out=True, signing="rfa")["cuts"], [])
 
 
+class RoundedPriceAddsNothing(unittest.TestCase):
+    """The owner's payroll check counts only what a re-signing costs above the offer the player would take anyway."""
+
+    def test_a_price_rounded_up_from_the_offer_is_the_offers_own_money(self):
+        saved = july()
+        tender(saved, "p", "ai")
+        od.store(saved)["qualifying_offers"][f"{NEW}:p"]["amount"] = 10_962_335
+        self.assertEqual(od.qualifying_offer_baseline(saved, "p", NEW, 11.0), 11_000_000)   # $38K of rounding
+        self.assertEqual(od.qualifying_offer_baseline(saved, "p", NEW, 11.1), 10_962_335)   # a real raise
+        self.assertEqual(od.qualifying_offer_baseline(saved, "nobody", NEW, 11.0), 0.0)
+
+
 class TookHisOffer(unittest.TestCase):
     def order(self, accepted_season):
         players = [{"id": f"p{i:02}", "draft_year": 2030} for i in range(16)]
@@ -146,6 +158,31 @@ class OnlyAnOfferSheetTakesHim(unittest.TestCase):
 
     def test_his_own_team_can_and_the_offer_is_settled(self):
         self.assertEqual(self.sign("ai", "ai")["status"], "signed")
+
+
+class UserIsWarnedNotBlocked(unittest.TestCase):
+    """The free-agency card's two-way button stays open for another team's restricted player, with a warning."""
+
+    def two_way_row(self, holder):
+        ctx = {"season": NEW, "today": "2036-07-10", "restricted": set(), "tendered": {"p": holder} if holder else {},
+               "open_places": 3, "camp_open": False, "camp_deals": 0, "standard_room": {"open": 1, "reason": ""},
+               "hard_cap_room": None, "rights": {}, "snt_open": False, "bonus": 0}
+        with ExitStack() as stack:
+            enter = stack.enter_context
+            enter(patch.object(tw, "eligibility", return_value={"ok": True}))
+            enter(patch.object(tw, "refusal", return_value=""))
+            enter(patch.object(tw, "years_of_service", return_value=1))
+            enter(patch.object(tw, "season_fraction_left", return_value=1.0))
+            return app_actions.roster_edge_candidate_view({}, july(), "team_bos", {"id": "p"}, ctx)["two_way"]
+
+    def test_another_teams_restricted_player(self):
+        row = self.two_way_row("team_chi")
+        self.assertTrue(row["ok"])
+        self.assertIn("CHI's restricted free agent", row["warning"])
+
+    def test_nothing_to_warn_about(self):
+        self.assertEqual(self.two_way_row(None)["warning"], "")
+        self.assertEqual(self.two_way_row("team_bos")["warning"], "")
 
 
 if __name__ == "__main__":

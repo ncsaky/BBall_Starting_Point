@@ -7253,9 +7253,10 @@ def apply_free_agency_offer_state(
         # this season anyway if he signs it; so only the salary above it is new money for the owner.
         qo_baseline = 0.0
         if offer.get("restricted_re_signing"):
-            from .offseason_decisions import qo_record
-            qo_baseline = float((qo_record(save, contract_start_season_for_signing(save), str(player.get("id") or ""))
-                                 or {}).get("amount") or 0.0)
+            from .offseason_decisions import qualifying_offer_baseline
+            qo_baseline = qualifying_offer_baseline(save, str(player.get("id") or ""),
+                                                    contract_start_season_for_signing(save),
+                                                    float(offer.get('aav_millions') or 0))
         tax_plan = payroll_check(
             active, save, team_id, contract_start_season_for_signing(save),
             add_salary=float(offer.get('aav_millions') or 0) * 1_000_000, remove_salary=qo_baseline,

@@ -150,6 +150,7 @@ RULES: dict[str, dict[str, float]] = {
 QO_ROOKIE_PCT_FIRST, QO_ROOKIE_PCT_LAST = 0.30, 0.50
 QO_STANDARD_RAISE = 1.35            # other standard contracts: 135% of the previous salary ...
 QO_MINIMUM_PLUS = 200_000           # ... or his new minimum plus $200,000, whichever is greater
+PRICE_ROUNDING_DOLLARS = 50_000     # offers are priced to $0.1M: at most this far above the amount meant
 STARTER_GAMES, STARTER_MINUTES = 41, 2000   # the starter criteria (year four; the year 3-4 average is not tracked)
 
 
@@ -978,6 +979,16 @@ def renounce_withdraws_offer(save: dict[str, Any], team_id: str, player_id: str,
         return
     record.update(status="withdrawn", date=_today(save),
                   reason="The team renounced him: the qualifying offer is withdrawn and he is an unrestricted free agent.")
+
+
+def qualifying_offer_baseline(save: dict[str, Any], player_id: str, season: str, price_millions: float) -> float:
+    """What a team keeping its restricted free agent pays him anyway this season: his qualifying offer (dollars). Its
+    price is rounded to $0.1M, so a price within that of the offer is the offer's own money, not new money
+    (RFA-BOOKKEEPING: Thomas Sorber, priced $11.0M against a $10.96M offer, was refused by the owner's payroll limit
+    over $38K and took the one year)."""
+    amount = float((qo_record(save, season, player_id) or {}).get("amount") or 0.0)
+    price = price_millions * 1_000_000
+    return price if amount and price - amount <= PRICE_ROUNDING_DOLLARS else amount
 
 
 def blocked_for_team(save: dict[str, Any], player_id: str, team_id: str | None) -> str | None:
