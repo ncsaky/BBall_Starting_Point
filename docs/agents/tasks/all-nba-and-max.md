@@ -1,10 +1,89 @@
 # ALL-NBA-AND-MAX: the All-NBA vote weighs how good a player is; an older All-NBA non-star is not an automatic max
 
-Progress: 8/8 - done, baseline check added, at review
+Progress: 7/8 - older-star rules done and checked; one-summer replay waits for the coordinator's go
 
 Claude side session, branch `claude/vigilant-snyder-6b86f8` (started by the coordinator, 2026-12-11). Asked by the user
 ("Fix both") after Julius Randle, 33 and 66th in the league, made the 2027-28 All-NBA First Team in their save and
 re-signed with Boston for the max (3 years, $65.7M rising to $76.2M).
+
+## Follow-up report: older stars and the floor past 33 (OLDER-AWARD-RULES, 2026-12-11)
+
+The user answered the two questions this task left open (via the coordinator): "only the summer after" for the 68%
+floor past 33, and yes to fixing older stars priced under the max.
+
+**TL;DR**
+- **Older stars among the league's 20 best now get the max again.** Before, every player past 33 was priced by the
+  ordinary formula. Kawhi Leonard (37, 15th) asked $45.0M, 68% of his max. Real stars that old got 91-108% of theirs.
+  In the baseline Leonard's June price rises from $37.6-45.5M to his max each summer.
+- **Past 33, the 68% floor for an older All-NBA player holds only in the year right after his award season.** Kevin
+  Durant at 40 and 98th, two seasons after his last All-NBA team, goes back from $44.7M to his own $27.4M. Anthony
+  Davis at 36, right after a Third Team, keeps $47.7M. From 31 to 33 nothing changes.
+- **Unchanged:** the extreme-injury rule (it still takes a star off the max), LeBron's trade rule, ratings, and
+  everyone 33 or younger. The user's team is never blocked; it sees the same prices AI teams pay.
+
+**1. Older stars: what the real deals say.** Every real deal 2019-2026 by a player past 33 (the game's age when he
+signed) who was still among the league's 20 best (by the season before's Game Score, or by the game's own rating in
+2026 for recent deals):
+
+| Deal | Age | Standing | Share of his max |
+|---|---|---|---|
+| LeBron James, 2020 extension | 35 | 6th by Game Score, All-NBA | 105% |
+| LeBron James, 2022 extension | 37 | 4th, All-NBA | 98% |
+| LeBron James, 2024 | 39 | 6th, All-NBA | 99% |
+| Stephen Curry, 2024 extension | 36 | 18th in the game, All-NBA | 108% |
+| Stephen Curry, 2026 extension | 38 | 18th in the game | 91% |
+| Kawhi Leonard, 2026 extension | 35 | 6th in the game, All-NBA | 92% |
+| Kevin Durant, 2025 extension | 37 | 9th by Game Score, 25th in the game | 76% |
+
+- Median 98%; six of seven at 91% or more. Durant, the one under, ranks 25th by the game's own measure, outside the
+  top 20.
+- **Not counted:** Damian Lillard's 2025 deal right after an Achilles tear (24%: the injury rule's case) and LeBron's
+  2026 minimum at 41 (his own choice).
+- **So:** past 33, the league's 20 best by on-court value keep the max rules, exactly as younger top-20 players do.
+  Real younger top-20 players: 10 of 10 at the max. Everyone else past 33 keeps the ordinary formula.
+- **Ranked 21st or lower past 33: left alone.** The real deals there are mixed: Paul George and Jimmy Butler at the max,
+  Harden 53-72%, Jrue Holiday 61%, DeMar DeRozan 48%.
+
+**2. The floor past 33.** The floor is 68% of the max for a player past 31 who meets the award test (All-NBA, Defensive
+Player of the Year or MVP). Past 33 it now needs one of those awards in the season just finished. Chris Paul and James
+Harden, both 36, signed the summer after their All-NBA teams. "The year right after" runs from the end of his award
+season to the next season's awards, so an extension he signs during that next season counts too.
+
+**3. On the coordinator's baseline.** Static prices on its June snapshots and Leonard's November 2028 extension.
+Both sides use the merged code and the merged All-NBA vote's teams; the only difference is this change. Of the 39 to
+48 older or award-winning players priced each June, only these changed:
+
+| Player | When | Age, rank | Before | After |
+|---|---|---|---|---|
+| Kawhi Leonard | June 2027 | 36, 10th | $42.0M | $61.6M (his max) |
+| Kawhi Leonard | June 2028 | 37, 11th | $45.5M | $65.7M (his max) |
+| Kawhi Leonard | November 2028 extension | 37 | $47.7M (the run signed $43.6M) | $70.1M, a max deal |
+| Kawhi Leonard | June 2029 | 38, 15th | $37.6M | $70.1M (his max) |
+| Anthony Davis | June 2027 | 34, 20th | $41.9M | $61.6M (his max) |
+| Kevin Durant | June 2028 | 40, 98th | $44.7M | **$27.4M** (no award the season before) |
+
+- **Unchanged, as intended:**
+  - Durant in June 2027 (39, $41.9M): All-NBA the season just finished.
+  - Davis in June 2029 (36, $47.7M): the same.
+  - Bam Adebayo (32, $47.7M): 31 to 33 is unchanged.
+  - Nikola Jokić at 34: already at his max by value.
+- **What it may change in play:** Leonard's June 2028 price ($65.7M) is now above his $58.9M player option, so he
+  may turn it down. Option decisions belong to the contract-term session's code, which reads this price. A one-summer
+  replay of 2028 (before and after) would show it; it waits for the coordinator's go (laptop rules).
+
+**4. Checks.** New and updated tests:
+- `tests/test_all_nba_and_max.py`: 14 tests, among them older stars at the max, the health rule, the floor only
+  right after the award, the save's own awards and an older star's extension.
+- `tests/test_star_contracts.py`: the age test now expects a top-5 player at 34 to keep the max.
+
+Focused runs pass: those two files (39 tests) and the June, opening-ask, star free-agent and star-return price tests
+(69). The full suite has not been run. Speed: the rank was already in each price quote, and the award lookup runs only
+for players past 33 who meet the award test, so there is no measurable cost.
+
+**5. Choices for the coordinator.**
+- **The full max, not a share:** older top-20 players get the full max, the same rule as younger ones. The real median
+  is 98%; Leonard's and Curry's latest were 91-92%.
+- **Defensive Player of the Year and MVP count as "the award"** for the floor past 33, as they do in the award test.
 
 ## Report
 
@@ -225,6 +304,10 @@ baseline's final save it finds no issues.
   July asks, open-market price) and `extension_price`. Not touched: `model_term_guess`,
   `free_agent_salary_fit_millions`, option and qualifying-offer decisions, `play.py`, `contract_protection.py`.
 - Tests: `tests/test_all_nba_and_max.py` (new), `tests/test_missing_awards.py` (one test).
+- OLDER-AWARD-RULES: `max_contracts.py` (`MAX_STAR_AGE` evidence, `priced_by_standing` takes the rank,
+  `award_in_last_season`, `older_award_floor_share`'s `award_last_season`, `older_award_share_in_save`),
+  `contract_ai.py` (`older_award_floor_millions`, `quote_star_standing`), `tests/test_all_nba_and_max.py`,
+  `tests/test_star_contracts.py` (one assertion).
 - `scripts/ten_season_soak.py`: `EXPECTED_AWARDS` is every award the game gives; the award check is
   `award_audit_errors` and flags only missing awards. One test in `tests/test_soak_runner.py`.
 
@@ -236,6 +319,10 @@ baseline's final save it finds no issues.
 - Save recompute: `generate_league_awards` on a copy of the backup with the season's box scores and team records from
   the save history (the 2026-27 box scores are in the save's season archive). Recomputing with the old code reproduced
   both recorded seasons exactly. Copies were in `output/ui-workbench/all-nba-and-max/` (deleted when done).
+- OLDER-AWARD-RULES evidence: scratchpad `older_star_deals.py` (real deals 2019-2026 at 33 and older, ranked in the
+  baseline's October 2026 snapshot and by the prior season's Game Score). Baseline prices: `base_prices.py` and
+  `ext_base.py` run from `before2_src` (a `git archive` of 632e4d4c) and `after2_src` (this branch), both on the same
+  data links, with the merged vote's teams.
 - Baseline recompute: read-only, in memory, on `output/evening-base/before`: each season's
   `phase_saves/season_0N_regular_end.json` for the vote (seeded from its playoff state), the `re_signing` snapshots
   for June prices, and the snapshots nearest each signing date for extensions; recorded teams from

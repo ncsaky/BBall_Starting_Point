@@ -59,7 +59,12 @@ class OlderAwardMaxTests(unittest.TestCase):
         self.assertEqual(standing("high_end_starter", 30, 76), "award")
         self.assertEqual(standing("high_end_starter", 33, 7), "award")
         self.assertEqual(standing("all_star_core", 33, 40), "tier")       # his market tier still counts, by value
-        self.assertIsNone(standing("high_end_starter", 36, 5))            # past 33: the ordinary formula, as before
+        # OLDER-AWARD-RULES: past 33 only the league's 20 best keep the max rules (real older stars got the max)
+        self.assertEqual(standing("high_end_starter", 36, 5), "award")
+        self.assertIsNone(standing("high_end_starter", 36, 25))
+        self.assertIsNone(standing("all_star_core", 36, 25))              # past 33 his market tier alone doesn't
+        self.assertIsNone(mc.max_star_standing("high_end_starter", {"age": 37}, {"health_risk": 25}, award_star=True,
+                                               rank=5))                   # the health rule still holds
 
     def test_the_older_award_floor(self):
         self.assertEqual(mc.older_award_floor_share({"age": 33}, {}, True), mc.OLDER_AWARD_SHARE)
@@ -67,6 +72,20 @@ class OlderAwardMaxTests(unittest.TestCase):
         self.assertIsNone(mc.older_award_floor_share({"age": 31}, {}, True))
         self.assertIsNone(mc.older_award_floor_share({"age": 33}, {}, False))
         self.assertIsNone(mc.older_award_floor_share({"age": 33}, {"health_risk": 25}, True))
+        # OLDER-AWARD-RULES: past 33 only in the year right after his award season
+        self.assertIsNone(mc.older_award_floor_share({"age": 36}, {}, True, award_last_season=False))
+        self.assertEqual(mc.older_award_floor_share({"age": 33}, {}, True, award_last_season=False), mc.OLDER_AWARD_SHARE)
+
+    def test_award_in_last_season_reads_the_saves_own_awards(self):
+        player = {"id": "p_old", "name": "Older Forward"}
+        save = {"state": {"current_date": "2028-06-20"},
+                "league_awards": [{"player_id": "p_old", "season": "2027-28", "award": "ALL_NBA_3"}]}
+        self.assertTrue(mc.award_in_last_season(save, player, 2028))
+        save["state"]["current_date"] = "2029-06-20"                     # a season later: not the last one
+        self.assertFalse(mc.award_in_last_season(save, player, 2029))
+        save["league_awards"][0]["award"] = "DPOY"
+        save["league_awards"][0]["season"] = "2028-29"
+        self.assertTrue(mc.award_in_last_season(save, player, 2029))
         # the median of the real older All-NBA deals outside the best: Gobert 65%, Paul 68%, Harden 72%
         self.assertAlmostEqual(mc.OLDER_AWARD_SHARE, 0.68)
 
@@ -76,12 +95,13 @@ class OlderAwardPriceTests(unittest.TestCase):
 
     maximum = 65.7
 
-    def ask(self, age=33, rank=59, uncapped=37.1, award=True, tier="high_end_starter"):
+    def ask(self, age=33, rank=59, uncapped=37.1, award=True, tier="high_end_starter", last_season=True, health=4):
         player = {"id": "r", "name": "Older Forward", "age": age, "minutes_projection": 34}
-        quote = {"tier": tier, "uncapped": uncapped, "maximum": self.maximum, "valuation": {"health_risk": 4},
+        quote = {"tier": tier, "uncapped": uncapped, "maximum": self.maximum, "valuation": {"health_risk": health},
                  "player": player, "rank": rank}
         with patch.object(ca, "contract_model_quote", return_value=quote), \
-             patch("nba_gm_data.max_contracts.recent_award_star", return_value=award):
+             patch("nba_gm_data.max_contracts.recent_award_star", return_value=award), \
+             patch("nba_gm_data.max_contracts.award_in_last_season", return_value=award and last_season):
             return ca.star_market_ask_millions({}, player, "2028-29", save={})
 
     def test_randle_is_paid_like_real_older_all_nba_players_not_the_max(self):
@@ -95,10 +115,21 @@ class OlderAwardPriceTests(unittest.TestCase):
         self.assertEqual(self.ask(uncapped=55.0), 55.0)
         self.assertEqual(self.ask(award=False), 37.1)
 
-    def test_past_33_the_ordinary_formula_with_the_same_floor(self):
-        # Chris Paul and James Harden were 36 when they signed for 68-72% of their max.
+    def test_past_33_the_floor_only_right_after_the_award(self):
+        # Chris Paul and James Harden were 36 when they signed for 68-72% of their max, the summer after All-NBA.
         self.assertEqual(self.ask(age=36, uncapped=28.1), round(mc.OLDER_AWARD_SHARE * self.maximum, 1))
         self.assertEqual(self.ask(age=36, uncapped=28.1, award=False), 28.1)
+        # Kevin Durant in the baseline, June 2028: 40, 98th, All-NBA one and two seasons back: his own price
+        self.assertEqual(self.ask(age=40, rank=98, uncapped=27.4, last_season=False), 27.4)
+        # from 31 to 33 the floor stays whenever he meets the award test
+        self.assertEqual(self.ask(age=33, last_season=False), round(mc.OLDER_AWARD_SHARE * self.maximum, 1))
+
+    def test_older_stars_among_the_best_20_keep_the_max(self):
+        # OLDER-AWARD-RULES: Kawhi Leonard at 37, 15th, asked $45.0M (68%); real older stars of that standing got
+        # 91-108% of their max (LeBron, Curry, Leonard).
+        self.assertEqual(self.ask(age=37, rank=15, uncapped=45.0, award=False), self.maximum)
+        self.assertEqual(self.ask(age=37, rank=15, uncapped=45.0, award=False, health=25), 45.0)   # the health rule
+        self.assertEqual(self.ask(age=37, rank=25, uncapped=40.0, award=False), 40.0)   # 21st on: ordinary formula
 
     def test_an_extension_is_the_floor_as_a_rising_deal_not_a_max_deal(self):
         season = "2029-30"
@@ -121,6 +152,35 @@ class OlderAwardPriceTests(unittest.TestCase):
         self.assertAlmostEqual(priced["price_millions"], round(mc.OLDER_AWARD_SHARE * maximum, 2), places=1)
         self.assertTrue(star["max_deal"])
         self.assertAlmostEqual(star["price_millions"], round(maximum, 2), places=1)
+
+    def test_an_older_stars_extension(self):
+        # OLDER-AWARD-RULES: Leonard at 37 and 15th extends at his max; at 36 and 46th, a season after his last
+        # All-NBA team, a player gets no floor.
+        season = "2029-30"
+        maximum = cap_lines_for_season(season)["salary_cap"] / 1e6 * 0.35
+        player = {"id": "k", "name": "Older Star", "age": 37, "draft_year": 2011, "minutes_projection": 30,
+                  "team_id": "team_tor"}
+        contract = {"seasons": [{"season": "2028-29", "salary": 60_000_000}]}
+        quote = {"tier": "high_end_starter", "uncapped": 0.68 * maximum, "maximum": maximum,
+                 "valuation": {"health_risk": 6}, "player": player, "rank": 15}
+
+        def price(rank, award, last_season):
+            quote["rank"] = rank
+            with patch.object(ca, "contract_model_quote", return_value=quote), \
+                 patch.object(ca, "open_market_price_millions", return_value=0.45 * maximum), \
+                 patch("nba_gm_data.max_contracts.recent_award_star", return_value=award), \
+                 patch("nba_gm_data.max_contracts.award_in_last_season", return_value=last_season):
+                return ca.extension_price({}, player, contract, season, "veteran", save={}, team_id="team_tor",
+                                          signing_season="2028-29")
+
+        star = price(15, False, False)
+        self.assertTrue(star["max_deal"])
+        self.assertAlmostEqual(star["price_millions"], round(maximum, 2), places=1)
+        older = price(46, True, False)
+        self.assertFalse(older["max_deal"])
+        self.assertLess(older["price_millions"], mc.OLDER_AWARD_SHARE * maximum - 1.0)
+        right_after = price(46, True, True)
+        self.assertAlmostEqual(right_after["price_millions"], round(mc.OLDER_AWARD_SHARE * maximum, 2), places=1)
 
 
 if __name__ == "__main__":
