@@ -82,7 +82,9 @@ class StarPriceTests(unittest.TestCase):
         self.assertEqual(standing("all_star_core", 20), "rank")       # a top-20 star gets the full pull, not the tier's
         self.assertEqual(standing("all_star_core", 21), "tier")
         self.assertIsNone(standing("high_end_starter", 21))
-        self.assertIsNone(standing("high_end_starter", 5, age=34))      # older players keep the ordinary formula
+        # OLDER-AWARD-RULES: past 33 only the 20 best keep the max rules (real older stars of that standing got the max)
+        self.assertEqual(standing("high_end_starter", 5, age=34), "rank")
+        self.assertIsNone(standing("all_star_core", 21, age=34))
 
     def test_the_next_tiers_floor_falls_from_90_to_50_percent_of_the_max(self):
         self.assertIsNone(mc.standing_floor_share(20))

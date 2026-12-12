@@ -1447,12 +1447,12 @@ def standing_floor_millions(quote: dict[str, Any]) -> float | None:
 def older_award_floor_millions(quote: dict[str, Any], save: dict[str, Any] | None, season: str) -> float | None:
     """ALL-NBA-AND-MAX: the least a player past max_contracts.OLDER_AWARD_AGE who meets the award test is paid
     (millions, first season): ``OLDER_AWARD_SHARE`` of his max, what real older All-NBA players got
-    (max_contracts.older_award_floor_share); None for anyone else or without a save."""
-    from .max_contracts import older_award_floor_share, past_award_age, recent_award_star
+    (max_contracts.older_award_floor_share; past 33 only in the year right after his award season); None for anyone
+    else or without a save."""
+    from .max_contracts import older_award_share_in_save, past_award_age
     if save is None or not past_award_age(quote["player"]):
         return None
-    share = older_award_floor_share(quote["player"], quote["valuation"],
-                                    recent_award_star(save, quote["player"], int(str(season)[:4])))
+    share = older_award_share_in_save(save, quote["player"], quote["valuation"], int(str(season)[:4]))
     return share * float(quote["maximum"]) if share else None
 
 
@@ -1460,8 +1460,8 @@ def quote_star_standing(quote: dict[str, Any], save: dict[str, Any] | None, seas
     """Why the quoted player commands the max (max_contracts.max_star_standing): 'award' (a recent All-NBA, MVP or
     Defensive Player of the Year vote), 'tier' (his market tier), 'rank' (one of the league's 20 best), or None."""
     from .max_contracts import max_star_standing, priced_by_standing, recent_award_star
-    if not priced_by_standing(quote["player"], quote["valuation"]):
-        return None   # too old or a major health risk, whatever his standing
+    if not priced_by_standing(quote["player"], quote["valuation"], quote.get("rank")):
+        return None   # past 33 and not one of the league's 20 best, or a major health risk
     award = recent_award_star(save, quote["player"], int(str(season)[:4]))
     return max_star_standing(quote["tier"], quote["player"], quote["valuation"], award_star=award,
                              rank=quote.get("rank"))

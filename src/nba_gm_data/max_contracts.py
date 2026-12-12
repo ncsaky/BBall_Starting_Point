@@ -8,12 +8,13 @@ that decide who gets the max and how large his max is. The prices themselves are
 
 **Who commands the max** (``max_star_standing``): a star by the contract model's market tier (franchise anchor or
 all-star core), by a recent All-NBA, MVP or Defensive Player of the Year vote, or by standing: one of the league's
-``STANDING_MAX_RANK`` best players by the game's on-court value; not older than ``MAX_STAR_AGE`` and without an
-extreme health risk (``MAX_STAR_HEALTH_RISK``). Such a player's price moves toward his max once his open-market value (before the max cuts it off)
+``STANDING_MAX_RANK`` best players by the game's on-court value; not older than ``MAX_STAR_AGE`` unless still one of
+those best (OLDER-AWARD-RULES, below), and without an extreme health risk (``MAX_STAR_HEALTH_RISK``). Such a player's price moves toward his max once his open-market value (before the max cuts it off)
 reaches ``MAX_PULL_START`` of it, and is his max from ``MAX_PULL_FULL`` on (``pulled_price``): with several teams
 bidding, a star that close to the max gets it. An award or standing star counts as worth at least ``MAX_PULL_FULL``.
 Past ``OLDER_AWARD_AGE`` an award counts only for one of the league's best 20; any older player who meets the award
-test is paid at least ``OLDER_AWARD_SHARE`` of his max (ALL-NBA-AND-MAX, below).
+test is paid at least ``OLDER_AWARD_SHARE`` of his max (ALL-NBA-AND-MAX, below), past ``MAX_STAR_AGE`` only in the year
+right after his award season.
 
 **The next tiers** (``standing_floor_share``): the league's 21st to 60th best players are paid at least what real
 players of that standing got, a share of their max falling from 90% at rank 21 to 50% at rank 60 (one straight line
@@ -50,7 +51,15 @@ from .utils import maybe_float
 ALL_NBA = frozenset({"ALL_NBA_1", "ALL_NBA_2", "ALL_NBA_3"})
 
 MAX_STAR_TIERS = frozenset({"franchise_anchor", "all_star_core"})
-MAX_STAR_AGE = 33.0          # older stars are priced by the ordinary formula (which already takes off for age)
+# Past this age only the league's ``STANDING_MAX_RANK`` best keep the max rules; everyone else is priced by the ordinary
+# formula (which already takes off for age). OLDER-AWARD-RULES (user-approved, 2026-12-11): the age rule had priced every
+# star past 33 by the ordinary formula, so Kawhi Leonard at 37 and 15th in the league asked $45.0M, 68% of his max. Real
+# deals 2019-2026 by players past 33 (the game's age when they signed) who were still among the league's best (top 20 by
+# the prior season's Game Score or by the game's on-court rank) were at or near the max: LeBron James three times (105%,
+# 98%, 99% of his max), Stephen Curry twice (108%, 91%), Leonard (92%); median 98%, six of seven at 91% or more. The one
+# under was Kevin Durant's 2025 extension (76%), 25th by the game's rank. Not counted: Damian Lillard's 2025 deal after
+# an Achilles tear (the health rule) and LeBron's 2026 minimum at 41 (his choice). So past 33 the top 20 stay max players.
+MAX_STAR_AGE = 33.0
 # Only an extreme injury risk takes a star off the max. At the contract model's "major health risk" (10) the rule took
 # Wembanyama (13.8), Doncic (12.4 after one season of ordinary knocks) and Embiid (14.9) off it, but real teams pay
 # injury-prone stars the max: Embiid's 2021 supermax and 2024 extension, Klay Thompson's 2019 max after a torn ACL,
@@ -71,7 +80,8 @@ STANDING_MAX_RANK = 20                  # the league's 20 best players (on-court
 # James Harden at 36 (2025, 72%). So past ``OLDER_AWARD_AGE``
 # the award alone no longer commands the max (``award_commands_max``; the league's ``STANDING_MAX_RANK`` best still get
 # it by rank), and such a player is paid at least ``OLDER_AWARD_SHARE`` of his max, the median of those three deals
-# (``older_award_floor_share``). Younger All-NBA players keep the max (real median 100%, 12 of 17 at it).
+# (``older_award_floor_share``). Younger All-NBA players keep the max (real median 100%, 12 of 17 at it). Past
+# ``MAX_STAR_AGE`` the floor holds only in the year right after his award season (OLDER-AWARD-RULES, the user's choice).
 OLDER_AWARD_AGE = 31.0
 OLDER_AWARD_SHARE = 0.68
 STANDING_FLOOR_RANKS = (21, 60)         # the next tiers ...
@@ -199,10 +209,14 @@ def _age(player: dict[str, Any]) -> float:
     return float(maybe_float(player.get("display_age", player.get("age"))) or 27.0)
 
 
-def priced_by_standing(player: dict[str, Any], valuation: dict[str, Any]) -> bool:
-    """Whether the max and standing rules apply to him at all: not older than ``MAX_STAR_AGE`` and without an extreme
-    health risk (older or very injury-prone players keep the ordinary formula, which already takes off for both)."""
-    return _age(player) <= MAX_STAR_AGE and float(valuation.get("health_risk") or 0.0) < MAX_STAR_HEALTH_RISK
+def priced_by_standing(player: dict[str, Any], valuation: dict[str, Any], rank: int | None = None) -> bool:
+    """Whether the max and standing rules apply to him at all: not older than ``MAX_STAR_AGE`` unless still one of the
+    league's ``STANDING_MAX_RANK`` best by on-court value (``rank``; real older stars of that standing got the max), and
+    without an extreme health risk (other older or very injury-prone players keep the ordinary formula, which already
+    takes off for both)."""
+    if float(valuation.get("health_risk") or 0.0) >= MAX_STAR_HEALTH_RISK:
+        return False
+    return _age(player) <= MAX_STAR_AGE or (rank is not None and rank <= STANDING_MAX_RANK)
 
 
 def past_award_age(player: dict[str, Any]) -> bool:
@@ -216,13 +230,35 @@ def award_commands_max(player: dict[str, Any], award_star: bool, rank: int | Non
     return bool(award_star) and (not past_award_age(player) or rank is None or rank <= STANDING_MAX_RANK)
 
 
-def older_award_floor_share(player: dict[str, Any], valuation: dict[str, Any], award_star: bool) -> float | None:
+def award_in_last_season(save: dict[str, Any] | None, player: dict[str, Any], fallback_start: int) -> bool:
+    """Named All-NBA, Defensive Player of the Year or MVP in the last finished season (the one that ended in June)."""
+    awards = award_seasons(save, player)
+    last = last_finished_season(save, fallback_start)
+    return any(last in awards.get(code, set()) for code in (*ALL_NBA, "DPOY", "MVP"))
+
+
+def older_award_floor_share(player: dict[str, Any], valuation: dict[str, Any], award_star: bool,
+                            award_last_season: bool = True) -> float | None:
     """The least share of his max a player past ``OLDER_AWARD_AGE`` who meets the award test is paid
     (``OLDER_AWARD_SHARE``, what real older All-NBA players got), or None (younger, no recent award, or an extreme
-    health risk). Applies at any age past it: the real cases were 33 and 36."""
+    health risk). Past ``MAX_STAR_AGE`` only in the year right after his award season (``award_last_season``,
+    OLDER-AWARD-RULES, the user's choice): Chris Paul (36) and James Harden (36) signed the summer after their All-NBA
+    teams; without it Kevin Durant, 40 and 98th in the league, asked 68% of his max on teams one and two seasons back."""
     if not award_star or not past_award_age(player):
         return None
+    if _age(player) > MAX_STAR_AGE and not award_last_season:
+        return None
     return OLDER_AWARD_SHARE if float(valuation.get("health_risk") or 0.0) < MAX_STAR_HEALTH_RISK else None
+
+
+def older_award_share_in_save(save: dict[str, Any] | None, player: dict[str, Any], valuation: dict[str, Any],
+                              fallback_start: int) -> float | None:
+    """``older_award_floor_share`` with his awards read from the save (real ones and the save's own)."""
+    if not past_award_age(player):
+        return None
+    award_star = recent_award_star(save, player, fallback_start)
+    last_season = _age(player) <= MAX_STAR_AGE or award_in_last_season(save, player, fallback_start)
+    return older_award_floor_share(player, valuation, award_star, last_season)
 
 
 def max_star_standing(tier: str | None, player: dict[str, Any], valuation: dict[str, Any], *,
@@ -230,8 +266,8 @@ def max_star_standing(tier: str | None, player: dict[str, Any], valuation: dict[
     """Why he commands the max: 'award' (a recent All-NBA, MVP or Defensive Player of the Year vote; past
     ``OLDER_AWARD_AGE`` only with a top-``STANDING_MAX_RANK`` rank, ``award_commands_max``), 'tier' (the contract
     model's franchise-anchor or all-star tiers), 'rank' (one of the league's ``STANDING_MAX_RANK`` best players by
-    on-court value), or None (not a max player, or too old or too injury-prone)."""
-    if not priced_by_standing(player, valuation):
+    on-court value), or None (not a max player, or too old for his standing, or too injury-prone)."""
+    if not priced_by_standing(player, valuation, rank):
         return None
     if award_commands_max(player, award_star, rank):
         return "award"
