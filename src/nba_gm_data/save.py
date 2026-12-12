@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import json
+import sys
 import math
 import os
 import pickle
@@ -48,6 +49,7 @@ from .narrative import (
     reset_narrative_cache,
 )
 from .schema import CANONICAL_SEASON, CANONICAL_START_DATE, CoachRating, DevelopmentEvent, to_plain
+from .resource_paths import game_resource_root
 from .sim import (SAVE_ENGINE_FALLBACK, build_sim_indices, espn_team_id_map, invalidate_sim_cache, load_sim_context,
                   load_sim_reference, new_save_game_engine, save_game_engine, sim_game_with_context)
 from .spatial import invalidate_spatial_cache, team_spatial_profile
@@ -2389,6 +2391,7 @@ def advance_save(
         initialize_postseason(canonical, save, save_path, effective_seed)
         lottery_stop = (not stop_before_postseason_games
                         and advance_postseason_through(canonical, save, current, effective_seed, root))
+        announce_rematches(canonical, save, save_path, root)
         if (simulation_stop_requested() or lottery_stop) and current < target:
             current = str(save.get("state", {}).get("current_date") or current)
             target = current
@@ -2417,6 +2420,7 @@ def advance_save(
             initialize_postseason(canonical, save, save_path, effective_seed)
             lottery_stop = (not stop_before_postseason_games
                             and advance_postseason_through(canonical, save, through_date, effective_seed, root))
+            announce_rematches(canonical, save, save_path, root)
             if simulation_stop_requested() or lottery_stop:
                 current = str(save.get("state", {}).get("current_date") or current)
                 target = current
@@ -4522,6 +4526,26 @@ def legacy_first_round_series(canonical: dict[str, Any], picture: dict[str, Any]
     return series
 
 
+def announce_rematches(canonical: dict[str, Any], save: dict[str, Any], save_path: str | Path, root: str | Path | None) -> None:
+    """News for a playoff series between teams that have met in the playoffs before (display only; rivalries.py).
+    Each series is looked at once; its line is kept on it as ``rematch_note``."""
+    state = save.get("playoff_state") or {}
+    fresh = [series for series in state.get("series") or [] if "rematch_note" not in series and len(series.get("team_ids") or []) == 2]
+    if not fresh:
+        return
+    try:
+        from .rivalries import Rivalries
+        history = Rivalries(root or game_resource_root(), save, list(canonical.get("teams") or []), save_path)
+        for series in fresh:
+            first, second = series["team_ids"]
+            line = history.rematch_line(first, second, int(state.get("year") or history.season_year))
+            series["rematch_note"] = line or ""
+            if line:
+                add_news(save, "playoffs", f"{history.abbrev(first)} vs {history.abbrev(second)}: {line}.")
+    except Exception as exc:  # noqa: BLE001 - a news line must never stop the playoffs
+        print(f"rematch news unavailable: {exc!r}", file=sys.stderr)
+
+
 def simulate_playoff_round(canonical: dict[str, Any] | Any, save_path: str | Path, seed: int = 1, root: str | Path | None = None, *, advance_to_offseason: bool = True) -> dict[str, Any]:
     # Read-only here; deep-copying the whole league each round also defeated the action's cached copy.
     canonical = canonical if isinstance(canonical, dict) else to_plain(canonical)
@@ -4535,6 +4559,7 @@ def simulate_playoff_round(canonical: dict[str, Any] | Any, save_path: str | Pat
         for conference in completed_play_in:
             add_news(save, "playoffs", f"{conference} play-in tournament completed.")
         save["playoff_state"] = state
+        announce_rematches(canonical, save, save_path, root)
         update_save_date_to_latest_playoff_game(save)
         write_save(save_path, save)
         return {"completed_play_in": completed_play_in, "playoff_state": state}
@@ -4548,6 +4573,7 @@ def simulate_playoff_round(canonical: dict[str, Any] | Any, save_path: str | Pat
                 or state.get("status") == "completed"):
             break
     save["playoff_state"] = state
+    announce_rematches(canonical, save, save_path, root)
     update_save_date_to_latest_playoff_game(save)
     ensure_year_end_recap_safely(canonical, save, save_path)
     write_save(save_path, save)
@@ -4603,10 +4629,12 @@ def simulate_next_playoff_game(canonical: dict[str, Any] | Any, save_path: str |
     current_round = state.get("round")
     if current_round == "play_in":
         completed = simulate_play_in_day(canonical, save, seed, root)
+        announce_rematches(canonical, save, save_path, root)
         write_save(save_path, save)
         return {"status": "simulated_game", "completed_play_in": completed, "playoff_state": state}
     result = simulate_playoff_day(canonical, save, state, seed, root, advance_to_offseason=advance_to_offseason)
     save["playoff_state"] = state
+    announce_rematches(canonical, save, save_path, root)
     update_save_date_to_latest_playoff_game(save)
     ensure_year_end_recap_safely(canonical, save, save_path)
     write_save(save_path, save)

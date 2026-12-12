@@ -2388,9 +2388,9 @@ function seriesCard(series) {
   const interaction = gameCount
     ? `type="button" data-playoff-series="${escapeAttr(series.id || "")}" aria-label="Open latest box score for ${escapeAttr(`${teamLabel(teams[0])} versus ${teamLabel(teams[1])}`)}"`
     : "";
-  const title = gameCount
+  const title = (gameCount
     ? `Open latest box score · ${gameCount} game${gameCount === 1 ? "" : "s"} played`
-    : `${rowLabel(series.round || "Series")} · ${status}`;
+    : `${rowLabel(series.round || "Series")} · ${status}`) + (series.rematch ? ` · ${series.rematch}` : "");
   const teamRow = (team, score) => {
     const label = teamLabel(team);
     const id = team?.id || team?.team_id || (typeof team === "string" && team.startsWith("team_") ? team : "");
@@ -2405,7 +2405,7 @@ function seriesCard(series) {
     <${tag} class="series-card ${gameCount ? "series-card-button" : "series-card-empty"}" ${interaction} title="${escapeAttr(title)}">
       ${teamRow(firstTeam, scores[0])}
       ${teamRow(secondTeam, scores[1])}
-    </${tag}>`;
+    </${tag}>${series.rematch ? `<small class="series-rematch" title="${escapeAttr(series.rematch)}">${escapeHtml(series.rematch.replace(/^Rematch of /, "Rematch: "))}</small>` : ""}`;
 }
 
 function playoffBracket(series, champion, playIn = {}) {

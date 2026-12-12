@@ -53,7 +53,9 @@ from .save_recovery import (
     MAX_ARCHIVE_BYTES, create_export, ensure_new_save_path, previous_backup_path,
     recover_previous_save, restore_export, list_checkpoints, restore_checkpoint, CHECKPOINT_NAME,
 )
+from .resource_paths import game_resource_root
 from .save import (
+    schedule_for_save,
     ROSTER_SEASON_MAXIMUM,
     team_place_summary,
     decline_watch_value,
@@ -2030,6 +2032,7 @@ def team_page_payload(root: Path, canonical: dict[str, Any], save_path: Path, pa
         "team": {"id": tid, "abbrev": team["abbrev"], "name": team.get("name"), "conference": team.get("conference")},
         "is_user_team": tid == mine,
         "identity": team_identity_for(root, context, save_path, tid),
+        "rivals": team_rivals_for(root, context, canonical, save_path, tid),
         "dashboard": dashboard, "gm": gm, "window": window,
         "morale": {"players": [{"player": {"id": (row.get("player") or {}).get("id")}, "morale": row.get("morale")}
                                for row in morale.get("players") or []],
@@ -2039,6 +2042,24 @@ def team_page_payload(root: Path, canonical: dict[str, Any], save_path: Path, pa
         "wants": {"entries": [w for w in wants.get("entries", []) if w.get("active") is not False],
                   "roster": wants.get("roster", []), "fits": fits},
     }
+
+
+def rivalry_history(root: Path, context: dict[str, Any], canonical: dict[str, Any], save_path: Path):
+    """The save's rivalry history (rivalries.py), built once per save revision on the shared read context."""
+    from .rivalries import Rivalries
+    cached = context["snapshots"].get("rivalries")
+    if cached is None:
+        cached = context["snapshots"]["rivalries"] = Rivalries(root, context["save"], list(canonical.get("teams") or []), save_path)
+    return cached
+
+
+def team_rivals_for(root: Path, context: dict[str, Any], canonical: dict[str, Any], save_path: Path, team_id: str) -> list[dict[str, Any]]:
+    """One team's top rivals, or nothing when the history cannot be read (the page still opens without it)."""
+    try:
+        return rivalry_history(root, context, canonical, save_path).team_rows(team_id)
+    except Exception as exc:  # noqa: BLE001 - a decorative section must never take its page down with it
+        print(f"rivalries unavailable: {exc!r}", file=sys.stderr)
+        return []
 
 
 def league_identity_table(root: Path, context: dict[str, Any], save_path: Path) -> dict[str, dict[str, Any]]:
@@ -3734,7 +3755,32 @@ def home_storylines_payload(canonical: dict[str, Any], save_path: Path, *,
                     if team_id not in humans and (gm_people.get(seat.get("person_id") or "") or {}).get("name")]
 
     return {"date": today, "talks": talks, "shopped": shopped, "streaks": streaks, "injuries": injuries, "hot_seats": hot_seats,
-            "gm_changes": gm_changes, "gm_hot_seats": gm_hot_seats}
+            "gm_changes": gm_changes, "gm_hot_seats": gm_hot_seats,
+            "rivalries": home_rivalries(canonical, save_path, save, today, context)}
+
+
+def home_rivalries(canonical: dict[str, Any], save_path: Path, save: dict[str, Any], today: str,
+                   context: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Today's rivalry lines: your top rival coming up, and rematches in the playoffs being played (rivalries.py)."""
+    from .rivalries import home_entries
+    from .sim import espn_team_id_map
+    try:
+        mine = str((save.get("meta") or {}).get("user_team_id") or "")
+        root = game_resource_root()
+        shared = context if context is not None else {"save": save, "snapshots": {}}
+        history = rivalry_history(root, shared, canonical, save_path)
+        by_number = {number: team["id"] for number, team in espn_team_id_map(canonical).items()}
+        coming = []
+        for game in schedule_for_save(root, save):
+            home, away = by_number.get(str(game.get("homeTeamId"))), by_number.get(str(game.get("awayTeamId")))
+            day = str(game.get("gameDate") or "")
+            if game.get("phase") == "regular" and mine in (home, away) and day > today:
+                coming.append({"date": day, "opponent_id": away if home == mine else home, "home": home == mine})
+        coming.sort(key=lambda row: row["date"])
+        return home_entries(history, mine, today, coming, save.get("playoff_state"))
+    except Exception as exc:  # noqa: BLE001 - a storyline must never take the rest of Home's storylines down
+        print(f"rivalry storylines unavailable: {exc!r}", file=sys.stderr)
+        return []
 
 
 def league_efficiency_average(save: dict[str, Any]) -> float:
@@ -7650,6 +7696,12 @@ def playoff_room_payload(canonical: dict[str, Any], save_path: Path) -> dict[str
             "home_score": result.get("home_score"),
         }
 
+    from .rivalries import Rivalries
+    try:
+        history = Rivalries(game_resource_root(), save, list(canonical.get("teams") or []), save_path)
+    except Exception as exc:  # noqa: BLE001 - the bracket is drawn without the rematch lines
+        print(f"rivalries unavailable: {exc!r}", file=sys.stderr)
+        history = None
     series_rows = []
     display_series = list(state.get("series") or [])
     if state.get("round") == "play_in":
@@ -7670,6 +7722,8 @@ def playoff_room_payload(canonical: dict[str, Any], save_path: Path) -> dict[str
                 **series,
                 "game_ids": game_ids,
                 "games": [series_game_row(game_id) for game_id in game_ids],
+                "rematch": (history.rematch_line(str(team_ids[0]), str(team_ids[1]), int(state.get("year") or history.season_year))
+                            if history and len(team_ids) == 2 and all(team_ids) else None),
                 "teams": [team_ref(team_id) for team_id in team_ids],
                 "score": [int(wins.get(team_id, 0)) for team_id in team_ids],
                 "winner": team_ref(series.get("winner_team_id")),

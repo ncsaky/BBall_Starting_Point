@@ -74,7 +74,18 @@ html body #app .team-page .tp-staff-row:hover { background: color-mix(in srgb, v
 .tp-staff-deal { color: var(--gm-ink-2); font-size: 12px; }
 .tp-right { grid-column: 3; grid-row: 3 / 5; display: flex; flex-direction: column; gap: var(--gm-space-3); overflow: hidden; }
 html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-tiers.front-block { flex: 0 0 auto; }
-html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-market.front-block { flex: 1 1 0; overflow: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-market.front-block { flex: 1 1 0; overflow-y: auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .team-page .tp-rivals.front-block { flex: 0 0 auto; }
+/* Rivals: the house table (one dark line under small bold headings, striped rows, whole-row hover). */
+html body #app .team-page .tp-rivals table { width: 100%; border-collapse: collapse; font-size: 12px; }
+html body #app .team-page .tp-rivals th { padding: 2px 6px; text-align: left; font-size: 11px; font-weight: var(--gm-weight-bold); color: var(--gm-ink); border-bottom: 1.5px solid var(--gm-line-strong); white-space: nowrap; }
+html body #app .team-page .tp-rivals td { padding: 3px 6px; vertical-align: middle; line-height: 1.3; border: 0; }
+html body #app .team-page .tp-rivals tbody tr:nth-child(even) { background: color-mix(in srgb, var(--gm-ink) 6%, transparent); }
+html body #app .team-page .tp-rivals tbody tr:hover { background: color-mix(in srgb, var(--gm-ink) 12%, transparent); }
+html body #app .team-page .tp-rivals .tp-rival-record { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tp-rival { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.tp-rival img { width: 20px; height: 20px; object-fit: contain; }
+.tp-rival-why small { display: block; color: var(--gm-ink-2); font-size: 11px; }
 .tp-tiers .player-headshot-frame { display: none; }
 .tp-tiers .tp-chip { padding-left: 7px; }
 .tp-tier-list { display: grid; gap: var(--gm-space-2); }
