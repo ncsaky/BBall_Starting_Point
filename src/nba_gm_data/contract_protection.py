@@ -297,6 +297,14 @@ def waived_items(context, team_id, season):
 # Clayton Jr. and Peavy, not a veteran on a big deal (the game had cut Jerami Grant, $36.4M, and Gary Trent Jr., $48.8M).
 ROSTER_CUT_CAP_SHARE = 0.03
 ROSTER_CUT_ROTATION = 10   # a ten-man rotation, as camp.RULES["rotation_line_players"] (30 teams x 10)
+# AI-OVER-SIGNING: what a dollar owed to a waived player is worth in the keep-or-cut score
+# (save.ai_roster_retention_score). The summer market buys that score at about $0.4M a point: the slope of first-year
+# pay on the score over 99 free-agent deals under $20M in the 2027 and 2028 markets of the FA-CONTRACT-YEARS run
+# (median pay $4.8M at scores 55-60, $7.0M at 60-65, $7.7M at 65-70). So $1M paid to a player the team waived is
+# about 2.5 points it could have bought: a cut owed $3M costs the team 7.5 points on top of the player himself.
+DEAD_MONEY_POINTS_PER_MILLION = 2.5
+# A cut owed less than this is free in practice (the measure the camp-cut reports use).
+PAID_CUT_MILLIONS = 0.5
 
 
 def roster_cut_ceiling_millions(save, share=ROSTER_CUT_CAP_SHARE):
@@ -322,9 +330,12 @@ def young_first_rounder(player, season_start):
 
 def roster_cut_order(context, save, team_id, players, value):
     """The order an AI team over a roster limit cuts in: players outside its best ROSTER_CUT_ROTATION by ``value``
-    (the keep-or-cut score) owed no more than roster_cut_ceiling_millions first, then everyone else; weakest first
-    within each group. First-round picks in their first two seasons count with the rotation (young_first_rounder).
-    The camp cutdown, the league's roster pass and free-agent signing plans all use it."""
+    (the keep-or-cut score) owed no more than roster_cut_ceiling_millions first, then everyone else. First-round picks
+    in their first two seasons count with the rotation (young_first_rounder). Within the end of the bench the team cuts
+    whoever costs it least: his score plus the money it would still owe him (DEAD_MONEY_POINTS_PER_MILLION), so a
+    player whose deal isn't guaranteed goes before a slightly weaker one owed $2M (AI-OVER-SIGNING: Utah cut Jeremiah
+    Wilkinson, owed $1.7M, and kept KJ Lewis, owed nothing, half a point better). Weakest first in the other groups.
+    The camp cutdown, the league's roster pass, trade checks and free-agent signing plans all use it."""
     from .save import save_active_contract_season
     rotation = {p['id'] for p in sorted(players, key=lambda p: (-value(p), p['id']))[:ROSTER_CUT_ROTATION]}
     ceiling = roster_cut_ceiling_millions(save)
@@ -332,8 +343,12 @@ def roster_cut_order(context, save, team_id, players, value):
 
     def key(p):
         bench = p['id'] not in rotation and not young_first_rounder(p, season_start)
-        costly = bench and waiver_projection(context, save, p, team_id)['remaining_cost_millions'] > ceiling
-        return (not bench, costly, value(p), p['id'])
+        if not bench:
+            return (True, False, value(p), p['id'])
+        owed = waiver_projection(context, save, p, team_id)['remaining_cost_millions']
+        if owed > ceiling:
+            return (False, True, value(p), p['id'])
+        return (False, False, value(p)+owed*DEAD_MONEY_POINTS_PER_MILLION, p['id'])
     return sorted(players, key=key)
 
 
@@ -410,6 +425,23 @@ def roster_signing_plan(canonical, save, player, team_id, annual_millions, years
     if any(c['remaining_cost_millions'] > roster_cut_ceiling_millions(save) for c in cuts):
         return {'ok': False, 'reason': 'guaranteed_cut_too_large', 'cuts': cuts,
                 'waiver_cost_millions': round(costs, 3), 'upgrade': round(gain, 3)}
+    # AI-OVER-SIGNING: in the summer a front office plans its 15 places. A signing that would mean waiving a
+    # guaranteed contract at camp has to improve the rotation (beat the team's tenth man, the player who loses his
+    # place) by more than the money thrown away (DEAD_MONEY_POINTS_PER_MILLION); an upgrade on the 15th man is not
+    # worth it. Otherwise the team leaves the place to the player it has, tries to make room by trade first
+    # (roster_space), or signs someone it can cut for nothing. Real camps cut five guaranteed contracts in four years
+    # (2023-2026); the game's AI cut 15-19 a camp, nearly all after summer signings planned this cut.
+    from .two_way import in_season_limits
+    paid = [c for c in cuts if c['remaining_cost_millions'] >= PAID_CUT_MILLIONS]
+    if paid and not in_season_limits(save):
+        others = sorted((p for p in trial['players'] if p['id'] != player['id']), key=lambda p: (-value(p), p['id']))
+        tenth = others[ROSTER_CUT_ROTATION-1] if len(others) >= ROSTER_CUT_ROTATION else displaced
+        rotation_gain = max(0.0, value(newcomer)-value(tenth)) if tenth is not None else value(newcomer)
+        dead_points = sum(c['remaining_cost_millions'] for c in paid)*DEAD_MONEY_POINTS_PER_MILLION
+        if rotation_gain < dead_points:
+            return {'ok': False, 'reason': 'no_guaranteed_place', 'cuts': cuts,
+                    'waiver_cost_millions': round(costs, 3), 'upgrade': round(gain, 3),
+                    'rotation_gain': round(rotation_gain, 3), 'dead_money_points': round(dead_points, 3)}
     # Paid zero-minute duplication is not insurance at any price.
     age = float(player.get('display_age', player.get('age')) or 27)
     development_role = age < 25 and float(player.get('potential') or 0)-float(player.get('current_ability') or 0) >= 5
