@@ -1678,22 +1678,29 @@ def free_agent_salary_fit_millions(
         return clamp(round(math.exp(log_share) * cap / 1_000_000, 1), lower, upper)
 
     if years is None:
-        years = model_term_guess(age, quote(2))
+        years = model_term_guess(age, quote(2), season, service=service, salary_cap=salary_cap)
     return quote(years)
 
 
-def model_term_guess(age: float, two_year_millions: float) -> int:
+def model_term_guess(age: float, two_year_millions: float, season: str, *, service: int,
+                     salary_cap: float | None = None) -> int:
     """The term the contract model prices an unresearched rotation or depth player at when the deal is still unknown
-    (``free_agent_salary_fit_millions``): the old free-agent years rule in fixed dollars. FA-CONTRACT-YEARS replaced
-    that rule for the years a free agent wants (``market_offer_preferred_years``) but kept it here: this price also
-    sets extension prices and the market value that player-option and qualifying-offer decisions weigh
-    (``open_market_price_millions``, ``offseason_decisions.market_values``), and the opt-out rule was fitted on those
-    figures. The fit's typical player wants two years where this guesses three (a two-year price of $8-11M), which
-    would lower the price about 20% for 149 of a 2028 market's 320 free agents (the opening ask itself moved for one,
-    being already lower). A follow-up, with its own measurement."""
-    market_years = 4 if two_year_millions >= 18 else 3 if two_year_millions >= 8 else 2
-    age_limit = 1 if age >= 38 else 2 if age >= 35 else 4
-    return min(market_years, age_limit)
+    (``free_agent_salary_fit_millions``): the years the typical free agent of his age wants at his two-year price
+    (``market_offer_preferred_years`` at the middle lean, not restricted: the real-deal fit, ``CONTRACT_YEARS_FIT``).
+
+    CONTRACT-TERM-GUESS (2026-12-11, docs/agents/tasks/contract-term-guess.md): before, the old free-agent years rule
+    in fixed dollars (a two-year price of $18M or more: 4 years, $8M or more: 3, else 2), which FA-CONTRACT-YEARS
+    replaced for the years free agents want. This price is the open-market value of rotation and depth players
+    (``open_market_price_millions``): extension prices, the market value option decisions weigh
+    (``offseason_decisions.market_values``), and the cap on the June price and the opening ask. Most of these players'
+    two-year prices are $8-12M, where the old rule guessed three years and the fit's typical player wants two, so their
+    price falls about a fifth. On the salary fit's own held-out real deals the guess misses real salaries by a mean
+    $6.7M (rotation and depth players $3.0M), against $6.9M ($3.1M) for the old rule. Downstream, in three summers of
+    a three-season run: 2 of 145 option decisions change, the June price or opening ask of 4 to 9 of about 700 players
+    a summer, at most 1 of 106 extensions is priced this way, and no rookie-scale option. The price at the average years
+    (over every lean) was measured too: it raises young players' prices and cut rookie-scale option declines, already
+    below real, from 7 to 3 over two autumns."""
+    return market_offer_preferred_years(age, two_year_millions, season, service=service, salary_cap=salary_cap)
 
 
 def fitted_free_agent_ask_millions(canonical: dict[str, Any], player: dict[str, Any], season: str) -> float | None:
