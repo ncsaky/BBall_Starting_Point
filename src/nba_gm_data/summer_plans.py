@@ -12,8 +12,8 @@ everyone. This module wires the game's existing pieces into that plan:
 - **Targets:** unrestricted free agents of ``TARGET_MINUTES``+ projected minutes (or ``TARGET_MIN_MINUTES``+ and
   good enough to start: on-court value ``TARGET_VALUE``+), ``TARGET_MAX_AGE`` or younger,
   asking at least ``ASK_OVER_MLE`` times the full mid-level (a team over the cap can't sign him). The price is the
-  market's own ask rule (``play.with_star_market_ask`` and ``play.free_agency_initial_ask``, the number the market
-  seeds the next day).
+  market's own ask rule (``play.opening_market`` and ``play.free_agency_initial_ask``, the number the market seeds
+  the next day).
 - **Who wants him:** computer teams; contending and rising teams for anyone, rebuilding and retooling teams only for
   players ``YOUNG_AGE`` or younger. Not his old team (it has his Bird rights), not a team with a hard cap. He must be
   an upgrade on the team's fifth-best player (on-court value), the owner's tax plan (``payroll_plan.payroll_check``)
@@ -100,12 +100,13 @@ def plan_chance(office: dict[str, Any] | None) -> float:
 
 def market_price_millions(active: dict[str, Any], save: dict[str, Any], player: dict[str, Any],
                           market: dict[str, Any]) -> float:
-    """His asking price when the market opens: the ask already on file, else the market's own seeding rule."""
-    from .play import free_agency_initial_ask, with_star_market_ask
+    """His asking price when the market opens: the ask already on file, else the market's own seeding rule
+    (``play.opening_market``, FA-OPENING-ASKS)."""
+    from .play import free_agency_initial_ask, opening_market
     asks = (save.get("free_agency_state") or {}).get("player_asks_millions") or {}
     if player["id"] in asks:
         return float(asks[player["id"]])
-    return float(free_agency_initial_ask(player, with_star_market_ask(active, save, player, market)))
+    return float(free_agency_initial_ask(player, opening_market(active, save, player, market)))
 
 
 def _room_after(payroll: dict[str, Any], drop_hold_ids: set[str], drop_salaries: list[float], season: str) -> float:
