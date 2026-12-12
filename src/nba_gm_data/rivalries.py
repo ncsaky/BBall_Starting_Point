@@ -155,10 +155,13 @@ class Rivalries:
         return round(total, 2)
 
     def rivals(self, team_id: str, limit: int = 3) -> list[str]:
-        scored = [(self.score(team_id, other), len(self.meetings.get(_pair(team_id, other), [])), other)
+        def beat_us(other: str) -> int:   # their regular-season wins over this team, last season and this one
+            return sum((self.season_series(team_id, other, year) or [0, 0])[1] for year in (self.season_year - 1, self.season_year))
+
+        scored = [(self.score(team_id, other), len(self.meetings.get(_pair(team_id, other), [])), beat_us(other), other)
                   for other in self.teams if other != team_id]
-        scored.sort(key=lambda row: (-row[0], -row[1], self.teams[row[2]]["abbrev"]))
-        return [other for score, _count, other in scored if score >= RIVAL_FLOOR][:limit]
+        scored.sort(key=lambda row: (-row[0], -row[1], -row[2], self.teams[row[3]]["abbrev"]))
+        return [other for score, _count, _lost, other in scored if score >= RIVAL_FLOOR][:limit]
 
     def league_top(self, limit: int = 5) -> list[tuple[str, str, float]]:
         ids = sorted(self.teams, key=lambda tid: self.teams[tid]["abbrev"])
@@ -251,7 +254,8 @@ def home_entries(history: Rivalries, user_team_id: str, today: str, next_games: 
         out.append({"key": f"game:{opponent}:{game['date']}", "team": opponent, "date": game["date"], "mine": True,
                     "name": f"{history.abbrev(user_team_id)} {'vs' if game['home'] else 'at'} {opponent}",
                     "status": "Rival game", "reason": history.reason(user_team_id, top[0]),
-                    "series": history.season_series(user_team_id, top[0], history.season_year)})
+                    "series": history.season_series(user_team_id, top[0], history.season_year),
+                    "last_series": history.season_series(user_team_id, top[0], history.season_year - 1)})
         break
     state = playoff_state or {}
     year = int(state.get("year") or history.season_year)

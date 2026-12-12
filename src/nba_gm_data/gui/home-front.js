@@ -360,7 +360,9 @@
     // Rivalries (rivalries.py): your top rival coming up, and playoff rematches being played.
     for (const row of extra.rivalries || []) {
       const entry = thread(`rival:${row.key}`, {kind: "team", name: row.name, team: row.team, rivalStatus: row.status, yours: row.mine});
-      const played = row.series ? ` This season ${row.series[0]}–${row.series[1]}.` : "";
+      // Who has had the better of it, from your side.
+      const games = row.series || row.last_series;
+      const played = games ? ` ${row.series ? "This" : "Last"} season you went ${games[0]}–${games[1]}.` : "";
       entry.steps.push({type: "rival", date: row.date || "", text: `${row.reason}${played ? `.${played}` : ""}`});
       if (row.standing) entry.steps.push({type: "rival", date: "", text: row.standing});
     }

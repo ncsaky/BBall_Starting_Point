@@ -87,9 +87,9 @@
       // One meeting is already all of the reason line; with more, the latest is named under it.
       const last = row.last && (row.playoffs?.[0] || 0) + (row.playoffs?.[1] || 0) > 1 ? `Last: ${row.last.year} ${row.last.round}, ${row.last.won ? "won" : "lost"} ${row.last.games}` : "";
       return `<tr><td><span class="tp-rival"${globalThis.teamPageAttr?.(row.team) ?? ""}>${teamLogoSrc(row.team) ? `<img src="${esc(teamLogoSrc(row.team))}" alt="">` : ""}<b>${esc(row.team)}</b></span></td>
-        <td class="tp-rival-why">${esc(row.reason)}${last ? `<small>${esc(last)}</small>` : ""}</td>${years.map(([key]) => `<td class="tp-rival-record">${record(row[key])}</td>`).join("")}</tr>`;
+        <td class="tp-rival-why">${esc(row.reason)}${last ? `<small> · ${esc(last)}</small>` : ""}</td>${years.map(([key]) => `<td class="tp-rival-record">${record(row[key])}</td>`).join("")}</tr>`;
     }).join("");
-    return `<section class="front-block tp-rivals"><h2><span>Rivals</span></h2><table><thead><tr><th>Team</th><th>History</th>${years.map(([, label]) => `<th class="tp-rival-record">${esc(label)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></section>`;
+    return `<section class="front-block tp-rivals"><h2><span>Rivals</span></h2><table><thead><tr><th>Team</th><th>History</th>${years.map(([, label]) => `<th class="tp-rival-record">${esc(label)} games</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></section>`;
   }
 
   function wantsBlock(payload) {
@@ -150,7 +150,8 @@
       <section class="season-command-panel tp-standings"><div class="front is-solo">${standingsBlock(abbrev)}</div></section>
       ${globalThis.TeamIdentity?.pageMarkup?.(payload) || ""}
       ${staffBlock(dash)}
-      <div class="tp-right">${tiers(payload)}${rivalsBlock(payload)}${wantsBlock(payload)}</div>`;
+      <div class="tp-right">${tiers(payload)}${wantsBlock(payload)}</div>
+      ${rivalsBlock(payload)}`;
     if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(el);
     if (typeof wireDashboardStaffCards === "function") wireDashboardStaffCards(el);
     el.querySelectorAll(".tp-depth [data-dashboard-player-card]").forEach(() => {});
