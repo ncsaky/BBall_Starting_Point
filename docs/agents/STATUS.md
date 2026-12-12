@@ -18,6 +18,26 @@ full detail; this page is the short version to come back to. Update it when a ch
   earlier stay on the first engine, so start a new save to play it. Waiting on you: the Stage 2 playtest, and the overnight question list
   (`tasks/overnight-questions-2026-12-01.md`).
 
+**Night of Dec 12, your three gifts (merged, full suite passed):**
+- **Player of the Week and Month:** each Monday a Player of the Week per conference, and Player and Rookie of the
+  Month, picked from the games' box scores (no luck involved). They appear in the news, as counted medals on the
+  player card, in the record book, and in a small pop-up when one of yours wins. Last season is filled in when you
+  open your save. Voters spread it around: the most weeks one player won last season is 6 (was 10 before the fix).
+- **Rivalries:** the game remembers playoff series. Team pages have a Rivals table (top three, why, last playoff
+  meeting, last season's games); the playoff bracket and the news call out rematches; Today flags a game against
+  your top rival. In your save the biggest rivalry is Lakers-Thunder (three playoff meetings, all won by OKC).
+- **Expectations vs. reality:** a new year-end slide with the five teams that most beat and most missed their
+  preseason forecast, plus yours; a Surprise column in the record book; a team-page line after 10 games ("On pace
+  for 41, +5 vs expected"). The owner judges you on a forecast adjusted for injuries; the slide shows the preseason
+  one and marks the adjusted one on your row.
+- **Saving is faster:** the backup made on every save used to zip the whole save (about 1 s); it is now an instant
+  disk copy. A save write went from 1.5 s to 0.5 s. An older copy of the game can't "recover previous save" from a
+  save written by this one until it saves once itself.
+- **Two fixes the test runs found:** a playoff round simmed at once and day by day left slightly different records
+  (rivalry marks); and a cached league ranking could be handed to a rebuilt league at the same memory address, so
+  a contract price could briefly use stale standings (a test failed on and off because of it).
+- **Disk:** about 7 GB free. Old session worktrees under `.claude/worktrees` hold about 33 GB (about 40 of them).
+
 **Late Dec 11 into Dec 12, while you were out (all merged, full suite passed, game restarted at 00:37):**
 - **Trade talks are faster** (the surprise): a reply takes 0.5-2 s instead of 2-4 s (about 6 on a busy laptop), same
   answers. Chat messages no longer make a save backup; "recover previous save" goes back to before your last real move.
