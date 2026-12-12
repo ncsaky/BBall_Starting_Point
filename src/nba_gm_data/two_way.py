@@ -666,9 +666,11 @@ def ai_fill(active: dict[str, Any], save: dict[str, Any], today: str, target: in
     draft_year = str(season_start(season))
     rookies = [r for r in save.get("incoming_rookies", []) or []
                if str(r.get("draft_year")) == draft_year and r.get("player_id")
-               and int(r.get("overall_pick") or r.get("pick") or 0) >= int(RULES["draft_pick_two_way_from"])]
+               and int(r.get("overall_pick") or r.get("pick") or 0) > 30]
     players = _player_lookup(active)
     roster = save.get("roster_overrides") or {}
+    camp_deals = {pid for pid, override in (save.get("contract_overrides") or {}).items()
+                  if override and override.get("exhibit_10")}
     rating_cache: dict[str, float] = {}
     for tid in team_ids:
         if tid in humans:
@@ -682,14 +684,23 @@ def ai_fill(active: dict[str, Any], save: dict[str, Any], today: str, target: in
                    for pid, tid_ in roster.items()):
                 team_target = TWO_WAY_SLOTS - 1
         target_here = min(TWO_WAY_SLOTS, team_target)
-        if have >= target_here:
+        # AI-OVER-SIGNING: a team with more standard players than the season's 15 places (camp deals aside) moves any
+        # second-round pick of this draft to an open two-way place, not only the late ones, rather than cut him at
+        # camp for his guaranteed first season (the game cut 3-7 such rookies a camp; real teams kept all 48 second-
+        # rounders they signed to standard deals in 2023-2026 and put the rest on two-ways).
+        standard = sum(1 for pid in standard_roster_ids(active, save, tid) if pid not in camp_deals)
+        draft_target = TWO_WAY_SLOTS if standard > STANDARD_ROSTER_MAXIMUM else target_here
+        if have >= max(target_here, draft_target):
             continue
-        # Late second-round picks of this draft, still on the team's standard rookie deal.
+        # Late second-round picks of this draft (any second-rounder when crowded), still on his standard rookie deal.
         for rookie in sorted(rookies, key=lambda r: -int(r.get("overall_pick") or 0)):
-            if have >= target_here:
+            crowded = standard > STANDARD_ROSTER_MAXIMUM
+            if have >= (TWO_WAY_SLOTS if crowded else target_here):
                 break
             pid = str(rookie["player_id"])
             if rookie.get("team_id") != tid or roster.get(pid) != tid or pid in taken or is_two_way(save, pid):
+                continue
+            if int(rookie.get("overall_pick") or rookie.get("pick") or 0) < int(RULES["draft_pick_two_way_from"]) and not crowded:
                 continue
             player = players.get(pid)
             if not player or not eligibility(save, player, tid, season, 2, today=today)["ok"]:
@@ -703,6 +714,7 @@ def ai_fill(active: dict[str, Any], save: dict[str, Any], today: str, target: in
                 continue
             taken.add(pid)
             have += 1
+            standard -= 1
         if have >= target_here:
             continue
         if pool is None:
