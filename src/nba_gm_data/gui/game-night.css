@@ -220,3 +220,15 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-ga
 @media (prefers-reduced-motion: reduce) {
   html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night :is(button.gn-star, table.gn-box tbody tr, .gn-info-tip) { transition:none !important; }
 }
+/* COACH-CALLS: the coach's big calls on the lead tracker (a mark on the side of the team that made them), the list under
+   it, and the dot on a player's minutes whose tip says why they moved. */
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-call { stroke:rgba(8, 14, 24, .85); stroke-width:1.5; transition:stroke var(--gm-motion-quick) var(--gm-ease), stroke-width var(--gm-motion-quick) var(--gm-ease); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-flow-chart .gn-call.is-lit { stroke:#fff; stroke-width:3; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-tip i { font:var(--gm-weight-semibold) var(--gm-size-small)/1.25 var(--gm-font); font-style:normal; color:var(--gm-ink-2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-calls { display:flex; flex-wrap:wrap; justify-content:center; gap:4px var(--gm-space-4); margin:var(--gm-space-2) 0 0; padding:0; list-style:none; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-calls li { display:inline-flex; align-items:center; gap:5px; color:var(--gm-ink); font:var(--gm-weight-semibold) var(--gm-size-small)/1.2 var(--gm-font); white-space:nowrap; cursor:default; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-calls li::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--gn-team); box-shadow:0 0 0 1px rgba(8, 14, 24, .8); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-calls time { color:var(--gm-ink-3); font-variant-numeric:tabular-nums; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-calls img.gn-logo-sm { width:16px; height:16px; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-min { position:relative; cursor:help; }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-game-night .gn-call-dot { position:absolute; top:-1px; right:-8px; width:5px; height:5px; border-radius:50%; background:var(--gm-accent); }

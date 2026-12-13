@@ -67,6 +67,87 @@
   }
   const periodLabel = (index) => (index < 4 ? String(index + 1) : index === 4 ? "OT" : `${index - 3}OT`);
 
+  // ---- The coach's calls (COACH-CALLS, 2026-12-13). The in-game coach (stage2/coach.py) writes down what he did and
+  // when, on each player's line (coach_calls: [kind, game second, value, back]): pulled in foul trouble, fouled out,
+  // hurt, sat for good in a blowout, or a cold shooting night that cut his minutes. The lead tracker marks the big ones
+  // where they happened; the minutes in both box scores carry a dot whose tip says why his minutes moved.
+  const ORDINAL = (n) => `${n}${[11, 12, 13].includes(n % 100) ? "th" : ({1: "st", 2: "nd", 3: "rd"})[n % 10] || "th"}`;
+  const QUARTERS = ["1st", "2nd", "3rd", "4th"];
+  function periodWord(sec) {
+    const at = periodAt(Math.max(1, sec));
+    return at.label[0] === "Q" ? `the ${QUARTERS[Number(at.label.slice(1)) - 1]}` : at.label === "OT" ? "overtime" : `the ${at.label}`;
+  }
+  const SUFFIXES = new Set(["jr", "jr.", "sr", "sr.", "ii", "iii", "iv", "v"]);
+  function shortName(name) {
+    const parts = String(name || "").trim().split(/\s+/);
+    while (parts.length > 1 && SUFFIXES.has(parts[parts.length - 1].toLowerCase())) parts.pop();
+    return parts[parts.length - 1] || "";
+  }
+  const leadWord = (margin) => (margin > 0 ? `up ${margin}` : margin < 0 ? `down ${-margin}` : "tied");
+  // His calls, read: seconds he sat ("sat") for foul trouble and rests, to the end of the game when he never came back.
+  function callsOf(row, end = 2880) {
+    return (row?.coach_calls || []).map(([kind, sec, value, back]) => ({
+      row, kind, sec, value, back,
+      sat: kind === "fouls" || kind === "rested" ? Math.max(0, (back ?? Math.max(end, sec)) - sec) : 0,
+    }));
+  }
+  // A rest in the last two minutes of a decided game changes nothing worth a word.
+  const worthNoting = (call) => call.kind !== "rested" || call.back != null || 2880 - call.sec >= 120;
+  function callText(call) {
+    const {kind, sec, value, back, sat, row} = call;
+    const at = sec ? periodAt(Math.max(1, sec)) : null;
+    const where = at && at.label !== "Q4" ? ` in ${periodWord(sec)}` : "";
+    if (kind === "fouls") {
+      const foul = `${ORDINAL(Number(value))} foul, ${periodWord(sec).replace(/^the (\d\w\w)$/, "$1 quarter")}`;
+      return back != null ? `Sat ${clock(sat)} in foul trouble (${foul})` : `Sat the rest of the game in foul trouble (${foul})`;
+    }
+    if (kind === "fouled_out") return `Fouled out with ${clock(at.left)} left in ${periodWord(sec)}`;
+    if (kind === "hurt") return `Left hurt in ${periodWord(sec)}${row?.in_game_injury && row.in_game_injury !== "injury" ? `: ${row.in_game_injury}` : ""}`;
+    if (kind === "rested") {
+      return back != null ? `Sat ${leadWord(Number(value))} with ${clock(at.left)} left${where}, back when it tightened`
+        : `Rested for good ${leadWord(Number(value))} with ${clock(at.left)} left${where}`;
+    }
+    if (kind === "cold") return `Cold shooting night: about ${Math.max(2, Math.round(Number(value)))} minutes fewer`;
+    return "";
+  }
+  // What a player's minutes dot says: every call worth a word, in order.
+  const callNotes = (row, end) => callsOf(row, end).filter(worthNoting).map(callText).filter(Boolean);
+  // The night's big calls for the lead tracker, in game order: fouling out, injuries, a rotation player's long foul-trouble
+  // sit (four minutes or more), and each blowout rest (a team's players sat within two minutes of each other, one call).
+  function bigCalls(box, away) {
+    const end = box.flow?.length || 2880 + 300 * num(box.overtime_periods);
+    const all = (box.player_lines || []).flatMap((row) => callsOf(row, end)).filter((c) => c.sec != null && worthNoting(c));
+    const out = [];
+    for (const c of all.sort((a, b) => a.sec - b.sec)) {
+      const team = c.row.team_abbrev, side = team === away ? "away" : "home";
+      if (c.kind === "rested") {
+        if (c.back != null) continue;
+        const group = out.find((g) => g.kind === "rested" && g.team === team && c.sec - g.sec <= 120);
+        if (group) { group.rows.push(c.row); continue; }
+        out.push({kind: "rested", team, side, sec: c.sec, value: Number(c.value), rows: [c.row]});
+      } else if (c.kind === "fouled_out" || c.kind === "hurt"
+                 || (c.kind === "fouls" && c.sat >= 240 && (c.row.starter || num(c.row.minutes) >= 12))) {
+        out.push({...c, team, side, rows: [c.row]});
+      }
+    }
+    return out.slice(0, 6).map((g) => ({...g, text: bigCallText(g)}));
+  }
+  function bigCallText(g) {
+    const names = g.rows.map((row) => shortName(row.player_name));
+    const who = names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(" and ");
+    if (g.kind === "rested") return `${g.team} rests ${who} · ${leadWord(g.value)}`;
+    if (g.kind === "fouled_out") return `${who} fouls out`;
+    if (g.kind === "hurt") return `${who} leaves hurt`;
+    return g.back != null ? `${who} · ${ORDINAL(Number(g.value))} foul, sits ${clock(g.sat)}` : `${who} · ${ORDINAL(Number(g.value))} foul, sits the rest`;
+  }
+  const callTime = (sec) => { const at = periodAt(Math.max(1, sec)); return `${at.label} ${clock(at.left)}`; };
+  // The minutes in a box score, with the dot when his minutes moved for a reason.
+  function minutesMark(row, text, end) {
+    const notes = callNotes(row, end);
+    if (!notes.length) return esc(text);
+    return `<span class="gn-min" title="${attr(notes.join("\n"))}" aria-label="${attr(`${text} minutes. ${notes.join(". ")}`)}">${esc(text)}<i class="gn-call-dot" aria-hidden="true"></i></span>`;
+  }
+
   // ---- The header: two teams, the score, and between them the status, the line score and the series.
   function contextLine(box) {
     const c = box.context || {};
@@ -199,9 +280,15 @@
       const tx = anchor === "end" ? x1 : anchor === "start" ? x0 : (x0 + x1) / 2;
       return `<rect class="gn-run" x="${x0.toFixed(1)}" y="${top}" width="${(x1 - x0).toFixed(1)}" height="${plotH}" fill="${colors[run.side]}"/><text class="gn-run-label" x="${tx.toFixed(1)}" y="${run.side === "away" ? h - bottom - 6 : top + 12}" text-anchor="${anchor}">${esc(team)} ${run.for}–${run.against} run</text>`;
     })() : "";
+    // The coach's big calls, a mark on the side of the team that made them (away above, home below).
+    const calls = bigCalls(box, away);
+    const marks = calls.map((c, i) => {
+      const cy = c.side === "away" ? top + 6 : h - bottom - 6;
+      return `<circle class="gn-call" data-gn-call="${i}" cx="${x(c.sec).toFixed(1)}" cy="${cy}" r="4.5" fill="${colors[c.side]}"/>`;
+    }).join("");
     const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
     const reveal = reduce ? "" : `<animate attributeName="width" from="0" to="${w}" dur="0.6s" fill="freeze" calcMode="spline" keySplines=".2 .8 .2 1" keyTimes="0;1"/>`;
-    return `<div class="gn-flow-chart" data-gn-flow="${attr(JSON.stringify({ pts, length: flow.length, left, plotW, w, span, away, home }))}">
+    return `<div class="gn-flow-chart" data-gn-flow="${attr(JSON.stringify({ pts, length: flow.length, left, plotW, w, span, away, home, calls: calls.map((c) => [c.sec, c.text]) }))}">
       <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${attr(`Lead tracker: ${away} led by as many as ${num(flow.largest_lead?.away)}, ${home} by as many as ${num(flow.largest_lead?.home)}.`)}">
         <defs>
           <clipPath id="${id}-up"><rect x="0" y="0" width="${w}" height="${y0.toFixed(1)}"/></clipPath>
@@ -216,11 +303,17 @@
           ${peak(1)}${peak(-1)}
         </g>
         <line class="gn-zero" x1="${left}" x2="${w - right}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}"/>
+        ${marks}
         <line class="gn-cross" x1="0" x2="0" y1="${top}" y2="${h - bottom}" hidden/>
         <rect class="gn-hit" x="${left}" y="${top}" width="${plotW}" height="${plotH}" fill="transparent"/>
       </svg>
       <div class="gn-tip" hidden></div>
     </div>`;
+  }
+  function callList(box, away, colors) {
+    const calls = bigCalls(box, away);
+    if (!calls.length) return "";
+    return `<ol class="gn-calls" aria-label="The coach's calls">${calls.map((c, i) => `<li data-gn-call="${i}" style="--gn-team:${colors[c.side]}"><time>${esc(callTime(c.sec))}</time>${logo(c.team, "gn-logo-sm")}<span>${esc(c.text)}</span></li>`).join("")}</ol>`;
   }
   function flowCard(box, away, home, colors) {
     const flow = box.flow;
@@ -232,6 +325,7 @@
     return `<section class="gn-card gn-flow">
       <h4>Lead tracker<span class="gn-flow-key">${key(away, "away", "above")}${key(home, "home", "below")}</span></h4>
       ${flowChart(box, away, home, colors)}
+      ${callList(box, away, colors)}
       <dl class="gn-facts">${facts.map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join("")}
         <div><dt>Largest lead</dt><dd>${logo(away, "gn-logo-sm")}${esc(num(lead.away))}<span class="gn-sep"></span>${logo(home, "gn-logo-sm")}${esc(num(lead.home))}</dd></div>
         ${run ? `<div><dt>Biggest run</dt><dd>${logo(runTeam, "gn-logo-sm")}${esc(`${run.for}–${run.against}`)}</dd></div>` : ""}</dl>
@@ -353,7 +447,7 @@
   function cells(row) {
     const pm = row.plus_minus == null ? "—" : signed(num(row.plus_minus));
     const pmClass = row.plus_minus == null ? "" : num(row.plus_minus) > 0 ? " is-up" : num(row.plus_minus) < 0 ? " is-down" : "";
-    return `<td>${esc(clock(num(row.minutes) * 60))}</td><td class="gn-pts">${esc(num(row.points))}</td><td>${esc(num(row.rebounds))}</td><td>${esc(num(row.assists))}</td>
+    return `<td>${minutesMark(row, clock(num(row.minutes) * 60))}</td><td class="gn-pts">${esc(num(row.points))}</td><td>${esc(num(row.rebounds))}</td><td>${esc(num(row.assists))}</td>
       <td>${esc(num(row.steals))}</td><td>${esc(num(row.blocks))}</td><td>${esc(num(row.turnovers))}</td>
       <td>${esc(`${num(row.fgm)}-${num(row.fga)}`)}</td><td>${esc(`${num(row.fg3m)}-${num(row.fg3a)}`)}</td><td>${esc(`${num(row.ftm)}-${num(row.fta)}`)}</td>
       <td>${esc(num(row.personal_fouls))}</td><td class="gn-pm${pmClass}">${esc(pm)}</td>`;
@@ -431,7 +525,8 @@
       const at = periodAt(Math.max(1, sec));
       const [, a, h] = point;
       const lead = a === h ? "Tied" : a > h ? `${data.away} +${a - h}` : `${data.home} +${h - a}`;
-      tip.innerHTML = `<b>${esc(at.label)} ${esc(clock(at.left))}</b><span>${esc(data.away)} ${a} – ${h} ${esc(data.home)}</span><em>${esc(lead)}</em>`;
+      const near = (data.calls || []).filter(([at_]) => Math.abs(at_ - sec) <= data.length / 64).map(([, text]) => `<i>${esc(text)}</i>`).join("");
+      tip.innerHTML = `<b>${esc(at.label)} ${esc(clock(at.left))}</b><span>${esc(data.away)} ${a} – ${h} ${esc(data.home)}</span><em>${esc(lead)}</em>${near}`;
       const px = (data.left + sec / data.length * data.plotW);
       cross.setAttribute("x1", px.toFixed(1)); cross.setAttribute("x2", px.toFixed(1)); cross.hidden = false;
       tip.hidden = false;
@@ -442,6 +537,13 @@
     };
     hit.addEventListener("mousemove", show);
     hit.addEventListener("mouseleave", () => { tip.hidden = true; cross.hidden = true; });
+    // A call in the list lights its mark on the tracker.
+    root.querySelectorAll(".gn-calls [data-gn-call]").forEach((item) => {
+      const mark = svg.querySelector(`.gn-call[data-gn-call="${item.dataset.gnCall}"]`);
+      if (!mark) return;
+      item.addEventListener("mouseenter", () => mark.classList.add("is-lit"));
+      item.addEventListener("mouseleave", () => mark.classList.remove("is-lit"));
+    });
   }
 
   function wire(root, modal) {
@@ -561,5 +663,5 @@
     globalThis.addEventListener?.("resize", fit);
   }
 
-  globalThis.GameNight = Object.freeze({ body, wire, teamColors, periodAt, gameScore, biggestRun });
+  globalThis.GameNight = Object.freeze({ body, wire, teamColors, periodAt, gameScore, biggestRun, callNotes, bigCalls, minutesMark });
 })();

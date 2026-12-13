@@ -50,7 +50,7 @@ COUNTER_CHECKS_PER_SEARCH = {1: 24, 2: 80}  # full checks spent on counters per 
 
 KIND_WORDS = {"target_player": "a player it targets", "pick": "a pick", "young_player": "a young player",
               "keep_own": "to keep a piece of its own", "salary_relief": "to take back less salary",
-              "swap_own": "a player of its own instead of a pick"}
+              "swap_own": "a player of its own instead of a pick", "revise_pick": "a different pick in the same round"}
 
 
 def _tx():
@@ -282,7 +282,20 @@ def describe(canonical: dict[str, Any], asking_id: str, giving_id: str, before_a
     dropped_give = [a for a in before_give_out if _key(a) not in {_key(b) for b in counter["giving_out"]}]
     kept_own = [a for a in before_ask_out if _key(a) not in {_key(b) for b in counter["asking_out"]}]
     kind = counter["kind"]
-    if kind == "target_player":
+    if kind == "revise_pick":
+        def pick_name(asset):
+            pick = tx.pick_by_id(canonical, asset["id"]) or {}
+            original = pick.get("original_team_id")
+            origin = next((t.get("abbrev") for t in canonical["teams"] if t["id"] == original), None)
+            words = _words(canonical, asset)
+            return f"{origin}'s {words.removeprefix('a ')}" if origin else words
+
+        if added:
+            ask = f"{asking} asked for {pick_name(added[0])} instead of {pick_name(dropped_give[0])}"
+        else:
+            replacement = next(a for a in counter["asking_out"] if _key(a) not in before_ask)
+            ask = f"{asking} offered {pick_name(replacement)} instead of {pick_name(kept_own[0])}"
+    elif kind == "target_player":
         ask = f"{asking} asked for {_words(canonical, added[0])} ({counter['target_label']})"
         if dropped_give:
             ask += f" instead of {_words(canonical, dropped_give[0])}"
@@ -329,7 +342,8 @@ def _flows(candidate: dict[str, Any]) -> tuple[str, str, list[dict], list[dict]]
             list(proposal.get("from_assets") or []), list(proposal.get("to_assets") or []))
 
 
-def short_side(candidate: dict[str, Any], human: set[str]) -> tuple[str, str, dict] | None:
+def short_side(candidate: dict[str, Any], human: set[str], *,
+               required_margin: float | None = None) -> tuple[str, str, dict] | None:
     """(short AI team, other team, its evaluation) when exactly one side refused and could be satisfied by a counter:
     no premium-return or core-commitment refusal, and the short side's net within COUNTER_GAP of its price."""
     if (candidate.get("legality") or {}).get("status") != "legal":
@@ -343,8 +357,17 @@ def short_side(candidate: dict[str, Any], human: set[str]) -> tuple[str, str, di
         return None
     if any(str(r).startswith("Core commitment:") for e in evaluations for r in e.get("decision_reasons") or []):
         return None
-    refused = [e for e in evaluations if not e.get("accepted") and e.get("perspective_team_id") not in human]
-    accepted = [e for e in evaluations if e.get("accepted") or e.get("perspective_team_id") in human]
+    # A partner can like a deal but already have a better offer. Keep the original evaluation intact.
+    from .trade_market import evaluation_price
+    refused, accepted = [], []
+    for e in evaluations:
+        shortfall = required_margin - evaluation_price(e) if required_margin is not None else 0
+        if e.get("perspective_team_id") in human or (e.get("accepted") and shortfall <= 0):
+            accepted.append(e)
+        elif shortfall > COUNTER_GAP * evaluation_scale(e):
+            return None
+        else:
+            refused.append(e)
     if len(refused) != 1 or len(accepted) != 1:
         return None
     short = refused[0]
@@ -486,11 +509,50 @@ def counter_round_limit(canonical: dict[str, Any], team_id: str, previous: int =
     return max(1, min(COUNTER_ROUNDS, max_rounds(float(row["patience"])) - 2))
 
 
+def _pick_revisions(canonical, asking_id, giving_id, asking_out, giving_out, config, fixed, date,
+                    evaluation, required_margin):
+    """Keep the players and the number of picks. Can a different pick in the same round close
+    the gap? Rank by the predicted change to the actual offer. The full check decides."""
+    from .trade_market import evaluation_price
+    tx = _tx()
+    if not any(a.get("kind") == "pick" for a in asking_out + giving_out):
+        return []
+    margin = float(evaluation.get("net_value") or 0) - float(evaluation.get("acceptance_threshold") or 0)
+    short = -margin
+    if required_margin is not None:
+        short = max(short, required_margin - evaluation_price(evaluation))
+    if short <= 0:
+        return []
+    held = tx.re_trade_hold_picks(canonical, date)
+    used = {a["id"] for a in asking_out + giving_out}
+    base = _net(canonical, asking_id, giving_out, asking_out, config)
+    choices = []
+    for team, assets in ((asking_id, asking_out), (giving_id, giving_out)):
+        for i, old in enumerate(assets):
+            if old.get("kind") != "pick" or _key(old) in fixed:
+                continue
+            original = tx.pick_by_id(canonical, old["id"])
+            if not original:
+                continue
+            for pick in tx.tradeable_picks_for_team(canonical, team):
+                if pick["id"] in held or pick["id"] in used or pick["round"] != original["round"]:
+                    continue
+                revised = [*assets[:i], {"kind": "pick", "id": pick["id"]}, *assets[i + 1:]]
+                own, other = (revised, giving_out) if team == asking_id else (asking_out, revised)
+                price = _net(canonical, asking_id, other, own, config)
+                extra = price - base - short
+                if 0 <= extra <= COUNTER_OVERSHOOT * evaluation_scale(evaluation):
+                    choices.append((extra, pick["id"], {"kind": "revise_pick", "asking_out": own,
+                                    "giving_out": other, "asking_net": round(price, 2)}))
+    return [row[2] for row in sorted(choices, key=lambda row: row[:2])]
+
+
 def user_counter(canonical: dict[str, Any], candidate: dict[str, Any], user_team_id: str, *, seed: int, date: str,
                  config: dict[str, Any] | None = None, chain: list[dict[str, Any]] | None = None,
-                 required_margin: float | None = None) -> dict[str, Any] | None:
+                 required_margin: float | None = None,
+                 fixed: set[tuple[str, str]] = frozenset()) -> dict[str, Any] | None:
     """The AI partner's counter to the user's offer, or None: only when the partner refused it but is a little short
-    (``short_side``). The counter is the partner's best ask on the user's roster and picks (its targets first), and it
+    (``short_side``). Try a different pick in the same round before asking for a new player or an extra asset. It
     is returned only when the partner's own full check accepts it; the user decides. The returned candidate is the
     exact deal (built by ``transactions.evaluate_trade``) that is executed if the user accepts it.
 
@@ -508,7 +570,8 @@ def user_counter(canonical: dict[str, Any], candidate: dict[str, Any], user_team
     if len(previous) >= COUNTER_ROUNDS:
         return None
     human = set(canonical.get("_human_team_ids") or []) | {user_team_id}
-    side = short_side(candidate, human)
+    from .trade_market import evaluation_price
+    side = short_side(candidate, human, required_margin=required_margin)
     if side is None:
         return None
     asking_id, giving_id, evaluation = side
@@ -521,9 +584,11 @@ def user_counter(canonical: dict[str, Any], candidate: dict[str, Any], user_team
     asking_out, giving_out = (from_assets, to_assets) if asking_id == from_id else (to_assets, from_assets)
     seen = {str(c.get("package")) for c in chain} | {package_key(from_assets, to_assets)}
     ceiling = min((float(c["asking_net"]) for c in previous), default=None)
-    options = _options_for(canonical, asking_id, giving_id, asking_out, giving_out, config,
-                           evaluation.get("decision"), frozenset(), giving_is_ai=False,
-                           scale=evaluation_scale(evaluation))
+    options = _pick_revisions(canonical, asking_id, giving_id, asking_out, giving_out, config, fixed,
+                              date, evaluation, required_margin)
+    options += _options_for(canonical, asking_id, giving_id, asking_out, giving_out, config,
+                            evaluation.get("decision"), fixed, giving_is_ai=False,
+                            scale=evaluation_scale(evaluation))
     checks = 0
     for option in options:
         new_from, new_to = ((option["asking_out"], option["giving_out"]) if asking_id == from_id
@@ -542,7 +607,6 @@ def user_counter(canonical: dict[str, Any], candidate: dict[str, Any], user_team
         partner = next((e for e in result.get("evaluations") or [] if e.get("perspective_team_id") == asking_id), {})
         if not partner.get("accepted"):
             continue
-        from .trade_market import evaluation_price
         if required_margin is not None and evaluation_price(partner) < required_margin:
             # It must beat the best offer the partner already has for this player (TRADE-MARKET), on the partner's
             # textbook price, as the bids compete (BIDWAR-PRICE).

@@ -65,8 +65,12 @@
   const nameCol = {key: "name", label: "General Manager", type: "text", name: true, width: 180, value: (row) => row.name,
     cell: (row) => `<span class="rb-person"><span class="rb-name">${esc(row.name)}${row.user ? ' <em class="ex-you">You</em>' : ""}</span></span>`};
   // TRADE-TALKS-2: how each GM feels about dealing with you (pressing for more after a final offer dents it).
-  const STANDING_ORDER = {Good: 4, Cool: 3, Strained: 2, Poor: 1};
-  const standingCell = (standing) => (standing ? `<span class="ex-standing is-${esc(String(standing.words).toLowerCase())}"><i aria-hidden="true"></i>${esc(standing.words)}</span>` : "—");
+  // TRADE-RESULTS: how your trades with him turned out counts too, and goodwill has words of its own.
+  const STANDING_ORDER = {"Owes you": 6, Friendly: 5, Good: 4, Cool: 3, Strained: 2, Poor: 1};
+  const standingClass = (words) => String(words || "").toLowerCase().replace(/[^a-z]+/g, "-");
+  const standingCell = (standing) => (standing ? `<span class="ex-standing is-${esc(standingClass(standing.words))}"${standing.why?.length ? ` title="${esc(standing.why.join("\n"))}"` : ""}><i aria-hidden="true"></i>${esc(standing.words)}</span>` : "—");
+  const whyList = (why) => (why?.length ? `<ul class="ex-why">${why.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>` : "");
+  const sharkNote = (mine) => (mine?.shark_words ? ` <em class="ex-shark" title="Part of what other general managers lost to you in trades. The sharpest ones feel it most.">${esc(mine.shark_words)}</em>` : "");
   const standingCol = {key: "standing", label: "With you", value: (row) => (row.user ? 9 : (row.standing?.total ?? 0) + (STANDING_ORDER[row.standing?.words] || 0) * 100),
     cell: (row) => (row.user ? "—" : standingCell(row.standing)), width: 92};
   const repCol = {key: "reputation", label: "Reputation", value: (row) => row.reputation, cell: (row) => `<span class="ex-rep" title="${esc(row.reputation_words || "")}"><b>${Number(row.reputation).toFixed(0)}</b></span>`, width: 84};
@@ -97,8 +101,8 @@
         <dt>Record here</dt><dd>${career.seasons ? `${career.wins}–${career.losses}, ${signed(career.gap_per_season)} wins a season against expectations` : "No finished season yet"}</dd>
         <dt>Playoffs</dt><dd>${esc(career.series_wins ?? 0)} series won, ${esc(career.titles ?? 0)} title${career.titles === 1 ? "" : "s"}</dd>
         ${row.known_for ? `<dt>Known for</dt><dd>${esc(row.known_for)}</dd>` : ""}
-        ${row.user && data.your_standing ? `<dt>Among GMs</dt><dd>${standingCell(data.your_standing)}</dd>` : ""}
-        ${!row.user && row.standing ? `<dt>With you</dt><dd>${standingCell(row.standing)}</dd>` : ""}
+        ${row.user && data.your_standing ? `<dt>Among GMs</dt><dd>${standingCell(data.your_standing)}${sharkNote(data.your_standing)}</dd>` : ""}
+        ${!row.user && row.standing ? `<dt>With you</dt><dd>${standingCell(row.standing)}${whyList(row.standing.why)}</dd>` : ""}
       </dl>
     </aside>`;
   }

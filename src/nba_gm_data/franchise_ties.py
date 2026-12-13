@@ -170,6 +170,7 @@ def record_season(save: dict[str, Any]) -> None:
     if finals.get("player_id") and str(finals.get("season") or season) == season:
         voted.add(str(finals["player_id"]))
     teams: dict[str, str] = {}
+    minutes: dict[str, int] = {}
     stars: list[str] = []
     for player_id, row in stats.items():
         games = int(row.get("games") or 0)
@@ -177,10 +178,11 @@ def record_season(save: dict[str, Any]) -> None:
         if not games or not abbrevs:
             continue
         teams[player_id] = str(abbrevs[-1])
+        minutes[player_id] = round(float(row.get("minutes") or 0.0))   # player_friends: how much they played together
         if player_id in voted or season_value_for_star(row) >= STAR_VALUE:
             stars.append(player_id)
     save.setdefault(LEDGER_KEY, {})[season] = {
-        "champion": _abbrev(champion) if champion else None, "teams": teams, "stars": sorted(stars)}
+        "champion": _abbrev(champion) if champion else None, "teams": teams, "minutes": minutes, "stars": sorted(stars)}
 
 
 def remember_origin(save: dict[str, Any], season: str, player_id: str, team_id: str | None) -> None:

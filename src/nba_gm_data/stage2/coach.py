@@ -42,6 +42,7 @@ import random
 
 VERSION = "stage2_coach_v2_2026_12_02"
 ROLES = ("star", "starter", "sixth_man", "bench", "reserve")
+COLD_CALL_S = 120.0   # COACH-CALLS: a cold night shown in the box score once it cuts his plan by two minutes
 TRACE = False   # research hook (scripts/research/s2_coach_check.py): each coach keeps a log of its decisions; off in play
 
 # ---- Real-data decision tables (data/research/rotation_evidence.json; tests check these copies) ----------------------
@@ -282,6 +283,12 @@ class Coach:
         self.pending = False                 # a forced change waits for the next stoppage
         self.last_elapsed = 0.0
         self.log: list | None = [] if TRACE else None   # research trace: (elapsed, five, margin) at each decision
+        # COACH-CALLS: the night's notable decisions, for the box score: [i, kind, game second, value, back]. Kinds:
+        # "fouls" (pulled in foul trouble; value = his fouls, back = the second he returned, None if he never did),
+        # "fouled_out", "rested" (sat for good in a blowout; value = the margin then, back as for fouls) and "hurt".
+        # Written down only: nothing here draws a number or changes a choice.
+        self.calls: list[list] = []
+        self._waiting: dict[int, list] = {}    # his call still waiting for a return to the floor
 
     # ---- events from the game ------------------------------------------------------------------------------------
     def on_shot(self, i: int, points: int, expected: float) -> None:
@@ -292,6 +299,8 @@ class Coach:
         if fouls >= 6:
             self.done[i] = True
             self.pending = True
+            self._waiting.pop(i, None)
+            self.calls.append([i, "fouled_out", math.ceil(elapsed), 6, None])
             return
         key = stint_key(fouls, period)
         if key is None or self.reserve[i]:
@@ -311,6 +320,8 @@ class Coach:
                 bench = max(bench, 1440.0 - elapsed)    # the starters' typical return: the start of the 3rd quarter
             self.benched_until[i] = elapsed + bench
         self.pending = True
+        self._waiting[i] = call = [i, "fouls", math.ceil(elapsed), fouls, None]
+        self.calls.append(call)
 
     # ---- helpers ------------------------------------------------------------------------------------------------
     def _draw_stint(self, i: int, opening: bool = False) -> float:
@@ -348,6 +359,8 @@ class Coach:
         for i in range(n):
             if self.exit_s[i] is not None and not self.injured[i] and self._hurt_now(i, elapsed):
                 self.injured[i] = self.done[i] = True
+                self._waiting.pop(i, None)
+                self.calls.append([i, "hurt", math.ceil(elapsed), None, None])
         q4 = period == 4
         regulation = period <= 4
         am = abs(margin)
@@ -361,6 +374,8 @@ class Coach:
             for i in on:
                 if self.core[i] and not self.done[i] and not self.rested_out[i] and rng.random() < p:
                     self.rested_out[i] = True
+                    self._waiting[i] = call = [i, "rested", math.ceil(elapsed), margin, None]
+                    self.calls.append(call)
         blowout = q4 and am >= c["blowout_margin"] and not faithful
         remaining = max(60.0, 2880.0 - elapsed) if regulation else max(60.0, t_left)
         close = not regulation or (q4 and t_left <= c["close_s"] and am <= c["close_margin"])
@@ -490,6 +505,16 @@ class Coach:
             keep.append(best)
         return self._set(keep[:5], on, elapsed, margin)
 
+    def calls_for(self, i: int) -> list[list]:
+        """His calls tonight for the box score (COACH-CALLS): [kind, game second, value, back], plus "cold" when his
+        shooting cut tonight's plan by COLD_CALL_S or more ([kind, None, minutes cut, None]; the hot side never moves a
+        plan that far)."""
+        out = [call[1:] for call in self.calls if call[0] == i]
+        cut = self.plan[i] - self.plan_now(i)
+        if cut >= COLD_CALL_S:
+            out.append(["cold", None, round(cut / 60.0, 1), None])
+        return out
+
     def _quiet(self, period: int, t_left: float, elapsed: float, margin: int) -> bool:
         """True when this stoppage cannot change the five: nobody on the floor is due off or far enough into his stint
         to be swapped, no injury is due, and the game is in no special state (4th-quarter margins, the end of a half,
@@ -557,6 +582,8 @@ class Coach:
             if i not in on and not opening:
                 team.stint[i] = 0.0
                 self.stint_len[i] = self._draw_stint(i)
+            if i not in on and i in self._waiting:
+                self._waiting.pop(i)[4] = math.ceil(elapsed)
         team.on = sorted(new)                # a fixed order per five (the game caches each five's numbers)
         team.lineup_dirty = True
         return True

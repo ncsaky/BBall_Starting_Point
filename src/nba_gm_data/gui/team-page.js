@@ -64,7 +64,7 @@
       office.push(`<span><small>In the job</small><b>${Number(gm.seasons_in_job) || 0} season${Number(gm.seasons_in_job) === 1 ? "" : "s"}</b></span>`);
       if (career.seasons) office.push(`<span><small>Record there</small><b>${career.wins}–${career.losses}${career.titles ? ` · ${career.titles} title${career.titles === 1 ? "" : "s"}` : ""}</b></span>`);
       office.push(`<span class="tp-rep" title="${esc(gm.reputation_words || "")}"><small>Reputation</small><b>${rep.toFixed(0)}</b><i class="ex-meter-track"><i class="ex-meter-fill is-secure" style="width:${rep}%"></i></i></span>`);
-      if (gm.standing?.words) office.push(`<span><small>With you</small><b>${esc(gm.standing.words)}</b></span>`);
+      if (gm.standing?.words) office.push(`<span${gm.standing.why?.length ? ` title="${esc(gm.standing.why.join("\n"))}"` : ""}><small>With you</small><b>${esc(gm.standing.words)}</b></span>`);
     }
     if (win.phase) direction.push(`<span><small>Window</small><b>${esc(words(WINDOW_WORDS, win.phase))}${win.strategy ? ` · ${esc(words(STRATEGY_WORDS, win.strategy))}` : ""}</b></span>`);
     if (win.league_rank) direction.push(`<span><small>Strength rank</small><b>${esc(ordinal(Number(win.league_rank)))}</b></span>`);

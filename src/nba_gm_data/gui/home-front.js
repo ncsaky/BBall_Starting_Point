@@ -555,6 +555,14 @@
     const color = call("tradeRatingColor", row.overall);   // the 60-98 spread the cards and tables use
     return `<span class="front-box-ovr"><b${color ? ` style="color:${color} !important"` : ""}>${row.overall}</b></span>`;
   }
+  // COACH-CALLS: a dot on his minutes when the coach moved them for a reason (foul trouble, a blowout rest, an injury, a
+  // cold night); the tip says which (game-night.js callNotes, the same words as the full box score).
+  function minutesCell(row) {
+    const minutes = Math.round(Number(row.minutes));
+    const notes = globalThis.GameNight?.callNotes?.(row) || [];
+    if (!notes.length) return `<span>${esc(minutes)}</span>`;
+    return `<span class="front-box-min" title="${esc(notes.join("\n"))}" aria-label="${esc(`${minutes} minutes. ${notes.join(". ")}`)}">${esc(minutes)}<i aria-hidden="true"></i></span>`;
+  }
   function boxTeam(data, abbrev, mine, gameId = "") {
     const sort = sortOf(abbrev);
     const home = abbrev === abbrevOf(data.home_team);
@@ -568,7 +576,7 @@
       const cell = (key, value) => `<span${mark.flags.has(key) ? ' class="is-big"' : ""}>${esc(value ?? 0)}</span>`;
       return `<div class="front-box-row${mark.note ? " is-standout" : ""}" role="row"${mark.note ? ` title="${esc(mark.note)}"` : ""}>
         ${nameButton(row, gameId)}
-        ${overallCell(row)}<span>${esc(Math.round(Number(row.minutes)))}</span>${cell("points", row.points)}${cell("rebounds", row.rebounds)}${cell("assists", row.assists)}${cell("steals", row.steals)}${cell("blocks", row.blocks)}<span>${esc(row.turnovers ?? 0)}</span>
+        ${overallCell(row)}${minutesCell(row)}${cell("points", row.points)}${cell("rebounds", row.rebounds)}${cell("assists", row.assists)}${cell("steals", row.steals)}${cell("blocks", row.blocks)}<span>${esc(row.turnovers ?? 0)}</span>
         <span>${esc(made(row.fgm, row.fga))}</span><span>${esc(made(row.fg3m, row.fg3a))}</span><span>${esc(made(row.ftm, row.fta))}</span><span>${row.plus_minus === null || row.plus_minus === undefined ? "–" : esc(Number(row.plus_minus) > 0 ? `+${row.plus_minus}` : row.plus_minus)}</span></div>`;
     }).join("");
     const heads = BOX_COLUMNS.map(([label, key]) => `<span role="columnheader"${sort.key === key ? ` aria-sort="${sort.direction === "asc" ? "ascending" : "descending"}"` : ""}><button type="button" data-box-sort="${key}" data-box-team="${esc(abbrev)}">${label}</button></span>`).join("");

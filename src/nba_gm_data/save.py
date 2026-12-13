@@ -1652,6 +1652,8 @@ def canonical_with_save(canonical: dict[str, Any] | Any, save: dict[str, Any], *
     canonical["ai_trade_pressure_player_ids"] = list(save.get("ai_trade_pressure_player_ids", []))
     from .player_people import asked_out_marks
     canonical["people_asked_out"] = asked_out_marks(save)   # PLAYERS-AS-PEOPLE: buyers pay a little less
+    from .player_friends import wish_marks
+    canonical["people_wish"] = wish_marks(save)   # PLAYER-FRIENDS: buyers off his list pay less again
     canonical["team_trade_blocks"] = copy_plain(save.get("team_trade_blocks", {}))
     existing_pick_ids = {pick.get("id") for pick in canonical.get("draft_picks", [])}
     # Generated rows are copied as one list (the same independent copies as one copy per row, without the per-copy
@@ -2080,6 +2082,8 @@ def refresh_active_runtime_state(
     active["ai_trade_pressure_player_ids"] = list(save.get("ai_trade_pressure_player_ids", []))
     from .player_people import asked_out_marks
     active["people_asked_out"] = asked_out_marks(save)   # PLAYERS-AS-PEOPLE: buyers pay a little less
+    from .player_friends import wish_marks
+    active["people_wish"] = wish_marks(save)   # PLAYER-FRIENDS: buyers off his list pay less again
     active["team_trade_blocks"] = copy_plain(save.get("team_trade_blocks", {}))
     departed_ids = {player.get("id") for player in active.get("retired_players") or []}
     active["player_health_states"] = copy_plain(
@@ -5666,6 +5670,11 @@ def complete_offseason_and_rollover(
     save.setdefault("season_history", []).append(history_entry)
     record_made_up_workload(save, current_season)
     from .trade_report_cards import season_review; season_review(canonical, save, save_path, current_season)  # TRADE-REGRADES
+    try:  # TRADE-RESULTS: GMs re-judge their trades with you by the new re-grades
+        from .trade_standing import after_regrades
+        after_regrades(save, str((save.get("state") or {}).get("current_date") or "")[:10])
+    except Exception:  # noqa: BLE001 - never block the rollover
+        pass
     # Review the completed season before its records and staff change limits reset.
     staff_recommendations = offseason_coaching_recommendations(canonical, save)
     apply_ai_staff_recommendations(canonical, save, {"recommendations": staff_recommendations}, seed)
@@ -6815,7 +6824,9 @@ def morale_report(
         active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
         player_ids = {player["id"] for player in active.get("players", []) if player["team_id"] == team["id"]}
         from .player_people import mood_score
+        roles = morale_role_outlook(canonical, save, active, team["id"], player_ids)
         return {
+            **roles,
             "team": team,
             "team_morale": save.get("team_morale", {}).get(team["id"]),
             "fan_confidence": save.get("fan_confidence", {}).get(team["id"]),
@@ -6826,6 +6837,7 @@ def morale_report(
                     {
                         "player": next((player for player in canonical.get("players", []) if player["id"] == player_id), {"id": player_id}),
                         "morale": {**morale, "overall": mood_score(save, player_id)},
+                        **({"role": roles["role_players"][player_id]} if player_id in roles.get("role_players", {}) else {}),
                     }
                     for player_id, morale in save.get("player_morale", {}).items()
                     if player_id in player_ids
@@ -6847,6 +6859,27 @@ def morale_report(
             key=lambda item: item["team"]["abbrev"],
         )
     }
+
+
+def morale_role_outlook(canonical: dict[str, Any], save: dict[str, Any], active: dict[str, Any], team_id: str,
+                        player_ids: set[str]) -> dict[str, Any]:
+    """For the user's minutes sliders (ROLE-FEEL, player_people.role_forecast): each of his players' role outlook, the
+    rules the page runs forward while a slider moves, and the team's remaining regular-season game dates. Empty for
+    other teams' players, who keep their moods to themselves."""
+    if team_id not in human_controlled_team_ids(save):
+        return {}
+    from .player_people import role_outlook, role_rules
+    from .resource_paths import game_resource_root
+    from .sim import espn_team_id_map
+    numbers = {str(number) for number, row in espn_team_id_map(canonical).items() if row.get("id") == team_id}
+    today = str((save.get("state") or {}).get("current_date") or "")
+    regular = [game for game in schedule_for_save(game_resource_root(), save) if game.get("phase") == "regular"]
+    dates = sorted(str(game.get("gameDate")) for game in regular if str(game.get("gameDate") or "") > today
+                   and (str(game.get("homeTeamId")) in numbers or str(game.get("awayTeamId")) in numbers))
+    players = {player["id"]: player for player in active.get("players", []) if player["id"] in player_ids}
+    outlooks = {pid: row for pid, player in players.items() if (row := role_outlook(active, save, player, team_id))}
+    return {"role_players": outlooks, "role_rules": role_rules(), "role_dates": dates, "role_today": today,
+            "role_season_end": max((str(game.get("gameDate") or "") for game in regular), default="")}
 
 
 def job_security_summary(save: dict[str, Any], team_id: str) -> dict[str, Any] | None:

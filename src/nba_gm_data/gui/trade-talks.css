@@ -96,3 +96,11 @@ html body.unified-terminal-ui #modalRoot#modalRoot .tr-unwanted button.tt-pick.i
 html body.unified-terminal-ui #modalRoot#modalRoot .tr-unwanted .tt-pick-text strong { color: #eef3f8 !important; }
 html body.unified-terminal-ui #modalRoot#modalRoot .tr-unwanted .tt-pick-text small { color: #b8c4d0 !important; }
 html body.unified-terminal-ui #modalRoot#modalRoot .tr-unwanted-label { color: #eef3f8 !important; }
+
+/* TRADE-RESULTS: how the GM across the table feels about dealing with you. */
+.tt-feel { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; font-size: 11px; font-weight: var(--gm-weight-bold);
+  color: var(--gm-ink-2); white-space: nowrap; }
+.tt-feel > i { width: 7px; height: 7px; border-radius: 50%; background: #9fb6c8; }
+.tt-feel.is-friendly > i, .tt-feel.is-owes-you > i { background: #6fd3a0; }
+.tt-feel.is-strained > i { background: var(--gm-warn, #f2c46d); }
+.tt-feel.is-poor > i { background: #e0605a; }

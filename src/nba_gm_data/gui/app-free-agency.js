@@ -281,7 +281,7 @@ function freeAgencyBidsCell(player, exclusive = false) {
 // for the player information"). The same idea as the offers, the trade finder and the checklist: a line under each
 // player for each box ticked. The table already shows his ratings, last season's numbers and his ask, so those boxes
 // are not repeated (no figure twice); Health is the market's own: games a season he is expected to miss.
-const FREE_AGENCY_VIEWS = [["minutes", "Minutes"], ["health", "Health"], ["outlook", "Outlook"]];
+const FREE_AGENCY_VIEWS = [["minutes", "Minutes"], ["health", "Health"], ["outlook", "Outlook"], ["friends", "Friends"]];
 const freeAgencyShownViews = () => FREE_AGENCY_VIEWS.map(([id]) => id).filter((id) => (state.freeAgentViews || []).includes(id));
 function freeAgencyViewsBar() {
   const shown = freeAgencyShownViews();
@@ -298,6 +298,7 @@ function freeAgencyReadoutLines(player) {
       return `<b class="fa-ro-health${tone}">${lost.toFixed(0)}</b><small>games a season lost to injury${Number.isFinite(typical) ? ` · typical ${typical.toFixed(0)}` : ""}</small>`;
     },
     outlook: () => freeAgencyOutlookCell(player.id),
+    friends: () => globalThis.PlayerFriends?.freeAgencyLine?.(player) || "<small>—</small>",   // PLAYER-FRIENDS
   };
   return shown.map((id) => `<span class="tr-ro-line" data-offer-show="${id}"><small class="tr-ro-label">${FREE_AGENCY_VIEWS.find(([view]) => view === id)[1]}</small><span class="tr-ro-body">${body[id]()}</span></span>`).join("");
 }
@@ -380,7 +381,7 @@ function freeAgencyMarketTable(rows, room = state.data.freeagency || {}) {
     return `<tr class="${selected ? "is-selected" : ""}" data-fa-select="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" aria-selected="${selected}">
       ${state.freeAgentCompareMode ? `<td class="fa-col-compare"><input type="checkbox" class="free-agency-compare-checkbox" data-fa-compare="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" aria-label="Compare ${escapeAttr(player.name)}" ${compared ? "checked" : ""} /></td>` : ""}
       <td class="fa-col-shortlist"><button type="button" class="fa-star${shortlisted ? " is-active" : ""}" data-fa-shortlist="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" aria-pressed="${shortlisted}" aria-label="${shortlisted ? "Remove from" : "Add to"} shortlist: ${escapeAttr(player.name)}" title="${shortlisted ? "On your shortlist" : "Add to shortlist"}">${shortlisted ? "★" : "☆"}</button></td>
-      <th scope="row" class="fa-col-name${sorted("name")}"><span class="fa-player">${playerHeadshotMarkup(player, "roster-player-headshot") || playerHeadshotMarkup({ is_prospect: true }, "roster-player-headshot")}<button type="button" class="fa-player-name" data-fa-player-card="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" title="Open ${escapeAttr(player.name)}'s player card">${playerNameWithInjuryMarkup(player)}</button></span></th>
+      <th scope="row" class="fa-col-name${sorted("name")}"><span class="fa-player">${playerHeadshotMarkup(player, "roster-player-headshot") || playerHeadshotMarkup({ is_prospect: true }, "roster-player-headshot")}<button type="button" class="fa-player-name" data-fa-player-card="${escapeAttr(id)}" tabindex="${selected ? 0 : -1}" title="Open ${escapeAttr(player.name)}'s player card">${playerNameWithInjuryMarkup(player)}</button>${globalThis.PlayerFriends?.freeAgencyMark?.(player) || ""}</span></th>
       <td class="${sorted("position").trim()}">${escapeHtml(player.position || "—")}</td>
       <td class="${sorted("age").trim()}">${escapeHtml(Number.isFinite(Number(player.age)) ? Math.round(Number(player.age)) : "—")}</td>
       <td class="${sorted("overall").trim()}">${bar(ratings.overall)}</td>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+ <title>Trade Trees</title>
+ <g stroke="#80f1cf" stroke-width="3.2" stroke-linecap="round">
+ <path d="M5 20H34M10 20C21 20 16 6 26 6H34M10 20C21 20 16 34 26 34H34"/>
+ <path d="M30 2l4 4-4 4m0 6 4 4-4 4m0 6 4 4-4 4"/>
+ </g>
+</svg>

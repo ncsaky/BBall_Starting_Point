@@ -97,6 +97,187 @@
     if (playerShutDown(row)) return `${minutesSlider(row, editable)}${why("Shut down")}${playerRestButtonMarkup(row, editable)}`;
     return `${minutesSlider(row, editable)}${seasonFatigueCell(row)}${playerRestButtonMarkup(row, editable)}`;
   }
+  // Keep the saved point on the track. The signed change always compares with the
+  // saved plan, even after several edits. No row moves until Set minutes.
+  function markMinutes(input, value) {
+    const control = input.closest(".depth-minutes");
+    if (!control) return;
+    markRole(input, value);
+    const saved = Number(input.dataset.minuteSaved), delta = value - saved;
+    const change = delta ? (delta > 0 ? "+" : "−") + Math.abs(delta) : "";
+    if ((control.dataset.change || "") === change) return;
+    if (delta) {
+      if (control.title) {
+        control.dataset.tonight = control.title;
+        control.removeAttribute("title");
+      }
+      control.dataset.change = change;
+      control.style.setProperty("--minute-left", Math.min(saved, value) * 100 / 48 + "%");
+      control.style.setProperty("--minute-width", Math.abs(delta) * 100 / 48 + "%");
+      input.setAttribute("aria-valuetext", `${value} minutes, ${Math.abs(delta)} ${delta > 0 ? "more" : "fewer"} than saved`);
+    } else {
+      delete control.dataset.change;
+      if (control.dataset.tonight) {
+        control.title = control.dataset.tonight;
+        delete control.dataset.tonight;
+      }
+      input.removeAttribute("aria-valuetext");
+    }
+  }
+
+  // A short substitution graphic for this drag. Keep the portraits mounted as the
+  // numbers change. The only geometry read is when the slider first moves.
+  let exchange = null, fade = 0;
+  function endExchange(now = false) {
+    clearTimeout(fade);
+    if (!exchange) return;
+    if (!now) { fade = setTimeout(() => endExchange(true), 950); return; }
+    exchange.node.remove();
+    exchange = null;
+  }
+  function exchangeSides(rows, start, draft) {
+    const sides = [[], []];
+    let total = 0;
+    for (const row of rows) {
+      if (!row.id || row.__summaryEmpty || rotationOffPlan(row)) continue;
+      const before = Number(start.draft[row.id] || 0), after = Number(draft[row.id] || 0);
+      const delta = after - before;
+      if (!delta) continue;
+      total += delta;
+      sides[delta > 0 ? 1 : 0].push({row, before, after, delta});
+    }
+    // A roster change can leave the saved plan short of 240 or over it.
+    if (total) sides[total > 0 ? 0 : 1].push({label: total > 0 ? "Unassigned" : "Over 240", delta: -total});
+    return sides.map(side => {
+      side.sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+      if (side.length <= 2) return side;
+      return [side[0], {label: `${side.length - 1} others`, delta: side.slice(1).reduce((sum, item) => sum + item.delta, 0)}];
+    });
+  }
+  function showExchange(input, start, rows) {
+    clearTimeout(fade);
+    const sides = exchangeSides(rows, start, state.rotationDraft);
+    if (!sides[0].length || !sides[1].length) { endExchange(true); return; }
+    if (exchange?.input !== input) {
+      endExchange(true);
+      const box = input.getBoundingClientRect();
+      const node = document.createElement("div");
+      node.className = "depth-exchange";
+      node.setAttribute("aria-hidden", "true");
+      node.style.setProperty("--anchor", `${box.left + box.width / 2}px`);
+      if (box.top > 135) node.style.bottom = `${window.innerHeight - box.top + 12}px`;
+      else node.style.top = `${box.bottom + 12}px`;
+      document.body.append(node);
+      exchange = {input, node};
+    }
+    const key = JSON.stringify(sides.map(side => side.map(item => item.row?.id || item.label)));
+    const {node} = exchange;
+    if (exchange.key !== key) {
+      exchange.key = key;
+      const tile = ({row, label}) => `<div>${row ? playerHeadshotMarkup(row, "depth-sub-face") : ""}
+        <span><strong>${esc(row?.name || label)}</strong><small></small><em data-text=""></em></span><b></b></div>`;
+      const arrow = '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h15m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      node.innerHTML = sides.map(side => `<div>${side.map(tile).join("")}</div>`).join(arrow);
+      exchange.values = [...node.querySelectorAll("b")];
+      exchange.totals = [...node.querySelectorAll("small")];
+      exchange.moods = [...node.querySelectorAll("em")];
+    }
+    sides.flat().forEach(({row, before, after, delta}, i) => {
+      exchange.values[i].dataset.text = (delta > 0 ? "+" : "−") + Math.abs(delta);
+      exchange.totals[i].dataset.text = row ? `${before} → ${after} min` : "minutes";
+      // ROLE-FEEL: how he takes it, when he would say something (or an old complaint eases).
+      const role = row ? roleOf(row.id) : null;
+      const read = role ? roleTone(role, after) : null;
+      const mood = exchange.moods[i], text = read ? rolePhrase(read.forecast) : "";
+      if (mood.dataset.text !== text) mood.dataset.text = text;
+      const tone = read?.tone || "";
+      if ((mood.dataset.tone || "") !== tone) mood.dataset.tone = tone;
+    });
+    // A keyboard change also ends without a pointer event.
+    if (!input.matches(":active")) endExchange();
+  }
+
+  // ROLE-FEEL: minutes are people decisions. Each of your players expects the minutes his level earns on an average
+  // team, and his role mood moves a step toward what his minutes mean every game; under his line for long enough, he
+  // says so (player_people.py). The morale report sends each player's numbers and the rules; roleForecast runs them
+  // forward one monthly check at a time, the same steps as player_people.role_forecast (tests/role_feel.test.cjs).
+  // Your own players only: other teams' moods stay private.
+  const ROLE_WORDS = {restless: "Agent calls", unhappy: "Goes public", wants_out: "Asks out"};
+  const ROLE_STAGES = ["content", "restless", "unhappy", "wants_out"];
+  const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  let roleCache = {source: null, rows: new Map()};
+  function roleOf(playerId) {
+    const book = foreign ? null : state.data.dashboardMorale;
+    if (!book?.role_rules || typeof mine !== "function" || !mine()) return null;
+    if (roleCache.source !== book) {
+      roleCache = {source: book, rows: new Map((book.players || []).filter((item) => item.role).map((item) => [String(item.player?.id), item.role]))};
+    }
+    const outlook = roleCache.rows.get(String(playerId));
+    return outlook ? {outlook, book} : null;
+  }
+  function roleChecks(today, end) {
+    const out = [];
+    if (String(today || "").length < 7 || !end) return out;
+    let year = Number(today.slice(0, 4)), month = Number(today.slice(5, 7));
+    for (;;) {
+      [year, month] = month === 12 ? [year + 1, 1] : [year, month + 1];
+      const label = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
+      if (`${label}-01` > end) return out;
+      out.push(label);
+    }
+  }
+  function roleForecast(outlook, minutes, book) {
+    const rules = book.role_rules, expected = Number(outlook.expects), now = Number(outlook.now), line = Number(outlook.line);
+    const gap = Number(minutes) - expected;
+    const raw = rules.at_par + gap * (gap >= 0 ? rules.over : rules.short);
+    const target = Math.round(Math.min(rules.ceiling, Math.max(rules.floor, raw)) * 100) / 100;
+    const out = {target, kind: "fine", next: null, month: null};
+    const index = Math.max(0, ROLE_STAGES.indexOf(outlook.stage || "content"));
+    const top = Number(outlook.top), wait = Number(outlook.wait);
+    let months = Number(outlook.months || 0);
+    const dates = book.role_dates || [];
+    for (const label of roleChecks(book.role_today, book.role_season_end)) {
+      const first = `${label}-01`;
+      let played = 0;
+      for (const day of dates) if (day < first) played += 1;
+      const mood = target + (now - target) * (1 - rules.step) ** played;
+      const under = line - mood;
+      if (index > 0 && -under >= rules.calm && [undefined, null, "role"].includes(outlook.about)) return {...out, kind: "calmer", month: label};
+      if (under <= 0) { months = 0; continue; }
+      months += 1;
+      if (months >= wait && index < top && (index === 0 || under >= rules.deep)) {
+        return outlook.speaks === false ? out : {...out, kind: "word", next: ROLE_STAGES[index + 1], month: label};
+      }
+    }
+    return out;
+  }
+  const roleMonth = (label) => MONTH_SHORT[Number(String(label).slice(5, 7)) - 1] || "";
+  function rolePhrase(forecast) {
+    if (forecast.kind === "word") return `${ROLE_WORDS[forecast.next]} in ${roleMonth(forecast.month)}`;
+    if (forecast.kind === "calmer") return `Settles in ${roleMonth(forecast.month)}`;
+    return "";
+  }
+  // warn: he will say something at these minutes. calm: his complaint about minutes eases. upset: he has one already.
+  function roleTone(role, minutes) {
+    const forecast = roleForecast(role.outlook, minutes, role.book);
+    const upset = (role.outlook.stage || "content") !== "content" && role.outlook.about === "role";
+    const tone = forecast.kind === "word" ? "warn" : forecast.kind === "calmer" ? "calm" : upset ? "upset" : "";
+    return {forecast, tone};
+  }
+  function roleTitle(role, minutes, forecast) {
+    const phrase = rolePhrase(forecast);
+    return `Expects about ${Math.round(Number(role.outlook.expects))} minutes, what his level earns on an average team${phrase ? `. At ${minutes}: ${phrase[0].toLowerCase()}${phrase.slice(1)}` : ""}`;
+  }
+  function markRole(input, value) {
+    const control = input.closest(".depth-minutes");
+    const role = control && roleOf(input.dataset.minutePlayer);
+    if (!role) return;
+    const {forecast, tone} = roleTone(role, value);
+    if ((control.dataset.role || "") !== tone) { if (tone) control.dataset.role = tone; else delete control.dataset.role; }
+    const title = roleTitle(role, value, forecast);
+    if (input.title !== title) input.title = title;
+  }
+
   function minutesSlider(row, editable) {
     const value = Math.max(0, Math.min(48, Math.round(minutes(row))));
     // While changes wait, only the draft says who is held: a released player is still "user set" in the save.
@@ -106,7 +287,13 @@
     const tonight = Math.round(Number(row.rotation_target_minutes ?? value));
     const hint = !out(row) && !state.depthMinutesPending && !plan() && tonight !== value
       ? ` title="${escapeAttr(`Tonight: ${tonight} minutes, covering for players who are out`)}"` : "";
-    return `<span class="season-minute-control depth-minutes"${hint}><label class="season-minute-slider${locked ? " user-locked" : ""}"><i><b class="season-minute-fill" style="width:${(value / 48 * 100).toFixed(2)}%"></b></i><input type="range" min="0" max="48" step="1" value="${value}" data-minute-player="${escapeAttr(row.id)}" aria-label="Minutes for ${escapeAttr(row.name || "player")}" ${editable ? "" : "disabled"} /></label><output data-minute-output="${escapeAttr(row.id)}" data-v="${value}" aria-live="off"></output><button type="button" class="depth-release" data-minute-reset-player="${escapeAttr(row.id)}" aria-label="${escapeAttr(release)}" title="${escapeAttr(release)}"${locked ? "" : " hidden"}${editable ? "" : " disabled"}>×</button></span>`;
+    // ROLE-FEEL: a notch where his expected minutes sit, coloured by how he would take tonight's value.
+    const role = roleOf(row.id);
+    const read = role ? roleTone(role, value) : null;
+    const expect = role ? `<u class="depth-expect" style="left:${(Math.min(48, Number(role.outlook.expects)) / 48 * 100).toFixed(2)}%" aria-hidden="true"></u>` : "";
+    const tone = read?.tone ? ` data-role="${read.tone}"` : "";
+    const roleHint = role ? ` title="${escapeAttr(roleTitle(role, value, read.forecast))}"` : "";
+    return `<span class="season-minute-control depth-minutes"${hint}${tone}><label class="season-minute-slider${locked ? " user-locked" : ""}"><i><b class="season-minute-fill" style="width:${(value / 48 * 100).toFixed(2)}%"></b></i>${expect}<input type="range" min="0" max="48" step="1" value="${value}" data-minute-player="${escapeAttr(row.id)}"${editable ? ` data-minute-saved="${savedMinutes(row)}"` : ""} aria-label="Minutes for ${escapeAttr(row.name || "player")}"${roleHint} ${editable ? "" : "disabled"} /></label><output data-minute-output="${escapeAttr(row.id)}" data-v="${value}" aria-live="off"></output><button type="button" class="depth-release" data-minute-reset-player="${escapeAttr(row.id)}" aria-label="${escapeAttr(release)}" title="${escapeAttr(release)}"${locked ? "" : " hidden"}${editable ? "" : " disabled"}>×</button></span>`;
   }
   // The contract line is plain text. When something can be done about the deal (a team option to keep or decline, or an
   // extension), the text is one button with a small arrow that opens a little card of those choices (user,
@@ -473,7 +660,7 @@
     if (foreign || state.data.dashboard?.minutes_rule === undefined) return "";
     const waiting = plan();
     const saved = savedRule();
-    const on = waiting ? waiting.mode === "rule" : Boolean(saved);
+    const on = waiting ? waiting.mode === "rule" : Boolean(saved) && !pending();
     const youth = Number(waiting?.youth ?? saved?.youth ?? state.depthYouth ?? DEFAULT_YOUTH);
     const canReset = editable && !waiting && (saved || state.data.dashboard?.minutes_set_by_you);
     return `<span class="depth-rule${on ? " is-on" : ""}">
@@ -516,6 +703,7 @@
       <header class="depth-head"><h2><span>${foreign ? esc(foreign.title || "Roster") : "Your team"}</span></h2>
         <div class="depth-views" role="group" aria-label="Show with each player">${offered().map(([id, label]) => `<button type="button" data-depth-view-go="${id}" aria-pressed="${shown.includes(id)}">${label}</button>`).join("")}</div>
         ${foreign ? "" : `<button type="button" class="depth-ahead-open" data-depth-ahead title="Open a chart of your players over this season and the next three"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13 6 8l3 2 5-7"/></svg>Seasons ahead<i aria-hidden="true">↗</i></button>`}
+        ${mine() ? `<button type="button" class="depth-ahead-open" data-depth-scout title="Compare players around the league with someone on your roster"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>Scout upgrades<i aria-hidden="true">↗</i></button>` : ""}
         ${mine() ? `<button type="button" class="depth-ahead-open depth-payroll-open" data-depth-payroll title="Open your payroll for this season and the next three"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 14V8M8 14V3M13 14v-4"/></svg>Payroll<i aria-hidden="true">↗</i></button>` : ""}
         <span class="depth-pending"${pending() ? "" : " hidden"}><button type="button" data-depth-minutes="discard">Discard</button><button type="button" data-depth-minutes="save">Set minutes</button></span>
         ${ruleControls(editable)}
@@ -676,10 +864,21 @@
   const syncPending = () => {
     const waiting = pending();
     document.querySelectorAll(".depth-pending").forEach((node) => { node.hidden = !waiting; });
+    // Saving a manual edit switches Auto minutes off. Preview that here too, and
+    // restore the tick if the slider is moved back to its starting point.
+    if (savedRule() && !plan()) {
+      document.querySelectorAll(".season-depth-panel [data-depth-rule-on]").forEach((box) => {
+        box.checked = !waiting;
+        const rule = box.closest(".depth-rule");
+        rule.classList.toggle("is-on", box.checked);
+        rule.querySelector("[data-depth-rule]").disabled = waiting || box.disabled;
+      });
+    }
     // The day clock does not redraw or tick over a change that is being made.
     document.querySelectorAll(".depth").forEach((chart) => chart.toggleAttribute("data-editing", waiting));
   };
   function discard() {
+    endExchange(true);
     state.depthPlan = null;
     state.depthMinutesPending = false;
     state.rotationDraft = {};
@@ -705,6 +904,7 @@
     const rows = rosterNow();
     ensureRotationDraft(rows);
     if (!state.rotationLockedPlayerIds.delete(String(playerId))) return;
+    endExchange(true);
     const edited = typeof rotationEditedIds === "function" ? rotationEditedIds() : new Set();
     edited.delete(String(playerId));
     // Only his unsaved drag is being undone (no other slider was moved by you): everyone goes back to the saved minutes,
@@ -713,7 +913,19 @@
     const saved = rows.filter((row) => row.rotation_user_set && !rotationOffPlan(row)).map((row) => String(row.id));
     const locks = state.rotationLockedPlayerIds;
     if (!edited.size && saved.length === locks.size && saved.every((id) => locks.has(id))) { discard(); return; }
-    autofillRotationDraft(rows);
+    const last = state.rotationEdited?.last;
+    if (last?.playerId === playerId && !last.locked.has(playerId)) {
+      // Undo just this substitution, including the exact minutes it displaced.
+      Object.assign(state.rotationDraft, last.draft);
+    } else if (locks.size && typeof adjustRotationMinutes === "function") {
+      const row = rows.find(r => r.id === playerId);
+      if (!row) return;
+      const goal = row.rotation_user_set ? Number(row.coach_plan_minutes ?? savedMinutes(row)) : savedMinutes(row);
+      adjustRotationMinutes(playerId, goal, {draft: {...state.rotationDraft}, locked: new Set(locks)}, rows);
+      locks.delete(playerId);
+      edited.delete(playerId);
+    } else autofillRotationDraft(rows);
+    if (state.rotationEdited) state.rotationEdited.last = null;
     const panel = document.querySelector(".season-depth-panel");
     if (panel) syncRotationInputs(panel);
     touched();
@@ -761,6 +973,7 @@
       showToast(`Minutes were not saved. ${error.message || String(error)}`, true);
       return false;
     }
+    endExchange(true);
     state.depthPlan = null;
     state.depthMinutesPending = false;
     state.rotationDraft = {};
@@ -771,6 +984,7 @@
     return true;
   }
   async function save() {
+    endExchange(true);
     const waiting = plan();
     if (waiting) return waiting.minutes ? savePlan(waiting) : false;
     const five = () => rosterNow().filter((row) => row.is_starting_five).map((row) => `${row.starting_slot}:${row.id}`).sort().join();
@@ -833,9 +1047,11 @@
   let travel = 0, lastWheel = 0;
 
   if (typeof document !== "undefined") {
+    document.addEventListener("scroll", () => { if (exchange) endExchange(true); }, true);
     document.addEventListener("click", (event) => {
       const view = event.target.closest?.("[data-depth-view-go]");
       if (view) { choose(view.dataset.depthViewGo); return; }
+      if (event.target.closest?.("[data-depth-scout]")) { openPlayerFinderModal({scouting: true}).catch(error => showToast(error.message, true)); return; }
       if (event.target.closest?.("[data-depth-ahead]")) { openAhead(); return; }
       if (event.target.closest?.("[data-depth-payroll]")) { openPayroll(); return; }
       const deal = event.target.closest?.("[data-depth-deal]");
@@ -1026,5 +1242,5 @@
 
   // Another team's page (team-page.js) sets who is on show while it is open, and clears it when it closes.
   const setForeign = (info) => { foreign = info || null; };
-  globalThis.HomeDepth = Object.freeze({setForeign, markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, moraleMarkup: moraleLine});
+  globalThis.HomeDepth = Object.freeze({roleForecast, rolePhrase, markMinutes, exchangeSides, showExchange, endExchange, setForeign, markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, moraleMarkup: moraleLine});
 })();

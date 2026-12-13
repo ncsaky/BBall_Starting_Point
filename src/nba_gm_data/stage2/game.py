@@ -1549,6 +1549,10 @@ def box_lines(team: TeamState, players: list[dict[str, Any]], items: list[dict[s
         extra = {}
         if coach is not None and coach.injured[i]:
             extra["in_game_injury"] = item.get("health_injury_label") or "injury"
+        if coach is not None and team.secs[i] > 0.0:
+            calls = coach.calls_for(i)          # COACH-CALLS: why his minutes moved tonight, for the box score
+            if calls:
+                extra["coach_calls"] = calls
         out.append({
             "player_id": p["id"], "player_name": p["name"], "team_id": team.team_id, "team_abbrev": team_abbrev,
             "minutes": round(team.secs[i] / 60.0, 2),

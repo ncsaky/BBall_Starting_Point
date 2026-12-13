@@ -44,34 +44,67 @@ function tradeRoomModalBody() {
     <div id="tradeBody" class="tr-body"></div>`;
 }
 
-// The engine's salary checks for one team in this deal, in display form. Mirrors transactions.salary_matching_issue:
-// above the tax line after the trade, incoming salary over $7.5M may be at most 125% of outgoing salary plus $5M;
-// a team may not finish above the hard cap (or its own triggered hard cap) unless it was already there. Roster
-// minimum 12. The engine counts only guaranteed money as outgoing salary, so a non-guaranteed contract can make
-// this read a little generous until the deal is asked; the partner's answer then carries the engine's verdict.
+// Use the transaction check's dollar amounts throughout. Only the display uses
+// millions. A partial guarantee reduces matching credit, not the payroll sent.
 function tradeSalaryFlow(team, payload = {}, sends = [], receives = []) {
-  const cap = payload.cap || {};
-  const season = cap.season || Object.keys(payload.cap_by_year || {}).sort()[0] || "";
-  const salary = asset => asset.kind !== "player" ? 0 : tradeKnownNumber(asset.salary_by_year?.[season]);
-  const total = list => list.reduce((sum, asset) => sum === null || salary(asset) === null ? null : sum + salary(asset), 0);
-  const out = total(sends), incoming = total(receives), payroll = tradeKnownNumber(cap.salary_total_millions);
-  const after = payroll === null || out === null || incoming === null ? null : payroll - out + incoming;
-  const tax = tradeKnownNumber(cap.tax_line_millions);
-  const triggered = cap.triggered_hard_cap ? tradeKnownNumber(cap.triggered_hard_cap.amount ?? cap.triggered_hard_cap) : null;
-  const hard = triggered !== null ? (triggered > 10000 ? triggered / 1e6 : triggered) : tradeKnownNumber(cap.hard_cap_millions);
-  const limit = out === null ? null : Math.max(7.5, out * 1.25 + 5);
+  const cap = payload.cap || {}, facts = payload.trade_payroll;
+  const season = facts?.season || cap.season || Object.keys(payload.cap_by_year || {}).sort()[0] || "";
+  const dollars = n => tradeKnownNumber(n) === null ? null : Math.round(n * 1e6);
+  const millions = n => n == null ? null : n / 1e6;
+  const outgoing = sends.filter(a => a.kind === "player"), incoming = receives.filter(a => a.kind === "player");
+  const sum = (list, read) => {
+    let total = 0;
+    for (const asset of list) {
+      const n = read(asset);
+      if (n == null) return null;
+      total += n;
+    }
+    return total;
+  };
+  const salary = asset => facts ? asset.trade_pay?.salary : dollars(asset.salary_by_year?.[season]);
+  const out = sum(outgoing, salary), back = sum(incoming, salary);
+  const credit = facts ? sum(outgoing, a => a.trade_pay?.credit) : out;
+  const payroll = facts?.payroll ?? dollars(cap.salary_total_millions);
+  const tax = facts?.tax ?? dollars(cap.tax_line_millions);
+  const hard = facts?.hard ?? dollars(cap.hard_cap_millions);
+  const raw = tradeKnownNumber(cap.triggered_hard_cap?.amount ?? cap.triggered_hard_cap);
+  const triggered = facts ? facts.triggered : raw == null || raw > 10000 ? raw : dollars(raw);
+  const after = payroll == null || out == null || back == null ? null : payroll - out + back;
+  const limit = credit == null ? null : Math.max(facts?.floor ?? 7500000, credit * (facts?.multiplier ?? 1.25) + (facts?.plus ?? 5000000));
   const players = Array.isArray(payload.players) ? payload.players.length : null;
-  const rosterAfter = players === null ? null : players - sends.filter(a => a.kind === "player").length + receives.filter(a => a.kind === "player").length;
-  const active = sends.length + receives.length > 0;
-  let status = "", tone = "";
-  if (!active) status = "";
-  else if (after === null) { status = "Salary unknown"; tone = "unknown"; }
-  else if (tax !== null && after > tax && incoming > limit) { status = `Takes back ${money(incoming - limit)} too much`; tone = "bad"; }
-  else if (hard !== null && after > hard && after > payroll + 0.25) { status = `${money(after - hard)} over the hard cap`; tone = "bad"; }
-  else if (rosterAfter !== null && rosterAfter < 12 && rosterAfter < players) { status = `Roster drops to ${rosterAfter}`; tone = "bad"; }
-  else if (tax !== null && after <= tax) { status = "Under the tax"; tone = "good"; }
-  else { status = incoming > 0 ? "Salaries match" : "Salary works"; tone = "good"; }
-  return {team, season, out, incoming, payroll, after, tax, hard, limit, rosterNow: players, rosterAfter, status, tone, triggered: triggered !== null};
+  const moved = incoming.length - outgoing.length;
+  const rosterAfter = players == null ? null : players + moved;
+  const flow = {team, season, out: millions(out), incoming: millions(back), credit: millions(credit), payroll: millions(payroll),
+    after: millions(after), tax: millions(tax), hard: millions(triggered == null ? hard : Math.min(triggered, hard ?? Infinity)),
+    limit: millions(limit), rosterNow: players, rosterAfter, triggered: triggered != null};
+  const result = (tone, status) => ({...flow, tone, status});
+  const gap = n => n < 50000 ? (n < 1000 ? "under $1K" : `$${Math.ceil(n / 1000)}K`) : money(millions(n));
+  if (!sends.length && !receives.length) return result("", "");
+  if (facts?.unresolved) return result("unknown", "Waived salary unresolved");
+  if (after == null || credit == null || tax == null || hard == null) return result("unknown", "Salary unknown");
+  if (after > tax && back > limit) {
+    // What the picker can act on: guaranteed salary this team must still send to cover what it takes back.
+    const need = Math.max(1, (back - (facts?.plus ?? 5000000)) / (facts?.multiplier ?? 1.25) - credit);
+    return {...result("bad", `Takes back ${gap(back - limit)} too much`), fix: `${team} must send ${gap(need)} more`};
+  }
+  if (after > hard && after > payroll + 250000) return result("bad", `${gap(after - hard)} over the hard cap`);
+  if (triggered != null && after > triggered + 1 && after > payroll + 1) return result("bad", `${gap(after - triggered)} over the hard cap`);
+  const reserve = facts?.reserve;
+  if (reserve) {
+    const fill = change => Math.max(0, reserve.places - reserve.active - change) * reserve.salary;
+    const need = after + fill(moved);
+    if (need > triggered + 1 && need > payroll + fill(0) + 1) return result("bad", "No room to fill roster");
+  }
+  for (const [i, year] of (facts?.future || []).entries()) {
+    if (year.payroll == null) continue;
+    const sent = sum(outgoing, a => a.trade_pay.future[i]), received = sum(incoming, a => a.trade_pay.future[i]);
+    if (sent == null || received == null) continue;
+    const next = year.payroll - sent + received;
+    if (next > year.hard + 2500000 && next > year.payroll + 250000) return result("bad", `Over ${year.season} hard cap`);
+  }
+  if (players != null && moved < 0 && rosterAfter < (facts?.minimum ?? 12)) return result("bad", `Roster drops to ${rosterAfter}`);
+  if (facts?.maximum != null && moved > 0 && rosterAfter > facts.maximum) return result("bad", `Roster rises to ${rosterAfter}`);
+  return result("good", after <= tax ? "Under the tax" : back ? "Salaries match" : "Salary works");
 }
 
 // Salary picture in the payroll-chart language: before and after bars on one 0-based scale, dashed tax (gold) and
@@ -551,6 +584,135 @@ function renderTradeMarket(root) {
   }));
 }
 
+// Preview checkboxes without editing the offer or starting a conversation.
+// A match means the salary and roster checks pass on BOTH sides. Picks,
+// prices and the other GM's decision still belong to The deal.
+function tradeSalaryOptions(participants) {
+  if (participants.length !== 2 || !participants.every(p => p.payload?.trade_payroll)) return null;
+  const [left, right] = participants;
+  const choices = participants.map(p => new Map(p.payload.players.map(a => [a.id, a])));
+  const selected = participants.map((p, i) => p.selected.map(a => a.kind === "player" ? choices[i].get(a.id) || a : a));
+  if (!selected.some(list => list.some(a => a.kind === "player"))) return null;
+  const check = (a, b) => {
+    const flows = [tradeSalaryFlow(left.team, left.payload, a, b), tradeSalaryFlow(right.team, right.payload, b, a)];
+    const hold = [...a, ...b].find(asset => asset.trade_hold);
+    const issue = flows.find(f => f.tone === "unknown") || flows.find(f => f.tone === "bad");
+    const text = hold ? `${hold.name} can't move yet`
+      : issue ? issue.fix || `${issue.team} · ${issue.status}` : flows.every(f => !f.tone) ? "No players left" : "Salaries fit";
+    const why = issue && !hold ? `${issue.team} · ${issue.status}` : text;
+    return {flows, text, why, fits: !hold && !issue, hold, issue};
+  };
+  const base = check(...selected);
+  const entries = new Map(), available = [];
+  choices.forEach((players, side) => {
+    const list = selected[side];
+    for (const asset of players.values()) {
+      const remove = list.some(a => a.id === asset.id);
+      if (!remove && asset.trade_hold) continue;
+      const next = [...selected];
+      next[side] = remove ? list.filter(a => a.id !== asset.id) : [...list, asset];
+      const entry = {side, asset, remove, preview: check(...next), partners: []};
+      entries.set(asset.id, entry);
+      if (!remove && asset.trade_pay?.salary != null) available.push(entry);
+    }
+  });
+  const singles = available.filter(e => e.preview.fits);
+  let pairs = 0;
+  // If no single contract works, find pairs on the same roster. Picking
+  // either half turns its partners into single matches on the next draw.
+  if (!base.fits && !base.hold && base.issue?.tone === "bad" && !singles.length) {
+    for (const [i, a] of available.entries()) {
+      for (const b of available.slice(i + 1)) {
+        if (a.side !== b.side) continue;
+        const next = [...selected];
+        next[a.side] = [...selected[a.side], a.asset, b.asset];
+        if (!check(...next).fits) continue;
+        a.partners.push(b.asset);
+        b.partners.push(a.asset);
+        pairs++;
+      }
+    }
+  }
+  const mark = !base.fits && !base.hold && base.issue?.tone === "bad";
+  const pairable = available.filter(e => e.partners.length).length;
+  return {base, entries, singles: mark ? singles.length : 0, pairs, pairMarks: pairable > 0 && pairable <= 4};
+}
+
+function tradeFitSummary(options, participants) {
+  const {base, singles, pairs} = options;
+  const sides = base.flows.map((f, i) => {
+    const n = participants[i].selected.length;
+    const sends = n && f.out != null ? ` · ${money(f.out)}` : "";
+    return `<span class="tr-fit-side"><strong>${escapeHtml(f.team)}${sends}</strong><small>${n ? `${n} asset${n === 1 ? "" : "s"}` : "nothing yet"}</small></span>`;
+  });
+  const hint = singles ? `${singles} player${singles === 1 ? "" : "s"} fit${singles === 1 ? "s" : ""}`
+    : pairs ? (options.pairMarks ? `${pairs} pair${pairs === 1 ? "" : "s"} fit${pairs === 1 ? "s" : ""}` : "Takes two players") : "";
+  const note = base.fits ? "✓ Salaries fit" : base.text;
+  return `<span class="tr-fit-summary" role="status" title="${escapeAttr(base.fits ? note : base.why)}">
+    ${sides[0]}<span class="tr-fit-result" data-fits="${base.fits}"><strong>${escapeHtml(note)}</strong>
+    ${hint ? `<small><i aria-hidden="true">${pairs ? "2" : "$"}</i>${hint}</small>` : ""}</span>${sides[1]}
+  </span>`;
+}
+
+function tradeFitPreview(entry) {
+  const {asset, preview, remove, partners} = entry;
+  const player = p => `${playerHeadshotMarkup(p, "tr-fit-face")}<strong>${escapeHtml(p.name)}</strong><b>${p.trade_pay?.salary == null ? "—" : money(p.trade_pay.salary / 1e6)}</b>`;
+  const line = preview.fits && preview.text === "Salaries fit" ? "✓ Salaries fit" : preview.text;
+  return `<div class="tr-fit-who"><em>${remove ? "−" : "+"}</em>${player(asset)}</div>
+    <div class="tr-fit-totals">${preview.flows.map(f => `<span>${escapeHtml(f.team)} sends <b>${money(f.out) || "—"}</b></span>`).join("")}</div>
+    ${partners.length ? `<small>${partners.length === 1 ? "Pair with" : "Pair with one of"}</small>
+    ${partners.slice(0, 4).map(p => `<div class="tr-fit-who">${player(p)}</div>`).join("")}
+    ${partners.length > 4 ? `<small>+ ${partners.length - 4} more</small>` : ""}` :
+    `<strong class="tr-fit-outcome" data-fits="${preview.fits}">${escapeHtml(line)}</strong>`}`;
+}
+
+function wireTradeSalaryOptions(body, options) {
+  const page = body.querySelector(".tr-page-pick");
+  const card = document.createElement("div");
+  card.className = "tr-fit-preview";
+  card.setAttribute("aria-hidden", "true");
+  card.hidden = true;
+  page.append(card);
+  let timer;
+  const hide = () => { clearTimeout(timer); card.hidden = true; };
+  const show = (row, entry) => {
+    hide();
+    // Stay on the other side of the seam so the player and his alternatives
+    // stay visible. The preview belongs to this draw and leaves with it.
+    if (!row.isConnected) return;
+    const rect = row.getBoundingClientRect(), box = page.getBoundingClientRect();
+    card.innerHTML = tradeFitPreview(entry);
+    card.hidden = false;
+    const left = entry.side === 0 ? rect.right - box.left + 16 : rect.left - box.left - 16 - card.offsetWidth;
+    const top = rect.top - box.top + (rect.height - card.offsetHeight) / 2;
+    card.style.left = Math.max(0, Math.min(left, box.width - card.offsetWidth)) + "px";
+    card.style.top = Math.max(0, Math.min(top, box.height - card.offsetHeight)) + "px";
+  };
+  page.addEventListener("scroll", hide, true);
+  for (const input of page.querySelectorAll('[data-asset-kind="player"][data-asset-side]')) {
+    const entry = options.entries.get(input.dataset.assetId);
+    const row = input.closest("tr");
+    if (!row || !entry || input.disabled) continue;
+    const {preview, partners, remove} = entry;
+    const match = !remove && options.singles > 0 && preview.fits;
+    if (match || (partners.length && options.pairMarks)) row.dataset.salaryFit = match ? "$" : "2";
+    const detail = partners.length ? `Salary fits with ${partners.map(p => p.name).join(" or ")}` : preview.text;
+    input.setAttribute("aria-description", detail);
+    // A click redraws the picker under the pointer. Wait for motion so we
+    // don't immediately preview undoing the choice the GM just made.
+    let over = false;
+    row.addEventListener("pointermove", event => {
+      if (over || event.pointerType === "touch") return;
+      over = true;
+      hide();
+      timer = setTimeout(() => show(row, entry), 280);
+    });
+    row.addEventListener("pointerleave", () => { over = false; hide(); });
+    input.addEventListener("focus", () => { if (input.matches(":focus-visible")) show(row, entry); });
+    input.addEventListener("blur", hide);
+  }
+}
+
 function renderTradeBuilder(root) {
   const body = root.querySelector("#tradeBody");
   if (!body) return;
@@ -583,9 +745,10 @@ function renderTradeBuilder(root) {
   const view = empty ? "pick" : state.tradeView;
   const strip = participants.map(row => `<button type="button" class="tr-strip-side${row.side === current.side ? " is-current" : ""}" data-trade-roster-side="${escapeAttr(row.side)}">${teamLogoSrc(row.team) ? `<img src="${escapeAttr(teamLogoSrc(row.team))}" alt="" />` : ""}<strong>${escapeHtml(row.team)}</strong><span>${row.selected.length ? row.selected.map(asset => escapeHtml(asset.kind === "player" ? (asset.name || "").split(" ").slice(-1)[0] : tradePickText(asset).short)).join(", ") : "nothing yet"}</span></button>`).join('<i aria-hidden="true">⇄</i>');
   const step = (target, number, label) => `<button type="button" data-trade-view="${target}" ${view === target ? 'aria-current="step"' : ""} ${target !== "pick" && empty ? "disabled" : ""}><i>${number}</i>${label}</button>`;
+  const fit = view === "pick" ? tradeSalaryOptions(participants) : null;
   const counts = participants.map(row => `<span><b>${escapeHtml(row.team)}</b> ${row.selected.length ? `gives ${row.selected.length}` : "nothing yet"}</span>`).join("");
   // The deal page gets the game's "show for each player" toggles (UI notes Dec 9, night), shared with the offers pop-up.
-  const onward = view === "pick" ? `<span class="tr-steps-count">${counts}</span><button type="button" class="tr-button is-primary" data-trade-view="deal" ${empty ? "disabled" : ""}>The deal ›</button>`
+  const onward = view === "pick" ? `<span class="tr-steps-count">${fit ? tradeFitSummary(fit, participants) : counts}</span><button type="button" class="tr-button is-primary" data-trade-view="deal" ${empty ? "disabled" : ""}>The deal ›</button>`
     : view === "deal" && typeof offerViewsBar === "function" ? offerViewsBar() : "";
   const steps = `<nav class="tr-steps" aria-label="Trade steps">${step("pick", 1, "Pick assets")}${step("deal", 2, "The deal")}${step("effect", 3, "What it does")}<span class="tr-steps-onward">${onward}</span></nav>`;
   // Two teams: both lists side by side. More teams: one list at a time, chosen from the strip.
@@ -661,6 +824,7 @@ function renderTradeBuilder(root) {
     if (box) box.dataset.fade = state.tradeFade;
     body.querySelectorAll("[data-trade-fade]").forEach(item => item.setAttribute("aria-pressed", String(item === button)));
   }));
+  if (fit) wireTradeSalaryOptions(body, fit);
   wireTradeAssetControls(body);
   body.querySelector("#tradeFinalOffer")?.addEventListener("change", event => { state.tradeFinalOffer = Boolean(event.target.checked); });
   body.querySelector("#evaluateTrade")?.addEventListener("click", () => evaluateBuiltTrade().catch(error => showToast(error.message || String(error), true)));

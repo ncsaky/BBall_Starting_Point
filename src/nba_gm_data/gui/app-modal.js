@@ -252,6 +252,11 @@ function renderModal() {
 function wirePlayerFinderModal() {
   const root=els.modalRoot;
   const finder=state.playerFinder;
+  if (state.modal.scouting) return ScoutUpgrades.mount(root.querySelector("[data-scout]"), finder);
+  root.querySelector("[data-start-scout]")?.addEventListener("click", () => {
+    Object.assign(state.modal, {scouting: true, title: "Scout upgrades"});
+    renderModal();
+  });
   finder.filters ||= [];
   const redrawFilters=()=>{root.querySelector('[data-player-finder-filters]').innerHTML=playerFinderFiltersMarkup(); refreshPlayerFinderTable();};
   root.querySelector('[data-player-finder-name]')?.addEventListener('input',event=>{finder.name=event.target.value;refreshPlayerFinderTable();});

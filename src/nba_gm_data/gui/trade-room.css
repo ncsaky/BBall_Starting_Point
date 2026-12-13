@@ -727,3 +727,73 @@ body.unified-terminal-ui #modalRoot .modal-trade-room .tr-page-deal :is(.tr-ro-b
 body.unified-terminal-ui #modalRoot .modal-trade-room .tr-page-deal .tr-ro-pair { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 body.unified-terminal-ui #modalRoot .modal-trade-room .tr-page-deal .tr-ro-body b { font-weight: var(--gm-weight-bold); }
 body.unified-terminal-ui #modalRoot .modal-trade-room .tr-page-deal .tr-ro-body em { font-style: normal; font-size: 10.5px; }
+
+/* Salary matching lives in the count area. The tables, selection checks and
+   their scroll positions don't move when a deal starts or stops fitting. */
+body.unified-terminal-ui #modalRoot .modal-trade-room .tr-page-pick { position: relative; }
+body.unified-terminal-ui #modalRoot .tr-page-pick .tr-fit-summary {
+  display: grid; grid-template-columns: auto minmax(140px, auto) auto; align-items: center;
+  font: var(--gm-weight-semibold) var(--gm-size-row)/1.15 var(--gm-font);
+  font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap;
+}
+body.unified-terminal-ui #modalRoot .tr-fit-summary > span { display: grid; justify-items: center; gap: 2px; }
+body.unified-terminal-ui #modalRoot .tr-fit-summary .tr-fit-side { min-width: 92px; }
+body.unified-terminal-ui #modalRoot .tr-fit-summary strong { color: var(--gm-ink); font: inherit; }
+body.unified-terminal-ui #modalRoot .tr-fit-summary small {
+  display: inline-flex; gap: var(--gm-space-1); align-items: center;
+  color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font);
+}
+body.unified-terminal-ui #modalRoot .tr-fit-summary .tr-fit-result {
+  min-width: 0; max-width: 300px; padding: 0 var(--gm-space-3); border-inline: 1px solid var(--gm-line);
+}
+body.unified-terminal-ui #modalRoot .tr-fit-summary .tr-fit-result strong {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: var(--gm-warn);
+}
+body.unified-terminal-ui #modalRoot .tr-fit-summary .tr-fit-result[data-fits=true] strong,
+body.unified-terminal-ui #modalRoot .tr-fit-summary .tr-fit-result small { color: var(--gm-good); }
+body.unified-terminal-ui #modalRoot .tr-page-pick [data-salary-fit] td.trade-ledger-portrait { position: relative; }
+body.unified-terminal-ui #modalRoot .tr-page-pick [data-salary-fit] td.trade-ledger-portrait::after,
+body.unified-terminal-ui #modalRoot .tr-fit-result i {
+  display: grid; place-items: center; height: 14px; width: 14px; border-radius: 50%;
+  font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font);
+  background: var(--gm-good); color: #09261e; box-shadow: 0 0 0 1px #0b202c; pointer-events: none;
+}
+body.unified-terminal-ui #modalRoot .tr-page-pick [data-salary-fit] td.trade-ledger-portrait::after {
+  position: absolute; bottom: 2px; right: 1px; content: "$";
+}
+body.unified-terminal-ui #modalRoot .tr-page-pick [data-salary-fit="2"] td.trade-ledger-portrait::after { content: "2"; }
+
+/* On the far side of the middle gutter so it never hides a candidate on
+   the list being explored. Removed automatically with the picker. */
+body.unified-terminal-ui #modalRoot#modalRoot .modal-trade-room .tr-page-pick .tr-fit-preview {
+  position: absolute; z-index: 12; pointer-events: none; box-sizing: border-box;
+  width: min(312px, 46%); padding: var(--gm-space-3); border-radius: var(--gm-radius-card);
+  border: 1px solid var(--gm-line-strong); background: var(--gm-glass-popup) !important;
+  box-shadow: 0 8px 26px #0006; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font);
+  font-variant-numeric: tabular-nums; animation: tr-fit-in var(--gm-motion-quick) var(--gm-ease) both;
+}
+body.unified-terminal-ui #modalRoot .tr-fit-preview[hidden] { display: none !important; }
+body.unified-terminal-ui #modalRoot .tr-fit-who { display: flex; align-items: center; gap: var(--gm-space-2); min-height: 34px; }
+body.unified-terminal-ui #modalRoot .tr-fit-who em { color: var(--gm-ink-2); font-size: var(--gm-size-section); }
+body.unified-terminal-ui #modalRoot .tr-fit-who .player-headshot-frame {
+  flex: none; display: grid; place-items: end center; overflow: hidden;
+  height: 32px; width: 32px; border-radius: 50%; background: var(--gm-glass-tile);
+}
+body.unified-terminal-ui #modalRoot .tr-fit-who img.tr-fit-face { width: 32px; height: 32px; object-fit: cover; object-position: center top; }
+body.unified-terminal-ui #modalRoot .tr-fit-who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.unified-terminal-ui #modalRoot .tr-fit-who b { margin-left: auto; }
+body.unified-terminal-ui #modalRoot .tr-fit-totals {
+  display: flex; justify-content: space-between; gap: var(--gm-space-2); margin: var(--gm-space-2) 0;
+  padding: var(--gm-space-2) 0; border-block: 1px solid var(--gm-line);
+  color: var(--gm-ink-2); font-size: var(--gm-size-small);
+}
+body.unified-terminal-ui #modalRoot .tr-fit-totals b { color: var(--gm-ink); }
+body.unified-terminal-ui #modalRoot .tr-fit-preview .tr-fit-outcome { display: block; color: var(--gm-warn); text-align: center; }
+body.unified-terminal-ui #modalRoot .tr-fit-preview .tr-fit-outcome[data-fits=true],
+body.unified-terminal-ui #modalRoot .tr-fit-preview small { color: var(--gm-good); font-weight: var(--gm-weight-semibold); }
+body.unified-terminal-ui #modalRoot .tr-fit-preview small { font-size: var(--gm-size-small); }
+@keyframes tr-fit-in { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 1040px) {
+  body.unified-terminal-ui #modalRoot .tr-page-pick .tr-steps:has(.tr-fit-summary) { flex-wrap: wrap; }
+}

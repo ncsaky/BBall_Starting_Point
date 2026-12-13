@@ -115,6 +115,12 @@ html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-s
 .ex-standing.is-cool > i { background: #9fb6c8; }
 .ex-standing.is-strained > i { background: var(--gm-warn, #f2c46d); }
 .ex-standing.is-poor > i { background: #e0605a; }
+.ex-standing.is-friendly > i { background: #6fd3a0; box-shadow: 0 0 0 2px rgba(111, 211, 160, .25); }
+.ex-standing.is-owes-you > i { background: #8be0b4; box-shadow: 0 0 0 2px rgba(139, 224, 180, .4); }
+.ex-why { margin: 4px 0 0; padding: 0 0 0 14px; font-size: 12px; line-height: 1.35; color: var(--gm-ink-2); }
+.ex-why li + li { margin-top: 2px; }
+.ex-shark { margin-left: 8px; padding: 1px 6px; border-radius: 4px; font-style: normal; font-size: 11px; font-weight: var(--gm-weight-bold);
+  color: #1b1208; background: var(--gm-warn, #f2c46d); }
 
 /* Today shows the job-security meter alone; the owner's plan and what moved it sit under a Details button (user, 2026-12-09). */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .ex-inline .ex-meter-row { flex: 0 0 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--gm-space-3); }

@@ -585,9 +585,9 @@ TIE_GOOD = "Patched things up with {b} after a feud {why}"
 
 def ties_for_team(canonical: Mapping[str, Any], save: Mapping[str, Any], team_id: str) -> dict[str, list[dict[str, Any]]]:
     """Icons for a human team's roster: player id -> [{"kind": "bad"|"good", "other_id", "other", "text"}].
-    Only what the game already tracks: a live tension, feud or "him or me" is bad blood; a feud that cooled off on its
-    own and has not flared again is "patched up". Both players must still be on the team. Nothing else (the game holds
-    no list of friendships)."""
+    A live tension, feud or "him or me" is bad blood; a feud that cooled off on its own and has not flared again is
+    "patched up"; friends (player_friends, PLAYER-FRIENDS) are good, unless the pair has bad blood now. Both players
+    must still be on the team."""
     from .save import human_controlled_team_ids
     if not players_speak_up(save) or str(team_id) not in set(human_controlled_team_ids(dict(save))):
         return {}
@@ -606,6 +606,21 @@ def ties_for_team(canonical: Mapping[str, Any], save: Mapping[str, Any], team_id
             bad = stage in LIVE
             text = (TIE_BAD[stage] if bad else TIE_GOOD).format(b=name, why=why).strip()
             out.setdefault(me, []).append({"kind": "bad" if bad else "good", "other_id": other, "other": name, "text": text})
+    from .player_friends import ensure as ensure_friends, friends_of, history_words, is_close
+    ensure_friends(canonical, save)
+    gone = (set(save.get("free_agent_player_ids") or []) | set(save.get("retired_player_ids") or [])
+            | set(save.get("league_exit_player_ids") or []))
+    moved = save.get("roster_overrides") or {}
+    roster = {pid for pid, p in by_id.items()
+              if pid not in gone and (moved[pid] if pid in moved else p.get("team_id")) == team_id}
+    for me in sorted(roster):
+        for row in friends_of(save, me):
+            other = row["id"]
+            if other not in roster or any(t["other_id"] == other for t in out.get(me, [])):
+                continue
+            name = str(by_id[other].get("name") or _short(save, other))
+            text = f"{'Close with' if is_close(row) else 'Friends with'} {name} ({history_words(row)})"
+            out.setdefault(me, []).append({"kind": "good", "other_id": other, "other": name, "text": text})
     return out
 
 

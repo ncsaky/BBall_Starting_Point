@@ -298,6 +298,9 @@ def ai_month(canonical: Mapping[str, Any], save: dict[str, Any], day: str) -> di
             tie = franchise_tie(save, dict(player), team_id) if player else {}
             if tie.get("icon") and concern == "direction" and _age(player) > PRIME_AGES[1]:
                 motive = AGEING_ICON_MOTIVE.format(age=int(_age(player)))
+            from .player_friends import wish_sentence   # PLAYER-FRIENDS: where he wants to go
+            wish = wish_sentence(canonical, (ladder.get(pid) or {}).get("wish") or [])
+            motive = f"{motive} {wish}".strip()
             if tie.get("icon"):
                 line = ICON_REQUEST_NEWS.format(name=name, place=place, seasons=tie.get("seasons"), motive=motive)
             else:

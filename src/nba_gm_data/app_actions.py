@@ -2492,8 +2492,10 @@ def team_assets_payload(canonical: dict[str, Any], save_path: Path, team_query: 
             view = receiver_view(active, kind, asset.get("id"), user_team_id)
             if view:
                 asset["user_view"] = view
+    from .trade_payroll import builder_payroll
     result = {
         "team": team,
+        "trade_payroll": builder_payroll(active, team["id"], players),
         "record": (save.get("team_records") or {}).get(team["id"], {}),
         "cap": team_cap_summary(active, save, team["id"]),
         "cap_by_year": cap_by_year,
@@ -2833,6 +2835,10 @@ def player_card_payload(canonical: dict[str, Any], save_path: Path, player_id: s
     from .teammates import ties_for_team
     from .player_people import _current_team
     result["ties"] = ties_for_team(canonical, save, _current_team(canonical, save, player_id) or "").get(str(player_id), [])
+    # PLAYER-FRIENDS: his friends (any player), and where he wants to go if he has asked out (when that is known).
+    from .player_friends import friends_view, wish_view
+    result["friends"] = friends_view(active, save, str(player_id), (save.get("meta") or {}).get("user_team_id"))
+    result["wish"] = wish_view(active, save, str(player_id))
     from .career_stats import career_record, player_career_seasons, rate_stats
     career = career_record(player)
     rookie = next((row for row in save.get("incoming_rookies", []) if row.get("player_id") == player_id), {})
@@ -3536,8 +3542,11 @@ def general_managers_payload(canonical: dict[str, Any], save_path: Path) -> dict
         if not row.get("user"):
             row["standing"] = standing_view(save, row.get("team_id"), today)
     if table.get("enabled"):
+        from .trade_standing import shark_level, shark_words
         value = league_standing(save, today)
-        table["your_standing"] = {"points": round(value, 1), "words": standing_words(value)}
+        shark = shark_level(save, today)  # TRADE-RESULTS: what the other GMs lost to you, before each one's savvy
+        table["your_standing"] = {"points": round(value, 1), "words": standing_words(value), "shark": shark,
+                                  "shark_words": shark_words(shark)}
     return table
 
 
@@ -6075,6 +6084,11 @@ def free_agency_room_payload(
             }
         )
     candidates.sort(key=lambda item: (float(item.get("mpg") or 0), float((item.get("ratings") or {}).get("overall") or 0), float(item.get("ask_millions") or 0)), reverse=True)
+    # PLAYER-FRIENDS: his friends and the team they pull him toward (the signing rule's friend points).
+    from .player_friends import fa_lean, friends_view
+    for candidate in candidates:
+        candidate["friends"] = friends_view(active, save, str(candidate["id"]), team["id"])
+        candidate["friend_lean"] = fa_lean(active, save, str(candidate["id"])) if candidate["friends"] else None
     from .play import free_agency_bidding_wars, league_minimum_aav_millions
 
     re_signing_rights = [
@@ -8342,6 +8356,12 @@ def trade_talk_view(active: dict[str, Any], save: dict[str, Any], offer: dict[st
     if (offer.get("offer_context") or {}).get("premium_for_off_market"):
         view["origin"] = "premium"
     view["partner_abbrev"] = (team_by_id(active, partner) or {}).get("abbrev") or partner
+    try:  # TRADE-RESULTS: how this GM feels about dealing with you, when it is more than plain "Good"
+        from .trade_standing import view as standing_view
+        feel = standing_view(save, partner, today)
+        view["standing"] = {"words": feel["words"], "why": feel["why"]} if feel["words"] != "Good" else None
+    except Exception:  # noqa: BLE001 - a save without GM records
+        view["standing"] = None
     view["options"] = trade_talk_tiles(active, save, list(talk.get("options") or []), context)
     view["moves"] = talks.moves(talk)
     view["respond_by"] = ((offer.get("offer_context") or {}).get("final_offer") or {}).get("respond_by")

@@ -515,6 +515,7 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
                 row.update(public=False)
                 row.pop("voiced", None)
             row.pop("deadline", None)
+            row.pop("wish", None)
             moves.append({"player_id": player_id, "team_id": team_id, "from": stage, "to": new, "concern": row.get("concern"),
                           "public": False, "human": human, "date": day, "kind": "calmer"})
             continue
@@ -563,9 +564,19 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
                          if target == "wants_out" else False)
         if target == "wants_out":
             row["deadline"] = _deadline_for(day)
+            # PLAYER-FRIENDS: he names where he wants to go (a friend's team; a star who wants to win, contenders).
+            from .player_friends import ensure as ensure_friends, wish_list
+            ensure_friends(canonical, save)
+            wish = wish_list(canonical, save, move["player_id"], move["team_id"], star=move["level"] == "star",
+                             concern=move["concern"])
+            if wish:
+                row["wish"] = wish
+            else:
+                row.pop("wish", None)
         moves.append({"player_id": move["player_id"], "team_id": move["team_id"], "from": move["from"], "to": target,
                       "concern": voiced, "public": row["public"], "human": move["human"], "date": day,
-                      "kind": "skipped" if move["skipped"] else "up", "level": move["level"]})
+                      "kind": "skipped" if move["skipped"] else "up", "level": move["level"],
+                      **({"wish": [w["team_id"] for w in row["wish"]]} if target == "wants_out" and row.get("wish") else {})})
     # What the user sees: an inbox line for every private word, news for every public one.
     names = {str(p.get("id")): p.get("name") or "A player" for p in canonical.get("players", []) or []}
     for move in moves:
@@ -575,10 +586,14 @@ def monthly_moods(canonical: Mapping[str, Any], save: dict[str, Any], day: str) 
         concern = move.get("concern") or "role"
         row = ladder[move["player_id"]]
         if move["to"] == "wants_out":
+            from .player_friends import wish_sentence
+            wish = wish_sentence(canonical, row.get("wish") or [])
             if move["public"]:
-                add_news(save, "player_mood", REQUEST_PUBLIC.format(name=name, place=place), date_value=day)
+                add_news(save, "player_mood", f"{REQUEST_PUBLIC.format(name=name, place=place)} {wish}".strip(),
+                         date_value=day)
             if move["kind"] != "request_public":
-                _inbox(save, move, REQUEST_PRIVATE.format(name=name, date=_long_date(row["deadline"])), day)
+                _inbox(save, move, f"{REQUEST_PRIVATE.format(name=name, date=_long_date(row['deadline']))} {wish}".strip(),
+                       day)
         elif move["to"] == "unhappy":
             add_news(save, "player_mood", PUBLIC_LINES[concern].format(name=name, place=place), date_value=day)
         elif move["to"] == "restless":
@@ -727,3 +742,96 @@ def stop_for_requests(on: bool = True) -> _contextvars.Token:
 
 def stop_for_requests_reset(token: _contextvars.Token) -> None:
     _STOP_FOR_REQUESTS.reset(token)
+
+
+# ------------------------------------------------------------------- the minutes page: how he would take a role (ROLE-FEEL)
+# The user's minutes sliders show what each of his players expects and, while a slider moves, how the player would take
+# the new role. Nothing here decides anything: it reads the rules above (role_target, the concern line, the months each
+# voice waits, how far his standing lets him go) and runs them forward on the team's remaining game dates. The page runs
+# the same steps (gui/home-depth.js roleForecast); tests/test_role_feel.py and tests/role_feel.test.cjs hold both to the
+# same answers.
+def role_rules() -> dict[str, float]:
+    """The numbers the page needs to run role_forecast itself while a slider moves."""
+    return {"at_par": ROLE_AT_PAR, "short": ROLE_PER_MINUTE_SHORT, "over": ROLE_PER_MINUTE_OVER, "floor": ROLE_FLOOR,
+            "ceiling": ROLE_CEILING, "step": ROLE_STEP, "deep": DEEP, "calm": CALM}
+
+
+def role_outlook(canonical: Mapping[str, Any], save: Mapping[str, Any], player: Mapping[str, Any],
+                 team_id: str) -> dict[str, Any] | None:
+    """One of the user's players, for his minutes slider: the minutes he expects, his role mood now, the line under which
+    it makes him speak up, how many monthly checks his voice waits, where his complaint ladder stands and how far his
+    standing lets it go. None until the month's expectations include him (a new signing waits for the next refresh)."""
+    player_id = str(player.get("id"))
+    expected = expected_minutes(save, player_id)
+    if expected is None:
+        return None
+    morale = (save.get("player_morale") or {}).get(player_id) or {}
+    row = ((save.get(STORE_KEY) or {}).get("ladder") or {}).get(player_id) or {}
+    person = personality(player_id)
+    rank = standing(expected)
+    top = (DIFFICULT_TOP if person["ego"] == "difficult" else STANDING_TOP)[rank]
+    if rank == "rotation" and expected >= STARTER_LEVEL_MINUTES:
+        top = 3
+    if top >= 3:
+        from .league_moods import stage_cap
+        cap = stage_cap(canonical, save, player, team_id, "role")
+        if cap is not None:
+            top = min(top, cap)
+    lines = concern_lines(player, expected, _priorities(canonical).get(player_id))
+    here = row.get("team_id") in (None, team_id)
+    stage = (row.get("stage") or "content") if here else "content"
+    return {"expects": round(float(expected), 1), "now": round(float(morale.get("role_satisfaction", 55.0)), 2),
+            "line": round(lines["role"], 2), "wait": VOICE_MONTHS[person["voice"]], "voice": person["voice"],
+            "months": int(row.get("months") or 0) if row.get("team_id") == team_id else 0,
+            "stage": stage, "about": (row.get("concern") if here and stage != "content" else None),
+            "top": top, "speaks": players_speak_up(save)}
+
+
+def _checks_after(today: str, season_end: str) -> list[str]:
+    """The months ("2027-01") whose first day comes after ``today`` and inside the regular season: the ladder looks once
+    a month, on the first day simmed in it, and not in the playoffs."""
+    if len(today) < 7 or not season_end:
+        return []
+    year, month = int(today[:4]), int(today[5:7])
+    out = []
+    while True:
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+        label = f"{year:04d}-{month:02d}"
+        if f"{label}-01" > season_end:
+            return out
+        out.append(label)
+
+
+def role_forecast(outlook: Mapping[str, Any], minutes: float, dates: list[str], today: str, season_end: str,
+                  rules: Mapping[str, float] | None = None) -> dict[str, Any]:
+    """What playing ``minutes`` a night does to him, by the ladder's own rules run forward one monthly check at a time:
+    his role mood moves ``step`` of the way to its target each game (``dates``: the team's remaining regular-season
+    games); at each check it is under his line or not, and the months he has been under it count toward his voice's
+    wait. ``kind`` is "word" (``next``: the stage he moves to, ``month``: the check), "calmer" (an existing complaint
+    eases at that check; only a complaint about his role eases with minutes) or "fine". ``target`` is where his role
+    mood settles. Only role is read: a contract or direction complaint can still come on its own, a difficult player
+    can jump ahead after a sharp drop, and the user's team hears at most two new words a month."""
+    rules = rules or role_rules()
+    expected, now, line = float(outlook["expects"]), float(outlook["now"]), float(outlook["line"])
+    gap = float(minutes) - expected
+    target = rules["at_par"] + gap * (rules["over"] if gap >= 0 else rules["short"])
+    target = round(min(rules["ceiling"], max(rules["floor"], target)), 2)
+    out: dict[str, Any] = {"target": target, "kind": "fine", "next": None, "month": None}
+    index = STAGES.index(outlook.get("stage") or "content")
+    top, wait, months = int(outlook["top"]), int(outlook["wait"]), int(outlook.get("months") or 0)
+    for label in _checks_after(today, season_end):
+        played = sum(1 for day in dates if day < f"{label}-01")
+        mood = target + (now - target) * (1.0 - rules["step"]) ** played
+        under = line - mood
+        if index > 0 and -under >= rules["calm"] and outlook.get("about") in (None, "role"):
+            out.update(kind="calmer", month=label)
+            return out
+        if under <= 0:
+            months = 0
+            continue
+        months += 1
+        if months >= wait and index < top and (index == 0 or under >= rules["deep"]):
+            if outlook.get("speaks", True):
+                out.update(kind="word", next=STAGES[index + 1], month=label)
+            return out
+    return out

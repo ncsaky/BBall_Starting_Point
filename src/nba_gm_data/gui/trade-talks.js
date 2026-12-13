@@ -154,6 +154,14 @@
     return "";
   }
 
+  // TRADE-RESULTS: how this GM feels about dealing with you, shown only when it is more than plain "Good".
+  function feelMarkup(standing) {
+    if (!standing?.words) return "";
+    const tone = String(standing.words).toLowerCase().replace(/[^a-z]+/g, "-");
+    const why = (standing.why || []).join("\n");
+    return `<span class="tt-feel is-${attr(tone)}"${why ? ` title="${attr(why)}"` : ""}><i aria-hidden="true"></i>${esc(standing.words)}</span>`;
+  }
+
   function builderButton(label, primary = false) {
     return `<button type="button" class="tr-button${primary ? " is-primary" : ""}" data-talk-build>${esc(label)}</button>`;
   }
@@ -162,7 +170,7 @@
     const talk = offer.talk || {};
     const team = talk.partner_abbrev || "";
     return `<article class="incoming-offer trade-talk is-${attr(talk.stage)}${talk.origin === "call" ? " is-call" : ""}" data-talk-index="${index}" data-talk-id="${attr(offer.proposal?.id || offer.id || "")}">
-      <header class="incoming-offer-heading"><div>${logo(team)}<strong>${esc(team)}</strong></div>${chip(talk)}</header>
+      <header class="incoming-offer-heading"><div>${logo(team)}<strong>${esc(team)}</strong>${feelMarkup(talk.standing)}</div>${chip(talk)}</header>
       ${threadMarkup(talk, team)}
       ${talk.stage === "opener" && talk.kind !== "multi" ? optionsMarkup(talk) : ""}
       ${packageMarkup(talk)}

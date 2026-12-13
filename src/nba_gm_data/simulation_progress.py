@@ -12,7 +12,8 @@ _watch: ContextVar[dict[str, Any] | None] = ContextVar("simulation_watch", defau
 
 # What Home's box score shows, sent with your own team's games so it can follow a week or a month as it plays.
 BOX_LINE_KEYS = ("player_id", "player_name", "team_id", "team_abbrev", "minutes", "points", "rebounds", "assists", "steals",
-                 "blocks", "turnovers", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "plus_minus")
+                 "blocks", "turnovers", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "plus_minus", "coach_calls",
+                 "in_game_injury")
 
 
 @contextmanager

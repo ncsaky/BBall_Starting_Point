@@ -196,17 +196,22 @@ async function refreshDashboardAfterPhaseMutation(roomKey, room) {
   renderDashboard();
 }
 
-async function openPlayerFinderModal() {
+async function openPlayerFinderModal(options = {}) {
+  const save = state.currentSave, team = userTeam(), modal = state.modal;
   const payload = await action("player_finder", savePayload());
+  if (state.currentSave !== save || userTeam() !== team || state.modal !== modal) return;
   const previous = state.playerFinder?.saveId === state.currentSave ? state.playerFinder : {};
   state.playerFinder = {payload, saveId:state.currentSave, name:previous.name || "", filters:previous.filters || [], sortField:previous.sortField || "overall", sortDirection:previous.sortDirection || "desc"};
-  state.modal = {kind:"playerFinder", title:"Player Finder", body:playerFinderModalBody()};
+  const scouting = options?.scouting === true;
+  state.modal = {kind:"playerFinder", title:scouting ? "Scout upgrades" : "Player Finder", scouting};
   renderModal();
 }
 
 function playerFinderModalBody() {
   const finder = state.playerFinder || {}, payload = finder.payload || {};
-  return `<div class="player-finder-search"><label>Player name<input type="search" data-player-finder-name value="${escapeAttr(finder.name || "")}" placeholder="Search all players…" autocomplete="off"></label><button type="button" class="ui-command" data-player-finder-add>+ Filter</button><span id="playerFinderCount" role="status" aria-live="polite"></span></div><div class="player-finder-filters" data-player-finder-filters>${playerFinderFiltersMarkup()}</div><div class="player-finder-table-wrap" id="playerFinderTableWrap">${playerFinderTable(filteredPlayerFinderRows(payload.rows || []))}</div>`;
+  if (state.modal?.scouting) return '<div class="scout" data-scout></div>';
+  const scout = finder.saveId && globalThis.ScoutUpgrades ? '<button type="button" class="ui-command" data-start-scout>Scout upgrades</button>' : "";
+  return `<div class="player-finder-search"><label>Player name<input type="search" data-player-finder-name value="${escapeAttr(finder.name || "")}" placeholder="Search all players…" autocomplete="off"></label><button type="button" class="ui-command" data-player-finder-add>+ Filter</button>${scout}<span id="playerFinderCount" role="status" aria-live="polite"></span></div><div class="player-finder-filters" data-player-finder-filters>${playerFinderFiltersMarkup()}</div><div class="player-finder-table-wrap" id="playerFinderTableWrap">${playerFinderTable(filteredPlayerFinderRows(payload.rows || []))}</div>`;
 }
 
 function playerFinderFields(seasons = []) {

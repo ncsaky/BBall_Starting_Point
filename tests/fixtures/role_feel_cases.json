@@ -1,0 +1,338 @@
+{
+ "rules": {
+  "at_par": 58.0,
+  "short": 2.0,
+  "over": 1.0,
+  "floor": 26.0,
+  "ceiling": 66.0,
+  "step": 0.06,
+  "deep": 4.0,
+  "calm": 4.0
+ },
+ "dates": [
+  "2026-11-03",
+  "2026-11-05",
+  "2026-11-07",
+  "2026-11-08",
+  "2026-11-10",
+  "2026-11-12",
+  "2026-11-14",
+  "2026-11-16",
+  "2026-11-18",
+  "2026-11-20",
+  "2026-11-22",
+  "2026-11-24",
+  "2026-11-26",
+  "2026-11-28",
+  "2026-11-30",
+  "2026-12-02",
+  "2026-12-04",
+  "2026-12-06",
+  "2026-12-08",
+  "2026-12-10",
+  "2026-12-12",
+  "2026-12-14",
+  "2026-12-16",
+  "2026-12-18",
+  "2026-12-20",
+  "2026-12-22",
+  "2026-12-24",
+  "2026-12-26",
+  "2026-12-28",
+  "2026-12-30",
+  "2027-01-02",
+  "2027-01-04",
+  "2027-01-06",
+  "2027-01-08",
+  "2027-01-10",
+  "2027-01-12",
+  "2027-01-14",
+  "2027-01-16",
+  "2027-01-18",
+  "2027-01-20",
+  "2027-01-22",
+  "2027-01-24",
+  "2027-01-26",
+  "2027-01-28",
+  "2027-01-30",
+  "2027-02-02",
+  "2027-02-04",
+  "2027-02-06",
+  "2027-02-08",
+  "2027-02-10",
+  "2027-02-12",
+  "2027-02-14",
+  "2027-02-16",
+  "2027-02-18",
+  "2027-02-20",
+  "2027-02-22",
+  "2027-02-24",
+  "2027-02-26",
+  "2027-03-02",
+  "2027-03-04",
+  "2027-03-06",
+  "2027-03-08",
+  "2027-03-10",
+  "2027-03-12",
+  "2027-03-14",
+  "2027-03-16",
+  "2027-03-18",
+  "2027-03-20",
+  "2027-03-22",
+  "2027-03-24",
+  "2027-03-26",
+  "2027-03-28",
+  "2027-03-30",
+  "2027-04-02",
+  "2027-04-05",
+  "2027-04-08",
+  "2027-04-11"
+ ],
+ "today": "2026-11-02",
+ "season_end": "2027-04-11",
+ "cases": [
+  {
+   "name": "A starter cut to 20 a night: his agent calls at the December check",
+   "outlook": {
+    "expects": 29,
+    "now": 34.38,
+    "line": 46,
+    "wait": 2,
+    "voice": "ordinary",
+    "months": 1,
+    "stage": "content",
+    "about": null,
+    "top": 3,
+    "speaks": true
+   },
+   "minutes": 20,
+   "expect": {
+    "target": 40.0,
+    "kind": "word",
+    "next": "restless",
+    "month": "2026-12"
+   }
+  },
+  {
+   "name": "The same starter at about his expected minutes stays quiet",
+   "outlook": {
+    "expects": 29,
+    "now": 34.38,
+    "line": 46,
+    "wait": 2,
+    "voice": "ordinary",
+    "months": 1,
+    "stage": "content",
+    "about": null,
+    "top": 3,
+    "speaks": true
+   },
+   "minutes": 28,
+   "expect": {
+    "target": 56.0,
+    "kind": "fine",
+    "next": null,
+    "month": null
+   }
+  },
+  {
+   "name": "A patient bench big benched outright takes until March",
+   "outlook": {
+    "expects": 17.7,
+    "now": 64.52,
+    "line": 39,
+    "wait": 3,
+    "voice": "patient",
+    "months": 0,
+    "stage": "content",
+    "about": null,
+    "top": 2,
+    "speaks": true
+   },
+   "minutes": 0,
+   "expect": {
+    "target": 26.0,
+    "kind": "word",
+    "next": "restless",
+    "month": "2027-03"
+   }
+  },
+  {
+   "name": "A restless player over his role settles once his minutes come back",
+   "outlook": {
+    "expects": 20,
+    "now": 40,
+    "line": 46,
+    "wait": 2,
+    "voice": "ordinary",
+    "months": 0,
+    "stage": "restless",
+    "about": "role",
+    "top": 3,
+    "speaks": true
+   },
+   "minutes": 26,
+   "expect": {
+    "target": 64.0,
+    "kind": "calmer",
+    "next": null,
+    "month": "2026-12"
+   }
+  },
+  {
+   "name": "Minutes do not settle a complaint about his contract",
+   "outlook": {
+    "expects": 20,
+    "now": 40,
+    "line": 46,
+    "wait": 2,
+    "voice": "ordinary",
+    "months": 0,
+    "stage": "restless",
+    "about": "contract",
+    "top": 3,
+    "speaks": true
+   },
+   "minutes": 26,
+   "expect": {
+    "target": 64.0,
+    "kind": "fine",
+    "next": null,
+    "month": null
+   }
+  },
+  {
+   "name": "A restless player cut deep goes public next check",
+   "outlook": {
+    "expects": 25,
+    "now": 36,
+    "line": 46,
+    "wait": 1,
+    "voice": "ordinary",
+    "months": 0,
+    "stage": "restless",
+    "about": "role",
+    "top": 3,
+    "speaks": true
+   },
+   "minutes": 10,
+   "expect": {
+    "target": 28.0,
+    "kind": "word",
+    "next": "unhappy",
+    "month": "2026-12"
+   }
+  },
+  {
+   "name": "A player already at the top of his ladder says nothing more",
+   "outlook": {
+    "expects": 25,
+    "now": 36,
+    "line": 46,
+    "wait": 1,
+    "voice": "ordinary",
+    "months": 0,
+    "stage": "unhappy",
+    "about": "role",
+    "top": 2,
+    "speaks": true
+   },
+   "minutes": 10,
+   "expect": {
+    "target": 28.0,
+    "kind": "fine",
+    "next": null,
+    "month": null
+   }
+  },
+  {
+   "name": "With players speaking up turned off, nobody speaks",
+   "outlook": {
+    "expects": 29,
+    "now": 34.38,
+    "line": 46,
+    "wait": 2,
+    "voice": "ordinary",
+    "months": 1,
+    "stage": "content",
+    "about": null,
+    "top": 3,
+    "speaks": false
+   },
+   "minutes": 20,
+   "expect": {
+    "target": 40.0,
+    "kind": "fine",
+    "next": null,
+    "month": null
+   }
+  },
+  {
+   "name": "Late in the season there is no check left to reach his wait",
+   "outlook": {
+    "expects": 29,
+    "now": 34.38,
+    "line": 46,
+    "wait": 2,
+    "voice": "ordinary",
+    "months": 0,
+    "stage": "content",
+    "about": null,
+    "top": 3,
+    "speaks": true
+   },
+   "minutes": 10,
+   "expect": {
+    "target": 26.0,
+    "kind": "fine",
+    "next": null,
+    "month": null
+   },
+   "today": "2027-03-20"
+  },
+  {
+   "name": "Playing well over his level tops out at the ceiling",
+   "outlook": {
+    "expects": 10,
+    "now": 60,
+    "line": 46,
+    "wait": 2,
+    "voice": "ordinary",
+    "months": 0,
+    "stage": "content",
+    "about": null,
+    "top": 3,
+    "speaks": true
+   },
+   "minutes": 40,
+   "expect": {
+    "target": 66.0,
+    "kind": "fine",
+    "next": null,
+    "month": null
+   }
+  },
+  {
+   "name": "Benching a star bottoms out at the floor",
+   "outlook": {
+    "expects": 34,
+    "now": 60,
+    "line": 50,
+    "wait": 1,
+    "voice": "outspoken",
+    "months": 0,
+    "stage": "content",
+    "about": null,
+    "top": 3,
+    "speaks": true
+   },
+   "minutes": 0,
+   "expect": {
+    "target": 26.0,
+    "kind": "word",
+    "next": "restless",
+    "month": "2026-12"
+   }
+  }
+ ]
+}

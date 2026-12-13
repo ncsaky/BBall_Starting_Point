@@ -332,7 +332,7 @@ function rotationEditedIds() {
 
 // A slider pushed past what is left takes the extra from your other players, in proportion to their minutes, instead
 // of stopping short (UI notes Dec 11: a player at 0 could not be given any minutes once the others held all 240). The
-// coach's own fill-ins give theirs first (autofillRotationDraft). The others are measured from where they were when the
+// coach's own fill-ins give theirs first (adjustRotationMinutes). The others are measured from where they were when the
 // drag began, so dragging back down gives back what was taken.
 function makeRoomForMinutes(playerId, value, start, rows) {
   const id = String(playerId);
@@ -409,6 +409,86 @@ function autofillRotationDraft(rows) {
   }
 }
 
+// A manual substitution starts from the rotation on screen. Re-running the coach's
+// whole allocation here used to replace even a saved youth rotation on the first nudge.
+function rotationPositions(row) {
+  const slots = {PG: [1], SG: [2], SF: [3], PF: [4], C: [5], G: [1, 2], F: [3, 4], GF: [2, 3], FC: [4, 5]};
+  return String(row.position || "").toUpperCase().split(/[^A-Z]+/).flatMap(p => slots[p] || []);
+}
+
+function rotationDragStart(playerId) {
+  const edited = rotationEditedIds();
+  const last = state.rotationEdited.last;
+  // Re-grabbing the same slider (or stepping with the keyboard) is one reversible edit.
+  if (last?.playerId === playerId) return last;
+  return {playerId, draft: {...state.rotationDraft}, locked: new Set(state.rotationLockedPlayerIds), edited: new Set(edited)};
+}
+
+function adjustRotationMinutes(playerId, value, start, rows) {
+  const roster = rows.filter(row => row.id && !row.__summaryEmpty && !rotationOffPlan(row));
+  const target = roster.find(row => row.id === playerId);
+  if (!target) return;
+  const draft = state.rotationDraft;
+  const edited = rotationEditedIds();
+  state.rotationEdited.last = start;
+  const locks = state.rotationLockedPlayerIds;
+  locks.clear();
+  for (const id of start.locked) locks.add(id);
+  for (const row of roster) draft[row.id] = Number(start.draft[row.id] || 0);
+  const previous = draft[playerId];
+  const minimum = roster.length <= 5 ? 48 : 0;
+  draft[playerId] = clampNumber(Math.round(value), minimum, 48);
+  let gap = 240 - roster.reduce((sum, row) => sum + draft[row.id], 0);
+  if (draft[playerId] === previous) {
+    if (!start.edited?.has(playerId)) edited.delete(playerId);
+    return;
+  }
+  locks.add(playerId);
+  edited.add(playerId);
+  if (!gap) return;
+
+  const direction = Math.sign(gap);
+  const slots = rotationPositions(target);
+  const pool = [];
+  for (const row of roster) {
+    if (row === target) continue;
+    const id = row.id, now = draft[id], starter = Boolean(row.is_starting_five);
+    const distance = Math.min(3, ...rotationPositions(row).flatMap(p => slots.map(q => Math.abs(p - q))));
+    // Protect explicit assignments first. Keep a player who is out in the full-strength
+    // plan. On a short roster use him only after the other coach assignments.
+    const absent = isPlayerInjured(row.health) || row.health?.user_rest || row.health?.shutdown;
+    const priority = (locks.has(id) ? 100 : 0) + (absent ? 40 : 0);
+    const coach = Number(row.coach_plan_minutes ?? row.automatic_minutes_projection ?? now);
+    const role = distance * 3 + (starter ? 2 : 0);
+    const add = (rank, room) => {
+      if (room > 0) pool.push({id, rank: priority + rank, room, coach, now});
+    };
+    if (direction < 0) {
+      if (locks.has(id)) continue; // proportional fallback below if everyone else is exhausted
+      // A reserve at the same position gives way first. Prefer another reserve
+      // to taking a starter all the way out of the rotation.
+      const floor = starter ? Math.min(now, 26) : 0;
+      add(role, now - floor);
+      add(12 + distance, floor);
+    } else {
+      // Cover a reduction with players already in the rotation before calling on
+      // the deep bench. Don't run someone to 48 while there are normal options.
+      const normal = Math.min(38, Math.max(starter ? 36 : 28, Math.round(coach)));
+      add(role + (now ? 0 : coach ? 4 : 7), normal - now);
+      add(20 + distance, 48 - Math.max(now, normal));
+    }
+  }
+  pool.sort((a, b) => a.rank - b.rank || (direction > 0 ? b.coach - a.coach : a.coach - b.coach)
+    || b.now - a.now || String(a.id).localeCompare(String(b.id)));
+  for (const option of pool) {
+    if (!gap) break;
+    const move = direction * Math.min(Math.abs(gap), option.room);
+    draft[option.id] += move;
+    gap -= move;
+  }
+  if (gap < 0) makeRoomForMinutes(playerId, draft[playerId], start, rows);
+}
+
 function syncRotationInputs(root = els.content) {
   root.querySelectorAll("[data-minute-player]").forEach((input) => {
     const playerId = input.dataset.minutePlayer;
@@ -421,6 +501,7 @@ function syncRotationInputs(root = els.content) {
     if (reset && reset.hidden !== !state.rotationLockedPlayerIds.has(playerId)) reset.hidden = !state.rotationLockedPlayerIds.has(playerId);
     const fill = input.closest(".season-minute-slider")?.querySelector(".season-minute-fill");
     if (fill) fill.style.width = `${(value / 48 * 100).toFixed(2)}%`;
+    if (input.dataset.minuteSaved !== undefined) globalThis.HomeDepth?.markMinutes?.(input, value);
     const output = input.closest(".season-minute-control")?.querySelector("[data-minute-output]")
       || Array.from(root.querySelectorAll("[data-minute-output]")).find((node) => node.dataset.minuteOutput === playerId)
       || input.closest(".rotation-row")?.querySelector("output");
@@ -1882,6 +1963,7 @@ function wireLeaguePanelControls(root = els.content) {
 
 function wireRotationMinuteInputs(root = els.content) {
   root.querySelectorAll("[data-minute-player]").forEach((input) => {
+    if (input.dataset.minuteSaved !== undefined) globalThis.HomeDepth?.markMinutes?.(input, Number(input.value));
     // Rows hold still while a slider is dragged and re-sort when it is let go.
     const table = input.closest(".season-minutes-table");
     const endDrag = () => {
@@ -1893,26 +1975,27 @@ function wireRotationMinuteInputs(root = els.content) {
       input._minuteStart = null;
       if (table && !input.disabled) table.dataset.houseDragging = "true";
     });
-    input.addEventListener("pointerup", endDrag);
-    input.addEventListener("pointercancel", endDrag);
+    input.addEventListener("pointerup", () => { endDrag(); globalThis.HomeDepth?.endExchange?.(); });
+    input.addEventListener("pointercancel", () => { endDrag(); globalThis.HomeDepth?.endExchange?.(true); });
     input.addEventListener("input", () => {
       const playerId = input.dataset.minutePlayer;
       const rows = rosterRows(state.data.dashboard || {});
-      // The minutes when this drag began (a key press is a drag of its own): the others are measured from there.
-      const start = input._minuteStart || (input._minuteStart = {draft: {...state.rotationDraft}, locked: new Set(state.rotationLockedPlayerIds)});
-      const value = clampNumber(Math.round(Number(input.value)), 0, 48);
-      makeRoomForMinutes(playerId, value, start, rows);
-      state.rotationDraft[playerId] = value;
-      state.rotationLockedPlayerIds.add(playerId);
-      rotationEditedIds().add(String(playerId));
-      autofillRotationDraft(rows);
+      const start = rotationDragStart(playerId);
+      if (input._minuteStart !== start) {
+        input._minuteStart = start;
+        globalThis.HomeDepth?.endExchange?.(true);
+      }
+      adjustRotationMinutes(playerId, Number(input.value), start, rows);
       // Home's depth chart moves only its own sliders while you drag: also rewriting the hidden full table restyled the
       // whole page at every step, about 45 ms (UI notes Dec 7). The others catch up when the slider is let go.
-      syncRotationInputs(input.closest(".season-depth-panel, [data-depth-mini]") || root);
+      const panel = input.closest(".season-depth-panel, [data-depth-mini]");
+      syncRotationInputs(panel || root);
+      if (panel) globalThis.HomeDepth?.showExchange?.(input, start, rows);
     });
     input.addEventListener("change", async () => {
       input._minuteStart = null;
       endDrag();
+      globalThis.HomeDepth?.endExchange?.();
       // Home's depth chart waits for "Set minutes" (home-depth.js).
       if (input.closest(".season-depth-panel, [data-depth-mini]") && globalThis.HomeDepth?.touched) { globalThis.HomeDepth.touched(); return; }
       try {

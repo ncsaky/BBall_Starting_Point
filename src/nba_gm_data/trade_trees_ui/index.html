@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Trade Trees · NBA GM</title>
+<link rel="icon" href="tree.svg">
+<link rel="stylesheet" href="trees.css">
+<script src="trees.js" defer></script>
+</head>
+<body>
+<div id="arena"></div>
+<header>
+  <button id="menu" aria-label="Browse trades">☰</button>
+  <h1><img src="tree.svg" alt="">Trade Trees</h1>
+  <div class="tools">
+    <span id="asof"></span>
+    <label class="select"><select id="career" aria-label="Career"></select></label>
+    <button id="refresh" aria-label="Reload saved trades" title="Reload saved trades"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10a8.2 8.2 0 1 0 0 5M20 4v6h-6"/></svg><b hidden>New save</b></button>
+  </div>
+</header>
+<div class="shell">
+  <aside id="shelf">
+    <div id="browse">
+      <label class="select club"><span id="badge"></span><select id="team" aria-label="Browse by team"></select></label>
+      <label class="search"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="8" cy="8" r="6"/><path d="M13 13l5 5"/></svg><input type="search" id="query" placeholder="Find a player, pick or team" aria-label="Search trades"></label>
+      <div class="line"><span id="count"></span><label class="select sort"><select id="order" aria-label="Sort trades"><option value="stories">Top stories</option><option value="recent">Newest first</option><option value="old">Oldest first</option></select></label></div>
+    </div>
+    <nav id="list" aria-label="Trades"></nav>
+  </aside>
+  <main id="main"><div class="message">Reading saved trades…</div></main>
+</div>
+<dialog id="detail"></dialog>
+</body>
+</html>

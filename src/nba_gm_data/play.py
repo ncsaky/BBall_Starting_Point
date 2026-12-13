@@ -6049,6 +6049,11 @@ def free_agency_offer_context_score(
     # COACHES-FREE-AGENTS: a veteran chasing a title leans to a team with a better shot at one.
     chase = 0.0 if own_team else chase_points(canonical, save, player, str(team.get("id")))
     user_bonus = 2.5 if source == "user" and team.get("id") == save.get("meta", {}).get("user_team_id") else 0.0
+    # PLAYER-FRIENDS: friends on the roster pull him there (player_friends.fa_points; a close friend who is a star is
+    # worth about 9 points, at most 12).
+    from .player_friends import ensure as ensure_friends, fa_points as friend_fa_points
+    ensure_friends(canonical, save)
+    friends, friend_ids = friend_fa_points(save, player.get("id"), {str(row.get("id")) for row in roster})
     context = (
         role_score * 0.28
         + fit_score * 0.22
@@ -6060,6 +6065,7 @@ def free_agency_offer_context_score(
         + chase
         + user_bonus
         + place_points
+        + friends
     )
     return {
         "context_score": round(clamp(context, 0.0, 100.0), 1),
@@ -6074,7 +6080,33 @@ def free_agency_offer_context_score(
         "loyalty_bonus": round(loyalty, 1),
         "title_chase_bonus": round(chase, 1),
         "place": round(place_points, 1),
+        "friends": friends,
+        "friend_ids": friend_ids,
     }
+
+
+def refresh_friend_pull(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any]) -> bool:
+    """PLAYER-FRIENDS: re-count the friends on the bidding team's roster (one may have signed there since the offer
+    was made: two friends who are free agents together can end up together) and move the offer's interest by the
+    change. Returns True when it changed."""
+    from .player_friends import fa_points as friend_fa_points
+    context = offer.get("interest_context") or {}
+    if "friends" not in context:
+        return False
+    roster = {str(row.get("id")) for row in active.get("players", []) if row.get("team_id") == offer.get("team_id")}
+    points, friend_ids = friend_fa_points(save, offer.get("player_id"), roster)
+    delta = points - float(context.get("friends") or 0.0)
+    if abs(delta) < 0.01:
+        return False
+    raw = float(context.get("context_raw", context.get("context_score") or 55.0)) + delta
+    context.update(friends=points, friend_ids=friend_ids, context_raw=raw, context_score=round(clamp(raw, 0.0, 100.0), 1))
+    player = player_by_id(active, offer.get("player_id")) or {}
+    ask = float(offer.get("ask_millions") or offer.get("aav_millions") or 0.0)
+    years = int(offer.get("years") or 1)
+    offer["interest_score"] = offer_interest_score(
+        float(offer.get("aav_millions") or 0.0) * float(offer.get("terms_factor") or 1.0), ask, years,
+        free_agency_preferred_years(player, ask, save), context["context_score"])
+    return True
 
 
 def build_free_agency_offer_record(
@@ -6936,6 +6968,9 @@ def resolve_free_agency_day_state(canonical: dict[str, Any], save: dict[str, Any
             and (not season or not offer.get("season") or offer.get("season") == season)
         ):
             grouped.setdefault(offer.get("player_id"), []).append(offer)
+    for offers in grouped.values():
+        for offer in offers:
+            refresh_friend_pull(active, save, offer)
     candidates: list[tuple[float, str, list[dict[str, Any]]]] = []
     for player_id, offers in sorted(grouped.items()):
         player = players.get(player_id, {})

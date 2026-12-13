@@ -24,7 +24,12 @@ Four effects, all small next to a season of games (a win moves team morale 1-3.5
    drops 1.5 and its confidence 2.0, and each teammate who stays loses 2.0 confidence in the team and 0.7 morale;
    a star arriving does the opposite. Basis: judgment, kept modest.
 
-The morale model has no friendships or other player-to-player links, so a traded close friend changes nothing.
+5. Friends (PLAYER-FRIENDS, 2026-12-13; player_friends.trade_friend_effects). A player whose friend is traded away
+   loses 6 points of confidence in the team and 1.5 of morale per unit of friendship (a close friend: about 5 and
+   1.2); a friend arriving, or joining one, lifts both by half that. A player who asked out and named teams gains 10
+   points of confidence when traded to one of them and loses 8 when sent elsewhere. Basis: judgment, kept below a
+   star leaving (4) for one friend; it reaches the trade-request ladder through confidence, as the rest does.
+
 Morale is stored and shown; the game engine does not read it (no effect on results).
 """
 from __future__ import annotations
@@ -161,6 +166,9 @@ def compute_trade_morale(canonical: dict[str, Any], save: dict[str, Any], moves:
                               "after": {k: after[k] for k in TEAM_DEFAULT}, "rotation_turnover": round(turnover, 3),
                               "reasons": reasons}
 
+    from .player_friends import ensure as ensure_friends, trade_friend_effects
+    ensure_friends(canonical, save)
+    friend_effects = trade_friend_effects(save, moves, origin, rosters_before)
     player_rows = []
     seen: set[str] = set()
     for team_id in team_ids:
@@ -195,6 +203,11 @@ def compute_trade_morale(canonical: dict[str, Any], save: dict[str, Any], moves:
                 after["team_confidence"] += STAR_TEAMMATE_CONFIDENCE * shift
                 after["overall"] += STAR_TEAMMATE_OVERALL * shift
                 reasons.append("a star arrives" if shift > 0 else "a star leaves")
+            friend = friend_effects.get(player_id)
+            if friend:
+                after["team_confidence"] += friend["confidence"]
+                after["overall"] += friend["overall"]
+                reasons.extend(friend["reasons"])
             if not reasons:
                 continue
             after = {key: _clamp(value) if key in PLAYER_DEFAULT else value for key, value in after.items()}

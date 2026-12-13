@@ -355,3 +355,59 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .de
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-line[data-depth-show="injury"] { align-items: flex-end; flex-wrap: nowrap; gap: var(--gm-space-3); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row .depth-line[data-depth-show="injury"] { align-items: baseline; justify-content: flex-start; flex-wrap: wrap; gap: 2px var(--gm-space-3); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-show="injury"] { justify-content: space-between; gap: var(--gm-space-1); }
+
+/* Unsaved minutes. The coloured stretch runs from the old value to the new one.
+   Stack the two numbers in the existing 22px column, including Today’s 26px rows. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.front-rot, .depth) .depth-minutes[data-change] {
+  --minute-tone: var(--gm-good);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.front-rot, .depth) .depth-minutes[data-change^="−"] {
+  --minute-tone: var(--gm-warn);
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.front-rot, .depth) .depth-minutes[data-change] .season-minute-slider > i::after {
+  content: ""; position: absolute; inset: 0 auto 0 var(--minute-left); width: var(--minute-width);
+  min-width: 2px; background: var(--minute-tone); border-radius: 2px; pointer-events: none;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.front-rot, .depth) .depth-minutes[data-change] output {
+  transform: translateY(-6px); font-variant-numeric: tabular-nums;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.front-rot, .depth) .depth-minutes[data-change]::after {
+  content: attr(data-change); position: absolute; right: 0; top: calc(50% + 2px); color: var(--minute-tone);
+  font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font); font-variant-numeric: tabular-nums; pointer-events: none;
+}
+body.unified-terminal-ui > .depth-exchange {
+  --half: min(210px, 50vw - 8px);
+  position: fixed; z-index: 8500; left: clamp(8px, var(--anchor) - var(--half), 100vw - 8px - 2 * var(--half));
+  width: calc(2 * var(--half)); box-sizing: border-box; pointer-events: none;
+  display: grid; grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr); align-items: center;
+  gap: var(--gm-space-2); padding: var(--gm-space-2) var(--gm-space-3); border-radius: var(--gm-radius-card); border: 1px solid var(--gm-line);
+  color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.15 var(--gm-font); font-variant-numeric: tabular-nums;
+  background: var(--gm-glass-popup); box-shadow: 0 8px 26px #0006;
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); contain: layout style paint;
+  animation: minute-in var(--gm-motion-quick) var(--gm-ease) both;
+}
+body.unified-terminal-ui > .depth-exchange > svg { color: var(--gm-ink-3); }
+body.unified-terminal-ui > .depth-exchange > div > div { display: flex; align-items: center; min-height: 36px; gap: var(--gm-space-2); }
+body.unified-terminal-ui > .depth-exchange > div > div + div { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--gm-line); }
+body.unified-terminal-ui > .depth-exchange .player-headshot-frame { display: flex; align-items: flex-end; justify-content: center; flex: none; width: 36px; height: 36px; background: var(--gm-glass-tile); overflow: hidden; border-radius: 50%; }
+body.unified-terminal-ui > .depth-exchange img.depth-sub-face { width: 48px; max-width: none; height: 36px; object-fit: cover; object-position: center top; }
+body.unified-terminal-ui > .depth-exchange span { min-width: 0; }
+body.unified-terminal-ui > .depth-exchange strong { display: block; font-size: var(--gm-size-row); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.unified-terminal-ui > .depth-exchange small { display: block; margin-top: 3px; font-size: var(--gm-size-small); color: var(--gm-ink-2); }
+body.unified-terminal-ui > .depth-exchange b { margin-left: auto; font-size: var(--gm-size-section); letter-spacing: -.04em; color: var(--gm-good); }
+body.unified-terminal-ui > .depth-exchange > div:first-child b { color: var(--gm-warn); }
+body.unified-terminal-ui > .depth-exchange [data-text]::after { content: attr(data-text); }
+@keyframes minute-in { from { opacity: 0; } to { opacity: 1; } }
+/* ROLE-FEEL: the minutes he expects, a notch on his track. It turns gold when tonight's value would make him say
+   something, red when he already has, green when an old complaint would ease. Under the slider's handle. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.front-rot, .depth) .depth-minutes .depth-expect {
+  position: absolute; top: 1px; height: 12px; width: 2px; margin-left: -1px; border-radius: 1px; pointer-events: none;
+  background: var(--gm-ink-2); box-shadow: 0 0 0 1px #0b141bcc;
+}
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.front-rot, .depth) .depth-minutes[data-role="warn"] .depth-expect { background: var(--gm-warn); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.front-rot, .depth) .depth-minutes[data-role="upset"] .depth-expect { background: var(--gm-bad); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full :is(.front-rot, .depth) .depth-minutes[data-role="calm"] .depth-expect { background: var(--gm-good); }
+body.unified-terminal-ui > .depth-exchange em { display: block; margin-top: 2px; font: var(--gm-weight-semibold) var(--gm-size-small)/1.1 var(--gm-font); font-style: normal; color: var(--gm-warn); }
+body.unified-terminal-ui > .depth-exchange em[data-text=""] { display: none; }
+body.unified-terminal-ui > .depth-exchange em[data-tone="calm"] { color: var(--gm-good); }
+@media (prefers-reduced-motion: reduce) { body.unified-terminal-ui > .depth-exchange { animation: none; } }

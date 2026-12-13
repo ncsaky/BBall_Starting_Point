@@ -441,6 +441,15 @@ html[data-layout="pages"][data-glass="clear"] body.unified-terminal-ui #app .has
 body.unified-terminal-ui .approved-profile-name p.player-mood.is-restless { color: var(--gm-warn) !important; }
 body.unified-terminal-ui .approved-profile-name p.player-mood.is-unhappy,
 body.unified-terminal-ui .approved-profile-name p.player-mood.is-wants_out { color: var(--gm-bad) !important; }
+/* PLAYER-FRIENDS: his friends under the draft line as small buttons (each opens his card; the history is in its
+   tooltip), and where a player who asked out wants to go. */
+.approved-profile-name p.player-friends { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; max-width: 184px; white-space: normal !important; }
+.approved-profile-name p.player-wish { max-width: 180px; line-height: 1.25; white-space: normal !important; }
+.approved-profile-name .player-friends > span { color: var(--gm-ink-2); margin-right: 1px; }
+html body .approved-profile-name .player-friends .player-friend { display: inline-flex; align-items: center; gap: 4px; min-height: 0 !important; height: auto !important; padding: 1px 7px !important; font-size: var(--gm-size-small) !important; line-height: 1.35 !important; color: var(--gm-ink) !important; }
+html body .approved-profile-name .player-friends .player-friend.is-close { font-weight: var(--gm-weight-bold) !important; }
+html body .approved-profile-name .player-friends .player-friend small { color: var(--gm-ink-2); font-weight: var(--gm-weight-regular); }
+body.unified-terminal-ui .approved-profile-name p.player-wish { color: var(--gm-warn) !important; }
 /* The mark after a name on the roster: a small speech dot, amber when restless, red when unhappy or asking out. */
 .player-mood-mark { display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: 50%; vertical-align: middle; cursor: help; background: var(--gm-warn); }
 .player-mood-mark.is-unhappy { background: var(--gm-bad); }

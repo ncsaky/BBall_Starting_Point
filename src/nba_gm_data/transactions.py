@@ -6919,6 +6919,9 @@ def package_value_components(
                     # PLAYERS-AS-PEOPLE: ... and less for a player who has asked out in public (more if he sits out).
                     from .player_people import asked_out_discount
                     adjusted *= 1.0 - asked_out_discount(canonical, asset["id"])
+                    # PLAYER-FRIENDS: ... and less again when he named other teams (he may not stay).
+                    from .player_friends import off_list_discount
+                    adjusted *= 1.0 - off_list_discount(canonical, asset["id"], perspective_team_id)
                 adjusted += recently_acquired_player_premium(canonical, player, perspective_team_id, player_value)
             player_adjusted_values.append(adjusted)
             total += adjusted

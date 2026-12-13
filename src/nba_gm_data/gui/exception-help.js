@@ -15,7 +15,7 @@
     rookie_scale: ["Rookie scale", "A draft pick's salary is set by his pick number, so there is nothing to negotiate. Option years and an extension in his last year come later."],
     rookie_option: ["Rookie-scale option", "A draft pick's contract has option years you decide on: keep him for one more season at the set salary, or let his deal end."],
     team_option: ["Team option", "The last season of his deal is yours to keep or decline by the deadline. Decline and he becomes a free agent now."],
-    salary_match: ["Salary matching", "Over the tax line after a trade, a team can take back at most 125% of the salary it sends out plus $5M (incoming salary under $7.5M is always fine). Under the tax line there is no matching."],
+    salary_match: ["Salary matching", "Over the tax line after a trade, a team can take back at most 125% of the guaranteed salary it sends out plus $5M (incoming salary under $7.5M is always fine). Under the tax line there is no matching."],
   };
   const get = (id) => { const row = HELP[String(id || "")]; return row ? {id: String(id), name: row[0], what: row[1]} : null; };
   const title = (id) => { const row = get(id); return row ? `${row.name}: ${row.what}` : ""; };
@@ -25,6 +25,8 @@
     if (!flow || flow.after == null || flow.tax == null) return base;
     const money = (v) => `$${Number(v).toFixed(1)}M`;
     if (flow.after <= flow.tax) return `Under the tax line after the deal (${money(flow.after)} of ${money(flow.tax)}), so no salary matching is needed.`;
+    if (flow.credit != null && flow.credit < flow.out) return `Only ${money(flow.credit)} of the ${money(flow.out)} going out is guaranteed. This team can take back ${money(flow.limit)} above the tax line.`;
+    if (flow.limit === 7.5) return "This team can take back up to $7.5M above the tax line under the matching rule.";
     if (flow.out != null && flow.limit != null) return `Over the tax line after the deal, so this team can take back at most ${money(flow.limit)}: 125% of the ${money(flow.out)} it sends, plus $5M.${flow.incoming != null ? ` It takes back ${money(flow.incoming)}.` : ""}`;
     return base;
   }
