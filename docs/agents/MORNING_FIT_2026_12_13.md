@@ -6,7 +6,8 @@ The same reasons show when a trade or a signing changes your roster, including w
 Playoff coaching adjustments were built and measured, but they stay off: in today's engine they change nothing you
 could feel.
 
-Screenshots are in `output/fit-1213/shots/` (the main checkout's output folder). Code: branch `claude/fit-1213`.
+Screenshots are in `output/fit-1213/shots/` (the main checkout's output folder). Merged into main (d14b6086); restart
+the work server (8781) to load it, and start a new save or keep playing a Stage 2 one.
 
 ## Where to click
 
