@@ -741,7 +741,7 @@ function freeAgencySigningLayout(room, playerId) {
             <div title="His market ask per season: what rival teams bid against. It moves each day."><dt>Market ask ${info}</dt><dd><strong>${money(player.ask_millions)}</strong>${freeAgencyAskChange(player.ask_change_millions)}</dd></div>
             <div class="signing-floor" data-fa-slot="floor">${freeAgencyFloorMarkup(player, preview)}</div>
             <div title="${safe >= 5 ? "The league maximum" : "He plans to retire after that"}"><dt>Longest deal ${info}</dt><dd><strong>${safe >= 5 ? "5 years" : safe < 1 ? "None" : `${safe} year${safe === 1 ? "" : "s"}`}</strong></dd></div>
-          </dl></section>
+          </dl>${typeof freeAgencyFitSlot === "function" && !exclusive ? freeAgencyFitSlot(player) : ""}</section>
           <section class="approved-card-panel fa-builder-offer"><header>Your Offer</header>
             <div class="fa-offer-field fa-offer-salary" title="${escapeAttr(limit)}">
               <label for="faOfferAav"><small>Salary per season ${info}</small></label>
@@ -1123,3 +1123,42 @@ function freeAgencyAskChange(value) {
   return `<span class="ask-change ask-change-${direction}" title="${change > 0 ? "Up" : "Down"} ${money(Math.abs(change))} since yesterday"><span class="ask-change-arrows" aria-hidden="true"><i>${arrow}</i><i>${arrow}</i><i>${arrow}</i></span><b>${money(Math.abs(change))}</b></span>`;
 }
 
+
+
+// ---- Fit with your team (user, 2026-12-13): how this free agent would work beside his new teammates, from the game's
+// move_fit read (screens, rolls, spacing, rim protection, shot sharing). A few chips under "What He Wants"; one muted
+// line when nothing stands out. Filled in place when the answer arrives, so the offer controls are never redrawn.
+function freeAgencyFitKey(playerId) { return JSON.stringify([state.currentSave, state.home?.save?.current_date, String(playerId)]); }
+function freeAgencyFitHtml(playerId) {
+  const fit = state.faFit?.[freeAgencyFitKey(playerId)];
+  if (!fit || fit.status === "error") return "";
+  if (fit.status === "loading") return `<p class="fa-fit-quiet" role="status">Working out the fit…</p>`;
+  const mates = (fit.data?.incoming?.[0]?.teammates || []).filter((mate) => (mate.offense || []).length || (mate.defense || []).length);
+  if (!mates.length) return `<p class="fa-fit-quiet">Nothing stands out about how he fits.</p>`;
+  const shown = mates.slice(0, 4);
+  return `<h5 class="fa-fit-head">Fit with your team</h5><ul class="fa-fit-list">${shown.map((mate) => `<li><span class="fa-fit-mate">${escapeHtml(mate.name)}</span>${PairFit.mateLine(mate)}</li>`).join("")}</ul>${mates.length > shown.length ? `<p class="fa-fit-quiet">${mates.length - shown.length} more teammate${mates.length - shown.length === 1 ? "" : "s"} with something to say</p>` : ""}`;
+}
+function freeAgencyFitSlot(player) {
+  if (!player?.id) return "";
+  loadFreeAgencyFit(player.id).catch(() => {});
+  return `<div class="fa-fit" data-fa-fit="${escapeAttr(player.id)}">${freeAgencyFitHtml(player.id)}</div>`;
+}
+async function loadFreeAgencyFit(playerId) {
+  if (state.simulationRunning) return;
+  const key = freeAgencyFitKey(playerId);
+  state.faFit = state.faFit || {};
+  if (state.faFit[key] && state.faFit[key].status !== "error") return;
+  const fit = {status: "loading", data: null};
+  state.faFit[key] = fit;
+  const paint = () => document.querySelectorAll("[data-fa-fit]").forEach((node) => { if (String(node.dataset.faFit) === String(playerId)) node.innerHTML = freeAgencyFitHtml(playerId); });
+  paint();
+  try {
+    const data = await PairFit.moveFit({adding: [String(playerId)]});
+    if (data === null) { delete state.faFit[key]; paint(); return; }
+    fit.data = data;
+    fit.status = "ready";
+  } catch (error) {
+    fit.status = "error";
+  }
+  if (state.faFit[key] === fit) paint();
+}

@@ -787,6 +787,7 @@ function renderTradeBuilder(root) {
       ${tradePickTermsPopover()}
     </div>`;
   wireTradePickTermsPopover(body);
+  tradeFitAfterRender(body, view);
   body.querySelectorAll("[data-trade-view]").forEach(button => button.addEventListener("click", () => { state.tradeView = button.dataset.tradeView; if (state.tradeView === "effect") state.tradePayrollPlayed = false; renderTradeRoom(); }));
   body.querySelector("[data-trade-payroll-replay]")?.addEventListener("click", () => {
     const section = body.querySelector(".tr-payroll");
@@ -919,7 +920,9 @@ function tradeEffectData(team) {
 // "What it does" › The team: the four headline ratings large, then every other rating and who plays.
 function tradeEffectTeam(team) {
   const data = tradeEffectData(team);
-  if (data.wait) return `<div class="tr-effect-team">${data.wait}</div>`;
+  // Fit with the user's own team (teammate chips), a quiet block under the headline ratings.
+  const fit = team === userTeam() ? `<div class="tr-fit-slot" data-trade-fit-slot="section">${tradeFitSectionHtml()}</div>` : "";
+  if (data.wait) return `<div class="tr-effect-team">${data.wait}${fit}</div>`;
   const ordinal = (n) => { const ends = ["th", "st", "nd", "rd"], v = n % 100; return n + (ends[(v - 20) % 10] || ends[v] || ends[0]); };
   const tone = (value) => value > 0 ? " is-up" : value < 0 ? " is-down" : "";
   const signed = (value, digits = 1) => value ? `${value > 0 ? "+" : "−"}${Math.abs(value).toFixed(digits)}` : "–";
@@ -940,6 +943,7 @@ function tradeEffectTeam(team) {
       <td class="tr-effect-change${tone(item.change)}">${signed(item.change, 0)}</td></tr>`).join("");
   return `<div class="tr-effect-team">
       <div class="tr-effect-heroes">${heroes}</div>
+      ${fit}
       <section><h4>Every rating</h4>
         <table class="tr-effect-table" data-no-sort aria-label="${escapeAttr(team)} team ratings before and after the trade"><thead><tr><th scope="col">Rating</th><th scope="col" aria-hidden="true"></th><th scope="col">Now</th><th scope="col">After</th><th scope="col">Change</th><th scope="col">League rank</th></tr></thead><tbody>${rest}</tbody></table></section>
       <section><h4 title="The coach's projected minutes a game, now and with the new roster">Who plays</h4>
@@ -1917,3 +1921,193 @@ async function respondOffer(offer, decision) {
   await refreshHome();
 }
 
+
+
+// ---- Fit: the basketball case of a trade for the user's own team (user, 2026-12-13). The game's move_fit action reads
+// how the players joining and the players leaving change each teammate's fit (screens, rolls, spacing, who draws the
+// best defender, rim protection, shot sharing). It is shown as chips in "What it does" › The team, as a one-line hint
+// beside the deal's answer, and, for a counter-offer, as only what the counter changes against your own offer.
+const TRADE_FIT_SUFFIX = /^(jr\.?|sr\.?|ii|iii|iv|v)$/i;
+function tradeFitShort(name) {
+  const parts = String(name || "").split(/\s+/).filter(Boolean);
+  while (parts.length > 1 && TRADE_FIT_SUFFIX.test(parts[parts.length - 1])) parts.pop();
+  return parts[parts.length - 1] || "";
+}
+
+// What the user's team sends (its own players) and gets (players that end up with it), as player ids.
+function tradeFitRequest(participants = tradeWorkspaceParticipants()) {
+  const mine = participants.find(row => row.team === userTeam());
+  if (!mine) return {without: [], adding: []};
+  const ids = assets => (assets || []).filter(asset => asset.kind === "player").map(asset => String(asset.id)).sort();
+  return {without: ids(mine.selected), adding: ids(tradeReceivedAssets(mine.team, participants))};
+}
+const tradeFitKey = (request) => JSON.stringify([state.currentSave, state.home?.save?.current_date, request]);
+function tradeFitCurrent() {
+  const request = tradeFitRequest();
+  if (!request.without.length && !request.adding.length) return {request, fit: null};
+  const fit = state.tradeFit;
+  return {request, fit: fit && fit.key === tradeFitKey(request) ? fit : null};
+}
+
+async function loadTradeFit(force = false) {
+  if (state.simulationRunning || state.tradeTalkCounter) return;
+  const {request, fit: known} = tradeFitCurrent();
+  if (!request.without.length && !request.adding.length) return;
+  if (known && !force && known.status !== "error") return;
+  const fit = {key: tradeFitKey(request), status: "loading", data: null};
+  state.tradeFit = fit;
+  tradeFitRefresh();
+  const save = state.currentSave;
+  try {
+    const data = await PairFit.moveFit(request);
+    if (data === null) { if (state.tradeFit === fit) state.tradeFit = null; return; }
+    fit.data = data;
+    fit.status = "ready";
+  } catch (error) {
+    fit.status = "error";
+  }
+  if (state.tradeFit === fit && save === state.currentSave) tradeFitRefresh();
+}
+
+// The counter-offer's own fit read, for the differences against your offer.
+function tradeCounterRequest() {
+  const proposal = state.tradeCandidate?.counter_offer?.proposal;
+  if (!proposal || proposal.transfers) return null;
+  const userIsFrom = teamLabel(proposal.from_team_id) === userTeam();
+  const players = assets => (assets || []).filter(asset => asset.kind === "player").map(asset => String(asset.id || asset.value)).sort();
+  return {without: players(userIsFrom ? proposal.from_assets : proposal.to_assets), adding: players(userIsFrom ? proposal.to_assets : proposal.from_assets)};
+}
+async function loadCounterFit() {
+  if (state.simulationRunning || state.tradeTalkCounter) return;
+  const request = tradeCounterRequest();
+  if (!request || (!request.without.length && !request.adding.length)) return;
+  const key = tradeFitKey(request);
+  if (state.tradeCounterFit?.key === key && state.tradeCounterFit.status !== "error") return;
+  const fit = {key, status: "loading", data: null};
+  state.tradeCounterFit = fit;
+  const save = state.currentSave;
+  try {
+    const data = await PairFit.moveFit(request);
+    if (data === null) { if (state.tradeCounterFit === fit) state.tradeCounterFit = null; return; }
+    fit.data = data;
+    fit.status = "ready";
+  } catch (error) {
+    fit.status = "error";
+  }
+  if (state.tradeCounterFit === fit && save === state.currentSave) tradeFitRefresh();
+}
+
+// Pluses, clashes and trade-offs in a read: a joining player's pluses are pluses; a leaving player's pluses are lost.
+function tradeFitCounts(data) {
+  const count = {plus: 0, minus: 0, mixed: 0};
+  const add = (list, flip) => { for (const mate of list || []) for (const reason of [...(mate.offense || []), ...(mate.defense || [])]) {
+    const tone = reason.tone === "plus" ? (flip ? "minus" : "plus") : reason.tone === "minus" ? (flip ? "plus" : "minus") : "mixed";
+    count[tone] += 1;
+  } };
+  for (const player of data?.incoming || []) add(player.teammates, false);
+  for (const player of data?.leaving || []) add(player.teammates, true);
+  return count;
+}
+function tradeFitHintHtml() {
+  const {fit} = tradeFitCurrent();
+  if (!fit || fit.status !== "ready") return "";
+  const {plus, minus, mixed} = tradeFitCounts(fit.data);
+  const parts = [];
+  if (plus) parts.push(`${plus} ${plus === 1 ? "plus" : "pluses"}`);
+  if (minus) parts.push(`${minus} ${minus === 1 ? "clash" : "clashes"}`);
+  if (mixed) parts.push(`${mixed} ${mixed === 1 ? "trade-off" : "trade-offs"}`);
+  if (!parts.length) return "";
+  return `<button type="button" class="tr-fit-link" data-trade-fit-open title="How the players joining and leaving fit with your team">Fit: ${parts.join(", ")} <i aria-hidden="true">›</i></button>`;
+}
+
+function tradeFitPlayerBlock(player, verb) {
+  const mates = (player.teammates || []).filter(mate => (mate.offense || []).length || (mate.defense || []).length);
+  const rows = mates.map(mate => `<li><span class="tr-fit-mate">${escapeHtml(mate.name)}</span>${PairFit.mateLine(mate)}</li>`).join("");
+  return `<div class="tr-fit-player"><p class="tr-fit-who"><b>${escapeHtml(player.name)}</b> ${verb}</p>${rows ? `<ul>${rows}</ul>` : `<p class="tr-fit-quiet">Nothing stands out.</p>`}</div>`;
+}
+function tradeFitSectionHtml() {
+  const {request, fit} = tradeFitCurrent();
+  if (!request.without.length && !request.adding.length) return "";
+  if (!fit || fit.status === "loading") return `<section class="tr-fit"><h4>Fit with your team</h4><p class="tr-effect-wait" role="status">Working out the fit…</p></section>`;
+  if (fit.status === "error") return `<section class="tr-fit"><h4>Fit with your team</h4><p class="tr-effect-wait">The fit could not be worked out. <button type="button" class="tr-text-button" data-trade-fit-retry>Try again</button></p></section>`;
+  const joining = fit.data?.incoming || [], leaving = fit.data?.leaving || [];
+  const column = (title, list, verb) => list.length ? `<div class="tr-fit-col"><h5>${title}</h5>${list.map(player => tradeFitPlayerBlock(player, verb)).join("")}</div>` : "";
+  return `<section class="tr-fit" aria-label="Fit with your team"><h4>Fit with your team</h4><div class="tr-fit-cols">${column("Joining", joining, "joins")}${column("What leaves", leaving, "leaves")}</div></section>`;
+}
+
+// What the counter changes in the fit versus your own offer: a few short lines at most.
+function tradeFitSignatures(data) {
+  const out = new Map();
+  const add = (kind, players) => { for (const player of players || []) for (const mate of player.teammates || []) for (const side of ["offense", "defense"]) for (const reason of mate[side] || [])
+    out.set([kind, player.player_id, mate.player_id, side, reason.key].join("|"), {kind, playerId: player.player_id, player: player.name, mate: mate.name, text: reason.text}); };
+  add("in", data?.incoming); add("out", data?.leaving);
+  return out;
+}
+function tradeFitDifferences(own, counter) {
+  // Only a player who joins or leaves in one package and not the other is reported; a teammate's lost reasons follow from that.
+  const players = (data, kind) => new Set(((kind === "in" ? data?.incoming : data?.leaving) || []).map(row => row.player_id));
+  const changed = (kind) => { const before = players(own, kind), after = players(counter, kind); return new Set([...before, ...after].filter(id => before.has(id) !== after.has(id))); };
+  const moved = {in: changed("in"), out: changed("out")};
+  const before = tradeFitSignatures(own), after = tradeFitSignatures(counter);
+  const groups = new Map();
+  const note = (change, item) => {
+    if (!moved[item.kind].has(item.playerId)) return;
+    const key = `${change}|${item.kind}|${item.playerId}`;
+    if (!groups.has(key)) groups.set(key, {change, kind: item.kind, player: item.player, items: []});
+    groups.get(key).items.push(item);
+  };
+  for (const [key, item] of after) if (!before.has(key)) note("add", item);
+  for (const [key, item] of before) if (!after.has(key)) note("drop", item);
+  const rank = (group) => (group.kind === "out" ? 0 : 2) + (group.change === "add" ? 0 : 1);
+  const names = (list) => list.length > 1 ? `${list.slice(0, -1).join(", ")} and ${list.at(-1)}` : list[0];
+  return [...groups.values()].sort((a, b) => rank(a) - rank(b)).map(group => {
+    const who = tradeFitShort(group.player);
+    const byText = new Map();
+    for (const item of group.items) { if (!byText.has(item.text)) byText.set(item.text, []); byText.get(item.text).push(tradeFitShort(item.mate)); }
+    const items = [...byText].slice(0, 2).map(([text, mates]) => {
+      const plural = mates.length > 1;
+      return group.kind === "out" ? `${names(mates)} ${group.change === "add" ? (plural ? "lose" : "loses") : (plural ? "keep" : "keeps")} “${text}”`
+        : group.change === "add" ? `${names(mates)}: “${text}”` : `${names(mates)} no longer ${plural ? "have" : "has"} “${text}”`;
+    }).join("; ");
+    const lead = group.kind === "out" ? (group.change === "add" ? `Their counter also takes ${who}` : `Their counter leaves ${who} with you`)
+      : group.change === "add" ? `Their counter also sends ${who}` : `Their counter drops ${who}`;
+    return `${lead}: ${items}.`;
+  });
+}
+function tradeCounterFitHtml() {
+  const own = tradeFitCurrent().fit, counter = state.tradeCounterFit;
+  const request = tradeCounterRequest();
+  if (!own || own.status !== "ready" || !request || !counter || counter.key !== tradeFitKey(request) || counter.status !== "ready") return "";
+  const lines = tradeFitDifferences(own.data, counter.data);
+  if (!lines.length) return "";
+  return lines.slice(0, 2).map(line => `<p class="tr-fit-counter-line">${escapeHtml(line)}</p>`).join("") + (lines.length > 2 ? `<p class="tr-fit-quiet">${lines.length - 2} more in the fit</p>` : "");
+}
+
+// Fill every Fit slot on the page from what is known (a fetch that finishes while the page is open redraws only these).
+function tradeFitRefresh() {
+  if (state.modal?.kind !== "tradeRoom") return;
+  document.querySelectorAll("[data-trade-fit-slot]").forEach(node => {
+    const kind = node.dataset.tradeFitSlot;
+    node.innerHTML = kind === "hint" ? tradeFitHintHtml() : kind === "counter" ? tradeCounterFitHtml() : tradeFitSectionHtml();
+  });
+}
+// After the trade page is drawn: put the hint and the counter lines in their places and fetch what they need.
+function tradeFitAfterRender(body, view) {
+  if (state.tradeTalkCounter || state.tradeTab !== "builder") return;
+  if (view === "deal") {
+    body.querySelector(".tr-verdict #tradeRead")?.insertAdjacentHTML("afterend", `<div class="tr-fit-hint" data-trade-fit-slot="hint">${tradeFitHintHtml()}</div>`);
+    body.querySelector("#editCounterTrade")?.closest(".trade-counter-offer")?.querySelector("p")?.insertAdjacentHTML("afterend", `<div class="tr-fit-counter" data-trade-fit-slot="counter">${tradeCounterFitHtml()}</div>`);
+  }
+  if (view === "deal" || view === "effect") {
+    loadTradeFit().catch(() => {});
+    if (view === "deal" && tradeCounterRequest()) loadCounterFit().catch(() => {});
+  }
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("click", (event) => {
+    if (event.target.closest?.("[data-trade-fit-retry]")) { loadTradeFit(true).catch(() => {}); return; }
+    if (!event.target.closest?.("[data-trade-fit-open]") || state.modal?.kind !== "tradeRoom") return;
+    state.tradeView = "effect"; state.tradeEffectTab = "team"; state.tradeIdentityTeam = "from";
+    renderTradeRoom();
+  });
+}

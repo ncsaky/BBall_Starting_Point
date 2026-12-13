@@ -587,17 +587,98 @@
     return `<span class="depth-line depth-injury" data-depth-label="Injury" title="${escapeAttr(`Out · ${note}`)}">${esc(note)}</span>`;
   }
 
+  // FIT (user, 2026-12-13): pick a player with his Fit button and every teammate shows how they fit with him: reason chips,
+  // what happened in played games, and Auto / Together / Stagger for the coach's rotation. The pieces live in pair-fit.js;
+  // state.pairFit holds {id, name, data, save, date}. Other teams' charts have no Fit buttons.
+  const fitOn = () => !foreign && globalThis.PairFit && state.pairFit && state.pairFit.save === state.currentSave ? state.pairFit : null;
+  const fitEditable = () => Boolean(fitOn()?.data?.editable) && !state.simulationRunning;
+  function fitButton(row) {
+    if (foreign || !globalThis.PairFit || !row.id) return "";
+    const on = String(fitOn()?.id) === String(row.id);
+    const who = row.name || "this player";
+    const title = state.simulationRunning ? "Wait for the simulation to finish" : on ? `Stop showing fit with ${who}` : `Show how teammates fit with ${who}`;
+    return `<button type="button" class="pf-toggle" data-pf-select="${escapeAttr(row.id)}" data-pf-name="${escapeAttr(who)}" aria-pressed="${on}" aria-label="${escapeAttr(`Fit with ${who}`)}" title="${escapeAttr(title)}"${state.simulationRunning ? " disabled" : ""}>Fit</button>`;
+  }
+  function fitSlotHtml(id) {
+    const fit = fitOn(), mate = fit?.data?.teammates?.find((m) => String(m.player_id) === String(id));
+    return mate && String(fit.id) !== String(id) ? globalThis.PairFit.lineMarkup(mate, fit.id, fitEditable()) : "";
+  }
+  const fitSlot = (row) => foreign || !globalThis.PairFit || !row.id ? "" : `<span class="pf-slot" data-pf-slot="${escapeAttr(row.id)}">${fitSlotHtml(row.id)}</span>`;
+  const fitClass = (row) => String(fitOn()?.id) === String(row.id) ? " is-fit-self" : "";
+  const fitBar = () => globalThis.PairFit && !foreign ? `<div class="pf-bar" data-pf-bar${fitOn() ? "" : " hidden"}>${fitOn() ? globalThis.PairFit.barMarkup(fitOn().name, !fitOn().data) : ""}</div>` : "";
+  // Update the chart in place (no redraw, so sliders and scroll stay put).
+  function paintFit() {
+    const panel = document.querySelector(".season-depth-panel .depth");
+    if (!panel) return;
+    const fit = fitOn(), focus = document.activeElement?.closest?.("[data-pf-mode]");
+    const keep = focus ? [focus.dataset.pfOwner, focus.dataset.pfPartner, focus.dataset.pfMode] : null;
+    panel.toggleAttribute("data-fit", Boolean(fit));
+    const bar = panel.querySelector("[data-pf-bar]");
+    if (bar) { bar.hidden = !fit; bar.innerHTML = fit ? globalThis.PairFit.barMarkup(fit.name, !fit.data) : ""; }
+    panel.querySelectorAll("[data-depth-id]").forEach((node) => {
+      const id = node.dataset.depthId, self = Boolean(fit) && String(fit.id) === id;
+      node.classList.toggle("is-fit-self", self);
+      const button = node.querySelector("[data-pf-select]");
+      if (button) { button.setAttribute("aria-pressed", String(self)); button.disabled = Boolean(state.simulationRunning); }
+      const slot = node.querySelector("[data-pf-slot]");
+      if (slot) slot.innerHTML = fitSlotHtml(id);
+    });
+    if (keep) panel.querySelector(`[data-pf-owner="${CSS.escape(keep[0])}"][data-pf-partner="${CSS.escape(keep[1])}"][data-pf-mode="${keep[2]}"]`)?.focus({preventScroll: true});
+  }
+  function clearFit() {
+    if (!state.pairFit) return;
+    state.pairFit = null;
+    paintFit();
+  }
+  async function loadFit(id) {
+    const fit = fitOn();
+    if (!fit || state.simulationRunning) return;
+    const save = fit.save;
+    fit.date = today();
+    try {
+      const data = await globalThis.PairFit.load(id);
+      if (data && state.pairFit === fit && fit.save === save) { fit.data = data; paintFit(); }
+    } catch (error) {
+      if (state.pairFit === fit) { state.pairFit = null; paintFit(); }
+      showToast(error.message || "Could not load how players fit.", true);
+    }
+  }
+  function selectFit(id, who) {
+    if (foreign || state.simulationRunning) return;
+    if (String(fitOn()?.id) === String(id)) { clearFit(); return; }
+    state.pairFit = {id, name: who, data: null, save: state.currentSave, date: today()};
+    paintFit();
+    loadFit(id);
+  }
+  async function setPair(owner, partner, mode) {
+    const fit = fitOn();
+    if (!fit || !fit.data || state.simulationRunning || String(fit.id) !== String(owner)) return;
+    const mate = fit.data.teammates.find((m) => String(m.player_id) === String(partner));
+    if (!mate || mate.mode === mode) return;
+    const before = mate.mode;
+    mate.mode = mode;
+    paintFit();
+    try {
+      const data = await globalThis.PairFit.setMode(owner, partner, mode);
+      if (state.pairFit === fit && data?.teammates) { fit.data = data; paintFit(); }
+    } catch (error) {
+      mate.mode = before;
+      if (state.pairFit === fit) paintFit();
+      showToast(error.message || "Could not save that choice.", true);
+    }
+  }
+
   // A slider can't sit inside a button, so the button is the face and the name; the line for the view sits under it.
   function starterTile(row, index, seasons, editable) {
-    return `<li class="depth-starter-tile" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-starter" data-dashboard-player-card="${escapeAttr(row.id)}">
+    return `<li class="depth-starter-tile${fitClass(row)}" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-starter" data-dashboard-player-card="${escapeAttr(row.id)}">
       <span class="depth-slot">${SLOTS[index] || esc(row.position)}${facts(row, false) ? `<small> · ${esc(facts(row, false))}</small>` : ""}</span>
       <span class="depth-photo">${playerHeadshotMarkup(row, "depth-headshot")}</span>
-      ${name(row)}</button><span class="depth-lines">${lines(row, seasons, editable)}</span>${injuryLine(row)}</li>`;
+      ${name(row)}</button><span class="depth-lines">${lines(row, seasons, editable)}</span>${injuryLine(row)}${fitButton(row)}${fitSlot(row)}</li>`;
   }
   // A bench row: face, name and "SF · 27 · 6'8"" at the left, the view's line at the right, both centred on the row.
   // With two or more boxes ticked every box is a labelled row under the name, Ratings included.
-  const benchRow = (row, seasons, editable) => `<li class="depth-row" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.id)}">
-      ${playerHeadshotMarkup(row, "depth-headshot")}<span class="depth-who">${name(row)}${facts(row) ? `<small class="depth-sub">${esc(facts(row))}</small>` : ""}</span></button><span class="depth-lines">${lines(row, seasons, editable)}</span>${injuryLine(row)}</li>`;
+  const benchRow = (row, seasons, editable) => `<li class="depth-row${fitClass(row)}" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(row.id)}">
+      ${playerHeadshotMarkup(row, "depth-headshot")}<span class="depth-who">${name(row)}${facts(row) ? `<small class="depth-sub">${esc(facts(row))}</small>` : ""}</span></button><span class="depth-lines">${lines(row, seasons, editable)}</span>${fitButton(row)}${injuryLine(row)}${fitSlot(row)}</li>`;
 
   // The two-way players are rows like the bench's (user, 2026-12-08), in a closed drop-down under the bench (user,
   // 2026-12-09): face, name, his overall in the
@@ -689,6 +770,8 @@
       if (!current().includes("moves")) state.depthViews = [...current(), "moves"];
     }
     const shown = current();
+    if (state.pairFit && !rows.some((row) => String(row.id) === String(state.pairFit.id))) state.pairFit = null;   // traded or released
+    if (fitOn() && fitOn().data && fitOn().date !== today() && !state.simulationRunning && typeof setTimeout === "function") setTimeout(() => loadFit(fitOn()?.id), 0);
     if (shown.includes("outlook") && typeof setTimeout === "function") setTimeout(fillOutlook, 0);
     if (shown.includes("injury") && typeof setTimeout === "function") setTimeout(fillInjuryRisk, 0);
     if (!room() && typeof setTimeout === "function") setTimeout(loadRoom, 0);
@@ -699,7 +782,7 @@
       const list = bench.filter((row) => groupOf(row) === index);
       return `<section class="depth-group"><h3>${label}</h3><ol>${list.map((row) => benchRow(row, seasons, slidable)).join("") || `<li class="depth-none">—</li>`}</ol></section>`;
     }).join("") + twoWayGroup(twoWays) + (foreign ? "" : decisionGroup());
-    return `<div class="depth" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${stacked(shown) ? " data-depth-stacked" : ""}${pending() ? " data-editing" : ""}${held ? " data-scrolling" : ""}>
+    return `<div class="depth" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${stacked(shown) ? " data-depth-stacked" : ""}${fitOn() ? " data-fit" : ""}${pending() ? " data-editing" : ""}${held ? " data-scrolling" : ""}>
       <header class="depth-head"><h2><span>${foreign ? esc(foreign.title || "Roster") : "Your team"}</span></h2>
         <div class="depth-views" role="group" aria-label="Show with each player">${offered().map(([id, label]) => `<button type="button" data-depth-view-go="${id}" aria-pressed="${shown.includes(id)}">${label}</button>`).join("")}</div>
         ${foreign ? "" : `<button type="button" class="depth-ahead-open" data-depth-ahead title="Open a chart of your players over this season and the next three"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13 6 8l3 2 5-7"/></svg>Seasons ahead<i aria-hidden="true">↗</i></button>`}
@@ -708,6 +791,7 @@
         <span class="depth-pending"${pending() ? "" : " hidden"}><button type="button" data-depth-minutes="discard">Discard</button><button type="button" data-depth-minutes="save">Set minutes</button></span>
         ${ruleControls(editable)}
       </header>
+      ${fitBar()}
       <div class="depth-body">
       <ol class="depth-starters">${starters.map((row, index) => starterTile(row, index, seasons, slidable)).join("")}</ol>
       <div class="depth-groups">${columns}</div>
@@ -1049,6 +1133,11 @@
   if (typeof document !== "undefined") {
     document.addEventListener("scroll", () => { if (exchange) endExchange(true); }, true);
     document.addEventListener("click", (event) => {
+      const pick = event.target.closest?.("[data-pf-select]");
+      if (pick) { selectFit(pick.dataset.pfSelect, pick.dataset.pfName); return; }
+      if (event.target.closest?.("[data-pf-clear]")) { clearFit(); return; }
+      const modeButton = event.target.closest?.("[data-pf-mode]");
+      if (modeButton) { setPair(modeButton.dataset.pfOwner, modeButton.dataset.pfPartner, modeButton.dataset.pfMode); return; }
       const view = event.target.closest?.("[data-depth-view-go]");
       if (view) { choose(view.dataset.depthViewGo); return; }
       if (event.target.closest?.("[data-depth-scout]")) { openPlayerFinderModal({scouting: true}).catch(error => showToast(error.message, true)); return; }
@@ -1120,7 +1209,7 @@
       hold(Boolean(chart));
     }, true);
     // The contract card closes with Escape or when the chart scrolls away from it.
-    document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeDeal(); });
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape") { closeDeal(); if (state.pairFit && !state.modal) clearFit(); } });
     document.addEventListener("scroll", (event) => { if (!event.target.closest?.(".depth-deal-pop")) closeDeal(); }, true);
     window.addEventListener("keydown", (event) => {
       if (event.key !== "Escape" || !held || state.modal) return;
@@ -1242,5 +1331,5 @@
 
   // Another team's page (team-page.js) sets who is on show while it is open, and clears it when it closes.
   const setForeign = (info) => { foreign = info || null; };
-  globalThis.HomeDepth = Object.freeze({roleForecast, rolePhrase, markMinutes, exchangeSides, showExchange, endExchange, setForeign, markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, moraleMarkup: moraleLine});
+  globalThis.HomeDepth = Object.freeze({roleForecast, rolePhrase, markMinutes, exchangeSides, showExchange, endExchange, setForeign, markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, clearFit, selectFit, moraleMarkup: moraleLine});
 })();

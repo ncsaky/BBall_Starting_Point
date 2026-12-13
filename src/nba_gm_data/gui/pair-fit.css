@@ -1,0 +1,123 @@
+/* Fit (pair-fit.js, used by home-depth.js; user 2026-12-13): pick a player, read how each teammate fits with him, set
+   Auto / Together / Stagger. Reason chips are the game's projection from ratings; the quiet grey line is what happened
+   in played games; the heart is friendship off the court. Colours come from tokens.css. */
+
+/* The pieces (anywhere they are reused). */
+.pf-line { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; max-width: 100%; text-align: left; }
+.pf-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; min-width: 0; max-width: 100%; }
+.pf-chip { appearance: none; display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; height: 20px; padding: 0 8px 0 6px; border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-pill); background: var(--gm-glass-tile); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); cursor: pointer; }
+.pf-chip > i { flex: none; color: var(--gm-ink-2); font-style: normal; font-weight: var(--gm-weight-bold); }
+.pf-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-chip.is-plus { border-color: color-mix(in srgb, var(--gm-good) 70%, transparent); background: color-mix(in srgb, var(--gm-good) 20%, transparent); }
+.pf-chip.is-minus { border-color: color-mix(in srgb, var(--gm-bad) 75%, transparent); background: color-mix(in srgb, var(--gm-bad) 20%, transparent); }
+.pf-chip.is-mixed { border-color: color-mix(in srgb, var(--gm-warn) 75%, transparent); background: color-mix(in srgb, var(--gm-warn) 18%, transparent); }
+.pf-chip:hover, .pf-chip[aria-expanded="true"] { background-color: var(--gm-glass-button); }
+.pf-chip:focus-visible, .pf-mode:focus-visible, .pf-toggle:focus-visible, .pf-clear:focus-visible, .pf-friend:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 1px; }
+.pf-row { display: flex; align-items: center; gap: var(--gm-space-2); min-width: 0; max-width: 100%; }
+.pf-observed { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.2 var(--gm-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-why { margin: 0; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font); }
+.pf-why[hidden] { display: none; }
+.pf-friend { display: inline-flex; flex: none; width: 14px; height: 14px; color: var(--gm-good); cursor: help; }
+.pf-friend svg { width: 14px; height: 14px; fill: currentColor; stroke: currentColor; stroke-width: 1.2; }
+.pf-modes { display: inline-flex; flex: none; border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-pill); overflow: hidden; }
+.pf-mode { appearance: none; height: 20px; padding: 0 8px; border: 0; background: transparent; color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); cursor: pointer; }
+.pf-mode + .pf-mode { border-left: 1px solid var(--gm-line); }
+.pf-mode:hover:not(:disabled) { background: var(--gm-glass-tile-hover); color: var(--gm-ink); }
+.pf-mode.is-on { background: var(--gm-pick); color: #fff; font-weight: var(--gm-weight-bold); }
+.pf-mode:disabled { cursor: not-allowed; opacity: .55; }
+.pf-mode.is-on:disabled { opacity: .8; }
+.pf-loading { color: var(--gm-ink-2); font-size: var(--gm-size-small); }
+.pf-bar-text b { font-weight: var(--gm-weight-bold); }
+
+/* In the depth chart: beat its blanket button reset, place the buttons and the lines. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-toggle { display: inline-flex !important; align-items: center; justify-content: center; align-self: center; height: 20px !important; padding: 0 9px !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; color: var(--gm-ink) !important; font: var(--gm-weight-bold) var(--gm-size-small)/1 var(--gm-font) !important; text-align: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-toggle:hover:not(:disabled) { background: var(--gm-glass-button) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-toggle[aria-pressed="true"] { background: var(--gm-pick) !important; border-color: #fff !important; color: #fff !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-toggle:disabled { opacity: .5; cursor: not-allowed; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-chip { height: 20px !important; padding: 0 8px 0 6px !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-chip.is-plus { border-color: color-mix(in srgb, var(--gm-good) 70%, transparent) !important; background: color-mix(in srgb, var(--gm-good) 20%, transparent) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-chip.is-minus { border-color: color-mix(in srgb, var(--gm-bad) 75%, transparent) !important; background: color-mix(in srgb, var(--gm-bad) 20%, transparent) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-chip.is-mixed { border-color: color-mix(in srgb, var(--gm-warn) 75%, transparent) !important; background: color-mix(in srgb, var(--gm-warn) 18%, transparent) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-chip:hover, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-chip[aria-expanded="true"] { background-color: var(--gm-glass-button) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-mode { height: 20px !important; padding: 0 8px !important; border-radius: 0 !important; background: transparent !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-mode:hover:not(:disabled) { background: var(--gm-glass-tile-hover) !important; color: var(--gm-ink) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-mode.is-on { background: var(--gm-pick) !important; color: #fff !important; font-weight: var(--gm-weight-bold) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-clear { display: inline-flex !important; align-items: center; height: 22px !important; padding: 0 var(--gm-space-3) !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-clear:hover { background: var(--gm-glass-button) !important; }
+
+/* The bar under the heading while fit is on. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-bar { flex: 0 0 auto; display: flex; align-items: center; gap: var(--gm-space-3); min-height: 30px; padding: 0 var(--gm-space-2); border-radius: var(--gm-radius-tile); background: var(--gm-glass-tile); color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.2 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-bar[hidden] { display: none; }
+
+/* A row or tile: the Fit button sits in its own small column (stacked view: its top-right corner); the line goes under the row. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row:not(.is-two-way) { position: relative; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row:not(.is-two-way) > .pf-toggle { grid-column: 1; grid-row: 1; justify-self: end; align-self: end; height: 16px !important; margin-bottom: 3px; padding: 0 8px !important; z-index: 1; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-depth-stacked] .depth-row:not(.is-two-way) > .pf-toggle { align-self: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row:not(.is-two-way) > .depth-player { grid-column: 1; grid-row: 1; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth:not([data-depth-stacked]) .depth-row:not(.is-two-way) > .depth-lines { grid-column: 2; grid-row: 1; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row:not(.is-two-way) .depth-who > .depth-sub { padding-right: 38px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile > .pf-toggle { position: absolute; top: var(--gm-space-2); right: var(--gm-space-2); z-index: 1; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row > .pf-slot, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile > .pf-slot { grid-column: 1 / -1; min-width: 0; max-width: 100%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row > .pf-slot:not(:empty) { padding: 2px 0 3px calc(34px + var(--gm-space-2)); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile > .pf-slot:not(:empty) { width: 100%; padding-top: var(--gm-space-1); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile .pf-line { align-items: center; text-align: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile .pf-chips, html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile .pf-row { justify-content: center; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth.is-moving .pf-slot { display: none; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth :is(.depth-row, .depth-starter-tile).is-fit-self { background: color-mix(in srgb, var(--gm-pick) 30%, transparent) !important; box-shadow: inset 0 0 0 2px var(--gm-pick); }
+
+/* Ordinary pairs stay quiet: only the small control, laid over the row's lower right while the row is hovered or has
+   focus. On a touch screen (no hover) it is simply there. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-slot > .pf-line.is-quiet { position: absolute; right: var(--gm-space-1); bottom: 0; z-index: 2; width: auto; padding: 0; border-radius: var(--gm-radius-pill); background: var(--gm-glass-popup); opacity: 0; pointer-events: none; transition: opacity var(--gm-motion-quick) var(--gm-ease); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-slot > .pf-line.is-quiet .pf-mode { height: 16px !important; padding: 0 7px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-slot > .pf-line.is-quiet .pf-row { gap: 0; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth :is(.depth-row, .depth-starter-tile):is(:hover, :focus-within) .pf-line.is-quiet { opacity: 1; pointer-events: auto; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row > .pf-slot:has(> .is-quiet) { padding: 0; }
+@media (hover: none) {
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-slot > .pf-line.is-quiet { position: static; opacity: 1; pointer-events: auto; padding: 0; background: transparent; }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .pf-slot > .pf-line.is-quiet .pf-mode { height: 22px !important; padding: 0 10px !important; }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-row > .pf-slot:has(> .is-quiet) { padding: 2px 0 3px calc(34px + var(--gm-space-2)); }
+}
+
+/* Fit in the trade builder and free agency (user 2026-12-13): quiet blocks, the chips are the shared ones above. */
+.tr-fit-slot:empty, .tr-fit-hint:empty, .tr-fit-counter:empty, .fa-fit:empty { display: none; }
+.tr-fit-slot { grid-column: 1 / -1; min-width: 0; }
+.tr-fit-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--gm-space-2) var(--gm-space-6); }
+.tr-fit-col { min-width: 0; }
+.tr-fit h5, .fa-fit-head { margin: var(--gm-space-1) 0; color: var(--gm-ink-2); font: var(--gm-weight-bold) var(--gm-size-small)/1.2 var(--gm-font); letter-spacing: .04em; text-transform: uppercase; }
+.tr-fit-player { margin-bottom: var(--gm-space-2); }
+.tr-fit-who { margin: 0 0 2px; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-row)/1.3 var(--gm-font); }
+.tr-fit ul, .fa-fit-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+.tr-fit li, .fa-fit-list li { display: grid; grid-template-columns: minmax(84px, 128px) minmax(0, 1fr); align-items: start; gap: var(--gm-space-2); min-width: 0; }
+.tr-fit-mate, .fa-fit-mate { color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-row)/20px var(--gm-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-fit-quiet, .fa-fit-quiet { margin: 0; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font); }
+.fa-fit { margin-top: var(--gm-space-2); padding-top: var(--gm-space-2); border-top: 1px solid var(--gm-line); }
+.tr-fit-hint { margin-top: var(--gm-space-2); }
+.tr-fit-link { appearance: none; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-pill); background: var(--gm-glass-tile); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); cursor: pointer; }
+.tr-fit-link:hover { background: var(--gm-glass-button); }
+.tr-fit-link:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 1px; }
+.tr-fit-counter { margin: var(--gm-space-1) 0; display: grid; gap: 2px; }
+.tr-fit-counter-line { margin: 0; color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font); }
+.tr-fit-counter-line::before { content: "Fit · "; color: var(--gm-ink-2); font-weight: var(--gm-weight-bold); }
+@media (max-width: 900px) { .tr-fit li, .fa-fit-list li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+
+/* The trade room and the player card reset every button; put the chips back (same look as the depth chart's). */
+:is(.tr-fit, .fa-fit) { text-align: left; }
+body.unified-terminal-ui #modalRoot#modalRoot :is(.tr-fit, .fa-fit, .tr-fit-counter) button.pf-chip { height: 20px !important; padding: 0 8px 0 6px !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; box-shadow: none !important; }
+body.unified-terminal-ui #modalRoot#modalRoot :is(.tr-fit, .fa-fit, .tr-fit-counter) button.pf-chip.is-plus { border-color: color-mix(in srgb, var(--gm-good) 70%, transparent) !important; background: color-mix(in srgb, var(--gm-good) 20%, transparent) !important; }
+body.unified-terminal-ui #modalRoot#modalRoot :is(.tr-fit, .fa-fit, .tr-fit-counter) button.pf-chip.is-minus { border-color: color-mix(in srgb, var(--gm-bad) 75%, transparent) !important; background: color-mix(in srgb, var(--gm-bad) 20%, transparent) !important; }
+body.unified-terminal-ui #modalRoot#modalRoot :is(.tr-fit, .fa-fit, .tr-fit-counter) button.pf-chip.is-mixed { border-color: color-mix(in srgb, var(--gm-warn) 75%, transparent) !important; background: color-mix(in srgb, var(--gm-warn) 18%, transparent) !important; }
+body.unified-terminal-ui #modalRoot#modalRoot :is(.tr-fit, .fa-fit, .tr-fit-counter) button.pf-chip:hover, body.unified-terminal-ui #modalRoot#modalRoot :is(.tr-fit, .fa-fit, .tr-fit-counter) button.pf-chip[aria-expanded="true"] { background-color: var(--gm-glass-button) !important; }
+body.unified-terminal-ui #modalRoot#modalRoot :is(.tr-fit, .fa-fit, .tr-fit-counter) button.pf-chip > i { color: var(--gm-ink-2) !important; }
+body.unified-terminal-ui #modalRoot#modalRoot .tr-fit-link { height: 24px !important; padding: 0 10px !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-tile) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; }
+body.unified-terminal-ui #modalRoot#modalRoot .tr-fit-link:hover { background: var(--gm-glass-button) !important; }
+body.unified-terminal-ui #modalRoot#modalRoot .tr-fit-who, body.unified-terminal-ui #modalRoot#modalRoot .tr-fit-mate, body.unified-terminal-ui #modalRoot#modalRoot .tr-fit-quiet, body.unified-terminal-ui #modalRoot#modalRoot .tr-fit h5 { text-align: left !important; }
+body.unified-terminal-ui #modalRoot#modalRoot .tr-fit-who { display: block !important; }
+body.unified-terminal-ui #modalRoot#modalRoot .tr-fit-who b { color: var(--gm-ink); font-weight: var(--gm-weight-bold); }
+body.unified-terminal-ui #modalRoot#modalRoot .tr-fit-player { margin: var(--gm-space-2) 0 var(--gm-space-3); }
+body.unified-terminal-ui #modalRoot#modalRoot .tr-fit-who { margin-bottom: var(--gm-space-1) !important; font-weight: var(--gm-weight-bold) !important; }
+.fa-fit-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--gm-space-2); }
+.fa-fit-list li .pf-line { flex: 1 1 auto; width: auto; }
+.fa-fit-mate { flex: 0 0 auto; min-width: 100px; }
+
+/* A Together / Stagger choice resting while one of the pair is out. */
+.pf-hold { margin-left: 8px; font-size: 11px; color: rgba(255, 214, 140, .92); white-space: nowrap; }

@@ -177,12 +177,21 @@ def _team_state(context, team, pool, starters, coach, rest_context, is_home, lea
     state.scheme = scheme_for(coach, team.get("abbrev", ""))
     state.reserve = [idx >= n_plan for idx in range(len(items))]
     if L.get("coach"):
+        # FIT-1213: the GM's Together / Stagger choices (save["rotation_pairs"], by player id) as indices into tonight's
+        # pool; a pair with a player who is out tonight simply waits for his return.
+        index = {player.get("id"): i for i, player in enumerate(players)}
+        pairs = [(index[a], index[b], mode) for a, b, mode in
+                 ((context.get("rotation_pairs") or {}).get(team["id"]) or ()) if a in index and b in index]
         state.coach = build_coach(state, items, coach_rng or random.Random(f"{team['id']}:stage2-coach"),
-                                  replay=bool(items) and all(item.get("actual") for item in items[:n_plan]))
+                                  replay=bool(items) and all(item.get("actual") for item in items[:n_plan]),
+                                  pairs=pairs)
+        if team["id"] in set(canonical.get("_human_team_ids") or ()):
+            state.stint_log = [[] for _ in items]   # who was on the floor when (box score "stints")
     return state, players, items
 
 
-def build_coach(state: TeamState, items: list, rng: random.Random, replay: bool = False) -> Coach:
+def build_coach(state: TeamState, items: list, rng: random.Random, replay: bool = False,
+                pairs: list | None = None) -> Coach:
     """Tonight's in-game coach for one team: roles from the plan, the inputs he reads (conditioning, recovery), tonight's
     tired legs and rust, and any in-game injury from the health model (generated games)."""
     n = len(items)
@@ -194,7 +203,7 @@ def build_coach(state: TeamState, items: list, rng: random.Random, replay: bool 
             for item in items]
     injury = [item.get("health_injury_exit") for item in items]
     return Coach(state, roles=roles, plan_s=list(state.target_s), flats=[c.flat for c in state.cards], fatigue=fatigue,
-                 rust=rust, injury_exit=injury, rng=rng, replay=replay)
+                 rust=rust, injury_exit=injury, rng=rng, replay=replay, pairs=pairs)
 
 
 def projected_pace_mean(context, league) -> float:
@@ -291,6 +300,15 @@ def play_stage2_game(context: dict[str, Any], game: dict[str, Any], home_team: d
     away, ap, ai = _team_state(context, away_team, away_players, starters, coach_by_team.get(away_team["id"]), away_ctx, False,
                                league, home_ctx, loop, reserves["away"],
                                random.Random(f"{seed}:{game_id}:{mode}:stage2-coach:{away_team['id']}"), -edge)
+    # FIT-1213: a playoff coach's series adjustment (series_adjust.py): more traps on one opposing handler.
+    for de, de_team, off, off_players in ((home, home_team, away, ap), (away, away_team, home, hp)):
+        row = (context.get("series_adjustments") or {}).get(de_team["id"])
+        if row:
+            ids = [str(p.get("id")) for p in off_players]
+            if str(row["target"]) in ids:
+                k = ids.index(str(row["target"]))
+                de.trap_on = {k: float(row["bias"])}
+                off.trapped_by = (k, int(row.get("since") or 0))
     rng = random.Random(f"{seed}:{game_id}:{mode}:stage2")
     g = Game(home, away, rng, loop=loop)
     g.play()
