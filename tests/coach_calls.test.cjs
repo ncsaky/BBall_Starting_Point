@@ -39,6 +39,9 @@ test("a player's minutes say why they moved, in plain words", () => {
   assert.deepEqual([...GN.callNotes(hurt)], ['Left hurt in the 3rd: sprained ankle', 'Fouled out with 3:00 left in the 4th']);
   // A rest in the last two minutes of a decided game is not worth a word; no calls, no dot.
   assert.deepEqual([...GN.callNotes(line('Kel', 'MIA', [['rested', 2800, 9, null]]))], []);
+  // FIT-1213: a playoff coach's series adjustment shows on the player it targets, with its cost.
+  assert.deepEqual([...GN.callNotes(line('Luka Doncic', 'LAL', [['trapped', null, 7, 3]]))],
+    ['Trapped more since Game 3, the other coach\'s adjustment: 7 traps tonight, leaving his screener open on the roll']);
   assert.equal(GN.minutesMark(line('Kel', 'MIA', []), '24:00'), '24:00');
   assert.match(GN.minutesMark(row, '24:00'), /class="gn-min" title="Sat 5:55 in foul trouble[^"]*"[^>]*>24:00<i class="gn-call-dot"/);
 });

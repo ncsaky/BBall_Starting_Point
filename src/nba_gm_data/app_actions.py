@@ -332,7 +332,7 @@ def dispatch_app_action(
 
 # Team-control actions refused while the user is between jobs (job_market.py).
 BETWEEN_JOBS_BLOCKED = {
-    "set_rotation_minutes", "set_minutes_plan", "set_starting_five", "set_player_rest", "set_rest_override", "apply_trade", "apply_trade_candidate",
+    "set_rotation_minutes", "set_minutes_plan", "set_starting_five", "set_player_rest", "set_pair_preference", "set_rest_override", "apply_trade", "apply_trade_candidate",
     "submit_free_agent_offer", "submit_extension_offer", "contract_talks_act", "waive_player", "buyout_player",
     "claim_waiver", "decide_option", "qualifying_offer", "offer_sheet_decision", "hire_staff", "fire_staff",
     "negotiate_staff", "resolve_staff_retention", "set_team_block", "two_way_sign", "two_way_release",
@@ -375,6 +375,7 @@ MUTATING_ACTIONS = {
     "set_rotation_minutes",
     "set_minutes_plan",
     "set_player_rest",
+    "set_pair_preference",
     "set_rest_override",
     "set_team_block",
     "set_team_wants",
@@ -649,6 +650,9 @@ def warm_recent_save(root: Path, save_dir: Path, canonical: dict[str, Any]) -> s
             and not draft_started_for_year(save.get("draft_state") or {}, year)):
         dispatch_app_action("draft_room", {"save_path": str(path), "seed": 7},
                             root=root, save_dir=save_dir, canonical=canonical)
+    # The fit panel's league tables (FIT-1213): about 4 s the first time a Fit button is pressed otherwise.
+    from .pair_fit import warm as warm_pair_fit
+    warm_pair_fit(root)
     return str(path)
 
 
@@ -1201,6 +1205,12 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return minutes_plan_action(root, canonical, save_path, payload, apply=False)
     if action == "set_minutes_plan":
         return minutes_plan_action(root, canonical, save_path, payload, apply=True)
+    if action == "team_fit":
+        return team_fit_action(root, canonical, save_path, payload)
+    if action == "move_fit":
+        return move_fit_action(root, canonical, save_path, payload)
+    if action == "set_pair_preference":
+        return set_pair_preference_action(root, canonical, save_path, payload)
     if action == "set_player_rest":
         return set_player_rest_action(root, canonical, save_path, payload)
     if action == "set_rest_override":
@@ -4420,6 +4430,78 @@ def minutes_plan_action(root: Path, canonical: dict[str, Any], save_path: Path, 
     return {"status": "preview", "minutes": {player_id: int(value) for player_id, value in minutes.items()},
             "plan_minutes": {player_id: int(value) for player_id, value in rotation_plans(active, plan, team["id"])[1].items()},
             "starting_five": five}
+
+
+def _fit_minutes(active: dict[str, Any], save: dict[str, Any], team_id: str, adding: list[str]) -> dict[str, float]:
+    """Minutes for the fit's likely fives: the team's plan (everyone available); an incoming player (a trade or a
+    signing) at his projected minutes."""
+    from .save import rotation_plans
+    minutes = dict(rotation_plans(active, save, team_id)[1])
+    for player in active.get("players", []):
+        if str(player.get("id")) in adding:
+            minutes[str(player["id"])] = float(player.get("minutes_projection") or 0.0)
+    return minutes
+
+
+def team_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """FIT-1213: a player's fit with each teammate (pair_fit.team_fit). payload: player_id, and for a trade or a signing
+    `without` (players leaving) and `adding` (players joining) to read the roster after the move."""
+    from .pair_fit import team_fit
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    active = canonical_with_save(canonical, save)
+    user_team = str(save.get("meta", {}).get("user_team_id") or "")
+    team_id = user_team
+    if payload.get("team"):
+        team_id = resolve_team(active, str(payload["team"])).get("id") or user_team
+    without = [str(i) for i in payload.get("without") or []]
+    adding = [str(i) for i in payload.get("adding") or []]
+    player_id = str(payload.get("player_id") or "")
+    if not player_id:
+        raise AppActionError("Choose a player.")
+    out = team_fit(root, active, save, team_id, player_id, minutes=_fit_minutes(active, save, team_id, adding),
+                   without=without, adding=adding)
+    out["editable"] = team_id == user_team and not without and not adding
+    if out["editable"]:
+        from .pair_fit import mark_holds
+        mark_holds(out, unavailable_player_ids_for_starting_five(save))
+    return out
+
+
+def move_fit_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """FIT-1213: the basketball side of a trade or a signing for the GM's team (pair_fit.move_fit): how each incoming
+    player fits once the outgoing players have left, and the fit that leaves with the outgoing players. payload:
+    `without` (the GM's players leaving), `adding` (players joining)."""
+    from .pair_fit import move_fit
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    active = canonical_with_save(canonical, save)
+    team_id = str(save.get("meta", {}).get("user_team_id") or "")
+    mine = {str(p.get("id")) for p in active.get("players", []) if p.get("team_id") == team_id}
+    without = [str(i) for i in payload.get("without") or [] if str(i) in mine]
+    adding = [str(i) for i in payload.get("adding") or [] if str(i) not in mine]
+    minutes = _fit_minutes(active, save, team_id, adding)
+    return move_fit(root, active, save, team_id, without=without, adding=adding, minutes=minutes)
+
+
+def set_pair_preference_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """FIT-1213: Auto / Together / Stagger for two of the GM's players (soft: the coach keeps the minutes, health, fouls
+    and the score first). Returns the selected player's fit again."""
+    from .pair_fit import MODES, set_preference, team_fit
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    active = canonical_with_save(canonical, save)
+    team_id = str(save.get("meta", {}).get("user_team_id") or "")
+    a, b = str(payload.get("player_id") or ""), str(payload.get("partner_id") or "")
+    mode = str(payload.get("mode") or "auto")
+    if mode not in MODES:
+        raise AppActionError("Choose Auto, Together or Stagger.")
+    mine = {str(p.get("id")) for p in active.get("players", []) if p.get("team_id") == team_id}
+    if a not in mine or b not in mine or a == b:
+        raise AppActionError("Both players must be on your team.")
+    set_preference(save, team_id, a, b, mode, str((save.get("state") or {}).get("current_date") or ""))
+    write_save(save_path, save)
+    out = team_fit(root, active, save, team_id, a, minutes=_fit_minutes(active, save, team_id, []))
+    out["editable"] = True
+    out["status"] = "updated"
+    return out
 
 
 USER_REST_MAX_GAMES = 5

@@ -69,7 +69,8 @@
 
   // ---- The coach's calls (COACH-CALLS, 2026-12-13). The in-game coach (stage2/coach.py) writes down what he did and
   // when, on each player's line (coach_calls: [kind, game second, value, back]): pulled in foul trouble, fouled out,
-  // hurt, sat for good in a blowout, or a cold shooting night that cut his minutes. The lead tracker marks the big ones
+  // hurt, sat for good in a blowout, or a cold shooting night that cut his minutes; in the playoffs also "trapped"
+  // [traps tonight, game the other coach's adjustment began] (FIT-1213). The lead tracker marks the big ones
   // where they happened; the minutes in both box scores carry a dot whose tip says why his minutes moved.
   const ORDINAL = (n) => `${n}${[11, 12, 13].includes(n % 100) ? "th" : ({1: "st", 2: "nd", 3: "rd"})[n % 10] || "th"}`;
   const QUARTERS = ["1st", "2nd", "3rd", "4th"];
@@ -108,6 +109,9 @@
         : `Rested for good ${leadWord(Number(value))} with ${clock(at.left)} left${where}`;
     }
     if (kind === "cold") return `Cold shooting night: about ${Math.max(2, Math.round(Number(value)))} minutes fewer`;
+    // A playoff coach's series adjustment (series_adjust.py): more traps on his ball screens, which leaves his
+    // screener rolling open.
+    if (kind === "trapped") return `Trapped more since Game ${back}, the other coach's adjustment: ${value} trap${Number(value) === 1 ? "" : "s"} tonight, leaving his screener open on the roll`;
     return "";
   }
   // What a player's minutes dot says: every call worth a word, in order.

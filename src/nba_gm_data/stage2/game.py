@@ -439,6 +439,17 @@ class TeamState:
         self.advance = False         # a late timeout moved the ball to the front court (next possession)
         self.scheme = (0.0, 0.0)     # the coach's ball-screen scheme: (aggression, switching) log-odds (stage2.schemes)
         self.late_to = 0             # late timeouts left (last two minutes of the 4th / of overtime)
+        # FIT-1213: per player, [[in, out], ...] game seconds on the floor (written by the coach; None = not kept). Kept
+        # for the GM's own team so the game can show how much two players really share the floor. Nothing reads it in
+        # play, so results are unchanged.
+        self.stint_log: list | None = None
+        # FIT-1213 playoff adjustments (series_adjust.py): coverage log-odds moved from drop to trap when this team
+        # defends a given opposing handler ({opponent pool index: lean}; empty = no adjustment, the game unchanged), and
+        # on the offense side the traps each player met tonight and (index, game it began) when he is the target.
+        self.trap_on: dict[int, float] = {}
+        self.traps = [0] * n
+        self.trapped_by: tuple[int, int] | None = None
+        self.end_s = 0.0
 
     # ---- lineup aggregates (recomputed when the five change) ------------------------------------------------------
     REFRESH_KEYS = ("usage_cum", "key_z", "trans_cum", "three_cum", "ast_w", "reb", "reb_prof", "pace", "trans_pref", "perim", "perim_center", "create",
@@ -784,11 +795,17 @@ class Game:
         star = max(0.0, (handler.usage - .28) / .06)
         big = off.groups[off.on[screener_slot]] == "big"
         zs = SC.coverage_logits(handler, dscr, dball, big, S, star)
+        if de.trap_on:
+            lean = de.trap_on.get(off.on[handler_slot], 0.0)
+            if lean:
+                zs = (zs[0], zs[1] - lean, zs[2] + lean)
         if COVERAGE_TRACE is not None:
             COVERAGE_TRACE.append((de.abbrev, big, zs))
         probs = SC.probabilities_from_logits(*zs, de.scheme)
         cov = SC.choose(rng.random(), probs)
         self.cov_count[cov] += 1
+        if cov == SC.BLITZ:
+            off.traps[off.on[handler_slot]] += 1
         play = ScreenPlay()
         play.cov, play.screener, play.dz, play.to_dz, play.rim = cov, screener_slot, 0.0, 0.0, None
         lg = off.league
@@ -1509,6 +1526,7 @@ class Game:
                 break
             if period >= 14:
                 break
+        home.end_s = away.end_s = self.elapsed()
 
     def _late_timeout(self, off: TeamState, de: TeamState) -> bool:
         """Does the team gaining the ball call a late timeout (last two minutes of the 4th or of overtime)? A trailing
@@ -1547,10 +1565,15 @@ def box_lines(team: TeamState, players: list[dict[str, Any]], items: list[dict[s
         if team.reserve[i] and team.secs[i] <= 0.0 or p.get("_stage2_empty"):
             continue                    # outside the rotation and never needed tonight, or an empty spot: not in the box score
         extra = {}
+        if team.stint_log is not None and team.secs[i] > 0.0:
+            # FIT-1213: when he was on the floor (whole game seconds), for shared minutes and the score together.
+            extra["stints"] = [[int(round(a)), int(round(team.end_s if b is None else b))] for a, b in team.stint_log[i]]
         if coach is not None and coach.injured[i]:
             extra["in_game_injury"] = item.get("health_injury_label") or "injury"
         if coach is not None and team.secs[i] > 0.0:
             calls = coach.calls_for(i)          # COACH-CALLS: why his minutes moved tonight, for the box score
+            if team.trapped_by is not None and team.trapped_by[0] == i:
+                calls = [*calls, ["trapped", None, team.traps[i], team.trapped_by[1]]]   # the other coach's adjustment
             if calls:
                 extra["coach_calls"] = calls
         out.append({

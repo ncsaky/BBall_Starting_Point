@@ -2831,6 +2831,8 @@ def play_day_games(root: Path, canonical: dict[str, Any], save: dict[str, Any], 
     refresh_rule_lineups(runtime_canonical, save)
     context["sixth_men"] = refresh_coach_lineups(runtime_canonical, save)
     context["starting_lineups"] = saved_starting_lineups(save)
+    from .pair_fit import sim_pairs   # FIT-1213: the GM's Together / Stagger choices for the in-game coach
+    context["rotation_pairs"] = sim_pairs(runtime_canonical, save)
     simulated_game_ids = set(save.get("schedule_state", {}).get("simulated_game_ids", []))
     todays = [game for game in games
               if str(game.get("externalGameId")) not in simulated_game_ids]
@@ -5421,8 +5423,15 @@ def simulate_playoff_game(
     refresh_rule_lineups(active, save)
     context["sixth_men"] = refresh_coach_lineups(active, save)
     context["starting_lineups"] = saved_starting_lineups(save)
+    from .pair_fit import sim_pairs   # FIT-1213: the GM's Together / Stagger choices for the in-game coach
+    context["rotation_pairs"] = sim_pairs(active, save)
+    from . import series_adjust       # FIT-1213: coaches adjusting to a hot ball handler within a series (off)
+    if series_adjust.ENABLED:
+        context["series_adjustments"] = series_adjust.context_for(save, key)
     result = play_save_game(context, game_id, seed, save)
     record_playoff_game_result(save, game, result)
+    if series_adjust.ENABLED:
+        series_adjust.record(save, key, result, Path(root), active)
     add_box_score_fatigue(active, save.setdefault("health_states", []), result, game_date, root)
     return result
 
@@ -5464,6 +5473,8 @@ def record_playoff_game_result(save: dict[str, Any], game: dict[str, Any], resul
     if game_id in set(save.get("schedule_state", {}).get("simulated_game_ids", [])):
         return
     save.setdefault("game_results", []).append(result)
+    from .pair_fit import record_game as record_pair_minutes
+    record_pair_minutes(save, result)
     save.setdefault("schedule_state", {}).setdefault("simulated_game_ids", []).append(game_id)
     save["schedule_state"]["simulated_game_ids"] = sorted(set(save["schedule_state"]["simulated_game_ids"]))
     playoff_game = {
@@ -6558,6 +6569,8 @@ def record_game_result(save: dict[str, Any], canonical: dict[str, Any], game: di
     if game_id in simulated:
         return
     save.setdefault("game_results", []).append(result)
+    from .pair_fit import record_game as record_pair_minutes
+    record_pair_minutes(save, result)
     simulated.append(game_id)
     simulated.sort()
     team_lines = {line["team_id"]: line for line in result.get("team_lines", [])}

@@ -177,6 +177,22 @@ COACH = {
     # Stars: starters with a plan of 30+ minutes and a usage weight of .27+ (about 22 points a game at 30 minutes, the
     # rotation study's star definition).
     "star_minutes": 30.0, "star_usage": .27,
+    # Pair preferences (FIT-1213): the GM's soft Together / Stagger choice for two of his players. Stand-ins (no real
+    # data on how coaches carry out a stated pair plan); each only moves WHEN the two play, tonight's plan still sets how
+    # much. Stagger: the one with the smaller plan opens on a shorter first stint (pair_open_short) and the other on a
+    # longer one (pair_open_long); one on the bench keeps the other on past his stint, up to pair_extend x its length
+    # (fatigue: never further) while the partner rests; a rested partner is the first choice to replace him; claims
+    # move by pair_claim (come back when the partner sits, wait while he plays). Together: they open on the same stint
+    # length, the one due off takes the partner with him once the partner has played pair_align of his stint, and a
+    # rested player's claim rises by pair_claim while his partner plays (falls while he sits). Never in close finishes,
+    # garbage time, blowouts, foul trouble or injuries, and never in replayed games.
+    "pair_open_short": .65, "pair_open_long": 1.12, "pair_extend": 1.35, "pair_claim": .40, "pair_align": .6,
+    # ... and the share of pair_claim taken off while the partner plays (Stagger) or sits (Together): smaller keeps each
+    # player's minutes on tonight's plan.
+    # Set by the proof runs (scripts/research/fit_pair_minutes_1213.py, Lakers 2025-26 rotation, Doncic 36 and Reaves 35
+    # planned minutes, 150 games): Stagger 29.4 -> 26.2 shared minutes (the floor for those plans is about 24.5) and 5.2 ->
+    # 1.8 minutes with neither on; Together 32.8 shared; each player within about a minute of his plan in every mode.
+    "pair_claim_wait": .2,
     # Replayed games (the betting test): tonight's plan is each player's real minutes, which already hold the real
     # game's garbage time and foul trouble. 1 = the coach keeps to them and decides only when each plays (no spot
     # players, no blowout exits or garbage time; foul-trouble pulls, rhythm, close finishes and hot hands stay);
@@ -231,7 +247,7 @@ class Coach:
 
     def __init__(self, team, *, roles: list[str], plan_s: list[float], flats: list[dict], fatigue: list[float],
                  rust: list[bool], injury_exit: list[float | None], rng: random.Random, params: dict | None = None,
-                 replay: bool = False):
+                 replay: bool = False, pairs: list[tuple[int, int, str]] | None = None):
         self.team = team
         self.c = dict(COACH, **(params or {}))
         c = self.c
@@ -289,6 +305,16 @@ class Coach:
         # Written down only: nothing here draws a number or changes a choice.
         self.calls: list[list] = []
         self._waiting: dict[int, list] = {}    # his call still waiting for a return to the floor
+        # FIT-1213: the GM's pair preferences, as {player index: [(partner index, "together" | "stagger"), ...]}. Empty =
+        # the coach's own call (every rule below is skipped, so games play exactly as before). Replayed games keep to
+        # the real minutes and their timing is the coach's own.
+        self.pairs: dict[int, list[tuple[int, str]]] = {}
+        if not self.faithful:
+            for a, b, mode in pairs or ():
+                if a != b and 0 <= a < n and 0 <= b < n and mode in ("together", "stagger"):
+                    self.pairs.setdefault(a, []).append((b, mode))
+                    self.pairs.setdefault(b, []).append((a, mode))
+        self.stint_base = [0.0] * n          # tonight's drawn length of his current stint before any pair extension
 
     # ---- events from the game ------------------------------------------------------------------------------------
     def on_shot(self, i: int, points: int, expected: float) -> None:
@@ -387,6 +413,9 @@ class Coach:
         closers = self.closers
         starters_set = self.starters_set
         late_return = close and t_left <= c["close_return_s"]
+        # FIT-1213: the GM's pair preferences count only in ordinary minutes (not close finishes or their approach,
+        # garbage time, blowouts or overtime).
+        pairs_live = bool(self.pairs) and regulation and not approach and not garbage and not blowout
 
         def available(i: int) -> bool:
             if i in out_fouled or self.done[i]:
@@ -415,6 +444,8 @@ class Coach:
                 v += c["half_bonus"]
             if garbage and not self.core[i]:
                 v += c["garbage_bonus"] * (1.0 - min(1.0, self.base_plan[i] / 2160.0))
+            if pairs_live and i in self.pairs and i not in on:
+                v += self._pair_claim(i, on)
             return v
 
         avail = [i for i in range(n) if available(i)]
@@ -455,14 +486,33 @@ class Coach:
                 must.append(i)               # a spot player goes back to the bench once he is not needed
                 continue
             if stint[i] >= stint_len[i] or secs[i] > plans[i] + c["plan_over_s"] and not (q4 and am <= 12):
+                if pairs_live and i in self.pairs and self._pair_hold(i, on, elapsed, cl):
+                    continue                 # Stagger: his partner is resting, so he stays on a little longer
                 must.append(i)
+        if pairs_live:
+            for i in list(must):
+                for j, mode in self.pairs.get(i, ()):
+                    # Together: the partner goes with him once he has played most of his stint.
+                    if (mode == "together" and j in on and j not in must and j in cl
+                            and stint[j] >= c["pair_align"] * stint_len[j]):
+                        must.append(j)
+            for i in on:
+                if i in must or i not in cl:
+                    continue
+                for j, mode in self.pairs.get(i, ()):
+                    # Together: his partner is resting, so he joins him once most of his own stint is played.
+                    if (mode == "together" and j not in on and j in cl and not self.rested_out[j]
+                            and stint[i] >= c["pair_align"] * stint_len[i] and elapsed - off_since[j] < rest_min[j]):
+                        must.append(i)
+                        break
         keep = [i for i in on if i not in must]
         bench = [i for i in rotation if i not in on]
         rested = [i for i in bench if elapsed - off_since[i] >= rest_min[i]
                   or approach and i in closers and (close or elapsed - off_since[i] >= c["approach_rest_s"])]
         for i in must:
             pool = [j for j in rested if j not in keep]
-            best = self._best(pool, keep, cl, prefer_group=team.groups[i])
+            mate = self._stagger_mate(i, pool, keep) if pairs_live else None
+            best = mate if mate is not None else self._best(pool, keep, cl, prefer_group=team.groups[i])
             if best is None and i in cl and not self.spot[i]:
                 keep.append(i)               # nobody rested to replace him: he plays on
                 stint_len[i] = stint[i] + 60.0
@@ -570,10 +620,21 @@ class Coach:
         if opening:
             for i in new:                    # each half opens with fresh stints (halftime reset the counters)
                 team.stint[i] = 0.0
-                self.stint_len[i] = self._draw_stint(i, True)
+                self.stint_len[i] = self.stint_base[i] = self._draw_stint(i, True)
+            if self.pairs:
+                self._pair_openings(new)
         if set(new) == set(on) and len(new) == len(on):
             return False
         new_set = set(new)
+        log = getattr(team, "stint_log", None)
+        if log is not None:
+            # FIT-1213: who was on the floor when (the GM's own team only), for shared minutes in the box score.
+            for i in on:
+                if i not in new_set:
+                    log[i][-1][1] = elapsed
+            for i in new:
+                if i not in on:
+                    log[i].append([elapsed, None])
         for i in on:
             if i not in new_set:
                 team.stint[i] = 0.0
@@ -581,12 +642,66 @@ class Coach:
         for i in new:
             if i not in on and not opening:
                 team.stint[i] = 0.0
-                self.stint_len[i] = self._draw_stint(i)
+                self.stint_len[i] = self.stint_base[i] = self._draw_stint(i)
             if i not in on and i in self._waiting:
                 self._waiting.pop(i)[4] = math.ceil(elapsed)
         team.on = sorted(new)                # a fixed order per five (the game caches each five's numbers)
         team.lineup_dirty = True
         return True
+
+    # ---- pair preferences (FIT-1213) -------------------------------------------------------------------------------
+    def _pair_claim(self, i: int, on: list[int]) -> float:
+        """A rested player's claim moves with his partners: Stagger brings him back while a partner sits and holds him
+        while one plays; Together the other way round."""
+        v, k = 0.0, self.c["pair_claim"]
+        for j, mode in self.pairs[i]:
+            if self.done[j] or j in self.team.out:
+                continue                     # a partner out for the night: the preference rests until he is back
+            partner_on = j in on
+            if mode == "stagger":
+                v += -self.c["pair_claim_wait"] * k if partner_on else k
+            else:
+                v += k if partner_on else -self.c["pair_claim_wait"] * k
+        return v
+
+    def _pair_hold(self, i: int, on: list[int], elapsed: float, cl: dict) -> bool:
+        """Stagger: keep him on past his stint while a partner rests and cannot come back yet, up to pair_extend x the
+        stint he drew (never further: fatigue), and never when he is past tonight's plan."""
+        c, team = self.c, self.team
+        if team.stint[i] >= c["pair_extend"] * max(1.0, self.stint_base[i]) or team.secs[i] > self.plan[i] + c["plan_over_s"]:
+            return False
+        for j, mode in self.pairs[i]:
+            if (mode == "stagger" and j not in on and j in cl and not self.rested_out[j]
+                    and elapsed - self.off_since[j] < self.rest_min[j]):
+                self.stint_len[i] = team.stint[i] + 60.0
+                return True
+        return False
+
+    def _stagger_mate(self, i: int, pool: list[int], keep: list[int]) -> int | None:
+        """Stagger: a rested partner takes his place (the hand-off), when he fits the five."""
+        for j, mode in self.pairs.get(i, ()):
+            if mode == "stagger" and j in pool and self._fits(keep, j):
+                return j
+        return None
+
+    def _pair_openings(self, five: list[int]) -> None:
+        """Each half's opening stints: a staggered pair splits (the smaller plan rests first), a together pair shares
+        one length. No new random draw: the drawn lengths are only scaled or averaged."""
+        c = self.c
+        seen = set()
+        for i in five:
+            for j, mode in self.pairs.get(i, ()):
+                if j not in five or (j, i) in seen:
+                    continue
+                seen.add((i, j))
+                if mode == "stagger":
+                    short, long_ = (i, j) if (self.plan[i], -i) < (self.plan[j], -j) else (j, i)
+                    self.stint_len[short] *= c["pair_open_short"]
+                    self.stint_len[long_] *= c["pair_open_long"]
+                else:
+                    m = (self.stint_len[i] + self.stint_len[j]) / 2.0
+                    self.stint_len[i] = self.stint_len[j] = m
+                self.stint_base[i], self.stint_base[j] = self.stint_len[i], self.stint_len[j]
 
     def new_half(self) -> None:
         """Halftime: everyone is fresh; stints start over (the starters open the 3rd)."""
