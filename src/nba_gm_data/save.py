@@ -4055,14 +4055,133 @@ def put_playmaker_at_point(slots: list[str], chosen: list[tuple]) -> list[tuple]
 
 
 def unavailable_player_ids_for_starting_five(save: dict[str, Any]) -> set[str]:
-    return {
-        state.get("player_id")
-        for state in save.get("health_states", [])
-        if state.get("player_id") and player_unavailable_for_rotation(state)
-    }
+    """Who can't start tonight. A coach's rest whose game has been played is over: its note stays until the next
+    day is simulated, and after a rest night Home showed a stand-in "in for" a player the page called healthy (pass 1
+    review). The games' fives are chosen before their game is played, so they do not change."""
+    today = str((save.get("state") or {}).get("current_date") or "")[:10]
+    played = {str(game_id) for game_id in (save.get("schedule_state") or {}).get("simulated_game_ids") or []}
+    out = set()
+    for state in save.get("health_states", []):
+        if not state.get("player_id"):
+            continue
+        # Over once its game is played (the usual case: tonight's game is done and the note waits for the next day's
+        # pass, review round 3) or once its date has passed.
+        rest_game = str(state.get("rest_game_id") or "")
+        if (rest_game and not state.get("rest_shutdown") and not state.get("user_rest")
+                and (rest_game in played or (today and str(state.get("rest_date") or "") < today))):
+            state = {key: value for key, value in state.items() if key != "rest_game_id"}
+        if player_unavailable_for_rotation(state):
+            out.add(state.get("player_id"))
+    return out
+
+
+# TONIGHT-FIVE (docs/agents/tasks/pass1-1213-B.md): when a starter is out, the five is solved again as a whole.
+SLOT_KEYS = ("1", "2", "3", "4", "5")
+# A healthy starter keeps his own slot unless moving him makes the five clearly better (starting_slot_score's points).
+KEEP_SLOT_BONUS = 10.0
+# A healthy starter always starts unless no legal five keeps him (hard position rules score -10,000).
+KEEP_STARTER_BONUS = 500.0
+# A computer coach's sixth man starts only when nobody else fits (coach_lineups); a player the coach does not play
+# tonight only when nobody else is left.
+HELD_BACK_PENALTY = 200.0
+
+
+def tonight_starting_five(canonical: dict[str, Any], team_id: str, five: dict[str, str], unavailable_ids: set[str],
+                          minutes: dict[str, float], *, held_back: set[str] | frozenset[str] = frozenset()) -> dict[str, str]:
+    """Tonight's five from a five picked for full strength (the GM's own, the coach's or the automatic one).
+
+    Everyone in it who can play starts, in his own slot. When someone can't (or a place is empty), the five is solved
+    as a whole: the open places go to the reserves who fit and whom the coach plays most tonight, and the healthy
+    starters may change slots so the five makes basketball sense. Before, an open slot took whichever player was left
+    over, which put a centre at point guard (Washington playtest, Dec 13). With no point guard left, the best ball
+    handler among the five takes the point. A healthy starter is benched only if no legal five keeps him. `minutes`:
+    tonight's planned minutes. Nothing is saved."""
+    roster = {player["id"]: player for player in canonical.get("players", [])
+              if player.get("team_id") == team_id and player.get("id")}
+    kept: dict[str, str] = {}
+    for slot in SLOT_KEYS:
+        player_id = five.get(slot) or five.get(int(slot))   # type: ignore[call-overload]
+        if player_id in roster and player_id not in unavailable_ids and player_id not in kept.values():
+            kept[slot] = player_id
+    if len(kept) == 5:
+        return kept
+    incumbents = list(kept.values())
+    healthy = [player_id for player_id in roster if player_id not in unavailable_ids and player_id not in kept.values()]
+    if not healthy:
+        return kept
+    attrs = {player_id: player_attribute_summary(canonical, player_id) for player_id in [*incumbents, *healthy]}
+
+    def tonight(player_id: str) -> float:
+        return float(minutes.get(player_id, 0.0) or 0.0)
+
+    def slot_scores(player_id: str) -> list[float]:
+        player = roster[player_id]
+        scores = [starting_slot_score(player, slot, tonight(player_id), attrs[player_id]) for slot in SLOT_KEYS]
+        if player_id in kept.values():
+            return [value + KEEP_STARTER_BONUS + (KEEP_SLOT_BONUS if kept.get(slot) == player_id else 0.0)
+                    for slot, value in zip(SLOT_KEYS, scores)]
+        if player_id in held_back:
+            scores = [value - HELD_BACK_PENALTY for value in scores]
+        if tonight(player_id) <= 0:
+            scores = [value - HELD_BACK_PENALTY * 2 for value in scores]
+        return scores
+
+    # Every slot-by-player choice at once (an exact search over who fills which slot: 32 sets of filled slots, one
+    # player at a time), so no reserve who fits is overlooked and nobody is picked twice.
+    candidates = incumbents + sorted(healthy, key=lambda pid: (-tonight(pid), pid))
+    best: dict[int, tuple[float, tuple[tuple[int, str], ...]]] = {0: (0.0, ())}
+    for player_id in candidates:
+        row = slot_scores(player_id)
+        grown = dict(best)   # leaving him out
+        for mask, (total, picks) in best.items():
+            for index in range(5):
+                if mask & (1 << index):
+                    continue
+                value = total + row[index]
+                key = mask | (1 << index)
+                if key not in grown or value > grown[key][0]:
+                    grown[key] = (value, picks + ((index, player_id),))
+        best = grown
+    size = min(5, len(candidates))
+    total, picks = max(((value, chosen) for mask, (value, chosen) in best.items() if bin(mask).count("1") == size),
+                       key=lambda item: item[0])
+    result = {SLOT_KEYS[index]: player_id for index, player_id in sorted(picks)}
+    if result.get("1") != kept.get("1") and len(result) == 5:
+        # The point changed hands: the best ball-handling point guard among the five takes it.
+        chosen = [(0.0, tonight(pid), "", roster[pid], attrs[pid]) for _, pid in sorted(result.items())]
+        chosen = put_playmaker_at_point(list(SLOT_KEYS), chosen)
+        if not any("PG" in player_position_tokens(row[3]) for row in chosen):
+            chosen = put_handler_at_point(chosen)
+        result = {slot: row[3]["id"] for slot, row in zip(SLOT_KEYS, chosen)}
+    return result
+
+
+def put_handler_at_point(chosen: list[tuple]) -> list[tuple]:
+    """No point guard in the five: its best ball handler who may play the point takes it (a guard or a wing; the
+    position rules decide), swapping slots with whoever had it. Same margin as put_playmaker_at_point."""
+    best_index, best_value = None, playmaking_score(chosen[0][4])
+    for index, row in enumerate(chosen[1:], start=1):
+        value = playmaking_score(row[4])
+        if value < best_value + 3.0:
+            continue
+        if starting_slot_hard_violation("1", player_height_inches(row[3]), player_position_tokens(row[3])):
+            continue
+        if starting_slot_hard_violation(SLOT_KEYS[index], player_height_inches(chosen[0][3]), player_position_tokens(chosen[0][3])):
+            continue
+        if not set(player_position_tokens(row[3])) & {"SG", "G", "SF", "GF", "F"}:
+            continue   # a big man is never the point's answer
+        best_index, best_value = index, value
+    if best_index is None:
+        return chosen
+    swapped = list(chosen)
+    swapped[0], swapped[best_index] = chosen[best_index], chosen[0]
+    return swapped
 
 
 def starting_lineup_slots(canonical: dict[str, Any], save: dict[str, Any], team_id: str, persist: bool = True) -> dict[str, str]:
+    """Tonight's starting five: the rule's, the computer coach's or the GM's (his own five, or the automatic one), with
+    anyone who is out replaced for tonight only (tonight_starting_five). Saved: the five at full strength, so a starter
+    who misses a game gets his place back when he returns."""
     save.setdefault("starting_lineups", {})
     if rule_for(save, team_id):
         ruled = rule_starting_five(canonical, save, team_id)
@@ -4071,7 +4190,6 @@ def starting_lineup_slots(canonical: dict[str, Any], save: dict[str, Any], team_
         return ruled
     roster_ids = {player.get("id") for player in canonical.get("players", []) if player.get("team_id") == team_id}
     unavailable_ids = unavailable_player_ids_for_starting_five(save)
-    available_roster_ids = roster_ids - unavailable_ids
     stored = save["starting_lineups"].get(team_id) or {}
     if is_computer_team(save, team_id) and roster_ids:
         # The computer coach's five for the season; tonight's fill-ins are never saved over it.
@@ -4085,39 +4203,32 @@ def starting_lineup_slots(canonical: dict[str, Any], save: dict[str, Any], team_
     raw_slots = raw_slots if isinstance(raw_slots, dict) else {}
     cleaned_raw_slots: dict[str, str] = {}
     cleaned_used: set[str] = set()
-    for slot in ["1", "2", "3", "4", "5"]:
+    for slot in SLOT_KEYS:
         player_id = raw_slots.get(slot) or raw_slots.get(int(slot))
         if player_id in roster_ids and player_id not in cleaned_used:
             cleaned_raw_slots[slot] = player_id
             cleaned_used.add(player_id)
-    slots: dict[str, str] = {}
-    used: set[str] = set()
-    for slot in ["1", "2", "3", "4", "5"]:
-        player_id = cleaned_raw_slots.get(slot)
-        if player_id in available_roster_ids and player_id not in used:
-            slots[slot] = player_id
-            used.add(player_id)
-    auto = {} if len(slots) == 5 else auto_starting_five(canonical, save, team_id)
-    for slot in ["1", "2", "3", "4", "5"]:
-        player_id = auto.get(slot)
-        if slot not in slots and player_id in available_roster_ids and player_id not in used:
-            slots[slot] = player_id
-            used.add(player_id)
-    for slot in ["1", "2", "3", "4", "5"]:
-        if slot in slots:
-            continue
-        for player_id in auto.values():
-            if player_id in available_roster_ids and player_id not in used:
-                slots[slot] = player_id
-                used.add(player_id)
-                break
+    source = stored.get("source", "auto") if isinstance(stored, dict) and stored else "auto"
+    # The five at full strength. An empty place (a starter traded or released) goes to the coach's pick from the
+    # minutes plan; with no five stored, the automatic five. Players out for good (contract only) are never in it.
+    full = dict(cleaned_raw_slots)
+    if len(full) < 5:
+        from .contract_only import is_contract_only
+        lasting = {player_id for player_id in roster_ids if is_contract_only(player_id)}
+        plan = rotation_plans(canonical, save, team_id)[1]
+        full = (tonight_starting_five(canonical, team_id, full, lasting, plan) if full
+                else auto_starting_five(canonical, save, team_id, projection=plan, unavailable_ids=lasting))
+    slots = full
+    if any(player_id in unavailable_ids for player_id in full.values()) or len(full) < 5:
+        projection = team_rotation_projection(canonical, save, team_id, integer=False)
+        slots = tonight_starting_five(canonical, team_id, full, unavailable_ids, projection)
     if persist:
         existing = save["starting_lineups"].get(team_id)
-        source = (existing or {}).get("source", "auto") if isinstance(existing, dict) else "auto"
-        stored_slots = cleaned_raw_slots if source == "user" else slots
+        # The GM's own five stays as he set it; the automatic five is kept at full strength (never tonight's fill-in).
+        stored_slots = cleaned_raw_slots if source == "user" else full
         if not existing or (isinstance(existing, dict) and existing.get("slots") != stored_slots):
             save["starting_lineups"][team_id] = {"slots": stored_slots, "source": source}
-    return slots
+    return dict(sorted(slots.items()))
 
 
 def starting_five_after_minutes(
@@ -4152,24 +4263,47 @@ def starting_five_after_minutes(
 
 
 def saved_starting_lineups(save: dict[str, Any]) -> dict[str, list[str]]:
-    """Each team's stored starting five in slot order (the sim's starters; sim.game_starters fills open spots)."""
+    """Each team's starting five for tonight in slot order (the sim's starters; sim.game_starters fills open spots):
+    the stored five, or tonight's five when someone in it is out ("tonight", set before the games by
+    coach_lineups.refresh_coach_lineups, the five the team pages show)."""
     lineups = {}
     for team_id, stored in (save.get("starting_lineups") or {}).items():
-        slots = stored.get("slots") if isinstance(stored, dict) else None
+        slots = (stored.get("tonight") or stored.get("slots")) if isinstance(stored, dict) else None
         if isinstance(slots, dict):
             lineups[team_id] = [slots[key] for key in sorted(slots, key=lambda key: int(key)) if slots[key]]
     return lineups
 
 
 def starting_five_rows(canonical: dict[str, Any], save: dict[str, Any], team_id: str, persist: bool = True) -> list[dict[str, Any]]:
+    """Tonight's five, slot by slot. "in_for": the starter of the saved five (the GM's own, the automatic one or the
+    computer coach's) whom this player stands in for tonight, so the page can say who starts when he is back."""
     slots = starting_lineup_slots(canonical, save, team_id, persist=persist)
     players = {player.get("id"): player for player in canonical.get("players", [])}
+    stored = (save.get("starting_lineups") or {}).get(team_id) or {}
+    saved = stored.get("slots") if isinstance(stored, dict) and stored.get("source") != "rule" else None
+    roster = {player_id for player_id, player in players.items() if player.get("team_id") == team_id}
+    saved_by_slot = {str(key): saved[key] for key in saved if saved[key]} if isinstance(saved, dict) else {}
+    saved_ids = [saved_by_slot[key] for key in sorted(saved_by_slot, key=int)]
+    tonight_ids = [player_id for _, player_id in sorted(slots.items(), key=lambda item: int(item[0]))]
+    # Only a starter still on the team is "missing" (one traded away has no return to wait for), and a stand-in is
+    # paired with the starter of his own slot first, then the rest in order (pass 1 review: a reshuffle or a traded
+    # starter's fill-in paired the wrong names).
+    missing = [player_id for player_id in saved_ids if player_id not in tonight_ids and player_id in roster]
+    incoming = [player_id for player_id in tonight_ids if saved_ids and player_id not in saved_ids]
+    in_for: dict[str, str] = {}
+    for slot, player_id in slots.items():
+        starter = saved_by_slot.get(str(slot))
+        if player_id in incoming and starter in missing and starter not in in_for.values():
+            in_for[player_id] = starter
+    rest = [player_id for player_id in missing if player_id not in in_for.values()]
+    in_for.update(zip([player_id for player_id in incoming if player_id not in in_for], rest))
     return [
         {
             "slot": int(slot),
             "player_id": player_id,
             "player_name": (players.get(player_id) or {}).get("name") or player_id,
             "position": (players.get(player_id) or {}).get("position"),
+            **({"in_for": in_for[player_id]} if player_id in in_for else {}),
         }
         for slot, player_id in sorted(slots.items(), key=lambda item: int(item[0]))
     ]

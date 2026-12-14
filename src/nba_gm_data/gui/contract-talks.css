@@ -755,3 +755,31 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-car
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-date-row > * { padding: 6px var(--gm-space-3) 6px 0; border-bottom: 1px solid var(--gm-line); color: var(--gm-ink); font: var(--gm-weight-regular) var(--gm-size-body)/1.3 var(--gm-font); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-date-row > b, html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-date-row.is-due > span { font-weight: var(--gm-weight-bold); }
 html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-none { margin: 0; color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-body)/1.3 var(--gm-font); }
+/* PASS1-1213: each side's exact terms under its figure, how your last offer landed, a lapsed counter, and the line that
+   says what his ask is on the terms being drafted. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-terms { color: var(--gm-ink-2); font: var(--gm-weight-regular) var(--gm-size-small)/1.25 var(--gm-font); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-until.is-ok { color: var(--gm-ink-2); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-lapsed { color: var(--gm-warn); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-termsnote { margin: 0 var(--gm-space-2) 0 auto; color: var(--gm-warn); text-align: right; font: var(--gm-weight-semibold) var(--gm-size-small)/1.3 var(--gm-font); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-termsnote[hidden] { display: none; }
+/* The Paid, Cap and Other ways views take the move column: the Offer pane's buttons (copied to the foot of "Your move")
+   go with it, instead of staying behind the new view. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct.is-wide .ct-dock-slot { display: none; }
+/* A narrow talks column (1280 wide and below): the two sides stack, each a row of who and figure with its terms under
+   it, and the gap after them, instead of two columns whose figures run into each other. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-status-block { container: ctstatus / inline-size; }
+@container ctstatus (max-width: 320px) {
+  html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-table { grid-template-columns: minmax(0, 1fr); gap: var(--gm-space-2); }
+  html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-side, html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-side.is-him { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--gm-space-2); align-items: baseline; text-align: left; }
+  html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-side .ct-fig { grid-column: 2; grid-row: 1; justify-self: end; }
+  html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-side .ct-who { grid-column: 1; grid-row: 1; }
+  html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-side .ct-terms, html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-side .ct-sidemarks { grid-column: 1 / -1; }
+  html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-side.is-him .ct-sidemarks { justify-content: flex-start; }
+  html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-side.is-him { order: 2; }
+  html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct-gap { order: 3; align-self: start; padding-top: 0; }
+}
+
+/* Pass 1: nothing left to do in "Your move" (he will wait for free agency: no form, no dock) leaves no empty column; the
+   talks take the room instead of being squeezed until the salary axis labels run into each other. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct:not(.is-wide):has(> .ct-move.is-formless > .ct-move-body > .ct-pane:empty):has(> .ct-move > .ct-move-body > .ct-dock-slot:empty) { grid-template-columns: 300px minmax(0, 1fr); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card .player-card-page--talks .ct:not(.is-wide):has(> .ct-move.is-formless > .ct-move-body > .ct-pane:empty):has(> .ct-move > .ct-move-body > .ct-dock-slot:empty) > .ct-move { display: none; }

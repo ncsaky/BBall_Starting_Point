@@ -287,6 +287,76 @@ def _pay_to_move_issue(canonical, team_id, incoming_assets, outgoing_assets, out
     return None
 
 
+#: PASS1-1213 (the Clippers called the user about Keaton Wagler, a franchise cornerstone their own trade check would
+#: never let go, and refused every offer). What a computer team's trade check will do with one of its players, read
+#: before anyone makes an offer: "open" (the ordinary rules, a star's price included), "historic" (a cornerstone or a
+#: franchise icon in the rare season his owner would listen: only a historic offer) or "unavailable" (a cornerstone or
+#: icon who has not asked out, in any other season: every return is refused). The same rules as ``_star_issue`` and
+#: the icon refusal in transactions.evaluate_trade_for_team; nothing here changes what a team accepts.
+STANCE_OPEN, STANCE_HISTORIC, STANCE_UNAVAILABLE = "open", "historic", "unavailable"
+_COUNT_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
+
+
+def historic_terms(why: str) -> str:
+    """The historic offer, in plain words."""
+    if why == "icon":
+        return (f"far more than his value, with {_COUNT_WORDS.get(ICON_FIRSTS, ICON_FIRSTS)} first-round picks or a "
+                "real replacement")
+    return (f"a comparable star, a top young player with {_COUNT_WORDS.get(HISTORIC_CENTERPIECE_FIRSTS)} first-round "
+            f"picks, or {_COUNT_WORDS.get(HISTORIC_FIRSTS, HISTORIC_FIRSTS)} first-round picks")
+
+
+def sale_stance(canonical: dict[str, Any], team_id: str | None, player: dict[str, Any] | None) -> dict[str, Any]:
+    """{'stance': open | historic | unavailable, 'why': None | 'cornerstone' | 'icon', 'terms': the historic offer in
+    words or ''} for a computer team's player. Human teams' players are always open (the user decides)."""
+    open_ = {"stance": STANCE_OPEN, "why": None, "terms": ""}
+    if not player or not team_id or team_id in (canonical.get("_human_team_ids") or ()):
+        return open_
+    try:
+        from .team_planning import asked_out, franchise_icon_kept, owner_listens
+        player_id = player.get("id")
+        if franchise_icon_kept(canonical, team_id, player_id):
+            why = "icon"
+        elif is_cornerstone(canonical, player) and not asked_out(canonical, player_id):
+            why = "cornerstone"
+        else:
+            return open_
+        if owner_listens(canonical, team_id, player_id):
+            return {"stance": STANCE_HISTORIC, "why": why, "terms": historic_terms(why)}
+        return {"stance": STANCE_UNAVAILABLE, "why": why, "terms": ""}
+    except Exception:  # noqa: BLE001 - a league without valuations or the planning view (test fixtures): open
+        return open_
+
+
+def stance_words(stance: dict[str, Any], name: str, abbrev: str) -> str:
+    """The stance in one plain sentence (empty for an open player)."""
+    if stance.get("stance") == STANCE_UNAVAILABLE:
+        what = "the face of the franchise" if stance.get("why") == "icon" else "a franchise cornerstone"
+        return f"{name} is {what}. {abbrev} won't trade him unless he asks out."
+    if stance.get("stance") == STANCE_HISTORIC:
+        return f"{abbrev} would move {name} only for a historic offer: {stance['terms']}."
+    return ""
+
+
+def value_line_refusal(evaluation: dict[str, Any] | None) -> str | None:
+    """PASS1-1213: a value meter must never read as a yes. When a team's evaluation clears its value line but the team
+    still refuses (a franchise cornerstone or icon, a star's price, a core it is keeping, its roster plan, a trade
+    rule), the refusal's own reason; else None. For screens that draw the value margin next to the verdict."""
+    if not evaluation or evaluation.get("accepted"):
+        return None
+    try:
+        margin = float(evaluation.get("net_value")) - float(evaluation.get("acceptance_threshold") or 0.0)
+    except (TypeError, ValueError):
+        return None
+    if margin < 0:
+        return None
+    for reason in evaluation.get("decision_reasons") or evaluation.get("reasons") or []:
+        text = str(reason or "").strip()
+        if text and not text.lower().startswith("net value"):
+            return text.removeprefix("Core commitment: ").strip()
+    return "The value is there, but the team still says no."
+
+
 def return_issue(canonical: dict[str, Any], team_id: str, incoming_assets: list[dict[str, Any]],
                  outgoing_assets: list[dict[str, Any]]) -> str | None:
     """Why a computer team refuses this return for the players it sends, or None. The caller skips human teams."""

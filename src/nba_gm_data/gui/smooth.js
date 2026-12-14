@@ -9,7 +9,15 @@
    - `tick` counts finished save-changing requests (the real-time clock's days included): a page that cached something
      (contract talks) knows from it whether its numbers could be out of date.
    The full-screen lock stays only for a simulation the user started (app-helpers.js setBusy): that screen has its own
-   sim display and the server is busy with it. */
+   sim display and the server is busy with it.
+   Clicks first (pass 1, 2026-12-13). The game's server works on one thing at a time at full speed, and after each sim day
+   the Home widgets asked it for a dozen refreshes at once (most of them for screens out of sight): a player card clicked
+   then waited 5.9 s behind them. Now:
+   - Refreshes nobody clicked for (the list below, asked more than a moment after the last press) go in the BACKGROUND
+     lane: at most two leave the page at once, and the server holds them while anything the user asked for is running
+     (request_lanes.py). Anything asked straight after a press, and every other request, goes first.
+   - A button whose look-up is on its way pulses (data-looking) until its answer is back, so a press is never silent;
+     save-changing requests keep their own spinner (data-working). */
 (function () {
   "use strict";
   const SAVE_CHANGING = new Set([
@@ -22,16 +30,39 @@
     "set_starting_five", "set_pair_preference", "simulate_playoff_all", "simulate_playoff_game", "simulate_playoff_round", "submit_free_agent_offer",
     "renounce_cap_hold", "decide_option", "qualifying_offer", "offer_sheet_decision", "update_game_settings", "season_slideshow",
     "season_slideshow_seen", "create_save", "restore_save", "recover_save",
+    // Not on the server's mutating list (it keeps its league for the next reply) but every move writes the save, and
+    // Make the trade changes the league (pass 1, 2026-12-13). A call you place writes the save too.
+    "trade_talk", "trade_call",
   ]);
+  // Talk moves change only the talk; one that makes a trade says so itself (leagueChanged), so a contract room is not
+  // fetched again after every ask (pass 1 review).
+  const TALK_MOVES = new Set(["trade_talk", "trade_call"]);
   // Save-changing, but nothing the league or a contract room shows depends on them.
   const SETTINGS_ONLY = new Set(["set_pair_preference", "update_game_settings", "season_slideshow", "season_slideshow_seen", "acknowledge_team_wants", "set_team_wants", "set_team_block", "fantasy_draft_watchlist"]);
+
+  // Home's own refreshes (widgets that redraw themselves after each sim day). Asked for within a moment of a press
+  // they count as the user's: opening the draft room or the calendar is a click.
+  const BACKGROUND_READS = new Set([
+    "home_storylines", "box_score", "player_finder", "team_identity", "general_managers", "owner_job", "draft_room",
+    "team_wants", "roster_cutdown", "trade_market", "calendar", "contract_promises",
+  ]);
+  const USER_LED_MS = 700;      // a request asked this soon after a press or key is the user's
+  const REFRESH_MS = 2500;      // after a save change (a sim day, a trade) Home redraws itself: its look-ups are background
+  const BACKGROUND_AT_ONCE = 2; // the browser allows six requests at a time: background never takes more than two
+  const LOOK_MS = 450;          // a look-up started this soon after a button press marks that button
 
   let tail = Promise.resolve();
   let tick = 0;
   let lastButton = null, lastButtonAt = 0;
+  let lastInput = -Infinity;
+  let refreshUntil = -Infinity;
+  let changedAt = -Infinity;
+  let backgroundRunning = 0;
+  const backgroundWaiting = [];
+  const lookCount = new Map();
 
-  const changesSave = (name) => SAVE_CHANGING.has(String(name || "").replace(/-/g, "_"));
-  const affectsLeague = (name) => changesSave(name) && !SETTINGS_ONLY.has(String(name || "").replace(/-/g, "_"));
+  const changesSave = (name) => SAVE_CHANGING.has(plain(name));
+  const affectsLeague = (name) => changesSave(name) && !SETTINGS_ONLY.has(plain(name)) && !TALK_MOVES.has(plain(name));
 
   // The button the user just pressed: the last click (a button is not always focused when clicked), else the focused one.
   function trigger() {
@@ -48,10 +79,60 @@
 
   if (typeof document !== "undefined") {
     document.addEventListener("click", (event) => {
+      lastInput = performance.now();
       const button = event.target.closest?.("button");
       if (button?.dataset.working === "true") { event.preventDefault(); event.stopPropagation(); event.stopImmediatePropagation(); return; }
       if (button) { lastButton = button; lastButtonAt = performance.now(); }
     }, true);
+    const pressed = () => { lastInput = performance.now(); };
+    document.addEventListener("pointerdown", pressed, true);
+    document.addEventListener("keydown", pressed, true);
+  }
+
+  const plain = (name) => String(name || "").replace(/-/g, "_");
+  // "background" for a widget's own refresh nobody just asked for; "user" for everything else.
+  // Asked inside the handler of a real press or key, a look-up is always the user's. Just after a save change, when
+  // Home redraws itself, only that counts: a click that happened to land as a sim ended made every refresh asked in
+  // the same moment look like the user's (measured: the card then waited behind them).
+  const INPUT_EVENTS = new Set(["click", "dblclick", "pointerdown", "pointerup", "mousedown", "mouseup", "keydown", "keyup", "change", "input", "submit"]);
+  function lane(name, options = {}) {
+    if (options.lane === "background" || options.lane === "user") return options.lane;
+    if (!BACKGROUND_READS.has(plain(name))) return "user";
+    const event = globalThis.event;
+    if (event?.isTrusted && INPUT_EVENTS.has(event.type)) return "user";
+    const now = performance.now();
+    const pressedJustNow = now - lastInput < USER_LED_MS;
+    // Just after a save change only a press made since then counts (one asked after an await in its handler included).
+    if (now < refreshUntil) return pressedJustNow && lastInput > changedAt ? "user" : "background";
+    return pressedJustNow ? "user" : "background";
+  }
+  // A background request waits here for one of its two places; the returned function gives the place back.
+  async function backgroundTurn() {
+    if (backgroundRunning >= BACKGROUND_AT_ONCE) await new Promise((resolve) => backgroundWaiting.push(resolve));
+    backgroundRunning += 1;
+    let given = false;
+    return () => {
+      if (given) return;
+      given = true;
+      backgroundRunning -= 1;
+      backgroundWaiting.shift()?.();
+    };
+  }
+  // The button pressed a moment ago pulses while its look-up is on its way (several look-ups from one press count once).
+  function looking() {
+    const button = lastButton;
+    if (!button?.isConnected || performance.now() - lastButtonAt > LOOK_MS || button.closest?.("#seasonSlideshow")) return null;
+    lookCount.set(button, (lookCount.get(button) || 0) + 1);
+    button.dataset.looking = "true";
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      const left = (lookCount.get(button) || 1) - 1;
+      if (left > 0) { lookCount.set(button, left); return; }
+      lookCount.delete(button);
+      delete button.dataset.looking;
+    };
   }
 
   // Wait for every earlier save-changing request, then run. `release()` must be called when this one is finished.
@@ -65,7 +146,11 @@
     await before;
     return () => { mark(button, false); done(); };
   }
-  function finished(name) { if (affectsLeague(name)) tick += 1; }
+  function finished(name) {
+    if (affectsLeague(name)) tick += 1;
+    if (changesSave(name)) { changedAt = performance.now(); refreshUntil = changedAt + REFRESH_MS; }
+  }
+  function leagueChanged() { tick += 1; }
 
-  globalThis.Smooth = Object.freeze({changesSave, enter, finished, get tick() { return tick; }, trigger});
+  globalThis.Smooth = Object.freeze({changesSave, enter, finished, leagueChanged, get tick() { return tick; }, trigger, lane, backgroundTurn, looking});
 })();

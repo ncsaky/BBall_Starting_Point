@@ -291,6 +291,12 @@ def offer_reasons(canonical: dict[str, Any], pairing: dict[str, Any]) -> dict[st
         fit = ("he matches a want you listed" if target["key"] == "stated_want"
                else f"it sees you looking for {target['label']}")
         text = f"{seller['abbrev']} ({tt.stance_words(canonical, seller['id'])}) {selling}; {fit}."
+        # PASS1-1213: a franchise cornerstone or icon in the rare season his owner would listen: the price up front
+        # (only such an offer passes the team's check, so every offer that reaches you already is one).
+        from .trade_stars import sale_stance
+        stance = sale_stance(canonical, seller["id"], tx.player_by_id(canonical, pairing["row"]["id"]))
+        if stance["stance"] == "historic":
+            text += f" Only a historic offer moves him: {stance['terms']}."
     return {"buyer_team_id": buyer["id"], "seller_team_id": seller["id"], "target_id": target["id"],
             "target_key": target["key"], "target_label": target["label"], "target_reason": target["reason"],
             "player_id": pairing["row"]["id"], "seller_reasons": list(pairing["reasons"]),

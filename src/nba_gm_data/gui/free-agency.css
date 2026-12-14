@@ -335,3 +335,7 @@ html[data-glass="clear"] body.unified-terminal-ui #app .fa-offer-pay .fa-pay-blo
 .fa-cap-sheet .fa-cap-lines > div.is-wide { grid-column:1 / -1; border-right:0; }
 .fa-cap-sheet .fa-cap-lines > div.is-wide dd { white-space:normal; text-align:left; }
 .fa-cap-sheet .fa-cap-lines > div.is-wide dd small { display:block; }
+
+/* The ways that are shut are one short line under the open ones (Pass 1, Dec 13). */
+.fa-builder-edge .fa-edge-closed { margin: 0; padding: 6px 10px; font-size: 11px; line-height: 1.4; }
+.signing-view .fa-builder-edge .fa-edge-closed { padding-inline: 0; }

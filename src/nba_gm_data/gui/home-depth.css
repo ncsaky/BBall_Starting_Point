@@ -411,3 +411,4 @@ body.unified-terminal-ui > .depth-exchange em { display: block; margin-top: 2px;
 body.unified-terminal-ui > .depth-exchange em[data-text=""] { display: none; }
 body.unified-terminal-ui > .depth-exchange em[data-tone="calm"] { color: var(--gm-good); }
 @media (prefers-reduced-motion: reduce) { body.unified-terminal-ui > .depth-exchange { animation: none; } }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-two-toggle > .depth-two-open { color: var(--gm-ink-2); font-weight: var(--gm-weight-regular); }

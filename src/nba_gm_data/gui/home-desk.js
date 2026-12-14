@@ -48,6 +48,20 @@
     return jump(screen.dataset.homeScreen);
   }
 
+  // A press on a drop-down acts first, then its screen lines up (pass 1: sliding the strip on the press moved the
+  // drop-down out from under the pointer and lost the click). Only when the press ends on the same drop-down; a press
+  // that is cancelled or dragged away leaves nothing behind for a later click.
+  function snapAfterPress(control, el) {
+    const up = (event) => {
+      window.removeEventListener("pointercancel", cancel, true);
+      if (!control.isConnected || !control.contains(event.target)) return;
+      setTimeout(() => { if (!document.querySelector(".pages-shell.is-detail")) snapTo(el); }, 0);
+    };
+    const cancel = () => window.removeEventListener("pointerup", up, true);
+    window.addEventListener("pointerup", up, {once: true, capture: true});
+    window.addEventListener("pointercancel", cancel, {once: true, capture: true});
+  }
+
   // The screen most in view: the last one whose left edge is past the two-fifths line; the last when scrolled to the end.
   function chosenIndex(box, columns) {
     const line = box.getBoundingClientRect().left + box.clientWidth * .4;
@@ -673,5 +687,5 @@
     refreshAssets();
   });
 
-  globalThis.HomeDesk = Object.freeze({jump, snapTo, step, sync, mark, openTool, assetsMarkup, wantsMarkup, refreshAssets, openRecommended, blockBody, wantsBody, awardsMarkup, awardLinesMarkup, refreshAwards, SCREENS, TOOLS});
+  globalThis.HomeDesk = Object.freeze({jump, snapTo, snapAfterPress, step, sync, mark, openTool, assetsMarkup, wantsMarkup, refreshAssets, openRecommended, blockBody, wantsBody, awardsMarkup, awardLinesMarkup, refreshAwards, SCREENS, TOOLS});
 })();

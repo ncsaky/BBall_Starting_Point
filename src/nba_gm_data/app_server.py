@@ -11,7 +11,9 @@ import socket
 import sys
 import webbrowser
 import threading
+import time
 import traceback
+from contextlib import nullcontext
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from socketserver import TCPServer
@@ -23,6 +25,7 @@ from .app_actions import (
     resolve_app_save_path, safe_filename, validate_app_save_paths, warm_recent_save,
 )
 from .problem_report import record_server_event
+from .request_lanes import USER, RequestLanes, lane_from_header
 from .save_recovery import MAX_ARCHIVE_BYTES
 from .simulation_progress import progress_listener
 from .multiplayer import (
@@ -154,6 +157,7 @@ def make_gui_server(
     server.multiplayer_scheduler = MultiplayerScheduler(multiplayer_service)
     server.simulation_control_lock = threading.Lock()
     server.active_simulation = None
+    server.request_lanes = RequestLanes()
     return server
 
 
@@ -515,13 +519,18 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
                         "This public test server only permits multiplayer leagues."
                     )
                 else:
-                    result = dispatch_app_action(
-                        action,
-                        action_payload,
-                        root=self.app_root,
-                        save_dir=self.app_save_dir,
-                        canonical=self.app_canonical,
-                    )
+                    # PASS1-1213: what a click asked for starts at once; the page's background refreshes wait their turn
+                    # (request_lanes.py).
+                    with self._lane(lane_from_header(self.headers.get("X-NBA-GM-Lane"))):
+                        started = time.perf_counter()
+                        result = dispatch_app_action(
+                            action,
+                            action_payload,
+                            root=self.app_root,
+                            save_dir=self.app_save_dir,
+                            canonical=self.app_canonical,
+                        )
+                        self._server_timing = time.perf_counter() - started
                     if self.app_public_multiplayer_only and action == "runtime_status":
                         result.pop("root", None)
                         result.pop("save_dir", None)
@@ -589,7 +598,8 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
 
         send({"type":"progress", "event":{"kind":"start"}})
         try:
-            with progress_listener(progress, stop_event=stop_event):
+            # A sim the user started is the user's lane: background refreshes wait until it ends instead of slowing it.
+            with self._lane(USER), progress_listener(progress, stop_event=stop_event):
                 result = dispatch_app_action(action, payload, root=self.app_root,
                                              save_dir=self.app_save_dir, canonical=self.app_canonical)
             send({"type":"result", "result":result})
@@ -639,9 +649,18 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
         elif any(payload.get(key) for key in ("save_path", "path", "save_name", "save_id")):
             resolve_app_save_path(saves, payload)
 
+    def _lane(self, lane: str):
+        lanes = getattr(self.server, "request_lanes", None)
+        return lanes.enter(lane) if lanes is not None else nullcontext()
+
     def write_json(self, payload: dict[str, Any], status: int = 200) -> None:
         data = json.dumps(to_plain(payload), ensure_ascii=False, sort_keys=True).encode("utf-8")
         self.send_response(status)
+        timing = getattr(self, "_server_timing", None)
+        if timing is not None:
+            # How long the game itself worked on this request (the browser's network panel shows it).
+            self.send_header("Server-Timing", f"app;dur={timing * 1000:.1f}")
+            self._server_timing = None
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")

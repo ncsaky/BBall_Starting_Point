@@ -718,7 +718,7 @@ function freeAgencySigningLayout(room, playerId) {
   const other = freeAgencyOtherDealsMarkup(player, room);
   const views = FREE_AGENCY_SIGNING_VIEWS.filter(([key]) => key !== "other" || other);
   const view = views.some(([key]) => key === state.freeAgentSigningView) ? state.freeAgentSigningView : "pay";
-  const count = { bids: exclusive ? 0 : bids.length };
+  const count = { bids: exclusive ? 0 : bids.length, other: freeAgencyOtherWaysCount(player) };
   const bidsMarkup = `<div class="fa-builder-bids">${exclusive
         ? `<p class="fa-muted">Exclusive window: no other team may bid until free agency opens.</p>`
         : bids.length ? `<ol>${bids.map((offer, index) => {
@@ -776,7 +776,24 @@ function freeAgencySigningLayout(room, playerId) {
 }
 
 // FA-REAL slice 4: the other ways to add a player: a two-way contract, a camp deal (Exhibit 10), a sign-and-trade.
-// Every button shows the engine's own eligibility answer (two_way, camp, sign_and_trade).
+// Every button shows the engine's own eligibility answer (two_way, camp, sign_and_trade). Open ways come first, each
+// with its button; ways that are shut are one short line, not a row of disabled buttons (Pass 1, Dec 13).
+function freeAgencyOtherWays(player) {
+  const edge = player?.roster_edge;
+  if (!edge) return {open: [], closed: []};
+  const tw = edge.two_way || {};
+  const camp = edge.camp || {};
+  const snt = edge.sign_and_trade || {};
+  const open = [], closed = [];
+  (tw.ok ? open : closed).push({key: "two_way", label: "Two-way", reason: tw.reason || "Not available."});
+  (camp.ok ? open : closed).push({key: "camp", label: "Camp invite", reason: camp.reason || "Not available."});
+  if (snt.available) open.push({key: "snt", label: "Sign-and-trade", reason: ""});
+  return {open, closed};
+}
+
+// The tab's count of ways that are really open, so a player's page says so before anyone opens the tab.
+function freeAgencyOtherWaysCount(player) { return freeAgencyOtherWays(player).open.length; }
+
 function freeAgencyOtherDealsMarkup(player, room = state.data.freeagency || {}) {
   const edge = player.roster_edge;
   if (!edge) return "";
@@ -784,20 +801,20 @@ function freeAgencyOtherDealsMarkup(player, room = state.data.freeagency || {}) 
   const tw = edge.two_way || {};
   const camp = edge.camp || {};
   const snt = edge.sign_and_trade || {};
-  const twoWay = `<div class="fa-edge-row"><div><strong>Two-way contract</strong><small>${escapeHtml(tw.ok
-    ? `${tw.warning ? `${tw.warning} ` : ""}${money(tw.pay_millions)} this season, outside the salary cap; up to 50 NBA games; he doesn't take one of your 15 spots.`
-    : (tw.reason || "Not available."))}</small></div>
-    ${legal ? `<span class="fa-edge-buttons"><button type="button" class="ui-command" data-fa-two-way="1" ${tw.ok ? "" : "disabled"}>Sign: 1 season</button>${tw.two_years ? `<button type="button" class="ui-command" data-fa-two-way="2">2 seasons</button>` : ""}</span>` : ""}</div>`;
-  const campRow = `<div class="fa-edge-row"><div><strong>Camp invite (Exhibit 10)</strong><small>${escapeHtml(camp.ok
-    ? `One season at his minimum (${money(camp.salary_millions)}), not guaranteed. Cut him before opening night and he can join your G League affiliate for up to ${money((camp.bonus || 0) / 1e6)}; or move him to a two-way.`
-    : (camp.reason || "Not available."))}</small></div>
-    ${legal ? `<span class="fa-edge-buttons"><button type="button" class="ui-command" data-fa-camp-invite ${camp.ok ? "" : "disabled"}>Invite to camp</button></span>` : ""}</div>`;
-  const sntRow = snt.available ? `<div class="fa-edge-row"><div><strong>Sign-and-trade</strong><small>${escapeHtml(snt.role === "sender"
-    ? "You re-sign him with your rights and trade him at once to the team he wants to join, and get something back instead of losing him for nothing."
-    : `${snt.rights_abbrev} holds his rights: they re-sign him and trade him to you. You send back salary (if you're over the cap) and a pick; you become hard-capped at the first apron.`)}</small></div>
+  const {open, closed} = freeAgencyOtherWays(player);
+  const rows = {
+    two_way: () => `<div class="fa-edge-row"><div><strong>Two-way contract</strong><small>${escapeHtml(`${tw.warning ? `${tw.warning} ` : ""}${money(tw.pay_millions)} this season, outside the salary cap; up to 50 NBA games; he doesn't take one of your 15 spots.`)}</small></div>
+    ${legal ? `<span class="fa-edge-buttons"><button type="button" class="ui-command" data-fa-two-way="1">Sign: 1 season</button>${tw.two_years ? `<button type="button" class="ui-command" data-fa-two-way="2">2 seasons</button>` : ""}</span>` : ""}</div>`,
+    camp: () => `<div class="fa-edge-row"><div><strong>Camp invite (Exhibit 10)</strong><small>${escapeHtml(`One season at his minimum (${money(camp.salary_millions)}), not guaranteed. Cut him before opening night and he can join your G League affiliate for up to ${money((camp.bonus || 0) / 1e6)}; or move him to a two-way.`)}</small></div>
+    ${legal ? `<span class="fa-edge-buttons"><button type="button" class="ui-command" data-fa-camp-invite>Invite to camp</button></span>` : ""}</div>`,
+    snt: () => `<div class="fa-edge-row"><div><strong>Sign-and-trade</strong><small>${escapeHtml(snt.role === "sender"
+    ? "You re-sign him with your rights and trade him to the team he wants to join, and get something back."
+    : `${snt.rights_abbrev} re-signs him and trades him to you. Over the cap, you send salary back, plus a pick; you're hard-capped at the first apron.`)}</small></div>
     <span class="fa-edge-buttons"><button type="button" class="ui-command" data-fa-snt-open>${snt.role === "sender" ? "Find a partner" : `Ask ${escapeHtml(snt.rights_abbrev)}`}</button></span></div>
-    ${state.signAndTrade?.player_id === String(player.id) ? freeAgencySignAndTradeMarkup(player, room) : ""}` : "";
-  return `<section class="approved-card-panel fa-builder-edge" data-fa-edge>${twoWay}${campRow}${sntRow}</section>`;
+    ${state.signAndTrade?.player_id === String(player.id) ? freeAgencySignAndTradeMarkup(player, room) : ""}`,
+  };
+  const shut = closed.length ? `<p class="fa-edge-closed"><b>${open.length ? "Not open" : "Nothing else is open"}:</b> ${closed.map((way) => `${escapeHtml(way.label.toLowerCase())}: ${escapeHtml(String(way.reason).replace(/^He turns it down: /, "").replace(/\.$/, ""))}`).join(" · ")}.</p>` : "";
+  return `<section class="approved-card-panel fa-builder-edge" data-fa-edge>${open.map((way) => rows[way.key]()).join("")}${shut}</section>`;
 }
 
 function freeAgencySignAndTradeMarkup(player, room) {
@@ -833,6 +850,12 @@ async function freeAgencySignAndTrade(player, step, extra = {}) {
     st.loading = false;
     st.options = result.options || { available: false, reason: result.reason };
     rerender();
+    // In a short window the opened panel sits below the fold of the Other view: bring it to the top of that view.
+    requestAnimationFrame(() => {
+      const panel = document.querySelector(".fa-snt");
+      const box = panel?.closest(".extension-page-impact, .fa-builder-scroll");
+      if (box) box.scrollTop += panel.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+    });
     return;
   }
   const options = st.options || {};

@@ -1002,7 +1002,10 @@
       for (const slot of slots) {
         const id = slot.dataset.pagesSlot;
         setExpanded(id, Boolean(slot.pagesItem.expanded));
-        slot.querySelector(".pages-slot-body").append(frames.get(id));
+        // A card already in its place stays put: moving it again had the browser restyle it whole, and Back from a
+        // player restyled all of Home (pass 1, 2026-12-13).
+        const body = slot.querySelector(".pages-slot-body"), frame = frames.get(id);
+        if (frame && frame.parentElement !== body) body.append(frame);
         paint(id);
       }
       if (owned.has("league-wire") && !slotOn(pageId, "league-wire")) placeTicker();
@@ -1366,18 +1369,27 @@
       if (!list || list.classList.contains("is-scroll-on")) return;
       list.classList.add("is-scroll-on");
       // Taking the wheel brings the whole screen holding the list into view (UI notes Dec 11): no half-scrolled strip.
-      globalThis.HomeDesk?.snapTo?.(list);
+      // Not on a press on a button or link, which acts on this click: sliding now would lose it (pass 1, Dec 13).
+      // A drop-down (an award race) lines it up once its click has opened it (review, round 2); other controls never
+      // slide it, since a menu or card they open closes on any scroll (review, round 3).
+      const control = event.target.closest?.(DIRECT);
+      if (!control) globalThis.HomeDesk?.snapTo?.(list);
+      else if (control.matches("summary")) globalThis.HomeDesk?.snapAfterPress?.(control, list);
     });
   }
 
   // "Click to scroll" (user, 2026-12-07): wherever the wheel moves the strip until you click (the lists above, and Home's
   // depth chart), hovering washes the area white and says so, and that first click only takes the wheel: it opens
   // nothing. Sliders, boxes and menus work at once.
+  // What acts on its first click inside a scrolling strip (clickToScroll) and never slides the strip on its press.
+  const DIRECT = "input, select, label, summary, button, [role='button'], a[href], .season-minute-rest, .depth-release, .depth-deal";
+
   function clickToScroll() {
     if (typeof document === "undefined" || !document.addEventListener) return;
     // A contract button opens its menu at once too (UI notes Dec 10 night), and so does a drop-down (an award race): the
-    // same click opens it and gives its list the wheel (UI notes Dec 11).
-    const DIRECT = "input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal";
+    // same click opens it and gives its list the wheel (UI notes Dec 11). So does every other button (pass 1, Dec 13):
+    // a player's name clicked under the veil opened nothing and said nothing, the playtest's "did my click register?".
+    // Empty space in the list still takes the wheel; over a button the veil does not show.
     const waiting = (target) => {
       const holder = target.closest?.(".pages-full-holder.is-strip, .player-page-strip");
       if (!holder || target.closest(DIRECT)) return null;

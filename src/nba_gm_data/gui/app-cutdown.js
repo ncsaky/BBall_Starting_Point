@@ -301,13 +301,16 @@ async function confirmCutdownReleases() {
       if (result.status !== "converted") throw new Error(result.reason || result.status || `Could not move ${row.name}`);
       done += 1;
     }
+    const closed = [];
     for (const row of releases) {
       const choice = choices[String(row.player_id)];
       const result = await action(choice === "buyout" ? "buyout_player" : "waive_player", { ...savePayload(), player_id: row.player_id });
       if (result.status !== "waived") throw new Error(result.reason || result.status || `Could not waive ${row.name}`);
+      closed.push(...(result.closed_offers || []));
       done += 1;
     }
-    showToast(`${done} player${done === 1 ? "" : "s"} released`);
+    // A release ends any trade talk whose deal used him: say so (pass 1 review).
+    showToast([`${done} player${done === 1 ? "" : "s"} released.`, ...closed].join(" "));
   } catch (error) {
     showToast(error.message || String(error), true);
   } finally {

@@ -296,9 +296,11 @@
   // The salary scale: his ranges with room either side, reaching the most you may legally pay when that is within
   // reach of them (UI notes Dec 11: a player who "won't choose today" has no range, so the scale was his old salary
   // ±20% and the box stopped at $3.2M with $23.6M of cap room). The box itself always takes up to the legal maximum.
-  function domain(talks) {
+  // With a draft `d`, every range is shown on the draft's terms (onTerms), so the scale follows the salary path.
+  function domain(talks, d) {
     const entries = (talks.brief?.byYears || []).filter((e) => e.low != null);
-    const nums = [talks.range?.low, talks.range?.high, ...entries.flatMap((e) => [e.low, e.high])].filter((v) => Number.isFinite(Number(v)) && v != null).map(Number);
+    const on = (v, years) => (d && v != null ? onTerms(talks, Number(v), d, years || d.years) : v);
+    const nums = [on(talks.range?.low, talks.range?.years), on(talks.range?.high, talks.range?.years), ...entries.flatMap((e) => [on(e.low, e.years), on(e.high, e.years)])].filter((v) => Number.isFinite(Number(v)) && v != null).map(Number);
     const top = legalTop(talks);
     if (!nums.length) {
       const base = Number(talks.player?.salary) || 10;
@@ -318,6 +320,24 @@
   // The most you can pay a first season of that length (flat), from the server; null when it does not say.
   const isFA = (t) => t.kind === "free_agent" || t.kind === "re_signing";
   const defaultPath = (t) => t.defaultPath || (isFA(t) ? "rising" : "flat");
+  // His ask, his range and "What he'd sign for" are his worth: the first season of a deal on the talks' own path
+  // (defaultPath: rising for free agents, flat for most extensions), no option, guaranteed. The server values an offer
+  // the same way (contract_talks.offer_worth; a promise's value is hidden and only ever adds). An offer on another path,
+  // with a player option or without the guarantee is worth more or less a season to him, so the window converts before
+  // it compares (PASS1-1213, Noah Penda: his ask read "$15.5M × 3", a flat $15.5M × 3 sat at "Strong", and to him it
+  // was worth $14.4M a season, under his number; he walked).
+  const PATH_WORD = {rising: "Rising", flat: "Flat", declining: "Declining"};
+  const pathOf = (t, o) => o?.path || o?.salary_path || defaultPath(t);
+  const optionOf = (o) => (o?.option === "player" || (o?.promises || []).includes("Player option") ? "player" : "none");
+  function factorOf(t, o, years = o?.years) {
+    const f = Number(t.termsFactors?.[pathOf(t, o)]?.[optionOf(o)]?.[String(years)]);
+    const guarantee = o?.guaranteed === false ? 1 + (Number(t.securityPct) || 0) / 100 : 1;
+    return (f > 0 ? f : 1) / guarantee;
+  }
+  const worthOf = (t, o) => (o && o.aav != null ? Number(o.aav) * factorOf(t, o) : null);
+  // A worth as the first-season salary on the draft's terms for `years` seasons.
+  const onTerms = (t, worth, d, years = d?.years) => (worth == null ? null : Number(worth) / factorOf(t, d, years));
+  const sameAsReference = (t, d, years) => Math.abs(factorOf(t, d, years) - 1) < 0.003;
   function maxFor(t, years, path) {
     const v = t.maxAavByPath?.[path || defaultPath(t)]?.[String(years)];
     return v != null && Number.isFinite(Number(v)) ? Number(v) : null;
@@ -351,37 +371,58 @@
     if (t.status === "over" && t.ending === "tests_market") return {text: "He will test the market", tone: "warn", sub: "You keep his Bird rights and can bid when it opens."};
     return t.headline;
   }
-  // How it lands comes from the shown range only: where the salary sits in the range for the chosen length.
+  // How it lands comes from the shown range only: where the offer's worth to him sits in the range for the chosen
+  // length (on the range's own terms, so a flat or declining deal needs a higher salary to land the same).
   function landing(talks, terms) {
     const {low, high} = rangeFor(talks, terms.years);
-    const v = terms.aav;
+    const v = worthOf(talks, terms);
     if (!(high > 0)) return {key: "none", label: "No price today", tone: "warn"};
     if (v < low) return LANDS[0];
     if (v < low + (high - low) * 0.4) return LANDS[1];
     if (v < high * 0.985) return LANDS[2];
     return LANDS[3];
   }
-  function geometry(talks) {
-    const d = domain(talks), g = {};
-    g.bandL = d.at(talks.range.low) * 100; g.bandW = (d.at(talks.range.high) - d.at(talks.range.low)) * 100;
+  // With a draft `dr`, the marks (his ask, his counter, your last offer) sit where each is worth the same on the
+  // draft's terms: on a flat draft his rising ask sits at the flat salary that matches it.
+  function markAt(talks, o, dr) {
+    if (!o) return null;
+    return dr ? onTerms(talks, worthOf(talks, o), dr, o.years) : Number(o.aav);
+  }
+  function geometry(talks, dr) {
+    const d = domain(talks, dr), g = {};
+    const on = (v) => (dr && v != null ? onTerms(talks, v, dr, talks.range?.years || dr.years) : v);
+    g.bandL = d.at(on(talks.range.low)) * 100; g.bandW = (d.at(on(talks.range.high)) - d.at(on(talks.range.low))) * 100;
     g.leverage = talks.leverage * 100; g.levFrom = Math.min(50, g.leverage); g.levW = Math.abs(g.leverage - 50); g.mood = talks.mood;
     g.prio = Object.fromEntries(talks.priorities.map((p) => [p.key, p.value]));
-    const c = (o) => (o ? Math.max(0, Math.min(100, d.at(o.aav) * 100)) : null);
+    const c = (o) => (o ? Math.max(0, Math.min(100, d.at(markAt(talks, o, dr)) * 100)) : null);
     g.marks = {ask: c(talks.ask), counter: c(talks.counter), last: c(talks.lastOffer)};
     return g;
   }
-  function bandGeo(t, years) {
-    const d = domain(t), r = rangeFor(t, years);
-    return {l: d.at(r.low) * 100, w: (d.at(r.high) - d.at(r.low)) * 100, low: r.low, high: r.high};
+  function bandGeo(t, years, dr) {
+    const d = domain(t, dr), r = rangeFor(t, years);
+    const low = dr ? onTerms(t, r.low, dr, years) : r.low, high = dr ? onTerms(t, r.high, dr, years) : r.high;
+    return {l: d.at(low) * 100, w: (d.at(high) - d.at(low)) * 100, low, high};
   }
-  // The table: where you stand and where he stands.
+  // The table: where you stand and where he stands, each with its exact terms. The gap is in what each is worth to
+  // him a season (a flat $15.5M is not his rising $15.5M).
   function tableOf(t) {
     const you = t.standingBid || t.lastOffer || null;
-    const him = t.counter || (t.status === "signed" ? t.lastOffer : (t.lastOffer && t.ask ? {aav: t.ask.aav, years: t.ask.years, promises: []} : null));
+    const him = t.counter || (t.status === "signed" ? t.lastOffer : t.ask || null);
     let gap = "";
-    if (you && him) { const d = Math.abs(him.aav - you.aav); gap = d < 0.05 ? "Agreed" : `${money(d)} apart`; }
+    if (you && him) {
+      const d = Math.abs(worthOf(t, him) - worthOf(t, you));
+      gap = d < 0.05 && him.years === you.years ? "Agreed" : `${money(d)} apart`;
+    }
     return {you, him, gap};
   }
+  // "Rising: $15.5M, $16.7M, $18.0M" / "Flat: $17.0M a season": the deal's shape and its salaries, from the server.
+  function termsLine(t, o) {
+    const word = PATH_WORD[pathOf(t, o)] || "Flat", list = (o?.salaries || []).map(Number).filter(Number.isFinite);
+    if (!list.length || Number(o.years) <= 1) return Number(o?.years) > 1 ? word : "";
+    if (list.every((v) => Math.abs(v - list[0]) < 0.05)) return `${word}: ${money(list[0])} a season`;
+    return `${word}: ${list.map(money).join(", ")}`;
+  }
+  const LANDED = {below: "Landed below his range", low: "Landed low", fair: "Landed fair", strong: "Landed strong"};
 
   /* ---------- markup (reads only from `talks`) ---------- */
   const moodMarker = (m) => `${(m * 20 + 10).toFixed(1)}%`;
@@ -504,11 +545,17 @@
     const tb = tableOf(t);
     const until = t.counter && tb.him === t.counter && t.counter.until ? (t.counter.untilDate && t.counter.untilDate === t.date ? "Today only" : `Good until ${t.counter.until}`) : "";
     const since = t.standingBid && tb.you === t.standingBid ? `since ${t.standingBid.since}` : "";
-    const side = (who, o, extra = "") => `<div class="ct-side is-${who === "You" ? "you" : "him"}"><span class="ct-who">${who}</span>${o ? `<b class="ct-fig">${esc(contract(o.aav, o.years))}</b><span class="ct-sidemarks">${marksMarkup(promiseMarks(o))}${extra ? `<span class="ct-until">${esc(extra)}</span>` : ""}</span>` : `<b class="ct-fig is-none">—</b>`}</div>`;
+    // What each side's figure is (PASS1-1213): his live counter or his stated ask, your last offer or the one on the
+    // table, each with its shape and salaries, how your last one landed with him, and when his counter runs out.
+    const youWho = t.status === "signed" ? "You" : t.standingBid && tb.you === t.standingBid ? "Your offer on the table" : "Your last offer";
+    const himWho = t.status === "signed" ? "Signed" : tb.him === t.counter ? "His counter" : "His ask";
+    const landed = tb.you === t.lastOffer && t.lastOffer?.lands && t.status !== "signed" ? LANDED[t.lastOffer.lands] || "" : "";
+    const side = (cls, who, o, extra = "", tone = "") => `<div class="ct-side is-${cls}"><span class="ct-who">${esc(who)}</span>${o ? `<b class="ct-fig">${esc(contract(o.aav, o.years))}</b><span class="ct-terms">${esc(termsLine(t, o))}</span><span class="ct-sidemarks">${marksMarkup(promiseMarks(o))}${o.guaranteed === false ? marksMarkup(["Non-guaranteed"]) : ""}${extra ? `<span class="ct-until${tone ? ` is-${tone}` : ""}">${esc(extra)}</span>` : ""}</span>` : `<b class="ct-fig is-none">—</b>`}</div>`;
+    const lapsed = t.lapsed && !t.counter ? `<p class="ct-state-sub ct-lapsed">His counter of ${esc(contract(t.lapsed.aav, t.lapsed.years))} ran out on ${esc(t.lapsed.until)}.</p>` : "";
     const withdraw = t.standingBid && can(t, "withdraw") ? `<button type="button" class="ct-text ct-withdraw" data-ct-act="withdraw" ${dock("more", ["Takes your offer back"])}>Withdraw</button>` : "";
     return `<div class="ct-status-block"><div class="ct-headrow"><h3 class="ct-state-head is-${esc(head.tone)}"><i aria-hidden="true"></i>${esc(head.text)}</h3>${withdraw}</div>
-      ${head.sub ? `<p class="ct-state-sub">${esc(head.sub)}</p>` : ""}
-      ${tb.you || tb.him ? `<div class="ct-table">${side("You", tb.you, since)}<div class="ct-gap">${esc(tb.gap)}</div>${side("Him", tb.him, until)}</div>` : ""}</div>`;
+      ${head.sub ? `<p class="ct-state-sub">${esc(head.sub)}</p>` : ""}${lapsed}
+      ${tb.you || tb.him ? `<div class="ct-table">${side("you", youWho, tb.you, since || landed, landed && !since ? (t.lastOffer.lands === "below" || t.lastOffer.lands === "low" ? "warn" : "ok") : "")}<div class="ct-gap">${esc(tb.gap)}</div>${side("him", himWho, tb.him, until)}</div>` : ""}</div>`;
   }
 
   function entryMarkup(e, t, logo, i, fresh) {
@@ -549,8 +596,8 @@
     });
   }
   function trackMarkup(t, prev, years, marks, o = {}) {
-    const g = geometry(t), p = prev ? geometry(prev) : g, d = domain(t);
-    const b = bandGeo(t, years), pb = prev ? bandGeo(prev, years) : b;
+    const g = geometry(t, o.draft), p = prev ? geometry(prev, o.draft) : g, d = domain(t, o.draft);
+    const b = bandGeo(t, years, o.draft), pb = prev ? bandGeo(prev, years, o.draft) : b;
     const labels = labelsRows(marks.map((m) => ({...m, v: m.v == null ? null : Math.max(0, Math.min(100, d.at(m.v) * 100))})), o.gap || 18);
     const was = (k) => (prev && p.marks[k] != null ? p.marks[k] : null);
     // A label under a higher label's line leans away from it, so no line runs through any text.
@@ -730,12 +777,40 @@
     return rows || locks ? `<span class="ct-sched-line">${rows ? `<span>${esc(rows)}</span>` : ""}${locks}</span>` : "";
   }
 
+  // One line under the salary when the draft's terms change what a salary is worth to him: his ask on these terms.
+  function askHere(t, d) {
+    const ask = t.ask;
+    if (!ask || sameAsReference(t, d, ask.years)) return null;
+    const here = Math.ceil(onTerms(t, worthOf(t, ask), d, ask.years) * 10 - 1e-6) / 10;
+    const what = [PATH_WORD[pathOf(t, d)] || "", optionOf(d) === "player" ? "with a player option" : "", d.guaranteed === false ? "non-guaranteed" : ""].filter(Boolean).join(", ");
+    // His ask is for his length: say so when the draft is another one, so it is not read as his price for this length.
+    const whose = Number(d.years) && Number(d.years) !== Number(ask.years) ? `his ${ask.years}-year ask` : "his ask";
+    return {ask, here, what, whose};
+  }
+  function termsNote(t, d) {
+    const a = askHere(t, d);
+    return a ? `${a.what}: ${a.whose} is ${money(a.here)} a season (${money(a.ask.aav)} on a ${String(PATH_WORD[pathOf(t, a.ask)] || "").toLowerCase()} deal).` : "";
+  }
+  // The same, short enough to sit in the How it lands row beside the verdict (the full sentence is its tooltip).
+  function termsShort(t, d) {
+    const a = askHere(t, d);
+    return a ? `${a.what}, ${a.whose} is ${money(a.here)}` : "";
+  }
+  const termsNoteMarkup = (t, d) => `<span class="ct-termsnote" data-ct-termsnote title="${esc(termsNote(t, d))}"${termsShort(t, d) ? "" : " hidden"}>${esc(termsShort(t, d))}</span>`;
+  const sendLabel = (ui, counterOn) => (ui.stance === "final" ? "Send final offer" : counterOn ? "Send new offer" : "Send offer");
+  function sendHints(t, ui, counterOn) {
+    if (ui.stance === "final") return ["No counter", "May end talks"];
+    return counterOn ? ["Judged afresh, not his counter"] : ["He may counter"];
+  }
+
   function moveMarkup(t, prev, ui, logo) {
     const ended = t.status === "signed" || t.status === "on-hold" || t.status === "over";
     const wideTabs = Boolean(ui.real && ui.panels);
     const fa = isFA(t);
     // An extension has no tabs (user, 2026-12-08: no Offer, Cap or Analysis); a free agent keeps Offer, Paid, Cap and Other.
-    const TABS = wideTabs && fa ? [["offer", "Offer"], ["paid", "Paid"], ["cap", "Cap"], ["other", "Other"]] : [["offer", "Offer"]];
+    // "Other ways · 2": the count of open other ways to add him (two-way, camp, sign-and-trade), as the signing page shows it.
+    const otherWays = Number(ui.otherCount) > 0 ? `Other ways · ${Number(ui.otherCount)}` : "Other ways";
+    const TABS = wideTabs && fa ? [["offer", "Offer"], ["paid", "Paid"], ["cap", "Cap"], ["other", otherWays]] : [["offer", "Offer"]];
     const tabs = ended || TABS.length < 2 ? "" : `<div class="ct-long is-four" data-ct-long="${TABS.length}" style="--n:${TABS.length};--k:${Math.max(0, TABS.findIndex(([k]) => k === ui.tab))}"><i class="ct-thumb"></i>${TABS.map(([k, label]) => `<button type="button" role="tab" data-ct-tab="${k}" aria-selected="${ui.tab === k}">${label}</button>`).join("")}</div>`;
     const head = `<div class="ct-head"><h4 class="ct-h">${t.status === "signed" ? "The deal" : "Your move"}</h4>${tabs}</div>`;
     // UI notes Dec 7 (8th batch): the GM's one-line note is gone; its place in "Your move" holds the talk's buttons
@@ -762,10 +837,12 @@
       offer = `<p class="ct-blocked" data-ct-blocked hidden></p><div class="ct-open">${OPENINGS.map((o, i) => `<div class="ct-open-row"><button type="button" class="${i === 0 ? "ct-main" : "ct-pill"}" ${dock(i === 0 ? "main" : "more", o.fx.map((x) => x[1]))} data-ct-open="${o.key}"${can(t, "open") && !allOver(t) ? "" : " disabled"}>${o.title}</button><span class="ct-fxs">${dots(o.fx)}</span></div>`).join("")}</div>`;
     } else {
       formless = false;
-      const d = domain(t), draft = ui.draft, land = landing(t, draft), waiting = t.status === "waiting";
+      const draft = ui.draft, d = domain(t, draft), land = landing(t, draft), waiting = t.status === "waiting";
       const standing = Boolean(t.standingBid), off = waiting || standing;
       const sec = [];
-      if (t.counter && !off && can(t, "accept_counter")) sec.push(`<button type="button" class="ct-text" data-ct-act="accept" ${dock("more", ["Signs him at his price", ...(fa && t.counter.untilDate === t.date ? ["Today only"] : [])])}>Take his ${esc(contract(t.counter.aav, t.counter.years))}</button>${fa && t.counter.untilDate === t.date ? `<span class="ct-today">today only</span>` : ""}`);
+      // Taking his counter signs exactly the terms on the table; a new offer, even on the same terms, is judged afresh.
+      const counterOn = Boolean(t.counter && !off && can(t, "accept_counter"));
+      if (counterOn) sec.push(`<button type="button" class="ct-text" data-ct-act="accept" data-dock-label="${esc(`Take his ${contract(t.counter.aav, t.counter.years)}${Number(t.counter.years) > 1 ? ` ${String(PATH_WORD[pathOf(t, t.counter)] || "").toLowerCase()}` : ""}`)}" ${dock("more", ["Signs now on exactly his terms", ...(fa && t.counter.untilDate === t.date ? ["Today only"] : [])])}>Take his ${esc(contract(t.counter.aav, t.counter.years))}</button>${fa && t.counter.untilDate === t.date ? `<span class="ct-today">today only</span>` : ""}`);
       if (!off && can(t, "leave_on_table")) sec.push(`<button type="button" class="ct-text" data-ct-act="leave" ${dock("more", ["Your offer stays open"])}>Leave it on the table</button>`);
       if (!off && can(t, "final_offer")) sec.push(`<button type="button" class="ct-text" data-ct-act="final" ${dock("more", ["No counter", "May end talks"])}>Make it final</button>`);
       if (can(t, "step_away")) sec.push(`<button type="button" class="ct-text" data-ct-act="away" ${dock("more", ["Puts the talks on hold"])}>Step away</button>`);
@@ -773,7 +850,7 @@
       const quoteBad = fa && ui.quote && ui.quote.ok === false;
       const blockedSend = allOver(t) || quoteBad || (maxNow != null && draft.aav > maxNow + 1e-9) || !can(t, ui.stance === "final" ? "final_offer" : "offer");
       const input = `<input type="range" min="${d.lo.toFixed(2)}" max="${d.hi.toFixed(2)}" step="0.1" value="${draft.aav.toFixed(1)}" data-ct-range aria-label="Salary per season, in millions" ${waiting ? "disabled" : ""}>`;
-      const track = trackMarkup(t, prev, draft.years, [{key: "ask", n: "His ask", v: t.ask?.aav ?? null}, {key: "counter", n: "Counter", v: t.counter?.aav ?? null}, {key: "last", n: "Your last", v: t.lastOffer?.aav ?? null}], {input, gap: 19});
+      const track = trackMarkup(t, prev, draft.years, [{key: "ask", n: "His ask", v: markAt(t, t.ask, draft)}, {key: "counter", n: "Counter", v: markAt(t, t.counter, draft)}, {key: "last", n: "Your last", v: markAt(t, t.lastOffer, draft)}], {input, gap: 19, draft});
       const mn = t.minutes || {now: 28, min: 10, max: 36, step: 2}, minutesOn = draft.promises.includes("Minutes");
       const toggles = t.promises.filter((pr) => pr !== "Minutes").map((pr) => `<button type="button" class="ct-toggle${draft.promises.includes(pr) ? " is-on" : ""}" data-ct-promise="${esc(pr)}" aria-pressed="${draft.promises.includes(pr)}" ${waiting ? "disabled" : ""}>${esc(pr)}</button>`).join("");
       const yearBtns = [1, 2, 3, 4, 5].map((y) => {
@@ -791,9 +868,9 @@
         <div class="ct-field"><span class="ct-label">Promises</span><div class="ct-promises">${toggles}
           <button type="button" class="ct-toggle${minutesOn ? " is-on" : ""}" data-ct-promise="Minutes" aria-pressed="${minutesOn}" ${off ? "disabled" : ""}>Minutes</button>
           <div class="ct-mins"${minutesOn ? "" : " hidden"}><span class="ct-mins-row"><span>At least <b data-ct-mins-val>${draft.minutes}</b> min a game</span>${Number.isFinite(Number(mn.coach)) && mn.coach > 0 ? `<em class="ct-coach">Coach projects ${esc(Math.round(mn.coach))}</em>` : ""}</span><input type="range" min="${mn.min}" max="${mn.max}" step="${mn.step}" value="${draft.minutes}" data-ct-mins aria-label="Minutes a game" ${off ? "disabled" : ""}></div></div></div>
-        <div class="ct-lands" data-ct-lands><span class="ct-label">How it lands</span><span class="ct-land is-${land.tone}"><i aria-hidden="true"></i><b>${land.label}</b></span></div>
+        <div class="ct-lands" data-ct-lands><span class="ct-label">How it lands</span>${termsNoteMarkup(t, draft)}<span class="ct-land is-${land.tone}"><i aria-hidden="true"></i><b>${land.label}</b></span></div>
         <div class="ct-overline" data-ct-over${(maxNow != null && (overLimit(t, draft.years, draft.path) || draft.aav > maxNow + 1e-9)) ? "" : " hidden"}><span class="ct-land is-bad"><i aria-hidden="true"></i><b>Over what you can pay</b></span></div>
-        ${standing ? "" : waiting ? (ui.real ? "" : `<button type="button" class="ct-main" data-ct-act="nextDay" ${dock("main", [])}>Wait until ${esc(t.waiting.until)}</button>`) : `<button type="button" class="ct-main" data-ct-act="send" ${dock("main", ui.stance === "final" ? ["No counter", "May end talks"] : ["He may counter"])}${blockedSend ? " disabled" : ""}>${ui.stance === "final" ? "Send final offer" : "Send offer"}</button>`}
+        ${standing ? "" : waiting ? (ui.real ? "" : `<button type="button" class="ct-main" data-ct-act="nextDay" ${dock("main", [])}>Wait until ${esc(t.waiting.until)}</button>`) : `<button type="button" class="ct-main" data-ct-act="send" ${dock("main", sendHints(t, ui, counterOn))}${blockedSend ? " disabled" : ""}>${sendLabel(ui, counterOn)}</button>`}
         <p class="ct-blocked" data-ct-blocked hidden></p>
         <div class="ct-secondary">${sec.join("")}</div></div>`;
     }
@@ -952,6 +1029,7 @@
       if (t.status === "signed" && !t.payroll && options.payroll) { try { t.payroll = withSignedDeal(options.payroll(t), t); } catch { /* chart unavailable */ } }
       inst.talks = t;
       if (t.status !== "before" && inst.ui.stance === "none") inst.ui.stance = "offer";
+      try { inst.ui.otherCount = isFA(t) && inst.panels?.candidate ? globalThis.freeAgencyOtherWaysCount?.(inst.panels.candidate) ?? null : null; } catch { inst.ui.otherCount = null; }
       el.innerHTML = shell(t, prev, inst.ui, logo, typing);
       scrollThread(el);
       fitCalendar(el);
@@ -977,9 +1055,10 @@
     }
     function say(reason) {
       const n = el.querySelector("[data-ct-blocked]");
-      if (!n) return;
-      n.textContent = reason || "";
-      n.hidden = !reason;
+      if (n) { n.textContent = reason || ""; n.hidden = !reason; }
+      // Talks on hold or over have no offer form to hold the line: the reason goes to the game's message instead, so a
+      // move refused because the talks moved (PASS1-1213) never just repaints without a word.
+      if (reason && (!n || n.offsetParent === null) && typeof globalThis.showToast === "function") globalThis.showToast(reason);
     }
     async function call(fn, ...args) {
       if (inst.busy || !fn) return;
@@ -989,6 +1068,16 @@
         let next = await fn(...args);
         if (next && next.response) {
           const res = next;
+          // "stale": the talks moved since this window was drawn (a new day, his answer, a lapsed counter). Nothing was
+          // sent to him: the window shows the talks as they are now and says why (PASS1-1213).
+          if (res.status === "stale" && res.talks) {
+            try { options.onTalks?.(res.talks, res.panels, res.payment); } catch { /* the cache is best effort */ }
+            const prev = inst.talks;
+            if (res.talks.stage !== prev.stage || res.talks.date !== prev.date) { seed(res.talks); inst.ui.view = "latest"; inst.ui.quote = null; inst.quoteKey = ""; }
+            paint(res.talks, prev, false);
+            say(res.reason || "The talks moved since this window was drawn.");
+            return;
+          }
           if (res.status === "blocked" || res.status === "not_applied" || !res.talks) { say(res.reason || "That could not be done."); return; }
           // A signing shows at once (the banner's entrance plays), and the app catches up after it (UI notes Dec 7,
           // 9th batch: waiting for the refresh first gave a few seconds of nothing, then the banner just appeared).
@@ -1031,7 +1120,7 @@
         row?.classList.remove("is-flash"); void row?.offsetWidth; row?.classList.add("is-flash");
         if (c?.action?.call === "goTo") handlers.goTo?.(c.action.arg);
         else if (c?.action?.call === "reopen") call(handlers.reopen);
-        else if (c?.action?.call === "offer") call(handlers.offer, {aav: c.action.arg.aav, years: c.action.arg.years, promises: c.action.arg.promises || [], ...(c.action.arg.minutes ? {minutes: c.action.arg.minutes} : {})});
+        else if (c?.action?.call === "offer") call(handlers.offer, {aav: c.action.arg.aav, years: c.action.arg.years, path: defaultPath(inst.talks), promises: c.action.arg.promises || [], ...(c.action.arg.minutes ? {minutes: c.action.arg.minutes} : {})}, {stage: inst.talks?.stage, date: inst.talks?.date});
         return;
       }
       if (b.dataset.ctYear) {
@@ -1045,6 +1134,8 @@
         ui.touched = true;
         const k = b.dataset.ctPromise, on = ui.draft.promises.includes(k);
         ui.draft.promises = on ? ui.draft.promises.filter((x) => x !== k) : [...ui.draft.promises, k];
+        // A player option changes what each salary is worth to him: the track is drawn again on the new terms.
+        if (k === "Player option") { redrawTerms(`[data-ct-promise="${k}"]`); return; }
         b.classList.toggle("is-on", !on); b.setAttribute("aria-pressed", String(!on));
         if (k === "Minutes") { const m = el.querySelector(".ct-mins"); if (m) m.hidden = on; }
         update(); return;
@@ -1052,22 +1143,33 @@
       if (b.dataset.ctPath || b.dataset.ctGuar) {
         ui.touched = true;
         if (b.dataset.ctPath) ui.draft.path = b.dataset.ctPath; else ui.draft.guaranteed = b.dataset.ctGuar === "true";
-        const grp = b.closest(".ct-long");
-        const btns = [...grp.querySelectorAll("button")];
-        btns.forEach((x) => x.setAttribute("aria-checked", String(x === b)));
-        grp.style.setProperty("--k", btns.indexOf(b));
-        update(); return;
+        // The salary path and the guarantee change what a salary is worth to him: his range, his ask and the marks
+        // move to the new terms (PASS1-1213).
+        redrawTerms(b.dataset.ctPath ? `[data-ct-path="${b.dataset.ctPath}"]` : `[data-ct-guar="${b.dataset.ctGuar}"]`);
+        return;
       }
       const act = b.dataset.ctAct;
-      if (act === "leave") call(handlers.leaveOnTable, terms());
+      // Every move carries what this window showed (its stage and day), and taking his counter carries the exact
+      // counter shown: the server refuses either when the talks have moved since.
+      const seen = {stage: inst.talks?.stage, date: inst.talks?.date};
+      if (act === "leave") call(handlers.leaveOnTable, terms(), seen);
       else if (act === "withdraw") call(handlers.withdraw);
-      else if (act === "send") call(ui.stance === "final" ? handlers.finalOffer : handlers.offer, terms());
-      else if (act === "final") call(handlers.finalOffer, terms());
-      else if (act === "accept") call(handlers.acceptCounter);
+      else if (act === "send") call(ui.stance === "final" ? handlers.finalOffer : handlers.offer, terms(), seen);
+      else if (act === "final") call(handlers.finalOffer, terms(), seen);
+      // His terms, paid the way the window shows ("How you pay"): without it the game used its automatic route
+      // (pass 1 review, round 2).
+      else if (act === "accept") call(handlers.acceptCounter, inst.talks?.counter, seen, terms().route || null);
       else if (act === "away") call(handlers.stepAway);
       else if (act === "reopen") call(handlers.reopen);
       else if (act === "nextDay") call(handlers.nextDay);
     });
+    // Draw the page again on the draft's new terms (the scale follows them), keeping focus on the control used.
+    function redrawTerms(focusSelector) {
+      const t = inst.talks;
+      paint(t, null, false);
+      update();
+      try { el.querySelector(focusSelector)?.focus?.(); } catch { /* focus is best effort */ }
+    }
     function update(moveBand) {
       const t = inst.talks, d = inst.ui.draft;
       const cap = maxFor(t, d.years, d.path);
@@ -1085,9 +1187,11 @@
       fillPayroll();
       const l = el.querySelector("[data-ct-lands] .ct-land");
       if (l) { l.className = `ct-land is-${land.tone}`; l.querySelector("b").textContent = land.label; }
+      const note = el.querySelector("[data-ct-termsnote]");
+      if (note) { const text = termsShort(t, d); note.textContent = text; note.title = termsNote(t, d); note.hidden = !text; }
       if (moveBand) {
         // The band follows the chosen length (the transitions on the band and its two values do the sliding).
-        const b = bandGeo(t, d.years), band = el.querySelector(".ct-band");
+        const b = bandGeo(t, d.years, d), band = el.querySelector(".ct-band");
         if (band) { band.style.left = at(b.l); band.style.width = span(b.w); }
         const lo = el.querySelector('[data-ct-end="low"]'), hi = el.querySelector('[data-ct-end="high"]');
         if (lo) { lo.style.left = at(b.l); lo.textContent = money(b.low); }
@@ -1197,19 +1301,26 @@
       ...(t.route ? {route: t.route} : {}),
       promises: {minutes: promises.includes("Minutes") && t.minutes ? t.minutes : null, no_trade: promises.includes("No-trade this season")}};
   }
+  // The counter the window shows, in the server's terms shape (contract_talks.normalize_terms), for "take exactly this".
+  function counterPayload(c) {
+    const promises = c.promises || [];
+    return {aav_millions: c.aav, years: c.years, salary_path: c.salary_path || "flat", option: c.option || (promises.includes("Player option") ? "player" : "none"),
+      guaranteed: c.guaranteed !== false, promises: {minutes: promises.includes("Minutes") && c.minutes ? c.minutes : null, no_trade: promises.includes("No-trade this season")}};
+  }
   function realHandlers(playerId) {
     const act = async (move, extra = {}) => {
       const res = await callAction("contract_talks_act", {player_id: playerId, move, ...extra});
       return {response: true, status: res.status, reason: res.reason, talks: res.talks, dashboard: res.dashboard, useSigningPage: Boolean(res.use_signing_page), panels: res.panels, payment: res.payment};
     };
+    const seenOf = (seen) => (seen && seen.stage ? {seen: {stage: seen.stage, date: seen.date || null}} : {});
     return {
       open: (stance) => act("open", {stance}),
-      offer: (terms) => act("offer", {terms: termsPayload(terms)}),
-      acceptCounter: () => act("accept_counter"),
-      finalOffer: (terms) => act("final_offer", {terms: termsPayload(terms)}),
+      offer: (terms, seen) => act("offer", {terms: termsPayload(terms), ...seenOf(seen)}),
+      acceptCounter: (counter, seen, route) => act("accept_counter", {...(counter ? {expect: counterPayload(counter)} : {}), ...(route ? {terms: {route}} : {}), ...seenOf(seen)}),
+      finalOffer: (terms, seen) => act("final_offer", {terms: termsPayload(terms), ...seenOf(seen)}),
       stepAway: () => act("step_away"),
       reopen: () => act("reopen"),
-      leaveOnTable: (terms) => act("leave_on_table", {terms: termsPayload(terms)}),
+      leaveOnTable: (terms, seen) => act("leave_on_table", {terms: termsPayload(terms), ...seenOf(seen)}),
       withdraw: () => act("withdraw"),
       goTo(page) { try { document.querySelector(`[data-pages-go="${page}"], [data-progress-card="${page}"]`)?.click(); } catch { /* no page */ } },
     };
@@ -1485,5 +1596,5 @@
     document.addEventListener("click", hide, true);
   }
 
-  globalThis.ContractTalks = Object.freeze({shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarMarkup, fitCalendar, answerLine, domain, suitorsMarkup});
+  globalThis.ContractTalks = Object.freeze({worthOf, onTerms, termsNote, termsShort, counterPayload, tableOf, shown(root) { root?.querySelectorAll?.("[data-ct-host]").forEach((host) => host._ctCheck?.()); }, demoEnabled, realFor, interestLevel, interestMarkup, rivalMarkup, promiseMark, promiseWarningMarkup, warningsMarkup, breakLine, loadPromises, afterTrade, setPromises(v) { promiseState = v || {}; }, pageMarkup, attach, mount, states: STATES, sample, landing, agencyFor, context, termsPayload, calendarLayout, calendarMarkup, fitCalendar, answerLine, domain, suitorsMarkup});
 })();

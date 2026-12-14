@@ -132,35 +132,54 @@ def coach_lineup(canonical: dict[str, Any], save: dict[str, Any], team_id: str,
 
 def tonight_five(canonical: dict[str, Any], save: dict[str, Any], team_id: str, entry: dict[str, Any],
                  unavailable_ids: set[str]) -> dict[str, str]:
-    """The stored five with tonight's fill-ins (nothing is saved): open spots go to the healthy reserve with the most
-    planned minutes, the sixth man staying on the bench unless nobody else is left (as sim.game_starters does)."""
-    from .save import team_rotation_projection
-    slots = {slot: pid for slot, pid in entry["slots"].items() if pid not in unavailable_ids}
-    open_slots = [slot for slot in ("1", "2", "3", "4", "5") if slot not in slots]
-    if open_slots:
-        plan = team_rotation_projection(canonical, save, team_id, integer=False)
-        spare = sorted((pid for pid in plan if pid not in slots.values() and pid not in unavailable_ids),
-                       key=lambda pid: (pid == entry.get("sixth"), -plan[pid], pid))
-        slots.update(zip(open_slots, spare))
-    return dict(sorted(slots.items()))
+    """The stored five with tonight's fill-ins (nothing is saved). With a starter out the five is solved again as a
+    whole (save.tonight_starting_five): his place goes to a reserve the coach plays tonight who fits, the healthy
+    starters may change slots, and the sixth man stays on the bench unless nobody else fits. It used to be the reserve
+    with the most minutes, dropped into the open slot whatever his position (a centre at point guard)."""
+    from .save import team_rotation_projection, tonight_starting_five
+    if all(pid not in unavailable_ids for pid in entry["slots"].values()) and len(entry["slots"]) == 5:
+        return dict(sorted(entry["slots"].items()))
+    plan = team_rotation_projection(canonical, save, team_id, integer=False)
+    sixth = {entry["sixth"]} if entry.get("sixth") else set()
+    return dict(sorted(tonight_starting_five(canonical, team_id, entry["slots"], unavailable_ids, plan,
+                                             held_back=sixth).items()))
 
 
 def refresh_coach_lineups(canonical: dict[str, Any], save: dict[str, Any]) -> set[str]:
-    """Before games: every computer coach has his five. Returns the sixth men (kept on the bench when filling in)."""
+    """Before games: every computer coach has his five, and every team's entry carries tonight's five when someone in
+    it is out ("tonight", read by save.saved_starting_lineups), so the games start the five the team pages show.
+    Returns the sixth men (kept on the bench when filling in)."""
+    from .save import human_controlled_team_ids, starting_lineup_slots, unavailable_player_ids_for_starting_five
     rosters: dict[str, set[str]] = {}
     for player in canonical.get("players", []):
         if player.get("team_id"):
             rosters.setdefault(player["team_id"], set()).add(player["id"])
     lineups = save.setdefault("starting_lineups", {})
     sixth_men: set[str] = set()
+    unavailable: set[str] | None = None
+    humans = human_controlled_team_ids(save)
     for team in canonical.get("teams", []):
         team_id = team["id"]
         if not is_computer_team(save, team_id):
             if (lineups.get(team_id) or {}).get("source") == "coach":
                 lineups.pop(team_id)   # a GM took the team over: back to the GM's own automatic five
+            if team_id in humans and rosters.get(team_id) and not (save.get("minutes_rules") or {}).get(team_id):
+                # The GM's five (his own or the automatic one) with tonight's fill-ins. A team on the minutes rule
+                # already has tonight's five (minutes_rule.refresh_rule_lineups).
+                tonight = starting_lineup_slots(canonical, save, team_id, persist=True)
+                entry = lineups.get(team_id)
+                if isinstance(entry, dict):
+                    entry.pop("tonight", None)
+                    if tonight and tonight != entry.get("slots"):
+                        entry["tonight"] = tonight
             continue
         if rosters.get(team_id):
             entry = coach_lineup(canonical, save, team_id, rosters[team_id])
             if entry.get("sixth"):
                 sixth_men.add(entry["sixth"])
+            entry.pop("tonight", None)
+            if unavailable is None:
+                unavailable = unavailable_player_ids_for_starting_five(save)
+            if any(pid in unavailable for pid in entry["slots"].values()):
+                entry["tonight"] = tonight_five(canonical, save, team_id, entry, unavailable)
     return sixth_men

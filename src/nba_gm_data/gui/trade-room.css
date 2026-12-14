@@ -797,3 +797,5 @@ body.unified-terminal-ui #modalRoot .tr-fit-preview small { font-size: var(--gm-
 @media (max-width: 1040px) {
   body.unified-terminal-ui #modalRoot .tr-page-pick .tr-steps:has(.tr-fit-summary) { flex-wrap: wrap; }
 }
+/* PASS1-1213: a team that clears its value line and still says no says why above the meter (app-trade-tiles.js). */
+body.unified-terminal-ui #modalRoot :is(.modal-trade-room, .modal-trade-offers) .trade-evaluation-refusal { margin: 0 0 6px; padding: 0 10px; font-size: var(--gm-size-small, 11.5px); line-height: 1.35; color: var(--gm-ink, #eef2f6); }

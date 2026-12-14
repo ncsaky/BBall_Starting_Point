@@ -785,7 +785,8 @@ async function openWaiverRoom() {
     const buyout = button.dataset.buyout === 'true';
     const charges = (buyout ? quote.cap_charges : quote.seasons).map((r) => `${r.season}: ${r.salary == null ? 'Unknown' : money(r.salary / 1000000)}`).join('\n');
     if (!await askConfirm(`${buyout ? 'Buy out' : 'Waive'} ${p.name}?\n${buyout ? quote.policy : 'Guaranteed obligations remain unless another team claims the contract.'}\nCap charges if unclaimed:\n${charges}\nWaivers clear ${quote.clearance_date}.`)) return;
-    await action(buyout ? 'buyout_player' : 'waive_player', {...savePayload(), player_id: p.id});
+    const released = await action(buyout ? 'buyout_player' : 'waive_player', {...savePayload(), player_id: p.id});
+    if (released?.closed_offers?.length) showToast(`${p.name} released. ${released.closed_offers.join(' ')}`);
     await refreshHome();
     await openWaiverRoom();
   }));

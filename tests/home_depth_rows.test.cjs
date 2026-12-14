@@ -55,14 +55,14 @@ test('offense and defense take the overall\'s colour variable', () => {
   assert.match(html, /<small>DEF<\/small><b style="--rating-ink:ink70">70<\/b>/);
 });
 
-test('an injured player keeps his place in his position group: same cell, Minutes says Out, a red injury line last', () => {
+test('an injured player keeps his place in his position group: same cell, his minutes "on return", a red injury line last', () => {
   const html = chart({views: ['minutes', 'ratings']});
   assert.doesNotMatch(html, /depth-hurt|<h3>Injured<\/h3>/, 'no separate Injured table (user, 2026-12-09)');
   const start = html.indexOf('data-depth-id="g"');
   const hurt = html.slice(start, html.indexOf('</li>', start));
-  assert.match(hurt, /data-depth-show="minutes"[^>]*>[\s\S]*<b class="depth-out">Out<\/b>/);
+  assert.match(hurt, /data-depth-show="minutes"[^>]*>[\s\S]*data-v="20"[\s\S]*<b class="depth-out" style="color:var\(--gm-bad\)" title="[^"]*">on return<\/b>/);
   assert.match(hurt, /data-depth-show="ratings"/);
-  assert.match(hurt, /<\/span><span class="depth-line depth-injury" data-depth-label="Injury" title="Out · Sprained ankle · 12 games">Sprained ankle · 12 games<\/span>$/);
+  assert.match(hurt, /<\/span><span class="depth-line depth-injury depth-away is-injury" data-depth-label="Injury" style="color:var\(--gm-bad\) !important" title="Out for about 12 games \(sprained ankle\)\. When he is back: 20 minutes, the coach's plan\.">Out 12 games · Sprained ankle<\/span>$/);
   const healthy = html.slice(html.indexOf('data-depth-id="f"'), html.indexOf('</li>', html.indexOf('data-depth-id="f"')));
   assert.doesNotMatch(healthy, /depth-injury/);
 });

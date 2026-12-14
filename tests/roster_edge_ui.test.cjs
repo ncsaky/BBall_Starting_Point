@@ -67,16 +67,22 @@ test('the opening-roster window shows the two-way places, their games and open p
 
 test('the builder offers a two-way, a camp invite and a sign-and-trade with the engine reasons', () => {
   const context = scope();
-  vm.runInContext(slice('function freeAgencyOtherDealsMarkup(', 'function freeAgencySignAndTradeMarkup('), context);
+  vm.runInContext(slice('function freeAgencyOtherWays(', 'function freeAgencySignAndTradeMarkup('), context);
   const html = context.freeAgencyOtherDealsMarkup({id: 'x', name: 'X', roster_edge: {
     two_way: {ok: true, pay_millions: 0.703, two_years: true},
     camp: {ok: false, reason: 'You already have 6 camp deals.'},
     sign_and_trade: {available: true, role: 'receiver', rights_abbrev: 'DEN'}}});
   assert.match(html, /Two-way contract/);
   assert.match(html, /data-fa-two-way="2"/);
-  assert.match(html, /data-fa-camp-invite disabled/);
-  assert.match(html, /You already have 6 camp deals/);
+  // A way that is shut is one line, not a disabled button.
+  assert.doesNotMatch(html, /data-fa-camp-invite/);
+  assert.match(html, /Not open:<\/b> camp invite: You already have 6 camp deals/);
   assert.match(html, /Ask DEN/);
+  assert.equal(context.freeAgencyOtherWaysCount({roster_edge: {two_way: {ok: true}, camp: {ok: false}, sign_and_trade: {available: true}}}), 2);
+  // Nothing open: no buttons, the reasons in one line.
+  const none = context.freeAgencyOtherDealsMarkup({id: 'y', roster_edge: {two_way: {ok: false, reason: 'A two-way pays far less than he asks.'}, camp: {ok: false, reason: 'He turns it down: he wants more.'}, sign_and_trade: {available: false}}});
+  assert.doesNotMatch(none, /<button/);
+  assert.match(none, /Nothing else is open/);
 });
 
 test('two-way qualifying offers: the decision buttons the depth chart shows', () => {

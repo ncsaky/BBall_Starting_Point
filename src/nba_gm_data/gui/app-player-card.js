@@ -1,10 +1,14 @@
 /* app-player-card.js: the player page: ratings, injury body map, hotspots, layers, career and contract pieces, card windows, free-agent offers. Split out of app.js (2026-11-30); loads after it, in index.html order. */
 async function loadPlayerCardDetail(playerId) {
   if (!playerId) return null;
-  if (!state.playerCardDetails[playerId]) {
-    state.playerCardDetails[playerId] = await action("player_card", { ...savePayload(), player_id: playerId });
-  }
-  return state.playerCardDetails[playerId];
+  const cache = state.playerCardDetails || (state.playerCardDetails = {});
+  if (cache[playerId]) return cache[playerId];
+  const detail = await action("player_card", { ...savePayload(), player_id: playerId });
+  // Home may have dropped its caches while this loaded (a sim day, a trade). The answer is still his card for the page
+  // that asked; it is kept only in the set it was asked for (pass 1, Dec 13: storing it into the dropped set returned
+  // nothing, and his page waited on "Loading his card" for good).
+  if (detail && state.playerCardDetails === cache) cache[playerId] = detail;
+  return detail || null;
 }
 
 function playerCardRatingGroups(ratings = {}, includeOverall = true, includeLocked = false) {
@@ -1158,24 +1162,95 @@ function backFromPlayerPage(frame) {
   if (tradeReturn) setTimeout(() => returnToPlayerTradeContext(tradeReturn), 0);
 }
 
+// The page a player opens on before his card has arrived (pass 1, 2026-12-13): his name and face at once, the rest
+// marked as on its way. Before, a click on a name showed nothing for half a second to six seconds.
+function playerCardShellBody(player, failed = false, note = "") {
+  const facts = [player?.position, player?.age != null ? `${player.age} years` : ""].filter(Boolean).join(" · ");
+  return `<div class="approved-player-card approved-player-pages player-card-shell${failed ? " is-failed" : ""}"${failed ? "" : ` aria-busy="true"`}>
+    <section class="approved-player-identity player-page-identity"><div class="approved-player-profile-head">${player ? `<span class="profile-headshot-wrap">${playerHeadshotMarkup(player, "approved-profile-headshot")}</span>` : ""}<div class="approved-profile-name"><h3>${escapeHtml(player?.name || "Player")}</h3>${facts ? `<p>${escapeHtml(facts)}</p>` : ""}<p class="player-card-shell-note" role="status">${escapeHtml(note || (failed ? "His card didn't load. Close this page and open him again." : "Loading his card…"))}</p></div></div></section>
+  </div>`;
+}
+
 async function dashboardPlayerCard(playerId, {initialPage = null} = {}) {
   if (!initialPage && await focusOpenExtensionCard(playerId)) return;
   const tradeReturn = ["tradeRoom", "tradeOffers"].includes(state.modal?.kind) ? {...state.modal, activeTab:state.tradeTab} : null;
-  const player = rosterRows(state.data.dashboard || {}).find((row) => String(row.id) === String(playerId));
-  const detail = await loadPlayerCardDetail(playerId);
-  if (!detail) return;
-  // A free agent you can sign is negotiated with wherever you open him.
-  if (!initialPage && !tradeReturn && state.data.freeagency && freeAgencyCandidate(playerId) && signingsOpen()) return openFreeAgentNegotiation(playerId);
+  const player = rosterRows(state.data.dashboard || {}).find((row) => String(row.id) === String(playerId)) || knownPlayerRow(playerId);
+  // Not yet loaded: open his page straight away with what Home already knows, and fill it in when the card arrives. A
+  // free agent you can sign goes to his talks instead, as below, so he gets no page first.
+  const key = `dashboard:${playerId}`;
+  const signable = () => !initialPage && !tradeReturn && state.data.freeagency && freeAgencyCandidate(playerId) && signingsOpen();
+  let shellId = null;
+  // His page opens at once even when his card is already here: building the whole page holds the screen for about
+  // half a second, so the outline goes up first and the page is drawn on the next frame (pass 1: a click shows on the
+  // next paint).
+  const cached = Boolean(state.playerCardDetails?.[playerId]);
+  if (!signable() && state.currentSave && !state.tutorial) {
+    await openPlayerCardOnClipboard({key, title:`${player?.name || "Player"} · Player Card`, body:playerCardShellBody(player), context:tradeReturn ? {tradeReturn} : null, initialPage});
+    shellId = (state.clipboardPlayerCards || []).find((item) => item.saveId === String(state.currentSave) && item.key === key)?.id || null;
+    // After the next paint (a frame, or 80 ms in a tab that draws no frames).
+    if (cached && shellId) await new Promise((resolve) => { const done = () => setTimeout(resolve, 0); requestAnimationFrame(done); setTimeout(done, 80); });
+  }
+  // Gone Back (or on to another player), or a pop-up opened over it, while it loaded: his page is not brought back to
+  // the front behind the user's back (opening it closes pop-ups).
+  const saveId = state.currentSave;
+  const stillWanted = () => !shellId || (Boolean(window.CardBoard?.isOpen?.(shellId)) && !state.modal);
+  const failed = async () => {
+    if (shellId && stillWanted()) await openPlayerCardOnClipboard({key, title:`${player?.name || "Player"} · Player Card`, body:playerCardShellBody(player, true), context:tradeReturn ? {tradeReturn} : null, initialPage});
+    else if (shellId) fillPlayerCardQuietly(shellId, {title:`${player?.name || "Player"} · Player Card`, body:playerCardShellBody(player, true), context:tradeReturn ? {tradeReturn} : null});
+  };
+  let detail;
+  try {
+    detail = await loadPlayerCardDetail(playerId);
+  } catch (error) {
+    if (state.currentSave === saveId) await failed();
+    throw error;
+  }
+  if (state.currentSave !== saveId) return;
+  if (!detail) return failed();
+  // A free agent you can sign is negotiated with wherever you open him (one whose page already opened keeps it).
+  if (!shellId && signable()) return openFreeAgentNegotiation(playerId);
   const returnLabel = tradeReturn?.kind === "tradeOffers" ? "Back to Offers" : tradeReturn?.activeTab === "finder" ? "Back to Trade Finder" : "Back to Trade Builder";
-  await openPlayerCardOnClipboard({
-    key:`dashboard:${playerId}`,
+  const card = {
+    key,
     title:`${detail.name || player?.name || "Player"} · Player Card`,
     body:approvedPlayerCardBody(detail, {name:player?.name, ratings:player?.display_ratings || player?.ratings,
       // A player page has its own Back at the top, which does the same: a second button only where there is none.
       actions:tradeReturn ? (globalThis.CardPages?.enabled?.() ? "" : `<button type="button" class="ui-command player-page-return" data-player-return-trade>${returnLabel}</button>`) : (globalThis.TradeTalks?.callButton?.(detail) || "")}),
     context:tradeReturn ? {tradeReturn} : null,
     initialPage,
-  });
+  };
+  // The user left his page while it loaded: it is filled in where it waits (Back from the next player finds it whole),
+  // but not brought to the front again.
+  if (!stillWanted()) return fillPlayerCardQuietly(shellId, card);
+  await openPlayerCardOnClipboard(card);
+}
+
+function fillPlayerCardQuietly(entryId, {title, body, context}) {
+  const entry = (state.clipboardPlayerCards || []).find((item) => item.id === entryId);
+  if (!entry) return;
+  Object.assign(entry, {title, body, context});
+  const waiting = document.querySelector(`.clipboard-player-card[data-entry-id="${CSS.escape(entryId)}"]`);
+  const fresh = waiting && clipboardPlayerCardWindows(entryId)[0]?.card;
+  if (fresh) waiting.replaceWith(fresh);
+  if (fresh) wirePlayerGameScoreCharts();   // as an open page gets (review, round 2)
+}
+
+// A player who is not on your roster, for his loading page: the first row the screens already hold for him (a trade
+// offer, the market, a box score) with his name. A bounded look, a few milliseconds at most.
+function knownPlayerRow(playerId) {
+  const id = String(playerId || "");
+  if (!id) return null;
+  const stack = [state.data], seen = new Set();
+  for (let budget = 30000; stack.length && budget > 0; budget--) {
+    const node = stack.pop();
+    if (!node || typeof node !== "object" || seen.has(node)) continue;
+    seen.add(node);
+    if (!Array.isArray(node) && String(node.id ?? node.player_id ?? "") === id && typeof node.name === "string" && node.name) {
+      return {id, name: node.name, headshot_url: node.headshot_url || "", position: node.position || "", age: node.display_age ?? node.age ?? null};
+    }
+    for (const value of Array.isArray(node) ? node : Object.values(node)) if (value && typeof value === "object") stack.push(value);
+  }
+  return null;
 }
 
 async function freeAgentPlayerCard(playerId) {

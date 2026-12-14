@@ -82,8 +82,9 @@ test('out players keep a slider with their minutes; why they are out sits where 
     ]);
   const html = chart(rows);
   const cell = (id) => { const start = html.indexOf(`data-depth-id="${id}"`); return html.slice(start, html.indexOf('</li>', start)); };
-  assert.match(cell('hurt'), /data-minute-player="hurt"[^>]*>[\s\S]*data-v="28"[\s\S]*<b class="depth-out">Out<\/b><button type="button" class="season-minute-rest depth-rest-slot" tabindex="-1" aria-hidden="true" disabled>zZ<\/button>/);
-  assert.match(cell('shut'), /data-v="16"[\s\S]*<b class="depth-out">Shut down<\/b><button class="season-minute-rest" data-minute-rest-player="shut">zZ/);
+  assert.match(cell('hurt'), /data-minute-player="hurt"[^>]*>[\s\S]*data-v="28"[\s\S]*<b class="depth-out" style="color:var\(--gm-bad\)" title="[^"]*28 minutes[^"]*">on return<\/b><button type="button" class="season-minute-rest depth-rest-slot" tabindex="-1" aria-hidden="true" disabled>zZ<\/button>/);
+  assert.match(cell('shut'), /data-v="16"[\s\S]*<b class="depth-out" style="color:var\(--gm-accent\)" title="[^"]*">if recalled<\/b><button class="season-minute-rest" data-minute-rest-player="shut">zZ/);
+  assert.match(cell('shut'), /Shut down for the season · coach's call/);
   assert.doesNotMatch(cell('gone'), /data-minute-player/, 'out for good: no slider');
   const css = read('home-depth.css');
   assert.match(css, /> \.season-fatigue,\n[^\n]*> \.depth-minutes \+ b\.depth-out \{ flex: none; min-width: 64px; \}/, 'the reason takes the fatigue meter\'s width');

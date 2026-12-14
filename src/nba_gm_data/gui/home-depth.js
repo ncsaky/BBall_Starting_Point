@@ -60,8 +60,15 @@
   const plan = () => !foreign && state.depthPlan && state.depthPlan.date === today() ? state.depthPlan : null;
   const savedRule = () => foreign ? null : state.data.dashboard?.minutes_rule || null;
   const DEFAULT_YOUTH = 50;
-  // Out tonight: injured, rested, or shut down by the coach. He keeps his minutes in the plan (rotationPlanMinutes).
-  const out = (row) => isPlayerInjured(row.health) || playerIsResting(row) || playerShutDown(row);
+  // His team plays today and has not played yet (next_games lists only unplayed games).
+  const gameToday = () => !foreign && (state.data.dashboard?.next_games?.[0]?.date || "") === today();
+  // The coach rests him for tonight's game. The coach decides on the morning of a game day; once that game is played the
+  // note is over even though the save keeps it until his next game day (save.rotation_out_reason), so it is shown
+  // only while today's game is still to come.
+  const coachRests = (row) => row.out_reason === "rest" && gameToday() && !isPlayerInjured(row.health) && !playerIsResting(row) && !playerShutDown(row);
+  // Out tonight: injured, rested (by you or the coach), or shut down by the coach. He keeps his minutes in the plan
+  // (rotationPlanMinutes).
+  const out = (row) => isPlayerInjured(row.health) || playerIsResting(row) || playerShutDown(row) || coachRests(row);
   const minutes = (row) => rotationOffPlan(row) ? 0 : Number(state.rotationDraft?.[row.id] ?? rotationPlanMinutes(row));
   // What is saved: the chart's order follows this, so nobody moves until the change is set.
   const savedMinutes = (row) => rotationOffPlan(row) ? 0 : Math.round(rotationPlanMinutes(row));
@@ -86,17 +93,89 @@
   // Minutes are set here with the same sliders as the full table (user, 2026-12-07: the depth chart is to replace it):
   // app-dashboard-blocks.js wires every [data-minute-player] on the page and keeps their values in step.
   // UI notes Dec 7 (9th batch): with each slider, his fatigue meter and the blue zZ that rests him (as in the full table).
-  // A player who is out keeps his slider: the minutes he gets when he is back (UI notes Dec 11). Why he is out takes the
-  // fatigue meter's place, so his slider lines up with everyone's; a player the coach shut down is brought back from his
-  // zZ menu. An injured player has no zZ: a hidden one holds its place.
+  // A player who is out keeps his slider: the minutes he gets when he is back (UI notes Dec 11). Where the fatigue meter
+  // sits, a word says when those minutes apply ("22 on return"), so his slider lines up with everyone's; a player the
+  // coach shut down is brought back from his zZ menu. An injured player has no zZ: a hidden one holds its place.
   function minutesLine(row, editable) {
     if (rotationOffPlan(row)) return `<b class="depth-out">Out</b>`;
-    const why = (word) => `<b class="depth-out">${word}</b>`;
-    if (isPlayerInjured(row.health)) return `${minutesSlider(row, editable)}${why("Out")}<button type="button" class="season-minute-rest depth-rest-slot" tabindex="-1" aria-hidden="true" disabled>zZ</button>`;
-    if (playerIsResting(row)) return `${minutesSlider(row, editable)}${why("Resting")}${playerRestButtonMarkup(row, editable)}`;
-    if (playerShutDown(row)) return `${minutesSlider(row, editable)}${why("Shut down")}${playerRestButtonMarkup(row, editable)}`;
+    const away = absence(row);
+    if (away?.when) {
+      const word = `<b class="depth-out" style="color:${AWAY_INK[away.kind]}" title="${escapeAttr(away.title)}">${esc(away.when)}</b>`;
+      const zz = isPlayerInjured(row.health)
+        ? `<button type="button" class="season-minute-rest depth-rest-slot" tabindex="-1" aria-hidden="true" disabled>zZ</button>`
+        : playerRestButtonMarkup(row, editable);
+      return `${minutesSlider(row, editable)}${word}${zz}`;
+    }
     return `${minutesSlider(row, editable)}${seasonFatigueCell(row)}${playerRestButtonMarkup(row, editable)}`;
   }
+  // Pass 1, Dec 13 (minutes and absences): three facts told apart. What you saved is the slider (his minutes when he
+  // plays); who decides them is the slider's mark (yours carry the ×; the Auto minutes rule is ticked above); what
+  // applies tonight is one line under him. One colour for one meaning across the chart: red, injured and out; blue,
+  // resting (your call or the coach's, a shutdown included); amber, playing but held back (back from injury); grey,
+  // injured today but back for the next game.
+  const AWAY_INK = {injury: "var(--gm-bad)", rest: "var(--gm-accent)", limited: "var(--gm-warn)", back: "var(--gm-ink-2)"};
+  const AWAY_LABEL = {injury: "Injury", rest: "Rest", limited: "Return", back: "Injury"};
+  const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+  // "tonight" only when his team plays today; otherwise the next game (another team's chart: its next game is unknown).
+  const night = () => gameToday() ? "tonight" : "next game";
+  // Whose minutes the slider holds.
+  const whose = (row) => savedRule() ? "the Auto minutes rule's" : row.rotation_user_set ? "your" : "the coach's";
+  function absence(row) {
+    if (rotationOffPlan(row)) return null;
+    const health = row.health || {};
+    const saved = savedMinutes(row);
+    const planned = `${saved} minutes, ${whose(row)} plan`;
+    const starts = startsWhenBack(row) ? " He starts again when he is back." : "";
+    if (isPlayerInjured(health)) {
+      const games = injuryGamesRemaining(row);
+      const raw = String(health.diagnosis || health.body_part || "injured");
+      const what = raw.charAt(0).toUpperCase() + raw.slice(1);
+      if (games === 0) {
+        return {kind: "back", when: "next game", line: `Back next game · ${what}`,
+          title: `${what}: back for the next game with ${planned}.${starts}`};
+      }
+      const span = games > 1 ? plural(games, "game") : games === 1 ? night() : "";
+      return {kind: "injury", when: "on return", line: `Out${span ? ` ${span}` : ""} · ${what}`,
+        title: `Out${games ? ` for about ${plural(games, "game")}` : ""} (${raw.toLowerCase()}). When he is back: ${planned}.${starts}`};
+    }
+    if (playerIsResting(row)) {
+      const left = Number(health.user_rest?.games_left || 0);
+      const span = left > 1 ? plural(left, "game") : night();
+      return {kind: "rest", when: "after rest", line: `Resting ${span} · your call`,
+        title: `You are resting him for the ${left > 1 ? `next ${plural(left, "game")}` : night()}. Then: ${planned}.${starts}`};
+    }
+    if (playerShutDown(row)) {
+      return {kind: "rest", when: "if recalled", line: "Shut down for the season · coach's call",
+        title: `The coach has shut him down for the season; bring him back from his zZ menu. Back: ${planned}.`};
+    }
+    if (coachRests(row)) {
+      return {kind: "rest", when: "after rest", line: "Rested tonight · coach's call",
+        title: `The coach rests him tonight. After that: ${planned}.${starts}`};
+    }
+    // Back from injury and playing: the coach eases his minutes back in, and rust lowers his play for a few games.
+    const share = Number(health.minutes_limit_pct || 0);
+    const rust = Number(health.rust_penalty || 0) >= 0.1
+      ? ` Rust: ${Number(health.rust_penalty).toFixed(1)} rating points lower for ${plural(Number(health.rust_games || 1), "game")}.` : "";
+    if (share > 0 && share < 100) {
+      const tonight = Math.round(Number(row.rotation_target_minutes ?? saved) * share / 100);
+      const left = Number(health.minutes_limit_games || 1);
+      return {kind: "limited", when: null, line: `Easing back · about ${tonight} min ${night()}`,
+        title: `Back from injury: the coach plays him about ${share}% of his minutes for ${plural(left, "more game")}, then ${planned}.${rust}`};
+    }
+    if (rust) {
+      return {kind: "limited", when: null, line: `Back from injury · rusty for ${plural(Number(health.rust_games || 1), "game")}`,
+        title: `He plays his minutes (${planned}).${rust}`};
+    }
+    return null;
+  }
+  // The five that starts tonight names whom each stand-in replaces (save.starting_five_rows "in_for"). Not while an
+  // Auto minutes rule is previewed: its five is not the saved one.
+  const tonightFive = () => foreign || plan() ? [] : state.data.dashboard?.starting_five || [];
+  const startsWhenBack = (row) => tonightFive().some((item) => String(item.in_for) === String(row.id));
+  const standsInFor = (row) => {
+    const missing = tonightFive().find((item) => String(item.player_id) === String(row.id))?.in_for;
+    return missing ? rosterNow().find((other) => String(other.id) === String(missing)) || null : null;
+  };
   // Keep the saved point on the track. The signed change always compares with the
   // saved plan, even after several edits. No row moves until Set minutes.
   function markMinutes(input, value) {
@@ -286,7 +365,7 @@
     // The slider is the plan; tonight the coach adds the minutes of anyone who is out (said on hover, not on the chart).
     const tonight = Math.round(Number(row.rotation_target_minutes ?? value));
     const hint = !out(row) && !state.depthMinutesPending && !plan() && tonight !== value
-      ? ` title="${escapeAttr(`Tonight: ${tonight} minutes, covering for players who are out`)}"` : "";
+      ? ` title="${escapeAttr(tonight > value ? `Tonight: ${tonight} minutes, covering for players who are out` : `Tonight: ${tonight} minutes`)}"` : "";
     // ROLE-FEEL: a notch where his expected minutes sit, coloured by how he would take tonight's value.
     const role = roleOf(row.id);
     const read = role ? roleTone(role, value) : null;
@@ -406,7 +485,15 @@
     return summary.required > 0 || summary.releasing > 0 || summary.moving > 0
       || (view.in_season_limits === false && found.phase === "preseason" && !view.submitted);
   }
-  const movesBar = () => cutdownOpen() && room() ? `<div class="cutdown-workspace depth-cuts"${needsAttention(room()) ? " data-attention" : ""}>${cutdownFootMarkup(room())}</div>` : "";
+  // The two-way group sits below the chart, off a short screen: when a place is open and someone could fill it, the bar
+  // says so and its button opens the group (Pass 1, Dec 13).
+  function twoWayJump() {
+    const view = room()?.roster || {};
+    const places = Math.max(0, Number(view.two_way_limit || 3) - Number(view.two_way_count ?? (view.two_ways || []).length));
+    if (!places || !(room()?.two_way_candidates || []).length || !movable()) return "";
+    return `<button type="button" class="ui-command cutdown-confirm" data-depth-two-jump title="Free agents who could take an open two-way place: outside the cap and your 15 spots">${places} two-way place${places === 1 ? "" : "s"} open</button>`;
+  }
+  const movesBar = () => cutdownOpen() && room() ? `<div class="cutdown-workspace depth-cuts"${needsAttention(room()) ? " data-attention" : ""}>${cutdownFootMarkup(room()).replace('<details class="cutdown-details is-foot">', `${twoWayJump()}<details class="cutdown-details is-foot">`)}</div>` : "";
   const one = (value) => Number.isFinite(Number(value)) ? Number(value).toFixed(1) : "—";
   const statsLine = (row) => Number(row.games) > 0
     ? `<b>${one(row.points_per_game)}</b><small>pts</small><b>${one(row.rebounds_per_game)}</b><small>reb</small><b>${one(row.assists_per_game)}</b><small>ast</small>`
@@ -579,12 +666,12 @@
   const name = (row) => `<span class="depth-name">${esc(row.name || "Unknown")}${playerInjuryStatusMarkup(row)}</span>`;
   // An injured player stays in his place in the chart with a cell like everyone else's: the red cross by his name, and
   // what is wrong and for how long as one more red line at the bottom (UI notes Dec 9: no separate Injured table).
+  // Pass 1, Dec 13: the same line says why anyone misses tonight (resting, shut down) or is held back (back from
+  // injury), each in its colour (AWAY_INK; the inline colour beats the stylesheet's red for this line).
   function injuryLine(row) {
-    if (!isPlayerInjured(row.health)) return "";
-    const games = injuryGamesRemaining(row);
-    const injury = String(row.health?.diagnosis || row.health?.body_part || "Injured");
-    const note = `${injury.charAt(0).toUpperCase() + injury.slice(1)} · ${games ? `${games} game${games === 1 ? "" : "s"}` : "day to day"}`;
-    return `<span class="depth-line depth-injury" data-depth-label="Injury" title="${escapeAttr(`Out · ${note}`)}">${esc(note)}</span>`;
+    const away = absence(row);
+    if (!away) return "";
+    return `<span class="depth-line depth-injury depth-away is-${away.kind}" data-depth-label="${AWAY_LABEL[away.kind]}" style="color:${AWAY_INK[away.kind]} !important" title="${escapeAttr(away.title)}">${esc(away.line)}</span>`;
   }
 
   // FIT (user, 2026-12-13): pick a player with his Fit button and every teammate shows how they fit with him: reason chips,
@@ -669,9 +756,17 @@
   }
 
   // A slider can't sit inside a button, so the button is the face and the name; the line for the view sits under it.
+  // A stand-in tonight says whom he replaces: your saved five is still the five, and that starter is back in it when
+  // he returns (Pass 1, Dec 13).
+  function standIn(row) {
+    const missing = standsInFor(row);
+    if (!missing) return "";
+    const last = String(missing.name || "").split(" ").slice(1).join(" ") || missing.name || "";
+    return `<small title="${escapeAttr(`Starting tonight for ${missing.name || "a starter"}, who is out; he starts again when he is back`)}"> · in for ${esc(last)}</small>`;
+  }
   function starterTile(row, index, seasons, editable) {
     return `<li class="depth-starter-tile${fitClass(row)}" data-depth-id="${escapeAttr(row.id)}" data-depth-out="${out(row) ? 1 : 0}"><button type="button" class="depth-starter" data-dashboard-player-card="${escapeAttr(row.id)}">
-      <span class="depth-slot">${SLOTS[index] || esc(row.position)}${facts(row, false) ? `<small> · ${esc(facts(row, false))}</small>` : ""}</span>
+      <span class="depth-slot">${SLOTS[index] || esc(row.position)}${standIn(row) || (facts(row, false) ? `<small> · ${esc(facts(row, false))}</small>` : "")}</span>
       <span class="depth-photo">${playerHeadshotMarkup(row, "depth-headshot")}</span>
       ${name(row)}</button><span class="depth-lines">${lines(row, seasons, editable)}</span>${injuryLine(row)}${fitButton(row)}${fitSlot(row)}</li>`;
   }
@@ -715,7 +810,9 @@
     const open = candidates.map((row) => rowOf(row, `Free agent · ${money(row.pay_millions)}`,
       button("sign", row.player_id, "Sign two-way", `Sign ${row.name || "him"} to a one-season two-way contract: outside the cap and your 15 spots, up to 50 NBA games`), true)).join("");
     // Folded away until its button is pressed, centred under the chart (UI notes Dec 9). It stays open or shut across redraws.
-    const count = list.length ? `<b>${list.length}</b>` : "";
+    // The open places are named on the closed bar, so a free place is not hidden inside the group (Pass 1, Dec 13).
+    const places = Math.max(0, limit - list.length);
+    const count = (list.length ? `<b>${list.length}</b>` : "") + (candidates.length && places ? `<small class="depth-two-open">${places} open</small>` : "");
     return `<details class="depth-two${list.length ? "" : " is-only-candidates"}"${state.depthTwoOpen ? " open" : ""}><summary><span class="depth-two-toggle">Two-way${count}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 8 10.5l4-4"/></svg></span></summary><ol>${filled}${open}</ol></details>`;
   }
 
@@ -815,8 +912,11 @@
       const games = hurt ? injuryGamesRemaining(row) : 0;
       const injury = hurt ? String(row.health?.diagnosis || row.health?.body_part || "Injured") : "";
       const note = hurt ? `${injury.charAt(0).toUpperCase() + injury.slice(1)}: ${games ? `about ${games} game${games === 1 ? "" : "s"}` : "day to day"}` : "";
-      const min = hurt ? `<b class="depth-out" title="${escapeAttr(note)}">Out</b>`
-        : playerIsResting(row) ? `<b class="depth-out is-rest">Rest</b>`
+      // The same words and colours as the chart's absence line: red out injured, blue resting (yours or the coach's).
+      const away = absence(row);
+      const min = hurt && away?.kind === "back" ? `<b class="depth-out" style="color:${AWAY_INK.back} !important" title="${escapeAttr(away.title)}">Back</b>`
+        : hurt ? `<b class="depth-out" title="${escapeAttr(away?.title || note)}">Out</b>`
+        : playerIsResting(row) || coachRests(row) ? `<b class="depth-out is-rest" title="${escapeAttr(away?.title || "")}">Rest</b>`
         : playerShutDown(row) ? `<b class="depth-out is-rest" title="Shut down by the coach for the season">Shut down</b>` : minutesSlider(row, slidable);
       return `<div class="front-rot-row${hurt ? " is-out" : ""}${row.is_starting_five && !hurt ? " is-starter" : ""}" role="row" data-rot-id="${escapeAttr(row.id)}">
         <button type="button" class="front-rot-name" data-dashboard-player-card="${escapeAttr(row.id)}"${note ? ` title="${escapeAttr(note)}"` : ""}>${name(row)}</button>
@@ -1162,6 +1262,13 @@
       if (option) { closeDeal(); decideOffseasonOption(option.dataset.playerId, option.dataset.depthOption === "keep"); return; }
       if (!event.target.closest?.(".depth-deal-pop")) closeDeal();
       if (event.target.closest?.("[data-depth-reset]")) { previewPlan("reset", Number(state.depthYouth ?? DEFAULT_YOUTH)); return; }
+      if (event.target.closest?.("[data-depth-two-jump]")) {
+        state.depthTwoOpen = true;
+        const group = document.querySelector(".depth details.depth-two");
+        const body = group?.closest(".depth-body");
+        if (group) { group.open = true; if (body) body.scrollTop += group.getBoundingClientRect().top - body.getBoundingClientRect().top - 8; }
+        return;
+      }
       const answer = event.target.closest?.("[data-depth-minutes]");
       if (answer) { if (answer.dataset.depthMinutes === "save") save(); else discard(); return; }
       if (event.target.closest?.("[data-hstaff-go]") && typeof openStaffRoomModal === "function") openStaffRoomModal();
@@ -1204,8 +1311,16 @@
       if (event.target.closest?.("#modalRoot, [role='menu'], .ask-confirm-root")) return;
       if (document.querySelector(".pages-shell.is-detail")) return;
       const chart = event.target.closest?.(".season-depth-panel .depth");
-      // Taking the wheel brings the chart's whole screen into view (UI notes Dec 11: no half-scrolled strip).
-      if (chart && !held) globalThis.HomeDesk?.snapTo?.(chart);
+      // Taking the wheel brings the chart's whole screen into view (UI notes Dec 11: no half-scrolled strip). Not when
+      // the press is on a name, a slider or another control: it acts on this click, and sliding the strip now would
+      // move it out from under the pointer and lose the click (pass 1, Dec 13).
+      const control = event.target.closest?.("button, a[href], input, select, label, summary, [role='button'], .season-minute-rest, .depth-release, .depth-deal");
+      // A drop-down lines the strip up once its click has opened it (review, round 2). Other controls never slide it:
+      // a contract card or menu they open closes on any scroll (review, round 3).
+      if (chart && !held) {
+        if (!control) globalThis.HomeDesk?.snapTo?.(chart);
+        else if (control.matches("summary")) globalThis.HomeDesk?.snapAfterPress?.(control, chart);
+      }
       hold(Boolean(chart));
     }, true);
     // The contract card closes with Escape or when the chart scrolls away from it.

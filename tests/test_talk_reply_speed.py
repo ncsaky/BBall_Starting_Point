@@ -248,6 +248,44 @@ class TalkReplyLeagueTests(unittest.TestCase):
         self.assertIs(actions._TALK_LEAGUE[str(path.resolve())]["active"], shared)
         self.assert_kept_league_is_fresh(shared, path, "after a reply in the read cache's league")
 
+    def test_the_screens_after_a_reply_reuse_its_league_and_show_what_a_fresh_build_shows(self):
+        """PASS1-1213: after a talk move the next screen read (a counteroffer's team lists, a player's page, Home)
+        reuses the league that answered instead of rebuilding it, and every answer matches a fresh build."""
+        path = self.copy()
+        proposal_id = self.found["proposal"]["id"]
+        context = actions.dashboard_read_context(self.canonical, path)
+        shared = actions.transaction_read_active(context)
+        actions.trade_talk_action(self.canonical, path, {"proposal_id": proposal_id, "move": "best_offer"})
+        abbrevs = [tx.team_by_id(shared, self.user)["abbrev"],
+                   tx.team_by_id(shared, self.found["proposal"]["to_team_id"] if self.found["proposal"]["from_team_id"] == self.user
+                                 else self.found["proposal"]["from_team_id"])["abbrev"]]
+        player_id = next(p["id"] for p in shared["players"] if p.get("team_id") == self.user)
+
+        def screens():
+            return as_json({
+                "assets": [actions.team_assets_payload(self.canonical, path, abbrev) for abbrev in abbrevs],
+                "card": actions.dispatch_app_action("player_card", {"save_name": path.stem, "player_id": player_id},
+                                                    root=ROOT, save_dir=path.parent, canonical=self.canonical),
+            })
+
+        builds = []
+        with patch.object(actions, "canonical_with_save", lambda *a, **k: builds.append(1) or canonical_with_save(*a, **k)):
+            reused = screens()
+        self.assertEqual(builds, [], "a screen read after the reply built the league again")
+        self.assertIs(actions.dashboard_read_context(self.canonical, path)["dashboard_active"], shared)
+        actions._TALK_LEAGUE.clear()
+        actions._READ_CACHE.clear()
+        self.assertEqual(reused, screens(), "the screens differ from a fresh build")
+
+    def test_a_league_built_inside_the_reply_is_not_offered_to_the_screens(self):
+        """Without the screens' league the reply builds its own, with no base league to pair it: the next read builds
+        its own context as before."""
+        path = self.copy()
+        proposal_id = self.found["proposal"]["id"]
+        actions.trade_talk_action(self.canonical, path, {"proposal_id": proposal_id, "move": "best_offer"})
+        self.assertIsNone(actions._TALK_LEAGUE[str(path.resolve())]["base"])
+        self.assertEqual(self.builds(path, lambda: actions.dashboard_read_context(self.canonical, path)), 1)
+
     # ------------------------------------------------------------------------------------------- restore points
 
     def test_a_reply_leaves_no_restore_point_but_an_accepted_trade_does(self):

@@ -1,15 +1,23 @@
 /* app-extensions.js: contract extension window: terms, cap table, analysis tabs, offer and outcome. Split out of app.js (2026-11-30); loads after it, in index.html order. */
 async function openExtensionNegotiation(playerId = "") {
   if (playerId && await focusOpenExtensionCard(playerId)) return;
+  // His page opens at once with what Home knows ("Opening talks…") and becomes the talks when the room and his card
+  // arrive (both asked for together). Pass 1: pressing Extend used to close the menu and show nothing for 2-3 s.
+  const shell = playerId ? await openExtensionShell(playerId) : null;
+  // Not wanted any more: he closed the page or opened a window over it. The page then says how to reopen the talks
+  // instead of waiting forever, and nothing is pulled in front of what he is doing.
+  const stillWanted = () => !shell || (Boolean(window.CardBoard?.isOpen?.(shell.id)) && !state.modal);
+  const leave = () => fillPlayerCardQuietly(shell.id, {title: shell.title, body: playerCardShellBody(shell.player, true, "Press Extend… on his contract to open the talks."), context: null});
   try {
-    const room = await action("extension_room", {
-      ...savePayload(),
-      team: userTeam(),
-      player_id: playerId || undefined,
-    });
+    const [room, early] = await Promise.all([
+      action("extension_room", {...savePayload(), team: userTeam(), player_id: playerId || undefined}),
+      playerId ? loadPlayerCardDetail(playerId) : Promise.resolve(null),
+    ]);
+    if (shell && state.currentSave !== shell.saveId) return;
+    if (shell && !stillWanted()) return leave();
     const eligible = (room.candidates || []).filter((candidate) => candidate.eligible);
     const selectedId = playerId || eligible[0]?.player_id || room.candidates?.[0]?.player_id || "";
-    const detail = selectedId ? await loadPlayerCardDetail(selectedId) : null;
+    const detail = selectedId === playerId ? early : selectedId ? await loadPlayerCardDetail(selectedId) : null;
     state.modal = {
       kind: "contractExtension",
       title: "Contract Extension",
@@ -25,8 +33,23 @@ async function openExtensionNegotiation(playerId = "") {
     context.extensionApplied=false;
     await openPlayerCardOnClipboard({key:`extension:${selectedId}`, title:`${detail?.name || "Player"} · Contract Extension`,body:context.body,kind:"extension",context});
   } catch (error) {
+    if (shell && state.currentSave === shell.saveId) {
+      fillPlayerCardQuietly(shell.id, {title: shell.title, body: playerCardShellBody(shell.player, true, "The talks didn't open. Close this page and try again."), context: null});
+    }
     showToast(error.message || "Extension room could not be opened.", true);
   }
+}
+
+// The page that stands in while the talks load: his player page, which the talks then take over in place (an
+// extension page reuses an open player page of the same player).
+async function openExtensionShell(playerId) {
+  if (!state.currentSave || state.tutorial) return null;
+  const player = rosterRows(state.data.dashboard || {}).find((row) => String(row.id) === String(playerId)) || knownPlayerRow(playerId);
+  const key = `dashboard:${playerId}`;
+  const title = `${player?.name || "Player"} · Contract Extension`;
+  await openPlayerCardOnClipboard({key, title, body: playerCardShellBody(player, false, "Opening talks…")});
+  const entry = (state.clipboardPlayerCards || []).find((item) => item.saveId === String(state.currentSave) && item.key === key);
+  return entry ? {id: entry.id, key, title, player, saveId: state.currentSave} : null;
 }
 
 function extensionNegotiationBody(room, selectedPlayerId, response = null, detail = null, draft = null) {

@@ -340,5 +340,35 @@ class RealLeague(unittest.TestCase):
                 sv.canonical_with_save(self.canonical, final), "TOR")["id"])
 
 
+    def test_user_pass_lets_him_go_and_the_deadline_blocks_the_day(self):
+        """Pass (Dec 13 trace): the bidder keeps him, the user's payroll is untouched, and until the user decides, free
+        agency will not advance past the match deadline."""
+        from nba_gm_data.app_actions import dispatch_app_action
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "pass.json"
+            sv.create_league_save(self.root, self.canonical, "TOR", path, seed=17)
+            saved = sv.load_save(path)
+            sv.set_save_date_phase(saved, "2027-07-02")
+            player = self.make_restricted(saved, "TOR")
+            saved.setdefault("free_agency_state", {}).update(player_asks_millions={player["id"]: 8.0})
+            with patch.dict(os_.RULES["bidder"], {"pass_rate": 1000.0}):
+                signed = os_.ai_sheet_pass(self.canonical, saved, label="t1")
+            mine = next(s for s in signed if s["player_id"] == player["id"])
+            sv.write_save(path, saved)
+
+            def action(name, **payload):
+                return dispatch_app_action(name, {"save_path": str(path), **payload}, root=self.root,
+                                           save_dir=folder, canonical=self.canonical)
+            after = sv.load_save(path)
+            sv.set_save_date_phase(after, mine["match_deadline"])
+            sv.write_save(path, after)
+            self.assertEqual(action("advance_free_agency", team="TOR", mode="day")["status"], "decision_needed")
+            decided = action("offer_sheet_decision", team="TOR", sheet_id=mine["id"], match=False)
+            self.assertEqual(decided["status"], "passed", decided)
+            final = sv.load_save(path)
+            self.assertEqual(final["contract_overrides"][player["id"]]["team_id"], mine["bidder_team_id"])
+            self.assertEqual(os_.pending_sheet(final, player["id"]), None)
+
+
 if __name__ == "__main__":
     unittest.main()

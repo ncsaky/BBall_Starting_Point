@@ -460,5 +460,6 @@ test('the to-do rows for trades open the Trade Builder; the rookie decisions ope
   assert.match(source, /add\("open", "Trade offers", c\.offers \? `\$\{c\.offers\} waiting` : "none", c\.offers \? \{run: "offers"\} : \{run: "builder"\}\);/, 'no offers: the row opens the builder (user, 2026-12-08, night)');
   assert.match(source, /add\("warn", "Trade deadline", "today", \{run: "builder"\}\)/);
   assert.match(source, /progressRun === "builder"\) document\.querySelector\('\[data-pages-trade="builder"\]:not\(:disabled\)'\)\?\.click\(\)/);
-  assert.match(source, /\$\{label\}\$\{total === 1 \? "" : "s"\}: \$\{total\}`, due, \{page: "contracts"\}\)/, 'rookie options and extensions are decided on the depth chart\'s Contracts view');
+  // PASS1-1213: the rookie extension row also names its players, so the page can point at them (extension_todo.test.cjs).
+  assert.match(source, /\$\{label\}\$\{total === 1 \? "" : "s"\}: \$\{total\}`, due,\s*\{page: "contracts"[,}]/, 'rookie options and extensions are decided on the depth chart\'s Contracts view');
 });

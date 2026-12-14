@@ -917,6 +917,45 @@ class TalksError(ValueError):
     pass
 
 
+class TalksStale(TalksError):
+    """The window that sent a move was drawn before the talks last moved (a new day, his answer, a lapsed counter): the
+    move is not applied, and the caller shows the talks as they stand now (PASS1-1213: no obsolete terms are ever
+    accepted, and a fresh offer is never sent from an old picture)."""
+
+
+def stage_of(record: dict[str, Any]) -> str:
+    """The talks' stage as the screen saw it: status, offers made and thread length (public_talks ``stage``)."""
+    status = record.get("status") or "before"
+    if record.get("waits_for_free_agency") and status == "before":
+        status = "over"
+    return f"{status}:{int(record.get('offers') or 0)}:{len(record.get('thread') or [])}"
+
+
+def same_terms(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Two offers with the same salary (to the $0.1M step), length, salary path, option, guarantee and promises."""
+    pa, pb = a.get("promises") or {}, b.get("promises") or {}
+    return (round(float(a.get("aav") or 0.0), 1) == round(float(b.get("aav") or 0.0), 1)
+            and int(a.get("years") or 0) == int(b.get("years") or 0)
+            and a.get("salary_path") == b.get("salary_path") and a.get("option") == b.get("option")
+            and bool(a.get("guaranteed", True)) == bool(b.get("guaranteed", True))
+            and pa.get("minutes") == pb.get("minutes") and bool(pa.get("no_trade")) == bool(pb.get("no_trade")))
+
+
+def path_words(terms: dict[str, Any]) -> str:
+    return {"rising": "rising", "flat": "flat", "declining": "declining"}.get(str(terms.get("salary_path") or ""), "flat")
+
+
+def check_seen(record: dict[str, Any], payload: dict[str, Any], today: str) -> None:
+    """A move sent with ``seen`` ({stage, date}: what the window showed) is refused when the talks have moved since."""
+    seen = payload.get("seen")
+    if not isinstance(seen, dict) or not seen:
+        return
+    if seen.get("date") and str(seen["date"])[:10] != str(today)[:10]:
+        raise TalksStale(f"It is now {day_label(today)}. Here is where the talks stand today.")
+    if seen.get("stage") and str(seen["stage"]) != stage_of(record):
+        raise TalksStale("The talks moved since this window was drawn. Here is where they stand now.")
+
+
 def act(save: dict[str, Any], facts: dict[str, Any], move: str, payload: dict[str, Any], today: str, *,
         agreement: Callable[[dict[str, Any]], dict[str, Any]] | None = None) -> dict[str, Any]:
     """Apply one of the user's moves to the talks record in ``save``.
@@ -943,6 +982,8 @@ def act(save: dict[str, Any], facts: dict[str, Any], move: str, payload: dict[st
     if status == "over" and move not in {"offer", "reopen"}:
         raise TalksError("Talks are over.")
     result: dict[str, Any] = {"record": record, "sign": None}
+    if move in {"offer", "final_offer", "accept_counter"}:
+        check_seen(record, payload, today)
     if move == "open":
         if status != "before":
             raise TalksError("Talks are already open.")
@@ -970,9 +1011,19 @@ def act(save: dict[str, Any], facts: dict[str, Any], move: str, payload: dict[st
             raise TalksError("There is no counter to take.")
         years = record.get("counter_years")
         counter = standing_counter(record, int(years), today) if years else None
+        expect = payload.get("expect") if isinstance(payload.get("expect"), dict) else None
         if not counter:
+            if expect:
+                shown = normalize_terms(expect, default_path(facts))
+                raise TalksStale(f"His counter of {contract_words(shown['aav'], shown['years'])} is no longer on the table. Make a new offer.")
             raise TalksError("His counter has lapsed. Make a new offer.")
         terms = dict(counter["terms"], aav=counter["aav"])
+        if expect:
+            # Take exactly the counter the window showed, or nothing (never terms the user has not seen).
+            shown = normalize_terms(expect, terms["salary_path"])
+            if not same_terms(shown, terms):
+                raise TalksStale(f"His counter is now {contract_words(terms['aav'], terms['years'])} ({path_words(terms)}), "
+                                 f"not {contract_words(shown['aav'], shown['years'])} ({path_words(shown)}). Look again before you take it.")
         problem = terms_problem(facts, record, terms)
         if problem:
             raise TalksError(problem)
@@ -1059,6 +1110,7 @@ def _offer(record: dict[str, Any], facts: dict[str, Any], terms: dict[str, Any],
            agreement: Callable[[dict[str, Any]], dict[str, Any]] | None) -> dict[str, Any] | None:
     worth = offer_worth(facts, terms)
     record["call_wait"] = None
+    record.pop("lapsed", None)
     _say(record, today, {"kind": "you", "text": _line(record, "you_final" if final else "you_offer"),
                          "offer": public_offer(terms), "tag": "final_offer" if final else "offer"})
     reason = (record.get("not_today") or {}).get(str(terms["years"]))
@@ -1486,6 +1538,7 @@ def _record_day(canonical: dict[str, Any] | None, save: dict[str, Any], record: 
             del record["counters"][years]
             if str(record.get("counter_years")) == years:
                 record["counter_years"] = None
+                record["lapsed"] = {"aav": counter["aav"], "years": int(years), "until": counter.get("until")}
             if record.get("status") == "open":
                 _say(record, day, {"kind": "agent", "text": _line(record, "counter_lapsed", contract=contract_words(counter["aav"], int(years))), "tag": "counter_lapsed"})
     if record.get("status") in {"open", "waiting"}:
@@ -1904,6 +1957,31 @@ def limit_note(record: dict[str, Any], facts: dict[str, Any]) -> str | None:
     return f"Your room under the hard cap lets his first season pay at most {money(top)}."
 
 
+def _max_raise(record: dict[str, Any], facts: dict[str, Any]) -> float:
+    """The raise a rising deal uses in these talks (the factor table's): Bird rights 8%, other free agents 5%, an
+    extension the extension raise."""
+    if (record.get("kind") or "extension") in FREE_AGENT_KINDS:
+        return 0.08 if facts.get("bird") else 0.05
+    from .contract_ai import EXTENSION_MAX_RAISE
+    return EXTENSION_MAX_RAISE
+
+
+def _salaries(record: dict[str, Any], facts: dict[str, Any], aav: float, years: int, path: str) -> list[float]:
+    """The salary season by season for a first-season salary on this path (PASS1-1213: exact terms on screen)."""
+    from .contract_terms import schedule
+    try:
+        return [round(v / 1e6, 1) for v in schedule(float(aav) * 1e6, max(1, int(years)), path, _max_raise(record, facts))]
+    except Exception:   # a thin test record without the contract rules
+        return [round(float(aav), 1)] * max(1, int(years))
+
+
+def _terms_view(record: dict[str, Any], facts: dict[str, Any], terms: dict[str, Any], aav: float | None = None) -> dict[str, Any]:
+    out = public_offer(terms, aav)
+    out["guaranteed"] = bool(terms.get("guaranteed", True))
+    out["salaries"] = _salaries(record, facts, out["aav"], out["years"], out["salary_path"])
+    return out
+
+
 def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save: dict[str, Any] | None = None) -> dict[str, Any]:
     """The `talks` object the screen renders (gui/contract-talks.js). The only thing the room action returns: it
     holds the shown range, the patience word and real events, never his number or his patience value."""
@@ -1933,6 +2011,8 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
     counter = standing_counter(record, int(counter_years), today) if counter_years else None
     last = record.get("last_offer")
     stated = record.get("stated_ask")
+    path = default_path(facts)
+    lapsed = record.get("lapsed")
     priorities = [{"key": key, "label": label,
                    "value": round(float(facts["priorities"].get(key, 50.0)) / 100.0, 2) if key in record.get("learned", []) else None}
                   for key, label in PRIORITY_LABELS]
@@ -1953,10 +2033,19 @@ def public_talks(record: dict[str, Any], facts: dict[str, Any], today: str, save
         "relationship": "Broken" if facts.get("relationship_broken") else RELATIONSHIP_WORDS.get(int(facts.get("relationship") or 0), "New"),
         "also": [a for a in display.get("also") or [] if a],
         "range": {"low": low, "high": high, "years": focus},
-        "ask": {"aav": round_up(float(stated["worth"])), "years": int(stated["years"])} if stated else None,
-        "counter": ({**public_offer(counter["terms"], counter["aav"]), "until": day_label(counter["until"]), "untilDate": counter["until"]}
+        # His ask, range and "What he'd sign for" are first-season salaries of a deal on ``defaultPath`` with no option,
+        # guaranteed (his worth scale): the screen converts them to the terms being drafted (PASS1-1213).
+        "ask": ({"aav": round_up(float(stated["worth"])), "years": int(stated["years"]), "salary_path": path, "option": "none",
+                 "promises": [], "salaries": _salaries(record, facts, round_up(float(stated["worth"])), int(stated["years"]), path)}
+                if stated else None),
+        "counter": ({**_terms_view(record, facts, counter["terms"], counter["aav"]), "until": day_label(counter["until"]),
+                     "untilDate": counter["until"], "since": day_label(counter.get("date")), "sinceDate": counter.get("date")}
                     if counter and status == "open" else None),
-        "lastOffer": public_offer(last["terms"]) if last else None,
+        "lastOffer": ({**_terms_view(record, facts, last["terms"]), "lands": last.get("worth_lands"), "final": bool(last.get("final")),
+                       "on": day_label(last.get("date")), "onDate": last.get("date")} if last else None),
+        "lapsed": ({"aav": round(float(lapsed["aav"]), 1), "years": int(lapsed["years"]), "until": day_label(lapsed["until"]),
+                    "untilDate": lapsed["until"]} if lapsed and status == "open" and not counter else None),
+        "securityPct": round(float(facts.get("security_pct") or 0.0), 2),
         "minutes": {"now": played if played is not None else coach, "coach": coach, **MINUTES_LIMITS},
         "priorities": priorities,
         "leverage": round(float(record.get("leverage") or 0.5), 2),

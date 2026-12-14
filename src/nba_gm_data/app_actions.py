@@ -324,7 +324,11 @@ def dispatch_app_action(
             with action_runtime_scope():
                 result = dispatch_save_action(action, payload, root_path, data, save_path)
             return result
-    if action in {"dashboard_snapshot", "team_assets", "player_card", "prospect_card", "coach_card", "free_agency_room", "team_wants", "sim_recap"}:
+    # A trade-talk move (and a call you place, trade_call) writes the save (an accepted deal changes the league) but keeps its league for the next reply,
+    # so it is not on the mutating list (that would drop the kept league). It holds the save's lock all the same: it
+    # read the save outside the lock, and a real-time-clock day landing between its read and its write was lost
+    # (PASS1-1213).
+    if action in {"dashboard_snapshot", "team_assets", "player_card", "prospect_card", "coach_card", "free_agency_room", "team_wants", "sim_recap", "trade_talk", "trade_call", "trade_off_market"}:
         with save_lock(save_path):
             return dispatch_save_action(action, payload, root_path, data, save_path)
     return dispatch_save_action(action, payload, root_path, data, save_path)
@@ -949,7 +953,7 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
             context["phase_payloads"][phase_key] = cached
         return cached
     if action == "extension_room":
-        return extension_room_payload(canonical, save_path, str(payload.get("team") or user_team_abbrev(canonical, save_path)), payload.get("player_id"))
+        return extension_room_payload(canonical, save_path, str(payload.get("team") or user_team_abbrev(canonical, save_path)), payload.get("player_id"), _shared=True)
     if action == "submit_extension_offer":
         return submit_extension_offer_action(root, canonical, save_path, payload)
     if action == "contract_talks_room":
@@ -4616,13 +4620,21 @@ def extension_room_payload(
     team_query: str,
     player_id: Any = None,
     _context: dict[str, Any] | None = None,
+    _shared: bool = False,
 ) -> dict[str, Any]:
     """Return cap-aware extension choices without creating pending state.
 
     ``_context`` (contract talks): when given, it receives the loaded save and the league with extension context
-    the payload was built from, so a caller can reuse them instead of building them again."""
+    the payload was built from, so a caller can reuse them instead of building them again.
+    ``_shared`` (read-only opens: the extension page, the talks window, a quote): the leagues come from the read cache
+    for this save revision instead of being built again (PASS1-1213). A caller that changes the save leaves it off."""
+    shared = dashboard_read_context(canonical, save_path) if _shared else None
     save = ensure_league_save_defaults(load_save(save_path), canonical)
-    active = canonical_with_save(canonical, save)
+    if shared is not None and _snapshot_id(save) and _snapshot_id(save) == _snapshot_id(shared["save"]):
+        active = shared["active"]
+    else:
+        shared = None
+        active = canonical_with_save(canonical, save)
     team = resolve_team(active, team_query)
     user_team_id = str(save.get("meta", {}).get("user_team_id") or "")
     if str(team.get("id") or "") != user_team_id:
@@ -4634,7 +4646,7 @@ def extension_room_payload(
     # His outlook on the page is the one every page shows this quarter, when its seasons are the page's (kept_outlooks).
     outlook_start = int(str((save.get("meta") or {}).get("season") or CANONICAL_SEASON)[:4])
     # Extension candidates need only the extension projections, not every free agent's suitors (same candidates, faster).
-    extension_active = with_extension_context(active)
+    extension_active = extension_read_active(shared) if shared is not None else with_extension_context(active)
     report = extension_candidates_report(extension_active, team.get("abbrev"))
     if _context is not None:
         _context.update(save=save, active=extension_active, team=team, date=current)
@@ -5095,16 +5107,18 @@ def apply_extension_agreement(root: Path, canonical: dict[str, Any], save_path: 
     }
 
 
-def contract_talks_context(canonical: dict[str, Any], save_path: Path, player_id: str) -> dict[str, Any] | None:
-    """The extension room row for one of the user's players and the facts contract talks read (CONTRACT-TALKS)."""
+def contract_talks_context(canonical: dict[str, Any], save_path: Path, player_id: str, *,
+                           shared: bool = False) -> dict[str, Any] | None:
+    """The extension room row for one of the user's players and the facts contract talks read (CONTRACT-TALKS).
+    ``shared``: a read-only open, which may use the read cache's leagues (see extension_room_payload)."""
     from . import contract_talks
 
     ctx: dict[str, Any] = {}
-    room = extension_room_payload(canonical, save_path, user_team_abbrev(canonical, save_path), player_id, _context=ctx)
+    room = extension_room_payload(canonical, save_path, user_team_abbrev(canonical, save_path), player_id, _context=ctx, _shared=shared)
     if (ctx.get("save") is not None and contract_talks.behind(ctx["save"], player_id, str(ctx.get("date") or ""))
             and contract_talks_catch_up(canonical, save_path, player_id)):
         ctx = {}
-        room = extension_room_payload(canonical, save_path, user_team_abbrev(canonical, save_path), player_id, _context=ctx)
+        room = extension_room_payload(canonical, save_path, user_team_abbrev(canonical, save_path), player_id, _context=ctx, _shared=shared)
     candidate = next((item for item in room.get("candidates", []) if item.get("player_id") == player_id), None)
     if not candidate:
         return None
@@ -5288,6 +5302,7 @@ def contract_talks_fa_act(root: Path, canonical: dict[str, Any], save_path: Path
             if move == "withdraw":
                 done = contract_talks_fa.withdraw_bid(save, record, today)
             else:
+                contract_talks.check_seen(record, payload, today)
                 terms = contract_talks.normalize_terms(raw_terms, "rising") if raw_terms else dict((record.get("last_offer") or {}).get("terms") or {})
                 if not terms:
                     raise contract_talks.TalksError("Make him an offer first.")
@@ -5300,10 +5315,11 @@ def contract_talks_fa_act(root: Path, canonical: dict[str, Any], save_path: Path
             contract_talks.book(save)["talks"][record["key"]] = record
             write_save(save_path, save)
             return public(record)
-        result = contract_talks.act(save, facts, move, {"stance": payload.get("stance"), "terms": raw_terms}, today)
+        result = contract_talks.act(save, facts, move, {"stance": payload.get("stance"), "terms": raw_terms,
+                                                         "seen": payload.get("seen"), "expect": payload.get("expect")}, today)
     except (contract_talks.TalksError, ValueError) as exc:
         record = contract_talks_fa_record(save, facts, today)
-        return {**public(record, "blocked"), "reason": str(exc)}
+        return {**public(record, "stale" if isinstance(exc, contract_talks.TalksStale) else "blocked"), "reason": str(exc)}
     record = result["record"]
     if kind == "free_agent":
         contract_talks_fa.refresh_market(record, facts, today)
@@ -5361,7 +5377,7 @@ def contract_talks_quote_action(canonical: dict[str, Any], save_path: Path, payl
         return {"status": "ok", "kind": routed, "player_id": player_id, "quote": view}
     if isinstance(routed, dict):
         return {**routed, "quote": None}
-    context = contract_talks_context(canonical, save_path, player_id)
+    context = contract_talks_context(canonical, save_path, player_id, shared=True)
     if context is None:
         return {"status": "blocked", "reason": "He is not on your team.", "quote": None}
     facts = context["facts"]
@@ -5427,7 +5443,7 @@ def contract_talks_room_action(canonical: dict[str, Any], save_path: Path, paylo
     routed = contract_talks_free_agent_route(canonical, save_path, player_id)
     if routed is not None:
         return contract_talks_fa_room(canonical, save_path, player_id, routed) if isinstance(routed, str) else routed
-    context = contract_talks_context(canonical, save_path, player_id)
+    context = contract_talks_context(canonical, save_path, player_id, shared=True)
     if context is None:
         return {"status": "blocked", "eligibility_reason": "He is not on your team.", "talks": None}
     save, facts, today = context["save"], context["facts"], context["today"]
@@ -5469,13 +5485,15 @@ def contract_talks_act_action(root: Path, canonical: dict[str, Any], save_path: 
 
     move = str(payload.get("move") or "")
     try:
-        result = contract_talks.act(save, facts, move, {"stance": payload.get("stance"), "terms": payload.get("terms") or {}},
+        result = contract_talks.act(save, facts, move, {"stance": payload.get("stance"), "terms": payload.get("terms") or {},
+                                                         "seen": payload.get("seen"), "expect": payload.get("expect")},
                                     today, agreement=agreement)
     except (contract_talks.TalksError, ValueError) as exc:
         record = contract_talks.current_record(save, facts["team_id"], player_id, today)
         if record is None and facts.get("eligible"):
             record = contract_talks.preview_record(save, facts, today)
-        return {"status": "blocked", "reason": str(exc),
+        # "stale": the window was drawn before the talks last moved; it draws them as they are now (PASS1-1213).
+        return {"status": "stale" if isinstance(exc, contract_talks.TalksStale) else "blocked", "reason": str(exc),
                 "talks": contract_talks.public_talks(record, facts, today, save) if record else None}
     write_save(save_path, save)
     sign = result.get("sign")
@@ -5950,7 +5968,9 @@ def waive_player_action(root: Path, canonical: dict[str, Any], save_path: Path, 
             "notes": "GUI roster cut applied through the shared application-action boundary.",
         }
     )
+    waiting = _waiting_offers(save)
     prune_trade_offers_touching_assets(save, {f"player:{player_id}"})
+    closed = _close_overtaken_offers(canonical, save, waiting)
     refresh_roster_cutdowns(canonical, save)
     write_save(save_path, save)
     return {
@@ -5958,6 +5978,7 @@ def waive_player_action(root: Path, canonical: dict[str, Any], save_path: Path, 
         "waiver": obligation,
         "player_id": player_id,
         "player_name": player.get("name"),
+        "closed_offers": closed,   # trade talks the release ended, one line each, for the page to say (pass 1 review)
         "room": roster_cutdown_payload(canonical, save_path),
         "home": home_payload(root, canonical, save_path),
     }
@@ -8133,6 +8154,37 @@ def enhance_trade_candidate(
     # CONTRACT-TALKS: players this deal moves whom the user promised not to trade (the deal stays legal).
     from .contract_talks import promise_warnings
     item["promise_warnings"] = promise_warnings(save, proposal)
+    # PASS1-1213: a team that clears its value line and still says no (a franchise cornerstone, a star's price, a core
+    # it keeps) says why beside the meter, which must not read as a yes (trade_stars.value_line_refusal).
+    # A player his team won't move (a cornerstone or the face of the franchise) says so at any value: "860 short of
+    # their price" read as if a price existed (Wagler, Dec 13 playtest). The same standing every talk and call uses.
+    from .trade_stars import sale_stance, stance_words, value_line_refusal
+    user_team_id = str(save.get("meta", {}).get("user_team_id") or "")
+    sent_by = {str(team_id): [a for a in outgoing if a.get("kind") == "player"] for team_id, outgoing, _ in trade_team_flows(proposal)}
+    for evaluation in item.get("evaluations") or []:
+        team_id = str(evaluation.get("perspective_team_id") or "")
+        if evaluation.get("accepted") or not team_id or team_id == user_team_id:
+            continue
+        abbrev = context["teams"].get(team_id, {}).get("abbrev") or team_id
+        refusal = None
+        said = " ".join(str(reason or "") for reason in [*(evaluation.get("decision_reasons") or []), *(evaluation.get("reasons") or [])])
+        for asset in sent_by.get(team_id, []):
+            player = context["players"].get(str(asset.get("id") or asset.get("value") or ""))
+            if not player:
+                continue
+            name = str(player.get("name") or "He")
+            stance = sale_stance(canonical, team_id, player)
+            # A historic price the package already meets is not why they say no (review, round 2): it is named only
+            # when their own reasons name him. A player they won't trade at all is always the reason.
+            if stance.get("stance") == "historic" and name not in said:
+                continue
+            words = stance_words(stance, name, abbrev)
+            if words:
+                refusal = words
+                break
+        refusal = refusal or value_line_refusal(evaluation)
+        if refusal:
+            evaluation["value_line_refusal"] = refusal
     return item
 
 
@@ -8192,10 +8244,13 @@ def apply_trade_candidate_action(canonical: dict[str, Any], save_path: Path, pay
         fresh['offer_context'] = {'status': 'user_override_pending_apply', 'created_by_user': True, 'override_team_id': user}
         pid = fresh['proposal']['id']
         save['pending_trade_proposals'] = [c for c in save.get('pending_trade_proposals', []) if (c.get('proposal') or c).get('id') != pid] + [fresh]
+        waiting = _waiting_offers(save)
         result = apply_trade_to_state(save, pid, date=save['state']['current_date'], canonical=canonical, save_label=str(save_path))
+        closed: list[str] = []
         if result.get('status') == 'applied':
+            closed = _close_overtaken_offers(canonical, save, waiting)
             write_save(save_path, save)
-        return {'status': result['status'], 'result': result, 'home': home_payload(Path('.'), canonical, save_path)}
+        return {'status': result['status'], 'result': result, 'closed_offers': closed, 'home': home_payload(Path('.'), canonical, save_path)}
     if candidate.get('ui_pick_rules'):
         from .trade_pick_terms import compile_pick_rules, attach_compiled_rules, original_specs_for_rules, candidate_pick_rules
         proposal = candidate['proposal']
@@ -8235,13 +8290,58 @@ def apply_trade_candidate_action(canonical: dict[str, Any], save_path: Path, pay
     date_value = save.get("state", {}).get("current_date") or CANONICAL_START_DATE
     from .transactions import apply_trade_to_state
 
+    waiting = _waiting_offers(save)
     result = apply_trade_to_state(save, proposal_id, date=str(date_value), canonical=canonical, save_label=str(save_path))
+    closed: list[str] = []
     if result.get("status") == "applied":
         from .trade_standing import trade_done
         from .transactions import trade_team_ids
         trade_done(save, [t for t in trade_team_ids(candidate) if t != user_team_id], str(date_value)[:10])
+        closed = _close_overtaken_offers(canonical, save, waiting)
         write_save(save_path, save)
-    return {"status": result.get("status"), "result": result, "home": home_payload(Path("."), canonical, save_path)}
+    return {"status": result.get("status"), "result": result, "closed_offers": closed, "home": home_payload(Path("."), canonical, save_path)}
+
+
+def _waiting_offers(save: dict[str, Any]) -> list[dict[str, Any]]:
+    return [offer for offer in save.get("user_trade_offers") or []
+            if (offer.get("offer_context") or {}).get("status") == "pending_user_review"]
+
+
+def _close_overtaken_offers(canonical: dict[str, Any], save: dict[str, Any],
+                            waiting: list[dict[str, Any]] | None = None) -> list[str]:
+    """PASS1-1213 review: a trade made in the builder (or a release) closes, at once, the waiting offers and talks that
+    used a piece it moved, as a trade made in talks does (the trade itself already closes an offer whose original deal
+    held a moved piece; this also catches a price or a deal on the table in talks). Returns one line per talk the move
+    closed, whichever step closed it, for the page to say: before, a talk just vanished. ``waiting``: the offers that
+    were open before the move (taken before the trade ran)."""
+    from . import trade_talks as talks
+    today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)[:10]
+    waiting = waiting if waiting is not None else _waiting_offers(save)
+    names = talks.team_names(canonical)
+    user_id = (save.get("meta") or {}).get("user_team_id")
+    # What of yours each talk's deal used, read before the pass closes them (closing clears a talk's deal).
+    moved_by_offer = {}
+    for offer in waiting:
+        pieces = [*talks.live_pieces(offer, user_id), *talks.live_pieces(offer, user_id, whole=True)]
+        moved_by_offer[id(offer)] = next(((asset, sender) for asset, sender in pieces
+                                          if talks.moved_in_save(save, asset, sender)), None)
+    talks.prune_stale_offers(save, today, names)
+    abbrevs = {team.get("id"): team.get("abbrev") for team in canonical.get("teams") or []}
+    lines = []
+    for offer in waiting:
+        context = offer.get("offer_context") or {}
+        if context.get("status") == "pending_user_review":
+            continue
+        moved = moved_by_offer.get(id(offer))
+        talk = offer.get("talk") or {}
+        team = talk.get("partner_abbrev") or abbrevs.get(talk.get("partner_id") or talks.partner_id(offer, user_id)) or ""
+        who = f"{team} talks" if team else "A trade talk"
+        if moved:
+            lines.append(f"{who} closed: their deal used {talks._asset_word(moved[0])}.")
+        else:
+            reason = str(context.get("unavailable_reason") or "").strip()
+            lines.append(f"{who} closed. {reason}".strip())
+    return lines
 
 
 def user_trade_offers_payload(
@@ -8318,6 +8418,51 @@ def _pending_trade_offer_group_count(save: dict[str, Any]) -> int:
     })
 
 
+def _stale_offer_reason(league: dict[str, Any], save: dict[str, Any], offer: dict[str, Any],
+                        user_id: str | None) -> str | None:
+    """PASS1-1213: why accepting this offer as made can no longer go ahead (None when it can): the offer's own state,
+    or a piece of its deal no longer with the side giving it (from the save's own roster and pick records)."""
+    from . import trade_talks as talks
+    names = talks.team_names(league)
+    reason = talks.state_reason(league, save, offer, user_id, names)
+    if reason:
+        return reason
+    moved = next(((asset, sender) for asset, sender in talks.live_pieces(offer, user_id, whole=True)
+                  if talks.moved_in_save(save, asset, sender)), None)
+    return talks.gone_words(save, moved[0], moved[1], user_id, names) if moved else None
+
+
+def _failed_apply_reason(league: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], user_id: str | None,
+                         result: dict[str, Any]) -> str:
+    """PASS1-1213: an offer the trade path refused to run (an asset moved, or the salaries no longer work), in words."""
+    from . import trade_talks as talks
+    moved = _stale_offer_reason(league, save, offer, user_id)
+    if moved:
+        return moved
+    issues = [str(i) for i in (result.get("issues") or (result.get("legality") or {}).get("issues") or []) if i]
+    words = next((w for w in map(talks.rule_words, issues) if w), "")
+    if result.get("status") == "not_applied_salary_legality":
+        return f"It can't go through anymore. {words or 'The salaries no longer work for this trade.'}"
+    return f"It can't go through anymore. {words}" if words else "Part of this deal has changed since the offer was made."
+
+
+def _offer_unavailable(canonical: dict[str, Any], save_path: Path, save: dict[str, Any], offer: dict[str, Any],
+                       proposal_id: str, reason: str, user_id: str | None, today: str, *, close: bool = True,
+                       active: dict[str, Any] | None = None) -> dict[str, Any]:
+    """PASS1-1213: the answer to a move on an offer that no longer applies: status "unavailable", the plain reason,
+    and ``closed`` (True: the offer is closed and has left the inbox; False: only this move was out of date and the
+    talk goes on). Closing it, when it was still waiting, is the only change written."""
+    from .trade_talks import close_unavailable
+    if close and close_unavailable(save, offer, reason, today, user_id):
+        if active is not None:
+            write_talk_save(canonical, save_path, save, active)
+        else:
+            write_save(save_path, save, restore_point=False)
+    return {"status": "unavailable", "proposal_id": proposal_id, "reason": reason, "closed": bool(close),
+            "talk": offer.get("talk"),
+            "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save, prepared_active=active)}
+
+
 def respond_user_trade_offer_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     proposal_id = str(payload.get("proposal_id") or "")
@@ -8351,6 +8496,14 @@ def respond_user_trade_offer_action(canonical: dict[str, Any], save_path: Path, 
     from .trade_talks import group_key
     user_id = (save.get("meta") or {}).get("user_team_id")
     fingerprint = group_key(offer, user_id)
+    today = str(save.get("state", {}).get("current_date") or CANONICAL_START_DATE)[:10]
+    listed = offer  # the inbox entry itself (a three-team accept below works on a copy)
+    if decision == "accept":
+        # PASS1-1213: accepting an offer that no longer applies (already answered, lapsed, or a piece of it has moved
+        # since the window was drawn) is refused with a plain reason, and nothing else changes.
+        stale = _stale_offer_reason(canonical, save, offer, user_id)
+        if stale is not None:
+            return _offer_unavailable(canonical, save_path, save, offer, proposal_id, stale, user_id, today)
     from .trade_market import record_dealing
     from .transactions import trade_team_ids
     for team_id in trade_team_ids(offer):
@@ -8377,7 +8530,17 @@ def respond_user_trade_offer_action(canonical: dict[str, Any], save_path: Path, 
                 if duplicate_id != proposal_id and duplicate_context.get("status") == "pending_user_review" and group_key(duplicate, user_id) == fingerprint:
                     duplicate_context["status"] = "duplicate_offer_accepted"
                     duplicate_context["resolved_by_offer_id"] = proposal_id
+            # PASS1-1213: talks whose deal used a piece that just moved close too (offers about others stay).
+            from .trade_talks import prune_stale_offers, team_names
+            prune_stale_offers(save, today, team_names(canonical))
             write_save(save_path, save)
+        elif result.get("status") in {"not_applied_stale_assets", "not_applied_salary_legality"}:
+            # PASS1-1213: the trade rules or the rosters moved on since the offer was made: it no longer applies.
+            save["pending_trade_proposals"] = [c for c in save.get("pending_trade_proposals", [])
+                                               if ((c.get("proposal") or {}).get("id") or c.get("id")) != proposal_id]
+            return _offer_unavailable(canonical, save_path, save, listed, proposal_id,
+                                      _failed_apply_reason(canonical, save, listed, user_id, result), user_id, today,
+                                      close=True)
         return {"status": result.get("status"), "result": result, "offers": user_trade_offers_payload(canonical, save_path)}
     offer_status = (offer.get("offer_context") or {}).get("status")
     if offer_status != "pending_user_review":
@@ -8479,16 +8642,29 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
     offer = next((item for item in save.get("user_trade_offers", [])
                   if ((item.get("proposal") or {}).get("id") or item.get("id")) == proposal_id
                   and (item.get("offer_context") or {}).get("status") == "pending_user_review"), None)
+    today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)[:10]
+    if not offer and user_id:
+        # PASS1-1213: a window drawn before the offer closed (you traded the player away, it lapsed, you answered it).
+        closed = next((item for item in save.get("user_trade_offers", [])
+                       if ((item.get("proposal") or {}).get("id") or item.get("id")) == proposal_id), None)
+        if closed is not None:
+            reason = _stale_offer_reason(canonical, save, closed, user_id) or talks.STATE_WORDS[talks.UNAVAILABLE]
+            return _offer_unavailable(canonical, save_path, save, closed, proposal_id, reason, user_id, today)
     if not offer or not user_id:
         return {"status": "not_found", "proposal_id": proposal_id,
                 "offers": user_trade_offers_payload(canonical, save_path, prepared_save=save)}
-    today = str((save.get("state") or {}).get("current_date") or CANONICAL_START_DATE)[:10]
     # An accepted trade changes the league and works in its own copy; every other move shares the kept league.
     if move == "accept":
         drop_talk_league(save_path)
         active = with_transaction_context(canonical_with_save(canonical, save))
     else:
         active = talk_league(canonical, save_path, save)
+    # PASS1-1213: every move is checked again first: the offer's state, the player it is about and the deal on the
+    # table (each piece still with the side giving it), the team's stance on its own player, and what you name.
+    stale = talks.unavailable_check(active, save, offer, user_id, today, move, payload)
+    if stale is not None:
+        return _offer_unavailable(canonical, save_path, save, offer, proposal_id, stale["reason"], user_id, today,
+                                  close=stale["close"], active=active)
     key = talks.group_key(offer, user_id)
     group = [item for item in save.get("user_trade_offers", [])
              if (item.get("offer_context") or {}).get("status") == "pending_user_review"
@@ -8511,6 +8687,12 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
             return _accept_multi_talk(canonical, save_path, save, active, offer, talk, package, user_id, today,
                                       close_group)
         fresh = talks.fresh_candidate(active, package, today, talks._seed(offer))
+        if (fresh.get("legality") or {}).get("status") == "illegal":
+            # PASS1-1213: the trade rules no longer allow the deal on the table (a payroll or roster changed since).
+            issue = next(iter((fresh.get("legality") or {}).get("issues") or []), "")
+            reason = f"It can't go through anymore. {talks.rule_words(issue) or 'It no longer passes the trade rules.'}"
+            return _offer_unavailable(canonical, save_path, save, offer, proposal_id, reason, user_id, today,
+                                      active=active)
         partner_eval = next((e for e in fresh.get("evaluations") or [] if e.get("perspective_team_id") == partner), {})
         min_price = talks.shop_min_price(save, offer, talk.get("chosen") or talk.get("subject_id"))
         beaten = min_price is not None and talks.partner_price(fresh, partner) < min_price
@@ -8537,7 +8719,15 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
             close_group("accepted_executed")
             from .trade_standing import trade_done
             trade_done(save, [partner], today)
+            # PASS1-1213: talks whose deal used a piece that just moved close too (offers about others stay).
+            talks.prune_stale_offers(save, today, talks.team_names(active))
             write_save(save_path, save)
+        elif result.get("status") in {"not_applied_stale_assets", "not_applied_salary_legality"}:
+            save["pending_trade_proposals"] = [c for c in save.get("pending_trade_proposals", [])
+                                               if ((c.get("proposal") or {}).get("id") or c.get("id")) != fresh_id]
+            return _offer_unavailable(canonical, save_path, save, offer, proposal_id,
+                                      _failed_apply_reason(active, save, offer, user_id, result), user_id, today,
+                                      active=active)
         return {"status": result.get("status"), "result": result,
                 "offers": user_trade_offers_payload(canonical, save_path)}
     if talk is None:
@@ -8588,8 +8778,15 @@ def _accept_multi_talk(canonical: dict[str, Any], save_path: Path, save: dict[st
         close_group("accepted_executed")
         from .trade_standing import trade_done
         trade_done(save, [t for t in trade_team_ids(candidate) if t != user_id], today)
+        talks.prune_stale_offers(save, today, talks.team_names(active))  # PASS1-1213
         write_save(save_path, save)
         return {"status": "applied", "result": result, "offers": user_trade_offers_payload(canonical, save_path)}
+    save["pending_trade_proposals"] = [c for c in save.get("pending_trade_proposals", [])
+                                       if ((c.get("proposal") or {}).get("id") or c.get("id")) != proposal_id]
+    moved = _stale_offer_reason(active, save, {**offer, "proposal": candidate.get("proposal") or {}}, user_id)
+    if moved:  # PASS1-1213: a piece of the three-team deal is no longer with the team giving it
+        return _offer_unavailable(canonical, save_path, save, offer, (offer.get("proposal") or {}).get("id"), moved,
+                                  user_id, today, active=active)
     talk["thread"].append(talks._line("them", "Things have changed on our end. That deal is off the table.", today))
     talks._close(talk, "changed")
     close_group("rejected_by_user")
@@ -9157,7 +9354,8 @@ def dashboard_read_context(canonical: dict[str, Any], save_path: Path) -> dict[s
         if cached is not None:
             return cached
         save = ensure_league_save_defaults(load_save(save_path), canonical)
-        active = canonical_with_save(canonical, save)
+        carried = _talk_league_for_reads(key, save, canonical_identity)
+        active = carried["base"] if carried else canonical_with_save(canonical, save)
         context = {
             "revision": revision,
             "canonical_identity": canonical_identity,
@@ -9167,6 +9365,8 @@ def dashboard_read_context(canonical: dict[str, Any], save_path: Path) -> dict[s
             "phase_payloads": {},
             "build_lock": threading.RLock(),
         }
+        if carried:
+            context["dashboard_active"] = carried["active"]
         with _READ_CACHE_GUARD:
             _READ_CACHE.pop(key, None)
             _READ_CACHE[key] = context
@@ -9208,6 +9408,21 @@ def contract_read_active(context: dict[str, Any]) -> dict[str, Any]:
             return cached
         active = with_contract_context(context["active"])
         context["contract_active"] = active
+        return active
+
+
+def extension_read_active(context: dict[str, Any]) -> dict[str, Any]:
+    """The league with extension projections, built once per save revision (PASS1-1213: opening contract talks rebuilt
+    it every time, 1.5-3 s). Built on the shared transaction league, which ``with_extension_context`` starts from."""
+    cached = context.get("extension_active")
+    if isinstance(cached, dict):
+        return cached
+    with _context_build_lock(context):
+        cached = context.get("extension_active")
+        if isinstance(cached, dict):
+            return cached
+        active = with_extension_context(transaction_read_active(context))
+        context["extension_active"] = active
         return active
 
 
@@ -9259,16 +9474,44 @@ def talk_league(canonical: dict[str, Any], save_path: Path, save: dict[str, Any]
 
 def write_talk_save(canonical: dict[str, Any], save_path: Path, save: dict[str, Any], active: dict[str, Any]) -> None:
     """Write the save after a move in a talk (no restore point: see write_save) and keep the league that answered it
-    for the next reply. Not for an accepted trade, which writes the save the ordinary way."""
+    for the next reply. Not for an accepted trade, which writes the save the ordinary way.
+
+    The screens' next read reuses it too (PASS1-1213): when the league that answered came from the read cache, its
+    base league is kept with it, and ``dashboard_read_context`` builds the new revision's context from the pair
+    instead of rebuilding the league (1-1.5 s after every talk move: opening a counteroffer, a player's page, the
+    Trade Room's team lists). Everything else in the read context (Home's snapshot, team lists, cards) is built
+    fresh, since those read the talk."""
+    key = str(save_path.resolve())
+    identity = canonical.get("_baseline_identity", id(canonical))
     with save_lock(save_path):
+        with _READ_CACHE_GUARD:
+            cached = _READ_CACHE.get(key)
+        with _TALK_LEAGUE_GUARD:
+            held = _TALK_LEAGUE.get(key)
+        base = None
+        if cached is not None and cached.get("dashboard_active") is active and cached.get("canonical_identity") == identity:
+            base = cached.get("active")
+        elif held is not None and held.get("active") is active and held.get("identity") == identity:
+            base = held.get("base")
         write_save(save_path, save, restore_point=False)
         snapshot = _snapshot_id(save)
         with _TALK_LEAGUE_GUARD:
             _TALK_LEAGUE.clear()
             if snapshot:
-                _TALK_LEAGUE[str(save_path.resolve())] = {
-                    "snapshot": snapshot, "active": active,
-                    "identity": canonical.get("_baseline_identity", id(canonical))}
+                _TALK_LEAGUE[key] = {"snapshot": snapshot, "active": active, "base": base, "identity": identity}
+
+
+def _talk_league_for_reads(key: str, save: dict[str, Any], identity: Any) -> dict[str, Any] | None:
+    """The kept talk league and its base, when they were built for exactly this save (same snapshot id) and the base
+    is known; otherwise None and the read context builds its own."""
+    snapshot = _snapshot_id(save)
+    if not snapshot:
+        return None
+    with _TALK_LEAGUE_GUARD:
+        held = _TALK_LEAGUE.get(key)
+    if held is None or held.get("base") is None or held["snapshot"] != snapshot or held["identity"] != identity:
+        return None
+    return held
 
 
 def user_team_abbrev(canonical: dict[str, Any], save_path: Path) -> str:

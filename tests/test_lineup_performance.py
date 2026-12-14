@@ -77,13 +77,17 @@ class LineupPerformanceTests(unittest.TestCase):
         self.assertEqual(save, before)
 
     def test_injured_manual_starter_temporarily_fills_then_returns(self):
-        canonical, save, _, _ = self.fixture(9)
+        canonical, save, attrs, minutes = self.fixture(9)
         slots = {str(i+1): f"p{i}" for i in range(5)}
         save["starting_lineups"] = {"team": {"slots": slots.copy(), "source": "user"}}
+        # Tonight's five is solved as a whole around the healthy starters (TONIGHT-FIVE, tests/test_tonight_five.py).
         with patch.object(engine, "unavailable_player_ids_for_starting_five", return_value={"p0"}), \
-             patch.object(engine, "auto_starting_five", return_value={"1": "p5", "2": "p1", "3": "p2", "4": "p3", "5": "p4"}) as auto:
-            self.assertEqual(engine.starting_lineup_slots(canonical, save, "team")["1"], "p5")
-            auto.assert_called_once()
+             patch.object(engine, "team_rotation_projection", return_value=minutes), \
+             patch.object(engine, "player_attribute_summary", side_effect=lambda _, pid: attrs[pid]):
+            tonight = engine.starting_lineup_slots(canonical, save, "team")
+        self.assertNotIn("p0", tonight.values())
+        self.assertEqual(len(set(tonight.values())), 5)
+        self.assertTrue({"p1", "p2", "p3", "p4"} <= set(tonight.values()))
         self.assertEqual(save["starting_lineups"]["team"]["slots"], slots)
         with patch.object(engine, "auto_starting_five", side_effect=AssertionError("unnecessary search")):
             self.assertEqual(engine.starting_lineup_slots(canonical, save, "team"), slots)

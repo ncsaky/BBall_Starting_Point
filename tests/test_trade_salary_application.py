@@ -120,6 +120,20 @@ class TradeSalaryApplicationTests(unittest.TestCase):
                     before_bytes, before_mtime = path.read_bytes(), path.stat().st_mtime_ns
                     before = load_save(path, include_history=True)
                     result = self.apply(path, route)
+                    if route == 'offer':
+                        # PASS1-1213: an offer the trade rules no longer allow answers "unavailable" with the reason
+                        # and closes (so it leaves the inbox); nothing else changes.
+                        self.assertEqual(result['status'], 'unavailable')
+                        self.assertTrue(result['reason'].startswith("It can't go through anymore."))
+                        saved = load_save(path, include_history=True)
+                        self.assertEqual(saved['user_trade_offers'][0]['offer_context']['status'], 'unavailable')
+                        for field in ['roster_overrides', 'contract_overrides', 'draft_pick_overrides',
+                                      'transaction_logs', 'pending_trade_proposals']:
+                            expected = before.get(field)
+                            if field == 'pending_trade_proposals':
+                                expected = [c for c in expected or [] if c['proposal']['id'] != self.proposal['proposal']['id']]
+                            self.assertEqual(saved.get(field), expected, field)
+                        continue
                     self.assertEqual(result['status'], 'not_applied_salary_legality')
                     self.assertEqual(path.read_bytes(), before_bytes)
                     self.assertEqual(path.stat().st_mtime_ns, before_mtime)

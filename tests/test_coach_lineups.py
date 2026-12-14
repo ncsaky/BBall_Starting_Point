@@ -82,9 +82,11 @@ class CoachLineupTests(unittest.TestCase):
         self.assertNotIn("big", self.entry()["slots"].values())
 
     def test_the_gms_own_team_is_left_alone(self):
+        # The coach never picks the GM's five; before the games the GM's automatic five is kept (TONIGHT-FIVE), so
+        # the games start the five his page shows.
         self.save["meta"]["user_team_id"] = "team_ai"
         coach_lineups.refresh_coach_lineups(self.canonical, self.save)
-        self.assertNotIn("team_ai", self.save["starting_lineups"])
+        self.assertEqual(self.save["starting_lineups"]["team_ai"]["source"], "auto")
         self.shown()
         self.assertEqual(self.save["starting_lineups"]["team_ai"]["source"], "auto")
 
@@ -92,7 +94,8 @@ class CoachLineupTests(unittest.TestCase):
         self.entry()
         self.save["meta"]["user_team_id"] = "team_ai"
         coach_lineups.refresh_coach_lineups(self.canonical, self.save)
-        self.assertNotIn("team_ai", self.save["starting_lineups"])
+        self.assertNotEqual(self.save["starting_lineups"]["team_ai"]["source"], "coach")
+        self.assertNotIn("sixth", self.save["starting_lineups"]["team_ai"])
 
     def test_the_sixth_man_stays_on_the_bench_when_a_spot_opens(self):
         pool = [{"player": {"id": pid}, "minutes": minutes}

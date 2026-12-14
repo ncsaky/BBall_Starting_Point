@@ -2,4 +2,16 @@
 button[data-working="true"] { cursor: progress; opacity: .72; }
 button[data-working="true"]::after { content: ""; display: inline-block; width: 0.7em; height: 0.7em; margin-left: 0.5em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -0.1em; animation: smooth-spin .8s linear infinite; }
 @keyframes smooth-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { button[data-working="true"]::after { animation: none; } }
+/* A look-up a press asked for (smooth.js looking): the pressed button pulses until the answer is back. The pulse starts
+   after a tenth of a second, so a quick answer never flickers; it moves nothing around it. */
+button[data-looking="true"]:not([data-working="true"]) { cursor: progress; animation: smooth-look .7s ease-in-out .1s infinite alternate; }
+@keyframes smooth-look { to { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) {
+  button[data-working="true"]::after { animation: none; }
+  button[data-looking="true"]:not([data-working="true"]) { animation: none; opacity: .7; }
+}
+/* A player's page before his card arrives (app-player-card.js playerCardShellBody): his name and face, and a line that
+   pulses while the rest is on its way. */
+.player-card-shell .player-card-shell-note { margin-top: .4em; opacity: .8; }
+.player-card-shell[aria-busy="true"] .player-card-shell-note { animation: smooth-look .7s ease-in-out .1s infinite alternate; }
+.player-card-shell.is-failed .player-card-shell-note { opacity: 1; font-weight: var(--gm-weight-semibold); }

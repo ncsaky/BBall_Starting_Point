@@ -162,7 +162,9 @@
           const label = option ? "Rookie option" : "Rookie extension";
           // Neither stops the season: options are due Nov 2 and the sim stops only when that day arrives (a warning
           // then); extensions are optional.
-          add(open.length ? (option && deadline && deadline <= c.today ? "warn" : "open") : "done", `${label}${total === 1 ? "" : "s"}: ${total}`, due, {page: "contracts"});
+          // A rookie extension row points at the players it is about once the page is open (PASS1-1213).
+          add(open.length ? (option && deadline && deadline <= c.today ? "warn" : "open") : "done", `${label}${total === 1 ? "" : "s"}: ${total}`, due,
+            {page: "contracts", find: option ? null : open.map((row) => row.player_id).filter(Boolean)});
         }
       }
     }
@@ -203,8 +205,9 @@
     if (trading) add("open", "Trade offers", c.offers ? `${c.offers} waiting` : "none", c.offers ? {run: "offers"} : {run: "builder"});
     else add("shut", "Trades", c.phase === "regular_season" ? "closed after the deadline" : "closed");
     if (c.legal.has("extensions") && c.dash.extension_window_open) {
-      const eligible = (typeof rosterRows === "function" ? rosterRows(c.dash) : []).filter((row) => row.extension_eligible).length;
-      add("open", "Extensions", eligible ? `${eligible} eligible` : "none", {page: "contracts"});
+      const eligible = (typeof rosterRows === "function" ? rosterRows(c.dash) : []).filter((row) => row.extension_eligible);
+      // The row lands on Home's depth chart with its Contracts line ticked, then finds the eligible players (PASS1-1213).
+      add("open", "Extensions", eligible.length ? `${eligible.length} eligible` : "none", {page: "contracts", find: eligible.map((row) => row.id).filter(Boolean)});
     }
     else if (c.phase !== "fantasy_draft") add("shut", "Extensions", c.dates.league_year && c.today < c.dates.league_year && ["re_signing", "free_agency", "draft"].includes(c.phase) ? "closed for now" : "closed");
     if (["offseason", "training_camp"].includes(c.phase)) add("open", "Roster", rosterCount(c), {page: "roster"});
@@ -494,7 +497,8 @@
     const rows = jobs(c).filter((job) => job.kind !== "done").map((job) => {
       const go = job.go || {};
       const reachable = go.run || go.card || (go.page && pageAvailable(go.page));
-      const attrs = !reachable ? "" : go.page ? ` data-pages-go="${esc(go.page)}"` : go.run ? ` data-progress-run="${esc(go.run)}"` : ` data-progress-card="${esc(go.card)}"`;
+      const find = go.page && Array.isArray(go.find) && go.find.length ? ` data-progress-find="${esc(go.find.join(" "))}"` : "";
+      const attrs = !reachable ? "" : go.page ? ` data-pages-go="${esc(go.page)}"${find}` : go.run ? ` data-progress-run="${esc(go.run)}"` : ` data-progress-card="${esc(go.card)}"`;
       const inner = `<i class="progress-dot" aria-hidden="true"></i><b>${esc(job.label)}</b><span>${esc(job.detail)}</span>${MARK[job.kind] ? `<span class="progress-sr">${MARK[job.kind]}</span>` : ""}${reachable ? `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` : "<em></em>"}`;
       const second = job.sub ? `<small class="progress-sub is-${job.sub.kind}"><i aria-hidden="true"></i>${esc(job.sub.text)}${MARK[job.sub.kind] ? `<span class="progress-sr">${MARK[job.sub.kind]}</span>` : ""}</small>` : "";
       return reachable
@@ -504,8 +508,40 @@
     return `<h3>To do</h3><div class="progress-todo">${rows}</div>`;
   }
 
+  // The players a to-do row is about (PASS1-1213: "Extensions: 2 eligible" opened the depth chart and left you to find
+  // them). The page itself opens first (card-pages.js: Home's depth chart, its Contracts line ticked if it was off);
+  // then the first of them is scrolled into view and each one's tile glows for a moment, its contract line brightest.
+  function pointAt(ids) {
+    if (!ids.length || typeof document === "undefined" || typeof document.querySelectorAll !== "function") return;
+    const esc2 = (id) => (typeof CSS !== "undefined" && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, "\\$&"));
+    const shown = (node) => Boolean(node.getClientRects?.().length);
+    const rowsFor = () => ids.map((id) => [...document.querySelectorAll(`.depth [data-depth-id="${esc2(id)}"]`)].find(shown)).filter(Boolean);
+    let tries = 0;
+    const go = () => {
+      const rows = rowsFor();
+      // Wait out the chart's slide as the Contracts line comes in (home-depth.js marks it is-moving).
+      if ((!rows.length || document.querySelector(".depth.is-moving")) && ++tries < 12) { setTimeout(go, 120); return; }
+      if (!rows.length) return;
+      const quiet = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+      rows[0].scrollIntoView?.({block: "center", inline: "nearest", behavior: quiet ? "auto" : "smooth"});
+      const accent = (getComputedStyle(document.documentElement).getPropertyValue("--gm-accent") || "").trim() || "#7cc4ff";
+      // An outline ring: the unified look forces box-shadow and the chart's button backgrounds with !important, so an
+      // animation of those would not show.
+      const ring = (width, inset) => [{outlineColor: "transparent"}, {outlineColor: accent, offset: 0.15}, {outlineColor: accent, offset: 0.85}, {outlineColor: "transparent"}]
+        .map((frame) => ({...frame, outlineStyle: "solid", outlineWidth: `${width}px`, outlineOffset: `${inset}px`}));
+      for (const row of rows) {
+        row.animate?.(ring(2, -2), {duration: 2800, easing: "ease-in-out"});
+        const deal = row.querySelector('.depth-line[data-depth-show="contracts"] .depth-deal') || row.querySelector('.depth-line[data-depth-show="contracts"]');
+        deal?.animate?.(ring(2, 1), {duration: 2800, easing: "ease-in-out"});
+      }
+    };
+    setTimeout(go, 120);
+  }
+
   // What the list's rows that are not pages do.
   document.addEventListener("click", (event) => {
+    const finder = event.target.closest?.("[data-progress-find]");
+    if (finder) pointAt(String(finder.dataset.progressFind || "").split(/\s+/).filter(Boolean));
     const run = event.target.closest?.("[data-progress-run]");
     if (run) {
       if (run.dataset.progressRun === "offers" && typeof openTradeOffersModal === "function") openTradeOffersModal();
@@ -559,5 +595,5 @@
     });
   }
 
-  window.GameProgress = Object.freeze({YEAR, PHASES, context, heading, jobs, dock, dockMarkup, topMarkup, dateNote, yearMarkup, moveYear, yearSpans, listMarkup, blockingKey, gamesOn: () => rule(String(app()?.home?.save?.phase || "")).games});
+  window.GameProgress = Object.freeze({YEAR, PHASES, pointAt, context, heading, jobs, dock, dockMarkup, topMarkup, dateNote, yearMarkup, moveYear, yearSpans, listMarkup, blockingKey, gamesOn: () => rule(String(app()?.home?.save?.phase || "")).games});
 })();

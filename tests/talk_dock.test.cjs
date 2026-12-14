@@ -137,7 +137,8 @@ test("an open talk with his counter: send is the main move; take his, make it fi
   const html = realMarkup({status: "open", stage: "open:1", headline: {text: "His counter is on the table", tone: "accent"}, lastOffer: offerOf(16.8, 3), counter: Object.assign(offerOf(18.5, 3), {until: "Oct 27", untilDate: "2026-10-27"}), moves: ["offer", "accept_counter", "final_offer", "step_away"], thread: [{kind: "you", text: "Here.", offer: offerOf(16.8, 3)}]});
   const list = docked(html);
   assert.equal(list.filter((x) => x.startsWith("main:")).length, 1);
-  assert.ok(list.includes("main:Send offer"));
+  // With his counter standing, sending is a new offer judged afresh, not his counter (PASS1-1213 C2).
+  assert.ok(list.includes("main:Send new offer"));
   assert.ok(list.some((x) => /^more:Take his/.test(x)));
   assert.ok(list.includes("more:Make it final"));
   assert.ok(list.includes("more:Step away"));

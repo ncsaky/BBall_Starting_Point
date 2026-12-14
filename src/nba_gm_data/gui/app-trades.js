@@ -1724,7 +1724,10 @@ async function applyCandidate(candidate, source) {
   }
   // In the trade room the deal is sealed with the handshake while the room clears behind it (user, 2026-12-07).
   const celebration = state.modal?.kind === "tradeRoom" ? tradeDealCelebration() : null;
-  if (!celebration) { showToast("Trade completed"); tradeResponseEffect("accepted"); }
+  // A talk the trade overtook (it used a player or pick you just sent away) closes, and the page says so (pass 1).
+  const closedTalks = (result.closed_offers || []).filter(Boolean);
+  if (!celebration) { showToast(closedTalks.length ? `Trade completed. ${closedTalks.join(" ")}` : "Trade completed"); tradeResponseEffect("accepted"); }
+  else if (closedTalks.length) setTimeout(() => showToast(closedTalks.join(" ")), 1600);
   globalThis.ContractTalks?.afterTrade?.(result);
   state.tradeCounterChain = null;
   state.selectedFrom = [];
@@ -1865,6 +1868,15 @@ async function respondOffer(offer, decision) {
   if (decision === "accept" && offer?.promise_warnings?.length && !await askConfirm(globalThis.ContractTalks?.breakLine?.(offer.promise_warnings) || "This breaks a promise you made.", {confirmLabel: "Make the trade"})) return;
   const result = await action("respond_user_trade_offer", { ...savePayload(), proposal_id: proposalId, decision, ...(decision === "reject" ? {summary_only:true} : {}) });
   if (state.currentSave !== currentSave) return;
+  // PASS1-1213: an offer that no longer applies (its player traded away, a piece moved) is closed with the game's
+  // reason, and the inbox it sends back is the one shown: the closed offer leaves it.
+  if (["unavailable", "not_found"].includes(result.status)) {
+    showToast(result.reason || "That offer is no longer open.", true);
+    const remaining = result.offers || await action("user_trade_offers", savePayload());
+    if (state.currentSave !== currentSave) return;
+    globalThis.TradeTalks?.showInbox?.(remaining);
+    return;
+  }
   if (decision === "accept" && result.status !== "applied") {
     showToast(result.result?.notes || `Trade not completed: ${rowLabel(result.status)}`, true);
     return;

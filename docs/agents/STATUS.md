@@ -3,6 +3,16 @@
 _Written 2026-11-30 by Claude Code from the board, git and the planning chats. The board (`BOARD.md`) still holds the
 full detail; this page is the short version to come back to. Update it when a chat finishes or a decision is made._
 
+**Pass 1 of your playtest brief (Dec 13 night)**: clicks answer at once and the game says what it does. A player's page appears with his face and name the moment you click (before: nothing for up to a second), the first player you open after a sim day shows in about 2 s instead of 3.5–4 s, a name in the depth chart opens on the first click (this changes your Dec 7 "Click to scroll" rule for names and buttons), Extend opens straight away, and the talks window opens about 2 s faster after its first open. Also fixed:
+- calls and Trade Builder verdicts about players a team will never move (Wagler);
+- offers left standing after a trade or release (George);
+- Penda's talks rated on the salary shape you choose, with "Take his counter" separate from a new offer;
+- the open sign-and-trade first in Other ways, and a button for open two-way places;
+- extension to-dos that ring the eligible players;
+- a sensible starting five when a starter is hurt, with lines like "Out 2 games · Illness" and "22 on return".
+
+Still slow: Hear the price, a counteroffer's team lists, setting minutes, opening a save, and the sim day itself (unchanged). [Report](PASS1_REPORT_2026_12_13.md) · [Notes](tasks/pass1-1213.md)
+
 **Teammate fit and rotation choices (Dec 13 night, from your brief, merged Dec 13)** — Home → Your team → Minutes: click **Fit** on a player and the teammates who matter get short reasons (screens, rolls, spacing for a star who rarely shoots threes, sharing the ball, rim protection), what really happened once games are played ("Shared 31 min a game"), and **Auto / Together / Stagger**, which the coach follows (rests while either is hurt). The same reasons show in the Trade Room (What it does → The team, plus what a counteroffer changes) and on free agents' signing pages. Playoff coaching adjustments were built but stay off: in today's engine they change nothing you could feel. [Walkthrough](MORNING_FIT_2026_12_13.md) · [Notes](tasks/fit-1213.md)
 
 **Can a GM spot a misused player? (Dec 13 night, Codex investigation)** — Big scoring jumps after trades come mostly from more minutes, not new skills; trade pricing, the roster analysis and the live coach use three different minute estimates that often disagree by ten minutes or more. No game change; it shaped how the fit reasons are worded. [Report](tasks/misused-1213.md)

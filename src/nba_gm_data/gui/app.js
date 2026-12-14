@@ -596,7 +596,7 @@ function soundForAction(name, result) {
   if (!sound) return;
   const status = String(result?.status || result?.result?.status || result?.decision || "");
   if (["draft_apply_current", "draft_sim_current"].includes(name)) sound.play("pick");
-  else if (["apply_trade_candidate", "sign_and_trade_submit"].includes(name)) { if (!/reject|invalid|illegal|block|fail|error/i.test(status)) sound.play("deal"); }
+  else if (["apply_trade_candidate", "sign_and_trade_submit"].includes(name)) { if (status && !/not_|unavailable|reject|invalid|illegal|block|fail|error/i.test(status)) sound.play("deal"); }
   else if (["submit_extension_offer", "respond_user_trade_offer", "submit_free_agent_offer", "offer_sheet_decision"].includes(name)) { if (/accept|agree|signed|complet|execut|match/i.test(status)) sound.play("deal"); }
 }
 
@@ -633,16 +633,20 @@ async function action(name, payload = {}, options = {}) {
   // The same look-up asked again while the first is still on its way gets a copy of the first one's answer instead of
   // a second trip: three cards asking for the draft board at once had the game build it three times while the save was
   // loading (the speed pass, 2026-12-10). Only for requests that change nothing (the server's own list, smooth.js).
+  // Clicks first (smooth.js): chosen at once, while the press that asked is still the current event.
+  const changing = !options.quiet && Boolean(globalThis.Smooth?.changesSave(name));
+  const lane = changing || options.progress ? "user" : (globalThis.Smooth?.lane?.(name, options) || "user");
   const readsInFlight = (action.readsInFlight ||= new Map());
   const shareKey = !options.unshared && !options.progress && !options.simulationId && !options.paced
     && !["create_save", "export_save", "problem_report", "issue_report"].includes(name)
     && !globalThis.Smooth?.changesSave(name) ? `${name}\n${JSON.stringify(payload)}` : "";
   if (shareKey) {
     const first = readsInFlight.get(shareKey);
-    if (first) { const result = await first; return typeof structuredClone === "function" && result && typeof result === "object" ? structuredClone(result) : result; }
-    const asking = action(name, payload, {...options, unshared: true});
-    readsInFlight.set(shareKey, asking);
-    try { return await asking; } finally { readsInFlight.delete(shareKey); }
+    // A press never rides on a refresh still queued in the background: it asks again, at the front (pass 1 review).
+    if (first && !(lane === "user" && first.lane === "background")) { const result = await first.asking; return typeof structuredClone === "function" && result && typeof result === "object" ? structuredClone(result) : result; }
+    const entry = {lane, asking: action(name, payload, {...options, unshared: true, lane})};
+    readsInFlight.set(shareKey, entry);
+    try { return await entry.asking; } finally { if (readsInFlight.get(shareKey) === entry) readsInFlight.delete(shareKey); }
   }
   const gate = action.todayFirst;
   if (gate?.held && gate.later.has(name)) await new Promise((resume) => gate.waiting.push(resume));
@@ -652,8 +656,12 @@ async function action(name, payload = {}, options = {}) {
   // quiet: the real-time clock's own calls leave the page as it is (nothing greyed out, so a field keeps its focus).
   // Only a request that changes the save counts as work (smooth.js): looking things up leaves every button alone, and
   // save-changing requests run one at a time, the pressed button showing its own mark while it waits or works.
-  const working = !options.quiet && Boolean(globalThis.Smooth?.changesSave(name));
+  const working = changing;
   if (working) { state.busyDepth += 1; setBusy(true); }
+  // Clicks first (smooth.js): a widget's own refresh nobody just asked for waits for a background place and tells the
+  // server it can wait; a look-up a press just asked for makes that button pulse until its answer is back.
+  const lookDone = !working && !options.quiet && lane === "user" ? globalThis.Smooth?.looking?.() : null;
+  const backgroundDone = lane === "background" ? await globalThis.Smooth.backgroundTurn() : null;
   const feedbackStarted = Date.now();
   let feedbackSucceeded = false;
   let release = null;
@@ -682,7 +690,7 @@ async function action(name, payload = {}, options = {}) {
     const response = await fetch(options.progress ? "/api/action/stream" : "/api/action", {
       method: "POST",
       mode: "same-origin",
-      headers: await apiHeaders(name),
+      headers: lane === "background" ? {...await apiHeaders(name), "X-NBA-GM-Lane": "background"} : await apiHeaders(name),
       body: JSON.stringify({ action: name, payload, ...(options.simulationId ? {simulation_id:options.simulationId} : {}), ...(options.paced ? {paced:true} : {}) }),
     });
     if (options.progress) {
@@ -699,6 +707,8 @@ async function action(name, payload = {}, options = {}) {
     if (forToday) { gate.open -= 1; if (gate.held && !gate.open) gate.release(); }
     globalThis.GameFeedback?.recordAction(name, Date.now() - feedbackStarted, feedbackSucceeded);
     release?.();
+    lookDone?.();
+    backgroundDone?.();
     globalThis.Smooth?.finished(name);
     if (working) { state.busyDepth = Math.max(0, state.busyDepth - 1); setBusy(state.busyDepth > 0 || state.hydrating); }
   }

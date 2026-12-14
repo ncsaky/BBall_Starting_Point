@@ -161,9 +161,45 @@
     reading = Promise.resolve(action("roster_cutdown", savePayload())).then((room) => {
       if (state.data !== data) return;
       state.data.cutdown = room;
-      if (state.view === "dashboard") renderDashboard();
+      if (state.view === "dashboard") redraw();
     }).catch((error) => showToast(error.message || String(error), true)).finally(() => { reading = null; });
     return reading;
+  }
+
+  // With the answer in: all of Home is drawn again only when this table is on screen. On the page layout it is not, and
+  // the depth chart (its two-way places) is the one thing on screen that shows the answer, so only it is redrawn. Home
+  // drawn again after each sim day held the page still for a second (pass 1, 2026-12-13). A depth chart in use (a
+  // minutes slider held or focused) is redrawn once it is let go, and keeps its place in the list.
+  function redraw() {
+    if (panels().some((panel) => panel.offsetParent)) { renderDashboard(); return; }
+    const depth = document.querySelector(".season-depth-panel");
+    if (!depth || typeof globalThis.HomeDepth?.refresh !== "function") return;
+    if (depth.contains(document.activeElement) && document.activeElement?.matches?.("input, select, textarea")) {
+      depth.addEventListener("focusout", () => setTimeout(redraw, 0), {once: true});
+      return;
+    }
+    // Hidden behind a player's page: redrawn when it shows again. A hidden list reads (and takes) no scroll position,
+    // so Back would land the chart at the top (pass 1 review; the user asked for the place kept, Dec 11).
+    if (!depth.offsetParent && typeof ResizeObserver === "function") { whenShown(depth); return; }
+    const lists = [...depth.querySelectorAll(".depth-body")].map((list) => list.scrollTop);
+    globalThis.HomeDepth.refresh();
+    depth.querySelectorAll(".depth-body").forEach((list, index) => { if (lists[index]) list.scrollTop = lists[index]; });
+  }
+
+  let waitingToShow = null, waitingFor = null;
+  function whenShown(element) {
+    if (waitingToShow && waitingFor === element && element.isConnected) return;
+    waitingToShow?.disconnect();   // the chart was drawn anew since: watch the one on the page now
+    waitingFor = element;
+    // Shown again (it takes up room, wherever it is scrolled to). The redraw waits until Back has put the lists' scroll
+    // back (card-pages restores it two frames after showing Home), so it reads and keeps the place (review, round 2).
+    waitingToShow = new ResizeObserver((entries) => {
+      if (!entries.some((entry) => entry.contentRect.width > 0 && entry.contentRect.height > 0)) return;
+      waitingToShow.disconnect();
+      waitingToShow = null;
+      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(redraw, 0)));
+    });
+    waitingToShow.observe(element);
   }
 
   function choose(view) {

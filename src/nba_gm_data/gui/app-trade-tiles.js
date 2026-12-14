@@ -260,13 +260,18 @@ function tradeReadout(candidate, waiting = "Not asked yet") {
   const hasCounter = !canApply && Boolean(candidate.counter_offer?.proposal && !candidate.counter_offer.proposal.transfers);
   const margins = partners.map(marginOf).filter(value => value !== null);
   const margin = margins.length ? Math.min(...margins) : null;
-  const score = margin === null ? (canApply ? 70 : legal === "legal" ? 30 : null) : Math.max(2, Math.min(98, 50 + margin * 4.5));
+  // PASS1-1213: a team that says no never has the needle in the green, even when the value clears its line (a
+  // franchise cornerstone, a star's price): the needle stops short of the price mark and the line says why.
+  const rawScore = margin === null ? (canApply ? 70 : legal === "legal" ? 30 : null) : Math.max(2, Math.min(98, 50 + margin * 4.5));
+  const score = rawScore !== null && !canApply ? Math.min(rawScore, 44) : rawScore;
+  const refusal = partners.map(row => row.value_line_refusal).find(Boolean);
   const tone = legal !== "legal" ? "blocked" : canApply ? "yes" : hasCounter ? "counter" : "no";
   const word = legal !== "legal" ? "Not possible" : canApply ? (partners.length > 1 ? "All accept" : "Accepts") : hasCounter ? "Counters" : "Declines";
   const issues = [...(candidate.legality?.issues || []), ...(candidate.legality?.manual_review || [])];
   const reasons = partners.flatMap(row => row.decision_reasons || []);
   const line = legal !== "legal" ? textValue(issues[0] || "A trade rule blocks this deal.")
     : candidate.final_declined ? "Final offer declined."
+    : !canApply && refusal ? textValue(refusal)
     : margin === null ? "" : !canApply && margin >= 0 && reasons.length ? textValue(reasons[0])
     : `${Math.abs(margin).toFixed(1)} ${margin >= 0 ? "above" : "short of"} their price`;
   const many = partners.length > 1 ? `<ul class="tr-answer-teams">${partners.map(row => { const m = marginOf(row); return `<li class="${row.accepted ? "is-yes" : "is-no"}"><b>${escapeHtml(row.team_abbrev || teamLabel(row.perspective_team_id))}</b><span>${row.accepted ? "Yes" : "No"}</span><em>${m === null ? "—" : `${m >= 0 ? "+" : "−"}${Math.abs(m).toFixed(1)}`}</em></li>`; }).join("")}</ul>` : "";
@@ -1109,6 +1114,7 @@ function tradeEvaluationPanel(row) {
   return `
     <div class="trade-evaluation-panel ${outcomeClass}">
       <header><strong>${escapeHtml(row.team_abbrev || teamLabel(row.perspective_team_id))}</strong><span>${outcome}</span></header>
+      ${!accepted && row.value_line_refusal ? `<p class="trade-evaluation-refusal">${margin !== null && margin >= 0 ? "<b>The value is there, but they say no:</b> " : ""}${escapeHtml(textValue(row.value_line_refusal))}</p>` : ""}
       ${margin === null ? "" : `<div class="trade-evaluation-score" title="Net benefit minus required benefit. A positive margin passes the value test; core, premium-return, roster and legality safeguards can still block a trade. Not an acceptance probability."><span>Value margin</span><strong>${signed(margin)} ${margin >= 0 ? 'above' : 'below'} line</strong></div><div class="trade-evaluation-meter tr-margin-meter" aria-hidden="true"><i class="${margin >= 0 ? "is-above" : "is-below"}" style="left:${Math.min(50, score).toFixed(1)}%;width:${Math.abs(score - 50).toFixed(1)}%"></i><b></b></div>`}
       ${details.length ? `<dl class="trade-evaluation-details">${details.map(([label, value]) => `<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}
       ${(row.decision_reasons || []).length ? `<ul class="trade-decision-reasons">${row.decision_reasons.map(reason=>`<li>${escapeHtml(reason)}</li>`).join('')}</ul>` : ''}

@@ -135,6 +135,8 @@
   }
 
   function chip(talk) {
+    // PASS1-1213: a talk that opened already closed (the player is not available) says so; it has no moves.
+    if (talk.stage === "over") return `<span class="tt-chip">${talk.outcome === "unavailable" ? "Not available" : "Talks over"}</span>`;
     if (talk.stage === "offer" && talk.table === "agreed") return `<span class="tt-chip is-agreed">Deal agreed</span>`;
     // TALKS-CALLBACK: its call back since your last move, and a talk it is thinking over.
     if (talk.called_back) return `<span class="tt-chip is-callback">Called back${talk.called_back && g("shortDate") ? ` · ${esc(g("shortDate")(talk.called_back))}` : ""}</span>`;
@@ -263,8 +265,16 @@
       busy = false;
     }
     if (state.currentSave !== currentSave) return;
+    // PASS1-1213: the offer no longer applies (the player was traded away, a piece moved, the team took him off the
+    // table): the game says why, and the inbox it sends back no longer holds a closed offer. Never "Trade completed".
+    if (result.status === "unavailable" || result.status === "not_found") {
+      g("showToast")?.(result.reason || "That offer is no longer open.", true);
+      showInbox(result.offers || {offer_count: 0, offers: []});
+      return result;
+    }
     if (move === "accept") {
       if (result.status === "applied") {
+        globalThis.Smooth?.leagueChanged?.();
         g("showToast")?.("Trade completed");
         g("tradeResponseEffect")?.("accepted");
         globalThis.ContractTalks?.afterTrade?.(result);
@@ -279,6 +289,7 @@
       g("showToast")?.(last ? `${talk.partner_abbrev || "They"}: ${last.text}` : "Talks ended", result.talk?.outcome === "they_walked");
     }
     showInbox(result.offers || {offer_count: 0, offers: []});
+    return result;
   }
 
   function showInbox(remaining) {
@@ -363,7 +374,10 @@
       .map((asset) => ({kind: asset.kind || "player", id: String(asset.id || asset.value)}));
     const extra = {send: ids(state.selectedFrom || [], counter.subjectSide === "from"), receive: ids(state.selectedTo || [], counter.subjectSide === "to")};
     if (!extra.send.length && !extra.receive.length) return g("showToast")?.("Add something to the deal first.", true);
-    await send({id: counter.proposalId, proposal: {id: counter.proposalId}, talk: {partner_abbrev: counter.partner}}, "make_offer", extra);
+    const answer = await send({id: counter.proposalId, proposal: {id: counter.proposalId}, talk: {partner_abbrev: counter.partner}}, "make_offer", extra);
+    // An offer that closed meanwhile (PASS1-1213) has no talks to go back to: the reason is already on screen, and the
+    // builder leaves its counter mode for the offers that are still open (pass 1 review).
+    if ((answer?.status === "unavailable" && answer.closed !== false) || answer?.status === "not_found") { await backToTalks(""); return; }
     // Back to the talks, with their answer at the bottom of the thread.
     const card = await backToTalks(counter.proposalId);
     card?.classList.add("is-fresh");
@@ -448,5 +462,5 @@
   });
   document.addEventListener?.("keydown", (event) => { if (event.key === "Escape") closeCallMenu(); });
 
-  globalThis.TradeTalks = {cardMarkup, wire, send, offMarketMarkup, callButton, teamCallButton, placeCall, openInBuilder, sendCounter, backToTalks};
+  globalThis.TradeTalks = {cardMarkup, wire, send, showInbox, offMarketMarkup, callButton, teamCallButton, placeCall, openInBuilder, sendCounter, backToTalks};
 })();
