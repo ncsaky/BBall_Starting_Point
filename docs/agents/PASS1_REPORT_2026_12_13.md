@@ -27,8 +27,8 @@ How it was checked:
 **What was really going on (measured before changing anything):**
 - After a sim day the page sent about 13 refreshes (team wants, roster, draft room, identity, finder, …). A click on
   a player queued behind all of them: 5.9 s for his page.
-- A player's page showed nothing until his card arrived. Clicking a name in the depth chart while the strip was a
-  little out of line used the click to line the strip up, so nothing opened.
+- A player's page showed nothing until his card arrived. A press on a slider or contract figure while the strip was a
+  little out of line slid the strip first, so the click could miss.
 - Some moves that change the save had no mark on the button ("Hear the price"). Opening contract talks rebuilt the
   whole league every time (1.3–3 s). "Extend…" closed its menu and showed nothing for about 3 s.
 
@@ -40,11 +40,11 @@ How it was checked:
   when the card arrives. If you left, it never jumps back in front, and it never sticks on "Loading" when Home drops
   its caches mid-load. "Extend…" opens his page at once ("Opening talks…") and asks for the talks and his card
   together.
-- **Your click acts.** A press on a name, slider or button acts on that click. A drop-down lines the strip up after
-  it opens; other controls never slide it (a contract menu they open would close on the scroll, found by the
-  reviewer). **This changes your Dec 7 "Click to scroll" rule** for names and buttons inside a scrolling
-  list: they now act on the first click (menus and contract buttons already did). A first click on empty space still
-  only takes the wheel. It's a one-line change to undo (`DIRECT` in `card-pages.js`) if you liked the old way better.
+- **Your click acts.** A press on a slider, box or contract figure acts on that click; the strip no longer slides it
+  out from under the pointer. A drop-down lines the strip up after it opens; other controls never slide it (a contract
+  menu they open would close on the scroll, found by the reviewer). Your Dec 7 "Click to scroll" rule stands: pass 1 first let names and buttons in a waiting list act on
+  the first click, and you chose the old way back (Dec 13). A first click on a name there only takes the wheel and
+  lines its screen up; sliders, boxes, menus and contract figures act at once, as before.
 - **Every save-changing button shows a mark while it works** and ignores a second press. Talk moves now hold the
   save lock, so a real-time day can't slip in between.
 - **Less server work.** Read-only talks windows reuse the league already built for that save version: 0.24–0.47 s

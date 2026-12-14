@@ -1312,9 +1312,10 @@
       if (document.querySelector(".pages-shell.is-detail")) return;
       const chart = event.target.closest?.(".season-depth-panel .depth");
       // Taking the wheel brings the chart's whole screen into view (UI notes Dec 11: no half-scrolled strip). Not when
-      // the press is on a name, a slider or another control: it acts on this click, and sliding the strip now would
-      // move it out from under the pointer and lose the click (pass 1, Dec 13).
-      const control = event.target.closest?.("button, a[href], input, select, label, summary, [role='button'], .season-minute-rest, .depth-release, .depth-deal");
+      // the press is on a slider, a box or a contract figure: it acts on this click, and sliding the strip now would
+      // move it out from under the pointer and lose the click (pass 1, Dec 13). A name's first click only takes the
+      // wheel (the Dec 7 rule, restored Dec 13), so its press lines the screen up. Same list as card-pages.js DIRECT.
+      const control = event.target.closest?.("input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal");
       // A drop-down lines the strip up once its click has opened it (review, round 2). Other controls never slide it:
       // a contract card or menu they open closes on any scroll (review, round 3).
       if (chart && !held) {

@@ -1369,9 +1369,10 @@
       if (!list || list.classList.contains("is-scroll-on")) return;
       list.classList.add("is-scroll-on");
       // Taking the wheel brings the whole screen holding the list into view (UI notes Dec 11): no half-scrolled strip.
-      // Not on a press on a button or link, which acts on this click: sliding now would lose it (pass 1, Dec 13).
-      // A drop-down (an award race) lines it up once its click has opened it (review, round 2); other controls never
-      // slide it, since a menu or card they open closes on any scroll (review, round 3).
+      // Not on a press on a control that acts on this click (DIRECT): sliding now would move it out from under the
+      // pointer and lose the click (pass 1, Dec 13). A drop-down (an award race) lines it up once its click has opened
+      // it (review, round 2); other controls never slide it, since a menu or card they open closes on any scroll
+      // (review, round 3). A name or button under the veil only takes the wheel, so its press lines the screen up.
       const control = event.target.closest?.(DIRECT);
       if (!control) globalThis.HomeDesk?.snapTo?.(list);
       else if (control.matches("summary")) globalThis.HomeDesk?.snapAfterPress?.(control, list);
@@ -1381,15 +1382,15 @@
   // "Click to scroll" (user, 2026-12-07): wherever the wheel moves the strip until you click (the lists above, and Home's
   // depth chart), hovering washes the area white and says so, and that first click only takes the wheel: it opens
   // nothing. Sliders, boxes and menus work at once.
-  // What acts on its first click inside a scrolling strip (clickToScroll) and never slides the strip on its press.
-  const DIRECT = "input, select, label, summary, button, [role='button'], a[href], .season-minute-rest, .depth-release, .depth-deal";
+  // What acts on its first click inside a scrolling strip (clickToScroll) and never slides the strip on its press. Names
+  // and other buttons are not on it: their first click only takes the wheel (the Dec 7 rule; pass 1 let them act at
+  // once and the user restored the rule on Dec 13).
+  const DIRECT = "input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal";
 
   function clickToScroll() {
     if (typeof document === "undefined" || !document.addEventListener) return;
     // A contract button opens its menu at once too (UI notes Dec 10 night), and so does a drop-down (an award race): the
-    // same click opens it and gives its list the wheel (UI notes Dec 11). So does every other button (pass 1, Dec 13):
-    // a player's name clicked under the veil opened nothing and said nothing, the playtest's "did my click register?".
-    // Empty space in the list still takes the wheel; over a button the veil does not show.
+    // same click opens it and gives its list the wheel (UI notes Dec 11).
     const waiting = (target) => {
       const holder = target.closest?.(".pages-full-holder.is-strip, .player-page-strip");
       if (!holder || target.closest(DIRECT)) return null;
