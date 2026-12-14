@@ -731,7 +731,7 @@ def find_trade_for_assets(
                 buyer_context_target_value = package_value_for_team(canonical, normalized_target, buyer["id"])
                 batch = []
                 for buyer_assets in buyer_offer_packages_for_value(canonical, buyer, seller, buyer_context_target_value, target_salary, seed, selected_player_ids | unwanted_players,intent=intent_for(buyer), **search_extras(buyer))[:12]:
-                    report = evaluate_trade_decision(canonical, seller["abbrev"], buyer["abbrev"], target_specs, buyer_assets, seed=seed, context_ready=True)
+                    report = evaluate_trade_decision(canonical, seller["abbrev"], buyer["abbrev"], target_specs, buyer_assets, seed=seed, context_ready=True, date=transaction_reference_date(canonical))
                     batch.append(candidate_from_decision(report))
                 candidates += batch
                 asked.append((buyer_context_target_value, buyer["id"], buyer, any(
@@ -749,7 +749,7 @@ def find_trade_for_assets(
             for buyer, lower_target, tries in finder_retries(retries, empties):
                 for buyer_assets in buyer_offer_packages_for_value(canonical, buyer, seller, lower_target, target_salary, seed, selected_player_ids | unwanted_players, intent=intent_for(buyer),
                                                                    **_exclusion_extras(canonical, buyer, excluded))[:tries]:
-                    report = evaluate_trade_decision(canonical, seller["abbrev"], buyer["abbrev"], target_specs, buyer_assets, seed=seed, context_ready=True)
+                    report = evaluate_trade_decision(canonical, seller["abbrev"], buyer["abbrev"], target_specs, buyer_assets, seed=seed, context_ready=True, date=transaction_reference_date(canonical))
                     candidates.append(candidate_from_decision(report))
             candidates += star_price_candidates(canonical, seller, normalized_target,
                                                 buyer_teams_for_asset_package(canonical, seller, normalized_target), seed,
@@ -779,7 +779,7 @@ def find_trade_for_assets(
             if key in seen_packages:
                 continue
             seen_packages.add(key)
-            report = evaluate_trade_decision(canonical, user_team["abbrev"], seller["abbrev"], package, target_specs, seed=seed, context_ready=True)
+            report = evaluate_trade_decision(canonical, user_team["abbrev"], seller["abbrev"], package, target_specs, seed=seed, context_ready=True, date=transaction_reference_date(canonical))
             candidates.append(candidate_from_decision(report))
         candidates = finder_buy_adjusted(canonical, user_team, seller, target_specs, candidates, seed,
                                          excluded_pick_ids=_exclusion_extras(canonical, user_team, excluded).get("excluded_pick_ids"))
@@ -904,7 +904,7 @@ def finder_buy_adjusted(canonical: dict[str, Any], user_team: dict[str, Any], se
 
     def check(specs: list[dict[str, Any]]) -> dict[str, Any] | None:
         report = evaluate_trade_decision(canonical, user_team["abbrev"], seller["abbrev"], specs, target_specs,
-                                         seed=seed, context_ready=True)
+                                         seed=seed, context_ready=True, date=transaction_reference_date(canonical))
         candidate = candidate_from_decision(report)
         return candidate if (candidate.get("legality") or {}).get("status") == "legal" else None
 
@@ -1066,7 +1066,7 @@ def finder_give_away(canonical: dict[str, Any], seller: dict[str, Any], asked: l
                     continue
                 seen.add(key)
                 report = evaluate_trade_decision(canonical, seller["abbrev"], buyer["abbrev"], target_specs, package,
-                                                 seed=seed, context_ready=True)
+                                                 seed=seed, context_ready=True, date=transaction_reference_date(canonical))
                 found.append(candidate_from_decision(report))
     return found
 
@@ -1136,7 +1136,7 @@ def finder_sweetened(canonical: dict[str, Any], seller: dict[str, Any], target_s
                 continue   # worth more than the buyer has left to give: a smaller pick may still fit
             trial = [*base, {"kind": "pick", "value": pick["id"]}]
             report = evaluate_trade_decision(canonical, seller["abbrev"], buyer["abbrev"], target_specs, trial, seed=seed,
-                                             context_ready=True)
+                                             context_ready=True, date=transaction_reference_date(canonical))
             improved = candidate_from_decision(report)
             if (improved.get("legality") or {}).get("status") != "legal":
                 continue   # two of its own firsts in adjacent drafts, say: try the next pick
@@ -4252,7 +4252,7 @@ def find_selling_candidates(
         legal = 0
         batch = []
         for buyer_assets in buyer_offer_packages(canonical, buyer, user_team, target, seed, max_results=package_result_limit, max_player_options=package_player_options):
-            report = evaluate_trade_decision(canonical, user_team["abbrev"], buyer["abbrev"], target_specs, buyer_assets, seed=seed, context_ready=True)
+            report = evaluate_trade_decision(canonical, user_team["abbrev"], buyer["abbrev"], target_specs, buyer_assets, seed=seed, context_ready=True, date=transaction_reference_date(canonical))
             candidate = candidate_from_decision(report)
             if candidate.get("legality", {}).get("status") != "legal":
                 continue
@@ -4274,7 +4274,7 @@ def find_selling_candidates(
         for buyer_assets in buyer_offer_packages_for_value(canonical, buyer, user_team, lower_target, target_salary, seed,
                                                             {target["id"]}, max_results=package_result_limit,
                                                             max_player_options=package_player_options)[:tries]:
-            report = evaluate_trade_decision(canonical, user_team["abbrev"], buyer["abbrev"], target_specs, buyer_assets, seed=seed, context_ready=True)
+            report = evaluate_trade_decision(canonical, user_team["abbrev"], buyer["abbrev"], target_specs, buyer_assets, seed=seed, context_ready=True, date=transaction_reference_date(canonical))
             candidates.append(candidate_from_decision(report))
     candidates += star_price_candidates(canonical, user_team, target_asset, buyer_teams_for_player(canonical, target), seed)
     return finder_sweetened(canonical, user_team, target_specs, candidates, seed)
@@ -4300,7 +4300,7 @@ def star_price_candidates(canonical: dict[str, Any], seller: dict[str, Any], out
             if given > wanted + STAR_PRESCREEN_MARGIN * assets_deal_scale(canonical, outgoing):
                 continue
             report = evaluate_trade_decision(canonical, seller["abbrev"], buyer["abbrev"], specs, package, seed=seed,
-                                             context_ready=True)
+                                             context_ready=True, date=transaction_reference_date(canonical))
             candidate = candidate_from_decision(report)
             if candidate.get("legality", {}).get("status") == "legal":
                 candidates.append(candidate)
@@ -4318,7 +4318,7 @@ def find_buying_candidates(
     target_team = team_by_id(canonical, target["team_id"])
     candidates = []
     for package in buyer_offer_packages(canonical, user_team, target_team, target, seed, max_results=package_result_limit, max_player_options=package_player_options):
-        report = evaluate_trade_decision(canonical, user_team["abbrev"], target_team["abbrev"], package, [{"kind": "player", "value": target["name"]}], seed=seed, context_ready=True)
+        report = evaluate_trade_decision(canonical, user_team["abbrev"], target_team["abbrev"], package, [{"kind": "player", "value": target["name"]}], seed=seed, context_ready=True, date=transaction_reference_date(canonical))
         candidates.append(candidate_from_decision(report))
     return candidates
 
