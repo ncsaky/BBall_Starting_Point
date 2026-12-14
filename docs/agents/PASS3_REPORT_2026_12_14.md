@@ -151,8 +151,8 @@ What made the frames slow:
 
 - Browser tests: 985 of 985 pass. Seven older tests checked the exact text of rules this pass rewrote; they now
   check the new versions.
-- Python quick suite: 4,071 tests, all pass. The full suite (with the long simulations) has not been run yet. It
-  runs on GitHub after the commit, because the save and sim actions changed.
+- Python quick suite: 4,071 tests, all pass. Full suite on GitHub after the merge: passed (4,272 Python tests and
+  140 browser test files, 0 failures).
 - An independent review of T3's trade-talk engine changes found the design sound and the season's games and the
   computer teams' trades untouched. Three fixes from it are in:
   - An alternative deal found by swapping pieces now passes the same checks the trade finder uses to decide what to
