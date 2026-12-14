@@ -201,6 +201,38 @@ class PreviousSaveSnapshotTests(unittest.TestCase):
         restore_checkpoint(self.path, versions[0]["id"])
         self.assertEqual(self.state(), first)
 
+    def test_a_checkpoint_due_during_a_sim_is_zipped_once_the_sim_has_answered(self):
+        """SAVE-WAIT: inside checkpoints_after (a sim, until its result has been sent) the zip waits, a small save's
+        too, and is then made from the copy taken at the write."""
+        started = threading.Event()
+        zip_members = recovery._zip_members
+
+        def watched(*args, **kwargs):
+            started.set()
+            return zip_members(*args, **kwargs)
+
+        first = self.state()
+        with patch.object(recovery, "_zip_members", watched):
+            with recovery.checkpoints_after():
+                self.move("second")          # the checkpoint comes due here
+                self.assertEqual(len(recovery._PACKING), 1)
+                self.move("third")           # replaces the previous save meanwhile, and starts no second checkpoint
+                self.assertFalse(started.wait(0.5))
+                self.assertEqual(list_checkpoints(self.path), [])
+            recovery.finish_checkpoints()
+        self.assertTrue(started.is_set())
+        self.assertEqual(recovery._PACKING, {})
+        versions = list_checkpoints(self.path)
+        self.assertEqual(len(versions), 1)
+        restore_checkpoint(self.path, versions[0]["id"])
+        self.assertEqual(self.state(), first)
+
+    def test_a_hold_never_let_go_still_keeps_the_checkpoint(self):
+        with patch.object(recovery, "HOLD_LIMIT_SECONDS", 0.2), recovery.checkpoints_after():
+            self.move("second")
+            recovery.finish_checkpoints()    # the zip goes ahead once the hold limit has passed
+            self.assertEqual(len(list_checkpoints(self.path)), 1)
+
     def test_the_record_is_refused_anywhere_but_beside_its_own_files(self):
         self.move("second")
         live = self.path.read_bytes()

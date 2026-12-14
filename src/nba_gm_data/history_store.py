@@ -470,10 +470,13 @@ def load_history_records(
     *,
     player_id: str | None = None,
     game_id: str | None = None,
+    team_id: str | None = None,
     limit: int | None = None,
     event_date_from: str | None = None,
     _validated: bool = False,
 ) -> list[dict[str, Any]]:
+    """The save's archived rows of one kind, oldest first. ``team_id`` (SAVE-WAIT): only rows filed under that team,
+    picked out by the database instead of decoding every team's rows (the team the row was archived with, as text)."""
     store = save.get("history_store")
     if store is None:
         return []
@@ -493,6 +496,9 @@ def load_history_records(
             if game_id is not None:
                 clauses.append("h.game_id = ?")
                 values.append(str(game_id))
+            if team_id is not None:
+                clauses.append("h.team_id = ?")
+                values.append(str(team_id))
             if event_date_from is not None:
                 clauses.append("h.event_date >= ?")
                 values.append(str(event_date_from))
