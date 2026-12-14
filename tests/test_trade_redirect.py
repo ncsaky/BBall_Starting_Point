@@ -3,7 +3,6 @@
 case, Beringer) straight on to a third team in one deal."""
 from __future__ import annotations
 
-import os
 import sys
 import unittest
 from copy import deepcopy
@@ -11,9 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-os.environ.setdefault("NBA_GM_HEADLESS", "1")
-
-from tests.test_trade_pick_years import WAS, fixture_league, fixture_save, player  # noqa: E402
+from tests.test_trade_pick_years import (WAS, fixture_league, fixture_save, player,  # noqa: E402,F401
+                                        setUpModule, tearDownModule)   # headless only while these tests run
 
 
 def minnesota_offer(league: dict) -> dict:

@@ -13,9 +13,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-os.environ.setdefault("NBA_GM_HEADLESS", "1")
-
 from nba_gm_data.trade_pick_years import joint_allocations  # noqa: E402
+
+# Headless while this module's tests run (no previous-save backup when the fixture is read), then as it was: set at
+# import, it leaked into every later test in the same process (the day clock's sim then got no home screen).
+_HEADLESS_WAS: list[str | None] = []
+
+
+def setUpModule() -> None:
+    _HEADLESS_WAS.append(os.environ.get("NBA_GM_HEADLESS"))
+    os.environ["NBA_GM_HEADLESS"] = "1"
+
+
+def tearDownModule() -> None:
+    was = _HEADLESS_WAS.pop() if _HEADLESS_WAS else None
+    if was is None:
+        os.environ.pop("NBA_GM_HEADLESS", None)
+    else:
+        os.environ["NBA_GM_HEADLESS"] = was
 
 WAS = "team_was"
 VARIANT_SECONDS = ["pick_future-was-2034-2-own", "pick_future-was-2035-2-own", "pick_future-was-2036-2-own",
