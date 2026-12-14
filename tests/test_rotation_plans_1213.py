@@ -378,6 +378,15 @@ class NextGameSaveTests(unittest.TestCase):
         self.assertEqual(self.save["rotation_plans"]["t"]["next_game"]["pins"], {"a": 30})
 
 
+    def test_a_change_drops_players_who_left(self):
+        self.save["rotation_overrides"] = {"t": {"a": 200, "gone": 40}}
+        self.save["rotation_plans"]["t"]["plans"][0]["minutes"] = {"a": 40, "gone": 10}
+        self.assertEqual(self.act(op="pick", plan="healthy", game_id="g1")["status"], "updated")
+        self.assertEqual(self.save["rotation_overrides"]["t"], {"a": 200})
+        self.assertEqual(self.save["rotation_plans"]["t"]["plans"][0]["minutes"], {"a": 40})
+        self.assertEqual(self.save["rotation_plans"]["t"]["plans"][0]["without"], ["b"])   # b left too: still named, marked
+
+
 class LiveNextGameTests(unittest.TestCase):
     """During a sim the Next game fields are worked out only on a day something they show can have changed."""
 
@@ -444,6 +453,182 @@ class LiveNextGameTests(unittest.TestCase):
         self.game = {"game_id": "g2", "date": "2031-02-09", "opponent_team_id": "z"}   # another game (a playoff game not needed)
         self.day(10)
         self.assertEqual(self.calls, 4)
+
+
+
+class PostseasonNextGameTests(unittest.TestCase):
+    """Matrix finding (Dec 14): the Next game view found no game in the play-in or the playoffs. It now reads the
+    save's postseason state: a game counts once it is scheduled, with the id, date and home team it will be played with."""
+
+    def setUp(self):
+        self.active = {"teams": [{"id": f"team_{abbrev.lower()}", "abbrev": abbrev} for abbrev in ("WAS", "CHA", "BOS", "MIA")],
+                       "players": []}
+        self.save = {"state": {"current_date": "2031-04-17", "phase": "playoffs"}, "schedule_state": {"simulated_game_ids": []},
+                     "playoff_state": {"year": 2031, "round": "first_round", "status": "active", "games": [], "series": [
+                         {"id": "s1", "round": "first_round", "team_ids": ["team_was", "team_cha"], "game_ids": [], "wins": {}},
+                         {"id": "s2", "round": "first_round", "team_ids": ["team_bos", "team_mia"], "game_ids": [], "wins": {}}]}}
+
+    def fixture_id(self, away, home, day, key):
+        return save_module.playoff_game_fixture(self.active, away, home, day, key)["externalGameId"]
+
+    def play(self, series, winner, game_id, day):
+        series["game_ids"].append(game_id)
+        series["wins"][winner] = series["wins"].get(winner, 0) + 1
+        self.save["schedule_state"]["simulated_game_ids"].append(game_id)
+        self.save["playoff_state"]["games"].append({"externalGameId": game_id, "gameDate": day})
+        self.save["state"]["current_date"] = day
+
+    def test_game_one_then_game_two_after_it_is_played(self):
+        game = rp.postseason_next_game(self.active, self.save, "team_cha")
+        self.assertEqual((game["date"], game["is_home"], game["opponent_team_id"]), ("2031-04-18", False, "team_was"))
+        self.assertEqual(game["game_id"], self.fixture_id("team_cha", "team_was", "2031-04-18", "s1:g1"))
+        series = self.save["playoff_state"]["series"][0]
+        self.play(series, "team_was", game["game_id"], "2031-04-18")
+        game2 = rp.postseason_next_game(self.active, self.save, "team_was")
+        self.assertEqual((game2["date"], game2["is_home"]), ("2031-04-20", True))
+        self.assertEqual(game2["game_id"], self.fixture_id("team_cha", "team_was", "2031-04-20", "s1:g2"))
+        # The save is only read (the bracket repair and the play-in shift are worked out on a copy).
+        self.assertNotIn("calendar_shift_days", series)
+
+    def test_game_five_only_once_game_four_is_played_and_the_series_is_open(self):
+        series = self.save["playoff_state"]["series"][0]
+        # (The other series is over: a series behind the calendar moves the whole round, as save.simulate_playoff_day.)
+        self.save["playoff_state"]["series"][1].update(status="completed", winner_team_id="team_bos")
+        for number, winner in enumerate(["team_was", "team_was", "team_cha", "team_was"], start=1):
+            self.play(series, winner, f"g{number}", f"2031-04-{16 + 2 * number}")
+        game5 = rp.postseason_next_game(self.active, self.save, "team_was")
+        self.assertEqual((game5["date"], game5["is_home"]), ("2031-04-26", True))
+        self.play(series, "team_was", game5["game_id"], "2031-04-26")      # four wins: no game 6
+        self.assertIsNone(rp.postseason_next_game(self.active, self.save, "team_was"))
+
+    def test_a_pick_for_a_playoff_game_is_over_once_it_is_played(self):
+        game = rp.postseason_next_game(self.active, self.save, "team_was")
+        rp.set_next_game(self.save, "team_was", {"game_id": game["game_id"], "date": game["date"]}, plan="healthy", pins={"p": 30})
+        self.assertEqual(rp.next_game_entry(self.save, "team_was")["game_id"], game["game_id"])
+        self.play(self.save["playoff_state"]["series"][0], "team_was", game["game_id"], "2031-04-18")
+        self.assertIsNone(rp.next_game_entry(self.save, "team_was"))
+
+    def test_the_play_in_game_once_both_teams_are_known(self):
+        self.save["state"]["current_date"] = "2031-04-12"
+        self.save["playoff_state"].update(round="play_in", series=[], play_in={"east": {
+            "teams": {"7": "team_was", "8": "team_cha", "9": "team_bos", "10": "team_mia"}, "games": [], "status": "active"}})
+        game = rp.postseason_next_game(self.active, self.save, "team_cha")
+        self.assertEqual((game["date"], game["opponent_team_id"], game["is_home"]), ("2031-04-13", "team_was", False))
+        self.assertEqual(game["game_id"], self.fixture_id("team_cha", "team_was", "2031-04-13", "east:7v8"))
+        self.assertIsNone(rp.postseason_next_game(self.active, self.save, "team_bos"))   # 9 v 10 is the next day
+        self.assertNotIn("play_in_shift_days", self.save["playoff_state"])
+
+    def test_team_next_game_turns_to_the_postseason_after_the_schedule(self):
+        from unittest import mock
+        with mock.patch.object(save_module, "next_team_games", lambda *args, **kwargs: []):
+            game = rp.team_next_game(".", self.active, self.save, "team_was")
+        self.assertEqual(game["game_id"], self.fixture_id("team_cha", "team_was", "2031-04-18", "s1:g1"))
+        self.save["playoff_state"]["status"] = "completed"
+        with mock.patch.object(save_module, "next_team_games", lambda *args, **kwargs: []):
+            self.assertIsNone(rp.team_next_game(".", self.active, self.save, "team_was"))
+
+
+class DepartedPlayerTests(unittest.TestCase):
+    """Matrix finding (Dec 14): ids of players who left (traded, released) stayed in the plans, the Healthy minutes
+    and the next game's numbers. They are dropped with the GM's next rotation change; a plan naming one as an absence
+    stays, marked, and never applies."""
+
+    def setUp(self):
+        self.save = {"meta": {"user_team_id": "t"}, "state": {"current_date": "2031-02-05"}, "schedule_state": {"simulated_game_ids": []},
+                     "rotation_overrides": {"t": {"a": 120, "b": 100, "gone": 20}},
+                     "rotation_locked_player_ids": {"t": ["a", "b", "gone"]},
+                     "rotation_plans": {"t": {"plans": [plan("p1", ["gone"], 0, {"a": 130, "b": 110, "gone": 0}),
+                                                        plan("p2", ["b"], 1, {"a": 200, "gone": 40, "b": 0})],
+                                              "next_game": {"game_id": "g1", "date": "2031-02-05", "plan": None, "pins": {"gone": 20, "a": 30}}}}}
+
+    def test_dropped_from_minutes_and_numbers_but_the_absence_stays(self):
+        self.assertEqual(rp.departed_ids(self.save, "t", {"a", "b"}), {"gone"})
+        self.assertTrue(rp.drop_departed(self.save, "t", {"a", "b"}))
+        self.assertEqual(self.save["rotation_overrides"]["t"], {"a": 120, "b": 100})
+        self.assertEqual(self.save["rotation_locked_player_ids"]["t"], ["a", "b"])
+        p1, p2 = self.save["rotation_plans"]["t"]["plans"]
+        self.assertEqual((p1["without"], p1["minutes"]), (["gone"], {"a": 130, "b": 110}))
+        self.assertEqual(p2["minutes"], {"a": 200, "b": 0})
+        self.assertEqual(self.save["rotation_plans"]["t"]["next_game"]["pins"], {"a": 30})
+        self.assertEqual(rp.departed_ids(self.save, "t", {"a", "b"}), {"gone"})     # only the marked absence
+        self.assertFalse(rp.drop_departed(self.save, "t", {"a", "b"}))
+        # The plan naming him never applies: with him gone and b out, the plan for b is the one.
+        self.assertEqual(rp.choose_plan(self.save, "t", {"gone", "b"}, {"a", "b"}, {"gone": 30.0, "b": 30.0})["id"], "p2")
+
+    def test_the_chart_marks_the_plan_and_never_sends_the_id(self):
+        from unittest import mock
+        active = {"players": [{"id": "a", "team_id": "t", "name": "Al A"}, {"id": "b", "team_id": "t", "name": "Bo B"},
+                              {"id": "gone", "team_id": "o", "name": "Ryan Kalkbrenner"}]}
+        with mock.patch.object(rp, "plan_five", lambda *args: []):
+            rows = save_module.plan_list(active, self.save, "t")
+        self.assertEqual(rows[0]["left"], "Kalkbrenner has left: this plan no longer applies")
+        self.assertEqual(rows[0]["without"], [{"id": "gone", "name": "Ryan Kalkbrenner", "here": False}])
+        self.assertIsNone(rows[1]["left"])
+        self.assertTrue(all("gone" not in row["minutes"] for row in rows))
+        self.assertEqual(rp.left_note(["Ryan Kalkbrenner", "Zuby Ejiofor"]), "Kalkbrenner and Ejiofor have left: this plan no longer applies")
+
+    def test_the_minutes_without_the_id_are_the_same_minutes(self):
+        canonical = {"teams": [{"id": "t"}], "players": [{"id": pid, "team_id": "t", "minutes_projection": 24.0, "position": "SF"}
+                                                         for pid in ("a", "b", "c", "d", "e", "f", "g", "h", "i", "j")]}
+        save = {"meta": {"user_team_id": "t"}, "state": {"current_date": "2031-02-05"}, "health_states": [],
+                "rotation_overrides": {"t": {**{pid: 24 for pid in "abcdefghi"}, "gone": 24}}}
+        before = save_module.team_rotation_projection(canonical, save, "t", integer=True)
+        rp.drop_departed(save, "t", {player["id"] for player in canonical["players"]})
+        self.assertEqual(save_module.team_rotation_projection(canonical, save, "t", integer=True), before)
+
+
+
+class NewcomerMinutesTests(unittest.TestCase):
+    """Matrix finding (Dec 14): a player who joined the team (trade, signing) showed 0 minutes on Healthy and Next game
+    until his first game day, when save.seed_user_rotation_arrivals gives him the coach's minutes. The page now shows
+    those minutes from the moment he joins (save.arrivals_view, display only)."""
+
+    def setUp(self):
+        positions = ["PG", "SG", "SF", "PF", "C", "PG", "SG", "SF", "PF", "C"]
+        players = [{"id": f"p{i}", "team_id": "me", "minutes_projection": 30.0 - i * 2, "position": positions[i], "name": f"P {i}"}
+                   for i in range(10)]
+        players.append({"id": "new", "team_id": "me", "minutes_projection": 34.0, "position": "C", "name": "New Big"})
+        players.append({"id": "gone", "team_id": "other", "minutes_projection": 28.0, "position": "C", "name": "Old Big"})
+        self.canonical = {"teams": [{"id": "me"}, {"id": "other"}], "players": players}
+        # The GM's Healthy minutes from before the trade ("gone" left, "new" came), kept in another order than the
+        # roster's: the arrival's minutes come from trims of the biggest numbers, and ties go in roster order.
+        minutes = {"gone": 4, "p9": 0, "p8": 10, "p7": 20, "p6": 28, "p5": 28, "p4": 30, "p3": 30, "p2": 30, "p1": 30, "p0": 30}
+        self.save = {"meta": {"user_team_id": "me"}, "state": {"current_date": "2031-02-06", "phase": "regular_season"},
+                     "schedule_state": {"simulated_game_ids": []}, "health_states": [],
+                     "rotation_overrides": {"me": dict(minutes)}, "rotation_locked_player_ids": {"me": list(minutes)},
+                     "rotation_plans": {"me": {"plans": [plan("plan-1", ["p0"], 0, {**{k: v for k, v in minutes.items() if k != "p0"}, "p0": 0, "p9": 34})],
+                                               "next_game": None}}}
+
+    def test_the_page_shows_what_his_first_game_day_gives_him(self):
+        before = copy.deepcopy(self.save)
+        chart = save_module.chart_health_view(self.save, "me", self.canonical)
+        shown = save_module.rotation_plans(self.canonical, chart, "me")[1]
+        tonight = save_module.team_rotation_projection(self.canonical, chart, "me", integer=True)
+        self.assertEqual(self.save, before)                       # display only: the save is not changed
+        # The game day: the health pass puts the GM's minutes in roster order (merge_health_results), play_day_games
+        # seeds the arrival, then the game reads them.
+        game_day = copy.deepcopy(self.save)
+        save_module.normalize_user_rotation_for_injuries(game_day, self.canonical)
+        self.assertTrue(save_module.seed_user_rotation_arrivals(self.canonical, game_day))
+        self.assertEqual(shown, save_module.rotation_plans(self.canonical, game_day, "me")[1])
+        self.assertEqual(tonight, save_module.team_rotation_projection(self.canonical, game_day, "me", integer=True))
+        self.assertGreater(shown["new"], 0)
+        self.assertEqual(sum(shown.values()), 240)
+        unordered = copy.deepcopy(self.save)          # seeded without the health pass's order: other trims
+        save_module.seed_user_rotation_arrivals(self.canonical, unordered)
+        self.assertNotEqual(shown, save_module.rotation_plans(self.canonical, unordered, "me")[1])
+        self.assertNotIn("gone", shown)
+        # A plan still gives him nothing: arrivals never join a plan (the engine's own rule).
+        self.assertNotIn("new", save_module.arrivals_view(self.canonical, self.save, "me")["rotation_plans"]["me"]["plans"][0]["minutes"])
+        # The first Set saves what the page showed; his first game day then has nothing left to do.
+        after_set = copy.deepcopy(self.save)
+        after_set["rotation_overrides"]["me"] = {pid: int(value) for pid, value in shown.items()}
+        self.assertFalse(save_module.seed_user_rotation_arrivals(self.canonical, after_set))
+        self.assertEqual(save_module.rotation_plans(self.canonical, after_set, "me")[1], shown)
+
+    def test_nothing_to_do_when_the_minutes_match_the_roster(self):
+        self.save["rotation_overrides"]["me"] = {f"p{i}": 24 for i in range(10)} | {"new": 0}
+        self.assertIs(save_module.arrivals_view(self.canonical, self.save, "me"), self.save)
 
 
 if __name__ == "__main__":

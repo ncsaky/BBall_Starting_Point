@@ -287,14 +287,129 @@ def set_next_game(save: dict[str, Any], team_id: str, game: dict[str, Any], *, p
 
 
 def team_next_game(root: Any, active: dict[str, Any], save: dict[str, Any], team_id: str) -> dict[str, Any] | None:
-    """The team's next game not yet played (today's included), or None (no game scheduled: none is invented)."""
+    """The team's next game not yet played (today's included), or None (no game scheduled: none is invented). After
+    the regular season: its next play-in or playoff game (postseason_next_game)."""
     from .save import next_team_games
 
-    played = {str(game_id) for game_id in (save.get("schedule_state") or {}).get("simulated_game_ids") or []}
+    played = played_ids(save)
     for game in next_team_games(root, active, save, team_id, limit=3, include_current=True):
         if str(game.get("game_id")) not in played:
             return game
-    return None
+    return postseason_next_game(active, save, team_id)
+
+
+def postseason_next_game(active: dict[str, Any], save: dict[str, Any], team_id: str) -> dict[str, Any] | None:
+    """The team's next play-in or playoff game, with the id, date and home team the game will be played with
+    (save.simulate_play_in_day / simulate_playoff_day). Only a game that is scheduled: a series' next game while the
+    series is open (game 5 only once game 4 is played and nobody has four wins), a play-in game once both teams are
+    known, a first-round series once the play-in is over. None otherwise."""
+    import copy
+    from datetime import timedelta
+    from .save import (game_loser_team_id, game_winner_team_id, next_postseason_date, parse_date,
+                       playoff_game_fixture, playoff_next_game_date)
+
+    state = save.get("playoff_state") or {}
+    if not state or state.get("status") == "completed":
+        return None
+    # next_postseason_date repairs the bracket and remembers the play-in's shift: read it on a copy.
+    probe = {**save, "playoff_state": copy.deepcopy(state)}
+    day = next_postseason_date(probe)
+    if not day:
+        return None
+    state = probe["playoff_state"]
+    fixture = None
+    if state.get("round") == "play_in":
+        results = {str(r.get("game_id")): r for r in [*save.get("game_result_summaries", []), *save.get("game_results", [])]}
+        for conference, payload in (state.get("play_in") or {}).items():
+            if payload.get("status") == "completed":
+                continue
+            teams = payload.get("teams") or {}
+            prior = [results.get(str(game_id)) for game_id in payload.get("games") or []]
+            if any(result is None for result in prior) or len(prior) > 2:
+                continue
+            stage = len(prior)
+            away, home = ((teams.get("8"), teams.get("7")) if stage == 0 else (teams.get("10"), teams.get("9")) if stage == 1
+                          else (game_winner_team_id(prior[1]), game_loser_team_id(prior[0])))
+            if team_id in (away, home):
+                fixture = (away, home, day, f"{conference}:{('7v8', '9v10', '8seed')[stage]}")
+                break
+    else:
+        open_series = [s for s in state.get("series", []) if s.get("round") == state.get("round") and s.get("status") != "completed"]
+        if open_series:
+            # The whole round moves together when the calendar is past its first open game (simulate_playoff_day).
+            earliest = min(playoff_next_game_date(state, s) for s in open_series)
+            shift = (parse_date(day) - parse_date(earliest)).days
+            for series in open_series:
+                if team_id not in (series.get("team_ids") or []) or max((series.get("wins") or {}).values(), default=0) >= 4:
+                    continue
+                a, b = series["team_ids"]
+                number = len(series.get("game_ids") or []) + 1
+                home = a if number in {1, 2, 5, 7} else b
+                when = (parse_date(playoff_next_game_date(state, series)) + timedelta(days=max(0, shift))).isoformat()
+                fixture = (b if home == a else a, home, when, f"{series['id']}:g{number}")
+                break
+    if not fixture:
+        return None
+    away, home, when, key = fixture
+    game = playoff_game_fixture(active, away, home, when, key)
+    if str(game["externalGameId"]) in played_ids(save):
+        return None
+    teams = {team["id"]: team for team in active.get("teams", [])}
+    opponent = away if home == team_id else home
+    return {"game_id": str(game["externalGameId"]), "date": when, "phase": state.get("round"),
+            "away_team": (teams.get(away) or {}).get("abbrev"), "home_team": (teams.get(home) or {}).get("abbrev"),
+            "away_team_id": away, "home_team_id": home, "opponent_team_id": opponent,
+            "opponent_team": (teams.get(opponent) or {}).get("abbrev"), "is_home": home == team_id}
+
+
+# ---- Players who have left ------------------------------------------------------------------------------------------
+
+def departed_ids(save: dict[str, Any], team_id: str, roster_ids: set[str]) -> set[str]:
+    """Ids the team's rotation settings still hold for players no longer on the team (traded, released)."""
+    held: set[str] = set()
+    held.update(str(pid) for pid in ((save.get("rotation_overrides") or {}).get(team_id) or {}))
+    held.update(str(pid) for pid in ((save.get("rotation_locked_player_ids") or {}).get(team_id) or []))
+    for plan in plans_of(save, team_id):
+        held.update(str(pid) for pid in plan.get("minutes") or {})
+        held.update(str(pid) for pid in plan.get("without") or [])
+    entry = team_store(save, team_id).get("next_game")
+    if isinstance(entry, dict):
+        held.update(str(pid) for pid in entry.get("pins") or {})
+    return held - set(roster_ids)
+
+
+def drop_departed(save: dict[str, Any], team_id: str, roster_ids: set[str]) -> bool:
+    """Forget players who left the team, when the GM next changes his rotation: their numbers in the Healthy minutes,
+    in each plan and in the next game's numbers go. A plan that names one of them as an absence stays (marked on the
+    chart: it no longer applies, applicable_plans) until the GM removes it. The game already ignores these ids, so
+    nothing it plays changes. True when something was dropped."""
+    roster_ids = {str(pid) for pid in roster_ids}
+    changed = False
+    overrides = (save.get("rotation_overrides") or {}).get(team_id)
+    if isinstance(overrides, dict) and any(str(pid) not in roster_ids for pid in overrides):
+        save["rotation_overrides"][team_id] = {pid: value for pid, value in overrides.items() if str(pid) in roster_ids}
+        changed = True
+    locked = (save.get("rotation_locked_player_ids") or {}).get(team_id)
+    if isinstance(locked, list) and any(str(pid) not in roster_ids for pid in locked):
+        save["rotation_locked_player_ids"][team_id] = [pid for pid in locked if str(pid) in roster_ids]
+        changed = True
+    for plan in plans_of(save, team_id):
+        minutes = plan.get("minutes") or {}
+        if any(str(pid) not in roster_ids for pid in minutes):
+            plan["minutes"] = {pid: value for pid, value in minutes.items() if str(pid) in roster_ids}
+            changed = True
+    entry = team_store(save, team_id).get("next_game")
+    if isinstance(entry, dict) and any(str(pid) not in roster_ids for pid in entry.get("pins") or {}):
+        entry["pins"] = {pid: value for pid, value in entry["pins"].items() if str(pid) in roster_ids}
+        changed = True
+    return changed
+
+
+def left_note(names: list[str]) -> str:
+    """The chart's words for a plan that names a player who has left."""
+    last = [name.split(" ", 1)[-1] if " " in name else name for name in names]
+    who = last[0] if len(last) == 1 else " and ".join([", ".join(last[:-1]), last[-1]])
+    return f"{who} {'has' if len(last) == 1 else 'have'} left: this plan no longer applies"
 
 
 def health_on(active: dict[str, Any], save: dict[str, Any], team_id: str, game_date: str) -> dict[str, Any]:
@@ -447,6 +562,10 @@ def pregame(root: Any, active: dict[str, Any], save: dict[str, Any], team_id: st
     game = game or team_next_game(root, active, save, team_id)
     if not game:
         return None
+    # A player who joined since the GM set his minutes has the coach's minutes by then (save.seed_user_rotation_arrivals
+    # runs on the game day); the save itself is not changed.
+    from .save import arrivals_view
+    save = arrivals_view(active, save, team_id)
     game_id, game_date = str(game["game_id"]), str(game["date"])[:10]
     teams = {team["id"]: team for team in active.get("teams", [])}
     opponent_id = game.get("opponent_team_id")
@@ -487,16 +606,21 @@ def pregame(root: Any, active: dict[str, Any], save: dict[str, Any], team_id: st
     pool = [_returning(item, states.get(item["player"]["id"]) or {}, game_date) for item in pool]
     step1 = {item["player"]["id"]: float(item["minutes"]) for item in pool}
     # The game's own order (stage2.engine._prepare_pools, sim.sim_game_with_context): both teams' fill-ins lean for
-    # the other's unadjusted pool, then the matchup nudges read the other's leaned pool.
+    # the other's unadjusted pool; then the home team's matchup nudges read the away team's leaned pool, and the away
+    # team's read the home team's pool after its nudges.
     leaned, other_leaned = opponent_adjusted_pool(view, pool, other), opponent_adjusted_pool(view, other, pool)
     step2 = {item["player"]["id"]: float(item["minutes"]) for item in leaned}
+    if not game.get("is_home"):
+        other_leaned = matchup_adjusted_player_pool(view, other_leaned, leaned, coach_by_team.get(opponent_id), game_id, seed)
     matched = matchup_adjusted_player_pool(view, leaned, other_leaned, coach_by_team.get(team_id), game_id, seed)
     step3 = {item["player"]["id"]: float(item["minutes"]) for item in matched}
     ramped = return_ramped_player_pool(matched, coach_by_team.get(team_id))
     step4 = {item["player"]["id"]: float(item["minutes"]) for item in ramped}
     # The GM's own numbers for this game, as the game applies them (sim.pinned_game_pool -> pinned_pool).
     entry = next_game_entry(save, team_id)
-    pins = dict(entry.get("pins") or {}) if entry and str(entry.get("game_id")) == game_id else {}
+    # A number for a player who has left is never shown or sent back (the game ignores it: pinned_pool).
+    pins = ({pid: value for pid, value in (entry.get("pins") or {}).items() if pid in roster_ids}
+            if entry and str(entry.get("game_id")) == game_id else {})
     pinned = pinned_pool(ramped, pins)
     final = {item["player"]["id"]: float(item["minutes"]) for item in pinned}
     # Numbers that no longer fit (someone got hurt since) are dropped by the game as here: none of them is "yours".

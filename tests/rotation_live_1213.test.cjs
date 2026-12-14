@@ -129,3 +129,20 @@ test('Next game: numbers for a game that tipped off meanwhile are not saved and 
   assert.strictEqual(state.sharePins, null);
   assert.match(toasts[0], /has been played/);
 });
+
+test('a plan naming a player who has left says so on its tab and above its tools; Delete plan stays', () => {
+  const plan = {id: 'plan-2', name: 'Bigs out', minutes: {c: 40, d: 40, e: 40, f: 40, g: 40, h: 40},
+    without: [{id: 'zz', name: 'Ryan Kalkbrenner', here: false}], left: 'Kalkbrenner has left: this plan no longer applies',
+    five: ['f', 'g', 'c', 'd', 'e']};
+  const {ctx, roster} = setup({nextPlan: nextGame('g1', 'ATL', [...'abcde']), plans: [plan], scope: 'plan:plan-2'});
+  const html = ctx.HomeDepth.markup(roster, true);
+  assert.match(html, /data-depth-scope="plan:plan-2" aria-selected="true" title="Kalkbrenner has left: this plan no longer applies" data-depth-plan-left/);
+  assert.match(html, /<span class="depth-plan-left" role="note">Kalkbrenner has left: this plan no longer applies<\/span>/);
+  assert.match(html, /data-depth-plan-delete/);
+  // A plan whose players are all still here reads as before.
+  const {ctx: ctx2, roster: roster2} = setup({nextPlan: nextGame('g1', 'ATL', [...'abcde']),
+    plans: [{...plan, left: null, without: [{id: 'a', name: 'First A', here: true}]}], scope: 'plan:plan-2'});
+  const plain = ctx2.HomeDepth.markup(roster2, true);
+  assert.doesNotMatch(plain, /depth-plan-left/);
+  assert.match(plain, /title="Used when First A is out"/);
+});

@@ -220,11 +220,14 @@
     const game = nextPlan()?.game;
     const now = scope();
     const lock = editable ? "" : " disabled";
-    const tab = (id, label, title) => `<button type="button" role="tab" data-depth-scope="${escapeAttr(id)}" aria-selected="${now === id}" title="${escapeAttr(title)}"${lock}>${label}</button>`;
+    const tab = (id, label, title, extra = "") => `<button type="button" role="tab" data-depth-scope="${escapeAttr(id)}" aria-selected="${now === id}" title="${escapeAttr(title)}"${extra}${lock}>${label}</button>`;
     const when = game ? (isTonight(game) ? "Tonight" : "Next game") : "";
     const logo = game && typeof teamLogoSrc === "function" && teamLogoSrc(game.opponent) ? `<img src="${escapeAttr(teamLogoSrc(game.opponent))}" alt="">` : "";
     const who = (item) => item.without.map((p) => p.name).join(" and ");
-    const plans = planList().map((item) => tab(`plan:${item.id}`, esc(item.name), `Used when ${who(item)} ${item.without.length > 1 ? "are" : "is"} out`)).join("");
+    // A plan naming a player who has left never applies again: it says so until the GM deletes it (server plan_list "left").
+    const plans = planList().map((item) => item.left
+      ? tab(`plan:${item.id}`, esc(item.name), item.left, " data-depth-plan-left")
+      : tab(`plan:${item.id}`, esc(item.name), `Used when ${who(item)} ${item.without.length > 1 ? "are" : "is"} out`)).join("");
     return `<div class="depth-scope-bar"><div class="depth-scope" role="tablist" aria-label="Minutes for">${tab("healthy", "Healthy", "Your usual rotation with everyone available")}${game
       ? tab("next", `${when} <small>${game.home ? "vs" : "at"}</small>${logo}<small>${esc(game.opponent)}</small>`, `${when === "Tonight" ? "Tonight's" : "The next"} game: who plays and for how long before tip-off`) : ""}${plans}</div><button type="button" class="depth-scope-add" data-depth-plan-new title="A plan for when players are out" aria-label="New plan for when players are out"${lock}>+</button>${scopeTools(lock)}</div>`;
   }
@@ -239,7 +242,8 @@
       const away = rosterNow().some((row) => nextOut(row) && savedMinutes(row) > 0);
       return picker + (away ? `<button type="button" class="depth-scope-tool" data-depth-plan-keep title="Keep this game's minutes as a plan for whenever the same players are out"${lock}>Save as plan</button>` : "");
     }
-    if (scopedPlan()) return `<button type="button" class="depth-scope-tool" data-depth-plan-rename${lock}>Rename</button><button type="button" class="depth-scope-tool" data-depth-plan-delete${lock}>Delete plan</button>`;
+    const left = scopedPlan()?.left ? `<span class="depth-plan-left" role="note">${esc(scopedPlan().left)}</span>` : "";
+    if (scopedPlan()) return `${left}<button type="button" class="depth-scope-tool" data-depth-plan-rename${lock}>Rename</button><button type="button" class="depth-scope-tool" data-depth-plan-delete${lock}>Delete plan</button>`;
     return "";
   }
   // Starting next game (or in a plan): the five the game will start, and whom each stand-in replaces in your usual five.

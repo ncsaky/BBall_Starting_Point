@@ -6049,13 +6049,14 @@ def rotation_slice(root: str | Path, active: dict[str, Any], save: dict[str, Any
     took about 3.2 s of a 4.7 s Set minutes, most of it loading the save and building the league again). The same
     fields and the same functions as team_dashboard's roster rows; the page merges them into its rows by id."""
     from .rotation_plans import applicable_plans, plans_of, pregame
-    chart = chart_health_view(save, team_id, active)   # display only: a rest whose game is played is over
+    save.setdefault("starting_lineups", {})   # the chart's view shares it: a five it saves is the save's
+    chart = chart_health_view(save, team_id, active)   # display only: stale rests over, newcomers' minutes
     chart_health = {state.get("player_id"): state for state in chart.get("health_states", [])}
     health_by_player = {state.get("player_id"): state for state in save.get("health_states", [])}
     current_date = (save.get("state") or {}).get("current_date")
     rotation_projection = team_rotation_projection(active, chart, team_id, integer=True)
     coach_plan, plan = rotation_plans(active, chart, team_id)
-    starting_slots = starting_lineup_slots(active, save, team_id, persist=True)
+    starting_slots = starting_lineup_slots(active, chart, team_id, persist=True)
     slot_by_player = {player_id: int(slot) for slot, player_id in starting_slots.items()}
     minutes_rule = rule_for(save, team_id)
     rotation_override = (save.get("rotation_overrides") or {}).get(team_id, {})
@@ -6083,7 +6084,7 @@ def rotation_slice(root: str | Path, active: dict[str, Any], save: dict[str, Any
     return {
         "team_id": team_id,
         "rows": rows,
-        "starting_five": starting_five_rows(active, save, team_id, persist=True),
+        "starting_five": starting_five_rows(active, chart, team_id, persist=True),
         "minutes_rule": {"youth": minutes_rule["youth"]} if minutes_rule else None,
         "minutes_set_by_you": bool((save.get("rotation_locked_player_ids") or {}).get(team_id)),
         "next_game_plan": next_game_summary(next_plan),
@@ -6107,15 +6108,23 @@ def next_game_summary(next_plan: dict[str, Any] | None) -> dict[str, Any] | None
 
 
 def plan_list(active: dict[str, Any], save: dict[str, Any], team_id: str) -> list[dict[str, Any]]:
-    """The team's named plans for the chart: name, who they are for, their minutes and their five."""
-    from .rotation_plans import plan_five, plans_of
+    """The team's named plans for the chart: name, who they are for, their minutes and their five. Players who have
+    left are not in a plan's minutes; a plan naming one of them as an absence never applies again and says so
+    ("left": the chart's words)."""
+    from .rotation_plans import left_note, plan_five, plans_of
+    save = arrivals_view(active, save, team_id)   # a newcomer's Healthy minutes as his game day gives them
     names = {player["id"]: player.get("name") for player in active.get("players", [])}
     roster = {player["id"] for player in active.get("players", []) if player.get("team_id") == team_id}
-    return [{"id": plan["id"], "name": plan["name"], "minutes": plan["minutes"],
-             "without": [{"id": pid, "name": names.get(pid) or pid, "here": pid in roster} for pid in plan["without"]],
-             # The five the game would start with this plan's players out (the same choice as Next game).
-             "five": plan_five(active, save, team_id, plan)}
-            for plan in plans_of(save, team_id)]
+    rows = []
+    for plan in plans_of(save, team_id):
+        gone = [names.get(pid) or pid for pid in plan["without"] if pid not in roster]
+        rows.append({"id": plan["id"], "name": plan["name"],
+                     "minutes": {pid: value for pid, value in plan["minutes"].items() if pid in roster},
+                     "without": [{"id": pid, "name": names.get(pid) or pid, "here": pid in roster} for pid in plan["without"]],
+                     "left": left_note(gone) if gone else None,
+                     # The five the game would start with this plan's players out (the same choice as Next game).
+                     "five": plan_five(active, save, team_id, plan)})
+    return rows
 
 
 def team_dashboard(
@@ -6151,7 +6160,8 @@ def team_dashboard(
 
     active = with_transaction_context(active)
     # The chart's numbers: a coach's rest whose game is played is over (display only; the engine reads the save).
-    chart = chart_health_view(save, team["id"], active)
+    save.setdefault("starting_lineups", {})   # the chart's view shares it: a five it saves is the save's
+    chart = chart_health_view(save, team["id"], active)   # and a newcomer's minutes as his first game day gives them
     chart_health = {state.get("player_id"): state for state in chart.get("health_states", [])}
     rotation_projection = team_rotation_projection(active, chart, team["id"], integer=True)
     automatic_save = dict(chart)
@@ -6167,7 +6177,7 @@ def team_dashboard(
     # fill-ins for players who are out (UI notes Dec 11: injuries rewrote the minutes the GM had set).
     coach_rotation_plan, rotation_plan = rotation_plans(active, chart, team["id"])
     lineup_before = json.dumps(save.setdefault("starting_lineups", {}).get(team["id"], {}), sort_keys=True)
-    starting_slots = starting_lineup_slots(active, save, team["id"], persist=persist_repairs)
+    starting_slots = starting_lineup_slots(active, chart, team["id"], persist=persist_repairs)
     lineup_after = json.dumps(save.setdefault("starting_lineups", {}).get(team["id"], {}), sort_keys=True)
     should_write = should_write or lineup_before != lineup_after
     # PASS2-1213 (worker R): the user's next game as the game will plan it before tip-off (rotation_plans.pregame), for
@@ -6359,7 +6369,7 @@ def team_dashboard(
         "next_games": next_team_games(root, canonical, save, team["id"], limit=5),
         "health_summary": health_summary(health),
         "stats_context": stats_context,
-        "starting_five": starting_five_rows(active, save, team["id"], persist=persist_repairs),
+        "starting_five": starting_five_rows(active, chart, team["id"], persist=persist_repairs),
         # The win-now / youth rule, and whether the GM has minutes of their own to reset (Home's depth chart).
         "minutes_rule": {"youth": minutes_rule["youth"]} if minutes_rule else None,
         "minutes_set_by_you": bool((save.get("rotation_locked_player_ids") or {}).get(team["id"])),
@@ -7562,6 +7572,32 @@ def seed_user_rotation_arrivals(active: dict[str, Any], save: dict[str, Any]) ->
                     need -= 1
         plans[team_id] = cleaned
     return changed
+
+
+def arrivals_view(active: dict[str, Any], save: dict[str, Any], team_id: str) -> dict[str, Any]:
+    """PASS2-1213: the save as the team's next game day will see it once seed_user_rotation_arrivals has run: a player
+    who joined since the GM set his minutes has the coach's minutes in the Healthy minutes, a player who left has none.
+    Display only (the chart, the plan list, the Next game view): the real save is not changed, and the game still seeds
+    on its own game day from that day's health. Plans are left as they are (arrivals never join a plan). The same save
+    object when the GM's minutes already match the roster."""
+    own = (save.get("rotation_overrides") or {}).get(team_id)
+    if not isinstance(own, dict) or not own:
+        return save
+    roster = {player["id"] for player in active.get("players", []) if player.get("team_id") == team_id}
+    if not roster or set(own) == roster:
+        return save
+    locked = (save.get("rotation_locked_player_ids") or {}).get(team_id)
+    probe = {**save, "rotation_overrides": {team_id: deepcopy(own)},
+             "rotation_locked_player_ids": {team_id: list(locked)} if locked is not None else {}}
+    # The game day's order: the health pass first puts the GM's minutes in roster order (merge_health_results), then
+    # play_day_games seeds; the trims for an arrival take a minute from the biggest numbers, ties in that order.
+    normalize_user_rotation_for_injuries(probe, active)
+    seed_user_rotation_arrivals(active, probe)
+    view = {**save, "rotation_overrides": {**(save.get("rotation_overrides") or {}), team_id: probe["rotation_overrides"][team_id]}}
+    if locked is not None and team_id in probe["rotation_locked_player_ids"]:
+        view["rotation_locked_player_ids"] = {**(save.get("rotation_locked_player_ids") or {}),
+                                              team_id: probe["rotation_locked_player_ids"][team_id]}
+    return view
 
 
 def normalize_user_rotation_for_injuries(save: dict[str, Any], canonical: dict[str, Any]) -> None:
@@ -10136,15 +10172,17 @@ def user_override_coach_fill(
 
 def chart_health_view(save: dict[str, Any], team_id: str, active: dict[str, Any]) -> dict[str, Any]:
     """The save as the Minutes chart reads it: a coach's rest whose game is played is over (without_stale_rests), so
-    between games the chart shows what tonight's game will do once the day's health pass decides rests again. Display
-    only: the engine reads the save as it is (moving the drop into the engine changes results; deferred, it needs both
-    scorecards). The same save object when nothing changes."""
+    between games the chart shows what tonight's game will do once the day's health pass decides rests again, and a
+    player who joined the team has the minutes his first game day gives him (arrivals_view). Display only: the engine
+    reads the save as it is (moving the drop into the engine changes results; deferred, it needs both scorecards). The
+    same save object when nothing changes."""
     roster = [player for player in active.get("players", []) if player.get("team_id") == team_id]
     index = {state.get("player_id"): state for state in save.get("health_states", [])}
     clean = without_stale_rests(save, roster, index)
-    if clean is index:
-        return save
-    return {**save, "health_states": [clean.get(state.get("player_id"), state) for state in save.get("health_states", [])]}
+    view = save if clean is index else {
+        **save, "health_states": [clean.get(state.get("player_id"), state) for state in save.get("health_states", [])]}
+    # A player who joined since the GM set his minutes: the coach's minutes, as his first game day will give them.
+    return arrivals_view(active, view, team_id)
 
 
 def without_stale_rests(save: dict[str, Any], roster: list[dict[str, Any]], health_by_player: dict[Any, Any]) -> dict[Any, Any]:

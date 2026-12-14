@@ -4347,6 +4347,8 @@ def set_rotation_minutes_action(root: Path, canonical: dict[str, Any], save_path
     if not isinstance(raw_minutes, dict):
         raise AppActionError("Rotation minutes must be a player-to-minutes dictionary.")
     roster = {player["id"]: player for player in active.get("players", []) if player.get("team_id") == team["id"]}
+    from .rotation_plans import drop_departed
+    drop_departed(save, team["id"], set(roster))   # players who left: out of the plans and the next game's numbers
     cleaned: dict[str, int] = {}
     for player_id, value in raw_minutes.items():
         player_id = str(player_id)
@@ -4463,6 +4465,9 @@ def rotation_plan_action(root: Path, canonical: dict[str, Any], save_path: Path,
     team_id = team["id"]
     rp.clean_expired(save, team_id)
     roster = [player for player in active.get("players", []) if player.get("team_id") == team_id]
+    # Players who left the team (traded, released) are forgotten with this change: out of the Healthy minutes, the
+    # plans' minutes and the next game's numbers. A plan naming one as an absence stays, marked, until removed.
+    rp.drop_departed(save, team_id, {player["id"] for player in roster})
     op = str(payload.get("op") or "")
     try:
         if op == "create":
@@ -4573,6 +4578,8 @@ def minutes_plan_action(root: Path, canonical: dict[str, Any], save_path: Path, 
         recommendations = save.setdefault("rotation_recommendations", {})
         for player_id in minutes:
             recommendations.pop(player_id, None)
+        from .rotation_plans import drop_departed
+        drop_departed(save, team["id"], {player["id"] for player in active.get("players", []) if player.get("team_id") == team["id"]})
         starting_lineup_slots(active, save, team["id"], persist=True)
         write_save(save_path, save, restore_point=False)   # minutes are not a move anyone rolls back to
         return {"status": "updated", **_minutes_reply(root, canonical, save_path, active, save, team, payload)}
