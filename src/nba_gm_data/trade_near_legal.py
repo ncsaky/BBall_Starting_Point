@@ -258,7 +258,7 @@ def near_legal_offers(canonical: dict[str, Any], *, user_team: dict[str, Any], s
             args = (user_team["abbrev"], seller["abbrev"], option["assets"], target_specs)
         quick += 1
         try:
-            report = tx.evaluate_trade_decision(canonical, *args, seed=seed, context_ready=True)
+            report = tx.evaluate_trade_decision(canonical, *args, seed=seed, context_ready=True, date=tx.transaction_reference_date(canonical))
         except (ValueError, KeyError):
             continue
         candidate = tx.candidate_from_decision(report)
