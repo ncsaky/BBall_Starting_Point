@@ -19,7 +19,8 @@ How it was checked:
 - **Fresh reviewer:** a separate reviewer went through the work three times. Its findings were fixed or are listed
   below.
 - **Window sizes:** browser checks at 1280×720 and 1600×1000.
-- **Tests:** all 925 page tests and the touched Python tests pass. The full suite runs on GitHub after the commit.
+- **Tests:** the full suite passed on GitHub on the commit (98bb1985): 4,190 Python tests and 129 browser test files,
+  0 failures.
 
 ## 1. "I click and wait to find out whether anything happened"
 
@@ -80,7 +81,9 @@ spoiled the first):
 | A player's page right after: his card on screen | 3.3, 3.8, 3.9 s | 2.1, 1.6 s |
 | His card's server work then | 1.5–1.8 s | 0.5–1.4 s |
 
-The days vary more than the versions do, so the sim day is the same length. With the new code his page frame shows
+The days vary more than the versions do, so the sim day is the same length. The app's browser pane was hidden
+during these runs, which slows the page's own timers, so the page times may be up to about 1 s long on both versions;
+the server times aren't affected and agree. With the new code his page frame shows
 at once and the card fills in when it arrives. (The scripted Chrome couldn't time a sim day reliably: the page's
 "running" flag and the date both moved before the sim ended.)
 

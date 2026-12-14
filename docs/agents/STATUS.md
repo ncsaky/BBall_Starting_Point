@@ -3,7 +3,7 @@
 _Written 2026-11-30 by Claude Code from the board, git and the planning chats. The board (`BOARD.md`) still holds the
 full detail; this page is the short version to come back to. Update it when a chat finishes or a decision is made._
 
-**Pass 1 of your playtest brief (Dec 13 night)**: clicks answer at once and the game says what it does. A player's page appears with his face and name the moment you click (before: nothing for up to a second), the first player you open after a sim day shows in about 2 s instead of 3.5–4 s, a name in the depth chart opens on the first click (this changes your Dec 7 "Click to scroll" rule for names and buttons), Extend opens straight away, and the talks window opens about 2 s faster after its first open. Also fixed:
+**Pass 1 of your playtest brief (Dec 13 night, merged; full suite on GitHub passed)**: clicks answer at once and the game says what it does. A player's page appears with his face and name the moment you click (before: nothing for up to a second), the first player you open after a sim day shows in about 2 s instead of 3.5–4 s, a name in the depth chart opens on the first click (this changes your Dec 7 "Click to scroll" rule for names and buttons), Extend opens straight away, and the talks window opens about 2 s faster after its first open. Also fixed:
 - calls and Trade Builder verdicts about players a team will never move (Wagler);
 - offers left standing after a trade or release (George);
 - Penda's talks rated on the salary shape you choose, with "Take his counter" separate from a new offer;
