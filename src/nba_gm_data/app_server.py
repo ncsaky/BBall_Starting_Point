@@ -26,7 +26,7 @@ from .app_actions import (
 )
 from .problem_report import record_server_event
 from .request_lanes import USER, RequestLanes, lane_from_header
-from .save_recovery import MAX_ARCHIVE_BYTES
+from .save_recovery import MAX_ARCHIVE_BYTES, checkpoints_after
 from .simulation_progress import progress_listener
 from .multiplayer import (
     DEFAULT_MULTIPLAYER_DB,
@@ -598,13 +598,17 @@ class GuiRequestHandler(BaseHTTPRequestHandler):
 
         send({"type":"progress", "event":{"kind":"start"}})
         try:
-            # A sim the user started is the user's lane: background refreshes wait until it ends instead of slowing it.
-            with self._lane(USER), progress_listener(progress, stop_event=stop_event):
-                result = dispatch_app_action(action, payload, root=self.app_root,
-                                             save_dir=self.app_save_dir, canonical=self.app_canonical)
-            send({"type":"result", "result":result})
-        except Exception as exc:
-            send({"type":"error", "error":str(exc), "error_type":type(exc).__name__})
+            # SAVE-WAIT: a checkpoint zip that comes due at the save starts once the result has gone to the page.
+            with checkpoints_after():
+                try:
+                    # A sim the user started is the user's lane: background refreshes wait until it ends instead of
+                    # slowing it.
+                    with self._lane(USER), progress_listener(progress, stop_event=stop_event):
+                        result = dispatch_app_action(action, payload, root=self.app_root,
+                                                     save_dir=self.app_save_dir, canonical=self.app_canonical)
+                    send({"type":"result", "result":result})
+                except Exception as exc:
+                    send({"type":"error", "error":str(exc), "error_type":type(exc).__name__})
         finally:
             with self.server.simulation_control_lock:
                 active = self.server.active_simulation

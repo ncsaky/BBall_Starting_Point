@@ -77,6 +77,29 @@ class HistoryPerformanceTests(unittest.TestCase):
                         self.assertEqual(hs.load_history_records(path, saved, "player_game_logs", **filters),
                                          reference_records(path, saved, "player_game_logs", **filters))
 
+    def test_a_team_read_is_that_teams_rows_of_the_full_read(self):
+        """SAVE-WAIT: the database picks out one team's rows; the same rows, in the same order, as filtering the full
+        read, including a row whose newest version moved it to another team."""
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "disposable.json"
+            saved = {"version": "league_save_v1", "meta": {"season": "2025-26"},
+                     "player_game_logs": [{"id": f"log{i:02}", "player_id": f"p{i % 3}", "team_id": f"t{i % 2}",
+                                           "game_id": f"g{i % 4}", "date": f"2025-10-{i % 9 + 1:02}", "points": i}
+                                          for i in range(20)]}
+            sv.write_save(path, saved)
+            first = deepcopy(saved)
+            saved["player_game_logs"] = [{"id": "log01", "player_id": "p1", "team_id": "t0", "game_id": "g1",
+                                          "date": "2025-10-02", "points": 1}]
+            sv.write_save(path, saved)
+            for state in (first, saved):
+                every = hs.load_history_records(path, state, "player_game_logs")
+                for team in ("t0", "t1", "t9"):
+                    with self.subTest(revision=state["history_store"]["revision"], team=team):
+                        self.assertEqual(hs.load_history_records(path, state, "player_game_logs", team_id=team),
+                                         [row for row in every if row.get("team_id") == team])
+            moved = [row["id"] for row in hs.load_history_records(path, saved, "player_game_logs", team_id="t0")]
+            self.assertIn("log01", moved)
+
     def test_unlimited_reads_do_not_fetch_all_raw_payloads(self):
         with TemporaryDirectory() as directory:
             path, _, saved = self.fixture(directory)

@@ -65,7 +65,9 @@ class LotteryEventSimTests(unittest.TestCase):
                                      (sv, "ensure_league_save_defaults", lambda s, c: s),
                                      (aa, "ensure_league_save_defaults", lambda s, c: s),
                                      (sv, "write_save", write), (aa, "write_save", write),
-                                     (aa, "dashboard_snapshot_payload", snapshot)):
+                                     (aa, "dashboard_snapshot_payload", snapshot),
+                                     # The check after a sim reads the save through Home's read (SAVE-WAIT).
+                                     (aa, "dashboard_read_context", lambda *args: {"save": load()})):
             self.stack.enter_context(patch.object(target, name, side_effect=effect))
 
     def lifecycle(self, canonical, save, target, seed, root=None, **kwargs):

@@ -228,9 +228,49 @@ def list_checkpoints(path: str | Path) -> list[dict[str, Any]]:
 # Checkpoints still being zipped in the background, by save path.
 _PACKING: dict[str, threading.Thread] = {}
 
+# SAVE-WAIT (2026-12-14): a checkpoint that comes due while a sim's result is on its way to the page waits until the
+# result has been sent. Zipping a mature save (about 290 MB, in small steps that each take the interpreter's lock
+# back) made the page's data, built right after the save, take 5.5 s instead of 3. The zip is made from the copy
+# taken at the write, under the same name and time, so what it holds and the 600-second spacing are unchanged; only
+# its start moves, by the few seconds the page's data takes.
+_HOLD = threading.Condition()
+_HOLDS = 0
+# A hold never let go (a request that hangs) must not cost the checkpoint: after this long the zip goes ahead.
+HOLD_LIMIT_SECONDS = 60.0
+
+
+@contextmanager
+def checkpoints_after():
+    """Checkpoints that come due inside this block are zipped once it ends (and every other such block has)."""
+    global _HOLDS
+    with _HOLD:
+        _HOLDS += 1
+    try:
+        yield
+    finally:
+        with _HOLD:
+            _HOLDS -= 1
+            _HOLD.notify_all()
+
+
+def _checkpoints_held() -> bool:
+    with _HOLD:
+        return _HOLDS > 0
+
+
+def _wait_for_release() -> None:
+    """Until no block holds checkpoints back, the hold limit passes, or the game is quitting."""
+    import time as _time
+
+    deadline = _time.monotonic() + HOLD_LIMIT_SECONDS
+    with _HOLD:
+        # The main thread stops at quit; a request thread's hold may never be let go then.
+        while _HOLDS and _time.monotonic() < deadline and threading.main_thread().is_alive():
+            _HOLD.wait(0.25)
+
 
 def finish_checkpoints() -> None:
-    """Wait for checkpoints still being zipped in the background."""
+    """Wait for checkpoints still being zipped in the background (and for those still held back)."""
     for thread in list(_PACKING.values()):
         thread.join()
 
@@ -250,7 +290,8 @@ def _checkpoint_due(target: Path, game_date: str, now: float) -> bool:
 def keep_checkpoint(target: Path, loaded: dict | None, *, now: float | None = None) -> Path | None:
     """Zip the just-kept previous save into the rotation when one is due; drop all but the newest few.
 
-    Returns the new checkpoint's path. For a large save the file appears shortly after this returns."""
+    Returns the new checkpoint's path. For a large save, or inside ``checkpoints_after``, the file appears after
+    this returns."""
     import time as _time
 
     previous = previous_backup_path(target)
@@ -283,12 +324,15 @@ def keep_checkpoint(target: Path, loaded: dict | None, *, now: float | None = No
                 for old in checkpoint_paths(target)[CHECKPOINT_KEEP:]:
                     old.unlink(missing_ok=True)
 
-    if not large:
+    held = _checkpoints_held()
+    if not large and not held:
         pack()
         return checkpoint
 
     def pack_in_background() -> None:
         try:
+            if held:
+                _wait_for_release()
             pack()
         except Exception:
             # The previous save is already in place; a missed checkpoint is tried again after a later write.

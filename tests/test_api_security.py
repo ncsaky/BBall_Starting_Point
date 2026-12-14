@@ -133,6 +133,21 @@ class ApiSecurityTests(unittest.TestCase):
         self.assertEqual([m['type'] for m in messages],['progress','error'])
         self.assertEqual(messages[-1]['error'],'Decision required')
 
+    def test_simulation_stream_holds_checkpoint_zips_until_its_answer_is_sent(self):
+        from nba_gm_data import save_recovery
+        body = json.dumps({"action":"advance_save","simulation_id":"sim-2","payload":{"save_name":"fixture","days":1}}).encode()
+        seen = []
+        def run(*args,**kwargs):
+            seen.append(save_recovery._checkpoints_held())
+            return {'saved':True}
+        with patch.object(app_server,'dispatch_app_action',side_effect=run):
+            status,content,_ = self.request(path='/api/action/stream',body=body)
+        self.assertEqual((status, seen), (200, [True]))
+        self.assertFalse(save_recovery._checkpoints_held())
+        with patch.object(app_server,'dispatch_app_action',side_effect=ValueError('Decision required')):
+            self.request(path='/api/action/stream',body=body)
+        self.assertFalse(save_recovery._checkpoints_held())
+
     def test_host_rebinding_missing_duplicate_and_malformed_hosts(self):
         hosts = ["attacker.test", f"attacker.test:{self.port}", "localhost.evil:8765",
                  "127.0.0.1:1", "localhost:65536", "localhost:0", "localhost:",

@@ -3974,7 +3974,9 @@ def weekly_efficiency_events(active: dict[str, Any], save: dict[str, Any], save_
     from .season_archive import full_injury_events
     # Injuries of archived seasons keep their full rows in the season archive files (SEASON-ARCHIVE).
     injuries = [e for e in full_injury_events(save_path, save) if e.get("team_id") == team_id and str(e.get("start_date") or "") <= today]
-    logs = [r for r in [*load_history_records(save_path, save, "player_game_logs"), *save.get("player_game_logs", [])] if r.get("team_id") == team_id] if injuries else []
+    # SAVE-WAIT: the database picks out this team's archived games (it decoded every team's, 0.25-0.3 s a Home build
+    # by midseason); the check on each row stays, so the list is the same.
+    logs = [r for r in [*load_history_records(save_path, save, "player_game_logs", team_id=team_id), *save.get("player_game_logs", [])] if r.get("team_id") == team_id] if injuries else []
     logs = list({r.get("id", f"{r.get('game_id')}:{r.get('player_id')}"): r for r in logs}.values())
     days = sorted({str(r.get("date") or "")[:10] for r in logs})
     values = {v.get("player_id"): v for v in with_transaction_context(active).get("player_asset_valuations", [])} if injuries else {}
@@ -9375,12 +9377,16 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
     status = ("stopped" if result.get("status") == "stopped" else "trade_deadline" if deadline_stop
               else "rookie_option_deadline" if option_stop else "postseason" if postseason_stop else "advanced")
     lottery_checkpoint = None
+    from .save_recovery import headless_run
     if interactive:
-        pending = lottery_hold or lottery_event_pending(normalized_read_save(canonical, save_path))
+        # SAVE-WAIT: the read Home's data is built from (the same save, normalized the same way), instead of reading
+        # the new save once for this check and again for Home.
+        pending = lottery_hold or lottery_event_pending(
+            normalized_read_save(canonical, save_path) if headless_run()
+            else dashboard_read_context(canonical, save_path)["save"])
         if pending:
             status = "draft_lottery"
             lottery_checkpoint = {**pending, "requested_to_date": (lottery_stop or {}).get("requested_to_date")}
-    from .save_recovery import headless_run
     if headless_run():
         # A scripted run never shows the home screen; building it costs seconds per step late in a career.
         return {"status": status, "trade_deadline_checkpoint": deadline_stop, "postseason_checkpoint": postseason_stop,
