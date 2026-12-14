@@ -876,15 +876,20 @@
     boxWatch ||= new ResizeObserver((entries) => {
       for (const entry of entries) if (!entry.target.isConnected) boxWatch.unobserve(entry.target);
       cancelAnimationFrame(boxWatchFrame);
-      boxWatchFrame = requestAnimationFrame(fitNames);
+      boxWatchFrame = requestAnimationFrame(() => fitNames());
     });
     boxWatch.observe(section);
   }
-  function fitNames() {
+  // onlyNew (the pass after any change to the page): only a box with a name not fitted yet is measured. One drawn from a
+  // kept fit is left alone: its width is watched (watchBox; a box starts watched with a first report), so a change of
+  // width still refits it. Measuring every box after every change anywhere laid the page out an extra time each frame of
+  // a sim (3.3 s of a week's sim; pass 2, 2026-12-13).
+  function fitNames(onlyNew = false) {
     if (typeof document === "undefined") return;
     for (const section of document.querySelectorAll(".season-front-panel .front-box[data-front-boxid]")) {
       watchBox(section);
       const names = [...section.querySelectorAll(".front-box-name")];
+      if (onlyNew === true && (names.every((name) => name.dataset.fit) || section.closest("[hidden]"))) continue;
       // A box not laid out yet (its card held off the page) is fitted when it is.
       const width = names[0]?.clientWidth || 0;
       if (!width) continue;
@@ -932,8 +937,6 @@
     window.addEventListener?.("resize", () => { cancelAnimationFrame(refitFrame); refitFrame = requestAnimationFrame(refitNames); });
     document.fonts?.ready?.then(() => requestAnimationFrame(refitNames));
   }
-  const SIM_ASK_GAP = 8000;
-  let marketAskedAt = 0;
   function refreshMarket(early = false) {
     const st = app();
     const page = typeof document !== "undefined" ? document.querySelector(".season-front-panel .front") : null;
@@ -942,12 +945,12 @@
     // Asked once a day, and again if the answer has since been thrown away: a sim empties the loaded rooms after the
     // question was asked, which left "Checking the market…" on screen until the next day.
     if (marketDay === day && (marketAsking || st.data?.tradeMarket)) return;
-    // During a sim, at most once every few seconds, and once more as soon as it ends: each answer is real work for the
-    // game while it is simming, and asking every day slowed a week's sim by a third (the speed pass, 2026-12-10).
-    if (st.simulationRunning && (marketAsking || Date.now() - marketAskedAt < SIM_ASK_GAP)) return;
+    // Not during a sim: asked once as soon as it ends. Asked every few seconds (the speed pass, 2026-12-10), each answer
+    // came back 20 s or more later, after the sim had moved on a few days, and was thrown away for its date; the
+    // asking took about 22 s of the game's time in a 73 s week's sim (pass 2, 2026-12-13).
+    if (st.simulationRunning) return;
     marketDay = day;
     marketAsking = true;
-    marketAskedAt = Date.now();
     Promise.resolve(call("action", "home_storylines", call("savePayload"))).then((result) => {
       const now = app();
       if (!result || !now?.data || `${now.currentSave || ""}|${now.home?.save?.current_date || ""}` !== day) return;
@@ -987,6 +990,9 @@
       if (!result?.rows || app()?.currentSave !== st.currentSave) return;
       ratings.key = key;
       ratings.map = new Map(result.rows.map((row) => [String(row.id), (row.display_ratings || row.ratings || {}).overall]));
+      // Kept for the next sim's live box scores, so a sim never waits for its own copy (app-sim.js).
+      const now = app();
+      if (now) now.latestPlayerFinder = {saveId: st.currentSave, payload: result};
       repaint();
     }).catch(() => { ratings.key = key; }).finally(() => { ratings.asking = false; });
   }
@@ -1088,7 +1094,12 @@
       else if (go) globalThis.CardPages?.go?.(go.dataset.frontGo);
     });
     let frame = 0;
-    const watch = new MutationObserver(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { refreshMarket(); refreshBox(); refreshRatings(); refreshCalendar(); animateCalendar(); animateStandings(); fitNames(); }); });
+    // Only a change to Today (or Today arriving) runs these: the scores bar, the clock and the Stop button change many
+    // times a second during a sim, and each ran the whole pass (1.7 s of a week's sim; pass 2, 2026-12-13).
+    const FRONT = ".season-front-panel";
+    const touchesFront = (record) => Boolean(record.target.closest?.(FRONT))
+      || [...record.addedNodes].some((node) => node.nodeType === 1 && (node.matches?.(FRONT) || node.querySelector?.(FRONT)));
+    const watch = new MutationObserver((records) => { if (!records.some(touchesFront)) return; cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { refreshMarket(); refreshBox(); refreshRatings(); refreshCalendar(); animateCalendar(); animateStandings(); fitNames(true); }); });
     const start = () => watch.observe(document.body, {childList: true, subtree: true});
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }

@@ -255,7 +255,7 @@ class RestActionTests(unittest.TestCase):
         for name, value in (("load_save", lambda p: json.loads(Path(p).read_text())),
                             ("ensure_league_save_defaults", lambda s, c: s),
                             ("canonical_with_save", lambda c, s: c),
-                            ("write_save", lambda p, s: Path(p).write_text(json.dumps(s))),
+                            ("write_save", lambda p, s, **_: Path(p).write_text(json.dumps(s))),
                             ("team_dashboard", lambda *a, **k: {"team": "BOS"})):
             patcher = patch.object(aa, name, side_effect=value)
             patcher.start()

@@ -340,14 +340,33 @@ function restoreTradeWorkspace(tab) {
   }
 }
 
+// A team's assets as the Trade Room last loaded them, kept until anything changes the save (a sim day, a trade, a
+// setting; Smooth.changes) or the date moves. Opening the room again, or switching back to a partner already looked
+// at, shows at once instead of waiting about two seconds for both teams again (pass 2, 2026-12-13).
+const tradeAssetsKept = new Map();
+function tradeAssetsKey(team) {
+  return [state.currentSave || "", state.home?.save?.current_date || "", globalThis.Smooth?.changes ?? "", teamLabel(team)].join("|");
+}
+const tradeAssetsCopy = (value) => (typeof structuredClone === "function" ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
+async function tradeAssetsFor(team) {
+  // Without the save-change count (smooth.js) nothing can be known to be current: always ask.
+  const keeping = typeof globalThis.Smooth?.changes === "number";
+  const key = tradeAssetsKey(team);
+  const kept = keeping && tradeAssetsKept.get(key);
+  if (kept) return tradeAssetsCopy(kept);
+  const payload = await action("team_assets", {...savePayload(), team});
+  if (keeping && payload && tradeAssetsKey(team) === key) {
+    const day = key.slice(0, key.lastIndexOf("|") + 1);
+    for (const old of [...tradeAssetsKept.keys()]) if (!old.startsWith(day)) tradeAssetsKept.delete(old);
+    tradeAssetsKept.set(key, tradeAssetsCopy(payload));
+  }
+  return payload;
+}
+
 async function loadTradeRoomAssets() {
   const save = state.currentSave;
   const partner = state.tradePartner;
-  const payload = savePayload();
-  const [userAssets, partnerAssets] = await Promise.all([
-    action("team_assets", { ...payload, team: userTeam() }),
-    action("team_assets", { ...payload, team: partner }),
-  ]);
+  const [userAssets, partnerAssets] = await Promise.all([tradeAssetsFor(userTeam()), tradeAssetsFor(partner)]);
   if (save !== state.currentSave || partner !== state.tradePartner) return false;
   state.data.tradeUser = userAssets;
   state.data.tradePartner = partnerAssets;
@@ -355,7 +374,7 @@ async function loadTradeRoomAssets() {
   state.selectedFrom = currentAssets(state.selectedFrom, userAssets);
   state.selectedTo = currentAssets(state.selectedTo, partnerAssets);
   for (const team of state.tradeAdditionalTeams || []) {
-    const extra = await action("team_assets", {...payload,team});
+    const extra = await tradeAssetsFor(team);
     if (save !== state.currentSave || partner !== state.tradePartner) return false;
     state.data.tradeAdditionalAssets ||= {};
     state.data.tradeAdditionalAssets[team] = extra;
@@ -837,6 +856,7 @@ function renderTradeBuilder(root) {
   body.querySelector("#declineCounterTrade")?.addEventListener("click", () => { state.tradeCandidate = {...state.tradeCandidate, counter_offer: null}; state.tradeCounterChain = null; showToast("Counter-offer declined"); tradeResponseEffect("declined"); renderTradeRoom(); });
   body.querySelectorAll("[data-trade-team-roster]").forEach((button) => button.addEventListener("click", () => openTeamRosterCard(button.dataset.tradeTeamRoster)));
   wireDashboardPlayerCards(body);
+  globalThis.TradeHelp?.afterBuilder?.(body, {view, multi, candidate});  // PASS2-1213: Find pick years, Send elsewhere
 }
 
 // The trade partner's picker (previous / logo / select / next): in the deal's side header, and at the head of the
@@ -1854,6 +1874,7 @@ function wireOfferButtons(root, offers) {
   root.querySelectorAll("[data-offer-view]").forEach(button => button.addEventListener("click", () => chooseOfferView(button.dataset.offerView)));
   wireTradeInsightPagers(root);
   globalThis.TradeTalks?.wire(root, offers);
+  globalThis.TradeHelp?.wireOffers?.(root, offers);  // PASS2-1213: Send <player> elsewhere
   root.querySelectorAll("[data-offer-accept]").forEach((button) => {
     button.addEventListener("click", () => respondOffer(offers[Number(button.dataset.offerAccept)], "accept").catch(error => showToast(error.message, true)));
   });

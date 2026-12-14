@@ -145,12 +145,14 @@
     (list.querySelector('[aria-selected="true"]') || list.querySelector(".glass-select-option:not(:disabled)"))?.focus();
   }
 
-  function enhance(select) {
-    if (select.dataset.glassSelect || select.multiple || Number(select.size) > 1) return;
-    if (select.classList.contains("startup-team-select-native")) return;  // the team wheel is its control
-    if (!select.closest(SCOPE)) return;
+  function eligible(select) {
+    if (select.dataset.glassSelect || select.multiple || Number(select.size) > 1) return false;
+    if (select.classList.contains("startup-team-select-native")) return false;  // the team wheel is its control
+    return Boolean(select.closest(SCOPE));
+  }
+  function enhance(select, width = select.offsetWidth) {
+    if (!eligible(select)) return;
     select.dataset.glassSelect = "1";
-    const width = select.offsetWidth;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "glass-select";
@@ -177,7 +179,11 @@
   }
 
   function pass() {
-    for (const select of document.querySelectorAll("select:not([data-glass-select])")) enhance(select);
+    // Every new drop-down's width is read before any is changed: one layout for all of them. Reading each after the
+    // last one's button went in laid the page out once a drop-down (0.24 s opening the Trade Room; pass 2, 2026-12-13).
+    const fresh = [...document.querySelectorAll("select:not([data-glass-select])")].filter(eligible);
+    const widths = fresh.map((select) => select.offsetWidth);
+    fresh.forEach((select, index) => enhance(select, widths[index]));
     for (const select of document.querySelectorAll("select[data-glass-select]")) sync(select);
     if (current && !current.button.isConnected) close(false);
   }

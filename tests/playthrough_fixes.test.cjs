@@ -30,7 +30,10 @@ test('Home asks for the market again when a sim has emptied it', () => {
 });
 
 test('the footer is redrawn after a draft sim, old news says its year, and long draft names are not cut', () => {
-  assert.match(app, /renderDashboard\(\);\n    window\.AssistantGMPhone\?\.setDraftPlaybackActive\?\.\(false\);/);
+  // After a draft sim the phone's playback flag is cleared and the footer/sidebar are redrawn for where the draft stands
+  // (showDraftRoom redraws them in place, or Home when the draft finished or a trade moved picks).
+  assert.match(app, /window\.AssistantGMPhone\?\.setDraftPlaybackActive\?\.\(false\);[\s\S]{0,700}await showDraftRoom\(finalRoom,/);
+  assert.match(app, /function refreshDraftDock\(\) \{[\s\S]{0,900}GameProgress\?\.dockMarkup/);
   const scope = {formatDashboardShortDate: (v) => v.slice(5)};
   require('node:vm').createContext(scope);
   require('node:vm').runInContext(app.slice(app.indexOf('function wireTickerDate('), app.indexOf('function formatDashboardShortDate(')), scope);

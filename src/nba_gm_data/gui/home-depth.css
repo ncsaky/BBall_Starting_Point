@@ -412,3 +412,46 @@ body.unified-terminal-ui > .depth-exchange em[data-text=""] { display: none; }
 body.unified-terminal-ui > .depth-exchange em[data-tone="calm"] { color: var(--gm-good); }
 @media (prefers-reduced-motion: reduce) { body.unified-terminal-ui > .depth-exchange { animation: none; } }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-two-toggle > .depth-two-open { color: var(--gm-ink-2); font-weight: var(--gm-weight-regular); }
+
+/* PASS2-1213 (worker R): the Minutes chart's two tabs, Healthy and Next game ("Tonight"): the standard long pill, the
+   chosen tab a filled pill. Next game's track shows how a number is made (solid: his usual minutes; light: what he adds
+   covering for others; hollow: what he gives up easing back in); whoever misses the game sits below with the reason. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope { flex: 0 0 auto; align-self: center; display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--gm-radius-pill); background: var(--gm-glass-tile); border: 1px solid var(--gm-line); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope > button { display: inline-flex !important; align-items: center; gap: 5px; height: 26px !important; min-width: 116px; justify-content: center; padding: 0 var(--gm-space-3) !important; border: 0 !important; border-radius: var(--gm-radius-pill) !important; background: transparent !important; color: var(--gm-ink-2) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; cursor: pointer; transition: background-color var(--gm-motion-quick) var(--gm-ease); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope > button:hover { background: var(--gm-glass-tile-hover) !important; color: var(--gm-ink) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope > button[aria-selected="true"] { background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; font-weight: var(--gm-weight-bold) !important; box-shadow: inset 0 0 0 1px var(--gm-line-strong); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope > button > small { color: inherit; font: var(--gm-weight-regular) var(--gm-size-small)/1 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope > button > img { width: 16px; height: 16px; object-fit: contain; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes .season-minute-slider > i > b.depth-next-extra { position: absolute; top: 0; height: 100%; background: var(--gm-accent) !important; opacity: .55; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-minutes .season-minute-slider > i > b.depth-next-extra.is-less { background: transparent !important; opacity: 1; box-shadow: inset 0 0 0 1px var(--gm-warn); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-missing { grid-column: 1 / -1; margin-top: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-missing > ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--gm-space-5); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-missing .depth-row { opacity: .92; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-out-why { justify-self: start; font: var(--gm-weight-semibold) var(--gm-size-small)/1.2 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-out-why.is-injury { color: var(--gm-bad); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-out-why.is-rest { color: var(--gm-accent); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-missing .depth-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+/* PASS2-1213: the tabs' row (Healthy, Next game, plans, "+", and the tab's own tools), the plan pop-up, a conflict. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope-bar { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope-add,
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope-tool { display: inline-flex !important; align-items: center; justify-content: center; height: 26px !important; min-width: 26px; padding: 0 var(--gm-space-3) !important; border: 1px solid var(--gm-line-strong) !important; border-radius: var(--gm-radius-pill) !important; background: var(--gm-glass-button) !important; color: var(--gm-ink) !important; font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font) !important; cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope-add { padding: 0 !important; font-size: 16px !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth :is(.depth-scope-add, .depth-scope-tool):hover { background: var(--gm-glass-tile-hover) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth :is(.depth-scope-add, .depth-scope-tool, .depth-scope > button):disabled { opacity: 1; cursor: default; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-plan-pick { display: inline-flex; align-items: center; gap: var(--gm-space-2); color: var(--gm-ink-2); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-plan-pick select { height: 26px; padding: 0 var(--gm-space-2); border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-pill); background: var(--gm-glass-button); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-over] .depth-pending > button[data-depth-minutes="save"] { border-color: var(--gm-warn) !important; color: var(--gm-warn) !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth[data-saving] .depth-pending > button[data-depth-minutes="save"] { cursor: progress; }
+body.unified-terminal-ui > .depth-plan-pop { position: fixed; z-index: 60; width: 280px; padding: var(--gm-space-3); border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-tile); background: #15212b; color: var(--gm-ink); box-shadow: 0 12px 32px #0008; font: var(--gm-weight-regular) var(--gm-size-small)/1.3 var(--gm-font); }
+body.unified-terminal-ui > .depth-plan-pop h3 { margin: 0 0 var(--gm-space-2); font: var(--gm-weight-bold) var(--gm-size-row)/1.2 var(--gm-font); }
+body.unified-terminal-ui > .depth-plan-pop p { margin: 0 0 var(--gm-space-2); color: var(--gm-ink-2); }
+body.unified-terminal-ui > .depth-plan-pop .depth-plan-who { display: grid; gap: 2px; max-height: 240px; overflow-y: auto; margin-bottom: var(--gm-space-2); }
+body.unified-terminal-ui > .depth-plan-pop .depth-plan-who label { display: flex; align-items: center; gap: var(--gm-space-2); padding: 2px var(--gm-space-1); border-radius: 6px; cursor: pointer; }
+body.unified-terminal-ui > .depth-plan-pop .depth-plan-who label:hover { background: #ffffff14; }
+body.unified-terminal-ui > .depth-plan-pop .depth-plan-who small { margin-left: auto; color: var(--gm-ink-2); }
+body.unified-terminal-ui > .depth-plan-pop .depth-plan-name { display: flex; align-items: center; gap: var(--gm-space-2); color: var(--gm-ink-2); }
+body.unified-terminal-ui > .depth-plan-pop .depth-plan-name input { flex: 1; height: 26px; padding: 0 var(--gm-space-2); border: 1px solid var(--gm-line-strong); border-radius: 6px; background: #0d161d; color: var(--gm-ink); }
+body.unified-terminal-ui > .depth-plan-pop footer { display: flex; justify-content: flex-end; gap: var(--gm-space-2); margin-top: var(--gm-space-3); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope { flex: 0 1 auto !important; max-width: 100%; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope > button { flex: 0 0 auto !important; width: auto !important; max-width: 240px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope > button[data-depth-scope^="plan:"] { display: inline-block !important; line-height: 26px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

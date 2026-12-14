@@ -3036,21 +3036,33 @@ def finish_draft_phase(canonical: dict[str, Any], save_path: Path, year: str) ->
     write_save(save_path, save)
 
 
+def live_draft_maintenance(canonical: dict[str, Any], save: dict[str, Any], year: str) -> tuple[bool, dict[str, Any] | None]:
+    """What ensure_live_draft_state does for a draft that is already running, on a save already in memory and without
+    writing it. Returns (anything changed, the league it built for pick ownership, or None when the draft is not live)
+    so a caller that goes on to apply a pick can reuse both the save and the league (PASS2-1213 draft speed)."""
+    state = save.get("draft_state") or {}
+    if not (state.get("year") == year and state.get("status") in {"in_progress", "completed"} and state.get("draft")):
+        return False, None
+    draft = state["draft"]
+    changed = False
+    if not draft.get("draft_prospect_traits") and state.get("status") == "in_progress":
+        ids = {(item.get("prospect") or {}).get("id") for item in draft.get("pending_draft_selections", [])}
+        traits = [row for row in canonical.get("draft_prospect_traits", []) if row.get("prospect_id") in ids]
+        if traits:
+            draft["draft_prospect_traits"] = deepcopy(traits)
+            changed = True
+    changed = bool(materialize_draft_order_pick_assets(canonical, save, draft)) or changed
+    changed = sync_live_draft_state_to_saved_order(canonical, save, year) or changed
+    active = canonical_with_save(canonical, save) if (draft.get("pending_draft_selections") or []) else None
+    changed = refresh_live_draft_state_ownership(canonical, save, year, active=active) or changed
+    return changed, active
+
+
 def ensure_live_draft_state(canonical: dict[str, Any], save_path: Path, year: str, seed: int) -> dict[str, Any]:
     save = ensure_league_save_defaults(load_save(save_path), canonical)
     state = save.get("draft_state") or {}
     if state.get("year") == year and state.get("status") in {"in_progress", "completed"} and state.get("draft"):
-        draft = state["draft"]
-        changed = False
-        if not draft.get("draft_prospect_traits") and state.get("status") == "in_progress":
-            ids = {(item.get("prospect") or {}).get("id") for item in draft.get("pending_draft_selections", [])}
-            traits = [row for row in canonical.get("draft_prospect_traits", []) if row.get("prospect_id") in ids]
-            if traits:
-                draft["draft_prospect_traits"] = deepcopy(traits)
-                changed = True
-        changed = bool(materialize_draft_order_pick_assets(canonical, save, draft)) or changed
-        changed = sync_live_draft_state_to_saved_order(canonical, save, year) or changed
-        changed = refresh_live_draft_state_ownership(canonical, save, year) or changed
+        changed, _ = live_draft_maintenance(canonical, save, year)
         if changed:
             write_save(save_path, save)
         return state
@@ -3817,7 +3829,7 @@ def draft_pick_identity(row: dict[str, Any]) -> str | None:
     return row.get("pick_id") or row.get("id")
 
 
-def refresh_live_draft_state_ownership(canonical: dict[str, Any], save: dict[str, Any], year: str | None = None) -> bool:
+def refresh_live_draft_state_ownership(canonical: dict[str, Any], save: dict[str, Any], year: str | None = None, *, active: dict[str, Any] | None = None) -> bool:
     state = save.get("draft_state") or {}
     if year and str(state.get("year") or "") != str(year):
         return False
@@ -3825,7 +3837,7 @@ def refresh_live_draft_state_ownership(canonical: dict[str, Any], save: dict[str
     pending = draft.get("pending_draft_selections") or []
     if not pending:
         return False
-    active = canonical_with_save(canonical, save)
+    active = active if active is not None else canonical_with_save(canonical, save)
     teams = {team.get("id"): team for team in active.get("teams", [])}
     active_picks = {pick.get("id"): pick for pick in active.get("draft_picks", [])}
     order = ((save.get("draft_orders") or {}).get(str(state.get("year") or year or "")) or {}).get("draft_order") or []
@@ -4184,7 +4196,7 @@ def choose_user_draft_pick(canonical: dict[str, Any], save_path: Path, state: di
     return select_current_draft_prospect(save_path, str(prospect_id or ""))
 
 
-def select_current_draft_prospect(save_path: Path, prospect_id: str) -> dict[str, Any] | None:
+def select_current_draft_prospect(save_path: Path, prospect_id: str, *, prepared_save: dict[str, Any] | None = None, write: bool = True) -> dict[str, Any] | None:
     """Attach an available prospect to the live current pick.
 
     The simulated draft starts with a complete one-prospect-per-slot scaffold.
@@ -4193,7 +4205,7 @@ def select_current_draft_prospect(save_path: Path, prospect_id: str) -> dict[str
     """
     if not prospect_id:
         return None
-    save = load_draft_application_save(save_path)
+    save = prepared_save if prepared_save is not None else load_draft_application_save(save_path)
     state = save.setdefault("draft_state", {})
     pending = (state.get("draft") or {}).get("pending_draft_selections") or []
     index = int(state.get("current_index") or 0)
@@ -4228,7 +4240,8 @@ def select_current_draft_prospect(save_path: Path, prospect_id: str) -> dict[str
             selection["id"] = stable_id("draft_selection", selection.get("pick_id"), selected_id, "live")
             item["id"] = selection["id"]
             item.pop("decision", None)
-    write_save(save_path, save)
+    if write:
+        write_save(save_path, save)
     return current
 
 
@@ -4238,23 +4251,34 @@ def apply_current_draft_selection(
     canonical: dict[str, Any] | None = None,
     user_team: str | None = None,
     seed: int = 1,
+    *,
+    restore_point: bool = True,
+    prepared_save: dict[str, Any] | None = None,
+    prepared_active: dict[str, Any] | None = None,
+    write_anyway: bool = False,
 ) -> dict[str, Any]:
-    save = load_draft_application_save(save_path)
+    """Apply the pick on the clock. ``prepared_save`` (already loaded, with the league defaults) and ``prepared_active``
+    (the league built from it) are what the draft actions already hold: used as they are, nothing is loaded or built a
+    second time. ``restore_point=False`` writes without a restore point (an AI team's pick: nobody rolls back to it);
+    ``write_anyway`` writes even when the pick was refused (the caller's earlier changes to the save are in it)."""
+    save = prepared_save if prepared_save is not None else load_draft_application_save(save_path)
     rejection = draft_selection_rejection(save, current)
     if rejection:
+        if write_anyway:
+            write_save(save_path, save, restore_point=restore_point)
         return {**rejection, "save": str(save_path)}
-    if canonical is not None:
+    if canonical is not None and prepared_save is None:
         save = ensure_league_save_defaults(save, canonical)
     if canonical is not None and user_team:
-        active = with_transaction_context(canonical_with_save(canonical, save))
+        active = prepared_active if prepared_active is not None else with_transaction_context(canonical_with_save(canonical, save))
         maybe_run_ai_draft_trades_before_pick_state(canonical, save, active, user_team, seed)
         ai_pick_reacts_to_board(active, save)
         refreshed = current_draft_selection(save.get("draft_state") or {})
         if refreshed:
             current = refreshed
     result = apply_current_draft_selection_state(save, current)
-    if result.get("status") == "applied":
-        write_save(save_path, save)
+    if result.get("status") == "applied" or write_anyway:
+        write_save(save_path, save, restore_point=restore_point)
     result["save"] = str(save_path)
     return result
 
@@ -4292,7 +4316,7 @@ def sim_to_next_user_pick(canonical: dict[str, Any], save_path: Path, user_team:
     materialize_draft_order_pick_assets(canonical, save, state.get("draft") or {})
     sync_live_draft_state_to_saved_order(canonical, save, str(state.get("year") or ""))
     active = with_transaction_context(canonical_with_save(canonical, save))
-    refresh_live_draft_state_ownership(canonical, save, str(state.get("year") or ""))
+    refresh_live_draft_state_ownership(canonical, save, str(state.get("year") or ""), active=active)   # the league just built, not another
     team = resolve_team(active, user_team)
     applied = 0
     rejected = False

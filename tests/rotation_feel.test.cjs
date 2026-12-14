@@ -178,7 +178,7 @@ test('the Home slider previews a substitution, updates its totals in place and c
   await slider.fire('pointerup');
   await slider.fire('change');
   assert.equal(ctx.HomeDepth.pending(), true);
-  assert.equal(auto.checked, false);
+  assert.equal(auto.checked, true);   // PASS2-1213 (approved): Auto stays on; the player you move is pinned when you set it
   assert.equal(state.data.dashboard.minutes_rule.youth, 80);
   slider.value = '0';
   await slider.fire('input');

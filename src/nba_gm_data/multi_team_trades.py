@@ -619,8 +619,17 @@ def absorber_price(canonical, absorber_id, player_id, back, config, *, as_ai=Fal
 
 
 def payment_picks(canonical, payer_id, absorber_id, need, used, *, allow_first):
-    """The payer's cheapest second-round picks (then its cheapest first) that the absorber values at ``need``."""
+    """The payer's cheapest second-round picks (then its cheapest first) that the absorber values at ``need``.
+    A pick the payer's own swap right rests on is never used: paid alone it would leave the payer holding the right
+    without either pick, which the trade rules refuse (PASS2-1213: Washington's 2031 first, tied to its swap with
+    Sacramento, was chosen and the whole route was illegal)."""
     picks = [p for p in tx.tradeable_picks_for_team(canonical, payer_id) if f"pick:{p['id']}" not in used]
+    paired = {pid for term in tx.active_pick_obligations(canonical) if term.get('type') == 'pick_swap'
+              for pid in (term.get('team_a_pick_id') or term.get('primary_pick_id'),
+                          term.get('team_b_pick_id') or term.get('counterparty_pick_id')) if pid}
+    if paired & {p['id'] for p in picks}:
+        picks = [p for p in picks if p['id'] not in paired or not tx.split_swap_right_issues(canonical, {'transfers': [
+            {'from_team_id': payer_id, 'to_team_id': absorber_id, 'assets': [{'kind': 'pick', 'id': p['id']}]}]})]
     state = next((s for s in canonical.get('team_strategic_states', []) if s.get('team_id') == absorber_id), {})
     phase = state.get('phase', 'balanced')
     config = tx.default_transaction_model_config()

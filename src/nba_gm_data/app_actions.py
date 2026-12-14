@@ -11,6 +11,7 @@ import base64
 import json
 import math
 import binascii
+import os
 import random
 import sys
 import threading
@@ -252,6 +253,30 @@ class AppActionError(ValueError):
     pass
 
 
+# The save's own fields that choose its starting universe (baselines.baseline_for_save reads only these), kept per save
+# file until the file changes. Every request used to load the whole save to read them: 0.1 to 0.15 s of the server's
+# time on a three-season career, a dozen times after each sim day (pass 2, 2026-12-13).
+_BASELINE_FIELDS: dict[str, tuple[tuple[int, ...], dict[str, Any]]] = {}
+
+
+def _baseline_fields(save_path: Path) -> dict[str, Any]:
+    from .save import _file_stamp
+
+    key = os.path.abspath(os.fspath(save_path))
+    stamp = _file_stamp(key)
+    cached = _BASELINE_FIELDS.get(key)
+    if cached is not None and cached[0] == stamp:
+        return cached[1]
+    save = load_save(save_path)
+    meta = save.get("meta") or {}
+    fields = {"version": save.get("version"),
+              "meta": {"starting_data_version": meta.get("starting_data_version"), "canonical_hash": meta.get("canonical_hash")}}
+    if len(_BASELINE_FIELDS) > 8:
+        _BASELINE_FIELDS.clear()
+    _BASELINE_FIELDS[key] = (stamp, fields)
+    return fields
+
+
 def dispatch_app_action(
     action: str,
     payload: dict[str, Any] | None = None,
@@ -305,7 +330,7 @@ def dispatch_app_action(
     if save_path.exists() and action not in {"export_save", "recover_save"}:
         from .baselines import baseline_for_save
 
-        data = baseline_for_save(data, load_save(save_path))
+        data = baseline_for_save(data, _baseline_fields(save_path))
     if action == "export_save":
         return {"filename": f"{safe_filename(save_path.stem)}.nbagm.zip", "archive_base64": base64.b64encode(create_export(save_path)).decode("ascii")}
     if action == "recover_save":
@@ -336,7 +361,7 @@ def dispatch_app_action(
 
 # Team-control actions refused while the user is between jobs (job_market.py).
 BETWEEN_JOBS_BLOCKED = {
-    "set_rotation_minutes", "set_minutes_plan", "set_starting_five", "set_player_rest", "set_pair_preference", "set_rest_override", "apply_trade", "apply_trade_candidate",
+    "set_rotation_minutes", "set_minutes_plan", "rotation_plan", "set_starting_five", "set_player_rest", "set_pair_preference", "set_rest_override", "apply_trade", "apply_trade_candidate",
     "submit_free_agent_offer", "submit_extension_offer", "contract_talks_act", "waive_player", "buyout_player",
     "claim_waiver", "decide_option", "qualifying_offer", "offer_sheet_decision", "hire_staff", "fire_staff",
     "negotiate_staff", "resolve_staff_retention", "set_team_block", "two_way_sign", "two_way_release",
@@ -378,6 +403,7 @@ MUTATING_ACTIONS = {
     "claim_waiver",
     "set_rotation_minutes",
     "set_minutes_plan",
+    "rotation_plan",
     "set_player_rest",
     "set_pair_preference",
     "set_rest_override",
@@ -505,6 +531,7 @@ def runtime_status(root: Path, save_dir: Path) -> dict[str, Any]:
                 "set_rotation_minutes",
                 "preview_minutes_plan",
                 "set_minutes_plan",
+                "rotation_plan",
                 "set_player_rest",
                 "set_rest_override",
                 "set_team_block",
@@ -1197,6 +1224,9 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return trade_talk_action(canonical, save_path, payload)
     if action == "trade_finder_alternative":
         return trade_finder_alternative_action(canonical, save_path, payload)
+    if action in {"trade_pick_years", "trade_redirect", "trade_help_check"}:  # PASS2-1213 trade help: read-only previews
+        from .trade_help_actions import trade_help_action
+        return trade_help_action(action, canonical, save_path, payload)
     if action == "trade_off_market":
         return trade_off_market_action(canonical, save_path, payload)
     if action == "trade_call":
@@ -1209,6 +1239,8 @@ def dispatch_save_action(action: str, payload: dict[str, Any], root: Path, canon
         return minutes_plan_action(root, canonical, save_path, payload, apply=False)
     if action == "set_minutes_plan":
         return minutes_plan_action(root, canonical, save_path, payload, apply=True)
+    if action == "rotation_plan":
+        return rotation_plan_action(root, canonical, save_path, payload)
     if action == "team_fit":
         return team_fit_action(root, canonical, save_path, payload)
     if action == "move_fit":
@@ -3470,9 +3502,11 @@ def player_outlook_payload(canonical: dict[str, Any], save_path: Path, player_id
     """Display only (a player's page, "Projected overall by age"): the same scenario model the extension page and the
     Player Development graph show (extension_analysis.ability_projection: the middle path and its range), for one
     player over this season and the next five (OUTLOOK_SEASONS_AHEAD, as every outlook), as made this quarter
-    (kept_outlooks). The save is never written; a free agent is projected with a league-average staff."""
-    save = ensure_league_save_defaults(load_save(save_path), canonical)
-    active = canonical_with_save(canonical, save)
+    (kept_outlooks). The save is never written; a free agent is projected with a league-average staff.
+    The league is the one every read of this save revision shares (dashboard_read_context): building it again from the
+    file took 2 to 3 s of the server's time each time a player's page opened (pass 2, 2026-12-13)."""
+    context = dashboard_read_context(canonical, save_path)
+    save, active = context["save"], context["active"]
     player = next((row for row in active.get("players", []) if row.get("id") == player_id), None)
     start = int(str((save.get("meta") or {}).get("season") or CANONICAL_SEASON)[:4])
     # A free agent is projected too, with a league-average development staff (no team's staff to read), so the
@@ -3485,9 +3519,10 @@ def player_outlook_payload(canonical: dict[str, Any], save_path: Path, player_id
 def team_outlook_payload(canonical: dict[str, Any], save_path: Path, player_ids: list[str]) -> dict[str, Any]:
     """Display only (the depth chart's, the trade lists' and the free-agent market's Outlook): player_outlook_payload's
     forecast, the same seasons (OUTLOOK_SEASONS_AHEAD) so the numbers match his page, for many players at once (about a
-    tenth of a second each, made once a quarter: kept_outlooks). The save is never written."""
-    save = ensure_league_save_defaults(load_save(save_path), canonical)
-    active = canonical_with_save(canonical, save)
+    tenth of a second each, made once a quarter: kept_outlooks). The save is never written. The league is the shared one
+    of this save revision (dashboard_read_context; pass 2, 2026-12-13)."""
+    context = dashboard_read_context(canonical, save_path)
+    save, active = context["save"], context["active"]
     players = {row.get("id"): row for row in active.get("players", [])}
     start = int(str((save.get("meta") or {}).get("season") or CANONICAL_SEASON)[:4])
     chosen = []
@@ -4239,7 +4274,7 @@ def set_starting_five_action(root: Path, canonical: dict[str, Any], save_path: P
     if payload.get("auto"):
         save.setdefault("starting_lineups", {}).pop(team["id"], None)
         starting_lineup_slots(active, save, team["id"], persist=True)
-        write_save(save_path, save)
+        write_save(save_path, save, restore_point=False)   # a starting five is not a move anyone rolls back to
         return {"status": "updated", "dashboard": team_dashboard(root, canonical, save_path, team["abbrev"])}
     roster_ids = {player.get("id") for player in active.get("players", []) if player.get("team_id") == team["id"]}
     raw_slots = payload.get("slots") or {}
@@ -4266,7 +4301,7 @@ def set_starting_five_action(root: Path, canonical: dict[str, Any], save_path: P
         "updated_date": save.get("state", {}).get("current_date"),
     }
     starting_lineup_slots(active, save, team["id"], persist=True)
-    write_save(save_path, save)
+    write_save(save_path, save, restore_point=False)   # a starting five is not a move anyone rolls back to
     return {"status": "updated", "dashboard": team_dashboard(root, canonical, save_path, team["abbrev"])}
 
 
@@ -4348,12 +4383,9 @@ def set_rotation_minutes_action(root: Path, canonical: dict[str, Any], save_path
                 "total_minutes": automatic_total,
                 "remaining_minutes": 240 - automatic_total,
             }
-        write_save(save_path, save)
-        return {
-            "status": "updated",
-            "total_minutes": automatic_total,
-            "dashboard": team_dashboard(root, canonical, save_path, team["abbrev"]),
-        }
+        write_save(save_path, save, restore_point=False)   # minutes are not a move anyone rolls back to
+        return {"status": "updated", "total_minutes": automatic_total,
+                **_minutes_reply(root, canonical, save_path, active, save, team, payload)}
     promote = bool(payload.get("update_starters"))
     lasting = {player_id for player_id in roster if is_contract_only(player_id)}
     if promote:
@@ -4385,18 +4417,128 @@ def set_rotation_minutes_action(root: Path, canonical: dict[str, Any], save_path
     if promote:
         plan_after = {player_id: float(cleaned.get(player_id, 0)) for player_id in roster}
         # Only players who can play tonight move into the five; a starter who is out keeps his place.
+        # Only players the GM moved this time can change the five (PASS2-1213: the coach's rebalancing of the others
+        # used to swap starters). Older pages send no list: every player whose number changed counts.
+        moved = payload.get("moved_player_ids")
+        moved = {str(pid) for pid in moved} if isinstance(moved, list) else None
         five = starting_five_after_minutes(active, five_before, minutes_before, plan_after,
-                                           unavailable_player_ids_for_starting_five(save) | lasting)
+                                           unavailable_player_ids_for_starting_five(save) | lasting, moved)
         if five != five_before:
             save.setdefault("starting_lineups", {})[team["id"]] = {
                 "slots": five, "source": "user", "updated_date": save.get("state", {}).get("current_date"),
             }
-    write_save(save_path, save)
-    return {
-        "status": "updated",
-        "total_minutes": tonight_total,
-        "dashboard": team_dashboard(root, canonical, save_path, team["abbrev"]),
-    }
+    write_save(save_path, save, restore_point=False)   # minutes are not a move anyone rolls back to
+    return {"status": "updated", "total_minutes": tonight_total,
+            **_minutes_reply(root, canonical, save_path, active, save, team, payload)}
+
+
+def _minutes_reply(root: Path, canonical: dict[str, Any], save_path: Path, active: dict[str, Any], save: dict[str, Any],
+                   team: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    """PASS2-1213: a minutes change answers with only what the Minutes chart needs (save.rotation_slice) when the page
+    asks for it ("light"); other callers still get the whole team page."""
+    from .save import rotation_slice
+    if payload.get("light"):
+        return {"rotation": rotation_slice(root, active, save, team["id"]), "seq": payload.get("seq")}
+    return {"dashboard": team_dashboard(root, canonical, save_path, team["abbrev"])}
+
+
+def rotation_plan_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """PASS2-1213: named plans and the next game (rotation_plans). payload "op":
+    "create" (without: [ids], name?): a plan that starts as the usual minutes with the coach covering those players;
+    "save_next" (name?): the next game's minutes as a plan for its absences ("Save as plan");
+    "rename" (plan, name), "update" (plan, minutes), "remove" (plan);
+    "pick" (plan: id or "healthy" or ""): the plan for the next game only;
+    "next_minutes" (pins: {id: minutes}): the GM's numbers for the next game only ({} clears them).
+    "save_next", "pick" and "next_minutes" carry the page's game_id: when the next game is another one by now (it tipped off while
+    the GM was editing), nothing is saved and the reply carries the chart's fields for the new next game.
+    Replies like the other minutes actions (light: the chart's fields only)."""
+    from . import rotation_plans as rp
+    from .contract_only import is_contract_only
+    from .save import rotation_plans
+    save = ensure_league_save_defaults(load_save(save_path), canonical)
+    active = canonical_with_save(canonical, save)
+    team = resolve_team(active, str(payload.get("team") or user_team_abbrev(canonical, save_path)))
+    if team.get("id") != save.get("meta", {}).get("user_team_id"):
+        return {"status": "blocked", "reason": "Only your own team's rotation can be changed."}
+    team_id = team["id"]
+    rp.clean_expired(save, team_id)
+    roster = [player for player in active.get("players", []) if player.get("team_id") == team_id]
+    op = str(payload.get("op") or "")
+    try:
+        if op == "create":
+            without = [str(pid) for pid in payload.get("without") or []]
+            # A contract-only player (signed for his contract, never dressed) is never available to a plan.
+            health = {player["id"]: ({"player_id": player["id"], "availability_status": "out"}
+                                     if player["id"] in without or is_contract_only(player["id"]) else {"player_id": player["id"]})
+                      for player in roster}
+            minutes = team_rotation_projection(active, {**save, "rotation_plans": {}}, team_id, integer=True,
+                                               _roster=roster, _health_by_player=health)
+            plan = rp.create_plan(active, save, team_id, without, minutes, payload.get("name"))
+        elif op == "save_next":
+            view = rp.pregame(root, active, save, team_id)
+            if not view:
+                return {"status": "blocked", "reason": "There is no game scheduled."}
+            if payload.get("game_id") is not None and str(payload["game_id"]) != str(view["game"]["id"]):
+                return {"status": "blocked", "stale_game": True,
+                        "reason": "That game has been played. The chart now shows the next one; nothing was saved.",
+                        **_minutes_reply(root, canonical, save_path, active, save, team, payload)}
+            usual = rotation_plans(active, save, team_id)[1]
+            without = [pid for pid in view["out"] if view["out"][pid] != "contract_only" and float(usual.get(pid, 0.0)) > 0]
+            if not without:
+                return {"status": "blocked", "reason": "Nobody who plays is out for the next game: Healthy already covers it."}
+            plan = rp.create_plan(active, save, team_id, without, rp.plan_minutes_from_game(view), payload.get("name"))
+            rp.set_next_game(save, team_id, {"game_id": view["game"]["id"], "date": view["game"]["date"]}, pins={}, plan=plan["id"])
+        elif op in {"rename", "update", "remove"}:
+            minutes = payload.get("minutes") if op == "update" else None
+            if minutes is not None and not isinstance(minutes, dict):
+                raise AppActionError("A plan's minutes are a player-to-minutes dictionary.")
+            plan = rp.update_plan(save, team_id, str(payload.get("plan") or ""), name=payload.get("name") if op == "rename" else None,
+                                  minutes=minutes, remove=op == "remove")
+        elif op in {"pick", "next_minutes"}:
+            game = rp.team_next_game(root, active, save, team_id)
+            if not game:
+                return {"status": "blocked", "reason": "There is no game scheduled."}
+            asked = payload.get("game_id")
+            if asked is not None and str(asked) != str(game["game_id"]):
+                return {"status": "blocked", "stale_game": True,
+                        "reason": "That game has been played. The chart now shows the next one; nothing was saved.",
+                        **_minutes_reply(root, canonical, save_path, active, save, team, payload)}
+            if op == "pick":
+                choice = str(payload.get("plan") or "")
+                if choice not in {"", "healthy"} and choice not in {plan["id"] for plan in rp.plans_of(save, team_id)}:
+                    raise AppActionError("That plan is gone.")
+                rp.set_next_game(save, team_id, game, plan=choice)
+            else:
+                pins = payload.get("pins") or {}
+                ids = {player["id"] for player in roster}
+                if not isinstance(pins, dict) or any(str(pid) not in ids or not 0 <= float(value) <= 48 for pid, value in pins.items()):
+                    raise AppActionError("Minutes for the next game are your players, 0 to 48 each.")
+                if pins:
+                    # The numbers must fit the game as it will be played (the plan picked for it included, the GM's
+                    # earlier numbers for it replaced by these; the others share the rest, nobody passes his cap):
+                    # numbers that do not fit would be dropped by the game (sim.pinned_game_pool).
+                    entry = rp.next_game_entry(save, team_id)
+                    kept = ({**entry, "pins": {}} if entry and entry.get("plan") and str(entry.get("game_id")) == str(game["game_id"])
+                            else None)
+                    view = rp.pregame(root, active, {**save, "rotation_plans": {**(save.get("rotation_plans") or {}),
+                                      team_id: {**rp.team_store(save, team_id), "next_game": kept}}}, team_id, game)
+                    playing = {pid: float(value) for pid, value in (view or {}).get("base", {}).items()}
+                    if any(str(pid) not in playing for pid in pins):
+                        return {"status": "blocked", "reason": "A player you set is not in the game's rotation (out or not dressed)."}
+                    _, over, short = rp.share_minutes(playing, {str(k): float(v) for k, v in pins.items()}, view.get("caps"))
+                    if over > 1e-6:
+                        return {"status": "blocked", "reason": f"Your numbers add up to {round(over)} more than 240."}
+                    if short > 1e-6:
+                        return {"status": "blocked", "reason": f"{round(short)} minutes are left that nobody else can take."}
+                rp.set_next_game(save, team_id, game, pins=pins)
+            plan = None
+        else:
+            raise AppActionError("Unknown plan change.")
+    except ValueError as error:
+        return {"status": "blocked", "reason": str(error)}
+    write_save(save_path, save, restore_point=False)   # minutes are not a move anyone rolls back to
+    # No league rebuild for the reply: the chart's numbers read the plans and the next game's numbers from the save.
+    return {"status": "updated", "plan": plan, **_minutes_reply(root, canonical, save_path, active, save, team, payload)}
 
 
 def minutes_plan_action(root: Path, canonical: dict[str, Any], save_path: Path, payload: dict[str, Any], *,
@@ -4415,8 +4557,15 @@ def minutes_plan_action(root: Path, canonical: dict[str, Any], save_path: Path, 
             clean_youth(payload.get("youth"))
         except (TypeError, ValueError):
             raise AppActionError("The youth setting is a number from 0 to 100.") from None
+    pins = payload.get("pins")
+    if pins is not None:
+        if not isinstance(pins, dict):
+            raise AppActionError("Pinned minutes must be a player-to-minutes dictionary.")
+        mine = {player["id"] for player in active.get("players", []) if player.get("team_id") == team["id"]}
+        if any(str(pid) not in mine or not 0 <= float(value) <= 48 for pid, value in pins.items()):
+            raise AppActionError("Pinned minutes must be your players, 0 to 48 each.")
     plan = save if apply else dict(save)   # apply_plan replaces the dictionaries it changes, never edits them
-    apply_plan(active, plan, team["id"], mode, payload.get("youth"))
+    apply_plan(active, plan, team["id"], mode, payload.get("youth"), pins)
     minutes = team_rotation_projection(active, plan, team["id"], integer=True)
     if sum(minutes.values()) != 240:
         return {"status": "blocked", "reason": "There are not enough healthy players to assign all 240 minutes."}
@@ -4425,8 +4574,8 @@ def minutes_plan_action(root: Path, canonical: dict[str, Any], save_path: Path, 
         for player_id in minutes:
             recommendations.pop(player_id, None)
         starting_lineup_slots(active, save, team["id"], persist=True)
-        write_save(save_path, save)
-        return {"status": "updated", "dashboard": team_dashboard(root, canonical, save_path, team["abbrev"])}
+        write_save(save_path, save, restore_point=False)   # minutes are not a move anyone rolls back to
+        return {"status": "updated", **_minutes_reply(root, canonical, save_path, active, save, team, payload)}
     plan = {**plan, "starting_lineups": dict(plan.get("starting_lineups") or {})}
     five = starting_lineup_slots(active, plan, team["id"], persist=False)
     from .save import rotation_plans
@@ -4557,7 +4706,7 @@ def set_player_rest_action(root: Path, canonical: dict[str, Any], save_path: Pat
                        f"{AWARD_MIN_GAMES} games needed for season awards.")
         elif reach_after < AWARD_MIN_GAMES:
             warning = f"{player.get('name')} can no longer reach the {AWARD_MIN_GAMES} games needed for season awards."
-    write_save(save_path, save)
+    write_save(save_path, save, restore_point=False)   # a rest choice is not a move anyone rolls back to
     return {
         "status": "updated",
         "player_id": player_id,
@@ -4601,7 +4750,7 @@ def set_rest_override_action(root: Path, canonical: dict[str, Any], save_path: P
         state.pop("rest_override", None)
         state.pop("shutdown_lifted", None)   # the coach may shut him down again
         (state.get("rest_suggestion") or {}).pop("overridden", None)
-    write_save(save_path, save)
+    write_save(save_path, save, restore_point=False)   # a rest choice is not a move anyone rolls back to
     return {
         "status": "updated",
         "player_id": player_id,
@@ -7435,14 +7584,27 @@ def draft_room_payload(
     *,
     prepared_save: dict[str, Any] | None = None,
     prepared_active: dict[str, Any] | None = None,
+    slim: bool = False,
 ) -> dict[str, Any]:
     from .play import current_draft_selection, ensure_live_draft_state
 
     save = prepared_save if prepared_save is not None else ensure_league_save_defaults(load_save(save_path), canonical)
     phase = str((save.get("state") or {}).get("phase") or "")
-    active = prepared_active if prepared_active is not None else canonical_with_save(canonical, save)
-    team = resolve_team(active, team_query)
     existing_state = save.get("draft_state") or {}
+    # PASS2-1213 (draft smoothness): after an AI team's pick the page already holds the board (scouting columns, fit,
+    # consensus), which does not change when another team picks, so it asks for a slim room: the order, the clock and
+    # which prospects are gone, without rebuilding the league (canonical_with_save) or the whole board. The room says
+    # "slim" so the page merges it into the one it has. A finished draft, or a draft not yet started, is never slim.
+    slim = bool(
+        slim
+        and prepared_active is None
+        and existing_state.get("year") == str(year)
+        and existing_state.get("status") == "in_progress"
+        and existing_state.get("draft")
+        and int(existing_state.get("current_index") or 0) < len((existing_state["draft"].get("pending_draft_selections") or []))
+    )
+    active = prepared_active if prepared_active is not None else (canonical if slim else canonical_with_save(canonical, save))
+    team = resolve_team(active, team_query)
     saved_order = (save.get("draft_orders") or {}).get(str(year)) or {}
     started = draft_started_for_year(existing_state, str(year))
     seen = draft_lottery_seen(save, str(year), team["id"])
@@ -7522,6 +7684,41 @@ def draft_room_payload(
         for item in pending[:index]
         if (item.get("selection") or {}).get("prospect_id") or (item.get("prospect") or {}).get("id")
     }
+    if slim:
+        return {
+            "year": str(year),
+            "team": team,
+            "slim": True,
+            "presentation_stage": "draft",
+            "state": {
+                "status": state.get("status"),
+                "current_index": index,
+                "total_picks": len(pending),
+                "applied_selection_ids": state.get("applied_selection_ids") or [],
+            },
+            "current_selection": current,
+            "current_pick_is_user_owned": bool(current and (current.get("selection") or {}).get("team_id") == team["id"]),
+            "next_user_selection": clean_draft_order_item(next_user, teams, include_prospect=False) if next_user else None,
+            "remaining_user_picks": [
+                int((item.get("selection") or {}).get("overall_pick") or 0)
+                for item in pending[index:]
+                if (item.get("selection") or {}).get("team_id") == team["id"]
+            ],
+            "previous_picks": previous_picks,
+            "upcoming": upcoming_order,
+            "upcoming_order": upcoming_order,
+            "draft_timeline": draft_timeline,
+            # Only who is gone: the page marks these on the board it already holds.
+            "drafted_prospects": [
+                {"prospect_id": prospect_id,
+                 "selected_pick": (row.get("selection") or {}).get("overall_pick"),
+                 "selected_team": row.get("team")}
+                for prospect_id, row in drafted_by_prospect.items()
+            ],
+            "board_context_team": team,
+            "trade_news": list(state.get("ai_draft_trade_news_queue") or []),
+            "trade_recap": [],
+        }
     board = live_draft_board_report(active, save, team, str(year), state)
     for entry in board.get("entries") or []:
         prospect_id = str((entry.get("prospect") or {}).get("id") or (entry.get("prospect") or {}).get("prospect_id") or entry.get("prospect_id") or "")
@@ -7716,7 +7913,8 @@ def draft_action_rejection(canonical: dict[str, Any], save: dict[str, Any], team
 
 def draft_apply_current_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
     from .draft import load_draft_application_save
-    from .play import apply_current_draft_selection, current_draft_selection, ensure_live_draft_state, select_current_draft_prospect
+    from .play import apply_current_draft_selection, current_draft_selection, ensure_live_draft_state, live_draft_maintenance, select_current_draft_prospect
+    from .transactions import with_transaction_context
 
     team = str(payload.get("team") or user_team_abbrev(canonical, save_path))
     save = ensure_league_save_defaults(load_draft_application_save(save_path), canonical)
@@ -7727,27 +7925,47 @@ def draft_apply_current_action(canonical: dict[str, Any], save_path: Path, paylo
         return {"status": rejection["status"], "result": rejection, "room": draft_room_payload(canonical, save_path, team, year, seed, prepared_save=save)}
     if str((save.get("state") or {}).get("phase") or "") != "draft" and (save.get("draft_state") or {}).get("status") not in {"in_progress", "completed"}:
         return {"status": "blocked", "notes": "Draft controls unlock during the draft phase.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
-    state = ensure_live_draft_state(canonical, save_path, year, seed)
+    # Your own pick: one load and one league build serve the whole action, and one write (with its restore point) records the
+    # choice, the upkeep and the pick (it used to write twice, a restore point each). PASS2-1213.
+    held = save.get("draft_state") or {}
+    live = bool(held.get("draft") and held.get("year") == year and held.get("status") in {"in_progress", "completed"})
+    changed, plain_active = live_draft_maintenance(canonical, save, year) if live else (False, None)
+    state = save["draft_state"] if live else ensure_live_draft_state(canonical, save_path, year, seed)
     current = current_draft_selection(state)
+    user_team = resolve_team(canonical, team)   # only the team's id is needed: no second load of the save and the league
+    def leave(reply: dict[str, Any]) -> dict[str, Any]:
+        if live and changed:
+            write_save(save_path, save)
+        return reply
     if not current:
-        return {"status": "completed", "room": draft_room_payload(canonical, save_path, team, year, seed)}
-    active = canonical_with_save(canonical, ensure_league_save_defaults(load_save(save_path), canonical))
-    user_team = resolve_team(active, team)
+        return leave({"status": "completed", "room": draft_room_payload(canonical, save_path, team, year, seed)})
     if (current.get("selection") or {}).get("team_id") != user_team["id"]:
-        return {"status": "blocked", "notes": "Use Sim Current Pick while an AI team is on the clock.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
+        return leave({"status": "blocked", "notes": "Use Sim Current Pick while an AI team is on the clock.", "room": draft_room_payload(canonical, save_path, team, year, seed)})
     prospect_id = str(payload.get("prospect_id") or "")
     if not prospect_id:
-        return {"status": "blocked", "notes": "Select an available prospect before making your pick.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
-    current = select_current_draft_prospect(save_path, prospect_id)
-    if not current:
-        return {"status": "blocked", "notes": "That prospect is no longer available.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
-    result = apply_current_draft_selection(save_path, current, canonical=canonical, user_team=team, seed=seed)
+        return leave({"status": "blocked", "notes": "Select an available prospect before making your pick.", "room": draft_room_payload(canonical, save_path, team, year, seed)})
+    if live:
+        current = select_current_draft_prospect(save_path, prospect_id, prepared_save=save, write=False)
+        if not current:
+            return leave({"status": "blocked", "notes": "That prospect is no longer available.", "room": draft_room_payload(canonical, save_path, team, year, seed)})
+        active = with_transaction_context(plain_active if plain_active is not None else canonical_with_save(canonical, save))
+        result = apply_current_draft_selection(save_path, current, canonical=canonical, user_team=team, seed=seed,
+                                               prepared_save=save, prepared_active=active, write_anyway=True)
+    else:
+        current = select_current_draft_prospect(save_path, prospect_id)
+        if not current:
+            return {"status": "blocked", "notes": "That prospect is no longer available.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
+        result = apply_current_draft_selection(save_path, current, canonical=canonical, user_team=team, seed=seed)
     return {"status": result.get("status"), "result": result, "room": draft_room_payload(canonical, save_path, team, year, seed)}
 
 
 def draft_sim_current_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """An AI team's pick. One save load and one league build serve the whole action (PASS2-1213): the draft's upkeep, the
+    AI draft-trade check and the pick all work on the same copy, written once, without a restore point (nobody rolls
+    back to one AI pick; the restore point from the start of the draft night and the one at your own pick stay)."""
     from .draft import load_draft_application_save
-    from .play import apply_current_draft_selection, current_draft_selection, ensure_live_draft_state
+    from .play import apply_current_draft_selection, current_draft_selection, ensure_live_draft_state, live_draft_maintenance
+    from .transactions import with_transaction_context
 
     team = str(payload.get("team") or user_team_abbrev(canonical, save_path))
     save = ensure_league_save_defaults(load_draft_application_save(save_path), canonical)
@@ -7758,16 +7976,28 @@ def draft_sim_current_action(canonical: dict[str, Any], save_path: Path, payload
         return {"status": rejection["status"], "result": rejection, "room": draft_room_payload(canonical, save_path, team, year, seed, prepared_save=save)}
     if str((save.get("state") or {}).get("phase") or "") != "draft" and (save.get("draft_state") or {}).get("status") not in {"in_progress", "completed"}:
         return {"status": "blocked", "notes": "Draft controls unlock during the draft phase.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
-    state = ensure_live_draft_state(canonical, save_path, year, seed)
+    held = save.get("draft_state") or {}
+    live = bool(held.get("draft") and held.get("year") == year and held.get("status") in {"in_progress", "completed"})
+    changed, plain_active = live_draft_maintenance(canonical, save, year) if live else (False, None)
+    state = save["draft_state"] if live else ensure_live_draft_state(canonical, save_path, year, seed)
     current = current_draft_selection(state)
-    if not current:
-        return {"status": "completed", "room": draft_room_payload(canonical, save_path, team, year, seed)}
-    active = canonical_with_save(canonical, ensure_league_save_defaults(load_save(save_path), canonical))
-    user_team = resolve_team(active, team)
-    if (current.get("selection") or {}).get("team_id") == user_team["id"]:
+    user_team = resolve_team(canonical, team)   # only the team's id is needed
+    if not current or (current.get("selection") or {}).get("team_id") == user_team["id"]:
+        if live and changed:
+            write_save(save_path, save, restore_point=False)
+        if not current:
+            return {"status": "completed", "room": draft_room_payload(canonical, save_path, team, year, seed)}
         return {"status": "blocked", "notes": "Choose a prospect while your team is on the clock.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
-    result = apply_current_draft_selection(save_path, current, canonical=canonical, user_team=team, seed=seed)
-    return {"status": result.get("status"), "result": result, "room": draft_room_payload(canonical, save_path, team, year, seed)}
+    if live:
+        active = with_transaction_context(plain_active if plain_active is not None else canonical_with_save(canonical, save))
+        result = apply_current_draft_selection(save_path, current, canonical=canonical, user_team=team, seed=seed,
+                                               restore_point=False, prepared_save=save, prepared_active=active, write_anyway=changed)
+    else:
+        result = apply_current_draft_selection(save_path, current, canonical=canonical, user_team=team, seed=seed, restore_point=False)
+    slim = bool(payload.get("slim_room"))
+    # The save as just written is the one the slim room reads (the order and the clock): no third load.
+    return {"status": result.get("status"), "result": result,
+            "room": draft_room_payload(canonical, save_path, team, year, seed, slim=slim, prepared_save=save if (live and slim) else None)}
 
 
 def draft_sim_action(canonical: dict[str, Any], save_path: Path, payload: dict[str, Any], mode: str) -> dict[str, Any]:
@@ -7783,12 +8013,18 @@ def draft_sim_action(canonical: dict[str, Any], save_path: Path, payload: dict[s
         return {"status": rejection["status"], "result": rejection, "room": draft_room_payload(canonical, save_path, team, year, seed, prepared_save=save)}
     if str((save.get("state") or {}).get("phase") or "") != "draft" and (save.get("draft_state") or {}).get("status") not in {"in_progress", "completed"}:
         return {"status": "blocked", "notes": "Draft controls unlock during the draft phase.", "room": draft_room_payload(canonical, save_path, team, year, seed)}
-    ensure_live_draft_state(canonical, save_path, year, seed)
+    # A running draft whose traits are filled needs no upkeep pass here: the sim below does the same upkeep on the copy it
+    # loads (one load fewer, PASS2-1213). Anything else still goes through ensure_live_draft_state.
+    held = save.get("draft_state") or {}
+    running = bool(held.get("draft") and held.get("year") == year and held.get("status") in {"in_progress", "completed"}
+                   and (held["draft"].get("draft_prospect_traits") or held.get("status") != "in_progress"))
+    if not running:
+        ensure_live_draft_state(canonical, save_path, year, seed)
     result = sim_entire_draft(save_path, canonical=canonical, user_team=team, seed=seed) if mode == "all" else sim_to_next_user_pick(canonical, save_path, team, seed=seed)
     from .save_recovery import headless_run
     if headless_run():   # a scripted run never shows the draft room
         return {"status": "simulated", "result": result, "room": {}}
-    return {"status": "simulated", "result": result, "room": draft_room_payload(canonical, save_path, team, year, seed)}
+    return {"status": "simulated", "result": result, "room": draft_room_payload(canonical, save_path, team, year, seed, slim=bool(payload.get("slim_room")))}
 
 
 def playoff_room_payload(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:

@@ -1961,9 +1961,15 @@ function wireLeaguePanelControls(root = els.content) {
   });
 }
 
+// Home's chart is changed in place (morph.js), so a slider or button can be kept across redraws, and even turn into
+// another control (a minutes slider into a next-game share slider). Each element is wired once (an expando, gone when
+// the element is rebuilt), and every listener first checks the element is still what it was wired as.
 function wireRotationMinuteInputs(root = els.content) {
   root.querySelectorAll("[data-minute-player]").forEach((input) => {
     if (input.dataset.minuteSaved !== undefined) globalThis.HomeDepth?.markMinutes?.(input, Number(input.value));
+    if (input._minuteWired) return;
+    input._minuteWired = true;
+    const live = () => input.dataset.minutePlayer !== undefined;   // not a share slider (home-depth.js) by now
     // Rows hold still while a slider is dragged and re-sort when it is let go.
     const table = input.closest(".season-minutes-table");
     const endDrag = () => {
@@ -1972,12 +1978,14 @@ function wireRotationMinuteInputs(root = els.content) {
       reorderMinutesTable(table);
     };
     input.addEventListener("pointerdown", () => {
+      if (!live()) return;
       input._minuteStart = null;
       if (table && !input.disabled) table.dataset.houseDragging = "true";
     });
-    input.addEventListener("pointerup", () => { endDrag(); globalThis.HomeDepth?.endExchange?.(); });
-    input.addEventListener("pointercancel", () => { endDrag(); globalThis.HomeDepth?.endExchange?.(true); });
+    input.addEventListener("pointerup", () => { if (live()) { endDrag(); globalThis.HomeDepth?.endExchange?.(); } });
+    input.addEventListener("pointercancel", () => { if (live()) { endDrag(); globalThis.HomeDepth?.endExchange?.(true); } });
     input.addEventListener("input", () => {
+      if (!live()) return;
       const playerId = input.dataset.minutePlayer;
       const rows = rosterRows(state.data.dashboard || {});
       const start = rotationDragStart(playerId);
@@ -1993,6 +2001,7 @@ function wireRotationMinuteInputs(root = els.content) {
       if (panel) globalThis.HomeDepth?.showExchange?.(input, start, rows);
     });
     input.addEventListener("change", async () => {
+      if (!live()) return;
       input._minuteStart = null;
       endDrag();
       globalThis.HomeDepth?.endExchange?.();
@@ -2011,13 +2020,19 @@ function wireRotationMinuteInputs(root = els.content) {
     });
   });
   root.querySelectorAll("[data-minute-reset-player]").forEach((button) => {
+    if (button._minuteResetWired) return;
+    button._minuteResetWired = true;
     button.addEventListener("click", () => {
+      if (button.dataset.minuteResetPlayer === undefined) return;
       if (button.closest(".season-depth-panel, [data-depth-mini]") && globalThis.HomeDepth?.release) globalThis.HomeDepth.release(button.dataset.minuteResetPlayer);
       else resetRotationMinutes(button.dataset.minuteResetPlayer);
     });
   });
   root.querySelectorAll("[data-minute-rest-player]").forEach((button) => {
+    if (button._minuteRestWired) return;
+    button._minuteRestWired = true;
     button.addEventListener("click", (event) => {
+      if (button.dataset.minuteRestPlayer === undefined) return;
       event.stopPropagation();
       if (!button.disabled) openRestMenu(button);
     });
@@ -2421,19 +2436,29 @@ async function saveRotationMinutes(options = {}) {
   const minutes = { ...state.rotationDraft };
   const lockedPlayerIds = [...state.rotationLockedPlayerIds];
   const previousSignals = state.view === "dashboard" ? captureTeamSignalBars() : null;
-  const result = await action("set_rotation_minutes", {
+  // PASS2-1213: Home's chart asks for a light answer (only its own fields, save.rotation_slice) and saves in order
+  // (HomeDepth.inOrder: a late answer never overwrites a newer change). Only the players you moved can change the five.
+  const moved = typeof rotationEditedIds === "function" ? [...rotationEditedIds()] : null;
+  const light = options.light === true && Boolean(globalThis.HomeDepth?.mergeSlice);
+  const send = () => action("set_rotation_minutes", {
     ...savePayload(),
     team: userTeam(),
     minutes,
     locked_player_ids: lockedPlayerIds,
     update_starters: options.starters === true,
+    ...(moved ? { moved_player_ids: moved } : {}),
+    ...(light ? { light: true } : {}),
   });
+  const result = await (globalThis.HomeDepth?.inOrder ? globalThis.HomeDepth.inOrder(send) : send());
   if (result.status === "blocked") {
     if (options.quiet) throw new Error(result.reason || "Rotation update blocked.");
     return showToast(result.reason || "Rotation update blocked.", true);
   }
-  state.data.dashboard = result.dashboard;
-  state.data.statusDashboard = result.dashboard;
+  if (result.rotation) globalThis.HomeDepth.mergeSlice(result.rotation);
+  else {
+    state.data.dashboard = result.dashboard;
+    state.data.statusDashboard = result.dashboard;
+  }
   if (JSON.stringify(state.rotationDraft) === JSON.stringify(minutes)) {
     state.rotationDraft = {};
     state.rotationLockedPlayerIds.clear();

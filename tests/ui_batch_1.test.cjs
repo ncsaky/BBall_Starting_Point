@@ -144,20 +144,21 @@ test('playback shows the pick being announced with a Skip button; reduced motion
 });
 
 test('Skip stops the reveals, keeps the trade alerts once, and lands on the final room', async () => {
-  let frames = 0, alerts = 0;
+  let frames = 0, alerts = 0, shown = null;
   const final = {state: {status: 'completed'}};
   const scope = {
     state: {busyDepth: 0, data: {}, draftPlaybackRunning: false},
     window: {AssistantGMPhone: {setDraftPlaybackActive() {}, presentDraftTrades: async () => { alerts += 1; }}},
-    GameSimulation: {draftPlaybackFrame: (room, events, count) => ({frame: count}), wait: async () => { scope.state.draftPlaybackSkip = frames >= 2; }, reducedMotion: () => false},
-    refreshDashboardAfterPhaseMutation: async () => {}, updateDraftPlaybackCard: () => { frames += 1; },
+    GameSimulation: {draftPlaybackFrame: (room, events, count) => ({frame: count}), wait: async () => { scope.state.draftPlaybackSkip = frames >= 3; }, reducedMotion: () => false},
+    performance: {now: () => Date.now()}, showDraftRoom: async (room) => { shown = room; }, updateDraftPlaybackCard: () => { frames += 1; },
     setBusy() {}, showToast() {}, renderDashboard() {}, maybeShowWantReminder: undefined,
   };
   vm.createContext(scope);
   vm.runInContext(slice('async function playDraftSimulation(', 'function updateDraftPlaybackCard('), scope);
   const events = [{type: 'pick', overall_pick: 2}, {type: 'pick', overall_pick: 3}, {type: 'trade'}, {type: 'pick', overall_pick: 4}, {type: 'pick', overall_pick: 5}];
   await scope.playDraftSimulation(final, events, 4);
-  assert.equal(frames, 3, 'two revealed frames, then the final room');
+  assert.equal(frames, 3, 'the board as it stood, then two revealed frames');
+  assert.equal(shown, final, 'then the final room');
   assert.equal(alerts, 1, 'trade alerts still shown once');
   assert.equal(scope.state.data.draft, final);
   assert.equal(scope.state.draftPlaybackRunning, false);

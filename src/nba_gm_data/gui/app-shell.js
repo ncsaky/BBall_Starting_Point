@@ -20,6 +20,40 @@ function returnToSaveSelection() {
   render();
 }
 
+// Draw the game again with fresh numbers without costing the user their place: every scrolled list keeps its place and
+// the focused control keeps its focus (found again by its id or first data- attribute). The end of a sim and the day
+// clock's new day both draw this way (pass 2, 2026-12-13: the sim's end used to reset every list to the top).
+function renderKeepingPlace() {
+  // An element is known again by its tag and first class, counted in page order: a state class (is-still, is-active)
+  // that a redraw adds or drops does not lose its place.
+  const kind = (el) => `${el.tagName}.${String(el.className?.baseVal ?? el.className ?? "").trim().split(/\s+/)[0]}`;
+  const scrollKey = (el, index) => `${kind(el)}#${index}`;
+  const marks = new Map(), seen = new Map();
+  for (const el of document.querySelectorAll("#app *, .pages-shell *")) {
+    const k = kind(el), n = seen.get(k) || 0; seen.set(k, n + 1);
+    if (el.scrollTop || el.scrollLeft) marks.set(scrollKey(el, n), [el.scrollTop, el.scrollLeft]);
+  }
+  const y = window.scrollY;
+  const held = document.activeElement;
+  let heldKey = "";
+  if (held && held !== document.body && held.closest?.("#app, .pages-shell")) {
+    const attr = held.id ? "" : [...held.attributes].find((a) => a.name.startsWith("data-"));
+    heldKey = held.id ? `#${CSS.escape(held.id)}` : attr ? `${held.tagName.toLowerCase()}[${attr.name}="${CSS.escape(attr.value)}"]` : "";
+  }
+  render();
+  if (heldKey) { try { document.querySelector(heldKey)?.focus({preventScroll: true}); } catch { /* the control is gone */ } }
+  if (marks.size) {
+    const again = new Map();
+    for (const el of document.querySelectorAll("#app *, .pages-shell *")) {
+      const k = kind(el), n = again.get(k) || 0; again.set(k, n + 1);
+      const at = marks.get(scrollKey(el, n));
+      if (at) { el.scrollTop = at[0]; el.scrollLeft = at[1]; }
+    }
+  }
+  window.scrollTo(0, y);
+}
+globalThis.renderKeepingPlace = renderKeepingPlace;
+
 function render() {
   const save = state.home?.save;
   applyPhaseRouting();

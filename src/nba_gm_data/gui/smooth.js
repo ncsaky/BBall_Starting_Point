@@ -23,10 +23,10 @@
   const SAVE_CHANGING = new Set([
     "owner_choose_plan", "job_offer_answer", "job_skip_ahead", "advance_save", "advance_re_signing", "advance_free_agency",
     "apply_contract", "submit_extension_offer", "contract_talks_act", "player_talk_answer", "apply_trade", "apply_trade_candidate",
-    "draft_apply_current", "draft_reveal_lottery", "draft_sim_all", "draft_sim_to_user", "fantasy_draft_pick", "fantasy_draft_sim_one",
+    "draft_apply_current", "draft_sim_current", "draft_reveal_lottery", "draft_sim_all", "draft_sim_to_user", "fantasy_draft_pick", "fantasy_draft_sim_one",
     "fantasy_draft_sim_all", "fantasy_draft_sim_to_user", "fantasy_draft_watchlist", "fire_staff", "hire_staff", "negotiate_staff",
     "process_ai_actions", "respond_user_trade_offer", "resolve_staff_retention", "waive_player", "buyout_player", "claim_waiver",
-    "set_rotation_minutes", "set_minutes_plan", "set_player_rest", "set_rest_override", "set_team_block", "set_team_wants", "acknowledge_team_wants",
+    "set_rotation_minutes", "set_minutes_plan", "rotation_plan", "set_player_rest", "set_rest_override", "set_team_block", "set_team_wants", "acknowledge_team_wants",
     "set_starting_five", "set_pair_preference", "simulate_playoff_all", "simulate_playoff_game", "simulate_playoff_round", "submit_free_agent_offer",
     "renounce_cap_hold", "decide_option", "qualifying_offer", "offer_sheet_decision", "update_game_settings", "season_slideshow",
     "season_slideshow_seen", "create_save", "restore_save", "recover_save",
@@ -146,11 +146,14 @@
     await before;
     return () => { mark(button, false); done(); };
   }
+  // Every finished save-changing request, settings included: a page that keeps a look-up (the Trade Room's assets)
+  // knows from it whether anything at all could have changed since (pass 2, 2026-12-13).
+  let changes = 0;
   function finished(name) {
     if (affectsLeague(name)) tick += 1;
-    if (changesSave(name)) { changedAt = performance.now(); refreshUntil = changedAt + REFRESH_MS; }
+    if (changesSave(name)) { changes += 1; changedAt = performance.now(); refreshUntil = changedAt + REFRESH_MS; }
   }
   function leagueChanged() { tick += 1; }
 
-  globalThis.Smooth = Object.freeze({changesSave, enter, finished, leagueChanged, get tick() { return tick; }, trigger, lane, backgroundTurn, looking});
+  globalThis.Smooth = Object.freeze({changesSave, enter, finished, leagueChanged, get tick() { return tick; }, get changes() { return changes; }, trigger, lane, backgroundTurn, looking});
 })();

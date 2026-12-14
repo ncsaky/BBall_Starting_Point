@@ -1198,6 +1198,9 @@ async function dashboardPlayerCard(playerId, {initialPage = null} = {}) {
     if (shellId && stillWanted()) await openPlayerCardOnClipboard({key, title:`${player?.name || "Player"} · Player Card`, body:playerCardShellBody(player, true), context:tradeReturn ? {tradeReturn} : null, initialPage});
     else if (shellId) fillPlayerCardQuietly(shellId, {title:`${player?.name || "Player"} · Player Card`, body:playerCardShellBody(player, true), context:tradeReturn ? {tradeReturn} : null});
   };
+  // His closest players and his outlook are asked for with his card, as part of the press: asked once the card had
+  // arrived, they went in behind Home's own refreshes after a sim and came 4 s later (pass 2, 2026-12-13).
+  if (!state.playerCardDetails?.[playerId]) { globalThis.PlayerBanner?.prefetch?.(playerId); globalThis.PlayerCareer?.prefetch?.(playerId); }
   let detail;
   try {
     detail = await loadPlayerCardDetail(playerId);

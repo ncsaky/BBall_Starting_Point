@@ -135,8 +135,10 @@ test('multi-pick draft playback waits for each trade alert before revealing the 
     },
     window: {AssistantGMPhone:{presentDraftTrades:async trades=>{order.push(`trade-batch:${trades.length}`);}}},
     setBusy: value => order.push(`busy:${value}`),
-    refreshDashboardAfterPhaseMutation: async (_phase, room) => { scope.state.data.draft=room; order.push('refresh'); },
-    updateDraftPlaybackCard: () => order.push(scope.state.draftPlaybackReveal ? `pick:${scope.state.data.draft.state.current_index}` : 'final'),
+    performance: {now: () => Date.now()},
+    // The first frame (before any pick) and each pick are drawn in place; the last room goes through showDraftRoom.
+    updateDraftPlaybackCard: () => order.push(scope.state.draftPlaybackReveal ? `pick:${scope.state.data.draft.state.current_index}` : 'first'),
+    showDraftRoom: async (room, options) => { scope.state.data.draft=room; order.push('final'); order.push(`trades:${Boolean(options.trades)}`); },
     showToast: () => order.push('complete'),
     renderDashboard: () => order.push('redraw'),
     Math,
@@ -154,8 +156,12 @@ test('multi-pick draft playback waits for each trade alert before revealing the 
     'trade-batch:2','pick:1','pick:2',
   ]);
   assert.ok(order.indexOf('final') > order.indexOf('pick:2'));
-  // The footer and sidebar are redrawn for the pick the draft stopped on.
-  assert.ok(order.indexOf('redraw') > order.indexOf('final'));
+  // The first frame is on screen before anything is fetched, and the footer and sidebar are redrawn (showDraftRoom) for the
+  // pick the draft stopped on, after the playback is switched off.
+  assert.ok(order.indexOf('first') < order.indexOf('trade-batch:2'));
+  assert.ok(!order.includes('refresh'), 'nothing is fetched before the first reveal');
+  assert.ok(order.indexOf('busy:false') >= 0 && order.indexOf('busy:false') < order.indexOf('final'));
+  assert.ok(order.includes('trades:true'));
   assert.equal(scope.state.draftPlaybackRunning,false);
   assert.equal(scope.state.busyDepth,0);
 });

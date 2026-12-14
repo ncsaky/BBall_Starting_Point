@@ -147,17 +147,29 @@ async function loadDashboardCalendar(team) {
   state.data.dashboardCalendar = await action("calendar", { ...savePayload(), from_date: from, through_date: through });
 }
 
-async function loadSimulationPlayerRatings() {
-  const currentDate = String(state.home?.save?.current_date || "").slice(0, 10);
-  const cached = state.playerFinder?.saveId === state.currentSave
-    && state.playerFinder.payload?.as_of_date === currentDate
-    ? state.playerFinder.payload
-    : null;
-  const payload = cached || await action("player_finder", savePayload());
-  return new Map((payload.rows || []).map((row) => [
+// The overall ratings the sim's live box scores and opponent panel show. Any list already loaded for this save will do:
+// a rating moves little in a few days, and the page after the sim shows today's. The sim no longer waits for a fresh
+// league-wide list before its first day (pass 2, 2026-12-13: 1.2 to 4.5 s between the click and the first day, every
+// sim, because the list is dated and the date had always moved since the last one).
+function simulationRatingsFrom(payload) {
+  return new Map((payload?.rows || []).map((row) => [
     String(row.id || row.player_id || ""),
     row.display_ratings || row.ratings || {},
   ]).filter(([id, ratings]) => id && Object.keys(ratings).length));
+}
+// The league list last loaded for this save: Today's box score asks for it once a game day (home-front.js), the
+// Player Finder when it opens.
+const loadedPlayerList = () => [state.latestPlayerFinder, state.playerFinder].find((entry) => entry?.saveId === state.currentSave && entry.payload?.rows)?.payload || null;
+async function loadSimulationPlayerRatings() {
+  return simulationRatingsFrom(loadedPlayerList() || await action("player_finder", savePayload()));
+}
+function startSimulationPlayerRatings() {
+  const cached = loadedPlayerList();
+  if (cached) return simulationRatingsFrom(cached);
+  // None loaded yet: the sim starts anyway and the list fills in when it arrives (rows show the sim's own ratings).
+  const simulationId = state.simulationId;
+  loadSimulationPlayerRatings().then((ratings) => { if (state.simulationRunning && state.simulationId === simulationId) state.simulationPlayerRatingsById = ratings; }).catch(() => {});
+  return new Map();
 }
 
 function mergeSimulationCalendar(current, incoming) {
@@ -189,11 +201,6 @@ function dashboardWeekRange(dateText) {
     from_date:monday.toISOString().slice(0, 10),
     through_date:sunday.toISOString().slice(0, 10),
   };
-}
-
-async function loadSimulationWeekCalendar(dateText) {
-  const calendar = await action("calendar", { ...savePayload(), ...dashboardWeekRange(dateText) });
-  state.data.dashboardCalendar = mergeSimulationCalendar(state.data.dashboardCalendar, calendar);
 }
 
 async function loadTradeAssets() {
@@ -312,7 +319,7 @@ async function advanceSave(payload, simulationId, opts = {}) {
       return;
     }
   }
-  if (!quiet) state.simulationPlayerRatingsById = await loadSimulationPlayerRatings().catch(() => new Map());
+  if (!quiet) state.simulationPlayerRatingsById = startSimulationPlayerRatings();
   const previousDevelopmentSignature = developmentTrendSignature();
   const originalHome = structuredClone(state.home);
   state.simulationGameCache = new Map();
@@ -365,7 +372,8 @@ async function advanceSave(payload, simulationId, opts = {}) {
       await ensureViewData(true);
     }
     syncDevelopmentAdvanceState(previousDevelopmentSignature);
-    render();
+    // Drawn in place: lists keep their scroll and the page does not fade in again (pass 2, 2026-12-13).
+    renderKeepingPlace();
     window.SimRecap?.afterStep(result, payload);
   }
   const hurt = result.injury_stops || [];
@@ -611,6 +619,21 @@ async function reportSimulationDayShown(date) {
   } catch { /* the server carries on by itself after a few seconds */ }
 }
 
+// One redraw of Today a frame at most, and only while Today is on screen (Roster, a player's page or a hidden card
+// skip it: the end of the sim draws everything).
+let todayRepaintFrame = 0;
+function scheduleTodayRepaint() {
+  if (todayRepaintFrame || typeof requestAnimationFrame !== "function") return;
+  todayRepaintFrame = requestAnimationFrame(() => {
+    todayRepaintFrame = 0;
+    const front = document.querySelector(".season-front-panel");
+    if (!front || front.closest("[hidden]")) return;
+    const box = front.getBoundingClientRect();
+    if (box.width < 1 || box.right <= 0 || box.left >= innerWidth) return;
+    globalThis.HomeFront?.repaint?.();
+  });
+}
+
 async function displaySimulationProgress(event) {
   let status = document.querySelector('[data-simulation-status]');
   if (!status) {
@@ -644,13 +667,20 @@ async function displaySimulationProgress(event) {
   globalThis.DayClock?.simDay(event);
   if (dateChanged) globalThis.GameProgress?.moveYear?.(event.date);
   if (event.calendar) state.data.dashboardCalendar = mergeSimulationCalendar(state.data.dashboardCalendar, event.calendar);
+  // The new week's games are asked for, not waited on: the server holds a page's look-up while it sims (up to 20 s,
+  // request_lanes.py), and waiting froze the whole sim display at each new week (19.6 s on Feb 9; pass 2, 2026-12-13).
+  // An answer that lands after this sim has ended is dropped: the page has reloaded the calendar by then.
   if (dateChanged && previousDate && dashboardWeekRange(previousDate).from_date !== dashboardWeekRange(event.date).from_date) {
-    await loadSimulationWeekCalendar(event.date).catch(() => {});
+    const simulationId = state.simulationId;
+    action("calendar", {...savePayload(), ...dashboardWeekRange(event.date)}).then((calendar) => {
+      if (state.simulationRunning && state.simulationId === simulationId) state.data.dashboardCalendar = mergeSimulationCalendar(state.data.dashboardCalendar, calendar);
+    }).catch(() => {});
   }
   const time = document.querySelector('.season-command-date time');
   if (time) { time.dateTime = event.date; time.textContent = `${formatDashboardShortDate(event.date)}, ${event.date.slice(0,4)}`; }
   const teamRef = id => state.teams.find(team=>team.id===id) || {id,abbrev:String(id || '').replace('team_','').toUpperCase()};
   let standingsMoved = false;
+  globalThis.HomeDepth?.live?.(event);   // PASS2-1213 R: the next game's minutes on the days they change (before the redraw below)
   if (event.rotation) updateRotationDuringSimulation(event.rotation);
   if (event.team_signals) updateTeamSignalsDuringSimulation(event.team_signals);
   if (event.opponent) updateOpponentDuringSimulation(event.opponent);
@@ -664,8 +694,16 @@ async function displaySimulationProgress(event) {
     showSimulationOpponentResult(event);
     boxShown = Boolean(globalThis.HomeFront?.liveGame?.(event));
   }
+  // Today moves with the sim, day by day: the calendar's ring steps to the new day, results come in, the table
+  // reorders (home-front.js animates each change). It used to wait for the storylines' next answer, 10 to 20 s apart,
+  // so the box score showed a result the calendar and the table had not caught up with (pass 2, 2026-12-13).
+  // Your own game too, so its result reaches the calendar and the table with its box score, not a day later (its slide
+  // carries on over the redraw: home-motion.js puts running effects back on the new elements).
+  if (dateChanged || boxShown) scheduleTodayRepaint();
+  // The week card is on no page now (the month on Today took its place): held out of sight, it is not redrawn for each
+  // game (pass 2, 2026-12-13). The end of the sim draws it again.
   const week = document.querySelector('[data-board-window="week"] .season-week-panel');
-  if (week) {
+  if (week && !week.closest('[hidden]')) {
     const oldBubble = week.closest('[hidden]') ? null : week.querySelector('.season-week-day.today .season-week-node')?.getBoundingClientRect();
     if (week.classList.contains('is-expanded')) renderCalendar(week, {team:userTeam(),dataKey:'dashboardCalendar'});
     else {
@@ -781,13 +819,10 @@ function applyStandingsGameProgress(event) {
   const rankChanged = displayedIds.some((id) => update.previousRanks.get(id) !== update.nextRanks.get(id));
   const expanded = panel?.classList.contains("is-expanded") || false;
   state.data.dashboardStandings = update.snapshot;
-  if (!panel) return false;
-  // Held off the page (the pages layout keeps unplaced cards in a hidden holder): redraw it, but measure and slide
-  // nothing. Each measurement made the page lay itself out again, once a row, for every game of every day simmed.
-  if (rankChanged && panel.closest("[hidden]")) {
-    setStandingsCardExpanded(expanded, panel);
-    return true;
-  }
+  // Held off the page (the pages layout keeps cards no page shows in a hidden holder; the standings are on Today now,
+  // home-front.js): nothing to draw, and no pause for a slide nobody sees. The end of the sim draws every card again.
+  // (It used to be redrawn on every rank change of every game simmed; pass 2, 2026-12-13.)
+  if (!panel || panel.closest("[hidden]")) return false;
   if (rankChanged) {
     const oldPositions = new Map(displayedRows.map((row) => [
       row.querySelector("[data-standing-team-id]")?.dataset.standingTeamId,
@@ -937,7 +972,7 @@ function updateOpponentDuringSimulation(opponent) {
 
 function renderSimulationOpponentPanel() {
   const panel = document.querySelector('[data-board-window="opponent"] .season-opponent-panel');
-  if (!panel) return;
+  if (!panel || panel.closest?.("[hidden]")) return;   // on no page now: held out of sight, drawn again at the sim's end
   panel.innerHTML = seasonOpponentCard(state.data.dashboard, userTeam());
   wireDashboardPlayerCards(panel);
   wireSeasonOpponentSorting(panel);

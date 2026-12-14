@@ -17,6 +17,7 @@ import pickle
 import random
 import re
 import tempfile
+from time import perf_counter as _perf_counter
 import threading
 import uuid
 from bisect import bisect_left
@@ -2581,6 +2582,7 @@ def advance_lifecycle_to(
         clock["through_date"] = day
         clock["health_game_ids"] = sorted(processed)
         rotation_progress = simulation_rotation_progress(active, save, root=root) if progress_listener_active() else None
+        next_progress = simulation_next_game_progress(root, active, save, rotation_progress) if rotation_progress else {}
         live_cards = {}
         if progress_listener_active() and save.get("state", {}).get("phase") == "regular_season":
             try:
@@ -2592,7 +2594,7 @@ def advance_lifecycle_to(
                     live_cards["calendar"] = simulation_month_calendar_progress(root, active, save, day)
                 except Exception:
                     pass
-        emit_progress(save, "date", rotation=rotation_progress, **live_cards)
+        emit_progress(save, "date", rotation=rotation_progress, **next_progress, **live_cards)
         if simulation_stop_requested() and cursor < target:
             break
         if cursor == target:
@@ -2617,13 +2619,15 @@ def simulation_rotation_progress(active: dict[str, Any], save: dict[str, Any], *
     roster = [player for player in active.get("players", []) if player.get("team_id") == team_id]
     if not roster:
         return []
-    projection = team_rotation_projection(active, save, team_id, integer=True)
-    _, plan = rotation_plans(active, save, team_id)
+    chart = chart_health_view(save, team_id, active)   # display only: a rest whose game is played is over
+    projection = team_rotation_projection(active, chart, team_id, integer=True)
+    _, plan = rotation_plans(active, chart, team_id)
+    chart_health = {state.get("player_id"): state for state in chart.get("health_states", [])}
     health_by_player = {state.get("player_id"): state for state in save.get("health_states", [])}
     rotation_override = (save.get("rotation_overrides") or {}).get(team_id, {})
     locked_ids = set((save.get("rotation_locked_player_ids") or {}).get(team_id, list(rotation_override)))
     if rule_for(save, team_id):
-        locked_ids = set()
+        locked_ids = set((rule_for(save, team_id) or {}).get("pins") or {})   # Auto minutes: the players the GM pinned
     current_date = save.get("state", {}).get("current_date")
     team_days = remaining_injury_schedule(root, active, save, team_id) if root is not None else None
     # The season line each player shows on Home, kept moving as the days go by (user, 2026-12-09).
@@ -2638,7 +2642,7 @@ def simulation_rotation_progress(active: dict[str, Any], save: dict[str, Any], *
             "assists_per_game": per_game_stat(season_stats.get(player["id"], {}), "assists"),
             "minutes_projection": float(projection.get(player["id"], display_minutes_projection(player))),
             "rotation_target_minutes": (
-                0.0 if player_unavailable_for_rotation(health_by_player.get(player["id"]))
+                0.0 if player_unavailable_for_rotation(chart_health.get(player["id"]))
                 else float(projection.get(player["id"], display_minutes_projection(player)))
             ),
             "rotation_user_set": player["id"] in locked_ids,
@@ -2648,6 +2652,60 @@ def simulation_rotation_progress(active: dict[str, Any], save: dict[str, Any], *
         }
         for player in roster
     ]
+
+
+_LIVE_NEXT: dict[str, Any] = {"key": None, "seconds": 0.0, "runs": 0}
+
+
+def _live_next_key(save: dict[str, Any], team_id: str, rows: list[dict[str, Any]],
+                   game: dict[str, Any] | None = None, opponent_ids: set[str] | None = None) -> tuple:
+    """What the Next game and plan tabs show can only change when the team plays (its players' games go up), when a
+    player's availability changes (an injury, a rest, a return) on his team or on the next opponent's (the fill-ins
+    and the matchup nudges read the other side), when the roster changes, or when the next game's day comes."""
+    ids = {row["id"] for row in rows}
+    watched = ids | (opponent_ids or set())
+    health = tuple(sorted((str(state.get("player_id")), str(state.get("availability_status") or ""),
+                           str(state.get("current_injury_id") or ""), str(state.get("rest_game_id") or ""),
+                           bool(state.get("user_rest")), bool(state.get("shutdown")))
+                          for state in save.get("health_states", []) if state.get("player_id") in watched))
+    today = str((save.get("state") or {}).get("current_date") or "")[:10]
+    upcoming = ((game or {}).get("game_id"), str((game or {}).get("date") or "")[:10], (game or {}).get("opponent_team_id"),
+                bool(game) and str(game.get("date") or "")[:10] == today)
+    return ((save.get("meta") or {}).get("id"), team_id, (save.get("state") or {}).get("phase"),
+            tuple(sorted(ids)), sum(int(row.get("games") or 0) for row in rows), upcoming, health)
+
+
+def simulation_next_game_progress(root: str | Path, active: dict[str, Any], save: dict[str, Any],
+                                  rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """PASS2-1213: the Minutes chart's Next game and plan tabs during a sim. Only on a day when something they show can
+    have changed (_live_next_key); then each live row gets its next-game fields and the event carries the next game
+    summary and the plans. Other days: nothing (the page keeps what it has). Never saved."""
+    team_id = (save.get("meta") or {}).get("user_team_id")
+    if not team_id or not rows:
+        return {}
+    started = _perf_counter()
+    from .rotation_plans import pregame, team_next_game
+    try:
+        game = team_next_game(root, active, save, team_id)
+    except Exception:
+        game = None
+    opponent = (game or {}).get("opponent_team_id")
+    opponent_ids = {player["id"] for player in active.get("players", []) if opponent and player.get("team_id") == opponent}
+    key = _live_next_key(save, team_id, rows, game, opponent_ids)
+    if _LIVE_NEXT["key"] == key:
+        _LIVE_NEXT["seconds"] += _perf_counter() - started
+        return {}
+    try:
+        next_plan = pregame(root, active, save, team_id, game) if game else None
+        plans = plan_list(active, save, team_id)
+    except Exception:
+        return {}
+    _LIVE_NEXT["key"] = key
+    for row in rows:
+        row.update(next_fields(next_plan, row["id"]))
+    _LIVE_NEXT["seconds"] += _perf_counter() - started
+    _LIVE_NEXT["runs"] += 1
+    return {"next_game_plan": next_game_summary(next_plan), "rotation_plan_list": plans}
 
 
 _LIVE_IDENTITY: dict[str, Any] = {"key": None, "report": None}
@@ -4233,7 +4291,7 @@ def starting_lineup_slots(canonical: dict[str, Any], save: dict[str, Any], team_
 
 def starting_five_after_minutes(
     canonical: dict[str, Any], slots: dict[str, str], before: dict[str, float], after: dict[str, float],
-    unavailable_ids: set[str],
+    unavailable_ids: set[str], moved: set[str] | None = None,
 ) -> dict[str, str]:
     """The five after the GM sets new minutes: a starter gives up his spot to a bench player at his position who now
     has more minutes, if this change is what put him behind (his minutes went down or the other's went up). A five
@@ -4249,6 +4307,13 @@ def starting_five_after_minutes(
             if not player or player_id in unavailable_ids or player_id in five.values() or minutes <= own:
                 continue
             if own >= before.get(starter, 0) and minutes <= before.get(player_id, 0):
+                continue
+            # PASS2-1213: a starter already behind him before this change keeps his place (a +2 then -2 on someone
+            # else used to swap two starters for good), and so does one whose new number the GM did not set himself
+            # (the coach's rebalancing of the others never changes the five).
+            if before.get(starter, 0) < before.get(player_id, 0):
+                continue
+            if moved is not None and starter not in moved and player_id not in moved:
                 continue
             tokens = player_position_tokens(player)
             fit = max(STARTING_FIVE_SLOT_FITS.get(slot, {}).get(token, 0.0) for token in tokens)
@@ -5979,6 +6044,80 @@ def decline_watch_value(active: dict[str, Any], player: dict[str, Any], developm
     return summary if summary and summary["per_year"] <= -0.1 else None
 
 
+def rotation_slice(root: str | Path, active: dict[str, Any], save: dict[str, Any], team_id: str) -> dict[str, Any]:
+    """PASS2-1213: what the Minutes chart needs after a minutes change, without the whole team page (team_dashboard
+    took about 3.2 s of a 4.7 s Set minutes, most of it loading the save and building the league again). The same
+    fields and the same functions as team_dashboard's roster rows; the page merges them into its rows by id."""
+    from .rotation_plans import applicable_plans, plans_of, pregame
+    chart = chart_health_view(save, team_id, active)   # display only: a rest whose game is played is over
+    chart_health = {state.get("player_id"): state for state in chart.get("health_states", [])}
+    health_by_player = {state.get("player_id"): state for state in save.get("health_states", [])}
+    current_date = (save.get("state") or {}).get("current_date")
+    rotation_projection = team_rotation_projection(active, chart, team_id, integer=True)
+    coach_plan, plan = rotation_plans(active, chart, team_id)
+    starting_slots = starting_lineup_slots(active, save, team_id, persist=True)
+    slot_by_player = {player_id: int(slot) for slot, player_id in starting_slots.items()}
+    minutes_rule = rule_for(save, team_id)
+    rotation_override = (save.get("rotation_overrides") or {}).get(team_id, {})
+    locked = set((save.get("rotation_locked_player_ids") or {}).get(team_id, list(rotation_override)))
+    next_plan = pregame(root, active, save, team_id) if team_id == (save.get("meta") or {}).get("user_team_id") else None
+    rows = {}
+    for player in active.get("players", []):
+        if player.get("team_id") != team_id:
+            continue
+        pid = player["id"]
+        state = health_by_player.get(pid)
+        rows[pid] = {
+            "minutes_projection": float(rotation_projection.get(pid, display_minutes_projection(player))),
+            "coach_minutes_projection": float(rotation_projection.get(pid, display_minutes_projection(player))),
+            "rotation_target_minutes": 0.0 if player_unavailable_for_rotation(chart_health.get(pid))
+            else float(rotation_projection.get(pid, display_minutes_projection(player))),
+            "rotation_user_set": pid in (minutes_rule.get("pins") or {}) if minutes_rule else pid in locked,
+            "plan_minutes": float(plan.get(pid, 0.0)),
+            "coach_plan_minutes": float(coach_plan.get(pid, 0.0)),
+            **next_fields(next_plan, pid),
+            "out_reason": rotation_out_reason(state, current_date),
+            "is_starting_five": pid in slot_by_player,
+            "starting_slot": slot_by_player.get(pid),
+        }
+    return {
+        "team_id": team_id,
+        "rows": rows,
+        "starting_five": starting_five_rows(active, save, team_id, persist=True),
+        "minutes_rule": {"youth": minutes_rule["youth"]} if minutes_rule else None,
+        "minutes_set_by_you": bool((save.get("rotation_locked_player_ids") or {}).get(team_id)),
+        "next_game_plan": next_game_summary(next_plan),
+        "rotation_plan_list": plan_list(active, save, team_id),
+    }
+
+
+def next_fields(next_plan: dict[str, Any] | None, pid: str) -> dict[str, Any]:
+    """A roster row's Next game fields (rotation_plans.pregame): his whole minutes (None: he misses it), what they are
+    made of, why he misses it, and the coach's number before the GM's own (base) with his cap when eased back."""
+    if not next_plan:
+        return {"next_minutes": None, "next_parts": None, "next_out": None, "next_base": None, "next_cap": None}
+    return {"next_minutes": next_plan["minutes"].get(pid), "next_parts": next_plan["parts"].get(pid),
+            "next_out": next_plan["out"].get(pid), "next_base": next_plan["base"].get(pid),
+            "next_cap": next_plan["caps"].get(pid)}
+
+
+def next_game_summary(next_plan: dict[str, Any] | None) -> dict[str, Any] | None:
+    keys = ("game", "five", "limited", "rust", "pins", "plan", "choices", "picked")
+    return {key: next_plan.get(key) for key in keys} if next_plan else None
+
+
+def plan_list(active: dict[str, Any], save: dict[str, Any], team_id: str) -> list[dict[str, Any]]:
+    """The team's named plans for the chart: name, who they are for, their minutes and their five."""
+    from .rotation_plans import plan_five, plans_of
+    names = {player["id"]: player.get("name") for player in active.get("players", [])}
+    roster = {player["id"] for player in active.get("players", []) if player.get("team_id") == team_id}
+    return [{"id": plan["id"], "name": plan["name"], "minutes": plan["minutes"],
+             "without": [{"id": pid, "name": names.get(pid) or pid, "here": pid in roster} for pid in plan["without"]],
+             # The five the game would start with this plan's players out (the same choice as Next game).
+             "five": plan_five(active, save, team_id, plan)}
+            for plan in plans_of(save, team_id)]
+
+
 def team_dashboard(
     root: str | Path,
     canonical: dict[str, Any] | Any,
@@ -6011,8 +6150,11 @@ def team_dashboard(
     from .transactions import with_transaction_context
 
     active = with_transaction_context(active)
-    rotation_projection = team_rotation_projection(active, save, team["id"], integer=True)
-    automatic_save = dict(save)
+    # The chart's numbers: a coach's rest whose game is played is over (display only; the engine reads the save).
+    chart = chart_health_view(save, team["id"], active)
+    chart_health = {state.get("player_id"): state for state in chart.get("health_states", [])}
+    rotation_projection = team_rotation_projection(active, chart, team["id"], integer=True)
+    automatic_save = dict(chart)
     automatic_overrides = dict(save.get("rotation_overrides") or {})
     automatic_overrides.pop(team["id"], None)
     automatic_save["rotation_overrides"] = automatic_overrides
@@ -6023,11 +6165,17 @@ def team_dashboard(
     automatic_rotation_projection = team_rotation_projection(active, automatic_save, team["id"], integer=True)
     # The sliders show the plan (each player's minutes with everyone available); tonight's minutes add the coach's
     # fill-ins for players who are out (UI notes Dec 11: injuries rewrote the minutes the GM had set).
-    coach_rotation_plan, rotation_plan = rotation_plans(active, save, team["id"])
+    coach_rotation_plan, rotation_plan = rotation_plans(active, chart, team["id"])
     lineup_before = json.dumps(save.setdefault("starting_lineups", {}).get(team["id"], {}), sort_keys=True)
     starting_slots = starting_lineup_slots(active, save, team["id"], persist=persist_repairs)
     lineup_after = json.dumps(save.setdefault("starting_lineups", {}).get(team["id"], {}), sort_keys=True)
     should_write = should_write or lineup_before != lineup_after
+    # PASS2-1213 (worker R): the user's next game as the game will plan it before tip-off (rotation_plans.pregame), for
+    # the Minutes chart's Next game tab. Other teams' pages do not show it.
+    next_plan = None
+    if team["id"] == (save.get("meta") or {}).get("user_team_id"):
+        from .rotation_plans import pregame
+        next_plan = pregame(root, active, save, team["id"])
     slot_by_player = {player_id: int(slot) for slot, player_id in starting_slots.items()}
     roster = sorted(
         [player for player in active.get("players", []) if player["team_id"] == team["id"]],
@@ -6141,16 +6289,19 @@ def team_dashboard(
                 "automatic_minutes_projection": float(automatic_rotation_projection.get(player["id"], 0.0)),
                 "rotation_target_minutes": (
                     0.0
-                    if player_unavailable_for_rotation(health_by_player.get(player["id"]))
+                    if player_unavailable_for_rotation(chart_health.get(player["id"]))
                     else float(rotation_projection.get(player["id"], display_minutes_projection(player)))
                 ),
                 # A player who is out keeps the minutes the GM set for him (they are his when he is back).
                 "rotation_user_set": (
-                    not minutes_rule
-                    and player["id"] in save.get("rotation_locked_player_ids", {}).get(team["id"], list(rotation_override))
+                    player["id"] in (minutes_rule.get("pins") or {}) if minutes_rule
+                    else player["id"] in save.get("rotation_locked_player_ids", {}).get(team["id"], list(rotation_override))
                 ),
                 "plan_minutes": float(rotation_plan.get(player["id"], 0.0)),
                 "coach_plan_minutes": float(coach_rotation_plan.get(player["id"], 0.0)),
+                # Next game (PASS2-1213): his planned minutes before tip-off (None: he misses it, next_out says why) and
+                # what they are made of (usual, covering, matchup, returning; whole minutes adding up to the number).
+                **next_fields(next_plan, player["id"]),
                 "out_reason": rotation_out_reason(health_by_player.get(player["id"]), save.get("state", {}).get("current_date")),
                 # The minutes target a player the GM is resting returns to (None: the coach's automatic minutes).
                 "resting_minutes_target": (
@@ -6212,6 +6363,8 @@ def team_dashboard(
         # The win-now / youth rule, and whether the GM has minutes of their own to reset (Home's depth chart).
         "minutes_rule": {"youth": minutes_rule["youth"]} if minutes_rule else None,
         "minutes_set_by_you": bool((save.get("rotation_locked_player_ids") or {}).get(team["id"])),
+        "next_game_plan": next_game_summary(next_plan),
+        "rotation_plan_list": plan_list(active, save, team["id"]) if team["id"] == (save.get("meta") or {}).get("user_team_id") else [],
         "staff_slots": team_staff_slots,
         # Where each job's grade sits among the league's staff (lowest, quarter, middle, three-quarter, highest): Home's staff cells.
         "staff_grade_spreads": league_grade_spreads(save.get("staff_slots", [])),
@@ -9484,6 +9637,18 @@ def apply_save_rotation_projection(canonical: dict[str, Any], save: dict[str, An
     health_by_player = {state.get("player_id"): state for state in save.get("health_states", [])}
     baselines = save.setdefault("rotation_baselines", {})
     human_teams = set(human_controlled_team_ids(save))
+    # PASS2-1213: the GM's own numbers for his next game (Home's Next game tab); the game applies them before tip-off
+    # (sim.pinned_game_pool). Gone once that game is played.
+    from .rotation_plans import next_game_entry
+    pinned = {}
+    for team_id in sorted(human_teams):
+        entry = next_game_entry(save, team_id)
+        if entry and entry.get("pins"):
+            pinned[team_id] = {"game_id": str(entry["game_id"]), "pins": dict(entry["pins"])}
+    if pinned:
+        canonical["_next_game_pins"] = pinned
+    else:
+        canonical.pop("_next_game_pins", None)
     # OVR includes a workload bonus. Feeding the last projection back into
     # that bonus makes repeated refreshes drift even without a simulated day.
     for player in canonical.get("players", []):
@@ -9551,6 +9716,15 @@ def team_rotation_projection(canonical: dict[str, Any], save: dict[str, Any], te
         return {}
     health_by_player = (_health_by_player if _health_by_player is not None
                         else {state.get("player_id"): state for state in save.get("health_states", [])})
+    # PASS2-1213: a named plan replaces the GM's minutes when its absences are all real (rotation_plans.choose_plan).
+    # Human-run teams only (a team the GM left keeps no plans: job_market.clear_human_settings).
+    if (save.get("rotation_plans") or {}).get(team_id) and team_id in human_controlled_team_ids(save):
+        from .rotation_plans import plan_for_projection, with_plan
+        out_ids = {player["id"] for player in roster if player_unavailable_for_rotation(health_by_player.get(player["id"]))}
+        chosen = plan_for_projection(canonical, save, team_id, roster, out_ids)
+        if chosen:
+            return team_rotation_projection(canonical, with_plan(save, team_id, chosen), team_id, integer, fill_out,
+                                            _roster=roster, _health_by_player=health_by_player)
     if rule_for(save, team_id):   # the GM's win-now / youth rule replaces the minutes while it is on
         ruled = rule_minutes(canonical, save, team_id, roster, health_by_player)
         return ruled if integer else {player_id: float(value) for player_id, value in ruled.items()}
@@ -9958,6 +10132,40 @@ def user_override_coach_fill(
             whole[pid] += 1
             short -= 1
     return {pid: float(value) for pid, value in whole.items()}
+
+
+def chart_health_view(save: dict[str, Any], team_id: str, active: dict[str, Any]) -> dict[str, Any]:
+    """The save as the Minutes chart reads it: a coach's rest whose game is played is over (without_stale_rests), so
+    between games the chart shows what tonight's game will do once the day's health pass decides rests again. Display
+    only: the engine reads the save as it is (moving the drop into the engine changes results; deferred, it needs both
+    scorecards). The same save object when nothing changes."""
+    roster = [player for player in active.get("players", []) if player.get("team_id") == team_id]
+    index = {state.get("player_id"): state for state in save.get("health_states", [])}
+    clean = without_stale_rests(save, roster, index)
+    if clean is index:
+        return save
+    return {**save, "health_states": [clean.get(state.get("player_id"), state) for state in save.get("health_states", [])]}
+
+
+def without_stale_rests(save: dict[str, Any], roster: list[dict[str, Any]], health_by_player: dict[Any, Any]) -> dict[Any, Any]:
+    """The health index with each coach's rest that is over taken out: its game is played, or its date has passed
+    (PASS2-1213: between games a rested player counted as out of the rotation until his next game day's health pass;
+    unavailable_player_ids_for_starting_five already read it this way). A rest for a game still to come stays."""
+    stale = [player["id"] for player in roster
+             if (health_by_player.get(player["id"]) or {}).get("rest_game_id")
+             and not (health_by_player.get(player["id"]) or {}).get("rest_shutdown")
+             and not (health_by_player.get(player["id"]) or {}).get("user_rest")]
+    if not stale:
+        return health_by_player
+    today = str((save.get("state") or {}).get("current_date") or "")[:10]
+    played = {str(game_id) for game_id in (save.get("schedule_state") or {}).get("simulated_game_ids") or []}
+    changed = None
+    for player_id in stale:
+        state = health_by_player[player_id]
+        if str(state.get("rest_game_id")) in played or (today and str(state.get("rest_date") or "")[:10] < today):
+            changed = changed if changed is not None else dict(health_by_player)
+            changed[player_id] = {key: value for key, value in state.items() if key not in ("rest_game_id", "rest_date", "rest_reason")}
+    return changed if changed is not None else health_by_player
 
 
 def player_unavailable_for_rotation(state: dict[str, Any] | None) -> bool:

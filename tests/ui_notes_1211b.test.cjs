@@ -48,7 +48,8 @@ test('the depth chart has an Injury risk box: games lost, against a typical play
   assert.equal(ctx.injuryRiskLine({id: 'e'}), '<small>…</small>', 'still loading');
   const css = read('home-depth.css');
   assert.match(css, /\.depth\[data-depth-views~="injury"\] \.depth-line\[data-depth-show="injury"\],/);
-  assert.match(read('index.html'), /home-depth\.js\?v=injury1211/);
+  // Shipped with its own cache tag (moved on since: pass 2's rotation plans).
+  assert.match(read('index.html'), /home-depth\.js\?v=(?!notes)[\w-]+/);
 });
 
 function loadTalks() {

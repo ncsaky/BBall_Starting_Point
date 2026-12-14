@@ -179,7 +179,8 @@ test('rows hold still while a minutes slider is dragged and re-sort on release',
   delete table.dataset.houseDragging;
   scope.reorderMinutesTable(table);
   assert.deepEqual(table.rows.map((row) => row.style.gridRow), ['2', '3'], 'after release the 30-minute player is first');
-  assert.match(app, /addEventListener\("pointerdown", \(\) => \{\s*input\._minuteStart = null;\s*if \(table && !input\.disabled\) table\.dataset\.houseDragging = "true";\s*\}\)/);
+  // (PASS2-1213: the handler first checks the slider is still a minutes slider; the chart is changed in place.)
+  assert.match(app, /addEventListener\("pointerdown", \(\) => \{\s*(?:if \(!live\(\)\) return;\s*)?input\._minuteStart = null;\s*if \(table && !input\.disabled\) table\.dataset\.houseDragging = "true";\s*\}\)/);
 });
 
 test('standings sort by any column but # always shows the real seed and the lines show only in seed order', () => {

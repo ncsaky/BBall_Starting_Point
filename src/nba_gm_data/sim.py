@@ -879,6 +879,8 @@ def sim_game_with_context(context: dict[str, Any], game_id: str, mode: str = "re
     if mode == "sandbox-sim":
         home_players = return_ramped_player_pool(home_players, coach_by_team.get(home_team["id"]))
         away_players = return_ramped_player_pool(away_players, coach_by_team.get(away_team["id"]))
+        home_players = pinned_game_pool(canonical, home_players, home_team["id"], game_id)
+        away_players = pinned_game_pool(canonical, away_players, away_team["id"], game_id)
     lineups = context.get("starting_lineups") or {}
     sixth_men = context.get("sixth_men") or frozenset()
     starter_ids = (game_starters(home_players, lineups.get(home_team["id"]), mode, sixth_men)
@@ -1135,6 +1137,18 @@ def return_ramped_player_pool(pool: list[dict[str, Any]], coach: CoachRating | N
             item = {**item, "minutes": round(float(item.get("minutes") or 0.0) * factor, 3), "return_minutes_factor": factor}
         adjusted.append(item)
     return normalize_minutes(adjusted, exact=True)
+
+
+def pinned_game_pool(canonical: dict[str, Any], pool: list[dict[str, Any]], team_id: Any, game_id: Any) -> list[dict[str, Any]]:
+    """The GM's own numbers for this one game (Home's Next game tab; save.apply_save_rotation_projection puts them on
+    the league as "_next_game_pins"): his players keep them and the others share the rest (rotation_plans.pinned_pool).
+    Both engines call it right after the return ramp. Without numbers for this game the pool is returned untouched (no
+    random draws either way)."""
+    entry = (canonical.get("_next_game_pins") or {}).get(team_id)
+    if not entry or str(entry.get("game_id")) != str(game_id) or not entry.get("pins"):
+        return pool
+    from .rotation_plans import pinned_pool
+    return pinned_pool(pool, entry["pins"])
 
 
 def game_starters(pool: list[dict[str, Any]], lineup: list[str] | None, mode: str,

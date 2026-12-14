@@ -78,10 +78,12 @@ test('the same look-up asked twice while the first is on its way is sent once; e
   assert.equal(calls, 2);
 });
 
-test('during a sim Home asks for the storylines and the market every few seconds, not every day, and once more at the end', () => {
+test('during a sim Home does not ask for the storylines and the market; it asks once at the end', () => {
+  // Pass 2 (2026-12-13): the answers asked during a sim came back after its date had moved on and were thrown away.
   const source = read('home-front.js');
-  assert.match(source, /if \(st\.simulationRunning && \(marketAsking \|\| Date\.now\(\) - marketAskedAt < SIM_ASK_GAP\)\) return;/);
-  assert.match(source, /const SIM_ASK_GAP = 8000;/);
+  const market = source.slice(source.indexOf('function refreshMarket('), source.indexOf('function refreshBox('));
+  assert.match(market, /if \(st\.simulationRunning\) return;/);
+  assert.doesNotMatch(source, /SIM_ASK_GAP/);
 });
 
 test('nothing measures the page over and over: hidden cards, the scores bar, the calendar, the old sort fill', () => {
@@ -97,7 +99,8 @@ test('nothing measures the page over and over: hidden cards, the scores bar, the
   assert.match(front, /if \(before && before\.list === list\) return;/);
   // Cards held off the page are not measured during a sim.
   const sim = read('app-sim.js');
-  assert.match(sim, /if \(rankChanged && panel\.closest\("\[hidden\]"\)\) \{/);
+  // Pass 2 (2026-12-13): a held standings card is not redrawn at all during a sim.
+  assert.match(sim, /if \(!panel \|\| panel\.closest\("\[hidden\]"\)\) return false;/);
   assert.match(sim, /const oldBubble = week\.closest\('\[hidden\]'\) \? null :/);
   // Home's motion knows what is in view from an IntersectionObserver, not a measurement each frame.
   const motion = read('home-motion.js');
@@ -105,5 +108,6 @@ test('nothing measures the page over and over: hidden cards, the scores bar, the
   assert.match(motion, /if \(!node \|\| !shown\(node, s\)\) continue;/);
   assert.match(motion, /if \(real\.some\(redraws\)\) check\(true\);/);
   // A full page is laid out at most once a second during a sim.
-  assert.match(read('card-pages.js'), /if \(appState\(\)\?\.simulationRunning\) \{\n\s+if \(!fullTimer\) fullTimer = setTimeout\(/);
+  // Draft-night playback waits the same way (pass 2, 2026-12-13).
+  assert.match(read('card-pages.js'), /if \(appState\(\)\?\.simulationRunning \|\| appState\(\)\?\.draftPlaybackRunning\) \{\n\s+if \(!fullTimer\) fullTimer = setTimeout\(/);
 });

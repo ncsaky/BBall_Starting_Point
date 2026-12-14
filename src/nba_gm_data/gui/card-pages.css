@@ -204,6 +204,7 @@ html[data-layout="pages"] .pages-popup-body > .pages-full-holder { position: rel
 html[data-layout="pages"] .pages-viewport:has(> .pages-page.is-scrolling:not([hidden])) { overflow: auto; }
 html[data-layout="pages"] .pages-page:not([hidden]) { animation: pages-in var(--gm-motion-move) var(--gm-ease) both; }
 @keyframes pages-in { from { opacity: 0; } to { opacity: 1; } }   /* pages cross-fade: no slide-up */
+html[data-layout="pages"] .pages-page.is-still:not([hidden]) { animation: none; }   /* the same page drawn again (card-pages.js) */
 @media (prefers-reduced-motion: reduce) { html[data-layout="pages"] .pages-page:not([hidden]) { animation: none; } }
 
 /* Rows and columns of cards at their own sizes; the stage scales as one piece. */

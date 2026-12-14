@@ -245,7 +245,8 @@ async function openClipboardWindow(view) {
 }
 
 function renderProspectBoard(target = els.content, options = {}) {
-  const draft = state.data.draft || {};
+  // A sort pressed while the last board stands in for today's sorts that board, not an empty one.
+  const draft = options.draft || state.data.draft || (state.lastProspectBoard?.save === state.currentSave ? state.lastProspectBoard.draft : null) || {};
   const rows = draftBoardRows(draft.draft_board);
   target.classList.toggle("season-prospects-expanded", Boolean(options.clipboard));
   const home = Boolean(options.clipboard && globalThis.CardPages?.enabled?.());
@@ -275,13 +276,34 @@ async function setProspectsCardExpanded(expanded, card) {
     return;
   }
   if (!state.data.draft) {
-    card.innerHTML = `<div class="season-prospects-expanded-loading">Loading prospect board...</div>`;
+    // The board last loaded for this save is shown while today's is on its way (the order moves little in a day), so
+    // the card scrolled into view after a sim shows a board at once instead of 3 s of "Loading" (pass 2, 2026-12-14).
+    const last = state.lastProspectBoard?.save === state.currentSave ? state.lastProspectBoard.draft : null;
+    if (last && !card.querySelector(".hpros-cell")) renderProspectBoard(card, {clipboard:true, draft:last});   // not over a board already drawn
+    else if (!last) card.innerHTML = `<div class="season-prospects-expanded-loading">Loading prospect board...</div>`;
     // While a save opens the team is not known yet and the loaded data is about to be cleared: Home is drawn again
     // once the save is open, and the board asks then. Asking now made the server build it twice (LOAD-SPEED).
     if (state.hydrating || !state.home) return;
+    // The board is asked for when the card comes into view: every sim emptied it, and the card on a Home screen
+    // scrolled out of sight (or a page not shown) rebuilt the whole draft board straight after, about 5 s of the game's
+    // time while the GM was opening whatever came next (pass 2, 2026-12-13).
+    if (typeof IntersectionObserver === "function" && !card.dataset.boardSeen) {
+      if (card.dataset.boardWaiting) return;
+      card.dataset.boardWaiting = "1";
+      const sight = new IntersectionObserver((entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        sight.disconnect();
+        delete card.dataset.boardWaiting;
+        card.dataset.boardSeen = "1";
+        if (card.isConnected && card.classList.contains("season-prospects-expanded")) setProspectsCardExpanded(true, card);
+      });
+      sight.observe(card);
+      return;
+    }
     try {
       const currentSave = state.currentSave;
       state.data.draft = await action("draft_room", {...savePayload(), team:userTeam(), seed:7});
+      if (state.currentSave === currentSave && state.data.draft) state.lastProspectBoard = {save:currentSave, draft:state.data.draft};
       if (state.currentSave !== currentSave || !card.isConnected || !card.classList.contains("season-prospects-expanded")) return;
     } catch (error) {
       if (card.isConnected && card.classList.contains("season-prospects-expanded")) {
@@ -326,15 +348,23 @@ function renderDraft() {
 }
 
 async function draftApplyCurrent() {
-  const result = await action("draft_apply_current", {
-    ...savePayload(),
-    team: userTeam(),
-    seed: 7,
-    prospect_id: state.selectedDraftProspect,
-  });
-  showToast(`Draft pick: ${result.status}`);
-  if (result.status === "blocked" && result.notes) showToast(result.notes, true);
-  await refreshDashboardAfterPhaseMutation("draft", result.room);
+  // One press makes one pick: a second press while the first is on its way is ignored (pass 2, 2026-12-13).
+  if (state.draftSimPending || state.draftPlaybackRunning) return;
+  state.draftSimPending = true;
+  try {
+    const result = await action("draft_apply_current", {
+      ...savePayload(),
+      team: userTeam(),
+      seed: 7,
+      prospect_id: state.selectedDraftProspect,
+    });
+    showToast(`Draft pick: ${result.status}`);
+    if (result.status === "blocked" && result.notes) showToast(result.notes, true);
+    // The pick shows at once; Home and the roster (they gain the rookie) are fetched after it, not before.
+    await showDraftRoom(result.room, {userPick: result.status === "applied"});
+  } finally {
+    state.draftSimPending = false;
+  }
 }
 
 async function draftRevealLottery() {
@@ -355,16 +385,100 @@ async function draftEnterNight() {
   await advance({draft_enter:true});
 }
 
+// A room that came back "slim" (an AI team's pick: only the order, the clock and who is gone) is laid over the room the
+// page holds, so the board's scouting columns are not sent and rebuilt after every pick.
+function mergeDraftRoom(room) {
+  if (!room?.slim) return room;
+  const previous = state.data.draft || {};
+  const gone = new Map((room.drafted_prospects || []).map(row => [String(row.prospect_id), row]));
+  const entries = (previous.draft_board?.entries || []).map(entry => {
+    const hit = gone.get(String(entry.prospect?.id || entry.prospect_id || ""));
+    return hit ? {...entry, draft_status:"drafted", selected_pick:hit.selected_pick, selected_team:hit.selected_team} : entry;
+  });
+  const {drafted_prospects, slim, ...rest} = room;
+  return {...previous, ...rest, draft_board:{...(previous.draft_board || {}), entries}};
+}
+
 async function draftSim(actionName) {
-  const result = await action(actionName, { ...savePayload(), team: userTeam(), seed: 7 });
-  const appliedCount = Number(result.result?.applied_count ?? (result.status === "applied" ? 1 : 0));
-  const events = result.result?.presentation_events || [];
-  if (events.length) {
-    await playDraftSimulation(result.room, events, appliedCount);
+  // One press, one request: a second press (or the key) while this one is working is ignored.
+  if (state.draftSimPending || state.draftPlaybackRunning) return;
+  state.draftSimPending = true;
+  try {
+    const slim = Boolean(state.data.draft?.draft_board?.entries?.length);
+    const wasOnClock = Boolean(state.data.draft?.current_pick_is_user_owned);
+    const newsBefore = (state.data.draft?.trade_news || []).length;
+    const result = await action(actionName, { ...savePayload(), team: userTeam(), seed: 7, ...(slim ? {slim_room: true} : {}) });
+    const room = mergeDraftRoom(result.room);
+    const appliedCount = Number(result.result?.applied_count ?? (result.status === "applied" ? 1 : 0));
+    const events = result.result?.presentation_events || [];
+    if (events.length) {
+      await playDraftSimulation(room, events, appliedCount);
+      return;
+    }
+    showToast(`Draft sim: ${appliedCount} pick${appliedCount === 1 ? "" : "s"}`);
+    await showDraftRoom(room, {wasOnClock, newsBefore});
+  } finally {
+    state.draftSimPending = false;
+  }
+}
+
+// Show the room the server just returned without rebuilding the page: the board and the order are replaced in place,
+// the footer and the sidebar heading are redrawn, and nothing is fetched first. Only a change the whole page shows (the
+// draft finishing, your own pick, you coming on the clock, a draft-night trade) redraws Home.
+async function showDraftRoom(room, options = {}) {
+  state.view = "dashboard";
+  const wasOnClock = options.wasOnClock ?? Boolean(state.data.draft?.current_pick_is_user_owned);
+  const newsBefore = Number(options.newsBefore ?? (state.data.draft?.trade_news || []).length);
+  state.data.draft = room;
+  const complete = room?.state?.status === "completed" || !room?.current_selection?.selection;
+  const onClockChanged = Boolean(room?.current_pick_is_user_owned) !== wasOnClock;
+  // The sidebar's list can be redrawn in place when the page offers it (CardPages.refreshProgress); without it, a change of
+  // who is on the clock redraws Home (after the pick is on screen).
+  const railInPlace = typeof window.CardPages?.refreshProgress === "function";
+  const wholePage = options.userPick || options.trades || (room?.trade_news || []).length > newsBefore || (onClockChanged && !railInPlace);
+  if (!room?.state || complete || !document.querySelector('[data-board-window="phase-draft-board"] .draft-night-board')) {
+    // The draft is over (or the board is not on this page): the footer and heading say so now, not after Home has been
+    // fetched (a finished draft still offered "Sim pick" and "Finish draft" for the seconds that took).
+    if (room?.state) refreshDraftDock();
+    await refreshDashboardAfterPhaseMutation("draft", room);
     return;
   }
-  showToast(`Draft sim: ${appliedCount} pick${appliedCount === 1 ? "" : "s"}`);
-  await refreshDashboardAfterPhaseMutation("draft", result.room);
+  updateDraftPlaybackCard();
+  refreshDraftDock();
+  // Your own pick, a draft-night trade, or the clock reaching you: Home and the roster are fetched after the pick is on
+  // screen, and the buttons are free meanwhile.
+  if (wholePage) refreshHomeAfterDraftPick().catch(error => console.warn("Home could not be refreshed after the pick", error));
+}
+
+async function refreshHomeAfterDraftPick() {
+  const save = state.currentSave, team = state.dashboardTeam || userTeam();
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const home = await action("home", savePayload());
+  const dash = await action("team_dashboard", { ...savePayload(), team });
+  if (state.currentSave !== save) return;
+  state.home = home;
+  state.data.dashboard = dash;
+  if (team === userTeam()) state.data.statusDashboard = dash;
+  // The next press redraws the page anyway; do not draw over a pick that is already on its way.
+  if (state.draftSimPending || state.draftPlaybackRunning) return;
+  if (dashboardPhaseKind() !== "draft") { await refreshHome(); return; }
+  renderDashboard();
+}
+
+// The footer's buttons and the sidebar heading, redrawn where they are (the click handlers are delegated). The focused
+// button keeps focus by its id.
+function refreshDraftDock() {
+  const box = document.querySelector(".card-board-phase-actions:not(.talk-dock)");
+  const markup = (window.CardPages?.enabled?.() && window.GameProgress?.dockMarkup()) || clipboardPhaseCommands();
+  if (box && markup) {
+    const focusId = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : "";
+    box.innerHTML = markup;
+    if (focusId) box.querySelector(`#${CSS.escape(focusId)}`)?.focus({preventScroll: true});
+  }
+  const heading = document.querySelector(".pages-sidebar .progress-phase");
+  const head = window.GameProgress?.topMarkup?.();
+  if (heading && head) heading.outerHTML = head;
+  window.CardPages?.refreshProgress?.();
 }
 
 async function playDraftSimulation(finalRoom, events, appliedCount) {
@@ -384,10 +498,16 @@ async function playDraftSimulation(finalRoom, events, appliedCount) {
     else await GameSimulation.wait(1800);
   };
   state.draftPlaybackSkip = false;
+  const wasOnClock = Boolean(state.data.draft?.current_pick_is_user_owned);
+  const newsBefore = (state.data.draft?.trade_news || []).length;
   try {
+    // The first frame is the board as it stood before these picks: shown at once (the Skip button comes with it),
+    // not after Home and the roster have been fetched.
+    state.view = "dashboard";
     state.data.draft = GameSimulation.draftPlaybackFrame(finalRoom, events, 0);
-    await refreshDashboardAfterPhaseMutation("draft", state.data.draft);
+    updateDraftPlaybackCard();
     setBusy(true);
+    const pace = GameSimulation.reducedMotion() ? 160 : 430;
     for (const event of events) {
       // Skip jumps straight to the final room; the trade alerts still appear once.
       if (state.draftPlaybackSkip) break;
@@ -397,12 +517,14 @@ async function playDraftSimulation(finalRoom, events, appliedCount) {
         continue;
       }
       if (event.type !== "pick") continue;
+      const frameStart = performance.now();
       revealedPicks += 1;
       globalThis.GameSound?.play("pick");
       state.draftPlaybackReveal = event;
       state.data.draft = GameSimulation.draftPlaybackFrame(finalRoom, events, revealedPicks);
       updateDraftPlaybackCard();
-      await GameSimulation.wait(GameSimulation.reducedMotion() ? 160 : 430);
+      // Each pick holds the screen for the same time however long drawing it took.
+      await GameSimulation.wait(Math.max(60, pace - (performance.now() - frameStart)));
     }
     await showTradeAlerts();
     showToast(`Draft sim: ${appliedCount} pick${appliedCount === 1 ? "" : "s"}`);
@@ -411,13 +533,13 @@ async function playDraftSimulation(finalRoom, events, appliedCount) {
     state.data.draft = finalRoom;
     state.draftPlaybackRunning = false;
     state.draftPlaybackReveal = null;
-    updateDraftPlaybackCard();
     state.busyDepth = Math.max(0, state.busyDepth - 1);
     setBusy(state.busyDepth > 0 || state.hydrating);
-    // The footer and the sidebar were drawn at the first pick: draw them again for where the draft now stands, or they
-    // keep saying "Pick 1 is up" and "Sim to my pick" when you are on the clock.
-    renderDashboard();
     window.AssistantGMPhone?.setDraftPlaybackActive?.(false);
+    // The last frame, then the footer and the sidebar for where the draft now stands (they said "Pick 1 is up" and
+    // "Sim to my pick" at the first pick). The whole page is drawn again only when the draft finished, you are on the
+    // clock, or a draft-night trade moved picks.
+    await showDraftRoom(finalRoom, {wasOnClock, newsBefore, trades: draftTradeNotices.length > 0});
     if(typeof maybeShowWantReminder==='function')maybeShowWantReminder();
   }
 }
@@ -433,7 +555,7 @@ function updateDraftPlaybackCard() {
   const nextOrder = template.content.querySelector(".draft-order-ledger-panel");
   if (!boardPanel || !nextBoard) {
     renderDashboard();
-    setBusy(true);
+    if (state.draftPlaybackRunning) setBusy(true);
     return;
   }
   const scroll = boardPanel.querySelector("[data-draft-board-scroll]");
@@ -442,8 +564,11 @@ function updateDraftPlaybackCard() {
   const nextScroll = nextBoard.querySelector("[data-draft-board-scroll]");
   if (nextScroll) { nextScroll.scrollTop = view.top; nextScroll.scrollLeft = view.left; }
   if (orderPanel && nextOrder) orderPanel.replaceWith(nextOrder);
-  wireDashboardPhaseWorkspace("draft", document.querySelector(".card-board-canvas") || document);
-  setBusy(true);
+  // Wire only what was just drawn: wiring the whole canvas again stacked a second click handler on every other card's
+  // prospect names with each pick.
+  wireDashboardPhaseWorkspace("draft", nextBoard);
+  if (orderPanel && nextOrder) wireDashboardPhaseWorkspace("draft", nextOrder);
+  if (state.draftPlaybackRunning) setBusy(true);
 }
 
 async function draftAdvanceStage() {

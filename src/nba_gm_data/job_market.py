@@ -57,7 +57,7 @@ def clear_human_settings(save: dict[str, Any], team_id: str) -> dict[str, int]:
     import json
     removed: dict[str, int] = {}
     for key in ("rotation_overrides", "rotation_locked_player_ids", "starting_lineups", "minutes_rules",
-                "team_trade_wants", "team_trade_blocks"):
+                "rotation_plans", "team_trade_wants", "team_trade_blocks"):   # rotation_plans: named plans, next-game pick
         if team_id in (save.get(key) or {}):
             save[key].pop(team_id, None)
             removed[key] = 1

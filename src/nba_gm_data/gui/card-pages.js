@@ -32,6 +32,7 @@
   const FULL_MAX_SCALE = 1.25;   // a full-size page on a large screen grows this much, no further
   const lastTab = new Map();         // per save and sidebar page: the tab last open on it
   const lastPage = new Map();        // per save, this session only: a save always opens on Home
+  const lastOnScreen = new Map();    // per save: the page on screen when the board was last drawn (pass 2, 2026-12-13)
   const lastBlocking = new Map();    // per save: the jobs that were blocking the clock at the last render
   let homeCalled = false;            // the game stopped by itself (deadline day, season end): the next render lands on Home
   let attached = null;
@@ -208,6 +209,8 @@
     const shownCards = new Set();
     let currentPage = null;
     let previewReturn = null;
+    const onScreenBefore = lastOnScreen.get(saveKey);   // the page on screen before this drawing of the board
+    let detailShown = false;
     let resizeFrame = 0;
     let disposed = false;
 
@@ -766,6 +769,10 @@
       // A slideshow that stepped aside for this player (its "Back to" button is up) keeps its place.
       const suspended = document.getElementById("ssReturn");
       if (!suspended) closeSlideshowFor();
+      // A player's page on screen when the board is drawn again stays on screen without fading in again.
+      pageEls.get(DETAIL).classList.toggle("is-still", !detailShown && onScreenBefore === DETAIL);
+      detailShown = true;
+      lastOnScreen.set(saveKey, DETAIL);
       if (currentPage !== DETAIL) { returnPage = currentPage; rememberScrolls(pageEls.get(currentPage)); announcePage(DETAIL); }
       detailStack = [...detailStack.filter(other => other !== id && layout[other]?.visible), id];
       openDetails.set(saveKey, [...detailStack]);
@@ -989,6 +996,12 @@
       // While a save is still loading only Home exists: don't let that overwrite the page you were on.
       if (options.phaseContext != null) lastPage.set(saveKey, popup ? shown.id : pageId);
       for (const [id, el] of pageEls) el.hidden = id !== pageId && !(popup && id === shown.id);
+      // The page already on screen, drawn again with fresh numbers (the end of a sim, the clock's new day), does not
+      // fade in again: the fade started from nothing, so the whole board went blank for a frame (pass 2, 2026-12-13).
+      // Going to another page, or back to this one later, still fades.
+      const redrawn = previous === null && onScreenBefore === pageId;
+      for (const id of [pageId, shown.id]) pageEls.get(id)?.classList.toggle("is-still", redrawn);
+      lastOnScreen.set(saveKey, pageId);
       const group = groupOf(shown);
       if (group && options.phaseContext != null && !popup) lastTab.set(tabKey(group), pageId);
       titleEl.textContent = shown.hiddenTab ? pageLabel(shown) : groupLabel(group) || shown.title || pageLabel(shown);
@@ -1214,8 +1227,9 @@
     // (the speed pass, 2026-12-10). The pages hold their sizes from one day to the next.
     let fullFrame = 0, fullTimer = 0;
     const layoutChanged = () => { fullFrame = 0; if (!disposed && pageEls.get(currentPage)?.classList.contains("is-full")) layoutPage(); };
+    // Draft-night playback swaps panels for each pick the same way (pass 2, 2026-12-13: about 300 ms of layout a pick).
     const fullWatch = new MutationObserver(() => {
-      if (appState()?.simulationRunning) {
+      if (appState()?.simulationRunning || appState()?.draftPlaybackRunning) {
         if (!fullTimer) fullTimer = setTimeout(() => { fullTimer = 0; cancelAnimationFrame(fullFrame); fullFrame = requestAnimationFrame(layoutChanged); }, 1000);
         return;
       }
@@ -1297,6 +1311,7 @@
       },
       current: () => currentPage,
       goFirstJob,
+      renderProgress,
     };
     attached = api;
     return api;
@@ -1438,6 +1453,8 @@
   }
   clickToScroll();
 
-  window.CardPages = Object.freeze({enabled, setMode, attach, landHome, go, goFirstJob, wireStrip, current: () => attached?.current?.() ?? null, PAGES, GROUPS, PAGE_CARD_IDS});
+  window.CardPages = Object.freeze({enabled, setMode, attach, landHome, go, goFirstJob, wireStrip, current: () => attached?.current?.() ?? null,
+    // The sidebar's job list and the year strip, redrawn where they are (a draft pick's room; app-clipboard.js).
+    refreshProgress: () => attached?.renderProgress?.(), PAGES, GROUPS, PAGE_CARD_IDS});
   enabled();
 })();

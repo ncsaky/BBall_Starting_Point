@@ -5789,6 +5789,32 @@ def evaluate_trade_participants(canonical, proposal, legality, seed, config, *, 
             for e, (tid, outgoing, incoming) in zip(preliminary, flows)]
 
 
+def evaluate_trade_team(canonical, proposal, team_id, seed, config, *, legality=None, include_presentation=False):
+    """One team's own answer to a deal (PASS2-1213 trade help: pick years, redirect a player), exactly as
+    ``evaluate_trade_participants`` gives it to that team: the preliminary evaluation without the roster plan, then,
+    when it passes the preliminary screen, the final one with it. Returns (viable, evaluation). A team's answer reads
+    only what it sends and receives, so a search can check each team alone; the deal as a whole still needs every
+    team viable and the legality check. Thin wrapper: no existing path calls it."""
+    legality = legality or {'status': 'legal', 'issues': [], 'manual_review': []}
+    flows = {tid: (outgoing, incoming) for tid, outgoing, incoming in trade_team_flows(proposal)}
+    outgoing, incoming = flows[team_id]
+    calculations = {}
+    kwargs = {'_calculation_cache': calculations}
+    if not include_presentation:
+        kwargs['include_presentation'] = False
+    preliminary = evaluate_trade_for_team(canonical, proposal, team_id, incoming, outgoing, legality, seed, config,
+                                          plan_roster=False, **kwargs)
+    viable = legality['status'] == 'legal' and (
+        team_id in set(canonical.get('_human_team_ids') or [])
+        or (preliminary.net_value >= -9 * evaluation_deal_scale(preliminary)
+            and preliminary.decision != 'reject_premium_return'
+            and not any(str(reason).startswith('Core commitment:') for reason in preliminary.decision_reasons)))
+    if not viable or team_id in set(canonical.get('_human_team_ids') or []):
+        return viable, preliminary
+    return True, evaluate_trade_for_team(canonical, proposal, team_id, incoming, outgoing, legality, seed, config,
+                                         plan_roster=True, **kwargs)
+
+
 def evaluate_trade_for_team(
     canonical: dict[str, Any],
     proposal: TradeProposal,

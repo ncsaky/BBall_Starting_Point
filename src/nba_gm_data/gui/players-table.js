@@ -157,9 +157,17 @@
   function load() {
     const stale = () => !state.data.cutdown || (state.data.cutdown.date && state.data.cutdown.date !== state.home?.save?.current_date);
     if (reading || !state.currentSave || state.hydrating || state.tutorial || !movesPhase() || !stale()) return reading;
-    const data = state.data;
+    const save = state.currentSave;
+    const asked = {date: state.home?.save?.current_date, changes: globalThis.Smooth?.changes, room: state.data.cutdown};
     reading = Promise.resolve(action("roster_cutdown", savePayload())).then((room) => {
-      if (state.data !== data) return;
+      // Kept when it is still today's room for this save, though Home's data was reloaded meanwhile (the end of a sim
+      // reloads it as this answer comes in): dropping it had the depth chart ask for the same room again, 2.5 s of the
+      // game's time after every sim (pass 2, 2026-12-13).
+      if (!room || state.currentSave !== save || (room.date && room.date !== state.home?.save?.current_date)) return;
+      // Not kept over a same-day change to the save made meanwhile (a release or signing: this answer may be from
+      // before it), nor over a fresher room another request put in (review of pass 2, 2026-12-14).
+      if (asked.date === state.home?.save?.current_date && globalThis.Smooth?.changes !== asked.changes) return;
+      if (state.data.cutdown && state.data.cutdown !== asked.room) return;
       state.data.cutdown = room;
       if (state.view === "dashboard") redraw();
     }).catch((error) => showToast(error.message || String(error), true)).finally(() => { reading = null; });

@@ -367,32 +367,10 @@
     if (document.querySelector("[data-minute-player]:focus, .is-editing, [data-editing]")) return false;
     return true;
   }
-  const scrollKey = (el, index) => `${el.className}#${index}`;
   function redraw() {
     dc.pendingRender = false;
-    const marks = new Map(), seen = new Map();
-    for (const el of document.querySelectorAll("#app *, .pages-shell *")) {
-      if (!el.scrollTop && !el.scrollLeft) continue;
-      const n = seen.get(el.className) || 0; seen.set(el.className, n + 1);
-      marks.set(scrollKey(el, n), [el.scrollTop, el.scrollLeft]);
-    }
-    const y = window.scrollY;
-    // The focused control keeps its focus: found again after the redraw by its id or its first data- attribute.
-    const held = document.activeElement;
-    let heldKey = "";
-    if (held && held !== document.body && held.closest?.("#app, .pages-shell")) {
-      const attr = held.id ? "" : [...held.attributes].find((a) => a.name.startsWith("data-"));
-      heldKey = held.id ? `#${CSS.escape(held.id)}` : attr ? `${held.tagName.toLowerCase()}[${attr.name}="${CSS.escape(attr.value)}"]` : "";
-    }
-    globalThis.render();
-    if (heldKey) { try { document.querySelector(heldKey)?.focus({preventScroll: true}); } catch { /* the control is gone */ } }
-    const again = new Map();
-    for (const el of document.querySelectorAll("#app *, .pages-shell *")) {
-      const n = again.get(el.className) || 0; again.set(el.className, n + 1);
-      const at = marks.get(scrollKey(el, n));
-      if (at) { el.scrollTop = at[0]; el.scrollLeft = at[1]; }
-    }
-    window.scrollTo(0, y);
+    // Every scrolled list keeps its place and the focused control its focus (app-shell.js).
+    globalThis.renderKeepingPlace();
     ensureEl();
     dc.shown = "";
     paint();

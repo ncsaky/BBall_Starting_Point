@@ -346,5 +346,7 @@
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
 
-  if (typeof window !== "undefined") window.PlayerCareer = Object.freeze({page, careerRows, careerTable, careerBlock, watch, outlookChart, outlookTable, setVersus, view});
+  if (typeof window !== "undefined") window.PlayerCareer = Object.freeze({page, careerRows, careerTable, careerBlock, watch, outlookChart, outlookTable, setVersus, view,
+    // Asked with his card when his page opens (app-player-card.js), so it is part of the press (pass 2, 2026-12-13).
+    prefetch: (id) => fetchOutlook(id).catch(() => {})});
 })();

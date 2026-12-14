@@ -78,8 +78,13 @@ test("buttons are only switched off during a simulation the user started", () =>
 test("the clock never redraws under a press in progress, and keeps the focused control", () => {
   const src = read("day-clock.js");
   assert.match(src, /if \(pointerDown \|\| performance\.now\(\) - lastPress < 400\) return false;/);
-  assert.match(src, /heldKey/);
-  assert.match(src, /focus\(\{preventScroll: true\}\)/);
+  // The redraw keeps scroll and focus through the shared helper the end of a sim uses too (app-shell.js, pass 2).
+  assert.match(src, /globalThis\.renderKeepingPlace\(\)/);
+  const shell = read("app-shell.js");
+  const keeping = shell.slice(shell.indexOf("function renderKeepingPlace()"), shell.indexOf("function render()"));
+  assert.match(keeping, /heldKey/);
+  assert.match(keeping, /focus\(\{preventScroll: true\}\)/);
+  assert.match(keeping, /el\.scrollTop = at\[0\]/);
 });
 
 test("contract talks: a room already read is drawn at once, read again only when the save changed, and no move leaves from a stale one", () => {

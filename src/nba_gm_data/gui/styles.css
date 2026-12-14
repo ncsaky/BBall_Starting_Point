@@ -14359,6 +14359,11 @@ body.unified-terminal-ui .seasonal-clipboard-card .playoff-command-center .serie
   opacity:1 !important;
   filter:none !important;
 }
+/* The whole board keeps its look while a sim plays (pass 2, 2026-12-13). The sim switches every control off
+   (setBusy), which greyed Today's calendar, box score and lists, but a panel drawn again during the sim came back
+   bright, so parts of the page blinked between grey and bright all through a week's sim. The page already holds still
+   (no pointer, no keys); controls a sim did not switch off keep their own disabled look. */
+.simulation-live .pages-viewport [data-busy-disabled]:disabled { opacity:1 !important; filter:none !important; }
 .simulation-score-update .series-card { animation:simulationScoreFlash .35s ease-out; }
 .series-team-loser { opacity:.4; filter:grayscale(1); }
 .series-team-loser img { filter:grayscale(1); }

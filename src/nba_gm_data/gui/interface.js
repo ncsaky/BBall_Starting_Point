@@ -239,8 +239,15 @@ const GameInterface = (() => {
     if (!modal) {
       history.length = 0;
       restoreView = null;
-      if (visible(modalOrigin)) modalOrigin.focus({preventScroll:true});
-      else document.querySelector('.season-command-actions button, #startupLoadSave')?.focus({preventScroll:true});
+      // Focus goes back once the window is gone: measuring the page while it was still up laid the whole page out an
+      // extra time, about 0.15 s before the window could close (Trade Room, pass 2, 2026-12-13).
+      const origin = modalOrigin;
+      const giveBack = () => {
+        if (lastModal) return;   // another window opened meanwhile: it keeps the focus
+        if (visible(origin)) origin.focus({preventScroll:true});
+        else document.querySelector('.season-command-actions button, #startupLoadSave')?.focus({preventScroll:true});
+      };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(giveBack); else giveBack();
     }
   }
 

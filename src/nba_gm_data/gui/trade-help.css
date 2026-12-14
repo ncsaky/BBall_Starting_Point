@@ -1,0 +1,65 @@
+/* trade-help.css: "Find pick years" and "Send <player> elsewhere" previews (trade-help.js, PASS2-1213). They open in
+   place inside an offer card or the builder's answer, on the same surface, so colours follow the surface's own ink. */
+
+.th-send { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding: 6px 10px 8px; }
+.trade-counter-offer .th-send { padding: 6px 0 0; justify-content: flex-start; }
+.tr-verdict-actions .th-open, .tr-verdict-actions .th-undo { margin-right: auto; }
+.th-open, .th-panel .tr-button, .th-send .tr-button { white-space: nowrap; }
+
+.th-panel { display: grid; gap: 8px; padding: 8px 10px 10px; border-top: 1px solid color-mix(in srgb, currentColor 22%, transparent); min-width: 0; }
+.tr-verdict > .th-panel { border-top: 0; padding: 0; }
+.th-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.th-head > strong { font-size: 14px; font-weight: var(--gm-weight-bold, 700); }
+.th-body { display: grid; gap: 8px; min-width: 0; overflow-x: auto; }
+
+.th-working { display: flex; align-items: center; gap: 8px; padding: 10px 0; font-size: 13px; font-weight: var(--gm-weight-semibold, 600); }
+.th-working > i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: th-spin .8s linear infinite; }
+@keyframes th-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .th-working > i { animation: none; border-right-color: currentColor; opacity: .6; } }
+
+.th-logo { width: 18px; height: 18px; object-fit: contain; vertical-align: middle; }
+.th-team { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.th-range { font-weight: var(--gm-weight-regular, 400); opacity: .85; white-space: nowrap; }
+
+/* Routes: one table, salary relief first. Game table rules: one solid line under the header, small bold header text,
+   striped rows, whole-row hover. */
+.th-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.th-table thead th { padding: 0 8px 4px; border-bottom: 2px solid var(--gm-line-strong, #1d2a36); font-size: 10px; font-weight: var(--gm-weight-bold, 700); text-align: center; white-space: nowrap; }
+.th-table thead th:first-child { text-align: left; padding-left: 4px; }
+.th-table td { padding: 5px 8px; text-align: center; vertical-align: middle; border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent); }
+.th-table td:first-child { text-align: left; padding-left: 4px; }
+.th-table td.th-text { text-align: left; min-width: 120px; }
+.th-table tbody tr:not(.th-group):nth-child(even) > td { background: var(--gm-glass-tile, rgba(255, 255, 255, .05)); }
+.th-table tbody tr:not(.th-group):hover > td { background: var(--gm-glass-button, rgba(255, 255, 255, .1)); }
+.th-table tr.th-group > th { padding: 8px 4px 3px; text-align: left; font-size: 10.5px; font-weight: var(--gm-weight-bold, 700); text-transform: uppercase; letter-spacing: .04em; }
+.th-table tr.th-offered > td { font-weight: var(--gm-weight-bold, 700); white-space: nowrap; }
+.th-kind { white-space: nowrap; }
+.th-kind > i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: #5aa9e6; vertical-align: 1px; }
+tr.is-offers_value .th-kind > i { background: #3fbf7f; }
+tr.is-requires_compensation .th-kind > i { background: #e0a43a; }
+.th-money { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: var(--gm-weight-semibold, 600); }
+/* Light green and red: the previews always sit on the dark glass. */
+.th-money.is-down { color: #86e0a2; }
+.th-money.is-up { color: #ff9b9b; }
+.th-table .tr-button { white-space: nowrap; }
+
+.th-details > summary { cursor: pointer; font-size: 12px; font-weight: var(--gm-weight-bold, 700); }
+.th-no { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 12px; }
+.th-no span { font-weight: var(--gm-weight-bold, 700); }
+.th-none, .th-note { margin: 0; font-size: 12.5px; font-weight: var(--gm-weight-semibold, 600); }
+
+/* Pick years: one option per block, each change on its own line. */
+.th-option { display: grid; gap: 6px; padding: 8px 0; border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+.th-option:first-child { border-top: 0; padding-top: 0; }
+.th-changes { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12.5px; }
+.th-changes li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.th-in { font-weight: var(--gm-weight-bold, 700); }
+.th-out { opacity: .85; }
+.th-option > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.th-answers { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; font-size: 12px; margin-right: auto; }
+.th-answers > span, .th-cost { white-space: nowrap; }
+.th-answers > span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: #3fbf7f; }
+.th-answers > span.is-no::before { background: #d9534f; }
+.th-cost { font-size: 12.5px; font-weight: var(--gm-weight-bold, 700); white-space: nowrap; }
+.th-cost.is-down { color: #86e0a2; }
+.th-cost.is-up { color: #ff9b9b; }

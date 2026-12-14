@@ -190,6 +190,17 @@
   "tests.test_talent_balance.TalentBalanceTests.test_role_value_reaches_trade_market_and_retention_consumers": 12.811,
   "tests.test_team_wants_read_context.TeamWantsReadContextTests.test_alternating_careers_baseline_identity_and_eviction_release": 4.168,
   "tests.test_trade_forecasts.TradeForecastTests.test_projection_matches_the_engine_on_the_same_rosters": 5.208,
+  "tests.test_trade_pick_years.ProtectionTermsTest.test_stronger_protection_still_accepted": 28.614,
+  "tests.test_trade_pick_years.WashingtonPickYearsTest.test_every_proposal_keeps_the_deal_and_adds_nothing": 0.001,
+  "tests.test_trade_pick_years.WashingtonPickYearsTest.test_finds_the_brute_force_best": 0.001,
+  "tests.test_trade_pick_years.WashingtonPickYearsTest.test_nothing_to_change_without_user_picks": 0.095,
+  "tests.test_trade_pick_years.WashingtonPickYearsTest.test_original_refused_by_milwaukee_only": 0.001,
+  "tests.test_trade_pick_years.WashingtonPickYearsTest.test_stale_when_a_pick_has_moved": 0.123,
+  "tests.test_trade_redirect.RedirectTest.test_beringer_draws_offers": 0.001,
+  "tests.test_trade_redirect.RedirectTest.test_divincenzo_routes": 0.001,
+  "tests.test_trade_redirect.RedirectTest.test_not_incoming": 0.004,
+  "tests.test_trade_redirect.RedirectTest.test_one_team_verdict_matches_whole_deal": 0.197,
+  "tests.test_trade_redirect.RedirectTest.test_stale_when_the_player_has_moved": 0.033,
   "tests.test_windows_packaging.WindowsBuildTests.test_source_preflight_is_complete_and_excludes_saves": 4.673
  }
 }

@@ -63,6 +63,8 @@
     timeline.forEach((row,index) => {
       row.draft_status = index < currentIndex ? 'selected' : index === currentIndex ? 'current' : 'upcoming';
     });
+    // No spoilers: a row not yet revealed carries no prospect, whatever the final room says.
+    timeline.forEach((row,index) => { if (index >= currentIndex) { delete row.prospect; delete row.explanation; } });
     const current = timeline[currentIndex] || null;
     const userTeamId = room.team?.id;
     const nextUser = timeline.slice(currentIndex).find(row => row.team?.id === userTeamId) || null;

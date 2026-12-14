@@ -24,7 +24,7 @@ test('nothing on the start screen is filled white or grey: panels are the dark g
 test('the start screen uses the game\'s own menus; the team wheel stays the team control', () => {
   const menus = read('glass-select.js');
   assert.match(menus, /const SCOPE = "[^"]*#startupScreen"/);
-  assert.match(menus, /startup-team-select-native"\)\) return;/);
+  assert.match(menus, /startup-team-select-native"\)\) return(?: false)?;/);
 });
 
 test('the lobby is redrawn only when something on it changed', () => {

@@ -56,8 +56,259 @@
   let held = false;   // the chart has been clicked, so the wheel scrolls it
 
   const today = () => state.data.dashboard?.current_date || "";
+  // "Tonight" from the game's date and the page's date (a sim moves the date without a new next-game summary).
+  const isTonight = (game) => Boolean(game) && (game.date ? game.date === (state.home?.save?.current_date || today()) : Boolean(game.tonight));
   // A change of rule that is on screen but not yet set. A new day drops it.
   const plan = () => !foreign && state.depthPlan && state.depthPlan.date === today() ? state.depthPlan : null;
+
+  // ---- PASS2-1213 (worker R): tabs in the Minutes chart. Healthy: the usual rotation with everyone available (what
+  // Set minutes keeps for good). Next game ("Tonight" when the team plays today): the game's own plan before tip-off
+  // (rows' next_minutes / next_parts / next_out / next_base / next_cap from rotation_plans.pregame, the same steps
+  // the game runs), so a row's number is what the coach plans for him and whoever misses it sits below with the
+  // reason. A plan ("Without Poole"): the minutes for when those players are out; the game uses it by itself when they
+  // are. On Next game and on a plan, a slider you move keeps your number and the others share the rest in proportion
+  // to the coach's plan, nobody passing his cap (shareMinutes: the same rule as rotation_plans.share_minutes).
+  const nextPlan = () => foreign ? null : state.data.dashboard?.next_game_plan || null;
+  const planList = () => foreign ? [] : state.data.dashboard?.rotation_plan_list || [];
+  const nextOut = (row) => Boolean(row.next_out) && row.next_out !== "contract_only";
+  const scopeKey = () => `${state.currentSave || ""}|${today()}`;
+  const planOf = (key) => planList().find((item) => `plan:${item.id}` === key) || null;
+  // Opening on a new day: Next game when someone who plays is out, else Healthy. Never under the pointer or mid-sim.
+  function scope() {
+    if (foreign || !mine()) return "healthy";
+    if (state.rotationScopeKey !== scopeKey() && !state.simulationRunning && !(typeof document !== "undefined" && document.querySelector?.(".season-depth-panel .depth:hover"))) {
+      state.rotationScopeKey = scopeKey();
+      state.rotationScope = nextPlan() && rosterNow().some((row) => nextOut(row) && savedMinutes(row) > 0) ? "next" : "healthy";
+      state.sharePins = null;
+    }
+    const chosen = String(state.rotationScope || "healthy");
+    if (chosen === "next") return nextPlan() ? "next" : "healthy";
+    if (chosen.startsWith("plan:")) return planOf(chosen) ? chosen : "healthy";
+    return "healthy";
+  }
+  const scopedPlan = () => planOf(scope());
+  // Tabs only when there is something to show besides Healthy (a next game or a saved plan), and only for your team.
+  const tabsOn = () => !foreign && current().includes("minutes") && !plan() && Boolean(nextPlan() || planList().length) && mine();
+  const shareMode = () => tabsOn() && scope() !== "healthy";
+  const nextMode = () => tabsOn() && scope() === "next";
+  const planMode = () => tabsOn() && Boolean(scopedPlan());
+  const awayInPlan = (row) => Boolean(scopedPlan()?.without?.some((item) => String(item.id) === String(row.id)));
+
+  // rotation_plans.share_minutes, line for line (keep them in step).
+  function shareMinutes(base, pins, caps = {}) {
+    const ids = Object.keys(base);
+    const fixed = {};
+    for (const id of ids) if (pins[id] !== undefined) fixed[id] = Math.max(0, Math.min(48, Number(pins[id])));
+    let room = 240 - Object.values(fixed).reduce((sum, value) => sum + value, 0);
+    const free = ids.filter((id) => fixed[id] === undefined);
+    const alloc = Object.fromEntries(free.map((id) => [id, 0]));
+    const cap = (id) => Math.min(48, caps[id] ?? 48);
+    let active = free.filter((id) => Number(base[id]) > 0 && cap(id) > 0);
+    while (room > 1e-9 && active.length) {
+      const weight = active.reduce((sum, id) => sum + Number(base[id]), 0);
+      const give = Object.fromEntries(active.map((id) => [id, room * Number(base[id]) / weight]));
+      const capped = active.filter((id) => alloc[id] + give[id] >= cap(id) - 1e-9);
+      if (!capped.length) {
+        for (const id of active) alloc[id] += give[id];
+        room = 0;
+        break;
+      }
+      for (const id of capped) { room -= cap(id) - alloc[id]; alloc[id] = cap(id); }
+      active = active.filter((id) => !capped.includes(id));
+    }
+    const minutes = Object.fromEntries(ids.map((id) => [id, fixed[id] !== undefined ? fixed[id] : alloc[id]]));
+    return {minutes, over: Math.max(0, -room), short: Math.max(0, room)};
+  }
+  // rotation_plans.whole_minutes: whole minutes adding up to the total, largest remainders first.
+  function wholeMinutes(values, total) {
+    const ids = Object.keys(values);
+    const floors = Object.fromEntries(ids.map((id) => [id, Math.floor(values[id] + 1e-9)]));
+    let left = total - Object.values(floors).reduce((sum, value) => sum + value, 0);
+    const order = [...ids].sort((a, b) => ((values[b] - floors[b]) - (values[a] - floors[a])) || (values[b] - values[a]) || (a < b ? -1 : a > b ? 1 : 0));
+    for (const id of order) { if (left <= 0) break; floors[id] += 1; left -= 1; }
+    return floors;
+  }
+  function shareSource() {
+    const rows = rosterNow();
+    if (scope() === "next") {
+      const base = {}, caps = {};
+      for (const row of rows) {
+        if (row.next_base === null || row.next_base === undefined || nextOut(row)) continue;
+        base[row.id] = Number(row.next_base);
+        if (row.next_cap !== null && row.next_cap !== undefined) caps[row.id] = Number(row.next_cap);
+      }
+      return {base, caps, saved: {...(nextPlan()?.pins || {})}};
+    }
+    const item = scopedPlan();
+    if (!item) return {base: {}, caps: {}, saved: {}};
+    const away = new Set(item.without.map((who) => String(who.id)));
+    const here = new Set(rows.map((row) => String(row.id)));
+    const base = {};
+    for (const [id, minutes] of Object.entries(item.minutes || {})) if (!away.has(id) && here.has(id)) base[id] = Number(minutes);
+    return {base, caps: {}, saved: {}};
+  }
+  const sharePins = () => state.sharePins || shareSource().saved;
+  const samePins = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+  const shareWaiting = () => shareMode() && !samePins(sharePins(), shareSource().saved);
+  function shareDraft() {
+    const source = shareSource();
+    const result = shareMinutes(source.base, sharePins(), source.caps);
+    const minutes = result.over > 1e-6 || result.short > 1e-6
+      ? Object.fromEntries(Object.entries(result.minutes).map(([id, value]) => [id, Math.round(value)]))
+      : wholeMinutes(result.minutes, 240);
+    return {minutes, over: result.over, short: result.short};
+  }
+  let drawn = null;   // the draft the chart was drawn with (one share per drawing, not one a row)
+  const shareValue = (row) => Number((drawn || shareDraft()).minutes[row.id] ?? 0);
+  const PART_WORDS = {usual: "usual", covering: "covering injuries", matchup: "tonight's matchup", returning: "back from injury", yours: "from your numbers"};
+  function partsText(parts, planName) {
+    if (!parts) return "";
+    return Object.entries(PART_WORDS).filter(([key]) => Number(parts[key])).map(([key, word]) => {
+      const value = Number(parts[key]);
+      if (key === "usual") return `${value} ${planName ? `in ${planName}` : word}`;
+      return `${value > 0 ? "+" : "−"}${Math.abs(value)} ${word}`;
+    }).join(" · ");
+  }
+  const NEXT_OUT_WORDS = {injury: "Injured", gm_rest: "Resting · your call", rest: "Rested · coach's call", shutdown: "Shut down · coach's call"};
+  function nextOutLine(row) {
+    if (planMode()) return {kind: "rest", text: "Out in this plan"};
+    const health = row.health || {};
+    if (row.next_out === "injury") {
+      const raw = String(health.diagnosis || health.body_part || "Injured");
+      const games = injuryGamesRemaining(row);
+      return {kind: "injury", text: `${raw.charAt(0).toUpperCase() + raw.slice(1)}${games ? ` · out ${plural(games, "game")}` : ""}`};
+    }
+    return {kind: "rest", text: NEXT_OUT_WORDS[row.next_out] || "Out"};
+  }
+  // Back from injury: his minutes are eased in (the coach's call: a cap the sharing respects) and, apart from that,
+  // rust lowers his play for a few games.
+  function nextNote(row) {
+    if (!nextMode() || nextOut(row)) return "";
+    const share = Number(nextPlan()?.limited?.[row.id] || 0);
+    const rust = Number(nextPlan()?.rust?.[row.id] || 0);
+    const bits = [];
+    if (share && share < 1) bits.push(`<span title="${escapeAttr(`Back from injury: the coach plays him about ${Math.round(share * 100)}% of his usual minutes, and no more when you move others`)}">Minutes eased in</span>`);
+    if (rust) bits.push(`<span title="${escapeAttr("Rusty: he plays a little below his ratings until it wears off")}">Rusty · ${plural(Math.max(1, Math.ceil(rust / 7.5)), "game")}</span>`);
+    return bits.length ? `<span class="depth-line depth-injury depth-away is-limited" data-depth-label="Return" style="color:${AWAY_INK.limited} !important">${bits.join(" · ")}</span>` : "";
+  }
+  // One number per row. The track shows how it is made: solid, his usual minutes; light, what he adds over them;
+  // hollow, what he gives up.
+  function shareSlider(row, editable) {
+    const value = Math.max(0, Math.min(48, shareValue(row)));
+    const usual = Math.max(0, Math.min(48, savedMinutes(row)));
+    const pins = sharePins();
+    const pinned = pins[row.id] !== undefined;
+    const moved = !samePins(pins, shareSource().saved);
+    const item = scopedPlan();
+    // Next game: a player the game has no minutes for (not dressed for it) cannot be given a number (the server
+    // would refuse it), so his slider is shown but not offered.
+    const undressed = !item && (row.next_base === null || row.next_base === undefined);
+    if (undressed) editable = false;
+    const why = undressed ? "Not in this game's rotation"
+      : pinned ? `${value} minutes, your number ${item ? "in this plan" : "for this game"}`
+      : item ? `${value} in ${item.name} · ${usual} usual`
+      : moved ? `${value} minutes, sharing what your numbers leave`
+      : partsText(row.next_parts, nextPlan()?.plan?.name) || `${value} minutes`;
+    const low = Math.min(usual, value), high = Math.max(usual, value);
+    const pct = (minutes) => (minutes / 48 * 100).toFixed(2);
+    const extra = `<b class="depth-next-extra${value < usual ? " is-less" : ""}" style="left:${pct(low)}%;width:${pct(pinned ? 0 : high - low)}%"></b>`;
+    const release = item ? `Back to the plan's number for ${row.name || "him"}` : `Give ${row.name || "him"} back to the coach for this game`;
+    return `<span class="season-minute-control depth-minutes" title="${escapeAttr(why)}"><label class="season-minute-slider${pinned ? " user-locked" : ""}"><i><b class="season-minute-fill" style="width:${pct(pinned ? value : low)}%"></b>${extra}</i><input type="range" min="0" max="48" step="1" value="${value}" data-share-player="${escapeAttr(row.id)}" aria-label="Minutes ${item ? `in ${escapeAttr(item.name)}` : "next game"} for ${escapeAttr(row.name || "player")}" aria-valuetext="${escapeAttr(why)}" ${editable ? "" : "disabled"} /></label><output data-share-output="${escapeAttr(row.id)}" data-v="${value}" aria-live="off"></output><button type="button" class="depth-release" data-share-release="${escapeAttr(row.id)}" aria-label="${escapeAttr(release)}" title="${escapeAttr(release)}"${pinned ? "" : " hidden"}${editable ? "" : " disabled"}>×</button></span>`;
+  }
+  function scopeBar(editable) {
+    if (!tabsOn()) return "";
+    const game = nextPlan()?.game;
+    const now = scope();
+    const lock = editable ? "" : " disabled";
+    const tab = (id, label, title) => `<button type="button" role="tab" data-depth-scope="${escapeAttr(id)}" aria-selected="${now === id}" title="${escapeAttr(title)}"${lock}>${label}</button>`;
+    const when = game ? (isTonight(game) ? "Tonight" : "Next game") : "";
+    const logo = game && typeof teamLogoSrc === "function" && teamLogoSrc(game.opponent) ? `<img src="${escapeAttr(teamLogoSrc(game.opponent))}" alt="">` : "";
+    const who = (item) => item.without.map((p) => p.name).join(" and ");
+    const plans = planList().map((item) => tab(`plan:${item.id}`, esc(item.name), `Used when ${who(item)} ${item.without.length > 1 ? "are" : "is"} out`)).join("");
+    return `<div class="depth-scope-bar"><div class="depth-scope" role="tablist" aria-label="Minutes for">${tab("healthy", "Healthy", "Your usual rotation with everyone available")}${game
+      ? tab("next", `${when} <small>${game.home ? "vs" : "at"}</small>${logo}<small>${esc(game.opponent)}</small>`, `${when === "Tonight" ? "Tonight's" : "The next"} game: who plays and for how long before tip-off`) : ""}${plans}</div><button type="button" class="depth-scope-add" data-depth-plan-new title="A plan for when players are out" aria-label="New plan for when players are out"${lock}>+</button>${scopeTools(lock)}</div>`;
+  }
+  function scopeTools(lock) {
+    if (scope() === "next") {
+      const info = nextPlan() || {};
+      const auto = info.picked ? "" : " selected";
+      const options = [`<option value=""${auto}>Best fit · ${esc(info.picked ? "automatic" : info.plan?.name || "Healthy")}</option>`,
+        `<option value="healthy"${info.picked === "healthy" ? " selected" : ""}>Healthy</option>`,
+        ...(info.choices || []).map((item) => `<option value="${escapeAttr(item.id)}"${info.picked === item.id ? " selected" : ""}>${esc(item.name)}</option>`)];
+      const picker = (info.choices || []).length ? `<label class="depth-plan-pick" title="The plan this game starts from">Plan <select data-depth-plan-pick${lock}>${options.join("")}</select></label>` : "";
+      const away = rosterNow().some((row) => nextOut(row) && savedMinutes(row) > 0);
+      return picker + (away ? `<button type="button" class="depth-scope-tool" data-depth-plan-keep title="Keep this game's minutes as a plan for whenever the same players are out"${lock}>Save as plan</button>` : "");
+    }
+    if (scopedPlan()) return `<button type="button" class="depth-scope-tool" data-depth-plan-rename${lock}>Rename</button><button type="button" class="depth-scope-tool" data-depth-plan-delete${lock}>Delete plan</button>`;
+    return "";
+  }
+  // Starting next game (or in a plan): the five the game will start, and whom each stand-in replaces in your usual five.
+  function nextStandIns(rows, shown = nextPlan()?.five) {
+    const usual = (state.data.dashboard?.starting_five || []).map((item) => String(item.in_for || item.player_id));
+    const five = (shown || []).map(String);
+    const ids = new Set(rows.map((row) => String(row.id)));
+    const missing = usual.filter((id) => !five.includes(id) && ids.has(id));
+    const pairs = {};
+    five.forEach((id, index) => {
+      if (usual.includes(id)) return;
+      const own = usual[index] && missing.includes(usual[index]) && !Object.values(pairs).includes(usual[index]) ? usual[index] : missing.find((other) => !Object.values(pairs).includes(other));
+      if (own) pairs[id] = own;
+    });
+    return pairs;
+  }
+  // A minutes change answers with the chart's own fields (save.rotation_slice): merged into the rows by id.
+  function mergeSlice(slice) {
+    const dash = state.data.dashboard;
+    if (!dash || !slice) return;
+    for (const row of rosterRows(dash)) if (slice.rows?.[row.id]) Object.assign(row, slice.rows[row.id]);
+    for (const key of ["starting_five", "minutes_rule", "minutes_set_by_you", "next_game_plan", "rotation_plan_list"]) if (key in slice) dash[key] = slice[key];
+    if (state.data.statusDashboard && state.data.statusDashboard !== dash && state.data.statusDashboard.team?.id === dash.team?.id) {
+      for (const row of rosterRows(state.data.statusDashboard)) if (slice.rows?.[row.id]) Object.assign(row, slice.rows[row.id]);
+    }
+  }
+  // During a sim (app-sim's live event): on a day the next game or a player's availability changed, the server sends
+  // each row's next-game fields and the next game and plans; the chart then moves on to the new next game in place
+  // (refresh draws only what changed). Other days carry none of these and nothing is touched.
+  const NEXT_KEYS = ["next_minutes", "next_parts", "next_out", "next_base", "next_cap"];
+  function live(event) {
+    const dash = state.data.dashboard;
+    if (!dash || foreign || !event || !("next_game_plan" in event)) return false;
+    const rows = {};
+    for (const update of event.rotation || []) {
+      rows[update.id] = Object.fromEntries(NEXT_KEYS.map((key) => [key, update[key] === undefined ? null : update[key]]));
+    }
+    mergeSlice({rows, next_game_plan: event.next_game_plan, rotation_plan_list: event.rotation_plan_list || []});
+    return true;
+  }
+  // Minute saves go one at a time in the order they were made: a late answer never overwrites a newer change.
+  let queue = Promise.resolve();
+  let inFlight = 0;
+  function inOrder(work) {
+    inFlight += 1;
+    const run = queue.then(work, work);
+    queue = run.then(() => { inFlight -= 1; }, () => { inFlight -= 1; });
+    return run;
+  }
+  function setSaving(on) {
+    document.querySelectorAll(".season-depth-panel .depth").forEach((chart) => chart.toggleAttribute("data-saving", on));
+    document.querySelectorAll(".season-depth-panel [data-depth-minutes='save']").forEach((button) => {
+      button.disabled = on;
+      button.textContent = on ? "Saving…" : setLabel();
+    });
+  }
+  async function planAction(payload) {
+    const result = await action("rotation_plan", {...savePayload(), team: userTeam(), light: true, ...payload});
+    if (result.status === "blocked") {
+      // The game being edited tipped off meanwhile: nothing was saved, and the chart moves on to the new next game.
+      const error = new Error(result.reason || "Nothing was changed.");
+      if (result.stale_game) { mergeSlice(result.rotation); state.sharePins = null; error.staleGame = true; }
+      throw error;
+    }
+    mergeSlice(result.rotation);
+    return result;
+  }
+  // The game the Next game tab shows: its changes are saved for that game only, never for whichever game is next by then.
+  const nextGameId = () => nextPlan()?.game?.id ?? null;
   const savedRule = () => foreign ? null : state.data.dashboard?.minutes_rule || null;
   const DEFAULT_YOUTH = 50;
   // His team plays today and has not played yet (next_games lists only unplayed games).
@@ -98,7 +349,11 @@
   // coach shut down is brought back from his zZ menu. An injured player has no zZ: a hidden one holds its place.
   function minutesLine(row, editable) {
     if (rotationOffPlan(row)) return `<b class="depth-out">Out</b>`;
-    const away = absence(row);
+    if (shareMode()) {
+      if (planMode() && awayInPlan(row)) return `<b class="depth-out">Out in this plan</b>`;
+      return `${shareSlider(row, editable)}${seasonFatigueCell(row)}${playerRestButtonMarkup(row, editable)}`;
+    }
+    const away = scope() === "healthy" && nextPlan() && !plan() ? null : absence(row);
     if (away?.when) {
       const word = `<b class="depth-out" style="color:${AWAY_INK[away.kind]}" title="${escapeAttr(away.title)}">${esc(away.when)}</b>`;
       const zz = isPlayerInjured(row.health)
@@ -377,7 +632,10 @@
   // The contract line is plain text. When something can be done about the deal (a team option to keep or decline, or an
   // extension), the text is one button with a small arrow that opens a little card of those choices (user,
   // 2026-12-08, night: "make the text clickable... smaller icon"), not a pill button on a second line.
-  const mine = () => !foreign && typeof userTeam === "function" && typeof teamLabel === "function" && teamLabel(state.data.dashboard?.team || userTeam()) === userTeam();
+  const mine = () => {   // false when the team can't be known (a page without the shell, a test)
+    if (foreign || typeof userTeam !== "function" || typeof teamLabel !== "function") return false;
+    try { return teamLabel(state.data.dashboard?.team || userTeam()) === userTeam(); } catch { return false; }
+  };
   const pendingOption = (row) => mine() ? [...(state.data.setRoster?.option_decisions?.yours || []), ...(state.data.freeagency?.offseason_checklist?.option_decisions?.yours || [])].find((item) => String(item.player_id) === String(row.id)
     && item.status === "pending" && ["team_option", "rookie_option"].includes(item.kind)) || null : null;
   const canExtend = (row) => Boolean(row.extension_eligible && state.data.dashboard?.extension_window_open && mine());
@@ -663,12 +921,17 @@
     const pos = withPosition ? (typeof compactPos === "function" ? compactPos(row.position) : String(row.position || "")) : "";
     return [pos, age, typeof heightFromRow === "function" ? heightFromRow(row) : ""].filter(Boolean).join(" · ");
   }
-  const name = (row) => `<span class="depth-name">${esc(row.name || "Unknown")}${playerInjuryStatusMarkup(row)}</span>`;
+  // On Next game a player who plays in it has no injury mark: he is back by then.
+  // Next game and a plan say who plays: a player who plays there carries no injury mark (a plan is for when he is fit).
+  const name = (row) => `<span class="depth-name">${esc(row.name || "Unknown")}${(nextMode() && !nextOut(row)) || (planMode() && !awayInPlan(row)) ? "" : playerInjuryStatusMarkup(row)}</span>`;
   // An injured player stays in his place in the chart with a cell like everyone else's: the red cross by his name, and
   // what is wrong and for how long as one more red line at the bottom (UI notes Dec 9: no separate Injured table).
   // Pass 1, Dec 13: the same line says why anyone misses tonight (resting, shut down) or is held back (back from
   // injury), each in its colour (AWAY_INK; the inline colour beats the stylesheet's red for this line).
   function injuryLine(row) {
+    if (shareMode()) return nextNote(row);
+    // Healthy is the rotation with everyone available: an injury is the red cross by his name, nothing more.
+    if (tabsOn() && scope() === "healthy" && nextPlan()) return "";
     const away = absence(row);
     if (!away) return "";
     return `<span class="depth-line depth-injury depth-away is-${away.kind}" data-depth-label="${AWAY_LABEL[away.kind]}" style="color:${AWAY_INK[away.kind]} !important" title="${escapeAttr(away.title)}">${esc(away.line)}</span>`;
@@ -759,7 +1022,9 @@
   // A stand-in tonight says whom he replaces: your saved five is still the five, and that starter is back in it when
   // he returns (Pass 1, Dec 13).
   function standIn(row) {
-    const missing = standsInFor(row);
+    const shown = nextMode() ? nextPlan()?.five : planMode() ? scopedPlan()?.five : null;
+    const missing = shown ? rosterNow().find((other) => String(other.id) === String(nextStandIns(rosterNow(), shown)[row.id])) || null
+      : tabsOn() ? null : standsInFor(row);   // Healthy shows your usual five
     if (!missing) return "";
     const last = String(missing.name || "").split(" ").slice(1).join(" ") || missing.name || "";
     return `<small title="${escapeAttr(`Starting tonight for ${missing.name || "a starter"}, who is out; he starts again when he is back`)}"> · in for ${esc(last)}</small>`;
@@ -848,17 +1113,51 @@
       </span>`;
   }
 
+  // The Set button names what it changes: the usual rotation, or the next game only.
+  function setLabel() {
+    const clash = shareMode() ? (drawn || shareDraft()) : null;
+    if (clash && clash.over > 1e-6) return `${Math.round(clash.over)} over 240`;
+    if (clash && clash.short > 1e-6) return `${Math.round(clash.short)} left over`;
+    if (planMode()) return "Set plan";
+    if (!nextMode()) return tabsOn() && (nextPlan() || planList().length) ? "Set Healthy" : "Set minutes";
+    return isTonight(nextPlan()?.game) ? "Set for tonight" : "Set for next game";
+  }
+  // Out for the next game: below the rotation, each with why, and no minutes.
+  function outGroup(list) {
+    const row = (item) => {
+      const why = nextOutLine(item);
+      return `<li class="depth-row" data-depth-id="${escapeAttr(item.id)}" data-depth-out="1"><button type="button" class="depth-player" data-dashboard-player-card="${escapeAttr(item.id)}">
+      ${playerHeadshotMarkup(item, "depth-headshot")}<span class="depth-who">${name(item)}${facts(item) ? `<small class="depth-sub">${esc(facts(item))}</small>` : ""}</span></button><span class="depth-out-why is-${why.kind}">${esc(why.text)}</span></li>`;
+    };
+    return `<section class="depth-group depth-missing"><h3>Out</h3><ol>${list.map(row).join("")}</ol></section>`;
+  }
   function markup(rows, editable = false) {
     if (!rows?.length) return `<div class="empty">No roster loaded.</div>`;
     const seasons = contractSeasons(rows);
     const preview = plan()?.five;
+    const next = nextMode();
+    const inPlan = planMode();
+    drawn = shareMode() ? shareDraft() : null;
+    const healthyTab = !next && tabsOn() && (Boolean(nextPlan()) || inPlan);
+    const byId = (id) => rows.find((row) => String(row.id) === String(id));
+    // Healthy shows your usual five (the stand-ins' places go back to the starters they replace); Next game and each
+    // plan the five the game will start (server: rotation_plans.five_without, one choice for both).
+    const usualFive = (state.data.dashboard?.starting_five || []).map((item) => byId(item.in_for || item.player_id)).filter(Boolean);
     const bySlot = preview
-      ? Object.keys(preview).sort().map((slot) => rows.find((row) => String(row.id) === String(preview[slot]))).filter(Boolean)
+      ? Object.keys(preview).sort().map((slot) => byId(preview[slot])).filter(Boolean)
+      : next ? (nextPlan()?.five || []).map(byId).filter(Boolean)
+      : inPlan && (scopedPlan()?.five || []).length === 5 ? scopedPlan().five.map(byId).filter(Boolean)
+      : healthyTab && usualFive.length === 5 ? usualFive
       : rows.filter((row) => row.is_starting_five).sort((a, b) => Number(a.starting_slot || 9) - Number(b.starting_slot || 9));
-    const byMinutes = [...rows].sort((a, b) => orderMinutes(b) - orderMinutes(a) || Number(rating(b, "overall") || 0) - Number(rating(a, "overall") || 0));
+    // Nobody moves until the change is set: Next game is ordered by the coach's plan for it, a plan by its minutes.
+    const order = next ? (row) => nextOut(row) ? -1 : Number(row.next_minutes || 0)
+      : inPlan ? (row) => awayInPlan(row) ? -1 : Number(scopedPlan()?.minutes?.[row.id] || 0) : orderMinutes;
+    const byMinutes = [...rows].sort((a, b) => order(b) - order(a) || Number(rating(b, "overall") || 0) - Number(rating(a, "overall") || 0));
     const starters = bySlot.length >= 5 ? bySlot.slice(0, 5) : byMinutes.filter((row) => !out(row)).slice(0, 5);
-    // The injured keep their place at their position (UI notes Dec 9); with no minutes they sit at the foot of it.
-    const bench = byMinutes.filter((row) => !starters.includes(row));
+    // The injured keep their place at their position (UI notes Dec 9); with no minutes they sit at the foot of it. On
+    // Next game whoever misses it sits below the rotation, with the reason and no minutes.
+    const bench = byMinutes.filter((row) => !starters.includes(row) && !(next && nextOut(row)) && !(inPlan && awayInPlan(row)));
+    const missing = next ? byMinutes.filter((row) => nextOut(row)) : inPlan ? byMinutes.filter((row) => awayInPlan(row) && !starters.includes(row)) : [];
     const twoWays = foreign ? [] : state.data.cutdown?.roster?.two_ways || [];
     // Decisions waiting (June's options and qualifying offers): Roster moves is ticked once a phase, so they are in view.
     const decideKey = `${state.currentSave || ""}|${state.home?.save?.phase || ""}`;
@@ -878,18 +1177,19 @@
     const columns = GROUPS.map(([label], index) => {
       const list = bench.filter((row) => groupOf(row) === index);
       return `<section class="depth-group"><h3>${label}</h3><ol>${list.map((row) => benchRow(row, seasons, slidable)).join("") || `<li class="depth-none">—</li>`}</ol></section>`;
-    }).join("") + twoWayGroup(twoWays) + (foreign ? "" : decisionGroup());
+    }).join("") + (missing.length ? outGroup(missing) : "") + twoWayGroup(twoWays) + (foreign ? "" : decisionGroup());
     return `<div class="depth" data-depth-views="${shown.join(" ")}" data-depth-count="${shown.length}"${stacked(shown) ? " data-depth-stacked" : ""}${fitOn() ? " data-fit" : ""}${pending() ? " data-editing" : ""}${held ? " data-scrolling" : ""}>
       <header class="depth-head"><h2><span>${foreign ? esc(foreign.title || "Roster") : "Your team"}</span></h2>
         <div class="depth-views" role="group" aria-label="Show with each player">${offered().map(([id, label]) => `<button type="button" data-depth-view-go="${id}" aria-pressed="${shown.includes(id)}">${label}</button>`).join("")}</div>
         ${foreign ? "" : `<button type="button" class="depth-ahead-open" data-depth-ahead title="Open a chart of your players over this season and the next three"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13 6 8l3 2 5-7"/></svg>Seasons ahead<i aria-hidden="true">↗</i></button>`}
         ${mine() ? `<button type="button" class="depth-ahead-open" data-depth-scout title="Compare players around the league with someone on your roster"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="m10 10 4 4"/></svg>Scout upgrades<i aria-hidden="true">↗</i></button>` : ""}
         ${mine() ? `<button type="button" class="depth-ahead-open depth-payroll-open" data-depth-payroll title="Open your payroll for this season and the next three"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 14V8M8 14V3M13 14v-4"/></svg>Payroll<i aria-hidden="true">↗</i></button>` : ""}
-        <span class="depth-pending"${pending() ? "" : " hidden"}><button type="button" data-depth-minutes="discard">Discard</button><button type="button" data-depth-minutes="save">Set minutes</button></span>
+        <span class="depth-pending"${pending() ? "" : " hidden"}><button type="button" data-depth-minutes="discard">Discard</button><button type="button" data-depth-minutes="save">${esc(setLabel())}</button></span>
         ${ruleControls(editable)}
       </header>
       ${fitBar()}
       <div class="depth-body">
+      ${scopeBar(editable)}
       <ol class="depth-starters">${starters.map((row, index) => starterTile(row, index, seasons, slidable)).join("")}</ol>
       <div class="depth-groups">${columns}</div>
       </div>
@@ -1041,6 +1341,7 @@
   const rosterNow = () => foreign ? foreign.rows : (typeof rosterRows === "function" ? rosterRows(state.data.dashboard || {}) : []);
   function pending() {
     if (plan()) return true;
+    if (shareMode()) return shareWaiting();
     if (!state.depthMinutesPending) return false;
     return rosterNow().some((row) => (state.rotationDraft?.[row.id] !== undefined && Math.round(state.rotationDraft[row.id]) !== savedMinutes(row))
       || (row.rotation_user_set && !rotationOffPlan(row) && state.rotationLockedPlayerIds && !state.rotationLockedPlayerIds.has(row.id)));
@@ -1048,21 +1349,15 @@
   const syncPending = () => {
     const waiting = pending();
     document.querySelectorAll(".depth-pending").forEach((node) => { node.hidden = !waiting; });
-    // Saving a manual edit switches Auto minutes off. Preview that here too, and
-    // restore the tick if the slider is moved back to its starting point.
-    if (savedRule() && !plan()) {
-      document.querySelectorAll(".season-depth-panel [data-depth-rule-on]").forEach((box) => {
-        box.checked = !waiting;
-        const rule = box.closest(".depth-rule");
-        rule.classList.toggle("is-on", box.checked);
-        rule.querySelector("[data-depth-rule]").disabled = waiting || box.disabled;
-      });
-    }
+    // PASS2-1213: Auto minutes stays on while you move sliders (the players you move are pinned; the rule shares the
+    // rest when you set them), so its tick and its Win now ↔ Youth scale stay as they are.
     // The day clock does not redraw or tick over a change that is being made.
     document.querySelectorAll(".depth").forEach((chart) => chart.toggleAttribute("data-editing", waiting));
   };
   function discard() {
     endExchange(true);
+    clearTimeout(autoTimer);
+    state.sharePins = null;
     state.depthPlan = null;
     state.depthMinutesPending = false;
     state.rotationDraft = {};
@@ -1079,7 +1374,8 @@
       state.rotationDraft = {};
       state.rotationLockedPlayerIds.clear();
       ensureRotationDraft(rosterNow());
-    }
+      if (autoOn()) cancelAutoPreview();
+    } else if (autoOn()) previewAutoPins();
     syncPending();
   }
   // The × beside a slider: that player goes back to the coach, and like any change here it waits for "Set minutes".
@@ -1089,6 +1385,20 @@
     ensureRotationDraft(rows);
     if (!state.rotationLockedPlayerIds.delete(String(playerId))) return;
     endExchange(true);
+    if (autoOn()) {
+      // Auto minutes: he goes back to the rule, and the chart shows the rule worked out again around the players
+      // still set, as Set will save it (never the coach's own split, which Set does not use).
+      const locks = state.rotationLockedPlayerIds;
+      const saved = rows.filter((row) => row.rotation_user_set && !rotationOffPlan(row)).map((row) => String(row.id));
+      const asSaved = saved.length === locks.size && saved.every((id) => locks.has(id))
+        && Object.entries(autoPins()).every(([id, value]) => value === savedMinutes(rows.find((row) => String(row.id) === id) || {}));
+      if (asSaved) { discard(); return; }
+      state.depthMinutesPending = true;
+      if (state.rotationEdited) state.rotationEdited.last = null;
+      syncPending();
+      previewAutoPins();
+      return;
+    }
     const edited = typeof rotationEditedIds === "function" ? rotationEditedIds() : new Set();
     edited.delete(String(playerId));
     // Only his unsaved drag is being undone (no other slider was moved by you): everyone goes back to the saved minutes,
@@ -1116,16 +1426,55 @@
   }
   // Show what a rule (or "off", or "reset") would do. Only the latest request is drawn.
   let asked = 0;
+  // Auto minutes on: a slider let go or a × shows what Set will save, the rule worked out again around the players you
+  // set (the server's preview, as Win now ↔ Youth asks it), about 250 ms after the last change. The chart is busy
+  // meanwhile; only the latest answer is drawn; the players you set keep exactly your numbers.
+  const autoOn = () => Boolean(savedRule()) && !plan() && !shareMode();
+  let autoTimer = null;
+  function cancelAutoPreview() {
+    clearTimeout(autoTimer);
+    asked += 1;
+    if (typeof document !== "undefined") document.querySelectorAll(".depth").forEach((chart) => chart.removeAttribute("data-busy"));
+  }
+  function previewAutoPins() {
+    clearTimeout(autoTimer);
+    const mine = ++asked;
+    document.querySelectorAll(".depth").forEach((chart) => chart.setAttribute("data-busy", ""));
+    autoTimer = setTimeout(async () => {
+      if (mine !== asked) return;
+      const pins = autoPins();
+      let result;
+      try {
+        result = await action("preview_minutes_plan", {...savePayload(), team: userTeam(), mode: "rule", youth: savedRule().youth, pins});
+        if (result.status === "blocked") throw new Error(result.reason);
+      } catch (error) {
+        if (mine !== asked) return;
+        cancelAutoPreview();
+        showToast(`Could not work out the minutes. ${error.message || String(error)}`, true);
+        return;
+      }
+      if (mine !== asked) return;
+      state.rotationDraft = {...state.rotationDraft, ...(result.plan_minutes || result.minutes || {}), ...pins};
+      state.depthMinutesPending = true;
+      document.querySelectorAll(".depth").forEach((chart) => chart.removeAttribute("data-busy"));
+      refresh();
+      syncPending();
+    }, 250);
+  }
   async function previewPlan(mode, youth) {
     const mine = ++asked;
     const date = today();
-    state.depthPlan = {mode, youth, date, minutes: plan()?.minutes, five: plan()?.five};
+    // Moving Win now ↔ Youth with Auto on keeps the players you pinned (and any you moved since), across every move
+    // until Set or Discard: the first answer redraws the sliders, so the pins are held on the preview itself.
+    const held = plan()?.pins;
+    const pins = mode === "rule" && savedRule() ? (held || autoPins()) : undefined;
+    state.depthPlan = {mode, youth, date, minutes: plan()?.minutes, five: plan()?.five, pins};
     state.depthMinutesPending = false;
     document.querySelectorAll(".depth").forEach((chart) => chart.setAttribute("data-busy", ""));
     syncPending();
     let result;
     try {
-      result = await action("preview_minutes_plan", {...savePayload(), team: userTeam(), mode, youth});
+      result = await action("preview_minutes_plan", {...savePayload(), team: userTeam(), mode, youth, ...(pins ? {pins} : {})});
       if (result.status === "blocked") throw new Error(result.reason);
     } catch (error) {
       if (mine !== asked) return;
@@ -1135,9 +1484,10 @@
     }
     if (mine !== asked || !plan()) return;
     const minutes = result.plan_minutes || result.minutes;
-    state.depthPlan = {mode, youth, date, minutes, five: result.starting_five};
-    state.rotationDraft = {...minutes};
+    state.depthPlan = {mode, youth, date, minutes, five: result.starting_five, pins};
+    state.rotationDraft = {...minutes, ...(pins || {})};
     state.rotationLockedPlayerIds.clear();
+    for (const id of Object.keys(pins || {})) state.rotationLockedPlayerIds.add(id);   // still yours: drawn as set
     refresh();
   }
   function switchRule(on) {
@@ -1149,10 +1499,11 @@
   }
   async function savePlan(waiting) {
     try {
-      const result = await action("set_minutes_plan", {...savePayload(), team: userTeam(), mode: waiting.mode, youth: waiting.youth});
+      const result = await inOrder(() => action("set_minutes_plan", {...savePayload(), team: userTeam(), mode: waiting.mode, youth: waiting.youth,
+        light: true, ...(waiting.pins ? {pins: waiting.pins} : {})}));
       if (result.status === "blocked") throw new Error(result.reason);
-      state.data.dashboard = result.dashboard;
-      state.data.statusDashboard = result.dashboard;
+      if (result.rotation) mergeSlice(result.rotation);
+      else { state.data.dashboard = result.dashboard; state.data.statusDashboard = result.dashboard; }
     } catch (error) {
       showToast(`Minutes were not saved. ${error.message || String(error)}`, true);
       return false;
@@ -1169,16 +1520,21 @@
   }
   async function save() {
     endExchange(true);
+    if (shareMode()) return saveShare();
+    if (savedRule() && !plan()) return saveAutoPins();
     const waiting = plan();
     if (waiting) return waiting.minutes ? savePlan(waiting) : false;
     const five = () => rosterNow().filter((row) => row.is_starting_five).map((row) => `${row.starting_slot}:${row.id}`).sort().join();
     const before = five();
+    setSaving(true);
     try {
       await saveRotationMinutes({quiet: true, light: true, starters: true});
     } catch (error) {
+      setSaving(false);   // your numbers stay on the chart
       showToast(`Minutes were not saved. ${error.message || String(error)}`, true);
       return false;
     }
+    setSaving(false);
     state.depthMinutesPending = false;
     // A new starting five also belongs on the other pages: they are drawn again when you leave this one.
     if (five() !== before) state.depthStartersMoved = true;
@@ -1186,6 +1542,182 @@
     refreshMini();
     return true;
   }
+  // ---- Next game and plan edits: a slider you move keeps your number; the rest share what is left (shareMinutes).
+  function paintShare() {
+    const draft = shareDraft();
+    drawn = draft;
+    const pins = sharePins();
+    document.querySelectorAll(".season-depth-panel [data-share-player]").forEach((input) => {
+      const id = input.dataset.sharePlayer, value = Number(draft.minutes[id] ?? 0);
+      if (Number(input.value) !== value) input.value = String(value);
+      const control = input.closest(".depth-minutes");
+      const output = control?.querySelector("[data-share-output]");
+      if (output && output.dataset.v !== String(value)) output.dataset.v = String(value);
+      const fill = control?.querySelector(".season-minute-fill");
+      const mineNow = pins[id] !== undefined;
+      if (fill) fill.style.width = `${(value / 48 * 100).toFixed(2)}%`;
+      const extra = control?.querySelector(".depth-next-extra");
+      if (extra) extra.style.width = "0%";
+      control?.querySelector(".season-minute-slider")?.classList.toggle("user-locked", mineNow);
+      const release = control?.querySelector("[data-share-release]");
+      if (release && release.hidden === mineNow) release.hidden = !mineNow;
+    });
+    // Numbers that cannot fit are shown on the Set button, which waits until they do (nothing is moved for you).
+    const clash = draft.over > 1e-6 || draft.short > 1e-6;
+    document.querySelectorAll(".season-depth-panel .depth").forEach((chart) => chart.toggleAttribute("data-over", clash));
+    document.querySelectorAll(".season-depth-panel [data-depth-minutes='save']").forEach((button) => {
+      button.textContent = setLabel();
+      button.disabled = clash;
+    });
+  }
+  function shareInput(input) {
+    state.sharePins = {...sharePins(), [input.dataset.sharePlayer]: Number(input.value)};
+    state.shareEdit = (state.shareEdit || 0) + 1;
+    paintShare();
+  }
+  function shareRelease(id) {
+    const pins = {...sharePins()};
+    delete pins[id];
+    state.sharePins = pins;
+    state.shareEdit = (state.shareEdit || 0) + 1;
+    paintShare();
+    syncPending();
+  }
+  // Set: the chart already shows the numbers; the button says "Saving…" until the server confirms. A failed save keeps
+  // your numbers on screen and says why.
+  async function saveShare() {
+    const draft = shareDraft();
+    if (draft.over > 1e-6 || draft.short > 1e-6) {
+      showToast(draft.over > 1e-6 ? `Your numbers add up to ${Math.round(draft.over)} more than 240.` : `${Math.round(draft.short)} minutes are left that nobody else can take.`, true);
+      return false;
+    }
+    const item = scopedPlan();
+    const edit = state.shareEdit || 0;
+    const payload = item
+      ? {op: "update", plan: item.id, minutes: {...Object.fromEntries(Object.keys(item.minutes || {}).map((id) => [id, 0])), ...draft.minutes}}
+      : {op: "next_minutes", pins: {...sharePins()}, game_id: nextGameId()};
+    setSaving(true);
+    try {
+      await inOrder(() => planAction(payload));
+    } catch (error) {
+      setSaving(false);
+      showToast(`Minutes were not saved. ${error.message || String(error)}`, true);
+      if (error.staleGame) refresh();   // the game moved on: draw the new next game
+      return false;
+    }
+    setSaving(false);
+    if ((state.shareEdit || 0) === edit) state.sharePins = null;   // nothing moved since: the saved numbers are shown
+    refresh();
+    return true;
+  }
+  // Auto minutes stays on when you move a slider: the players you moved keep their numbers (pins) and the rule
+  // shares the rest; × hands a player back to the rule.
+  const autoPins = () => Object.fromEntries([...(state.rotationLockedPlayerIds || [])].map((id) => [id, Math.round(Number(state.rotationDraft?.[id] ?? 0))]));
+  async function saveAutoPins() {
+    cancelAutoPreview();   // Set sends the same pins the preview asked about; a late preview is not drawn over it
+    const pins = autoPins();
+    setSaving(true);
+    try {
+      const result = await inOrder(() => action("set_minutes_plan", {...savePayload(), team: userTeam(), mode: "rule", youth: savedRule().youth, pins, light: true}));
+      if (result.status === "blocked") throw new Error(result.reason);
+      if (result.rotation) mergeSlice(result.rotation);
+      else if (result.dashboard) { state.data.dashboard = result.dashboard; state.data.statusDashboard = result.dashboard; }
+    } catch (error) {
+      setSaving(false);
+      showToast(`Minutes were not saved. ${error.message || String(error)}`, true);
+      return false;
+    }
+    setSaving(false);
+    state.depthMinutesPending = false;
+    state.rotationDraft = {};
+    state.rotationLockedPlayerIds.clear();
+    ensureRotationDraft(rosterNow());
+    refresh();
+    return true;
+  }
+  // A plan: "+" (who it is for, today's absences ticked), "Save as plan" (this game's minutes), Rename, Delete.
+  function planPop(anchor, body, onOk) {
+    document.querySelector(".depth-plan-pop")?.remove();
+    const pop = document.createElement("div");
+    pop.className = "depth-plan-pop";
+    pop.setAttribute("role", "dialog");
+    pop.innerHTML = `${body}<footer><button type="button" class="ui-command" data-pop="cancel">Cancel</button><button type="button" class="ui-command ask-confirm-ok" data-pop="ok">OK</button></footer>`;
+    const box = anchor.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(innerWidth - 300, box.left))}px`;
+    pop.style.top = `${Math.min(innerHeight - 40, box.bottom + 6)}px`;
+    const close = () => { pop.remove(); document.removeEventListener("keydown", onKey, true); document.removeEventListener("pointerdown", outside, true); };
+    const onKey = (event) => { if (event.key === "Escape") { event.preventDefault(); close(); } if (event.key === "Enter" && event.target.matches?.("input[type=text]")) { event.preventDefault(); pop.querySelector("[data-pop=ok]").click(); } };
+    const outside = (event) => { if (!pop.contains(event.target)) close(); };
+    pop.addEventListener("click", async (event) => {
+      const which = event.target.closest("[data-pop]")?.dataset.pop;
+      if (which === "cancel") close();
+      if (which === "ok") {
+        event.target.disabled = true;
+        try { await onOk(pop); close(); } catch (error) {
+          event.target.disabled = false;
+          showToast(error.message || String(error), true);
+          if (error.staleGame) { close(); refresh(); }   // the game moved on: nothing was saved, the chart shows the next one
+        }
+      }
+    });
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", outside, true);
+    document.body.appendChild(pop);
+    // Focused where it stands: a plain focus scrolled Home's sideways page to bring the pop-up into view, sliding the
+    // whole screen over (pass 2 playtest, 2026-12-14).
+    (pop.querySelector("input[type=text]") || pop.querySelector("[data-pop=ok]")).focus({preventScroll: true});
+  }
+  function newPlan(anchor) {
+    const rows = rosterNow().filter((row) => savedMinutes(row) > 0 || nextOut(row)).sort((a, b) => savedMinutes(b) - savedMinutes(a));
+    const ticked = (row) => nextOut(row) && savedMinutes(row) > 0;
+    const body = `<h3>New plan</h3><p>Who is out?</p><div class="depth-plan-who">${rows.map((row) => `<label><input type="checkbox" value="${escapeAttr(row.id)}"${ticked(row) ? " checked" : ""}> ${esc(row.name)} <small>${savedMinutes(row)}</small></label>`).join("")}</div><label class="depth-plan-name">Name <input type="text" maxlength="40" placeholder="Without …"></label>`;
+    planPop(anchor, body, async (pop) => {
+      const without = [...pop.querySelectorAll(".depth-plan-who input:checked")].map((box) => box.value);
+      if (!without.length) throw new Error("Tick who is out.");
+      const result = await inOrder(() => planAction({op: "create", without, name: pop.querySelector(".depth-plan-name input").value}));
+      state.rotationScope = `plan:${result.plan.id}`;
+      state.sharePins = null;
+      refresh();
+    });
+  }
+  async function keepAsPlan(anchor) {
+    if (shareWaiting() && !(await saveShare())) return;
+    planPop(anchor, `<h3>Save as plan</h3><p>This game's minutes, used whenever the same players are out.</p><label class="depth-plan-name">Name <input type="text" maxlength="40" placeholder="Without …"></label>`, async (pop) => {
+      const result = await inOrder(() => planAction({op: "save_next", name: pop.querySelector(".depth-plan-name input").value, game_id: nextGameId()}));
+      state.rotationScope = `plan:${result.plan.id}`;
+      state.sharePins = null;
+      refresh();
+    });
+  }
+  function renamePlan(anchor) {
+    const item = scopedPlan();
+    if (!item) return;
+    planPop(anchor, `<h3>Rename plan</h3><label class="depth-plan-name">Name <input type="text" maxlength="40" value="${escapeAttr(item.name)}"></label>`, async (pop) => {
+      await inOrder(() => planAction({op: "rename", plan: item.id, name: pop.querySelector(".depth-plan-name input").value}));
+      refresh();
+    });
+  }
+  function deletePlan(anchor) {
+    const item = scopedPlan();
+    if (!item) return;
+    planPop(anchor, `<h3>Delete ${esc(item.name)}?</h3><p>Your Healthy minutes and the coach cover these absences again.</p>`, async () => {
+      await inOrder(() => planAction({op: "remove", plan: item.id}));
+      state.rotationScope = "healthy";
+      state.sharePins = null;
+      refresh();
+    });
+  }
+  async function pickPlan(choice) {
+    try {
+      await inOrder(() => planAction({op: "pick", plan: choice, game_id: nextGameId()}));
+    } catch (error) {
+      showToast(`The plan was not changed. ${error.message || String(error)}`, true);
+    }
+    state.sharePins = null;
+    refresh();
+  }
+  // A sim or a page change waits for minute saves still on their way (never simulate on numbers not yet saved).
+  const whenSaved = () => inFlight ? queue.then(() => whenSaved()) : Promise.resolve(true);
   let asking = null;
   function ask() {
     if (asking) return asking;
@@ -1213,12 +1745,13 @@
       root.addEventListener("wheel", (event) => event.preventDefault(), {passive: false});
       document.addEventListener("keydown", onKey, true);
       document.body.appendChild(root);
-      root.querySelector(".ask-confirm-ok").focus();
+      root.querySelector(".ask-confirm-ok").focus({preventScroll: true});
     });
     return asking;
   }
   // True when there is nothing waiting, or once it has been saved or discarded.
   async function guard() {
+    await whenSaved();
     if (!pending()) return true;
     const answer = await ask();
     if (answer === "save") return save();
@@ -1269,6 +1802,29 @@
         if (group) { group.open = true; if (body) body.scrollTop += group.getBoundingClientRect().top - body.getBoundingClientRect().top - 8; }
         return;
       }
+      const tab = event.target.closest?.("[data-depth-scope]");
+      if (tab) {
+        if (tab.dataset.depthScope === scope()) return;
+        guard().then((clear) => {
+          if (!clear) return;
+          state.rotationScope = tab.dataset.depthScope;
+          state.rotationScopeKey = scopeKey();
+          state.sharePins = null;
+          refresh();
+        });
+        return;
+      }
+      const unpin = event.target.closest?.("[data-share-release]");
+      if (unpin) { shareRelease(unpin.dataset.shareRelease); return; }
+      const planButton = event.target.closest?.("[data-depth-plan-new], [data-depth-plan-keep], [data-depth-plan-rename], [data-depth-plan-delete]");
+      if (planButton && !state.simulationRunning) {
+        const d = planButton.dataset;
+        if (d.depthPlanNew !== undefined) guard().then((clear) => clear && newPlan(planButton));
+        else if (d.depthPlanKeep !== undefined) keepAsPlan(planButton);
+        else if (d.depthPlanRename !== undefined) renamePlan(planButton);
+        else deletePlan(planButton);
+        return;
+      }
       const answer = event.target.closest?.("[data-depth-minutes]");
       if (answer) { if (answer.dataset.depthMinutes === "save") save(); else discard(); return; }
       if (event.target.closest?.("[data-hstaff-go]") && typeof openStaffRoomModal === "function") openStaffRoomModal();
@@ -1279,7 +1835,10 @@
       else if (event.target.matches?.(".depth details.depth-two")) state.depthTwoOpen = event.target.open;
     }, true);
     // The rule's checkbox and slider; the slider asks once it is let go.
+    document.addEventListener("input", (event) => { if (event.target.matches?.("[data-share-player]")) shareInput(event.target); });
     document.addEventListener("change", (event) => {
+      if (event.target.matches?.("[data-share-player]")) { shareInput(event.target); syncPending(); return; }
+      if (event.target.matches?.("[data-depth-plan-pick]")) { pickPlan(event.target.value); return; }
       if (event.target.matches?.("[data-depth-rule-on]")) switchRule(event.target.checked);
       else if (event.target.matches?.("[data-depth-rule]")) {
         state.depthYouth = Number(event.target.value);
@@ -1382,16 +1941,45 @@
     const seen = Math.min(box.right, window.innerWidth) - Math.max(box.left, 0);
     return box.width > 0 && seen > box.width * .4 && box.bottom > 0 && box.top < window.innerHeight;
   }
+  // The minute sliders' listeners, attached once per slider: a slider kept by Morph is marked (an attribute ending in
+  // "wired", which Morph keeps) and skipped. Its role notch is drawn again (markMinutes), as Morph leaves only what
+  // the markup carries.
+  function wireNew(panel) {
+    if (typeof wireRotationMinuteInputs !== "function") return;
+    const done = [...panel.querySelectorAll("[data-minute-player][data-minutewired]")];
+    done.forEach((input) => { input.dataset.minuteHold = input.dataset.minutePlayer; input.removeAttribute("data-minute-player"); });
+    try {
+      wireRotationMinuteInputs(panel);
+    } finally {
+      done.forEach((input) => { input.setAttribute("data-minute-player", input.dataset.minuteHold); delete input.dataset.minuteHold; });
+    }
+    panel.querySelectorAll("[data-minute-player]").forEach((input) => {
+      if (!input.hasAttribute("data-minutewired")) input.setAttribute("data-minutewired", "");
+      else if (input.dataset.minuteSaved !== undefined) markMinutes(input, Number(input.value));
+    });
+  }
   function refresh() {
     if (typeof document === "undefined" || foreign) return;
     const panel = document.querySelector(".season-depth-panel");
     const rows = typeof rosterRows === "function" ? rosterRows(state.data.dashboard || {}) : [];
     if (!panel || !rows.length) return;
-    const before = inView(panel) ? places(panel) : new Map([...panel.querySelectorAll("[data-depth-id]")].map((node) => [node.dataset.depthId, {box: null, out: node.dataset.depthOut}]));
     const editable = !state.simulationRunning && typeof userTeam === "function" && typeof teamLabel === "function" && teamLabel(state.data.dashboard?.team || userTeam()) === userTeam();
-    panel.innerHTML = markup(rows, editable);
-    if (typeof wireRotationMinuteInputs === "function") wireRotationMinuteInputs(panel);
-    wire(panel.parentElement || document);
+    const html = markup(rows, editable);
+    // PASS2-1213: the chart is changed in place (morph.js) once it is drawn: kept elements are not rebuilt, so no
+    // slider or number blinks (a week's sim used to blank them for a frame seven times). During a sim nothing is
+    // touched unless something the chart shows changed. Roster moves' controls (unguarded wiring) still redraw.
+    const inPlace = Boolean(globalThis.Morph?.update) && Boolean(panel.querySelector(".depth")) && !html.includes("data-cutdown-choice") && !panel.querySelector("[data-cutdown-choice]");
+    if (inPlace && state.simulationRunning && panel._depthHtml === html) return;
+    const before = inView(panel) ? places(panel) : new Map([...panel.querySelectorAll("[data-depth-id]")].map((node) => [node.dataset.depthId, {box: null, out: node.dataset.depthOut}]));
+    panel._depthHtml = html;
+    if (inPlace) {
+      if (!globalThis.Morph.update(panel, html)) return;
+      wireNew(panel);
+    } else {
+      panel.innerHTML = html;
+      wireNew(panel);
+      wire(panel.parentElement || document);
+    }
     if (typeof wireDashboardPlayerCards === "function") wireDashboardPlayerCards(panel);   // the redrawn names open their cards
     refreshMini();
     glide(panel, before);
@@ -1447,5 +2035,6 @@
 
   // Another team's page (team-page.js) sets who is on show while it is open, and clears it when it closes.
   const setForeign = (info) => { foreign = info || null; };
-  globalThis.HomeDepth = Object.freeze({roleForecast, rolePhrase, markMinutes, exchangeSides, showExchange, endExchange, setForeign, markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, clearFit, selectFit, moraleMarkup: moraleLine});
+  globalThis.HomeDepth = Object.freeze({roleForecast, rolePhrase, markMinutes, exchangeSides, showExchange, endExchange, setForeign, markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, clearFit, selectFit, moraleMarkup: moraleLine,
+    mergeSlice, live, whenSaved, inOrder, setSaving, shareMinutes, wholeMinutes, scope, save});
 })();

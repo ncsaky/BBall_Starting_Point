@@ -176,7 +176,23 @@ def rule_minutes(canonical: dict[str, Any], save: dict[str, Any], team_id: str,
     for row, share in zip(order, _template(youth, len(order))):
         minutes[row[3]["id"]] = share
     _fade_veterans(minutes, [row[3] for row in order], youth)
-    return minutes
+    return _with_pins(minutes, rule.get("pins") or {}, {row[3]["id"] for row in rows})
+
+
+def _with_pins(minutes: dict[str, int], pins: dict[str, Any], available: set[str]) -> dict[str, int]:
+    """PASS2-1213: Auto minutes stays editable. A player the GM pinned keeps his number; the rule's other players share
+    the rest in proportion to the rule's own minutes (rotation_plans.share_minutes, 48 at most). A pinned player who
+    is out is left to the rule. Numbers that cannot fit leave the rule's minutes as they are."""
+    mine = {pid: float(value) for pid, value in pins.items() if pid in available and pid in minutes}
+    if not mine:
+        return minutes
+    from .rotation_plans import share_minutes, whole_minutes
+    base = {pid: float(value) for pid, value in minutes.items() if pid in available}
+    shared, over, short = share_minutes(base, mine)
+    if over or short:
+        return minutes
+    whole = whole_minutes(shared, 240)
+    return {pid: (whole[pid] if pid in whole else 0) for pid in minutes}
 
 
 def _fade_veterans(minutes: dict[str, int], order: list[dict[str, Any]], youth: int) -> None:
@@ -212,7 +228,8 @@ def refresh_rule_lineups(canonical: dict[str, Any], save: dict[str, Any]) -> Non
             save.setdefault("starting_lineups", {})[team_id] = {"slots": slots, "source": "rule"}
 
 
-def apply_plan(canonical: dict[str, Any], save: dict[str, Any], team_id: str, mode: str, youth: Any = None) -> None:
+def apply_plan(canonical: dict[str, Any], save: dict[str, Any], team_id: str, mode: str, youth: Any = None,
+               pins: dict[str, Any] | None = None) -> None:
     """Change how the team's minutes are decided.
 
     "rule": switch the rule on (or move it), remembering the starting five it replaces.
@@ -224,7 +241,11 @@ def apply_plan(canonical: dict[str, Any], save: dict[str, Any], team_id: str, mo
     old = rules.pop(team_id, None)
     if mode == "rule":
         previous = old.get("previous_lineup") if isinstance(old, dict) else lineups.get(team_id)
-        rules[team_id] = {"youth": clean_youth(youth), "previous_lineup": previous}
+        # The players the GM pinned stay pinned when the rule moves, unless new pins are given ({} releases them all).
+        kept = (old or {}).get("pins") if isinstance(old, dict) else None
+        chosen = kept if pins is None else pins
+        rules[team_id] = {"youth": clean_youth(youth), "previous_lineup": previous,
+                          **({"pins": {str(pid): int(round(float(value))) for pid, value in chosen.items()}} if chosen else {})}
         save["minutes_rules"] = rules
         slots = rule_starting_five(canonical, save, team_id)
         lineups[team_id] = {"slots": slots, "source": "rule"}

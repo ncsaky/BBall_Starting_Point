@@ -173,7 +173,19 @@
   const feed = (name) => (feeds[name] ||= {pos: 0, until: 0, back: null, node: null});
   // The storylines are on Today again (2026-12-10).
   const PANELS = ".season-front-panel";
-  function listOf(spec) { return document.querySelector(`${PANELS} ${spec.list}`); }
+  // Each list is looked up again only after the page changed (the observer below marks it) or once it left the page:
+  // searching the whole page for both lists every frame was 2.9 s of a week's sim (pass 2, 2026-12-13).
+  const found = new Map();
+  let lookAgain = true;
+  function listOf(spec) {
+    if (lookAgain) { found.clear(); lookAgain = false; }
+    let node = found.get(spec.name);
+    if (node === undefined || (node && !node.isConnected)) {
+      node = document.querySelector(`${PANELS} ${spec.list}`);
+      found.set(spec.name, node);
+    }
+    return node;
+  }
   function toTop(spec, now) {
     const s = feed(spec.name);
     Object.assign(s, {back: {from: s.pos, start: now}, atEnd: false, until: now + GLOW});
@@ -251,12 +263,16 @@
   }
 
   // Our own additions (the old box score on its way out, the glow) are not a redraw.
-  const ours = (node) => node.nodeType === 1 && (node.classList.contains("front-box-ghost") || node.classList.contains("front-flash"));
+  // Nor are a drop-down's own button (glass-select.js) or a box-score name fitted to its column (home-front.js): neither
+  // moves a row, and each used to measure every list again (pass 2, 2026-12-13).
+  const ours = (node) => node.nodeType === 1 && (node.classList.contains("front-box-ghost") || node.classList.contains("front-flash") || node.classList.contains("glass-select"));
+  const fitting = (record) => Boolean(record.target.closest?.(".front-box-name"));
   const redraws = (record) => record.target.closest?.(PANELS) || [...record.addedNodes].some((node) => node.nodeType === 1 && (node.matches?.(PANELS) || node.querySelector?.(PANELS)));
   const watch = new MutationObserver((records) => {
+    lookAgain = true;
     // Called before the browser paints, so the new page is never shown for a frame ahead of its entrance.
     // Changes elsewhere (the scores bar, the clock, the Stop button) cannot change what Home shows: they are left alone.
-    const real = records.filter((record) => ![...record.addedNodes, ...record.removedNodes].every(ours));
+    const real = records.filter((record) => !fitting(record) && ![...record.addedNodes, ...record.removedNodes].every(ours));
     if (real.some(redraws)) check(true);
   });
   const start = () => {

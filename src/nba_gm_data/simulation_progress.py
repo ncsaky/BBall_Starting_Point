@@ -55,7 +55,7 @@ def watch_state() -> dict[str, Any] | None:
 
 
 def emit_progress(save, kind, *, game=None, series_id=None, rotation=None, team_signals=None, opponent=None, calendar=None,
-                  offers=None, offer_count=None):
+                  offers=None, offer_count=None, next_game_plan=None, rotation_plan_list=None):
     callback = _listener.get()
     if callback is None:
         return
@@ -75,6 +75,10 @@ def emit_progress(save, kind, *, game=None, series_id=None, rotation=None, team_
         event["team_signals"] = team_signals
     if opponent is not None:
         event["opponent"] = opponent
+    if next_game_plan is not None or rotation_plan_list is not None:
+        # PASS2-1213: the Minutes chart's Next game and plan tabs, only on a day they changed (save.py).
+        event["next_game_plan"] = next_game_plan
+        event["rotation_plan_list"] = rotation_plan_list or []
     if calendar is not None:
         event["calendar"] = calendar
     if offers is not None:

@@ -128,5 +128,7 @@
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
 
-  if (typeof window !== "undefined") window.PlayerBanner = Object.freeze({archetype, trophies, injury, headline, closest, closestRows});
+  if (typeof window !== "undefined") window.PlayerBanner = Object.freeze({archetype, trophies, injury, headline, closest, closestRows,
+    // Asked with his card when his page opens (app-player-card.js), so it is part of the press (pass 2, 2026-12-13).
+    prefetch: (id) => fetchClosest(id).catch(() => {})});
 })();

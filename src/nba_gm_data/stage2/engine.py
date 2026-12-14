@@ -96,7 +96,7 @@ def league_constants(root) -> dict[str, float]:
 def _prepare_pools(context, game, home_team, away_team, home_players, away_players, mode, seed, game_id):
     """Today's pre-game minutes steps (generated games), so both engines start from the same planned minutes."""
     from ..sim import (coach_ratings, coaches_on_date, game_day_rotation, matchup_adjusted_player_pool,
-                       return_ramped_player_pool)
+                       pinned_game_pool, return_ramped_player_pool)
     canonical = context["canonical"]
     game_date = game.get("gameDate") or game.get("date")
     coach_by_team = coaches_on_date(context, context.get("indices", {}).get("coach_by_team")
@@ -111,6 +111,8 @@ def _prepare_pools(context, game, home_team, away_team, home_players, away_playe
                                                     coach_by_team.get(away_team["id"]), game_id, seed)
         home_players = return_ramped_player_pool(home_players, coach_by_team.get(home_team["id"]))
         away_players = return_ramped_player_pool(away_players, coach_by_team.get(away_team["id"]))
+        home_players = pinned_game_pool(canonical, home_players, home_team["id"], game_id)   # PASS2-1213: the GM's numbers
+        away_players = pinned_game_pool(canonical, away_players, away_team["id"], game_id)   # for this game (none: untouched)
         if "_human_team_ids" in canonical:
             home_players = game_day_rotation(home_players, home_team["id"], game_id, seed)
             away_players = game_day_rotation(away_players, away_team["id"], game_id, seed)

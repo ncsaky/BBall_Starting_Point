@@ -62,6 +62,7 @@ const state = {
   tutorialReturnFocus: null,
   tutorialStartTimer: null,
   playerFinder: null,
+  latestPlayerFinder: null,   // {saveId, payload}: the league list Today last loaded (home-front.js), reused by sims
   data: {},
   startingDraft: null,
   startingSavedSignature: "",

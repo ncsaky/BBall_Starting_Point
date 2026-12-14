@@ -75,7 +75,7 @@ test('the checklist lines read like the depth chart: one to a row, the name in i
   assert.match(css, /\.offseason-checklist\.has-payroll \.ck-readout \.tr-ro-label \{[^}]*text-transform: none;/);
   assert.doesNotMatch(css, /\.ck-readout \.tr-ro-label \{[^}]*uppercase/);
   assert.match(read('home-depth.css'), /\.pages-stage\.is-full :is\(\.depth, \.ck-readout\) \.depth-face \{ display: inline-block; width: 20px; height: 20px;/);
-  assert.match(read('home-depth.js'), /globalThis\.HomeDepth = Object\.freeze\(\{[^}]*moraleMarkup: moraleLine\}\);/);
+  assert.match(read('home-depth.js'), /globalThis\.HomeDepth = Object\.freeze\(\{[^}]*moraleMarkup: moraleLine[,}]/);
 });
 
 test('the market\'s money headings carry a note on what each figure means and what it lets you do', () => {
