@@ -75,8 +75,9 @@ test('the playoff bracket scales down to its window and never up', () => {
 
 test('bracket placeholders stay quiet and in their box', () => {
   const css = read('ui-polish.css');
-  assert.match(css, /\.series-team:not\(:has\(img\)\) strong \{[^}]*white-space: nowrap;/);
-  assert.match(css, /\.series-team:not\(:has\(img\)\) span \{ visibility: hidden; \}/);
+  // Pass 3: a slot with no logo is one whose name comes first (no :has(), which restyled the whole page on every change).
+  assert.match(css, /\.series-team > strong:first-child \{[^}]*white-space: nowrap;/);
+  assert.match(css, /\.series-team > strong:first-child ~ span \{ visibility: hidden; \}/);
 });
 
 test('dialogs with a window title bar get their own icon; trade dialogs keep the plain mark', () => {

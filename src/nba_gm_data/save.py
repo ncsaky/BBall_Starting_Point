@@ -2455,7 +2455,11 @@ def advance_save(
     if (save.get("playoff_state") or {}).get("status") == "completed":
         ensure_year_end_recap_safely(canonical, save, save_path)
     if persist and (target > from_date or save.get("state", {}).get("phase") in {"play_in", "playoffs"}):
+        # A watched sim says what it is doing after its last day (pass 3, 2026-12-14): writing the save, then building
+        # the page's numbers. Stop and the end of a sim showed the same "Stopping..." for the seconds these take.
+        emit_progress(save, "saving")
         write_save(save_path, save)
+        emit_progress(save, "saved")
     simulated_after = len(save.get("schedule_state", {}).get("simulated_game_ids", []))
     return {
         "status": "stopped" if stopped else "advanced",

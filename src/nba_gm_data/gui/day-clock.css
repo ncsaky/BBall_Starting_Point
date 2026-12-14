@@ -44,7 +44,7 @@ html[data-layout="pages"] .pages-sheet:has(> .day-clock) { grid-template-rows: a
 .day-clock .dc-toggle[data-auto] { cursor: default; opacity: .7; }
 .day-clock .dc-toggle[data-auto]:hover { background: rgba(255, 255, 255, .12); }
 /* The clock is the date: the sidebar's own one (the last finished day) steps aside while it shows. */
-body:has(.day-clock) .season-command-date > time { display: none !important; }
+html.has-day-clock body .season-command-date > time { display: none !important; }   /* a class, not body:has(): pass 3 */
 
 /* Date over the time, centred in the row; the button beside them and tonight's game at the far end. */
 .day-clock { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); row-gap: 2px; }

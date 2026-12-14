@@ -8956,15 +8956,24 @@ def trade_talk_action(canonical: dict[str, Any], save_path: Path, payload: dict[
         save["pending_trade_proposals"] = [c for c in save.get("pending_trade_proposals", [])
                                            if ((c.get("proposal") or {}).get("id") or c.get("id")) != fresh_id] + [fresh]
         from .transactions import apply_trade_to_state
+        before = talks.standing_mark(save, partner, today)  # PASS3-1214: how the deal leaves that GM, said if it moved him
         result = apply_trade_to_state(save, fresh_id, date=today, canonical=canonical, save_label=str(save_path))
         if result.get("status") == "applied":
             talks._close(talk, "accepted")
             close_group("accepted_executed")
             from .trade_standing import trade_done
             trade_done(save, [partner], today)
+            try:  # a note must never cost the trade: the save below still runs (Pass 3 review)
+                note = talks.deal_note(save, partner, (team_by_id(active, partner) or {}).get("abbrev") or partner,
+                                       today, before)
+            except Exception:  # noqa: BLE001
+                note = None
             # PASS1-1213: talks whose deal used a piece that just moved close too (offers about others stay).
             talks.prune_stale_offers(save, today, talks.team_names(active))
             write_save(save_path, save)
+            if note:
+                return {"status": "applied", "result": result, "standing_note": note,
+                        "offers": user_trade_offers_payload(canonical, save_path)}
         elif result.get("status") in {"not_applied_stale_assets", "not_applied_salary_legality"}:
             save["pending_trade_proposals"] = [c for c in save.get("pending_trade_proposals", [])
                                                if ((c.get("proposal") or {}).get("id") or c.get("id")) != fresh_id]
@@ -9385,7 +9394,25 @@ def advance_action(root: Path, canonical: dict[str, Any], save_path: Path, paylo
     )
     return {"status": status, "trade_deadline_checkpoint": deadline_stop, "postseason_checkpoint": postseason_stop,
             "rookie_option_checkpoint": option_stop, "lottery_checkpoint": lottery_checkpoint, "result": result,
-            "home": snapshot["home"], "dashboard_snapshot": snapshot, "injury_stops": injury_stops()}
+            "home": snapshot["home"], "dashboard_snapshot": snapshot, "injury_stops": injury_stops(),
+            **sim_end_home_answers(canonical, save_path)}
+
+
+def sim_end_home_answers(canonical: dict[str, Any], save_path: Path) -> dict[str, Any]:
+    """Today's storylines and the trade market, sent with a sim's result (pass 3, 2026-12-14).
+
+    Home asked for them once the page had been drawn, so every sim ended in two steps: the page, then a second or so
+    later the storylines list changing under the user. Both reuse the read the snapshot just built (about 50 ms
+    together). A failure here leaves them out, and the page asks for them as before.
+    """
+    answers: dict[str, Any] = {}
+    try:
+        context = dashboard_read_context(canonical, save_path)
+        answers["home_storylines"] = home_storylines_payload(canonical, save_path, context=context)
+        answers["trade_market"] = trade_market_payload(canonical, save_path, context=context)
+    except Exception:
+        return {}
+    return answers
 
 
 def rookie_option_stop(canonical: dict[str, Any], save: dict[str, Any], current: str, target: str | None) -> dict[str, Any] | None:

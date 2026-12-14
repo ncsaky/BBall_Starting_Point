@@ -239,6 +239,7 @@ async function advance(payload, opts = {}) {
   state.simulationRunning = true;
   state.simulationId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   state.simulationStopRequested = false;
+  state.simulationFinishing = null;
   state.simulationProcessedGames = new Set();
   const recordBefore = {...(state.home?.save?.user_team_record || {})};
   clearSimNotices();
@@ -248,25 +249,7 @@ async function advance(payload, opts = {}) {
     return await advanceSave(payload, state.simulationId);
   } finally {
     globalThis.GameSound?.result(recordBefore, state.home?.save?.user_team_record);
-    window.AssistantGMPhone?.setSimulationPlaybackActive(false);
-    state.simulationRunning = false;
-    globalThis.DayClock?.simEnd();
-    state.simulationId = "";
-    state.simulationOfferIds = new Set();
-    state.simulationOfferCount = 0;
-    state.simulationStopRequested = false;
-    state.simulationGameCache = null;
-    state.simulationPlayerRatingsById = null;
-    state.simulationOpponentResult = null;
-    state.simulationPendingOpponent = null;
-    state.simulationUpcomingGames = null;
-    document.body.classList.remove("simulation-live");
-    holdPageForSimulation(false);
-    document.querySelector('[data-simulation-status]')?.remove();
-    document.querySelectorAll('[data-minute-player]').forEach((input) => {
-      input.disabled = Boolean(input.closest('.season-minute-row')?.classList.contains('injured'));
-    });
-    setBusy(state.busyDepth > 0 || state.hydrating);
+    endSimulationLive();
     maybeCelebrateChampion();
     simWatchEnded().catch(error => showToast(error.message || "Could not open the offer.", true));
     window.SimRecap?.maybeOpen();
@@ -274,6 +257,33 @@ async function advance(payload, opts = {}) {
     globalThis.LotteryEvent?.maybeOpen();
     if(typeof maybeShowWantReminder==='function')maybeShowWantReminder();
   }
+}
+
+// The sim is over: the page goes back to the user. Called before the final redraw, so the page is drawn settled, and
+// again when the sim function ends (a sim that failed or was held never reached the redraw); the second call finds
+// nothing left to do.
+function endSimulationLive() {
+  if (!state.simulationRunning && !document.body.classList.contains("simulation-live")) return;
+  window.AssistantGMPhone?.setSimulationPlaybackActive(false);
+  state.simulationRunning = false;
+  globalThis.DayClock?.simEnd();
+  state.simulationId = "";
+  state.simulationOfferIds = new Set();
+  state.simulationOfferCount = 0;
+  state.simulationStopRequested = false;
+  state.simulationFinishing = null;
+  state.simulationGameCache = null;
+  state.simulationPlayerRatingsById = null;
+  state.simulationOpponentResult = null;
+  state.simulationPendingOpponent = null;
+  state.simulationUpcomingGames = null;
+  document.body.classList.remove("simulation-live");
+  holdPageForSimulation(false);
+  document.querySelector('[data-simulation-status]')?.remove();
+  document.querySelectorAll('[data-minute-player]').forEach((input) => {
+    input.disabled = Boolean(input.closest('.season-minute-row')?.classList.contains('injured'));
+  });
+  setBusy(state.busyDepth > 0 || state.hydrating);
 }
 
 async function advanceSave(payload, simulationId, opts = {}) {
@@ -357,12 +367,17 @@ async function advanceSave(payload, simulationId, opts = {}) {
   // A W/L banner still playing (sim finished or was stopped mid-animation)
   // finishes on the completed game; then the final snapshot shows the real next opponent.
   const resultHold = state.simulationOpponentResult;
-  if (resultHold) { resultHold.final = true; await resultHold.done; }
+  if (resultHold) {
+    resultHold.final = true;
+    if (state.simulationStopRequested) finishSimulationOpponentResult(resultHold);   // Stop ends what is still playing
+    await resultHold.done;
+  }
   if (quiet) {
     // Fresh numbers on screen without a redraw that would cost the user their place (DayClock.refresh).
     await globalThis.DayClock.refresh(result);
   } else {
     state.home = result.home;
+    globalThis.HomeFront?.keepSimGames?.(state.data.dashboardCalendar);   // the month keeps the games just played
     clearViewCaches();
     applyPhaseRouting();
     if (result.dashboard_snapshot && !result.dashboard_snapshot.phase_only) {
@@ -372,6 +387,13 @@ async function advanceSave(payload, simulationId, opts = {}) {
       await ensureViewData(true);
     }
     syncDevelopmentAdvanceState(previousDevelopmentSignature);
+    globalThis.HomeFront?.takeAnswers?.(result);   // Today's storylines and market came with the result
+    // The page drawn now is the settled one (pass 3, 2026-12-14): it used to be drawn while the sim still counted as
+    // running, so Today came out in its during-the-sim form (no days ahead to click, the live box score) and changed
+    // again with each answer that followed, seconds after the buttons had come back. Today's own questions go out
+    // first, before the redraw, so the server answers them while the page draws.
+    endSimulationLive();
+    globalThis.HomeFront?.askEarly?.();
     // Drawn in place: lists keep their scroll and the page does not fade in again (pass 2, 2026-12-13).
     renderKeepingPlace();
     window.SimRecap?.afterStep(result, payload);
@@ -606,7 +628,12 @@ function simulationStopLabel(button, date) {
   // release of the mouse swallows the click.
   if (!button.firstElementChild) button.innerHTML = "<b></b><small></small>";
   const [title, detail] = button.children;
-  const words = [stopping ? "Stopping…" : "Stop sim", date ? `Simulating · ${formatWrittenDate(date)}` : "Starting…"];
+  // After the last day the server writes the save, then builds Home's numbers (pass 3, 2026-12-14): the button says
+  // which, with the day the save now ends on, instead of "Stopping…" for all of it.
+  const finishing = state.simulationFinishing;
+  const words = finishing?.kind === "saving" ? ["Saving…", `Through ${formatWrittenDate(finishing.date)}`]
+    : finishing?.kind === "saved" ? ["Updating Home…", `Saved through ${formatWrittenDate(finishing.date)}`]
+    : [stopping ? "Stopping…" : "Stop sim", date ? `Simulating · ${formatWrittenDate(date)}` : "Starting…"];
   if (title.textContent !== words[0]) title.textContent = words[0];
   if (detail.textContent !== words[1]) detail.textContent = words[1];
 }
@@ -646,6 +673,14 @@ async function displaySimulationProgress(event) {
     status.setAttribute('aria-live','polite');
     document.querySelector('[data-card-board-tools]')?.append(status);
   }
+  if (event.kind === "saving" || event.kind === "saved") {
+    // The days are done: nothing is left to stop.
+    state.simulationFinishing = {kind: event.kind, date: event.date || state.simulationLastDate || ""};
+    simulationStopLabel(status, event.date);
+    status.disabled = true;
+    status.setAttribute("aria-label", event.kind === "saving" ? "Saving the game" : "Updating Home");
+    return;
+  }
   simulationStopLabel(status, event.date);
   status.disabled = Boolean(state.simulationStopRequested);
   status.setAttribute("aria-label", state.simulationStopRequested ? "Stopping simulation" : "Stop simulation");
@@ -667,6 +702,8 @@ async function displaySimulationProgress(event) {
   globalThis.DayClock?.simDay(event);
   if (dateChanged) globalThis.GameProgress?.moveYear?.(event.date);
   if (event.calendar) state.data.dashboardCalendar = mergeSimulationCalendar(state.data.dashboardCalendar, event.calendar);
+  // On a month's first day the sim sends the whole month: Today's calendar keeps it (home-front.js).
+  if (event.calendar && /-01$/.test(event.date)) globalThis.HomeFront?.takeMonth?.(event.date.slice(0, 7), event.calendar);
   // The new week's games are asked for, not waited on: the server holds a page's look-up while it sims (up to 20 s,
   // request_lanes.py), and waiting froze the whole sim display at each new week (19.6 s on Feb 9; pass 2, 2026-12-13).
   // An answer that lands after this sim has ended is dropped: the page has reloaded the calendar by then.
@@ -1101,6 +1138,9 @@ function showSimulationOpponentResult(event) {
   const panel = frame?.querySelector(".season-opponent-panel");
   const table = panel?.querySelector(".season-opponent-table");
   if (!table || frame.dataset.resultGameId === String(event.game.game_id)) return false;
+  // Only a card on screen shows the banner and holds the end of the sim for it. The opponent card is on no page now,
+  // and its unseen banner held every sim whose last day had your game for up to 1.5 s (pass 3, 2026-12-14).
+  if (frame.closest?.("[hidden]") || (frame.getClientRects && !frame.getClientRects().length)) return false;
   frame.dataset.resultGameId = String(event.game.game_id);
   const userLabel = teamLabel(state.home?.save?.user_team || userTeam());
   const opponent = teamLabel(state.teams.find((team) => team.id === outcome.opponentId) || outcome.opponentId);

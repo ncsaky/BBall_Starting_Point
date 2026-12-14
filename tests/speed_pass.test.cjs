@@ -95,8 +95,10 @@ test('nothing measures the page over and over: hidden cards, the scores bar, the
   assert.doesNotMatch(front, /followWire/);
   assert.match(front, /document\.addEventListener\("animationstart", \(event\) => \{ if \(event\.target\.matches\?\.\(TRACK\)\) placeWire\(\); \}\);/);
   // The calendar and the table are measured when they are drawn, not on every change to the page.
-  assert.match(front, /if \(before && before\.grid === grid\) \{ calendar\.snap = \{\.\.\.now, rects: before\.rects\}; return; \}/);
-  assert.match(front, /if \(before && before\.list === list\) return;/);
+  // Pass 3: the calendar is updated in place, so it is measured only when the day moves (the highlight's slide).
+  assert.match(front, /const from = before\.today && before\.today !== now\.today && grid\.querySelector/);
+  assert.match(front, /if \(!ring \|\| !from\) return;\n    const to = \{x: ring\.offsetLeft/);
+  assert.match(front, /if \(before && before\.list === list && before\.sig === sig\) return;/);   // pass 3: the same rows and records
   // Cards held off the page are not measured during a sim.
   const sim = read('app-sim.js');
   // Pass 2 (2026-12-13): a held standings card is not redrawn at all during a sim.

@@ -1077,6 +1077,17 @@ function openStorylinesModal() {
   renderModal();
   standingsFlight(els.modalRoot?.querySelector(".modal-shell"), false, state.modal.flyFrom);
 }
+// Back from a player opened out of Storylines (app-player-card.js): the window again with the same story, filter and
+// place in the list, without flying out of Today a second time (pass 3, 2026-12-14).
+function returnToStorylines(place) {
+  if (state.modal) return;
+  const stories = globalThis.HomeFront?.storiesPage?.();
+  if (!stories) return;
+  state.modal = {kind: "storylines", title: "Storylines", subtitle: "", body: `<div class="modal-stories">${stories}</div>`, flyFrom: ".season-front-panel .front-stories"};
+  renderModal();
+  const list = els.modalRoot?.querySelector(".stories-rows");
+  if (list && place?.scroll) list.scrollTop = place.scroll;
+}
 
 // The team's draft picks, grown out of the button on the prospect board (user, 2026-12-07): a row per draft, a column
 // per round, with the same pick icons, marks and hover text as everywhere else.

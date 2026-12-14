@@ -137,9 +137,12 @@ function seasonalClipboardCards(dashboard) {
     }
     dashboard.append(seed);
     // Measure the existing phase layout before detaching any of its sections.
+    // Cards with a set size are not measured: a measure here lays out the whole page, about 100 ms at the end of every
+    // sim for the free-agent cards alone (pass 3, 2026-12-14).
     const measurements = definitions.map(([name, selector, title]) => {
       const panel = seed.querySelector(selector);
-      const rect = panel?.getBoundingClientRect();
+      const sized = `${phase}-${name}` in CLIPBOARD_FIXED_CARD_SIZES || (phase === "playoffs" && name === "bracket") || (phase === "draft" && name === "lottery");
+      const rect = sized ? null : panel?.getBoundingClientRect();
       return {name, title, panel, width:Math.max(100, rect?.width || 320), height:Math.max(40, rect?.height || 240)};
     });
     for (const {name, title, panel, width, height} of measurements) {

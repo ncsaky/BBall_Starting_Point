@@ -127,7 +127,9 @@
         requestAnimationFrame(() => { queued = false; mark(); });
       }, {passive: true});
     }
-    mark();
+    // Placed just before the next paint: measured here, in the middle of a redraw, it laid the page out an extra time
+    // (about 50 ms at the end of every sim, pass 3, 2026-12-14).
+    requestAnimationFrame(mark);
   }
 
   // ---- 2. The trade block tool: your assets, each with its place on the block.

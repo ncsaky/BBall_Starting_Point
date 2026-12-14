@@ -1145,6 +1145,102 @@ def _standing(save: dict[str, Any], team_id: str, today: str) -> float:
         return 0.0
 
 
+# PASS3-1214: what a move in talks did to your standing with that GM, said once, in the conversation, only when it
+# changed (trade_standing.change logs every change with its reason). The chip beside the team still shows the felt word
+# with its reasons on hover; this says what just happened and what it now costs you.
+STANDING_WHY_WORDS = {
+    "pressed for more after a final offer": "you pressed after his final offer",
+    "pressed for something else after a final offer": "you pressed for something else after his final offer",
+    "talks ended over pressing": "he ended the talks over it",
+    "walked away after asking for more": "you walked away after making him work",
+    "lowball offers": "another lowball offer this month",
+    "talks ended over lowball offers": "he ended the talks over it",
+    "called again about a player it said is not available": "you called again about a player he said is not available",
+}
+# What each level costs you in dealings with that GM, from the top (trade_standing: call_chance, patience_cut,
+# holds_back_best, price_premium).
+STANDING_EFFECTS = ((0.0, "he'll call you a little less often"), (-6.0, "one ask fewer before his final offer"),
+                    (-8.0, "he holds back his best offer and asks a higher price in any deal"),
+                    (-15.0, "two asks fewer, and a still higher price in any deal"))
+
+
+def standing_mark(save: dict[str, Any], team_id: str | None, today: str) -> dict[str, Any]:
+    """Where your standing with that GM is now, to compare after a move (``standing_note``)."""
+    from . import trade_standing as standing
+    try:
+        felt = standing.view(save, team_id, today)
+    except Exception:  # noqa: BLE001 - a save without GM records or a ledger
+        return {"total": 0.0, "words": "Good", "seen": ([], [])}
+    return {"total": float(felt["total"]), "words": felt["words"],
+            "seen": tuple(_standing_log(save, key) for key in (team_id, None))}
+
+
+def _standing_log(save: dict[str, Any], team_id: str | None) -> list[dict[str, Any]]:
+    from . import trade_standing as standing
+    try:
+        return list((standing._slot(save, team_id, create=False) or {}).get("log") or [])
+    except Exception:  # noqa: BLE001
+        return []
+
+
+
+def standing_note(save: dict[str, Any], team_id: str | None, abbrev: str, today: str,
+                  before: dict[str, Any]) -> str | None:
+    """'That cost you with DEN's GM: you pressed after his final offer. Other GMs hear about it too. He's now Cool
+    toward you: one ask fewer before his final offer.' None when the move changed nothing."""
+    after = standing_mark(save, team_id, today)
+    if abs(after["total"] - before["total"]) < 0.05:
+        return None
+    # The entries this move added (a log entry is never copied, only carried into the new list: trade_standing._move).
+    entries = [[e for e in _standing_log(save, key) if not any(e is old for old in seen)]
+               for key, seen in zip((team_id, None), before["seen"])]
+    gm_why = [STANDING_WHY_WORDS.get(e.get("why"), e.get("why")) for e in entries[0] if float(e.get("delta") or 0) < 0]
+    league = any(float(e.get("delta") or 0) < 0 for e in entries[1])
+    if after["total"] < before["total"] and gm_why:
+        text = f"That cost you with {abbrev}'s GM: {_name_list(list(dict.fromkeys(gm_why)), 'and')}."
+        text += " Other GMs hear about it too." if league else ""
+        # Calls thin out below zero; each other effect starts at its level (trade_standing: value <= limit).
+        crossed = [words for limit, words in STANDING_EFFECTS
+                   if (after["total"] < 0.0 <= before["total"] if limit == 0.0
+                       else after["total"] <= limit < before["total"])]
+        if after["words"] != before["words"]:
+            text += f" He's now {after['words']} toward you" + (f": {crossed[-1]}." if crossed else ".")
+        elif crossed:
+            text += f" From here {crossed[-1]}."
+        return text
+    if after["words"] != before["words"]:
+        return f"{abbrev}'s GM is now {after['words']} toward you."
+    return None
+
+
+def deal_note(save: dict[str, Any], team_id: str | None, abbrev: str, today: str,
+              before: dict[str, Any]) -> str | None:
+    """After a trade made in talks: how it left that GM, when the deal's grade on the day moved him
+    (trade_standing.record_trade_results) or the way he feels about you changed. None otherwise (a completed trade
+    always mends a little: not worth a line on its own)."""
+    from . import trade_standing as standing
+    after = standing_mark(save, team_id, today)
+    logs = save.get("transaction_logs") or []
+    person = standing._person_for(save, team_id)
+    entry = ((person or {}).get(standing.RESULT_KEY) or {}).get(str((logs[-1] if logs else {}).get("id")))
+    parts = []
+    if entry:
+        points, grade = float(entry.get("points") or 0.0), entry.get("grade")
+        if points <= -1.0:
+            parts.append(f"{abbrev}'s GM feels he got the worse of it ({grade} for his side)")
+        elif points > 0 and float(entry.get("tax") or 0.0) >= standing.TAX_DUMP_M:
+            parts.append(f"{abbrev}'s GM owes you one: you took about ${float(entry['tax']):.0f}M in tax off his books")
+        elif points >= 1.0:
+            parts.append(f"{abbrev}'s GM feels he came out ahead ({grade})")
+    if after["words"] != before["words"]:
+        who = "he" if parts else f"{abbrev}'s GM"
+        parts.append(f"{who} is now {after['words']} toward you")
+    if not parts:
+        return None
+    text = "; ".join(parts)
+    return text[0].upper() + text[1:] + "."
+
+
 def shop_min_price(save: dict[str, Any], offer: dict[str, Any], player_id: str) -> float | None:
     """A shopped player: the price an offer must reach to beat the best rival bid (the market's own rule)."""
     if not is_shopping_call(offer) and not is_user_call(offer):
@@ -1201,28 +1297,8 @@ def _start_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, 
         steps = 1 if best or hard else asks + 1
         packages = opening_room(active, offer, talk, ladder(active, offer, talk, player_id, user_id, steps),
                                 user_id, today, steps)
-    if not packages and talk.get("origin") == "call":
-        # Your call: it has no price of its own to name, but it still hears what you offer (TALKS-YOU-CALL).
-        talk.update(stage="build", chosen=player_id, ladder=[], step=0, asks_left=0, final=False, priced=True)
-        talk["thread"].append(_line("them", f"Nothing on your roster jumps out at us for {name}. Make us an offer.",
-                                    today))
-        return
     if not packages:
-        talk["struck"].append(player_id)
-        talk["options"] = [p for p in talk["options"] if p != player_id]
-        if talk["options"]:
-            rest = _names(active, talk["options"])
-            talk["thread"].append(_line("them", f"We can't make the numbers work on {name}. Would you move {rest}?",
-                                        today))
-            talk["stage"] = "opener"
-        elif talk["kind"] == "sell":
-            words = " Another team has offered more." if talk.get("min_price") is not None else ""
-            talk["thread"].append(_line("them", f"Nothing on your roster works for us on {name}.{words}", today))
-            _close(talk, "no_deal")
-        else:
-            talk["thread"].append(_line("them", f"We can't make the numbers work on {name}. We'll keep looking.",
-                                        today))
-            _close(talk, "no_deal")
+        _no_price(active, offer, talk, player_id, today)
         return
     # Even a single package is not final at once: asking for more then hears that it is already its best.
     talk.update(stage="offer", chosen=player_id, ladder=packages, step=0, final=False,
@@ -1233,6 +1309,28 @@ def _start_offer(active: dict[str, Any], save: dict[str, Any], offer: dict[str, 
     if talk.get("min_price") is not None:
         line = f"{_rival_line(active, save, player_id)} {line}"
     talk["thread"].append(_line("them", line + (_final_words(offer, talk) if talk["final"] else ""), today))
+
+
+def _no_price(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any], player_id: str, today: str) -> None:
+    """Its search found no package it would name for this player. That is not the end of the talk (PASS3-1214: on
+    the user's Washington career 10 of 22 talks ended this way, right after "hear the offer", most of them because the
+    finder read every recently signed contract as untradeable): you can still put your own package on the table, which
+    its own unchanged check answers (``_your_offer``), or, buying, ask about the other players it named. The talk waits
+    in its build stage with the player, the partner and the direction kept, and every way out stays open."""
+    name = _name(active, player_id)
+    talk["struck"] = list(talk.get("struck") or []) + ([player_id] if talk["kind"] == "buy" else [])
+    talk["options"] = [p for p in talk["options"] if p != player_id] if talk["kind"] == "buy" else talk["options"]
+    talk.update(stage="build", chosen=player_id, ladder=[], step=0, asks_left=0, final=False, priced=True, table=None)
+    if talk.get("origin") == "call":
+        # Your call: it has no price of its own to name, but it still hears what you offer (TALKS-YOU-CALL).
+        text = f"Nothing on your roster jumps out at us for {name}. Make us an offer."
+    elif talk["kind"] == "buy":
+        rest = f" Or would you move {_names(active, talk['options'])}?" if talk["options"] else ""
+        text = f"We can't find a package for {name} that works for us. Tell us what you'd want for him.{rest}"
+    else:
+        rival = " Another team has offered more." if talk.get("min_price") is not None else ""
+        text = f"Nothing on your roster jumps out at us for {name}.{rival} Make us an offer."
+    talk["thread"].append(_line("them", text, today))
 
 
 def _close(talk: dict[str, Any], outcome: str) -> None:
@@ -1411,7 +1509,7 @@ def _anything_else(active: dict[str, Any], save: dict[str, Any], offer: dict[str
     if kind == "multi":
         found = _else_multi(active, offer, talk, package, current, part, user_id, today)
     else:
-        found = _else_two_team(active, offer, talk, package, asking, side, marked_ids, user_id)
+        found = _else_two_team(active, offer, talk, package, asking, side, marked_ids, user_id, today)
     if found is None:
         text = _else_none_words(active, talk, asked, asking)
         if newly_final:
@@ -1432,31 +1530,42 @@ def _anything_else(active: dict[str, Any], save: dict[str, Any], offer: dict[str
 
 
 def _else_two_team(active: dict[str, Any], offer: dict[str, Any], talk: dict[str, Any], package: dict[str, Any],
-                   asking: str, side: list[dict[str, Any]], marked_ids: list[str], user_id: str) -> dict[str, Any] | None:
+                   asking: str, side: list[dict[str, Any]], marked_ids: list[str], user_id: str,
+                   today: str | None = None) -> dict[str, Any] | None:
     """A two-team talk's answer: the package it now offers (set on the talk, with the rest of its way toward its best
-    rebuilt without the pieces you ruled out), or None (nothing else at that value)."""
+    rebuilt without the pieces you ruled out), or None (nothing else at that value). PASS3-1214: when the finder has
+    nothing in the band, the marked pieces swapped directly (``trade_alternatives.swap_candidates``) are tried too."""
     from . import trade_alternatives as alt
     partner = talk["partner_id"]
     theirs, yours = _sides(package, partner)
     rule = alt.exclusion(active, side, marked_ids, talk.get("unwanted"))
     fixed_key = "yours" if asking == "theirs" else "theirs"
     fixed = yours if asking == "theirs" else theirs
-    options = [c for c in alt.search(active, _abbrev(active, user_id), fixed, _abbrev(active, partner), rule,
-                                     _seed(offer), asking=asking) if _accepted_by_partner(c, partner)]
-    rows = []
-    for candidate in options:
-        found = _package(candidate, partner, user_id)
-        found_theirs, found_yours = _sides(found, partner)
-        rows.append({"price": found["price"], "user_net": found["user_net"], "theirs": found_theirs,
-                     "yours": found_yours, "item": found})
-    if talk.get("min_price") is not None:
-        rows = [r for r in rows if r["price"] >= float(talk["min_price"])]  # a shopped player: still beats the rival bid
     beats = (offer.get("offer_context") or {}).get("beats_refused")
-    if beats is not None and (talk.get("chosen") or talk["subject_id"]) == talk["subject_id"]:
-        rows = [r for r in rows if r["user_net"] >= float(beats)]  # still better than the price you refused
     width = alt.ALT_BAND * max(1.0, float(package.get("scale") or 1.0))
-    row = alt.nearest(active, rows, theirs=theirs, yours=yours, base_price=float(package.get("price") or 0.0),
-                      base_user=float(package.get("user_net") or 0.0), width=width, rule=rule, asking=asking)
+
+    def answer(candidates: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+        rows = []
+        for candidate in candidates:
+            if not _accepted_by_partner(candidate, partner):
+                continue
+            found = _package(candidate, partner, user_id)
+            found_theirs, found_yours = _sides(found, partner)
+            rows.append({"price": found["price"], "user_net": found["user_net"], "theirs": found_theirs,
+                         "yours": found_yours, "item": found})
+        if talk.get("min_price") is not None:
+            rows = [r for r in rows if r["price"] >= float(talk["min_price"])]  # a shopped player: still beats the rival bid
+        if beats is not None and (talk.get("chosen") or talk["subject_id"]) == talk["subject_id"]:
+            rows = [r for r in rows if r["user_net"] >= float(beats)]  # still better than the price you refused
+        return rows, alt.nearest(active, rows, theirs=theirs, yours=yours, base_price=float(package.get("price") or 0.0),
+                                 base_user=float(package.get("user_net") or 0.0), width=width, rule=rule, asking=asking)
+
+    rows, row = answer(alt.search(active, _abbrev(active, user_id), fixed, _abbrev(active, partner), rule,
+                                  _seed(offer), asking=asking))
+    if row is None and today:
+        sender = partner if asking == "theirs" else user_id
+        rows, row = answer(alt.swap_candidates(active, package, sender, marked_ids, rule, seed=_seed(offer), date=today,
+                                               user_id=user_id))
     if row is None:
         return None
     talk["unwanted"] = rule
@@ -1565,6 +1674,7 @@ def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], mov
     talk.pop("thinking", None)     # ... and a new move replaces what it was thinking over
     partner = talk["partner_id"]
     abbrev = _abbrev(active, partner)
+    before = standing_mark(save, partner, today)  # PASS3-1214: what this move does to your standing, said if it changes
     player_id = str(payload.get("player_id") or "") or None
     if (is_shopping_call(offer) or is_user_call(offer)) and move in {"ask_more", "anything_else", "make_offer"}:
         talk["min_price"] = shop_min_price(save, offer, talk.get("chosen") or talk["subject_id"])
@@ -1648,6 +1758,9 @@ def act(active: dict[str, Any], save: dict[str, Any], offer: dict[str, Any], mov
         raise TalkError(f"Unknown move: {move}")
     if talk.get("stage") != "over":
         remember_position(active, talk, today)  # TALKS-CALLBACK: what a callback compares against
+    note = standing_note(save, partner, abbrev, today, before)
+    if note and talk.get("thread"):
+        talk["thread"][-1]["note"] = note
     offer["talk"] = talk
     return talk
 
@@ -1678,7 +1791,13 @@ def moves(talk: dict[str, Any]) -> list[str]:
     if stage == "opener":
         return ["ask_about", "not_available", "best_offer"] + (["not_now"] if talk.get("kind") == "buy" else [])
     if stage == "build":  # TALKS-YOU-CALL: your call, before a price is on the table
-        return ["make_offer", "walk_away"] if talk.get("priced") else ["make_offer", "ask_about", "walk_away"]
+        if talk.get("origin") == "call" or talk.get("kind") not in TALK_KINDS:
+            return ["make_offer", "walk_away"] if talk.get("priced") else ["make_offer", "ask_about", "walk_away"]
+        # PASS3-1214: a talk its search found no price for (``_no_price``): your own offer, the other players it named
+        # (buying), and its usual ways out.
+        out = ["make_offer"] + (["ask_about"] if talk.get("kind") == "buy" and talk.get("options") else [])
+        return out + (["not_available", "not_now", "walk_away"] if talk.get("kind") == "buy"
+                      else ["not_available", "walk_away"])
     if stage == "offer":
         out = ["accept"] + ([] if talk.get("table") else ["ask_more"])
         if can_ask_else(talk):
@@ -2092,9 +2211,13 @@ def place_call(active: dict[str, Any], save: dict[str, Any], partner: str, playe
     refused = _refusals(save).get(key)
     if refused and _days_between(refused["date"], today) <= REPEAT_CALL_DAYS:
         # It told you already: a shorter answer, and it costs you a little with that GM.
+        before = standing_mark(save, partner, today)
         standing.change(save, partner, today, gm=standing.PRESS_GM, league=standing.PRESS_LEAGUE,
                         why="called again about a player it said is not available")
         talk["thread"].append(_line("them", "We told you. He's not available.", today))
+        note = standing_note(save, partner, _abbrev(active, partner), today, before)
+        if note:
+            talk["thread"][-1]["note"] = note
         _refusals(save)[key] = {"date": _day(today), "reason": refused.get("reason"), "again": True}
         _close(talk, "not_available")
         return None, talk

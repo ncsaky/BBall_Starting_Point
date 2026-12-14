@@ -11,6 +11,10 @@
      wiring that checks it (wireDashboardPlayerCards and the like) does not attach a second listener. Callers must
      only re-run wiring that checks such a mark, or that attaches to the panel itself.
    - A field the user is typing in keeps its value; a picture whose address is unchanged is never reloaded.
+   - What other code added to the live page is kept (pass 3, 2026-12-14): a drop-down's glass button and the marks
+     on its hidden <select> (glass-select.js), and anything marked data-morph-keep (home-motion.js's outgoing box score
+     and glow). Rebuilt, the drop-down showed as a plain grey box for a frame and lost an open menu; the box score's
+     slide-out was cut off.
    Returns true when anything changed. */
 (() => {
   "use strict";
@@ -18,6 +22,18 @@
     "data-dashboard-player-card", "data-front-player", "data-box-score", "data-game-id", "data-team-id", "data-player-id",
     "data-bracket-series", "data-house-key"];
   const KEEP = /wired$/i;
+  // A <select> that glass-select.js has given a glass button: these marks are its, not the markup's.
+  const GLASS_KEEP = new Set(["data-glass-select", "tabindex"]);
+  // Classes the page's own code puts on for a moment (a ring arriving, a drop-down's hidden <select>): never the
+  // markup's to take away or to add.
+  const RUNTIME_CLASSES = new Set(["glass-select-native", "is-arriving", "is-sliding"]);
+  function classWanted(live, next) {
+    const tokens = (next.getAttribute("class") || "").split(/\s+/).filter((token) => token && !RUNTIME_CLASSES.has(token));
+    for (const token of live.classList) if (RUNTIME_CLASSES.has(token)) tokens.push(token);
+    return tokens.join(" ");
+  }
+  const glassy = (node) => node.nodeName === "SELECT" && node.hasAttribute("data-glass-select");
+  const kept = (node) => node.nodeType === 1 && node.hasAttribute("data-morph-keep");
   let changes = 0;
 
   function keyOf(node) {
@@ -29,11 +45,20 @@
     return null;
   }
   function syncAttributes(live, next) {
+    const glass = glassy(live);
     for (const {name} of [...live.attributes]) {
-      if (!next.hasAttribute(name) && !KEEP.test(name)) { live.removeAttribute(name); changes += 1; }
+      if (!next.hasAttribute(name) && !KEEP.test(name) && name !== "class" && !(glass && GLASS_KEEP.has(name))) { live.removeAttribute(name); changes += 1; }
     }
     for (const {name, value} of [...next.attributes]) {
+      if (name === "class" || (glass && GLASS_KEEP.has(name))) continue;
       if (live.getAttribute(name) !== value) { live.setAttribute(name, value); changes += 1; }
+    }
+    if (live.hasAttribute("class") || next.hasAttribute("class")) {
+      const wanted = classWanted(live, next);
+      if ((live.getAttribute("class") || "") !== wanted) {
+        if (wanted || next.hasAttribute("class")) live.setAttribute("class", wanted); else live.removeAttribute("class");
+        changes += 1;
+      }
     }
   }
   function syncField(live, next) {
@@ -63,21 +88,32 @@
     morphChildren(live, next);
     if (live.nodeName === "SELECT") {
       const chosen = [...next.querySelectorAll("option")].findIndex((option) => option.hasAttribute("selected"));
-      if (chosen >= 0 && live.selectedIndex !== chosen && live.ownerDocument?.activeElement !== live) { live.selectedIndex = chosen; changes += 1; }
+      if (chosen >= 0 && live.selectedIndex !== chosen && live.ownerDocument?.activeElement !== live) {
+        live.selectedIndex = chosen;
+        changes += 1;
+        if (glassy(live)) globalThis.GlassSelect?.sync?.(live);   // its button shows the new choice
+      }
     }
     return live;
   }
   function morphChildren(live, next) {
     const incoming = [...next.childNodes];
     const keyed = new Map();
+    // A drop-down's glass button goes wherever its <select> goes, and only with it.
+    const buttons = new Map(), skip = new Set();
     for (const child of live.childNodes) {
       const key = keyOf(child);
       if (key && !keyed.has(key)) keyed.set(key, child);
+      if (kept(child)) skip.add(child);
+      else if (child.nodeType === 1 && glassy(child) && child.nextElementSibling?.classList.contains("glass-select")) {
+        buttons.set(child, child.nextElementSibling);
+        skip.add(child.nextElementSibling);
+      }
     }
     const used = new Set();
     let cursor = live.firstChild;
     for (const node of incoming) {
-      while (cursor && used.has(cursor)) cursor = cursor.nextSibling;
+      while (cursor && (used.has(cursor) || skip.has(cursor))) cursor = cursor.nextSibling;
       const key = keyOf(node);
       let match = null;
       if (key) {
@@ -91,7 +127,12 @@
         if (match !== cursor) { live.insertBefore(match, cursor); changes += 1; }
         const placed = morphNode(match, node);
         used.add(placed);
-        cursor = placed.nextSibling;
+        const button = placed === match ? buttons.get(match) : null;
+        if (button) {
+          if (placed.nextSibling !== button) { live.insertBefore(button, placed.nextSibling); changes += 1; }
+          used.add(button);
+          cursor = button.nextSibling;
+        } else cursor = placed.nextSibling;
       } else {
         live.insertBefore(node, cursor);
         used.add(node);
@@ -99,7 +140,7 @@
       }
     }
     for (const child of [...live.childNodes]) {
-      if (!used.has(child)) { child.remove(); changes += 1; }
+      if (!used.has(child) && !kept(child)) { child.remove(); changes += 1; }
     }
   }
   function parse(markup, host) {

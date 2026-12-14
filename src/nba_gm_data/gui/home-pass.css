@@ -50,7 +50,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-to
 @media (max-height: 800px) { html[data-layout="pages"] body.unified-terminal-ui #app .pages-sidebar .pages-tools > .pages-tool { height: 26px !important; } }
 
 /* ---------- 2. Today. The last game | the rotation | the table; the month under the last two. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today .front-cols:has(.front-box) { grid-template-columns: minmax(0, 610px) minmax(0, 410px) 224px; column-gap: var(--gm-space-6); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today .front-cols.has-box { grid-template-columns: minmax(0, 610px) minmax(0, 410px) 224px; column-gap: var(--gm-space-6); }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today.is-summer .front-cols { grid-template-columns: minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 410px); }
 /* Without the extensions column the storylines take the second place at their usual width, so no empty column is left
    on the right (2026-12-10). */
@@ -421,9 +421,9 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .aw
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-block > h2 { align-items: center; padding-bottom: 8px; box-sizing: border-box; }
 
 /* Today: the month on top, the rotation and the table under it (user, 2026-12-09). The box score keeps the first column. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today:not(.is-summer) .front-cols:has(.front-box) { grid-template-rows: auto minmax(0, 1fr); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today:not(.is-summer) .front-cols:has(.front-box) > .front-col-cal { grid-column: 2 / 4; grid-row: 1; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today:not(.is-summer) .front-cols:has(.front-box) > .front-col:not(:first-child):not(.front-col-cal) { grid-row: 2; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today:not(.is-summer) .front-cols.has-box { grid-template-rows: auto minmax(0, 1fr); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today:not(.is-summer) .front-cols.has-box > .front-col-cal { grid-column: 2 / 4; grid-row: 1; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front.is-today:not(.is-summer) .front-cols.has-box > .front-col:not(:first-child):not(.front-col-cal) { grid-row: 2; }
 
 /* The prospects column beside the staff (user, 2026-12-09): the staff cell's own grid, so the two columns line up row for
    row. The sort pills take the place of the payroll line (24px and its margins are the same 33px), the four scouting

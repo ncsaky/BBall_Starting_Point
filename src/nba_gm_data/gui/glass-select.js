@@ -188,11 +188,14 @@
     if (current && !current.button.isConnected) close(false);
   }
 
+  // Run before the browser paints (a microtask after the page changed), so a drop-down drawn afresh is never shown for a
+  // frame as the plain grey box and then swapped for its glass button: after each sim Today's "All" picker flashed
+  // that way at every late answer (pass 3, 2026-12-14). A pass only writes what differs, so it settles at once.
   let queued = false;
   const schedule = () => {
     if (queued) return;
     queued = true;
-    setTimeout(() => { queued = false; pass(); }, 0);
+    queueMicrotask(() => { queued = false; pass(); });
   };
   const start = () => {
     pass();
@@ -206,6 +209,9 @@
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
+  // morph.js keeps a drop-down's glass button when it updates a panel in place, and asks for its label to be brought
+  // up to date when the choice changed.
+  globalThis.GlassSelect = Object.freeze({sync, pass});
 })();
 
 // The standard tab picker's slide (user, 2026-11-24: the long pill is the tab picker everywhere). Tab groups are

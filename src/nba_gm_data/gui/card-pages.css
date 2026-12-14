@@ -410,7 +410,7 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-finder .shortcut-
 
 /* Closed: the buttons that would start a trade are not shown. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-slot.is-locked :is(.block-find-trade, [data-want-add], .team-block-table select, .team-block-table .glass-select) { visibility: hidden !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-slot.is-locked .assets-block-table:has(.block-find-trade) .assets-block-head > span:last-child { visibility: hidden; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-slot.is-locked .assets-block-table.has-find .assets-block-head > span:last-child { visibility: hidden; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-slot.is-locked .team-block-table .assets-block-row.is-empty-row { visibility: hidden !important; }
 
 /* "Please confirm" in the game's glass: it was a near-white box (never white fills). One main button. */
@@ -484,7 +484,7 @@ html[data-layout="pages"] .pages-head.is-home > .pages-controls { grid-column: 3
 /* Home with only Today: no bar (user, 2026-12-07). */
 html[data-layout="pages"] .pages-head.is-bare { display: none !important; }
 /* With the clock showing the date, the team name stands alone beside the logo: centre it on it. */
-html[data-layout="pages"] body:has(.day-clock) .pages-sidebar .season-command-club > span { grid-row: 1 / span 2; align-self: center; }
+html[data-layout="pages"].has-day-clock body .pages-sidebar .season-command-club > span { grid-row: 1 / span 2; align-self: center; }
 
 /* A floating card (a coach card) is a pop-up (user, 2026-12-07): the whole game behind it blurs, as behind the other
    pop-ups, and the card sits above the sidebar too. */
@@ -503,6 +503,13 @@ html[data-layout="pages"] body.unified-terminal-ui .content:has(.season-command-
 .scroll-veil { position: fixed; z-index: 8000; pointer-events: none; display: flex; align-items: center; justify-content: center; border-radius: var(--gm-radius-tile); background: rgba(255, 255, 255, .09); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); animation: scroll-veil-in var(--gm-motion-quick) var(--gm-ease); }
 .scroll-veil > b { padding: var(--gm-space-2) var(--gm-space-4); border-radius: var(--gm-radius-pill); background: rgba(245, 248, 251, .95); color: #14202b; font: var(--gm-weight-bold) var(--gm-size-row)/1 var(--gm-font); box-shadow: 0 6px 18px rgba(0, 0, 0, .4); }
 .pages-full-holder.is-strip .is-scroll-on, .pages-full-holder.is-strip .is-scroll-on * { overscroll-behavior: contain; }
+/* While the veil is up its area ignores the pointer: nothing under it lights up on hover or shows a tooltip, and a press
+   lands on the area's parent (card-pages.js treats it as a press on the area, which only takes the wheel). What acts on
+   its first press (Dec 7: sliders, boxes, menus, contract figures; the DIRECT list in card-pages.js) keeps the pointer,
+   so the veil gives way there. Pass 3. */
+.is-veiled { pointer-events: none; }
+.is-veiled :is(input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal) { pointer-events: auto; }
+:is(.pages-full-holder.is-strip, .player-page-strip):has(.is-veiled) { cursor: pointer; }
 @keyframes scroll-veil-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* Sidebar tools that show their current choice (Coach rest, Stop when hurt): the choice sits at the right edge, like the

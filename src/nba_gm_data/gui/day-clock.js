@@ -184,6 +184,9 @@
       document.body.append(dc.el);
       dc.el.classList.add("is-floating");
     }
+    // The page says the clock is on it (card-pages.css reads this instead of body:has(.day-clock), which made every
+    // change to the page restyle all of it: pass 3, 2026-12-14).
+    if (!document.documentElement.classList.contains("has-day-clock")) document.documentElement.classList.add("has-day-clock");
     return dc.el;
   }
 
@@ -246,7 +249,7 @@
 
   function paint() {
     const st = S();
-    if (!st?.currentSave || !isOn() || !clockData() || document.body.dataset.view === "startup") { dc.el?.remove(); dc.el = null; dc.shown = ""; return; }
+    if (!st?.currentSave || !isOn() || !clockData() || document.body.dataset.view === "startup") { dc.el?.remove(); dc.el = null; dc.shown = ""; document.documentElement.classList.remove("has-day-clock"); return; }
     if (dc.sim) return paintSim();
     const running = runsClock(clockPhase());
     const reason = holdReason(facts());
@@ -384,6 +387,7 @@
       if (result.dashboard_snapshot?.morale) st.data.dashboardMorale = result.dashboard_snapshot.morale;   // the depth chart's faces
       await globalThis.ensureViewData(true);   // the playoffs and opening-roster pages load their own data
     }
+    globalThis.HomeFront?.takeAnswers?.(result);   // Today's storylines and market came with the day (pass 3)
     globalThis.applyPhaseRouting?.();
     if (safeToRedraw()) redraw(); else { dc.pendingRender = true; dc.shown = ""; paint(); }
   }

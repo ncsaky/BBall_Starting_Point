@@ -25,7 +25,13 @@ What counts as a different package (``exclusion``, ``breaks_rule``, ``genuinely_
 
 The value band keeps the user from fishing for value: an alternative is never more than one ALT_BAND better for the
 user (in either team's view) than the package it replaces. In talks each ask also costs one of the office's asks for
-more (``trade_talks``)."""
+more (``trade_talks``).
+
+PASS3-1214: when the one-team finder has nothing in the band, the asked pieces are also swapped directly for one or two
+of the same team's other pieces nearest them in value and salary (``swap_candidates``, as three-team deals already
+do), each checked in full on the day. On the Jan 31 Washington save the finder alone found 0 alternatives in 43 asks
+(it judged every deal on its start date, so recent signings read as untradeable); the swaps found a legal one the
+team's own check accepts, in the band, in 12 of them."""
 from __future__ import annotations
 
 import json
@@ -38,6 +44,7 @@ ALT_BAND = 6.0            # the alternative's price is within this many points o
 ALT_USER_LOSS = 1.5       # ... and for the user at most this many bands worse (and at most one band better)
 ALT_SEARCH_LIMIT = 10     # packages the one-buyer finder returns for the alternatives
 MULTI_TRIES = 10          # three-team deals: rebuilt versions of the asked team's part checked in full (one each)
+SWAP_TRIES = 12           # two-team deals: direct swaps checked in full when the finder has nothing in the band
 
 
 def _tx():
@@ -279,6 +286,55 @@ def search(canonical: dict[str, Any], user_abbrev: str, fixed_side: list[dict[st
     return list(report.get("candidates") or [])
 
 
+def swap_candidates(canonical: dict[str, Any], proposal: dict[str, Any], sender: str, marked_ids: list[str] | set[str],
+                    rule: dict[str, Any], *, seed: int, date: str | None,
+                    tries: int = SWAP_TRIES, user_id: str | None = None) -> list[dict[str, Any]]:
+    """Real two-team packages the one-team finder can miss: the marked pieces of ``sender``'s side out, one or two of
+    its other pieces nearest them in league value and salary in (``replacement_packages``), the rest of the deal as it
+    was. The ``tries`` nearest genuinely different ones are checked in full on ``date`` (``evaluate_trade``: the same
+    check that runs when the deal is accepted); legal ones are returned as raw candidates. The caller keeps those the
+    partner's own check accepts and that sit in the value band: nothing here buffs acceptance or adds value.
+    With ``user_id``, a swap the finder would hide from the user is dropped too (too good for the user, a far better
+    player for clearly less, or one of the user's stars below a star's price: the finder's own screens), so a swap
+    never shows a deal the finder keeps out of sight (Pass 3 review)."""
+    tx = _tx()
+    key = "from_assets" if proposal.get("from_team_id") == sender else "to_assets"
+    side = list(proposal.get(key) or [])
+    marked = {str(i) for i in marked_ids}
+    try:
+        outgoing = tx.normalize_assets(canonical, tx.team_by_id(canonical, sender),
+                                       [{"kind": a.get("kind"), "value": _ident(a)} for a in side if _ident(a) in marked])
+        in_deal = {_ident(a) for k in ("from_assets", "to_assets") for a in proposal.get(k) or []}
+        packages = replacement_packages(canonical, sender, outgoing, in_deal | set(rule.get("ids") or ()),
+                                        excluded_pick_ids(canonical, sender, rule) | in_deal, date)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return []
+    kept = [a for a in side if _ident(a) not in marked]
+    out, tried = [], 0
+    for added in packages:
+        if tried >= tries:
+            break
+        new_side = kept + [{"kind": a["kind"], "id": a["id"], "label": a.get("label")} for a in added]
+        if not genuinely_different(canonical, new_side, side, rule):
+            continue
+        tried += 1
+        trial = {**proposal, key: new_side}
+        try:
+            candidate = tx.evaluate_trade(canonical, trial["from_team_id"], trial["to_team_id"],
+                                          [{"kind": a.get("kind"), "value": _ident(a)} for a in trial["from_assets"]],
+                                          [{"kind": a.get("kind"), "value": _ident(a)} for a in trial["to_assets"]],
+                                          seed=seed, date=date, context_ready=True)
+        except (ValueError, KeyError, TypeError):
+            continue
+        if (candidate.get("legality") or {}).get("status") != "legal":
+            continue
+        if user_id and (tx.user_facing_trade_candidate_issue(canonical, candidate, user_id) in {"too_high", "lopsided"}
+                        or tx.user_star_price_issue(canonical, candidate, user_id)):
+            continue
+        out.append(candidate)
+    return out
+
+
 def _previous(original: dict[str, Any], key: str, partner_to_user: str | None) -> dict[str, Any]:
     """What the user ruled out on this part in earlier asks (a package that was itself an answer)."""
     before = original.get("anything_else") or {}
@@ -342,8 +398,14 @@ def finder_alternative(canonical: dict[str, Any], original: dict[str, Any], unwa
     partner_abbrev = tx.team_by_id(canonical, partner)["abbrev"]
     fixed = side_assets(proposal, user_id) if asking == "theirs" else side_assets(proposal, partner)
     options = search(canonical, user_abbrev, fixed, partner_abbrev, rule, seed, asking=asking)
-    choice = closest(canonical, options, original, partner, user_id, rule,
-                     {"price": _anchor_price(anchor, partner, original), "user_net": anchor["user_net"]}, asking=asking)
+    yardstick = {"price": _anchor_price(anchor, partner, original), "user_net": anchor["user_net"]}
+    choice = closest(canonical, options, original, partner, user_id, rule, yardstick, asking=asking)
+    if choice is None:  # PASS3-1214: the marked pieces swapped directly, checked in full on the day
+        # Today's date first: a deal found before a sim is checked as it stands now (Pass 3 review).
+        day = (canonical.get("meta") or {}).get("current_date") or proposal.get("date")
+        swaps = swap_candidates(canonical, proposal, part["sender"], part["marked"], rule, seed=seed, date=day,
+                                user_id=user_id)
+        choice = closest(canonical, swaps, original, partner, user_id, rule, yardstick, asking=asking)
     if choice is None:
         return {"status": "none", "rule": rule, "text": none_text(partner_abbrev, asking)}
     prepared = tx.prepare_ai_trade_candidate(canonical, choice, seed=seed,

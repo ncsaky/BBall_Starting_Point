@@ -431,3 +431,7 @@ html[data-startup-arena][data-arena-live] body[data-view="startup"].unified-term
 @media (max-width: 680px) {
   .startup-screen .startup-grid > .startup-pane .startup-pane-content, .startup-screen .startup-grid > .startup-new-pane .startup-pane-content { width: 100%; }
 }
+
+/* Pass 3 (2026-12-14): while a panel measures where its open or close move ends, nothing inside it moves either
+   (startup-cards.js), so the measure is the size it really settles at. */
+.startup-screen .startup-grid > .startup-pane.is-measuring, .startup-screen .startup-grid > .startup-pane.is-measuring * { transition: none !important; }

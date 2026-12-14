@@ -24,11 +24,14 @@
     pane._startupTimer = setTimeout(done, 700);   // a move interrupted or never started still ends cleanly
   }
 
-  // Both moves measure the far end with the panel's own transitions switched off, put it back at the start (still with no
-  // transition), then switch them on and head for the far end.
+  // Both moves measure the far end with the panel's transitions switched off, its contents' too (is-measuring), put it
+  // back at the start (still with no transition), then switch them on and head for the far end. The header's own height
+  // move used to be measured at its start: the panel grew 42 px too far and snapped back when the move ended (pass 3,
+  // 2026-12-14).
   function expand(pane) {
     const content = pane.querySelector(".startup-pane-content");
     const from = pane.offsetHeight;
+    pane.classList.add("is-measuring");
     pane.style.transition = "none";
     pane.style.height = "";
     content.hidden = false;
@@ -37,6 +40,7 @@
     const to = pane.offsetHeight;   // the open panel's height
     pane.classList.remove("is-expanded");
     void pane.offsetWidth;          // back at the closed size, with no move
+    pane.classList.remove("is-measuring");
     pane.style.transition = "";
     pane.classList.add("is-expanded");
     setHeight(pane, from, to, centerChosenTeam);
@@ -52,6 +56,7 @@
     const content = pane.querySelector(".startup-pane-content");
     content.inert = true;
     const from = pane.offsetHeight;
+    pane.classList.add("is-measuring");
     pane.style.transition = "none";
     content.hidden = true;
     pane.classList.remove("is-expanded");
@@ -60,6 +65,7 @@
     content.hidden = false;         // the contents stay in view, clipped by the shrinking panel, until the move ends
     pane.classList.add("is-expanded");
     void pane.offsetWidth;
+    pane.classList.remove("is-measuring");
     pane.style.transition = "";
     pane.classList.remove("is-expanded");
     setHeight(pane, from, to, () => { if (!pane.classList.contains("is-expanded")) content.hidden = true; });

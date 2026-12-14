@@ -35,6 +35,7 @@
   const lastOnScreen = new Map();    // per save: the page on screen when the board was last drawn (pass 2, 2026-12-13)
   const lastBlocking = new Map();    // per save: the jobs that were blocking the clock at the last render
   let homeCalled = false;            // the game stopped by itself (deadline day, season end): the next render lands on Home
+  let tickerSeen = 0;                // the footer ticker's width when last laid out (every render builds a new footer)
   let attached = null;
   const DETAIL = "@player";          // the page a player's card fills
   const openDetails = new Map();     // per save: the player pages opened on top of each other
@@ -360,6 +361,7 @@
     const viewport = shell.querySelector(".pages-viewport");
     const foot = shell.querySelector(".pages-foot");
     const ticker = shell.querySelector(".pages-ticker");
+    let tickerWidth = tickerSeen;      // the last footer's: the observer corrects it, before the page is painted, if it changed
     const holding = shell.querySelector(".pages-holding");
     dashboard.classList.add("is-pages");
 
@@ -665,13 +667,16 @@
       const strip = stripColumns.reduce((sum, column) => sum + Number(column.dataset.share), 0) || 1;
       // The gaps between a strip's columns are added on top, so a column of share 1 is exactly a screen wide and the
       // next one starts just past the edge (it used to peek in, or leave a blank edge, by a share of the gaps).
+      // The strip's own gap is read: the holder is marked a strip first. A page drawn afresh (the end of every sim) was
+      // measured with the plain page's narrower gap, so its columns came out 10 px narrow and widened a moment later
+      // with the next layout: all of Home slid sideways after each sim (pass 3, 2026-12-14).
+      holder.classList.toggle("is-strip", strip > 1);
       const stripGaps = stripColumns.length > 1 ? (stripColumns.length - 1) * (parseFloat(getComputedStyle(stripColumns[0].parentElement).columnGap) || 0) : 0;
       const small = Math.min(width / fits[0], height / fits[1]);
       const large = Math.min(width / roomy[0], height / roomy[1]);
       const scale = Math.max(MIN_SCALE, Math.min(FULL_MAX_SCALE, small < 1 ? small : large > 1 ? large : 1));
       // A strip page: as many screens wide as it has panels; the holder scrolls sideways and keeps its place.
       const stripId = stage.closest("[data-pages-page]")?.dataset.pagesPage;
-      holder.classList.toggle("is-strip", strip > 1);
       stage.style.width = `${Math.floor(width * strip / scale) + stripGaps}px`;
       // A tall page (the playoffs: the bracket with its tables under it) is taller than the screen and scrolls up and down.
       const tall = Math.max(Math.floor(height / scale), stage.pagesFull.tall || 0);
@@ -736,7 +741,7 @@
       setExpanded("league-wire", false);
       ticker.append(frame);
       ticker.hidden = false;
-      const width = Math.max(200, ticker.clientWidth || 600);
+      const width = Math.max(200, tickerWidth || ticker.clientWidth || 600);
       sizeFrame("league-wire", width, 31);
     }
 
@@ -1132,6 +1137,10 @@
     // ---- Wiring.
     function goBack() {
       const id = detailStack.at(-1), frame = frames.get(id);
+      // A comparison on his page is a level of its own: Back ends it and stays on his page, the next Back leaves it.
+      // Back went from a comparison straight to the page before his (pass 3, 2026-12-14).
+      const versus = globalThis.CardVersus, base = frame?.querySelector?.("[data-card-versus]")?.dataset.cardVersus;
+      if (base && versus?.current?.(base)) { versus.clear(); return; }
       ctx.closeDetail?.(id);
       globalThis.backFromPlayerPage?.(frame);
     }
@@ -1211,6 +1220,18 @@
     // The Assistant GM's phone keeps clear of the next-step button, however wide the phase's buttons are.
     const dockObserver = new ResizeObserver(() => document.documentElement.style.setProperty("--pages-dock-w", `${Math.ceil(toolbar.offsetWidth || 0)}px`));
     dockObserver.observe(toolbar);
+    // The footer ticker's width, kept by an observer: measuring it while a page was being built laid the whole page
+    // out twice more at the end of every sim (about 70 ms, pass 3, 2026-12-14). The observer reads it after the page's
+    // own layout, where it costs nothing.
+    const tickerObserver = new ResizeObserver(() => {
+      const width = ticker.clientWidth;
+      if (!width) return;
+      tickerSeen = width;
+      if (width === tickerWidth && frames.get("league-wire")?.style.width === `${Math.max(200, width)}px`) return;
+      tickerWidth = width;
+      if (!disposed && foot.classList.contains("has-ticker") && frames.get("league-wire")?.parentElement === ticker) sizeFrame("league-wire", Math.max(200, width), 31);
+    });
+    tickerObserver.observe(ticker);
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(resizeFrame);
       resizeFrame = requestAnimationFrame(() => {
@@ -1299,6 +1320,7 @@
         disposed = true;
         if (attached === api) attached = null;
         observer.disconnect();
+        tickerObserver.disconnect();
         fullWatch.disconnect();
         cancelAnimationFrame(fullFrame);
         dockObserver.disconnect();
@@ -1379,7 +1401,10 @@
       return null;
     };
     holder.addEventListener("pointerdown", (event) => {
-      const list = listUnder(event.target) || dropDownList(event.target) || event.target.closest?.(".is-scroll-on");
+      // Under the "Click to scroll" veil the list ignores the pointer (so nothing in it lights up or shows a tip): the
+      // press lands on the list's parent, and the veiled list is the one pressed (Pass 3).
+      const veiled = veiledAt(event);
+      const list = (veiled && !veiled.classList.contains("depth-body") ? veiled : null) || listUnder(event.target) || dropDownList(event.target) || event.target.closest?.(".is-scroll-on");
       holder.querySelectorAll(".is-scroll-on").forEach((node) => { if (node !== list) node.classList.remove("is-scroll-on"); });
       if (!list || list.classList.contains("is-scroll-on")) return;
       list.classList.add("is-scroll-on");
@@ -1402,12 +1427,23 @@
   // once and the user restored the rule on Dec 13).
   const DIRECT = "input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal";
 
+  // The area the veil covers right now (null when none), and where the pointer is. Shared with wireStrip's press.
+  let veiledArea = null;
+  const lastPoint = {x: -1, y: -1};
+  const pointIn = (area, x, y) => {
+    if (!area?.isConnected) return false;
+    const box = area.getBoundingClientRect();
+    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  };
+  const veiledAt = (event) => veiledArea && !event.target.closest?.(DIRECT) && pointIn(veiledArea, event.clientX, event.clientY) ? veiledArea : null;
+
   function clickToScroll() {
     if (typeof document === "undefined" || !document.addEventListener) return;
+    const STRIP = ".pages-full-holder.is-strip, .player-page-strip";
     // A contract button opens its menu at once too (UI notes Dec 10 night), and so does a drop-down (an award race): the
     // same click opens it and gives its list the wheel (UI notes Dec 11).
     const waiting = (target) => {
-      const holder = target.closest?.(".pages-full-holder.is-strip, .player-page-strip");
+      const holder = target.closest?.(STRIP);
       if (!holder || target.closest(DIRECT)) return null;
       const chart = target.closest(".season-depth-panel .depth-body");
       // The team chart and Home's storylines ask for the click whether or not they are long enough to scroll today.
@@ -1419,27 +1455,92 @@
       }
       return null;
     };
-    let veil = null, over = null, taking = false;
-    // While the veil is up its area is marked, so the rows under it don't also light up on hover (UI notes Dec 10).
-    const hide = () => { veil?.remove(); over?.classList?.remove("is-veiled"); veil = null; over = null; };
+    // Where the pointer is, for an element that hides under the veil: the area is still the thing to cover.
+    const stillWaiting = (area) => {
+      if (!area?.isConnected) return false;
+      if (area.classList.contains("depth-body")) return !area.closest(".depth").hasAttribute("data-scrolling");
+      return !area.classList.contains("is-scroll-on");
+    };
+    // The area the veil covers for a pointer event: its own element's area, else the one already under the veil.
+    const areaFor = (event) => {
+      const target = event.target;
+      if (!target?.closest) return null;
+      const direct = Boolean(target.closest(DIRECT)) && Boolean(target.closest(STRIP));
+      const inHolder = Boolean(target.closest(STRIP));
+      const own = waiting(target);
+      const kept = inHolder && veiledArea && stillWaiting(veiledArea) ? veiledArea : null;
+      const inside = kept ? pointIn(kept, event.clientX, event.clientY) : false;
+      return globalThis.RotationHold.veilFor({area: own, direct, over: kept, inside});
+    };
+    let veil = null, over = null, taking = false, keep = null;
+    // While the veil is up its area is marked and ignores the pointer (card-pages.css), so the rows under it neither light
+    // up on hover nor show a tooltip: only the veil answers (UI notes Dec 10; pass 3).
+    const marks = document.getElementsByClassName("is-veiled");   // live: costs nothing when empty
+    const hide = () => {
+      veil?.remove(); keep?.disconnect(); veil = null; over = null; veiledArea = null;
+      // Every mark, not only the current area's: a chart copied or redrawn while the veil was up can carry a stale one,
+      // and a marked area ignores the pointer for good.
+      while (marks.length) marks[0].classList.remove("is-veiled");
+    };
+    const place = () => {
+      if (!veil || !over?.isConnected) return;
+      const box = over.getBoundingClientRect();
+      Object.assign(veil.style, {visibility: "", left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`});
+    };
     const show = (area) => {
-      if (area === over) return;
+      if (area === over) { if (!area.classList.contains("is-veiled")) area.classList.add("is-veiled"); place(); return; }
       hide();
       over = area;
+      veiledArea = area;
       area.classList.add("is-veiled");
-      const box = area.getBoundingClientRect();
       veil = document.createElement("div");
       veil.className = "scroll-veil";
       veil.setAttribute("aria-hidden", "true");
       veil.innerHTML = "<b>Click to scroll</b>";
-      Object.assign(veil.style, {left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`});
       document.body.appendChild(veil);
+      place();
+      // A chart redrawn in place can drop the mark with the rest of its attributes: it is put back.
+      if (typeof MutationObserver === "function") {
+        keep ||= new MutationObserver(() => { if (over && !over.classList.contains("is-veiled")) over.classList.add("is-veiled"); });
+        keep.observe(area, {attributes: true, attributeFilter: ["class"]});
+      }
     };
-    window.addEventListener("pointermove", (event) => { const area = waiting(event.target); if (area) show(area); else hide(); }, {capture: true, passive: true});
-    window.addEventListener("wheel", hide, {capture: true, passive: true});
-    document.documentElement.addEventListener("pointerleave", hide);
+    // The veil follows what is under a pointer that has not moved: the chart redrawn during a sim, a key that lets go
+    // of the wheel, the wheel stopping, a screen sliding into place. It asks which element is under the pointer again
+    // (the old area may be gone) and covers whatever is waiting there.
+    let timer = 0;
+    const sync = () => {
+      timer = 0;
+      if (lastPoint.x < 0) return;
+      if (over && !over.isConnected) hide();
+      // A veiled area ignores the pointer, so ask what sits at the point with every mark off.
+      const marked = over;
+      while (marks.length) marks[0].classList.remove("is-veiled");
+      const at = document.elementFromPoint(lastPoint.x, lastPoint.y);
+      if (marked?.isConnected) marked.classList.add("is-veiled");
+      if (!at || at.closest("#modalRoot, [role='menu'], .ask-confirm-root, .depth-deal-pop, .depth-plan-pop, .scroll-veil")) { if (!at?.closest?.(".scroll-veil")) hide(); return; }
+      const area = waiting(at);
+      if (area && !at.closest(DIRECT)) show(area); else hide();
+    };
+    const later = (ms = 30) => { clearTimeout(timer); timer = setTimeout(sync, ms); };
+    window.addEventListener("pointermove", (event) => {
+      lastPoint.x = event.clientX; lastPoint.y = event.clientY;
+      const area = areaFor(event);
+      if (area) show(area); else hide();
+    }, {capture: true, passive: true});
+    // A wheel moves the strip under a still pointer: no veil while it moves, and the veil is asked for again once it stops.
+    // The veil's wash hides at once, but its area keeps ignoring the pointer, so nothing lights up while the page moves.
+    window.addEventListener("wheel", () => { if (veil) veil.style.visibility = "hidden"; later(180); }, {capture: true, passive: true});
+    document.documentElement.addEventListener("pointerleave", () => { lastPoint.x = -1; hide(); });
     // Noted before the click handlers that take the wheel run, so the click that follows can be held back.
-    window.addEventListener("pointerdown", (event) => { taking = Boolean(waiting(event.target)); }, true);
+    window.addEventListener("pointerdown", (event) => {
+      lastPoint.x = event.clientX; lastPoint.y = event.clientY;
+      taking = Boolean(areaFor(event));
+    }, true);
+    // A press that never becomes a click (dragged away, cancelled) must not hold back a later click from the keyboard.
+    const letGo = () => setTimeout(() => { taking = false; }, 0);
+    window.addEventListener("pointerup", letGo, true);
+    window.addEventListener("pointercancel", letGo, true);
     window.addEventListener("click", (event) => {
       if (!taking) return;
       taking = false;
@@ -1448,8 +1549,19 @@
       event.stopImmediatePropagation();
     }, true);
     window.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") document.querySelectorAll(":is(.pages-full-holder.is-strip, .player-page-strip) .is-scroll-on").forEach((node) => node.classList.remove("is-scroll-on"));
+      if (event.key === "Escape") {
+        document.querySelectorAll(":is(.pages-full-holder.is-strip, .player-page-strip) .is-scroll-on").forEach((node) => node.classList.remove("is-scroll-on"));
+        later();
+      }
     });
+    window.addEventListener("resize", () => later());
+    document.addEventListener("scroll", () => { if (over) later(); }, true);
+    // A redraw under a pointer that has not moved: the veiled area is gone from the page, so the veil asks again.
+    if (typeof MutationObserver === "function") {
+      const gone = new MutationObserver(() => { if (over && !over.isConnected) later(); });
+      const start = () => document.body && gone.observe(document.body, {childList: true, subtree: true});
+      if (document.body) start(); else document.addEventListener("DOMContentLoaded", start, {once: true});
+    }
   }
   clickToScroll();
 

@@ -206,18 +206,20 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-row > span.is-big { color: var(--gm-warn) !important; font-weight: var(--gm-weight-bold); }
 /* The standings and storylines are narrow, the three columns centred together (user, 2026-12-05: too much space
    between a team and its record; storylines "can be like half as wide"). */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) { grid-template-columns: minmax(0, 660px) minmax(0, 300px) 224px; justify-content: center; column-gap: var(--gm-space-7, 40px); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-story { grid-template-columns: 32px minmax(0, 1fr); column-gap: var(--gm-space-2); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-story > .front-face { width: 32px; height: 32px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-story > .front-face > img.front-logo { width: 22px; height: 22px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-story-head { flex-wrap: wrap; white-space: normal; column-gap: var(--gm-space-2); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-story-steps > span { grid-template-columns: minmax(40px, max-content) minmax(0, 1fr); column-gap: var(--gm-space-1); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-table { flex: 0 0 auto; }
+/* In season Today has the box score column (.has-box, set by home-front.js). It was :has(.front-box): rules that look
+   inside an element make every change of text on the page restyle the whole page (pass 3, 2026-12-14). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols.has-box { grid-template-columns: minmax(0, 660px) minmax(0, 300px) 224px; justify-content: center; column-gap: var(--gm-space-7, 40px); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols.has-box .front-story { grid-template-columns: 32px minmax(0, 1fr); column-gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols.has-box .front-story > .front-face { width: 32px; height: 32px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols.has-box .front-story > .front-face > img.front-logo { width: 22px; height: 22px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols.has-box .front-story-head { flex-wrap: wrap; white-space: normal; column-gap: var(--gm-space-2); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols.has-box .front-story-steps > span { grid-template-columns: minmax(40px, max-content) minmax(0, 1fr); column-gap: var(--gm-space-1); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols.has-box .front-table { flex: 0 0 auto; }
 
 /* Leaders in a single row (three tiles) when the box score takes the first column. */
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-box-head > span > b { font-weight: var(--gm-weight-bold) !important; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-standings { --front-row: 21px; }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) .front-shop > b { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols.has-box .front-standings { --front-row: 21px; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols.has-box .front-shop > b { white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
 
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-meters { display: inline-grid !important; justify-items: stretch; gap: var(--gm-space-1); height: auto !important; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-meter > b { margin-left: auto; }
@@ -256,8 +258,8 @@ html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .fr
 
 /* Your month: a row of its own under Storylines and the table, each day big enough for its score (user, 2026-12-07).
    The box score keeps the whole height of the first column. */
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) { grid-template-rows: minmax(0, 1fr) auto; row-gap: var(--gm-space-4); }
-html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols:has(.front-box) > .front-col:first-child { grid-row: 1 / 3; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols.has-box { grid-template-rows: minmax(0, 1fr) auto; row-gap: var(--gm-space-4); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols.has-box > .front-col:first-child { grid-row: 1 / 3; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cols > .front-col-cal { grid-column: 2 / 4; grid-row: 2; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .front-cal { flex: 0 0 auto; position: relative; }
 /* A day ahead, clicked: the calendar is covered by the question "Sim through …?" (user, 2026-12-07). */

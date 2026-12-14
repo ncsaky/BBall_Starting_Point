@@ -1155,11 +1155,12 @@ async function openPlayerCardOnClipboard({key, title, body, kind = "player", con
   wirePlayerGameScoreCharts();
 }
 
-// Back from a player opened out of the offers or a trade: that window opens again.
+// Back from a player opened out of the offers or a trade: that window opens again. Out of Storylines: that one.
 function backFromPlayerPage(frame) {
   const id = frame?.querySelector?.(".clipboard-player-card")?.dataset.entryId;
-  const tradeReturn = (state.clipboardPlayerCards || []).find((entry) => entry.id === id)?.context?.tradeReturn;
-  if (tradeReturn) setTimeout(() => returnToPlayerTradeContext(tradeReturn), 0);
+  const context = (state.clipboardPlayerCards || []).find((entry) => entry.id === id)?.context;
+  if (context?.tradeReturn) setTimeout(() => returnToPlayerTradeContext(context.tradeReturn), 0);
+  else if (context?.storyReturn) setTimeout(() => returnToStorylines(context.storyReturn), 0);
 }
 
 // The page a player opens on before his card has arrived (pass 1, 2026-12-13): his name and face at once, the rest
@@ -1173,7 +1174,13 @@ function playerCardShellBody(player, failed = false, note = "") {
 
 async function dashboardPlayerCard(playerId, {initialPage = null} = {}) {
   if (!initialPage && await focusOpenExtensionCard(playerId)) return;
-  const tradeReturn = ["tradeRoom", "tradeOffers"].includes(state.modal?.kind) ? {...state.modal, activeTab:state.tradeTab} : null;
+  // The window's place is kept too: Back from a player opened out of a call found the offers at the top (pass 3).
+  const windowScroll = (selector) => (typeof els === "undefined" ? 0 : els.modalRoot?.querySelector(selector)?.scrollTop || 0);
+  const tradeReturn = ["tradeRoom", "tradeOffers"].includes(state.modal?.kind) ? {...state.modal, activeTab:state.tradeTab, scroll:windowScroll(".modal-body")} : null;
+  // Opened out of the Storylines window: Back opens it again where it was (its story and filter are Home's own; the
+  // list's scroll is kept here). Before, Back went to Home and the window was gone (pass 3, 2026-12-14).
+  const storyReturn = state.modal?.kind === "storylines" ? {scroll: windowScroll(".stories-rows")} : null;
+  const context = tradeReturn ? {tradeReturn} : storyReturn ? {storyReturn} : null;
   const player = rosterRows(state.data.dashboard || {}).find((row) => String(row.id) === String(playerId)) || knownPlayerRow(playerId);
   // Not yet loaded: open his page straight away with what Home already knows, and fill it in when the card arrives. A
   // free agent you can sign goes to his talks instead, as below, so he gets no page first.
@@ -1185,7 +1192,7 @@ async function dashboardPlayerCard(playerId, {initialPage = null} = {}) {
   // next paint).
   const cached = Boolean(state.playerCardDetails?.[playerId]);
   if (!signable() && state.currentSave && !state.tutorial) {
-    await openPlayerCardOnClipboard({key, title:`${player?.name || "Player"} · Player Card`, body:playerCardShellBody(player), context:tradeReturn ? {tradeReturn} : null, initialPage});
+    await openPlayerCardOnClipboard({key, title:`${player?.name || "Player"} · Player Card`, body:playerCardShellBody(player), context, initialPage});
     shellId = (state.clipboardPlayerCards || []).find((item) => item.saveId === String(state.currentSave) && item.key === key)?.id || null;
     // After the next paint (a frame, or 80 ms in a tab that draws no frames).
     if (cached && shellId) await new Promise((resolve) => { const done = () => setTimeout(resolve, 0); requestAnimationFrame(done); setTimeout(done, 80); });
@@ -1195,8 +1202,8 @@ async function dashboardPlayerCard(playerId, {initialPage = null} = {}) {
   const saveId = state.currentSave;
   const stillWanted = () => !shellId || (Boolean(window.CardBoard?.isOpen?.(shellId)) && !state.modal);
   const failed = async () => {
-    if (shellId && stillWanted()) await openPlayerCardOnClipboard({key, title:`${player?.name || "Player"} · Player Card`, body:playerCardShellBody(player, true), context:tradeReturn ? {tradeReturn} : null, initialPage});
-    else if (shellId) fillPlayerCardQuietly(shellId, {title:`${player?.name || "Player"} · Player Card`, body:playerCardShellBody(player, true), context:tradeReturn ? {tradeReturn} : null});
+    if (shellId && stillWanted()) await openPlayerCardOnClipboard({key, title:`${player?.name || "Player"} · Player Card`, body:playerCardShellBody(player, true), context, initialPage});
+    else if (shellId) fillPlayerCardQuietly(shellId, {title:`${player?.name || "Player"} · Player Card`, body:playerCardShellBody(player, true), context});
   };
   // His closest players and his outlook are asked for with his card, as part of the press: asked once the card had
   // arrived, they went in behind Home's own refreshes after a sim and came 4 s later (pass 2, 2026-12-13).
@@ -1219,7 +1226,7 @@ async function dashboardPlayerCard(playerId, {initialPage = null} = {}) {
     body:approvedPlayerCardBody(detail, {name:player?.name, ratings:player?.display_ratings || player?.ratings,
       // A player page has its own Back at the top, which does the same: a second button only where there is none.
       actions:tradeReturn ? (globalThis.CardPages?.enabled?.() ? "" : `<button type="button" class="ui-command player-page-return" data-player-return-trade>${returnLabel}</button>`) : (globalThis.TradeTalks?.callButton?.(detail) || "")}),
-    context:tradeReturn ? {tradeReturn} : null,
+    context,
     initialPage,
   };
   // The user left his page while it loaded: it is filled in where it waits (Back from the next player finds it whole),

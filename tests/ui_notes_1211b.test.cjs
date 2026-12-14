@@ -108,7 +108,7 @@ test('contract talks: the salary reaches the most you may pay, even with no aski
 test('a free agent\'s header says "Free agent", not the deal that ended', () => {
   const card = read('app-player-card.js');
   assert.match(card, /const contract = detail\.free_agent \? row\("Contract", "Free agent"\)/);
-  for (const [file, tag] of [['contract-talks.js', /contract-talks\.js\?v=talks1211/], ['contract-talks.css', /contract-talks\.css\?v=talks1211/], ['app-player-card.js', /app-player-card\.js\?v=talks1211/]]) {
+  for (const [file, tag] of [['contract-talks.js', /contract-talks\.js\?v=talks1211/], ['contract-talks.css', /contract-talks\.css\?v=talks1211/], ['app-player-card.js', /app-player-card\.js\?v=[\w-]+"/]]) {
     assert.match(read('index.html'), tag, file);
   }
 });

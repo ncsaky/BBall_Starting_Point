@@ -787,10 +787,10 @@ function renderTradeBuilder(root) {
           ${participants.map(row => tradeDealSide(row, participants, fresh)).join("")}
         </section>
         <aside class="tr-verdict${freshVerdict ? " is-fresh" : ""}" aria-label="The other side's answer">
-          ${talkCounter ? `<div id="tradeRead">${tradeReadout(null, `Counter to ${talkCounter.partner}`)}</div>
+          ${talkCounter ? `<div id="tradeRead">${tradeReadout(null, `${talkCounter.opening ? "Offer to" : "Counter to"} ${talkCounter.partner}`)}</div>
           <div class="tr-verdict-actions">
             <button type="button" class="tr-text-button" data-talk-counter-back>Back to talks</button>
-            <button type="button" class="tr-button is-primary" data-talk-counter-send ${empty ? "disabled" : ""}>Send counter</button>
+            <button type="button" class="tr-button is-primary" data-talk-counter-send ${empty ? "disabled" : ""}>${talkCounter.opening ? "Send offer" : "Send counter"}</button>
           </div>` : `<div id="tradeRead">${tradeReadout(candidate)}</div>
           <div class="tr-verdict-actions">
             <label class="trade-final-toggle" title="A final offer gets a yes or no, never a counter-offer."><input type="checkbox" id="tradeFinalOffer" ${state.tradeFinalOffer ? "checked" : ""}> Final offer</label>
@@ -1835,13 +1835,19 @@ function redrawTradeOffers() {
   const leaving = [...(els.modalRoot?.querySelectorAll?.(".trade-offers-list > [data-talk-id]") || [])].filter(card => !keep.has(card.dataset.talkId));
   if (!leaving.length || !leaving[0].animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return drawTradeOffers();
   const modal = state.modal;
+  // The last talk leaving slides out where it is and the window then takes its empty size in one move. Folding it away
+  // first shrank the window to a sliver, and the empty window then grew back out of it (pass 3, 2026-12-14).
+  const last = keep.size === 0;
   Promise.all(leaving.map(card => {
     const height = `${card.getBoundingClientRect().height}px`;
-    return card.animate([
+    return card.animate(last ? [
+      {opacity: 1, transform: "none"},
+      {opacity: 0, transform: "translateX(48px)"},
+    ] : [
       {height, minHeight: 0, opacity: 1, transform: "none", marginBottom: "0px"},
       {height, minHeight: 0, opacity: 0, transform: "translateX(48px)", marginBottom: "0px", offset: .5},
       {height: "0px", minHeight: 0, opacity: 0, transform: "translateX(48px)", marginBottom: "-10px", borderWidth: 0},
-    ], {duration: 460, easing: "ease-in-out", fill: "forwards"}).finished;
+    ], {duration: last ? 230 : 460, easing: "ease-in-out", fill: "forwards"}).finished;
   })).catch(() => {}).then(() => { if (state.modal === modal) drawTradeOffers(); });
 }
 
@@ -1862,11 +1868,15 @@ function drawTradeOffers() {
 
 function returnToPlayerTradeContext(context) {
   if (!context) return;
-  if (context.kind === "tradeOffers") return openTradeOffersModal();
+  // Back where it was in the window (app-player-card.js notes how far down it was).
+  const place = () => { const body = context.scroll && typeof els !== "undefined" ? els.modalRoot?.querySelector(".modal-body") : null; if (body) body.scrollTop = context.scroll; };
+  if (context.kind === "tradeOffers") return openTradeOffersModal().then(place);
   if (context.kind !== "tradeRoom") return;
   state.tradeTab = context.activeTab || state.tradeTab || "builder";
-  state.modal = {...context, body:tradeRoomModalBody()};
+  const {scroll, ...modal} = context;
+  state.modal = {...modal, body:tradeRoomModalBody()};
   renderModal();
+  place();
 }
 
 function wireOfferButtons(root, offers) {

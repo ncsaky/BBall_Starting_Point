@@ -356,7 +356,17 @@ function wireCutdownWorkspace(root) {
 // The Keep / Waive / Buy out choices, the two-way buttons and the bar's buttons inside `workspace`. rerender redraws
 // whatever holds them after a choice (the roster screen here, the Players table in players-table.js).
 function wireCutdownControls(workspace, rerender) {
-  workspace.querySelectorAll("[data-cutdown-choice]").forEach((button) => {
+  // Each control is wired once: Home's rotation chart is updated in place (morph.js keeps an element and its
+  // "...wired" mark), and wiring a kept control again would answer each press twice (pass 3, 2026-12-14). The
+  // handlers read the control's attributes when pressed, so a kept control that now belongs to another player works.
+  const fresh = (element) => {
+    if (!element || element.hasAttribute("data-cutwired")) return null;
+    element.setAttribute("data-cutwired", "");
+    return element;
+  };
+  const each = (selector) => [...workspace.querySelectorAll(selector)].filter(fresh);
+  const one = (selector) => fresh(workspace.querySelector(selector));
+  each("[data-cutdown-choice]").forEach((button) => {
     button.addEventListener("click", () => {
       const id = button.dataset.cutdownChoice;
       const option = button.dataset.cutdownOption;
@@ -380,11 +390,11 @@ function wireCutdownControls(workspace, rerender) {
       workspace.querySelector(`[data-cutdown-choice="${CSS.escape(button.dataset.cutdownChoice)}"][data-cutdown-option="${nextOption}"]`)?.click();
     });
   });
-  workspace.querySelector("[data-cutdown-clear]")?.addEventListener("click", () => {
+  one("[data-cutdown-clear]")?.addEventListener("click", () => {
     state.cutdownChoices = {};
     rerender("[data-cutdown-clear]");
   });
-  workspace.querySelector("[data-cutdown-confirm]")?.addEventListener("click", confirmCutdownReleases);
+  one("[data-cutdown-confirm]")?.addEventListener("click", confirmCutdownReleases);
   // FA-REAL slice 4: the two-way places, the roster submission and the assistant's minimum-contract fill.
   const rosterAction = async (name, payload, okText, confirmText = "") => {
     if (confirmText && !await askConfirm(confirmText)) return;
@@ -397,18 +407,18 @@ function wireCutdownControls(workspace, rerender) {
     state.cutdownChoices = {};
     await refreshHome();
   };
-  workspace.querySelectorAll("[data-two-way-convert]").forEach((button) => button.addEventListener("click", () =>
+  each("[data-two-way-convert]").forEach((button) => button.addEventListener("click", () =>
     rosterAction("two_way_convert", { player_id: button.dataset.twoWayConvert }, () => "Converted to a standard contract",
       "Convert him to a standard minimum contract? He takes a standard roster spot and his salary counts on the cap.")));
-  workspace.querySelectorAll("[data-two-way-release]").forEach((button) => button.addEventListener("click", () =>
+  each("[data-two-way-release]").forEach((button) => button.addEventListener("click", () =>
     rosterAction("two_way_release", { player_id: button.dataset.twoWayRelease }, () => "Two-way player released",
       "Release him? His two-way place opens and he becomes a free agent.")));
-  workspace.querySelectorAll("[data-two-way-sign]").forEach((button) => button.addEventListener("click", () =>
+  each("[data-two-way-sign]").forEach((button) => button.addEventListener("click", () =>
     rosterAction("two_way_sign", { player_id: button.dataset.twoWaySign, years: 1 }, () => "Signed to a two-way contract",
       "Sign him to a one-season two-way contract? He stays outside the salary cap and your 15 standard spots.")));
-  workspace.querySelector("[data-roster-submit]")?.addEventListener("click", () =>
+  one("[data-roster-submit]")?.addEventListener("click", () =>
     rosterAction("submit_roster", {}, () => "Opening roster submitted"));
-  workspace.querySelector("[data-roster-fill]")?.addEventListener("click", () =>
+  one("[data-roster-fill]")?.addEventListener("click", () =>
     rosterAction("fill_roster_minimum", {}, (result) => `Signed ${(result.signed || []).length} player${(result.signed || []).length === 1 ? "" : "s"} at the minimum`,
       "Let your assistant sign the best available free agents at their minimum until you reach the roster minimum?"));
 }

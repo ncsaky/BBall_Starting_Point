@@ -64,7 +64,7 @@ test('the Signing Wire shares its column with a Waivers list; the market tools l
 
 test('the depth chart\'s rows keep their resting look while "Click to scroll" covers them', () => {
   assert.match(read('card-pages.js'), /area\.classList\.add\("is-veiled"\);/);
-  assert.match(read('card-pages.js'), /over\?\.classList\?\.remove\("is-veiled"\)/);
+  assert.match(read('card-pages.js'), /marks\[0\]\.classList\.remove\("is-veiled"\)/);   // pass 3: hide() clears every mark
   assert.match(read('home-depth.css'), /\.depth \.is-veiled \.depth-row:hover \{ background: transparent !important; \}/);
 });
 

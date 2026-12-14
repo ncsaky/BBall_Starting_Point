@@ -226,8 +226,8 @@
     const who = (item) => item.without.map((p) => p.name).join(" and ");
     // A plan naming a player who has left never applies again: it says so until the GM deletes it (server plan_list "left").
     const plans = planList().map((item) => item.left
-      ? tab(`plan:${item.id}`, esc(item.name), item.left, " data-depth-plan-left")
-      : tab(`plan:${item.id}`, esc(item.name), `Used when ${who(item)} ${item.without.length > 1 ? "are" : "is"} out`)).join("");
+      ? tab(`plan:${item.id}`, `<span class="depth-scope-name">${esc(item.name)}</span>`, item.left, " data-depth-plan-left")
+      : tab(`plan:${item.id}`, `<span class="depth-scope-name">${esc(item.name)}</span>`, `Used when ${who(item)} ${item.without.length > 1 ? "are" : "is"} out`)).join("");
     return `<div class="depth-scope-bar"><div class="depth-scope" role="tablist" aria-label="Minutes for">${tab("healthy", "Healthy", "Your usual rotation with everyone available")}${game
       ? tab("next", `${when} <small>${game.home ? "vs" : "at"}</small>${logo}<small>${esc(game.opponent)}</small>`, `${when === "Tonight" ? "Tonight's" : "The next"} game: who plays and for how long before tip-off`) : ""}${plans}</div><button type="button" class="depth-scope-add" data-depth-plan-new title="A plan for when players are out" aria-label="New plan for when players are out"${lock}>+</button>${scopeTools(lock)}</div>`;
   }
@@ -1192,8 +1192,8 @@
         ${ruleControls(editable)}
       </header>
       ${fitBar()}
-      <div class="depth-body">
       ${scopeBar(editable)}
+      <div class="depth-body">
       <ol class="depth-starters">${starters.map((row, index) => starterTile(row, index, seasons, slidable)).join("")}</ol>
       <div class="depth-groups">${columns}</div>
       </div>
@@ -1879,11 +1879,18 @@
       // move it out from under the pointer and lose the click (pass 1, Dec 13). A name's first click only takes the
       // wheel (the Dec 7 rule, restored Dec 13), so its press lines the screen up. Same list as card-pages.js DIRECT.
       const control = event.target.closest?.("input, select, label, summary, .season-minute-rest, .depth-release, .depth-deal");
+      // The header, the tabs and the footers outside the scrolling part act on their own first press, so they never slide
+      // the strip on the press either (Pass 3). Under the veil the scrolling part ignores the pointer, so the press
+      // lands on the chart: it is in the body when the point is inside the body's box.
+      const body = chart?.querySelector(".depth-body");
+      const box = body?.getBoundingClientRect();
+      const inBody = Boolean(event.target.closest?.(".depth-body")) || Boolean(box && event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom);
       // A drop-down lines the strip up once its click has opened it (review, round 2). Other controls never slide it:
       // a contract card or menu they open closes on any scroll (review, round 3).
       if (chart && !held) {
-        if (!control) globalThis.HomeDesk?.snapTo?.(chart);
-        else if (control.matches("summary")) globalThis.HomeDesk?.snapAfterPress?.(control, chart);
+        if (!control && inBody) globalThis.HomeDesk?.snapTo?.(chart);
+        else if (control?.matches("summary")) globalThis.HomeDesk?.snapAfterPress?.(control, chart);
+        else lineUpAfterPress();
       }
       hold(Boolean(chart));
     }, true);
@@ -1895,17 +1902,25 @@
       event.preventDefault();
       hold(false);
     }, true);
+    // While the chart holds the wheel it keeps every wheel event over the strip, wherever the pointer is and whether or not
+    // the chart has anything to scroll: a sideways or diagonal swipe, and the long tail of small pushes after the finger
+    // lifts, never move the strip (Pass 3). Up and down moves the chart's own body.
+    let lock = null;
     window.addEventListener("wheel", (event) => {
-      if (!held) return;
-      const chart = event.target.closest?.(".depth");
-      const body = chart?.querySelector(".depth-body");
-      if (!body || body.scrollHeight <= body.clientHeight + 1) return;
+      if (!held || !globalThis.RotationHold) return;
+      if (!event.target.closest?.(".pages-full-holder.is-strip") || event.target.closest?.("#modalRoot, [role='menu'], .ask-confirm-root, .depth-plan-pop, .depth-deal-pop")) return;
+      if (document.querySelector(".pages-shell.is-detail")) return;
+      const body = document.querySelector(".season-depth-panel .depth-body");
+      if (!body) return;
+      const plan = globalThis.RotationHold.wheelPlan({held, overBody: body.contains(event.target), fits: body.scrollHeight <= body.clientHeight + 1,
+        dx: event.deltaX, dy: event.deltaY, lock, now: event.timeStamp, zoom: event.ctrlKey});
+      lock = plan.lock;
+      if (!plan.handle) return;
       event.stopImmediatePropagation();
-      const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-      if (!sideways && body.contains(event.target)) return;   // the browser scrolls it
-      event.preventDefault();
-      if (!sideways) body.scrollTop += event.deltaY;
+      if (plan.prevent) event.preventDefault();
+      if (plan.scrollBy) body.scrollTop += plan.scrollBy;
     }, {capture: true, passive: false});
+    window.addEventListener("resize", () => { if (held) setTimeout(() => keepLined(), 60); });
     // The sideways strip holds still while changes wait; a real swipe away asks.
     window.addEventListener("wheel", (event) => {
       const holder = event.target.closest?.(".pages-full-holder.is-strip");
@@ -1962,6 +1977,36 @@
       else if (input.dataset.minuteSaved !== undefined) markMinutes(input, Number(input.value));
     });
   }
+  // Pass 3: while the chart holds the wheel its screen stays lined up, whatever happens to the chart. A tick that makes
+  // the chart longer or shorter, a tab, a redraw or a smaller window never leaves it half off the screen with the
+  // wheel still held. Instant (the strip is already close), and only when it is out of place.
+  function keepLined({smooth = false} = {}) {
+    if (!held || typeof document === "undefined") return false;
+    const chart = document.querySelector(".season-depth-panel .depth");
+    const screen = chart?.closest?.("[data-home-screen]");
+    const holder = chart?.closest?.(".pages-full-holder.is-strip");
+    if (!screen || !holder || document.querySelector(".pages-shell.is-detail") || screen.closest("[hidden]")) return false;
+    const box = holder.getBoundingClientRect();
+    if (!box.width || Math.abs(screen.getBoundingClientRect().left - box.left) < 2) return false;
+    return Boolean(globalThis.HomeDesk?.jump?.(screen.dataset.homeScreen, {smooth}));
+  }
+  // A press on the header, the tabs or a footer acts at once and never moves the strip under the pointer; the screen
+  // lines up when the press is over.
+  function lineUpAfterPress() {
+    const up = () => { window.removeEventListener("pointercancel", cancel, true); setTimeout(() => keepLined({smooth: true}), 0); };
+    const cancel = () => window.removeEventListener("pointerup", up, true);
+    window.addEventListener("pointerup", up, {once: true, capture: true});
+    window.addEventListener("pointercancel", cancel, {once: true, capture: true});
+  }
+  // Many saved plans wrap onto two lines at most; the selected one is always scrolled into view in its box.
+  function showSelectedTab(panel) {
+    const list = panel.querySelector(".depth-scope");
+    const tab = list?.querySelector('[aria-selected="true"]');
+    if (!list || !tab || list.scrollHeight <= list.clientHeight + 1) return;
+    const top = tab.offsetTop - list.offsetTop;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + tab.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + tab.offsetHeight - list.clientHeight;
+  }
   function refresh() {
     if (typeof document === "undefined" || foreign) return;
     const panel = document.querySelector(".season-depth-panel");
@@ -1971,14 +2016,17 @@
     const html = markup(rows, editable);
     // PASS2-1213: the chart is changed in place (morph.js) once it is drawn: kept elements are not rebuilt, so no
     // slider or number blinks (a week's sim used to blank them for a frame seven times). During a sim nothing is
-    // touched unless something the chart shows changed. Roster moves' controls (unguarded wiring) still redraw.
-    const inPlace = Boolean(globalThis.Morph?.update) && Boolean(panel.querySelector(".depth")) && !html.includes("data-cutdown-choice") && !panel.querySelector("[data-cutdown-choice]");
+    // touched unless something the chart shows changed. Pass 3: the roster moves' controls are wired once each
+    // (app-cutdown.js), so they are changed in place too; with a roster spot open the whole chart was rebuilt twice
+    // about two seconds after every sim, under the pointer.
+    const inPlace = Boolean(globalThis.Morph?.update) && Boolean(panel.querySelector(".depth"));
     if (inPlace && state.simulationRunning && panel._depthHtml === html) return;
     const before = inView(panel) ? places(panel) : new Map([...panel.querySelectorAll("[data-depth-id]")].map((node) => [node.dataset.depthId, {box: null, out: node.dataset.depthOut}]));
     panel._depthHtml = html;
     if (inPlace) {
       if (!globalThis.Morph.update(panel, html)) return;
       wireNew(panel);
+      wire(panel.parentElement || document);
     } else {
       panel.innerHTML = html;
       wireNew(panel);
@@ -1999,6 +2047,17 @@
         setTimeout(() => band.remove(), 2600);
       }
     }
+    // Measured after the page's own layout (a read here laid the whole page out again at the end of every sim), and
+    // the chart's size only while it holds the wheel.
+    requestAnimationFrame(() => {
+      if (!panel.isConnected) return;
+      showSelectedTab(panel);
+      if (!held) { panel._depthFit = undefined; return; }
+      const body = panel.querySelector(".depth-body");
+      const fit = body ? `${body.scrollHeight}x${body.clientHeight}` : "";
+      if (panel._depthFit !== undefined && panel._depthFit !== fit) keepLined();
+      panel._depthFit = fit;
+    });
   }
 
   // A contract that changes under you (an option kept, an extension signed) lights up on the chart the first time you

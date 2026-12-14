@@ -23,6 +23,11 @@
    with `unwanted` ids. The team answers with another package of about the same value, or says it has nothing else.
    ANYTHING-ELSE-EVERYWHERE: also on its price for its player (your pieces it asked for) and on three-team deals (one
    team's part at a time, grouped by team: unwantedGroups).
+
+   PASS3-1214: a talk the team has no price for waits for your offer ("build": Make an offer, the other players it named
+   when it wants one of yours, and its ways out) instead of ending. A talk the other side ends (it walked out, the deal
+   changed) stays in the inbox, closed, with its last words, until you close it or the window. A move that changed
+   your standing with that GM says so under its answer (`note` on the line); a trade made says how it left him.
 */
 (function () {
   const g = (name) => (typeof globalThis[name] === "function" ? globalThis[name] : null);
@@ -52,7 +57,9 @@
 
   function lineMarkup(line, team) {
     const you = line.who === "you";
-    return `<div class="tt-line ${you ? "is-you" : "is-them"}">${you ? "" : `<span class="tt-who">${logo(team) || esc(team)}</span>`}<p class="tt-bubble">${esc(line.text)}</p></div>`;
+    // PASS3-1214: what the move did to your standing with that GM, under the answer that came with it.
+    const note = line.note ? `<p class="tt-note${you ? " is-you" : ""}">${esc(line.note)}</p>` : "";
+    return `<div class="tt-line ${you ? "is-you" : "is-them"}">${you ? "" : `<span class="tt-who">${logo(team) || esc(team)}</span>`}<p class="tt-bubble">${esc(line.text)}</p></div>${note}`;
   }
 
   function optionsMarkup(talk) {
@@ -72,18 +79,21 @@
   function declineList(talk, moves) {
     const tiles = talk.options || [];
     const opener = talk.stage === "opener";
+    const priced = talk.stage === "offer";  // PASS3-1214: no price on the table yet (build): a plain way out
     const out = [];
     if (talk.kind === "multi") return [button("Not interested", "not_available", {title: "Turn this deal down."})];
     if (talk.kind === "buy") {
       if (talk.origin === "premium") return [button("Not interested", "not_now", {title: "This team stops asking about him for two months."})];
       if (moves.has("not_available")) out.push(button(opener && tiles.length > 1 ? "All untouchable" : "Untouchable", "not_available", {...UNTOUCHABLE, all: opener}));
       if (moves.has("not_now")) out.push(button("Not right now", "not_now", {title: "This team asks again in about two months."}));
-      if (moves.has("walk_away")) out.push(button("Offer too low", "walk_away", {title: "You'd trade him, but not for this. This team only comes back with a clearly better offer."}));
+      if (moves.has("walk_away")) out.push(priced ? button("Offer too low", "walk_away", {title: "You'd trade him, but not for this. This team only comes back with a clearly better offer."})
+        : button("End talks", "walk_away", {title: "End these talks. Nothing is remembered."}));
       return out;
     }
     if (moves.has("not_available")) out.push(button("Not interested", "not_available", {title: "This team stops offering him to you for two months."}));
     if (moves.has("walk_away")) out.push(talk.origin === "call" ? button("Walk away", "walk_away", {title: "End these talks."})
-      : button("Price too high", "walk_away", {title: "You'd take him, but not at this price. This team only comes back with a clearly better one."}));
+      : priced ? button("Price too high", "walk_away", {title: "You'd take him, but not at this price. This team only comes back with a clearly better one."})
+        : button("End talks", "walk_away", {title: "End these talks. Nothing is remembered."}));
     return out;
   }
   const declineButtons = (talk, moves) => `<span class="tt-decline">${declineList(talk, moves).join("")}</span>`;
@@ -105,10 +115,17 @@
       else out.push(button(multi ? "Hear the terms" : buy ? "Hear the offer" : "Hear the price", "ask_about", {primary: true, player: talk.subject_id || tiles[0]?.id || ""}));
       if (moves.has("best_offer") && talk.origin !== "premium") out.push(button("Skip to their best offer", "best_offer", {title: "They name their final offer straight away, with no haggling up to it."}));
       out.unshift(declineButtons(talk, moves));
-    } else if (talk.stage === "build") {
+    } else if (talk.stage === "build" && talk.origin === "call") {
       if (moves.has("walk_away")) out.push(button("Hang up", "walk_away", {text: true}));
       if (moves.has("ask_about")) out.push(button("Hear the price", "ask_about", {player: talk.subject_id || ""}));
       if (moves.has("make_offer")) out.push(builderButton("Make an offer", true));
+    } else if (talk.stage === "build") {
+      // PASS3-1214: it has no price of its own for him: your offer, the other players it named, or a way out.
+      out.push(declineButtons(talk, moves));
+      if (moves.has("ask_about") && buy) (talk.options || []).forEach((tile) => out.push(button(`Ask about ${lastName(tile)}`, "ask_about", {player: tile.id})));
+      if (moves.has("make_offer")) out.push(builderButton("Make an offer", true));
+    } else if (talk.stage === "over" && talk.closed) {
+      out.push(`<button type="button" class="tr-text-button" data-talk-dismiss>Close</button>`);
     } else if (talk.stage === "offer") {
       const legal = (talk.current?.legality?.status || "legal") === "legal";
       out.unshift(declineButtons(talk, moves));
@@ -171,10 +188,11 @@
   function cardMarkup(offer, index) {
     const talk = offer.talk || {};
     const team = talk.partner_abbrev || "";
-    return `<article class="incoming-offer trade-talk is-${attr(talk.stage)}${talk.origin === "call" ? " is-call" : ""}" data-talk-index="${index}" data-talk-id="${attr(offer.proposal?.id || offer.id || "")}">
+    // PASS3-1214: a closed card is "is-ended", not "is-over" (glass-clear.css turns any .is-over in a pop-up red).
+    return `<article class="incoming-offer trade-talk is-${attr(talk.stage === "over" ? "ended" : talk.stage)}${talk.origin === "call" ? " is-call" : ""}" data-talk-index="${index}" data-talk-id="${attr(offer.proposal?.id || offer.id || "")}">
       <header class="incoming-offer-heading"><div>${logo(team)}<strong>${esc(team)}</strong>${feelMarkup(talk.standing)}</div>${chip(talk)}</header>
       ${threadMarkup(talk, team)}
-      ${talk.stage === "opener" && talk.kind !== "multi" ? optionsMarkup(talk) : ""}
+      ${(talk.stage === "opener" && talk.kind !== "multi") || (talk.stage === "build" && talk.origin !== "call") ? optionsMarkup(talk) : ""}
       ${packageMarkup(talk)}
       ${movesMarkup(talk)}
     </article>`;
@@ -199,6 +217,12 @@
       btn.addEventListener("click", () => {
         const card = btn.closest("[data-talk-index]");
         openInBuilder(offers[Number(card?.dataset.talkIndex)]).catch((error) => g("showToast")?.(error.message || "Could not load the rosters.", true));
+      });
+    });
+    root.querySelectorAll(".trade-talk [data-talk-dismiss]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        closedCards.delete(String(btn.closest("[data-talk-id]")?.dataset.talkId || ""));
+        showInbox(state.data.dashboardOffers || state.data.offers || {offer_count: 0, offers: []});
       });
     });
     root.querySelectorAll("[data-off-market-back]").forEach((btn) => {
@@ -275,21 +299,52 @@
     if (move === "accept") {
       if (result.status === "applied") {
         globalThis.Smooth?.leagueChanged?.();
-        g("showToast")?.("Trade completed");
+        g("showToast")?.(result.standing_note ? `Trade completed. ${result.standing_note}` : "Trade completed");
         g("tradeResponseEffect")?.("accepted");
         globalThis.ContractTalks?.afterTrade?.(result);
         if (g("refreshHome")) await g("refreshHome")();
       } else if (result.status === "changed") {
-        g("showToast")?.("That deal is off the table.", true);
+        if (!keepClosed(offer, result.talk)) g("showToast")?.("That deal is off the table.", true);
       } else {
         g("showToast")?.(result.result?.notes || "Trade not completed.", true);
       }
-    } else if (result.status === "over") {
+    } else if (result.status === "over" && !keepClosed(offer, result.talk)) {
       const last = [...(result.talk?.thread || [])].reverse().find((line) => line.who === "them");
-      g("showToast")?.(last ? `${talk.partner_abbrev || "They"}: ${last.text}` : "Talks ended", result.talk?.outcome === "they_walked");
+      const note = (result.talk?.thread || []).at(-1)?.note;
+      g("showToast")?.(last ? `${talk.partner_abbrev || "They"}: ${last.text}${note ? ` ${note}` : ""}` : "Talks ended", result.talk?.outcome === "they_walked");
     }
     showInbox(result.offers || {offer_count: 0, offers: []});
     return result;
+  }
+
+  // PASS3-1214: a talk the other side ended (it walked out over pressing, the deal on the table changed) stays where it
+  // was in the open inbox, closed, so its last words and what it cost you are read in the conversation, not in a toast
+  // that replaces the card. It goes when you close it or the window (a new window is a new modal: the list resets).
+  // Talks you end yourself leave at once, as before.
+  const THEIR_ENDINGS = new Set(["they_walked", "changed", "they_moved_on", "no_deal"]);
+  const closedCards = new Map();
+  let closedFor = null;
+
+  function keepClosed(offer, ended) {
+    const id = String(offer?.proposal?.id || offer?.id || "");
+    if (!id || !ended || !THEIR_ENDINGS.has(ended.outcome) || state.modal?.kind !== "tradeOffers") return false;
+    if (closedFor !== state.modal) closedCards.clear();
+    closedFor = state.modal;
+    const index = (state.modal.offers || []).findIndex((item) => String(item.proposal?.id || item.id || "") === id);
+    const view = {...(offer.talk || {}), thread: ended.thread || offer.talk?.thread || [], stage: "over", outcome: ended.outcome,
+      moves: [], options: [], current: undefined, closed: true};
+    closedCards.set(id, {index: index < 0 ? 0 : index, offer: {id, proposal: {id}, talk: view}});
+    return true;
+  }
+
+  function withClosed(offers) {
+    if (closedFor !== state.modal || !closedCards.size) {
+      if (closedFor !== state.modal) { closedCards.clear(); closedFor = null; }
+      return offers;
+    }
+    const out = offers.filter((item) => !closedCards.has(String(item.proposal?.id || item.id || "")));
+    [...closedCards.values()].sort((a, b) => a.index - b.index).forEach(({index, offer}) => out.splice(Math.min(index, out.length), 0, offer));
+    return out;
   }
 
   function showInbox(remaining) {
@@ -304,8 +359,9 @@
     if (state.modal?.kind === "tradeOffers") {
       const shell = els.modalRoot?.querySelector(".modal-shell");
       const scrollTop = shell?.scrollTop || 0;
-      state.modal.offers = offers;
-      state.modal.body = g("tradeOffersModalBody") ? g("tradeOffersModalBody")(offers) : "";
+      const shown = withClosed(offers);
+      state.modal.offers = shown;
+      state.modal.body = g("tradeOffersModalBody") ? g("tradeOffersModalBody")(shown) : "";
       (g("redrawTradeOffers") || g("renderModal"))?.();
       const after = els.modalRoot?.querySelector(".modal-shell");
       if (after) after.scrollTop = scrollTop;
@@ -347,8 +403,9 @@
     state.tradeExtraSelections = {};
     state.tradeAssetRoutes = {};
     state.tradePickRules = [];
+    // PASS3-1214: opening: no price of theirs on the table yet (your first offer, not a counter).
     const counter = {proposalId: String(offer.proposal?.id || offer.id || ""), partner, subject: sides.subject,
-      subjectSide: sides.subjectSide};
+      subjectSide: sides.subjectSide, opening: talk.stage !== "offer"};
     await g("openTradeRoomModal")("builder", {targetTeam: partner, talkCounter: counter});
     if (state.modal?.kind !== "tradeRoom" || state.tradePartner !== partner) return;
     state.selectedFrom = g("hydrateTradeSelection")(sides.mine, state.data.tradeUser);
@@ -411,7 +468,7 @@
     globalThis.CardBoard?.updateOfferCount(Number(remaining.offer_count ?? (remaining.offers || []).length));
     if (result.status === "over") {
       const last = [...(result.talk?.thread || [])].reverse().find((line) => line.who === "them");
-      g("showToast")?.(`${team || result.talk?.partner_abbrev || "They"}: ${last?.text || "Not available."}`, true);
+      g("showToast")?.(`${team || result.talk?.partner_abbrev || "They"}: ${last?.text || "Not available."}${last?.note ? ` ${last.note}` : ""}`, true);
       document.querySelectorAll(`.tt-call-menu [data-trade-call="${CSS.escape(playerId)}"]`).forEach((chip) => { chip.disabled = true; });
       return result;
     }

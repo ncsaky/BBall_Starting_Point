@@ -51,7 +51,7 @@ test('note 19: the blocked heading is centred over its words', () => {
 test('note 21: a pick row is centred, and its value sits on its name line above the meaning', () => {
   const css = read('popups.css');
   assert.match(css, /tr\.trade-ledger-pick > th,\n[^\n]*tr\.trade-ledger-pick > td \{ vertical-align: middle !important; \}/);
-  assert.match(css, /tr\.trade-ledger-pick:has\(\.tr-pick-meaning\) > td\.tr-col-value > \* \{ position: relative; top: calc\(\(var\(--gm-size-small\) \* 1\.2 \+ 2px\) \/ -2\); \}/);
+  assert.match(css, /tr\.trade-ledger-pick\.has-meaning > td\.tr-col-value > \* \{ position: relative; top: calc\(\(var\(--gm-size-small\) \* 1\.2 \+ 2px\) \/ -2\); \}/);
 });
 
 test('minutes: Discard and Set minutes keep one line, and the bar fits while changes wait', () => {

@@ -104,3 +104,9 @@ html body.unified-terminal-ui #modalRoot#modalRoot .tr-unwanted-label { color: #
 .tt-feel.is-friendly > i, .tt-feel.is-owes-you > i { background: #6fd3a0; }
 .tt-feel.is-strained > i { background: var(--gm-warn, #f2c46d); }
 .tt-feel.is-poor > i { background: #e0605a; }
+
+/* PASS3-1214: what a move cost you with that GM, under the answer it came with (only when it changed), and a talk the
+   other side ended, kept closed in the inbox until you close it. */
+body.unified-terminal-ui .trade-talk .tt-note { margin: -2px 0 0 28px; max-width: 78%; padding: 3px 8px; border-left: 3px solid var(--gm-warn, #f2c46d); font-size: 11.5px; line-height: 1.35; color: var(--gm-ink, #1d2a33); }
+body.unified-terminal-ui .trade-talk .tt-note.is-you { align-self: flex-end; }
+body.unified-terminal-ui .trade-talk.is-ended .tt-thread { opacity: .92; }

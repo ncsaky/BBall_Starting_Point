@@ -1097,7 +1097,7 @@ html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-sh
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger.is-stacked tbody tr.trade-ledger-pick > td { vertical-align: middle !important; }
 /* A pick with its meaning under its name: the value sits on the name's line, so the meaning runs on under it rather
    than through it (half the meaning line: its 1.2 line height plus the 2px gap above it). */
-html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room table.tr-table tr.trade-ledger-pick:has(.tr-pick-meaning) > td.tr-col-value > * { position: relative; top: calc((var(--gm-size-small) * 1.2 + 2px) / -2); }
+html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room table.tr-table tr.trade-ledger-pick.has-meaning > td.tr-col-value > * { position: relative; top: calc((var(--gm-size-small) * 1.2 + 2px) / -2); }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger.is-stacked tbody th.tr-col-name { overflow: visible !important; }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger .tr-view-lines { width: 0; overflow: visible; white-space: nowrap; padding-top: var(--gm-space-1); }
 html[data-glass="clear"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell.modal-trade-room .tr-picker table.trade-ledger .tr-view-line { display: flex; align-items: baseline; gap: var(--gm-space-2); height: 18px; font-size: var(--gm-size-small); font-weight: var(--gm-weight-regular); color: var(--gm-ink); }

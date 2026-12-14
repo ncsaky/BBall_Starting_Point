@@ -90,7 +90,7 @@ test('Roster draws the cells where the table was; the picks button opens its pop
 
 test('Today: the month leads the rotation and the table; Your job stacks the plan over what moved it; heading rows centre on the title', () => {
   const pass = read('home-pass.css');
-  assert.match(pass, /\.front\.is-today:not\(\.is-summer\) \.front-cols:has\(\.front-box\) \{ grid-template-rows: auto minmax\(0, 1fr\); \}/);
+  assert.match(pass, /\.front\.is-today:not\(\.is-summer\) \.front-cols\.has-box \{ grid-template-rows: auto minmax\(0, 1fr\); \}/);
   assert.match(pass, /> \.front-col-cal \{ grid-column: 2 \/ 4; grid-row: 1; \}/);
   assert.match(pass, /> \.front-col:not\(:first-child\):not\(\.front-col-cal\) \{ grid-row: 2; \}/);
   assert.match(pass, /\.front-block > h2 \{ align-items: center; padding-bottom: 8px; box-sizing: border-box; \}/);

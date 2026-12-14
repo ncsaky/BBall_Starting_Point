@@ -470,7 +470,7 @@
       <div class="front-storylist">${list.map((entry) => {
         const steps = entry.steps.slice(-2).map((step, index, shown) => `<span class="${index === shown.length - 1 ? "is-latest" : ""}"><time>${step.date ? `${esc(shortDate(step.date))}${today && step.date.slice(0, 4) !== today.slice(0, 4) ? `<small>${esc(step.date.slice(0, 4))}</small>` : ""}` : "Now"}</time><span>${esc(step.text)}${step.until && step.until >= today && index === shown.length - 1 ? `, decision by ${esc(shortDate(step.until))}` : ""}</span></span>`).join("");
         const action = `data-front-story="${esc(entry.key)}" data-story-news="${esc(`${latest(entry).type}|${latest(entry).date}`)}"`;
-        return `<button type="button" class="front-story${entry.mine ? " is-mine" : ""}${entry.closed ? " is-closed" : ""}" ${action}>
+        return `<button type="button" class="front-story${entry.mine ? " is-mine" : ""}${entry.closed ? " is-closed" : ""}" data-key="${esc(entry.key)}" ${action}>
           <span class="front-face">${entry.face ? `<img src="${esc(entry.face)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : logoImg(entry.team)}</span>
           <span class="front-story-head"><b>${esc(entry.name)}</b>${entry.kind === "player" && entry.team ? `<span>${logoImg(entry.team)}${esc(entry.team)}</span>` : ""}<em>${esc(entry.status)}</em></span>
           <span class="front-story-steps">${steps}</span></button>`;
@@ -645,7 +645,7 @@
     const group = league.filter((row) => row.conference === (me?.conference || league[0]?.conference));
     if (!group.length) return "";
     return `<section class="front-block front-table"><h2><button type="button" data-front-go="standings">${esc(me?.conference || "Standings")}</button></h2>
-      <div class="front-list front-standings" style="--front-count:${group.length}">${group.map((row) => `<div role="button" tabindex="0" title="Open ${esc(row.abbrev)}'s team page" class="front-standing${row.abbrev === mine ? " is-mine" : ""}${row.seed === 6 || row.seed === 10 ? " is-cut" : ""}" data-front-team="${esc(row.abbrev)}" data-front-record="${row.wins}-${row.losses}">
+      <div class="front-list front-standings" style="--front-count:${group.length}">${group.map((row) => `<div role="button" tabindex="0" title="Open ${esc(row.abbrev)}'s team page" class="front-standing${row.abbrev === mine ? " is-mine" : ""}${row.seed === 6 || row.seed === 10 ? " is-cut" : ""}" data-key="${esc(row.abbrev)}" data-front-team="${esc(row.abbrev)}" data-front-record="${row.wins}-${row.losses}">
         <i>${row.seed}</i>${logoImg(row.abbrev)}<b>${esc(row.abbrev)}</b><span>${row.wins}–${row.losses}</span><em>${row.behind ? row.behind.toFixed(1).replace(/\.0$/, "") : "–"}</em></div>`).join("")}</div></section>`;
   }
 
@@ -653,7 +653,7 @@
   // the month; each day big enough for its score; a played game opens its box score; smooth while simming).
   // The month is asked for once (its own request, not the week the sim keeps); games played since come from the
   // sim's calendar and the last games, so nothing is asked for while a sim runs.
-  const calendar = {key: "", asking: false, games: [], snap: null};
+  const calendar = {key: "", asking: false, games: [], snap: null, ring: null};
   function monthOf(st) { return String(st?.home?.save?.current_date || "").slice(0, 7); }
   const gameId = (game) => String(game.game_id || game.id || `${game.date}|${abbrevOf(game.home || game.home_team)}|${abbrevOf(game.away || game.away_team)}`);
   function monthGames(st, mine, month) {
@@ -725,20 +725,43 @@
       if (!app()?.simulationRunning) repaint();
     }).catch(() => { calendar.key = key; }).finally(() => { calendar.asking = false; });
   }
-  // Smooth while simming: the page is redrawn each day, so each change is animated from how it looked before: the
-  // ring for today slides from yesterday's square, and a new result fades in.
+  // What a sim brings stays on the month when it ends (pass 3, 2026-12-14). The end of a sim empties the loaded data,
+  // and the month then showed fewer games (a sim into a new month: only the last week's) until its own answer came back
+  // a few seconds later. The sim sends the whole month on its first day (takeMonth) and every game it plays
+  // (keepSimGames, called just before the data is emptied), so the month is complete the moment the sim ends.
+  function takeMonth(month, result) {
+    const st = app();
+    const games = (result?.games || []).filter((game) => String(game.date || "").slice(0, 7) === month);
+    if (!st || !month || !games.length) return;
+    calendar.key = `${st.currentSave || ""}|${month}`;
+    calendar.games = games;
+  }
+  function keepSimGames(simCalendar) {
+    const st = app(), month = monthOf(st);
+    if (!st || !month) return;
+    const played = (simCalendar?.games || []).filter((game) => String(game.date || "").slice(0, 7) === month);
+    if (!played.length) return;
+    const byId = new Map((calendar.key === `${st.currentSave || ""}|${month}` ? calendar.games : []).map((game) => [gameId(game), game]));
+    for (const game of played) byId.set(gameId(game), {...byId.get(gameId(game)), ...game});
+    calendar.games = [...byId.values()];
+  }
+
+  // Smooth while simming: each change is animated from how it looked before: the ring for today slides from yesterday's
+  // square, and a new result fades in.
+  // Pass 3 (2026-12-14): places are measured inside the month (offsets within the grid), not on the screen, so a page
+  // that moved, zoomed or was resized since can't send the ring in from the wrong place. A slide still on its way when
+  // the next day comes is carried on from where the ring is (one ring, never a queue of them, never a jump back). A new
+  // month is a new page: the ring is simply on its first day.
   function animateCalendar() {
     const grid = typeof document !== "undefined" && document.querySelector(".season-front-panel .front-cal-grid");
-    if (!grid) { calendar.snap = null; return; }
+    if (!grid) { stopRing(); calendar.snap = null; return; }
     const before = calendar.snap;
-    const now = {grid, today: grid.querySelector(".is-today")?.dataset.calDay || "", cells: new Map()};
-    for (const cell of grid.querySelectorAll("[data-cal-day]")) now.cells.set(cell.dataset.calDay, cell.className);
-    // The same grid as before: keep the places measured when it was drawn. Measuring every square on every change to the
-    // page made it lay itself out again and again during a sim (the speed pass, 2026-12-10).
-    if (before && before.grid === grid) { calendar.snap = {...now, rects: before.rects}; return; }
-    calendar.snap = {...now, rects: new Map([...grid.querySelectorAll("[data-cal-day]")].map((cell) => [cell.dataset.calDay, cell.getBoundingClientRect()]))};
-    if (!before || before.grid === grid || !grid.animate) return;
-    if (matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    const ring = grid.querySelector(".is-today");
+    const now = {grid, today: ring?.dataset.calDay || "", month: grid.querySelector("[data-cal-day]")?.dataset.calDay?.slice(0, 7) || "", cells: new Map()};
+    for (const cell of grid.querySelectorAll("[data-cal-day]")) now.cells.set(cell.dataset.calDay, cell.className.replace(/\s*is-arriving/g, ""));
+    calendar.snap = now;
+    if (!before || !grid.animate || before.month !== now.month) { if (before && before.month !== now.month) stopRing(); return; }
+    if (matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) { stopRing(); return; }
     const ease = "cubic-bezier(.2, .8, .2, 1)";
     for (const [date, cls] of now.cells) {
       const was = before.cells.get(date);
@@ -746,18 +769,39 @@
       const cell = grid.querySelector(`[data-cal-day="${date}"]`);
       if (/is-(win|loss)/.test(cls) && !/is-(win|loss)/.test(was)) cell.animate([{opacity: .2, transform: "scale(.92)"}, {opacity: 1, transform: "none"}], {duration: 420, easing: ease});
     }
-    const ring = grid.querySelector(".is-today");
-    const from = before.today && before.today !== now.today && before.rects.get(before.today);
-    const to = ring?.getBoundingClientRect();
-    if (ring && from && to) {
-      const ghost = document.createElement("i");
+    const from = before.today && before.today !== now.today && grid.querySelector(`[data-cal-day="${before.today}"]`);
+    if (!ring || !from) return;
+    const to = {x: ring.offsetLeft, y: ring.offsetTop, w: ring.offsetWidth, h: ring.offsetHeight};
+    let start = {x: from.offsetLeft, y: from.offsetTop};
+    const going = calendar.ring;
+    let ghost = null;
+    if (going && going.ghost.isConnected && going.ghost.parentElement === grid) {
+      ghost = going.ghost;
+      const moved = new DOMMatrixReadOnly(getComputedStyle(ghost).transform);
+      start = {x: parseFloat(ghost.style.left) + moved.m41, y: parseFloat(ghost.style.top) + moved.m42};
+      going.animation.cancel();
+      going.cell.classList.remove("is-arriving");
+    } else {
+      stopRing();
+      ghost = document.createElement("i");
       ghost.className = "front-cal-ring";
-      const box = grid.getBoundingClientRect();
-      Object.assign(ghost.style, {left: `${to.left - box.left}px`, top: `${to.top - box.top}px`, width: `${to.width}px`, height: `${to.height}px`});
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.dataset.morphKeep = "";   // an update in place (morph.js) leaves it to finish
       grid.append(ghost);
-      ring.classList.add("is-arriving");
-      ghost.animate([{transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`}, {transform: "none"}], {duration: 320, easing: ease}).finished.finally(() => { ghost.remove(); ring.classList.remove("is-arriving"); });
     }
+    Object.assign(ghost.style, {left: `${to.x}px`, top: `${to.y}px`, width: `${to.w}px`, height: `${to.h}px`});
+    ring.classList.add("is-arriving");
+    const animation = ghost.animate([{transform: `translate(${start.x - to.x}px, ${start.y - to.y}px)`}, {transform: "none"}], {duration: 320, easing: ease});
+    const slide = calendar.ring = {ghost, animation, cell: ring};
+    animation.finished.then(() => { if (calendar.ring === slide) stopRing(); }, () => {});
+  }
+  function stopRing() {
+    const slide = calendar.ring;
+    if (!slide) return;
+    calendar.ring = null;
+    slide.animation.cancel();
+    slide.ghost.remove();
+    slide.cell.classList.remove("is-arriving");
   }
 
   // The table moves as a sim runs (user, 2026-12-07): each redraw, a team that changed places slides from its old row
@@ -767,12 +811,13 @@
     const list = typeof document !== "undefined" && document.querySelector(".season-front-panel .front-standings");
     if (!list) { standingsSnap = null; return; }
     const before = standingsSnap;
-    // The same table as before: nothing to measure (the speed pass, 2026-12-10). A new one is measured once, every row
-    // read before any row moves.
-    if (before && before.list === list) return;
     const rows = [...list.querySelectorAll("[data-front-team]")];
+    // The same table as before: nothing to measure (the speed pass, 2026-12-10). A changed one (Today is updated in
+    // place now, so the same list with rows moved: pass 3) is measured once, every row read before any row moves.
+    const sig = rows.map((row) => `${row.dataset.frontTeam}:${row.dataset.frontRecord}`).join("|");
+    if (before && before.list === list && before.sig === sig) return;
     const tops = rows.map((row) => row.offsetTop);
-    standingsSnap = {list, rows: new Map(rows.map((row, i) => [row.dataset.frontTeam, {top: tops[i], record: row.dataset.frontRecord}]))};
+    standingsSnap = {list, sig, rows: new Map(rows.map((row, i) => [row.dataset.frontTeam, {top: tops[i], record: row.dataset.frontRecord}]))};
     if (!before || !list.animate || matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
     const ease = "cubic-bezier(.2, .8, .2, 1)";
     for (const [i, row] of rows.entries()) {
@@ -834,7 +879,7 @@
       : [job + (moves(st) || ""), eligible(st), stories(st, mine)]).filter(Boolean);
     return `<div class="front is-today${summer ? " is-summer" : ""}">
       ${hero(st, league, mine)}
-      <div class="front-cols" data-front-cols="${cols.length}">${cols.map((col) => `<div class="front-col">${col}</div>`).join("")}${summer ? "" : `<div class="front-col front-col-cal">${miniCalendar(st, mine)}</div>`}</div>
+      <div class="front-cols${summer ? "" : " has-box"}" data-front-cols="${cols.length}">${cols.map((col) => `<div class="front-col">${col}</div>`).join("")}${summer ? "" : `<div class="front-col front-col-cal">${miniCalendar(st, mine)}</div>`}</div>
     </div>`;
   }
   // The storylines block on its own, as Today's middle column shows it (it was a column of Home's strip until 2026-12-10).
@@ -843,11 +888,31 @@
     if (!st?.home?.save) return "";
     return stories(st, abbrevOf(st.home.save.user_team?.abbrev || call("userTeam") || ""));
   }
-  // Draw Today again (an answer arrived: the box score, the ratings, the month, the market).
+  // Draw Today again (an answer arrived: the box score, the ratings, the month, the market; a sim day).
+  // In place (pass 3, 2026-12-14): only what differs changes. Drawn afresh each time, Today was rebuilt about five
+  // times in the seconds after every sim, as each late answer came in: the "All" picker flashed as a plain box, rows
+  // and pictures were made again, and an open menu or a focused row was lost. The ring, the table and the names are
+  // settled here too, before the browser paints, so no in-between frame is ever shown.
   function repaint() {
     if (typeof document === "undefined") return;
     const front = document.querySelector(".season-front-panel");
-    if (front) { front.innerHTML = markup(); call("wireDashboardPlayerCards", front); }
+    if (!front) return;
+    const next = markup();
+    if (globalThis.Morph && front.firstElementChild) { if (!globalThis.Morph.update(front, next)) return; }
+    else front.innerHTML = next;
+    call("wireDashboardPlayerCards", front);
+    settle();
+  }
+  // What follows any change to Today: the ring and the table glide to their new places, new names are fitted.
+  function settle() { animateCalendar(); animateStandings(); fitNames(true); }
+  // Replace one block of Today (the storylines on a filter change) in place.
+  function swapBlock(section, markupText) {
+    const template = document.createElement("template");
+    template.innerHTML = markupText.trim();
+    const next = template.content.firstElementChild;
+    if (!next) return;
+    if (globalThis.Morph && next.nodeName === section.nodeName) globalThis.Morph.element(section, next);
+    else section.replaceWith(next);
   }
 
   // The market is its own request: ask once a game day, when the front page is on screen, and fill its list in.
@@ -1041,9 +1106,9 @@
       const st = app(), section = pick.closest(".front-stories");
       if (st?.home?.save && section) {
         const panel = section.parentElement;
-        section.outerHTML = stories(st, abbrevOf(st.home.save.user_team?.abbrev || call("userTeam") || ""));
+        // In place: the picker (and its glass button, which has the focus) stays as it is.
+        swapBlock(section, stories(st, abbrevOf(st.home.save.user_team?.abbrev || call("userTeam") || "")));
         call("wireDashboardPlayerCards", panel);   // the Awards tab's names open their cards
-        panel.querySelector("[data-front-filter-pick]")?.focus({preventScroll: true});
       }
     });
     document.addEventListener("click", (event) => {
@@ -1054,7 +1119,7 @@
         const st = app(), section = homeFilter.closest(".front-stories");
         if (st?.home?.save && section) {
           const panel = section.parentElement;
-          section.outerHTML = stories(st, abbrevOf(st.home.save.user_team?.abbrev || call("userTeam") || ""));
+          swapBlock(section, stories(st, abbrevOf(st.home.save.user_team?.abbrev || call("userTeam") || "")));
           call("wireDashboardPlayerCards", panel);   // the Awards tab's names open their cards
         }
         return;
@@ -1104,9 +1169,20 @@
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
 
+  // A sim's result carries Today's storylines and the market (app_actions.sim_end_home_answers): kept for the day it
+  // ended on, so the page is drawn once with them instead of changing again a second later (pass 3, 2026-12-14).
+  function takeAnswers(result) {
+    const st = app();
+    if (!st?.data || !st.home?.save || !result?.home_storylines || !result?.trade_market) return false;
+    st.data.homeStories = result.home_storylines;
+    st.data.tradeMarket = result.trade_market;
+    marketDay = `${st.currentSave || ""}|${st.home.save.current_date || ""}`;
+    return true;
+  }
+
   // A save opening: Today's look-ups go out the moment Home's data arrives, so the game answers them while the page is
   // still drawing (about half a second), not after (LOAD-SPEED). The same questions the drawn page asks; it then finds
   // them answered or on their way.
   function askEarly() { refreshMarket(true); refreshBox(true); refreshRatings(true); refreshCalendar(true); }
-  if (typeof window !== "undefined") window.HomeFront = Object.freeze({standings, markup, storiesPanel, repaint, table, surprises, storylines, moves, storiesPage, board, box, boxScore, standout, liveGame, askEarly});
+  if (typeof window !== "undefined") window.HomeFront = Object.freeze({standings, markup, storiesPanel, repaint, table, surprises, storylines, moves, storiesPage, board, box, boxScore, standout, liveGame, askEarly, takeMonth, keepSimGames, takeAnswers});
 })();

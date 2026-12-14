@@ -1210,9 +1210,11 @@ function wireSeasonEfficiencyChart() {
     pinnedEvent = false;
     plot.innerHTML = seasonEfficiencyCard(state.data.dashboard || {}, width, height, true);
   };
+  // Drawn when the page has its size: the observer reports it after the page's own layout and before it is painted.
+  // Measuring here, while the page is still being built, laid it all out an extra time (about 190 ms at the end of a
+  // sim, pass 3, 2026-12-14).
   seasonEfficiencyResizeObserver = new ResizeObserver(redraw);
   seasonEfficiencyResizeObserver.observe(plot);
-  redraw();
 }
 
 const PROSPECT_COLLEGE_LOGOS = Object.freeze({

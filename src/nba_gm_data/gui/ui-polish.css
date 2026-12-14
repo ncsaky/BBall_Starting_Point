@@ -10,7 +10,8 @@
 
 /* Fix 5: empty bracket slots ("TBD", "9/10 winner", "7/8 loser") read as quiet placeholders that fit their box,
    and a series nobody is in yet no longer shows a made-up 0. Real teams always carry a logo. */
-body.unified-terminal-ui .seasonal-clipboard-card .playoff-command-center .series-team:not(:has(img)) strong {
+/* Pass 3 (2026-12-14): written without :has() over a wide set of elements. Each such rule made every change of text anywhere on the page restyle the whole page (about 50 ms a change; most of the stutter during a sim). */
+body.unified-terminal-ui .seasonal-clipboard-card .playoff-command-center .series-team > strong:first-child {
   color: var(--season-muted, #495968);
   font-size: 12px;
   font-style: normal;
@@ -20,7 +21,7 @@ body.unified-terminal-ui .seasonal-clipboard-card .playoff-command-center .serie
   text-transform: none;
   white-space: nowrap;
 }
-body.unified-terminal-ui .seasonal-clipboard-card .playoff-command-center .series-team:not(:has(img)) span { visibility: hidden; }
+body.unified-terminal-ui .seasonal-clipboard-card .playoff-command-center .series-team > strong:first-child ~ span { visibility: hidden; }
 
 /* Fix 6: dialog title bars carry the same coloured window icon as board windows. */
 body.unified-terminal-ui .modal-head .card-board-window-mark.has-window-icon {

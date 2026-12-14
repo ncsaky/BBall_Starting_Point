@@ -118,6 +118,7 @@
     const ghost = document.createElement("div");
     ghost.className = "front-box-ghost";
     ghost.setAttribute("aria-hidden", "true");
+    ghost.dataset.morphKeep = "";   // an update in place (morph.js) leaves it to finish its slide
     ghost.inert = true;
     ghost.append(...[...fx.old.cloneNode(true).children]);
     section.append(ghost);
@@ -148,6 +149,7 @@
         const flash = document.createElement("i");
         flash.className = "front-flash";
         flash.setAttribute("aria-hidden", "true");
+        flash.dataset.morphKeep = "";
         row.append(flash);
         const glow = run(flash, [{opacity: 0}, {opacity: 1, offset: .08}, {opacity: 1, offset: .65}, {opacity: 0}], {duration: GLOW, delay, easing: "linear"}, at, playing);
         glow.finished.then(() => flash.remove(), () => {});
@@ -201,10 +203,19 @@
   // itself out every frame while a sim was changing it (the speed pass, 2026-12-10).
   const inView = new WeakMap();
   const sight = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => { for (const entry of entries) inView.set(entry.target, entry.isIntersecting); }) : null;
+  // A panel drawn afresh (the whole page is, at the end of every sim) has no report yet: it is measured once, here, so
+  // its entrance is set up before its first paint. Waiting for the report showed the finished list for a frame or more
+  // (667 ms in one sim), then hid it and dropped it in (pass 3, 2026-12-14). The report then takes over.
   function shown(node, s) {
     if (!sight) return onScreen(node);
     if (s.sighted !== node) { if (s.sighted) sight.unobserve(s.sighted); sight.observe(node); s.sighted = node; }
-    return inView.get(node) === true;
+    let seen = inView.get(node);
+    if (seen === undefined) {
+      const rect = node.getBoundingClientRect();
+      seen = rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.bottom > 0 && rect.left < innerWidth && rect.top < innerHeight;
+      inView.set(node, seen);
+    }
+    return seen;
   }
   let last = 0;
   function frame(now) {

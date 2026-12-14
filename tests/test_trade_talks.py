@@ -161,9 +161,12 @@ class MoveTests(unittest.TestCase):
 
     def test_no_package_for_an_alternative_falls_back_to_the_rest(self):
         _, talk = self.run_moves(opener(), [("ask_about", {"player_id": "u3"})], [])
-        self.assertEqual(talk["stage"], "opener")
+        # PASS3-1214: the talk waits for your offer for him, and the rest can still be asked about.
+        self.assertEqual(talk["stage"], "build")
         self.assertEqual(talk["options"], ["u1", "u2"])
-        self.assertIn("can't make the numbers work on Cy Guard", talk["thread"][-1]["text"])
+        self.assertIn("can't find a package for Cy Guard", talk["thread"][-1]["text"])
+        self.assertIn("Or would you move Ann Guard or Bo Guard?", talk["thread"][-1]["text"])
+        self.assertEqual(talks.moves(talk)[:2], ["make_offer", "ask_about"])
 
     def test_walk_away_and_selling_words(self):
         ladder = [package(5.0, 1.0, "first"), package(3.0, 2.0, "best")]

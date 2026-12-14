@@ -67,8 +67,10 @@
   const keyOf = (st) => `${st?.currentSave || ""}|${st?.home?.save?.season || ""}|${st?.home?.save?.phase || ""}|${st?.home?.save?.current_date || ""}`;
   const stripInner = () => (data?.identity ? `<h3>${title(data.identity)}</h3>${body(data.identity)}` : "");
 
-  // The chart comes first: shown, the strip must leave every row of the chart in view; otherwise it steps aside (your
-  // team page still has it). Checked again whenever the chart's rows change size (a view such as Contracts, a trade).
+  // The strip stays under the chart while its rows scroll (the Dec 14 brief: "keep the play-style footer visible while
+  // rows scroll"; it used to step aside whenever the chart needed to scroll, so it came and went as views changed).
+  // It steps aside only on a window so short that, with it shown, no bench row would be left in view under the
+  // starters (your team page still has it). Checked again whenever the chart's rows change size.
   const watched = typeof WeakSet === "function" ? new WeakSet() : null;
   let observer = null, queued = false;
   function watch(depth) {
@@ -78,18 +80,25 @@
       if (!watched.has(part)) { watched.add(part); observer.observe(part); }
     }
   }
+  const BENCH_ROOM = 90;   // about two bench rows and the group heading
   function fit() {
     for (const slot of document.querySelectorAll(".ti-home")) {
       if (!data?.identity) { slot.hidden = true; continue; }
       const depth = slot.closest(".depth"), chart = depth?.querySelector(".depth-body");
       slot.hidden = false;
-      if (chart && chart.scrollHeight > chart.clientHeight + 1) slot.hidden = true;
+      const starters = chart?.querySelector(".depth-starters");
+      if (chart && chart.scrollHeight > chart.clientHeight + 1 && chart.clientHeight < (starters?.offsetHeight || 0) + BENCH_ROOM) slot.hidden = true;
       watch(depth);
     }
   }
+  // The answer comes a moment after the chart is drawn: the strip is changed in place (morph.js), so a strip that
+  // already shows the same thing is not rebuilt under the pointer two seconds after every sim (pass 3, 2026-12-14).
   function paint() {
+    const inner = stripInner();
     for (const slot of document.querySelectorAll(".ti-home")) {
-      slot.innerHTML = stripInner();
+      if (globalThis.Morph?.update && slot.firstElementChild) {
+        if (!globalThis.Morph.update(slot, inner)) continue;
+      } else slot.innerHTML = inner;
       call("wireDashboardPlayerCards", slot);
     }
     fit();

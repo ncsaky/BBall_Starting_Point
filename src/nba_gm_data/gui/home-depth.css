@@ -458,3 +458,25 @@ body.unified-terminal-ui > .depth-plan-pop footer { display: flex; justify-conte
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope { flex: 0 1 auto !important; max-width: 100%; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope > button { flex: 0 0 auto !important; width: auto !important; max-width: 240px; }
 html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope > button[data-depth-scope^="plan:"] { display: inline-block !important; line-height: 26px !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- Pass 3 (Dec 14), worker R3: the controls stay in reach and nothing is clipped without a way to see it. ---- */
+/* The tabs (Healthy, Next game, plans, +) sit above the scrolling part, so no scroll position hides them. Many plans or long
+   names wrap onto a second line (never more than two: after that the tab box scrolls and keeps the selected tab in view)
+   instead of running out of the chart. */
+html[data-layout="pages"] body.unified-terminal-ui #app#app .pages-stage.is-full .depth .depth-scope[role="tablist"] { display: inline-flex !important; flex-wrap: wrap; justify-content: center; align-content: flex-start; max-height: 64px; overflow-x: hidden !important; overflow-y: auto !important; border-radius: 17px; scrollbar-width: thin; gap: 0 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app#app .pages-stage.is-full .depth .depth-scope[role="tablist"] > button { flex: 0 0 auto !important; width: auto !important; min-width: 96px !important; max-width: 320px !important; padding: 0 var(--gm-space-3) !important; }
+/* A starter's tile answers to its own width: when the labelled ratings row (label at the left, then overall, offence and
+   defence) would not fit beside the label, the label sits above the three numbers, centred, so Defence is never cut. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-starter-tile { container: depth-tile / inline-size; }
+@container depth-tile (max-width: 262px) {
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth.depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-show="ratings"] { flex-wrap: wrap; justify-content: center; align-content: center; padding: 4px 0 !important; gap: 0 var(--gm-space-2); }
+  html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth.depth[data-depth-stacked] .depth-starter-tile .depth-line[data-depth-show="ratings"]::before { position: static; flex: 0 0 100%; transform: none; text-align: center; margin-bottom: 1px; }
+}
+/* A starter's name wraps onto a second line instead of ending in "..." (the face is as tall as two lines of name), and the
+   line above it keeps clear of the Fit button: "in for Kalkbrenner" wraps instead of running under it. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth.depth[data-depth-stacked] .depth-starter > .depth-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow: hidden; text-overflow: clip; line-height: 1.15; overflow-wrap: anywhere; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth.depth[data-depth-stacked] .depth-starter > .depth-slot:has(> small[title^="Starting tonight"]) { white-space: normal; max-width: calc(100% - 40px); line-height: 1.1; text-wrap: balance; }
+/* A plan's name is in a box of its own that can only shorten at the very end of a name (the server keeps names to 40
+   letters, which fit the tab whole); a button cannot shorten its own text. */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope > button[data-depth-scope^="plan:"] { display: inline-flex !important; align-items: center; justify-content: center; max-width: 320px; line-height: 1 !important; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-stage.is-full .depth .depth-scope-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
