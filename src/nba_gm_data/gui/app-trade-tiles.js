@@ -2,7 +2,15 @@
 function wireTradeAssetControls(root) {
   wireTradePickTerms(root);
   root.querySelectorAll("[data-asset-side]").forEach((button) => {
-    button.addEventListener("click", () => toggleAsset(button.dataset.assetSide, button.dataset.assetKind, button.dataset.assetId));
+    button.addEventListener("click", () => {
+      toggleAsset(button.dataset.assetSide, button.dataset.assetKind, button.dataset.assetId);
+      // The box flips on its own when clicked. If toggleAsset stopped early (the five-asset search limit, a locked talk subject)
+      // nothing redrew it, so it would show a choice the deal doesn't hold: put it back to what the deal holds.
+      if (button.isConnected && "checked" in button) {
+        const held = selectedList(button.dataset.assetSide).some(item => String(item.id) === String(button.dataset.assetId));
+        if (button.checked !== held) button.checked = held;
+      }
+    });
   });
   // A click anywhere on a list row adds or removes it (the name, contract details and controls keep their own clicks).
   root.querySelectorAll("tr[data-trade-row]").forEach(row => row.addEventListener("click", event => {

@@ -1855,6 +1855,14 @@
   // How far a swipe or wheel must travel before it counts as leaving: a brush of the trackpad stays well under it.
   const LEAVE_AFTER = 320;
   let travel = 0, lastWheel = 0;
+  // Your Team's rows go back to the top once the sideways strip has carried the whole chart out of view (the reader left on
+  // purpose). Opening a player's page, coming back, or doing something in the chart leaves the strip where it is, so the
+  // place in the list stays (user, Dec 15).
+  const chartLeft = (panel, holder) => {
+    if (!panel || !holder || !panel.getClientRects?.().length || !holder.getClientRects?.().length) return false;
+    const mine = panel.getBoundingClientRect(), view = holder.getBoundingClientRect();
+    return mine.width > 0 && view.width > 0 && (mine.right <= view.left + 1 || mine.left >= view.right - 1);
+  };
 
   if (typeof document !== "undefined") {
     document.addEventListener("scroll", () => { if (exchange) endExchange(true); }, true);
@@ -2027,6 +2035,18 @@
       if (plan.scrollBy) body.scrollTop += plan.scrollBy;
     }, {capture: true, passive: false});
     window.addEventListener("resize", () => { if (held) setTimeout(() => keepLined(), 60); });
+    let leaveTimer = 0;
+    document.addEventListener("scroll", (event) => {
+      const holder = event.target?.closest?.(".pages-full-holder.is-strip");
+      if (!holder || event.target !== holder) return;
+      clearTimeout(leaveTimer);
+      leaveTimer = setTimeout(() => {
+        if (document.querySelector(".pages-shell.is-detail")) return;
+        const panel = holder.querySelector(".season-depth-panel");
+        const body = panel?.querySelector(".depth-body");
+        if (body?.scrollTop > 0 && chartLeft(panel, holder)) { body.scrollTop = 0; if (held) hold(false); }
+      }, 140);
+    }, true);
     // The sideways strip holds still while changes wait; a real swipe away asks.
     window.addEventListener("wheel", (event) => {
       const holder = event.target.closest?.(".pages-full-holder.is-strip");
@@ -2205,6 +2225,6 @@
 
   // Another team's page (team-page.js) sets who is on show while it is open, and clears it when it closes.
   const setForeign = (info) => { foreign = info || null; };
-  globalThis.HomeDepth = Object.freeze({activate: () => (activateImpl ? activateImpl() : false), roleForecast, rolePhrase, markMinutes, exchangeSides, showExchange, endExchange, setForeign, markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, clearFit, selectFit, moraleMarkup: moraleLine,
+  globalThis.HomeDepth = Object.freeze({chartLeft, activate: () => (activateImpl ? activateImpl() : false), roleForecast, rolePhrase, markMinutes, exchangeSides, showExchange, endExchange, setForeign, markup, choose, current, refresh, VIEWS, pending, touched, release, guard, drawAhead, show, openPayroll, openAhead, wire, mini, refreshMini, snapshot: contractTexts, flashChanged, clearFit, selectFit, moraleMarkup: moraleLine,
     mergeSlice, live, whenSaved, inOrder, setSaving, shareMinutes, wholeMinutes, scope, save});
 })();

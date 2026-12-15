@@ -1267,3 +1267,15 @@ html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player
   html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-facts { row-gap: 2px; }
   html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-form .o3-row { padding-top: 3px; padding-bottom: 3px; }
 }
+
+/* Pass 6 polish: the comparables plot's uncertainty region and the draggable draft mark. */
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-band rect { fill: rgba(255, 255, 255, .09); stroke: rgba(255, 255, 255, .3); stroke-width: 1; stroke-dasharray: 4 3; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-band line { stroke: rgba(255, 255, 255, .55); stroke-width: 1; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-key.is-band { width: 12px; height: 8px; border-radius: 2px; background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q.is-drag { cursor: ns-resize; outline: 0; touch-action: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q.is-drag .o3-hit { fill: transparent; stroke: none; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q.is-drag .o3-grip { fill: var(--gm-accent); stroke: rgba(6, 14, 26, .8); stroke-width: 2; transition: r var(--gm-motion-quick) var(--gm-ease); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q.is-drag:is(:hover, :focus-visible, .is-dragging) .o3-grip { r: 8; stroke: var(--gm-ink); }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-q.is-drag.is-dragging { cursor: grabbing; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-pt { cursor: pointer; }
+html body.unified-terminal-ui #app .card-board-window.is-detail-card :is(.player-card-page--talks, .player-card-page--signing) .ct3 .o3-tip .o3-tip-open { color: var(--gm-ink-3); }
