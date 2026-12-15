@@ -497,3 +497,8 @@ html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-s
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-team-step { display: inline-flex; align-items: center; gap: var(--gm-space-1); margin-left: auto; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-team-step > button:not(.glass-select) { width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: var(--gm-radius-pill); font-size: 18px; line-height: 1; }
 html[data-layout="pages"] body.unified-terminal-ui #modalRoot#modalRoot .modal-shell .desk-tool.is-others .desk-count { display: none; }
+
+/* A way back after a link carried you across Home's strip (HomeDesk.jumpWithBack; pass 4). */
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-page > .home-back-chip { position: absolute; left: 8px; top: 66px; z-index: 6; height: 28px; padding: 0 12px 0 10px; border: 1px solid var(--gm-line-strong); border-radius: var(--gm-radius-pill); background: var(--gm-glass-button); color: var(--gm-ink); font: var(--gm-weight-semibold) var(--gm-size-small)/1 var(--gm-font); cursor: pointer; }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-page > .home-back-chip:hover { background: var(--gm-glass-tile); border-color: var(--gm-ink); }
+html[data-layout="pages"] body.unified-terminal-ui #app .pages-page > .home-back-chip:focus-visible { outline: 2px solid var(--gm-focus); outline-offset: 1px; }

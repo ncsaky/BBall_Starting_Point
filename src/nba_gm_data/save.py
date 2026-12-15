@@ -3106,6 +3106,9 @@ def save_status(
         "version": save.get("version"),
         "save_id": save.get("meta", {}).get("id"),
         "season": season,
+        # The contract season counted today (Pass 4): the next one from June 17, while "season" stays on the one
+        # just played until Oct 1. Contract lines, payroll and "years left" count from it.
+        "contract_season": save_active_contract_season(save),
         "ai_difficulty": save.get("meta", {}).get("ai_difficulty", "normal"),
         "user_team": user_team,
         "current_date": save.get("state", {}).get("current_date"),
@@ -6253,6 +6256,10 @@ def team_dashboard(
         if item.get("player_id")
     }
     from .transactions import market_trade_target_value as _market_price
+    from .contract_talks import roster_status as _talks_status
+    # Where talks with each of your players stand (Pass 4: the depth chart's contract line marks talks under way and
+    # a player who won't talk now). Read from the stored talks only; other teams' rows carry none.
+    talks_team = team["id"] if team["id"] == (save.get("meta") or {}).get("user_team_id") else None
 
     def roster_true_shooting(player_id: str) -> float:
         totals = season_stats.get(player_id, {})
@@ -6364,7 +6371,9 @@ def team_dashboard(
                 "salary_by_year": player_salary_table(active, player["id"]),
                 "option_by_year": player_option_table(active, player),
                 "kept_option_by_year": player_option_table(active, player, kept=True),
+                "deal_starts": player_deal_starts(active, player["id"]),   # where an extension begins (Pass 4)
                 "extension_eligible": player["id"] in extension_eligible_player_ids,
+                "talks": _talks_status(save, talks_team, player["id"], current_date) if talks_team else None,
                 "minutes_recommendation": recommendations.get(player["id"]),
             }
             for player in roster
@@ -10958,6 +10967,43 @@ def player_salary_table(canonical: dict[str, Any], player_id: str) -> dict[str, 
     return dict(sorted(output.items()))
 
 
+def contract_deal_starts(contract: dict[str, Any] | None) -> list[str]:
+    """The seasons where a later deal begins inside one contract record (an extension signed while the old deal ran),
+    in order; the record's first season is never one. Raises inside a deal are not boundaries.
+
+    One contract record holds every season a player is signed for: a rookie deal, then a first extension, then perhaps
+    a second (Darius Acuff Jr.: $43.7M in 2033-34 ends his first extension; a new one pays $56.4M from 2034-35). The
+    latest deal is the last ``original_contract_years`` seasons (or the real contract's ``contract_history``
+    ``first_season``); the switch from the old deal's rows to rows marked ``extension`` is an earlier one."""
+    rows = sorted((row for row in (contract or {}).get("seasons", []) if row.get("season")),
+                  key=lambda row: str(row["season"]))
+    seasons = [str(row["season"]) for row in rows]
+    if len(seasons) < 2:
+        return []
+    starts: set[str] = set()
+    history = (contract or {}).get("contract_history")
+    latest = str(history.get("first_season") or "") if isinstance(history, dict) else ""
+    try:
+        years = int((contract or {}).get("original_contract_years") or 0)
+    except (TypeError, ValueError):
+        years = 0
+    if latest in seasons:
+        starts.add(latest)
+    elif 0 < years < len(seasons):
+        starts.add(seasons[-years])
+    for previous, row in zip(rows, rows[1:]):
+        if row.get("guarantee_status") == "extension" and previous.get("guarantee_status") != "extension":
+            starts.add(str(row["season"]))
+    starts.discard(seasons[0])
+    return sorted(starts)
+
+
+def player_deal_starts(canonical: dict[str, Any], player_id: str) -> list[str]:
+    """`contract_deal_starts` for a player's contract in this league (the seasons a later deal begins)."""
+    from .roster_forecast import first_player_row
+    return contract_deal_starts(first_player_row(canonical, canonical.get("contracts", []), player_id))
+
+
 def player_option_table(canonical: dict[str, Any], player: dict[str, Any] | str, kept: bool = False) -> dict[str, str]:
     """The option years on his contract still to be decided, by season: 'team_option', 'rookie_option' (a rookie-scale
     team option), 'player_option' or 'early_termination'. `player_salary_table` lists these years like any other, so
@@ -11021,6 +11067,33 @@ def remaining_injury_schedule(root: str | Path, canonical: dict[str, Any], save:
     return dates[first:]
 
 
+# The offseason phases (June 17 - September 30): no team plays until opening night.
+SUMMER_PHASES = frozenset({"re_signing", "draft", "free_agency", "offseason", "training_camp"})
+
+
+def injury_timeline(return_date: str | None, current_date: str | None,
+                    team_days: list[str] | None = None) -> dict[str, Any]:
+    """How many of his team's games an injured player misses, when that can be known (Pass 4, Dec 14: in June, with
+    no games left on the schedule, Cason Wallace's ACL tear, back Feb 2 2034, counted "~0g" and read "back next
+    game"). A games count is a prediction only the schedule supports:
+    - {"games_left": n}: the schedule reaches his return date (he can play on the return date itself);
+    - {"games_left": n, "beyond_schedule": True}: he is back only after the schedule's last game (he misses all n);
+    - {"games_left": None, "schedule": "unknown"}: no games left on the schedule, or (without one) the summer: next
+      season's schedule is made in October, so only his return date can be shown;
+    - {} otherwise (in season with no schedule given: callers estimate from days as before)."""
+    if not return_date or not current_date:
+        return {}
+    current_date, return_date = str(current_date)[:10], str(return_date)[:10]
+    if team_days is not None:
+        upcoming = [day for day in team_days if day >= current_date]
+        if not upcoming:
+            return {"games_left": None, "schedule": "unknown"}
+        games_left = sum(day < return_date for day in upcoming)
+        return {"games_left": games_left, **({"beyond_schedule": True} if upcoming[-1] < return_date else {})}
+    from .offseason_calendar import phase_for_month_day
+    return {"games_left": None, "schedule": "unknown"} if phase_for_month_day(current_date) in SUMMER_PHASES else {}
+
+
 def player_health_label(state: dict[str, Any] | None, current_date: str | None,
                         team_days: list[str] | None = None) -> dict[str, Any]:
     if not state:
@@ -11050,9 +11123,9 @@ def player_health_label(state: dict[str, Any] | None, current_date: str | None,
     diagnosis = str(state.get("current_injury_label") or "").strip()
     label = diagnosis[:1].upper() + diagnosis[1:] if diagnosis else f"{severity}"
     games_left = None
-    if return_date and current_date and team_days is not None:
-        # As in the engine, the player can play on the return date itself.
-        games_left = sum(current_date <= day < return_date for day in team_days)
+    timeline = injury_timeline(return_date, current_date, team_days)
+    if timeline.get("games_left") is not None:
+        games_left = timeline["games_left"]
         label = f"{label} ~{games_left}g"
     # The rating drop he will carry when he returns (taste deck round 3): the engine's own return rust for the whole
     # absence (games already missed in this injury plus the games left), as in-game rating points. Display only.
@@ -11062,7 +11135,7 @@ def player_health_label(state: dict[str, Any] | None, current_date: str | None,
     return_penalty = round(rust_penalty_points(return_rust(absence)), 1) if absence else 0.0
     return {"status": status, "label": label, "days_left": days_left, "games_missed": int(state.get("games_missed") or 0), "fatigue": fatigue,
             "severity": severity, "body_part": state.get("current_injury_part"), "diagnosis": diagnosis or None,
-            "return_penalty": return_penalty}
+            "return_penalty": return_penalty, "return_date": return_date, **timeline}
 
 
 def cap_lines_for_season(season: str | None) -> dict[str, float]:

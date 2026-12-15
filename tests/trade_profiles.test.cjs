@@ -25,6 +25,8 @@ function fixture() {
   vm.createContext(scope);
   vm.runInContext(source.slice(source.indexOf('// ---- Injury body map (2026-11-19)'),source.indexOf('function injuryBodyMini(')),scope);
   vm.runInContext(source.slice(source.indexOf('function tradeResultCards('),source.indexOf('function tradeOfferSide(')),scope);
+  // The shared contract helpers (app-dashboard-blocks.js) the trade tiles read contracts with.
+  vm.runInContext(source.slice(source.indexOf('function contractLabel('),source.indexOf('function playerHeadshotMarkup(')),scope);
   return scope;
 }
 
@@ -103,7 +105,7 @@ test('search states and return navigation preserve a prepared trade without refe
 
 test('contract summaries separate the current deal and extension in the requested compact format',()=>{
   const s=fixture();
-  const html=s.tradeAssetContract({salary_by_year:{'2026-27':8,'2027-28':30,'2028-29':32},contract_terms:[{salary:8000000,years:1},{salary:30000000,years:2}]});
+  const html=s.tradeAssetContract({salary_by_year:{'2026-27':8,'2027-28':30,'2028-29':32},contract_terms:[{salary:8000000,years:1,start_season:'2026-27'},{salary:30000000,years:2,start_season:'2027-28'}]});
   assert.match(html,/\$8.0M\s×\s1, \$30.0M\s×\s2/);
   assert.match(html,/2028-29 \$32.0M/);
 });

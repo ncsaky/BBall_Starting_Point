@@ -689,5 +689,27 @@
     refreshAssets();
   });
 
-  globalThis.HomeDesk = Object.freeze({jump, snapTo, snapAfterPress, step, sync, mark, openTool, assetsMarkup, wantsMarkup, refreshAssets, openRecommended, blockBody, wantsBody, awardsMarkup, awardLinesMarkup, refreshAwards, SCREENS, TOOLS});
+  // A link on one screen that lands on another (Your job's Roster figure) leaves a way back: a small chip at the top
+  // left of the page that slides to where you came from. It goes when you are back there, or move on by hand.
+  function jumpWithBack(target, label) {
+    const box = holderOf(), page = homePage();
+    if (!box || !page) return false;
+    const origin = Math.round(box.scrollLeft);
+    page.querySelector(".home-back-chip")?.remove();
+    if (!jump(target)) return false;
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "home-back-chip";
+    chip.textContent = `\u2039 ${label}`;
+    chip.title = `Back to ${label}`;
+    const drop = () => { chip.remove(); box.removeEventListener("scroll", watch); };
+    const watch = () => { if (Math.abs(box.scrollLeft - origin) < 40) drop(); };
+    chip.addEventListener("click", () => { box.scrollTo({left: origin, behavior: reduced() ? "auto" : "smooth"}); });
+    page.appendChild(chip);
+    // Not while the slide itself is moving: the strip passes through places on its way.
+    setTimeout(() => box.addEventListener("scroll", watch), 700);
+    return true;
+  }
+
+  globalThis.HomeDesk = Object.freeze({jumpWithBack, jump, snapTo, snapAfterPress, step, sync, mark, openTool, assetsMarkup, wantsMarkup, refreshAssets, openRecommended, blockBody, wantsBody, awardsMarkup, awardLinesMarkup, refreshAwards, SCREENS, TOOLS});
 })();

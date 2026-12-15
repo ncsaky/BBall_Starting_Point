@@ -45,7 +45,9 @@ function cutdownSelectionSummary(room, choices = {}) {
 }
 
 function cutdownContractCell(row) {
-  const years = Object.entries(row.salary_by_year || {}).filter(([, value]) => value != null).sort(([a], [b]) => a.localeCompare(b));
+  // From this season on (Pass 4: it read from his first salary ever, a rookie deal years gone in a later season).
+  const from = contractSeasonNow();
+  const years = Object.entries(row.salary_by_year || {}).filter(([season, value]) => value != null && (!from || season >= from)).sort(([a], [b]) => a.localeCompare(b));
   if (!years.length) return "—";
   // Signed seasons only; option years are named after them in their colour (user, 2026-12-06).
   const span = contractSpan(row, years[0][0]);
@@ -125,10 +127,11 @@ function cutdownDecisionCell(row, choices) {
 }
 
 function cutdownContractText(row) {
-  const years = Object.entries(row.salary_by_year || {}).filter(([, value]) => value != null && Number(value) > 0).sort(([a], [b]) => a.localeCompare(b));
+  const from = contractSeasonNow();
+  const years = Object.entries(row.salary_by_year || {}).filter(([season, value]) => value != null && Number(value) > 0 && (!from || season >= from));
   if (!years.length) return "—";
-  // "$11.7M × 2 + team option": signed seasons, then option years (user, 2026-12-06).
-  return contractSpanMarkup(row, years[0][0], {stacked: true});
+  // "$11.7M × 2 + team option": signed seasons from this one, then option years (user, 2026-12-06).
+  return contractSpanMarkup(row, from, {stacked: true});
 }
 
 function cutdownGuaranteeText(row) {

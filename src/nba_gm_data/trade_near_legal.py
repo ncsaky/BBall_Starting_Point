@@ -25,7 +25,7 @@ They never reach the accept path: their real verdict stays illegal, and the find
 from __future__ import annotations
 
 import json
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 
 NEAR_LEGAL_SHOWN = 4        # near-legal offers the finder shows (at most one per team)
@@ -41,7 +41,7 @@ FIXABLE = (
     # A swap right sent without either of its picks is left out: the search adds swap rights as filler, and its only
     # fix is reshuffling picks (the pick padding the user does not want), not a deal worth showing.
     ("pick", ("stepien",)),
-    ("hold", ("signed recently and cannot be traded", "was traded within the last")),
+    ("hold", ("signed recently and cannot be traded", "was traded within the last", "claimed off waivers recently")),
 )
 
 
@@ -59,34 +59,15 @@ def rule_kind(issue: str) -> str | None:
 
 
 def tradable_from(canonical: dict[str, Any], player_id: str, today: str) -> str | None:
-    """The first day a player who can't be traded yet can be (ISO date), or None when unknown."""
+    """The first day a player who can't be traded yet can be (ISO date), or None when unknown: the later of the
+    signing rule's date and the trade (or waiver claim) hold's, from the same rules the trade check applies
+    (transactions.signing_trade_hold_until, recent_trade_hold_until)."""
     tx = _tx()
-    current = tx.parse_iso_date(today)
-    if current is None:
-        return None
-    days: list[date] = []
-    contract = tx.contract_for_player(canonical, player_id) or {}
-    override = (canonical.get("contract_overrides") or {}).get(player_id) or {}
-    eligible = tx.parse_iso_date(override.get("trade_eligible_date") or contract.get("trade_eligible_date"))
-    if eligible and eligible > current:
-        days.append(eligible)
-    for log in canonical.get("transaction_logs", []) or []:
-        if log.get("status") not in {"applied_to_save_ledger", "applied"}:
-            continue
-        on = tx.parse_iso_date(log.get("date"))
-        if on is None or on > current:
-            continue
-        kind = log.get("transaction_type")
-        if kind == "trade" and player_id in tx.transaction_log_player_ids(log):
-            end = on + timedelta(days=tx.RECENTLY_TRADED_DAYS)
-            if end > current:
-                days.append(end)
-        elif (kind in tx.SIGNING_TRANSACTION_TYPES and not eligible
-              and player_id in {str(p) for p in tx.transaction_log_signed_player_ids(log)}):
-            end = date(on.year, tx.RECENTLY_SIGNED_UNLOCK_MONTH, tx.RECENTLY_SIGNED_UNLOCK_DAY)
-            if on <= current < end:
-                days.append(end)
-    return max(days).isoformat() if days else None
+    days = [tx.signing_trade_hold_until(canonical, player_id, today)]
+    held = tx.recent_trade_hold_until(canonical, player_id, today)
+    days.append(held[1] if held else None)
+    days = [day for day in days if day]
+    return max(days) if days else None
 
 
 def _short_date(iso: str | None) -> str:
@@ -128,10 +109,11 @@ def rule_of(canonical: dict[str, Any], issue: str, user_id: str, today: str) -> 
     elif kind == "pick":
         words = f"{'You' if who == 'you' else who} would have no first-round pick in back-to-back years."
     else:  # hold
-        name = text.split(" signed recently", 1)[0].split(" was traded within", 1)[0]
+        name = text.split(" signed recently", 1)[0].split(" was traded within", 1)[0].split(" was claimed off waivers", 1)[0]
         player = next((p for p in canonical.get("players", []) if p.get("name") == name), None)
         when = tradable_from(canonical, player["id"], today) if player else None
-        verb = "signed recently" if "signed recently" in low else "was traded recently"
+        verb = ("signed recently" if "signed recently" in low else "was claimed off waivers recently"
+                if "claimed off waivers" in low else "was traded recently")
         words = f"{name} {verb}" + (f": he can be traded from {_short_date(when)}." if when else " and can't be traded yet.")
         return {"kind": kind, "text": words, "date": when}
     return {"kind": kind, "text": words}
@@ -311,7 +293,7 @@ def _hold_issues(canonical: dict[str, Any], asset: dict[str, Any], today: str) -
     out = []
     name = asset.get("label") or (tx.player_by_id(canonical, asset.get("id")) or {}).get("name") or asset.get("id")
     if asset.get("id") in tx.recently_signed_player_ids(canonical, today):
-        out.append(f"{name} signed recently and cannot be traded until Dec. 1.")
+        out.append(tx.signed_hold_issue(canonical, name, asset.get("id"), today))
     if asset.get("id") in tx.recently_traded_player_ids(canonical, today):
-        out.append(f"{name} was traded within the last {tx.RECENTLY_TRADED_DAYS} days.")
+        out.append(tx.traded_hold_issue(canonical, name, asset.get("id"), today))
     return out

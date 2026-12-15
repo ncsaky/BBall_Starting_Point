@@ -441,19 +441,34 @@ function playerSummaryRatings(player) {
   return `<span class="player-summary-ratings">${values.map(([label,value]) => `<span class="player-summary-rating"><small>${label}</small><span class="linked-rating assets-rating-bar player-rating-bar"><span>${value == null ? "—" : draftMetric(value)}</span><i>${value == null ? "" : `<b style="${playerRatingBarStyle(value)}"></b>`}</i></span></span>`).join("")}</span>`;
 }
 
+// A player's contract from this season on, as every other screen reads it (contractSpan): signed seasons split where
+// an extension begins, option years named after them, each season's salary on hover. Pass 4: it counted from his first
+// salary ever, so Darius Acuff Jr. in 2033-34 read "$8.0M × 10 + player option" (his 2026-27 rookie salary).
 function tradeAssetContract(asset) {
-  const salaries = Object.entries(asset.salary_by_year || {}).filter(([, value]) => Number(value) > 0).sort(([a], [b]) => a.localeCompare(b));
-  if (!salaries.length && !asset.contract_terms?.length) return escapeHtml(asset.contract || "—");
-  // Option years are named after the signed seasons, not counted in them (user, 2026-12-06).
-  if (salaries.length && Object.keys(asset.option_by_year || {}).length) return contractSpanMarkup(asset, salaries[0][0], {stacked: true});
-  const schedule = salaries.map(([season, amount]) => `${shortSeasonLabel(season)} ${money(amount)}`).join(" · ");
-  const terms = asset.contract_terms?.length ? asset.contract_terms : [{salary:Number(salaries[0][1])*1_000_000, years:salaries.length}];
-  const label = terms.map(term => `${money(Number(term.salary)/1_000_000)}\u00a0×\u00a0${term.years}`).join(", ");
-  return `<span title="${escapeAttr(schedule)}">${escapeHtml(label)}</span>`;
+  const from = contractSeasonNow();
+  const salaries = Object.entries(asset.salary_by_year || {}).filter(([season, value]) => (!from || season >= from) && Number(value) > 0);
+  if (salaries.length) return contractSpanMarkup(asset, from, {stacked: true});
+  if (!asset.contract_terms?.length) return escapeHtml(asset.contract || "—");
+  const label = asset.contract_terms.map(term => `${money(Number(term.salary)/1_000_000)}\u00a0×\u00a0${term.years}`).join(", ");
+  return `<span>${escapeHtml(label)}</span>`;
 }
 
 function tradeKnownNumber(value) {
   return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+}
+
+// Each season still to pay, for a contract's Details list: salary, then an option or the start of an extension.
+// (Called from code some tests run on its own, so the shared helpers are looked up, not assumed.)
+function tradeAssetSeasons(asset) {
+  const from = typeof contractSeasonNow === "function" ? contractSeasonNow() : "";
+  const starts = new Set(typeof contractDealStarts === "function" ? contractDealStarts(asset) : []);
+  return Object.entries(asset.salary_by_year || {}).filter(([season, value]) => (!from || season >= from) && Number(value) > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([season, amount], index) => {
+      const option = typeof contractOptionFor === "function" ? contractOptionFor(asset, season) : null;
+      const note = option ? option.name.toLowerCase() : index > 0 && starts.has(season) ? "extension begins" : "";
+      return {season, amount: Number(amount), note};
+    });
 }
 
 // The offers pop-up's tick boxes (user, 2026-12-09): the lines Home's depth chart can show under a player, under every
@@ -514,7 +529,7 @@ function offerReadoutLines(asset, skip = {}) {
     roles: () => [asset.primary_off_role, asset.primary_def_role].filter(Boolean).map(role => { const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[role]) || [role, "unknown"]; return `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`; }).join("") || "<small>—</small>",
     contracts: () => {
       // From this season on, like the trade room's contract columns: a season already paid is not part of the deal.
-      const from = state.home?.save?.season || "";
+      const from = (typeof contractSeasonNow === "function" ? contractSeasonNow() : state.home?.save?.season) || "";
       const paid = Object.entries(asset.salary_by_year || {}).filter(([season, value]) => season >= from && Number(value) > 0).sort(([a], [b]) => a.localeCompare(b));
       if (!paid.length) return `<small>${escapeHtml(asset.contract || "No contract")}</small>`;
       return paid.map(([season, value]) => {
@@ -708,7 +723,7 @@ function tradeViewColumns(view, assets) {
   const overall = (value) => tradeKnownNumber(value) === null ? "—" : `<b class="tr-rating" style="color:${tradeRatingColor(Number(value))}">${draftMetric(Number(value))}</b>`;
   const ovr = {key: "ovr", label: "OVR", title: "Overall today", read: a => tradeKnownNumber(a.overall ?? a.ratings?.overall), cell: a => overall(a.overall ?? a.ratings?.overall)};
   if (view === "contract") {
-    const from = state.home?.save?.season || "";
+    const from = (typeof contractSeasonNow === "function" ? contractSeasonNow() : state.home?.save?.season) || "";
     const seasons = [...new Set(assets.flatMap(a => Object.entries(a.salary_by_year || {}).filter(([season, value]) => season >= from && Number(value) > 0).map(([season]) => season)))].sort().slice(0, 4);
     return [ovr, ...seasons.map((season) => ({
       key: `pay:${season}`, label: shortSeasonLabel(season), title: `Salary in ${shortSeasonLabel(season)}`,
@@ -784,11 +799,12 @@ function tradeAssetRow(asset, {side, removeSide, routeFrom, sortKey = "", column
   const ratingCell = ([key, value]) => { const n = tradeKnownNumber(value); return cell(key, "trade-ledger-rating tr-col-rating", n === null ? "—" : key === "ovr" ? `<b class="tr-rating" style="color:${tradeRatingColor(n)}">${draftMetric(n)}</b>` : `<span class="tr-rating-plain">${draftMetric(n)}</span>`); };
   const runway = tradeKnownNumber(asset.upside_remaining);
   const evidence = [asset.potential != null ? `Potential ${draftMetric(asset.potential)}` : "", asset.mpg != null ? `${draftMetric(asset.mpg)} MPG` : "", asset.ppg != null ? `${draftMetric(asset.ppg)} PPG` : ""].filter(Boolean).join(" · ");
-  const salaries = Object.entries(asset.salary_by_year || {}).filter(([,value]) => Number(value) > 0).sort(([a],[b]) => a.localeCompare(b));
+  // The Details list: each season still to pay (not the seasons already paid), with options and an extension's start.
+  const salaries = tradeAssetSeasons(asset);
   // Roles as coloured text, not chips (style guide), offense then defense.
   const roleText = (role) => { if (!role) return ""; const [label, tone] = (typeof PLAYER_ROLE_CHIPS === "object" && PLAYER_ROLE_CHIPS[role]) || [role, "unknown"]; return `<span class="role-text role-${escapeAttr(tone)}">${escapeHtml(label)}</span>`; };
   const roles = asset.primary_off_role || asset.primary_def_role ? `<span class="tr-role-pair">${roleText(asset.primary_off_role)}${roleText(asset.primary_def_role)}</span>` : "—";
-  const usual = () => `${cell("height", "tr-col-ht", escapeHtml(asset.height || "—"))}${cell("roles", "tr-col-roles", roles)}${values.map(ratingCell).join("")}${cell("runway", "trade-ledger-meter tr-col-runway", runway === null ? "—" : draftMetric(runway), runway === null ? "Runway unavailable" : `Runway ${runway.toFixed(1)}/5`)}${cell("injury", "trade-ledger-meter trade-ledger-injury tr-col-injury", injuryRiskBody(asset.health_risk, asset.injury_body))}${cell("contract", "trade-ledger-contract tr-col-contract", salaries.length ? `<details><summary>${tradeAssetContract(asset)}</summary><div>${salaries.map(([season, amount]) => `<span>${escapeHtml(shortSeasonLabel(season))} <b>${money(Number(amount))}</b></span>`).join("")}${asset.contract ? `<span>${escapeHtml(asset.contract)}</span>` : ""}</div></details>` : tradeAssetContract(asset))}`;
+  const usual = () => `${cell("height", "tr-col-ht", escapeHtml(asset.height || "—"))}${cell("roles", "tr-col-roles", roles)}${values.map(ratingCell).join("")}${cell("runway", "trade-ledger-meter tr-col-runway", runway === null ? "—" : draftMetric(runway), runway === null ? "Runway unavailable" : `Runway ${runway.toFixed(1)}/5`)}${cell("injury", "trade-ledger-meter trade-ledger-injury tr-col-injury", injuryRiskBody(asset.health_risk, asset.injury_body))}${cell("contract", "trade-ledger-contract tr-col-contract", salaries.length ? `<details><summary>${tradeAssetContract(asset)}</summary><div>${salaries.map(({season, amount, note}) => `<span>${escapeHtml(shortSeasonLabel(season))} <b>${money(amount)}</b>${note ? ` <small>${escapeHtml(note)}</small>` : ""}</span>`).join("")}${asset.contract ? `<span>${escapeHtml(asset.contract)}</span>` : ""}</div></details>` : tradeAssetContract(asset))}`;
   return `<tr class="trade-ledger-player${selected ? " is-selected" : ""}${injury ? " is-injured" : ""}"${rowAttrs}>${control}${route}<td class="trade-ledger-portrait">${playerHeadshotMarkup(asset, "trade-player-headshot") || '<span class="trade-portrait-empty" aria-hidden="true">&mdash;</span>'}</td><th scope="row" class="tr-col-name${sortKey === "name" ? " is-sorted" : ""}"><button type="button" class="trade-player-link" data-dashboard-player-card="${escapeAttr(id)}" title="${escapeAttr(evidence || name)}">${playerNameWithInjuryMarkup(asset, name)}${tradeHoldMark(asset)}</button>${evidence ? `<span class="sr-only">${escapeHtml(evidence)}</span>` : ""}${extras.length ? `<div class="tr-view-lines">${extras.map(extra => `<div class="tr-view-line"><em>${extra.label}</em>${extra.columns.map(column => `<span title="${escapeAttr(column.title)}"><small>${column.label}</small>${column.cell(asset)}</span>`).join("")}</div>`).join("")}</div>` : ""}</th>${cell("pos", "tr-col-pos", escapeHtml(asset.position || "—"))}${cell("age", "tr-col-age", asset.age == null ? "—" : escapeHtml(asset.age))}${columns ? columns.map(column => cell(column.key, "tr-col-view", column.cell(asset))).join("") : usual()}${cell("value", "trade-ledger-value tr-col-value", tradeValueBar(tradeKnownNumber(asset.trade_value)))}</tr>`;
 }
 

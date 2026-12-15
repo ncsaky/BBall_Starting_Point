@@ -41,7 +41,7 @@ test('contract text counts signed seasons and names the option years after them'
   assert.equal(ctx.contractSpan(veteran).text, '$58.1M × 2 + player option');
   assert.equal(ctx.contractSpan({salary_by_year: {'2026-27': 9, '2027-28': 9.5}}).text, '$9.0M × 2');
   const markup = ctx.contractSpanMarkup(veteran);
-  assert.match(markup, /\$58\.1M × 2<span class="contract-option-words is-player-option"> \+ player option<\/span>/);
+  assert.match(markup, /\$58\.1M\u00a0×\u00a02<span class="contract-option-words is-player-option"> \+ player option<\/span>/);
   assert.match(markup, /28-29: player option\. He chooses to play this season at \$67\.4M or become a free agent; not guaranteed yet\./);
   assert.match(ctx.contractSpanMarkup(rookie, '2026-27', {stacked: true}), /<small class="contract-option-words is-team-option"> \+ 2 team options<\/small>/);
 });

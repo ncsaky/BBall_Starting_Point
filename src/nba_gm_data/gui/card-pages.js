@@ -1400,6 +1400,18 @@
       }
       return null;
     };
+    // A drop-down that holds its own scrolling list (Your job's "What moved it") gives that list the wheel once it has
+    // opened: the list inside is what grows, not the box around it (pass 4, 2026-12-14: the wheel moved the whole page
+    // instead). Decided on "toggle", after the click: at the press the drop-down is still closed and its list unmeasured.
+    holder.addEventListener("toggle", (event) => {
+      const box = event.target;
+      if (box?.tagName !== "DETAILS" || !holder.contains(box)) return;
+      if (!box.open) { box.querySelectorAll(".is-scroll-on").forEach((node) => node.classList.remove("is-scroll-on")); return; }
+      const inside = [...box.querySelectorAll("*")].find((node) => node.scrollHeight > node.clientHeight && /(auto|scroll)/.test(getComputedStyle(node).overflowY));
+      if (!inside) return;
+      holder.querySelectorAll(".is-scroll-on").forEach((node) => { if (node !== inside) node.classList.remove("is-scroll-on"); });
+      inside.classList.add("is-scroll-on");
+    }, true);
     holder.addEventListener("pointerdown", (event) => {
       // Under the "Click to scroll" veil the list ignores the pointer (so nothing in it lights up or shows a tip): the
       // press lands on the list's parent, and the veiled list is the one pressed (Pass 3).

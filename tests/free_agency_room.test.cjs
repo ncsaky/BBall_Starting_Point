@@ -99,7 +99,12 @@ test('the verdict uses the salary he needs from you today (the rival bids\' rule
   const r = room();
   const at = (aav, extra = {}) => freeAgencyOfferPreview(miller, r, {aav, years: 4, guaranteed: true, ...extra});
   assert.equal(at(30.9).accepts, false, 'one step under his floor');
-  assert.match(at(30.9).verdict.detail, /\$31\.0M/);
+  // Phase 2 (pass 4): the verdict names no threshold (the salary that signs him is not shown).
+  assert.doesNotMatch(at(30.9).verdict.detail, /\$31\.0M/);
+  // Pass 4, phase 3: above his ask but short of today's bar (80, higher than BKN's 78.2), he is holding out.
+  assert.equal(at(30.9).verdict.headline, 'Holding out');
+  assert.match(at(30.9).verdict.detail, /holds out for his best offer/);
+  assert.match(at(28.0).verdict.detail, /He wants more from you on these terms/, 'below his ask');
   assert.equal(at(31.0).accepts, true, 'his floor: above the $28.8M ask, enough to beat BKN');
   assert.equal(at(31.0).verdict.tone, 'yes');
   assert.equal(at(31.0, {guaranteed: false}).accepts, false, 'a non-guaranteed deal needs more');
@@ -137,7 +142,7 @@ test('salary path and option: the verdict uses the engine price for these terms'
     effect: 'Flat pay gives him less money than the usual raises; a team option means he may never be paid the last season: he counts it as 18% less than the same first-year salary on the usual terms.'}});
   const answered = scope.freeAgencyOfferPreview(miller, r, draft);
   assert.equal(answered.accepts, false);
-  assert.match(answered.verdict.detail, /from \$37\.8M in the first year on these terms/);
+  assert.doesNotMatch(answered.verdict.detail, /\$37\.8M/, 'no threshold in the verdict (phase 2)');
   assert.match(answered.verdict.detail, /18% less/);
   assert.match(scope.freeAgencyShapeNote(answered, draft), /counts these terms as 18% less/);
   const usual = scope.freeAgencyOfferPreview(miller, r, {aav: 31.0, years: 4, guaranteed: true, path: 'rising', option: 'none'});
@@ -172,7 +177,7 @@ test('offer sheet mode: legal lengths, his price now, the reserved payment and t
   assert.equal(good.canSubmit, true);
   scope.escapeAttr = escapeHtml;
   vm.runInContext(slice('function freeAgencyOfferFootMarkup(', '// ---- Signing wire'), scope);
-  assert.match(scope.freeAgencyOfferFootMarkup(rfa, good, {legal: true, open: true}), /Sign Offer Sheet/);
+  assert.match(scope.freeAgencyOfferFootMarkup(rfa, good, {legal: true, open: true}), />Sign offer sheet</);   // sentence case, as the game's buttons (phase 2)
   quoteFor(scope, rfa, {aav: 30, years: 3}, {ok: false, message: 'BOS? no: Above the full mid-level.', routes: [],
     offer_sheet: {player_signs: true, legal: false}});
   assert.equal(scope.freeAgencyOfferPreview(rfa, r, {aav: 30, years: 3}).verdict.headline, 'Not a legal offer sheet');

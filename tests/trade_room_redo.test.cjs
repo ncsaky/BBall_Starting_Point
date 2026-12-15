@@ -31,6 +31,8 @@ function context(extra = {}) {
   };
   vm.createContext(ctx);
   vm.runInContext(['tradeSalaryFlow', 'tradeReadout', 'tradeCounterOffer', 'tradeAssetContract', 'tradePickViewWords', 'tradePickText', 'tradeRatingColor', 'tradeValueColor', 'tradeValueFraction', 'tradeValueBar', 'isTalkSubject', 'tradeHoldMark', 'tradeDealTile'].map(extract).join('\n'), ctx);
+  // The shared contract helpers (app-dashboard-blocks.js) the tiles read contracts with.
+  vm.runInContext(app.slice(app.indexOf('function contractLabel('), app.indexOf('function playerHeadshotMarkup(')), ctx);
   return ctx;
 }
 

@@ -46,9 +46,10 @@ test('Key dates: the window closing and the free-agency date drop to separate ro
   assert.notEqual(placed[2].row, placed[3].row, 'Oct 20 and Jun 30 are on different rows');
   assert.equal(placed[0].align, 'start');
   assert.equal(placed[3].align, 'end');
-  const html = talks.calendarMarkup({calendar: SEP1});
-  assert.match(html, /class="ct-cal has-row1"/);
-  assert.match(html, /is-info is-last is-row1"[^>]*style="left:100%"/);
+  // Phase 2 (pass 4): the strip is no longer drawn; Key dates is a small table, one date a row, so none can meet.
+  const table = talks.calendarTable(SEP1);
+  assert.equal((table.match(/class="ct-date-row/g) || []).length, 4);
+  assert.match(table, /<b role="cell">Oct 20<\/b><span role="cell">Window closes<\/span>/);
 });
 
 test('Key dates: once drawn, the rows come from the labels\' real widths and the strip\'s width', () => {
@@ -87,5 +88,8 @@ test('the payroll chart under the offer is 380px tall, under the buttons', () =>
   const last = [...css.matchAll(/\.ct-move:not\(\.is-formless\) \.ct-live \.ct-payroll \{[^}]*height: (\d+)px/g)].pop();
   assert.equal(last[1], '380', 'the later rule wins');
   assert.match(css, /\.ct-move\.is-formless \.ct-live:not\(\.is-signed\) \.ct-payroll \{ min-height: 300px; max-height: none; \}/);
-  assert.match(source, /: gm\}\$\{live\}<\/div><\/section>/, 'the buttons come before the payroll chart');
+  // Phase 2 (pass 4): the chart is the game's four-year payroll chart in the form's Payroll row, and the buttons are
+  // pinned under the scrolling form, so the chart can never push them out of view.
+  assert.match(source, /\$\{payrollRow\(t, ui\)\}<\/div>`;\s*bar = barMarkup\(t, ui\);/);
+  assert.match(source, /<div class="cx-offer-body" data-ct-scroll>\$\{body\}<\/div>\$\{wide\}\$\{blocked\}\$\{bar\}/, 'the bar comes after the scrolling form');
 });

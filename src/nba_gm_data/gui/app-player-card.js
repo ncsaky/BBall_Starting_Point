@@ -503,7 +503,8 @@ function playerCardGroupedRatings(ratings, detail, profiles = {}) {
 function playerCardContractRow(detail) {
   const seasons = (detail.salary_seasons || []).filter(row => row.salary_millions != null && Number.isFinite(Number(row.salary_millions)));
   return {salary_by_year: Object.fromEntries(seasons.map(row => [row.season, Number(row.salary_millions)])),
-    option_by_year: Object.fromEntries(seasons.filter(row => row.option).map(row => [row.season, row.option]))};
+    option_by_year: Object.fromEntries(seasons.filter(row => row.option).map(row => [row.season, row.option])),
+    deal_starts: detail.deal_starts || []};
 }
 
 function approvedCapShareChart(detail, options = {}) {
@@ -1343,7 +1344,7 @@ async function submitFreeAgentOffer(playerId = state.selectedFreeAgent) {
   }
   if (signed) showToast(`${player.name} ${exclusive ? "re-signed" : "signed"}: ${terms}.`);
   else if (decision.accepted) showToast(`${player.name} agreed, but the contract was not recorded: ${result.apply_result?.notes || result.apply_result?.status || "unknown reason"}.`, true);
-  else showToast(`${player.name} turned it down${decision.decision === "retirement_risk" ? ": he plans to retire before it ends" : decision.ask_threshold_millions ? `: he needs ${money(decision.ask_threshold_millions)}` : ""}.`, true);
+  else showToast(`${player.name} turned it down${decision.decision === "retirement_risk" ? ": he plans to retire before it ends" : decision.ask_threshold_millions ? ": he wants more" : ""}.`, true);
   const nextRoom = await action("free_agency_room", { ...savePayload(), team: userTeam(), seed: 7 });
   await refreshFreeAgencyAfterOffer(nextRoom);
 }
